@@ -270,16 +270,9 @@ func run() bool {
 	// The settings: the one settings row of the new storage, read into memory once (store.LiveSettings). A
 	// row that can't be read never becomes "every default": HOPS shows the can't-start page instead (the
 	// reason is the signed-in admin's alone).
-	settingsSvc, err := store.OpenSettings(context.Background(), storeDB)
-	if err != nil {
-		detail := ""
-		var f *store.Failure
-		if errors.As(err, &f) {
-			detail = f.Detail()
-		}
-		slog.Error("couldn't read HOPS's settings at start-up", "component", "settings", "error", err, "detail", detail)
-		program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
-		runSafeMode(cfg, settingsUnreadableAtStart(cfg.DataDir, program))
+	settingsSvc, unreadable := openSettingsAtStart(cfg.DataDir, storeDB)
+	if unreadable != nil {
+		runSafeMode(cfg, unreadable)
 		return false
 	}
 	for _, v := range settingsSvc.Snapshot().Unusable() {
@@ -582,6 +575,24 @@ func oldFormSignIn(db string) (limit int, trusted []string) {
 
 // signInDefaultLimit is the sign-in's limit on tries a minute when none is saved (its setting's default).
 const signInDefaultLimit = 20
+
+// openSettingsAtStart reads the one settings row at start-up. A row that can't be read never becomes "every default":
+// the answer is then the can't-start page to serve instead (settingsUnreadableAtStart; the why is in HOPS's log, for
+// the admin).
+func openSettingsAtStart(dataDir string, storeDB *sql.DB) (*store.LiveSettings, *database.UnsafeStartError) {
+	settingsSvc, err := store.OpenSettings(context.Background(), storeDB)
+	if err == nil {
+		return settingsSvc, nil
+	}
+	detail := ""
+	var f *store.Failure
+	if errors.As(err, &f) {
+		detail = f.Detail()
+	}
+	slog.Error("couldn't read HOPS's settings at start-up", "component", "settings", "error", err, "detail", detail)
+	program, _ := os.Executable() // "" when it can't be told: the steps then say "hops"
+	return nil, settingsUnreadableAtStart(dataDir, program)
+}
 
 // settingsUnreadableAtStart is the can't-start page for a settings row HOPS couldn't read (the why is the
 // signed-in admin's alone). Its steps are the one by-hand restore HOPS documents for a database that can't

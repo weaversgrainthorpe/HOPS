@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -46,5 +47,40 @@ func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 	// With no known program path the steps name the program plainly.
 	if s := settingsUnreadableAtStart(dir, "").Steps[4]; !strings.Contains(s, "run hops reset-password") {
 		t.Errorf("no program path: %s", s)
+	}
+}
+
+// Phase 3.6e (R3.5): the start itself takes that page when the settings row can't be read, never "every default".
+// The row is gone here (a database changed outside HOPS); the answer is the page, with no settings to run on.
+func TestAStartWhoseSettingsRowCantBeReadGetsTheCantStartPage(t *testing.T) {
+	dir := t.TempDir()
+	path := newFormDB(t, func(db *sql.DB) {
+		if _, err := db.Exec(`DELETE FROM settings`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc, page := openSettingsAtStart(dir, db)
+	if svc != nil || page == nil {
+		t.Fatalf("the start would run: %v %+v", svc, page)
+	}
+	if page.Msg != settingsUnreadableAtStart(dir, "").Msg || !strings.HasPrefix(page.Lead, "HOPS couldn't read its settings from its database, so it has not started") {
+		t.Fatalf("not the settings page: %+v", page)
+	}
+	if len(page.Files) != 1 || page.Files[0] != filepath.Join(dir, "hops.db") {
+		t.Fatalf("files: %q", page.Files)
+	}
+	// A readable row starts as usual.
+	good, err := sql.Open("sqlite", newFormDB(t, func(*sql.DB) {}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer good.Close()
+	if svc, page := openSettingsAtStart(dir, good); svc == nil || page != nil {
+		t.Fatalf("a readable row: %v %+v", svc, page)
 	}
 }
