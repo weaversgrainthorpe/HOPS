@@ -617,6 +617,14 @@
     return `HOPS has no copy of this ${f.picture} of its own, so this file may be the only copy of ${uploaded}. ${keep}. Deleting it can't be undone.`;
   }
 
+  /** The server's "Couldn't delete the file: why. What to do." (or download), said of this old file or folder by its name
+   *  and folder, with one lead (review 3.6e-g H2: Delete and Download alike). */
+  function oldFileFailed(lead: string, f: OldFile, err: unknown): string {
+    const msg = led(lead, err);
+    const verb = lead.split(' ')[1];
+    return msg.startsWith(lead) ? `Couldn't ${verb} "${f.name}" ${oldFileWhere(f)}${msg.slice(lead.length)}` : msg;
+  }
+
   /** Download of an old picture that may be the only copy (review 3.6e fixes G9), as a leftover backup file's Download. */
   async function handleDownloadOldFile(f: OldFile) {
     actionError = '';
@@ -625,7 +633,7 @@
     try {
       downloadBlob(await downloadOldFile(f), oldFileDownloadName(f));
     } catch (err) {
-      actionError = led(`Couldn't download "${f.name}"`, err);
+      actionError = oldFileFailed("Couldn't download the file", f, err);
       toast.error(actionError);
       await loadBackups({ quiet: true });
     } finally {
@@ -656,11 +664,8 @@
       await deleteOldFile(f);
       toast.success(`Deleted "${f.name}"`);
     } catch (err) {
-      // The server's "Couldn't delete the file: why. What to do." (or "the folder", for an empty folder that now has
-      // files in it: review 3.6e fixes G6) said of this file or folder, by its name.
-      const lead = f.folder ? "Couldn't delete the folder" : "Couldn't delete the file";
-      const msg = led(lead, err);
-      actionError = msg.startsWith(lead) ? `Couldn't delete "${f.name}" ${oldFileWhere(f)}${msg.slice(lead.length)}` : msg;
+      // "the folder", for an empty folder that now has files in it (review 3.6e fixes G6).
+      actionError = oldFileFailed(f.folder ? "Couldn't delete the folder" : "Couldn't delete the file", f, err);
       toast.error(actionError);
     } finally {
       actionInProgress = null;

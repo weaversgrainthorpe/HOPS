@@ -3,6 +3,7 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -1069,6 +1070,23 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 		w := get(n, true)
 		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "mine") {
 			t.Fatalf("%s: %d %q", n, w.Code, w.Body.String())
+		}
+	}
+	// Review 3.6e-g H2, H3: a file HOPS can't read is said of the download, with one lead and the data-folder sentence.
+	if row != nil && os.Geteuid() != 0 {
+		file := filepath.Join(dir, "icons", "router.png")
+		if err := os.Chmod(file, 0); err != nil {
+			t.Fatal(err)
+		}
+		w := get("icons/router.png", true)
+		_ = os.Chmod(file, 0o600)
+		var b map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &b)
+		want := "Couldn't download the file: HOPS couldn't read it, so nothing was downloaded. Check that HOPS can use its " +
+			"data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is), then click the " +
+			"down-arrow button (Download) on its row again."
+		if w.Code != http.StatusInternalServerError || b["error"] != want {
+			t.Fatalf("unreadable: %d %q\nwant %q", w.Code, b["error"], want)
 		}
 	}
 	if w := get("icons/gone.png", true); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(),

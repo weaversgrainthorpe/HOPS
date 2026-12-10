@@ -597,7 +597,9 @@ func (r *Router) downloadOldPicture(w http.ResponseWriter, req *http.Request) {
 		return
 	case err != nil:
 		logRaw("backups: couldn't read an old picture file", err)
-		writeJSONError(w, "Couldn't download the file: "+storePlain(err), http.StatusInternalServerError)
+		// The store's words are the whole answer, one lead (review 3.6e-g H2): "Couldn't download the file: why, so
+		// nothing was downloaded. What to do."
+		writeJSONError(w, storePlain(err), http.StatusInternalServerError)
 		return
 	}
 	defer func() { _ = f.Close() }() // only read
@@ -623,7 +625,7 @@ const oldPictureGoneText = "That file isn't in HOPS's data folder any more, or i
 // oldPictureUnreachableText: the old folder the picture is in is a link to a place HOPS can't reach now (review 3.6e
 // fixes G4, G9).
 const oldPictureUnreachableText = "Couldn't download the file: HOPS can't reach the folder it is in, which is a link to " +
-	"another place (a disk that isn't connected, say). Check that the disk is connected, then click " +
+	"another place (a disk that isn't connected, say), so nothing was downloaded. Check that the disk is connected, then click " +
 	database.DownloadButton + " on its row again."
 
 // leftoverGoneText: the leftover file to delete is already gone, or HOPS uses it now (the page reads the list again).

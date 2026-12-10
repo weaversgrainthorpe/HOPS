@@ -423,7 +423,7 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 	if !isOldFilePath(rel) {
 		return ErrNoLeftover
 	}
-	root, name, top, err := s.oldFileRoot(rel)
+	root, name, top, err := s.oldFileRoot(rel, actDelete)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // already gone, its folder too
 	}
@@ -487,12 +487,28 @@ func (s *BackupService) DeleteOldFile(_ context.Context, rel string) error {
 // connected; review 3.6e fixes G4), so the file couldn't be deleted. Can't reach is never "already gone".
 var ErrOldFolderUnreachable = errors.New("the old folder the file is in is a link to a place HOPS can't reach")
 
+// oldFileAct is what is being done to an old file (Delete or Download), in the words a failure says it with (review
+// 3.6e-g H3): the step they share never says "delete" of a download.
+type oldFileAct struct{ verb, nothing, button string }
+
+var (
+	actDelete   = oldFileAct{"delete", "nothing was deleted", database.DeleteButton}
+	actDownload = oldFileAct{"download", "nothing was downloaded", database.DownloadButton}
+)
+
+// failed is a's failure for why, with HOPS's one data-folder sentence and the row's button to try again:
+// "couldn't download the file: HOPS couldn't read it, so nothing was downloaded. Check that …, then click … again".
+func (a oldFileAct) failed(why string) string {
+	return "couldn't " + a.verb + " the file: " + why + ", so " + a.nothing + ". " + plainerr.DataFolderCheckSentence +
+		", then click " + a.button + " on its row again"
+}
+
 // oldFileRoot opens the os.Root Delete (and Download) reach rel through, and rel's name in it: for a file in an old
 // folder, that folder at the top of the data folder, which may be a link to another disk (the backups folder, say:
 // review 3.6e F11), as the list reads it; for a file at the top, the data folder itself. Nothing outside the root is
 // reached, even through a link in the path. fs.ErrNotExist when the top folder itself is gone; ErrOldFolderUnreachable
-// when it is a link whose place can't be reached now.
-func (s *BackupService) oldFileRoot(rel string) (root *os.Root, name, top string, err error) {
+// when it is a link whose place can't be reached now. A failure is said in act's words.
+func (s *BackupService) oldFileRoot(rel string, act oldFileAct) (root *os.Root, name, top string, err error) {
 	top, inTop, nested := strings.Cut(rel, "/")
 	rootDir, name := s.dataDir, filepath.FromSlash(rel)
 	if nested {
@@ -503,15 +519,15 @@ func (s *BackupService) oldFileRoot(rel string) (root *os.Root, name, top string
 		return root, name, top, nil
 	}
 	if !nested {
-		return nil, "", top, failure(leftoverDeleteFailed, "opening the data folder", err)
+		return nil, "", top, failure(act.failed("HOPS couldn't open its data folder"), "opening the data folder", err)
 	}
 	if info, lerr := os.Lstat(rootDir); lerr == nil && info.Mode()&fs.ModeSymlink != 0 {
-		return nil, "", top, &Failure{What: leftoverDeleteFailed, Technical: "opening " + top + " (a link): " + err.Error(),
+		return nil, "", top, &Failure{What: act.failed("HOPS can't reach the folder it is in"), Technical: "opening " + top + " (a link): " + err.Error(),
 			Err: ErrOldFolderUnreachable} // never fs.ErrNotExist: can't reach is not gone
 	} else if errors.Is(lerr, fs.ErrNotExist) {
 		return nil, "", top, fs.ErrNotExist
 	}
-	return nil, "", top, failure(leftoverDeleteFailed, "opening "+top, err)
+	return nil, "", top, failure(act.failed("HOPS couldn't open the folder it is in"), "opening "+top, err)
 }
 
 // removedTopOldFolder removes an empty old folder at the top of the data folder, never a link (its folder may be on
@@ -568,7 +584,7 @@ func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File,
 	if kind == "" || rel == oldAtticDir+"/"+oldAtticIndex {
 		return nil, "", "", ErrNoLeftover
 	}
-	root, name, _, err := s.oldFileRoot(rel)
+	root, name, _, err := s.oldFileRoot(rel, actDownload)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, "", "", ErrNoLeftover
 	}
@@ -581,19 +597,19 @@ func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File,
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, "", "", ErrNoLeftover
 	case err != nil:
-		return nil, "", "", failure(oldPictureReadFailed, "finding "+rel, err)
+		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it"), "finding "+rel, err)
 	case !info.Mode().IsRegular():
 		return nil, "", "", ErrNoLeftover // a folder, a link or a pipe: never opened
 	}
 	f, err := root.Open(name)
 	if err != nil {
-		return nil, "", "", failure(oldPictureReadFailed, "opening "+rel, err)
+		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it"), "opening "+rel, err)
 	}
 	head := make([]byte, sniffBytes)
 	n, err := io.ReadFull(f, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		_ = f.Close() // only read; the read's error is the one returned
-		return nil, "", "", failure(oldPictureReadFailed, "reading "+rel, err)
+		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it"), "reading "+rel, err)
 	}
 	media := ""
 	if n > 0 {
@@ -605,11 +621,7 @@ func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File,
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close() // only read; the seek's error is the one returned
-		return nil, "", "", failure(oldPictureReadFailed, "reading "+rel, err)
+		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it"), "reading "+rel, err)
 	}
 	return f, kind, mediaExt[media], nil
 }
-
-// oldPictureReadFailed: an old picture file couldn't be read for its download.
-const oldPictureReadFailed = "couldn't read the file, so nothing was downloaded. " + plainerr.DataFolderCheckSentence +
-	", then click " + database.DownloadButton + " on its row again"

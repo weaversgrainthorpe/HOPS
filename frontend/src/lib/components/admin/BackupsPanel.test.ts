@@ -1047,6 +1047,31 @@ describe('BackupsPanel', () => {
     expect(document.querySelector('[data-old-file="icons/router.png"]')).toBeTruthy();
   });
 
+  // Review 3.6e-g H2: a failed Download is said by the file's name and folder, with one lead, as Delete's is.
+  it("an old picture HOPS couldn't download is said by its name and folder, with one lead", async () => {
+    const icon = { path: 'icons/mine.png', name: 'mine.png', in: 'icons', size: 2048, picture: 'icon', ownCopy: 'none', ext: 'png' };
+    const check = 'Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)';
+    const cases = [
+      [
+        "Couldn't download the file: HOPS can't reach the folder it is in, which is a link to another place (a disk that isn't connected, say), so nothing was downloaded. Check that the disk is connected, then click the down-arrow button (Download) on its row again.",
+        "Couldn't download \"mine.png\" in the folder icons in HOPS's data folder: HOPS can't reach the folder it is in, which is a link to another place (a disk that isn't connected, say), so nothing was downloaded. Check that the disk is connected, then click the down-arrow button (Download) on its row again.",
+      ],
+      [
+        `Couldn't download the file: HOPS couldn't read it, so nothing was downloaded. ${check}, then click the down-arrow button (Download) on its row again.`,
+        `Couldn't download "mine.png" in the folder icons in HOPS's data folder: HOPS couldn't read it, so nothing was downloaded. ${check}, then click the down-arrow button (Download) on its row again.`,
+      ],
+    ];
+    for (const [server, said] of cases) {
+      listed({ backups: [backup], leftovers: { oldFiles: [icon], backupFiles: [], pictureFiles: [] } });
+      vi.mocked(downloadOldFile).mockRejectedValueOnce(new Error(server));
+      const { unmount } = render(BackupsPanel);
+      const row = (await screen.findByTestId('old-files')).querySelector('[data-old-file="icons/mine.png"]') as HTMLElement;
+      await fireEvent.click(within(row).getByRole('button', { name: 'Download "mine.png"' }));
+      expect(await screen.findByText(said, { selector: '.alert-error' })).toBeTruthy();
+      unmount();
+    }
+  });
+
   // Review 3.6e fixes G6: an empty old folder that now has files in it is said of the folder, by its name, in HOPS's words.
   it('an empty old folder that now has files in it is said so, by its name and folder', async () => {
     const empty = { path: 'attic/backgrounds', name: 'backgrounds', in: 'attic', folder: true, size: 0 };
