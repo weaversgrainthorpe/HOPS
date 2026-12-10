@@ -122,18 +122,13 @@ func (r *Router) reportOrWaitStartCheck(done <-chan struct{}) {
 // never holds up the change's answer (review 3.6d D4): the check runs in the background, one at a time (the runner's
 // own rule), and says what it finds as every check does (its notices, Settings › Database, Settings › Backups),
 // including that it couldn't check. A check already running may have read the data before the change, so the quick
-// check starts again once that one ends.
+// check starts again once that one ends (the runner's StartAfter; none once HOPS is stopping).
 func (r *Router) recheckTablesAfterChange() {
 	c := r.dbChecks()
 	if c == nil || !c.HasDataProblems() {
 		return
 	}
-	if started, done := c.Start(false, database.CheckAfterSave); !started {
-		go func() {
-			<-done
-			c.Start(false, database.CheckAfterSave)
-		}()
-	}
+	c.StartAfter(false, database.CheckAfterSave)
 }
 
 // healthProblems are what the database check on the new tables has on record, as the problems Settings › Backups

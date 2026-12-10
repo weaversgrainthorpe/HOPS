@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -168,19 +170,42 @@ func TestDamageTheCheckAfterASaveFindsIsRecordedAsFoundThen(t *testing.T) {
 func TestWhatACheckCouldntRecordIsSaid(t *testing.T) {
 	f := checkFixture(t)
 	c := f.s.Checks()
-	// (a) The full check's time can't be written.
-	mustExec(t, f.db, `CREATE TRIGGER no_full_i BEFORE INSERT ON db_health BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
-	mustExec(t, f.db, `CREATE TRIGGER no_full_u BEFORE UPDATE ON db_health BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	// (a) The full check's time can't be written. Review 3.6d-fixes E3: on the first Check database ever no "Last full
+	// check" time is shown, so the words never point at an earlier one; the advice is HOPS's one wording for it (tenet 12).
+	const dataFolder = "HOPS records it at the next Check database; if this keeps happening, check that HOPS can use " +
+		"its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)."
+	noTime := "HOPS couldn't record when the latest Check database ran, so no \"Last full check\" time is shown. " +
+		"Nothing else is affected. " + dataFolder
+	earlier := "HOPS couldn't record when the latest Check database ran, so the \"Last full check\" time shown is an " +
+		"earlier one. Nothing else is affected. " + dataFolder
+	noFullWrites := func() {
+		mustExec(t, f.db, `CREATE TRIGGER no_full_i BEFORE INSERT ON db_health BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+		mustExec(t, f.db, `CREATE TRIGGER no_full_u BEFORE UPDATE ON db_health BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	}
+	fullWrites := func() {
+		mustExec(t, f.db, `DROP TRIGGER no_full_i`)
+		mustExec(t, f.db, `DROP TRIGGER no_full_u`)
+	}
+	noFullWrites()
 	mustRun(t, c, true, database.CheckByButton)
 	st, err := c.Status(bg)
-	if err != nil || st.NotRecorded != fullNotRecordedText {
-		t.Fatalf("status %+v, %v: want the full check's time said as not recorded", st, err)
+	if err != nil || st.LastFullAt != "" || st.NotRecorded != noTime {
+		t.Fatalf("status %+v, %v: first check ever: want %q", st, err, noTime)
 	}
-	mustExec(t, f.db, `DROP TRIGGER no_full_i`)
-	mustExec(t, f.db, `DROP TRIGGER no_full_u`)
+	fullWrites()
 	mustRun(t, c, true, database.CheckByButton)
 	if st, _ := c.Status(bg); st.NotRecorded != "" || st.LastFullAt == "" {
 		t.Fatalf("status %+v: recorded now, so nothing to say", st)
+	}
+	noFullWrites()
+	mustRun(t, c, true, database.CheckByButton)
+	if st, err := c.Status(bg); err != nil || st.LastFullAt == "" || st.NotRecorded != earlier {
+		t.Fatalf("status %+v, %v: an earlier time is shown: want %q", st, err, earlier)
+	}
+	fullWrites()
+	mustRun(t, c, true, database.CheckByButton)
+	if st, _ := c.Status(bg); st.NotRecorded != "" {
+		t.Fatalf("status %+v: recorded again, so nothing to say", st)
 	}
 	// (b) A sound check can't take the damage on record away: the red notice may stay, and the page says why.
 	if err := RecordDatabaseDamage(bg, f.db, 5, "start-check", "page 3"); err != nil {
@@ -203,9 +228,54 @@ func TestWhatACheckCouldntRecordIsSaid(t *testing.T) {
 	mustExec(t, f2.db, `ALTER TABLE db_health RENAME COLUMN damage_detail TO detail_gone`) // the record can't be read; every table is there
 	mustRun(t, c2, false, database.CheckAfterSave)
 	c2.mu.Lock()
-	got := c2.notRecordedLocked()
+	got := c2.notRecordedLocked(false)
 	c2.mu.Unlock()
 	if got != clearNotRecordedText {
 		t.Fatalf("%q", got)
+	}
+}
+
+// Review 3.6d-fixes E2: once the checks are stopped (HOPS stopping or restarting), no check starts, not even the one a
+// save left waiting for the running check to end; a refused start is nothing to do, never an error.
+func TestNoCheckStartsOnceTheChecksAreStopped(t *testing.T) {
+	f := checkFixture(t)
+	c := f.s.Checks()
+	held := make(chan struct{})
+	var starts atomic.Int32
+	var once sync.Once
+	c.SetPartHook(func(ctx context.Context, part string) {
+		switch part {
+		case database.PartFile:
+			starts.Add(1)
+		case database.PartData:
+			once.Do(func() {
+				close(held)
+				<-ctx.Done() // held until Stop cancels it
+			})
+		}
+	})
+	if started, _ := c.Start(true, database.CheckByButton); !started {
+		t.Fatal("the first check didn't start")
+	}
+	<-held
+	c.StartAfter(false, database.CheckAfterSave) // a save while it runs: the quick check waits for it to end
+	c.Stop()
+	if n := starts.Load(); n != 1 {
+		t.Fatalf("%d checks started: want only the one Stop stopped", n)
+	}
+	if started, done := c.Start(false, database.CheckAfterSave); started {
+		t.Fatal("a check started after Stop")
+	} else {
+		<-done // answered at once: nothing to wait for
+	}
+	c.StartAfter(false, database.CheckAfterSave)
+	if _, err := c.Run(bg, false, database.CheckAfterSave); err != nil {
+		t.Fatalf("Run after Stop: %v, want nothing to do", err)
+	}
+	if n := starts.Load(); n != 1 {
+		t.Fatalf("%d checks started: want none after Stop", n)
+	}
+	if last := c.Last(); last == nil || last.Trigger != database.CheckByButton {
+		t.Fatalf("last %+v: want the stopped check's result kept", last)
 	}
 }

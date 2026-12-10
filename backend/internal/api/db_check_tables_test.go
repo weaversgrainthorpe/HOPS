@@ -241,7 +241,7 @@ func TestASavesAnswerDoesntWaitForTheCheckAfterIt(t *testing.T) {
 	}
 	held, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	r.dbChecks().SetPartHook(func(part string) {
+	r.dbChecks().SetPartHook(func(_ context.Context, part string) {
 		if part == database.PartData {
 			once.Do(func() { close(held) })
 			<-release
@@ -272,6 +272,57 @@ func TestASavesAnswerDoesntWaitForTheCheckAfterIt(t *testing.T) {
 	<-waitChecks(r)
 	if last := r.dbChecks().Last(); last == nil || last.Trigger != database.CheckAfterSave {
 		t.Fatalf("last %+v: want the check after the save, finished", last)
+	}
+}
+
+// Review 3.6d-fixes E2: a save during Check database leaves the quick check waiting for it; HOPS then stopping (a
+// restart from Settings › Global settings) stops the running check, and no check starts after it, the waiting one
+// included. Nothing about it is said: a check refused because HOPS is stopping is nothing to do.
+func TestNoCheckStartsAfterHOPSStopsTheChecks(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	laterStart(r)
+	<-waitChecks(r)
+	if !r.dbChecks().HasDataProblems() {
+		t.Fatal("the fixture's tiles with no address: want problems on record, so a save runs the check again")
+	}
+	held := make(chan struct{})
+	var once sync.Once
+	var mu sync.Mutex
+	starts := 0
+	r.dbChecks().SetPartHook(func(ctx context.Context, part string) {
+		switch part {
+		case database.PartFile:
+			mu.Lock()
+			starts++
+			mu.Unlock()
+		case database.PartData:
+			once.Do(func() {
+				close(held)
+				<-ctx.Done() // Check database is held here until HOPS stops it
+			})
+		}
+	})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/backups/check", nil, session, csrf))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"started":true`) {
+		t.Fatalf("Check database: %d %s", w.Code, w.Body.String())
+	}
+	<-held
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/dashboards", strings.NewReader(`{"name":"Garage","path":"/garage"}`), session, csrf))
+	if w.Code != http.StatusOK {
+		t.Fatalf("the save answered %d", w.Code)
+	}
+	r.Stop()
+	mu.Lock()
+	n := starts
+	mu.Unlock()
+	if n != 1 {
+		t.Fatalf("%d checks started: want only Check database, which HOPS stopped", n)
+	}
+	if last := r.dbChecks().Last(); last == nil || last.Trigger != database.CheckByButton {
+		t.Fatalf("last %+v: want the stopped Check database, no check after it", last)
 	}
 }
 

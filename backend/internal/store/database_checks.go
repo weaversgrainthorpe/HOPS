@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // DatabaseChecks runs the database check on the new tables (phase 3.6d): the start check, Check database (the full
@@ -46,15 +47,17 @@ type DatabaseChecks struct {
 	// clearNotRecorded: a sound check couldn't take the damage on record away (or couldn't read it to see), so the
 	// red notice may stay (said on Settings › Database until a later check settles it).
 	clearNotRecorded bool
-	facts          CheckFacts
-	notUpgraded    bool
-	// partHook: a test seam (nil in the product, so it does nothing; tenet 2): told each part as it starts, outside
-	// the lock, so a test can hold a check at a part.
-	partHook func(part string)
+	facts            CheckFacts
+	notUpgraded      bool
+	// partHook: a test seam (nil in the product, so it does nothing; tenet 2): told each part as it starts, with the
+	// check's context, outside the lock, so a test can hold a check at a part (until it is stopped).
+	partHook func(ctx context.Context, part string)
+	// stopped: HOPS is stopping (Stop was called), so no check starts again (review 3.6d-fixes E2).
+	stopped bool
 }
 
 // SetPartHook sets the test seam told each part of a check as it starts (tests only; nil in the product).
-func (h *DatabaseChecks) SetPartHook(f func(part string)) {
+func (h *DatabaseChecks) SetPartHook(f func(ctx context.Context, part string)) {
 	h.mu.Lock()
 	h.partHook = f
 	h.mu.Unlock()
@@ -130,10 +133,16 @@ func (h *DatabaseChecks) SetNotUpgraded(v bool) {
 	h.mu.Unlock()
 }
 
-// claim marks a check running (false: one already is; its done channel is answered).
+// claim marks a check running (false: one already is, and its done channel is answered; or the checks are stopped,
+// and a closed channel is: nothing to wait for).
 func (h *DatabaseChecks) claim(full bool, trigger string, parts int) (bool, <-chan struct{}, context.Context) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.stopped {
+		ch := make(chan struct{})
+		close(ch)
+		return false, ch, nil
+	}
 	if h.running {
 		return false, h.done, nil
 	}
@@ -145,7 +154,7 @@ func (h *DatabaseChecks) claim(full bool, trigger string, parts int) (bool, <-ch
 	return true, h.done, ctx
 }
 
-func (h *DatabaseChecks) check(full bool, trigger string) DatabaseCheck {
+func (h *DatabaseChecks) check(ctx context.Context, full bool, trigger string) DatabaseCheck {
 	h.mu.Lock()
 	notUpgraded := h.notUpgraded
 	h.mu.Unlock()
@@ -156,7 +165,7 @@ func (h *DatabaseChecks) check(full bool, trigger string) DatabaseCheck {
 			hook := h.partHook
 			h.mu.Unlock()
 			if hook != nil {
-				hook(name)
+				hook(ctx, name)
 			}
 		}}
 	if trigger == database.CheckByButton {
@@ -176,7 +185,7 @@ func partsOf(trigger string) int {
 // status never says the check has finished while it still holds the previous result).
 func (h *DatabaseChecks) execute(ctx context.Context, full bool, trigger string) database.CheckResult {
 	defer h.wg.Done()
-	res := h.check(full, trigger).Run(ctx)
+	res := h.check(ctx, full, trigger).Run(ctx)
 	rec := h.record(res)
 	h.mu.Lock()
 	r := res
@@ -203,8 +212,8 @@ func (h *DatabaseChecks) execute(ctx context.Context, full bool, trigger string)
 	return res
 }
 
-// Start starts a check in the background, unless one is already running. It answers whether this call started
-// it, and a channel closed when the running one ends.
+// Start starts a check in the background, unless one is already running or the checks are stopped. It answers
+// whether this call started it, and a channel closed when the running one ends (at once when stopped).
 func (h *DatabaseChecks) Start(full bool, trigger string) (bool, <-chan struct{}) {
 	started, done, ctx := h.claim(full, trigger, partsOf(trigger))
 	if !started {
@@ -214,10 +223,44 @@ func (h *DatabaseChecks) Start(full bool, trigger string) (bool, <-chan struct{}
 	return true, done
 }
 
-// Run runs a check now and answers its result; one already running is waited for first.
+// StartAfter starts a check in the background now, or, while one is running, once that one ends (it may have read
+// the data before a change that has just gone ahead). The wait is one of the checks Stop waits for.
+func (h *DatabaseChecks) StartAfter(full bool, trigger string) {
+	started, done, ctx := h.claim(full, trigger, partsOf(trigger))
+	if started {
+		go h.execute(ctx, full, trigger)
+		return
+	}
+	h.mu.Lock()
+	if h.stopped { // HOPS is stopping: nothing to do
+		h.mu.Unlock()
+		return
+	}
+	if !h.running { // the running one ended meanwhile: start now
+		h.mu.Unlock()
+		h.Start(full, trigger)
+		return
+	}
+	h.wg.Add(1) // while a check runs the count is above 0, so Stop's Wait can't have begun on 0
+	h.mu.Unlock()
+	go func() {
+		defer h.wg.Done()
+		<-done
+		h.Start(full, trigger)
+	}()
+}
+
+// Run runs a check now and answers its result; one already running is waited for first. Once the checks are stopped
+// it runs none and answers the last result (nothing to do: HOPS is stopping).
 func (h *DatabaseChecks) Run(ctx context.Context, full bool, trigger string) (database.CheckResult, error) {
 	for {
 		started, done, cctx := h.claim(full, trigger, partsOf(trigger))
+		if !started && h.isStopped() {
+			if last := h.Last(); last != nil {
+				return *last, nil
+			}
+			return database.CheckResult{}, nil
+		}
 		if started {
 			stop := context.AfterFunc(ctx, func() { h.mu.Lock(); h.cancelLocked(); h.mu.Unlock() })
 			defer stop()
@@ -237,9 +280,17 @@ func (h *DatabaseChecks) cancelLocked() {
 	}
 }
 
-// Stop stops a running check and waits for it to end (HOPS stopping).
+func (h *DatabaseChecks) isStopped() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.stopped
+}
+
+// Stop stops a running check and waits for it to end (HOPS stopping); from then on no check starts, not even one
+// waiting for the running one to end (review 3.6d-fixes E2): a start refused is nothing to do, never an error.
 func (h *DatabaseChecks) Stop() {
 	h.mu.Lock()
+	h.stopped = true
 	h.cancelLocked()
 	h.mu.Unlock()
 	h.wg.Wait()
@@ -325,22 +376,32 @@ func damageFoundBy(res database.CheckResult) string {
 
 // The words Settings › Database shows for what a check couldn't record (review 3.6d D10).
 const (
+	// fullNotRecordedText / fullNotRecordedNoTimeText: with a "Last full check" time shown (an earlier one), and with
+	// none on record (the first Check database), so the words never point at a time the page doesn't show (review
+	// 3.6d-fixes E3); the advice is HOPS's one wording for it (tenet 12; backup_notices' clean-up notice).
 	fullNotRecordedText = "HOPS couldn't record when the latest Check database ran, so the \"Last full check\" time " +
-		"shown is an earlier one. Nothing else is affected. HOPS records it at the next Check database; if this keeps " +
-		"happening, check the disk HOPS keeps its data on has room."
+		"shown is an earlier one. Nothing else is affected. " + fullNotRecordedNext
+	fullNotRecordedNoTimeText = "HOPS couldn't record when the latest Check database ran, so no \"Last full check\" " +
+		"time is shown. Nothing else is affected. " + fullNotRecordedNext
+	fullNotRecordedNext = "HOPS records it at the next Check database; if this keeps happening, check that HOPS can " +
+		"use its data folder (About HOPS, " + plainerr.AboutButtonWhere + ", shows where it is)."
 	clearNotRecordedText = "A check found the database file sound, but HOPS couldn't update its record of damage, so " +
 		"a red notice saying the database is damaged may stay. Click Check database to try again; if it keeps " +
 		"happening, restart HOPS from Settings › Global settings."
 )
 
-// notRecordedLocked is what the checks couldn't record, in words ("" none). h.mu is held.
-func (h *DatabaseChecks) notRecordedLocked() string {
+// notRecordedLocked is what the checks couldn't record, in words ("" none); earlierFull: a "Last full check" time is
+// on record (the page shows it). h.mu is held.
+func (h *DatabaseChecks) notRecordedLocked(earlierFull bool) string {
 	var out []string
 	if h.clearNotRecorded {
 		out = append(out, clearNotRecordedText)
 	}
-	if h.fullNotRecorded {
+	switch {
+	case h.fullNotRecorded && earlierFull:
 		out = append(out, fullNotRecordedText)
+	case h.fullNotRecorded:
+		out = append(out, fullNotRecordedNoTimeText)
 	}
 	return strings.Join(out, " ")
 }
@@ -391,7 +452,7 @@ func (h *DatabaseChecks) Status(ctx context.Context) (database.CheckStatus, erro
 	hl, err := ReadHealth(ctx, h.db)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := database.CheckStatus{Running: h.running, Last: h.last, NotRecorded: h.notRecordedLocked()}
+	s := database.CheckStatus{Running: h.running, Last: h.last, NotRecorded: h.notRecordedLocked(err == nil && hl.LastFullCheckAt != 0)}
 	if h.running {
 		s.RunningSince = hopstime.Stamp(h.runningSince)
 		s.RunningTrigger, s.RunningFull = h.runningTrigger, h.runningFull
