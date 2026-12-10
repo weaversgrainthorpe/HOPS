@@ -128,6 +128,9 @@ describe('server notices across writes', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(err).toHaveBeenCalledWith(expect.stringMatching(/couldn't refresh the notices/i));
     expect(get(noticesStale)).toMatch(/HOPS hit an error/);
+    // 3.6e: the toast is plain words with what to do; the error's own words never run on in it.
+    expect(err).toHaveBeenCalledWith("Couldn't refresh the notices and dashboard display settings, so they may be out of date. Reload the page to update them.");
+    expect(err.mock.calls.at(-1)?.[0]).not.toContain('HOPS hit an error');
     expect(get(config)?.notices).toEqual([{ id: 'n', text: 'old' }]);
     // A later successful read clears the mark.
     vi.mocked(api.getConfig).mockResolvedValue(makeConfig(dash('a', 4)));

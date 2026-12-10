@@ -111,8 +111,11 @@
 
   .toast-message {
     flex: 1;
+    min-width: 0;
     font-size: var(--font-small);
     font-weight: 500;
+    /* A long word (an address, a file name) wraps inside the toast, never runs off the screen (3.6e). */
+    overflow-wrap: anywhere;
   }
 
   /* The action and the x sit on the toast's own fill, faintly tinted with its text colour, so their words

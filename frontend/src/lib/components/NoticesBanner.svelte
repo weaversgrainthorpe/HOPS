@@ -243,6 +243,7 @@
     display: block;
     margin-top: 0.3rem;
     color: var(--color-warning-text);
+    overflow-wrap: anywhere; /* the reason in brackets may be one long word: it wraps, never runs off (3.6e) */
   }
 
   @media (max-width: 480px) {

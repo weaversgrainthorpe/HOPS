@@ -876,6 +876,10 @@ export function refreshSettingsOnReturn(win: Window = window, doc: Document = do
  * the toast is said once per run of failures, and not at all while the outage notice already says HOPS
  * can't be reached.
  */
+/** The toast when the notices and the dashboards' display settings couldn't be read again after a change. */
+export const REFRESH_FAILED_TEXT =
+  "Couldn't refresh the notices and dashboard display settings, so they may be out of date. Reload the page to update them.";
+
 function returnReadFailed(why: string): void {
   const first = get(settingsStale) === null;
   settingsStale.set(why);
@@ -956,7 +960,9 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       return;
     }
     noticesStale.set(why);
-    toast.error(`Couldn't refresh the notices and dashboard display settings: ${why} (reload to update them).`);
+    // Plain words only (3.6e; owner 2026-12-08, "failure technical details should go"): what failed, what it means and
+    // what to do. Why is on the notice itself ("may be out of date … (why)"), never a long raw error in a toast.
+    toast.error(REFRESH_FAILED_TEXT);
   }
 }
 
