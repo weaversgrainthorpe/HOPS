@@ -178,7 +178,8 @@ func TestTablesPictureWritesSayNoBackup(t *testing.T) {
 	}
 	says := func(what string, code int, body map[string]any) {
 		t.Helper()
-		if w, _ := body["warning"].(string); code != http.StatusOK || !strings.HasPrefix(w, "Your change was made, but HOPS couldn't make the backup it takes before each change. Check that the disk") {
+		if w, _ := body["warning"].(string); code != http.StatusOK || !strings.HasPrefix(w, "Your change was made, but HOPS couldn't make the backup it takes before each change. Check that HOPS can use its data folder (About HOPS, ") ||
+			strings.Contains(w, "has room") { // not a full disk: the data-folder sentence, never the room advice (3.6e item 6)
 			t.Errorf("%s: %d warning %q", what, code, w)
 		}
 	}
