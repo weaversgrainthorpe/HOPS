@@ -301,27 +301,44 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 	return f
 }
 
-// atStartWhat is a store failure met inside the upgrade, said for the can't-start page (review 3.6e F8): the store's
-// words end with what to do while HOPS is open ("Restart HOPS from Settings › Global settings", "About HOPS, the ⓘ in
-// the top bar"), which that page has none of, so only what couldn't be done is kept, after what the upgrade did, with
-// the data-folder check in its can't-start form (the room advice when the disk is full). The page's step says what to
-// do. False for any other error, and for a failure whose words are a whole sentence of their own (convertFailed).
+// atStartWhat is a store failure met inside the upgrade, said for the can't-start page (review 3.6e F8, fixes G5): the
+// store's words end with what to do while HOPS is open ("Restart HOPS from Settings › Global settings", "About HOPS, the
+// ⓘ in the top bar"), which that page has none of, so only what couldn't be done is kept (up to its first ", ", ": " or
+// ". ", so "nothing was changed" isn't said twice), after what the upgrade did, in the reader's words ("couldn't save a
+// picture from your old data", never "the picture" no one added). A cause on the disk or in the data folder gets the
+// data-folder check in its can't-start form (the room advice when the disk is full); a fault in HOPS itself
+// (errFaultInHOPS) says so instead, as nothing there is the admin's to put right, and the page's step asks for a
+// report. False for any other error, and for a failure whose words are a whole sentence of their own (convertFailed).
 func atStartWhat(kind string, err error) (string, bool) {
 	var fl *Failure
 	if !errors.As(err, &fl) {
 		return "", false
 	}
-	lead, _, _ := strings.Cut(fl.What, ". ")
+	lead := fl.What
+	for _, sep := range []string{". ", ", ", ": "} {
+		lead, _, _ = strings.Cut(lead, sep)
+	}
 	lead = strings.TrimSuffix(lead, ".")
 	if !strings.HasPrefix(lead, "couldn't ") {
 		return "", false
 	}
+	if w, ok := atStartLeads[lead]; ok {
+		lead = w
+	}
 	w := "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS " +
 		strings.Replace(lead, "HOPS's own", "its own", 1)
-	if kind == UpgradeFailConvert {
+	switch {
+	case errors.Is(err, errFaultInHOPS):
+		w += ". " + faultInHOPS
+	case kind == UpgradeFailConvert:
 		w += " (" + plainerr.DataFolderCheckAtStartFor(err) + ")"
 	}
 	return w, true
+}
+
+// atStartLeads: a store failure's lead said as what the upgrade was doing (review 3.6e fixes G5).
+var atStartLeads = map[string]string{
+	"couldn't add the picture": "couldn't save a picture from your old data",
 }
 
 // plainOf is an error's plain words (the store's errors have them); any other is said as a stop.

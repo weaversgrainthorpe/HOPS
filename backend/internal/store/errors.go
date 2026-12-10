@@ -72,6 +72,13 @@ type Failure struct {
 	Err       error
 }
 
+// errFaultInHOPS marks a failure whose cause is a fault in HOPS's own code, not the disk, the data folder or anything
+// the admin did (review 3.6e fixes G5): its words never send the admin to the data folder.
+var errFaultInHOPS = errors.New("a fault in HOPS")
+
+// faultInHOPS is the one way a fault in HOPS is said (as on Settings and every save's refusal).
+const faultInHOPS = "This is a fault in HOPS, not something you did"
+
 // failure is a Failure for what (plain), at step (technical), caused by err.
 func failure(what, step string, err error) *Failure {
 	d := step

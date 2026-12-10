@@ -193,7 +193,7 @@ func (a *Adder) Background(in NewPicture) (*Added, error) { return a.add(backgro
 // once"; the sweep, usage.go). The same file arriving twice is one row. It answers the fingerprint.
 func (a *Adder) Kept(b []byte) (string, error) {
 	if a.closed {
-		return "", failure(addFailed, "adding a picture after its transaction ended", errors.New("adder used after WithPictures returned"))
+		return "", failure(addFailed, "adding a picture after its transaction ended", fmt.Errorf("%w: adder used after WithPictures returned", errFaultInHOPS))
 	}
 	if len(b) == 0 {
 		return "", refusedAdd(pictureEmpty, "no bytes")
@@ -224,7 +224,7 @@ ON CONFLICT (sha256) DO NOTHING`, sha, media, len(b), hopstime.NowMillis()); err
 // tenet 4). An SVG is told by its first keptHeadBytes, as no real one starts with more comment than that.
 func (a *Adder) KeptFile(src, sha string, size int64) (string, error) {
 	if a.closed {
-		return "", failure(addFailed, "adding a picture after its transaction ended", errors.New("adder used after WithPictures returned"))
+		return "", failure(addFailed, "adding a picture after its transaction ended", fmt.Errorf("%w: adder used after WithPictures returned", errFaultInHOPS))
 	}
 	if size == 0 {
 		return "", refusedAdd(pictureEmpty, "no bytes")
@@ -256,7 +256,7 @@ const keptHeadBytes = 1 << 20
 
 func (a *Adder) add(list pictureList, in NewPicture) (*Added, error) {
 	if a.closed {
-		return nil, failure(addFailed, "adding a picture after its transaction ended", errors.New("adder used after WithPictures returned"))
+		return nil, failure(addFailed, "adding a picture after its transaction ended", fmt.Errorf("%w: adder used after WithPictures returned", errFaultInHOPS))
 	}
 	added, pend, err := a.p.add(a.ctx, a.tx, list, in)
 	if pend != nil {
@@ -314,7 +314,7 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 	// Discovery), is a mistake in HOPS, not in the picture, so a failure, before anything is written.
 	if !contains(list.origins, in.AddedBy) {
 		return nil, pend, failure(addFailed, "checking how the picture came in",
-			fmt.Errorf("how the picture came in is %q, not one of %s for %s", in.AddedBy, strings.Join(list.origins, ", "), list.table))
+			fmt.Errorf("%w: how the picture came in is %q, not one of %s for %s", errFaultInHOPS, in.AddedBy, strings.Join(list.origins, ", "), list.table))
 	}
 	if len(in.Bytes) == 0 {
 		return nil, pend, refusedAdd(pictureEmpty, "no bytes")

@@ -310,7 +310,7 @@ func movedKind(k string) (string, error) {
 	if slices.Contains(ItemKinds, k) {
 		return k, nil
 	}
-	return "", fmt.Errorf("a moved item's kind %q is not one HOPS names", k)
+	return "", fmt.Errorf("%w: a moved item's kind %q is not one HOPS names", errFaultInHOPS, k)
 }
 
 // listedLineLog is the log message of a line of a list of what changed (logListed).
