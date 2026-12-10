@@ -17,16 +17,32 @@
     {"what": "", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-file-2026-11-18.json"},
     {"what": "config", "ext": "json", "at": "2026-11-18T14:03:05Z", "zone": "UTC", "time": false, "name": "hops-config-2026-11-18.json"}
   ],
-  "ownNameAbout": "The one exception (owner, 2026-12-10, review 3.6e-g H1): an old picture downloaded from Old files HOPS no longer uses keeps its own file name, so Upload icons or Upload backgrounds names it as it was; only its picture kind's ending is added when its name has another or none. Run by hopstime.OwnNameDownload (Go) and ownNameDownload (download.ts).",
-  "ownNameCases": [
-    {"name": "router.png", "ext": "png", "download": "router.png"},
-    {"name": "Router.PNG", "ext": "png", "download": "Router.PNG"},
-    {"name": "Mein Gerät.png", "ext": "png", "download": "Mein Gerät.png"},
-    {"name": "photo.jpeg", "ext": "jpg", "download": "photo.jpeg"},
-    {"name": "photo.JPG", "ext": "jpg", "download": "photo.JPG"},
-    {"name": "lake.webp", "ext": "webp", "download": "lake.webp"},
-    {"name": "x", "ext": "png", "download": "x.png"},
-    {"name": "notes.bin", "ext": "png", "download": "notes.bin.png"},
-    {"name": "logo.png", "ext": "svg", "download": "logo.png.svg"}
+  "oldPictureAbout": "The one exception (owner, 2026-12-10, review 3.6e-h J1, 'a'): an old icon or background downloaded from Old files HOPS no longer uses is named after its picture's name when HOPS still knows it (pictureName), so Upload icons or Upload backgrounds names it as it was: Router.png. The name keeps its letters and case; each character a file name can't hold (slash, backslash, colon, star, question mark, double quote, angle brackets, bar, control characters) becomes a space, spaces run together, and spaces and dots go from both ends. The ending is the file's own when it is its picture kind's (png, PNG, jpeg for jpg), else its picture kind's (ext). A name with nothing left, or no name (pictureName empty), keeps the file's own name, with only that ending added when it has another or none. Run by hopstime.OldPictureDownload (Go) and oldPictureDownload (download.ts).",
+  "oldPictureCases": [
+    {"pictureName": "", "name": "router.png", "ext": "png", "download": "router.png"},
+    {"pictureName": "", "name": "Router.PNG", "ext": "png", "download": "Router.PNG"},
+    {"pictureName": "", "name": "Mein Gerät.png", "ext": "png", "download": "Mein Gerät.png"},
+    {"pictureName": "", "name": "photo.jpeg", "ext": "jpg", "download": "photo.jpeg"},
+    {"pictureName": "", "name": "photo.JPG", "ext": "jpg", "download": "photo.JPG"},
+    {"pictureName": "", "name": "lake.webp", "ext": "webp", "download": "lake.webp"},
+    {"pictureName": "", "name": "x", "ext": "png", "download": "x.png"},
+    {"pictureName": "", "name": "notes.bin", "ext": "png", "download": "notes.bin.png"},
+    {"pictureName": "", "name": "logo.png", "ext": "svg", "download": "logo.png.svg"},
+    {"pictureName": "", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png"},
+    {"pictureName": "Router", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "Router.png"},
+    {"pictureName": "Router", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.PNG", "ext": "png", "download": "Router.PNG"},
+    {"pictureName": "Lake at dawn", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.jpeg", "ext": "jpg", "download": "Lake at dawn.jpeg"},
+    {"pictureName": "Mein Gerät", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "Mein Gerät.png"},
+    {"pictureName": "Router", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c", "ext": "png", "download": "Router.png"},
+    {"pictureName": "Router", "name": "notes.bin", "ext": "png", "download": "Router.png"},
+    {"pictureName": "Uploaded Image 3", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.webp", "ext": "webp", "download": "Uploaded Image 3.webp"},
+    {"pictureName": "Rack 2: Router/Switch*", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "Rack 2 Router Switch.png"},
+    {"pictureName": "Q4 \"best\" <shot>|", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.jpg", "ext": "jpg", "download": "Q4 best shot.jpg"},
+    {"pictureName": "back\\slash?", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "back slash.png"},
+    {"pictureName": "..hidden name.", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "hidden name.png"},
+    {"pictureName": "tab\there\u0007bell", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "tab here bell.png"},
+    {"pictureName": "  spaced   out  ", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.svg", "ext": "svg", "download": "spaced out.svg"},
+    {"pictureName": "***", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png"},
+    {"pictureName": "..", "name": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png", "ext": "png", "download": "3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png"}
   ]
 }

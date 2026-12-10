@@ -17,7 +17,7 @@
     downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, downloadOldFile, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover, type OldFile
   } from '$lib/utils/api';
-  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE } from '$lib/generated/wire';
+  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, RENAME_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE } from '$lib/generated/wire';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
@@ -604,6 +604,13 @@
     return f.picture === 'picture' && (f.ownCopy === OWN_COPY.none || f.ownCopy === OWN_COPY.unread);
   }
 
+  /** An old file's name on the page: an old icon or background whose picture's name HOPS knows is shown by that name with
+   *  the file's own beside it ("Router (3fa9c0e1….png)"; a released HOPS named the file by a code), so the admin can tell
+   *  the rows apart (owner, 2026-12-10, review 3.6e-h J1). Its row, Delete question and messages all name it so. */
+  function oldFileLabel(f: OldFile): string {
+    return f.pictureName ? `${f.pictureName} (${f.name})` : f.name;
+  }
+
   /** The row's note for an old picture file that may be the only copy of its picture. */
   function onlyCopyNote(f: OldFile): string {
     return f.ownCopy === OWN_COPY.unread
@@ -632,7 +639,9 @@
       return `HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of ${uploaded}. Delete it only once your ${these} show as before: deleting it can't be undone.`;
     }
     // How to keep it is the server's words (KEEP_OLD_PICTURE; the upgrade's report lines say the same: review 3.6e fixes G7).
-    return `HOPS has no copy of this ${f.picture} of its own, so this file may be the only copy of ${uploaded}. To keep it, ${KEEP_OLD_PICTURE[f.picture]}. Deleting it can't be undone.`;
+    // Where HOPS doesn't know its picture's name, the download keeps the file's own name: say to rename it (review 3.6e-h J1).
+    const rename = f.pictureName ? '' : ` ${RENAME_OLD_PICTURE[f.picture]}.`;
+    return `HOPS has no copy of this ${f.picture} of its own, so this file may be the only copy of ${uploaded}. To keep it, ${KEEP_OLD_PICTURE[f.picture]}.${rename} Deleting it can't be undone.`;
   }
 
   /** The server's "Couldn't delete the file: why. What to do." (or download), said of this old file or folder by its name
@@ -640,7 +649,7 @@
   function oldFileFailed(lead: string, f: OldFile, err: unknown): string {
     const msg = led(lead, err);
     const verb = lead.split(' ')[1];
-    return msg.startsWith(lead) ? `Couldn't ${verb} "${f.name}" ${oldFileWhere(f)}${msg.slice(lead.length)}` : msg;
+    return msg.startsWith(lead) ? `Couldn't ${verb} "${oldFileLabel(f)}" ${oldFileWhere(f)}${msg.slice(lead.length)}` : msg;
   }
 
   /** Download of an old picture that may be the only copy (review 3.6e fixes G9), as a leftover backup file's Download. */
@@ -659,15 +668,17 @@
     }
   }
 
-  /** The Download button's tip for an old picture: what the download is for. */
+  /** The Download button's tip for an old picture: what the download is for, and, where HOPS doesn't know its picture's
+   *  name, to rename it after uploading it (review 3.6e-h J1; its Delete question says why). */
   function oldFileDownloadTitle(f: OldFile): string {
-    return f.picture === 'background' ? 'Download, to add it again with Upload backgrounds' : 'Download, to add it again with Upload icons';
+    const tip = f.picture === 'background' ? 'Download, to add it again with Upload backgrounds' : 'Download, to add it again with Upload icons';
+    return f.pictureName ? tip : `${tip}, then rename it with its Edit…`;
   }
 
   /** Delete of one old file HOPS no longer uses: asked first, as a leftover backup file's Delete is. */
   async function handleDeleteOldFile(f: OldFile) {
     const confirmed = await confirm({
-      title: `Delete "${f.name}"?`,
+      title: `Delete "${oldFileLabel(f)}"?`,
       message: oldFileQuestion(f),
       confirmText: 'Delete',
       confirmStyle: 'danger',
@@ -678,7 +689,7 @@
     actionError = '';
     try {
       await deleteOldFile(f);
-      toast.success(`Deleted "${f.name}"`);
+      toast.success(`Deleted "${oldFileLabel(f)}"`);
     } catch (err) {
       // "the folder", for an empty folder that now has files in it (review 3.6e fixes G6).
       actionError = oldFileFailed(f.folder ? "Couldn't delete the folder" : "Couldn't delete the file", f, err);
@@ -1238,7 +1249,7 @@
           {@const busy = actionInProgress === f.path}
           <div class="backup-item" class:busy data-old-file={f.path}>
             <div class="backup-info">
-              <span class="backup-name" title={f.path}>{f.name}</span>
+              <span class="backup-name" title={f.path}>{oldFileLabel(f)}</span>
               <span class="backup-meta">
                 {#if f.unreachable}
                   <!-- Review 3.6e fixes G4: can't reach is never "nothing there", and the link is never offered for Delete. -->
@@ -1256,9 +1267,9 @@
                 {#if f.ownCopy === OWN_COPY.none && (f.picture === 'icon' || f.picture === 'background')}
                   <!-- A button, as a leftover backup file's Download: the file as it is (review 3.6e fixes G9). -->
                   <Button variant="secondary" class="btn-icon" icon="mdi:download" title={oldFileDownloadTitle(f)}
-                    ariaLabel={`Download "${f.name}"`} loading={busy && actionType === null} disabled={!!actionInProgress} onclick={() => handleDownloadOldFile(f)} />
+                    ariaLabel={`Download "${oldFileLabel(f)}"`} loading={busy && actionType === null} disabled={!!actionInProgress} onclick={() => handleDownloadOldFile(f)} />
                 {/if}
-                <ActionButton action="delete" iconOnly ariaLabel={`Delete "${f.name}"`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteOldFile(f)} />
+                <ActionButton action="delete" iconOnly ariaLabel={`Delete "${oldFileLabel(f)}"`} busy={busy && actionType === 'delete'} disabled={!!actionInProgress} onclick={() => handleDeleteOldFile(f)} />
               </div>
             {/if}
           </div>

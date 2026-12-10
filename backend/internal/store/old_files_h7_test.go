@@ -89,7 +89,7 @@ func TestALinkedOldFolderHOPSCantFollowSaysWhy(t *testing.T) {
 			if got := whyOf(f.s.DeleteOldFile(ctx, "icons/a.png")); got != c.want {
 				t.Errorf("Delete: why = %q, want %q", got, c.want)
 			}
-			_, _, _, err := f.s.OpenOldPicture(ctx, "icons/a.png")
+			_, _, _, _, err := f.s.OpenOldPicture(ctx, "icons/a.png")
 			if got := whyOf(err); got != c.want {
 				t.Errorf("Download: why = %q, want %q", got, c.want)
 			}

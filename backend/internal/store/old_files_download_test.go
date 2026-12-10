@@ -73,7 +73,7 @@ func TestOnlyAListedOldPictureCanBeDownloaded(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(f.dir, "icons", "link.png")); err != nil {
 		t.Fatal(err)
 	}
-	file, kind, ext, err := f.s.OpenOldPicture(ctx, "icons/mine.png")
+	file, kind, ext, _, err := f.s.OpenOldPicture(ctx, "icons/mine.png")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestOnlyAListedOldPictureCanBeDownloaded(t *testing.T) {
 	for _, rel := range []string{"icons/link.png", "icons/sub", "icons", "backgrounds.json", "notes.txt", "hops.db",
 		"../x", "icons/../hops.db", "/etc/passwd", "pictures/" + f.sha + ".png", "icons/sub/x.png", "icons/gone.png", "",
 		"attic/icons/old.png", "backups/.images/b1/icons/old.png"} {
-		file, _, _, err := f.s.OpenOldPicture(ctx, rel)
+		file, _, _, _, err := f.s.OpenOldPicture(ctx, rel)
 		if file != nil {
 			_ = file.Close()
 		}
@@ -95,7 +95,7 @@ func TestOnlyAListedOldPictureCanBeDownloaded(t *testing.T) {
 	}
 	oldFilesInUseForTest = func() bool { return true }
 	t.Cleanup(func() { oldFilesInUseForTest = nil })
-	if _, _, _, err := f.s.OpenOldPicture(ctx, "icons/mine.png"); !errors.Is(err, ErrNoLeftover) {
+	if _, _, _, _, err := f.s.OpenOldPicture(ctx, "icons/mine.png"); !errors.Is(err, ErrNoLeftover) {
 		t.Errorf("a file the old code still reads = %v", err)
 	}
 }

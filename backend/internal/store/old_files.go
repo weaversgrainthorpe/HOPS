@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"database/sql"
 	"errors"
 	"io"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
@@ -63,6 +66,11 @@ type OldFile struct {
 	Picture string `json:"picture,omitempty"`
 	// Ext: the ending a row marked "may be the only copy" (OwnCopyNone) gets when downloaded: its picture kind's ("png").
 	Ext string `json:"ext,omitempty"`
+	// PictureName: for an icon or background marked "may be the only copy" (OwnCopyNone), the name HOPS knows its picture
+	// by ("Router"), from HOPS's own list (oldPictureName); "" when HOPS knows none (owner, 2026-12-10, review 3.6e-h J1:
+	// a released HOPS saved the file under a code, its name only in the database). Its row shows it, and its download is
+	// named after it (hopstime.OldPictureDownload); with none, the page says to rename it after uploading it.
+	PictureName string `json:"pictureName,omitempty"`
 }
 
 // The OwnCopy values (review 3.6e F3). The upgrade keeps an old picture file where it was when HOPS's own copy is
@@ -226,9 +234,37 @@ func (s *BackupService) ownCopyOf(ctx context.Context, f *OldFile, dropped, seen
 				return nil // HOPS's own copy is sound
 			}
 		}
+		// HOPS's copy is missing or damaged, but its list still names the picture: the upgrade brought it in.
+		if f.PictureName, err = s.oldPictureName(ctx, kind, sha); err != nil {
+			return failure(oldFilesFailed, "reading the name of "+f.Path, err)
+		}
 	}
 	f.Picture, f.OwnCopy, f.Ext = kind, OwnCopyNone, mediaExt[media]
 	return nil
+}
+
+// oldPictureName is the name HOPS knows the picture with fingerprint sha by, as kind ("icon" or "background"): the name
+// of the icon or background of yours that uses it, which the upgrade gave it from the old data's own name (owner,
+// 2026-12-10, review 3.6e-h J1). "" when none of yours uses it (the upgrade didn't bring it in, or it was deleted since),
+// or when nothing of the name is left for a file name (hopstime.OldPictureStem): the download then keeps the file's own
+// name, and the page says to rename the picture after uploading it. One icon (background) per picture: the lists keep
+// each picture once.
+func (s *BackupService) oldPictureName(ctx context.Context, kind, sha string) (string, error) {
+	table := map[string]string{"icon": "icons", "background": "backgrounds"}[kind]
+	if table == "" {
+		return "", nil
+	}
+	var name string
+	err := s.db.QueryRowContext(ctx, `SELECT name FROM `+table+` WHERE picture_sha256 = ?`, sha).Scan(&name)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", err
+	case hopstime.OldPictureStem(name) == "":
+		return "", nil
+	}
+	return name, nil
 }
 
 // oldFileFacts is what reading a file told: its fingerprint and the kind of picture it is, as it was at its size and
@@ -685,6 +721,18 @@ var KeepOldPicture = map[string]string{
 	"icon": keepOldPictureWords("icon", some{1}), "background": keepOldPictureWords("background", some{1}),
 }
 
+// RenameOldPicture is what the Delete question of a row marked "may be the only copy" adds when HOPS doesn't know its
+// picture's name (OldFile.PictureName ""), by its Picture kind: the download keeps the file's own name, often the code a
+// released HOPS saved it under, and Upload icons (backgrounds) names a picture after its file, so the admin renames it
+// after uploading it (owner, 2026-12-10, review 3.6e-h J1, "a"). The browser's twin is RENAME_OLD_PICTURE (generated into
+// wire.ts); its Download tip says the same, shorter.
+var RenameOldPicture = map[string]string{
+	"icon": "HOPS doesn't know this icon's name, so Upload icons names it after this file: rename it with its Edit… on " +
+		"Settings › Icons",
+	"background": "HOPS doesn't know this background's name, so Upload backgrounds names it after this file: rename it " +
+		"with its Edit… on Settings › Backgrounds",
+}
+
 // What an old picture file only an older backup used (in the folder of deleted pictures HOPS kept for backups, or with
 // an added backup) means (owner, 2026-12-10, review 3.6e-g H4; shortened, review 3.6e-h): a restore of an older backup
 // takes its pictures only from HOPS's own copies (restoredFolder; TestARestoreNeverTakesAPictureFromTheOldFolders), so
@@ -707,44 +755,45 @@ var OldBackupPictureRestore = map[string]string{
 // OpenOldPicture opens an old picture file for its row's Download (review 3.6e fixes G9): a plain file in one of the old
 // picture folders that the list may offer (isOldFilePath), reached through the same os.Root as Delete, so nothing
 // outside the data folder (or a linked old folder's own place) is read, and never through a link. It answers the file,
-// its kind of picture, and the ending its download gets (its picture kind's). Anything else, a file that isn't a
+// its kind of picture, the ending its download gets (its picture kind's), and the name HOPS knows its picture by, found
+// from the file's own bytes as the list finds it ("" for none; review 3.6e-h J1). Anything else, a file that isn't a
 // picture HOPS takes included, is ErrNoLeftover.
-func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File, string, string, error) {
+func (s *BackupService) OpenOldPicture(ctx context.Context, rel string) (*os.File, string, string, string, error) {
 	if !isOldFilePath(rel) {
-		return nil, "", "", ErrNoLeftover
+		return nil, "", "", "", ErrNoLeftover
 	}
 	// Only an icon or a background (owner, 2026-12-10, review 3.6e-g H4): a picture only an older backup used has no
 	// Download, as a restore never takes a picture from it.
 	kind := oldPictureKindOf(rel)
 	if (kind != "icon" && kind != "background") || rel == oldAtticDir+"/"+oldAtticIndex {
-		return nil, "", "", ErrNoLeftover
+		return nil, "", "", "", ErrNoLeftover
 	}
 	root, name, _, err := s.oldFileRoot(rel, actDownload)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, "", "", ErrNoLeftover
+		return nil, "", "", "", ErrNoLeftover
 	}
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", "", err
 	}
 	defer func() { _ = root.Close() }() // the file opened through it stays open
 	info, err := root.Lstat(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, "", "", ErrNoLeftover
+		return nil, "", "", "", ErrNoLeftover
 	case err != nil:
-		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "finding "+rel, err)
+		return nil, "", "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "finding "+rel, err)
 	case !info.Mode().IsRegular():
-		return nil, "", "", ErrNoLeftover // a folder, a link or a pipe: never opened
+		return nil, "", "", "", ErrNoLeftover // a folder, a link or a pipe: never opened
 	}
 	f, err := root.Open(name)
 	if err != nil {
-		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "opening "+rel, err)
+		return nil, "", "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "opening "+rel, err)
 	}
 	head := make([]byte, sniffBytes)
 	n, err := io.ReadFull(f, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		_ = f.Close() // only read; the read's error is the one returned
-		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
+		return nil, "", "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
 	}
 	media := ""
 	if n > 0 {
@@ -752,11 +801,26 @@ func (s *BackupService) OpenOldPicture(_ context.Context, rel string) (*os.File,
 	}
 	if media == "" {
 		_ = f.Close() // only read
-		return nil, "", "", ErrNoLeftover
+		return nil, "", "", "", ErrNoLeftover
+	}
+	// The name its picture has in HOPS's list, by the file's whole bytes (review 3.6e-h J1).
+	h := sha256.New()
+	_, err = f.Seek(0, io.SeekStart)
+	if err == nil {
+		_, err = io.Copy(h, f)
+	}
+	if err != nil {
+		_ = f.Close() // only read; the read's error is the one returned
+		return nil, "", "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
+	}
+	pictureName, err := s.oldPictureName(ctx, kind, hex.EncodeToString(h.Sum(nil)))
+	if err != nil {
+		_ = f.Close() // only read; the database's error is the one returned
+		return nil, "", "", "", failure(actDownload.failed("HOPS couldn't read its list of "+kind+"s", false), "reading the name of "+rel, err)
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close() // only read; the seek's error is the one returned
-		return nil, "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
+		return nil, "", "", "", failure(actDownload.failed("HOPS couldn't read it", s.linkedTop(rel)), "reading "+rel, err)
 	}
-	return f, kind, mediaExt[media], nil
+	return f, kind, mediaExt[media], pictureName, nil
 }

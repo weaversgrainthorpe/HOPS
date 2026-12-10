@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { downloadBlob, downloadName, backupDownloadName, damagedCopyDownloadName, leftoverBackupDownloadName, oldFileDownloadName, ownNameDownload, REVOKE_AFTER_MS } from './download';
+import { downloadBlob, downloadName, backupDownloadName, damagedCopyDownloadName, leftoverBackupDownloadName, oldFileDownloadName, oldPictureDownload, REVOKE_AFTER_MS } from './download';
 import { setHopsTimeZone, backupTime } from './dateTime';
 import nameCases from '../../../../backend/internal/hopstime/testdata/download_name_cases.json';
 
@@ -43,13 +43,14 @@ describe('downloadBlob (rulebook 57, audit D12)', () => {
     }
   });
 
-  // Owner 2026-12-10 (review 3.6e-g H1): the one exception, an old picture keeps its own file name; the server's twin,
-  // hopstime.OwnNameDownload, runs the same cases.
-  it('names an old picture by its own name, as the server does (the shared cases)', () => {
-    const cases = (nameCases as unknown as { ownNameCases: { name: string; ext: string; download: string }[] }).ownNameCases;
-    expect(cases.length).toBeGreaterThan(4);
-    for (const c of cases) expect(ownNameDownload(c.name, c.ext), c.name).toBe(c.download);
-    expect(oldFileDownloadName({ name: 'Router.png', ext: 'png' })).toBe('Router.png');
+  // Owner 2026-12-10 (review 3.6e-h J1, "a"): the one exception, an old icon or background is named after its picture's
+  // name when HOPS knows it, else keeps its own file name; the server's twin, hopstime.OldPictureDownload, runs the same cases.
+  it("names an old picture after its picture's name, as the server does (the shared cases)", () => {
+    const cases = (nameCases as unknown as { oldPictureCases: { pictureName: string; name: string; ext: string; download: string }[] }).oldPictureCases;
+    expect(cases.length).toBeGreaterThan(19);
+    for (const c of cases) expect(oldPictureDownload(c.pictureName, c.name, c.ext), `${c.pictureName} ${c.name}`).toBe(c.download);
+    expect(oldFileDownloadName({ name: '3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png', ext: 'png', pictureName: 'Router' })).toBe('Router.png');
+    expect(oldFileDownloadName({ name: '3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png', ext: 'png' })).toBe('3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c.png');
   });
 
   it("a backup's download carries its made time to the second, as its row shows it", () => {

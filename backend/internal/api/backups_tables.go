@@ -584,10 +584,11 @@ func (r *Router) downloadBackupLeftover(w http.ResponseWriter, req *http.Request
 // downloadOldPicture serves GET /api/backups/leftover?kind=old-file&name=…: an old picture file that may be the only
 // copy, as it is in HOPS's data folder, so it can be added again with Upload icons or Upload backgrounds (review 3.6e
 // fixes G9). Only a listed old picture file, read through the same checks as its Delete (store.OpenOldPicture). Named
-// by its own name (hopstime.OwnNameDownload, the browser's oldFileDownloadName; owner, 2026-12-10, review 3.6e-g H1).
+// after its picture's name where HOPS knows it, else its own name (hopstime.OldPictureDownload, the browser's
+// oldFileDownloadName; owner, 2026-12-10, review 3.6e-g H1, 3.6e-h J1).
 func (r *Router) downloadOldPicture(w http.ResponseWriter, req *http.Request) {
 	name := req.URL.Query().Get("name")
-	f, _, ext, err := r.backups.OpenOldPicture(req.Context(), name)
+	f, _, ext, pictureName, err := r.backups.OpenOldPicture(req.Context(), name)
 	switch {
 	case errors.Is(err, store.ErrNoLeftover):
 		writeJSONError(w, oldPictureGoneText, http.StatusNotFound)
@@ -610,10 +611,11 @@ func (r *Router) downloadOldPicture(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, plainFailureNext("Couldn't download the file", err, "Reload the page and try again."), http.StatusInternalServerError)
 		return
 	}
-	// Its own name: the one exception to the download namer (owner, 2026-12-10, review 3.6e-g H1), said safely for the
-	// header whatever its letters (mime.FormatMediaType quotes it, or encodes it as RFC 2231 asks).
+	// Its picture's name, or its own: the one exception to the download namer (owner, 2026-12-10, review 3.6e-g H1,
+	// 3.6e-h J1), said safely for the header whatever its letters (mime.FormatMediaType quotes it, or encodes it as RFC
+	// 2231 asks).
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
-		"filename": hopstime.OwnNameDownload(path.Base(name), ext)}))
+		"filename": hopstime.OldPictureDownload(pictureName, path.Base(name), ext)}))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeContent(w, req, "", info.ModTime(), f)

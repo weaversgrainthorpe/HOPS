@@ -25,7 +25,7 @@ func TestAnOldPictureHOPSCantOpenForDownloadIsSaidAsADownload(t *testing.T) {
 	if err := os.Chmod(file, 0); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, err := f.s.OpenOldPicture(ctx, "icons/mine.png")
+	_, _, _, _, err := f.s.OpenOldPicture(ctx, "icons/mine.png")
 	if w := plainOf(err); w != "couldn't download the file: HOPS couldn't read it. "+check+
 		", then click the down-arrow button (Download) on its row again" {
 		t.Errorf("a file HOPS can't read: %q", w)
@@ -36,7 +36,7 @@ func TestAnOldPictureHOPSCantOpenForDownloadIsSaidAsADownload(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o755) })
-	_, _, _, err = f.s.OpenOldPicture(ctx, "icons/mine.png")
+	_, _, _, _, err = f.s.OpenOldPicture(ctx, "icons/mine.png")
 	if w := plainOf(err); w != "couldn't download the file: HOPS couldn't open that folder. "+check+
 		", then click the down-arrow button (Download) on its row again" {
 		t.Errorf("a folder HOPS can't open: %q", w)

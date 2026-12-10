@@ -66,13 +66,47 @@ func jsSpace(r rune) bool {
 	return r >= 0x2000 && r <= 0x200a
 }
 
-// OwnNameDownload is THE one exception to DownloadName (owner, 2026-12-10, review 3.6e-g H1: "a and a"): an old
-// picture downloaded from Settings › Backups › Old files HOPS no longer uses keeps its own file name ("router.png"), so
-// Upload icons or Upload backgrounds, which name a picture from its file's name, name it as it was. Only its picture
-// kind's ending (ext: "png", "jpg" …) is added when its name ends with another or none, so the upload accepts it.
-// Nothing else HOPS offers is named this way. Twin of the browser's ownNameDownload (download.ts); shared cases:
-// backend/internal/hopstime/testdata/download_name_cases.json (ownNameCases).
-func OwnNameDownload(name, ext string) string {
+// OldPictureDownload is THE one exception to DownloadName (owner, 2026-12-10, review 3.6e-g H1 "a and a", moved to the
+// picture's name by review 3.6e-h J1 "a"): an old icon or background downloaded from Settings › Backups › Old files HOPS
+// no longer uses is named after its picture's name, when HOPS still knows it (pictureName: "Router" → "Router.png"), so
+// Upload icons or Upload backgrounds, which name a picture from its file's name, name it as it was. Every released HOPS
+// saved an uploaded picture under a code ("3fa9c0e1….png"), its name only in the database. The name is made safe for a
+// file name (OldPictureStem); one with nothing left, or no name (""), keeps the file's own name (fileName). The ending
+// is the file's own when it is its picture kind's (ext: "png", "jpg" …), else ext, so the upload accepts it. Nothing else
+// HOPS offers is named this way. Twin of the browser's oldPictureDownload (download.ts); shared cases:
+// backend/internal/hopstime/testdata/download_name_cases.json (oldPictureCases).
+func OldPictureDownload(pictureName, fileName, ext string) string {
+	own := ownName(fileName, ext)
+	stem := OldPictureStem(pictureName)
+	if stem == "" {
+		return own
+	}
+	return stem + own[strings.LastIndex(own, "."):]
+}
+
+// OldPictureStem is a picture's name made safe for a file name: its letters and case kept, each character a file name
+// can't hold on Windows, macOS or Linux (/ \ : * ? " < > | and control characters) a space, each run of spaces one, and
+// spaces and dots taken from both ends. "" when nothing is left: HOPS then doesn't name the download after it.
+func OldPictureStem(name string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range name {
+		if r < 0x20 || r >= 0x7f && r <= 0x9f || strings.ContainsRune(`/\:*?"<>|`, r) || jsSpace(r) {
+			space = true
+			continue
+		}
+		if space && b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		space = false
+		b.WriteRune(r)
+	}
+	return strings.Trim(b.String(), ". ")
+}
+
+// ownName is an old file's own name, with its picture kind's ending (ext) added only when its name ends with another
+// or none (review 3.6e-g H1).
+func ownName(name, ext string) string {
 	if dot := strings.LastIndex(name, "."); dot >= 0 {
 		end := strings.ToLower(name[dot+1:])
 		if end == ext || (ext == "jpg" && end == "jpeg") {

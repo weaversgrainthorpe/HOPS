@@ -16,6 +16,9 @@ export const OWN_COPY = { none: "none", unread: "unread" } as const;
 /** How an old icon or background that may be the only copy is kept, by its picture kind; the report's lines say the same (Go: store.KeepOldPicture). */
 export const KEEP_OLD_PICTURE = { icon: "first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file", background: "first download it (the down-arrow button (Download) on its row), then on Settings › Backgrounds click Upload backgrounds and choose the downloaded file" } as const;
 
+/** What an old icon or background's Delete question adds when HOPS doesn't know its picture's name, by its picture kind (Go: store.RenameOldPicture). */
+export const RENAME_OLD_PICTURE = { icon: "HOPS doesn't know this icon's name, so Upload icons names it after this file: rename it with its Edit… on Settings › Icons", background: "HOPS doesn't know this background's name, so Upload backgrounds names it after this file: rename it with its Edit… on Settings › Backgrounds" } as const;
+
 /** The Delete question's words for an old picture only an older backup used, by whether HOPS has its own copy (none) or couldn't read the file (unread); the report's lines agree (Go: store.OldBackupPictureRestore). */
 export const OLD_BACKUP_PICTURE_RESTORE = { none: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: restoring that backup shows the plain icon or background in its place either way, and the restore's report says where", unread: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for a restore" } as const;
 
@@ -660,6 +663,7 @@ export interface OldFile {
   ownCopy?: string;
   picture?: string;
   ext?: string;
+  pictureName?: string;
 }
 
 /** Go: store.Notice */

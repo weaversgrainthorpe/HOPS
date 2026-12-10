@@ -3,6 +3,9 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -1090,6 +1094,32 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Review 3.6e-h J1 (owner, 2026-12-10, "a"): a released HOPS named an uploaded icon by a code; where HOPS still knows
+	// the icon's name (its own list, by the file's bytes), the download is named after it, made safe for a file name.
+	named := map[string]string{} // old file → the download's header
+	if r.storeDB != nil {
+		pics := store.NewPictures(filepath.Join(dir, "pictures"))
+		for i, n := range []struct{ name, header string }{
+			{"Router", `attachment; filename=Router.png`},
+			{"Rack 2: Router/Switch*", `attachment; filename="Rack 2 Router Switch.png"`},
+			{"Mein Gerät", `attachment; filename*=utf-8''Mein%20Ger%C3%A4t.png`},
+		} {
+			b := append(append([]byte{}, pic...), n.name...)
+			a, err := pics.AddIcon(context.Background(), r.storeDB, store.NewPicture{AddedBy: store.AddedByUpload, Bytes: b, Name: n.name})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum := sha256.Sum256(b)
+			if err := os.Remove(filepath.Join(dir, "pictures", hex.EncodeToString(sum[:])+".png")); err != nil { // HOPS's copy lost
+				t.Fatalf("%v (%v)", err, a)
+			}
+			code := "icons/3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3" + strconv.Itoa(i) + ".png"
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(code)), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			named[code] = n.header
+		}
+	}
 	get := func(name string, signedIn bool) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		target := "/api/backups/leftover?kind=old-file&name=" + url.QueryEscape(name)
@@ -1120,8 +1150,16 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 		}
 		w := get("icons/router.png", true)
 		if w.Code != http.StatusOK || w.Body.String() != string(pic) ||
-			w.Header().Get("Content-Disposition") != `attachment; filename=router.png` { // its own name (owner, 2026-12-10, H1)
+			w.Header().Get("Content-Disposition") != `attachment; filename=router.png` { // no name HOPS knows: its own (J1)
 			t.Fatalf("download: %d %v %q", w.Code, w.Header(), w.Body.String())
+		}
+		if len(named) != 3 {
+			t.Fatalf("named: %v", named)
+		}
+		for code, header := range named {
+			if w := get(code, true); w.Code != http.StatusOK || w.Header().Get("Content-Disposition") != header {
+				t.Errorf("%s: %d %q, want %q", code, w.Code, w.Header().Get("Content-Disposition"), header)
+			}
 		}
 	}
 	for _, n := range refused {

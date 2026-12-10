@@ -1019,7 +1019,7 @@ describe('BackupsPanel', () => {
     };
     expect(await asked(sound)).toBe("This file is removed from HOPS's data folder. HOPS no longer uses it. This can't be undone.");
     expect(await asked(icon)).toBe(
-      "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file. Deleting it can't be undone."
+      "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file. HOPS doesn't know this icon's name, so Upload icons names it after this file: rename it with its Edit… on Settings › Icons. Deleting it can't be undone."
     );
     expect(await asked(bg)).toBe(
       "HOPS couldn't read this file to check whether it has its own copy, so it may be the only copy of a background you uploaded. Delete it only once your backgrounds show as before: deleting it can't be undone."
@@ -1043,6 +1043,54 @@ describe('BackupsPanel', () => {
     await fireEvent.click(within(rowOf(icon.path)).getByRole('button', { name: 'Download "mine.png"' }));
     await vi.waitFor(() => expect(downloadOldFile).toHaveBeenCalledWith(icon));
     await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'mine.png'));
+  });
+
+  // Owner 2026-12-10 (review 3.6e-h J1, "a"): a released HOPS named an uploaded icon or background by a code. Where HOPS
+  // still knows the picture's name, its row shows it beside the file's name and its Download is named after it, so
+  // Upload icons names it as it was; where HOPS doesn't, the file keeps its code name and the Delete question and the
+  // Download tip say to rename it after uploading it.
+  it("an old icon or background is shown and downloaded by its picture's name where HOPS knows it, else says to rename it", async () => {
+    const code = '3fa9c0e1d2b34f5a6b7c8d9e0f1a2b3c';
+    const router = { path: `icons/${code}.png`, name: `${code}.png`, in: 'icons', size: 2048, picture: 'icon', ownCopy: 'none', ext: 'png', pictureName: 'Router' };
+    const lake = { path: `backgrounds/${code}.jpeg`, name: `${code}.jpeg`, in: 'backgrounds', size: 4096, picture: 'background', ownCopy: 'none', ext: 'jpg', pictureName: 'Rack 2: Lake/Sea*' };
+    const twin = { path: 'icons/twin-b.png', name: 'twin-b.png', in: 'icons', size: 10, picture: 'icon', ownCopy: 'none', ext: 'png', pictureName: 'Router' };
+    const mine = { path: `icons/${code}0.png`, name: `${code}0.png`, in: 'icons', size: 10, picture: 'icon', ownCopy: 'none', ext: 'png' };
+    const sea = { path: `backgrounds/${code}.webp`, name: `${code}.webp`, in: 'backgrounds', size: 10, picture: 'background', ownCopy: 'none', ext: 'webp' };
+    listed({ backups: [backup], leftovers: { oldFiles: [router, lake, twin, mine, sea], backupFiles: [], pictureFiles: [] } });
+    vi.mocked(confirm).mockResolvedValue(false);
+    onTestFinished(() => void vi.mocked(confirm).mockResolvedValue(true));
+    render(BackupsPanel);
+    await screen.findByTestId('old-files');
+    const rowOf = (p: string) => document.querySelector(`[data-old-file="${p}"]`) as HTMLElement;
+    const nameOf = (p: string) => rowOf(p).querySelector('.backup-name')?.textContent;
+    expect(nameOf(router.path)).toBe(`Router (${code}.png)`);
+    expect(nameOf(lake.path)).toBe(`Rack 2: Lake/Sea* (${code}.jpeg)`);
+    expect(nameOf(mine.path)).toBe(`${code}0.png`);
+    const asked = async (f: { name: string; path: string }, label: string) => {
+      vi.mocked(confirm).mockClear();
+      await fireEvent.click(within(rowOf(f.path)).getByRole('button', { name: `Delete "${label}"` }));
+      const q = vi.mocked(confirm).mock.calls[0][0];
+      expect(q.title).toBe(`Delete "${label}"?`);
+      return q.message;
+    };
+    expect(await asked(router, `Router (${code}.png)`)).toBe(
+      "HOPS has no copy of this icon of its own, so this file may be the only copy of an icon you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Icons click Upload icons and choose the downloaded file. Deleting it can't be undone."
+    );
+    expect(await asked(sea, sea.name)).toBe(
+      "HOPS has no copy of this background of its own, so this file may be the only copy of a background you uploaded. To keep it, first download it (the down-arrow button (Download) on its row), then on Settings › Backgrounds click Upload backgrounds and choose the downloaded file. HOPS doesn't know this background's name, so Upload backgrounds names it after this file: rename it with its Edit… on Settings › Backgrounds. Deleting it can't be undone."
+    );
+    const download = (f: { path: string }) => within(rowOf(f.path)).getByRole('button', { name: /^Download/ });
+    expect(download(router).getAttribute('title')).toBe('Download, to add it again with Upload icons');
+    expect(download(lake).getAttribute('title')).toBe('Download, to add it again with Upload backgrounds');
+    expect(download(mine).getAttribute('title')).toBe('Download, to add it again with Upload icons, then rename it with its Edit…');
+    expect(download(sea).getAttribute('title')).toBe('Download, to add it again with Upload backgrounds, then rename it with its Edit…');
+    // Named after the picture, made safe for a file name, with the file's own ending; two of the same name both download
+    // as it (the browser numbers the second itself).
+    for (const [f, want] of [[router, 'Router.png'], [lake, 'Rack 2 Lake Sea.jpeg'], [twin, 'Router.png'], [mine, `${code}0.png`], [sea, `${code}.webp`]] as const) {
+      vi.mocked(downloadBlob).mockClear();
+      await fireEvent.click(download(f));
+      await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), want));
+    }
   });
 
   it("an old file HOPS couldn't delete is said by its name and folder, with what to do; it stays listed", async () => {

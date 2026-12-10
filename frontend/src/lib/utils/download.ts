@@ -41,7 +41,6 @@ export function backupDownloadName(createdAt: string): string {
   return downloadName('backup', 'zip', { time: true, now: toMoment(createdAt) ?? undefined });
 }
 
-/** A damaged copy's download (as it is: with what the damage stopped HOPS taking out), named with when it was kept. */
 /**
  * A backup file HOPS has no details of, downloaded as it is (to add it back with Add a backup from a file): named
  * with its saved date, keeping its own ending (.db.gz or .db). The server names it the same way.
@@ -52,14 +51,26 @@ export function leftoverBackupDownloadName(fileName: string, savedAt: string | u
 }
 
 /**
- * THE one exception to downloadName (owner, 2026-12-10, review 3.6e-g H1: "a and a"): an old picture downloaded from
- * Settings › Backups › Old files HOPS no longer uses keeps its own file name ("router.png"), so Upload icons or Upload
- * backgrounds, which name a picture from its file's name, name it as it was. Only its picture kind's ending (`ext`) is
- * added when its name ends with another or none, so the upload accepts it. Nothing else HOPS offers is named this way.
- * Twin of the server's hopstime.OwnNameDownload; shared cases: backend/internal/hopstime/testdata/download_name_cases.json
- * (ownNameCases).
+ * THE one exception to downloadName (owner, 2026-12-10, review 3.6e-g H1 "a and a", moved to the picture's name by review
+ * 3.6e-h J1 "a"): an old icon or background downloaded from Settings › Backups › Old files HOPS no longer uses is named
+ * after its picture's name, when HOPS still knows it (pictureName: "Router" → "Router.png"), so Upload icons or Upload
+ * backgrounds, which name a picture from its file's name, name it as it was. Every released HOPS saved an uploaded
+ * picture under a code, its name only in the database. The name keeps its letters and case; each character a file name
+ * can't hold (/ \ : * ? " < > | and control characters) becomes a space, spaces run together, and spaces and dots go
+ * from both ends. A name with nothing left, or no name (''), keeps the file's own name (`name`). The ending is the
+ * file's own when it is its picture kind's (`ext`), else `ext`, so the upload accepts it. Nothing else HOPS offers is
+ * named this way. Twin of the server's hopstime.OldPictureDownload; shared cases:
+ * backend/internal/hopstime/testdata/download_name_cases.json (oldPictureCases).
  */
-export function ownNameDownload(name: string, ext: string): string {
+export function oldPictureDownload(pictureName: string, name: string, ext: string): string {
+  const own = ownName(name, ext);
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name can't hold
+  const stem = pictureName.replace(/[\u0000-\u001f\u007f-\u009f/\\:*?"<>|\s]+/g, ' ').replace(/^[. ]+|[. ]+$/g, '');
+  return stem ? stem + own.slice(own.lastIndexOf('.')) : own;
+}
+
+/** An old file's own name, with its picture kind's ending added only when its name ends with another or none (H1). */
+function ownName(name: string, ext: string): string {
   const dot = name.lastIndexOf('.');
   if (dot >= 0) {
     const end = name.slice(dot + 1).toLowerCase();
@@ -68,11 +79,13 @@ export function ownNameDownload(name: string, ext: string): string {
   return `${name}.${ext}`;
 }
 
-/** An old picture's download (review 3.6e fixes G9, H1): its own name (ownNameDownload). The server names it the same way. */
-export function oldFileDownloadName(f: { name: string; ext?: string }): string {
-  return ownNameDownload(f.name, f.ext || 'bin');
+/** An old picture's download (review 3.6e fixes G9, H1; 3.6e-h J1): named after its picture where HOPS knows the name
+ *  (oldPictureDownload). The server names it the same way. */
+export function oldFileDownloadName(f: { name: string; ext?: string; pictureName?: string }): string {
+  return oldPictureDownload(f.pictureName ?? '', f.name, f.ext || 'bin');
 }
 
+/** A damaged copy's download (as it is: with what the damage stopped HOPS taking out), named with when it was kept. */
 export function damagedCopyDownloadName(createdAt: string, asItIs: boolean, restoreFailed = false): string {
   const what = restoreFailed ? 'restore that failed' : 'damaged copy';
   return downloadName(asItIs ? `${what} as it is` : what, 'zip', { time: true, now: toMoment(createdAt) ?? undefined });
