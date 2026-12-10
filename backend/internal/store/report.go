@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // One report after an upgrade or a restore (round 29; owner, 2026-12-08, "One report, not many banners": "if
@@ -130,7 +131,7 @@ func readyReport(n *ShownNotice) {
 }
 
 const reportFailed = "couldn't record the report of the upgrade or the restore. Restart HOPS from Settings › Global settings; " +
-	"if it keeps happening, check the disk HOPS keeps its data on has room"
+	"if it keeps happening, " + plainerr.DataFolderCheck
 
 // appendReportItems adds items to the end of report id's list.
 func appendReportItems(ctx context.Context, q querier, id int64, items []NoticeItem) error {

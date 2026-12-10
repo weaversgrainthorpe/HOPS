@@ -121,3 +121,63 @@ const (
 	// NetNameNotLookedUp: the name couldn't be looked up (the name server didn't answer, say).
 	NetNameNotLookedUp = "the name couldn't be looked up"
 )
+
+// The data folder in what-to-do words (dispatch 3.6e item 6; R29, tenet 12): the room advice only when the cause is
+// known to be a full disk or a used-up quota; any other failure to use the data folder says HOPS's one data-folder
+// sentence, which says where to find the folder. On the can't-start page, where About HOPS isn't open, the start
+// page's own sentence stands in for it.
+const (
+	DiskRoomCheck          = "check the disk HOPS keeps its data on has room"
+	DataFolderCheck        = "check that HOPS can use its data folder (About HOPS, " + AboutButtonWhere + ", shows where it is)"
+	DataFolderCheckAtStart = "check that HOPS is allowed to change its data folder and that the disk it is on is working"
+	// DataFolderCheckSentence is DataFolderCheck starting a sentence (a constant, for the words other constants make).
+	DataFolderCheckSentence = "Check that HOPS can use its data folder (About HOPS, " + AboutButtonWhere + ", shows where it is)"
+)
+
+// diskFull: err's cause is known to be a full disk (or a used-up quota).
+func diskFull(err error) bool {
+	c := Cause(err)
+	return c == "the disk is full" || c == "the disk quota is used up"
+}
+
+// DataFolderCheckFor is what to check about the data folder after err, in a message shown with HOPS open.
+func DataFolderCheckFor(err error) string {
+	if diskFull(err) {
+		return DiskRoomCheck
+	}
+	return DataFolderCheck
+}
+
+// DataFolderCheckAtStartFor is what to check about the data folder after err, on the can't-start page.
+func DataFolderCheckAtStartFor(err error) string {
+	if diskFull(err) {
+		return DiskRoomCheck
+	}
+	return DataFolderCheckAtStart
+}
+
+// Capital is s with its first letter a capital, for a sentence that starts with one of the checks above.
+func Capital(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// RoomWhenFull is what with its data-folder sentence (either form, starting a sentence or inside one) said as the
+// room advice when err's cause is a full disk: the words a failure is made with name the data folder, and only the
+// cause tells that the disk is full.
+func RoomWhenFull(what string, err error) string {
+	if !diskFull(err) {
+		return what
+	}
+	for _, c := range []string{DataFolderCheck, DataFolderCheckAtStart} {
+		if strings.Contains(what, Capital(c)) {
+			return strings.Replace(what, Capital(c), Capital(DiskRoomCheck), 1)
+		}
+		if strings.Contains(what, c) {
+			return strings.Replace(what, c, DiskRoomCheck, 1)
+		}
+	}
+	return what
+}

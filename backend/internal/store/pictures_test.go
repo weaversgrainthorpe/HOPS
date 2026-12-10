@@ -410,6 +410,12 @@ func TestDoorDiskFullSaysWhatToCheck(t *testing.T) {
 	if !errors.As(err, &f) || !strings.Contains(f.Plain(), "has room") || !strings.Contains(f.Plain(), "nothing was changed") {
 		t.Fatalf("got %v; want the disk named", err)
 	}
+	// Any other write failure names the data folder, never the room (dispatch 3.6e item 6).
+	p.ops.write = func(f *os.File, b []byte) (int, error) { return 0, errors.New("input/output error") }
+	_, err = p.AddBackground(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("io"), Name: "N2"})
+	if !errors.As(err, &f) || strings.Contains(f.Plain(), "has room") || !strings.Contains(f.Plain(), "Check that HOPS can use its data folder (About HOPS, ") {
+		t.Fatalf("got %v; want the data folder named, not the room", err)
+	}
 	if len(pictureFiles(t, p.Dir())) != 0 {
 		t.Fatal("a half file left")
 	}

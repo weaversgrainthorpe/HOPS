@@ -366,7 +366,7 @@ func wrapStage(step string, err error) error {
 func stageFailed(step string, err error) *Failure {
 	f := failure(restoreStageFailed, step, err)
 	if c := plainerr.Cause(err); c != "" {
-		f.What = restoreStageLead + ": " + c + ". " + backupMakeAdvice + ", then try again"
+		f.What = restoreStageLead + ": " + c + ". " + backupMakeAdviceFor(err) + ", then try again"
 	}
 	return f
 }

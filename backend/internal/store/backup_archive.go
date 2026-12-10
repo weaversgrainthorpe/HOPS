@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -123,8 +124,8 @@ type DamagedBackup struct {
 func (e *DamagedBackup) Error() string { return "this backup is damaged: " + e.Err.Error() }
 func (e *DamagedBackup) Unwrap() error { return e.Err }
 
-const archiveFailed = "couldn't make the download, so nothing was downloaded. Check that the disk HOPS keeps its " +
-	"data on has room, then try again"
+const archiveFailed = "couldn't make the download, so nothing was downloaded. " +
+	plainerr.DataFolderCheckSentence + ", then try again"
 
 // The plain words of a download whose backup file is gone, or can't be read.
 const (
@@ -453,8 +454,8 @@ type AddedBackup struct {
 }
 
 const (
-	addFromFileFailed = "couldn't add the backup, and nothing was stored. Check that the disk HOPS keeps its data on " +
-		"has room, then try again"
+	addFromFileFailed = "couldn't add the backup, and nothing was stored. " +
+		plainerr.DataFolderCheckSentence + ", then try again"
 	notAHOPSBackup = "this file is not a HOPS backup"
 )
 

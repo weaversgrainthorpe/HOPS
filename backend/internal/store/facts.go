@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"strings"
 )
 
@@ -28,7 +29,7 @@ var ErrNoAdmin = errors.New("HOPS has no admin account on this data")
 const (
 	factsReadFailed  = "couldn't read HOPS's own records. Restart HOPS from Settings › Global settings"
 	factsWriteFailed = "couldn't write HOPS's own records. Restart HOPS from Settings › Global settings; if it " +
-		"keeps happening, check the disk HOPS keeps its data on has room"
+		"keeps happening, " + plainerr.DataFolderCheck
 )
 
 // DataFacts is the data_facts row.

@@ -712,7 +712,7 @@ func TestUpgradeSafetyBackupFails(t *testing.T) {
 	// no copy is claimed (review 1, #3, #5d).
 	const gone = "HOPS made the backup before the upgrade, but it isn't in its backups folder (or it is empty), so HOPS " +
 		"didn't change your data. Start HOPS again: it makes the backup again. If this keeps happening, check that HOPS " +
-		"can write to its backups folder and that the disk has room"
+		"is allowed to change its data folder and that the disk it is on is working"
 	const empty = "hops-backup-2026-11-29_00-00-00Z_pre-upgrade-to-3.2.0.db.gz"
 	for name, file := range map[string]string{"missing": "hops-backup-nowhere.db", "empty": empty} {
 		_, err = Upgrade(context.Background(), in.db, in.dir, "3.2.0", func(context.Context) (string, error) {

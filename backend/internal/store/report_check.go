@@ -90,8 +90,7 @@ func uncheckedLine(why string) func(NoticeItem) string {
 		line := "Your saved data: HOPS couldn't check it when it started" + because + ". The database file itself was " +
 			"checked and is sound. To check it now: " + checkNow
 		if why == CheckWhyPictureFiles { // the pictures folder is in the data folder: HOPS's one wording for it (tenet 12)
-			line += "; if it can't again, check that HOPS can use its data folder (About HOPS, " + plainerr.AboutButtonWhere +
-				", shows where it is)"
+			line += "; if it can't again, " + plainerr.DataFolderCheck
 		}
 		return line
 	}

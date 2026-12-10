@@ -97,7 +97,9 @@ func (e *DatabaseDamaged) Error() string {
 
 // The plain words of a backup that couldn't be made.
 const (
-	backupMakeAdvice  = "Check that the disk HOPS keeps its data on has room and that HOPS may write to its backups folder"
+	// backupMakeAdvice: the backups folder is in the data folder, so HOPS's one data-folder sentence (the room advice
+	// only when the cause is a full disk: backupMakeAdviceFor).
+	backupMakeAdvice  = plainerr.DataFolderCheckSentence
 	backupMakeLead    = "couldn't make the backup, and none was kept"
 	backupMakeFailed  = backupMakeLead + ". " + backupMakeAdvice + ", then try again"
 	backupCheckFailed = "couldn't make the backup: the new copy failed its check, so it wasn't kept. Try again; if it " +
@@ -109,19 +111,25 @@ const (
 func makeFailed(step string, err error) *Failure {
 	f := failure(backupMakeFailed, step, err)
 	if c := plainerr.Cause(err); c != "" {
-		f.What = backupMakeLead + ": " + c + ". " + backupMakeAdvice + ", then try again"
+		f.What = backupMakeLead + ": " + c + ". " + backupMakeAdviceFor(err) + ", then try again"
 	}
 	return f
 }
 
-// BackupMakeAdvice is what to do about a backup that couldn't be made for want of room or of leave to write
-// (ok false for any other failure, whose own plain words say it).
+// BackupMakeAdvice is what to do about a backup that couldn't be made (ok false for any other failure, whose own plain
+// words say it).
 func BackupMakeAdvice(err error) (advice string, ok bool) {
 	var f *Failure
 	if errors.As(err, &f) && strings.HasPrefix(f.What, backupMakeLead) {
-		return backupMakeAdvice, true
+		return backupMakeAdviceFor(f.Err), true
 	}
 	return "", false
+}
+
+// backupMakeAdviceFor is what to check after a backup couldn't be made for err: the room advice only when the disk
+// is full (dispatch 3.6e item 6).
+func backupMakeAdviceFor(err error) string {
+	return plainerr.Capital(plainerr.DataFolderCheckFor(err))
 }
 
 // BackupHooks are test seams: each does nothing unless a test sets it (tenet 2's named exception for a seam

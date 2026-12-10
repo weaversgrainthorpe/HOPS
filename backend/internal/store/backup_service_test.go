@@ -210,11 +210,37 @@ func TestABackupThatCantBeMadeSaysWhy(t *testing.T) {
 	_, err := f.s.Make(context.Background(), backupByYou, "")
 	var fail *Failure
 	if !errors.As(err, &fail) || !strings.HasPrefix(fail.What, "couldn't make the backup, and none was kept: the disk is full. ") ||
-		!strings.Contains(fail.What, "Check that the disk HOPS keeps its data on has room") {
+		!strings.Contains(fail.What, "the disk is full. Check the disk HOPS keeps its data on has room, then try again") {
 		t.Fatalf("Make = %v", err)
 	}
 	if _, ok := BackupMakeAdvice(err); !ok {
 		t.Fatal("the advice isn't found for a failure that says its cause")
+	}
+}
+
+// Dispatch 3.6e item 6: the room advice only where the cause is a full disk; a backup HOPS isn't allowed to write
+// says HOPS's one data-folder sentence instead, and so does its advice for the page's warning.
+func TestABackupHOPSMayNotWriteNamesTheDataFolderNotTheRoom(t *testing.T) {
+	f := newBackupFixture(t)
+	f.s.SetHooks(BackupHooks{Create: func(string) error {
+		return &fs.PathError{Op: "open", Path: "hops-backup.db", Err: fs.ErrPermission}
+	}})
+	_, err := f.s.Make(context.Background(), backupByYou, "")
+	var fail *Failure
+	want := "Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is)"
+	if !errors.As(err, &fail) || !strings.Contains(fail.What, want) || strings.Contains(fail.What, "has room") {
+		t.Fatalf("Make = %v", err)
+	}
+	if advice, ok := BackupMakeAdvice(err); !ok || advice != want {
+		t.Fatalf("BackupMakeAdvice = %q, %v", advice, ok)
+	}
+	// A full disk keeps the room advice in both.
+	f.s.SetHooks(BackupHooks{Create: func(string) error {
+		return &fs.PathError{Op: "write", Path: "hops-backup.db", Err: syscall.ENOSPC}
+	}})
+	_, err = f.s.Make(context.Background(), backupByYou, "")
+	if advice, ok := BackupMakeAdvice(err); !ok || advice != "Check the disk HOPS keeps its data on has room" {
+		t.Fatalf("BackupMakeAdvice on a full disk = %q, %v", advice, ok)
 	}
 }
 

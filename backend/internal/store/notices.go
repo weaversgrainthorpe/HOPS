@@ -131,15 +131,14 @@ var noticeKinds = map[string]NoticeKind{
 	// Start-up's records after a committed upgrade (Detail, logged: why; Subject of version-not-recorded: the release).
 	"upgrade-not-recorded": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS converted your data" + inBrackets(n.When) + " and it is in use, but it couldn't note what went wrong after the conversion, " +
-			"so some old files may still be in its data folder. Check that the disk HOPS keeps its data on has room"
+			"so some old files may still be in its data folder. " + plainerr.DataFolderCheckSentence
 	}},
 	"upgrade-tidy-not-recorded": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't note that it finished tidying up after converting your data" + inBrackets(n.When) + ", so it tidies up again when " +
-			"it next starts; nothing more is removed. Check that the disk HOPS keeps its data on has room"
+			"it next starts; nothing more is removed. " + plainerr.DataFolderCheckSentence
 	}},
 	"version-not-recorded": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS couldn't note that version" + space(n.Subject) + " now uses this data" + inBrackets(n.When) + ". Check that the disk HOPS " +
-			"keeps its data on has room"
+		return "HOPS couldn't note that version" + space(n.Subject) + " now uses this data" + inBrackets(n.When) + ". " + plainerr.DataFolderCheckSentence
 	}},
 	// Subject: "undone" or "applied"; Detail (logged): what the undo found.
 	"restore-recovered": {About: AboutInstall, Words: func(n ShownNotice) string {
@@ -415,7 +414,7 @@ var ErrNoNotice = errors.New("that notice isn't there any more; reload the page"
 
 const (
 	noticeFailed = "couldn't record a notice for the admin. Restart HOPS from Settings › Global settings; if it " +
-		"keeps happening, check the disk HOPS keeps its data on has room"
+		"keeps happening, " + plainerr.DataFolderCheck
 	noticeReadFailed = "couldn't read the notices. Reload the page; if it keeps happening, restart HOPS from " +
 		"Settings › Global settings"
 )

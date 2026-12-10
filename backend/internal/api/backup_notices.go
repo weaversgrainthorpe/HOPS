@@ -193,7 +193,7 @@ func backupProblemWords(p store.BackupProblem) notice {
 			"the next backup and once a day. Delete or replace the unreadable backup in Settings › Backups.", at, p.Reason)
 	case database.ProblemAtticDeleteFailed:
 		text = fmt.Sprintf("HOPS couldn't clean up deleted pictures (%s): %s. It tries again after the next backup and once a day; if this stays, "+
-			"check that HOPS can use its data folder (About HOPS, %s, shows where it is).", at, p.Reason, plainerr.AboutButtonWhere)
+			"%s.", at, p.Reason, plainerr.DataFolderCheck)
 	case database.ProblemAtticLarge:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
 	case database.ProblemJournalLeft, database.ProblemJournalMode, database.ProblemAppIcons, database.ProblemTempFilesLeft:

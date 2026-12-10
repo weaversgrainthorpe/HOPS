@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"strings"
 )
 
@@ -56,7 +57,7 @@ const (
 	addFailed = "couldn't add the picture, nothing was changed. Try again; if it keeps happening, restart HOPS from " +
 		"Settings › Global settings"
 	pictureWriteFailed = "couldn't add the picture, nothing was changed: HOPS couldn't write it into its data folder. " +
-		"Check the disk HOPS keeps its data on has room, then try again"
+		plainerr.DataFolderCheckSentence + ", then try again"
 	changeFailed = "couldn't make the change, nothing was changed. Try again; if it keeps happening, restart HOPS from " +
 		"Settings › Global settings"
 	picturesCheckFailed = "couldn't check the pictures. Try again; if it keeps happening, restart HOPS from Settings › Global settings"

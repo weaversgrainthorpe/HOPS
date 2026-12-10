@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"strings"
 )
 
@@ -77,7 +78,8 @@ func failure(what, step string, err error) *Failure {
 	if err != nil {
 		d += ": " + err.Error()
 	}
-	return &Failure{What: what, Technical: d, Err: err}
+	// The data folder's what-to-do says the room advice only when the cause is a full disk (dispatch 3.6e item 6).
+	return &Failure{What: plainerr.RoomWhenFull(what, err), Technical: d, Err: err}
 }
 
 // The plain words of the two failures.

@@ -103,13 +103,11 @@ const (
 	// so this HOPS doesn't use the data (tenet 9: "if that backup fails, the conversion is refused rather than
 	// attempted").
 	safetyBackupFailedText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it makes a " +
-		"safety backup before using it, and that backup couldn't be made (%s). HOPS didn't change your data. Check " +
-		"that the disk HOPS keeps its data on has room and that HOPS may write to its backups folder, then start " +
-		"HOPS again"
+		"safety backup before using it, and that backup couldn't be made (%s). HOPS didn't change your data. %s, " +
+		"then start HOPS again"
 	// unknownRecordText: the value recorded is in HOPS's log only (review 1, finding 16b; fix round 25).
 	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using " +
-		"it, and that backup couldn't be made (%s). HOPS didn't change your data. Check that the disk HOPS keeps " +
-		"its data on has room and that HOPS may write to its backups folder, then start HOPS again"
+		"it, and that backup couldn't be made (%s). HOPS didn't change your data. %s, then start HOPS again"
 	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it. Start the newer " +
 		"HOPS again"
 )
@@ -140,7 +138,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.Reason(err))}, true
+			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.Reason(err), startCheck(err))}, true
 		}
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
@@ -149,7 +147,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " + running + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
 			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(safetyBackupFailedText, version.Release(running),
-				version.Release(f.LastRunVersion), plainerr.Reason(err))}, true
+				version.Release(f.LastRunVersion), plainerr.Reason(err), startCheck(err))}, true
 		}
 	}
 	return api.UpgradeOutcome{}, false
@@ -215,4 +213,10 @@ func fetchOutsidePicture(ctx context.Context, address string, w io.Writer) error
 		return &store.FetchFailed{Reason: "site-error", Detail: fmt.Sprintf("the site answered %d", status)}
 	}
 	return nil
+}
+
+// startCheck is what to check after the safety backup couldn't be made for err, on the can't-start page: the room
+// advice only when the disk is full (dispatch 3.6e item 6).
+func startCheck(err error) string {
+	return plainerr.Capital(plainerr.DataFolderCheckAtStartFor(err))
 }

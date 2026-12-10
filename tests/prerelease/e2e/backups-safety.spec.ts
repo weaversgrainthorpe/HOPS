@@ -159,7 +159,7 @@ c.commit()
 		expect((await resp.json()).warning).toContain(lead);
 		const warn = page.locator('.toast.toast-warning', { hasText: lead });
 		await expect(warn).toBeVisible();
-		await expect(warn).toContainText('may write to its backups folder; the next change makes one.');
+		await expect(warn).toContainText('Check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, or in its ☰ menu, shows where it is); the next change makes one.');
 		// Not a 4-second flash: still there well after an ordinary toast would have gone.
 		await page.waitForTimeout(6_000);
 		await expect(warn).toBeVisible();

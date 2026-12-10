@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"io/fs"
 	"os"
@@ -171,11 +172,11 @@ const (
 	// upgradeOldUnreadableToDo: HOPS couldn't read part of the old data it was upgrading (review R24-3): nothing changed,
 	// so the HOPS the admin had before still opens it.
 	upgradeOldUnreadableToDo = upgradeUnreadableToDo + ". The HOPS you had before still opens your data"
-	upgradeBackupGoneToDo    = "Start HOPS again: it makes the backup again. If this keeps happening, check that HOPS can " +
-		"write to its backups folder and that the disk has room"
+	upgradeBackupGoneToDo    = "Start HOPS again: it makes the backup again. If this keeps happening, " +
+		plainerr.DataFolderCheckAtStart
 	// upgradeWriteFailed: the one transaction couldn't be started or committed.
 	upgradeWriteFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't " +
-		"save the converted data (check the disk HOPS keeps its data on has room)"
+		"save the converted data (" + plainerr.DataFolderCheckAtStart + ")"
 	upgradeBackupGone = "HOPS made the backup before the upgrade, but it isn't in its backups folder (or it is " +
 		"empty), so HOPS didn't change your data"
 	upgradeCheckFailed = "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: the converted " +
