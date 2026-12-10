@@ -6,7 +6,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -106,5 +108,40 @@ func TestARejectedUpgradeSaysTheOlderHOPSStillOpensTheData(t *testing.T) {
 		if !uf.AsksForReport() {
 			t.Errorf("%s: no report asked for: %q", name, plain)
 		}
+	}
+}
+
+// Review 3.6e F8: a store failure met inside the upgrade (a notice, the report or HOPS's own records it couldn't write,
+// upgrade_changes.go via writeChanges) reaches the can't-start page, which has no Settings, no top bar and no About
+// HOPS. Its words keep only what couldn't be done, after what the upgrade did, with the data-folder check in its
+// can't-start form (the room advice when the disk is full); the page's step says what to do.
+func TestAStoreFailureInsideTheUpgradeIsSaidForTheCantStartPage(t *testing.T) {
+	u := &upgrade{release: "3.2.0", backedUp: true}
+	for _, c := range []struct {
+		what string
+		err  error
+		want string
+	}{
+		{noticeFailed, errors.New("disk I/O error"), "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS " +
+			"couldn't record a notice for the admin (" + "check that HOPS is allowed to change its data folder and that the disk it is on is working)"},
+		{reportFailed, &os.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}, "The upgrade stopped and changed nothing, so HOPS keeps " +
+			"your data as it was: HOPS couldn't record the report of the upgrade or the restore (check the disk HOPS keeps its data on has room)"},
+		{factsWriteFailed, errors.New("x"), "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS " +
+			"couldn't write its own records (check that HOPS is allowed to change its data folder and that the disk it is on is working)"},
+	} {
+		f := u.fail(UpgradeFailConvert, failure(c.what, "a step", c.err))
+		if f.What != c.want {
+			t.Errorf("%q:\n got %q\nwant %q", c.what, f.What, c.want)
+		}
+		for _, bad := range []string{"Settings", "About HOPS", "top bar", "Restart HOPS"} {
+			if strings.Contains(f.What, bad) {
+				t.Errorf("%q: the can't-start page has no %s: %q", c.what, bad, f.What)
+			}
+		}
+	}
+	// A failure worded as a whole sentence of its own keeps its words.
+	whole := "HOPS couldn't read its old table of icons, so it changed nothing and keeps your data as it was"
+	if f := u.fail(UpgradeFailConvert, failure(whole, "reading icons", errors.New("x"))); f.What != whole {
+		t.Errorf("a whole sentence: %q", f.What)
 	}
 }

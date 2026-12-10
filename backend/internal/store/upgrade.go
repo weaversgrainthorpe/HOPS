@@ -286,6 +286,9 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 	}
 	f := &UpgradeFailure{Kind: kind, BackupHolds: u.backedUp, Release: ReleaseOf(u.release), Err: err, What: plainOf(err),
 		Technical: technicalOf(err)}
+	if w, ok := atStartWhat(kind, err); ok {
+		f.What = w
+	}
 	switch kind {
 	case UpgradeFailBackup:
 		f.What, f.ToDo = upgradeBackupWhat, upgradeBackupToDo
@@ -296,6 +299,29 @@ func (u *upgrade) fail(kind string, err error) *UpgradeFailure {
 		f.ToDo = upgradeOldUnreadableToDo
 	}
 	return f
+}
+
+// atStartWhat is a store failure met inside the upgrade, said for the can't-start page (review 3.6e F8): the store's
+// words end with what to do while HOPS is open ("Restart HOPS from Settings › Global settings", "About HOPS, the ⓘ in
+// the top bar"), which that page has none of, so only what couldn't be done is kept, after what the upgrade did, with
+// the data-folder check in its can't-start form (the room advice when the disk is full). The page's step says what to
+// do. False for any other error, and for a failure whose words are a whole sentence of their own (convertFailed).
+func atStartWhat(kind string, err error) (string, bool) {
+	var fl *Failure
+	if !errors.As(err, &fl) {
+		return "", false
+	}
+	lead, _, _ := strings.Cut(fl.What, ". ")
+	lead = strings.TrimSuffix(lead, ".")
+	if !strings.HasPrefix(lead, "couldn't ") {
+		return "", false
+	}
+	w := "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS " +
+		strings.Replace(lead, "HOPS's own", "its own", 1)
+	if kind == UpgradeFailConvert {
+		w += " (" + plainerr.DataFolderCheckAtStartFor(err) + ")"
+	}
+	return w, true
 }
 
 // plainOf is an error's plain words (the store's errors have them); any other is said as a stop.
