@@ -34,7 +34,8 @@ func pemOf(der []byte) string {
 // iconPointer is an old icon text as a pointer: a set icon's or an app icon's key HOPS has, or "" (with ok
 // false) when HOPS can't use it.
 // Old data names an icon as an Iconify key ("mdi:server"), a packaged Dashboard Icons picture
-// ("/api/icons/dashboard/plex.svg") or a bare packaged name ("plex", as detectors do: discovery.RouteTileIcon).
+// ("/api/icons/dashboard/plex.svg") or a bare packaged name ("plex", as 3.1.0's detectors did). This is the one
+// place a bare name is read: everything after the upgrade names a packaged icon by its pointer ("app:plex").
 // A picture of yours ("/icons/<file>") isn't a built-in: yourPicture says so, and the caller hands it on.
 func iconPointer(s string) (string, bool, error) {
 	s = strings.TrimSpace(s)

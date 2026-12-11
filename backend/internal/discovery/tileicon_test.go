@@ -37,7 +37,6 @@ func TestRouteTileIcon(t *testing.T) {
 	for _, c := range []struct{ in, name, url string }{
 		{"", "", ""},
 		{"mdi:server", "mdi:server", ""},
-		{"proxmox", "", "/api/icons/dashboard/proxmox.svg"},
 		// A packaged icon's pointer, as detectors name it (owner ruling 2026-12-11); never a path out of the folder.
 		{"app:proxmox", "", "/api/icons/dashboard/proxmox.svg"},
 		{"app:../hops", "", ""},
@@ -50,6 +49,10 @@ func TestRouteTileIcon(t *testing.T) {
 		{"/anything", "", ""},
 		{"/icons/../hops.db", "", ""},
 		{"/icons/", "", ""},
+		// A bare name is no icon: nothing names one so since the owner's ruling of 2026-12-11 (the one-off
+		// upgrade turns released data's bare names into "app:" pointers), so it never draws a guessed picture.
+		{"proxmox", "", ""},
+		{"Plex", "", ""},
 	} {
 		if n, u := RouteTileIcon(c.in); n != c.name || u != c.url {
 			t.Errorf("RouteTileIcon(%q) = %q, %q; want %q, %q", c.in, n, u, c.name, c.url)

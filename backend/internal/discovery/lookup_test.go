@@ -545,9 +545,9 @@ func TestLookupIconRef(t *testing.T) {
 			t.Errorf("iconRef(%q, %q) = %q, want %q", c.icon, c.iconURL, got, c.want)
 		}
 	}
-	// The answer itself carries it, whatever route set the icon.
+	// The answer itself carries it, whatever route set the icon (a detector names it by its pointer).
 	r := LookupResult{}
-	r.setApp("Plex", "plex")
+	r.setApp("Plex", "app:plex")
 	if got := iconRef(r.Icon, r.IconURL); got != "app:plex" {
 		t.Errorf("a recognised app: iconRef %q, want app:plex", got)
 	}

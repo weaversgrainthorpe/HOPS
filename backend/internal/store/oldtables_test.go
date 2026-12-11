@@ -866,3 +866,24 @@ func TestOldUnreadableWords(t *testing.T) {
 		t.Fatalf("%+v", err)
 	}
 }
+
+// A released detector names a packaged icon by its bare name ("plex", as 3.1.0's detectors did; any case): the
+// upgrade stores it as the pointer "app:plex", the one way HOPS names it since the owner's ruling of 2026-12-11.
+// Nothing after the upgrade reads a bare name (discovery.RouteTileIcon gives one no icon).
+func TestAnOldDetectorsBareIconNameBecomesAPointer(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow,
+		`INSERT INTO user_detectors (id, name, icon, ports, paths, confidence) VALUES ('user/films', 'Films', 'Plex', '[32400]', '["/web"]', 'high')`,
+		`INSERT INTO user_detectors (id, name, icon, ports, paths, confidence) VALUES ('user/vm', 'VMs', 'proxmox', '[8006]', '["/"]', 'high')`)
+	mustUpgradeOld(t, db, OldHOPS3)
+	ds, err := ReadDetectors(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, d := range ds {
+		got[d.Name] = d.Icon
+	}
+	if got["Films"] != "app:plex" || got["VMs"] != "app:proxmox" || len(got) != 2 {
+		t.Fatalf("icons after the upgrade: %v, want Films app:plex and VMs app:proxmox", got)
+	}
+}

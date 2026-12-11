@@ -41,10 +41,10 @@ func packagedIconKnown(slug string) (bool, error) {
 
 // iconExistsLookup is the icon check for the old code's icon and background categories (categoryIconProblem): an icon is valid only when a tile made from it
 // draws (discovery.RouteTileIcon). That is an Iconify "prefix:name", a
-// packaged Dashboard Icons slug, a packaged Dashboard Icons picture
-// (/api/icons/dashboard/<slug>.svg), or a picture of the icon library
-// (/icons/…, with its row). A bare icon id is refused: it would be routed as a
-// Dashboard Icons slug and draw nothing. A lookup that fails (the database, the
+// packaged Dashboard Icons picture (/api/icons/dashboard/<slug>.svg), or a
+// picture of the icon library (/icons/…, with its row). Anything else, a bare
+// name ("plex") included, is refused: RouteTileIcon gives a bare name no icon,
+// so taking one would store a category with its icon quietly dropped. A lookup that fails (the database, the
 // packaged icons or the icon names list can't be read) is an error, wrapped in
 // errIconCheck: the caller answers 500 "Couldn't check the icon",
 // never "that icon can't be used" (Task 82 fix round 1, no silent failures).
@@ -86,7 +86,7 @@ func (r *Router) iconExistsCheck(id string) (bool, error) {
 	if iconifyName.MatchString(id) {
 		return iconifyNameKnown(id)
 	}
-	return packagedIconKnown(id)
+	return false, nil
 }
 
 // iconifyNameKnown: a well-formed Iconify name that is short enough to store (the icon library's
@@ -148,7 +148,7 @@ func otherIconSet(s string) bool {
 // can't have this icon, or "" when it can. A category's icon is optional (Task 87): an empty icon is none, and
 // passes. Any other is checked by this one rule (iconExistsLookup): an Iconify name, or a picture HOPS serves (one of
 // the icon library's, such as an upload in Uploads, or a packaged Dashboard Icons picture), so every list of
-// categories draws it. The icon is normalised in place, a packaged slug becoming its picture's address. A check that
+// categories draws it. The icon is normalised in place (an Iconify name lower-cased). A bare name is refused. A check that
 // failed is the error (answer it with writeIconCheckFailure, a 500), never a problem with the icon. (Discovery's
 // categories are on the tables since 3.7b b13: their icon is a pointer the store checks.)
 func (r *Router) categoryIconProblem(icon *string) (string, error) {

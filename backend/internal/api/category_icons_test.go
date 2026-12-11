@@ -48,8 +48,9 @@ func TestIconCategoryIconIsChecked(t *testing.T) {
 	if got := iconOf("pic"); got != "/icons/up-pic.png" {
 		t.Errorf("picture icon: %q", got)
 	}
-	// Refused on create: not an icon, a picture HOPS doesn't have, an unknown bundled name.
-	for _, bad := range []string{"not an icon", "/icons/missing.png", "mdi:no-such-icon-at-all", "javascript:alert(1)", "https://example.invalid/x.png"} {
+	// Refused on create: not an icon, a picture HOPS doesn't have, an unknown bundled name, and a bare packaged
+	// name ("plex": nothing names an icon so since the owner's ruling of 2026-12-11, and a tile would draw none).
+	for _, bad := range []string{"not an icon", "/icons/missing.png", "mdi:no-such-icon-at-all", "javascript:alert(1)", "https://example.invalid/x.png", "plex", "Plex"} {
 		if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": "bad", "name": "Bad", "icon": bad}); code != http.StatusBadRequest {
 			t.Errorf("create with %q: %d %v", bad, code, out)
 		}

@@ -13,12 +13,15 @@ import (
 // DashboardIconPrefix is where a packaged Dashboard Icon is served.
 const DashboardIconPrefix = "/api/icons/dashboard/"
 
-// RouteTileIcon routes a suggested icon into a tile's fields: an Iconify name
-// ("mdi:server", anything with a colon) stays an icon; a picture HOPS serves
-// ("/icons/…", "/api/icons/dashboard/….svg": what the icon editor stores for
-// a detector, a fingerprint or a category) is the tile's picture as it is; a
-// bare slug ("proxmox") is the packaged Dashboard Icon of that name. At most
-// one of the two is set; "" gives neither.
+// RouteTileIcon routes a suggested icon into a tile's fields: a packaged
+// Dashboard Icon's pointer ("app:proxmox", how detectors name it since the
+// owner's ruling of 2026-12-11) is that icon's picture; any other name with a
+// colon ("mdi:server") stays an icon; a picture HOPS serves ("/icons/…",
+// "/api/icons/dashboard/….svg": what the old code's icon and background
+// categories store) is the tile's picture as it is. Anything else, a bare name
+// ("proxmox") included, gives neither: no icon is named that way any more (the
+// one-off upgrade turns released data's bare names into "app:" pointers). At
+// most one of the two is set; "" gives neither.
 func RouteTileIcon(icon string) (iconName, iconURL string) {
 	switch {
 	case icon == "":
@@ -38,8 +41,7 @@ func RouteTileIcon(icon string) (iconName, iconURL string) {
 	case strings.Contains(icon, ":"):
 		return icon, ""
 	default:
-		// Packaged slugs are lower case ("Plex" from older data is plex.svg).
-		return "", DashboardIconPrefix + strings.ToLower(icon) + ".svg"
+		return "", ""
 	}
 }
 
@@ -55,9 +57,9 @@ func IsServedIconPath(p string) bool {
 	return false
 }
 
-// NormaliseIcon is how a detector's or fingerprint's icon is stored: a picture
-// path as it is (a file name's case matters), anything else (an Iconify name
-// or a packaged slug, which are lower case) trimmed and lower-cased.
+// NormaliseIcon is how an icon of the old code's icon and background categories
+// is checked and stored: a picture path as it is (a file name's case matters),
+// anything else (an Iconify name, lower case) trimmed and lower-cased.
 func NormaliseIcon(icon string) string {
 	icon = strings.TrimSpace(icon)
 	if strings.HasPrefix(icon, "/") {
