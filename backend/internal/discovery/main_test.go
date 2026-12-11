@@ -1,20 +1,22 @@
 package discovery
 
 import (
-	"context"
-	"errors"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 )
 
-// The tests never send mDNS or SSDP to the LAN: a scan in a test gets these no-network stand-ins.
+// The tests never send anything onto the LAN (lan_off_test.go): a scan in a test gets no-network
+// stand-ins, and a run in which any test reached a real LAN sender fails, naming each send.
 func TestMain(m *testing.M) {
-	off := errors.New("LAN multicast is off in tests")
-	browseMDNS = func(context.Context, hostAllowlist) ([]mdnsInstance, error) { return nil, off }
-	browseSSDP = func(context.Context, hostAllowlist) ([]ssdpDevice, error) { return nil, off }
-	// Nor do they check the real router: a scan in a test finds no gateway
-	// unless the test gives it one (Task 116).
-	findGateway = func() (string, error) { return "", errNoDefaultRoute }
-	dockerBridged = func() bool { return false }
-	os.Exit(m.Run())
+	keepOffTheLAN()
+	code := m.Run()
+	if sends := lanSendsRefused(); len(sends) > 0 {
+		fmt.Fprintf(os.Stderr, "FAIL: %d LAN sends reached in tests (each refused):\n  %s\n", len(sends), strings.Join(sends, "\n  "))
+		if code == 0 {
+			code = 1
+		}
+	}
+	os.Exit(code)
 }

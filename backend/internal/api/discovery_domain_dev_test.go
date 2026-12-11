@@ -14,9 +14,9 @@ import (
 // A new scan sent with a home domain (a page from before Task 110) is
 // started without it: the field is ignored, like any field the API doesn't
 // know, and the stored scan has no home domain. Dev build only: it starts a
-// real scan of 127.0.0.1, with LAN multicast switched off.
+// real scan of 127.0.0.1, which asks the LAN nothing (TestMain's stand-ins,
+// lan_off_test.go).
 func TestCreateScan_IgnoresHomeDomain(t *testing.T) {
-	discovery.DisableLANMulticast()
 	r, router, db := setupTestRouterInDir(t, t.TempDir())
 	c := newClient(t, router)
 	seed(t, db)
@@ -56,9 +56,8 @@ func endScan(t *testing.T, r *Router, db *sql.DB, id string) {
 // domain is remembered for the next New scan form. A re-scan sends the
 // scan's own domain again and gets it. A scan started with the box empty
 // has none and clears the memory. Dev build only: real scans of 127.0.0.1,
-// with LAN multicast switched off.
+// which ask the LAN nothing (TestMain's stand-ins, lan_off_test.go).
 func TestCreateScan_KeepsAndRemembersItsDomain(t *testing.T) {
-	discovery.DisableLANMulticast()
 	r, router, db := setupTestRouterInDir(t, t.TempDir())
 	c := newClient(t, router)
 	seed(t, db)
