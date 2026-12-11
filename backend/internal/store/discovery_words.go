@@ -269,8 +269,9 @@ const PrivateEntriesWords = "This check is from a backup you restored. Backups d
 
 // fileCountsWords is a file check's counts line: of found addresses, rows became results (the file's own
 // addresses, not a path word's finds) and the rest went to the groups in counts. A group absent from counts (a
-// restored check's left-out group, or every group when the check's addresses couldn't all be saved) is "an unknown
-// number", never 0 (R2); every count is in the one number style and agrees with its verb (counted, R30).
+// restored check's left-out group, or every group counted from the saved addresses when they couldn't all be
+// saved) is "an unknown number", never 0 (R2); every count is in the one number style and agrees with its verb
+// (counted, R30).
 func fileCountsWords(found, rows int, counts map[string]int) string {
 	g := func(group, one, many string) string {
 		n, known := counts[group]
@@ -385,9 +386,9 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "HOPS no longer has the addresses from this file (it keeps them only while the check runs), so nothing was checked. Give it the file again on Settings › Discovery › Sites from a file."
 	},
 	scanfacts.WarnFileEntriesNotSaved: func(Warning, warningContext) string {
-		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses and how many there " +
-			"were in each group isn't known. Check the file again on Settings › Discovery › Sites from a file to see them all. " +
-			plainerr.LogsHaveReason + "."
+		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses, and the counts " +
+			"that come from those lists aren't known. Check the file again on Settings › Discovery › Sites from a file to see " +
+			"them all. " + plainerr.LogsHaveReason + "."
 	},
 	scanfacts.WarnFileCountLost: func(w Warning, _ warningContext) string {
 		return "HOPS lost count of " + counted.Words(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. " + plainerr.LogsHaveReason + "."

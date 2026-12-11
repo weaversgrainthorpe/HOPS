@@ -15,10 +15,16 @@ import (
 // fileCheckFor starts a file check of a file of found addresses, with these entries.
 func fileCheckFor(t *testing.T, found int, entries []FileEntry) (*ScanSink, Run) {
 	t.Helper()
+	return fileCheckOf(t, discovery.FileUploadNotes{Found: found}, entries)
+}
+
+// fileCheckOf starts a file check of an upload that read these facts from the file, with these entries.
+func fileCheckOf(t *testing.T, upload discovery.FileUploadNotes, entries []FileEntry) (*ScanSink, Run) {
+	t.Helper()
 	ctx := context.Background()
 	sink := &ScanSink{DB: created(t)}
 	scan := &discovery.Scan{CIDR: discovery.FileScanCIDR, Intensity: discovery.IntensityFile}
-	run, err := sink.Start(ctx, discovery.NewScanOf(scan, &discovery.FilePlan{Upload: discovery.FileUploadNotes{Found: found}}, 100))
+	run, err := sink.Start(ctx, discovery.NewScanOf(scan, &discovery.FilePlan{Upload: upload}, 100))
 	must(t, err)
 	if len(entries) > 0 {
 		must(t, sink.AddFileEntries(ctx, run, entries))
@@ -105,31 +111,32 @@ func TestPublicSitesAreListedOncePerHost(t *testing.T) {
 	}
 }
 
-// When some of the file's addresses couldn't be saved (file-entries-not-saved), no group's count is known: each is
-// absent and the counts line says "an unknown number", never 0; the warning says the counts aren't known. The same
+// When some of the file's addresses couldn't be saved (file-entries-not-saved), no group counted from them is known:
+// each is absent and the counts line says "an unknown number", never 0; the warning says the counts aren't known.
+// The addresses not read are still counted: that number is the upload's own, not the saved addresses'. The same
 // when that warning is one HOPS holds in memory because the tables couldn't take it either.
 func TestAFileCheckWhoseAddressesWerentSavedCountsNoGroup(t *testing.T) {
 	ctx := context.Background()
 	check := func(t *testing.T, got *LatestScan, words string) {
 		t.Helper()
-		if len(got.FileGroupCounts) != 0 {
-			t.Errorf("groups counted %v, want none known", got.FileGroupCounts)
+		if len(got.FileGroupCounts) != 1 || got.FileGroupCounts[discovery.FileGroupNotRead] != 4 {
+			t.Errorf("groups counted %v, want only the 4 not read (the upload's count) known", got.FileGroupCounts)
 		}
 		w := got.File.CountsWords
-		for _, bad := range []string{"0 are", "0 had", "0 didn't", "0 answered", "0 weren't", "1 is a public"} {
+		for _, bad := range []string{"0 are", "0 had", "0 didn't", "0 answered", "0 weren't checked", "1 is a public"} {
 			if strings.Contains(w, bad) {
 				t.Errorf("counts line %q says %q", w, bad)
 			}
 		}
-		for _, want := range []string{"Your file had 2 addresses: 0 became results, an unknown number are other paths of a result",
-			"an unknown number are public sites", "an unknown number weren't checked and an unknown number weren't read."} {
+		for _, want := range []string{"Your file had 6 addresses: 0 became results, an unknown number are other paths of a result",
+			"an unknown number are public sites", "an unknown number weren't checked and 4 weren't read."} {
 			if !strings.Contains(w, want) {
 				t.Errorf("counts line %q lacks %q", w, want)
 			}
 		}
-		want := "HOPS couldn't save some of what this check found, so the lists below may be missing addresses and how " +
-			"many there were in each group isn't known. Check the file again on Settings › Discovery › Sites from a file " +
-			"to see them all. Settings › Logs has the technical reason, until HOPS next restarts."
+		want := "HOPS couldn't save some of what this check found, so the lists below may be missing addresses, and the " +
+			"counts that come from those lists aren't known. Check the file again on Settings › Discovery › Sites from a " +
+			"file to see them all. Settings › Logs has the technical reason, until HOPS next restarts."
 		if words != want {
 			t.Errorf("warning\n%q\nwant\n%q", words, want)
 		}
@@ -137,7 +144,7 @@ func TestAFileCheckWhoseAddressesWerentSavedCountsNoGroup(t *testing.T) {
 		plainWords(t, words)
 	}
 	t.Run("saved warning", func(t *testing.T) {
-		sink, run := fileCheckFor(t, 2, []FileEntry{{Group: discovery.FileGroupPublic, Address: "a.example.com"}})
+		sink, run := fileCheckOf(t, discovery.FileUploadNotes{Found: 6, NotRead: 4}, []FileEntry{{Group: discovery.FileGroupPublic, Address: "a.example.com"}})
 		_, err := sink.AddWarning(ctx, run, Warning{Kind: scanfacts.WarnFileEntriesNotSaved})
 		must(t, err)
 		_, err = sink.Finish(ctx, run, ScanEnd{State: discovery.StateComplete, At: 200})
@@ -146,7 +153,7 @@ func TestAFileCheckWhoseAddressesWerentSavedCountsNoGroup(t *testing.T) {
 		check(t, got, got.Warnings[0].Words)
 	})
 	t.Run("held in memory", func(t *testing.T) {
-		sink, run := fileCheckFor(t, 2, []FileEntry{{Group: discovery.FileGroupPublic, Address: "a.example.com"}})
+		sink, run := fileCheckOf(t, discovery.FileUploadNotes{Found: 6, NotRead: 4}, []FileEntry{{Group: discovery.FileGroupPublic, Address: "a.example.com"}})
 		_, err := sink.Finish(ctx, run, ScanEnd{State: discovery.StateComplete, At: 200})
 		must(t, err)
 		got := readLatest(t, sink)

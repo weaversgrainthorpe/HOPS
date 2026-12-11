@@ -221,13 +221,19 @@ func (s *LatestScan) TakeUnsaved(ws []Warning) []Warning {
 }
 
 // countFile words a file check's counts line, once it has ended. If ws says some of the file's addresses couldn't
-// be saved, no group's count is known (each absent, "an unknown number"), as for a restored check's left-out groups.
+// be saved, no group counted from them is known (each absent, "an unknown number"), as for a restored check's
+// left-out groups. The addresses not read keep their count: it is the upload's own (readFileEntries), not the saved
+// addresses'.
 func (s *LatestScan) countFile(ws []Warning) {
 	if s.File == nil {
 		return
 	}
 	if slices.ContainsFunc(ws, func(w Warning) bool { return w.Kind == scanfacts.WarnFileEntriesNotSaved }) {
-		clear(s.FileGroupCounts)
+		for g := range s.FileGroupCounts {
+			if g != discovery.FileGroupNotRead {
+				delete(s.FileGroupCounts, g)
+			}
+		}
 	}
 	if s.State == discovery.StateRunning {
 		return
