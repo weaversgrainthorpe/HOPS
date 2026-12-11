@@ -9,7 +9,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
@@ -130,33 +129,11 @@ func gatewayProblemWords(problem, address string) string {
 	return unrecognised("HOPS didn't check this computer's gateway", problem) + "."
 }
 
-// noAnswerWords: why an address gave no answer (lookupErrorText, the refused port, a name now outside).
+// noAnswerWords: why an address gave no answer, in discovery's words (NoAnswerWords, the one place they are
+// written, shared with Look up).
 func noAnswerWords(cause string) string {
-	switch cause {
-	case scanfacts.NoAnswerBadPort:
-		return "HOPS doesn't open that port: it isn't for web pages"
-	case scanfacts.NoAnswerTimeout:
-		return "no answer within " + hopstime.DurationWords(discovery.LookupTimeout)
-	case scanfacts.NoAnswerNameNotFound:
-		return plainerr.NetNameNotFound
-	case scanfacts.NoAnswerBlocked:
-		return "HOPS does not connect to that kind of address"
-	case scanfacts.NoAnswerRefused:
-		return plainerr.NetNothingListening
-	case scanfacts.NoAnswerUnreachable:
-		return plainerr.NetCantReach
-	case scanfacts.NoAnswerClosed:
-		return "the server " + plainerr.NetCutOff
-	case scanfacts.NoAnswerClosedNoAnswer:
-		return "the server closed the connection without an answer"
-	case scanfacts.NoAnswerPlainHTTP:
-		return "it answers plain http://, not https://"
-	case scanfacts.NoAnswerTLS:
-		return "the secure (https) connection could not be set up"
-	case scanfacts.NoAnswerOther:
-		return "the server did not answer properly"
-	case scanfacts.NoAnswerNameOutside:
-		return "its name now leads outside your home network, so HOPS didn't open it"
+	if w, ok := discovery.NoAnswerWords(cause); ok {
+		return w
 	}
 	return "no answer, for a reason this HOPS doesn't recognise (" + quoted(cause) + ")"
 }

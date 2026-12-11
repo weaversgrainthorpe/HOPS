@@ -216,7 +216,7 @@ func init() {
 }
 
 // errBadPort: a port that isn't for web pages (fileBadPorts).
-var errBadPort = lookupSaid("HOPS doesn't open that port: it isn't for web pages")
+var errBadPort = errors.New("discovery: a port that isn't for web pages")
 
 // dial dials only home addresses: an IP literal must be one, and a name is
 // resolved here (paced, once per check) and dialled only at its home IPs,

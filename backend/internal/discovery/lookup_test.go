@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"io"
 	"net"
@@ -362,6 +365,53 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 		if got := lookupErrorText(c.err); got != c.want {
 			t.Errorf("lookupErrorText(%v) = %q, want %q", c.err, got, c.want)
 		}
+	}
+}
+
+// One classification (tenet 12): every no-answer cause a scan writes is the cause Look up words, with the same
+// words, from the one place they are written (NoAnswerWords).
+func TestEveryNoAnswerCauseIsLookUpsWordsToo(t *testing.T) {
+	cases := []struct {
+		err   error
+		cause string
+		words string
+	}{
+		{errBadPort, scanfacts.NoAnswerBadPort, "HOPS doesn't open that port: it isn't for web pages"},
+		{&url.Error{Op: "Get", URL: "http://x", Err: context.DeadlineExceeded}, scanfacts.NoAnswerTimeout,
+			"no answer within " + hopstime.DurationWords(LookupTimeout)},
+		{&net.DNSError{Err: "no such host", Name: "nas.invalid", IsNotFound: true}, scanfacts.NoAnswerNameNotFound, plainerr.NetNameNotFound},
+		{fmt.Errorf("dial: %w", netguard.ErrBlocked), scanfacts.NoAnswerBlocked, "HOPS does not connect to that kind of address"},
+		{fmt.Errorf("dial: %w", syscall.ECONNREFUSED), scanfacts.NoAnswerRefused, plainerr.NetNothingListening},
+		{fmt.Errorf("dial: %w", syscall.EHOSTUNREACH), scanfacts.NoAnswerUnreachable, plainerr.NetCantReach},
+		{fmt.Errorf("x: %w", syscall.ECONNRESET), scanfacts.NoAnswerClosed, "the server " + plainerr.NetCutOff},
+		{&url.Error{Op: "Get", URL: "http://x", Err: io.ErrUnexpectedEOF}, scanfacts.NoAnswerClosedNoAnswer,
+			"the server closed the connection without an answer"},
+		{errors.New("http: server gave HTTP response to HTTPS client"), scanfacts.NoAnswerPlainHTTP, "it answers plain http://, not https://"},
+		{errors.New("remote error: tls: handshake failure"), scanfacts.NoAnswerTLS, "the secure (https) connection could not be set up"},
+		{errors.New("net/http: some internal thing: 0xdeadbeef"), scanfacts.NoAnswerOther, "the server did not answer properly"},
+		{fmt.Errorf("dial: %w", errOutsideHome), scanfacts.NoAnswerNameOutside,
+			"its name now leads outside your home network, so HOPS didn't open it"},
+	}
+	covered := map[string]bool{}
+	for _, c := range cases {
+		covered[c.cause] = true
+		if got := noAnswerCause(c.err); got != c.cause {
+			t.Errorf("noAnswerCause(%v) = %q, want %q", c.err, got, c.cause)
+		}
+		if got := lookupErrorText(c.err); got != c.words {
+			t.Errorf("lookupErrorText(%v) = %q, want %q", c.err, got, c.words)
+		}
+		if got, ok := NoAnswerWords(c.cause); !ok || got != c.words {
+			t.Errorf("NoAnswerWords(%q) = %q, %v", c.cause, got, ok)
+		}
+	}
+	for _, cause := range scanfacts.NoAnswerCauses {
+		if !covered[cause] {
+			t.Errorf("no-answer cause %q has no case here", cause)
+		}
+	}
+	if _, ok := NoAnswerWords("gremlins"); ok {
+		t.Error("an unknown cause was known")
 	}
 }
 

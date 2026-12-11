@@ -548,44 +548,21 @@ type lookupSaid string
 
 func (e lookupSaid) Error() string { return string(e) }
 
-// lookupErrorText says why an address could not be reached, in words. Raw Go
-// error text is never shown: what is not recognised here is "the server did
-// not answer properly" (the raw error is logged by the caller).
+// lookupErrorText says why an address could not be reached, in words: the reason the lookup itself gave
+// (lookupSaid), else the words of its cause (noAnswerCause, NoAnswerWords), the one classification Look up and
+// a scan share. Raw Go error text is never shown: what is not recognised is "the server did not answer
+// properly" (the raw error is logged by the caller).
 func lookupErrorText(err error) string {
 	var said lookupSaid
-	var dnsErr *net.DNSError
-	var recErr tls.RecordHeaderError
-	var certErr *tls.CertificateVerificationError
-	var alert tls.AlertError
-	switch {
-	case errors.As(err, &said):
+	if errors.As(err, &said) {
 		return string(said)
-	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
-		return "no answer within " + hopstime.DurationWords(LookupTimeout)
-	case errors.As(err, &dnsErr):
-		return plainerr.NetNameNotFound
-	case errors.Is(err, netguard.ErrBlocked):
-		return "HOPS does not connect to that kind of address"
-	case errors.Is(err, syscall.ECONNREFUSED):
-		return plainerr.NetNothingListening
-	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
-		return plainerr.NetCantReach
-	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err):
-		// EPIPE, or net/http's "server closed idle connection": the server
-		// hung up before it answered, while the request was still being sent.
-		return "the server " + plainerr.NetCutOff
-	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
-		return "the server closed the connection without an answer"
-	case strings.Contains(err.Error(), "server gave HTTP response to HTTPS client"):
-		return "it answers plain http://, not https://"
-	case errors.As(err, &recErr) || errors.As(err, &certErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
-		return "the secure (https) connection could not be set up"
 	}
-	return "the server did not answer properly"
+	w, _ := NoAnswerWords(noAnswerCause(err))
+	return w
 }
 
-// noAnswerCause is why a fetch got no answer, as its kind (scanfacts.NoAnswerCauses), for what a scan writes
-// into the tables; the same causes lookupErrorText words for Look up, which shows them at once.
+// noAnswerCause is why a fetch got no answer, as its kind (scanfacts.NoAnswerCauses): what a scan writes into
+// the tables, and what Look up words at once (lookupErrorText).
 func noAnswerCause(err error) string {
 	var dnsErr *net.DNSError
 	var recErr tls.RecordHeaderError
@@ -607,6 +584,8 @@ func noAnswerCause(err error) string {
 	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
 		return scanfacts.NoAnswerUnreachable
 	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err):
+		// EPIPE, or net/http's "server closed idle connection": the server
+		// hung up before it answered, while the request was still being sent.
 		return scanfacts.NoAnswerClosed
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return scanfacts.NoAnswerClosedNoAnswer
@@ -616,6 +595,39 @@ func noAnswerCause(err error) string {
 		return scanfacts.NoAnswerTLS
 	}
 	return scanfacts.NoAnswerOther
+}
+
+// NoAnswerWords are the words of a no-answer cause (noAnswerCause), the one place they are written: Look up
+// shows them at once, the store when it reads a scan's rows. false: a cause this HOPS doesn't know (the
+// caller says so).
+func NoAnswerWords(cause string) (string, bool) {
+	switch cause {
+	case scanfacts.NoAnswerBadPort:
+		return "HOPS doesn't open that port: it isn't for web pages", true
+	case scanfacts.NoAnswerTimeout:
+		return "no answer within " + hopstime.DurationWords(LookupTimeout), true
+	case scanfacts.NoAnswerNameNotFound:
+		return plainerr.NetNameNotFound, true
+	case scanfacts.NoAnswerBlocked:
+		return "HOPS does not connect to that kind of address", true
+	case scanfacts.NoAnswerRefused:
+		return plainerr.NetNothingListening, true
+	case scanfacts.NoAnswerUnreachable:
+		return plainerr.NetCantReach, true
+	case scanfacts.NoAnswerClosed:
+		return "the server " + plainerr.NetCutOff, true
+	case scanfacts.NoAnswerClosedNoAnswer:
+		return "the server closed the connection without an answer", true
+	case scanfacts.NoAnswerPlainHTTP:
+		return "it answers plain http://, not https://", true
+	case scanfacts.NoAnswerTLS:
+		return "the secure (https) connection could not be set up", true
+	case scanfacts.NoAnswerOther:
+		return "the server did not answer properly", true
+	case scanfacts.NoAnswerNameOutside:
+		return "its name now leads outside your home network, so HOPS didn't open it", true
+	}
+	return "the server did not answer properly", false
 }
 
 // serverHungUp: net/http's "server closed idle connection", which it also
