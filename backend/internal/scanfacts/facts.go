@@ -12,6 +12,8 @@ var (
 	ErrScanReplaced = errors.New("this scan was replaced by a newer one or cleared, so what it found wasn't saved")
 	// ErrScanFinished: the scan has ended, so it takes no more results.
 	ErrScanFinished = errors.New("this scan has already ended, so it takes no more results")
+	// ErrNothingChanged: Start failed before it removed the previous scan, so the tables hold it as it was.
+	ErrNothingChanged = errors.New("the new scan didn't start, so the previous scan is still there, as it was")
 )
 
 // Run names one started scan: a random token stored with it, which never repeats (also across Clear, at the

@@ -46,7 +46,7 @@ type Orchestrator struct {
 	// ends (Task 119: so Cancel also works on a scan still pending).
 	running map[string]runEntry
 	busy    bool // the single scan slot is taken (Reserve/Release)
-	// runs: each running scan's run in the sink, by its old scan id (until phase 3.7b).
+	// runs: each running scan's run in the sink, by its key (runKey, or the old scan id until phase 3.7b's b20).
 	runs map[string]scanfacts.Run
 	// startProblem: Start couldn't mark the scans a restart interrupted (StartProblem).
 	startProblem string
@@ -522,9 +522,15 @@ type runEntry struct {
 // duration, then frees the scan slot. The scan can be cancelled from the
 // moment Submit returns, while it is still pending (Task 119).
 func (o *Orchestrator) Submit(scanID string) {
+	o.launch(scanID, func() { o.runScan(scanID) })
+}
+
+// launch runs work in the worker of the scan known by key, which holds the scan slot (Reserve) and frees it
+// when work ends. The scan can be cancelled (Cancel(key)) from the moment launch returns.
+func (o *Orchestrator) launch(key string, work func()) {
 	ctx, cancel := context.WithCancel(o.shutdownCtx)
 	o.mu.Lock()
-	o.running[scanID] = runEntry{ctx: ctx, cancel: cancel}
+	o.running[key] = runEntry{ctx: ctx, cancel: cancel}
 	o.mu.Unlock()
 	o.wg.Add(1)
 	go func() {
@@ -532,11 +538,11 @@ func (o *Orchestrator) Submit(scanID string) {
 		defer o.Release()
 		defer func() {
 			o.mu.Lock()
-			delete(o.running, scanID)
+			delete(o.running, key)
 			o.mu.Unlock()
 			cancel()
 		}()
-		o.runScan(scanID)
+		work()
 	}()
 }
 
@@ -636,8 +642,7 @@ func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
 // the settings. "" when it has none. A recorded value HOPS can't use (only
 // possible if the database was changed by hand) is said as a scan warning,
 // never quietly dropped.
-func (o *Orchestrator) scanDomain(scanID string, scan *Scan) string {
-	domain := scan.DomainLinks
+func (o *Orchestrator) scanDomain(scanID, domain string) string {
 	if domain == "" {
 		return ""
 	}
@@ -649,10 +654,8 @@ func (o *Orchestrator) scanDomain(scanID string, scan *Scan) string {
 	return domain
 }
 
-// runScan is the worker body. Drives one scan from StatePending through
-// to a terminal state. All errors are logged + persisted as the scan's
-// error_message; nothing here returns errors to the caller because the
-// caller is a fire-and-forget goroutine.
+// runScan is the worker body of a scan the old Submit started: it reads the
+// scan's old row, starts it in the Sink (startRun) and runs it (runJob).
 func (o *Orchestrator) runScan(scanID string) {
 	scan, err := o.store.GetScan(scanID)
 	if err != nil {
@@ -666,28 +669,37 @@ func (o *Orchestrator) runScan(scanID string) {
 		}
 		return
 	}
-	var plan *FilePlan
+	job := scanJob{key: scanID, params: ScanParams{Ranges: scan.CIDR, Intensity: scan.Intensity, Domain: scan.DomainLinks}}
 	if scan.Intensity == IntensityFile {
-		plan = o.peekFilePlan(scanID)
+		job.plan = o.takeFilePlan(scanID) // a file check's addresses don't outlive it
 	}
-	if !o.startRun(scan, plan) {
-		o.takeFilePlan(scanID) // a file check's addresses don't outlive it
+	if !o.startRun(scan, job.plan) {
 		return
 	}
 	defer o.endRun(scanID)
+	o.runJob(job)
+}
 
+// runJob drives one scan, already started in the Sink, to its end. Every
+// failure is written on the scan (the Sink, and an old scan row when it has
+// one); nothing returns to the caller, a worker goroutine.
+func (o *Orchestrator) runJob(job scanJob) {
+	scanID, scan := job.key, job.params
 	if scan.Intensity == IntensityFile {
 		// A "From your file" check: the addresses of one file, never a range.
 		ctx, maxMinutes, done := o.scanContext(scanID)
 		defer done()
-		o.runFileCheck(ctx, scan)
+		o.runFileCheck(ctx, scanID, job.plan)
 		o.finishScan(scanID, ctx, maxMinutes)
 		return
 	}
 
-	hosts, err := expandTargets(scan.CIDR)
+	hosts, err := expandTargets(scan.Ranges)
 	if err != nil {
 		o.finishRun(scanID, scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailInvalidTargets})
+		if !hasOldRow(scanID) {
+			return
+		}
 		if serr := o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error()); serr != nil {
 			// The reason isn't saved as its error: said as a warning (L7).
 			slog.Error("discovery: couldn't mark a scan failed", "component", "discovery", "scan_id", scanID, "error", serr)
@@ -699,7 +711,7 @@ func (o *Orchestrator) runScan(scanID string) {
 	// or Thorough scan, even outside the range, and never twice; not in a
 	// Listen only scan or one of this computer only (Task 116). Finding it
 	// never fails the scan: the record says why.
-	gw, hosts := o.planGateway(scanID, scan.CIDR, scan.Intensity, hosts)
+	gw, hosts := o.planGateway(scanID, scan.Ranges, scan.Intensity, hosts)
 	gwToCheck := gatewayToCheck(gw)
 	checkGateway := func(ctx context.Context, ports []int, hints *PassiveHints, dets []Detector) bool {
 		gp := &gatewayProbe{}
@@ -732,12 +744,14 @@ func (o *Orchestrator) runScan(scanID string) {
 
 	total := len(hosts)
 	o.progress(scanID, "scan", 0, total)
-	if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
-		o.progressNotSaved(scanID, "scan", err)
+	if hasOldRow(scanID) {
+		if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
+			o.progressNotSaved(scanID, "scan", err)
+		}
 	}
 	slog.Info("discovery scan started",
 		"component", "discovery", "scan_id", scanID,
-		"cidr", scan.CIDR, "intensity", scan.Intensity, "hosts", total)
+		"cidr", scan.Ranges, "intensity", scan.Intensity, "hosts", total)
 
 	// Load and compile the detector set ONCE for this scan. Load problems
 	// (a skipped/broken user detector) become visible scan warnings.
@@ -759,7 +773,7 @@ func (o *Orchestrator) runScan(scanID string) {
 	// what was typed for it. A Listen only scan has it too: its named rows
 	// say they weren't tried.
 	var domainLinks *domainChecker
-	if domain := o.scanDomain(scanID, scan); domain != "" {
+	if domain := o.scanDomain(scanID, scan.Domain); domain != "" {
 		domainLinks = newDomainChecker(domain, dets, hints.hostnames())
 		o.setDomainChecker(scanID, domainLinks)
 		defer o.setDomainChecker(scanID, nil)
@@ -960,13 +974,15 @@ func (o *Orchestrator) finishScan(scanID string, ctx context.Context, maxMinutes
 	// Tried twice (a busy database). If both fail, the scan is left pending
 	// or running with no worker: the API marks it failed with why the next
 	// time it is read (SettleStuck), so it is never "running" for ever.
-	err := o.store.SetScanState(scanID, state, errMsg)
-	if err != nil {
-		err = o.store.SetScanState(scanID, state, errMsg)
-	}
-	if err != nil {
-		slog.Error("discovery: failed to set terminal scan state",
-			"component", "discovery", "scan_id", scanID, "state", state, "error", err)
+	if hasOldRow(scanID) {
+		err := o.store.SetScanState(scanID, state, errMsg)
+		if err != nil {
+			err = o.store.SetScanState(scanID, state, errMsg)
+		}
+		if err != nil {
+			slog.Error("discovery: failed to set terminal scan state",
+				"component", "discovery", "scan_id", scanID, "state", state, "error", err)
+		}
 	}
 	o.finishRun(scanID, end)
 	o.clearRecent(scanID)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
+	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -14,10 +16,11 @@ import (
 // scan's results before this one looks at a single address (R3), so a scan that fails or is stopped never
 // leaves an older one's results looking current. A start that fails after the removal leaves the tables
 // holding this scan as failed to start; one whose removal failed leaves the previous scan as it was, and
-// only this scan's old row (below) says it didn't run (phase 3.7b starts the scan in the route itself, so
-// the route refuses then). What the scan finds goes to the Sink as kinds and values.
+// only this scan's old row (below) says it didn't run. A scan started by its run (StartScan, StartFileCheck)
+// is started before the caller gets its answer, so a start that fails is the caller's refusal (StartError).
+// What the scan finds goes to the Sink as kinds and values.
 //
-// Until the routes move to the tables (phase 3.7b) a scan also keeps its old scan row (its id, state and
+// Until the routes move to the tables (phase 3.7b) a scan the old Submit started also keeps its old scan row (its id, state and
 // progress), which the old routes answer from: start, the progress bar and Cancel. Nothing is copied between
 // the two: the old row is written from the old code's own values, the tables from the facts.
 
@@ -25,8 +28,96 @@ import (
 // still write how it ended.
 func sinkCtx() context.Context { return context.Background() }
 
-// startRun starts scan in the Sink. When it can't, the scan doesn't run: its old row says why, and it answers
-// false. plan is a file check's (nil for a network scan).
+// ScanParams is what a network scan looks at, as typed on the New scan page.
+type ScanParams struct {
+	Ranges    string // the addresses and ranges to scan
+	Intensity string // IntensityPassive, IntensityLight or IntensityFull
+	Domain    string // Your domain to try each named machine's link on ("" none)
+}
+
+// scanJob is one scan's work for its worker: what it looks at, and the key it is known by in the
+// orchestrator's maps (its run's, runKey, or the old scan id of a scan the old Submit started, until phase
+// 3.7b's step b20).
+type scanJob struct {
+	key    string
+	params ScanParams // a file check's Intensity is IntensityFile
+	plan   *FilePlan  // a file check's addresses (nil for a network scan)
+}
+
+// runKeyPrefix starts the key of a scan started by its run (StartScan, StartFileCheck); such a scan has no
+// old scan row, and nothing is written to one for it.
+const runKeyPrefix = "run:"
+
+// runKey is the key of the scan whose run has token.
+func runKey(token int64) string { return runKeyPrefix + strconv.FormatInt(token, 10) }
+
+// hasOldRow reports whether the scan known by key has an old scan row to keep up to date (one the old Submit
+// started; until phase 3.7b's step b20).
+func hasOldRow(key string) bool { return !strings.HasPrefix(key, runKeyPrefix) }
+
+// ErrScanBusy: a scan or file check is already running (HOPS runs one at a time), so another wasn't started.
+var ErrScanBusy = errors.New("discovery: a scan or file check is already running")
+
+// StartError is why a scan or file check didn't start. NothingChanged: the previous scan couldn't be removed,
+// so the tables hold it as it was; otherwise they hold this scan, failed to start (FailNotStarted), and no
+// results. Either way nothing runs. Words is what to show the admin.
+type StartError struct {
+	NothingChanged bool
+	Err            error
+}
+
+func (e *StartError) Error() string { return "discovery: the scan didn't start: " + e.Err.Error() }
+func (e *StartError) Unwrap() error { return e.Err }
+
+// Words says what happened, for the admin.
+func (e *StartError) Words() string {
+	if e.NothingChanged {
+		return StartNothingChangedText
+	}
+	return StartFailedText
+}
+
+// StartScan starts a network scan, synchronously: it takes the one scan slot, clears the previous scan and
+// starts this one in the tables, and answers before a single address is looked at. Its run is the scan from
+// then on. An error is ErrScanBusy or a *StartError; then nothing runs and the slot is free again.
+func (o *Orchestrator) StartScan(p ScanParams) (scanfacts.Run, error) {
+	return o.start(scanJob{params: p})
+}
+
+// StartFileCheck starts a "From your file" check of plan, as StartScan starts a scan. The plan's addresses
+// are kept in memory for this check only.
+func (o *Orchestrator) StartFileCheck(plan *FilePlan) (scanfacts.Run, error) {
+	return o.start(scanJob{params: ScanParams{Intensity: IntensityFile}, plan: plan})
+}
+
+// start takes the slot, starts job in the Sink and hands it to its worker, keyed by its run.
+func (o *Orchestrator) start(job scanJob) (scanfacts.Run, error) {
+	if !o.Reserve() {
+		return scanfacts.Run{}, ErrScanBusy
+	}
+	// The previous scan's page-icon pictures go first, with its results (R3; owner, 1.7).
+	o.forgetIcons(0)
+	run, err := o.sink.Start(sinkCtx(), newScanFor(job.params, job.plan, hopstime.NowMillis()))
+	if err != nil {
+		o.Release()
+		nothing := errors.Is(err, scanfacts.ErrNothingChanged)
+		slog.Error("discovery: couldn't start a scan", "component", "discovery", "previous_scan_kept", nothing, "error", err)
+		return scanfacts.Run{}, &StartError{NothingChanged: nothing, Err: err}
+	}
+	o.forgetIcons(run.Token)
+	job.key = runKey(run.Token)
+	o.mu.Lock()
+	o.runs[job.key] = run
+	o.mu.Unlock()
+	o.launch(job.key, func() {
+		defer o.endRun(job.key)
+		o.runJob(job)
+	})
+	return run, nil
+}
+
+// startRun starts scan (one the old Submit started) in the Sink. When it can't, the scan doesn't run: its old
+// row says why, and it answers false. plan is a file check's (nil for a network scan).
 func (o *Orchestrator) startRun(scan *Scan, plan *FilePlan) bool {
 	// The previous scan's page-icon pictures go first, with its results (R3; owner, 1.7).
 	o.forgetIcons(0)
@@ -49,9 +140,14 @@ func (o *Orchestrator) startRun(scan *Scan, plan *FilePlan) bool {
 // NewScanOf is the scan to start in the tables for scan (a network scan, or a file check with its plan; a
 // plan HOPS lost starts with no counts, and the check then says it had nothing to check), at HOPS's clock at.
 func NewScanOf(scan *Scan, plan *FilePlan, at int64) scanfacts.NewScan {
-	if scan.Intensity != IntensityFile {
-		return scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: scan.CIDR, Intensity: scan.Intensity,
-			DomainTried: scan.DomainLinks, At: at}
+	return newScanFor(ScanParams{Ranges: scan.CIDR, Intensity: scan.Intensity, Domain: scan.DomainLinks}, plan, at)
+}
+
+// newScanFor is the scan to start in the tables for p (a file check's with its plan), at HOPS's clock at.
+func newScanFor(p ScanParams, plan *FilePlan, at int64) scanfacts.NewScan {
+	if p.Intensity != IntensityFile {
+		return scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: p.Ranges, Intensity: p.Intensity,
+			DomainTried: p.Domain, At: at}
 	}
 	n := scanfacts.NewScan{Source: scanfacts.SourceFile, File: &FileUploadNotes{}, At: at}
 	if plan != nil {
@@ -64,6 +160,11 @@ func NewScanOf(scan *Scan, plan *FilePlan, at int64) scanfacts.NewScan {
 // StartFailedText: the scan couldn't be started (its cause is in HOPS's log); also the words of a scan the
 // tables hold as failed to start (store, FailNotStarted).
 const StartFailedText = "HOPS couldn't start this scan, so it didn't run. Start it again; " + plainerr.IfItKeepsHappening + "."
+
+// StartNothingChangedText: the scan couldn't be started because the previous scan couldn't be removed first, so
+// the previous scan is still the latest, as it was.
+const StartNothingChangedText = "HOPS couldn't start the new scan, so it didn't run and your last scan is still there, as it was. " +
+	"Start it again; " + plainerr.IfItKeepsHappening + "."
 
 // errNoRun: a scan's step wrote with no run in the Sink (a fault: a scan always starts there first).
 var errNoRun = errors.New("discovery: the scan has no run in the latest-scan tables")
@@ -101,8 +202,10 @@ func (o *Orchestrator) replaced(scanID string, err error) bool {
 // progress writes how far the scan has got. If it can't be saved, the scan says so once (progressNotSaved).
 // noun: "scan", or "check" for a file check.
 func (o *Orchestrator) progress(scanID, noun string, done, total int) {
-	if err := o.store.UpdateScanProgress(scanID, done, total); err != nil {
-		o.progressNotSaved(scanID, noun, err)
+	if hasOldRow(scanID) {
+		if err := o.store.UpdateScanProgress(scanID, done, total); err != nil {
+			o.progressNotSaved(scanID, noun, err)
+		}
 	}
 	run, ok := o.runOf(scanID)
 	if !ok {

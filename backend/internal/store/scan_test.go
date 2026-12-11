@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Discovery's latest scan (design §2.11; plan phase 1.7; Task 197): one scan at a time, no JSON, "Added"
@@ -126,6 +127,8 @@ func TestAStartThatFailsAfterTheClearLeavesAScanThatDidntStart(t *testing.T) {
 	bad.Found = -1 // refused by the database, after the previous scan was removed
 	if _, err := StartScan(ctx, db, NewScan{Source: "file", File: bad, At: 200}); err == nil {
 		t.Fatal("a start with a negative count went through")
+	} else if errors.Is(err, scanfacts.ErrNothingChanged) {
+		t.Errorf("a start that failed after the clear says nothing changed: %v", err)
 	}
 	for _, table := range discoveryScanTables {
 		want := 0
@@ -164,6 +167,8 @@ func TestAStartWhoseClearFailsChangesNothing(t *testing.T) {
 	}
 	if _, err := StartScan(ctx, db, NewScan{Source: "file", File: fileFactsForTest(), At: 200}); err == nil {
 		t.Fatal("a start whose clear failed went through")
+	} else if !errors.Is(err, scanfacts.ErrNothingChanged) {
+		t.Errorf("a start whose clear failed doesn't say nothing changed: %v", err)
 	}
 	if _, err := db.Exec(`DROP TRIGGER no_clear`); err != nil {
 		t.Fatal(err)
@@ -187,8 +192,8 @@ func TestAStartWhoseClearFailsChangesNothing(t *testing.T) {
 	} {
 		_, err := StartScan(ctx, db, ns)
 		var r *Refused
-		if !errors.As(err, &r) {
-			t.Errorf("%s: %v, want a refusal", name, err)
+		if !errors.As(err, &r) || !errors.Is(err, scanfacts.ErrNothingChanged) {
+			t.Errorf("%s: %v, want a refusal, nothing changed", name, err)
 		}
 	}
 }

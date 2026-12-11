@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -297,5 +299,138 @@ func TestAReplacedScanIsLoggedOnce(t *testing.T) {
 	o.endRun("old")
 	if _, ok := o.replacedLogged.Load("old"); ok {
 		t.Error("the scan's flag outlived its work")
+	}
+}
+
+// probesWatched replaces the passive prelude's first question (mDNS) for test t: it says on probed when a scan
+// first asks it, and whether the scan was by then started in sink (sawStart), then holds until release is
+// called (also at the test's end).
+func probesWatched(t *testing.T, sink *recordSink) (probed <-chan struct{}, sawStart *bool, release func()) {
+	t.Helper()
+	ch, held := make(chan struct{}), make(chan struct{})
+	saw := new(bool)
+	var once sync.Once
+	release = func() { once.Do(func() { close(held) }) }
+	old := browseMDNS
+	browseMDNS = func(ctx context.Context, _ hostAllowlist) ([]mdnsInstance, error) {
+		snap := sink.snapshot()
+		*saw = snap.scan != nil && snap.state == "running"
+		close(ch)
+		<-held
+		return nil, errors.New("held by the test")
+	}
+	t.Cleanup(func() { release(); browseMDNS = old })
+	return ch, saw, release
+}
+
+// M1 (engine half): a scan started by its run is cleared and started in the tables before StartScan answers,
+// and StartScan answers before a single question is asked: the probe below holds until the test releases it,
+// after the answer, so a start that waited for any probe would never answer. No old scan row is written for it.
+func TestAStartIsAnsweredBeforeAnyProbe(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	olderScan(t, s)
+	probed, sawStart, release := probesWatched(t, s)
+	type answer struct {
+		run scanfacts.Run
+		err error
+	}
+	answered := make(chan answer, 1)
+	go func() {
+		run, err := o.StartScan(ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive})
+		answered <- answer{run, err}
+	}()
+	var a answer
+	select {
+	case a = <-answered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("StartScan didn't answer: it waited for the scan's work")
+	}
+	if a.err != nil || a.run.Token == 0 {
+		t.Fatalf("StartScan = %+v, %v; want a run", a.run, a.err)
+	}
+	got := s.snapshot()
+	if got.scan == nil || got.scan.Ranges != "127.0.0.1" || got.scan.Intensity != IntensityPassive ||
+		got.state != "running" || len(got.results) != 0 || got.token != a.run.Token {
+		t.Fatalf("when StartScan answered, the latest scan = %+v (%s, %d results); want this one, running, the old results gone",
+			got.scan, got.state, len(got.results))
+	}
+	if o.Reserve() {
+		t.Fatal("the slot was free while the scan runs")
+	}
+	select {
+	case <-probed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the scan never asked its first question")
+	}
+	if !*sawStart {
+		t.Error("the scan asked a question before it was started in the tables")
+	}
+	if !o.Cancel(runKey(a.run.Token)) {
+		t.Fatal("the run's worker isn't known by its run")
+	}
+	release()
+	o.wg.Wait()
+	if end := s.snapshot().end; end.State != StateCancelled {
+		t.Fatalf("end = %+v, want cancelled", end)
+	}
+	if scans, err := store.ListScans(); err != nil || len(scans) != 0 {
+		t.Fatalf("old scan rows = %d (%v), want none for a scan started by its run", len(scans), err)
+	}
+	if !o.Reserve() {
+		t.Fatal("the slot wasn't freed when the scan ended")
+	}
+	o.Release()
+}
+
+// M1: a start whose clear fails is refused, said in words the caller can show, and nothing runs: no question
+// is asked, the previous scan stays as it was, and the slot is free again. A start while one runs is refused
+// before anything is touched.
+func TestAStartWhoseClearFailsIsRefusedAndNothingRuns(t *testing.T) {
+	o, _, _ := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	olderScan(t, s)
+	probed, _, _ := probesWatched(t, s)
+	s.failStart = fmt.Errorf("removing the previous scan: database is locked (%w)", scanfacts.ErrNothingChanged)
+	run, err := o.StartScan(ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive})
+	var se *StartError
+	if !errors.As(err, &se) || !se.NothingChanged || se.Words() != StartNothingChangedText || run.Token != 0 {
+		t.Fatalf("StartScan = %+v, %v; want refused, nothing changed", run, err)
+	}
+	o.wg.Wait() // no worker was started
+	select {
+	case <-probed:
+		t.Fatal("a scan whose start was refused asked a question")
+	default:
+	}
+	got := s.snapshot()
+	if want := "start,result,finish,start"; strings.Join(got.calls, ",") != want {
+		t.Fatalf("sink calls = %v, want %s", got.calls, want)
+	}
+	if len(got.results) != 1 || got.state != StateComplete {
+		t.Fatalf("the previous scan changed: %s with %d results", got.state, len(got.results))
+	}
+	o.mu.Lock()
+	runs, running := len(o.runs), len(o.running)
+	o.mu.Unlock()
+	if runs != 0 || running != 0 {
+		t.Fatalf("%d runs and %d workers held after a refused start", runs, running)
+	}
+	if !o.Reserve() {
+		t.Fatal("the slot wasn't freed after a refused start")
+	}
+	// The slot is taken: a second start is refused, and the tables aren't touched.
+	if _, err := o.StartFileCheck(&FilePlan{}); !errors.Is(err, ErrScanBusy) {
+		t.Fatalf("a start while one runs: %v, want ErrScanBusy", err)
+	}
+	if n := len(s.snapshot().calls); n != 4 {
+		t.Fatalf("a refused start wrote to the tables (%d calls)", n)
+	}
+	o.Release()
+	// A start that failed after the clear says the scan didn't run (the tables say so too: store test below).
+	s.failStart = errors.New("writing the new scan: database is locked")
+	if _, err := o.StartScan(ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive}); !errors.As(err, &se) ||
+		se.NothingChanged || se.Words() != StartFailedText {
+		t.Fatalf("a start that failed after the clear: %v, want refused, not started", err)
 	}
 }

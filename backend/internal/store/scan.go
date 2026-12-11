@@ -86,22 +86,22 @@ type NewScan = scanfacts.NewScan
 //  2. the new scan is then marked running, with its file's facts.
 //
 // If the first write fails, nothing changed (the previous scan is still there, as old as it was) and the
-// start answers its error; if the second fails, the tables hold no results, only a scan that failed to
-// start. Either way the scan doesn't run.
+// start answers its error, marked scanfacts.ErrNothingChanged; if the second fails, the tables hold no
+// results, only a scan that failed to start. Either way the scan doesn't run.
 func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 	switch {
 	case n.At <= 0:
-		return Run{}, refusedScan(scanBadValue, "no start time")
+		return Run{}, nothingChanged(refusedScan(scanBadValue, "no start time"))
 	case n.Source == "network" && (n.Ranges == "" || !contains(ScanIntensities, n.Intensity) || n.File != nil):
-		return Run{}, refusedScan(scanBadValue, "a network scan needs its range and intensity, and no file facts")
+		return Run{}, nothingChanged(refusedScan(scanBadValue, "a network scan needs its range and intensity, and no file facts"))
 	case n.Source == "file" && (n.File == nil || n.Ranges != "" || n.Intensity != "" || n.DomainTried != ""):
-		return Run{}, refusedScan(scanBadValue, "a file check needs its facts, and no range, intensity or domain")
+		return Run{}, nothingChanged(refusedScan(scanBadValue, "a file check needs its facts, and no range, intensity or domain"))
 	case n.Source != "network" && n.Source != "file":
-		return Run{}, refusedScan(scanBadValue, "source "+strconv.Quote(n.Source))
+		return Run{}, nothingChanged(refusedScan(scanBadValue, "source "+strconv.Quote(n.Source)))
 	}
 	token, err := newRunToken()
 	if err != nil {
-		return Run{}, failure(scanWriteFailed, "making the scan's run token", err)
+		return Run{}, nothingChanged(failure(scanWriteFailed, "making the scan's run token", err))
 	}
 	run := Run{Token: token, StartedAt: n.At}
 	err = inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
@@ -127,7 +127,7 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 		return nil
 	})
 	if err != nil {
-		return Run{}, err
+		return Run{}, nothingChanged(err)
 	}
 	err = inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
 		sets := "state = 'running', finished_at = NULL, failure = NULL"
@@ -152,6 +152,15 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 	}
 	return run, nil
 }
+
+// nothingChanged marks err as a start that failed before anything changed (scanfacts.ErrNothingChanged), its
+// words and kind kept.
+func nothingChanged(err error) error { return startNothingChanged{err} }
+
+type startNothingChanged struct{ err error }
+
+func (e startNothingChanged) Error() string   { return e.err.Error() }
+func (e startNothingChanged) Unwrap() []error { return []error{e.err, scanfacts.ErrNothingChanged} }
 
 // ClearScan empties the latest scan (Clear on Settings › Discovery).
 func ClearScan(ctx context.Context, db *sql.DB) error {

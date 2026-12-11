@@ -121,13 +121,7 @@ func (o *Orchestrator) SubmitFileCheck(scanID string, plan *FilePlan) {
 	o.Submit(scanID)
 }
 
-// peekFilePlan is scanID's plan, left in place for runFileCheck.
-func (o *Orchestrator) peekFilePlan(scanID string) *FilePlan {
-	o.filePlansMu.Lock()
-	defer o.filePlansMu.Unlock()
-	return o.filePlans[scanID]
-}
-
+// takeFilePlan is scanID's plan, taken out: a file's addresses don't outlive its check.
 func (o *Orchestrator) takeFilePlan(scanID string) *FilePlan {
 	o.filePlansMu.Lock()
 	defer o.filePlansMu.Unlock()
@@ -473,13 +467,13 @@ type fileCheckRun struct {
 	total   int
 }
 
-// runFileCheck is the body of a file check (runScan branches here before
-// expandTargets). The caller sets the terminal state from ctx.
-func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
-	scanID := scan.ID
-	plan := o.takeFilePlan(scanID)
-	if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
-		o.progressNotSaved(scanID, "check", err)
+// runFileCheck is the body of a file check of plan (runJob branches here
+// before expandTargets). The caller sets the terminal state from ctx.
+func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *FilePlan) {
+	if hasOldRow(scanID) {
+		if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
+			o.progressNotSaved(scanID, "check", err)
+		}
 	}
 	if plan == nil {
 		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnFileNoPlan}) // its addresses live in memory only

@@ -11,7 +11,8 @@ type Sink interface {
 	// Start removes the previous scan in a write of its own, leaving this one as failed to start
 	// (FailNotStarted), then marks it running. An error means the scan didn't start: either nothing changed
 	// (the removal failed, and the previous scan is still there, as old as it was) or the tables hold only
-	// this scan, failed to start, and no results (R3).
+	// this scan, failed to start, and no results (R3). The first is an error that is ErrNothingChanged
+	// (errors.Is); any other error is the second.
 	Start(ctx context.Context, n NewScan) (Run, error)
 	Progress(ctx context.Context, run Run, done, total int) error
 	// Finish writes how the scan ended, only while it still runs; it answers whether it did.

@@ -593,7 +593,7 @@ func TestScanUsesItsOwnDomain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := o.scanDomain(id, sc); got != want {
+		if got := o.scanDomain(id, sc.DomainLinks); got != want {
 			t.Errorf("%s: tries links on %q, want %q", id, got, want)
 		}
 	}
