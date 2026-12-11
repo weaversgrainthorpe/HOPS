@@ -728,7 +728,10 @@ p.muted {
   line-height: 1.4;
   white-space: nowrap;
 }
-.badge--neutral  { color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 18%, transparent); }
+/* Neutral's tint is its own text colour, which takes some of the contrast away: plain --text-secondary is under
+   4.5:1 on it on Ocean dark's panels, so on a dark page it is lightened as success and warning are (the light
+   theme keeps --text-secondary, below). */
+.badge--neutral  { color: color-mix(in srgb, var(--text-secondary) 60%, white); background: color-mix(in srgb, var(--text-secondary) 18%, transparent); }
 /* Info's tint is the preset's own accent; on the brightest accents (forest, ocean dark) plain --accent-text is
    under 4.5:1 on it, so it is lightened as success and warning are (>= 4.6:1 on every preset's panels). */
 .badge--info     { color: color-mix(in srgb, var(--accent-text) 40%, white);  background: color-mix(in srgb, var(--accent-solid) 18%, transparent); }
@@ -738,6 +741,7 @@ p.muted {
 .badge--danger   { color: var(--color-error-text); background: color-mix(in srgb, var(--color-error) 18%, transparent); }
 .badge--accent   { color: #c4b5fd;             background: color-mix(in srgb, var(--color-accent-violet) 18%, transparent); }
 /* The light-on-dark badge text above is 1.5–2:1 on a light page; darker shades in the light theme. */
+[data-theme="light"] .badge--neutral { color: var(--text-secondary); }
 [data-theme="light"] .badge--success { color: color-mix(in srgb, var(--color-success-text) 80%, black); }
 [data-theme="light"] .badge--warning { color: #92400e; }
 [data-theme="light"] .badge--danger  { color: color-mix(in srgb, var(--color-error-text) 75%, black); }
