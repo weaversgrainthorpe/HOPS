@@ -7,7 +7,11 @@
   import type { DetectorSave, ListedDetector, PictureEntry } from '$lib/generated/wire';
   import type { DetectorRuleKind } from '$lib/generated/lists';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
-  import { detectorRefusal, parsePorts, type DetectorSeed } from '$lib/settings/detectorPatterns';
+  import {
+    detectorRefusal, parsePorts, type DetectorSeed,
+    MAX_PATTERN_LEN, MIN_PATTERN_LEN, MIN_TITLE_TEXT_LEN, MAX_PER_LIST,
+  } from '$lib/settings/detectorPatterns';
+  import { countWords, formatCount } from '$lib/utils/formatCount';
 
   interface Props {
     /** The detector Edit… opened, as the list sent it; null for a new one (Add detector, or made from a result). */
@@ -19,6 +23,9 @@
   }
 
   let { detector, seed, onSave, onCancel }: Props = $props();
+
+  // The length and count rules every pattern and certificate field shares, as its refusal says them (review 3.7b R2).
+  const limits = `At least ${countWords(MIN_PATTERN_LEN, 'character')} and at most ${formatCount(MAX_PATTERN_LEN)} each, up to ${countWords(MAX_PER_LIST, 'line')}.`;
 
   // svelte-ignore state_referenced_locally
   const from = { rules: detector?.rules ?? seed?.rules ?? {} };
@@ -206,7 +213,7 @@
       <div>
         <label for="d-ports">Ports <span class="req">*</span></label>
         <input id="d-ports" type="text" bind:value={portsText} placeholder="80, 443, 8080" />
-        <p class="hint">Separate them with commas or spaces, for example 80, 443. Each from 1 to 65535.</p>
+        <p class="hint">Separate them with commas or spaces, for example 80, 443. Each a number from 1 to 65535, listed only once.</p>
         {#if detector?.anyPort}
           <!-- Task 110: the built-in's any-port rule isn't a field here; a customised copy keeps it. -->
           <p class="hint" data-testid="any-port-hint">HOPS also recognises this app on any other port, by a mark only its own page has. Your copy keeps that.</p>
@@ -215,14 +222,14 @@
       <div>
         <label for="d-urlpath">Page to open</label>
         <input id="d-urlpath" type="text" bind:value={urlPath} placeholder="/" />
-        <p class="hint">The page the tile opens. Leave it empty for the main page.</p>
+        <p class="hint">The page the tile opens. It starts with /. Leave it empty for the main page.</p>
       </div>
     </div>
 
     <div class="row">
       <label for="d-paths">Extra pages to check (one per line)</label>
       <textarea id="d-paths" bind:value={pathsText} rows="3" placeholder="/login&#10;/api/status"></textarea>
-      <p class="hint">Pages to check when the main page doesn't match. Each must start with /. Optional.</p>
+      <p class="hint">Pages to check when the main page doesn't match. Each starts with / and can't contain "..". Optional.</p>
     </div>
 
     <fieldset class="signatures">
@@ -231,13 +238,13 @@
       <div class="row">
         <label for="d-body">Page text contains (one per line)</label>
         <textarea id="d-body" bind:value={bodyText} rows="3" placeholder="MyApp&#10;myapp-version"></textarea>
-        <p class="hint">Exact text (capitals matter) found in the page. At least 4 characters each.</p>
+        <p class="hint">Exact text (capitals matter) found in the page. At least {countWords(MIN_PATTERN_LEN, 'character')} each.</p>
       </div>
 
       <div class="row">
         <label for="d-title">Title contains (one per line)</label>
         <textarea id="d-title" bind:value={titleText} rows="2" placeholder="MyApp"></textarea>
-        <p class="hint">Text in the page's title (capitals ignored). At least 3 characters each.</p>
+        <p class="hint">Text in the page's title (capitals ignored). At least {countWords(MIN_TITLE_TEXT_LEN, 'character')} each.</p>
       </div>
 
       <div class="row">
@@ -249,31 +256,31 @@
       <div class="row">
         <label for="d-body-pat">Page text patterns (one per line)</label>
         <textarea id="d-body-pat" bind:value={bodyPatternsText} rows="2" placeholder="pi-?hole.*admin"></textarea>
-        <p class="hint">Patterns are regular expressions (a text-matching language), capitals ignored, matched against the page text. Min 4 chars, max 200, up to 20. A pattern that matches nothing in particular (such as <code>.*</code>) is refused.</p>
+        <p class="hint">Patterns (regular expressions, a text-matching language) matched against the page's text, capitals ignored. {limits} A pattern that matches every page, such as <code>.*</code>, is refused.</p>
       </div>
 
       <div class="row">
         <label for="d-title-pat">Title patterns (one per line)</label>
         <textarea id="d-title-pat" bind:value={titlePatternsText} rows="2" placeholder="^my ?app"></textarea>
-        <p class="hint">Regular expressions matched against the &lt;title&gt; element. Same limits as page text patterns.</p>
+        <p class="hint">Patterns matched against the page's title, capitals ignored. {limits}</p>
       </div>
 
       <div class="row">
         <label for="d-header-pat">Header patterns (one per line)</label>
         <textarea id="d-header-pat" bind:value={headerPatternsText} rows="2" placeholder="server: ^FTL"></textarea>
-        <p class="hint">Each line is <code>name: regexp</code>: the header name, then a regular expression for its value. To match on a header being present at all, use Response headers present.</p>
+        <p class="hint">Each line is a header's name, a colon, then a pattern for its value, such as <code>server: nginx</code>. Each pattern has at least {countWords(MIN_PATTERN_LEN, 'character')} and at most {formatCount(MAX_PATTERN_LEN)}, up to {countWords(MAX_PER_LIST, 'line')}. To match a header being there at all, use "Response headers present".</p>
       </div>
 
       <div class="row">
         <label for="d-cert-names">Certificate names (one per line)</label>
         <textarea id="d-cert-names" bind:value={certNamesText} rows="2" placeholder="pve-ssl"></textarea>
-        <p class="hint">Text found in the names in the site's HTTPS certificate (capitals ignored). Min 4 chars. A certificate match on its own gives medium confidence.</p>
+        <p class="hint">Text found in the names in the site's HTTPS certificate (capitals ignored). {limits} A certificate match on its own gives medium confidence.</p>
       </div>
 
       <div class="row">
         <label for="d-cert-pat">Certificate patterns (one per line)</label>
         <textarea id="d-cert-pat" bind:value={certPatternsText} rows="2" placeholder="^pihole\."></textarea>
-        <p class="hint">Regular expressions matched against the certificate's common name and alternative names.</p>
+        <p class="hint">Patterns matched against the names in the site's HTTPS certificate, capitals ignored. {limits}</p>
       </div>
 
     </fieldset>

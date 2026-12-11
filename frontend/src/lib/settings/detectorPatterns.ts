@@ -7,10 +7,12 @@
 import type { DetectorRuleKind } from '$lib/generated/lists';
 import { countWords, formatCount } from '$lib/utils/formatCount';
 
+// The limits, also said by the dialog's hints under each field (one wording for each rule, review 3.7b R2).
 const MAX_NAME_LEN = 200;
-const MAX_PATTERN_LEN = 200;
-const MIN_PATTERN_LEN = 4;
-const MAX_PER_LIST = 20;
+export const MAX_PATTERN_LEN = 200;
+export const MIN_PATTERN_LEN = 4;
+export const MIN_TITLE_TEXT_LEN = 3;
+export const MAX_PER_LIST = 20;
 
 /** What every refusal of a detector's save starts with, on the server and here. */
 const REFUSED = "Couldn't save the detector, nothing was changed: ";
@@ -121,7 +123,7 @@ export function detectorRefusal(d: DetectorToCheck, offMayBeEmpty: boolean): str
   const certs = (rules['cert-name'] ?? []).map((n) => n.trim());
   const lengths: Array<[string[], string, number]> = [
     [rules['body-contains'] ?? [], 'Page text contains', MIN_PATTERN_LEN],
-    [rules['title-contains'] ?? [], 'Title contains', 3],
+    [rules['title-contains'] ?? [], 'Title contains', MIN_TITLE_TEXT_LEN],
     [certs, 'Certificate names', MIN_PATTERN_LEN],
   ];
   for (const [lines, label, min] of lengths) {

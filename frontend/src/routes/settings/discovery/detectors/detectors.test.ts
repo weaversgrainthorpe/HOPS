@@ -63,6 +63,33 @@ describe('Manage detectors', () => {
     expect(document.body.textContent).not.toMatch(/signature/i);
   });
 
+  it('the hints under the fields say each rule as its refusal does: plain words, field labels (review 3.7b R2)', async () => {
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
+    const hint = (label: RegExp) => screen.getByLabelText(label).parentElement?.querySelector('.hint')?.textContent;
+    const limits = 'At least 4 characters and at most 200 each, up to 20 lines.';
+    expect(hint(/^Ports/)).toBe('Separate them with commas or spaces, for example 80, 443. Each a number from 1 to 65535, listed only once.');
+    expect(hint(/^Page to open/)).toBe('The page the tile opens. It starts with /. Leave it empty for the main page.');
+    expect(hint(/^Extra pages to check/)).toBe('Pages to check when the main page doesn\'t match. Each starts with / and can\'t contain "..". Optional.');
+    expect(hint(/^Page text contains/)).toBe('Exact text (capitals matter) found in the page. At least 4 characters each.');
+    expect(hint(/^Title contains/)).toBe('Text in the page\'s title (capitals ignored). At least 3 characters each.');
+    expect(hint(/^Page text patterns/)).toBe(
+      `Patterns (regular expressions, a text-matching language) matched against the page's text, capitals ignored. ${limits} ` +
+      'A pattern that matches every page, such as .*, is refused.');
+    expect(hint(/^Title patterns/)).toBe(`Patterns matched against the page's title, capitals ignored. ${limits}`);
+    expect(hint(/^Header patterns/)).toBe(
+      "Each line is a header's name, a colon, then a pattern for its value, such as server: nginx. " +
+      'Each pattern has at least 4 characters and at most 200, up to 20 lines. ' +
+      'To match a header being there at all, use "Response headers present".');
+    expect(hint(/^Certificate names/)).toBe(
+      `Text found in the names in the site's HTTPS certificate (capitals ignored). ${limits} ` +
+      'A certificate match on its own gives medium confidence.');
+    expect(hint(/^Certificate patterns/)).toBe(
+      `Patterns matched against the names in the site's HTTPS certificate, capitals ignored. ${limits}`);
+    const all = Array.from(document.querySelectorAll('.hint')).map((h) => h.textContent).join(' ');
+    expect(all).not.toMatch(/\bchars\b|regexp|<title>|\bMin\b|Same limits|common name/);
+  });
+
   it('a client-detected bad pattern is shown inline and nothing is sent', async () => {
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
@@ -71,7 +98,7 @@ describe('Manage detectors', () => {
     await fireEvent.input(screen.getByLabelText(/Page text patterns/), { target: { value: '.*' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
     // The server's words for the same rule (one wording, review 3.7b M2).
-    expect((await screen.findByText(/matches every page/)).textContent).toBe(
+    expect((await screen.findByText(/^Couldn't save the detector.*matches every page/)).textContent).toBe(
       'Couldn\'t save the detector, nothing was changed: ".*" in "Page text patterns" matches every page, so it would ' +
       'recognise any site. Make it match something in particular, then save.');
     expect(m.createDetector).not.toHaveBeenCalled();
@@ -256,7 +283,7 @@ describe('Manage detectors', () => {
     await fireEvent.input(screen.getByLabelText(/^Ports/), { target: { value: '80' } });
     await fireEvent.input(screen.getByLabelText(/Header patterns/), { target: { value: 'server' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
-    const msg = await screen.findByText(/a colon, then a pattern/);
+    const msg = await screen.findByText(/^Couldn't save the detector.*a colon, then a pattern/);
     expect(msg.textContent).toBe('Couldn\'t save the detector, nothing was changed: each line in "Header patterns" is a ' +
       'header\'s name, a colon, then a pattern, and "server" isn\'t. To match a header being there at all, use "Response ' +
       'headers present". Change it, then save.');
