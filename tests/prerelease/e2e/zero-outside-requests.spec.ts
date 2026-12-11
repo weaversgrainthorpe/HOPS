@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, startScan, seedDashboard } from '../helpers';
 import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
+import { ICON_NAME_SETS } from '../../../frontend/src/lib/generated/lists';
 import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
 
 // Task 171, Ruling R1 (owner, 2026-11-25): "NO links to internet icons, pictures. they are ALL to be
@@ -19,7 +20,10 @@ import { refuseOutsideHops, watchPolicyRefusals } from './outsideHops';
 // request to another origin straight through untouched (service-worker.ts: `url.origin !==
 // sw.location.origin` returns early), so it adds no outside load of its own; covered by review.
 
-const SETS = ['mdi:test-tube', 'simple-icons:forgejo', 'fa6-solid:gauge-high', 'fa6-regular:file-lines', 'fa6-brands:github', 'mdi:server'];
+// One icon from each set HOPS ships (ICON_NAME_SETS, checked in the walk: a set added later fails until it is here).
+const SETS = ['mdi:test-tube', 'simple-icons:forgejo', 'fa6-solid:gauge-high', 'fa6-regular:file-lines', 'fa6-brands:github', 'iconoir:internet'];
+// The old export's icons: the sets 3.1 had (Iconoir came later), as before.
+const OLD_SETS = ['mdi:test-tube', 'simple-icons:forgejo', 'fa6-solid:gauge-high', 'fa6-regular:file-lines', 'fa6-brands:github', 'mdi:server'];
 const NOTE_TEXT = 'A picture link: ![logo](https://pics.example.com/logo.png) and <img src="https://pics.example.com/x.png">';
 
 let made = '';
@@ -50,7 +54,7 @@ async function seed(page: Page): Promise<{ path: string; id: (s: string) => stri
 async function seedOldExport(page: Page): Promise<{ path: string; id: (s: string) => string }> {
   const p = `t171z${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
-  const tiles: Record<string, unknown>[] = SETS.map((icon, i) => ({
+  const tiles: Record<string, unknown>[] = OLD_SETS.map((icon, i) => ({
     id: id(`t${i}`), kind: 'tile', type: 'link', name: `Tile ${i}`, url: `https://t${i}.example.lan/`, icon,
     openMode: 'newtab', size: 'medium', order: i, placement: { x: (i % 6) * 2, y: 0, w: 2, h: 2 },
   }));
@@ -124,6 +128,7 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   const { path, id } = await seed(page);
 
   // 1. The dashboard: every set's icon draws (sent by HOPS), the background is HOPS's own picture.
+  expect([...new Set(SETS.map((n) => n.split(':')[0]))].sort(), 'a tile for every set HOPS ships').toEqual([...ICON_NAME_SETS].sort());
   await page.goto(path);
   for (let i = 0; i < SETS.length; i++) {
     await expect(page.locator(`[data-node-id="${id(`t${i}`)}"] svg`).first(), `${SETS[i]} drew`).toBeVisible({ timeout: 10_000 });
@@ -145,15 +150,23 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   // The one Source drop-down (rework 3.4, owner 2026-11-29; its first choice "All icons" since 2026-12-04: All icons,
   // Yours, All built-in, then each set). The old
   // Source buttons were the built-in icons' (All and five sources, one of them HOPS's own picks, which are now icons
-  // of their sets): here All built-in and each of the four sets, and All icons. Yours is left out: on a fresh HOPS it may
-  // hold nothing to draw.
+  // of their sets): here All built-in and each built-in set, and All icons. Yours is left out: on a fresh HOPS it may
+  // hold nothing to draw. The built-in sets are worked out from the list HOPS ships (ICON_NAME_SETS, the server's
+  // iconsets.Prefixes; Font Awesome's three styles are one Source, iconsets.SourceOf), plus Dashboard Icons ("app"),
+  // so a set added later is walked too, and one missing from the Source list fails here.
   const sourceList = picker.getByLabel('Source', { exact: true });
   await expect(sourceList).toBeVisible({ timeout: 15_000 });
   // Its options come with the list's first answer.
   await expect(sourceList.locator('option', { hasText: 'All built-in' })).toHaveCount(1, { timeout: 15_000 });
   const options = await sourceList.locator('option').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, (e.textContent ?? '').replace(/ \([\d,]+\)$/, '')]));
   expect(options.slice(0, 3).map(([, l]) => l)).toEqual(['All icons', 'Yours', 'All built-in']);
-  expect(options.slice(3).map(([, l]) => l).sort(), 'the built-in sets').toEqual(['Dashboard Icons', 'Font Awesome', 'Material Design', 'Simple Icons']);
+  const shippedSources = ['app', ...new Set(ICON_NAME_SETS.map((p) => (p.startsWith('fa6-') ? 'font-awesome' : p)))];
+  expect(shippedSources.length, 'the shipped list names the built-in sets').toBeGreaterThan(1);
+  expect(options.slice(3).map(([v]) => v).sort(), 'every built-in set is a Source').toEqual([...shippedSources].sort());
+  const setLabels = options.slice(3).map(([, l]) => l);
+  expect(setLabels.every((l) => l.trim() !== ''), 'each set is named').toBe(true);
+  expect(new Set(setLabels).size, 'each set has its own name').toBe(setLabels.length);
+  expect(setLabels, 'each set by its name').toEqual(expect.arrayContaining(['Dashboard Icons', 'Font Awesome', 'Iconoir', 'Material Design', 'Simple Icons']));
   for (const [value, label] of options.filter(([, l]) => l !== 'Yours')) {
     const read = page.waitForResponse((r) => {
       const u = new URL(r.url());
@@ -181,7 +194,8 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   const builtIn = page.getByRole('list', { name: 'Icons', exact: true });
   await expect(builtIn.locator(':scope > li[data-picture-ref]').filter({ hasText: 'Built-in' }).first()).toBeVisible({ timeout: 15_000 });
   await picturesSettled(builtIn);
-  await expect(page.getByTestId('shipped-counts')).toContainText('all work with no internet', { timeout: 15_000 });
+  // Its words since 3.6c (owner, 2026-12-09: "All icons are inside HOPS").
+  await expect(page.getByTestId('shipped-counts')).toContainText('all kept inside HOPS, so they always show, with or without the internet', { timeout: 15_000 });
   await expect(page.locator('body')).not.toContainText('Online only');
   await page.goto('/settings/backgrounds');
   await expect(page.getByRole('heading', { name: 'Backgrounds', level: 2 })).toBeVisible();
