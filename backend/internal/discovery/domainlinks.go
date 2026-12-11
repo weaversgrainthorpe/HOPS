@@ -267,7 +267,8 @@ func (c *domainChecker) check(ctx context.Context, r *scanfacts.NewResult, hostn
 			// service): HOPS never saw the app, so it can't say it differs.
 			dc.Outcome, dc.Target = DomainRedirect, domainRedirectTarget(page.ans)
 		default:
-			dc.Outcome, dc.App = DomainDifferent, c.whatAnswered(page.ans)
+			dc.Outcome = DomainDifferent
+			dc.App, dc.ErrorCode = c.whatAnswered(page.ans)
 		}
 	}
 	return dc, name
@@ -416,20 +417,23 @@ func (c *domainChecker) sameApp(ctx context.Context, d httpFingerprintDetector, 
 }
 
 // whatAnswered names what answered at a link that isn't the row's app: the
-// app another detector recognises, else the page's title, else "" (not
-// recognised: worded when shown).
-func (c *domainChecker) whatAnswered(ans fileAnswer) string {
+// app another detector recognises, else the page's title, else an error
+// page's code, else "" and 0 (not recognised). Both are worded when shown.
+func (c *domainChecker) whatAnswered(ans fileAnswer) (app string, errorCode int) {
 	for _, d := range c.order {
 		if content, _ := d.matchKinds(ans.snap); content {
-			return d.name
+			return d.name, 0
 		}
 	}
 	if ans.snap != nil {
 		if t := TidyTitle(extractHTMLTitle(ans.snap.Body)); t != "" {
-			return capText(t, maxTargetLen)
+			return capText(t, maxTargetLen), 0
 		}
 	}
-	return ""
+	if ans.status >= 400 && ans.status <= 999 {
+		return "", ans.status
+	}
+	return "", 0
 }
 
 // apply tries the domain link for a row about to be saved, and uses it as

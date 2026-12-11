@@ -78,10 +78,10 @@ var fixture = []string{
 		'icon', 1, 'http://192.168.1.10:32400/favicon.ico', 200, 'nginx', 'title', 'http://nas.example.lan/', 'nas.example.lan', 0,
 		'ticked', 'My Plex', 'http://plex.example.lan/', 'Mine', 'icon', 1, '#abc', 0.5, 0.5, 0.5, 'light', '#123', 'newtab',
 		'medium', 'http://plex.example.com/', 1, 5, 'Plex',
-		'same', 'https://nas.example.lan/', 'http://192.168.1.10:32400/', NULL, NULL, NULL, NULL, 1, 0),
+		'same', 'https://nas.example.lan/', 'http://192.168.1.10:32400/', NULL, NULL, NULL, NULL, NULL, 1, 0),
 		(2, '192.168.1.11', NULL, 'http://192.168.1.11', 1, 'medium', NULL, 'Printer', NULL, NULL, NULL, NULL, NULL, NULL,
 		NULL, NULL, NULL, 0, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-		NULL, NULL, 'used-by-port', 'https://printer.example.lan/', 'http://192.168.1.11', NULL, NULL, NULL, 80, 0, 1)`,
+		NULL, NULL, 'used-by-port', 'https://printer.example.lan/', 'http://192.168.1.11', NULL, NULL, NULL, NULL, 80, 0, 1)`,
 	`INSERT INTO scan_result_paths VALUES (1, 0, 'http://192.168.1.10:32400/web', 1)`,
 	`INSERT INTO scan_result_behind VALUES (1, 0, '192.168.1.10:32400')`,
 	`INSERT INTO scan_result_up_codes VALUES (1, 200, 299)`,
@@ -286,6 +286,9 @@ var tableCases = []badCase{
 	{"scan_results: the tried link and the row's address link set exactly with a domain check", "scan_results", "id = 2", "domain_address_url = NULL"},
 	{"scan_results: the tried link and the row's address link set exactly with a domain check", "scan_results", "id = 2", "domain_check = NULL, domain_port = NULL"},
 	{"scan_results: domain_app only on a different app", "scan_results", "id = 1", "domain_app = 'Grafana'"},
+	{"scan_results: domain_error_code only on a different app nothing named", "scan_results", "id = 1", "domain_error_code = 502"},
+	{"scan_results: domain_error_code only on a different app nothing named", "scan_results", "id = 1",
+		"domain_check = 'different', domain_app = 'Grafana', domain_error_code = 502"},
 	{"scan_results: domain_why only with no answer", "scan_results", "id = 1", "domain_why = 'timeout'"},
 	{"scan_results: domain_target only on a redirect", "scan_results", "id = 1", "domain_target = 'nas.example.lan'"},
 	{"scan_results: domain_port set exactly for a link another port uses", "scan_results", "id = 1", "domain_port = 80"},
@@ -450,8 +453,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 412: tile_status, "an HTTP code always with the outcome code" (Task R3.7s, schema batch #2).
 	// 413: tabs.id, 1 to 100 characters, as dashboards' and items' ids (schema batch #5a).
 	// 414: dashboards.header_title_text not empty, as header_left_text (schema batch #5c).
-	if len(names) != 414 {
-		t.Errorf("the schema has %d named rules, the design 414", len(names))
+	// 416: scan_results.domain_error_code, 400 to 999, and only on a different app nothing named (owner,
+	// 2026-12-11, Task R3.7a: "a different app (an error page, code 502)").
+	if len(names) != 416 {
+		t.Errorf("the schema has %d named rules, the design 416", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

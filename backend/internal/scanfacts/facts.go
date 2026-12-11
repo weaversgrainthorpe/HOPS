@@ -77,6 +77,7 @@ type DomainCheck struct {
 	URL        string // the link tried (its host is the name tried)
 	AddressURL string // the row's link by its address
 	App        string // different: what answered instead ("" = not recognised)
+	ErrorCode  int    // different, with no App: the error page's code (400–999) that answered; 0 = not an error page
 	Why        string // no-answer: one of DomainWhys ("" = not said)
 	Target     string // redirect: where it sends visitors
 	Port       int    // used-by-port: the port whose row uses the link

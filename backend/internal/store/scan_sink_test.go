@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -252,6 +253,69 @@ func TestTheTablesTakeEveryResultTheEngineWrites(t *testing.T) {
 		URL: "https://media.example.lan/", AddressURL: addr})
 	if err != nil || !changed {
 		t.Fatalf("revise: changed %v, %v", changed, err)
+	}
+}
+
+// A domain check that met an error page nothing named keeps the page's code in the tables, and its words name it
+// as before the tables (owner, 2026-12-11): written with the result, and by revise; a code anywhere else is refused.
+func TestADomainCheckThatMetAnErrorPageSaysItsCode(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	sink := ScanSink{DB: db}
+	run, err := sink.Start(ctx, discovery.NewScanOf(&discovery.Scan{CIDR: "192.168.1.0/24",
+		Intensity: discovery.IntensityLight, DomainLinks: "example.lan"}, nil, 100))
+	must(t, err)
+	addr := "https://192.168.1.20:8443/"
+	r := NewResult{Host: "192.168.1.20", HostName: "media.lan", Port: 8443, URL: addr, Detector: "core/plex",
+		Confidence: discovery.ConfidenceHigh, Category: discovery.CategoryMedia, Name: "Plex", Icon: "app:plex",
+		Domain: &DomainCheck{Outcome: discovery.DomainDifferent, URL: "https://media.example.lan/", AddressURL: addr, ErrorCode: 502}}
+	id, err := sink.AddResult(ctx, run, r)
+	if err != nil {
+		t.Fatalf("%v (%s)", err, detailOf(err))
+	}
+	words := func() string {
+		got, err := ReadScan(ctx, db)
+		must(t, err)
+		if len(got.Results) != 1 || got.Results[0].Domain == nil {
+			t.Fatalf("results read back: %+v", got.Results)
+		}
+		return got.Results[0].Domain.Words
+	}
+	if w, want := words(), "media.example.lan: a different app (an error page, code 502), using the address"; w != want {
+		t.Errorf("written with the result: %q\n    want %q", w, want)
+	}
+	if _, err := sink.SetResultDomain(ctx, run, id, "", DomainCheck{Outcome: discovery.DomainDifferent,
+		URL: "https://media.example.lan/", AddressURL: addr, ErrorCode: 404}); err != nil {
+		t.Fatalf("revise: %v (%s)", err, detailOf(err))
+	}
+	if w, want := words(), "media.example.lan: a different app (an error page, code 404), using the address"; w != want {
+		t.Errorf("revised: %q\n    want %q", w, want)
+	}
+	// Nothing named it and it wasn't an error page: not recognised, with no code.
+	if _, err := sink.SetResultDomain(ctx, run, id, "", DomainCheck{Outcome: discovery.DomainDifferent,
+		URL: "https://media.example.lan/", AddressURL: addr}); err != nil {
+		t.Fatalf("revise: %v (%s)", err, detailOf(err))
+	}
+	if w, want := words(), "media.example.lan: a different app (not recognised), using the address"; w != want {
+		t.Errorf("not an error page: %q\n    want %q", w, want)
+	}
+	for _, dc := range []DomainCheck{
+		{Outcome: discovery.DomainDifferent, App: "Grafana", ErrorCode: 502}, // a named app has no code
+		{Outcome: discovery.DomainNoAnswer, ErrorCode: 502},                  // only a different app
+		{Outcome: discovery.DomainDifferent, ErrorCode: 200},                 // not an error page
+		{Outcome: discovery.DomainDifferent, ErrorCode: 1000},
+	} {
+		dc.URL, dc.AddressURL = "https://media.example.lan/", addr
+		// Refused by HOPS's own check, in its words, before the database's rule is reached.
+		var ref *Refused
+		if _, err := sink.SetResultDomain(ctx, run, id, "", dc); !errors.As(err, &ref) || !strings.HasSuffix(ref.What, scanBadValue) {
+			t.Errorf("%+v: %v", dc, err)
+		}
+		bad := r
+		bad.URL, bad.Domain = "https://192.168.1.20:8444/", &dc
+		if _, err := sink.AddResult(ctx, run, bad); !errors.As(err, &ref) || !strings.HasSuffix(ref.What, scanBadValue) {
+			t.Errorf("result with %+v: %v", dc, err)
+		}
 	}
 }
 

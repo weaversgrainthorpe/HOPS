@@ -157,7 +157,7 @@ func readResults(ctx context.Context, q querier, s *LatestScan) error {
   coalesce(r.edit_size, ''), coalesce(r.edit_away_url, ''), r.edit_status_check, coalesce(r.edit_check_timeout_seconds, 0),
   coalesce(r.edit_check_must_contain, ''),
   coalesce(r.domain_check, ''), coalesce(r.domain_url, ''), coalesce(r.domain_address_url, ''), coalesce(r.domain_app, ''),
-  coalesce(r.domain_why, ''), coalesce(r.domain_target, ''), coalesce(r.domain_port, 0),
+  coalesce(r.domain_error_code, 0), coalesce(r.domain_why, ''), coalesce(r.domain_target, ''), coalesce(r.domain_port, 0),
   EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url)), r.edited, r.category_gone
 FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON d.id = r.detector_id
   LEFT JOIN discovery_categories c ON c.id = r.category_id LEFT JOIN icons ic ON ic.id = r.icon_id
@@ -176,7 +176,7 @@ ORDER BY r.id`, func(sc scanner) error {
 			&e.Name, &e.URL, &e.Description, &editChoice, &editKey, &editIconID, &e.Colour, &e.Opacity, &e.TextOpacity,
 			&e.IconOpacity, &e.TextColour, &e.IconBacking, &e.OpenMode, &e.Size, &e.AwayURL, &status, &e.CheckTimeoutSeconds,
 			&e.CheckMustContain,
-			&dc.Outcome, &dc.URL, &dc.AddressURL, &dc.App, &dc.Why, &dc.Target, &dc.Port, &added, &edited, &gone); err != nil {
+			&dc.Outcome, &dc.URL, &dc.AddressURL, &dc.App, &dc.ErrorCode, &dc.Why, &dc.Target, &dc.Port, &added, &edited, &gone); err != nil {
 			return err
 		}
 		r.Detector = detKey

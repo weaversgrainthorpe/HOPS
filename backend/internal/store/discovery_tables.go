@@ -166,6 +166,9 @@ func scanResultsTable() Table {
 		col("domain_url", "TEXT"),
 		col("domain_address_url", "TEXT"), // the row's link by its address, to switch back to
 		col("domain_app", "TEXT"),
+		// What answered instead was an error page nothing named: its code (owner, 2026-12-11: "a different app
+		// (an error page, code 502)").
+		between("domain_error_code", "INTEGER", 400, 999),
 		choice("domain_why", "TEXT", DomainWhys),
 		col("domain_target", "TEXT"),
 		between("domain_port", "INTEGER", 1, 65535),
@@ -180,6 +183,8 @@ func scanResultsTable() Table {
 			{"the tried link and the row's address link set exactly with a domain check",
 				"(domain_check IS NULL) = (domain_url IS NULL) AND (domain_check IS NULL) = (domain_address_url IS NULL)"},
 			{"domain_app only on a different app", "domain_app IS NULL OR domain_check IS 'different'"},
+			{"domain_error_code only on a different app nothing named",
+				"domain_error_code IS NULL OR (domain_check IS 'different' AND domain_app IS NULL)"},
 			{"domain_why only with no answer", "domain_why IS NULL OR domain_check IS 'no-answer'"},
 			{"domain_target only on a redirect", "domain_target IS NULL OR domain_check IS 'redirect'"},
 			{"domain_port set exactly for a link another port uses", exactlyFor("domain_port", "domain_check IS 'used-by-port'")},

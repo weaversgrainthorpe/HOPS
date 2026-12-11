@@ -152,7 +152,7 @@ var wantTables = map[string]string{
 		"edit_colour TEXT, edit_opacity REAL, edit_text_opacity REAL, edit_icon_opacity REAL, edit_text_colour TEXT, " +
 		"edit_icon_backing TEXT, edit_open_mode TEXT, edit_size TEXT, edit_away_url TEXT, edit_status_check INTEGER, " +
 		"edit_check_timeout_seconds INTEGER, edit_check_must_contain TEXT, domain_check TEXT, domain_url TEXT, " +
-		"domain_address_url TEXT, domain_app TEXT, domain_why TEXT, domain_target TEXT, domain_port INTEGER, edited INTEGER, " +
+		"domain_address_url TEXT, domain_app TEXT, domain_error_code INTEGER, domain_why TEXT, domain_target TEXT, domain_port INTEGER, edited INTEGER, " +
 		"category_gone INTEGER",
 	"scan_result_paths":    "result_id INTEGER, position INTEGER, url TEXT, checked INTEGER",
 	"scan_result_behind":   "result_id INTEGER, position INTEGER, address TEXT",

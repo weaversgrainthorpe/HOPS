@@ -199,7 +199,11 @@ func domainWords(dc DomainCheck, current string) string {
 		}
 		return n + ": no answer, using the address"
 	case "different":
-		return n + ": a different app (" + orNone(dc.App) + "), using the address"
+		app := orNone(dc.App)
+		if dc.App == "" && dc.ErrorCode != 0 {
+			app = "an error page, code " + strconv.Itoa(dc.ErrorCode)
+		}
+		return n + ": a different app (" + app + "), using the address"
 	case "redirect":
 		t := dc.Target
 		if t == "" {

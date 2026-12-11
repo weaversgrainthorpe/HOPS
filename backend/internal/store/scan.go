@@ -312,7 +312,8 @@ func checkDomain(dc *DomainCheck) error {
 		return nil
 	}
 	if !contains(DomainChecks, dc.Outcome) || dc.URL == "" || dc.AddressURL == "" ||
-		dc.App != "" && dc.Outcome != "different" || dc.Why != "" && (dc.Outcome != "no-answer" || !contains(DomainWhys, dc.Why)) ||
+		dc.App != "" && dc.Outcome != "different" ||
+		dc.ErrorCode != 0 && (dc.Outcome != "different" || dc.App != "" || dc.ErrorCode < 400 || dc.ErrorCode > 999) || dc.Why != "" && (dc.Outcome != "no-answer" || !contains(DomainWhys, dc.Why)) ||
 		dc.Target != "" && dc.Outcome != "redirect" || (dc.Port != 0) != (dc.Outcome == "used-by-port") {
 		return refusedScan(scanBadValue, fmt.Sprintf("domain check %+v", *dc))
 	}
@@ -364,12 +365,13 @@ func AddResult(ctx context.Context, db *sql.DB, run Run, r NewResult) (int64, er
 		}
 		res, err := q.ExecContext(ctx, `INSERT INTO scan_results (host, port, url, detector_id, confidence, category_id, name,
   description, icon_choice, icon_id, page_icon_url, http_code, server, name_source, file_address, no_site_name, path_word,
-  domain_check, domain_url, domain_address_url, domain_app, domain_why, domain_target, domain_port, category_gone)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  domain_check, domain_url, domain_address_url, domain_app, domain_error_code, domain_why, domain_target, domain_port,
+  category_gone)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.Host, nullCount(r.Port), r.URL, det, r.Confidence, cat, r.Name, nullText(r.Description), choice, icon,
 			nullText(r.PageIconURL), nullCount(r.HTTPCode), nullText(r.Server), nullText(r.NameSource), nullText(r.FileAddress),
 			nullText(r.NoSiteName), boolInt(r.PathWord), nullText(dc.Outcome), nullText(dc.URL), nullText(dc.AddressURL),
-			nullText(dc.App), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port), gone)
+			nullText(dc.App), nullCount(dc.ErrorCode), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port), gone)
 		if err != nil {
 			return failure(scanWriteFailed, "writing the result "+trunc(r.URL), err)
 		}
@@ -413,8 +415,8 @@ func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link st
 	changed := false
 	err := inRun(ctx, db, run, true, func(q querier) error {
 		r, err := q.ExecContext(ctx, `UPDATE scan_results SET domain_check = ?, domain_url = ?, domain_address_url = ?,
-  domain_app = ?, domain_why = ?, domain_target = ?, domain_port = ? WHERE id = ?`, dc.Outcome, dc.URL, dc.AddressURL,
-			nullText(dc.App), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port), id)
+  domain_app = ?, domain_error_code = ?, domain_why = ?, domain_target = ?, domain_port = ? WHERE id = ?`, dc.Outcome, dc.URL,
+			dc.AddressURL, nullText(dc.App), nullCount(dc.ErrorCode), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port), id)
 		if err != nil {
 			return failure(scanWriteFailed, "writing the result's domain check", err)
 		}

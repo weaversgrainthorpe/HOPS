@@ -124,16 +124,17 @@ func TestDomainCheckOutcomes(t *testing.T) {
 	cases := []struct {
 		host, hostname, det string
 		outcome, app, why   string
+		code                int
 	}{
-		{"192.0.2.1", "Prox.internal", "test/prox", DomainSame, "", ""},
-		{"192.0.2.2", "media.lan", "test/media", DomainSame, "", ""}, // found on the detector's own extra path
-		{"192.0.2.3", "apps.internal", "test/prox", DomainDifferent, "Other app", ""},
-		{"192.0.2.4", "titled.internal", "test/prox", DomainDifferent, "Family Photos", ""},
-		// An error page no detector names: not recognised (worded when shown).
-		{"192.0.2.5", "broken.internal", "test/prox", DomainDifferent, "", ""},
-		{"192.0.2.6", "nosuch.internal", "test/prox", DomainNoAnswer, "", scanfacts.DomainWhyNotFound}, // the name doesn't exist
-		{"192.0.2.7", "closed.internal", "test/prox", DomainNoAnswer, "", scanfacts.NoAnswerRefused},   // a connection failure, not another app
-		{"192.0.2.8", "faraway.internal", "test/prox", DomainOutside, "", ""},
+		{"192.0.2.1", "Prox.internal", "test/prox", DomainSame, "", "", 0},
+		{"192.0.2.2", "media.lan", "test/media", DomainSame, "", "", 0}, // found on the detector's own extra path
+		{"192.0.2.3", "apps.internal", "test/prox", DomainDifferent, "Other app", "", 0},
+		{"192.0.2.4", "titled.internal", "test/prox", DomainDifferent, "Family Photos", "", 0},
+		// An error page no detector names: its code (worded when shown).
+		{"192.0.2.5", "broken.internal", "test/prox", DomainDifferent, "", "", 502},
+		{"192.0.2.6", "nosuch.internal", "test/prox", DomainNoAnswer, "", scanfacts.DomainWhyNotFound, 0}, // the name doesn't exist
+		{"192.0.2.7", "closed.internal", "test/prox", DomainNoAnswer, "", scanfacts.NoAnswerRefused, 0},   // a connection failure, not another app
+		{"192.0.2.8", "faraway.internal", "test/prox", DomainOutside, "", "", 0},
 	}
 	for _, cs := range cases {
 		addr := "https://" + cs.host + ":8006/"
@@ -141,8 +142,9 @@ func TestDomainCheckOutcomes(t *testing.T) {
 		if dc == nil {
 			t.Fatalf("%s: no check", cs.hostname)
 		}
-		if dc.Outcome != cs.outcome || dc.App != cs.app || dc.Why != cs.why {
-			t.Errorf("%s: outcome %q (app %q, why %q), want %q (app %q, why %q)", cs.hostname, dc.Outcome, dc.App, dc.Why, cs.outcome, cs.app, cs.why)
+		if dc.Outcome != cs.outcome || dc.App != cs.app || dc.Why != cs.why || dc.ErrorCode != cs.code {
+			t.Errorf("%s: outcome %q (app %q, why %q, code %d), want %q (app %q, why %q, code %d)", cs.hostname, dc.Outcome, dc.App,
+				dc.Why, dc.ErrorCode, cs.outcome, cs.app, cs.why, cs.code)
 		}
 		if dc.AddressURL != addr {
 			t.Errorf("%s: address link %q not kept", cs.hostname, dc.AddressURL)
