@@ -14,6 +14,7 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getDiagnostics: vi.fn(),
   listDetectors: vi.fn(),
+  getHeldPageIcon: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
@@ -42,7 +43,7 @@ function row(id: number, name: string, over: Partial<ShownResult> = {}): ShownRe
     id, host: '192.0.2.5', hostName: '', port: 2283, url: 'http://192.0.2.5:2283', detector: 'core/http-fallback',
     confidence: 'low', category: '', name, description: '', icon: '', pageIconUrl: '', httpCode: 200, server: '',
     nameSource: '', fileAddress: '', noSiteName: '', pathWord: false, paths: [], behind: [], choice: 'none',
-    edits: {} as ShownResult['edits'], added: false, ...over,
+    edits: {} as ShownResult['edits'], added: false, pageIconHeld: false, ...over,
   };
 }
 
@@ -53,6 +54,7 @@ function left(host: string, port: number, words: string, over: Partial<LeftOut> 
 beforeEach(() => {
   m.getDiagnostics.mockReset();
   m.listDetectors.mockReset();
+  m.getHeldPageIcon.mockReset();
   statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
 });
 
@@ -152,9 +154,13 @@ describe('Diagnostics › Unrecognised services', () => {
     expect(dialog).toBeInTheDocument();
   });
 
-  it('a row whose site has no icon says so; one with an icon of its own says it is not shown here', async () => {
+  it("a row whose site has no icon says so; one whose icon HOPS no longer holds says why and what Add does", async () => {
     m.getDiagnostics.mockResolvedValue(answer({
-      unidentified: [row(1, 'Plain'), row(2, 'Own', { pageIconUrl: 'http://192.0.2.5:2283/favicon.ico' })],
+      unidentified: [
+        row(1, 'Plain'),
+        row(2, 'Own', { pageIconUrl: 'http://192.0.2.5:2283/favicon.ico' }),
+        row(3, 'Found', { icon: 'app:immich' }),
+      ],
     }));
     render(Page);
     const plain = (await screen.findByText('Plain')).closest('tr')!;
@@ -162,9 +168,78 @@ describe('Diagnostics › Unrecognised services', () => {
     // Rulebook 33: the HOPS hover card, never a native title.
     expect(ph.getAttribute('title')).toBeNull();
     const own = screen.getByText('Own').closest('tr')!;
-    within(own).getByRole('img', { name: "This site has an icon of its own. It isn't shown here; the tile gets it when you add this site" });
+    within(own).getByRole('img', {
+      name: "This site has an icon of its own, but HOPS no longer has it to show (it keeps them only until it restarts, and only up to a limit). Adding the site fetches its icon again",
+    });
+    const found = screen.getByText('Found').closest('tr')!;
+    within(found).getByRole('img', { name: "This site has an icon of its own. It isn't shown here; the tile gets it when you add this site" });
     // R1: never a picture from outside HOPS.
     expect(document.querySelector('img')).toBeNull();
+  });
+
+  it("a row whose icon HOPS holds shows it, sent by HOPS itself; one gone since says so", async () => {
+    m.getDiagnostics.mockResolvedValue(answer({
+      unidentified: [
+        row(7, 'Held', { pageIconUrl: 'http://192.0.2.5:2283/favicon.ico', pageIconHeld: true }),
+        row(8, 'Gone since', { pageIconUrl: 'http://192.0.2.6/favicon.ico', pageIconHeld: true }),
+      ],
+    }));
+    render(Page);
+    const held = (await screen.findByText('Held')).closest('tr')!;
+    const img = within(held).getByTestId('held-page-icon') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('/api/discovery/scan/results/7/page-icon');
+    // R1: no picture's address is the site's.
+    for (const i of document.querySelectorAll('img')) expect(i.getAttribute('src')).toMatch(/^\/api\/discovery\/scan\/results\/\d+\/page-icon$/);
+    const gone = screen.getByText('Gone since').closest('tr')!;
+    within(gone).getByTestId('held-page-icon').dispatchEvent(new Event('error'));
+    await within(gone).findByRole('img', { name: "This site has an icon of its own, but HOPS couldn't show it here. Reload the page to try again" });
+    expect(within(gone).queryByTestId('held-page-icon')).toBeNull();
+    expect(within(held).getByTestId('held-page-icon')).toBeInTheDocument();
+  });
+
+  it("Create detector offers the site's own icon HOPS holds, from HOPS", async () => {
+    const dataUrl = 'data:image/png;base64,iVBORw0KGgo=';
+    m.getHeldPageIcon.mockResolvedValue(dataUrl);
+    m.getDiagnostics.mockResolvedValue(answer({ unidentified: [row(7, 'Held', { pageIconUrl: 'http://192.0.2.5/favicon.ico', pageIconHeld: true })] }));
+    render(Page);
+    const tr = (await screen.findByText('Held')).closest('tr')!;
+    within(tr).getByRole('button', { name: /Create detector/ }).click();
+    const dialog = await screen.findByRole('dialog');
+    expect(m.getHeldPageIcon).toHaveBeenCalledWith(7);
+    expect(within(dialog).getByTestId('found-icon-note')).toBeInTheDocument();
+    expect(dialog.querySelector(`img[src="${dataUrl}"]`)).not.toBeNull();
+    expect(within(dialog).queryByTestId('found-icon-not-offered')).toBeNull();
+  });
+
+  it("Create detector says why the site's own icon isn't offered: not held, or gone since the page was read", async () => {
+    m.getHeldPageIcon.mockRejectedValue(new Error("HOPS no longer has this site's icon to show. It keeps a site's icon only from the latest scan, until HOPS restarts, and only up to a limit. Adding the site to a dashboard fetches its icon from the site again."));
+    m.getDiagnostics.mockResolvedValue(answer({
+      unidentified: [
+        row(7, 'Gone since', { pageIconUrl: 'http://192.0.2.5/favicon.ico', pageIconHeld: true }),
+        row(8, 'Not held', { pageIconUrl: 'http://192.0.2.6/favicon.ico' }),
+        row(9, 'No icon'),
+      ],
+    }));
+    render(Page);
+    const offered = async (name: string) => {
+      within((await screen.findByText(name)).closest('tr')!).getByRole('button', { name: /Create detector/ }).click();
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).queryByTestId('found-icon-note')).toBeNull();
+      const note = within(dialog).queryByTestId('found-icon-not-offered')?.textContent?.trim() ?? '';
+      within(dialog).getByRole('button', { name: /Cancel/ }).click();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      return note;
+    };
+    expect(await offered('Gone since')).toBe(
+      "HOPS no longer has this site's icon to show. It keeps a site's icon only from the latest scan, until HOPS restarts, and only up to a limit. " +
+        'Adding the site to a dashboard fetches its icon from the site again. To give the detector an icon, click Choose an icon.'
+    );
+    expect(await offered('Not held')).toBe(
+      "This site has an icon of its own, but HOPS no longer has it to show (it keeps them only until it restarts, and only up to a limit). " +
+        'Adding the site fetches its icon again. To give the detector an icon, click Choose an icon.'
+    );
+    expect(await offered('No icon')).toBe('');
+    expect(m.getHeldPageIcon).toHaveBeenCalledTimes(1);
   });
 });
 

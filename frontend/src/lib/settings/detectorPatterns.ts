@@ -60,4 +60,6 @@ export interface DetectorSeed {
    * your icons when the detector is saved.
    */
   found?: string;
+  /** Why the site's own icon isn't offered (it has one, but HOPS can't give it here) and what to do instead. */
+  foundNote?: string;
 }

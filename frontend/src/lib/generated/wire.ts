@@ -799,6 +799,7 @@ export interface ShownResult {
   categoryNote?: string;
   gatewayNote?: string;
   added: boolean;
+  pageIconHeld: boolean;
 }
 
 /** Go: store.Edits */

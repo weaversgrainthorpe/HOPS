@@ -26,7 +26,8 @@ import (
 // 2026-12-11, D1 "a").
 
 // heldPageIcon is the picture of the latest scan's result id's page icon, while HOPS still holds it (nil: the
-// engine's own, Orchestrator.FoundIcon). A test seam: only the api tests set it.
+// engine's own, Orchestrator.FoundIcon; read through Router.heldPicture by Add, the rows' pageIconHeld and the page
+// icon's route). A test seam: only the api tests set it.
 var heldPageIcon func(id int64) (discovery.FoundIcon, bool)
 
 // addResultsBody is what POST /api/discovery/scan/add takes: where the tiles go, and the ticked results (by
@@ -238,14 +239,10 @@ func (r *Router) handleScanAdd(w http.ResponseWriter, req *http.Request) {
 // policy, the icon size limit, at most a few at once, within the request's reply time). notes names each tile
 // added without its icon, and why (first droppedListed, then how many more).
 func (r *Router) pageIconsFor(req *http.Request, rows []store.ShownResult, tiles []*store.Item, idx []int) ([]store.FoundIcon, []string) {
-	held := heldPageIcon
-	if held == nil {
-		held = r.discoveryOrch.FoundIcon
-	}
 	var icons []store.FoundIcon
 	var fetch []int
 	for _, i := range idx {
-		if f, ok := held(rows[i].ID); ok && len(f.Body) > 0 {
+		if f, ok := r.heldPicture(rows[i].ID); ok {
 			icons = append(icons, store.FoundIcon{ItemID: tiles[i].ID, Name: tiles[i].Name, Bytes: f.Body})
 			continue
 		}

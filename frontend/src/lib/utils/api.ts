@@ -16,7 +16,7 @@ import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { toast } from '$lib/stores/toast';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
-import { isIconUse, type IconUse } from '$lib/icons/iconManage';
+import { isIconUse, ICON_UPLOAD_TYPES, type IconUse } from '$lib/icons/iconManage';
 import type { BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import type { DomainCheck } from '$lib/settings/domainLinks';
@@ -2160,6 +2160,41 @@ export async function getDiagnostics(): Promise<DiagnosticsAnswer> {
     !Array.isArray(r.gatewayLines) || !Array.isArray(r.slowHostLines)
   ) throw new Error(SCAN_ANSWER_UNREADABLE);
   return r;
+}
+
+/**
+ * Where HOPS sends the picture of a latest scan's row's page icon that it holds from the scan (the row's
+ * pageIconHeld): from HOPS itself, never the site's own address (pageIconUrl), which is outside HOPS.
+ */
+export function heldPageIconAddress(id: number): string {
+  return `${API_BASE}/discovery/scan/results/${id}/page-icon`;
+}
+
+/**
+ * The kinds of picture HOPS sends a held page icon as (the server tells them from the bytes): an icon's upload types,
+ * and ICO, which a site's own icon may be (Add and Create detector's Save turn it into one of your icons).
+ */
+const HELD_PAGE_ICON_KINDS: readonly string[] = [...ICON_UPLOAD_TYPES, 'image/x-icon'];
+
+/**
+ * GET /api/discovery/scan/results/{id}/page-icon as a data: address, so Create detector can offer the site's own icon
+ * and its Save keep it as one of your icons (addFoundIcon). One HOPS no longer holds is thrown in the server's words.
+ */
+export async function getHeldPageIcon(id: number): Promise<string> {
+  const response = await fetch(heldPageIconAddress(id), { credentials: 'same-origin' });
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
+  }
+  if (!response.ok) throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
+  const kind = (response.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!HELD_PAGE_ICON_KINDS.includes(kind) || bytes.length === 0) {
+    throw new Error("HOPS sent something that isn't a picture for this site's icon. Reload the page and try again.");
+  }
+  let text = '';
+  for (const b of bytes) text += String.fromCharCode(b);
+  return `data:${kind};base64,${btoa(text)}`;
 }
 
 /**

@@ -114,6 +114,10 @@ type ShownResult struct {
 	GatewayNote string `json:"gatewayNote,omitempty"`
 	// Added: a tile has this result's address (its edited one when it has one), worked out now (R15).
 	Added bool `json:"added"`
+	// PageIconHeld: HOPS holds the picture of this row's page icon in memory from the scan, so the browser may ask
+	// HOPS for it (GET /api/discovery/scan/results/{id}/page-icon); never the page icon address itself (R1). Not
+	// stored: the routes fill it from the engine's memory (false after a restart, or past what HOPS holds).
+	PageIconHeld bool `json:"pageIconHeld"`
 }
 
 // ReadScan reads the latest scan, whole; nil when there is none (never scanned, or cleared).

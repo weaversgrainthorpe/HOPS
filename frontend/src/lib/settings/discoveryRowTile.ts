@@ -11,10 +11,23 @@ import type { TileItem } from '$lib/types';
 export const SITE_NO_ICON = 'This site has no icon';
 
 /**
- * Diagnostics' words for a row whose site has an icon of its own (phase 3.7b): HOPS holds the picture only to give it
- * to the tile, so the row shows the blank placeholder and says so.
+ * Diagnostics' words for a row whose tile gets an icon HOPS found for it, but no picture of the site's own icon to show
+ * (phase 3.7b): the row shows the blank placeholder and says so.
  */
 export const SITE_ICON_NOT_SHOWN = "This site has an icon of its own. It isn't shown here; the tile gets it when you add this site";
+
+/**
+ * The words of a row whose site has an icon of its own that HOPS no longer holds (pageIconHeld false: after a restart,
+ * or past what HOPS keeps): the blank placeholder shows, and Add fetches the icon from the site again (phase 3.7b).
+ */
+export const SITE_ICON_NOT_HELD =
+  "This site has an icon of its own, but HOPS no longer has it to show (it keeps them only until it restarts, and only up to a limit). Adding the site fetches its icon again";
+
+/** The words of a row whose held picture didn't load (gone since the page was read: a new scan, or a restart). */
+export const SITE_ICON_NOT_LOADED = "This site has an icon of its own, but HOPS couldn't show it here. Reload the page to try again";
+
+/** Create detector's words when the site's own icon can't be offered (why first): what to do instead. */
+export const CHOOSE_DETECTOR_ICON = 'To give the detector an icon, click Choose an icon.';
 
 /**
  * Create detector's title signature for a row: its name only when that name is the page's own title

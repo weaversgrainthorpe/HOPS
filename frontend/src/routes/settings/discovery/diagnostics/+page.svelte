@@ -15,9 +15,9 @@
   import { errorReason, withLead } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
-  import { getDiagnostics, createDetector, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
+  import { getDiagnostics, createDetector, heldPageIconAddress, getHeldPageIcon, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { SITE_NO_ICON, SITE_ICON_NOT_SHOWN, titleWords } from '$lib/settings/discoveryRowTile';
+  import { SITE_NO_ICON, SITE_ICON_NOT_SHOWN, SITE_ICON_NOT_HELD, SITE_ICON_NOT_LOADED, CHOOSE_DETECTOR_ICON, titleWords } from '$lib/settings/discoveryRowTile';
   import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import type { DetectorSave } from '$lib/generated/wire';
   import type { DetectorSeed } from '$lib/settings/detectorPatterns';
@@ -30,6 +30,8 @@
   let loading = $state(true);
   let loadError = $state('');
   let bootstrapSeed = $state<DetectorSeed | null>(null);
+  /** The rows whose held page icon didn't load (HOPS no longer had it when the picture was asked for). */
+  let iconsNotLoaded = $state<number[]>([]);
 
   const summary = $derived(answer?.summary ?? []);
   const unidentified = $derived(answer?.unidentified ?? []);
@@ -66,6 +68,7 @@
     loadError = '';
     try {
       answer = await getDiagnostics();
+      iconsNotLoaded = [];
     } catch (e) {
       answer = null;
       loadError = errorReason(e);
@@ -83,6 +86,31 @@
       rules: { 'title-contains': titleWords(r), 'header-key': r.server ? ['server'] : [] },
       confidence: 'high',
     };
+  }
+
+  /**
+   * Create detector: the form filled in from the row, offering the site's own icon when HOPS holds it (kept as one of
+   * your icons on Save). A site whose icon can't be offered says why in the form, never silently left out.
+   */
+  async function createFromResult(r: ShownResult) {
+    const seed = seedFromResult(r);
+    if (r.pageIconHeld) {
+      try {
+        seed.found = await getHeldPageIcon(r.id);
+      } catch (e) {
+        seed.foundNote = `${errorReason(e).trim().replace(/\.+$/, '')}. ${CHOOSE_DETECTOR_ICON}`;
+      }
+    } else if (r.pageIconUrl) {
+      seed.foundNote = `${SITE_ICON_NOT_HELD}. ${CHOOSE_DETECTOR_ICON}`;
+    }
+    bootstrapSeed = seed;
+  }
+
+  /** The words of a row's icon cell: why its placeholder shows (none when its held picture shows). */
+  function iconWords(r: ShownResult): string {
+    if (r.pageIconHeld) return iconsNotLoaded.includes(r.id) ? SITE_ICON_NOT_LOADED : '';
+    if (r.pageIconUrl) return SITE_ICON_NOT_HELD;
+    return r.icon ? SITE_ICON_NOT_SHOWN : SITE_NO_ICON;
   }
 
   async function handleBootstrapSave(input: DetectorSave) {
@@ -200,10 +228,16 @@
       </thead>
       <tbody>
         {#each unidentified as r (r.id)}
-          {@const iconWords = r.icon || r.pageIconUrl ? SITE_ICON_NOT_SHOWN : SITE_NO_ICON}
+          {@const words = iconWords(r)}
           <tr>
             <td class="icon-cell">
-              <span class="no-site-icon" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}><Icon icon="mdi:help-circle-outline" width="22" /></span>
+              {#if words}
+                <span class="no-site-icon" role="img" aria-label={words} use:hoverCard={{ name: words }}><Icon icon="mdi:help-circle-outline" width="22" /></span>
+              {:else}
+                <!-- The picture HOPS holds from the scan, sent by HOPS itself (never the site's address, R1). -->
+                <img src={heldPageIconAddress(r.id)} alt="" width="22" height="22" data-testid="held-page-icon"
+                  onerror={() => (iconsNotLoaded = [...iconsNotLoaded, r.id])} />
+              {/if}
             </td>
             <td>
               <div class="mono">{r.host}</div>
@@ -216,7 +250,7 @@
             <td class="mono small">{r.server || '—'}</td>
             <td class="mono small">{r.httpCode ? r.httpCode : '—'}</td>
             <td class="actions">
-              <ActionButton action="create" small label="Create detector" title="Create a detector from this row" onclick={() => (bootstrapSeed = seedFromResult(r))} />
+              <ActionButton action="create" small label="Create detector" title="Create a detector from this row" onclick={() => createFromResult(r)} />
             </td>
           </tr>
         {/each}

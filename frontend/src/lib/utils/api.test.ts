@@ -455,4 +455,20 @@ describe('the latest scan: one address, the wire form', () => {
 		answering({ error: 'A network scan is running. Give HOPS this file again when the scan finishes.' }, 409);
 		await expect(api.uploadFileCheck('nas.lan')).rejects.toThrow('A network scan is running. Give HOPS this file again when the scan finishes.');
 	});
+
+	it("a row's held page icon comes from HOPS itself, as a picture inside the page", async () => {
+		const api = await import('./api');
+		expect(api.heldPageIconAddress(7)).toBe('/api/discovery/scan/results/7/page-icon');
+		const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+		const f = vi.fn(async () => new Response(png, { status: 200, headers: { 'Content-Type': 'image/png' } }));
+		vi.stubGlobal('fetch', f);
+		expect(await api.getHeldPageIcon(7)).toBe('data:image/png;base64,iVBORw0KGgo=');
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan/results/7/page-icon', method: 'GET' });
+		// Not held: the server's words.
+		answering({ error: "HOPS no longer has this site's icon to show." }, 404);
+		await expect(api.getHeldPageIcon(7)).rejects.toThrow("HOPS no longer has this site's icon to show.");
+		// Not a picture: never offered as one.
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('<html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } })));
+		await expect(api.getHeldPageIcon(7)).rejects.toThrow("HOPS sent something that isn't a picture for this site's icon.");
+	});
 });

@@ -68,4 +68,16 @@ test("a finished loopback scan's Diagnostics says the router wasn't checked", as
   const section = page.getByTestId('gateway');
   await expect(section.getByRole('heading', { name: "This computer's gateway", level: 3 })).toBeVisible({ timeout: 10_000 });
   await expect(section.getByText("This scan only covers this computer, so the router wasn't checked.")).toBeVisible();
+
+  // Phase 3.7b b15b: a row's page icon is the picture HOPS holds from the scan, sent by HOPS itself (never the site's
+  // address), as a picture, never kept by a cache. The loopback scan finds this HOPS, whose page has an icon.
+  const scan = (await (await page.request.get('/api/discovery/scan')).json()).scan;
+  const held = (scan.results as { id: number; pageIconHeld: boolean }[]).filter((r) => r.pageIconHeld);
+  expect(held.length, 'rows whose page icon HOPS holds').toBeGreaterThan(0);
+  for (const r of held) {
+    const resp = await page.request.get(`/api/discovery/scan/results/${r.id}/page-icon`);
+    expect(resp.status()).toBe(200);
+    expect(resp.headers()['content-type']).toMatch(/^image\/(png|jpeg|gif|webp|svg\+xml|x-icon)$/);
+    expect(resp.headers()['cache-control']).toContain('no-store');
+  }
 });

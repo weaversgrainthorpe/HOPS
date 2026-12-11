@@ -147,10 +147,14 @@ type resultChangeBody struct {
 var errRowRefused = errors.New("the row's tile is refused")
 
 // handleScanResult: PATCH /api/discovery/scan/results/{id}, resultChangeBody, answers store.ResultAnswer (the row
-// as it now reads). All or nothing (store.ChangeResult). Refused, nothing changed: a row no longer in the latest
+// as it now reads); GET …/{id}/page-icon is the row's page icon (handleScanPageIcon). All or nothing (store.ChangeResult). Refused, nothing changed: a row no longer in the latest
 // scan (404), a row already a tile (409, named as its tile), Edit…'s changes whose tile a save would refuse or
 // that HOPS can't keep (400, naming the row by its name and address, ending with what to do in the open dialog).
 func (r *Router) handleScanResult(w http.ResponseWriter, req *http.Request) {
+	if id, ok := pageIconID(req.URL.Path); ok {
+		r.handleScanPageIcon(w, req, id)
+		return
+	}
 	if req.Method != http.MethodPatch {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -206,7 +210,9 @@ func (r *Router) handleScanResult(w http.ResponseWriter, req *http.Request) {
 	var storeRefused *store.Refused
 	switch {
 	case err == nil:
-		writeJSON(w, store.ResultAnswer{Result: *shown})
+		row := []store.ShownResult{*shown}
+		r.markHeldPageIcons(row)
+		writeJSON(w, store.ResultAnswer{Result: row[0]})
 	case refused != nil:
 		writeAPIError(w, refused)
 	case errors.Is(err, store.ErrResultGone):

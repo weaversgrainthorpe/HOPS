@@ -3,8 +3,10 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -445,6 +448,25 @@ func TestLookOnlyAddsFromTheLatestScanWithoutFetching(t *testing.T) {
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != backups+1 {
 		t.Fatalf("%d backups made before Add in the preview, want 1", n-backups)
+	}
+}
+
+// Phase 3.7b b15b: a row's page icon HOPS holds is a read, so the preview serves it as any read, from HOPS itself;
+// the site is never asked.
+func TestLookOnlyServesAHeldPageIcon(t *testing.T) {
+	r, h, _ := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	t.Cleanup(r.discoveryOrch.Stop)
+	site := newIconSite(t)
+	png := solidPNG(t, color.White)
+	ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/", PageIconURL: site.URL + "/favicon.ico"})
+	heldPictures(t, map[int64]discovery.FoundIcon{ids[0]: {ContentType: "image/png", Body: png}})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	w := getRaw(h, pageIconPath(ids[0]), session, csrf)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" || !bytes.Equal(w.Body.Bytes(), png) {
+		t.Fatalf("a held page icon in the preview: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if n := site.count("/favicon.ico"); n != 0 {
+		t.Fatalf("the preview asked the site for its icon %d times", n)
 	}
 }
 

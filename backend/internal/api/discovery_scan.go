@@ -97,6 +97,7 @@ func (r *Router) handleStartFileCheck(w http.ResponseWriter, req *http.Request) 
 		slog.Error("discovery: a file check started but couldn't be read back", "component", "discovery", "error", err)
 		answer.Messages = []string{fileCheckNotReadBackText}
 	} else {
+		r.markHeldInScan(scan)
 		answer.Scan = scan
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -245,6 +246,7 @@ func (r *Router) handleStartScan(w http.ResponseWriter, req *http.Request) {
 		slog.Error("discovery: a scan started but couldn't be read back", "component", "discovery", "error", err)
 		answer.Messages = []string{scanNotReadBackText}
 	} else {
+		r.markHeldInScan(scan)
 		answer.Scan = scan
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -416,6 +418,7 @@ func (r *Router) handleGetLatestScan(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, plainFailureNext("Couldn't load the latest scan", err, plainerr.ReloadAgain), http.StatusInternalServerError)
 		return
 	}
+	r.markHeldInScan(scan)
 	answer := store.ScanAnswer{Scan: scan, Problems: problems}
 	if scan != nil {
 		now := r.discoveryOrch.RunNow(scan.RunToken)
@@ -453,5 +456,7 @@ func (r *Router) handleScanDiagnostics(w http.ResponseWriter, req *http.Request)
 		return
 	}
 	answer.Problems = problems
+	r.markHeldInScan(answer.Scan)
+	r.markHeldPageIcons(answer.Unidentified)
 	writeJSON(w, answer)
 }

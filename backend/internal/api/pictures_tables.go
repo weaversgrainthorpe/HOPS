@@ -190,20 +190,34 @@ func (r *Router) picturesUpload(k pictureRoutes) http.HandlerFunc {
 // upload's checks, its pixel limit included (prepareFoundPicture's); an SVG is kept as it is (the door checks it can
 // be read); bytes that are no picture at all are refused, naming every kind an icon may be.
 func (r *Router) preparedIcon(data []byte, subject string) ([]byte, error) {
-	kind := store.PictureKind(data)
+	kind := iconBytesKind(data)
 	switch kind {
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
-	case "":
-		if t := http.DetectContentType(data); t != "image/x-icon" && t != "image/vnd.microsoft.icon" {
-			// No picture at all: said in the icon upload's own words, which name every kind it takes (ICO too).
-			return nil, errors.New(unreadable(subject))
-		}
-		kind = "image/x-icon"
-	default: // an SVG, or a video (refused by the door for an icon)
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon":
+	case "image/svg+xml":
 		return data, nil
+	default:
+		if store.PictureKind(data) != "" {
+			return data, nil // a video: refused by the door for an icon, in its own words
+		}
+		// No picture at all: said in the icon upload's own words, which name every kind it takes (ICO too).
+		return nil, errors.New(unreadable(subject))
 	}
 	out, _, err := r.prepareFoundPicture(kind, data, subject)
 	return out, err
+}
+
+// iconBytesKind is the kind of icon data IS, told from its bytes, never from the type its sender claims (R3.4 review
+// S4): PNG, JPEG, GIF, WebP, SVG or ICO ("image/x-icon"); "" for anything an icon can't be (no picture, a video).
+func iconBytesKind(data []byte) string {
+	switch kind := store.PictureKind(data); kind {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml":
+		return kind
+	case "":
+		if t := http.DetectContentType(data); t == "image/x-icon" || t == "image/vnd.microsoft.icon" {
+			return "image/x-icon"
+		}
+	}
+	return ""
 }
 
 // picturesAddDataURL is the Add of a found icon (POST /api/icons/found: {dataUrl, name}, Discovered) and of From
