@@ -78,9 +78,11 @@ type Orchestrator struct {
 	progressOf map[string]string
 
 	// warnings tracks per-scan non-fatal degradations — passive sources
-	// that errored out, partial-result emissions skipped, etc. Surfaces
-	// on the GetScan response so the UI can show "scan completed but
-	// these enrichment sources failed" instead of a silent success.
+	// that errored out, partial-result emissions skipped, etc. Each is
+	// written into the latest scan's tables (addWarning), so GET
+	// /api/discovery/scan says "scan completed but these enrichment
+	// sources failed" instead of a silent success; one the tables
+	// couldn't take is held in unsaved and said through RunNow.
 	warningsMu sync.RWMutex
 	warnings   map[string][]scanfacts.Warning
 	// unsaved: the warnings the tables couldn't take (UnsavedWarnings).
@@ -317,7 +319,7 @@ func (o *Orchestrator) Warnings(scanID string) []scanfacts.Warning {
 }
 
 // setPhase records the current discovery phase for a running scan.
-// Visible to the UI via the GetScan response so the progress bar's
+// Visible to the UI through RunNow on GET /api/discovery/scan, so the progress bar's
 // non-linear behaviour (passive does nothing visible, then dead hosts
 // flash through, then the live-host tail crawls) has a human-readable explanation.
 func (o *Orchestrator) setPhase(scanID, phase string) {
