@@ -713,6 +713,24 @@ export interface FileCheckAnswer {
   messages?: string[];
 }
 
+/** Go: store.ScanStartAnswer */
+export interface ScanStartAnswer {
+  scan?: LatestScan;
+  domainNotRemembered?: string;
+  messages?: string[];
+}
+
+/** Go: store.ScanCancelAnswer */
+export interface ScanCancelAnswer {
+  result: string;
+  message?: string;
+}
+
+/** Go: store.ScanCleared */
+export interface ScanCleared {
+  cleared: boolean;
+}
+
 /** Go: store.ScanLive */
 export interface ScanLive {
   phase: string;

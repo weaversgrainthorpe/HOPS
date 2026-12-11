@@ -23,8 +23,9 @@ func unrecognised(what, kind string) string {
 	return what + " for a reason this HOPS doesn't recognise (" + quoted(kind) + ")"
 }
 
-// scanFailureWords says why the scan failed; minutes is a time-limit's limit.
-func scanFailureWords(kind string, minutes int) string {
+// scanFailureWords says why the scan failed; source is the scan's (a file check's own words where they differ),
+// minutes is a time-limit's limit.
+func scanFailureWords(kind, source string, minutes int) string {
 	switch kind {
 	case "invalid-targets":
 		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan. Click New scan in Settings › " +
@@ -39,6 +40,9 @@ func scanFailureWords(kind string, minutes int) string {
 	case "stopped":
 		return discovery.StuckScanReason
 	case "not-started":
+		if source == scanfacts.SourceFile {
+			return discovery.StartFileFailedText
+		}
 		return discovery.StartFailedText
 	}
 	return unrecognised("The scan failed", kind) + ". Start it again"

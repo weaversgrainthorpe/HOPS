@@ -20,6 +20,7 @@ type recordSink struct {
 	failResults  error // only AddResult fails
 	failEntries  error // only AddFileEntries fails
 	failFinish   error // only Finish fails
+	failClear    error // only Clear fails
 	// defs is the detector definitions Detectors answers (kept across scans, as settings are);
 	// failDetectors makes it fail.
 	defs          []scanfacts.Detector
@@ -108,6 +109,19 @@ func (s *recordSink) Finish(_ context.Context, run scanfacts.Run, e scanfacts.Sc
 	}
 	s.state, s.end = e.State, e
 	return true, nil
+}
+
+// Clear empties the latest scan, as the tables' Clear: a later write of its run is refused (no scan). failClear
+// makes it fail, leaving everything as it was.
+func (s *recordSink) Clear(context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "clear")
+	if s.failClear != nil {
+		return s.failClear
+	}
+	s.sinkData = sinkData{calls: s.calls, token: s.token, base: s.lastID, slow: map[string]scanfacts.SlowHost{}}
+	return nil
 }
 
 func (s *recordSink) Unfinished(context.Context) (bool, error) {

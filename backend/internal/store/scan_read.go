@@ -146,7 +146,7 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 		s.Finished = hopstime.Stamp(time.UnixMilli(s.FinishedAt))
 	}
 	if s.Failure != "" {
-		s.FailureWords = scanFailureWords(s.Failure, s.TimeLimitMinutes)
+		s.FailureWords = scanFailureWords(s.Failure, s.Source, s.TimeLimitMinutes)
 	}
 	if s.PrivateEntriesLeftOut = private == 1; s.PrivateEntriesLeftOut {
 		s.PrivateEntriesWords = PrivateEntriesWords
@@ -579,6 +579,33 @@ type FileCheckAnswer struct {
 	// that couldn't be read, or a check that started but couldn't be read back. A started check says the file's
 	// problems on its own page, as its warnings.
 	Messages []string `json:"messages,omitempty"`
+}
+
+// ScanStartAnswer is POST /api/discovery/scan's answer (phase 3.7b, the wire): the scan it started, as the latest
+// scan.
+type ScanStartAnswer struct {
+	// Scan: the scan, read whole as GET /api/discovery/scan reads it; absent only when it started but couldn't be
+	// read back (Messages then says so).
+	Scan *LatestScan `json:"scan,omitempty"`
+	// DomainNotRemembered: the scan runs with its domain, but HOPS couldn't remember it for the next New scan form.
+	DomainNotRemembered string `json:"domainNotRemembered,omitempty"`
+	// Messages: what the page says as it is when there is no scan to show (it started but couldn't be read back).
+	Messages []string `json:"messages,omitempty"`
+}
+
+// ScanCancelAnswer is POST /api/discovery/scan/cancel's answer (phase 3.7b, the wire): what really happened, so
+// the page never says "cancelled" when nothing was. Result: "cancelling" (HOPS is stopping it), "finished" (it had
+// already ended: nothing to cancel) or "stopped" (nothing was working on it, so it is marked as failed). Message:
+// the words to show, for finished and stopped.
+type ScanCancelAnswer struct {
+	Result  string `json:"result"`
+	Message string `json:"message,omitempty"`
+}
+
+// ScanCleared is DELETE /api/discovery/scan's answer (Clear, phase 3.7b, the wire): the latest scan is gone, so a
+// read of it now answers no scan.
+type ScanCleared struct {
+	Cleared bool `json:"cleared"`
 }
 
 // ScanLive is what HOPS is doing on the running scan, from memory (never stored).

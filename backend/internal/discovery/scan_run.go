@@ -60,9 +60,11 @@ var ErrScanBusy = errors.New("discovery: a scan or file check is already running
 
 // StartError is why a scan or file check didn't start. NothingChanged: the previous scan couldn't be removed,
 // so the tables hold it as it was; otherwise they hold this scan, failed to start (FailNotStarted), and no
-// results. Either way nothing runs. Words is what to show the admin.
+// results. Either way nothing runs. File: it was a file check, so its words are about checking the file. Words
+// is what to show the admin.
 type StartError struct {
 	NothingChanged bool
+	File           bool
 	Err            error
 }
 
@@ -71,7 +73,12 @@ func (e *StartError) Unwrap() error { return e.Err }
 
 // Words says what happened, for the admin.
 func (e *StartError) Words() string {
-	if e.NothingChanged {
+	switch {
+	case e.File && e.NothingChanged:
+		return StartFileNothingChangedText
+	case e.File:
+		return StartFileFailedText
+	case e.NothingChanged:
 		return StartNothingChangedText
 	}
 	return StartFailedText
@@ -99,11 +106,15 @@ func (o *Orchestrator) start(job scanJob) (scanfacts.Run, error) {
 	o.forgetIcons(0)
 	run, err := o.sink.Start(sinkCtx(), newScanFor(job.params, job.plan, hopstime.NowMillis()))
 	if err != nil {
-		o.Release()
 		nothing := errors.Is(err, scanfacts.ErrNothingChanged)
+		if !nothing {
+			o.forgetRunMemory() // the previous scan is gone, so what HOPS held for it goes too
+		}
+		o.Release()
 		slog.Error("discovery: couldn't start a scan", "component", "discovery", "previous_scan_kept", nothing, "error", err)
-		return scanfacts.Run{}, &StartError{NothingChanged: nothing, Err: err}
+		return scanfacts.Run{}, &StartError{NothingChanged: nothing, File: job.params.Intensity == IntensityFile, Err: err}
 	}
+	o.forgetRunMemory()
 	o.forgetIcons(run.Token)
 	job.key = runKey(run.Token)
 	o.mu.Lock()
@@ -165,6 +176,104 @@ const StartFailedText = "HOPS couldn't start this scan, so it didn't run. Start 
 // the previous scan is still the latest, as it was.
 const StartNothingChangedText = "HOPS couldn't start the new scan, so it didn't run and your last scan is still there, as it was. " +
 	"Start it again; " + plainerr.IfItKeepsHappening + "."
+
+// StartFileFailedText: a file check couldn't be started (its cause is in HOPS's log); also the words of a file
+// check the tables hold as failed to start (store, FailNotStarted).
+const StartFileFailedText = "HOPS couldn't start checking the addresses in your file, so none of them were checked. " +
+	"Give HOPS the file again; " + plainerr.IfItKeepsHappening + "."
+
+// StartFileNothingChangedText: a file check couldn't be started because the previous scan or check couldn't be
+// removed first, so it is still the latest, as it was.
+const StartFileNothingChangedText = "HOPS couldn't start checking the addresses in your file, so none of them were checked, " +
+	"and your last scan or check is still there, as it was. Give HOPS the file again; " + plainerr.IfItKeepsHappening + "."
+
+// CancelRun signals the worker of the scan whose run has token to stop, and reports whether it had one. false: no
+// worker works on that scan (it ended, it is just starting, or a restart or a write that failed left it running
+// in the tables: SettleTables).
+func (o *Orchestrator) CancelRun(token int64) bool {
+	if token == 0 {
+		return false
+	}
+	key := ""
+	o.mu.Lock()
+	for k, r := range o.runs {
+		if r.Token == token {
+			key = k
+			break
+		}
+	}
+	o.mu.Unlock()
+	return key != "" && o.Cancel(key)
+}
+
+// ClearScan empties the latest scan (Clear on Settings › Discovery): everything the tables hold for it (a file
+// check's addresses too), the pictures of its pages' own icons held in memory, and what this HOPS holds in memory
+// for it (its warnings the tables couldn't take). Refused with ErrScanBusy while a scan or check runs (cancel it
+// first); a scan left running in the tables with nothing working on it is cleared. It holds the scan slot's lock
+// throughout, so no scan starts while it clears. Any other error: the tables couldn't be cleared, and nothing
+// changed.
+func (o *Orchestrator) ClearScan(ctx context.Context) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.busy || len(o.running) > 0 {
+		return ErrScanBusy
+	}
+	if err := o.sink.Clear(ctx); err != nil {
+		detail := err.Error()
+		var d interface{ Detail() string } // the tables' failure keeps its technical part apart from its words
+		if errors.As(err, &d) {
+			detail = d.Detail()
+		}
+		slog.Error("discovery: couldn't clear the latest scan", "component", "discovery", "detail", detail)
+		return err
+	}
+	o.forgetIcons(0)
+	o.forgetRunMemory()
+	return nil
+}
+
+// forgetRunMemory drops what this HOPS holds in memory for the scans started by their run (their warnings, those
+// the tables couldn't take, the addresses being looked at, the step): called when the latest scan is replaced or
+// cleared, with the scan slot held or under o.mu, so no such scan is being worked on.
+func (o *Orchestrator) forgetRunMemory() {
+	o.warningsMu.Lock()
+	for k := range o.warnings {
+		if !hasOldRow(k) {
+			delete(o.warnings, k)
+		}
+	}
+	for k := range o.unsaved {
+		if !hasOldRow(k) {
+			delete(o.unsaved, k)
+		}
+	}
+	o.warningsMu.Unlock()
+	o.recentMu.Lock()
+	for k := range o.recent {
+		if !hasOldRow(k) {
+			delete(o.recent, k)
+		}
+	}
+	o.recentMu.Unlock()
+	o.phaseMu.Lock()
+	for k := range o.phase {
+		if !hasOldRow(k) {
+			delete(o.phase, k)
+		}
+	}
+	for k := range o.progressOf {
+		if !hasOldRow(k) {
+			delete(o.progressOf, k)
+		}
+	}
+	o.phaseMu.Unlock()
+	o.readFailLogged.Range(func(k, _ any) bool {
+		if key, _ := k.(string); !hasOldRow(key) {
+			o.readFailLogged.Delete(k)
+		}
+		return true
+	})
+}
 
 // RunNow is what this HOPS holds in memory for the scan whose run has a token (never stored): while its worker
 // works on it (Working), the step it is on, what its progress counts and the addresses it is looking at; and,

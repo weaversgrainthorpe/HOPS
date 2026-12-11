@@ -5,9 +5,10 @@ import (
 	"strings"
 )
 
-// Which requests change the data in the new tables (dashboards, moving or copying, pictures): the routes each
-// phase moved over. ONE list for two jobs: the look-only preview lets exactly these through (dev builds), and
-// HOPS takes its backup before each of them (backups_tables.go: tenet 9, "before each save").
+// Which requests change the data in the new tables (dashboards, moving or copying, pictures, Discovery's latest
+// scan): the routes each phase moved over. The look-only preview lets exactly these through (dev builds), and HOPS
+// takes its backup before each of them (backups_tables.go: tenet 9, "before each save"), except Discovery's scan
+// changes (lookOnlyOpenDiscovery: owner, 2026-12-11, D1 "a"), which tablesChange leaves out.
 
 // lookOnlyOpenDashboards: method and path are one of the dashboards' changes phase 3.2 moved to the new tables
 // (dashboards_tables.go), and only those: Save, create, duplicate, delete (one or several), reorder, and the
@@ -41,7 +42,7 @@ func lookOnlyOpenDashboards(method, path string) bool {
 
 // lookOnlyOpenTransfer: method and path are Move to / Copy to another dashboard or its Undo, which phase 3.3 moved
 // to the new tables (transfer_tables.go), and only those. Discovery's Add, which also writes tiles, stays refused
-// with the rest of Discovery until phase 3.7.
+// until it moves to the tables (phase 3.7b).
 func lookOnlyOpenTransfer(method, path string) bool {
 	return method == http.MethodPost && (path == "/api/dashboards/transfer" || path == "/api/dashboards/transfer/undo")
 }
@@ -69,6 +70,21 @@ func lookOnlyOpenPictures(method, path string) bool {
 			return false // a route of its own, not an entry
 		}
 		return true
+	}
+	return false
+}
+
+// lookOnlyOpenDiscovery: method and path are one of Discovery's changes phase 3.7b moved to the latest-scan tables
+// (discovery_scan.go), and only those so far: starting a scan (which also remembers its domain for the next New
+// scan form), a check of the addresses in a file, Cancel and Clear. They are not on tablesChange: they make no
+// backup first (owner, 2026-12-11, D1 "a": the scan's own working data is the latest scan only, made again by
+// scanning, and a backup for each would push useful backups out of the number kept).
+func lookOnlyOpenDiscovery(method, path string) bool {
+	switch path {
+	case "/api/discovery/scan":
+		return method == http.MethodPost || method == http.MethodDelete
+	case "/api/discovery/scan/file", "/api/discovery/scan/cancel":
+		return method == http.MethodPost
 	}
 	return false
 }

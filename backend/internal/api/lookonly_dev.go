@@ -60,6 +60,7 @@ var lookOnlyAreas = []struct {
 	{"settings", lookOnlyOpenSettings},                               // phase 3.5
 	{"backups", lookOnlyOpenBackups},                                 // phase 3.6a (restoring one: 3.6b)
 	{"Settings › Database", lookOnlyOpenDatabase},                    // phase 3.6d
+	{"Discovery", lookOnlyOpenDiscovery},                             // phase 3.7b (so far: start, file check, Cancel, Clear)
 }
 
 // lookOnlyAreaOpen: method and path belong to an area on lookOnlyAreas.
@@ -113,7 +114,7 @@ func lookOnlyOpenDatabase(method, path string) bool {
 // lookOnlyOpenSettings: method and path are one of the settings' changes phase 3.5 moved to the one settings row
 // (settings_handlers.go), and only those: saving one setting (PUT) and its Reset (DELETE). Also syslog's Send a
 // test line: it changes nothing, and goes to the server those settings name. Discovery's remembered domain is
-// saved by starting a scan, which stays refused with the rest of Discovery until phase 3.7.
+// saved by starting a scan (lookOnlyOpenDiscovery, phase 3.7b).
 func lookOnlyOpenSettings(method, path string) bool {
 	if path == "/api/syslog/test" {
 		return method == http.MethodPost

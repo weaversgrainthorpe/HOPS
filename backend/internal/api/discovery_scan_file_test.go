@@ -193,13 +193,19 @@ func TestAFileCheckThatCantStartIsRefusedInItsWords(t *testing.T) {
 		err  error
 		want string
 	}{
-		{fmt.Errorf("the clear failed: %w", scanfacts.ErrNothingChanged), discovery.StartNothingChangedText},
-		{errors.New("the scan row couldn't be written"), discovery.StartFailedText},
+		{fmt.Errorf("the clear failed: %w", scanfacts.ErrNothingChanged), discovery.StartFileNothingChangedText},
+		{errors.New("the scan row couldn't be written"), discovery.StartFileFailedText},
 	} {
 		r, c, _ := latestScanRouter(t, func(s store.ScanSink) scanfacts.Sink { return startFailsSink{s, tc.err} })
 		code, out := uploadCheck(c, "http://127.0.0.1:9/")
 		if code != http.StatusInternalServerError || out["error"] != tc.want {
 			t.Fatalf("%v: %d %v, want 500 %q", tc.err, code, out, tc.want)
+		}
+		// A file check's own words: about checking the file, never "this scan" (b6's carried note); "your last scan
+		// or check" is the one before it.
+		if w := strings.ReplaceAll(tc.want, "last scan or check", ""); strings.Contains(w, "scan") ||
+			!strings.Contains(w, "checking the addresses in your file") || !strings.Contains(w, "Give HOPS the file again") {
+			t.Fatalf("a file check's start-failure words: %q", tc.want)
 		}
 		if !r.discoveryOrch.Reserve() {
 			t.Fatalf("%v: the slot was kept", tc.err)

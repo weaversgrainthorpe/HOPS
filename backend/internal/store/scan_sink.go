@@ -30,6 +30,8 @@ func (s ScanSink) Unfinished(ctx context.Context) (bool, error) {
 	return ScanUnfinished(ctx, s.DB)
 }
 
+func (s ScanSink) Clear(ctx context.Context) error { return ClearScan(ctx, s.DB) }
+
 func (s ScanSink) AddResult(ctx context.Context, run Run, r NewResult) (int64, error) {
 	return AddResult(ctx, s.DB, run, r)
 }

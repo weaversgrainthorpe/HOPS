@@ -130,6 +130,10 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"POST /api/backups/{name}": true, "DELETE /api/backups/pending-restore": true, "DELETE /api/backups/damaged-copy": true,
 		// Phase 3.6d: Settings › Database (Check database, and Delete of a record on Removed pictures).
 		"POST /api/backups/check": true, "DELETE /api/pictures/removed/x": true,
+		// Phase 3.7b: Discovery's latest scan (start, a file's check, Cancel, Clear); Add and a row's changes stay
+		// refused until they move.
+		"POST /api/discovery/scan": true, "DELETE /api/discovery/scan": true, "POST /api/discovery/scan/cancel": true,
+		"POST /api/discovery/scan/file": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -227,7 +231,7 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 	first, _ := notices[0].(map[string]any)
 	// The banner names what works, from the one list (lookOnlyAreas); restoring a backup is part of backups (phase 3.6b).
 	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying to another " +
-		"dashboard, pictures, settings, backups and Settings › Database work; everything else is switched off."
+		"dashboard, pictures, settings, backups, Settings › Database and Discovery work; everything else is switched off."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -258,9 +262,9 @@ func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	saved := lookOnlyAreas
 	t.Cleanup(func() { lookOnlyAreas = saved })
 	lookOnlyAreas = append(append(lookOnlyAreas[:0:0], saved...), saved[0])
-	lookOnlyAreas[len(lookOnlyAreas)-1].words = "discovery"
+	lookOnlyAreas[len(lookOnlyAreas)-1].words = "a later area"
 	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying "+
-		"to another dashboard, pictures, settings, backups, Settings › Database and discovery work; everything else is switched off." {
+		"to another dashboard, pictures, settings, backups, Settings › Database, Discovery and a later area work; everything else is switched off." {
 		t.Fatal(got)
 	}
 }
@@ -382,3 +386,25 @@ func TestLookOnlyStatusBadgeSaysChecksAreOff(t *testing.T) {
 }
 
 func asObj(v any) map[string]any { m, _ := v.(map[string]any); return m }
+
+// Phase 3.7b: the preview lets Discovery's moved changes reach their handlers (Clear, Cancel here), with no backup
+// first (D1 "a"); a row's change and Add, still on the old routes, stay refused.
+func TestLookOnlyLetsDiscoveryScanChangesThrough(t *testing.T) {
+	r, h, db := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	t.Cleanup(r.discoveryOrch.Stop)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	if code, body := send(t, h, http.MethodDelete, "/api/discovery/scan", nil, session, csrf); code != http.StatusOK || body["cleared"] != true {
+		t.Fatalf("Clear in the preview: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodPost, "/api/discovery/scan/cancel", nil, session, csrf); code != http.StatusNotFound ||
+		body["error"] != noScanToCancelText {
+		t.Fatalf("Cancel in the preview: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodPost, "/api/discovery/scans/1/promote", map[string]any{}, session, csrf); code != http.StatusConflict ||
+		body["error"] != lookOnlyText {
+		t.Fatalf("the old Add in the preview: %d %v", code, body)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 0 {
+		t.Fatalf("%d backups made by Discovery's changes in the preview", n)
+	}
+}

@@ -157,7 +157,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 
 	body.CIDR = strings.TrimSpace(body.CIDR)
 	if body.CIDR == "" {
-		writeJSONError(w, "Add at least one address to scan.", http.StatusBadRequest)
+		writeJSONError(w, noRangesText, http.StatusBadRequest)
 		return
 	}
 	if err := validateTargets(body.CIDR); err != nil {
@@ -174,7 +174,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 		// Phase 1 only actually scans at "light" intensity, but we accept
 		// the field so the API contract is stable across phases.
 	default:
-		writeJSONError(w, "Choose how thorough the scan is: Listen only, Light or Thorough.", http.StatusBadRequest)
+		writeJSONError(w, unknownIntensityText, http.StatusBadRequest)
 		return
 	}
 
@@ -216,7 +216,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 	answer := createScanAnswer{Scan: scan}
 	if _, err := r.settings.Set(req.Context(), settings.KeyDiscoveryDomain, domain); err != nil {
 		slog.Error("discovery: couldn't remember the scan's domain", "component", "discovery", "scan_id", scan.ID, "error", err)
-		answer.DomainNotRemembered = "The scan started, but HOPS couldn't remember its domain for your next scan, so type it again next time. " + plainerr.LogsHaveReason + "."
+		answer.DomainNotRemembered = domainNotRememberedText
 	}
 
 	// Set Content-Type BEFORE WriteHeader — once status line is sent,

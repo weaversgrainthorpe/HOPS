@@ -142,7 +142,7 @@ func TestAStartThatFailsAfterTheClearLeavesAScanThatDidntStart(t *testing.T) {
 	got, err := ReadScan(ctx, db)
 	must(t, err)
 	if got.StartedAt != 200 || got.Source != "file" || got.State != "failed" || got.Failure != "not-started" ||
-		got.FailureWords != discovery.StartFailedText || len(got.Results) != 0 {
+		got.FailureWords != discovery.StartFileFailedText || len(got.Results) != 0 { // a file check's own words (b7)
 		t.Errorf("after a failed start: %+v, want this scan failed to start, with no results", got)
 	}
 	// The old scan's worker can't write into it.
@@ -243,11 +243,20 @@ func TestAFailedScanSaysWhyAndItsResultsDontLookCurrent(t *testing.T) {
 	}
 	// Every failure kind has its words; the technical detail is never in them.
 	for _, f := range ScanFailures {
-		w := scanFailureWords(f, 30)
-		if w == "" || strings.Contains(w, "x-detail") {
-			t.Errorf("%s: %q", f, w)
+		for _, source := range []string{scanfacts.SourceNetwork, scanfacts.SourceFile} {
+			w := scanFailureWords(f, source, 30)
+			if w == "" || strings.Contains(w, "x-detail") {
+				t.Errorf("%s (%s): %q", f, source, w)
+			}
+			plainWords(t, w)
 		}
-		plainWords(t, w)
+	}
+	// A file check that couldn't start says so in its own words, never "scan" (b6's carried note).
+	if w := scanFailureWords(scanfacts.FailNotStarted, scanfacts.SourceFile, 0); w != discovery.StartFileFailedText {
+		t.Errorf("a file check that didn't start: %q", w)
+	}
+	if w := scanFailureWords(scanfacts.FailNotStarted, scanfacts.SourceNetwork, 0); w != discovery.StartFailedText {
+		t.Errorf("a scan that didn't start: %q", w)
 	}
 }
 
@@ -521,7 +530,7 @@ func TestEveryKindHasItsWords(t *testing.T) {
 	}
 	for _, unknown := range []string{"gremlins"} {
 		for _, w := range []string{leftOutWords(LeftOut{Reason: unknown}), gatewayProblemWords(unknown, ""),
-			fileEntryWords(FileEntry{Reason: unknown}), domainWhyWords(unknown), scanFailureWords(unknown, 0)} {
+			fileEntryWords(FileEntry{Reason: unknown}), domainWhyWords(unknown), scanFailureWords(unknown, scanfacts.SourceNetwork, 0)} {
 			if !strings.Contains(w, "doesn't recognise") || !strings.Contains(w, unknown) {
 				t.Errorf("an unknown kind's words: %q", w)
 			}
