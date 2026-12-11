@@ -306,7 +306,7 @@ func (c *checker) iconRef(where, ref string) {
 	c.add(where, "its icon isn't one HOPS has or one of yours; choose another", "icon "+trunc(ref))
 }
 
-// pictureRef refuses a background HOPS doesn't have, a picture background's one or one of a slideshow's, in the
+// pictureRef refuses a background HOPS doesn't have, an image background's one or one of a slideshow's, in the
 // background screens' word (owner, 2026-11-21, Task 112).
 func (c *checker) pictureRef(where, ref string, inSlideshow bool) {
 	if c.kept.pictures[ref] {
@@ -325,8 +325,8 @@ func (c *checker) pictureRef(where, ref string, inSlideshow bool) {
 	c.add(where, "it isn't one of HOPS's backgrounds or one of yours; choose another", "picture "+trunc(ref))
 }
 
-// backgroundWords names a kind of background.
-var backgroundWords = map[string]string{BackgroundColour: "a colour background", BackgroundPicture: "a picture background",
+// backgroundWords names a kind of background by its screen name (the kind buttons: Colour, Image, Slideshow).
+var backgroundWords = map[string]string{BackgroundColour: "a colour background", BackgroundPicture: "an image background",
 	BackgroundSlideshow: "a slideshow"}
 
 func (c *checker) background(where string, b *Background) {
@@ -348,12 +348,12 @@ func (c *checker) background(where string, b *Background) {
 		if b.Color == "" {
 			c.add(w, "a colour background needs its colour", "")
 		}
-		hidden("picture", b.Picture != "")
+		hidden("image", b.Picture != "")
 		hidden("slideshow backgrounds", len(b.Images) > 0)
 		hidden("fit", b.Fit != "") // its overlay is its own (owner, 2026-11-30: "Allow it, with sliders")
 	case BackgroundPicture:
 		if b.Picture == "" {
-			c.add(w, "a picture background needs its picture", "")
+			c.add(w, "an image background needs a background chosen: choose one, or choose another kind", "")
 		} else {
 			c.pictureRef(w, b.Picture, false)
 		}

@@ -377,7 +377,7 @@ func TestUpgradeLineSaysBackgroundsForAnEmptiedSlideshow(t *testing.T) {
 func TestUpgradeLinesSayBackgroundForABackground(t *testing.T) {
 	for reason, want := range map[string]string{
 		reasonColourNoPictures: "a colour background shows only its colour",
-		reasonPictureOne:       "a picture background shows just one",
+		reasonPictureOne:       "an image background shows just one",
 		reasonSlideshowOwn:     "a slideshow shows its own backgrounds",
 		reasonNotSlideshow:     "only a slideshow moves from background to background",
 		reasonNoPictureChosen:  "it had no background chosen",
@@ -404,5 +404,23 @@ func TestUpgradeLinesSayBackgroundForABackground(t *testing.T) {
 		if w := WordsFor(l.c); !strings.Contains(w, l.want) {
 			t.Errorf("%s %s: %q\nwant it to say %q", l.c.Kind, l.c.Field, w, l.want)
 		}
+	}
+}
+
+// Review R1: the server names the Image kind by its screen name, "an image background" (the kind button says Image).
+func TestTheImageKindIsNamedAsOnScreen(t *testing.T) {
+	if got := backgroundWords[BackgroundPicture]; got != "an image background" {
+		t.Errorf("kind words: %q", got)
+	}
+	if got := ruleWords["picture_id set exactly for a picture background"]; got != "an image background needs a background chosen, and only it has one" {
+		t.Errorf("rule words: %q", got)
+	}
+	if got := whatField("value"); got != "its image or colour" {
+		t.Errorf("value words: %q", got)
+	}
+	tab := Place{Kind: PlaceTab, Dashboard: "Home", Tab: "Main", Part: PartBackground}
+	w := Change{Kind: ChangeHidden, Place: tab, Field: "images", Reason: reasonPictureOne, Old: 1}.Words()
+	if !strings.Contains(w, "(an image background shows just one)") {
+		t.Errorf("line: %q", w)
 	}
 }

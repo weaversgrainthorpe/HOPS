@@ -400,10 +400,16 @@ func TestCheckRefusals(t *testing.T) {
 		{"colour fit", func(d *Dashboard) { folder(d).Background.Fit = "cover" }, `the folder "F" on the "One" tab's background`, "a colour background has no fit"},
 		{"picture with slides", func(d *Dashboard) {
 			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Images: []string{"preset:data-center.jpg"}}
-		}, `the "Two" tab's background`, "a picture background has no slideshow backgrounds; remove it"},
+		}, `the "Two" tab's background`, "an image background has no slideshow backgrounds; remove it"},
 		{"picture time", func(d *Dashboard) {
 			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Interval: iptr(3)}
-		}, `the "Two" tab's background`, "a picture background has no time per background; remove it"},
+		}, `the "Two" tab's background`, "an image background has no time per background; remove it"},
+		{"image with none chosen", func(d *Dashboard) {
+			d.Tabs[1].Background = &Background{Kind: BackgroundPicture}
+		}, `the "Two" tab's background`, "an image background needs a background chosen: choose one, or choose another kind"},
+		{"colour with an image", func(d *Dashboard) {
+			d.Tabs[1].Background = &Background{Kind: BackgroundColour, Color: "#112233", Picture: "preset:network-grid.jpg"}
+		}, `the "Two" tab's background`, "a colour background has no image; remove it"},
 		{"slideshow time zero", func(d *Dashboard) { d.Background.Interval = iptr(0) }, "the dashboard \"Home\"'s background", "its time per background is outside what HOPS allows"},
 		{"title text", func(d *Dashboard) { d.Header.Title = "" }, `the dashboard "Home"`, "own title text"},
 		{"own title, no text", func(d *Dashboard) { d.Header.TitleText = "" }, `the dashboard "Home"`,

@@ -119,6 +119,6 @@ var ruleWords = map[string]string{
 	"max_cols and max_rows set together":                     "its most tiles across and down a page go together",
 	"from_code no more than to_code":                         "a range of status codes runs from low to high",
 	"wide_w and wide_h set together":                         "a wide note's width and height go together",
-	"picture_id set exactly for a picture background":        "a picture background needs its picture, and only it has one",
+	"picture_id set exactly for a picture background":        "an image background needs a background chosen, and only it has one",
 	"failing_since_at only while the check fails":            "a failing time only while the check fails",
 }
