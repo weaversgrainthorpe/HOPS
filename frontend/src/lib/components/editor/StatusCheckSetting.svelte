@@ -22,8 +22,16 @@
      * left, the On / Off choice on the right. Otherwise the dialogs' fieldset: the name, the choice, the notes.
      */
     layout?: 'fieldset' | 'row';
+    /**
+     * A tile not on a dashboard yet (a Discovery result's Edit…): there are no levels above it to read, so the row says
+     * when it will be checked instead of "can't tell".
+     */
+    unplaced?: boolean;
   }
-  let { level, value = $bindable(), context, layout = 'fieldset' }: Props = $props();
+  let { level, value = $bindable(), context, layout = 'fieldset', unplaced = false }: Props = $props();
+
+  /** A tile not on a dashboard yet: when its check runs (the gates it will be under aren't known until it is added). */
+  const UNPLACED_WORDS = `It is checked once the tile is added, unless status checks are Off ${gatePlace('global', undefined)} or for the dashboard, tab or folder it goes into.`;
 
   const uid = `status-checks-${Math.random().toString(36).slice(2, 9)}`;
   const isTile = $derived(level === 'tile');
@@ -114,6 +122,8 @@
     <p class="row-text pending" aria-live="polite">Checking…</p>
   {:else if block}
     <p class="row-text warn {note}" aria-live="polite" data-testid="status-blocked">{blockText(block)}</p>
+  {:else if !context && needsGates && unplaced}
+    <p class="row-text {note}" data-testid="status-unplaced">{UNPLACED_WORDS}</p>
   {:else if !context && needsGates}
     <p class="row-text warn {note}">Can't tell whether status checks are On above this {level}.</p>
   {/if}

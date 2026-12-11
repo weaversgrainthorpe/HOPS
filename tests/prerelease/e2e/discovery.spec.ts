@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
-import { getCsrfToken, openDiscovery, startScan } from '../helpers';
+import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
+import { deleteDashboardsNamed, getCsrfToken, openDiscovery, readDashboard, startScan } from '../helpers';
 
 // Network discovery — the 2.0 headline feature. We don't run an actual
 // scan against the LAN (slow, and the test instance has no LAN
@@ -79,5 +80,74 @@ test("a finished loopback scan's Diagnostics says the router wasn't checked", as
     expect(resp.status()).toBe(200);
     expect(resp.headers()['content-type']).toMatch(/^image\/(png|jpeg|gif|webp|svg\+xml|x-icon)$/);
     expect(resp.headers()['cache-control']).toContain('no-store');
+  }
+});
+
+// Phase 3.7b b17: a result's Edit… is the tile dialog with the tile's own icon and link settings: the site's own page
+// icon (drawn from the copy HOPS holds, never the site's address), how it opens, its away address and its status
+// check (a wait of up to 120 seconds). Saved on the result, and Add makes the tile with them.
+test("a result's Edit… sets its icon and link settings, and Add makes the tile with them", async ({ page }) => {
+  await startScan(page, { leaveRunning: true });
+  await expect
+    .poll(async () => (await (await page.request.get('/api/discovery/scan')).json()).scan?.state, { timeout: 60_000 })
+    .toBe('complete');
+  const scan = (await (await page.request.get('/api/discovery/scan')).json()).scan;
+  const row = (scan.results as { id: number; pageIconHeld: boolean; added: boolean; url: string }[]).find((r) => r.pageIconHeld && !r.added);
+  expect(row, 'a result whose page icon HOPS holds').toBeTruthy();
+  const id = row!.id;
+
+  await page.goto('/settings/discovery/latest');
+  await page.locator(`tbody[data-result-id="${id}"] button.edit-row`).click();
+  const dlg = page.getByRole('dialog', { name: /^Edit the tile to add: / });
+  await expect(dlg).toBeVisible();
+  // No icon, then back to the page's own icon with its own button.
+  await dlg.getByRole('button', { name: 'No icon' }).click();
+  await expect(dlg.getByTestId('icon-summary-text')).toHaveText('No icon (name and description only)');
+  const usePage = dlg.getByRole('button', { name: "Use the page's own icon" });
+  await usePage.scrollIntoViewIfNeeded();
+  await dlg.screenshot({ path: test.info().outputPath('row-edit-no-icon.png') });
+  await usePage.click();
+  await expect(dlg.getByTestId('icon-summary-text')).toHaveText("The page's own icon");
+  const img = dlg.getByTestId('icon-summary-image');
+  await expect(img).toHaveAttribute('src', `/api/discovery/scan/results/${id}/page-icon`);
+  await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth), { message: 'the held picture drew' }).toBeGreaterThan(0);
+  await img.scrollIntoViewIfNeeded();
+  await dlg.screenshot({ path: test.info().outputPath('row-edit-icon.png') });
+  await dlg.getByLabel('When clicked, open').selectOption('sametab');
+  await dlg.getByLabel('Away address (optional)').fill('https://hops.example.com/');
+  await dlg.getByRole('group', { name: 'Status check' }).getByLabel('On').check();
+  await expect(dlg.getByTestId('status-unplaced')).toBeVisible();
+  await dlg.getByLabel('Wait for an answer for').fill('120');
+  await dlg.screenshot({ path: test.info().outputPath('row-edit-dialog.png') });
+  await dlg.getByRole('button', { name: 'Save' }).click();
+  await expect(dlg).toBeHidden();
+  const saved = (await (await page.request.get('/api/discovery/scan')).json()).scan.results.find((r: { id: number }) => r.id === id);
+  expect(saved.edits).toMatchObject({
+    icon: 'page', openMode: 'sametab', awayUrl: 'https://hops.example.com/', statusCheck: true, checkTimeoutSeconds: 120, edited: true
+  });
+
+  const name = 'Found by b17';
+  const add = await page.request.post('/api/discovery/scan/add', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' },
+    data: JSON.stringify({ target: { newDashboard: { name }, newTab: { name: 'Home' } }, ids: [id] }),
+  });
+  expect(add.ok(), await add.text()).toBeTruthy();
+  try {
+    const cfg = await (await page.request.get('/api/config')).json();
+    const d = cfg.dashboards.find((x: { name: string }) => x.name === name);
+    const dash = await readDashboard(page, d.id);
+    const tiles = JSON.stringify(dash);
+    // Add files each tile in its category's folder: every link tile, at any depth.
+    const links: WireItem[] = [];
+    const walk = (items: WireItem[]) => items.forEach((it) => (it.folder ? walk(it.folder.items) : it.link && links.push(it)));
+    dash.tabs.forEach((t) => walk(t.items));
+    expect(links, tiles).toHaveLength(1);
+    const tile = links[0];
+    expect(tile, tiles).toBeTruthy();
+    expect(tile!.link).toMatchObject({ openMode: 'sametab', awayUrl: 'https://hops.example.com/', statusCheck: true, timeoutSeconds: 120 });
+    // The page's own icon became one of yours, and the tile points at it.
+    expect(tile!.icon).toMatch(/^yours:\d+$/);
+  } finally {
+    await deleteDashboardsNamed(page, [name]);
   }
 });

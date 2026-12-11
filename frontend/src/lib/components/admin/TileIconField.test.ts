@@ -22,6 +22,7 @@ vi.mock('$lib/stores/confirmModal', async () => ({
 }));
 
 import TileIconField from './TileIconField.svelte';
+import type { PageIconChoice } from '$lib/icons/iconPointer';
 import { GENERIC_ICON_PICTURE } from '$lib/utils/hopsPicture';
 import { narrowRows, pictureList, pictureRow, pictureUsage } from '../../../test/pictureListFixture';
 
@@ -174,4 +175,59 @@ describe('TileIconField holding a pointer HOPS can\'t draw', () => {
 			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe('Icon missing');
 		});
 	}
+});
+
+// Phase 3.7b b17: a Discovery result's Edit… holds its icon as a pointer too, where "page" is the site's own page
+// icon: drawn from the copy HOPS holds (HOPS's own address, never the site's: R1), else its words say why none shows.
+describe("TileIconField: a Discovery result's page icon", () => {
+	const held = { address: '/api/discovery/scan/results/5/page-icon', notShown: 'Not held.', notLoaded: 'Not loaded.' };
+	const notHeld = { notShown: 'Not held.', notLoaded: 'Not loaded.' };
+	const props = (pointer: string | undefined, page: PageIconChoice) => ({ holdsPointer: true, pointer, pointerFor: 'this tile', page });
+
+	it("chosen and held: the held picture, named as the page's own, with nothing to choose it again", () => {
+		render(TileIconField, { props: props('page', held) });
+		expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe("The page's own icon");
+		expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe(held.address);
+		expect(screen.queryByTestId('page-icon-note')).toBeNull();
+		expect(screen.queryByRole('button', { name: "Use the page's own icon" })).toBeNull();
+		expect(screen.getByRole('button', { name: 'No icon' })).toBeTruthy();
+	});
+
+	it("chosen but not held: no picture, and the words say why", () => {
+		render(TileIconField, { props: props('page', notHeld) });
+		expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe("The page's own icon");
+		expect(screen.queryByTestId('icon-summary-image')).toBeNull();
+		expect(screen.getByTestId('page-icon-note').textContent).toBe('Not held.');
+	});
+
+	it("a held picture that doesn't load says so", async () => {
+		render(TileIconField, { props: props('page', held) });
+		await fireEvent.error(screen.getByTestId('icon-summary-image'));
+		expect(screen.getByTestId('page-icon-note').textContent).toBe('Not loaded.');
+	});
+
+	it("another icon chosen: Use the page's own icon chooses it again", async () => {
+		render(TileIconField, { props: props('mdi:server', held) });
+		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
+		await fireEvent.click(screen.getByRole('button', { name: "Use the page's own icon" }));
+		expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe("The page's own icon");
+		expect(screen.getByTestId('icon-summary-image').getAttribute('src')).toBe(held.address);
+	});
+
+	it("Edit icon saved with nothing picked keeps the page's own icon, held or not", async () => {
+		for (const page of [held, notHeld]) {
+			const { unmount } = render(TileIconField, { props: props('page', page) });
+			await fireEvent.click(screen.getByRole('button', { name: /Edit icon|Choose an icon/ }));
+			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe("The page's own icon");
+			unmount();
+		}
+	});
+
+	it('a field with no page icon offers none, and "page" means nothing special there', () => {
+		render(TileIconField, { props: { holdsPointer: true, pointer: 'mdi:server', pointerFor: 'this tile' } });
+		expect(screen.queryByRole('button', { name: "Use the page's own icon" })).toBeNull();
+	});
 });

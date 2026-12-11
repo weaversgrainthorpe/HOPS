@@ -13,11 +13,12 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconEditModal from './IconEditModal.svelte';
   import NoIconButton from '../editor/NoIconButton.svelte';
+  import Button from '../shared/Button.svelte';
   import { iconUrlSummary, DISCOVERED_PLACE } from '$lib/icons/iconManage';
   import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import { iconSetIncluded } from '$lib/icons/iconSets';
   import { config } from '$lib/stores/config';
-  import { NO_ICON, drawnIcon, entryLists, iconEntriesGetter } from '$lib/icons/iconPointer';
+  import { NO_ICON, PAGE_ICON, drawnIcon, entryLists, iconEntriesGetter, type PageIconChoice } from '$lib/icons/iconPointer';
   import type { PictureEntry, PictureRow } from '$lib/generated/wire';
 
   interface Props {
@@ -60,6 +61,11 @@
      * is empty. It is not a pointer: the dialog saves it as one of your icons when the tile is saved.
      */
     found?: string;
+    /**
+     * Pointer fields of a Discovery result's Edit… only: the site's own page icon can be chosen, held as the pointer
+     * "page" (PAGE_ICON). Drawn from HOPS's held copy, or its words say why no picture shows. Absent: the site has none.
+     */
+    page?: PageIconChoice;
   }
 
   let {
@@ -77,17 +83,22 @@
     pointer = $bindable(),
     entry = $bindable(),
     pointerFor = 'this',
-    found
+    found,
+    page
   }: Props = $props();
 
   // A dashboard's pointer, drawn (a built-in by its key, one of yours from the dashboard's entries), and as the
   // fields the picker shows. One this HOPS can't draw shows as nothing chosen, and is kept until another is picked.
   const ownIconEntries = iconEntriesGetter();
-  const drawnPointer = $derived(holdsPointer ? drawnIcon(pointer, [entry ? [entry] : undefined, ...entryLists(ownIconEntries(), $config)]) : {});
+  /** A Discovery result's page icon is the one chosen (pointer "page"): drawn from `page`, never as a name. */
+  const pageChosen = $derived(holdsPointer && !!page && pointer === PAGE_ICON);
+  /** The held page icon didn't load (gone since the page was read): its words say so. */
+  let pageNotLoaded = $state(false);
+  const drawnPointer = $derived(pageChosen ? {} : holdsPointer ? drawnIcon(pointer, [entry ? [entry] : undefined, ...entryLists(ownIconEntries(), $config)]) : {});
   const curIcon = $derived(holdsPointer ? (drawnPointer.missing ? undefined : drawnPointer.name) : icon);
   /** The page's own icon is offered (pointer fields, nothing chosen): drawn as it will be used. */
   const foundShown = $derived(holdsPointer && !!found && !(pointer ?? '').trim());
-  const curUrl = $derived(holdsPointer ? (foundShown ? found : drawnPointer.address) : iconUrl);
+  const curUrl = $derived(holdsPointer ? (pageChosen ? page?.address : foundShown ? found : drawnPointer.address) : iconUrl);
   const curNoIcon = $derived(holdsPointer ? pointer === NO_ICON && !emptyIsNoIcon : noIcon);
   /** A pointer HOPS can't draw any more (an app icon gone, a picture of yours whose file is lost): said, and kept. */
   const missing = $derived(holdsPointer && drawnPointer.missing === true);
@@ -149,6 +160,8 @@
       if (draft.noIcon) pointer = emptyIsNoIcon ? undefined : NO_ICON;
       // A pointer HOPS can't draw, and nothing picked: kept as it is (never dropped without a word).
       else if (missing && !draft.icon && !draft.iconUrl) { /* unchanged */ }
+      // The page's own icon, and nothing else picked: kept (its picture may not be held, so there may be none drawn).
+      else if (pageChosen && !draft.icon && (!draft.iconUrl || draft.iconUrl === curUrl)) { /* unchanged */ }
       // A row picked from the icon list: its pointer, and its entry as the server sent it. The dialog that holds
       // this field adds the entry to the draft's icons when IT is saved (never here: its Cancel leaves the draft).
       else if (draft.entry) {
@@ -181,6 +194,12 @@
   // field says so before the admin tries.
   const webIcon = $derived(!!curUrl && isOutsidePicture(curUrl));
 
+  function choosePageIcon() {
+    pointer = PAGE_ICON;
+    entry = undefined;
+    pageNotLoaded = false;
+  }
+
   function chooseNoIcon() {
     if (holdsPointer) {
       pointer = emptyIsNoIcon ? undefined : NO_ICON;
@@ -203,6 +222,8 @@
         <span class="missing" role="img" aria-label="Icon deleted"><Icon icon="mdi:image-off-outline" width="28" /></span>
       {:else if nothingChosen}
         <!-- nothing: no icon (a tile drawn as text only) -->
+      {:else if pageChosen && curUrl}
+        <img src={curUrl} alt="" data-testid="icon-summary-image" onerror={() => (pageNotLoaded = true)} />
       {:else if curUrl}
         <img use:chosenIconOnError={curUrl} src={iconSrc(curUrl, iconBackdrop({ iconBgColor }, $themeBackdrop))} alt="" data-testid="icon-summary-image" />
       {:else if curIcon}
@@ -218,7 +239,7 @@
         Icon missing
       {:else if textOnlyChosen}
         No icon (name and description only)
-      {:else if foundShown}
+      {:else if foundShown || pageChosen}
         The page's own icon
       {:else if curUrl}
         {iconUrlSummary(curUrl, pointerName)}
@@ -239,6 +260,15 @@
     <NoIconButton onclick={chooseNoIcon} />
   {/if}
 </div>
+
+{#if page && !pageChosen && !disabled}
+  <!-- A Discovery result's Edit…: back to the site's own page icon after another was chosen. -->
+  <Button variant="secondary" size="small" icon="mdi:web" class="page-icon-btn" onclick={choosePageIcon}>Use the page's own icon</Button>
+{/if}
+
+{#if pageChosen && !deletedPicture && (!curUrl || pageNotLoaded)}
+  <small class="found-note" data-testid="page-icon-note">{curUrl ? page?.notLoaded : page?.notShown}</small>
+{/if}
 
 {#if deletedPicture}
   <p class="alert-warning field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted. Choose another, or No icon.</p>
@@ -270,7 +300,7 @@
     {ownerName}
     icon={draft.icon}
     iconUrl={draft.iconUrl}
-    pointer={holdsPointer ? pointer : undefined}
+    pointer={holdsPointer && !pageChosen ? pointer : undefined}
     iconBgColor={draft.iconBgColor}
     {background}
     onIconChange={(v) => { draft.icon = v ?? ''; if (v) { draft.noIcon = undefined; pickRefusal = ''; } }}
@@ -297,6 +327,11 @@
   .found-note {
     display: block;
     margin-top: 0.35rem;
+  }
+  /* Under the icon row, at its start (never stretched across a dialog's column). */
+  :global(.page-icon-btn) {
+    align-self: flex-start;
+    margin-top: 0.5rem;
   }
 
   /* Compact "Edit icon" summary row — clickable button that opens the

@@ -26,7 +26,7 @@
   import { toast } from '$lib/stores/toast';
   import { safeFrameUrl } from '$lib/utils/url';
   import { addPictureEntry } from '$lib/stores/editSession';
-  import { NO_ICON, hasIcon } from '$lib/icons/iconPointer';
+  import { NO_ICON, hasIcon, type PageIconChoice } from '$lib/icons/iconPointer';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
   import { fieldsForType, sshScriptProblems, startsSignedInOnly } from '$lib/utils/tileType';
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
@@ -43,8 +43,11 @@
 
   interface Props {
     entry: TileItem;
-    /** `extra.size` is set only when a Size was picked in the dialog (it sets the tile's span). */
-    onSave: (entry: TileItem, extra: { size?: TileSize }) => void;
+    /**
+     * `extra.size` is set only when a Size was picked in the dialog (it sets the tile's span). `extra.iconEntry` (a
+     * Discovery row only) is the entry of an icon picked from the list, so the row draws it before the next read.
+     */
+    onSave: (entry: TileItem, extra: { size?: TileSize; iconEntry?: PictureEntry }) => void;
     onCancel: () => void;
     onDelete?: () => void;
     /** Duplicates the tile (an existing one only), as on the folder dialog. */
@@ -66,6 +69,8 @@
      * copy to… are dashboard-only: not passed, so not shown.
      */
     forRow?: boolean;
+    /** A Discovery row whose site has its own page icon: offered in Icon as "The page's own icon" (TileIconField). */
+    pageIcon?: PageIconChoice;
     /**
      * Edits a tile from a Settings › Dashboards report (ReportRowActions): Save saves straight to its
      * dashboard, so the dialog works outside edit mode. Duplicate and Move or copy to… need the
@@ -76,7 +81,7 @@
     saveError?: string;
   }
 
-  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, outsideEditor = false, saveError = '' }: Props = $props();
+  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, pageIcon, outsideEditor = false, saveError = '' }: Props = $props();
 
   // Size (one of the five sizes): picking one stages it (checked at once, refusals shown
   // inline); Save passes it as `{ size }` so the editor sets the span on a tab. Not picking passes
@@ -604,7 +609,8 @@
   // The page's own icon (the lookup's offer, a data: address, held beside the empty pointer) is saved as one of your
   // icons (Settings › Icons, Discovered) when the tile is saved: the tile holds the answer's pointer (yours:<id>) and
   // the answer's entry is added to the draft's icons as sent. A failure is said here and the dialog stays open
-  // (choose another icon, or No icon). A cancelled dialog saves nothing. A Discovery row's icon is 3.7's.
+  // (choose another icon, or No icon). A cancelled dialog saves nothing. A Discovery row offers its site's own icon
+  // as the pointer "page" instead (TileIconField's page): Add makes it one of your icons.
   let foundIcon = $state('');
   const foundOffered = $derived(!forRow && kind === 'link' && foundIcon !== '' && !(editedEntry.icon ?? '').trim());
   let iconSaveError = $state('');
@@ -715,7 +721,9 @@
     // A tile that was another kind loses that kind's own part (cleared, so the save removes it).
     addPickedIcon();
     if (!isNote && !forRow) frameAfterSave(editedEntry.name ?? '');
-    onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.kind)), sizePicked ? { size: sizeValue as TileSize } : {});
+    const extra: { size?: TileSize; iconEntry?: PictureEntry } = sizePicked ? { size: sizeValue as TileSize } : {};
+    if (forRow && iconEntry && iconEntry.ref === editedEntry.icon) extra.iconEntry = iconEntry;
+    onSave(withCleared(editedEntry, fieldsForType(editedEntry, editedEntry.kind)), extra);
   }
 
   /** `typed` with every field of `from` that fieldsForType dropped set to undefined (= removed on save). */
@@ -904,7 +912,6 @@
             <small>Opens <code data-testid="ssh-url-preview">{buildSshUrl({ host: sshHost, port: sshPort, user: sshUser })}</code></small>
           {/if}
         </div>
-        {#if !forRow}
         <div class="form-group">
           <label for="ssh-away-host">Away host (optional)</label>
           <input id="ssh-away-host" type="text" bind:value={sshAwayHost} placeholder="e.g. nas.tailnet.ts.net"
@@ -928,7 +935,6 @@
         <div class="form-group full-width away-hint-row">
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address. Same user as above.</small>
         </div>
-        {/if}
       {:else if isScript}
         <!-- SSH script, in four groups: what it runs (the Computer from Settings › HOPS helpers and its
              Script), the Name, when it's clicked, while it runs, who can run it; then "In short", saying
@@ -1114,7 +1120,6 @@
           <small id="url-hint">Opened at home, and away too unless the tile has an away address.</small>
           <p id="url-lookup" class="lookup-status" class:busy={lookupBusy} class:failed={lookupFailed} role="status" data-testid="url-lookup">{lookupStatus}</p>
         </div>
-        {#if !forRow}
         <div class="form-group full-width">
           <label for="away-url">Away address (optional)</label>
           <input
@@ -1131,21 +1136,18 @@
           {/if}
           <small id="away-hint">Used when this browser is set to Away, e.g. your Tailscale or public address.</small>
         </div>
-        {/if}
       {@render nameAndDescription()}
       {/if}
 
       <!-- Icon: small preview + one button to open the icon sub-modal, which handles picking / Iconify name / icon
-           background. It holds the tile's icon pointer. A Discovery row's icon is set once it is added (3.7). -->
-      {#if !forRow}
-        <div class="form-group full-width">
-          <span class="label">Icon</span>
-          <TileIconField holdsPointer bind:pointer={editedEntry.icon} bind:entry={iconEntry} pointerFor={isNote ? 'this note' : 'this tile'}
-            bind:iconBgColor={editedEntry.iconBgColor}
-            bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
-            found={foundOffered ? foundIcon : undefined} />
-        </div>
-      {/if}
+           background. It holds the tile's icon pointer (a Discovery row's too, where "page" is the site's own icon). -->
+      <div class="form-group full-width">
+        <span class="label">Icon</span>
+        <TileIconField holdsPointer bind:pointer={editedEntry.icon} bind:entry={iconEntry} pointerFor={isNote ? 'this note' : 'this tile'}
+          bind:iconBgColor={editedEntry.iconBgColor}
+          bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
+          found={foundOffered ? foundIcon : undefined} page={forRow ? pageIcon : undefined} />
+      </div>
 
       {#if !isSsh}
         <div class="form-group full-width">
@@ -1297,10 +1299,7 @@
           </div>
         {/if}
 
-        {#if forRow}
-          <!-- A Discovery row: these are set on the tile once it is added (until Discovery moves to the new storage, 3.7). -->
-          <p class="hint full-width" data-testid="row-link-settings-note">How it opens, its away address, its status check and its icon are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…</p>
-        {:else if !isNote}
+        {#if !isNote}
           <!-- Full width, as every field with a line under it (Address): the longest choice fits, and its line isn't squeezed. -->
           <div class="form-group full-width">
             <label for="openMode">When clicked, open</label>
@@ -1325,9 +1324,9 @@
     </section>
     {/if}
 
-    {#if !isNote && !isScript && !forRow}
+    {#if !isNote && !isScript}
       <section class="dialog-section status-section">
-        <StatusCheckSetting level="tile" bind:value={statusSetting} context={statusContext} />
+        <StatusCheckSetting level="tile" bind:value={statusSetting} context={statusContext} unplaced={forRow} />
         {#if statusSetting === 'on'}
           <StatusCheckRules ssh={sshLike} bind:timeoutSeconds={ruleTimeout} bind:upMode={ruleUpMode}
             bind:upCodes={ruleUpCodes} bind:mustContain={ruleMust} bind:valid={rulesValid} />

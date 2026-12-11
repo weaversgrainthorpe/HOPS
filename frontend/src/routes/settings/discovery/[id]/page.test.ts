@@ -352,7 +352,12 @@ describe('editing a discovery row with the tile dialog', () => {
     expect((within(dlg).getByLabelText('Name *') as HTMLInputElement).value).toBe('svc-1');
     expect((within(dlg).getByLabelText('Address *') as HTMLInputElement).value).toBe('https://10.0.0.5:8006/');
     expect((within(dlg).getByLabelText('Description') as HTMLInputElement).value).toBe('Hypervisor');
-    expect(within(dlg).queryByTestId('icon-summary-text')).toBeNull();
+    // Its icon (the one HOPS found) and its link settings, as a tile's dialog has them (phase 3.7b b17).
+    expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:printer');
+    expect((within(dlg).getByLabelText('Away address (optional)') as HTMLInputElement).value).toBe('');
+    expect((within(dlg).getByLabelText('When clicked, open') as HTMLSelectElement).value).toBe('newtab');
+    expect(within(dlg).getByRole('group', { name: 'Status check' })).toBeTruthy();
+    expect(within(dlg).queryByTestId('row-link-settings-note')).toBeNull();
     expect(within(dlg).getByRole('button', { name: 'Save' })).toBeTruthy();
     expect(within(dlg).queryByRole('button', { name: /Move or copy/ })).toBeNull();
     expect(within(dlg).queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -366,22 +371,98 @@ describe('editing a discovery row with the tile dialog', () => {
     const dlg = await openEdit(container, 0);
     await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'The cluster' } });
-    expect(within(dlg).queryByLabelText('Away address (optional)')).toBeNull();
-    expect(within(dlg).queryByLabelText('When clicked, open')).toBeNull();
-    expect(within(dlg).queryByRole('group', { name: 'Status check' })).toBeNull();
-    expect(within(dlg).getByTestId('row-link-settings-note').textContent).toBe(
-      'How it opens, its away address, its status check and its icon are set once it is added: on its dashboard, in edit mode, right-click the tile and choose its Edit…'
-    );
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.setResult).toHaveBeenCalled());
     const [rid, body] = m.setResult.mock.calls.at(-1)!;
     expect(rid).toBe(1);
-    expect(body.edits).toMatchObject({ edited: true, name: 'Cluster', description: 'The cluster' });
+    // Whole: the icon HOPS found stays HOPS's (none chosen), and the link settings as they were.
+    expect(body.edits).toEqual({
+      ...noEdits(), edited: true, name: 'Cluster', description: 'The cluster', icon: '', openMode: undefined, statusCheck: undefined,
+      opacity: undefined, textOpacity: undefined, iconOpacity: undefined
+    });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).toBeNull());
     const row = container.querySelector('tbody[data-result-id="1"] tr.fields') as HTMLElement;
     await waitFor(() => expect(within(row).getByTestId('row-edited').textContent).toBe('Edited'));
     expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('Cluster');
     expect(within(row).getByTestId('row-icon').dataset.icon).toBe('mdi:printer'); // its own, as before
+  });
+
+  it('Save sends the link settings set in the dialog: how it opens, its away address, its status check (wait up to 120 seconds)', async () => {
+    const { container } = render(Page);
+    const dlg = await openEdit(container, 1);
+    await fireEvent.change(within(dlg).getByLabelText('When clicked, open'), { target: { value: 'sametab' } });
+    await fireEvent.input(within(dlg).getByLabelText('Away address (optional)'), { target: { value: 'https://svc.example.com/' } });
+    await fireEvent.click(within(within(dlg).getByRole('group', { name: 'Status check' })).getByLabelText('On'));
+    expect(within(dlg).getByTestId('status-unplaced').textContent).toBe(
+      'It is checked once the tile is added, unless status checks are Off in Settings › Global settings or for the dashboard, tab or folder it goes into.'
+    );
+    await fireEvent.input(within(dlg).getByLabelText('Wait for an answer for'), { target: { value: '120' } });
+    await fireEvent.input(within(dlg).getByLabelText('Page must contain'), { target: { value: 'Welcome' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenCalled());
+    const [rid, body] = m.setResult.mock.calls.at(-1)!;
+    expect(rid).toBe(2);
+    expect(body.edits).toMatchObject({
+      openMode: 'sametab', awayUrl: 'https://svc.example.com/', statusCheck: true, checkTimeoutSeconds: 120,
+      checkMustContain: 'Welcome', upCodes: [], edited: true
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).toBeNull());
+    // Opened again: the row's settings as saved.
+    const again = await openEdit(container, 1);
+    expect((within(again).getByLabelText('When clicked, open') as HTMLSelectElement).value).toBe('sametab');
+    expect((within(again).getByLabelText('Away address (optional)') as HTMLInputElement).value).toBe('https://svc.example.com/');
+    expect((within(again).getByLabelText('Wait for an answer for') as HTMLInputElement).value).toBe('120');
+  });
+
+  it("a wait over 120 seconds is refused in the dialog before anything is sent", async () => {
+    const { container } = render(Page);
+    const dlg = await openEdit(container, 1);
+    await fireEvent.click(within(within(dlg).getByRole('group', { name: 'Status check' })).getByLabelText('On'));
+    await fireEvent.input(within(dlg).getByLabelText('Wait for an answer for'), { target: { value: '121' } });
+    expect((within(dlg).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(m.setResult).not.toHaveBeenCalled();
+  });
+
+  it("the icon: No icon, or the page's own (HOPS's held copy), saved as the row's pointer", async () => {
+    serve(latestScan({
+      results: [
+        result(1, 'http://10.0.0.5/', { confidence: 'low', icon: 'mdi:printer', pageIconUrl: 'http://10.0.0.5/favicon.ico', pageIconHeld: true }),
+        result(2, 'http://10.0.0.6/', { host: '10.0.0.6', confidence: 'low' }),
+      ],
+      icons: [{ ref: 'mdi:printer', name: 'Printer' }],
+    }));
+    const { container } = render(Page);
+    let dlg = await openEdit(container, 0);
+    await fireEvent.click(within(dlg).getByRole('button', { name: "Use the page's own icon" }));
+    expect(within(dlg).getByTestId('icon-summary-image').getAttribute('src')).toBe('/api/discovery/scan/results/1/page-icon');
+    expect(dlg.innerHTML).not.toContain('favicon.ico');
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenCalledTimes(1));
+    expect(m.setResult.mock.calls[0][1].edits.icon).toBe('page');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit the tile to add: / })).toBeNull());
+    const row = container.querySelector('tbody[data-result-id="1"] tr.fields') as HTMLElement;
+    await waitFor(() => expect(within(row).getByTestId('held-page-icon')).toBeTruthy());
+    // A row with no icon of its own: the tile's default, and No icon saves "none".
+    dlg = await openEdit(container, 1);
+    expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe('Default icon');
+    expect(within(dlg).queryByRole('button', { name: "Use the page's own icon" })).toBeNull();
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'No icon' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.setResult).toHaveBeenCalledTimes(2));
+    expect(m.setResult.mock.calls[1][1].edits.icon).toBe('none');
+  });
+
+  it("a row whose page icon HOPS no longer holds says so in Edit…, never drawing the site's own address", async () => {
+    serve(latestScan({ results: [
+      result(1, 'http://10.0.0.5/', { confidence: 'low', pageIconUrl: 'http://10.0.0.5/favicon.ico' }),
+      result(2, 'http://10.0.0.6/', { host: '10.0.0.6', confidence: 'low' }),
+    ] }));
+    const { container } = render(Page);
+    const dlg = await openEdit(container, 0);
+    expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe("The page's own icon");
+    expect(within(dlg).getByTestId('page-icon-note').textContent).toBe(`${SITE_ICON_NOT_HELD}.`);
+    expect(within(dlg).queryByTestId('icon-summary-image')).toBeNull();
+    expect(dlg.innerHTML).not.toContain('favicon.ico');
   });
 
   it("a value HOPS refuses at Save shows in the dialog, which stays open; the row keeps its old values", async () => {

@@ -44,7 +44,8 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '$lib/settings/discoverySelection';
-  import { rowIcon, rowIconWords, rowEntry, editsFromEntry, rowEdits, detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, rowIconWords, rowEntry, rowPageIcon, editsFromEntry, rowEdits, detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import { provideIconEntries } from '$lib/icons/iconPointer';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote } from '$lib/settings/fileSites';
   import { domainSwitch, domainSummary } from '$lib/settings/domainLinks';
@@ -65,6 +66,8 @@
   const scan = $derived(answer?.scan ?? null);
   const results = $derived(scan?.results ?? []);
   const icons = $derived(scan?.icons ?? []);
+  // Edit…'s icon field draws a row's icon of yours from the scan's own entries (as a dashboard's from its own).
+  provideIconEntries(() => icons);
   // What this HOPS is doing on the scan now (only while it works on it).
   const live = $derived(answer?.live);
   let loading = $state(true);
@@ -515,12 +518,18 @@
   // tile checks, in the dialog's words) shows in the dialog, which stays open.
   let rowEditError = $state('');
   let rowEditBusy = $state(false);
-  async function finishRowEdit(r: ShownResult, e: TileItem, extra: { size?: string }) {
+  async function finishRowEdit(r: ShownResult, e: TileItem, extra: { size?: string; iconEntry?: PictureEntry }) {
     if (rowEditBusy) return;
     rowEditError = '';
     rowEditBusy = true;
     try {
-      replaceRow((await setResult(r.id, { edits: editsFromEntry(r, e, extra) })).result);
+      const saved = (await setResult(r.id, { edits: editsFromEntry(r, e, { size: extra.size }) })).result;
+      // An icon picked from the list is drawn from its entry until the next read brings it with the scan's own.
+      const picked = extra.iconEntry;
+      if (picked && answer?.scan && !answer.scan.icons.some((x) => x.ref === picked.ref)) {
+        answer.scan.icons = [...answer.scan.icons, picked];
+      }
+      replaceRow(saved);
     } catch (err) {
       rowEditBusy = false;
       if (httpStatusOf(err) === 404) {
@@ -1115,6 +1124,7 @@
   <EntryEditModal
     forRow
     entry={editingRow.entry}
+    pageIcon={rowPageIcon(r)}
     onSave={(e, extra) => finishRowEdit(r, e, extra)}
     onCancel={() => (editingRow = null)}
     saveError={rowEditError}

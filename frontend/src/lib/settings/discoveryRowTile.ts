@@ -1,12 +1,12 @@
 // Discovery's results (the latest scan's rows, the wire's ShownResult): the tile each row becomes. The icon a row
 // shows is the icon its tile gets, by the server's rule (api resultTile): the one chosen in Edit…, else the one HOPS
 // found, else the site's own page icon.
-import { getHeldPageIcon, type ShownResult, type Edits } from '$lib/utils/api';
-import type { PictureEntry } from '$lib/generated/wire';
+import { getHeldPageIcon, heldPageIconAddress, type ShownResult, type Edits } from '$lib/utils/api';
+import type { Link, PictureEntry } from '$lib/generated/wire';
 import type { TileItem } from '$lib/types';
 import type { DetectorSeed } from '$lib/settings/detectorPatterns';
 import { errorReason } from '$lib/utils/errors';
-import { NO_ICON } from '$lib/icons/iconPointer';
+import { NO_ICON, PAGE_ICON, type PageIconChoice } from '$lib/icons/iconPointer';
 
 /**
  * The hover and screen-reader text of a scan row's blank placeholder icon (a scan's results,
@@ -52,7 +52,6 @@ export type RowIcon =
   | { kind: 'page'; held: boolean }
   | { kind: 'blank' };
 
-const PAGE_ICON = 'page';
 
 export function rowIcon(r: Pick<ShownResult, 'icon' | 'pageIconUrl' | 'pageIconHeld' | 'edits'>, icons: readonly PictureEntry[]): RowIcon {
   const pointer = (ref: string): RowIcon =>
@@ -112,16 +111,45 @@ export async function detectorSeedFor(r: ShownResult): Promise<DetectorSeed> {
 // ---- Edit… (the tile dialog for a row) ----
 // A row is edited with the tile dialog itself (EntryEditModal, forRow). Its values are the row's Edits (saved whole,
 // PATCH /api/discovery/scan/results/{id}), and what Add creates; the server checks them with a normal tile save's
-// checks. Name and address stay in the row's own inputs too. Its icon and its link settings (how it opens, its away
-// address, its status check) are kept as they are here; they are offered in Edit… in step b17.
+// checks. Name and address stay in the row's own inputs too. Its icon is a pointer, as a tile's ("page": the site's
+// own page icon), and its link settings (how it opens, its away address, its status check) are the tile's own.
+
+/**
+ * The icon pointer a row's Edit… opens with: the one chosen in Edit…, else the one HOPS found, else the site's own
+ * page icon when it has one (the server's resultTile rule), else none (the tile's default icon).
+ */
+function rowPointer(r: Pick<ShownResult, 'icon' | 'pageIconUrl' | 'pageIconHeld' | 'edits'>): string {
+  return r.edits.icon || r.icon || (r.pageIconUrl || r.pageIconHeld ? PAGE_ICON : '');
+}
+
+/**
+ * The site's own page icon as a row's Edit… offers it (undefined: the site has none): drawn from HOPS's held copy,
+ * else said why not (never the site's address, R1).
+ */
+export function rowPageIcon(r: Pick<ShownResult, 'id' | 'pageIconUrl' | 'pageIconHeld'>): PageIconChoice | undefined {
+  if (!r.pageIconUrl && !r.pageIconHeld) return undefined;
+  return {
+    ...(r.pageIconHeld ? { address: heldPageIconAddress(r.id) } : {}),
+    notShown: `${SITE_ICON_NOT_HELD}.`,
+    notLoaded: `${SITE_ICON_NOT_LOADED}.`
+  };
+}
 
 /** The tile dialog's starting values for a row: its name and address as shown, and its Edits over what HOPS found. */
 export function rowEntry(r: ShownResult, name: string, url: string): TileItem {
   const e = r.edits;
+  const link: Link = { url, statusCheck: e.statusCheck === true };
+  if (e.awayUrl) link.awayUrl = e.awayUrl;
+  if (e.openMode) link.openMode = e.openMode;
+  if (e.checkTimeoutSeconds) link.timeoutSeconds = e.checkTimeoutSeconds;
+  if (e.checkMustContain) link.mustContain = e.checkMustContain;
+  if (e.upCodes.length > 0) link.upCodes = e.upCodes.map((c) => ({ ...c }));
   const entry: Record<string, unknown> = {
-    id: '', kind: 'link', name, link: { url, statusCheck: false },
+    id: '', kind: 'link', name, link,
     description: e.description || r.description
   };
+  const icon = rowPointer(r);
+  if (icon) entry.icon = icon;
   if (e.colour) entry.color = e.colour;
   if (e.iconBacking) entry.iconBgColor = e.iconBacking;
   if (e.textColour) entry.textColor = e.textColour;
@@ -133,24 +161,35 @@ export function rowEntry(r: ShownResult, name: string, url: string): TileItem {
 }
 
 /**
- * The row's Edits after the tile dialog's Save: its name, address and fields as the dialog gives them, marked edited.
- * Size only when one was picked (else the row's earlier size, else the dashboard's New item size at Add). What the
- * dialog doesn't offer for a row is kept as it was.
+ * The row's Edits after the tile dialog's Save, whole: its name, address and every field as the dialog gives them,
+ * marked edited. The icon as it opened is kept as the row had it (none chosen stays HOPS's); another one is that
+ * pointer. Size only when one was picked (else the row's earlier size, else the dashboard's New item size at Add).
+ * The status check's wait, words and codes are kept while it is Off, as a tile keeps them.
  */
 export function editsFromEntry(r: ShownResult, e: TileItem, picked: { size?: string }): Edits {
   const src = e as unknown as Record<string, unknown>;
   const text = (k: string) => (typeof src[k] === 'string' ? (src[k] as string) : '');
   const num = (k: string) => (typeof src[k] === 'number' ? (src[k] as number) : undefined);
   const size = (picked.size ?? r.edits.size) as Edits['size'];
+  const link: Partial<Link> = e.link ?? {};
+  const pointer = (e.icon ?? '').trim();
+  const statusCheck = link.statusCheck === true ? true : r.edits.statusCheck === undefined ? undefined : false;
   return {
-    ...rowEdits(r, e.name ?? '', e.link?.url ?? ''),
+    ...rowEdits(r, e.name ?? '', link.url ?? ''),
     description: text('description') === r.description ? '' : text('description'),
+    icon: pointer === rowPointer(r) ? r.edits.icon : pointer,
     colour: text('color'),
     iconBacking: text('iconBgColor'),
     textColour: text('textColor'),
     opacity: num('opacity'),
     textOpacity: num('textOpacity'),
     iconOpacity: num('iconOpacity'),
+    openMode: link.openMode,
+    awayUrl: link.awayUrl ?? '',
+    statusCheck,
+    checkTimeoutSeconds: link.timeoutSeconds ?? 0,
+    checkMustContain: link.mustContain ?? '',
+    upCodes: (link.upCodes ?? []).map((c) => ({ ...c })),
     ...(size ? { size } : {}),
     edited: true
   };

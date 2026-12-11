@@ -12,6 +12,23 @@ export const NO_ICON = 'none';
 const APP = 'app:';
 const YOURS = 'yours:';
 
+/**
+ * A Discovery result's Edit… only (the wire's Edits.icon, phase 3.7b): the site's own page icon, which becomes one of
+ * your icons when the result is added. Never a dashboard's pointer.
+ */
+export const PAGE_ICON = 'page';
+
+/**
+ * A Discovery result's page icon, as its Edit… offers it (TileIconField `page`): `address` draws the picture HOPS
+ * holds (HOPS's own route, never the site's address: R1); without it, `notShown` says why no picture shows;
+ * `notLoaded` says why when the held picture didn't load.
+ */
+export interface PageIconChoice {
+  address?: string;
+  notShown: string;
+  notLoaded: string;
+}
+
 export const isYoursIcon = (p: string | undefined): boolean => !!p && p.startsWith(YOURS);
 export const isAppIcon = (p: string | undefined): boolean => !!p && p.startsWith(APP);
 
