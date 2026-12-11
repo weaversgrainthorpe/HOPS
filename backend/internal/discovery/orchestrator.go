@@ -91,6 +91,8 @@ type Orchestrator struct {
 	unsaved map[string][]scanfacts.Warning
 	// readFailLogged: scans whose saved warnings couldn't be read, logged once.
 	readFailLogged sync.Map
+	// replacedLogged: scans whose writes were refused as replaced, logged and stopped once (replaced).
+	replacedLogged sync.Map
 
 	// filePlans: what a file check looks at (SubmitFileCheck), by scan id.
 	// In memory only: a file's addresses are never kept between checks.

@@ -1,8 +1,10 @@
 package discovery
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -273,5 +275,28 @@ func TestAReplacedScanStopsAndWritesNothingMore(t *testing.T) {
 	}
 	if got := sinkOf(t, o).snapshot(); len(got.leftOut) != 0 || len(got.warnings) != 0 {
 		t.Fatalf("the newer scan got %+v and warnings %+v from the replaced one", got.leftOut, got.warnings)
+	}
+}
+
+// Review 3.7a N8: a replaced scan's refused writes are logged once, not once per result.
+func TestAReplacedScanIsLoggedOnce(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	o, _, _ := newLimitsOrchestrator(t)
+	startRunIn(t, o, "old")
+	_, _, done := o.scanContext("old")
+	defer done()
+	startRunIn(t, o, "new")
+	for _, port := range []int{8080, 8081, 8082} {
+		o.leaveOut("old", scanfacts.LeftOut{Host: "192.0.2.5", Port: port, Reason: scanfacts.LeftOutData})
+	}
+	if n := strings.Count(buf.String(), "replaced or cleared while it ran"); n != 1 {
+		t.Fatalf("logged %d times, want once:\n%s", n, buf.String())
+	}
+	o.endRun("old")
+	if _, ok := o.replacedLogged.Load("old"); ok {
+		t.Error("the scan's flag outlived its work")
 	}
 }

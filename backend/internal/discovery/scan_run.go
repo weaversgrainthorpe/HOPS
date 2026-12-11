@@ -81,16 +81,20 @@ func (o *Orchestrator) endRun(scanID string) {
 	o.mu.Lock()
 	delete(o.runs, scanID)
 	o.mu.Unlock()
+	o.replacedLogged.Delete(scanID)
 }
 
 // replaced: the Sink refused a write because a newer scan started or the scan was cleared, so this scan
-// belongs to nothing any more: it is stopped, and nothing more is written for it.
+// belongs to nothing any more: it is stopped, and nothing more is written for it. It is logged and stopped
+// once, however many of its writes are refused before its work ends.
 func (o *Orchestrator) replaced(scanID string, err error) bool {
 	if !errors.Is(err, scanfacts.ErrScanReplaced) {
 		return false
 	}
-	slog.Info("discovery: a scan was replaced or cleared while it ran, so it stops", "component", "discovery", "scan_id", scanID)
-	o.Cancel(scanID)
+	if _, done := o.replacedLogged.LoadOrStore(scanID, true); !done {
+		slog.Info("discovery: a scan was replaced or cleared while it ran, so it stops", "component", "discovery", "scan_id", scanID)
+		o.Cancel(scanID)
+	}
 	return true
 }
 
