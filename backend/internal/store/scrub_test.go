@@ -197,3 +197,25 @@ func TestEveryTableHasItsKeepRule(t *testing.T) {
 		}
 	}
 }
+
+// An old-form copy (the old storage's scan_file_entries, whose group column is grp) loses exactly the file-check
+// entries a backup never holds: the groups that may name a public site (R17; review N3 of the schema batch).
+func TestOldFormScrubLeavesOutThePrivateFileEntries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	db := openFile(t, path, "mode=rwc")
+	mustExec(t, db, `CREATE TABLE scan_file_entries (scan_id TEXT NOT NULL, grp TEXT NOT NULL, seq INTEGER NOT NULL,
+  address TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', PRIMARY KEY (scan_id, seq))`)
+	mustExec(t, db, `INSERT INTO scan_file_entries (scan_id, grp, seq, address, reason) VALUES
+  ('fc', 'public', 0, 'bank-of-someone.example.com', ''),
+  ('fc', 'behind', 1, '192.168.1.10:80', ''),
+  ('fc', 'lookup', 2, 'nowhere-site.example.net', 'lookup-failed'),
+  ('fc', 'not-read', 3, 'too-many.example.info', 'too-many'),
+  ('fc', 'not-checked', 4, 'http://192.168.1.20/', 'not-checked'),
+  ('fc', 'other-path', 5, 'http://192.168.1.21/b', 'other-path')`)
+	closeDB(t, db)
+	if err := scrubOldForm(context.Background(), path); err != nil {
+		t.Fatal(err)
+	}
+	db = openFile(t, path, "")
+	wantRows(t, db, `SELECT seq || ' ' || grp FROM scan_file_entries ORDER BY seq`, "4 not-checked", "5 other-path")
+}
