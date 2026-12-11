@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // hangUp drops the connection without an answer.
@@ -225,8 +226,8 @@ func TestListLeftOut_PerScanByPath(t *testing.T) {
 		}
 	}
 	must(store.InsertLeftOut(&LeftOut{ScanID: "s1", Host: "192.0.2.5", Port: 8000, Reason: "old"}))
-	must(store.InsertLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/metrics/", Reason: leftOutData}))
-	must(store.InsertLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/api/", Reason: leftOutData}))
+	must(store.InsertLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/metrics/", Reason: "Answered with data, not a web page"}))
+	must(store.InsertLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/api/", Reason: "Answered with data, not a web page"}))
 	must(store.InsertLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.9", Port: 80, Reason: "first by address"}))
 	ls, err := store.ListLeftOut("s2")
 	must(err)
@@ -270,7 +271,7 @@ func TestFileCheck_OnlyWebPagesListed(t *testing.T) {
 	for _, p := range []int{page, box, api, soap, text} {
 		addrs = append(addrs, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: p})
 	}
-	_, store, _, rows := runFileCheckFor(t, addrs, nil)
+	o, _, _, rows := runFileCheckFor(t, addrs, nil)
 	listed := map[int]bool{}
 	for _, r := range rows {
 		listed[r.Port] = true
@@ -278,9 +279,10 @@ func TestFileCheck_OnlyWebPagesListed(t *testing.T) {
 	if len(rows) != 2 || !listed[page] || !listed[box] {
 		t.Fatalf("rows = %+v", rows)
 	}
-	left := leftOutOf(t, store)
-	at := func(p int) string { return left[net.JoinHostPort("127.0.0.1", strconv.Itoa(p))] }
-	if at(api) != leftOutData || at(text) != leftOutData || at(soap) != "Answered, but not with a web page (405 Method Not Allowed)" || len(left) != 3 {
+	left := leftOutOf(t, o)
+	at := func(p int) scanfacts.FileEntry { return left[net.JoinHostPort("127.0.0.1", strconv.Itoa(p))] }
+	if at(api).Reason != scanfacts.LeftOutData || at(text).Reason != scanfacts.LeftOutData ||
+		at(soap).Reason != scanfacts.LeftOutStatus || at(soap).HTTPCode != 405 || len(left) != 3 {
 		t.Errorf("left out = %v", left)
 	}
 }
@@ -316,9 +318,13 @@ func TestFileCheck_RedirectQueryNeverStored(t *testing.T) {
 		fmt.Fprint(w, "<html><title>Grafana</title></html>")
 	}))
 	a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}
-	_, store, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	o, store, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if len(rows) != 1 {
 		t.Fatalf("rows = %+v", rows)
+	}
+	// Nothing the check wrote into the tables holds it, nor anything in the old copy.
+	if d := sinkOf(t, o).snapshot(); strings.Contains(fmt.Sprintf("%+v %+v %+v", d.results, d.entries, d.leftOut), "secret") {
+		t.Errorf("a query string was written: %+v %+v", d.results, d.entries)
 	}
 	var n int
 	if err := store.db.QueryRow(`SELECT (SELECT COUNT(*) FROM scan_left_out WHERE reason LIKE '%secret%' OR url LIKE '%secret%')
@@ -329,10 +335,11 @@ func TestFileCheck_RedirectQueryNeverStored(t *testing.T) {
 	long := "another" + strings.Repeat("x", 300) + ".home.example"
 	withFakeFileDNS(t, map[string][]string{long: {"127.0.0.1"}})
 	other := loopSite(t, http.RedirectHandler("http://"+long+"/x?token=secret", http.StatusFound))
-	_, store, _, _ = runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: other}}, nil)
-	why := leftOutOf(t, store)[net.JoinHostPort("127.0.0.1", strconv.Itoa(other))]
-	if strings.Contains(why, "secret") || !strings.Contains(why, "…") || len(why) > 300 {
-		t.Errorf("reason = %q", why)
+	o, _, _, _ = runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: other}}, nil)
+	why := leftOutOf(t, o)[net.JoinHostPort("127.0.0.1", strconv.Itoa(other))]
+	if why.Reason != scanfacts.FileOtherAddress || strings.Contains(why.Target, "secret") || !strings.HasSuffix(why.Target, "…") ||
+		utf8.RuneCountInString(why.Target) > maxTargetLen {
+		t.Errorf("reason = %+v", why)
 	}
 }
 
@@ -342,12 +349,12 @@ func TestFileCheck_RedirectQueryNeverStored(t *testing.T) {
 func TestFileCheck_PartialBody(t *testing.T) {
 	page := loopSite(t, partial("text/html", "<!DOCTYPE html><html><head><title>Jellyfin</title></head><body>"))
 	blob := loopSite(t, partial("application/octet-stream", "\x00\x01binary"))
-	_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: page}, {Scheme: "http", Host: "127.0.0.1", Port: blob}}, nil)
-	if len(rows) != 1 || rows[0].Port != page || rows[0].SuggestedName != "Jellyfin" {
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: page}, {Scheme: "http", Host: "127.0.0.1", Port: blob}}, nil)
+	if len(rows) != 1 || rows[0].Port != page || rows[0].Name != "Jellyfin" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if why := leftOutOf(t, store)[net.JoinHostPort("127.0.0.1", strconv.Itoa(blob))]; why != fmt.Sprintf(leftOutUnfinished, "the server closed the connection") {
-		t.Errorf("reason = %q", why)
+	if why := leftOutOf(t, o)[net.JoinHostPort("127.0.0.1", strconv.Itoa(blob))]; why.Reason != scanfacts.LeftOutUnfinished || why.FetchFailure != scanfacts.FetchClosed {
+		t.Errorf("reason = %+v", why)
 	}
 }
 
@@ -356,11 +363,11 @@ func TestFileCheck_DefaultPageLeftOut(t *testing.T) {
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<html><head><title>Welcome to nginx!</title></head><body>Welcome to nginx!</body></html>")
 	}))
-	_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if why := leftOutOf(t, store)[net.JoinHostPort("127.0.0.1", strconv.Itoa(port))]; why != leftOutDefaultPage {
-		t.Errorf("reason = %q", why)
+	if why := leftOutOf(t, o)[net.JoinHostPort("127.0.0.1", strconv.Itoa(port))]; why.Reason != scanfacts.LeftOutDefaultPage {
+		t.Errorf("reason = %+v", why)
 	}
 }

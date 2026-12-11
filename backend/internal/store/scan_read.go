@@ -363,7 +363,7 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 			s.FileGroupCounts[g] = 0 // a group a backup left out has no count: unknown, never 0
 		}
 	}
-	return eachRow(ctx, q, `SELECT file_group, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
+	if err := eachRow(ctx, q, `SELECT file_group, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
   coalesce(target, ''), coalesce(fetch_failure, ''), coalesce(no_answer, ''), coalesce(name, ''), coalesce(link, ''),
   coalesce(no_site_name, '') FROM scan_file_entries ORDER BY position`, func(sc scanner) error {
 		var e FileEntry
@@ -378,14 +378,35 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 		s.FileGroupCounts[e.Group]++
 		s.FileEntries = append(s.FileEntries, e)
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	// The addresses not read are listed by host name, once each and at most 1,000 of them; how many there were
+	// is the upload's own count.
+	if _, known := s.FileGroupCounts[discovery.FileGroupNotRead]; known && s.File != nil {
+		s.FileGroupCounts[discovery.FileGroupNotRead] = s.File.NotRead
+	}
+	return nil
 }
 
-func readWarnings(ctx context.Context, q querier, s *LatestScan) error {
-	c := warningContext{noun: "scan", counts: s.FileGroupCounts, rows: len(s.Results)}
+// wordsContext is what s's warnings' words need beyond their own values: its noun, and a file check's counts.
+// The rows counted are the file's own addresses that became a result: a site found by trying a path word isn't
+// an address of the file (the file check counts it apart), so the counts add up to what the file held.
+func (s *LatestScan) wordsContext() warningContext {
+	c := warningContext{noun: "scan", counts: s.FileGroupCounts}
+	for _, r := range s.Results {
+		if !r.PathWord {
+			c.rows++
+		}
+	}
 	if s.File != nil {
 		c.noun, c.found = "check", s.File.Found
 	}
+	return c
+}
+
+func readWarnings(ctx context.Context, q querier, s *LatestScan) error {
+	c := s.wordsContext()
 	return eachRow(ctx, q, `SELECT kind, coalesce(subject, ''), coalesce(count, 0), coalesce(total, 0), coalesce(detail, '')
 FROM scan_warnings ORDER BY position`, func(sc scanner) error {
 		var w Warning

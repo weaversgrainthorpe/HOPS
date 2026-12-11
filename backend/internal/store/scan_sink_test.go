@@ -254,3 +254,120 @@ func TestTheTablesTakeEveryResultTheEngineWrites(t *testing.T) {
 		t.Fatalf("revise: changed %v, %v", changed, err)
 	}
 }
+
+// Every address a file check writes into its groups (discovery's file check: each reason with the values it
+// gives it) is one the tables take and word, all in one write, and reads back with the counts worked out from
+// it.
+func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	sink := ScanSink{DB: db}
+	scan := &discovery.Scan{CIDR: discovery.FileScanCIDR, Intensity: discovery.IntensityFile}
+	run, err := sink.Start(ctx, discovery.NewScanOf(scan, &discovery.FilePlan{Upload: discovery.FileUploadNotes{Found: 40, NotRead: 3}}, 100))
+	must(t, err)
+	a := "http://192.168.1.20:8080/"
+	entries := []FileEntry{
+		{Group: discovery.FileGroupNotRead, Address: "late.example.com", Reason: scanfacts.FileNotReadTooMany},
+		{Group: discovery.FileGroupNotRead, Address: "nas.lan", Reason: scanfacts.FileNotReadNmapCap},
+		{Group: discovery.FileGroupBehind, Address: "192.168.1.30:8003", Name: "sonarr.home.example"},
+		{Group: discovery.FileGroupPublic, Address: "public.example.com"},
+		{Group: discovery.FileGroupPublic, Address: "public.example.com"}, // one for each address, host only
+		{Group: discovery.FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed},
+		{Group: discovery.FileGroupLookup, Address: "http://empty.example.com", Reason: scanfacts.FileNoAddress},
+		{Group: discovery.FileGroupLookup, Address: "http://later.example.com", Reason: scanfacts.FileNotLookedUp},
+		{Group: discovery.FileGroupNotChecked, Address: a + "a", Reason: scanfacts.FileNotChecked},
+		{Group: discovery.FileGroupOtherPath, Address: a + "b", Reason: scanfacts.FileOtherPath, Link: a},
+		{Group: discovery.FileGroupNotPage, Address: a + "c", Reason: scanfacts.FileOutside},
+		{Group: discovery.FileGroupNotPage, Address: a + "d", Reason: scanfacts.FileRedirectNoAnswer, Target: "192.168.1.20:9",
+			NoAnswer: scanfacts.NoAnswerRefused},
+		{Group: discovery.FileGroupNotPage, Address: a + "e", Reason: scanfacts.LeftOutTwoHops},
+		{Group: discovery.FileGroupNotPage, Address: a + "f", Reason: scanfacts.FileRedirectNotLookedUp, Target: "gone.home.example"},
+		{Group: discovery.FileGroupNotPage, Address: a + "g", Reason: scanfacts.FileOtherAddress, Target: "other.home.example:81"},
+		{Group: discovery.FileGroupNotPage, Address: a + "h", Reason: scanfacts.FileNotFound404},
+		{Group: discovery.FileGroupNotPage, Address: a + "i", Reason: scanfacts.FileGone410},
+		{Group: discovery.FileGroupNotPage, Address: a + "j", Reason: scanfacts.LeftOutNotHTTP},
+		{Group: discovery.FileGroupNotPage, Address: a + "k", Reason: scanfacts.LeftOutData},
+		{Group: discovery.FileGroupNotPage, Address: a + "l", Reason: scanfacts.LeftOutEmpty},
+		{Group: discovery.FileGroupNotPage, Address: a + "m", Reason: scanfacts.LeftOutDefaultPage},
+		{Group: discovery.FileGroupNotPage, Address: a + "n", Reason: scanfacts.LeftOutUnfinished, FetchFailure: scanfacts.FetchClosed},
+		{Group: discovery.FileGroupNotPage, Address: a + "o", Reason: scanfacts.LeftOutStatus, HTTPCode: 405},
+		{Group: discovery.FileGroupNotPage, Address: a + "p", Reason: scanfacts.LeftOutRedirect, Target: "192.168.1.21:443"},
+		{Group: discovery.FileGroupNotPage, Address: a + "q", Reason: scanfacts.LeftOutRedirectOdd},
+		{Group: discovery.FileGroupNoAnswer, Address: "192.168.1.22:6379", NoAnswer: scanfacts.NoAnswerBadPort,
+			NoSiteName: "cache.example.com"},
+	}
+	if err := sink.AddFileEntries(ctx, run, entries); err != nil {
+		t.Fatalf("%v (%s)", err, detailOf(err))
+	}
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	if len(got.FileEntries) != len(entries) {
+		t.Fatalf("%d entries read back, %d written", len(got.FileEntries), len(entries))
+	}
+	for i, e := range got.FileEntries {
+		w := e.Words
+		e.Words = ""
+		if e != entries[i] {
+			t.Errorf("entry %d read back as %+v, want %+v", i, e, entries[i])
+		}
+		if (w == "") != (e.Group == discovery.FileGroupPublic) || strings.Contains(w, "recognise") {
+			t.Errorf("entry %+v worded %q", e, w)
+		}
+	}
+	// Every not-page reason the file check gives is here (its group's list, as the tables check it).
+	for _, g := range fileGroupReasons {
+		for _, r := range g.reasons {
+			if !slices.ContainsFunc(entries, func(e FileEntry) bool { return e.Group == g.group && e.Reason == r }) {
+				t.Errorf("%s/%s isn't written here", g.group, r)
+			}
+		}
+	}
+	want := map[string]int{discovery.FileGroupOtherPath: 1, discovery.FileGroupBehind: 1, discovery.FileGroupPublic: 2,
+		discovery.FileGroupLookup: 3, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 15,
+		discovery.FileGroupNotChecked: 1, discovery.FileGroupNotRead: 3} // not read: the upload's count, not the hosts listed
+	if !reflect.DeepEqual(got.FileGroupCounts, want) {
+		t.Errorf("counts = %v\nwant     %v", got.FileGroupCounts, want)
+	}
+}
+
+// Task 126 (phase 3.7a, owed by a3): a file check's counts are in the tables, from its start (the file's
+// addresses) and its entries, and the file-counts words read them: what discovery's
+// TestFileCheckCountsAreInTheTables has its check write, a file of 2 addresses, no result, 1 public site and 1
+// name HOPS couldn't look up. A site found by trying a path word isn't one of the file's addresses: it isn't
+// counted as one, so the counts add up.
+func TestAFileChecksCountsAreWordedFromTheTables(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	sink := ScanSink{DB: db}
+	scan := &discovery.Scan{CIDR: discovery.FileScanCIDR, Intensity: discovery.IntensityFile}
+	run, err := sink.Start(ctx, discovery.NewScanOf(scan, &discovery.FilePlan{Upload: discovery.FileUploadNotes{Found: 2}}, 100))
+	must(t, err)
+	must(t, sink.AddFileEntries(ctx, run, []FileEntry{
+		{Group: discovery.FileGroupPublic, Address: "public.example.com"},
+		{Group: discovery.FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed},
+	}))
+	counts := func() string {
+		t.Helper()
+		got, err := ReadScan(ctx, db)
+		must(t, err)
+		w, known := warningWordsIn(Warning{Kind: scanfacts.WarnFileCounts}, got.wordsContext())
+		if !known {
+			t.Fatal("file-counts isn't worded")
+		}
+		return w
+	}
+	want := "Your file had 2 addresses: 0 became results, 0 are other paths of a result, 0 are behind your proxy, " +
+		"1 is a public site, 1 had a name HOPS couldn't look up, 0 didn't answer, 0 answered without a page, " +
+		"0 weren't checked and 0 weren't read."
+	if got := counts(); got != want {
+		t.Errorf("counts say\n%q\nwant\n%q", got, want)
+	}
+	// A path word's find is a result, but not one of the file's addresses.
+	_, err = sink.AddResult(ctx, run, NewResult{Host: "192.168.1.20", Port: 80, URL: "http://192.168.1.20/wiki/",
+		Detector: discovery.FileSiteDetectorID, Confidence: discovery.ConfidenceMedium, Name: "Wiki", PathWord: true,
+		FileAddress: "http://192.168.1.20/wiki/"})
+	must(t, err)
+	if got := counts(); got != want {
+		t.Errorf("with a path word's find, counts say\n%q\nwant\n%q", got, want)
+	}
+}

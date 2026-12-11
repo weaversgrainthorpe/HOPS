@@ -236,7 +236,6 @@ func PackagedIconForHost(host string, has func(string) bool) string {
 // returns the page's own icon as a data: address ("" when it has none).
 func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupResult, string) {
 	res := LookupResult{Host: u.Hostname()}
-	var favicon string
 	timeout := deps.Timeout
 	if timeout <= 0 {
 		timeout = LookupTimeout
@@ -249,21 +248,22 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	if err != nil {
 		res.Error = lookupErrorText(err)
 		slog.Info("address lookup: not reached", "component", "discovery", "host", res.Host, "error", err)
-		return res, favicon
+		return res, ""
 	}
 	res.Reached = true
-	favicon, _ = identifyPage(ctx, &res, u, snap, final, client, lookupClientNoRedirect(deps.Lookup), deps)
-	return res, favicon
+	icon, _ := identifyPage(ctx, &res, u, snap, final, client, lookupClientNoRedirect(deps.Lookup), deps)
+	return res, icon.DataURL()
 }
 
 // identifyPage names a fetched page (snap, fetched from u and answered at
 // final) into res: a detector's content signature first, else the page's own
 // icon and TileName's order. client follows redirects and noRedirect never
 // does; both are used for the page's icon requests. It returns the page's own
-// icon as a data: address ("" when none) and the detector that recognised the
+// icon (its address and picture; none when the page has none, or a detector
+// recognised the page) and the detector that recognised the
 // page (nil when none). Shared by the lookup and the file check, which passes
 // clients that never leave the home network.
-func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTPSnapshot, final *url.URL, client, noRedirect *http.Client, deps LookupDeps) (string, *httpFingerprintDetector) {
+func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTPSnapshot, final *url.URL, client, noRedirect *http.Client, deps LookupDeps) (FoundIcon, *httpFingerprintDetector) {
 	// The address's reverse-DNS names, asked at most once: for the name
 	// order's step 3, and for an icon the page links on its own host name.
 	rev := &onceNames{lookup: func() ([]string, string) { return reverseNames(ctx, deps.ReverseLookup, u.Hostname()) }}
@@ -276,7 +276,7 @@ func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTP
 		}
 		if content, _ := hp.matchKinds(snap); content {
 			res.setApp(hp.name, hp.icon)
-			return "", &hp
+			return FoundIcon{}, &hp
 		}
 	}
 	// The icon shown and saved is the page's own by the one favicon rule
@@ -287,8 +287,7 @@ func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTP
 		declared = DeclaredPageIcon(snap, final, rev.hostNames)
 	}
 	icon := lookupPageIcon(ctx, client, noRedirect, final, declared)
-	favicon := icon.dataURL
-	if favicon == "" {
+	if len(icon.found.Body) == 0 {
 		// "Couldn't get it" is said, never shown as "the site has no icon".
 		switch {
 		case icon.failed:
@@ -305,7 +304,7 @@ func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTP
 		}
 		return names
 	}})
-	return favicon, nil
+	return icon.found, nil
 }
 
 // reverseNames is the address's reverse-DNS names. "Asked, there is none"
@@ -472,7 +471,7 @@ func lookupFetchAccept(ctx context.Context, client *http.Client, raw string, max
 // picture shown (pagePicture) and what went wrong reading it.
 type lookupIcon struct {
 	favicon *HTTPSnapshot
-	dataURL string
+	found   FoundIcon
 	// failed: an icon request failed (iconFetchFailed); unusable: the icon the
 	// page declares answered but can't be used (not an image, or too big to
 	// keep whole). Both as a scan's pageIconRead says them.
@@ -490,7 +489,7 @@ func lookupPageIcon(ctx context.Context, client, noRedirect *http.Client, final,
 	fav, favErr := lookupGetFavicon(ctx, noRedirect, final)
 	out.failed = iconFetchFailed(fav, favErr)
 	out.favicon = fav
-	out.dataURL = pagePicture(declared, func(at *url.URL) *HTTPSnapshot {
+	out.found = pagePicture(declared, func(at *url.URL) *HTTPSnapshot {
 		snap, err := lookupGetIcon(ctx, client, at)
 		out.failed = out.failed || iconFetchFailed(snap, err)
 		if snap != nil && snap.Status >= 200 && snap.Status < 300 {
@@ -499,7 +498,7 @@ func lookupPageIcon(ctx context.Context, client, noRedirect *http.Client, final,
 			}
 		}
 		return snap
-	}, faviconURLFor(final), fav).DataURL()
+	}, faviconURLFor(final), fav)
 	return out
 }
 

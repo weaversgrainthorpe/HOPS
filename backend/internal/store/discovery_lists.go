@@ -64,21 +64,23 @@ var (
 	DetectorRuleKinds = scanfacts.DetectorRuleKinds
 )
 
-// fileGroupReasons is each file group's reasons, from today's file check (filecheck.go, fileaddrs.go,
-// filesites.go): one kind for each sentence it writes. A group not here has no reason: behind (its value is
-// the name that forwards to it), public, and no-answer (its value is a NoAnswerCauses kind).
+// fileGroupReasons is each file group's reasons, as the file check writes them (scanfacts' file reasons, and
+// WebPageProblem's left-out reasons for an address that answered without a page). A group not here has no
+// reason: behind (its value is the name that forwards to it), public, and no-answer (its value is a
+// NoAnswerCauses kind).
 var fileGroupReasons = []struct {
 	group   string
 	reasons []string
 }{
-	{discovery.FileGroupNotRead, []string{"too-many", "nmap-cap"}},
-	{discovery.FileGroupLookup, []string{"lookup-failed", "no-address", "not-looked-up"}},
-	{discovery.FileGroupNotChecked, []string{"not-checked"}},
-	{discovery.FileGroupOtherPath, []string{"other-path"}},
-	{discovery.FileGroupNotPage, []string{"outside", "redirect-no-answer", "two-hops", "redirect-not-looked-up",
-		"other-address", "not-found-404", "gone-410",
+	{discovery.FileGroupNotRead, []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap}},
+	{discovery.FileGroupLookup, []string{scanfacts.FileLookupFailed, scanfacts.FileNoAddress, scanfacts.FileNotLookedUp}},
+	{discovery.FileGroupNotChecked, []string{scanfacts.FileNotChecked}},
+	{discovery.FileGroupOtherPath, []string{scanfacts.FileOtherPath}},
+	{discovery.FileGroupNotPage, []string{scanfacts.FileOutside, scanfacts.FileRedirectNoAnswer, scanfacts.LeftOutTwoHops,
+		scanfacts.FileRedirectNotLookedUp, scanfacts.FileOtherAddress, scanfacts.FileNotFound404, scanfacts.FileGone410,
 		// WebPageProblem's reasons, the same rule a scan's fallback uses
-		"not-http", "data", "empty", "default-page", "unfinished", "status", "redirect", "redirect-odd"}},
+		scanfacts.LeftOutNotHTTP, scanfacts.LeftOutData, scanfacts.LeftOutEmpty, scanfacts.LeftOutDefaultPage,
+		scanfacts.LeftOutUnfinished, scanfacts.LeftOutStatus, scanfacts.LeftOutRedirect, scanfacts.LeftOutRedirectOdd}},
 }
 
 // FileEntryReasons is every file-entry reason, once.

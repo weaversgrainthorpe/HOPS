@@ -224,8 +224,7 @@ func domainWords(dc DomainCheck, current string) string {
 	return n + ": " + unrecognised("HOPS can't say what happened", dc.Outcome) + ", using the address"
 }
 
-// fileEntryWords: why an address of a file isn't a row (filecheck.go's sentences), with the note that its
-// name gave no site, as today.
+// fileEntryWords: why an address of a file isn't a row, with the note that its name gave no site.
 func fileEntryWords(e FileEntry) string {
 	var w string
 	switch e.Reason {
@@ -236,33 +235,35 @@ func fileEntryWords(e FileEntry) string {
 		case discovery.FileGroupNoAnswer:
 			w = noAnswerWords(e.NoAnswer)
 		}
-	case "too-many":
+	case scanfacts.FileNotReadTooMany:
 		w = discovery.NotReadTooMany
-	case "nmap-cap":
+	case scanfacts.FileNotReadNmapCap:
 		w = discovery.NotReadNmapCap
-	case "lookup-failed":
+	case scanfacts.FileLookupFailed:
 		w = discovery.LookupFailedText
-	case "no-address":
+	case scanfacts.FileNoAddress:
 		w = discovery.NoAddressText
-	case "not-looked-up":
+	case scanfacts.FileNotLookedUp:
 		w = discovery.NotLookedUpText
-	case "not-checked":
+	case scanfacts.FileNotChecked:
 		w = discovery.NotCheckedText
-	case "other-path":
+	case scanfacts.FileOtherPath:
 		w = discovery.OtherPathText + e.Link
-	case "outside":
+	case scanfacts.FileOutside:
 		w = discovery.OutsideHomeText
-	case "redirect-no-answer":
+	case scanfacts.FileRedirectNoAnswer:
 		w = "Sends visitors to " + e.Target + ", which didn't answer (" + noAnswerWords(e.NoAnswer) + ")"
-	case "redirect-not-looked-up":
+	case scanfacts.FileRedirectNotLookedUp:
 		w = "Sends visitors to " + e.Target + ", which couldn't be looked up"
-	case "other-address":
+	case scanfacts.FileOtherAddress:
 		w = "Sends visitors to " + e.Target + ". HOPS follows a redirect only when it stays on the same name, so it didn't open that one."
-	case "not-found-404":
+	case scanfacts.FileNotFound404:
 		w = "Its page wasn't found (404)"
-	case "gone-410":
+	case scanfacts.FileGone410:
 		w = "Its page is gone (410)"
-	case "two-hops", "not-http", "data", "empty", "default-page", "unfinished", "status", "redirect", "redirect-odd":
+	case scanfacts.LeftOutTwoHops, scanfacts.LeftOutNotHTTP, scanfacts.LeftOutData, scanfacts.LeftOutEmpty,
+		scanfacts.LeftOutDefaultPage, scanfacts.LeftOutUnfinished, scanfacts.LeftOutStatus, scanfacts.LeftOutRedirect,
+		scanfacts.LeftOutRedirectOdd:
 		w = leftOutWords(LeftOut{Reason: e.Reason, HTTPCode: e.HTTPCode, Target: e.Target, FetchFailure: e.FetchFailure})
 	default:
 		w = unrecognised("HOPS didn't make a row of this address", e.Reason)

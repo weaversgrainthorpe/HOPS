@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -40,47 +39,9 @@ type LeftOut struct {
 	GatewayNote string `json:"gatewayNote,omitempty"`
 }
 
-// Reasons an answer isn't listed.
-const (
-	leftOutNotHTTP     = "The port is open, but it didn't answer as a web page"
-	leftOutTimeout     = "The port is open, but it didn't answer in time"
-	leftOutTLS         = "The port is open, but its secure (https) connection failed"
-	leftOutData        = "Answered with data, not a web page"
-	leftOutEmpty       = "Answered with an empty page"
-	leftOutDefaultPage = "Answered with a web server's default page, not an app"
-	leftOutUnfinished  = "The page didn't finish loading: %s"
-	// leftOutRedirect: where it sends visitors is named by host and port
-	// only (redirectTarget), never with a path or the part after "?".
-	leftOutRedirect     = "Sends visitors to %s. HOPS doesn't open pages on another address."
-	leftOutRedirectDead = "Sends visitors to another page on this address, which didn't answer (%s)"
-	leftOutRedirectOdd  = "Sends visitors to another page, which HOPS doesn't open"
-	// leftOutTwoHops is the file check's words for the same case.
-	leftOutTwoHops = "Keeps sending visitors to another page (more than once)"
-	// leftOutRedirectSameHost: a redirect to the same machine on another port
-	// or scheme (http to https), named in full, with its port (Task 118).
-	leftOutRedirectSameHost = "Sends visitors to %s (port %d), which HOPS checks on its own."
-	// leftOutRedirectSameHostClosed: as above, to a port this scan didn't find
-	// open (closed, or not one the scan checks).
-	leftOutRedirectSameHostClosed = "Sends visitors to %s (port %d), which this scan didn't find open."
-	// leftOutHostOutOfTime: the machine's time ran out before HOPS could
-	// judge the port (Task 118).
-	leftOutHostOutOfTime = "HOPS ran out of time checking this address, so it couldn't tell whether this is a web page."
-	// leftOutUnjudged: an open port nothing judged, though the machine had
-	// time left (a safety net: never expected).
-	leftOutUnjudged = "HOPS couldn't finish checking this port, so it couldn't tell whether this is a web page."
-)
-
 // tookTooLong: a left-out reason that a fetch timing out gave.
 func tookTooLong(l *scanfacts.LeftOut) bool {
 	return l.Reason == scanfacts.LeftOutTimeout || l.Reason == scanfacts.LeftOutRedirectDead && l.FetchFailure == scanfacts.FetchTooLong
-}
-
-// leftOutStatus: an answer whose status isn't a page to use.
-func leftOutStatus(status int) string {
-	if t := http.StatusText(status); t != "" {
-		return fmt.Sprintf("Answered, but not with a web page (%d %s)", status, t)
-	}
-	return fmt.Sprintf("Answered, but not with a web page (HTTP %d)", status)
 }
 
 // maxTargetLen caps how much of a redirect's target is kept or shown.
@@ -122,20 +83,6 @@ func fetchFailure(err error) string {
 		return scanfacts.FetchTLS
 	}
 	return scanfacts.FetchOther
-}
-
-// fetchFailWords is fetchFailure in the words the file check's groups still keep in the old store (until its
-// entries move to the tables, phase 3.7a's file step, which deletes this).
-func fetchFailWords(err error) string {
-	switch fetchFailure(err) {
-	case scanfacts.FetchTooLong:
-		return "it took too long"
-	case scanfacts.FetchClosed:
-		return "the server closed the connection"
-	case scanfacts.FetchTLS:
-		return "the secure (https) connection failed"
-	}
-	return "the server didn't answer properly"
 }
 
 // rootFailReason is why an open port gave no web answer (M1): one that
@@ -230,47 +177,6 @@ func WebPageProblem(snap *HTTPSnapshot) *scanfacts.LeftOut {
 		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectOdd}
 	}
 	return &scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: s}
-}
-
-// pageProblemText is WebPageProblem in the sentences the file check's groups still keep in the old store (until
-// its entries move to the tables, phase 3.7a's file step, which deletes this and its sentences).
-func pageProblemText(snap *HTTPSnapshot) string {
-	if snap == nil {
-		return leftOutNotHTTP
-	}
-	s := snap.Status
-	if browserSignIn(snap) {
-		return ""
-	}
-	switch {
-	case s >= 200 && s < 300, s == http.StatusUnauthorized, s == http.StatusForbidden:
-		if isHTMLAnswer(snap) {
-			if isHTTPNoise(snap) {
-				return leftOutDefaultPage
-			}
-			return ""
-		}
-		if snap.BodyErr != nil {
-			return fmt.Sprintf(leftOutUnfinished, fetchFailWords(snap.BodyErr))
-		}
-		if s >= 200 && s < 300 {
-			if len(strings.TrimSpace(string(snap.Body))) == 0 {
-				return leftOutEmpty
-			}
-			return leftOutData
-		}
-		return leftOutStatus(s)
-	case s >= 300 && s < 400:
-		loc := strings.TrimSpace(snap.Headers["location"])
-		if loc == "" {
-			return leftOutStatus(s)
-		}
-		if t := redirectTarget(loc); t != "" {
-			return fmt.Sprintf(leftOutRedirect, t)
-		}
-		return leftOutRedirectOdd
-	}
-	return leftOutStatus(s)
 }
 
 // InsertLeftOut records an address left out of a scan's results.

@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
@@ -11,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -87,49 +87,106 @@ func closedPort(t *testing.T) int {
 	return p
 }
 
-// notesOf is a check's notes with its groups.
-func notesOf(t *testing.T, store *Store, scanID string) *FileCheckNotes {
+// checkCounts is where a file check's addresses went, worked out from what it wrote into the tables (its
+// scan's upload facts, its rows and its entries), as the tables work them out: Rows are the file's own
+// addresses that became a row; PathsFound the sites found by trying a path word, counted apart.
+type checkCounts struct {
+	Found, Rows, OtherPaths, BehindProxy, Public, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
+	PathsFound                                                                                         int
+	// Stopped: the check didn't end complete. EntriesUnsaved: it said its lists couldn't be saved.
+	Stopped, EntriesUnsaved bool
+}
+
+// Accounted is the sum of the groups: equal to Found when nothing is lost.
+func (c checkCounts) Accounted() int {
+	return c.Rows + c.OtherPaths + c.BehindProxy + c.Public + c.LookupFailed + c.NoAnswer + c.NotPage + c.NotChecked + c.NotRead
+}
+
+// fileNotes is what a file check wrote: its counts, and each group's entries in order.
+type fileNotes struct {
+	Summary *checkCounts
+	Groups  map[string][]scanfacts.FileEntry
+}
+
+// notesOf is what o's latest file check wrote into its sink.
+func notesOf(t *testing.T, o *Orchestrator) *fileNotes {
 	t.Helper()
-	n, err := store.FileCheckNotes(scanID, true)
-	if err != nil || n.Summary == nil {
-		t.Fatalf("notes %+v, err %v", n, err)
+	d := sinkOf(t, o).snapshot()
+	if d.scan == nil || d.scan.Source != scanfacts.SourceFile || d.scan.File == nil {
+		t.Fatalf("the latest scan isn't a file check: %+v", d.scan)
 	}
+	c := &checkCounts{Found: d.scan.File.Found, Stopped: d.state != StateComplete,
+		EntriesUnsaved: hasWarning(d.warnings, scanfacts.WarnFileEntriesNotSaved)}
+	for _, r := range d.results {
+		if !r.PathWord {
+			c.Rows++
+			continue
+		}
+		c.PathsFound++
+		for _, p := range r.Paths {
+			if p.Checked {
+				c.PathsFound++
+			}
+		}
+	}
+	n := &fileNotes{Summary: c, Groups: map[string][]scanfacts.FileEntry{}}
+	for _, e := range d.entries {
+		n.Groups[e.Group] = append(n.Groups[e.Group], e)
+		switch e.Group {
+		case FileGroupOtherPath:
+			c.OtherPaths++
+		case FileGroupBehind:
+			c.BehindProxy++
+		case FileGroupPublic:
+			c.Public++
+		case FileGroupLookup:
+			c.LookupFailed++
+		case FileGroupNoAnswer:
+			c.NoAnswer++
+		case FileGroupNotPage:
+			c.NotPage++
+		case FileGroupNotChecked:
+			c.NotChecked++
+		case FileGroupNotRead:
+			c.NotRead++
+		default:
+			t.Errorf("an entry in no group the check has: %+v", e)
+		}
+	}
+	// The addresses not read are listed once for each host (at most 1,000): their count is the upload's, as
+	// the tables count them.
+	c.NotRead = d.scan.File.NotRead
 	return n
 }
 
-// reasonIn is why address is in group (ok false: it isn't there).
-func reasonIn(t *testing.T, store *Store, scanID, group, address string) (string, bool) {
+// reasonIn is address's entry in group of o's latest file check (ok false: it isn't there).
+func reasonIn(t *testing.T, o *Orchestrator, group, address string) (scanfacts.FileEntry, bool) {
 	t.Helper()
-	g := notesOf(t, store, scanID).Groups[group]
-	for _, e := range g.Items {
+	for _, e := range notesOf(t, o).Groups[group] {
 		if e.Address == address {
-			return e.Reason, true
+			return e, true
 		}
 	}
-	return "", false
+	return scanfacts.FileEntry{}, false
 }
 
-// leftOutOf is the last file check's addresses that answered without a page
-// (its not-page group), by host:port.
-func leftOutOf(t *testing.T, store *Store) map[string]string {
+// leftOutOf is o's latest file check's addresses that answered without a page (its not-page group), by
+// host:port.
+func leftOutOf(t *testing.T, o *Orchestrator) map[string]scanfacts.FileEntry {
 	t.Helper()
-	id, err := lastFileScanID(store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := map[string]string{}
-	for _, e := range notesOf(t, store, id).Groups[FileGroupNotPage].Items {
+	out := map[string]scanfacts.FileEntry{}
+	for _, e := range notesOf(t, o).Groups[FileGroupNotPage] {
 		u, err := url.Parse(e.Address)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out[u.Host] = e.Reason
+		out[u.Host] = e
 	}
 	return out
 }
 
 // addsUp fails when the check's counts don't add up to what the file held.
-func addsUp(t *testing.T, s *FileCheckSummary) {
+func addsUp(t *testing.T, s *checkCounts) {
 	t.Helper()
 	if s.Accounted() != s.Found {
 		t.Errorf("counts add up to %d, the file had %d: %+v", s.Accounted(), s.Found, s)
@@ -137,42 +194,61 @@ func addsUp(t *testing.T, s *FileCheckSummary) {
 }
 
 // runFileCheckFor runs a file check of addrs with paths and waits for it to end.
-func runFileCheckFor(t *testing.T, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []*Result) {
+func runFileCheckFor(t *testing.T, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []scanfacts.NewResult) {
 	t.Helper()
 	o, store, _ := newLimitsOrchestrator(t)
 	return runFileCheckOn(t, o, store, addrs, paths)
 }
 
-func runFileCheckOn(t *testing.T, o *Orchestrator, store *Store, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []*Result) {
+func runFileCheckOn(t *testing.T, o *Orchestrator, store *Store, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []scanfacts.NewResult) {
 	t.Helper()
 	return submitPlanAndWait(t, o, store, &FilePlan{Addresses: addrs, Paths: paths})
 }
 
-func submitPlanAndWait(t *testing.T, o *Orchestrator, store *Store, plan *FilePlan) (*Orchestrator, *Store, *Scan, []*Result) {
+// submitPlanAndWait runs a file check of plan, its upload facts counting its addresses as the upload's
+// handler does, and answers the rows it wrote into o's sink.
+func submitPlanAndWait(t *testing.T, o *Orchestrator, store *Store, plan *FilePlan) (*Orchestrator, *Store, *Scan, []scanfacts.NewResult) {
 	t.Helper()
+	sc := startFileCheck(t, o, store, plan)
+	return o, store, waitScanEnded(t, store, sc.ID, 30*time.Second), sinkResults(t, o)
+}
+
+// startFileCheck starts a file check of plan (its upload's Found and NotRead as the handler counts them).
+func startFileCheck(t *testing.T, o *Orchestrator, store *Store, plan *FilePlan) *Scan {
+	t.Helper()
+	if plan != nil && plan.Upload.Found == 0 {
+		plan.Upload.Found, plan.Upload.NotRead = len(plan.Addresses)+plan.NotRead, plan.NotRead
+	}
 	if !o.Reserve() {
 		t.Fatal("scan slot busy")
 	}
 	id := NewID()
-	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "From your file", 0); err != nil {
+	sc, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "From your file", 0)
+	if err != nil {
 		t.Fatal(err)
 	}
-	o.SubmitFileCheck(id, plan)
-	deadline := time.Now().Add(30 * time.Second)
+	if plan == nil {
+		o.Submit(id)
+	} else {
+		o.SubmitFileCheck(id, plan)
+	}
+	return sc
+}
+
+// waitScanEnded waits for scan id's old row to leave pending and running (the bridge until phase 3.7b).
+func waitScanEnded(t *testing.T, store *Store, id string, within time.Duration) *Scan {
+	t.Helper()
+	deadline := time.Now().Add(within)
 	for {
 		sc, err := store.GetScan(id)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if sc.State != StatePending && sc.State != StateRunning {
-			rows, err := store.ListResults(id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return o, store, sc, rows
+			return sc
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("file check still %s after 30 s", sc.State)
+			t.Fatalf("file check still %s after %s", sc.State, within)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -191,7 +267,7 @@ func TestFileCheckAnswered(t *testing.T) {
 	}))
 	withFakeFileDNS(t, map[string][]string{"grafana.lan": {"127.0.0.1"}})
 	a := FileAddress{Scheme: "http", Host: "grafana.lan", Port: port}
-	_, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	o, _, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if sc.State != StateComplete || sc.Intensity != IntensityFile || sc.CIDR != FileScanCIDR {
 		t.Fatalf("scan = %+v", sc)
 	}
@@ -199,19 +275,23 @@ func TestFileCheckAnswered(t *testing.T) {
 		t.Fatalf("got %d rows, want 1", len(rows))
 	}
 	r := rows[0]
-	if r.SuggestedName != "Home Wiki" || r.SuggestedURL != fmt.Sprintf("http://grafana.lan:%d/", port) {
-		t.Errorf("row = %q %q", r.SuggestedName, r.SuggestedURL)
+	if r.Name != "Home Wiki" || r.URL != fmt.Sprintf("http://grafana.lan:%d/", port) {
+		t.Errorf("row = %q %q", r.Name, r.URL)
 	}
-	if r.DetectorID != FileSiteDetectorID {
-		t.Errorf("detector = %q, want %q", r.DetectorID, FileSiteDetectorID)
+	if r.Detector != FileSiteDetectorID {
+		t.Errorf("detector = %q, want %q", r.Detector, FileSiteDetectorID)
 	}
-	if r.RawFingerprint["source"] != "file" || r.RawFingerprint["httpStatus"] != float64(200) {
-		t.Errorf("raw = %v", r.RawFingerprint)
+	if r.FileAddress != FileAddressText(a) || r.HTTPCode != 200 || r.NameSource != NameFromTitle {
+		t.Errorf("row = %+v", r)
 	}
-	if fav, _ := r.RawFingerprint["favicon_data_url"].(string); !strings.HasPrefix(fav, "data:image/png") {
-		t.Errorf("no picture: %v", r.RawFingerprint)
+	// The page's own icon: its address in the tables, its picture held for Add.
+	if icon, ok := o.FoundIcon(1); !ok || !strings.HasPrefix(icon.DataURL(), "data:image/png") || r.PageIconURL == "" || icon.URL != r.PageIconURL {
+		t.Errorf("no picture: %+v (held %v)", r, ok)
 	}
-	if n := notesOf(t, store, sc.ID); n.Summary.Rows != 1 || n.Summary.Found != 1 {
+	if d := sinkOf(t, o).snapshot(); d.state != StateComplete || d.scan.Source != scanfacts.SourceFile {
+		t.Errorf("the check in the tables: %s %+v", d.state, d.scan)
+	}
+	if n := notesOf(t, o); n.Summary.Rows != 1 || n.Summary.Found != 1 {
 		t.Errorf("summary = %+v", n.Summary)
 	}
 	// The last count is the addresses checked alone (1 of 1), never names plus addresses (I3).
@@ -226,22 +306,22 @@ func TestFileCheckSignInCounts(t *testing.T) {
 		fmt.Fprint(w, "<title>Sign in</title>")
 	}))
 	_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
-	if len(rows) != 1 || rows[0].RawFingerprint["httpStatus"] != float64(401) || rows[0].RawFingerprint["state"] != FileCheckError {
+	if len(rows) != 1 || rows[0].HTTPCode != 401 || rows[0].Detector != FileSiteDetectorID {
 		t.Fatalf("rows = %+v", rows)
 	}
 }
 
 func TestFileCheckNoAnswer(t *testing.T) {
 	a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: closedPort(t)}
-	_, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if len(rows) != 0 {
 		t.Fatalf("a closed port gave rows: %+v", rows)
 	}
 	// Listed in its group with why, never only counted.
-	if why, ok := reasonIn(t, store, sc.ID, FileGroupNoAnswer, FileAddressText(a)); !ok || why == "" {
-		t.Errorf("not listed as didn't answer (%q, %v)", why, ok)
+	if why, ok := reasonIn(t, o, FileGroupNoAnswer, FileAddressText(a)); !ok || why.NoAnswer != scanfacts.NoAnswerRefused {
+		t.Errorf("not listed as didn't answer (%+v, %v)", why, ok)
 	}
-	s := notesOf(t, store, sc.ID).Summary
+	s := notesOf(t, o).Summary
 	if s.NoAnswer != 1 || s.Found != 1 {
 		t.Errorf("summary = %+v", s)
 	}
@@ -266,12 +346,12 @@ func TestFileCheckTriesPaths(t *testing.T) {
 	}))
 	withFakeFileDNS(t, map[string][]string{"proxy.lan": {"127.0.0.1"}})
 	a := FileAddress{Scheme: "http", Host: "proxy.lan", Port: port}
-	_, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, []string{"/grafana", "/pgadmin4"})
-	if len(rows) != 1 || !strings.HasSuffix(rows[0].SuggestedURL, "/pgadmin4/") || rows[0].RawFingerprint["pathWord"] != true {
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{a}, []string{"/grafana", "/pgadmin4"})
+	if len(rows) != 1 || !strings.HasSuffix(rows[0].URL, "/pgadmin4/") || !rows[0].PathWord {
 		t.Fatalf("rows = %+v", rows)
 	}
 	// The main page (404) is listed with why; the path find is counted apart.
-	s := notesOf(t, store, sc.ID).Summary
+	s := notesOf(t, o).Summary
 	if s.PathsFound != 1 || s.NotPage != 1 || s.Rows != 0 {
 		t.Errorf("summary = %+v", s)
 	}
@@ -283,9 +363,9 @@ func TestFileCheckTriesPaths(t *testing.T) {
 	for i := range 30 {
 		many = append(many, fmt.Sprintf("/app%d", i))
 	}
-	_, store, sc, rows = runFileCheckFor(t, []FileAddress{a}, many)
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupNotPage, FileAddressText(a)); why != "Answered, but not with a web page (404 Not Found)" {
-		t.Errorf("not a page = %q", why)
+	o, _, _, rows = runFileCheckFor(t, []FileAddress{a}, many)
+	if why, _ := reasonIn(t, o, FileGroupNotPage, FileAddressText(a)); why.Reason != scanfacts.LeftOutStatus || why.HTTPCode != 404 {
+		t.Errorf("not a page = %+v", why)
 	}
 	if n := tries.Load(); n != maxFilePathTries {
 		t.Errorf("tried %d paths, want %d", n, maxFilePathTries)
@@ -302,7 +382,7 @@ func TestFileCheckBareHost(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"nas.lan": {"127.0.0.1"}})
 	a := FileAddress{Host: "nas.lan", Port: port}
 	_, _, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
-	if len(rows) != 1 || rows[0].SuggestedURL != fmt.Sprintf("http://nas.lan:%d/", port) {
+	if len(rows) != 1 || rows[0].URL != fmt.Sprintf("http://nas.lan:%d/", port) {
 		t.Fatalf("rows = %+v", rows)
 	}
 }
@@ -313,13 +393,13 @@ func TestFileCheckRedirectOutsideRefused(t *testing.T) {
 			port := loopSite(t, http.RedirectHandler(target, http.StatusFound))
 			dns := withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
 			a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}
-			_, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+			o, _, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 			// Not a page on its own host (Task 114): no row; its group says why.
 			if len(rows) != 0 {
 				t.Fatalf("rows = %+v", rows)
 			}
-			if why, _ := reasonIn(t, store, sc.ID, FileGroupNotPage, FileAddressText(a)); why != OutsideHomeText {
-				t.Errorf("not a page = %q", why)
+			if why, _ := reasonIn(t, o, FileGroupNotPage, FileAddressText(a)); why.Reason != scanfacts.FileOutside {
+				t.Errorf("not a page = %+v", why)
 			}
 			_ = dns
 		})
@@ -360,8 +440,8 @@ func TestFileCheckRedirectOddSpellings(t *testing.T) {
 		port := loopSite(t, http.RedirectHandler(target, http.StatusFound))
 		withFakeFileDNS(t, map[string][]string{})
 		a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}
-		_, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
-		if why, _ := reasonIn(t, store, sc.ID, FileGroupNotPage, FileAddressText(a)); len(rows) != 0 || why == "" {
+		o, _, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+		if why, ok := reasonIn(t, o, FileGroupNotPage, FileAddressText(a)); len(rows) != 0 || !ok || why.Reason == "" {
 			t.Errorf("%s: rows = %+v", target, rows)
 		}
 	}
@@ -421,7 +501,7 @@ func TestFileCheckLookupsPaced(t *testing.T) {
 	if len(perName) != 31 {
 		t.Errorf("%d names looked up, want 31", len(perName))
 	}
-	if len(rows) != 1 || rows[0].SuggestedName != "Site" {
+	if len(rows) != 1 || rows[0].Name != "Site" {
 		t.Errorf("the rebinding name: rows = %+v", rows)
 	}
 }
@@ -443,35 +523,22 @@ func TestFileCheckCancelCountsAddUp(t *testing.T) {
 		addrs = append(addrs, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port, Path: fmt.Sprintf("/a%d", i)})
 	}
 	o, store, _ := newLimitsOrchestrator(t)
-	o.Reserve()
-	id := NewID()
-	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	o.SubmitFileCheck(id, &FilePlan{Addresses: addrs})
+	id := startFileCheck(t, o, store, &FilePlan{Addresses: addrs}).ID
 	time.Sleep(300 * time.Millisecond)
 	o.Cancel(id)
-	var sc *Scan
-	for deadline := time.Now().Add(20 * time.Second); ; {
-		sc, _ = store.GetScan(id)
-		if sc.State != StateRunning && sc.State != StatePending {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("still running")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if sc.State != StateCancelled {
+	if sc := waitScanEnded(t, store, id, 20*time.Second); sc.State != StateCancelled {
 		t.Errorf("state %s", sc.State)
 	}
-	n := notesOf(t, store, id)
+	if d := sinkOf(t, o).snapshot(); d.state != StateCancelled {
+		t.Errorf("in the tables: %s, want cancelled", d.state)
+	}
+	n := notesOf(t, o)
 	c := n.Summary
-	if c.Found != 40 || c.NotChecked == 0 || c.Stopped == "" {
+	if c.Found != 40 || c.NotChecked == 0 || !c.Stopped {
 		t.Fatalf("summary = %+v", c)
 	}
 	addsUp(t, c)
-	if g := n.Groups[FileGroupNotChecked]; g.Total != c.NotChecked || g.Items[0].Reason != NotCheckedText {
+	if g := n.Groups[FileGroupNotChecked]; len(g) != c.NotChecked || g[0].Reason != scanfacts.FileNotChecked {
 		t.Errorf("not checked group = %+v", g)
 	}
 }
@@ -485,8 +552,8 @@ func TestFileCheckPathsCountedApart(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	_, store, sc, _ := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, []string{"/wiki"})
-	c := notesOf(t, store, sc.ID).Summary
+	o, _, _, _ := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, []string{"/wiki"})
+	c := notesOf(t, o).Summary
 	if c.Found != 1 || c.NotPage != 1 || c.PathsFound != 1 {
 		t.Errorf("summary = %+v", c)
 	}
@@ -514,12 +581,13 @@ func TestFileCheckRedirectToDeadHome(t *testing.T) {
 		}
 	}))
 	a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}
-	_, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupNotPage, FileAddressText(a)); !strings.Contains(why, "didn't answer") {
-		t.Errorf("not a page = %q", why)
+	if why, _ := reasonIn(t, o, FileGroupNotPage, FileAddressText(a)); why.Reason != scanfacts.FileRedirectNoAnswer ||
+		why.NoAnswer == "" || why.Target != fmt.Sprintf("127.0.0.1:%d", port) {
+		t.Errorf("not a page = %+v", why)
 	}
 }
 
@@ -538,7 +606,7 @@ func TestFileCheckRedirectSameHostAnyPort(t *testing.T) {
 	if targetHits.Load() == 0 {
 		t.Error("the same host on another port was not followed")
 	}
-	if len(rows) != 1 || rows[0].SuggestedName != "Grafana" {
+	if len(rows) != 1 || rows[0].Name != "Grafana" {
 		t.Fatalf("rows = %+v", rows)
 	}
 }
@@ -553,15 +621,16 @@ func TestFileCheckRedirectOtherHostNotFollowed(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"another.home.example": {"127.0.0.1"}})
 	port := loopSite(t, http.RedirectHandler(fmt.Sprintf("http://another.home.example:%d/load?secret=x", target), http.StatusFound))
 	a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}
-	_, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if n := targetHits.Load(); n != 0 {
 		t.Errorf("the other host got %d requests", n)
 	}
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupNotPage, FileAddressText(a)); !strings.Contains(why, "same name") || strings.Contains(why, "secret") {
-		t.Errorf("not a page = %q", why)
+	if why, _ := reasonIn(t, o, FileGroupNotPage, FileAddressText(a)); why.Reason != scanfacts.FileOtherAddress ||
+		why.Target != fmt.Sprintf("another.home.example:%d", target) {
+		t.Errorf("not a page = %+v", why)
 	}
 
 	// Same host: followed, once.
@@ -578,9 +647,9 @@ func TestFileCheckRedirectOtherHostNotFollowed(t *testing.T) {
 		}
 	}))
 	b := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: same}
-	_, store, sc, _ = runFileCheckFor(t, []FileAddress{b}, nil)
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupNotPage, FileAddressText(b)); !strings.Contains(why, "more than once") {
-		t.Errorf("two redirects: not a page = %q", why)
+	o, _, _, _ = runFileCheckFor(t, []FileAddress{b}, nil)
+	if why, _ := reasonIn(t, o, FileGroupNotPage, FileAddressText(b)); why.Reason != scanfacts.LeftOutTwoHops {
+		t.Errorf("two redirects: not a page = %+v", why)
 	}
 }
 
@@ -634,12 +703,12 @@ func TestFileCheckIconRedirectRule(t *testing.T) {
 // M5: ports that aren't for web pages get no request.
 func TestFileCheckBadPortNotOpened(t *testing.T) {
 	a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: 6379}
-	_, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupNoAnswer, FileAddressText(a)); !strings.Contains(why, "isn't for web pages") {
-		t.Errorf("didn't answer = %q", why)
+	if why, _ := reasonIn(t, o, FileGroupNoAnswer, FileAddressText(a)); why.NoAnswer != scanfacts.NoAnswerBadPort {
+		t.Errorf("didn't answer = %+v", why)
 	}
 }
 
@@ -648,10 +717,10 @@ func TestFileCheckDetectorRecognises(t *testing.T) {
 		fmt.Fprint(w, "<html><head><title>Jellyfin</title></head><body>jellyfin-web</body></html>")
 	}))
 	_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port, Path: "/media"}}, nil)
-	if len(rows) != 1 || rows[0].SuggestedName != "Jellyfin" || rows[0].DetectorID == FileSiteDetectorID {
+	if len(rows) != 1 || rows[0].Name != "Jellyfin" || rows[0].Detector == FileSiteDetectorID {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if rows[0].SuggestedURL != fmt.Sprintf("http://127.0.0.1:%d/media", port) || rows[0].RawFingerprint["source"] != "file" {
+	if rows[0].URL != fmt.Sprintf("http://127.0.0.1:%d/media", port) || rows[0].FileAddress != fmt.Sprintf("http://127.0.0.1:%d/media", port) {
 		t.Errorf("row = %+v", rows[0])
 	}
 }
@@ -671,25 +740,24 @@ func TestFileCheckClassifiesThenChecks(t *testing.T) {
 	public := FileAddress{Scheme: "http", Host: "public.example.com", Port: port}
 	empty := FileAddress{Scheme: "http", Host: "empty.example.com"}
 	pubIP := FileAddress{Scheme: "https", Host: "8.8.8.8"}
-	_, store, sc, rows := runFileCheckFor(t, []FileAddress{home, public, empty, pubIP}, nil)
-	if len(rows) != 1 || rows[0].Hostname != "wiki.home.example" {
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{home, public, empty, pubIP}, nil)
+	if len(rows) != 1 || rows[0].HostName != "wiki.home.example" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupLookup, FileAddressText(empty)); why != NoAddressText {
-		t.Errorf("empty name: %q", why)
+	if why, _ := reasonIn(t, o, FileGroupLookup, FileAddressText(empty)); why.Reason != scanfacts.FileNoAddress {
+		t.Errorf("empty name: %+v", why)
 	}
-	// Public sites: listed by host name only, never their full links.
-	n := notesOf(t, store, sc.ID)
+	// Public sites: kept by host name only, never their full links.
+	n := notesOf(t, o)
 	var hosts []string
-	for _, e := range n.Groups[FileGroupPublic].Items {
+	for _, e := range n.Groups[FileGroupPublic] {
 		hosts = append(hosts, e.Address)
+		if strings.Contains(e.Address, "://") || e.Reason != "" || e.NoSiteName != "" {
+			t.Errorf("a public site kept as more than its host name: %+v", e)
+		}
 	}
 	if strings.Join(hosts, ",") != "public.example.com,8.8.8.8" {
 		t.Errorf("public hosts = %v", hosts)
-	}
-	var full int
-	if err := store.db.QueryRow(`SELECT COUNT(*) FROM scan_file_entries WHERE address LIKE '%://%' AND grp = ?`, FileGroupPublic).Scan(&full); err != nil || full != 0 {
-		t.Errorf("public full links kept: %d (err %v)", full, err)
 	}
 	if c := n.Summary; c.Rows != 1 || c.Public != 2 || c.LookupFailed != 1 {
 		t.Errorf("summary = %+v", c)
@@ -700,32 +768,32 @@ func TestFileCheckClassifiesThenChecks(t *testing.T) {
 func TestFileCheckLookupFailedSaid(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{}, "flaky.example.com")
 	a := FileAddress{Scheme: "http", Host: "flaky.example.com"}
-	o, store, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	o, _, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	// Listed in its group with why; not as a warning too.
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupLookup, FileAddressText(a)); why != LookupFailedText {
-		t.Errorf("lookup group = %q", why)
+	if why, _ := reasonIn(t, o, FileGroupLookup, FileAddressText(a)); why.Reason != scanfacts.FileLookupFailed {
+		t.Errorf("lookup group = %+v", why)
 	}
 	for _, w := range o.Warnings(sc.ID) {
 		if w.Kind == scanfacts.WarnNamesMissing || w.Kind == scanfacts.WarnFileCounts {
 			t.Errorf("said as a warning as well: %+v", w)
 		}
 	}
-	if c := notesOf(t, store, sc.ID).Summary; c.LookupFailed != 1 || c.Public != 0 {
+	if c := notesOf(t, o).Summary; c.LookupFailed != 1 || c.Public != 0 {
 		t.Errorf("summary = %+v", c)
 	}
 }
 
 func TestFileCheckNothingKeptSaid(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
-	o, store, sc, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	o, _, sc, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
 	if sc.State != StateComplete {
 		t.Errorf("state %s", sc.State)
 	}
 	// Task 126: the results page says it from the check's own counts.
-	if c := notesOf(t, store, sc.ID).Summary; c.Rows != 0 || c.Public != 1 {
+	if c := notesOf(t, o).Summary; c.Rows != 0 || c.Public != 1 {
 		t.Errorf("the check's own counts = %+v, want 0 rows, 1 public", c)
 	}
 	if w := o.Warnings(sc.ID); len(w) != 0 {
@@ -733,23 +801,35 @@ func TestFileCheckNothingKeptSaid(t *testing.T) {
 	}
 }
 
-// Task 126: when the check's own counts can't be kept, what was skipped is
-// said in the warnings instead, with why the page can't count it: never lost.
-func TestFileCheckCountsNotKeptSaidInWarnings(t *testing.T) {
+// Task 126 (phase 3.7a): what was skipped is never lost. The check's counts are in the tables from its
+// start and its entries, never kept apart (so they can't fail to be kept apart): the file's 2 addresses, no
+// result, 1 public site and 1 name HOPS couldn't look up, which store's file-counts words read
+// (store's TestAFileChecksCountsAreWordedFromTheTables). The old copy's counts table is gone here, and the check
+// doesn't miss it.
+func TestFileCheckCountsAreInTheTables(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}}, "flaky.example.com")
 	addrs := []FileAddress{{Scheme: "https", Host: "public.example.com"}, {Scheme: "http", Host: "flaky.example.com"}}
 	o, store, _ := newLimitsOrchestrator(t)
 	if _, err := store.db.Exec(`DROP TABLE scan_file_check`); err != nil {
 		t.Fatal(err)
 	}
-	runFileCheckOn(t, o, store, addrs, nil)
-	// The counts are worded from what the check holds when shown (store's file-counts words, with each verb
-	// agreeing with its count: review 3.6c list r4, R4-4); phase 3.7a's file step checks the tables hold them.
-	got := savedWarnings(t, o)
-	for _, kind := range []string{scanfacts.WarnFileCountsNotKept, scanfacts.WarnFileCounts} {
-		if !hasWarning(got, kind) {
-			t.Errorf("warnings lack %s:\n%+v", kind, got)
-		}
+	_, _, sc, rows := runFileCheckOn(t, o, store, addrs, nil)
+	d := sinkOf(t, o).snapshot()
+	if d.state != StateComplete || sc.State != StateComplete || d.scan.File.Found != 2 || len(rows) != 0 {
+		t.Fatalf("check %s/%s, found %d, rows %+v", d.state, sc.State, d.scan.File.Found, rows)
+	}
+	want := []scanfacts.FileEntry{
+		{Group: FileGroupPublic, Address: "public.example.com"},
+		{Group: FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed},
+	}
+	if !slices.Equal(d.entries, want) {
+		t.Errorf("entries = %+v\nwant      %+v", d.entries, want)
+	}
+	if c := notesOf(t, o).Summary; c.Found != 2 || c.Rows != 0 || c.Public != 1 || c.LookupFailed != 1 {
+		t.Errorf("counts = %+v", c)
+	}
+	if w := savedWarnings(t, o); len(w) != 0 {
+		t.Errorf("warnings = %+v, want none: the counts are in the tables", w)
 	}
 }
 
@@ -761,7 +841,7 @@ func TestFileCheckNameSaysPort(t *testing.T) {
 	}))
 	withFakeFileDNS(t, map[string][]string{"home_assistant.lan": {"127.0.0.1"}})
 	_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "home_assistant.lan", Port: port}}, nil)
-	if want := fmt.Sprintf("home_assistant (port %d)", port); len(rows) != 1 || rows[0].SuggestedName != want {
+	if want := fmt.Sprintf("home_assistant (port %d)", port); len(rows) != 1 || rows[0].Name != want {
 		t.Fatalf("rows = %+v, want named %q", rows, want)
 	}
 }
@@ -780,32 +860,28 @@ func TestFileCheckOneRowPerSite(t *testing.T) {
 	at := func(p string) FileAddress {
 		return FileAddress{Scheme: "http", Host: "grafana.home.example", Port: port, Path: p}
 	}
-	_, store, sc, rows := runFileCheckFor(t, []FileAddress{at("/d/long-dashboard"), at(""), at("/d/a")}, nil)
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{at("/d/long-dashboard"), at(""), at("/d/a")}, nil)
 	if len(rows) != 1 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	base := fmt.Sprintf("http://grafana.home.example:%d", port)
-	if rows[0].SuggestedURL != base+"/d/a" {
-		t.Errorf("link = %q, want the shortest path with a page", rows[0].SuggestedURL)
+	if rows[0].URL != base+"/d/a" {
+		t.Errorf("link = %q, want the shortest path with a page", rows[0].URL)
 	}
-	paths, _ := rows[0].RawFingerprint["paths"].([]interface{})
-	if len(paths) != 1 || paths[0] != base+"/d/long-dashboard" {
-		t.Errorf("other paths = %v", rows[0].RawFingerprint["paths"])
+	// Fix round 1 (I5): the other path wasn't checked, and says so.
+	if p := rows[0].Paths; len(p) != 1 || p[0] != (scanfacts.ResultPath{URL: base + "/d/long-dashboard", Checked: false}) {
+		t.Errorf("other paths = %+v", p)
 	}
-	n := notesOf(t, store, sc.ID)
+	n := notesOf(t, o)
 	if s := n.Summary; s.Rows != 1 || s.OtherPaths != 1 || s.NotPage != 1 || s.Found != 3 {
 		t.Errorf("summary = %+v", s)
 	}
 	addsUp(t, n.Summary)
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupNotPage, base); !strings.Contains(why, "404") {
-		t.Errorf("main page: %q", why)
+	if why, _ := reasonIn(t, o, FileGroupNotPage, base); why.Reason != scanfacts.LeftOutStatus || why.HTTPCode != 404 {
+		t.Errorf("main page: %+v", why)
 	}
-	// Fix round 1 (I5): the other path wasn't checked, and says so.
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupOtherPath, base+"/d/long-dashboard"); why != OtherPathText+base+"/d/a" {
-		t.Errorf("other path: %q", why)
-	}
-	if rows[0].RawFingerprint["pathsChecked"] != nil {
-		t.Errorf("unchecked paths marked checked: %v", rows[0].RawFingerprint["pathsChecked"])
+	if why, _ := reasonIn(t, o, FileGroupOtherPath, base+"/d/long-dashboard"); why.Reason != scanfacts.FileOtherPath || why.Link != base+"/d/a" {
+		t.Errorf("other path: %+v", why)
 	}
 }
 
@@ -838,33 +914,33 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 		},
 		Proxies:      []ProxyPair{{Name: "proxied.home.example", Upstream: upstream}},
 		NotRead:      2,
-		NotReadHosts: map[string][]string{NotReadTooMany: {"late.example.com"}},
+		NotReadHosts: map[string][]string{scanfacts.FileNotReadTooMany: {"late.example.com"}},
 	}
 	o, store, _ := newLimitsOrchestrator(t)
-	_, _, sc, rows := submitPlanAndWait(t, o, store, plan)
+	_, _, _, rows := submitPlanAndWait(t, o, store, plan)
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	n := notesOf(t, store, sc.ID)
+	n := notesOf(t, o)
 	s := n.Summary
-	want := FileCheckSummary{ScanID: sc.ID, Found: 13, Rows: 2, OtherPaths: 2, BehindProxy: 1, Public: 3, LookupFailed: 1, NoAnswer: 1, NotPage: 1, NotRead: 2}
+	want := checkCounts{Found: 13, Rows: 2, OtherPaths: 2, BehindProxy: 1, Public: 3, LookupFailed: 1, NoAnswer: 1, NotPage: 1, NotRead: 2}
 	if *s != want {
 		t.Errorf("summary = %+v\nwant      %+v", *s, want)
 	}
 	addsUp(t, s)
-	// Every group lists what it counts (public by host name, once each).
-	for g, total := range map[string]int{FileGroupOtherPath: 2, FileGroupBehind: 1, FileGroupPublic: 2, FileGroupLookup: 1,
+	// Every group lists what it counts (public by host name, one for each address; not read by host name, once
+	// each).
+	for g, total := range map[string]int{FileGroupOtherPath: 2, FileGroupBehind: 1, FileGroupPublic: 3, FileGroupLookup: 1,
 		FileGroupNoAnswer: 1, FileGroupNotPage: 1, FileGroupNotRead: 1, FileGroupNotChecked: 0} {
-		if got := n.Groups[g].Total; got != total {
+		if got := len(n.Groups[g]); got != total {
 			t.Errorf("%s lists %d, want %d", g, got, total)
 		}
 	}
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupNotRead, "late.example.com"); why != NotReadTooMany {
-		t.Errorf("not read: %q", why)
+	if why, _ := reasonIn(t, o, FileGroupNotRead, "late.example.com"); why.Reason != scanfacts.FileNotReadTooMany {
+		t.Errorf("not read: %+v", why)
 	}
-	// A delta read (no groups) leaves them out.
-	if d, err := store.FileCheckNotes(sc.ID, false); err != nil || d.Groups != nil {
-		t.Errorf("groups without asking: %+v %v", d, err)
+	if why, _ := reasonIn(t, o, FileGroupBehind, FileAddressText(upstream)); why.Name != "proxied.home.example" {
+		t.Errorf("behind: %+v", why)
 	}
 }
 
@@ -893,34 +969,26 @@ func TestFileCheckWithoutPlanSaid(t *testing.T) {
 	}
 }
 
-// Task 161 (M5): when a check's lists couldn't be saved, its counts say so,
-// so the page never explains the empty lists as a copy restored from a backup.
+// Task 161 (M5): when a check's lists couldn't be saved, it says so on its page (the lists, and the counts
+// worked out from them, are missing addresses), so the page never explains the empty lists as a copy restored
+// from a backup, nor counts them as none.
 func TestFileCheckEntriesUnsavedKept(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
 	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.db.Exec(`CREATE TRIGGER no_entries BEFORE INSERT ON scan_file_entries BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
-		t.Fatal(err)
-	}
-	_, _, sc, _ := runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
-	if s := notesOf(t, store, sc.ID).Summary; !s.EntriesUnsaved || s.Public != 1 {
-		t.Errorf("summary = %+v, want the lists said as unsaved", s)
+	sink := sinkOf(t, o)
+	sink.mu.Lock()
+	sink.failEntries = errors.New("disk full")
+	sink.mu.Unlock()
+	runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	if d := sink.snapshot(); !hasWarning(d.warnings, scanfacts.WarnFileEntriesNotSaved) || len(d.entries) != 0 || d.state != StateComplete {
+		t.Errorf("check %s, entries %+v, warnings %+v: want the lists said as unsaved", d.state, d.entries, d.warnings)
 	}
 	// A check whose lists were saved doesn't say it.
-	if _, err := store.db.Exec(`DROP TRIGGER no_entries`); err != nil {
-		t.Fatal(err)
-	}
-	_, _, sc, _ = runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
-	if s := notesOf(t, store, sc.ID).Summary; s.EntriesUnsaved {
+	sink.mu.Lock()
+	sink.failEntries = nil
+	sink.mu.Unlock()
+	runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	if s := notesOf(t, o).Summary; s.EntriesUnsaved || s.Public != 1 {
 		t.Errorf("summary = %+v, lists saved but said unsaved", s)
 	}
-}
-
-// lastFileScanID is the newest file check's scan id, or "".
-func lastFileScanID(s *Store) (string, error) {
-	var id string
-	err := s.db.QueryRow(`SELECT id FROM scans WHERE cidr = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, FileScanCIDR).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return id, err
 }

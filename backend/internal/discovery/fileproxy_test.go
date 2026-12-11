@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 func pairTexts(ps []ProxyPair) []string {
@@ -108,30 +110,30 @@ func TestFileCheckNameWinsOverForwardedAddress(t *testing.T) {
 	text := fmt.Sprintf("http://sonarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:8003\n}\nhttp://radarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:8004\n}\n", port)
 	ex := testSitesAt(ExtractAddresses(text))
 	o, store, _ := newLimitsOrchestrator(t)
-	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	_, _, _, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	for _, r := range rows {
-		if !strings.Contains(r.SuggestedURL, ".home.example:") {
-			t.Errorf("row uses %q, want the name's link", r.SuggestedURL)
+		if !strings.Contains(r.URL, ".home.example:") {
+			t.Errorf("row uses %q, want the name's link", r.URL)
 		}
-		behind, _ := r.RawFingerprint["behind"].([]interface{})
+		behind := r.Behind
 		want := "127.0.0.1:8003"
 		if strings.HasPrefix(r.Host, "radarr") {
 			want = "127.0.0.1:8004"
 		}
 		if len(behind) != 1 || behind[0] != want {
-			t.Errorf("%s: behind = %v, want [%s]", r.Host, r.RawFingerprint["behind"], want)
+			t.Errorf("%s: behind = %v, want [%s]", r.Host, r.Behind, want)
 		}
 	}
-	n := notesOf(t, store, sc.ID)
+	n := notesOf(t, o)
 	if n.Summary.BehindProxy != 2 || n.Summary.Rows != 2 || n.Summary.Found != 4 {
 		t.Errorf("summary = %+v", n.Summary)
 	}
 	addsUp(t, n.Summary)
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupBehind, "127.0.0.1:8003"); why != "sonarr.home.example" {
-		t.Errorf("behind group: %q", why)
+	if why, _ := reasonIn(t, o, FileGroupBehind, "127.0.0.1:8003"); why.Name != "sonarr.home.example" {
+		t.Errorf("behind group: %+v", why)
 	}
 }
 
@@ -150,31 +152,31 @@ func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
 		t.Fatalf("pairs = %v", ex.Proxies)
 	}
 	o, store, _ := newLimitsOrchestrator(t)
-	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
-	if len(rows) != 1 || rows[0].SuggestedName != "Sonarr" || rows[0].RawFingerprint["nameNoSite"] != "sonarr.example.com" {
+	_, _, _, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	if len(rows) != 1 || rows[0].Name != "Sonarr" || rows[0].NoSiteName != "sonarr.example.com" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	n := notesOf(t, store, sc.ID)
+	n := notesOf(t, o)
 	if s := n.Summary; s.BehindProxy != 0 || s.Public != 1 || s.Rows != 1 || s.Found != 2 {
 		t.Errorf("summary = %+v", s)
 	}
 	addsUp(t, n.Summary)
-	if g := n.Groups[FileGroupBehind]; g.Total != 0 {
+	if g := n.Groups[FileGroupBehind]; len(g) != 0 {
 		t.Errorf("behind group claims a row: %+v", g)
 	}
 
 	// The forwarded-to address doesn't answer either: listed, with what happened to its name.
 	closed := closedPort(t)
 	ex = testSitesAt(ExtractAddresses(fmt.Sprintf("sonarr.example.com {\n\treverse_proxy 192.0.2.77:%d\n}\n", closed)))
-	_, _, sc, rows = submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	_, _, _, rows = submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	why, ok := reasonIn(t, store, sc.ID, FileGroupNoAnswer, fmt.Sprintf("127.0.0.1:%d", closed))
-	if !ok || !strings.Contains(why, "its name sonarr.example.com gave no site") {
-		t.Errorf("no answer = %q (%v)", why, ok)
+	why, ok := reasonIn(t, o, FileGroupNoAnswer, fmt.Sprintf("127.0.0.1:%d", closed))
+	if !ok || why.NoSiteName != "sonarr.example.com" || why.NoAnswer != scanfacts.NoAnswerRefused {
+		t.Errorf("no answer = %+v (%v)", why, ok)
 	}
-	addsUp(t, notesOf(t, store, sc.ID).Summary)
+	addsUp(t, notesOf(t, o).Summary)
 }
 
 // Fix round 1 (I4): reading proxy pairs is bounded: crafted Caddyfile, nginx
@@ -305,17 +307,17 @@ func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"old.example.com": {"203.0.113.5"}, "sonarr.home.example": {"127.0.0.1"}})
 	text := fmt.Sprintf("old.example.com {\n\treverse_proxy 192.0.2.77:%[1]d\n}\nhttp://sonarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:%[1]d\n}\n", site)
 	o, store, _ := newLimitsOrchestrator(t)
-	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(testSitesAt(ExtractAddresses(text))))
+	_, _, _, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(testSitesAt(ExtractAddresses(text))))
 	if len(rows) != 1 || rows[0].Host != "sonarr.home.example" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if b, _ := rows[0].RawFingerprint["behind"].([]interface{}); len(b) != 1 || b[0] != fmt.Sprintf("127.0.0.1:%d", site) {
-		t.Errorf("behind note = %v", rows[0].RawFingerprint["behind"])
+	if b := rows[0].Behind; len(b) != 1 || b[0] != fmt.Sprintf("127.0.0.1:%d", site) {
+		t.Errorf("behind note = %v", rows[0].Behind)
 	}
-	if why, _ := reasonIn(t, store, sc.ID, FileGroupBehind, fmt.Sprintf("127.0.0.1:%d", site)); why != "sonarr.home.example" {
-		t.Errorf("behind group: %q", why)
+	if why, _ := reasonIn(t, o, FileGroupBehind, fmt.Sprintf("127.0.0.1:%d", site)); why.Name != "sonarr.home.example" {
+		t.Errorf("behind group: %+v", why)
 	}
-	n := notesOf(t, store, sc.ID)
+	n := notesOf(t, o)
 	if s := n.Summary; s.BehindProxy != 1 || s.Rows != 1 || s.Public != 1 {
 		t.Errorf("summary = %+v", s)
 	}
@@ -426,11 +428,11 @@ func TestFileCheckProxyOwnMachineGroupsAddUp(t *testing.T) {
 		t.Fatalf("local %d, not paired %d", ex.ProxyLocal, ex.ProxyNoAddress)
 	}
 	o, store, _ := newLimitsOrchestrator(t)
-	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	_, _, _, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
 	if len(rows) != 1 || rows[0].Host != "sonarr.home.example" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	n := notesOf(t, store, sc.ID)
+	n := notesOf(t, o)
 	if s := n.Summary; s.Found != 1 || s.Rows != 1 || s.BehindProxy != 0 {
 		t.Errorf("summary = %+v", s)
 	}

@@ -18,6 +18,7 @@ type recordSink struct {
 	failWrites   error
 	failWarnings error // only AddWarning fails
 	failResults  error // only AddResult fails
+	failEntries  error // only AddFileEntries fails
 	// defs is the detector definitions Detectors answers (kept across scans, as settings are);
 	// failDetectors makes it fail.
 	defs          []scanfacts.Detector
@@ -184,6 +185,9 @@ func (s *recordSink) AddFileEntries(_ context.Context, run scanfacts.Run, entrie
 	defer s.mu.Unlock()
 	if err := s.in("file-entries", run, true); err != nil {
 		return err
+	}
+	if s.failEntries != nil {
+		return s.failEntries
 	}
 	s.entries = append(s.entries, entries...)
 	return nil

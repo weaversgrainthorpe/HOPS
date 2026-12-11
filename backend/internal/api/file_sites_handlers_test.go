@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -9,13 +10,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Tests use IP addresses only (127.0.0.1 and documentation ranges), so the
@@ -204,44 +205,41 @@ func TestUploadNoAddressesStillSaysProxyCounts(t *testing.T) {
 // and nothing is kept between checks.
 func TestUploadChecksOnlyThisFile(t *testing.T) {
 	c, r, db := newFileSitesClient(t)
+	tables := settingsDBOf(t, r)
 	code, out := c.upload("http://127.0.0.1:9/ and 127.0.0.1:7 and http://192.0.2.10/private-bookmark")
 	if code != http.StatusOK || out["found"] != float64(3) || out["scanId"] == nil {
 		t.Fatalf("first: %d %v", code, out)
 	}
-	first := out["scanId"].(string)
 	waitIdle(t, r)
+	first, err := store.ReadScan(context.Background(), tables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := first.FileGroupCounts; first.File.Found != 3 || g[discovery.FileGroupPublic] != 1 || g[discovery.FileGroupNoAnswer] != 2 {
+		t.Errorf("first check: found %d, groups %+v", first.File.Found, g)
+	}
+	for _, e := range first.FileEntries {
+		if e.Group == discovery.FileGroupPublic && e.Address != "192.0.2.10" {
+			t.Errorf("public site kept as %+v (host name only)", e)
+		}
+	}
+	for _, d := range []*sql.DB{db, tables} {
+		if n := countRows(t, d, `SELECT COUNT(*) FROM scan_file_entries WHERE address LIKE '%private-bookmark%' OR reason LIKE '%private-bookmark%'`); n != 0 {
+			t.Errorf("a public site's full link was kept")
+		}
+	}
 	code, out = c.upload("http://127.0.0.1:5/")
 	if code != http.StatusOK || out["found"] != float64(1) || out["scanId"] == nil {
 		t.Fatalf("second: %d %v", code, out)
 	}
-	second := out["scanId"].(string)
 	waitIdle(t, r)
-	notes, err := r.discoveryStore.FileCheckNotes(second, true)
-	if err != nil || notes.Summary == nil {
-		t.Fatalf("%+v %v", notes, err)
-	}
 	// Only the second file's one address: nothing from the first file.
-	if s := notes.Summary; s.Found != 1 || s.NoAnswer != 1 || s.Accounted() != 1 {
-		t.Errorf("second summary = %+v", s)
+	second, err := store.ReadScan(context.Background(), tables)
+	if err != nil {
+		t.Fatal(err)
 	}
-	n1, _ := r.discoveryStore.FileCheckNotes(first, true)
-	if s := n1.Summary; s.Found != 3 || s.Public != 1 || s.NoAnswer != 2 {
-		t.Errorf("first summary = %+v", s)
-	}
-	if g := n1.Groups[discovery.FileGroupPublic]; g.Total != 1 || g.Items[0].Address != "192.0.2.10" {
-		t.Errorf("public group = %+v (host name only)", g)
-	}
-	if n := countRows(t, db, `SELECT COUNT(*) FROM scan_file_entries WHERE address LIKE '%private-bookmark%' OR reason LIKE '%private-bookmark%'`); n != 0 {
-		t.Errorf("a public site's full link was kept")
-	}
-	// The results page gets the groups on a full read, not on a delta.
-	w := c.do(http.MethodGet, "/api/discovery/scans/"+first, nil)
-	if !strings.Contains(w.Body.String(), `"groups"`) || !strings.Contains(w.Body.String(), `"no-answer"`) {
-		t.Errorf("full read lacks the groups: %s", w.Body.String())
-	}
-	w = c.do(http.MethodGet, "/api/discovery/scans/"+first+"?resultsSince="+url.QueryEscape("2000-01-01T00:00:00Z"), nil)
-	if strings.Contains(w.Body.String(), `"groups"`) {
-		t.Errorf("a delta read holds the groups")
+	if g := second.FileGroupCounts; second.File.Found != 1 || g[discovery.FileGroupNoAnswer] != 1 || len(second.FileEntries) != 1 {
+		t.Errorf("second check: found %d, groups %+v, entries %+v", second.File.Found, g, second.FileEntries)
 	}
 }
 
@@ -308,13 +306,14 @@ func TestUploadDeepNmapRefused(t *testing.T) {
 // F2: an upload of public IP addresses only stores nothing and says so.
 
 func TestUploadStripsSecrets(t *testing.T) {
-	c, r, db := newFileSitesClient(t)
+	c, r, _ := newFileSitesClient(t)
 	code, _ := c.upload("http://admin:hunter2@127.0.0.1:9/app?token=abc123#frag https://user:pw@127.0.0.1:8/x;jsessionid=SECRET")
 	if code != http.StatusOK {
 		t.Fatal(code)
 	}
 	waitIdle(t, r)
-	rows, err := db.Query(`SELECT address || '|' || reason FROM scan_file_entries`)
+	rows, err := settingsDBOf(t, r).Query(`SELECT address || '|' || coalesce(reason, '') || '|' || coalesce(target, '') || '|' ||
+  coalesce(name, '') || '|' || coalesce(link, '') || '|' || coalesce(no_site_name, '') FROM scan_file_entries`)
 	if err != nil {
 		t.Fatal(err)
 	}

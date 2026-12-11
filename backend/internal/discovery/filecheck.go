@@ -22,7 +22,6 @@ package discovery
 import (
 	"context"
 	"errors"
-	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"log/slog"
 	"net"
@@ -38,7 +37,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
-	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // fileResolve resolves a host name for the file check: KeepHome's lookups,
@@ -305,13 +303,15 @@ func fileFollowClient(dial dialFunc) *http.Client {
 
 // fileAnswer is one address's answer.
 type fileAnswer struct {
-	state   string // FileCheck*
-	status  int
-	snap    *HTTPSnapshot
-	final   *url.URL
-	errText string // why, in words (no-answer, outside, a refused redirect)
-	// cause: why there was no answer, as its kind (scanfacts.NoAnswerCauses), for what a scan writes into the
-	// tables (a domain check's Why); errText stays the file check's words until its entries move (phase 3.7a, a8).
+	state  string // FileCheck*
+	status int
+	snap   *HTTPSnapshot
+	final  *url.URL
+	// why: why the answer isn't a page a person can open, when the check said
+	// so itself (outside the home network, or a redirect it didn't follow), as
+	// a not-page entry's reason and values (its address unset); nil otherwise.
+	why *scanfacts.FileEntry
+	// cause: why there was no answer, as its kind (scanfacts.NoAnswerCauses).
 	cause string
 	// cut: the check was stopped before this address had an answer (it is
 	// "not checked", never "didn't answer").
@@ -338,18 +338,15 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			if ctx.Err() != nil {
 				return fileAnswer{state: FileCheckNoAnswer, cut: true}
 			}
-			why := lookupErrorText(err)
-			if errors.Is(err, errOutsideHome) {
-				why = "its name now leads outside your home network, so HOPS didn't open it"
-			}
 			if prev != nil {
 				// The address answered (a redirect); where it sends
 				// visitors didn't. Its answer is the redirect.
 				next, _ := url.Parse(cur)
-				prev.state, prev.errText = FileCheckError, "Sends visitors to "+capText(next.Host, maxTargetLen)+", which didn't answer ("+why+")"
+				prev.state, prev.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileRedirectNoAnswer,
+					Target: capText(next.Host, maxTargetLen), NoAnswer: noAnswerCause(err)})
 				return *prev
 			}
-			return fileAnswer{state: FileCheckNoAnswer, errText: why, cause: noAnswerCause(err)}
+			return fileAnswer{state: FileCheckNoAnswer, cause: noAnswerCause(err)}
 		}
 		ans := fileAnswer{state: FileCheckAnswered, status: snap.Status, snap: snap, final: final}
 		if snap.Status >= 400 {
@@ -364,7 +361,7 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			return ans // a redirect HOPS won't follow: the answer is the redirect itself
 		}
 		if hop >= fileMaxRedirects {
-			ans.state, ans.errText = FileCheckError, "Keeps sending visitors to another page (more than once)"
+			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.LeftOutTwoHops})
 			return ans
 		}
 		home, herr := fc.fr.isHome(tctx, next.Hostname())
@@ -372,17 +369,18 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			if ctx.Err() != nil {
 				return fileAnswer{state: FileCheckNoAnswer, cut: true}
 			}
-			ans.state, ans.errText = FileCheckError, "Sends visitors to "+capText(next.Hostname(), maxTargetLen)+", which couldn't be looked up"
+			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileRedirectNotLookedUp,
+				Target: capText(next.Hostname(), maxTargetLen)})
 			return ans
 		}
 		if !home {
-			ans.state, ans.errText = FileCheckOutside, OutsideHomeText
+			ans.state, ans.why = FileCheckOutside, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOutside})
 			return ans
 		}
 		if !sameHost(final, next) {
 			// Still at home, but another machine: not followed. The address
 			// answered; its answer is the redirect.
-			ans.errText = fmt.Sprintf(otherAddressText, capText(next.Host, maxTargetLen))
+			ans.why = notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOtherAddress, Target: capText(next.Host, maxTargetLen)})
 			return ans
 		}
 		next.User, next.Fragment = nil, ""
@@ -391,31 +389,38 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 	}
 }
 
-// otherAddressText: a redirect to another home machine, not followed.
-const otherAddressText = "Sends visitors to %s. HOPS follows a redirect only when it stays on the same name, so it didn't open that one."
-
 // sameHost reports whether b is on a's host (any port or scheme).
 func sameHost(a, b *url.URL) bool {
 	return strings.EqualFold(a.Hostname(), b.Hostname())
 }
 
-// pageProblem says why an answer isn't a web page a person can open (the
-// rule a scan's fallback uses, in its old sentences: pageProblemText), or "" when it is one. A
-// redirect the check didn't follow gives its own reason (errText).
-func pageProblem(a fileAnswer) string {
+// notPageWhy is why an address is in the not-page group: e's reason and its
+// values.
+func notPageWhy(e scanfacts.FileEntry) *scanfacts.FileEntry {
+	e.Group = FileGroupNotPage
+	return &e
+}
+
+// pageProblem says why an answer isn't a web page a person can open, as the
+// entry its address gets (its group, reason and values; the address unset),
+// or nil when it is one: no answer (with its cause), or the rule a scan's
+// fallback uses (WebPageProblem). A redirect the check didn't follow gives its
+// own reason (why).
+func pageProblem(a fileAnswer) *scanfacts.FileEntry {
 	if a.state == FileCheckNoAnswer {
-		return a.errText
+		return &scanfacts.FileEntry{Group: FileGroupNoAnswer, NoAnswer: a.cause}
 	}
-	why := ""
 	if a.state == FileCheckOutside {
-		why = OutsideHomeText
-	} else {
-		why = pageProblemText(a.snap)
+		return a.why
 	}
-	if why != "" && a.errText != "" {
-		return a.errText
+	l := WebPageProblem(a.snap)
+	if l == nil {
+		return nil
 	}
-	return why
+	if a.why != nil {
+		return a.why
+	}
+	return notPageWhy(scanfacts.FileEntry{Reason: l.Reason, HTTPCode: l.HTTPCode, Target: l.Target, FetchFailure: l.FetchFailure})
 }
 
 // effectivePort is a's port, or the scheme's default.
@@ -459,10 +464,11 @@ type fileCheckRun struct {
 	// secondPass: checking the addresses whose names gave no site.
 	secondPass bool
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// sum: the check's own count of where every address went, to tell when
+	// it lost one (the tables work the counts out from the entries and rows).
 	sum     FileCheckSummary
-	entries []fileGroupEntry
-	saveErr bool
+	entries []scanfacts.FileEntry
 	done    atomic.Int64
 	total   int
 }
@@ -486,9 +492,9 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	run.sum.ScanID = scanID
 	run.sum.Found = len(plan.Addresses) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
-	for _, why := range []string{NotReadTooMany, NotReadNmapCap} {
+	for _, why := range []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap} {
 		for _, h := range plan.NotReadHosts[why] {
-			run.entry(FileGroupNotRead, h, why)
+			run.entry(scanfacts.FileEntry{Group: FileGroupNotRead, Address: h, Reason: why})
 		}
 	}
 	slog.Info("discovery file check started", "component", "discovery", "scan_id", scanID, "addresses", len(plan.Addresses))
@@ -515,7 +521,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		}
 		if i := slices.IndexFunc(names, func(n string) bool { return run.rowHosts[n] }); i >= 0 {
 			run.sum.BehindProxy++
-			run.entry(FileGroupBehind, FileAddressText(a), names[i])
+			run.entry(scanfacts.FileEntry{Group: FileGroupBehind, Address: FileAddressText(a), Name: names[i]})
 			continue
 		}
 		name := strings.Join(names, " or ")
@@ -530,7 +536,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		run.check(ctx, run.classify(ctx, retry))
 	}
 	run.saveEntries()
-	run.sayOutcome(run.saveSummary(ctx))
+	run.sayLost()
 }
 
 // passLead leads the second pass's phase words.
@@ -544,22 +550,15 @@ func (r *fileCheckRun) passLead() string {
 // hostPortKey is a's host and written port.
 func hostPortKey(a FileAddress) string { return a.Host + ":" + strconv.Itoa(a.Port) }
 
-// noSiteText is said with an address checked because its name gave no row.
-func noSiteText(name string) string {
-	return "its name " + name + " gave no site, so HOPS checked this address instead"
-}
-
-// entry puts an address in a group, with why.
-func (r *fileCheckRun) entry(group, address, reason string) {
-	if name, ok := r.noSiteNameText[address]; ok && group != FileGroupPublic {
-		if reason == "" {
-			reason = noSiteText(name)
-		} else {
-			reason += " (" + noSiteText(name) + ")"
-		}
+// entry puts an address in its group, with why (e's group, address, reason
+// and values). An address checked because its name gave no row carries that
+// name, said with it (not for a public site, listed by host name only).
+func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
+	if name, ok := r.noSiteNameText[e.Address]; ok && e.Group != FileGroupPublic {
+		e.NoSiteName = name
 	}
 	r.mu.Lock()
-	r.entries = append(r.entries, fileGroupEntry{group: group, FileEntry: FileEntry{Address: address, Reason: reason}})
+	r.entries = append(r.entries, e)
 	r.mu.Unlock()
 }
 
@@ -608,32 +607,29 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 	}
 	res := KeepHome(ctx, addrs, lookup)
 
-	publicHosts := map[string]bool{}
 	for _, a := range res.Ignored {
 		why := ""
 		if names[a.Host] {
 			switch outcome[a.Host] {
 			case nameFailed:
-				why = LookupFailedText
+				why = scanfacts.FileLookupFailed
 			case nameNoAddress:
-				why = NoAddressText
+				why = scanfacts.FileNoAddress
 			case nameAnswered:
 			default:
-				why = NotLookedUpText
+				why = scanfacts.FileNotLookedUp
 			}
 		}
 		if why != "" {
 			r.sum.LookupFailed++
-			r.entry(FileGroupLookup, FileAddressText(a), why)
+			r.entry(scanfacts.FileEntry{Group: FileGroupLookup, Address: FileAddressText(a), Reason: why})
 			continue
 		}
-		// Not on the home network: counted, and listed by host name only
-		// (its full link isn't kept).
+		// Not on the home network: kept by host name only (its full link
+		// isn't kept), one entry for each address, so the counts worked out
+		// from the entries add up to what the file held.
 		r.sum.Public++
-		if !publicHosts[a.Host] {
-			publicHosts[a.Host] = true
-			r.entry(FileGroupPublic, a.Host, "")
-		}
+		r.entry(scanfacts.FileEntry{Group: FileGroupPublic, Address: a.Host})
 	}
 	r.done.Store(int64(r.total))
 	return res.Kept
@@ -739,7 +735,7 @@ func (r *fileCheckRun) notChecked(addrs []FileAddress) {
 		r.mu.Lock()
 		r.sum.NotChecked++
 		r.mu.Unlock()
-		r.entry(FileGroupNotChecked, FileAddressText(a), NotCheckedText)
+		r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: scanfacts.FileNotChecked})
 	}
 }
 
@@ -750,15 +746,15 @@ type fileTried struct {
 	ans    fileAnswer
 }
 
-// uselessText says why a page that answered is no use as a site's link.
-func uselessText(ans fileAnswer) string {
+// uselessWhy says why a page that answered is no use as a site's link.
+func uselessWhy(ans fileAnswer) *scanfacts.FileEntry {
 	switch ans.status {
 	case http.StatusNotFound:
-		return "Its page wasn't found (404)"
+		return notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileNotFound404})
 	case http.StatusGone:
-		return "Its page is gone (410)"
+		return notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileGone410})
 	}
-	return OutsideHomeText
+	return notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOutside})
 }
 
 // checkSite checks one site's addresses, main page first then shortest path
@@ -789,14 +785,14 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			r.mu.Lock()
 			r.sum.NoAnswer++
 			r.mu.Unlock()
-			r.entry(FileGroupNoAnswer, FileAddressText(a), ans.errText)
+			r.entry(scanfacts.FileEntry{Group: FileGroupNoAnswer, Address: FileAddressText(a), NoAnswer: ans.cause})
 			continue
 		}
 		useless := ans.state == FileCheckOutside || ans.status == http.StatusNotFound || ans.status == http.StatusGone
 		if a.Path == "" && useless {
 			root = t
 		}
-		if why := pageProblem(ans); why != "" {
+		if why := pageProblem(ans); why != nil {
 			r.notPage(a, why)
 			continue
 		}
@@ -804,7 +800,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			if fallback == nil {
 				fallback = t // a page, but not found: the row only if nothing better answers
 			} else {
-				r.notPage(a, uselessText(ans))
+				r.notPage(a, uselessWhy(ans))
 			}
 			continue
 		}
@@ -841,7 +837,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			}
 			tries++
 			pans := r.clients.fetch(ctx, fileURLWith(pa, root.scheme))
-			if pans.cut || pageProblem(pans) != "" {
+			if pans.cut || pageProblem(pans) != nil {
 				continue
 			}
 			found = append(found, &fileTried{a: pa, scheme: root.scheme, ans: pans})
@@ -861,7 +857,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 		chosen, fallback = fallback, nil
 	}
 	if fallback != nil {
-		r.notPage(fallback.a, uselessText(fallback.ans))
+		r.notPage(fallback.a, uselessWhy(fallback.ans))
 	}
 	if chosen == nil {
 		return
@@ -872,7 +868,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 		r.mu.Lock()
 		r.sum.OtherPaths++
 		r.mu.Unlock()
-		r.entry(FileGroupOtherPath, FileAddressText(a), OtherPathText+link)
+		r.entry(scanfacts.FileEntry{Group: FileGroupOtherPath, Address: FileAddressText(a), Reason: scanfacts.FileOtherPath, Link: link})
 	}
 	if !pathWord {
 		r.mu.Lock()
@@ -882,23 +878,15 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 	r.emit(ctx, chosen, alts, checkedAlts, pathWord)
 }
 
-// notPage puts an address that answered without a page a person can open in its group.
-func (r *fileCheckRun) notPage(a FileAddress, why string) {
+// notPage puts an address that answered without a page a person can open in
+// its group, with why (pageProblem's or uselessWhy's entry).
+func (r *fileCheckRun) notPage(a FileAddress, why *scanfacts.FileEntry) {
 	r.mu.Lock()
 	r.sum.NotPage++
 	r.mu.Unlock()
-	r.entry(FileGroupNotPage, FileAddressText(a), why)
-}
-
-func (r *fileCheckRun) saveFailed(err error) {
-	r.mu.Lock()
-	first := !r.saveErr
-	r.saveErr = true
-	r.mu.Unlock()
-	if first {
-		slog.Error("discovery: file check couldn't save what it found", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnFileEntriesNotSaved})
-	}
+	e := *why
+	e.Address = FileAddressText(a)
+	r.entry(e)
 }
 
 // emit writes the result row for a site: t is its link; alts the other
@@ -918,107 +906,72 @@ func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts
 	if _, err := netip.ParseAddr(a.Host); err != nil {
 		hostname = a.Host
 	}
-	fp := map[string]interface{}{"source": fileRowSource, "httpStatus": ans.status, "state": ans.state,
-		"address": FileAddressText(a)}
-	if len(checkedAlts) > 0 {
-		fp["pathsChecked"] = checkedAlts
+	res := scanfacts.NewResult{
+		Host: a.Host, HostName: hostname, Port: effectivePort(a, scheme), URL: site,
+		Detector: FileSiteDetectorID, Confidence: ConfidenceMedium, Category: CategoryOther,
+		HTTPCode: ans.status, FileAddress: FileAddressText(a), NoSiteName: r.noSiteName[hostPortKey(a)],
+		PathWord: pathWord, Behind: r.behindNotes[a.Host],
 	}
-	if len(alts) > 0 {
-		fp["paths"] = alts
-	}
-	if notes := r.behindNotes[a.Host]; len(notes) > 0 {
-		fp["behind"] = notes
-	}
-	if name, ok := r.noSiteName[hostPortKey(a)]; ok {
-		fp["nameNoSite"] = name
+	for _, p := range alts {
+		res.Paths = append(res.Paths, scanfacts.ResultPath{URL: p, Checked: slices.Contains(checkedAlts, p)})
 	}
 	r.mu.Lock()
 	r.rowHosts[a.Host] = true
 	r.mu.Unlock()
-	if pathWord {
-		fp["pathWord"] = true
-	}
-	res := &Result{
-		ID: newID(), ScanID: r.scanID, Host: a.Host, Hostname: hostname, Port: effectivePort(a, scheme),
-		DetectorID: FileSiteDetectorID, Confidence: ConfidenceMedium, Category: CategoryOther,
-		SuggestedURL: site, CurateState: CuratePending, RawFingerprint: fp,
-	}
 	ictx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	lr := LookupResult{Host: a.Host}
-	favicon, hp := identifyPage(ictx, &lr, u, ans.snap, ans.final, r.clients.follow, r.clients.noRedirect, LookupDeps{Detectors: r.dets})
+	icon, hp := identifyPage(ictx, &lr, u, ans.snap, ans.final, r.clients.follow, r.clients.noRedirect, LookupDeps{Detectors: r.dets})
 	cancel()
-	res.SuggestedName = lr.Name
-	fp["nameSource"] = lr.NameSource // Create detector seeds a title signature only from a real title
+	res.Name = lr.Name
+	res.NameSource = lr.NameSource // Create detector seeds a title signature only from a real title
 	if hp != nil {
-		res.DetectorID, res.SuggestedIcon = hp.id, hp.icon
+		res.Detector, res.Icon = hp.id, hp.icon
 		if hp.category != "" {
 			res.Category = hp.category
 		}
 		if hp.confidence != "" {
 			res.Confidence = hp.confidence
 		}
-	} else if favicon != "" {
-		fp["favicon_data_url"] = favicon
 	}
-	if err := r.o.store.InsertResult(res); err != nil {
-		slog.Error("discovery: failed to persist result", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnResultNotSaved})
-	}
+	// The page's own icon: its address in the tables, its picture held for Add (saveResult).
+	res.PageIconURL = icon.URL
+	r.o.saveResult(r.scanID, res, icon)
 }
 
-// saveEntries keeps the groups with the check.
+// saveEntries writes every address that isn't a row into the tables, in its
+// group with why, all at once. If they can't be saved, the check says so on
+// its page (the lists, and the counts worked out from them, are missing
+// addresses), never only in the log.
 func (r *fileCheckRun) saveEntries() {
 	r.mu.Lock()
 	entries := r.entries
 	r.mu.Unlock()
-	if err := r.o.store.saveFileEntries(r.scanID, entries); err != nil {
-		r.mu.Lock()
-		r.sum.EntriesUnsaved = true // kept with the counts: the groups say why they can't list them
-		r.mu.Unlock()
-		r.saveFailed(err)
+	if len(entries) == 0 {
+		return
+	}
+	run, ok := r.o.runOf(r.scanID)
+	err := errNoRun
+	if ok {
+		err = r.o.sink.AddFileEntries(sinkCtx(), run, entries)
+	}
+	if err != nil && !r.o.replaced(r.scanID, err) {
+		slog.Error("discovery: file check couldn't save what it found", "component", "discovery", "scan_id", r.scanID,
+			"addresses", len(entries), "error", err)
+		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnFileEntriesNotSaved})
 	}
 }
 
-// sayOutcome puts in the warnings what the results page can't say from the
-// saved counts: the counts themselves when they couldn't be kept (noted
-// false), and any address the counts lost (a fault, never quiet).
-func (r *fileCheckRun) sayOutcome(noted bool) {
-	s, id, o := r.sum, r.scanID, r.o
-	if !noted {
-		// Each count's verb agrees with it (review 3.6c list r4, R4-4), in the one number style (R4-5).
-		o.addWarning(id, scanfacts.Warning{Kind: scanfacts.WarnFileCounts}) // its counts are worked out from what the check holds
-	}
+// sayLost says, in the warnings, any address of the file the check lost count
+// of (a fault, never quiet): the tables' counts then don't add up to what the
+// file held.
+func (r *fileCheckRun) sayLost() {
+	s := r.sum
 	if lost := s.Found - s.Accounted(); lost != 0 {
-		slog.Error("discovery: file check counts don't add up", "component", "discovery", "scan_id", id, "found", s.Found, "accounted", s.Accounted())
-		o.addWarning(id, scanfacts.Warning{Kind: scanfacts.WarnFileCountLost, Count: max(lost, -lost)})
-	}
-}
-
-// saveSummary keeps the check's counts with it, and why it stopped early. It
-// reports whether they were kept.
-func (r *fileCheckRun) saveSummary(ctx context.Context) bool {
-	if ctx.Err() != nil {
-		maxMinutes := 30
-		if r.o.settings != nil {
-			if m := r.o.settings.Int(settings.KeyDiscoveryMaxScanMinutes); m > 0 {
-				maxMinutes = m
-			}
-		}
-		_, why := r.o.scanEnd(ctx, maxMinutes)
-		if why == "" {
-			why = "the check was cancelled"
-		}
-		r.sum.Stopped = why
-	}
-	noted := true
-	if err := r.o.store.saveFileCheckNotesSummary(r.sum); err != nil {
-		slog.Error("discovery: file check couldn't keep its counts with it", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnFileCountsNotKept})
-		noted = false
+		slog.Error("discovery: file check counts don't add up", "component", "discovery", "scan_id", r.scanID, "found", s.Found, "accounted", s.Accounted())
+		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnFileCountLost, Count: max(lost, -lost)})
 	}
 	slog.Info("discovery file check finished", "component", "discovery", "scan_id", r.scanID,
-		"found", r.sum.Found, "rows", r.sum.Rows, "no_answer", r.sum.NoAnswer)
-	return noted
+		"found", s.Found, "rows", s.Rows, "no_answer", s.NoAnswer)
 }
 
 // lookingUpNames is the progress line while the check looks up n names, agreeing with n, in the one number style

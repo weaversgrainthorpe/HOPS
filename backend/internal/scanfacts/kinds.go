@@ -151,3 +151,23 @@ const (
 // DomainWhys is every reason a name on Your domain gave no answer: the no-answer causes, then the lookup's.
 var DomainWhys = append(append([]string(nil), NoAnswerCauses...), DomainWhyNoAddress, DomainWhyNotFound,
 	DomainWhyTimeout, DomainWhyError)
+
+// Why an address of a file check isn't a row (FileEntry.Reason; store.FileEntryReasons), beside the left-out
+// reasons a page that answered without a page gives (WebPageProblem's, and LeftOutTwoHops). Each is worded when
+// shown (store's fileEntryWords). The behind, public and no-answer groups have no reason: a behind entry names
+// the name that forwards to it (Name), a no-answer entry its cause (NoAnswer).
+const (
+	FileNotReadTooMany      = "too-many"               // past the most addresses HOPS reads from one file
+	FileNotReadNmapCap      = "nmap-cap"               // past the most web ports HOPS reads for one machine in an nmap file
+	FileLookupFailed        = "lookup-failed"          // its name couldn't be looked up
+	FileNoAddress           = "no-address"             // its name doesn't lead to any address
+	FileNotLookedUp         = "not-looked-up"          // its name wasn't looked up (the most names, or the check stopped)
+	FileNotChecked          = "not-checked"            // the check stopped first
+	FileOtherPath           = "other-path"             // offered in the address box of the row with link Link
+	FileOutside             = "outside"                // sends visitors outside the home network
+	FileRedirectNoAnswer    = "redirect-no-answer"     // sends visitors to Target, which didn't answer (NoAnswer)
+	FileRedirectNotLookedUp = "redirect-not-looked-up" // sends visitors to Target, which couldn't be looked up
+	FileOtherAddress        = "other-address"          // sends visitors to Target, another machine, not followed
+	FileNotFound404         = "not-found-404"          // a path whose page wasn't found
+	FileGone410             = "gone-410"               // a path whose page is gone
+)

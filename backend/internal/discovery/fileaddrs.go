@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // FileAddress is one address found in a file. Scheme "" means none was
@@ -94,12 +95,14 @@ type Extracted struct {
 	// Proxies: the names a reverse proxy's settings forward to an address
 	// (fileproxy.go). The name wins: the address becomes a note on its row.
 	Proxies []ProxyPair
-	// NotReadHosts: the host names of the addresses not read, by why (at most
+	// NotReadHosts: the host names of the addresses not read, by why (a kind:
+	// scanfacts.FileNotReadTooMany or FileNotReadNmapCap; at most
 	// maxNotReadHosts in all), so they are listed, not only counted.
 	NotReadHosts map[string][]string
 }
 
-// Why an address in a file wasn't read (Extracted.NotReadHosts).
+// Why an address in a file wasn't read, in words (store's fileEntryWords says
+// scanfacts.FileNotReadTooMany and FileNotReadNmapCap with them).
 const (
 	NotReadTooMany = "HOPS reads at most 10,000 addresses from one file"
 	NotReadNmapCap = "HOPS reads at most 16 web ports for one machine in an nmap file"
@@ -272,7 +275,7 @@ func (s *addrSet) add(a FileAddress) {
 		return
 	}
 	if len(s.list) >= maxFileAddresses {
-		s.cut(a, NotReadTooMany)
+		s.cut(a, scanfacts.FileNotReadTooMany)
 		return
 	}
 	s.seen[a] = true
@@ -705,7 +708,7 @@ func (h *nmapHostPorts) port(ex *Extracted, set *addrSet, proto string, port int
 	for _, host := range h.hosts {
 		a, _ := nmapWebAddress(host, port, service)
 		if h.webPorts >= maxNmapWebPortsPerHost {
-			set.cut(a, NotReadNmapCap)
+			set.cut(a, scanfacts.FileNotReadNmapCap)
 			continue
 		}
 		set.add(a)

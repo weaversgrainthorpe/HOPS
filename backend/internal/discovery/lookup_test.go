@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"io"
 	"net"
 	"net/http"
@@ -320,7 +321,7 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	if got := lookupErrorText(pipe); got != "the server cut the connection off before it answered" {
 		t.Errorf("broken pipe: lookup says %q", got)
 	}
-	if got := fetchFailWords(pipe); got != "the server closed the connection" {
+	if got := fetchFailure(pipe); got != scanfacts.FetchClosed {
 		t.Errorf("broken pipe: scan says %q", got)
 	}
 	// net/http's own words for a hang-up before any answer (seen about 1 in
@@ -329,7 +330,7 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	if got := lookupErrorText(idle); got != "the server cut the connection off before it answered" {
 		t.Errorf("closed idle connection: lookup says %q", got)
 	}
-	if got := fetchFailWords(idle); got != "the server closed the connection" {
+	if got := fetchFailure(idle); got != scanfacts.FetchClosed {
 		t.Errorf("closed idle connection: scan says %q", got)
 	}
 	// https:// to a plain-HTTP server.

@@ -1,17 +1,21 @@
 package api
 
 import (
-	"encoding/json"
+	"context"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Task 126 / 142: a file check's results page says what the file held and
-// where every address went. Read from the check itself, so it survives a
-// restart, and unreadable is said, never shown as none.
+// Task 126 / 142: a file check says what the file held and where every address went. Kept in the
+// latest-scan tables (phase 3.7a), so it survives a restart; the next check clears it before it starts; and
+// unreadable is said, never shown as none.
 func TestFileCheckNotesOnResults(t *testing.T) {
-	c, r, db := newFileSitesClient(t)
+	c, r, _ := newFileSitesClient(t)
+	tables := settingsDBOf(t, r)
 	// 127.0.0.1 is this computer (home); the two documentation addresses aren't
 	// on a home network. Nothing listens on port 1.
 	code, out := c.upload("http://127.0.0.1:1/\nhttp://192.0.2.7/\n198.51.100.9\n")
@@ -23,59 +27,43 @@ func TestFileCheckNotesOnResults(t *testing.T) {
 		t.Fatalf("no check started: %v", out)
 	}
 	waitIdle(t, r)
-
-	var scan struct {
-		FileNotes struct {
-			Upload  *struct{ Found, NotRead int }          `json:"upload"`
-			Summary *struct{ Found, Public, NoAnswer int } `json:"summary"`
-			Groups  map[string]struct {
-				Total int `json:"total"`
-			} `json:"groups"`
-		} `json:"fileNotes"`
-		FileNotesError string `json:"fileNotesError"`
+	got, err := store.ReadScan(context.Background(), tables)
+	if err != nil {
+		t.Fatal(err)
 	}
-	w := c.do(http.MethodGet, "/api/discovery/scans/"+id, nil)
-	if err := json.Unmarshal(w.Body.Bytes(), &scan); err != nil || w.Code != http.StatusOK {
-		t.Fatalf("GET scan = %d %s", w.Code, w.Body.String())
+	if got.File == nil || got.File.Found != 3 {
+		t.Errorf("upload facts = %+v, want found 3", got.File)
 	}
-	u, s := scan.FileNotes.Upload, scan.FileNotes.Summary
-	if u == nil || u.Found != 3 {
-		t.Errorf("upload notes = %+v, want found 3", u)
+	if g := got.FileGroupCounts; g[discovery.FileGroupPublic] != 2 || g[discovery.FileGroupNoAnswer] != 1 || len(got.FileEntries) != 3 {
+		t.Errorf("check counts = %+v, want 3 found: 2 public, 1 didn't answer", g)
 	}
-	if s == nil || s.Found != 3 || s.Public != 2 || s.NoAnswer != 1 {
-		t.Errorf("check counts = %+v, want 3 found: 2 public, 1 didn't answer", s)
-	}
-	if g := scan.FileNotes.Groups; g["public"].Total != 2 || g["no-answer"].Total != 1 {
-		t.Errorf("groups = %+v", g)
+	// Each says why, but a public site: listed by host name only, its group says it.
+	for _, e := range got.FileEntries {
+		if (e.Words == "") != (e.Group == discovery.FileGroupPublic) {
+			t.Errorf("an entry's words: %+v", e)
+		}
 	}
 	// A file check is never compared with another file's check.
-	w = c.do(http.MethodGet, "/api/discovery/scans/"+id+"/diff", nil)
+	w := c.do(http.MethodGet, "/api/discovery/scans/"+id+"/diff", nil)
 	if !strings.Contains(w.Body.String(), `"comparable":false`) || !strings.Contains(w.Body.String(), `"reason":"file"`) {
 		t.Errorf("diff = %s", w.Body.String())
 	}
 
-	// Deleted with its check.
-	if w := c.do(http.MethodDelete, "/api/discovery/scans/"+id, nil); w.Code >= 300 {
-		t.Fatalf("delete = %d %s", w.Code, w.Body.String())
-	}
-	for _, table := range []string{"scan_file_check", "scan_file_entries"} {
-		if n := countRows(t, db, `SELECT COUNT(*) FROM `+table+` WHERE scan_id = ?`, id); n != 0 {
-			t.Errorf("%d %s rows left after delete", n, table)
-		}
-	}
-
-	// Unreadable: said, never as none.
+	// The next check clears it before it starts: only its own address is there.
 	code, out = c.upload("http://127.0.0.1:1/")
-	again, _ := out["scanId"].(string)
-	if code != http.StatusOK || again == "" {
+	if again, _ := out["scanId"].(string); code != http.StatusOK || again == "" {
 		t.Fatalf("second upload = %d %v", code, out)
 	}
 	waitIdle(t, r)
-	if _, err := db.Exec(`DROP TABLE scan_file_check`); err != nil {
+	if got, err = store.ReadScan(context.Background(), tables); err != nil || len(got.FileEntries) != 1 || got.File.Found != 1 {
+		t.Fatalf("after the next check: %+v, %v", got, err)
+	}
+
+	// Unreadable: said, never as none.
+	if _, err := tables.Exec(`DROP TABLE scan_file_entries`); err != nil {
 		t.Fatal(err)
 	}
-	w = c.do(http.MethodGet, "/api/discovery/scans/"+again, nil)
-	if !strings.Contains(w.Body.String(), `"fileNotesError":"Couldn't load how many addresses this check found and skipped`) {
-		t.Errorf("unreadable notes not said: %s", w.Body.String())
+	if got, err := store.ReadScan(context.Background(), tables); err == nil {
+		t.Errorf("unreadable entries read as %+v, want an error", got.FileEntries)
 	}
 }

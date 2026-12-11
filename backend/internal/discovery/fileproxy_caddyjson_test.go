@@ -113,7 +113,7 @@ func TestFileCheckCaddyJSONOneRowPerName(t *testing.T) {
 		}
 	}
 	o, store, _ := newLimitsOrchestrator(t)
-	_, _, sc, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	_, _, _, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
 	}
@@ -122,17 +122,17 @@ func TestFileCheckCaddyJSONOneRowPerName(t *testing.T) {
 		if strings.HasPrefix(r.Host, "sonarr") {
 			want = fmt.Sprintf("127.0.0.1:%d", upB)
 		}
-		behind, _ := r.RawFingerprint["behind"].([]interface{})
+		behind := r.Behind
 		if len(behind) != 1 || behind[0] != want {
-			t.Errorf("%s: behind = %v, want [%s]", r.Host, r.RawFingerprint["behind"], want)
+			t.Errorf("%s: behind = %v, want [%s]", r.Host, r.Behind, want)
 		}
 	}
-	n := notesOf(t, store, sc.ID)
+	n := notesOf(t, o)
 	if s := n.Summary; s.Found != 5 || s.Rows != 2 || s.BehindProxy != 2 || s.NoAnswer != 1 {
 		t.Errorf("summary = %+v", s)
 	}
 	addsUp(t, n.Summary)
-	if _, ok := reasonIn(t, store, sc.ID, FileGroupNoAnswer, fmt.Sprintf("http://127.0.0.1:%d", wild)); !ok {
+	if _, ok := reasonIn(t, o, FileGroupNoAnswer, fmt.Sprintf("http://127.0.0.1:%d", wild)); !ok {
 		t.Error("the wildcard route's address isn't listed as not answering")
 	}
 }
