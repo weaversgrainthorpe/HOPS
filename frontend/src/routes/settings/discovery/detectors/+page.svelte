@@ -8,7 +8,7 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { drawnIconName } from '$lib/icons/iconSets';
-  import { isAppIcon } from '$lib/icons/iconPointer';
+  import { drawnIcon, isAppIcon } from '$lib/icons/iconPointer';
   import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -524,7 +524,8 @@
               {:else if d.icon.includes(':') && !isAppIcon(d.icon)}
                 <Icon icon={drawnIconName(d.icon)} width="22" />
               {:else}
-                {@const packaged = `${DASHBOARD_ICON_PREFIX}${isAppIcon(d.icon) ? d.icon.slice('app:'.length) : d.icon}.svg`}
+                {@const packaged = (isAppIcon(d.icon) ? drawnIcon(d.icon).address : undefined) ?? `${DASHBOARD_ICON_PREFIX}${d.icon}.svg`}
+                <!-- An app: pointer is drawn as everywhere else (drawnIcon); a bare name is an older detector's. -->
                 <img src={iconSrc(packaged, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, packaged)) img.style.display = 'none'; }} />
               {/if}
             </td>

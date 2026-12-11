@@ -140,6 +140,14 @@ describe('Manage detectors', () => {
     await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('user/odd'));
   });
 
+  it('an app icon pointer draws the packaged picture, as drawnIcon draws it everywhere else (review 3.7a N5)', async () => {
+    m.listDetectors.mockResolvedValue({ detectors: [det({ icon: 'app:pi-hole' })], problems: [] });
+    const { container } = render(Page);
+    await screen.findByText('Pi-hole');
+    const img = container.querySelector('tbody[data-detector-id="pihole"] .icon-cell img') as HTMLImageElement | null;
+    expect(img?.getAttribute('src')).toContain('/api/icons/dashboard/pi-hole.svg');
+  });
+
   it('shows the nothing-to-match note', async () => {
     m.listDetectors.mockResolvedValue({
       detectors: [det({ id: 'user/old', name: 'Old icon app', source: 'user', enabled: false, nothingToMatch: true })], problems: [],
