@@ -563,6 +563,11 @@ func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 	if w := unmarkedWarnings(unmarked); len(w) != 1 || w[0] != (scanfacts.Warning{Kind: scanfacts.WarnTileNotMarked, Subject: "Proxmox (main)"}) {
 		t.Errorf("warning = %+v, want the tile-not-marked warning naming the tile", w)
 	}
+	// Its line still says what the scan first found: never "shared … using the address" while its link is
+	// still the name (review 3.7a M5).
+	if got := s.snapshot().results[0]; got.Domain.Outcome != DomainSame || got.URL != domainLinkURL("tiled.example.com") {
+		t.Errorf("tile's row: %+v, url %q; want its first outcome and its link", got.Domain, got.URL)
+	}
 }
 
 // Task 140: a scan tries links on its OWN domain (typed for it on the New

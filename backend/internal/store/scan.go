@@ -440,39 +440,45 @@ func resultIcon(ctx context.Context, q querier, icon string) (any, any, error) {
 	return choice, id, err
 }
 
-// SetResultDomain changes a result's domain check, and its link when link isn't "": a row already Added (a tile
-// has its link) keeps its link, as today. It answers whether the link changed.
+// SetResultDomain changes a result's domain check. With a link (not ""), the link and the check change together
+// and only when the row isn't Added (a tile has its link): an Added row keeps its link and its check, as today,
+// and the caller then writes what it should say on its own. It answers whether the link changed.
 func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link string, dc DomainCheck) (bool, error) {
 	if err := checkDomain(&dc); err != nil {
 		return false, err
 	}
 	changed := false
 	err := inRun(ctx, db, run, true, func(q querier) error {
-		r, err := q.ExecContext(ctx, `UPDATE scan_results SET domain_check = ?, domain_url = ?, domain_address_url = ?,
-  domain_app = ?, domain_error_code = ?, domain_why = ?, domain_target = ?, domain_port = ? WHERE id = ?`, dc.Outcome, dc.URL,
-			dc.AddressURL, nullText(dc.App), nullCount(dc.ErrorCode), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port), id)
+		sets := `domain_check = ?, domain_url = ?, domain_address_url = ?, domain_app = ?, domain_error_code = ?,
+  domain_why = ?, domain_target = ?, domain_port = ?`
+		args := []any{dc.Outcome, dc.URL, dc.AddressURL, nullText(dc.App), nullCount(dc.ErrorCode), nullText(dc.Why),
+			nullText(dc.Target), nullCount(dc.Port)}
+		where := `id = ?`
+		if link != "" {
+			sets = `url = ?, ` + sets
+			args = append([]any{link}, args...)
+			where += ` AND NOT EXISTS (SELECT 1 FROM link_tiles WHERE url = coalesce(scan_results.edit_url, scan_results.url))`
+		}
+		r, err := q.ExecContext(ctx, `UPDATE scan_results SET `+sets+` WHERE `+where, append(args, id)...)
 		if err != nil {
 			return failure(scanWriteFailed, "writing the result's domain check", err)
-		}
-		if n, err := r.RowsAffected(); err != nil {
-			return failure(scanWriteFailed, "writing the result's domain check", err)
-		} else if n == 0 {
-			return ErrResultGone
-		}
-		if link == "" {
-			return nil
-		}
-		r, err = q.ExecContext(ctx, `UPDATE scan_results SET url = ? WHERE id = ? AND NOT EXISTS
-  (SELECT 1 FROM link_tiles WHERE url = coalesce(scan_results.edit_url, scan_results.url))`, link, id)
-		if err != nil {
-			return failure(scanWriteFailed, "changing the result's link", err)
 		}
 		n, err := r.RowsAffected()
 		if err != nil {
-			return failure(scanWriteFailed, "changing the result's link", err)
+			return failure(scanWriteFailed, "writing the result's domain check", err)
 		}
-		changed = n == 1
-		return nil
+		if n == 1 {
+			changed = link != ""
+			return nil
+		}
+		var there bool
+		if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scan_results WHERE id = ?)`, id).Scan(&there); err != nil {
+			return failure(scanWriteFailed, "finding the result", err)
+		}
+		if !there || link == "" {
+			return ErrResultGone
+		}
+		return nil // Added: left as it is
 	})
 	return changed, err
 }

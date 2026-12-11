@@ -661,9 +661,31 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://pi.example.lan/');`
 	}
 	got, err := ReadScan(ctx, db)
 	must(t, err)
+	// The Added row keeps its link and its check: never "shared … using the address" with the name's link.
 	if got.Results[0].URL != "http://nas/" || got.Results[1].URL != "https://pi.example.lan/" ||
-		got.Results[0].Domain.Outcome != "shared" || got.Results[1].Domain.Outcome != "shared" {
+		got.Results[0].Domain.Outcome != "shared" || got.Results[1].Domain.Outcome != "same" {
 		t.Errorf("read %+v / %+v", got.Results[0], got.Results[1])
+	}
+	// The engine then says on the Added row that its name turned out shared. If that write fails, the row
+	// still says what the scan first found.
+	late := DomainCheck{Outcome: "shared-after-added", URL: "https://pi.example.lan/", AddressURL: "http://pi/"}
+	mustExec(t, db, `CREATE TRIGGER no_late BEFORE UPDATE ON scan_results WHEN NEW.domain_check = 'shared-after-added'
+BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	if _, err := SetResultDomain(ctx, db, run, added, "", late); err == nil {
+		t.Fatal("the refused write went through")
+	}
+	mustExec(t, db, `DROP TRIGGER no_late`)
+	got, err = ReadScan(ctx, db)
+	must(t, err)
+	if r := got.Results[1]; r.URL != "https://pi.example.lan/" || r.Domain.Outcome != "same" {
+		t.Errorf("after a failed late mark: %+v %+v", r.URL, r.Domain)
+	}
+	changed, err := SetResultDomain(ctx, db, run, added, "", late)
+	must(t, err)
+	got, err = ReadScan(ctx, db)
+	must(t, err)
+	if r := got.Results[1]; changed || r.URL != "https://pi.example.lan/" || r.Domain.Outcome != "shared-after-added" {
+		t.Errorf("after the late mark: changed %v, %+v %+v", changed, r.URL, r.Domain)
 	}
 	if _, err := SetResultDomain(ctx, db, run, 99, "", DomainCheck{Outcome: "same", URL: "https://x/", AddressURL: "http://x/"}); !errors.Is(err, ErrResultGone) {
 		t.Errorf("a result not there: %v", err)

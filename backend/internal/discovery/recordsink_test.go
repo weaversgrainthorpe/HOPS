@@ -25,8 +25,8 @@ type recordSink struct {
 	defs          []scanfacts.Detector
 	failDetectors error
 	// tiles: the links tiles have (kept across scans, as tiles are): a row with one of them is Added, so
-	// SetResultDomain keeps its link, as the tables do. failMark makes SetResultDomain fail when it changes
-	// only the check (no link).
+	// SetResultDomain with a link leaves its link and its check, as the tables do. failMark makes
+	// SetResultDomain fail when it changes only the check (no link).
 	tiles    map[string]bool
 	failMark error
 	// lastID is the last result id given: ids never repeat across scans, as the tables' (AUTOINCREMENT).
@@ -152,8 +152,11 @@ func (s *recordSink) SetResultDomain(_ context.Context, run scanfacts.Run, id in
 		return false, s.failMark
 	}
 	r := &s.results[i]
+	if link != "" && s.tiles[r.URL] {
+		return false, nil // Added: its link and its check are left as they are
+	}
 	r.Domain = &dc
-	if link == "" || s.tiles[r.URL] {
+	if link == "" {
 		return false, nil
 	}
 	r.URL = link
