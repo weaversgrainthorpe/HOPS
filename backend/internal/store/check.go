@@ -588,11 +588,14 @@ func (c *checker) col(where, table, column string, value any) {
 }
 
 // colRefusal is col's words for value against table.column's rule ("" when it keeps the rule), and the detail
-// for the log. A number out of its range says the range, as the screen shows such a number (amountWords):
-// "its check's wait must be from 1 second to 2 minutes".
+// for the log. A number out of its range says the range only where the screen shows that number (shownNumbers), as
+// the screen shows it (amountWords): "its check's wait must be from 1 second to 2 minutes". Any other (a place or a
+// size on the tab's grid, a place in a list, an inner value) is refused without its numbers, which the admin never
+// sees: "its place across the tab isn't one HOPS can use; reload the page and make the change again" (review 3.7b
+// re-check R3).
 func colRefusal(table, column string, value any) (rule, detail string) {
 	what, named := colWords(table, column)
-	if !named {
+	if !named || innerColumns[column] {
 		what = "value"
 	}
 	cl, ok := schemaCol(table, column)
@@ -626,6 +629,12 @@ func colRefusal(table, column string, value any) (rule, detail string) {
 		f, isNum = *v, true
 	}
 	amount := columnAmounts[column]
+	_, amountShown := columnAmounts[column]
+	shown := amountShown || shownNumbers[column]
+	cantUse := "its " + what + " isn't one HOPS can use; " + reloadAndRetry
+	if what == "value" {
+		cantUse = "one of its values isn't one HOPS can use; " + reloadAndRetry
+	}
 	switch cl.kind {
 	case ruleChoice:
 		if !slices.Contains(cl.Choices, s) {
@@ -636,17 +645,29 @@ func colRefusal(table, column string, value any) (rule, detail string) {
 			rule = "its " + what + " isn't a colour HOPS can use; choose another"
 		}
 	case ruleRange:
-		if !isNum || math.IsNaN(f) || f < cl.lo || f > cl.hi {
+		switch {
+		case isNum && !math.IsNaN(f) && f >= cl.lo && f <= cl.hi:
+		case shown:
 			rule = "its " + what + " must be from " + amountWords(amount, cl.lo) + " to " + amountWords(amount, cl.hi)
+		default:
+			rule = cantUse
 		}
 	case ruleAtLeast:
-		if !isNum || math.IsNaN(f) || f < cl.lo {
+		switch {
+		case isNum && !math.IsNaN(f) && f >= cl.lo:
+		case shown:
 			rule = "its " + what + " must be at least " + amountWords(amount, cl.lo)
+		default:
+			rule = cantUse
 		}
 	case ruleLength:
-		if n := float64(utf8.RuneCountInString(s)); n < cl.lo || n > cl.hi {
+		switch n := float64(utf8.RuneCountInString(s)); {
+		case n >= cl.lo && n <= cl.hi:
+		case shown:
 			rule = "its " + what + " must be from " + counted.Text(int(cl.lo)) + " to " + counted.Text(int(cl.hi)) +
 				" characters long"
+		default:
+			rule = cantUse
 		}
 	case ruleNotBlank:
 		if strings.Trim(s, " ") == "" {
@@ -668,6 +689,20 @@ func valueText(v any) any {
 	}
 	return v
 }
+
+// shownNumbers are the columns, besides columnAmounts' (opacities, waits and times), whose number the screen shows or
+// the admin types, so a refusal may say their range (colRefusal): the overlay's blur (its slider shows 0 to 20), a
+// folder's most tiles across and down a page (its handle shows them), status codes, ports and the addresses of
+// trusted proxies. A place or size on the tab's grid, a place in a list and an inner value are not here: the
+// screen never shows their numbers (Ruling R4: no grid units; R29).
+var shownNumbers = map[string]bool{
+	"overlay_blur": true, "max_cols": true, "max_rows": true, "from_code": true, "to_code": true, "port": true,
+	"cidr": true,
+}
+
+// innerColumns are columns whose words name something the admin never sees ("inner reference"): a refusal says
+// "one of its values" instead (R29).
+var innerColumns = map[string]bool{"id": true}
 
 // isColour is the colour rule: #rgb or #rrggbb, lower case.
 func isColour(s string) bool {

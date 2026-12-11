@@ -746,3 +746,33 @@ func TestTileCheckWaitGoesTo120Seconds(t *testing.T) {
 	refusedWith(t, editsRefused(Edits{CheckTimeoutSeconds: 121}), "its check's wait must be from 1 second to 2 minutes")
 	refusedWith(t, editsRefused(Edits{Opacity: f64(1.5)}), "its opacity must be from 0% to 100%")
 }
+
+// A number out of range says the range only where the screen shows that number; a grid place, a size in grid units,
+// a place in a list or an inner value is refused without its numbers, and says what to do (review 3.7b re-check R3).
+func TestColRefusalNamesARangeOnlyWhereTheScreenShowsTheNumber(t *testing.T) {
+	again := "; reload the page and make the change again"
+	for _, tc := range []struct {
+		table, column string
+		value         any
+		want          string
+	}{
+		{"items", "x", iptr(99), "its place across the tab isn't one HOPS can use" + again},
+		{"items", "y", iptr(-1), "its place down the tab isn't one HOPS can use" + again},
+		{"folders", "open_w", iptr(49), "its open width isn't one HOPS can use" + again},
+		{"note_tiles", "wide_w", iptr(49), "its width isn't one HOPS can use" + again},
+		{"slideshow_pictures", "position", iptr(200), "its place in its list isn't one HOPS can use" + again},
+		{"items", "id", strings.Repeat("x", 101), "one of its values isn't one HOPS can use" + again},
+		// The screen shows these numbers, so the refusal says the range.
+		{"items", "opacity", f64(2), "its opacity must be from 0% to 100%"},
+		{"link_tiles", "check_timeout_seconds", iptr(121), "its check's wait must be from 1 second to 2 minutes"},
+		{"background_choices", "overlay_blur", iptr(21), "its overlay's blur must be from 0 to 20"},
+		{"background_choices", "slide_seconds", iptr(0), "its time per background must be at least 1 second"},
+		{"folders", "max_cols", iptr(13), "its most tiles across a page must be from 1 to 12"},
+		{"script_tiles", "stop_after_minutes", iptr(0), "its stop-after time must be from 1 minute to 7 days"},
+	} {
+		got, _ := colRefusal(tc.table, tc.column, tc.value)
+		if got != tc.want {
+			t.Errorf("%s.%s = %v: got %q, want %q", tc.table, tc.column, tc.value, got, tc.want)
+		}
+	}
+}
