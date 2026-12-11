@@ -73,10 +73,11 @@ func addGoneWords(gone, ticked int) string {
 		"the page, tick what you want again, and click Add."
 }
 
-// addSameAddressWords: two ticked results would be two tiles at one address.
+// addSameAddressWords: two ticked results would be two tiles at one address. Add refuses that (a dashboard may
+// hold two tiles at one address; Add makes one for each), with the names in plain double quotes as written.
 func addSameAddressWords(a, b, address string) string {
-	return fmt.Sprintf("%q and %q are both at %s, so nothing was added: HOPS keeps one tile for each address. Untick "+
-		"one of them, or give it another address in its Edit…, then click Add again.", a, b, address)
+	return `"` + a + `" and "` + b + `" are both at ` + address + ", so nothing was added: Add makes one tile for " +
+		"each address. Untick one of them, or give it another address in its Edit…, then click Add again."
 }
 
 // pageIconNote says that the tile name was added without its icon, and why (why: a clause, "couldn't reach the

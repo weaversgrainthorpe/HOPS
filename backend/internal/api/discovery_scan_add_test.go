@@ -171,7 +171,7 @@ func TestAddFromTheLatestScanRefusals(t *testing.T) {
 		store.NewResult{Name: "Deep again", URL: "https://deep.example.com"}, // Home's folder holds it
 		store.NewResult{Name: "Bad", URL: "data:text/html,x"},
 		store.NewResult{Name: "Found name", URL: "http://192.0.2.8/"},
-		store.NewResult{Name: "Twin", URL: "http://192.0.2.9/"})
+		store.NewResult{Name: `Twin "B"`, URL: "http://192.0.2.9/"})
 	// Renamed and readdressed in Edit… to an address already a tile: the refusal names what was checked.
 	editRow(t, r, ids[3], store.Edits{Name: "Edited name", URL: "https://deep.example.com"})
 	// Readdressed in Edit… to the first row's address.
@@ -191,7 +191,8 @@ func TestAddFromTheLatestScanRefusals(t *testing.T) {
 		{"an address a tile can't have", scanAddBody(labTab, ids[0], ids[2]), http.StatusBadRequest,
 			`The settings for "Bad" at data:text/html,x were refused: its address must start with`},
 		{"two rows at one address", scanAddBody(labTab, ids[0], ids[4]), http.StatusBadRequest,
-			`"Thing" and "Twin" are both at http://192.0.2.5/, so nothing was added: HOPS keeps one tile for each address.`},
+			`"Thing" and "Twin "B"" are both at http://192.0.2.5/, so nothing was added: Add makes one tile for each ` +
+				`address. Untick one of them, or give it another address in its Edit…, then click Add again.`},
 		{"the dashboard gone", scanAddBody(map[string]any{"dashboardId": "gone", "tabId": "lab-main"}, ids[0]), http.StatusBadRequest,
 			"The dashboard you chose is no longer on HOPS. Reload the page and choose again."},
 		{"the tab gone", scanAddBody(map[string]any{"dashboardId": "lab", "tabId": "gone"}, ids[0]), http.StatusBadRequest,
