@@ -26,6 +26,9 @@ func unrecognised(what, kind string) string {
 // scanFailureWords says why the scan failed; source is the scan's (a file check's own words where they differ),
 // minutes is a time-limit's limit.
 func scanFailureWords(kind, source string, minutes int) string {
+	if source == scanfacts.SourceFile {
+		return fileCheckFailureWords(kind, minutes)
+	}
 	switch kind {
 	case "invalid-targets":
 		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan. Click New scan in Settings › " +
@@ -40,12 +43,30 @@ func scanFailureWords(kind, source string, minutes int) string {
 	case "stopped":
 		return discovery.StuckScanReason
 	case "not-started":
-		if source == scanfacts.SourceFile {
-			return discovery.StartFileFailedText
-		}
 		return discovery.StartFailedText
 	}
 	return unrecognised("The scan failed", kind) + ". Start it again"
+}
+
+// fileCheckFailureWords says why a check of the addresses in a file failed: a check, never a scan, started again
+// only by giving HOPS the file again (Sites from a file).
+func fileCheckFailureWords(kind string, minutes int) string {
+	const again = "Give HOPS the file again in Settings › Discovery › Sites from a file"
+	switch kind {
+	case "shutdown":
+		return "The check of your file's addresses was stopped because HOPS shut down, so it didn't finish. " + again
+	case "time-limit":
+		return fmt.Sprintf("The check of your file's addresses stopped after reaching the %d-minute limit (Settings › "+
+			"Discovery); the sites found so far are kept, but the check is incomplete", minutes)
+	case "restarted":
+		return "HOPS restarted before the check of your file's addresses finished. " + again + "."
+	case "stopped":
+		return "HOPS stopped working on the check of your file's addresses before it finished, so it is marked as " +
+			"failed. " + again + " if you need it checked."
+	case "not-started":
+		return discovery.StartFileFailedText
+	}
+	return unrecognised("The check of your file's addresses failed", kind) + ". " + again
 }
 
 // fetchFailureWords: why a page stopped loading (discovery's fetchFailure kinds).

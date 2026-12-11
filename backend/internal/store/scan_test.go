@@ -258,6 +258,21 @@ func TestAFailedScanSaysWhyAndItsResultsDontLookCurrent(t *testing.T) {
 	if w := scanFailureWords(scanfacts.FailNotStarted, scanfacts.SourceNetwork, 0); w != discovery.StartFailedText {
 		t.Errorf("a scan that didn't start: %q", w)
 	}
+	// Every way a file check can fail is said as a check of your file, never as a scan, and says to give HOPS the
+	// file again (a check is started only by giving the file). Only a network scan can have addresses HOPS can't
+	// scan.
+	for _, f := range ScanFailures {
+		if f == scanfacts.FailInvalidTargets {
+			continue
+		}
+		w := scanFailureWords(f, scanfacts.SourceFile, 30)
+		if strings.Contains(strings.ToLower(w), "scan") || !strings.Contains(w, "file") {
+			t.Errorf("a file check that failed (%s) is said as %q", f, w)
+		}
+	}
+	if w := scanFailureWords(scanfacts.FailTimeLimit, scanfacts.SourceFile, 30); !strings.Contains(w, "30-minute limit") {
+		t.Errorf("a file check's time limit: %q", w)
+	}
 }
 
 func TestAddedIsWorkedOutFromTheTilesAddress(t *testing.T) {
