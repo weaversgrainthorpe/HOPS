@@ -33,7 +33,7 @@ import (
 
 // choiceNamed is a TEXT column whose name says it holds one of a fixed set of values.
 var choiceNamed = regexp.MustCompile(`^(kind|state|reason|outcome|event|source|fit|transition|shape|size|pin|tape|tail|fold|` +
-	`animations|intensity|confidence|choice|stopped|grp)$|_(choice|kind|mode|size|state|level|style|protocol|position|` +
+	`animations|intensity|confidence|choice|stopped)$|_(choice|group|kind|mode|size|state|level|style|protocol|position|` +
 	`sizing|metal|listen|clicked|try|check|by|type|icon|colour|title|place)$`)
 
 // clockSQL is SQL that reads the database's clock.
