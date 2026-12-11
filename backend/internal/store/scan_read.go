@@ -389,20 +389,12 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 	return nil
 }
 
-// wordsContext is what s's warnings' words need beyond their own values: its noun, and a file check's counts.
-// The rows counted are the file's own addresses that became a result: a site found by trying a path word isn't
-// an address of the file (the file check counts it apart), so the counts add up to what the file held.
+// wordsContext is what s's warnings' words need beyond their own values: its noun.
 func (s *LatestScan) wordsContext() warningContext {
-	c := warningContext{noun: "scan", counts: s.FileGroupCounts}
-	for _, r := range s.Results {
-		if !r.PathWord {
-			c.rows++
-		}
-	}
 	if s.File != nil {
-		c.noun, c.found = "check", s.File.Found
+		return warningContext{noun: "check"}
 	}
-	return c
+	return warningContext{noun: "scan"}
 }
 
 func readWarnings(ctx context.Context, q querier, s *LatestScan) error {

@@ -3,35 +3,11 @@ package store
 import (
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // Review 3.6c list r5, R5-5: every count a reader sees agrees with it at 1 (R5-5a) and is in the one number style
 // over 999 (R5-5b, tenet 12).
 func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
-	// The file check's summary, the store's twin of discovery's: right at 1, "results" in both twins (the store's words never say "row").
-	counts := map[string]int{discovery.FileGroupOtherPath: 1, discovery.FileGroupBehind: 1, discovery.FileGroupPublic: 1,
-		discovery.FileGroupLookup: 1, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 1,
-		discovery.FileGroupNotChecked: 1, discovery.FileGroupNotRead: 1}
-	w, _ := warningWordsIn(Warning{Kind: "file-counts"}, warningContext{noun: "check", found: 9, rows: 1, counts: counts})
-	for _, want := range []string{"1 became a result", "1 is another path of a result", "1 is behind your proxy", "1 is a public site",
-		"1 wasn't checked", "1 wasn't read"} {
-		if !strings.Contains(w, want) {
-			t.Errorf("file counts at 1: %q lacks %q", w, want)
-		}
-	}
-	if strings.Contains(w, " row") {
-		t.Errorf("file counts say rows where the twins say results: %q", w)
-	}
-	for k := range counts {
-		counts[k] = 1500
-	}
-	w, _ = warningWordsIn(Warning{Kind: "file-counts"}, warningContext{noun: "check", found: 15000, rows: 1500, counts: counts})
-	if strings.Contains(w, "1500") || !strings.Contains(w, "15,000 addresses: 1,500 became results, 1,500 are other paths of a result") {
-		t.Errorf("file counts over 999: %q", w)
-	}
-
 	// The links by name: one result is "it", "that tile" (one wording with discovery's).
 	for kind, want := range map[string]string{
 		"name-link-not-reverted": "1 result still uses its link by name, although another machine has the same name: HOPS couldn't " +

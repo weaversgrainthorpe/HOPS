@@ -223,9 +223,6 @@ func (o *Orchestrator) UnsavedWarnings(scanID string) []scanfacts.Warning {
 	return append([]scanfacts.Warning(nil), o.unsaved[scanID]...)
 }
 
-// AddWarning is addWarning for the API.
-func (o *Orchestrator) AddWarning(scanID string, w scanfacts.Warning) { o.addWarning(scanID, w) }
-
 // progressNotSaved says, once per scan, that its state or progress couldn't
 // be saved (Task 161, M6): the list and the bar may not have shown it moving.
 // noun ("scan" or "check") is worded from the scan when shown.
@@ -445,13 +442,11 @@ func (o *Orchestrator) Start() {
 	} else if n > 0 {
 		slog.Warn("discovery: scans interrupted by a restart marked failed", "component", "discovery", "scans", n)
 	}
-	if o.sink != nil {
-		if _, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailRestarted, hopstime.NowMillis()); err != nil {
-			slog.Error("discovery: failed to mark the scan a restart interrupted", "component", "discovery", "error", err)
-			o.mu.Lock()
-			o.startProblem = restartNotMarkedText
-			o.mu.Unlock()
-		}
+	if _, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailRestarted, hopstime.NowMillis()); err != nil {
+		slog.Error("discovery: failed to mark the scan a restart interrupted", "component", "discovery", "error", err)
+		o.mu.Lock()
+		o.startProblem = restartNotMarkedText
+		o.mu.Unlock()
 	}
 	slog.Info("discovery orchestrator started", "component", "discovery")
 }

@@ -395,11 +395,11 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 }
 
 // Task 126 (phase 3.7a, owed by a3): a file check's counts are in the tables, from its start (the file's
-// addresses) and its entries, and the file-counts words read them: what discovery's
+// addresses) and its entries, as a reader works them out: what discovery's
 // TestFileCheckCountsAreInTheTables has its check write, a file of 2 addresses, no result, 1 public site and 1
 // name HOPS couldn't look up. A site found by trying a path word isn't one of the file's addresses: it isn't
 // counted as one, so the counts add up.
-func TestAFileChecksCountsAreWordedFromTheTables(t *testing.T) {
+func TestAFileChecksCountsAreInTheTables(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
 	sink := ScanSink{DB: db}
@@ -410,28 +410,33 @@ func TestAFileChecksCountsAreWordedFromTheTables(t *testing.T) {
 		{Group: discovery.FileGroupPublic, Address: "public.example.com"},
 		{Group: discovery.FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed},
 	}))
-	counts := func() string {
+	// What the file held, and where its addresses went: the file's own addresses that became results (a path
+	// word's find isn't one), and each group's count.
+	counts := func() (found, rows int, groups map[string]int) {
 		t.Helper()
 		got, err := ReadScan(ctx, db)
 		must(t, err)
-		w, known := warningWordsIn(Warning{Kind: scanfacts.WarnFileCounts}, got.wordsContext())
-		if !known {
-			t.Fatal("file-counts isn't worded")
+		for _, r := range got.Results {
+			if !r.PathWord {
+				rows++
+			}
 		}
-		return w
+		return got.File.Found, rows, got.FileGroupCounts
 	}
-	want := "Your file had 2 addresses: 0 became results, 0 are other paths of a result, 0 are behind your proxy, " +
-		"1 is a public site, 1 had a name HOPS couldn't look up, 0 didn't answer, 0 answered without a page, " +
-		"0 weren't checked and 0 weren't read."
-	if got := counts(); got != want {
-		t.Errorf("counts say\n%q\nwant\n%q", got, want)
+	want := map[string]int{}
+	for _, g := range FileGroups {
+		want[g] = 0
+	}
+	want[discovery.FileGroupPublic], want[discovery.FileGroupLookup] = 1, 1
+	if found, rows, groups := counts(); found != 2 || rows != 0 || !reflect.DeepEqual(groups, want) {
+		t.Errorf("counts: found %d, rows %d, groups %v; want 2, 0, %v", found, rows, groups, want)
 	}
 	// A path word's find is a result, but not one of the file's addresses.
 	_, err = sink.AddResult(ctx, run, NewResult{Host: "192.168.1.20", Port: 80, URL: "http://192.168.1.20/wiki/",
 		Detector: discovery.FileSiteDetectorID, Confidence: discovery.ConfidenceMedium, Name: "Wiki", PathWord: true,
 		FileAddress: "http://192.168.1.20/wiki/"})
 	must(t, err)
-	if got := counts(); got != want {
-		t.Errorf("with a path word's find, counts say\n%q\nwant\n%q", got, want)
+	if found, rows, groups := counts(); found != 2 || rows != 0 || !reflect.DeepEqual(groups, want) {
+		t.Errorf("with a path word's find: found %d, rows %d, groups %v; want 2, 0, %v", found, rows, groups, want)
 	}
 }

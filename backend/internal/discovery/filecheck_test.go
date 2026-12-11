@@ -777,7 +777,7 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 		t.Errorf("lookup group = %+v", why)
 	}
 	for _, w := range o.Warnings(sc.ID) {
-		if w.Kind == scanfacts.WarnNamesMissing || w.Kind == scanfacts.WarnFileCounts {
+		if w.Kind == scanfacts.WarnNamesMissing {
 			t.Errorf("said as a warning as well: %+v", w)
 		}
 	}

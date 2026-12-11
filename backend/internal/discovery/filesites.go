@@ -35,7 +35,7 @@ const (
 
 // The groups an address of the file is in when it didn't become a row
 // (scan_file_entries.grp). Every address of the file is in exactly one group
-// or is a row's own link: FileCheckSummary adds them up.
+// or is a row's own link: the check's tally adds them up (fileTally).
 const (
 	FileGroupOtherPath  = "other-path"  // another path of a row's site, offered in its address box
 	FileGroupBehind     = "behind"      // the address a name of the file forwards to (the name's row says it)
@@ -101,10 +101,10 @@ func fileURLWith(a FileAddress, scheme string) string {
 	return scheme + "://" + host + path
 }
 
-// FileCheckSummary is one check's counts. Every address of the file is
-// counted once: Found == Accounted() (Rows are the file's addresses that are
-// a row's own link; whether a row is already on a dashboard is said by the
-// results page, which reads the dashboards).
+// FileCheckSummary is an earlier check's counts as the old store kept them,
+// read for the old results page until the routes read the tables (phase
+// 3.7b deletes it with that read). A check now writes its counts into the
+// tables, and keeps its own tally only to see a lost address (fileTally).
 type FileCheckSummary struct {
 	ScanID       string `json:"scanId"`
 	Found        int    `json:"found"`
@@ -127,11 +127,6 @@ type FileCheckSummary struct {
 	// when the check ran, so only their counts are left (never read as a
 	// copy restored from a backup).
 	EntriesUnsaved bool `json:"entriesUnsaved,omitempty"`
-}
-
-// Accounted is the sum of the groups: equal to Found when nothing is lost.
-func (s FileCheckSummary) Accounted() int {
-	return s.Rows + s.OtherPaths + s.BehindProxy + s.Public + s.LookupFailed + s.NoAnswer + s.NotPage + s.NotChecked + s.NotRead
 }
 
 // FileUploadNotes is what the upload that started a check read from its file.

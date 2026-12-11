@@ -467,7 +467,7 @@ type fileCheckRun struct {
 	mu sync.Mutex
 	// sum: the check's own count of where every address went, to tell when
 	// it lost one (the tables work the counts out from the entries and rows).
-	sum     FileCheckSummary
+	sum     fileTally
 	entries []scanfacts.FileEntry
 	done    atomic.Int64
 	total   int
@@ -489,7 +489,6 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	fr := newFileResolver()
 	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, clients: newFileClients(fr), paths: plan.Paths,
 		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{}}
-	run.sum.ScanID = scanID
 	run.sum.Found = len(plan.Addresses) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
 	for _, why := range []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap} {
@@ -844,7 +843,6 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 		}
 		if len(found) > 0 {
 			r.mu.Lock()
-			r.sum.PathsFound += len(found)
 			r.mu.Unlock()
 			chosen, pathWord = found[0], true
 			for _, f := range found[1:] {
@@ -959,6 +957,17 @@ func (r *fileCheckRun) saveEntries() {
 			"addresses", len(entries), "error", err)
 		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnFileEntriesNotSaved})
 	}
+}
+
+// fileTally is a check's own count of where every address of the file went: Found == Accounted() unless it lost
+// one (Rows are the file's addresses that are a row's own link; a site found by trying a path word isn't one).
+type fileTally struct {
+	Found, Rows, OtherPaths, BehindProxy, Public, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
+}
+
+// Accounted is the sum of the groups: equal to Found when nothing is lost.
+func (s fileTally) Accounted() int {
+	return s.Rows + s.OtherPaths + s.BehindProxy + s.Public + s.LookupFailed + s.NoAnswer + s.NotPage + s.NotChecked + s.NotRead
 }
 
 // sayLost says, in the warnings, any address of the file the check lost count

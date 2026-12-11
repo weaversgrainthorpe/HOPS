@@ -270,13 +270,9 @@ const PrivateEntriesWords = "This check is from a backup you restored. Backups d
 // WarningsLostWords: a warning of this scan couldn't be saved, so some may be missing (warnings_lost).
 const WarningsLostWords = "HOPS couldn't save all of this scan's warnings, so some may be missing below. " + plainerr.LogsHaveReason + "."
 
-// warningContext is what some warnings' words need beyond their own values: the scan's noun, and a file
-// check's counts (worked out from its rows, ruling H).
+// warningContext is what some warnings' words need beyond their own values: the scan's noun.
 type warningContext struct {
-	noun   string // "scan", or "check" for a file check
-	found  int
-	rows   int
-	counts map[string]int
+	noun string // "scan", or "check" for a file check
 }
 
 func reasonIn(detail string) string { return inBrackets(detail) }
@@ -367,35 +363,8 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	scanfacts.WarnFileEntriesNotSaved: func(Warning, warningContext) string {
 		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. " + plainerr.LogsHaveReason + "."
 	},
-	scanfacts.WarnFileCounts: func(_ Warning, c warningContext) string {
-		// A group with no count (a restored check, whose backup didn't keep it) is "an unknown number", never 0 (R2).
-		// The words of the discovery package's own summary (filecheck.go sayOutcome), each verb agreeing with its count
-		// and "results", one noun for both twins (review 3.6c list r5, R5-5a).
-		g := func(group, one, many, unknown string) string {
-			n, known := c.counts[group]
-			if !known {
-				return "an unknown number " + unknown
-			}
-			return counted.Words(n, one, many)
-		}
-		return "Your file had " + counted.Words(c.found, "address", "addresses") + ": " + counted.Words(c.rows, "became a result", "became results") + ", " +
-			g(discovery.FileGroupOtherPath, "is another path of a result", "are other paths of a result", "are other paths of a result") + ", " +
-			g(discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy", "are behind your proxy") + ", " +
-			g(discovery.FileGroupPublic, "is a public site", "are public sites", "are public sites") + ", " +
-			g(discovery.FileGroupLookup, "had a name HOPS couldn't look up", "had a name HOPS couldn't look up", "had a name HOPS couldn't look up") + ", " +
-			g(discovery.FileGroupNoAnswer, "didn't answer", "didn't answer", "didn't answer") + ", " +
-			g(discovery.FileGroupNotPage, "answered without a page", "answered without a page", "answered without a page") + ", " +
-			g(discovery.FileGroupNotChecked, "wasn't checked", "weren't checked", "weren't checked") + " and " +
-			g(discovery.FileGroupNotRead, "wasn't read", "weren't read", "weren't read") + "."
-	},
 	scanfacts.WarnFileCountLost: func(w Warning, _ warningContext) string {
 		return "HOPS lost count of " + counted.Words(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. " + plainerr.LogsHaveReason + "."
-	},
-	scanfacts.WarnFileCountsNotKept: func(Warning, warningContext) string {
-		return "HOPS couldn't save this check's counts, so this page can't show its groups. " + plainerr.LogsHaveReason + "."
-	},
-	scanfacts.WarnUploadNotesNotKept: func(Warning, warningContext) string {
-		return "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. " + plainerr.LogsHaveReason + "."
 	},
 }
 
