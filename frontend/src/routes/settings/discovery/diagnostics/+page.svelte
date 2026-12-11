@@ -17,7 +17,7 @@
   import { toast } from '$lib/stores/toast';
   import { getDiagnostics, createDetector, heldPageIconAddress, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { rowIcon, rowIconWords, detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, rowIconWords, detectorSeedFor, ROW_PLACEHOLDER_ICON } from '$lib/settings/discoveryRowTile';
   import OneIcon from '$lib/components/shared/OneIcon.svelte';
   import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import type { DetectorSave } from '$lib/generated/wire';
@@ -207,7 +207,7 @@
             <!-- The icon the scan's page shows for the row (the same rule): an icon HOPS found is drawn. -->
             <td class="icon-cell" data-testid="row-icon" data-icon={shown.kind === 'pointer' ? shown.entry.ref : ''}>
               {#if words}
-                <span class="no-site-icon" role="img" aria-label={words} use:hoverCard={{ name: words }}><Icon icon="mdi:help-circle-outline" width="22" /></span>
+                <span class="no-site-icon" role="img" aria-label={words} use:hoverCard={{ name: words }}><Icon icon={ROW_PLACEHOLDER_ICON} width="22" /></span>
               {:else if shown.kind === 'page'}
                 <!-- The picture HOPS holds from the scan, sent by HOPS itself (never the site's address, R1). -->
                 <img src={heldPageIconAddress(r.id)} alt="" width="22" height="22" data-testid="held-page-icon"

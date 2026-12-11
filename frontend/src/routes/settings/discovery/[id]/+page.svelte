@@ -44,7 +44,7 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '$lib/settings/discoverySelection';
-  import { rowIcon, rowIconWords, rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, rowIconWords, rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor, ROW_PLACEHOLDER_ICON } from '$lib/settings/discoveryRowTile';
   import { provideIconEntries } from '$lib/icons/iconPointer';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote } from '$lib/settings/fileSites';
@@ -694,7 +694,7 @@
                   {#if shown.kind === 'none'}
                     <span class="muted small" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}>—</span>
                   {:else}
-                    <span class="no-site-icon" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}><Icon icon="mdi:application-outline" width="24" class="muted-icon" /></span>
+                    <span class="no-site-icon" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}><Icon icon={ROW_PLACEHOLDER_ICON} width="24" class="muted-icon" /></span>
                   {/if}
                 {:else if shown.kind === 'page'}
                   <img src={heldPageIconAddress(r.id)} alt="" class="row-icon" data-testid="held-page-icon"

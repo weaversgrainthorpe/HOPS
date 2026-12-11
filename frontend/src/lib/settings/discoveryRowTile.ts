@@ -24,6 +24,12 @@ export const SITE_ICON_NOT_HELD =
 /** The words of a row whose held picture didn't load (gone since the page was read: a new scan, or a restart). */
 export const SITE_ICON_NOT_LOADED = "This site has an icon of its own, but HOPS couldn't show it here. Reload the page to try again";
 
+/**
+ * The one placeholder a row's icon cell draws when it shows words instead of a picture (a scan's results,
+ * Diagnostics): HOPS's default icon, as the icon field draws "Default icon" and search draws a tile.
+ */
+export const ROW_PLACEHOLDER_ICON = 'mdi:application-outline';
+
 /** The words of a row whose tile gets no icon (No icon chosen in Edit…). */
 export const ROW_NO_ICON = 'No icon: the tile shows its name only';
 
