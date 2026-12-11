@@ -68,6 +68,8 @@ type LatestScan struct {
 	// name a public site (Task 142): those groups have no count in FileGroupCounts (unknown, not 0).
 	PrivateEntriesLeftOut bool   `json:"privateEntriesLeftOut"`
 	PrivateEntriesWords   string `json:"privateEntriesWords,omitempty"`
+	// RunToken names the run this scan is (0: none): what HOPS holds in memory for it is found by it. Never sent.
+	RunToken int64 `json:"-"`
 }
 
 // ShownResult is a result as read: what was found, the admin's choice and edits, and whether it is Added.
@@ -97,6 +99,9 @@ type ShownResult struct {
 	Domain      *DomainCheck `json:"domain,omitempty"`
 	// CategoryNote: its category was deleted while the scan ran, so it is in Other (today's note); "" otherwise.
 	CategoryNote string `json:"categoryNote,omitempty"`
+	// GatewayNote: this row is on this computer's gateway and the scan checked it: the gateway's words ("Your
+	// router (this computer's gateway)"); "" otherwise (labelGatewayRows).
+	GatewayNote string `json:"gatewayNote,omitempty"`
 	// Added: a tile has this result's address (its edited one when it has one), worked out now (R15).
 	Added bool `json:"added"`
 }
@@ -105,18 +110,18 @@ type ShownResult struct {
 func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	s := &LatestScan{}
 	var ranges, intensity, domain, failure sql.NullString
-	var finished, limit sql.NullInt64
+	var finished, limit, token sql.NullInt64
 	var lost, private int
 	f := make([]sql.NullInt64, len(fileFacts))
 	targets := []any{&s.Source, &ranges, &intensity, &domain, &s.State, &s.StartedAt, &finished, &s.ProgressTotal,
-		&s.ProgressDone, &failure, &limit, &lost, &private}
+		&s.ProgressDone, &failure, &limit, &lost, &private, &token}
 	var cols []string
 	for i, ff := range fileFacts {
 		targets = append(targets, &f[i])
 		cols = append(cols, ff.col)
 	}
 	err := q.QueryRowContext(ctx, `SELECT source, ranges, intensity, domain_tried, state, started_at, finished_at,
-  progress_total, progress_done, failure, time_limit_minutes, warnings_lost, private_entries_left_out, `+strings.Join(cols, ", ")+
+  progress_total, progress_done, failure, time_limit_minutes, warnings_lost, private_entries_left_out, run_token, `+strings.Join(cols, ", ")+
 		` FROM scan WHERE id = 1`).Scan(targets...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -125,7 +130,7 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 		return nil, readScanFailed("reading the scan", err)
 	}
 	s.Ranges, s.Intensity, s.DomainTried = ranges.String, intensity.String, domain.String
-	s.FinishedAt, s.Failure, s.TimeLimitMinutes = finished.Int64, failure.String, int(limit.Int64)
+	s.FinishedAt, s.Failure, s.TimeLimitMinutes, s.RunToken = finished.Int64, failure.String, int(limit.Int64), token.Int64
 	s.Started = hopstime.Stamp(time.UnixMilli(s.StartedAt))
 	if finished.Valid {
 		s.Finished = hopstime.Stamp(time.UnixMilli(s.FinishedAt))
@@ -156,8 +161,50 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 			return nil, readScanFailed("reading "+step.what, err)
 		}
 	}
+	s.labelGatewayRows()
 	s.emptyListsAsLists()
 	return s, nil
+}
+
+// gatewayChecked are the gateway's states in which the scan checked it (or was to, and stopped first): only then
+// is it this scan's gateway row. A skipped (not-home) or not-found (never-scans) gateway carries its address only
+// so its words can name it, and an excluded one was left out by the range (phase 3.7a, a5).
+var gatewayChecked = []string{discovery.GatewayNotChecked, discovery.GatewayChecked, discovery.GatewayStopped,
+	discovery.GatewayOutOfTime}
+
+// labelGatewayRows puts the gateway's words on its rows, in the results and the addresses left out, when the
+// scan checked it (gatewayChecked); never on any other row.
+func (s *LatestScan) labelGatewayRows() {
+	g := s.Gateway
+	if g == nil || g.Address == "" || !contains(gatewayChecked, g.State) {
+		return
+	}
+	note := discovery.GatewayRowNote(g.Kind)
+	for i := range s.Results {
+		if s.Results[i].Host == g.Address {
+			s.Results[i].GatewayNote = note
+		}
+	}
+	for i := range s.LeftOut {
+		if s.LeftOut[i].Host == g.Address {
+			s.LeftOut[i].GatewayNote = note
+		}
+	}
+}
+
+// Worded is ws worded as this scan's own warnings are (a file check's as a check's); none for none. For the
+// warnings the tables couldn't take, which HOPS holds in memory.
+func (s *LatestScan) Worded(ws []Warning) []Warning {
+	if len(ws) == 0 {
+		return nil
+	}
+	c := s.wordsContext()
+	out := make([]Warning, len(ws))
+	for i, w := range ws {
+		w.Words, w.Known = warningWordsIn(w, c)
+		out[i] = w
+	}
+	return out
 }
 
 // emptyListsAsLists makes every list s sends an empty list rather than none, so the wire never says null for

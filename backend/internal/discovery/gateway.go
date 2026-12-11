@@ -301,7 +301,13 @@ func (g *ScanGateway) RowNote() string {
 	if g == nil || g.Address == "" {
 		return ""
 	}
-	switch g.Kind {
+	return GatewayRowNote(g.Kind)
+}
+
+// GatewayRowNote is the note on the rows of a gateway of kind (GatewayRouter, GatewayDockerHost) in the results
+// and in Not listed, or "" for a kind HOPS doesn't know: the one place these words are written.
+func GatewayRowNote(kind string) string {
+	switch kind {
 	case GatewayDockerHost:
 		return gatewayNoteDockerHost
 	case GatewayRouter:

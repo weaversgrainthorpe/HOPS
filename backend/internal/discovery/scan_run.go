@@ -166,6 +166,32 @@ const StartFailedText = "HOPS couldn't start this scan, so it didn't run. Start 
 const StartNothingChangedText = "HOPS couldn't start the new scan, so it didn't run and your last scan is still there, as it was. " +
 	"Start it again; " + plainerr.IfItKeepsHappening + "."
 
+// RunNow is what this HOPS holds in memory for the scan whose run has a token (never stored): while its worker
+// works on it (Working), the step it is on, what its progress counts and the addresses it is looking at; and,
+// after it ends too, its warnings the tables couldn't take (Unsaved), held until HOPS restarts.
+type RunNow struct {
+	Working     bool
+	Phase       string
+	ProgressOf  string
+	RecentHosts []string
+	Unsaved     []scanfacts.Warning
+}
+
+// RunNow is what this HOPS holds in memory for the scan whose run has token (the tables' latest scan, as read):
+// nothing for a scan this HOPS didn't start by its run (StartScan, StartFileCheck), so another run's values never
+// show on it.
+func (o *Orchestrator) RunNow(token int64) RunNow {
+	if token == 0 {
+		return RunNow{}
+	}
+	key := runKey(token)
+	now := RunNow{Unsaved: o.UnsavedWarnings(key)}
+	if _, now.Working = o.runOf(key); now.Working {
+		now.Phase, now.ProgressOf, now.RecentHosts = o.Phase(key), o.ProgressOf(key), o.RecentHosts(key)
+	}
+	return now
+}
+
 // errNoRun: a scan's step wrote with no run in the Sink (a fault: a scan always starts there first).
 var errNoRun = errors.New("discovery: the scan has no run in the latest-scan tables")
 

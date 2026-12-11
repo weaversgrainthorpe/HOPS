@@ -767,6 +767,7 @@ export interface ShownResult {
   edits: Edits;
   domain?: DomainCheck;
   categoryNote?: string;
+  gatewayNote?: string;
   added: boolean;
 }
 
@@ -843,6 +844,7 @@ export interface LeftOut {
   targetPort?: number;
   fetchFailure?: string;
   words: string;
+  gatewayNote?: string;
 }
 
 /** Go: store.Gateway */

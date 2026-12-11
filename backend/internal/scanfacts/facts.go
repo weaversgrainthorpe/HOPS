@@ -128,6 +128,9 @@ type LeftOut struct {
 	TargetPort   int    `json:"targetPort,omitempty"`   // a redirect to the same machine
 	FetchFailure string `json:"fetchFailure,omitempty"` // unfinished, redirect-dead
 	Words        string `json:"words"`                  // read
+	// GatewayNote: read; the gateway's words when this row is on this computer's gateway and the scan checked
+	// it, "" otherwise (store's gateway-row rule).
+	GatewayNote string `json:"gatewayNote,omitempty"`
 }
 
 // Gateway is what the scan did with this computer's gateway.
