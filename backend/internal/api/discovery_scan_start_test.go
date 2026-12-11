@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -515,4 +517,69 @@ func TestSmokeLatestScanRoutesNoFiveHundred(t *testing.T) {
 		}
 	}
 	waitIdle(t, r)
+}
+
+// A cleared file check whose addresses HOPS couldn't yet wipe from its database files (something was still
+// reading the database) is said on Settings › Discovery, in the latest scan's problems, never only logged; the
+// next clear tries again and the words go once it worked.
+func TestNamesStillOnDiskAfterAClearAreSaidOnSettingsDiscovery(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db, err := database.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := store.Create(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	r, h, _ := setupTestRouterCfg(t, "", nil, nil, t.TempDir(), nil, db)
+	t.Cleanup(r.discoveryOrch.Stop)
+	r.storeDB = db
+	c := newClient(t, h)
+	tables := store.ScanSink{DB: db}
+	fileCheckInTables(t, tables)
+
+	reader, err := database.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reader.Close() })
+	tx, err := reader.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT count(*) FROM scan_file_entries`).Scan(&n); err != nil || n == 0 {
+		t.Fatalf("test set-up: the reader sees %d addresses (%v)", n, err)
+	}
+	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusOK || resp["cleared"] != true {
+		t.Fatalf("clear: %d %v", code, resp)
+	}
+	said := func() string {
+		t.Helper()
+		code, resp := c.do(http.MethodGet, "/api/discovery/scan", nil)
+		if code != http.StatusOK {
+			t.Fatalf("latest scan: %d %v", code, resp)
+		}
+		problems, _ := resp["problems"].([]any)
+		for _, p := range problems {
+			if s, _ := p.(string); strings.Contains(s, "your last file check") {
+				return s
+			}
+		}
+		return ""
+	}
+	if w := said(); !strings.Contains(w, "couldn't yet wipe") || !strings.Contains(w, "Settings › Global settings") {
+		t.Fatalf("the addresses are still on disk; Settings › Discovery says %q", w)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusOK || resp["cleared"] != true {
+		t.Fatalf("second clear: %d %v", code, resp)
+	}
+	if w := said(); w != "" {
+		t.Errorf("the next clear wiped them, but Settings › Discovery still says %q", w)
+	}
 }

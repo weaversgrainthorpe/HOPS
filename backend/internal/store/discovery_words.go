@@ -19,6 +19,12 @@ import (
 // this HOPS doesn't know (written by a newer release) is still worded, saying so, and never dropped (decision
 // 12).
 
+// namesLeftOnDiskText: a deleted file check's addresses are gone from every list, but the journal still held a copy
+// when HOPS tried to wipe it (NamesLeftOnDiskWords).
+const namesLeftOnDiskText = "The addresses from your last file check are gone from every list, but HOPS couldn't " +
+	"yet wipe their last copy from its database files on this computer. HOPS tries again when you next start a " +
+	"scan or check sites from a file; to wipe it now, restart HOPS from Settings › Global settings."
+
 func unrecognised(what, kind string) string {
 	return what + " for a reason this HOPS doesn't recognise (" + quoted(kind) + ")"
 }

@@ -397,7 +397,8 @@ func (r *Router) handleClearScan(w http.ResponseWriter, req *http.Request) {
 }
 
 // handleGetLatestScan: GET /api/discovery/scan answers store.ScanAnswer. The read first settles a scan left
-// running with nothing working on it (once per read, M2; a settle that fails is said in problems). The scan is
+// running with nothing working on it (once per read, M2; a settle that fails is said in problems, as are a cleared
+// file check's addresses HOPS couldn't yet wipe from its files: Settings › Discovery shows them). The scan is
 // read whole from the tables; what this HOPS is doing on it right now, and its warnings the tables couldn't take,
 // come from memory, for its run only. A read that fails is the can't-load answer, never "no scan has been run".
 func (r *Router) handleGetLatestScan(w http.ResponseWriter, req *http.Request) {
@@ -409,6 +410,9 @@ func (r *Router) handleGetLatestScan(w http.ResponseWriter, req *http.Request) {
 	var problems []string
 	if p := r.settleTables(); p != "" {
 		problems = append(problems, p)
+	}
+	if p := store.NamesLeftOnDiskWords(r.storeDB); p != "" {
+		problems = append(problems, p) // a cleared file check's addresses HOPS couldn't yet wipe from its files
 	}
 	scan, err := store.ReadScan(req.Context(), r.storeDB)
 	if err != nil {

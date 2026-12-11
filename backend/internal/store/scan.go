@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Discovery's latest scan as rows (design §2.11; plan phase 1.7; Task 197, owner: "Latest only, until next").
@@ -203,17 +204,35 @@ func clearScan(ctx context.Context, q querier) (bool, error) {
 
 // emptyJournalOfNames empties the write-ahead log once a file check's addresses (public sites' names among
 // them) were deleted (Task 142): secure_delete overwrites them in the database, and the checkpoint moves that
-// into the database and truncates the log, so no copy of them stays readable on disk. A busy log is only
-// logged: the names are already gone from every list, and the next checkpoint or restart empties it.
+// into the database and truncates the log, so no copy of them stays readable on disk. A checkpoint that can't
+// (something still reading the database) is never left at that: db is marked (namesLeftOnDisk), Settings ›
+// Discovery says so (NamesLeftOnDiskWords), and the next clear or start tries again, names of its own or not.
+// A restart empties the log too (closing the database checkpoints it), which is why the mark is kept in memory.
 func emptyJournalOfNames(ctx context.Context, db *sql.DB, hadNames bool) {
-	if !hadNames {
+	if _, left := namesLeftOnDisk.Load(db); !hadNames && !left {
 		return
 	}
 	var busy, logPages, done int
 	if err := db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &done); err != nil || busy != 0 {
 		slog.Warn("discovery: couldn't empty the journal after deleting a file check's addresses",
 			"component", "discovery", "busy", busy, "error", err)
+		namesLeftOnDisk.Store(db, true)
+		return
 	}
+	namesLeftOnDisk.Delete(db)
+}
+
+// namesLeftOnDisk holds each database whose write-ahead log may still hold a deleted file check's addresses
+// (emptyJournalOfNames).
+var namesLeftOnDisk sync.Map // *sql.DB -> true
+
+// NamesLeftOnDiskWords says, for Settings › Discovery, that a deleted file check's addresses may still be readable
+// in HOPS's database files on this computer and what to do, or "" when they are not.
+func NamesLeftOnDiskWords(db *sql.DB) string {
+	if _, left := namesLeftOnDisk.Load(db); !left {
+		return ""
+	}
+	return namesLeftOnDiskText
 }
 
 // deleteResults deletes the results where (with args), with their lists, and the thin rows of the built-ins

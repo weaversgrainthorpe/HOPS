@@ -74,3 +74,55 @@ func namesOnDisk(t *testing.T, dbPath, needle string) []string {
 	}
 	return in
 }
+
+// A checkpoint that can't empty the journal (something still reading the database) never leaves the names on
+// disk quietly: the admin is told on Settings › Discovery (NamesLeftOnDiskWords), and the next clear or start
+// tries again, even when it has no names of its own to delete; once it works, the words go.
+func TestNamesAJournalCouldntLetGoAreSaidAndTriedAgain(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "hops.db")
+	db, err := database.Open(path)
+	must(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	must(t, Create(ctx, db))
+	sink := ScanSink{DB: db}
+	run, err := sink.Start(ctx, discovery.NewScanOf(discovery.ScanParams{Intensity: discovery.IntensityFile},
+		&discovery.FilePlan{Upload: discovery.FileUploadNotes{Found: 200}}, 100))
+	must(t, err)
+	var entries []FileEntry
+	for i := range 200 {
+		entries = append(entries, FileEntry{Group: discovery.FileGroupPublic, Address: fmt.Sprintf("pub%04d.example.com", i)})
+	}
+	must(t, sink.AddFileEntries(ctx, run, entries))
+	if w := NamesLeftOnDiskWords(db); w != "" {
+		t.Fatalf("before any clear: %q", w)
+	}
+
+	// Another reader holds the database open where the names still are: the checkpoint can't empty the journal.
+	reader, err := database.Open(path)
+	must(t, err)
+	t.Cleanup(func() { _ = reader.Close() })
+	tx, err := reader.BeginTx(ctx, nil)
+	must(t, err)
+	var n int
+	must(t, tx.QueryRow(`SELECT count(*) FROM scan_file_entries`).Scan(&n))
+	must(t, sink.Clear(ctx))
+	if in := namesOnDisk(t, path, "example.com"); len(in) == 0 {
+		t.Fatal("test set-up: the journal was emptied although a reader held it")
+	}
+	if w := NamesLeftOnDiskWords(db); w == "" {
+		t.Fatal("the names are still on disk and nothing says so")
+	}
+	must(t, tx.Rollback())
+
+	// The next start has no names of its own, and tries again.
+	_, err = sink.Start(ctx, discovery.NewScanOf(discovery.ScanParams{Ranges: "192.168.1.0/24",
+		Intensity: discovery.IntensityLight}, nil, 200))
+	must(t, err)
+	if in := namesOnDisk(t, path, "example.com"); len(in) > 0 {
+		t.Errorf("the next start didn't try again: a public name is still readable in %v", in)
+	}
+	if w := NamesLeftOnDiskWords(db); w != "" {
+		t.Errorf("the names are gone but Settings › Discovery still says %q", w)
+	}
+}
