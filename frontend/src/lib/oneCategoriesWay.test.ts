@@ -96,9 +96,10 @@ describe('one way to manage categories', () => {
 		expect(section).toMatch(/if \(made\) editing = made;\s*else addedMissing = /);
 		expect(section).toMatch(/\{#if addedMissing\}<p class="field-error" role="alert"/);
 		// Rows draw each category's own icon, never a forced folder; with none, an empty space as wide as one.
-		// Both shapes of a category's icon are drawn: the category tables' entry, and Discovery's stored icon.
+		// One shape of a category's icon, for every kind: the category tables' entry (rework 3.7, Discovery too).
 		expect(section.match(/\{@render catIcon\(c\)\}/g) ?? []).toHaveLength(2);
-		expect(section).toMatch(/\{#snippet catIcon\(c: Category\)\}[\s\S]*?c\.entry \?[\s\S]*?splitOneIcon\(c\.icon \?\? ''\)/);
+		expect(section).toMatch(/\{#snippet catIcon\(c: Category\)\}[\s\S]*?c\.entry/);
+		expect(section).not.toMatch(/splitOneIcon|\$lib\/icons\/oneIcon/);
 		expect(section).toMatch(/<span class="cat-icon" aria-hidden="true" data-category-icon="" data-no-icon><\/span>/);
 		// A picture that won't load is still flagged, with the plain unavailable mark (never a folder).
 		expect(section).toMatch(/data-picture-unavailable>\s*<Icon icon="mdi:image-off-outline"/);

@@ -21,7 +21,6 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
-  import { splitOneIcon } from '$lib/icons/oneIcon';
   import { markRow } from '$lib/utils/revealRow';
   import type { CategoryKind } from '$lib/icons/categoryIcon';
   import type { PictureEntry } from '$lib/generated/wire';
@@ -33,7 +32,7 @@
    * 3.7b b13 moved Discovery's categories to the tables. (The stored-string branch, `icon`, has no caller left; it
    * goes when the oneCategoriesWay guard stops requiring it, a guard change the owner approves.)
    */
-  type Category = { id: string; name: string; icon?: string; entry?: PictureEntry };
+  type Category = { id: string; name: string; entry?: PictureEntry };
 
   interface Props {
     /** Which page's categories (Edit category's icon editor names it). */
@@ -102,8 +101,8 @@
 
 {#snippet catIcon(c: Category)}
   {@const d = c.entry ? drawnIcon(c.entry.ref, [[c.entry]]) : null}
-  {@const stored = c.entry ? c.entry.ref : (c.icon ?? '')}
-  {@const f = d ? { icon: d.missing ? undefined : d.name, iconUrl: d.address } : splitOneIcon(c.icon ?? '')}
+  {@const stored = c.entry ? c.entry.ref : ''}
+  {@const f = d ? { icon: d.missing ? undefined : d.name, iconUrl: d.address } : { icon: undefined, iconUrl: undefined }}
   {#if !f.icon && !f.iconUrl}
     <!-- No icon (Task 87: a category's icon is optional): no picture, nothing for screen readers, but a
          space as wide as an icon, so the names still line up. -->
