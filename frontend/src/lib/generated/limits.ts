@@ -17,6 +17,9 @@ export const SSH_STOP_AFTER_MINUTES_MAX = 10080;
 /** The longest computer id an SSH script tile may name, in characters. (Go: configdoc.SSHComputerMaxChars) */
 export const SSH_COMPUTER_MAX_CHARS = 64;
 
+/** The longest a tile's own status check may wait for an answer, in seconds. (Go: configdoc.MaxTileTimeoutSeconds) */
+export const MAX_TILE_TIMEOUT_SECONDS = 120;
+
 /** The fewest characters a new password may have (an emoji counts as one). (Go: auth.MinPasswordLength) */
 export const PASSWORD_MIN_CHARACTERS = 8;
 

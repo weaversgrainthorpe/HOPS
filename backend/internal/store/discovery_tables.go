@@ -3,6 +3,7 @@ package store
 import (
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -158,7 +159,7 @@ func scanResultsTable() Table {
 		choice("edit_size", "TEXT", Sizes),
 		notEmpty("edit_away_url", "TEXT"),
 		yesNo("edit_status_check", "INTEGER"),
-		between("edit_check_timeout_seconds", "INTEGER", 1, 60),
+		between("edit_check_timeout_seconds", "INTEGER", 1, configdoc.MaxTileTimeoutSeconds),
 		notEmpty("edit_check_must_contain", "TEXT"),
 		// The check of the row's link on Your domain (ruling F); the name tried is domain_url's host.
 		choice("domain_check", "TEXT", DomainChecks),

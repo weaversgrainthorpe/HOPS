@@ -1,6 +1,9 @@
 package store
 
-import "github.com/weaversgrainthorpe/HOPS/internal/settings"
+import (
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+)
 
 // Schema is every table of design §2, in the order Create makes them. Discovery's scan tables and the
 // detectors' three tables came in phase 1.7 (owner, 2026-11-28: "Discovery tables move to phase 1.7";
@@ -182,7 +185,7 @@ func linkTilesTable() Table {
 		notEmpty("away_url", "TEXT"),
 		choice("open_mode", "TEXT", OpenModes), // empty = a new tab
 		yesNo("status_check", "INTEGER NOT NULL DEFAULT 0"),
-		between("check_timeout_seconds", "INTEGER", 1, 60), // empty = the global
+		between("check_timeout_seconds", "INTEGER", 1, configdoc.MaxTileTimeoutSeconds), // empty = the global
 		notEmpty("check_must_contain", "TEXT"),
 	}, Keys: []string{kindKey}}
 }

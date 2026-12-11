@@ -8,9 +8,10 @@ import (
 	"unicode/utf8"
 )
 
-// Limits on a tile's optional status-check rules.
+// Limits on a tile's optional status-check rules. A tile's own wait goes as high as the dashboard's and the global
+// Wait for an answer for (owner, 2026-12-10: "yes"; TestTileWaitMatchesTheGlobalSetting pins the two together).
 const (
-	MaxTileTimeoutSeconds = 60
+	MaxTileTimeoutSeconds = 120
 	MaxMustContainRunes   = 200
 )
 

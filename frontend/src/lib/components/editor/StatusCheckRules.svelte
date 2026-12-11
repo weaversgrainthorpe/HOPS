@@ -5,6 +5,7 @@
   import { parseUpCodes } from '$lib/editor/upCodes';
   import { unitText, amountProblem } from '$lib/settings/units';
   import AmountField from '$lib/components/shared/AmountField.svelte';
+  import { MAX_TILE_TIMEOUT_SECONDS } from '$lib/generated/limits';
 
   interface Props {
     ssh: boolean;
@@ -21,7 +22,7 @@
 
   const uid = `status-rules-${Math.random().toString(36).slice(2, 9)}`;
 
-  const timeoutError = $derived(amountProblem(timeoutSeconds, { min: 1, max: 60, optional: true, unit: 'seconds' }));
+  const timeoutError = $derived(amountProblem(timeoutSeconds, { min: 1, max: MAX_TILE_TIMEOUT_SECONDS, optional: true, unit: 'seconds' }));
   const codesError = $derived.by<string | null>(() => {
     if (ssh || upMode !== 'custom') return null;
     const r = parseUpCodes(upCodes);

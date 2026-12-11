@@ -452,6 +452,7 @@ func limits(f *file) error {
 	f.number("configdoc.SSHActionMaxChars", "The longest action an SSH script tile may run, in characters.", "SSH_ACTION_MAX_CHARS", configdoc.SSHActionMaxChars)
 	f.number("configdoc.SSHStopAfterMinutesMax", "The longest an SSH script tile's action may run before it is stopped, in minutes.", "SSH_STOP_AFTER_MINUTES_MAX", configdoc.SSHStopAfterMinutesMax)
 	f.number("configdoc.SSHComputerMaxChars", "The longest computer id an SSH script tile may name, in characters.", "SSH_COMPUTER_MAX_CHARS", configdoc.SSHComputerMaxChars)
+	f.number("configdoc.MaxTileTimeoutSeconds", "The longest a tile's own status check may wait for an answer, in seconds.", "MAX_TILE_TIMEOUT_SECONDS", configdoc.MaxTileTimeoutSeconds)
 	f.number("auth.MinPasswordLength", "The fewest characters a new password may have (an emoji counts as one).", "PASSWORD_MIN_CHARACTERS", auth.MinPasswordLength)
 	f.number("auth.MaxPasswordBytes", "The most bytes a new password may have, as bcrypt counts them: a plain letter is one, an accented letter two, an emoji four.", "PASSWORD_MAX_BYTES", auth.MaxPasswordBytes)
 	f.number("api.MaxStatusBatch", "At most this many tiles in one batch status read.", "STATUS_BATCH_MAX", api.MaxStatusBatch)

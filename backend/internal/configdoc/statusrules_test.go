@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 type upCase struct {
@@ -64,8 +66,11 @@ func TestTileRules_ReadsFields(t *testing.T) {
 	if z := TileRules(Obj{}); z.TimeoutSeconds != 0 || z.UpCodes != nil || z.MustContain != "" {
 		t.Errorf("no statusCheck: got %+v", z)
 	}
-	if z := TileRules(Obj{"statusCheck": Obj{"timeoutSeconds": 99, "upCodes": "abc", "mustContain": 5}}); z.TimeoutSeconds != 0 || z.UpCodes != nil || z.MustContain != "" {
+	if z := TileRules(Obj{"statusCheck": Obj{"timeoutSeconds": 121, "upCodes": "abc", "mustContain": 5}}); z.TimeoutSeconds != 0 || z.UpCodes != nil || z.MustContain != "" {
 		t.Errorf("invalid stored values must be ignored: got %+v", z)
+	}
+	if r := TileRules(Obj{"statusCheck": Obj{"timeoutSeconds": 120}}); r.TimeoutSeconds != 120 {
+		t.Errorf("a wait of 120 seconds (the most, as the global setting's) is ignored: got %+v", r)
 	}
 	if r := TileRules(Obj{"statusCheck": Obj{"timeoutSeconds": 12}}); r.TimeoutSeconds != 12 {
 		t.Errorf("int timeout: got %+v", r)
@@ -87,7 +92,7 @@ func TestVerifyDashboard_StatusCheckRules(t *testing.T) {
 		want []string
 	}{
 		{"timeout 0", Obj{"timeoutSeconds": 0}, []string{"statusCheck.timeoutSeconds"}},
-		{"timeout 61", Obj{"timeoutSeconds": 61}, []string{"statusCheck.timeoutSeconds"}},
+		{"timeout 121", Obj{"timeoutSeconds": 121}, []string{"statusCheck.timeoutSeconds"}},
 		{"timeout 1.5", Obj{"timeoutSeconds": 1.5}, []string{"statusCheck.timeoutSeconds"}},
 		{"timeout string", Obj{"timeoutSeconds": "10"}, []string{"statusCheck.timeoutSeconds"}},
 		{"upCodes number", Obj{"upCodes": 200}, []string{"statusCheck.upCodes"}},
@@ -101,12 +106,24 @@ func TestVerifyDashboard_StatusCheckRules(t *testing.T) {
 	}
 	good := []Obj{
 		{"timeoutSeconds": nil, "upCodes": nil, "mustContain": nil},
-		{"timeoutSeconds": 60, "upCodes": "200-299, 404", "mustContain": strings.Repeat("é", MaxMustContainRunes)},
+		{"timeoutSeconds": 120, "upCodes": "200-299, 404", "mustContain": strings.Repeat("é", MaxMustContainRunes)},
 		{"timeoutSeconds": 1, "upCodes": ""},
 	}
 	for i, sc := range good {
 		if err := VerifyDashboard(mk(sc)); err != nil {
 			t.Errorf("good[%d]: %v", i, err)
 		}
+	}
+}
+
+// A tile's own wait goes as high as the global Wait for an answer for (and so a dashboard's, which has the same
+// limits): one most, not two (owner, 2026-12-10: "yes"; schema batch #7).
+func TestTileWaitMatchesTheGlobalSetting(t *testing.T) {
+	d, ok := settings.Lookup(settings.KeyStatusCheckTimeoutSeconds)
+	if !ok {
+		t.Fatal("no global Wait for an answer for setting")
+	}
+	if MaxTileTimeoutSeconds != d.Max || d.Min != 1 {
+		t.Errorf("a tile waits 1 to %d seconds; the global setting %v to %v", MaxTileTimeoutSeconds, d.Min, d.Max)
 	}
 }

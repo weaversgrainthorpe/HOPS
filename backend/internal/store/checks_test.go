@@ -718,3 +718,25 @@ func TestScanWarningCountsAreAtLeastOne(t *testing.T) {
 		}
 	}
 }
+
+// A tile's own status-check wait goes up to 120 seconds, as the dashboard's and the global setting do (owner,
+// 2026-12-10: "yes"); the database, the save's check and a found row's edit all take 120 and refuse 121
+// (schema batch #7).
+func TestTileCheckWaitGoesTo120Seconds(t *testing.T) {
+	db := seeded(t)
+	for _, q := range []string{`UPDATE link_tiles SET check_timeout_seconds = ?`, `UPDATE scan_results SET edit_check_timeout_seconds = ? WHERE id = 1`} {
+		err := inRolledBack(t, db, func(tx *sql.Tx) error { _, err := tx.Exec(q, 120); return err })
+		if err != nil {
+			t.Errorf("%s with 120: %v", q, err)
+		}
+	}
+	d := sample()
+	d.Tabs[0].Items[0].Link.TimeoutSeconds = iptr(120)
+	if err := CheckDashboard(d); err != nil {
+		t.Errorf("a tile waiting 120 seconds is refused: %v", err)
+	}
+	if err := editsRefused(Edits{CheckTimeoutSeconds: 120}); err != nil {
+		t.Errorf("a found row's wait of 120 seconds is refused: %v", err)
+	}
+	refusedWith(t, editsRefused(Edits{CheckTimeoutSeconds: 121}), "the check's wait is from 1 to 120 seconds")
+}

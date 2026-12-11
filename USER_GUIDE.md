@@ -2444,7 +2444,7 @@ check** is **On**, its dialog shows 3 optional settings. Leave them
 alone and the tile is checked exactly as described above.
 
 - **Wait for an answer for** (in seconds). For a service that is slow to
-  answer. Enter 1 to 60. Empty uses the dashboard's **Wait for an answer for**
+  answer. Enter 1 to 120. Empty uses the dashboard's **Wait for an answer for**
   value. Example: a NAS that wakes its disks on first contact can be given
   30.
 - **Counts as up.** **Normal** means any working answer counts, including a

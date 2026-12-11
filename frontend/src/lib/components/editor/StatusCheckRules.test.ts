@@ -40,14 +40,16 @@ describe('StatusCheckRules', () => {
     void component;
   });
 
-  it.each(['0', '61', '1.5'])('timeout %s is refused', async (v) => {
+  it.each(['0', '121', '1.5'])('timeout %s is refused', async (v) => {
     mount();
     await fireEvent.input(timeout(), { target: { value: v } });
-    expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 60.');
+    expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 120.');
   });
 
   it('valid timeout and empty timeout show no error', async () => {
     mount({ timeoutSeconds: '20' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    await fireEvent.input(timeout(), { target: { value: '120' } }); // as long as the dashboard's and the global wait
     expect(screen.queryByRole('alert')).toBeNull();
     await fireEvent.input(timeout(), { target: { value: '' } });
     expect(screen.queryByRole('alert')).toBeNull();

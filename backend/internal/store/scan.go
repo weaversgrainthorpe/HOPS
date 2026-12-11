@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"strconv"
 	"strings"
@@ -603,8 +604,9 @@ func editsRefused(e Edits) error {
 	case e.TextColour != "" && !contains(TextColours, e.TextColour), e.OpenMode != "" && !contains(OpenModes, e.OpenMode),
 		e.Size != "" && !contains(Sizes, e.Size):
 		return refusedChange(scanBadValue, fmt.Sprintf("edits %+v", e))
-	case e.CheckTimeoutSeconds < 0 || e.CheckTimeoutSeconds > 60:
-		return refusedChange("the check's wait is from 1 to 60 seconds", strconv.Itoa(e.CheckTimeoutSeconds))
+	case e.CheckTimeoutSeconds < 0 || e.CheckTimeoutSeconds > configdoc.MaxTileTimeoutSeconds:
+		return refusedChange(fmt.Sprintf("the check's wait is from 1 to %d seconds", configdoc.MaxTileTimeoutSeconds),
+			strconv.Itoa(e.CheckTimeoutSeconds))
 	}
 	for _, c := range e.UpCodes {
 		if c[0] < 100 || c[1] > 599 || c[0] > c[1] {
