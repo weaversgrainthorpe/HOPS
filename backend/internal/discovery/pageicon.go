@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/url"
 	"path"
 	"strconv"
@@ -307,8 +308,8 @@ func faviconURLFor(pageURL *url.URL) *url.URL {
 
 // iconImage is the one acceptance test for a fetched icon: a 2xx answer of at
 // least 32 bytes that is an image (by Content-Type; sniffed when that is
-// missing or application/octet-stream) whose bytes are a picture an icon can
-// be (PNG, JPEG, GIF, WebP, SVG or ICO). body is cut to faviconReadCap (what
+// missing or application/octet-stream) whose bytes are no picture of a kind
+// an icon can't be (iconKindBytes). body is cut to faviconReadCap (what
 // is hashed); whole says the icon fit, and only a whole icon is shown or
 // saved.
 func iconImage(snap *HTTPSnapshot) (contentType string, body []byte, whole, ok bool) {
@@ -332,12 +333,25 @@ func iconImage(snap *HTTPSnapshot) (contentType string, body []byte, whole, ok b
 		// Probably an HTML 404 page served with a 200.
 		return "", nil, false, false
 	}
-	if guessFaviconContentType(body) == "" {
-		// Its bytes are no picture an icon can be (a BMP, say), whatever its type says: not the page's icon, so
+	if !iconKindBytes(body) {
+		// Its bytes are a picture no icon can be (a BMP, say), whatever its type says: not the page's icon, so
 		// never held for Add (which would have to leave it out) nor offered.
 		return "", nil, false, false
 	}
 	return ct, body, whole, true
+}
+
+// iconKindBytes is false for bytes that are a picture of a kind no icon can be (a BMP, a TIFF…), told from the
+// bytes; a PNG, JPEG, GIF, WebP or ICO is true, and so is text (an SVG is text: Add's door checks it is one).
+func iconKindBytes(b []byte) bool {
+	switch t := http.DetectContentType(b); {
+	case t == "image/png", t == "image/jpeg", t == "image/gif", t == "image/webp", t == "image/x-icon",
+		t == "image/vnd.microsoft.icon":
+		return true
+	case strings.HasPrefix(t, "image/"), strings.HasPrefix(t, "video/"), strings.HasPrefix(t, "audio/"):
+		return false
+	}
+	return true
 }
 
 // FoundIcon is a page's own icon a scan fetched: the address it came from, and its picture (empty: none).
