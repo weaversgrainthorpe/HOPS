@@ -554,3 +554,48 @@ func TestPageIconPicturesGoWhenTheNextScanStarts(t *testing.T) {
 		t.Errorf("the next scan's picture: %+v %v", got, ok)
 	}
 }
+
+// Tenet 4 (review 3.7a N6): the held pictures stay within their cap all together; one past it isn't held (Add
+// then fetches it from its address, as after a restart), and the next scan starts with the whole cap again.
+func TestHeldPageIconPicturesStayWithinTheirCap(t *testing.T) {
+	old := maxHeldIconBytes
+	maxHeldIconBytes = 2 * len(pngIcon)
+	t.Cleanup(func() { maxHeldIconBytes = old })
+	o, store, _ := newLimitsOrchestrator(t)
+	for _, id := range []string{"first", "next"} {
+		if _, err := store.CreateScan(id, "192.0.2.0/24", IntensityLight, "", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save := func(scanID, host string) int64 {
+		icon := FoundIcon{URL: "http://" + host + "/favicon.ico", ContentType: "image/png", Body: pngIcon}
+		return o.saveResult(scanID, scanfacts.NewResult{Host: host, Port: 80, URL: "http://" + host + "/",
+			Detector: "core/http-fallback", Confidence: ConfidenceMedium, Category: CategoryOther, Name: host,
+			PageIconURL: icon.URL}, icon)
+	}
+	first, _ := store.GetScan("first")
+	if !o.startRun(first, nil) {
+		t.Fatal("first scan didn't start")
+	}
+	a, b, c := save("first", "192.0.2.5"), save("first", "192.0.2.6"), save("first", "192.0.2.7")
+	for _, id := range []int64{a, b} {
+		if _, ok := o.FoundIcon(id); !ok {
+			t.Errorf("result %d's picture, within the cap, isn't held", id)
+		}
+	}
+	if _, ok := o.FoundIcon(c); ok {
+		t.Error("a picture past the cap was held")
+	}
+	if got := sinkResults(t, o); len(got) != 3 || got[2].PageIconURL == "" {
+		t.Fatalf("results %+v: the one past the cap must keep its page icon address", got)
+	}
+	next, _ := store.GetScan("next")
+	if !o.startRun(next, nil) {
+		t.Fatal("next scan didn't start")
+	}
+	if id := save("next", "192.0.2.8"); id == 0 {
+		t.Fatal("not saved")
+	} else if _, ok := o.FoundIcon(id); !ok {
+		t.Error("the next scan's first picture isn't held: the cap wasn't given back")
+	}
+}

@@ -103,6 +103,7 @@ type Orchestrator struct {
 	iconsMu    sync.Mutex
 	foundIcons map[int64]FoundIcon
 	iconsToken int64
+	iconsBytes int // the pictures' bytes held, at most maxHeldIconBytes
 
 	// domainCheckers: each running network scan's checks of Your domain
 	// (domainlinks.go), by scan id; none when no domain is set.
@@ -317,7 +318,13 @@ func (o *Orchestrator) saveResult(scanID string, r scanfacts.NewResult, icon Fou
 	return id
 }
 
-// holdIcon keeps the picture of result id's page icon in memory while run is the latest scan.
+// maxHeldIconBytes bounds the page-icon pictures a scan holds in memory, all together (tenet 4: a Pi Zero
+// must cope with a large range). A picture past it isn't held: its result keeps its page icon address, and Add
+// fetches the picture again from there, as after a restart. A var so a test can lower it.
+var maxHeldIconBytes = 4 << 20
+
+// holdIcon keeps the picture of result id's page icon in memory while run is the latest scan, while the
+// pictures held stay within maxHeldIconBytes.
 func (o *Orchestrator) holdIcon(run scanfacts.Run, id int64, icon FoundIcon) {
 	if len(icon.Body) == 0 {
 		return
@@ -327,18 +334,23 @@ func (o *Orchestrator) holdIcon(run scanfacts.Run, id int64, icon FoundIcon) {
 	if o.foundIcons == nil || run.Token != o.iconsToken {
 		return // a newer scan started: this one's pictures are gone with its results
 	}
+	if o.iconsBytes+len(icon.Body) > maxHeldIconBytes {
+		return // past the cap: Add fetches this one again from its address
+	}
 	o.foundIcons[id] = icon
+	o.iconsBytes += len(icon.Body)
 }
 
 // forgetIcons drops every held picture; a scan starting next holds its own (token).
 func (o *Orchestrator) forgetIcons(token int64) {
 	o.iconsMu.Lock()
-	o.foundIcons, o.iconsToken = map[int64]FoundIcon{}, token
+	o.foundIcons, o.iconsToken, o.iconsBytes = map[int64]FoundIcon{}, token, 0
 	o.iconsMu.Unlock()
 }
 
 // FoundIcon is the picture of the latest scan's result id's page icon, while HOPS still holds it (false: none
-// held, as after a restart: Add then fetches it again from the result's page icon address). Result ids never
+// held, as after a restart or past maxHeldIconBytes: Add then fetches it again from the result's page icon
+// address). Result ids never
 // repeat across scans (the tables' AUTOINCREMENT), so an earlier scan's id finds nothing here.
 func (o *Orchestrator) FoundIcon(id int64) (FoundIcon, bool) {
 	o.iconsMu.Lock()
