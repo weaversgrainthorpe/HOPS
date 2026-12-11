@@ -102,6 +102,7 @@ func TestPageIconDataURL_Fallback(t *testing.T) {
 	fav := &HTTPSnapshot{Status: 200, Headers: map[string]string{}, Body: icoBody}
 	favURL := dataURLOf("image/x-icon", icoBody)
 	declared := mustURL(t, "http://10.0.0.5/logo.png")
+	favAt := mustURL(t, "http://10.0.0.5/favicon.ico")
 	for _, c := range []struct {
 		name string
 		got  *HTTPSnapshot
@@ -116,29 +117,37 @@ func TestPageIconDataURL_Fallback(t *testing.T) {
 		{"declared unreachable: /favicon.ico", nil, favURL},
 	} {
 		calls := 0
-		got := pageIconDataURL(declared, func(u *url.URL) *HTTPSnapshot {
+		found := pagePicture(declared, func(u *url.URL) *HTTPSnapshot {
 			calls++
 			if u.String() != declared.String() {
 				t.Errorf("%s: fetched %s", c.name, u)
 			}
 			return c.got
-		}, fav)
-		if got != c.want {
+		}, favAt, fav)
+		if got := found.DataURL(); got != c.want {
 			t.Errorf("%s: got %.60q, want %.60q", c.name, got, c.want)
+		}
+		// Its address is where the picture came from: the declared icon, or /favicon.ico.
+		wantAt := declared.String()
+		if c.want == favURL {
+			wantAt = favAt.String()
+		}
+		if found.URL != wantAt {
+			t.Errorf("%s: icon address %q, want %q", c.name, found.URL, wantAt)
 		}
 		if calls != 1 {
 			t.Errorf("%s: %d fetches of the declared icon, want 1", c.name, calls)
 		}
 	}
-	if got := pageIconDataURL(nil, nil, fav); got != favURL {
-		t.Errorf("nothing declared: %q", got)
+	if got := pagePicture(nil, nil, favAt, fav); got.DataURL() != favURL || got.URL != favAt.String() {
+		t.Errorf("nothing declared: %q from %q", got.DataURL(), got.URL)
 	}
-	if got := pageIconDataURL(nil, nil, nil); got != "" {
-		t.Errorf("no icon at all: %q", got)
+	if got := pagePicture(nil, nil, favAt, nil); got.DataURL() != "" || got.URL != "" {
+		t.Errorf("no icon at all: %q from %q", got.DataURL(), got.URL)
 	}
 	big := &HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "image/x-icon"}, Body: append(icoBody, make([]byte, faviconReadCap)...)}
-	if got := pageIconDataURL(nil, nil, big); got != "" {
-		t.Errorf("an oversized /favicon.ico is shown cut off: %.40q", got)
+	if got := pagePicture(nil, nil, favAt, big); got.DataURL() != "" || got.URL != "" {
+		t.Errorf("an oversized /favicon.ico is shown cut off: %.40q from %q", got.DataURL(), got.URL)
 	}
 }
 
@@ -232,7 +241,7 @@ func scanOf(t *testing.T, s *d2Site, hostname string, timeout time.Duration) (na
 		t.Fatalf("generic web-page result: %d hits", len(hits))
 	}
 	r := &Result{SuggestedURL: hits[0].SuggestedURL, RawFingerprint: map[string]interface{}{}}
-	if d := p.pageIcon(context.Background(), port); d != "" {
+	if d := p.pageIcon(context.Background(), port).DataURL(); d != "" {
 		r.RawFingerprint["favicon_data_url"] = d
 	}
 	_, iconURL := SettleResultIcon(r, func(string) bool { return false })
@@ -424,13 +433,13 @@ func TestPageIcon_RootRedirectReadsTargetOnce(t *testing.T) {
 	p.OpenPorts = []int{port} // it answered (a probe asks only its open ports)
 	// The icon is read from the page the root redirects to, whichever check
 	// asks first, and that page is the probe's one cached request.
-	if got := p.pageIcon(context.Background(), port); got != dataURLOf("image/png", pngIcon) {
-		t.Fatalf("icon %.40q, want the redirect target's declared icon", got)
+	if got := p.pageIcon(context.Background(), port); got.DataURL() != dataURLOf("image/png", pngIcon) || !strings.HasSuffix(got.URL, "/logo.png") {
+		t.Fatalf("icon %.40q from %q, want the redirect target's declared icon", got.DataURL(), got.URL)
 	}
 	if _, err := p.HTTP(context.Background(), port, "/login"); err != nil { // the generic web-page check
 		t.Fatal(err)
 	}
-	if got := p.pageIcon(context.Background(), port); got != dataURLOf("image/png", pngIcon) {
+	if got := p.pageIcon(context.Background(), port).DataURL(); got != dataURLOf("image/png", pngIcon) {
 		t.Errorf("again: icon %.40q", got)
 	}
 	if hits["/login"] != 1 || hits["/logo.png"] != 1 {
@@ -465,14 +474,12 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	_, port := s.hostPort(t)
 	sinkOf(t, o).defs = []scanfacts.Detector{defOf(1, "Loopback", []int{port}, scanfacts.RuleBodyContains, "never-present-text")}
 	runLoopbackScan(t, o, store, "d2", "127.0.0.1", IntensityLight)
-	results, err := store.ListResults("d2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var row *Result
-	for _, r := range results {
-		if r.Port == port {
-			row = r
+	results := sinkResults(t, o)
+	var row *scanfacts.NewResult
+	var id int64
+	for i := range results {
+		if results[i].Port == port {
+			row, id = &results[i], int64(i+1) // the record sink's ids count from 1, in the order written
 		}
 	}
 	if row == nil {
@@ -480,16 +487,55 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	}
 	// The placeholder is passed over; loopback has no usable host name
 	// ("localhost" is not one), so the row is named by its address.
-	if row.SuggestedName != fmt.Sprintf("127.0.0.1 (port %d)", port) {
-		t.Errorf("row named %q, want the address", row.SuggestedName)
+	if row.Name != fmt.Sprintf("127.0.0.1 (port %d)", port) {
+		t.Errorf("row named %q, want the address", row.Name)
 	}
-	if _, iconURL := SettleResultIcon(row, nil); iconURL != dataURLOf("image/png", pngIcon) {
-		t.Errorf("row icon %.60q, want the page's logo", iconURL)
+	// The page's logo: its address in the tables, its picture held for Add while the scan is the latest.
+	if !strings.HasSuffix(row.PageIconURL, "/assets/logo.png") {
+		t.Errorf("row icon address %q, want the page's logo", row.PageIconURL)
+	}
+	if icon, ok := o.FoundIcon(id); !ok || icon.DataURL() != dataURLOf("image/png", pngIcon) || icon.URL != row.PageIconURL {
+		t.Errorf("row icon held %v: %.60q from %q, want the page's logo", ok, icon.DataURL(), icon.URL)
 	}
 	if n := s.count("/assets/logo.png"); n != 1 {
 		t.Errorf("declared icon fetched %d times in the scan, want 1", n)
 	}
 	if n := s.count("/favicon.ico"); n != 1 {
 		t.Errorf("/favicon.ico fetched %d times in the scan, want 1", n)
+	}
+}
+
+// Owner, 1.7: a page icon's picture is held in memory by its result while the scan is the latest, and goes
+// when the next scan starts (R3: before it looks at anything); a picture from a scan a newer one replaced is
+// never held.
+func TestPageIconPicturesGoWhenTheNextScanStarts(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	for _, id := range []string{"first", "next"} {
+		if _, err := store.CreateScan(id, "192.0.2.0/24", IntensityLight, "", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, _ := store.GetScan("first")
+	if !o.startRun(first, nil) {
+		t.Fatal("first scan didn't start")
+	}
+	icon := FoundIcon{URL: "http://192.0.2.5/favicon.ico", ContentType: "image/png", Body: pngIcon}
+	id := o.saveResult("first", scanfacts.NewResult{Host: "192.0.2.5", Port: 80, URL: "http://192.0.2.5/",
+		Detector: "core/http-fallback", Confidence: ConfidenceMedium, Category: CategoryOther, Name: "Thing",
+		PageIconURL: icon.URL}, icon)
+	if got, ok := o.FoundIcon(id); id == 0 || !ok || got.DataURL() != icon.DataURL() {
+		t.Fatalf("result %d: icon held %v", id, ok)
+	}
+	oldRun, _ := o.runOf("first")
+	next, _ := store.GetScan("next")
+	if !o.startRun(next, nil) {
+		t.Fatal("next scan didn't start")
+	}
+	if _, ok := o.FoundIcon(id); ok {
+		t.Error("the previous scan's picture is still held after the next scan started")
+	}
+	o.holdIcon(oldRun, id, icon) // an old worker's late write
+	if _, ok := o.FoundIcon(id); ok {
+		t.Error("a replaced scan's picture was held")
 	}
 }

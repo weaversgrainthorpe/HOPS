@@ -24,6 +24,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Address lookup (batch T): the tile dialog's "fill in Name and Icon from the
@@ -279,7 +280,7 @@ func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTP
 		}
 	}
 	// The icon shown and saved is the page's own by the one favicon rule
-	// (pageIconDataURL): the icon Add to HOPS's bookmark sent, else the best
+	// (pagePicture): the icon Add to HOPS's bookmark sent, else the best
 	// one the page declares, else /favicon.ico.
 	declared := deps.PageIcon
 	if declared == nil {
@@ -468,7 +469,7 @@ func lookupFetchAccept(ctx context.Context, client *http.Client, raw string, max
 }
 
 // lookupIcon is a looked-up page's site icon: the /favicon.ico answer, the
-// picture shown (pageIconDataURL) and what went wrong reading it.
+// picture shown (pagePicture) and what went wrong reading it.
 type lookupIcon struct {
 	favicon *HTTPSnapshot
 	dataURL string
@@ -489,7 +490,7 @@ func lookupPageIcon(ctx context.Context, client, noRedirect *http.Client, final,
 	fav, favErr := lookupGetFavicon(ctx, noRedirect, final)
 	out.failed = iconFetchFailed(fav, favErr)
 	out.favicon = fav
-	out.dataURL = pageIconDataURL(declared, func(at *url.URL) *HTTPSnapshot {
+	out.dataURL = pagePicture(declared, func(at *url.URL) *HTTPSnapshot {
 		snap, err := lookupGetIcon(ctx, client, at)
 		out.failed = out.failed || iconFetchFailed(snap, err)
 		if snap != nil && snap.Status >= 200 && snap.Status < 300 {
@@ -498,7 +499,7 @@ func lookupPageIcon(ctx context.Context, client, noRedirect *http.Client, final,
 			}
 		}
 		return snap
-	}, fav)
+	}, faviconURLFor(final), fav).DataURL()
 	return out
 }
 
@@ -582,6 +583,40 @@ func lookupErrorText(err error) string {
 		return "the secure (https) connection could not be set up"
 	}
 	return "the server did not answer properly"
+}
+
+// noAnswerCause is why a fetch got no answer, as its kind (scanfacts.NoAnswerCauses), for what a scan writes
+// into the tables; the same causes lookupErrorText words for Look up, which shows them at once.
+func noAnswerCause(err error) string {
+	var dnsErr *net.DNSError
+	var recErr tls.RecordHeaderError
+	var certErr *tls.CertificateVerificationError
+	var alert tls.AlertError
+	switch {
+	case errors.Is(err, errOutsideHome):
+		return scanfacts.NoAnswerNameOutside
+	case errors.Is(err, errBadPort):
+		return scanfacts.NoAnswerBadPort
+	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
+		return scanfacts.NoAnswerTimeout
+	case errors.As(err, &dnsErr):
+		return scanfacts.NoAnswerNameNotFound
+	case errors.Is(err, netguard.ErrBlocked):
+		return scanfacts.NoAnswerBlocked
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return scanfacts.NoAnswerRefused
+	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
+		return scanfacts.NoAnswerUnreachable
+	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err):
+		return scanfacts.NoAnswerClosed
+	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return scanfacts.NoAnswerClosedNoAnswer
+	case strings.Contains(err.Error(), "server gave HTTP response to HTTPS client"):
+		return scanfacts.NoAnswerPlainHTTP
+	case errors.As(err, &recErr) || errors.As(err, &certErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
+		return scanfacts.NoAnswerTLS
+	}
+	return scanfacts.NoAnswerOther
 }
 
 // serverHungUp: net/http's "server closed idle connection", which it also

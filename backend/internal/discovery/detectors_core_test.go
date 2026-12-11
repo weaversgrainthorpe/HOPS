@@ -5,11 +5,13 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
+	"github.com/weaversgrainthorpe/HOPS/internal/iconnames"
 )
 
 // Fingerprint fixtures for the bundled detectors. Every fixture is a
@@ -490,6 +492,28 @@ func TestBundledDetectorsWellFormed(t *testing.T) {
 		_, icon, _, _ := mdnsSuggest("192.0.2.1", "", mdnsInstance{Service: svc})
 		checkIconShips(t, "mDNS "+svc, icon, kept)
 	}
+	// Every icon a passive answer can be given, read from where each is chosen: a result is written into the
+	// tables with its icon, which they refuse unless it ships with HOPS (the whole result would be lost).
+	n := 0
+	for file, pattern := range map[string]*regexp.Regexp{
+		"orchestrator.go": regexp.MustCompile(`(?m)^\s*icon = "([^"]*)"`),
+		"ssdp.go":         regexp.MustCompile(`(?m)^\s*icon = "([^"]*)"`),
+		"snmp.go":         regexp.MustCompile(`(?m)^\s*return name, "([^"]*)", Category`),
+	} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := pattern.FindAllSubmatch(src, -1)
+		if len(found) == 0 {
+			t.Errorf("%s: no icons found: the check would pass over nothing", file)
+		}
+		for _, m := range found {
+			checkIconTaken(t, file, string(m[1]))
+			n++
+		}
+	}
+	t.Logf("checked %d passive icons", n)
 }
 
 // checkIconShips: icon is a pointer (owner ruling 2026-12-11: one way to name an icon) naming an icon that
@@ -509,6 +533,25 @@ func checkIconShips(t *testing.T, who, icon string, kept map[string]bool) {
 	}
 	if !kept[icon] {
 		t.Errorf("%s: iconify icon %q not in frontend/scripts/icon-keep.txt", who, icon)
+	}
+}
+
+// checkIconTaken: icon is a pointer the tables take for a result (store.BuiltInIcon's test): "app:<name>" a
+// bundled Dashboard Icon, any other "<set>:<name>" an icon in HOPS's built-in sets.
+func checkIconTaken(t *testing.T, who, icon string) {
+	t.Helper()
+	if app, ok := strings.CutPrefix(icon, "app:"); ok {
+		if _, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+app+".svg"); err != nil {
+			t.Errorf("%s: app icon %q isn't bundled", who, icon)
+		}
+		return
+	}
+	known, err := iconnames.Known(icon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(icon, ":") || !iconnames.Checked(icon) || !known {
+		t.Errorf("%s: icon %q isn't one HOPS ships (app:<name> or <set>:<name>)", who, icon)
 	}
 }
 

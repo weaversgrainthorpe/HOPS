@@ -17,10 +17,16 @@ type recordSink struct {
 	failStart    error
 	failWrites   error
 	failWarnings error // only AddWarning fails
+	failResults  error // only AddResult fails
 	// defs is the detector definitions Detectors answers (kept across scans, as settings are);
 	// failDetectors makes it fail.
 	defs          []scanfacts.Detector
 	failDetectors error
+	// tiles: the links tiles have (kept across scans, as tiles are): a row with one of them is Added, so
+	// SetResultDomain keeps its link, as the tables do. failMark makes SetResultDomain fail when it changes
+	// only the check (no link).
+	tiles    map[string]bool
+	failMark error
 }
 
 // sinkData is what the sink holds: the latest scan's facts.
@@ -115,6 +121,9 @@ func (s *recordSink) AddResult(_ context.Context, run scanfacts.Run, r scanfacts
 	if err := s.in("result", run, true); err != nil {
 		return 0, err
 	}
+	if s.failResults != nil {
+		return 0, s.failResults
+	}
 	s.results = append(s.results, r)
 	return int64(len(s.results)), nil
 }
@@ -128,13 +137,16 @@ func (s *recordSink) SetResultDomain(_ context.Context, run scanfacts.Run, id in
 	if id < 1 || int(id) > len(s.results) {
 		return false, scanfacts.ErrScanReplaced
 	}
+	if link == "" && s.failMark != nil {
+		return false, s.failMark
+	}
 	r := &s.results[id-1]
 	r.Domain = &dc
-	if link != "" && link != r.URL {
-		r.URL = link
-		return true, nil
+	if link == "" || s.tiles[r.URL] {
+		return false, nil
 	}
-	return false, nil
+	r.URL = link
+	return true, nil
 }
 
 func (s *recordSink) AddLeftOut(_ context.Context, run scanfacts.Run, l scanfacts.LeftOut) error {
@@ -238,6 +250,12 @@ func startRunIn(t *testing.T, o *Orchestrator, scanID string) {
 	o.mu.Lock()
 	o.runs[scanID] = run
 	o.mu.Unlock()
+}
+
+// sinkResults are the results o's latest scan wrote, as the tables hold them, in the order written.
+func sinkResults(t *testing.T, o *Orchestrator) []scanfacts.NewResult {
+	t.Helper()
+	return sinkOf(t, o).snapshot().results
 }
 
 // leftOutWhy is l with only its reason's values (the machine and port cleared), to compare with a want.

@@ -39,12 +39,10 @@ var (
 		discovery.DomainShared, discovery.DomainUsedByPort, discovery.DomainSharedLate, discovery.DomainNotTried}
 	// NoAnswerCauses: why an address gave no answer (today's lookupErrorText sentences, the file check's
 	// refused port, and a name that now leads outside the home network).
-	NoAnswerCauses = []string{"bad-port", "timeout", "name-not-found", "blocked", "refused", "unreachable", "closed",
-		"closed-no-answer", "plain-http", "tls", "other", "name-outside"}
+	NoAnswerCauses = scanfacts.NoAnswerCauses
 	// DomainWhys: why a name on Your domain gave no answer: the causes above, and the four ways its lookup
 	// failed (domainlinks.go's domainLookupWhy and the name with no address).
-	DomainWhys = append(append([]string(nil), NoAnswerCauses...), "dns-no-address", "dns-not-found", "dns-timeout",
-		"dns-error")
+	DomainWhys = scanfacts.DomainWhys
 	// FetchFailures: why a page stopped loading, or a redirect's page didn't answer (fetchFailWords).
 	FetchFailures = scanfacts.FetchFailures
 	// LeftOutReasons: why an address that answered isn't listed (leftout.go's sentences).

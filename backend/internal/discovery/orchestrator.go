@@ -97,6 +97,13 @@ type Orchestrator struct {
 	filePlansMu sync.Mutex
 	filePlans   map[string]*FilePlan
 
+	// foundIcons: the pictures of the latest scan's page icons, by result id, in memory only (owner, 1.7: the
+	// tables keep each icon's address; Add saves the picture, or fetches it again after a restart). Forgotten
+	// when the next scan starts (startRun); iconsToken is the run they belong to.
+	iconsMu    sync.Mutex
+	foundIcons map[int64]FoundIcon
+	iconsToken int64
+
 	// domainCheckers: each running network scan's checks of Your domain
 	// (domainlinks.go), by scan id; none when no domain is set.
 	domainMu       sync.Mutex
@@ -290,15 +297,56 @@ func (o *Orchestrator) leaveOut(scanID string, l scanfacts.LeftOut) {
 	}
 }
 
-// saveResult saves one result row. If it can't be saved, the scan says so
-// on its results page (never only in the log): the row would otherwise be
-// missing with no word about it.
-func (o *Orchestrator) saveResult(scanID string, r *Result) {
-	if err := o.store.InsertResult(r); err != nil {
-		slog.Error("discovery: failed to persist result", "component", "discovery",
+// saveResult writes one result into the tables, with the picture of its page's own icon (icon; none: no
+// picture), and answers its id (0: not saved). If it can't be saved, the scan says so on its results page
+// (never only in the log): the row would otherwise be missing with no word about it.
+func (o *Orchestrator) saveResult(scanID string, r scanfacts.NewResult, icon FoundIcon) int64 {
+	run, ok := o.runOf(scanID)
+	err := errNoRun
+	var id int64
+	if ok {
+		id, err = o.sink.AddResult(sinkCtx(), run, r)
+	}
+	if err != nil {
+		if o.replaced(scanID, err) {
+			return 0
+		}
+		slog.Error("discovery: failed to save a result", "component", "discovery",
 			"scan_id", scanID, "host", r.Host, "port", r.Port, "error", err)
 		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnResultNotSaved})
+		return 0
 	}
+	o.holdIcon(run, id, icon)
+	return id
+}
+
+// holdIcon keeps the picture of result id's page icon in memory while run is the latest scan.
+func (o *Orchestrator) holdIcon(run scanfacts.Run, id int64, icon FoundIcon) {
+	if len(icon.Body) == 0 {
+		return
+	}
+	o.iconsMu.Lock()
+	defer o.iconsMu.Unlock()
+	if o.foundIcons == nil || run.Token != o.iconsToken {
+		return // a newer scan started: this one's pictures are gone with its results
+	}
+	o.foundIcons[id] = icon
+}
+
+// forgetIcons drops every held picture; a scan starting next holds its own (token).
+func (o *Orchestrator) forgetIcons(token int64) {
+	o.iconsMu.Lock()
+	o.foundIcons, o.iconsToken = map[int64]FoundIcon{}, token
+	o.iconsMu.Unlock()
+}
+
+// FoundIcon is the picture of the latest scan's result id's page icon, while HOPS still holds it (false: none
+// held, as after a restart: Add then fetches it again from the result's page icon address).
+func (o *Orchestrator) FoundIcon(id int64) (FoundIcon, bool) {
+	o.iconsMu.Lock()
+	defer o.iconsMu.Unlock()
+	f, ok := o.foundIcons[id]
+	return f, ok
 }
 
 // Warnings is every warning said for scanID (saved or not), in order.
@@ -779,20 +827,33 @@ func (o *Orchestrator) runScan(scanID string) {
 	// Before the scan is marked finished (its page then reads every row
 	// again): rows whose name turned out shared go back to their address.
 	if domainLinks != nil {
-		failed, added := domainLinks.revise(o.store, scanID)
-		if failed > 0 {
-			o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnNameLinkNotReverted, Count: failed})
-		}
-		if added > 0 {
-			o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnNameLinkAdded, Count: added})
-		}
-		for _, w := range unmarkedWarnings(domainLinks.unmarked) {
-			o.addWarning(scanID, w)
-		}
-		domainLinks.logSummary(scanID)
+		o.reviseDomainLinks(scanID, domainLinks)
 	}
 
 	o.finishScan(scanID, ctx, maxMinutes)
+}
+
+// reviseDomainLinks corrects the rows of the names found shared after they were saved (revise), while the
+// scan still runs, and says on the scan what it couldn't do.
+func (o *Orchestrator) reviseDomainLinks(scanID string, c *domainChecker) {
+	run, ok := o.runOf(scanID)
+	if !ok {
+		return // never started in the tables: it saved no rows
+	}
+	failed, added, unmarked, err := c.revise(sinkCtx(), o.sink, run)
+	if err != nil && o.replaced(scanID, err) {
+		return
+	}
+	if failed > 0 {
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnNameLinkNotReverted, Count: failed})
+	}
+	if added > 0 {
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnNameLinkAdded, Count: added})
+	}
+	for _, w := range unmarkedWarnings(unmarked) {
+		o.addWarning(scanID, w)
+	}
+	c.logSummary(scanID)
 }
 
 // unmarkedWarnings is the scan warning for each tile's row revise couldn't
@@ -1326,45 +1387,42 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	}
 
 	persistHit := func(ctx context.Context, det Detector, hit EmittedHit) {
-		// The page's own icon by the one favicon rule (Probe.pageIcon),
-		// stashed as a data: address for the results list (and the tile Add
-		// makes). Requests are shared through the probe's cache, so a port's
-		// icons are fetched once however many results it gives.
-		fp := hit.RawFingerprint
-		if fp == nil {
-			fp = map[string]interface{}{}
-		}
-		if icon := probe.pageIcon(ctx, hit.Port); icon != "" {
-			fp["favicon_data_url"] = icon
-		}
-
+		// The page's own icon by the one favicon rule (Probe.pageIcon): its
+		// address goes into the tables, its picture is held in memory for
+		// Add (saveResult). Requests are shared through the probe's cache, so
+		// a port's icons are fetched once however many results it gives.
+		icon := probe.pageIcon(ctx, hit.Port)
 		cat := hit.Category
 		if cat == "" {
 			cat = CategoryOther
 		}
-		r := &Result{
-			ID:             newID(),
-			ScanID:         scanID,
-			Host:           host,
-			Hostname:       probe.Hostname,
-			Port:           hit.Port,
-			DetectorID:     det.ID(),
-			Confidence:     hit.Confidence,
-			Category:       cat,
-			SuggestedName:  hit.SuggestedName,
-			SuggestedIcon:  hit.SuggestedIcon,
-			SuggestedURL:   probe.addressByName(hit.SuggestedURL, hit.Port),
-			SuggestedDesc:  hit.SuggestedDesc,
-			RawFingerprint: fp,
-			CurateState:    CuratePending,
+		r := scanfacts.NewResult{
+			Host:        host,
+			HostName:    probe.Hostname,
+			Port:        hit.Port,
+			URL:         probe.addressByName(hit.SuggestedURL, hit.Port),
+			Detector:    det.ID(),
+			Confidence:  hit.Confidence,
+			Category:    cat,
+			Name:        hit.SuggestedName,
+			Description: hit.SuggestedDesc,
+			Icon:        hit.SuggestedIcon,
+			PageIconURL: icon.URL,
+			HTTPCode:    hit.HTTPCode,
+			Server:      hit.Server,
+			NameSource:  hit.NameSource,
 		}
 		// Its link on Your domain, tried within the scan's own time limit
 		// (scanCtx), not the machine's: a machine that used up its time
 		// still has its row's link tried.
-		if dc := o.domainCheckerFor(scanID); dc != nil {
-			dc.apply(scanCtx, det, probe.Hostname, r)
+		dc := o.domainCheckerFor(scanID)
+		tried := ""
+		if dc != nil {
+			tried = dc.apply(scanCtx, det, probe.Hostname, &r)
 		}
-		o.saveResult(scanID, r)
+		if id := o.saveResult(scanID, r, icon); id != 0 && dc != nil {
+			dc.saved(tried, id, r)
+		}
 	}
 
 	// The machine ran out of its time (Task 118): never dropped silently.
@@ -1597,63 +1655,24 @@ func newHostAllowlist(hosts []string) hostAllowlist {
 // (admin curates).
 func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHints) {
 	hostname := hints.Hostname(host)
+	save := func(r scanfacts.NewResult) {
+		r.Host, r.HostName, r.Confidence = host, hostname, ConfidenceMedium
+		if dc := o.domainCheckerFor(scanID); dc != nil {
+			dc.notTried(hostname, &r) // no detector named it: said, never silent
+		}
+		o.saveResult(scanID, r, FoundIcon{})
+	}
 
 	for _, inst := range hints.MDNSFor(host) {
 		name, icon, desc, url := mdnsSuggest(host, hostname, inst)
-		r := &Result{
-			ID:            NewID(),
-			ScanID:        scanID,
-			Host:          host,
-			Hostname:      hostname,
-			Port:          inst.Port,
-			DetectorID:    "passive/mdns",
-			Confidence:    ConfidenceMedium,
-			Category:      categoryForMDNSService(inst.Service),
-			SuggestedName: name,
-			SuggestedIcon: icon,
-			SuggestedURL:  url,
-			SuggestedDesc: desc,
-			RawFingerprint: map[string]interface{}{
-				"source":   "mdns",
-				"service":  inst.Service,
-				"target":   inst.Target,
-				"instance": inst.Instance,
-			},
-			CurateState: CuratePending,
-		}
-		if dc := o.domainCheckerFor(scanID); dc != nil {
-			dc.notTried(hostname, r) // no detector named it: said, never silent
-		}
-		o.saveResult(scanID, r)
+		save(scanfacts.NewResult{Port: inst.Port, URL: url, Detector: "passive/mdns",
+			Category: categoryForMDNSService(inst.Service), Name: name, Description: desc, Icon: icon})
 	}
 
 	if snmp, ok := hints.SNMPFor(host); ok {
 		name, icon, cat, desc := snmpSuggest(snmp)
-		r := &Result{
-			ID:            NewID(),
-			ScanID:        scanID,
-			Host:          host,
-			Hostname:      hostname,
-			Port:          0,
-			DetectorID:    "passive/snmp",
-			Confidence:    ConfidenceMedium,
-			Category:      cat,
-			SuggestedName: name,
-			SuggestedIcon: icon,
-			SuggestedURL:  "http://" + host,
-			SuggestedDesc: desc,
-			RawFingerprint: map[string]interface{}{
-				"source":      "snmp",
-				"sysDescr":    snmp.SysDescr,
-				"sysName":     snmp.SysName,
-				"sysLocation": snmp.SysLocation,
-			},
-			CurateState: CuratePending,
-		}
-		if dc := o.domainCheckerFor(scanID); dc != nil {
-			dc.notTried(hostname, r) // no detector named it: said, never silent
-		}
-		o.saveResult(scanID, r)
+		save(scanfacts.NewResult{URL: "http://" + host, Detector: "passive/snmp", Category: cat, Name: name,
+			Description: desc, Icon: icon})
 	}
 
 	for _, dev := range hints.SSDPFor(host) {
@@ -1661,34 +1680,8 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 		// SSDP devices rarely have a browser-clickable URL — the
 		// LOCATION points at the description XML, not the user UI.
 		// Fall back to http://<ip>/ so the admin can edit it.
-		url := "http://" + host
-		r := &Result{
-			ID:            NewID(),
-			ScanID:        scanID,
-			Host:          host,
-			Hostname:      hostname,
-			Port:          0,
-			DetectorID:    "passive/ssdp",
-			Confidence:    ConfidenceMedium,
-			Category:      cat,
-			SuggestedName: name,
-			SuggestedIcon: icon,
-			SuggestedURL:  url,
-			SuggestedDesc: desc,
-			RawFingerprint: map[string]interface{}{
-				"source":       "ssdp",
-				"deviceType":   dev.DeviceType,
-				"manufacturer": dev.Manufacturer,
-				"modelName":    dev.ModelName,
-				"location":     dev.Location,
-				"server":       dev.Server,
-			},
-			CurateState: CuratePending,
-		}
-		if dc := o.domainCheckerFor(scanID); dc != nil {
-			dc.notTried(hostname, r) // no detector named it: said, never silent
-		}
-		o.saveResult(scanID, r)
+		save(scanfacts.NewResult{URL: "http://" + host, Detector: "passive/ssdp", Category: cat, Name: name,
+			Description: desc, Icon: icon})
 	}
 }
 

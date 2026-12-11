@@ -218,7 +218,7 @@ func snmpSuggest(r snmpResult) (name, icon, category, desc string) {
 		strings.Contains(lower, "ipmi"), strings.Contains(lower, "bmc"):
 		return name, "mdi:server", CategoryVirtualization, desc
 	case strings.Contains(lower, "synology"), strings.Contains(lower, "diskstation"):
-		return name, "synology", CategoryStorage, desc
+		return name, "app:synology", CategoryStorage, desc
 	}
 	return name, "mdi:lan", CategoryNetwork, desc
 }

@@ -25,7 +25,6 @@ package discovery
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -33,6 +32,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // The outcomes of a row's domain check (DomainCheck.Outcome). Stored, and
@@ -60,7 +61,9 @@ const (
 	DomainUnreadable = "unreadable"
 )
 
-// DomainCheck is what a scan found when it tried a row's link on Your domain.
+// DomainCheck is what an old scan (from before phase 3.7a) found when it tried a row's link on Your domain, as the
+// old store kept it: read for the old routes until they move to the tables (phase 3.7b). A scan now writes
+// scanfacts.DomainCheck.
 type DomainCheck struct {
 	Outcome string `json:"outcome"`
 	// Name is the name tried (proxmox.example.com), URL its link.
@@ -141,21 +144,26 @@ type domainChecker struct {
 	// usedBy: the port of the row on a machine that took a name's link, by
 	// name (one row per machine gets it).
 	usedBy map[string]int
-	// rows: the owner's rows of each name, so a name found shared only
-	// after they were saved is corrected at the scan's end (revise).
-	rows   map[string][]*Result
+	// rows: the owner's saved rows of each name, so a name found shared
+	// only after they were saved is corrected at the scan's end (revise).
+	rows   map[string][]domainRow
 	counts map[string]int
-	// unmarked: the names of tiles' rows revise couldn't mark as shared
-	// (Task 161): the scan's warning names each.
-	unmarked []string
+}
+
+// domainRow is a saved row whose link was tried on a name: its id in the tables, what the check found, and
+// the name its tile would have.
+type domainRow struct {
+	id   int64
+	dc   scanfacts.DomainCheck
+	tile string
 }
 
 // domainPage is one name's answer.
 type domainPage struct {
 	done    chan struct{}
 	outcome string // "" answered (ans), else DomainNoAnswer or DomainOutside
-	why     string
-	cut     bool // the scan ended before it had an answer
+	why     string // no answer: one of scanfacts.DomainWhys
+	cut     bool   // the scan ended before it had an answer
 	ans     fileAnswer
 }
 
@@ -168,7 +176,7 @@ func newDomainChecker(domain string, dets []Detector, names map[string]string) *
 		domain: domain, fr: fr, clients: newFileClients(fr),
 		dets: map[string]httpFingerprintDetector{}, sem: make(chan struct{}, domainCheckWorkers),
 		pages: map[string]*domainPage{}, owner: map[string]string{}, shared: map[string]bool{},
-		usedBy: map[string]int{}, rows: map[string][]*Result{}, counts: map[string]int{},
+		usedBy: map[string]int{}, rows: map[string][]domainRow{}, counts: map[string]int{},
 	}
 	for _, d := range dets {
 		if hp, ok := d.(httpFingerprintDetector); ok {
@@ -191,27 +199,28 @@ func newDomainChecker(domain string, dets []Detector, names map[string]string) *
 }
 
 // byAddress: the row's link is by its own address (not already by a name).
-func byAddress(r *Result) bool {
-	u, err := url.Parse(r.SuggestedURL)
+func byAddress(r *scanfacts.NewResult) bool {
+	u, err := url.Parse(r.URL)
 	return err == nil && u.Hostname() == r.Host
 }
 
 // check tries the domain link for one row (r.Host its address, r.Port its
-// port, r.SuggestedURL its link by address); hostname is the address's name
+// port, r.URL its link by address); hostname is the address's name
 // and detID the detector that matched there. ctx is the whole scan's. It is
-// nil when there is nothing to try (no name). A row with no app to compare
-// (the generic fallback found it) is not tried, and says so.
-func (c *domainChecker) check(ctx context.Context, r *Result, hostname, detID string) *DomainCheck {
+// nil when there is nothing to try (no name); name is the name tried. A row
+// with no app to compare (the generic fallback found it) is not tried, and
+// says so.
+func (c *domainChecker) check(ctx context.Context, r *scanfacts.NewResult, hostname, detID string) (dc *scanfacts.DomainCheck, name string) {
 	name, ok := domainCandidate(hostname, c.domain)
 	if !ok {
-		return nil
+		return nil, ""
 	}
-	dc := &DomainCheck{Name: name, URL: domainLinkURL(name), AddressURL: r.SuggestedURL}
+	dc = &scanfacts.DomainCheck{URL: domainLinkURL(name), AddressURL: r.URL}
 	defer c.count(dc)
 	d, ok := c.dets[detID]
 	if !ok {
 		dc.Outcome = DomainNotTried
-		return dc
+		return dc, name
 	}
 
 	c.mu.Lock()
@@ -227,10 +236,10 @@ func (c *domainChecker) check(ctx context.Context, r *Result, hostname, detID st
 	switch {
 	case shared:
 		dc.Outcome = DomainShared
-		return dc
+		return dc, name
 	case used:
 		dc.Outcome, dc.Port = DomainUsedByPort, usedPort
-		return dc
+		return dc, name
 	}
 
 	page := c.page(ctx, name, dc.URL)
@@ -261,20 +270,21 @@ func (c *domainChecker) check(ctx context.Context, r *Result, hostname, detID st
 			dc.Outcome, dc.App = DomainDifferent, c.whatAnswered(page.ans)
 		}
 	}
-	return dc
+	return dc, name
 }
 
-// domainRedirectTarget is the host a redirect answer sends visitors to, in words.
+// domainRedirectTarget is the host a redirect answer sends visitors to ("" when it doesn't name one: worded
+// as another page when shown).
 func domainRedirectTarget(ans fileAnswer) string {
 	if ans.snap != nil && ans.final != nil {
 		if next, err := ans.final.Parse(ans.snap.Headers["location"]); err == nil && next.Host != "" {
 			return capText(next.Host, maxTargetLen)
 		}
 	}
-	return "another page"
+	return ""
 }
 
-func (c *domainChecker) count(dc *DomainCheck) {
+func (c *domainChecker) count(dc *scanfacts.DomainCheck) {
 	c.mu.Lock()
 	c.counts[dc.Outcome]++
 	c.mu.Unlock()
@@ -340,7 +350,7 @@ func (c *domainChecker) page(ctx context.Context, name, link string) *domainPage
 		return p
 	}
 	if len(ips) == 0 {
-		p.outcome, p.why = DomainNoAnswer, "your DNS server has no address for the name"
+		p.outcome, p.why = DomainNoAnswer, scanfacts.DomainWhyNoAddress
 		return p
 	}
 	if !slices.ContainsFunc(ips, homeAddrIP) {
@@ -352,7 +362,7 @@ func (c *domainChecker) page(ctx context.Context, name, link string) *domainPage
 	case ans.cut:
 		p.cut = true
 	case ans.state == FileCheckNoAnswer:
-		p.outcome, p.why = DomainNoAnswer, ans.errText
+		p.outcome, p.why = DomainNoAnswer, ans.cause
 	case ans.state == FileCheckOutside:
 		p.outcome = DomainOutside
 	default:
@@ -361,19 +371,19 @@ func (c *domainChecker) page(ctx context.Context, name, link string) *domainPage
 	return p
 }
 
-// domainLookupWhy says why a name's lookup gave no address: a name that
+// domainLookupWhy is why a name's lookup gave no address, as its kind (scanfacts.DomainWhys): a name that
 // doesn't exist is not the same as a DNS server that couldn't be asked.
 func domainLookupWhy(err error) string {
 	var de *net.DNSError
 	switch {
 	case errors.As(err, &de) && de.IsNotFound:
-		return "your DNS server says the name doesn't exist"
+		return scanfacts.DomainWhyNotFound
 	case errors.As(err, &de) && de.IsTimeout, errors.Is(err, context.DeadlineExceeded):
-		return "your DNS server didn't answer in time, so HOPS couldn't look the name up"
+		return scanfacts.DomainWhyTimeout
 	case errors.As(err, &de):
-		return "HOPS couldn't look the name up: your DNS server answered with an error"
+		return scanfacts.DomainWhyError
 	}
-	return lookupErrorText(err)
+	return noAnswerCause(err)
 }
 
 // sameApp: the row's detector recognises the page at the link by its
@@ -406,8 +416,8 @@ func (c *domainChecker) sameApp(ctx context.Context, d httpFingerprintDetector, 
 }
 
 // whatAnswered names what answered at a link that isn't the row's app: the
-// app another detector recognises, else the page's title, else what kind of
-// answer it was.
+// app another detector recognises, else the page's title, else "" (not
+// recognised: worded when shown).
 func (c *domainChecker) whatAnswered(ans fileAnswer) string {
 	for _, d := range c.order {
 		if content, _ := d.matchKinds(ans.snap); content {
@@ -419,38 +429,48 @@ func (c *domainChecker) whatAnswered(ans fileAnswer) string {
 			return capText(t, maxTargetLen)
 		}
 	}
-	if ans.status >= 400 {
-		return fmt.Sprintf("an error page, code %d", ans.status)
-	}
-	return "a page HOPS doesn't recognise"
+	return ""
 }
 
 // apply tries the domain link for a row about to be saved, and uses it as
 // the row's link when the same app answered there. Only a row whose link is
 // by its address is tried (the gateway's may already be by its name); a row
-// the fallback found is marked not tried (no app to compare).
-func (c *domainChecker) apply(ctx context.Context, det Detector, hostname string, r *Result) {
+// the fallback found is marked not tried (no app to compare). It answers the
+// name to give saved once the row is in the tables ("" when the row needn't
+// be corrected later).
+func (c *domainChecker) apply(ctx context.Context, det Detector, hostname string, r *scanfacts.NewResult) string {
 	if !byAddress(r) {
-		return
+		return ""
 	}
-	dc := c.check(ctx, r, hostname, det.ID())
+	dc, name := c.check(ctx, r, hostname, det.ID())
 	if dc == nil {
-		return
+		return ""
 	}
-	r.DomainCheck = dc
+	r.Domain = dc
 	if dc.Outcome == DomainSame {
-		r.SuggestedURL = dc.URL
+		r.URL = dc.URL
 	}
 	c.mu.Lock()
-	if c.owner[dc.Name] == r.Host && dc.Outcome != DomainShared && dc.Outcome != DomainNotTried {
-		c.rows[dc.Name] = append(c.rows[dc.Name], r)
+	defer c.mu.Unlock()
+	if c.owner[name] == r.Host && dc.Outcome != DomainShared && dc.Outcome != DomainNotTried {
+		return name
 	}
+	return ""
+}
+
+// saved keeps a row apply tried on name, once it is in the tables as id, so revise can correct it.
+func (c *domainChecker) saved(name string, id int64, r scanfacts.NewResult) {
+	if name == "" || r.Domain == nil {
+		return
+	}
+	c.mu.Lock()
+	c.rows[name] = append(c.rows[name], domainRow{id: id, dc: *r.Domain, tile: tileNameOf(r)})
 	c.mu.Unlock()
 }
 
 // notTried marks a row no detector named (a device that only announced
 // itself) as not tried, when its address has a name: never silent.
-func (c *domainChecker) notTried(hostname string, r *Result) {
+func (c *domainChecker) notTried(hostname string, r *scanfacts.NewResult) {
 	if !byAddress(r) {
 		return
 	}
@@ -458,18 +478,22 @@ func (c *domainChecker) notTried(hostname string, r *Result) {
 	if !ok {
 		return
 	}
-	r.DomainCheck = &DomainCheck{Outcome: DomainNotTried, Name: name, URL: domainLinkURL(name), AddressURL: r.SuggestedURL}
-	c.count(r.DomainCheck)
+	r.Domain = &scanfacts.DomainCheck{Outcome: DomainNotTried, URL: domainLinkURL(name), AddressURL: r.URL}
+	c.count(r.Domain)
 }
 
-// revise corrects, at the scan's end, the saved rows of a name that turned
-// out to be shared with another address after they were saved: they go back
-// to their address and say the name is shared (used for neither). It
-// returns how many rows couldn't be corrected, and how many were already
-// added as tiles (left as they are, each marked so its line says so).
-func (c *domainChecker) revise(store *Store, scanID string) (failed, added int) {
+// revise corrects, at the scan's end (while it still runs), the saved rows of
+// a name that turned out to be shared with another address after they were
+// saved: they go back to their address and say the name is shared (used for
+// neither). A row whose link a tile already has keeps its link (the tile has
+// it) and is marked so its line says so. It answers how many rows couldn't be
+// corrected, how many were already tiles, and the tile names of those that
+// couldn't be marked (the scan's warning names each). err is
+// scanfacts.ErrScanReplaced when the scan was replaced or cleared: nothing
+// more is written for it.
+func (c *domainChecker) revise(ctx context.Context, sink scanfacts.Sink, run scanfacts.Run) (failed, added int, unmarked []string, err error) {
 	c.mu.Lock()
-	var fix []*Result
+	var fix []domainRow
 	for name, rows := range c.rows {
 		if c.shared[name] {
 			fix = append(fix, rows...)
@@ -477,47 +501,44 @@ func (c *domainChecker) revise(store *Store, scanID string) (failed, added int) 
 	}
 	c.mu.Unlock()
 	for _, r := range fix {
-		dc := *r.DomainCheck
-		was := dc.Outcome
-		dc.Outcome, dc.App, dc.Why, dc.Target, dc.Port = DomainShared, "", "", "", 0
-		changed, err := store.ReviseResultDomain(scanID, r.ID, dc.AddressURL, &dc)
+		dc := scanfacts.DomainCheck{Outcome: DomainShared, URL: r.dc.URL, AddressURL: r.dc.AddressURL}
+		changed, err := sink.SetResultDomain(ctx, run, r.id, dc.AddressURL, dc)
+		if errors.Is(err, scanfacts.ErrScanReplaced) {
+			return failed, added, unmarked, err
+		}
 		if err != nil {
-			slog.Error("discovery: couldn't correct a row whose name is shared", "component", "discovery", "scan_id", scanID, "error", err)
+			slog.Error("discovery: couldn't correct a row whose name is shared", "component", "discovery", "error", err)
 			failed++
 			continue
 		}
 		if !changed {
 			// Already a tile: its link stays (the tile has it), its line
 			// says the name turned out shared, and the count is kept.
-			late := *r.DomainCheck
-			late.Outcome = DomainSharedLate
-			if err := store.MarkResultDomain(scanID, r.ID, &late); err != nil {
-				slog.Error("discovery: couldn't mark a tile's row whose name is shared", "component", "discovery", "scan_id", scanID, "error", err)
+			dc.Outcome = DomainSharedLate
+			if _, err := sink.SetResultDomain(ctx, run, r.id, "", dc); err != nil {
+				if errors.Is(err, scanfacts.ErrScanReplaced) {
+					return failed, added, unmarked, err
+				}
+				slog.Error("discovery: couldn't mark a tile's row whose name is shared", "component", "discovery", "error", err)
 				// Named in the scan's warning (Task 161, M7): its own line can't say it.
-				name := tileNameOf(r)
-				c.mu.Lock()
-				c.unmarked = append(c.unmarked, name)
-				c.mu.Unlock()
+				unmarked = append(unmarked, r.tile)
 			}
 			added++
 			continue
 		}
 		c.mu.Lock()
-		c.counts[was]--
+		c.counts[r.dc.Outcome]--
 		c.counts[DomainShared]++
 		c.mu.Unlock()
 	}
-	return failed, added
+	return failed, added, unmarked, nil
 }
 
-// tileNameOf is the name a row's tile has: the name typed for it before
-// Add, else HOPS's suggestion, else its address (fix round, M-e).
-func tileNameOf(r *Result) string {
-	if n, ok := r.CurateOverrides["name"].(string); ok && strings.TrimSpace(n) != "" {
-		return strings.TrimSpace(n)
-	}
-	if r.SuggestedName != "" {
-		return r.SuggestedName
+// tileNameOf is the name a row's tile has: HOPS's suggestion, else its
+// address.
+func tileNameOf(r scanfacts.NewResult) string {
+	if r.Name != "" {
+		return r.Name
 	}
 	return r.Host
 }

@@ -172,10 +172,7 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 	startRunIn(t, o, scanID)
 	o.probeHost(context.Background(), scanID, "127.0.0.1", ports, newPassiveHints(), nil)
 
-	rows, err := store.ListResults(scanID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rows := sinkResults(t, o)
 	listed := map[int]bool{}
 	for _, r := range rows {
 		listed[r.Port] = true

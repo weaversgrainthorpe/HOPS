@@ -391,7 +391,7 @@ func TestGatewayHTTPSAsksByName(t *testing.T) {
 	// Not the gateway: asked by address only, so the handshake fails and the
 	// port is left out with why.
 	o.probeHost(context.Background(), "sni", "127.0.0.1", []int{port}, nil, nil)
-	if rows, _ := store.ListResults("sni"); len(rows) != 0 {
+	if rows := sinkResults(t, o); len(rows) != 0 {
 		t.Fatalf("listed by address: %+v", rows[0])
 	}
 	left := sinkLeftOut(t, o)
@@ -409,15 +409,15 @@ func TestGatewayHTTPSAsksByName(t *testing.T) {
 	if !hit || !reflect.DeepEqual(open, []int{port}) || gp.name != name {
 		t.Fatalf("hit=%v open=%v name=%q", hit, open, gp.name)
 	}
-	rows, _ := store.ListResults("sni2")
+	rows := sinkResults(t, o)
 	if len(rows) != 1 {
 		t.Fatalf("rows = %d", len(rows))
 	}
-	if want := fmt.Sprintf("https://%s:%d", name, port); rows[0].SuggestedURL != want {
-		t.Errorf("address = %q, want %q", rows[0].SuggestedURL, want)
+	if want := fmt.Sprintf("https://%s:%d", name, port); rows[0].URL != want {
+		t.Errorf("address = %q, want %q", rows[0].URL, want)
 	}
-	if rows[0].SuggestedName != "OPNsense" {
-		t.Errorf("name = %q", rows[0].SuggestedName)
+	if rows[0].Name != "OPNsense" {
+		t.Errorf("name = %q", rows[0].Name)
 	}
 	if got, _ := hosts.Load().(string); got != fmt.Sprintf("%s:%d", name, port) {
 		t.Errorf("Host header = %q", got)
@@ -448,8 +448,8 @@ func TestGatewayHTTPSFallsBackToAddress(t *testing.T) {
 	}
 	startRunIn(t, o, "fb")
 	o.probeHostAs(context.Background(), "fb", "127.0.0.1", []int{port}, nil, nil, &gatewayProbe{})
-	rows, _ := store.ListResults("fb")
-	if len(rows) != 1 || rows[0].SuggestedURL != fmt.Sprintf("https://127.0.0.1:%d", port) || rows[0].SuggestedName != "Router" {
+	rows := sinkResults(t, o)
+	if len(rows) != 1 || rows[0].URL != fmt.Sprintf("https://127.0.0.1:%d", port) || rows[0].Name != "Router" {
 		t.Fatalf("rows = %+v", rows)
 	}
 }
@@ -527,8 +527,8 @@ func TestScanChecksGateway(t *testing.T) {
 		g.Address != "127.0.0.1" || !reflect.DeepEqual(g.Ports, []int{port}) {
 		t.Fatalf("outside = %+v", g)
 	}
-	rows, _ := store.ListResults("outside")
-	var gwRows []*Result
+	rows := sinkResults(t, o)
+	var gwRows []scanfacts.NewResult
 	for _, r := range rows {
 		if r.Host == "127.0.0.1" {
 			gwRows = append(gwRows, r)
@@ -649,8 +649,8 @@ func TestGatewayMadeUpNameNeverUsed(t *testing.T) {
 	if gp.name != "" {
 		t.Fatalf("name = %q", gp.name)
 	}
-	rows, _ := store.ListResults("mu")
-	if len(rows) != 1 || rows[0].Hostname != "" || strings.Contains(rows[0].SuggestedURL, "_gateway") || strings.Contains(rows[0].SuggestedName, "_gateway") {
+	rows := sinkResults(t, o)
+	if len(rows) != 1 || rows[0].HostName != "" || strings.Contains(rows[0].URL, "_gateway") || strings.Contains(rows[0].Name, "_gateway") {
 		t.Fatalf("rows = %+v", rows)
 	}
 	if h, _ := hosts.Load().(string); strings.Contains(h, "_gateway") {
@@ -678,8 +678,8 @@ func TestGatewayRedirectToItsNameFollowed(t *testing.T) {
 	}
 	startRunIn(t, o, "rd")
 	o.probeHostAs(context.Background(), "rd", "127.0.0.1", []int{port}, nil, nil, &gatewayProbe{})
-	rows, _ := store.ListResults("rd")
-	if len(rows) != 1 || rows[0].SuggestedName != "OPNsense" {
+	rows := sinkResults(t, o)
+	if len(rows) != 1 || rows[0].Name != "OPNsense" {
 		left := sinkLeftOut(t, o)
 		t.Fatalf("rows = %+v, left out = %+v", rows, left)
 	}

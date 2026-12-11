@@ -229,10 +229,10 @@ func TestSlowMachinesFitTheirTime(t *testing.T) {
 				}
 			}
 			// Every open port ends with a result or a Not listed line (Task 118).
-			rows, _ := store.ListResults("slow")
+			rows := sinkResults(t, o)
 			left := sinkLeftOut(t, o)
 			for _, p := range open {
-				ok := slices.ContainsFunc(rows, func(r *Result) bool { return r.Port == p }) ||
+				ok := slices.ContainsFunc(rows, func(r scanfacts.NewResult) bool { return r.Port == p }) ||
 					slices.ContainsFunc(left, func(l scanfacts.LeftOut) bool { return l.Port == p })
 				if !ok {
 					t.Errorf("port %d has neither a result nor a Not listed line", p)
@@ -378,21 +378,12 @@ func TestAppCheckResultsAreDeterministic(t *testing.T) {
 		if _, err := store.CreateScan(id, "127.0.0.1", IntensityLight, "", 0); err != nil {
 			t.Fatal(err)
 		}
+		startRunIn(t, o, id)
 		o.probeHostAs(context.Background(), id, "127.0.0.1", []int{a.port, b.port, c.port}, nil, dets, nil)
-		rows, err := store.db.Query(`SELECT detector_id, port FROM scan_results WHERE scan_id = ? ORDER BY rowid`, id)
-		if err != nil {
-			t.Fatal(err)
-		}
 		var got []string
-		for rows.Next() {
-			var det string
-			var port int
-			if err := rows.Scan(&det, &port); err != nil {
-				t.Fatal(err)
-			}
-			got = append(got, fmt.Sprintf("%s@%d", det, port))
+		for _, r := range sinkResults(t, o) { // in the order written
+			got = append(got, fmt.Sprintf("%s@%d", r.Detector, r.Port))
 		}
-		rows.Close()
 		if run == 0 {
 			want = got
 			if len(want) < 10 {

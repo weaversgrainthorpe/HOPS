@@ -403,8 +403,8 @@ func (c *probeCache) get(ctx context.Context, port int, path string, ask bool) (
 	return e.snap, e.err
 }
 
-// pageIcon is port's page icon as a data: address by the one favicon rule
-// (pageicon.go), or "". The page is the root page, or the page a same-host
+// pageIcon is port's page icon (its address and picture) by the one favicon rule
+// (pageicon.go), or none. The page is the root page, or the page a same-host
 // root redirect leads to (the probe's cached request, the one the generic
 // web-page check makes for every port that answered: one fixed page per
 // port, whatever ran first, so the icon never depends on the order of the
@@ -412,9 +412,9 @@ func (c *probeCache) get(ctx context.Context, port int, path string, ask bool) (
 // extra request, the declared icon, and only on the service's own host and
 // port; an icon request that redirects is followed once, and only to the same
 // host and port (iconHTTP).
-func (p *Probe) pageIcon(ctx context.Context, port int) string {
+func (p *Probe) pageIcon(ctx context.Context, port int) FoundIcon {
 	if p.HTTP == nil {
-		return ""
+		return FoundIcon{}
 	}
 	page, at := p.HTTPResponses[port], "/"
 	if page != nil && page.Status >= 300 && page.Status < 400 {
@@ -446,7 +446,7 @@ func (p *Probe) pageIcon(ctx context.Context, port int) string {
 	if ferr != nil {
 		fav = nil
 	}
-	return pageIconDataURL(declared, fetch, fav)
+	return pagePicture(declared, fetch, scanPageURL(p.Host, port, p.tlsFor(port), "/favicon.ico"), fav)
 }
 
 // redirectPath is localRedirectPath for this probe's host: a Location on

@@ -131,29 +131,29 @@ func gatewayProblemWords(problem, address string) string {
 // noAnswerWords: why an address gave no answer (lookupErrorText, the refused port, a name now outside).
 func noAnswerWords(cause string) string {
 	switch cause {
-	case "bad-port":
+	case scanfacts.NoAnswerBadPort:
 		return "HOPS doesn't open that port: it isn't for web pages"
-	case "timeout":
+	case scanfacts.NoAnswerTimeout:
 		return "no answer within " + hopstime.DurationWords(discovery.LookupTimeout)
-	case "name-not-found":
+	case scanfacts.NoAnswerNameNotFound:
 		return plainerr.NetNameNotFound
-	case "blocked":
+	case scanfacts.NoAnswerBlocked:
 		return "HOPS does not connect to that kind of address"
-	case "refused":
+	case scanfacts.NoAnswerRefused:
 		return plainerr.NetNothingListening
-	case "unreachable":
+	case scanfacts.NoAnswerUnreachable:
 		return plainerr.NetCantReach
-	case "closed":
+	case scanfacts.NoAnswerClosed:
 		return "the server " + plainerr.NetCutOff
-	case "closed-no-answer":
+	case scanfacts.NoAnswerClosedNoAnswer:
 		return "the server closed the connection without an answer"
-	case "plain-http":
+	case scanfacts.NoAnswerPlainHTTP:
 		return "it answers plain http://, not https://"
-	case "tls":
+	case scanfacts.NoAnswerTLS:
 		return "the secure (https) connection could not be set up"
-	case "other":
+	case scanfacts.NoAnswerOther:
 		return "the server did not answer properly"
-	case "name-outside":
+	case scanfacts.NoAnswerNameOutside:
 		return "its name now leads outside your home network, so HOPS didn't open it"
 	}
 	return "no answer, for a reason this HOPS doesn't recognise (" + quoted(cause) + ")"
@@ -162,13 +162,13 @@ func noAnswerWords(cause string) string {
 // domainWhyWords: why a name on Your domain gave no answer.
 func domainWhyWords(why string) string {
 	switch why {
-	case "dns-no-address":
+	case scanfacts.DomainWhyNoAddress:
 		return "your DNS server has no address for the name"
-	case "dns-not-found":
+	case scanfacts.DomainWhyNotFound:
 		return "your DNS server says the name doesn't exist"
-	case "dns-timeout":
+	case scanfacts.DomainWhyTimeout:
 		return "your DNS server didn't answer in time, so HOPS couldn't look the name up"
-	case "dns-error":
+	case scanfacts.DomainWhyError:
 		return "HOPS couldn't look the name up: your DNS server answered with an error"
 	}
 	return noAnswerWords(why)

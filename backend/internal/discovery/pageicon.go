@@ -334,23 +334,42 @@ func iconImage(snap *HTTPSnapshot) (contentType string, body []byte, whole, ok b
 	return ct, body, whole, true
 }
 
-// pageIconDataURL is the page's own icon, as a data: address, by the rule
-// above: declared (when not nil) is fetched with fetch (one request) and used
-// when it is a whole image; else the /favicon.ico answer favicon; else "".
+// FoundIcon is a page's own icon a scan fetched: the address it came from, and its picture (empty: none).
+type FoundIcon struct {
+	URL         string
+	ContentType string
+	Body        []byte
+}
+
+// DataURL is the picture as a data: address ("" when there is none).
+func (f FoundIcon) DataURL() string {
+	if len(f.Body) == 0 {
+		return ""
+	}
+	return FaviconDataURL(f.ContentType, f.Body)
+}
+
+// pagePicture is the page's own icon by the rule above: declared (when not
+// nil) is fetched with fetch (one request) and used when it is a whole image;
+// else the /favicon.ico answer favicon, fetched from faviconAt; else none.
 // A declared icon that is not used is logged with why (at Debug), so "why the
 // generic glyph?" can be answered from the log.
-func pageIconDataURL(declared *url.URL, fetch func(*url.URL) *HTTPSnapshot, favicon *HTTPSnapshot) string {
+func pagePicture(declared *url.URL, fetch func(*url.URL) *HTTPSnapshot, faviconAt *url.URL, favicon *HTTPSnapshot) FoundIcon {
 	if declared != nil && fetch != nil {
 		snap := fetch(declared)
 		if ct, body, whole, ok := iconImage(snap); ok && whole {
-			return FaviconDataURL(ct, body)
+			return FoundIcon{URL: declared.String(), ContentType: ct, Body: body}
 		}
 		slog.Debug("discovery: declared icon not used", "component", "discovery", "url", declared.String(), "reason", iconRejection(snap))
 	}
 	if ct, body, whole, ok := iconImage(favicon); ok && whole {
-		return FaviconDataURL(ct, body)
+		at := ""
+		if faviconAt != nil {
+			at = faviconAt.String()
+		}
+		return FoundIcon{URL: at, ContentType: ct, Body: body}
 	}
-	return ""
+	return FoundIcon{}
 }
 
 // iconRejection says why iconImage refused (or would not show) snap.

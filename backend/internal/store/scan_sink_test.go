@@ -164,3 +164,93 @@ func TestAScanReadsTheDetectorsThroughItsSink(t *testing.T) {
 		t.Fatalf("read %+v", got)
 	}
 }
+
+// Every result the engine writes is one the tables take and read back: a detector's hit with its icon pointer,
+// the page icon's address and the page's status, server and name source; a device that only announced itself
+// (no port); and every domain check it writes, each worded (no reason the words don't know), including revise's
+// shared and shared-after-added marks with the values the first check had cleared.
+func TestTheTablesTakeEveryResultTheEngineWrites(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	sink := ScanSink{DB: db}
+	run, err := sink.Start(ctx, discovery.NewScanOf(&discovery.Scan{CIDR: "192.168.1.0/24",
+		Intensity: discovery.IntensityLight, DomainLinks: "example.lan"}, nil, 100))
+	must(t, err)
+	addr := "https://192.168.1.20:8443/"
+	hit := NewResult{Host: "192.168.1.20", HostName: "media.lan", Port: 8443, URL: addr, Detector: "core/plex",
+		Confidence: discovery.ConfidenceHigh, Category: discovery.CategoryMedia, Name: "Plex", Description: "Media server",
+		Icon: "app:plex", PageIconURL: "https://192.168.1.20:8443/favicon.ico", HTTPCode: 200, Server: "nginx",
+		Domain: &DomainCheck{Outcome: discovery.DomainSame, URL: "https://media.example.lan/", AddressURL: addr}}
+	page := NewResult{Host: "192.168.1.21", Port: 8080, URL: "http://192.168.1.21:8080", Detector: "core/http-fallback",
+		Confidence: discovery.ConfidenceMedium, Category: discovery.CategoryOther, Name: "Photos", NameSource: discovery.NameFromTitle,
+		HTTPCode: 401, Server: "Caddy"}
+	passive := NewResult{Host: "192.168.1.22", URL: "http://192.168.1.22", Detector: "passive/ssdp",
+		Confidence: discovery.ConfidenceMedium, Category: discovery.CategoryNetwork, Name: "Router", Icon: "mdi:lan-pending"}
+	var ids []int64
+	for _, r := range []NewResult{hit, page, passive} {
+		id, err := sink.AddResult(ctx, run, r)
+		if err != nil {
+			t.Fatalf("%s: %v (%s)", r.URL, err, detailOf(err))
+		}
+		ids = append(ids, id)
+	}
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	if len(got.Results) != 3 {
+		t.Fatalf("results read back: %+v", got.Results)
+	}
+	byID := map[int64]ShownResult{}
+	for _, r := range got.Results {
+		byID[r.ID] = r
+	}
+	h := byID[ids[0]]
+	if h.Icon != "app:plex" || h.PageIconURL != hit.PageIconURL || h.HTTPCode != 200 || h.Server != "nginx" ||
+		h.URL != addr || h.Domain == nil || h.Domain.Outcome != discovery.DomainSame || h.Domain.Name != "media.example.lan" {
+		t.Errorf("detector's hit read back as %+v (domain %+v)", h, h.Domain)
+	}
+	if p := byID[ids[1]]; p.NameSource != discovery.NameFromTitle || p.HTTPCode != 401 || p.Server != "Caddy" || p.Icon != "" {
+		t.Errorf("web page read back as %+v", p)
+	}
+	if p := byID[ids[2]]; p.Port != 0 || p.Icon != "mdi:lan-pending" || p.HTTPCode != 0 {
+		t.Errorf("passive answer read back as %+v", p)
+	}
+
+	// Every reason a name gave no answer, and the values the other outcomes carry (or leave to the words).
+	checks := []DomainCheck{
+		{Outcome: discovery.DomainDifferent}, // what answered isn't recognised
+		{Outcome: discovery.DomainDifferent, App: "Grafana"},
+		{Outcome: discovery.DomainRedirect}, // to a page it doesn't name
+		{Outcome: discovery.DomainRedirect, Target: "auth.example.lan"},
+		{Outcome: discovery.DomainUsedByPort, Port: 32400},
+		{Outcome: discovery.DomainNotTried},
+		{Outcome: discovery.DomainShared},
+		{Outcome: discovery.DomainSharedLate},
+	}
+	for _, why := range scanfacts.DomainWhys {
+		checks = append(checks, DomainCheck{Outcome: discovery.DomainNoAnswer, Why: why})
+	}
+	for _, dc := range checks {
+		dc.URL, dc.AddressURL = "https://media.example.lan/", addr
+		if _, err := sink.SetResultDomain(ctx, run, ids[0], "", dc); err != nil {
+			t.Fatalf("%+v: %v (%s)", dc, err, detailOf(err))
+		}
+		got, err := ReadScan(ctx, db)
+		must(t, err)
+		for _, r := range got.Results {
+			if r.ID != ids[0] {
+				continue
+			}
+			if r.Domain == nil || r.Domain.Outcome != dc.Outcome || r.Domain.Why != dc.Why ||
+				strings.Contains(r.Domain.Words, "recognise") && dc.Outcome != discovery.DomainDifferent ||
+				!strings.HasPrefix(r.Domain.Words, "media.example.lan") && dc.Outcome != discovery.DomainNotTried {
+				t.Errorf("%+v read back as %+v", dc, r.Domain)
+			}
+		}
+	}
+	// revise: back to its address, said as shared; a link a tile has is kept.
+	changed, err := sink.SetResultDomain(ctx, run, ids[0], addr, DomainCheck{Outcome: discovery.DomainShared,
+		URL: "https://media.example.lan/", AddressURL: addr})
+	if err != nil || !changed {
+		t.Fatalf("revise: changed %v, %v", changed, err)
+	}
+}

@@ -114,10 +114,10 @@ func TestQNAPLike404sDontUseUpTheTime(t *testing.T) {
 			t.Errorf("port %d: a path was asked %d times, want once", s.port, m)
 		}
 	}
-	rows, _ := store.ListResults("qnap")
+	rows := sinkResults(t, o)
 	left := sinkLeftOut(t, o)
 	for _, p := range open {
-		ok := slices.ContainsFunc(rows, func(r *Result) bool { return r.Port == p }) ||
+		ok := slices.ContainsFunc(rows, func(r scanfacts.NewResult) bool { return r.Port == p }) ||
 			slices.ContainsFunc(left, func(l scanfacts.LeftOut) bool { return l.Port == p })
 		if !ok {
 			t.Errorf("port %d has neither a result nor a Not listed line", p)
@@ -220,8 +220,8 @@ func TestStalledPageIsJudgedOnWhatArrived(t *testing.T) {
 	if slow := sinkSlow(t, o); len(slow) != 0 {
 		t.Errorf("slow-machine records %+v, want none: a stall is an answer", slow)
 	}
-	rows, _ := store.ListResults("stall")
-	if !slices.ContainsFunc(rows, func(r *Result) bool { return r.Port == html.port }) {
+	rows := sinkResults(t, o)
+	if !slices.ContainsFunc(rows, func(r scanfacts.NewResult) bool { return r.Port == html.port }) {
 		t.Errorf("the HTML page that stalled isn't listed: %+v", rows)
 	}
 	left := sinkLeftOut(t, o)

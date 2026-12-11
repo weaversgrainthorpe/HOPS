@@ -36,16 +36,23 @@ type Detector interface {
 }
 
 // EmittedHit is what a Detector produces when it matches. The orchestrator
-// turns each EmittedHit into a persisted Result row.
+// writes each EmittedHit into the tables as a result (scanfacts.NewResult).
 type EmittedHit struct {
-	Port           int
-	Confidence     string
-	Category       string // category slug (see categories.go) — drives auto-grouping at promote
-	SuggestedName  string
-	SuggestedIcon  string
-	SuggestedURL   string
-	SuggestedDesc  string
-	RawFingerprint map[string]interface{}
+	Port          int
+	Confidence    string
+	Category      string // category slug (see categories.go) or "yours:<id>" — drives auto-grouping at Add
+	SuggestedName string
+	SuggestedIcon string // a pointer: "mdi:…", "app:<name>", "yours:<id>", "none" or ""
+	SuggestedURL  string
+	SuggestedDesc string
+	// HTTPCode and Server: the page's status and its Server header, as the
+	// page answered (0 and "": not a web answer).
+	HTTPCode int
+	Server   string
+	// NameSource: where SuggestedName came from (TileName's NameFrom*; ""
+	// when a detector named the app). Create detector seeds a title
+	// signature only from a real page title.
+	NameSource string
 	// AlsoPorts are other ports on the host where the same detector
 	// matched — the same app over its other port or scheme (Portainer on
 	// 9000 and 9443, Pi-hole on 80 and 443). One result is emitted; these
@@ -617,11 +624,8 @@ func (d httpFingerprintDetector) emit(p *Probe, port int, snap *HTTPSnapshot, ce
 		SuggestedIcon: d.icon,
 		SuggestedURL:  url,
 		SuggestedDesc: d.description,
-		RawFingerprint: map[string]interface{}{
-			"detector":   d.id,
-			"httpStatus": snap.Status,
-			"server":     snap.Headers["server"],
-		},
+		HTTPCode:      snap.Status,
+		Server:        snap.Headers["server"],
 	}
 }
 
@@ -721,14 +725,9 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 			SuggestedName: name,
 			SuggestedURL:  url,
 			SuggestedDesc: fmt.Sprintf("HTTP %d at %s", snap.Status, url),
-			RawFingerprint: map[string]interface{}{
-				"detector":   d.ID(),
-				"httpStatus": snap.Status,
-				"server":     snap.Headers["server"],
-				// Where the name came from (TileName): Create detector
-				// seeds a title signature only from a real page title.
-				"nameSource": nameSource,
-			},
+			HTTPCode:      snap.Status,
+			Server:        snap.Headers["server"],
+			NameSource:    nameSource,
 		})
 	}
 	return out

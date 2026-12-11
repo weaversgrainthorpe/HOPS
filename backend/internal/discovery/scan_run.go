@@ -25,6 +25,8 @@ func sinkCtx() context.Context { return context.Background() }
 // startRun starts scan in the Sink. When it can't, the scan doesn't run: its old row says why, and it answers
 // false. plan is a file check's (nil for a network scan).
 func (o *Orchestrator) startRun(scan *Scan, plan *FilePlan) bool {
+	// The previous scan's page-icon pictures go first, with its results (R3; owner, 1.7).
+	o.forgetIcons(0)
 	run, err := o.sink.Start(sinkCtx(), NewScanOf(scan, plan, hopstime.NowMillis()))
 	if err != nil {
 		slog.Error("discovery: couldn't start a scan", "component", "discovery", "scan_id", scan.ID, "error", err)
@@ -34,6 +36,7 @@ func (o *Orchestrator) startRun(scan *Scan, plan *FilePlan) bool {
 		}
 		return false
 	}
+	o.forgetIcons(run.Token)
 	o.mu.Lock()
 	o.runs[scan.ID] = run
 	o.mu.Unlock()

@@ -117,3 +117,37 @@ const (
 
 // SlowHostStops is every slow-machine stop, in the order above.
 var SlowHostStops = []string{SlowStoppedChecks, SlowStoppedPorts}
+
+// Why an address gave no answer (DomainCheck.Why; a file check's no-answer entries; store.NoAnswerCauses), each
+// worded when shown (store's noAnswerWords).
+const (
+	NoAnswerBadPort        = "bad-port"         // HOPS doesn't open that port: it isn't for web pages
+	NoAnswerTimeout        = "timeout"          // no answer within the lookup's time
+	NoAnswerNameNotFound   = "name-not-found"   // the name couldn't be found
+	NoAnswerBlocked        = "blocked"          // HOPS does not connect to that kind of address
+	NoAnswerRefused        = "refused"          // nothing is listening there
+	NoAnswerUnreachable    = "unreachable"      // it can't be reached
+	NoAnswerClosed         = "closed"           // the server cut the connection off
+	NoAnswerClosedNoAnswer = "closed-no-answer" // the server closed the connection without an answer
+	NoAnswerPlainHTTP      = "plain-http"       // it answers plain http://, not https://
+	NoAnswerTLS            = "tls"              // the secure (https) connection could not be set up
+	NoAnswerOther          = "other"            // the server did not answer properly
+	NoAnswerNameOutside    = "name-outside"     // its name now leads outside the home network
+)
+
+// NoAnswerCauses is every no-answer cause, in the order above.
+var NoAnswerCauses = []string{NoAnswerBadPort, NoAnswerTimeout, NoAnswerNameNotFound, NoAnswerBlocked, NoAnswerRefused,
+	NoAnswerUnreachable, NoAnswerClosed, NoAnswerClosedNoAnswer, NoAnswerPlainHTTP, NoAnswerTLS, NoAnswerOther,
+	NoAnswerNameOutside}
+
+// Why a name on Your domain couldn't be looked up (DomainCheck.Why, beside the no-answer causes; store.DomainWhys).
+const (
+	DomainWhyNoAddress = "dns-no-address" // your DNS server has no address for the name
+	DomainWhyNotFound  = "dns-not-found"  // your DNS server says the name doesn't exist
+	DomainWhyTimeout   = "dns-timeout"    // your DNS server didn't answer in time
+	DomainWhyError     = "dns-error"      // your DNS server answered with an error
+)
+
+// DomainWhys is every reason a name on Your domain gave no answer: the no-answer causes, then the lookup's.
+var DomainWhys = append(append([]string(nil), NoAnswerCauses...), DomainWhyNoAddress, DomainWhyNotFound,
+	DomainWhyTimeout, DomainWhyError)

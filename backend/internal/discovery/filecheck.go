@@ -310,6 +310,9 @@ type fileAnswer struct {
 	snap    *HTTPSnapshot
 	final   *url.URL
 	errText string // why, in words (no-answer, outside, a refused redirect)
+	// cause: why there was no answer, as its kind (scanfacts.NoAnswerCauses), for what a scan writes into the
+	// tables (a domain check's Why); errText stays the file check's words until its entries move (phase 3.7a, a8).
+	cause string
 	// cut: the check was stopped before this address had an answer (it is
 	// "not checked", never "didn't answer").
 	cut bool
@@ -346,7 +349,7 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 				prev.state, prev.errText = FileCheckError, "Sends visitors to "+capText(next.Host, maxTargetLen)+", which didn't answer ("+why+")"
 				return *prev
 			}
-			return fileAnswer{state: FileCheckNoAnswer, errText: why}
+			return fileAnswer{state: FileCheckNoAnswer, errText: why, cause: noAnswerCause(err)}
 		}
 		ans := fileAnswer{state: FileCheckAnswered, status: snap.Status, snap: snap, final: final}
 		if snap.Status >= 400 {

@@ -105,8 +105,8 @@ func TestProbeNeverAsksAClosedPort(t *testing.T) {
 	if d := time.Since(start); d > 900*time.Millisecond {
 		t.Errorf("probe took %v: something waited on the closed port", d)
 	}
-	rows, _ := store.ListResults("closed")
-	if len(rows) != 1 || rows[0].DetectorID != "test/open" {
+	rows := sinkResults(t, o)
+	if len(rows) != 1 || rows[0].Detector != "test/open" {
 		t.Fatalf("rows = %+v, want the open port's app (found by its extra path)", rows)
 	}
 
@@ -142,8 +142,8 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	if !hit || !slices.Equal(open, []int{fast, slow1, slow2}) {
 		t.Fatalf("hit=%v open=%v", hit, open)
 	}
-	rows, _ := store.ListResults("oot")
-	if len(rows) != 1 || rows[0].Port != fast || rows[0].SuggestedName != "Fast page" {
+	rows := sinkResults(t, o)
+	if len(rows) != 1 || rows[0].Port != fast || rows[0].Name != "Fast page" {
 		t.Fatalf("rows = %+v, want the fast page", rows)
 	}
 	left := sinkLeftOut(t, o)
@@ -268,9 +268,7 @@ func TestResultNotSavedIsAWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	startRunIn(t, o, "nosave")
-	if _, err := store.db.Exec(`CREATE TRIGGER no_results BEFORE INSERT ON scan_results BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
-		t.Fatal(err)
-	}
+	sinkOf(t, o).failResults = errors.New("disk full")
 	if hit := o.probeHost(context.Background(), "nosave", "127.0.0.1", []int{portOf(t, srv.URL)}, nil, nil); !hit {
 		t.Fatal("no hit")
 	}
@@ -282,7 +280,10 @@ func TestResultNotSavedIsAWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	startRunIn(t, o, "nosave2")
-	o.saveResult("nosave2", &Result{ID: newID(), ScanID: "nosave2", Host: "192.168.1.5", Port: 80, Category: CategoryOther, CurateState: CuratePending})
+	if id := o.saveResult("nosave2", scanfacts.NewResult{Host: "192.168.1.5", Port: 80, URL: "http://192.168.1.5/",
+		Detector: "passive/mdns", Confidence: ConfidenceMedium, Category: CategoryOther}, FoundIcon{}); id != 0 {
+		t.Errorf("a result that wasn't saved has id %d", id)
+	}
 	if w := o.Warnings("nosave2"); !hasWarning(w, scanfacts.WarnResultNotSaved) {
 		t.Errorf("warnings = %+v", w)
 	}
@@ -348,8 +349,8 @@ func TestGatewaySignInListedBesideSilentPorts(t *testing.T) {
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the detector's closed port was asked %d times", n)
 	}
-	rows, _ := store.ListResults("gw")
-	if len(rows) != 1 || rows[0].Port != signIn || rows[0].SuggestedName != "OPNsense" {
+	rows := sinkResults(t, o)
+	if len(rows) != 1 || rows[0].Port != signIn || rows[0].Name != "OPNsense" {
 		t.Fatalf("rows = %d, want the sign-in page", len(rows))
 	}
 	left := sinkLeftOut(t, o)
