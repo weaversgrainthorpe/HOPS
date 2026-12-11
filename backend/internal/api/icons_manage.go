@@ -154,9 +154,6 @@ func (r *Router) loadIconUsage() (map[string][]iconUse, error) {
 		return nil, err
 	}
 	usage := iconUsageByURL(doc)
-	if err := r.addDiscoveryIconUses(usage); err != nil {
-		return nil, err
-	}
 	if err := r.addCategoryIconUses(usage); err != nil {
 		return nil, err
 	}
@@ -164,8 +161,8 @@ func (r *Router) loadIconUsage() (map[string][]iconUse, error) {
 }
 
 // addCategoryIconUses adds your icon categories and background categories whose icon is a picture's
-// address (Task 82: a category can have its own icon (optional since Task 87), and it can be an upload), as addDiscoveryIconUses does
-// for Discovery's: a delete lists them in the in-use question with Locate, never breaking their picture
+// address (Task 82: a category can have its own icon (optional since Task 87), and it can be an upload), so
+// a delete lists them in the in-use question with Locate, never breaking their picture
 // without a word. The category an icon sits in has nothing to do with the categories it is the icon of.
 // A read that fails is an error: where an icon is used is never guessed.
 func (r *Router) addCategoryIconUses(usage map[string][]iconUse) error {
@@ -200,27 +197,6 @@ func (r *Router) addCategoryIconUses(usage map[string][]iconUse) error {
 	return nil
 }
 
-// addDiscoveryIconUses adds the Discovery places that show an icon-library picture (Task 80 fix round
-// 1, C6): your detector categories (their icon is a picture's address), so a delete lists them in the in-use
-// question, never breaking their picture without a word. A detector's icon is a pointer into the tables since 3.7b
-// b12, and where it is used is the tables' (store.Usage, detectors.icon_id). A read that fails is an error: where
-// an icon is used is never guessed.
-func (r *Router) addDiscoveryIconUses(usage map[string][]iconUse) error {
-	if r.discoveryStore == nil {
-		return nil
-	}
-	cats, err := r.discoveryStore.Categories()
-	if err != nil {
-		return fmt.Errorf("read the detector categories: %w", err)
-	}
-	for _, c := range cats {
-		if !c.Builtin && strings.HasPrefix(c.Icon, "/") {
-			usage[c.Icon] = append(usage[c.Icon], iconUse{Kind: "detector-category", ID: c.Slug, Name: c.DisplayName})
-		}
-	}
-	return nil
-}
-
 // handleIconUsage: GET /api/icons/usage (admin). For every uploaded icon
 // (not built-in, with an image), the places that use it; an unused icon has
 // an empty list. "packaged" covers the packaged icons. Not cached.
@@ -236,11 +212,6 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	usage := iconUsageByURL(doc)
-	if err := r.addDiscoveryIconUses(usage); err != nil {
-		slog.Error("icon usage: could not read Discovery's icons", "component", "icons", "error", err)
-		writeJSONError(w, plainFailure("Couldn't read the detectors and categories to work out where icons are used", err), http.StatusInternalServerError)
-		return
-	}
 	if err := r.addCategoryIconUses(usage); err != nil {
 		slog.Error("icon usage: could not read the icon and background categories", "component", "icons", "error", err)
 		writeJSONError(w, plainFailure("Couldn't read the icon and background categories to work out where icons are used", err), http.StatusInternalServerError)

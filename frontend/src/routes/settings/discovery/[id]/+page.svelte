@@ -56,7 +56,7 @@
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { TileItem } from '$lib/types';
-  import type { DetectorSave } from '$lib/generated/wire';
+  import type { DetectorSave, PictureEntry } from '$lib/generated/wire';
   import type { DetectorSeed } from '$lib/settings/detectorPatterns';
   // Task 161 (M3, fix round M-d): a row whose saved changes, or what HOPS found for it, couldn't be read back
   // says which, in its own words.
@@ -853,14 +853,14 @@
   let categoriesInSelection = $derived.by(() => {
     // Named and iconned from the server's list, as the folders will be; a category that no longer
     // exists goes to Other (as the server files it).
-    const counts = new Map<string, { label: string; icon: string; count: number }>();
+    const counts = new Map<string, { label: string; icon: PictureEntry | undefined; count: number }>();
     for (const r of promotableRows(visibleResults, selected)) {
       const c = categoryShown($discoveryCategories.list, categoryDrafts[r.id] ?? r.category);
-      const cur = counts.get(c.slug);
-      counts.set(c.slug, { label: c.name, icon: c.icon, count: (cur?.count ?? 0) + 1 });
+      const cur = counts.get(c.ref);
+      counts.set(c.ref, { label: c.name, icon: c.icon, count: (cur?.count ?? 0) + 1 });
     }
-    return sortedCategories([...counts].map(([slug, v]) => ({ id: slug, name: v.label, ...v })), DISCOVERY_FIRST_CATEGORY_IDS)
-      .map((c) => ({ slug: c.id, label: c.label, icon: c.icon, count: c.count }));
+    return sortedCategories([...counts].map(([ref, v]) => ({ id: ref, name: v.label, ...v })), DISCOVERY_FIRST_CATEGORY_IDS)
+      .map((c) => ({ ref: c.id, label: c.label, icon: c.icon, count: c.count }));
   });
 
   // A ticked row whose Tile address was emptied: said, and nothing is added (the server would otherwise

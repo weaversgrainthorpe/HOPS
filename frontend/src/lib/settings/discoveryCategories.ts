@@ -4,26 +4,28 @@
  * calls loadDiscoveryCategories() when it opens, and shows LoadError (with Retry) when that fails:
  * a list that couldn't be read is never shown as an empty one.
  *
- * A stored category that is not in the list (deleted, or from an old file) shows as Other with a
- * note on its row (`categoryShown`); the stored value is never changed until someone chooses.
+ * A category is named by its ref (a built-in's key such as "media", or "yours:<id>"), and its icon is a pointer with
+ * its entry (drawn as everywhere else). A stored category that is not in the list (deleted, or from an old file) shows
+ * as Other with a note on its row (`categoryShown`); the stored value is never changed until someone chooses.
  */
 import { writable } from 'svelte/store';
-import { getDiscoveryCategories, type DiscoveryCategoryInfo } from '$lib/utils/api';
+import { getDiscoveryCategories, type ListedDiscoveryCategory } from '$lib/utils/api';
+import type { PictureEntry } from '$lib/generated/wire';
 import { errorReason } from '$lib/utils/errors';
-import { countWords, formatCount } from '$lib/utils/formatCount';
+import { countWords } from '$lib/utils/formatCount';
 
 /** Other comes first in every discovery Category drop-down, then a separator, then A–Z. */
 export const OTHER_CATEGORY = 'other';
 export const DISCOVERY_FIRST_CATEGORY_IDS: readonly string[] = [OTHER_CATEGORY];
-const OTHER_FALLBACK = { slug: OTHER_CATEGORY, name: 'Other', icon: 'mdi:application' };
+const OTHER_FALLBACK = { ref: OTHER_CATEGORY, name: 'Other', icon: { ref: 'mdi:application' } as PictureEntry };
 
 export interface DiscoveryCategoryState {
-  list: DiscoveryCategoryInfo[];
+  list: ListedDiscoveryCategory[];
   /** Read at least once (the list is real, not the empty start). */
   loaded: boolean;
   /** Why the last read failed ('' when it didn't). */
   error: string;
-  /** Why the uses couldn't be counted ('' when they were). */
+  /** Why the uses couldn't be counted ('' when they were; every category's `uses` is then absent). */
   usesError: string;
 }
 
@@ -43,14 +45,20 @@ export async function loadDiscoveryCategories(): Promise<string> {
 }
 
 /** The list as CategorySelect takes it ({id, name}). */
-export function categoryOptions(list: readonly DiscoveryCategoryInfo[]): { id: string; name: string }[] {
-  return list.map((c) => ({ id: c.slug, name: c.name }));
+export function categoryOptions(list: readonly ListedDiscoveryCategory[]): { id: string; name: string }[] {
+  return list.map((c) => ({ id: c.ref, name: c.name }));
+}
+
+/** A category's icon as OneIcon draws it: its entry, or none (none chosen, or No icon). */
+export function categoryIcon(c: Pick<ListedDiscoveryCategory, 'icon' | 'noIcon'>): PictureEntry | undefined {
+  return c.noIcon || !c.icon?.ref ? undefined : c.icon;
 }
 
 export interface ShownCategory {
-  slug: string;
+  ref: string;
   name: string;
-  icon: string;
+  /** Its icon (undefined: none). */
+  icon: PictureEntry | undefined;
   /** The stored category isn't in the list: shown as Other, with this note. */
   note: string;
 }
@@ -65,24 +73,22 @@ export const goneCategoryNote = () => 'Its category no longer exists, so it is i
 export const noteWithoutChoice = (note: string) => note.replace(/\s*Choose another to keep it\.$/, '');
 
 /** How a stored category shows: itself, or Other with a note when it isn't in the list. */
-export function categoryShown(list: readonly DiscoveryCategoryInfo[], slug: string | undefined | null): ShownCategory {
-  const want = slug || OTHER_CATEGORY;
+export function categoryShown(list: readonly ListedDiscoveryCategory[], ref: string | undefined | null): ShownCategory {
+  const want = ref || OTHER_CATEGORY;
   // Until the list is read (or when it couldn't be: the page shows LoadError) a category shows by
   // its stored name, never as a guess and never as "gone".
-  if (!list.length) return { slug: want, name: want === OTHER_CATEGORY ? OTHER_FALLBACK.name : want, icon: OTHER_FALLBACK.icon, note: '' };
-  const c = list.find((x) => x.slug === want);
-  if (c) return { slug: c.slug, name: c.name, icon: c.icon, note: '' };
-  const other = list.find((x) => x.slug === OTHER_CATEGORY) ?? OTHER_FALLBACK;
-  return { slug: other.slug, name: other.name, icon: other.icon, note: goneCategoryNote() };
+  if (!list.length) return { ref: want, name: want === OTHER_CATEGORY ? OTHER_FALLBACK.name : want, icon: OTHER_FALLBACK.icon, note: '' };
+  const c = list.find((x) => x.ref === want);
+  if (c) return { ref: c.ref, name: c.name, icon: categoryIcon(c), note: '' };
+  const other = list.find((x) => x.ref === OTHER_CATEGORY);
+  return { ref: OTHER_CATEGORY, name: other?.name ?? OTHER_FALLBACK.name, icon: other ? categoryIcon(other) : OTHER_FALLBACK.icon, note: goneCategoryNote() };
 }
 
 /**
- * A category row's uses (Settings › Discovery › Detectors): its detectors and the scan results a delete
- * would move (every scan's), with how many are in the latest scan when that differs, so the row never
- * says less than the delete then asks about. Uses not known (undefined): said so.
+ * A category row's uses (Settings › Discovery › Detectors): its detectors and the latest scan's results, what a
+ * delete would move. Uses not known (undefined): said so.
  */
-export function categoryUsesText(u: DiscoveryCategoryInfo['uses'] | undefined): string {
+export function categoryUsesText(u: ListedDiscoveryCategory['uses']): string {
   if (!u) return 'uses unknown';
-  const results = countWords(u.results, 'scan result') + (u.results !== u.latestResults ? ` (${formatCount(u.latestResults)} in the latest scan)` : '');
-  return `${countWords(u.detectors, 'detector')} · ${results}`;
+  return `${countWords(u.detectors, 'detector')} · ${countWords(u.results, 'scan result')}`;
 }

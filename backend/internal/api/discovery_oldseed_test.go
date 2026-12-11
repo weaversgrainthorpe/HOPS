@@ -97,14 +97,11 @@ func seedOldSlowHost(db *sql.DB, h *discovery.SlowHost) error {
 	return err
 }
 
-// seedOldDetector writes a detector of yours into the old store's table, for the old category routes' tests until
-// phase 3.7b b13 moves them (the detectors' routes write the tables since b12, so no route writes the old one).
-func seedOldDetector(t *testing.T, db *sql.DB, d *discovery.UserDetector) {
+// seedOldCategory writes a category of yours into the old store's table, for the old Add's tests until phase 3.7b
+// b18 (the categories' routes write the tables since b13, so no route writes the old one).
+func seedOldCategory(t *testing.T, db *sql.DB, name, icon string) {
 	t.Helper()
-	if d.Confidence == "" {
-		d.Confidence = "medium"
-	}
-	if err := discovery.NewStore(db).CreateDetector(d); err != nil {
+	if _, err := discovery.NewStore(db).CreateCategory(name, icon); err != nil {
 		t.Fatal(err)
 	}
 }

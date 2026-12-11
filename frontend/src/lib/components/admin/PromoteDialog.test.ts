@@ -21,8 +21,8 @@ const showcase: TreeDashboard = { adminOnly: false, display: { animatedFolderBac
   tabs: [{ id: 'st', name: 'Free', stopsStatusChecks: false, items: [] }]
 };
 const categories = [
-  { slug: 'media', label: 'Media', icon: 'mdi:play', count: 2 },
-  { slug: 'network', label: 'Network', icon: 'mdi:lan', count: 1 }
+  { ref: 'media', label: 'Media', icon: { ref: 'mdi:play' }, count: 2 },
+  { ref: 'network', label: 'Network', icon: { ref: 'mdi:lan' }, count: 1 }
 ];
 
 const onSubmit = vi.fn();
@@ -62,7 +62,7 @@ describe('PromoteDialog: targets from the v3 tree', () => {
   });
 
   it('a category with no icon (Task 87) shows its chip with no picture, as its folder will have none', async () => {
-    const withBare = [...categories, { slug: 'bare', label: 'Bare', icon: '', count: 1 }];
+    const withBare = [...categories, { ref: 'yours:2', label: 'Bare', icon: undefined, count: 1 }];
     render(PromoteDialog, { count: 4, categories: withBare, busy: false, onSubmit, onCancel });
     await expand(/^Showcase/);
     await fireEvent.click(item(/^Free/));

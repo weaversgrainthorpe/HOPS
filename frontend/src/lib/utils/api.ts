@@ -3,7 +3,7 @@ import {
   READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings, type PictureList, type PictureUsage, type PictureAdded,
   type EntryEdit, type UsePlace, type PictureDeleted, type CategoryList, type CategoryChange, type CategoryAddedAnswer, type CategoryDeleted,
   type PictureChanged, type DetectorsAnswer, type DetectorSave, type DetectorSaved, type DetectorChanged, type DetectorDeleted,
-  type DetectorsReset
+  type DetectorsReset, type DiscoveryCategoriesAnswer
 } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
@@ -202,8 +202,7 @@ export class MigrationFailedError extends Error {
 }
 
 /**
- * 409 from DELETE /api/icon-categories/{id}, /api/backgrounds/categories/{id} or
- * /api/discovery/categories/{slug}: it still holds icons (pictures, uses); choose where they go. `count` is how many; `iconCount` is the same number.
+ * 409 from DELETE /api/icon-categories/{id} or /api/backgrounds/categories/{id} (the old code's): it still holds icons (pictures, uses); choose where they go. `count` is how many; `iconCount` is the same number.
  */
 export class CategoryNotEmptyError extends Error {
   count: number;
@@ -346,9 +345,6 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       if (response.status === 409 && typeof parsedBody?.iconCount === 'number') {
         throw new CategoryNotEmptyError(serverMsg || 'This category still has icons.', parsedBody.iconCount);
-      }
-      if (response.status === 409 && typeof parsedBody?.useCount === 'number') {
-        throw new CategoryNotEmptyError(serverMsg || 'This category is in use.', parsedBody.useCount);
       }
       if (response.status === 409 && typeof parsedBody?.pictureCount === 'number') {
         throw new CategoryNotEmptyError(serverMsg || 'This category still has backgrounds.', parsedBody.pictureCount);
@@ -1883,51 +1879,44 @@ export interface DiscoveryScan {
   domainLinks?: string;
 }
 
+// ---- The Discovery categories (on the tables since phase 3.7b b13) ----
+// A category is named by its ref (a built-in's key such as "media", or "yours:<id>"), path-escaped in the address; its
+// icon is a pointer, sent with its entry as the Icons and Backgrounds categories' are. Every change takes HOPS's backup
+// first; a backup it couldn't make is said as a warning (sayPictureWarning's toast).
+
+export type { ListedDiscoveryCategory, DiscoveryCategoriesAnswer, DiscoveryCategoryUses } from '$lib/generated/wire';
+
+const discoveryCategoryAddress = (ref: string) => `/discovery/categories/${encodeURIComponent(ref)}`;
+
 /**
- * A discovery category, from GET /api/discovery/categories: the one list (built-in ones, locked, then
- * your own), read from the server everywhere a category is picked or shown. There is no copy of it
- * here. `uses` counts what is in it: detectors, scan results in every scan
- * (what a delete moves) and in the latest scan.
+ * GET /api/discovery/categories (admin): the one list (HOPS's built-in ones, then yours), read from the server
+ * everywhere a category is picked or shown; there is no copy of it here. `usesError`: what uses each couldn't be
+ * counted (every category's `uses` is then absent: unknown, never 0).
  */
-export interface DiscoveryCategoryInfo {
-  slug: string;
-  name: string;
-  icon: string;
-  builtin: boolean;
-  createdAt?: string;
-  uses: { detectors: number; results: number; latestResults: number };
-}
-
-export interface DiscoveryCategoryList {
-  categories: DiscoveryCategoryInfo[];
-  /** Set when the uses couldn't be counted: the list is good, the counts are unknown (never 0). */
-  usesError?: string;
-}
-
-/** GET /api/discovery/categories (admin). */
-export async function getDiscoveryCategories(): Promise<DiscoveryCategoryList> {
-  const r = (await fetchAPI('/discovery/categories')) as DiscoveryCategoryList | null;
+export async function getDiscoveryCategories(): Promise<DiscoveryCategoriesAnswer> {
+  const r = (await fetchAPI('/discovery/categories')) as DiscoveryCategoriesAnswer | null;
   if (!r || !Array.isArray(r.categories)) throw new Error('HOPS sent no category list');
   return r;
 }
 
-/** POST /api/discovery/categories: add one of your own, with a name and an icon. */
-export async function createDiscoveryCategory(c: { name: string; icon?: string }): Promise<DiscoveryCategoryInfo> {
-  return fetchAPI('/discovery/categories', { method: 'POST', body: JSON.stringify(c) });
+/** POST /api/discovery/categories: Add category (a name; an icon pointer, or none). Answers the new category's ref. */
+export async function createDiscoveryCategory(change: CategoryChange): Promise<string> {
+  const r = sayPictureWarning((await fetchAPI('/discovery/categories', { method: 'POST', body: JSON.stringify(change) })) as CategoryAddedAnswer);
+  return r.ref;
 }
 
-/** PATCH /api/discovery/categories/{slug}: rename one of your own and/or change its icon. */
-export async function updateDiscoveryCategory(slug: string, change: { name?: string; icon?: string }): Promise<DiscoveryCategoryInfo> {
-  return fetchAPI(`/discovery/categories/${encodeURIComponent(slug)}`, { method: 'PATCH', body: JSON.stringify(change) });
+/** PATCH …/{ref}: a category of yours' name, its icon pointer ("none" for No icon, "" none chosen), or both. */
+export async function updateDiscoveryCategory(ref: string, change: CategoryChange): Promise<void> {
+  sayPictureWarning((await fetchAPI(discoveryCategoryAddress(ref), { method: 'PATCH', body: JSON.stringify(change) })) as PictureChanged);
 }
 
 /**
- * DELETE /api/discovery/categories/{slug}. One in use is refused (CategoryNotEmptyError, with how
- * many uses) unless `moveTo` names where its detectors and scan results go.
+ * DELETE …/{ref}: one of your categories; what uses it (detectors and the latest scan's results) moves to `moveTo`
+ * (refused, in words, when anything uses it and none is given).
  */
-export async function deleteDiscoveryCategory(slug: string, opts: { moveTo?: string } = {}): Promise<void> {
+export async function deleteDiscoveryCategory(ref: string, opts: { moveTo?: string } = {}): Promise<CategoryDeleted> {
   const q = opts.moveTo ? `?moveTo=${encodeURIComponent(opts.moveTo)}` : '';
-  await fetchAPI(`/discovery/categories/${encodeURIComponent(slug)}${q}`, { method: 'DELETE' });
+  return sayPictureWarning((await fetchAPI(`${discoveryCategoryAddress(ref)}${q}`, { method: 'DELETE' })) as CategoryDeleted);
 }
 
 export interface DiscoveryResult {

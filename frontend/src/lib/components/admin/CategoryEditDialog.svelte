@@ -21,12 +21,11 @@
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
   import { editTitle } from '$lib/utils/editTitle';
-  import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import { categoryIconTitle, type CategoryKind } from '$lib/icons/categoryIcon';
   import type { PictureEntry } from '$lib/generated/wire';
 
-  /** `entry`: a pictures table's category (its icon is a pointer, sent as it is); else Discovery's icon string (`icon`). */
-  export type EditableCategory = { id: string; name: string; icon?: string; entry?: PictureEntry };
+  /** `entry`: the category's icon, a pointer with its entry (`ref` "" when none is chosen), sent as it is. */
+  export type EditableCategory = { id: string; name: string; entry?: PictureEntry };
 
   interface Props {
     category: EditableCategory;
@@ -48,13 +47,8 @@
   let editName = $state(category.name);
   // The title names the category as the dialog opened (Task 124).
   const heading = $derived(editTitle('category', category.name));
-  // svelte-ignore state_referenced_locally
-  const start = splitOneIcon(category.icon);
-  let icon = $state<string | undefined>(start.icon);
-  let iconUrl = $state<string | undefined>(start.iconUrl);
-  // A pictures table's category holds a pointer ("" none chosen), drawn from its entry and from what is picked.
-  // svelte-ignore state_referenced_locally
-  const holdsPointer = category.entry !== undefined;
+  // Every category's icon is a pointer ("" none chosen; the three category lists are on the tables since phase 3.7b
+  // b13), drawn from its entry and from what is picked.
   // svelte-ignore state_referenced_locally
   let pointer = $state<string | undefined>(category.entry?.ref || undefined);
   // svelte-ignore state_referenced_locally
@@ -86,14 +80,8 @@
     }
     const change: { name?: string; icon?: string } = {};
     if (name !== category.name) change.name = name;
-    // No icon is a choice: an emptied field saves an empty icon (Task 87).
-    if (holdsPointer) {
-      // The pointer as it is: "" (no icon chosen) when the field is emptied.
-      if ((pointer ?? '') !== (category.entry?.ref ?? '')) change.icon = pointer ?? '';
-    } else {
-      const chosen = joinOneIcon(icon, iconUrl, category.icon);
-      if (chosen !== (category.icon ?? '')) change.icon = chosen;
-    }
+    // No icon is a choice: an emptied field saves an empty icon (Task 87), the pointer as it is ("" none chosen).
+    if ((pointer ?? '') !== (category.entry?.ref ?? '')) change.icon = pointer ?? '';
     if (Object.keys(change).length === 0) {
       onclose();
       return;
@@ -131,9 +119,7 @@
     <div class="field">
       <span class="label-text">Icon</span>
       <TileIconField
-        bind:icon
-        bind:iconUrl
-        {holdsPointer}
+        holdsPointer
         bind:pointer
         bind:entry={pickedEntry}
         pointerFor={`this ${kind} category`}

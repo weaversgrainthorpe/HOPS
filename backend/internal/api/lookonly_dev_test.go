@@ -138,6 +138,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"POST /api/discovery/detectors": true, "PUT /api/discovery/detectors/x": true, "PATCH /api/discovery/detectors/x": true,
 		"DELETE /api/discovery/detectors/x": true, "POST /api/discovery/detectors/core/plex/keep": true,
 		"POST /api/discovery/detectors/reset-bundled": true,
+		// Phase 3.7b b13: the Discovery categories (Add category, Edit…, Delete).
+		"POST /api/discovery/categories": true, "PATCH /api/discovery/categories/x": true, "DELETE /api/discovery/categories/x": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -466,5 +468,28 @@ func TestLookOnlyLetsDetectorChangesThrough(t *testing.T) {
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != backups+3 {
 		t.Fatalf("%d backups made before 3 detector changes in the preview, want 3", n-backups)
+	}
+}
+
+// Phase 3.7b b13: the Discovery categories' changes go through in the preview, each with the backup HOPS makes before
+// it (D1 "a").
+func TestLookOnlyLetsDiscoveryCategoryChangesThrough(t *testing.T) {
+	r, h, db := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	t.Cleanup(r.discoveryOrch.Stop)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	backups := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`)
+	code, body := send(t, h, http.MethodPost, dcPath, map[string]any{"name": "Lab", "icon": "mdi:flask"}, session, csrf)
+	ref, _ := body["ref"].(string)
+	if code != http.StatusCreated || ref == "" {
+		t.Fatalf("Add category in the preview: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodPatch, dcItem(ref), map[string]any{"name": "Bench"}, session, csrf); code != http.StatusOK {
+		t.Fatalf("Edit… in the preview: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodDelete, dcItem(ref), nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("Delete in the preview: %d %v", code, body)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != backups+3 {
+		t.Fatalf("%d backups made before 3 category changes in the preview, want 3", n-backups)
 	}
 }

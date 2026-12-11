@@ -40,7 +40,7 @@
 
   $effect(() => {
     const cats = $discoveryCategories;
-    if (fresh && cats.loaded && value && !cats.list.some((c) => c.slug === value)) {
+    if (fresh && cats.loaded && value && !cats.list.some((c) => c.ref === value)) {
       gone = value;
       value = OTHER_CATEGORY;
     }

@@ -38,7 +38,7 @@ func packagedIconKnown(slug string) (bool, error) {
 	return packagedIconSet[slug], nil
 }
 
-// iconExistsLookup is the icon check for the old discovery categories (categoryIconProblem): an icon is valid only when a tile made from it
+// iconExistsLookup is the icon check for the old code's icon and background categories (categoryIconProblem): an icon is valid only when a tile made from it
 // draws (discovery.RouteTileIcon). That is an Iconify "prefix:name", a
 // packaged Dashboard Icons slug, a packaged Dashboard Icons picture
 // (/api/icons/dashboard/<slug>.svg), or a picture of the icon library
@@ -137,4 +137,47 @@ const iconSetsWords = "it isn't from an icon set HOPS includes; only names start
 // HOPS doesn't include.
 func otherIconSet(s string) bool {
 	return strings.Contains(s, ":") && !strings.Contains(s, "/") && iconNameProblem(s) != ""
+}
+
+// categoryIconProblem: why an icon or background category of the old code (a HOPS whose start-up didn't convert)
+// can't have this icon, or "" when it can. A category's icon is optional (Task 87): an empty icon is none, and
+// passes. Any other is checked by this one rule (iconExistsLookup): an Iconify name, or a picture HOPS serves (one of
+// the icon library's, such as an upload in Uploads, or a packaged Dashboard Icons picture), so every list of
+// categories draws it. The icon is normalised in place, a packaged slug becoming its picture's address. A check that
+// failed is the error (answer it with writeIconCheckFailure, a 500), never a problem with the icon. (Discovery's
+// categories are on the tables since 3.7b b13: their icon is a pointer the store checks.)
+func (r *Router) categoryIconProblem(icon *string) (string, error) {
+	if strings.TrimSpace(*icon) == "" {
+		*icon = "" // no icon: allowed (Task 87)
+		return "", nil
+	}
+	*icon = discovery.NormaliseIcon(*icon)
+	ok := false
+	if *icon != "" {
+		var err error
+		if ok, err = r.iconExistsLookup(*icon); err != nil {
+			return "", err
+		}
+	}
+	if ok {
+		if name, url := discovery.RouteTileIcon(*icon); name != "" {
+			*icon = name
+		} else {
+			*icon = url
+		}
+		return "", nil
+	}
+	if otherIconSet(*icon) {
+		return "That icon (" + shownIconName(*icon) + ") can't be used for a category: " + iconSetsWords + ". Choose one with Edit icon beside Icon.", nil
+	}
+	return "That icon (" + shownIconName(*icon) + ") can't be used for a category: use an icon name such as mdi:server, or choose one with Edit icon beside Icon.", nil
+}
+
+// shownIconName is an icon as an error message names it: never more than 60 characters (a 60 KB
+// name sent by an API client is not echoed back in full).
+func shownIconName(icon string) string {
+	if r := []rune(icon); len(r) > 60 {
+		return string(r[:57]) + "…"
+	}
+	return icon
 }

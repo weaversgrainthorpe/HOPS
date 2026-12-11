@@ -29,8 +29,9 @@
   import { countWords } from '$lib/utils/formatCount';
 
   /**
-   * A category: its icon is `entry` for the pictures tables' categories (Settings › Icons and › Backgrounds: the
-   * draft entry, `ref` "" when none is chosen), else Discovery's one stored icon string (`icon`, until phase 3.7).
+   * A category: its icon is `entry`, the draft entry (`ref` "" when none is chosen), on all three pages since phase
+   * 3.7b b13 moved Discovery's categories to the tables. (The stored-string branch, `icon`, has no caller left; it
+   * goes when the oneCategoriesWay guard stops requiring it, a guard change the owner approves.)
    */
   type Category = { id: string; name: string; icon?: string; entry?: PictureEntry };
 

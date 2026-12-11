@@ -6,7 +6,7 @@ import (
 )
 
 // Which requests change the data in the new tables (dashboards, moving or copying, pictures, Discovery's latest
-// scan and detectors): the routes each phase moved over. The look-only preview lets exactly these through (dev
+// scan, detectors and categories): the routes each phase moved over. The look-only preview lets exactly these through (dev
 // builds), and HOPS takes its backup before each of them (backups_tables.go: tenet 9, "before each save"), except
 // Discovery's scan changes (lookOnlyOpenDiscovery: owner, 2026-12-11, D1 "a"), which tablesChange leaves out.
 
@@ -75,15 +75,16 @@ func lookOnlyOpenPictures(method, path string) bool {
 }
 
 // lookOnlyOpenDiscovery: method and path are one of Discovery's changes phase 3.7b moved to the latest-scan tables
-// (discovery_scan.go, discovery_scan_result.go, discovery_scan_add.go) and the tables (discovery_detectors.go), and
-// only those so far: starting a scan (which also remembers its domain for the next New scan form), a check of the
-// addresses in a file, Cancel, Clear, a change to one of its results (tick, ignore, category, Edit…), Add, and the
-// detectors' changes. Only Add and the detectors' changes are on tablesChange (discoveryAdd, discoveryDetectors):
-// the others make no backup first (owner, 2026-12-11, D1 "a": the scan's own working data is the latest scan only,
-// made again by scanning, and a backup for each would push useful backups out of the number kept); Add writes
-// tiles, and a detector is yours, which you made.
+// (discovery_scan.go, discovery_scan_result.go, discovery_scan_add.go) and the tables (discovery_detectors.go,
+// discovery_categories.go), and only those so far: starting a scan (which also remembers its domain for the next New
+// scan form), a check of the addresses in a file, Cancel, Clear, a change to one of its results (tick, ignore,
+// category, Edit…), Add, and the detectors' and the categories' changes. Only Add and the detectors' and the
+// categories' changes are on tablesChange (discoveryAdd, discoveryDetectors, discoveryCategories): the others make
+// no backup first (owner, 2026-12-11, D1 "a": the scan's own working data is the latest scan only, made again by
+// scanning, and a backup for each would push useful backups out of the number kept); Add writes tiles, and a
+// detector or a category is yours, which you made.
 func lookOnlyOpenDiscovery(method, path string) bool {
-	if discoveryDetectors(method, path) {
+	if discoveryDetectors(method, path) || discoveryCategories(method, path) {
 		return true
 	}
 	switch path {
@@ -122,6 +123,20 @@ func discoveryDetectors(method, path string) bool {
 	return method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete
 }
 
+// discoveryCategories: method and path are one of the Discovery categories' changes (discovery_categories.go): Add
+// category, a category's Edit… and Delete. They change what you made, so HOPS backs up first (owner, 2026-12-11, D1
+// "a"), as before a change to the Icons and Backgrounds categories.
+func discoveryCategories(method, path string) bool {
+	if path == "/api/discovery/categories" {
+		return method == http.MethodPost
+	}
+	ref, ok := strings.CutPrefix(path, "/api/discovery/categories/")
+	if !ok || ref == "" || strings.Contains(ref, "/") {
+		return false
+	}
+	return method == http.MethodPatch || method == http.MethodDelete
+}
+
 // tablesChange: the request changes the data in the tables, so HOPS backs it up first. The edit lease (a
 // memory-only mark) is open in the preview but changes no data.
 func tablesChange(method, path string) bool {
@@ -129,7 +144,7 @@ func tablesChange(method, path string) bool {
 		return false
 	}
 	return lookOnlyOpenDashboards(method, path) || lookOnlyOpenTransfer(method, path) || lookOnlyOpenPictures(method, path) ||
-		discoveryAdd(method, path) || discoveryDetectors(method, path)
+		discoveryAdd(method, path) || discoveryDetectors(method, path) || discoveryCategories(method, path)
 }
 
 // backupsSentinels are the names under /api/backups/ that are routes of their own, never a backup's name.

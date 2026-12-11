@@ -38,8 +38,8 @@ beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset?.());
   m.getScanDiff.mockResolvedValue({ baselineId: '', new: [], changed: [], gone: [] });
   m.getDiscoveryCategories.mockResolvedValue(categoryList([
-    { slug: 'bare', name: 'Bare', icon: '' },
-    { slug: 'lab', name: 'Lab', icon: 'mdi:flask' }
+    { ref: 'bare', name: 'Bare', icon: { ref: '' } },
+    { ref: 'lab', name: 'Lab', icon: { ref: 'mdi:flask' } }
   ]));
   m.getScan.mockResolvedValue({
     scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 },

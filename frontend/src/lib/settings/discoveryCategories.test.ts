@@ -6,15 +6,24 @@ import { categoryShown, categoryUsesText } from './discoveryCategories';
 import { categoryList, BUILTIN_DISCOVERY_CATEGORIES } from '../../test/discoveryCategoryFixture';
 
 describe('categoryShown', () => {
-  const list = categoryList([{ slug: 'lab', name: 'Lab', icon: 'mdi:flask' }]).categories;
-  it('names a category from the list, yours included', () => {
-    expect(categoryShown(list, 'lab')).toEqual({ slug: 'lab', name: 'Lab', icon: 'mdi:flask', note: '' });
+  const list = categoryList([
+    { ref: 'yours:1', name: 'Lab', icon: { ref: 'mdi:flask' } },
+    { ref: 'yours:2', name: 'Bare', icon: { ref: '' }, noIcon: true },
+    { ref: 'yours:3', name: 'Plain', icon: { ref: '' } }
+  ]).categories;
+  it('names a category from the list by its ref, yours included, with its icon (none: undefined)', () => {
+    expect(categoryShown(list, 'yours:1')).toEqual({ ref: 'yours:1', name: 'Lab', icon: { ref: 'mdi:flask' }, note: '' });
     expect(categoryShown(list, 'automation').name).toBe('Smart home');
+    expect(categoryShown(list, 'yours:2').icon).toBeUndefined();
+    expect(categoryShown(list, 'yours:3').icon).toBeUndefined();
   });
   it('shows one that no longer exists as Other, with a note (never silently)', () => {
-    const s = categoryShown(list, 'old-lab');
-    expect(s.slug).toBe('other');
-    expect(s.note).toContain('Its category no longer exists');
+    for (const gone of ['old-lab', 'yours:9']) {
+      const s = categoryShown(list, gone);
+      expect(s.ref).toBe('other');
+      expect(s.icon).toEqual({ ref: 'mdi:application' });
+      expect(s.note).toContain('Its category no longer exists');
+    }
   });
   it('before the list is read, shows the stored name, never a guess', () => {
     expect(categoryShown([], 'lab')).toMatchObject({ name: 'lab', note: '' });
@@ -23,9 +32,9 @@ describe('categoryShown', () => {
 
 // A category row's uses, in the one number style over 999 (review 1 of Task 179, finding 2).
 describe('categoryUsesText', () => {
-  it('detectors and scan results, with the latest scan when it differs; unknown said so', () => {
-    expect(categoryUsesText({ detectors: 1, results: 1234, latestResults: 1500 })).toBe('1 detector · 1,234 scan results (1,500 in the latest scan)');
-    expect(categoryUsesText({ detectors: 2, results: 1, latestResults: 1 })).toBe('2 detectors · 1 scan result');
+  it('detectors and the latest scan\'s results; unknown said so, never 0', () => {
+    expect(categoryUsesText({ detectors: 1, results: 1234 })).toBe('1 detector · 1,234 scan results');
+    expect(categoryUsesText({ detectors: 2, results: 1 })).toBe('2 detectors · 1 scan result');
     expect(categoryUsesText(undefined)).toBe('uses unknown');
   });
 });

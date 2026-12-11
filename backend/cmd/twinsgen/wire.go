@@ -130,7 +130,9 @@ func wireRoots() []any {
 		store.DiagnosticsAnswer{}, store.DetectorCount{}, store.SlowHostLines{},
 		// Settings › Discovery › Detectors on the tables (phase 3.7b b12): the list, a save's body, each change's answer.
 		store.DetectorsAnswer{}, store.ListedDetector{}, store.DetectorSave{}, store.DetectorSwitch{}, store.DetectorSaved{},
-		store.DetectorChanged{}, store.DetectorDeleted{}, store.DetectorsReset{}}
+		store.DetectorChanged{}, store.DetectorDeleted{}, store.DetectorsReset{},
+		// The Discovery categories on the tables (phase 3.7b b13): the list (its changes answer as the picture categories').
+		store.DiscoveryCategoriesAnswer{}, store.ListedDiscoveryCategory{}, store.DiscoveryCategoryUses{}}
 }
 
 func wireNamed() map[reflect.Type]bool {

@@ -1,8 +1,7 @@
 /**
- * Detectors and Discovery categories keep their icon in ONE string; the icon
- * editor (TileIconField › IconEditModal) works with a tile's two fields: an Iconify name (`icon`)
- * or a picture HOPS serves (`iconUrl`). These turn one into the other, so every place that sets an
- * icon uses the same editor and the string stays what the server accepts:
+ * Detectors and Discovery categories kept their icon in ONE string before phase 3.7b (b12, b13) moved them to the
+ * tables, where an icon is a pointer. Only YourCategories' stored-string branch still reads it (no caller sends one;
+ * the branch and this file go when the oneCategoriesWay guard stops requiring it). The string's shapes:
  *  - "mdi:server" (anything with a colon): an Iconify name;
  *  - "/icons/…", "/api/icons/dashboard/….svg": a picture (an icon library or Dashboard Icons one);
  *  - "https://…": a picture at another site (older data) HOPS couldn't copy: drawn as HOPS's generic
@@ -27,15 +26,3 @@ export function splitOneIcon(stored: string | null | undefined): IconFields {
 	if (s.includes(':')) return { icon: s, iconUrl: '' };
 	return { icon: '', iconUrl: `${DASHBOARD_ICON_PREFIX}${s}.svg` };
 }
-
-/**
- * The editor's two fields as one stored icon string ("" = no icon); the picture wins, as on a tile.
- * Unchanged from `stored` (e.g. a built-in detector's slug), the stored string is kept as it was.
- */
-export function joinOneIcon(icon: string | null | undefined, iconUrl: string | null | undefined, stored?: string | null): string {
-	const joined = (iconUrl ?? '').trim() || (icon ?? '').trim();
-	if (stored != null && joinOneIcon(...fieldsOf(splitOneIcon(stored))) === joined) return stored.trim();
-	return joined;
-}
-
-const fieldsOf = (f: IconFields): [string, string] => [f.icon, f.iconUrl];

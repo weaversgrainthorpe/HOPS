@@ -473,7 +473,7 @@ describe('scan load errors', () => {
 describe('discovery result categories', () => {
   const scan = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 };
   beforeEach(() => {
-    m.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'lab', name: 'Lab', icon: 'mdi:flask' }]));
+    m.getDiscoveryCategories.mockResolvedValue(categoryList([{ ref: 'lab', name: 'Lab', icon: { ref: 'mdi:flask' } }]));
     m.updateScanResult.mockResolvedValue({ success: true });
     m.getScan.mockResolvedValue({
       scan,

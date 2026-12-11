@@ -7,6 +7,9 @@
    * given what uses each category: detectors and scan results (and how many of those
    * are in the latest scan).
    *
+   * Each category's icon is a pointer with its entry (the Discovery categories are on the tables since phase 3.7b
+   * b13), drawn and edited as the Icons and Backgrounds categories' are.
+   *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
    * moves every detector and scan result there in one go. The list is the shared
    * server-read one ($lib/settings/discoveryCategories), so every Category drop-down on the page
@@ -16,7 +19,7 @@
   import CategoryManagerDialog from '$lib/components/admin/CategoryManagerDialog.svelte';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { createDiscoveryCategory, updateDiscoveryCategory, deleteDiscoveryCategory, type DiscoveryCategoryInfo } from '$lib/utils/api';
+  import { createDiscoveryCategory, updateDiscoveryCategory, deleteDiscoveryCategory, type ListedDiscoveryCategory } from '$lib/utils/api';
   import {
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryUsesText, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
@@ -42,23 +45,25 @@
   });
 
   const cats = $derived($discoveryCategories);
-  const asRow = (c: DiscoveryCategoryInfo) => ({ id: c.slug, name: c.name, icon: c.icon });
-  const mine = $derived(sortedCategories(cats.list.filter((c) => !c.builtin).map(asRow), []));
-  const builtIns = $derived(sortedCategories(cats.list.filter((c) => c.builtin).map(asRow), DISCOVERY_FIRST_CATEGORY_IDS));
-  const bySlug = $derived(new Map(cats.list.map((c) => [c.slug, c])));
-  // Everything a delete would have to move (results in every scan).
-  const totals = $derived(new Map(cats.list.map((c) => [c.slug, c.uses.detectors + c.uses.results])));
+  // A category as the list draws it: its ref, its name, and its icon as the draft entry it is.
+  const asRow = (c: ListedDiscoveryCategory) => ({ id: c.ref, name: c.name, entry: c.icon });
+  const mine = $derived(sortedCategories(cats.list.filter((c) => !c.builtIn).map(asRow), []));
+  const builtIns = $derived(sortedCategories(cats.list.filter((c) => c.builtIn).map(asRow), DISCOVERY_FIRST_CATEGORY_IDS));
+  const byRef = $derived(new Map(cats.list.map((c) => [c.ref, c])));
+  // Everything a delete would have to move (its detectors and the latest scan's results); 0 when not known (the
+  // delete is then told the count is unknown).
+  const totals = $derived(new Map(cats.list.map((c) => [c.ref, c.uses ? c.uses.detectors + c.uses.results : 0])));
 
   function countText(c: { id: string }): string {
-    return categoryUsesText(cats.usesError ? undefined : bySlug.get(c.id)?.uses);
+    return categoryUsesText(byRef.get(c.id)?.uses);
   }
 
   function describeUses(c: { id: string; name: string }, count: number): string {
-    const u = bySlug.get(c.id)?.uses;
+    const u = byRef.get(c.id)?.uses;
     const parts: string[] = [];
     if (u && u.detectors + u.results === count) {
       if (u.detectors) parts.push(countWords(u.detectors, 'detector', 'detectors'));
-      if (u.results) parts.push(countWords(u.results, 'scan result', 'scan results') + ' (from every scan)');
+      if (u.results) parts.push(countWords(u.results, 'scan result', 'scan results') + ' (in the latest scan)');
     }
     const what = parts.length ? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') : countWords(count, 'detector or scan result', 'detectors and scan results');
     return `"${c.name}" is used by ${what}. They are never deleted with their category: choose where they go.`;
@@ -72,11 +77,8 @@
 
 
   // A category can have its own icon (optional, Task 87): a new one starts with none, and Edit… (opened
-  // straight after Add category) can give it one. Resolves to the new category's id (its slug).
-  async function create(name: string): Promise<string> {
-    const made = await createDiscoveryCategory({ name, icon: '' });
-    return made.slug;
-  }
+  // straight after Add category) can give it one. Resolves to the new category's id (its ref).
+  const create = (name: string): Promise<string> => createDiscoveryCategory({ name });
   // After Add category: read the list again; a failed read throws, so the form says the category was
   // added but the list couldn't be reloaded (Task 85 fix round 1).
   async function reload() {
@@ -88,7 +90,9 @@
     await updateDiscoveryCategory(id, change);
     await changed();
   }
-  const deleteCategory = (id: string, moveTo: string) => deleteDiscoveryCategory(id, moveTo ? { moveTo } : {});
+  const deleteCategory = async (id: string, moveTo: string) => {
+    await deleteDiscoveryCategory(id, moveTo ? { moveTo } : {});
+  };
 </script>
 
 <CategoryManagerDialog
@@ -105,7 +109,7 @@
   {create}
   {reload}
   {save}
-  ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !!cats.usesError)}
+  ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !byRef.get(c.id)?.uses)}
   {countText}
   {onclose}
   loadError={cats.error}

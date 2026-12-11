@@ -1,6 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
-import type { CategoryList, PictureList } from '../../../frontend/src/lib/generated/wire';
+import type { CategoryList, DiscoveryCategoriesAnswer, PictureList } from '../../../frontend/src/lib/generated/wire';
 
 // Settings › Discovery › Detectors' Manage categories dialog (Tasks 63 and 96), in a real browser: add a
 // category with an icon (owner ruling AI3), edit its name and icon in the one Edit category dialog, put
@@ -18,9 +18,9 @@ test.afterEach(async ({ page, context }) => {
   const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
   if (detectorId) await page.request.delete(`/api/discovery/detectors/${encodeURIComponent(detectorId)}?withResults=1`, { headers: csrf });
   if (categoryName) {
-    const r: { categories: Array<{ slug: string; name: string }> } = await (await page.request.get('/api/discovery/categories')).json();
+    const r = (await (await page.request.get('/api/discovery/categories')).json()) as DiscoveryCategoriesAnswer;
     const c = r.categories.find((x) => x.name === categoryName);
-    if (c) await page.request.delete(`/api/discovery/categories/${encodeURIComponent(c.slug)}?moveTo=other`, { headers: csrf });
+    if (c) await page.request.delete(`/api/discovery/categories/${encodeURIComponent(c.ref)}?moveTo=other`, { headers: csrf });
   }
 });
 

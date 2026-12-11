@@ -1,16 +1,18 @@
 <script lang="ts">
-  // A detector's or Discovery category's ONE stored icon string, drawn small (a chip, a table cell): as
-  // YourCategories draws it (splitOneIcon). A picture goes through iconSrc (a web address HOPS couldn't
-  // copy is HOPS's plain icon, never loaded: Task 166), a name through drawnIconName (a set HOPS
-  // doesn't include is the plain icon); no icon draws nothing.
+  // A Discovery category's icon, drawn small (a chip, a table cell): its pointer with its entry, as the server sends
+  // it (the Discovery categories are on the tables since phase 3.7b b13), drawn as every pointer is (drawnIcon). A
+  // picture goes through iconSrc, a name through drawnIconName (a set HOPS doesn't include is the plain icon); a
+  // picture this HOPS can't draw is HOPS's plain icon; none draws nothing.
   import Icon from '@iconify/svelte';
-  import { splitOneIcon } from '$lib/icons/oneIcon';
+  import type { PictureEntry } from '$lib/generated/wire';
+  import { drawnIcon } from '$lib/icons/iconPointer';
   import { drawnIconName } from '$lib/icons/iconSets';
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
 
-  let { icon, size }: { icon: string | null | undefined; size: number } = $props();
-  const f = $derived(splitOneIcon(icon));
+  let { icon, size }: { icon: PictureEntry | null | undefined; size: number } = $props();
+  // An entry with no picture's address is no help (a built-in app icon is then drawn by its key; one of yours is missing).
+  const d = $derived(icon?.ref ? drawnIcon(icon.ref, icon.address ? [[icon]] : []) : {});
 </script>
 
-{#if f.iconUrl}<img use:chosenIconOnError={f.iconUrl} src={iconSrc(f.iconUrl, $themeBackdrop)} alt="" width={size} height={size} data-one-icon="picture" />{:else if f.icon}<span data-one-icon="name" data-drawn={drawnIconName(f.icon)}><Icon icon={drawnIconName(f.icon)} width={size} /></span>{/if}
+{#if d.address}<img use:chosenIconOnError={d.address} src={iconSrc(d.address, $themeBackdrop)} alt="" width={size} height={size} data-one-icon="picture" />{:else if d.name}<span data-one-icon="name" data-drawn={drawnIconName(d.name)}><Icon icon={drawnIconName(d.name)} width={size} /></span>{/if}

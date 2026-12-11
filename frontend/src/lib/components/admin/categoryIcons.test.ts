@@ -9,8 +9,8 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 // on the new category, where the icon field opens the one icon editor, titled with what the icon is for;
 // an upload there goes into Uploads with no question. In a picker no Edit dialog opens (one line says
 // where to add an icon later).
-// Rework 3.4: an icon or background category (the pictures tables) holds its icon as a pointer, drawn from its entry
-// (`entry`, ref "" for none); a Discovery category still holds its one icon string (`icon`, until phase 3.7).
+// Rework 3.4 and 3.7b b13: a category of every kind (the category tables) holds its icon as a pointer, drawn from its
+// entry (`entry`, ref "" for none).
 const api = vi.hoisted(() => ({
 	getPictureList: vi.fn(),
 	getPictureUsage: vi.fn(),
@@ -41,13 +41,12 @@ beforeEach(() => {
 
 /** The picture of yours a category uses as its icon: its pointer, and its file. */
 const PIC = { ref: 'yours:7', name: 'cat', address: '/pictures/7.png' };
-/** A category as the dialog is given it: a pointer kind's entry, or Discovery's icon string. */
-function cat(kind: CategoryKind, id: string, name: string, icon: '' | 'mdi:dog' | 'pic' | 'mdi:cloud-upload-outline') {
-	if (kind === 'detector') return { id, name, icon: icon === 'pic' ? PIC.address : icon };
+/** A category as the dialog is given it: its icon's entry (the same for every kind). */
+function cat(_kind: CategoryKind, id: string, name: string, icon: '' | 'mdi:dog' | 'pic' | 'mdi:cloud-upload-outline') {
 	return { id, name, entry: icon === 'pic' ? { ...PIC } : { ref: icon } };
 }
-/** What a row's mark carries for the picture: its pointer, or Discovery's stored address. */
-const picMark = (kind: CategoryKind) => (kind === 'detector' ? PIC.address : PIC.ref);
+/** What a row's mark carries for the picture: its pointer. */
+const picMark = (_kind: CategoryKind) => PIC.ref;
 
 // THE Manage categories dialog (Task 96), for each kind: the list, the add form and the built-in categories.
 function section(kind: CategoryKind, newId = 'bare', reload = vi.fn().mockResolvedValue(undefined), extra: Record<string, unknown> = {}) {
@@ -291,7 +290,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: `Icon for ${kind} category "Pets"` })).toBeNull());
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 			// Its pointer (Discovery's category: the picture's address, as it stores icons until phase 3.7).
-			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: kind === 'detector' ? beach.address : beach.ref }));
+			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: beach.ref }));
 		});
 	});
 }

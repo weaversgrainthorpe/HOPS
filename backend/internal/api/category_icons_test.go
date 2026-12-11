@@ -302,7 +302,6 @@ func TestIconCheckFailureIsAServerError(t *testing.T) {
 		{"PUT", "/api/icon-categories/pets", map[string]any{"icon": pic}},
 		{"POST", "/api/backgrounds/categories", map[string]any{"name": "Trips", "icon": pic}},
 		{"PUT", "/api/backgrounds/categories/" + bgID, map[string]any{"icon": pic}},
-		{"POST", dcPath, map[string]any{"name": "Lab", "icon": pic}},
 	} {
 		code, out := c.do(tc.method, tc.path, tc.body)
 		msg, _ := out["error"].(string)

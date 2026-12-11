@@ -48,11 +48,14 @@ func TestCategoryNamesLoseInvisibleCharacters(t *testing.T) {
 		t.Errorf("background list: %d %v", code, out)
 	}
 
-	if code, out := c.do("POST", dcPath, map[string]any{"name": dirty}); code != 201 || out["name"] != "nimdA lab" {
-		t.Errorf("discovery category: %d %v", code, out)
+	// Discovery's categories are on the tables (3.7b b13): the same names, read back from the list.
+	_, th, _ := tablesInstall(t, "v2_basic.v31.json")
+	tc := newClient(t, th)
+	if ref := addCategory(t, tc, dirty, ""); listedCategory(t, tc, ref)["name"] != "nimdA lab" {
+		t.Errorf("discovery category: %v", listedCategory(t, tc, ref))
 	}
 	// Only invisible characters: empty, refused.
-	if code, _ := c.do("POST", dcPath, map[string]any{"name": zwsp + rlo}); code != 400 {
+	if code, _ := tc.do("POST", dcPath, map[string]any{"name": zwsp + rlo}); code != 400 {
 		t.Errorf("invisible-only discovery name: %d", code)
 	}
 	if code, _ := c.do("POST", "/api/icon-categories", map[string]any{"id": "blank", "name": zwsp}); code != 400 {
@@ -66,25 +69,26 @@ func TestCategoryNamesLoseInvisibleCharacters(t *testing.T) {
 func TestCategoryNamesKeepEmoji(t *testing.T) {
 	h, _ := setupTestRouter(t)
 	c := newClient(t, h)
+	_, th, _ := tablesInstall(t, "v2_basic.v31.json")
+	tc := newClient(t, th)
 	for i, name := range []string{
 		"👨\u200d💻 Dev", // a ZWJ sequence
 		"❤\ufe0f Fav",  // a variation selector
 		"🏴\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f Scotland", // tag characters (the flag)
 		"🇬🇧 UK",
 	} {
-		code, out := c.do("POST", dcPath, map[string]any{"name": name})
-		if code != 201 || out["name"] != name {
-			t.Errorf("discovery %d: %d %q, want %q", i, code, out["name"], name)
+		if got := listedCategory(t, tc, addCategory(t, tc, name, ""))["name"]; got != name {
+			t.Errorf("discovery %d: %q, want %q", i, got, name)
 		}
-		code, out = c.do("POST", "/api/backgrounds/categories", map[string]any{"name": name})
+		code, out := c.do("POST", "/api/backgrounds/categories", map[string]any{"name": name})
 		if code != 200 || out["name"] != name {
 			t.Errorf("background %d: %d %q, want %q", i, code, out["name"], name)
 		}
 	}
 	// The ones that go: every bidi control, U+200B and U+FEFF.
 	dirty := "\u200eA\u200fB\u202aC\u202bD\u202cE\u202dF\u202eG\u2066H\u2067I\u2068J\u2069K\u200bL\ufeffM"
-	if code, out := c.do("POST", dcPath, map[string]any{"name": dirty}); code != 201 || out["name"] != "ABCDEFGHIJKLM" {
-		t.Errorf("stripped: %d %q", code, out["name"])
+	if got := listedCategory(t, tc, addCategory(t, tc, dirty, ""))["name"]; got != "ABCDEFGHIJKLM" {
+		t.Errorf("stripped: %q", got)
 	}
 }
 

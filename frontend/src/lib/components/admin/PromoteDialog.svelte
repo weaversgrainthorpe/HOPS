@@ -14,9 +14,11 @@
   import DestinationTree, { type TreeRow } from '../editor/DestinationTree.svelte';
   import { dashboards } from '$lib/stores/config';
   import type { PromoteTarget } from '$lib/utils/api';
+  import type { PictureEntry } from '$lib/generated/wire';
   import { beingEditedRefusal } from '$lib/stores/editSession';
 
-  interface Category { slug: string; label: string; icon: string; count: number }
+  /** A category in the selection: its ref, name, icon (its pointer with its entry; none: undefined) and count. */
+  interface Category { ref: string; label: string; icon: PictureEntry | undefined; count: number }
   interface Props {
     /** How many tiles will be added. */
     count: number;
@@ -179,7 +181,7 @@
       {:else}
         <p>Each category becomes a folder in the tab (a top-level folder with that name is reused):</p>
         <div class="chips">
-          {#each categories as c (c.slug)}
+          {#each categories as c (c.ref)}
             <span class="chip"><OneIcon icon={c.icon} size={16} /><span>{c.label}</span><span class="n">{formatCount(c.count)}</span></span>
           {/each}
         </div>

@@ -1024,6 +1024,28 @@ export interface DetectorsReset {
   warning?: string;
 }
 
+/** Go: store.DiscoveryCategoriesAnswer */
+export interface DiscoveryCategoriesAnswer {
+  categories: ListedDiscoveryCategory[];
+  usesError?: string;
+}
+
+/** Go: store.ListedDiscoveryCategory */
+export interface ListedDiscoveryCategory {
+  ref: string;
+  name: string;
+  builtIn: boolean;
+  icon: PictureEntry;
+  noIcon?: boolean;
+  uses?: DiscoveryCategoryUses;
+}
+
+/** Go: store.DiscoveryCategoryUses */
+export interface DiscoveryCategoryUses {
+  detectors: number;
+  results: number;
+}
+
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */
 export const WIRE_REQUIRED = {
   Dashboard: ["id", "name", "path", "position", "revision", "adminOnly", "tabs"],

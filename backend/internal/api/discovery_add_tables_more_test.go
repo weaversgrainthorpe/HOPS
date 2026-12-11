@@ -121,11 +121,9 @@ func TestTablesDiscoveryAddFoldersPerCategory(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	seedTransfer(t, r)
 	session, csrf := loginTestUserWithCSRF(t, h)
-	for _, c := range []map[string]any{{"name": "Home lab", "icon": "mdi:flask"}, {"name": "Rack", "icon": "/api/icons/dashboard/proxmox.svg"},
-		{"name": "Plain", "icon": ""}} {
-		if code, out := send(t, h, http.MethodPost, dcPath, c, session, csrf); code != http.StatusCreated {
-			t.Fatalf("category %v: %d %v", c, code, out)
-		}
+	// The old Add reads the old store's categories (the categories' routes write the tables since 3.7b b13).
+	for _, c := range [][2]string{{"Home lab", "mdi:flask"}, {"Rack", "/api/icons/dashboard/proxmox.svg"}, {"Plain", ""}} {
+		seedOldCategory(t, r.db, c[0], c[1])
 	}
 	path := addScan(t, r,
 		&discovery.Result{SuggestedName: "A", SuggestedURL: "http://10.0.0.5", Category: "home-lab"},

@@ -3,19 +3,21 @@
  * nothing used), for pages whose tests mock the API. Never imported by the app. The rows are the
  * server's (discovery.BuiltinCategories), generated into ./generated/discoveryCategories.ts.
  */
-import type { DiscoveryCategoryInfo, DiscoveryCategoryList } from '$lib/utils/api';
+import type { ListedDiscoveryCategory, DiscoveryCategoriesAnswer } from '$lib/utils/api';
 import { BUILTIN_DISCOVERY_CATEGORY_ROWS } from './generated/discoveryCategories';
 
-const none = { detectors: 0, results: 0, latestResults: 0 };
+const none = { detectors: 0, results: 0 };
 
-export const BUILTIN_DISCOVERY_CATEGORIES: DiscoveryCategoryInfo[] = BUILTIN_DISCOVERY_CATEGORY_ROWS.map(([slug, name, icon]) => ({ slug, name, icon, builtin: true, uses: { ...none } }));
+export const BUILTIN_DISCOVERY_CATEGORIES: ListedDiscoveryCategory[] = BUILTIN_DISCOVERY_CATEGORY_ROWS.map(([ref, name, icon]) => ({
+  ref, name, builtIn: true, icon: { ref: icon }, uses: { ...none }
+}));
 
 /** The list with `extra` of your own categories after the built-ins. */
-export function categoryList(extra: Partial<DiscoveryCategoryInfo>[] = []): DiscoveryCategoryList {
+export function categoryList(extra: Partial<ListedDiscoveryCategory>[] = []): DiscoveryCategoriesAnswer {
   return {
     categories: [
-      ...BUILTIN_DISCOVERY_CATEGORIES.map((c) => ({ ...c, uses: { ...c.uses } })),
-      ...extra.map((c) => ({ slug: 'x', name: 'X', icon: 'mdi:folder', builtin: false, uses: { ...none }, ...c }))
+      ...BUILTIN_DISCOVERY_CATEGORIES.map((c) => ({ ...c, uses: { ...none } })),
+      ...extra.map((c) => ({ ref: 'yours:99', name: 'X', builtIn: false, icon: { ref: 'mdi:folder' }, uses: { ...none }, ...c }))
     ]
   };
 }
