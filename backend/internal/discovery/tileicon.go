@@ -1,7 +1,10 @@
 package discovery
 
 import (
+	"net/url"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 )
 
 // One icon rule for every "new tile from an address" route (the tile dialog's
@@ -9,6 +12,22 @@ import (
 // (a detector's), else a shipped icon named after a
 // public site (PackagedIconForHost), else none. The icon is routed into a
 // tile's two icon fields by RouteTileIcon.
+
+// siteIcon is the icon pointer ("app:<name>") of the shipped Dashboard Icon named after the public site a web
+// address is on (PackagedIconForHost: github.com gives app:github), or "" (a LAN address, not a web page, or no
+// such icon ships). It is the second step of the order above, for a Discovery row no detector gave an icon: the
+// rows carry it in the tables, so the results page, Edit… and Add all get it the same way. The page's own
+// icon (the third step) is the row's own (PageIconURL) and comes after it.
+func siteIcon(address string) string {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	if name := PackagedIconForHost(u.Hostname(), assets.ShipsDashboardIcon); name != "" {
+		return "app:" + name
+	}
+	return ""
+}
 
 // DashboardIconPrefix is where a packaged Dashboard Icon is served.
 const DashboardIconPrefix = "/api/icons/dashboard/"

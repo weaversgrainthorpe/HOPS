@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // hitName runs the bundled detectors over one fetched page, as a scan does, and answers the name the scan's
@@ -201,5 +203,38 @@ func TestLookup_ReverseDNSFailureIsSaid(t *testing.T) {
 	}
 	if r := lookupOf(t, plain.URL, LookupDeps{ReverseLookup: none}); r.NameSource != NameFromAddress || len(r.Warnings) != 0 {
 		t.Fatalf("not found: %+v", r)
+	}
+}
+
+// A row whose address is a public site gets the shipped icon named after it as its icon pointer, as the tile
+// dialog's lookup does (lookupURL's order): a detector's own icon still wins, and a LAN address or a site with
+// no shipped icon gets none. Every row is written through saveResult, so scans and file checks alike.
+func TestARowOfAPublicSiteGetsTheShippedIconNamedAfterIt(t *testing.T) {
+	o, _ := newLimitsOrchestrator(t)
+	key := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight})
+	cases := []struct{ url, icon, want string }{
+		{"https://www.github.com/", "", "app:github"},
+		{"https://photos.google.com:8443/albums", "", "app:google-photos"},
+		{"http://github.com/", "mdi:star", "mdi:star"}, // the detector's own icon wins
+		{"http://github.com/", "app:gitea", "app:gitea"},
+		{"http://github.com/", "none", "none"}, // a detector that says no icon
+		{"http://192.0.2.5/", "", ""},
+		{"http://nas.home.lan/", "", ""},                  // not a public site
+		{"https://www.no-such-shipped-icon.org/", "", ""}, // no icon of that name ships
+		{"ssh://github.com/", "", ""},                     // not a web page
+	}
+	for i, c := range cases {
+		o.saveResult(key, scanfacts.NewResult{Host: "192.0.2.5", Port: 80 + i, URL: c.url,
+			Detector: "core/http-fallback", Confidence: ConfidenceMedium, Category: CategoryOther, Name: "Thing",
+			Icon: c.icon}, FoundIcon{})
+	}
+	rows := sinkResults(t, o)
+	if len(rows) != len(cases) {
+		t.Fatalf("%d rows written, want %d", len(rows), len(cases))
+	}
+	for i, c := range cases {
+		if rows[i].Icon != c.want {
+			t.Errorf("%s with icon %q: the row's icon is %q, want %q", c.url, c.icon, rows[i].Icon, c.want)
+		}
 	}
 }
