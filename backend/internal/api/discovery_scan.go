@@ -60,7 +60,7 @@ func (r *Router) handleGetLatestScan(w http.ResponseWriter, req *http.Request) {
 		if now.Working && scan.State == discovery.StateRunning {
 			answer.Live = &store.ScanLive{Phase: now.Phase, ProgressOf: now.ProgressOf, RecentHosts: now.RecentHosts}
 		}
-		answer.UnsavedWarnings = scan.Worded(now.Unsaved)
+		answer.UnsavedWarnings = scan.TakeUnsaved(now.Unsaved)
 	}
 	writeJSON(w, answer)
 }

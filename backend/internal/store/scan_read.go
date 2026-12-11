@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // addressKey orders machines as today's lists do (discovery's sortKeyForIP): an IPv4 address by its number,
@@ -54,7 +56,7 @@ type LatestScan struct {
 	FailureWords          string        `json:"failureWords,omitempty"` // "" unless it failed
 	WarningsLost          bool          `json:"warningsLost"`
 	WarningsLostWords     string        `json:"warningsLostWords,omitempty"` // "" unless WarningsLost
-	File                  *FileFacts    `json:"file,omitempty"`
+	File                  *ScanFile     `json:"file,omitempty"`
 	Results               []ShownResult `json:"results"`
 	LeftOut               []LeftOut     `json:"leftOut"`
 	Gateway               *Gateway      `json:"gateway,omitempty"`
@@ -70,6 +72,14 @@ type LatestScan struct {
 	PrivateEntriesWords   string `json:"privateEntriesWords,omitempty"`
 	// RunToken names the run this scan is (0: none): what HOPS holds in memory for it is found by it. Never sent.
 	RunToken int64 `json:"-"`
+}
+
+// ScanFile is a file check's own part of the latest scan: what the upload read from the file, and the counts line.
+type ScanFile struct {
+	FileFacts
+	// CountsWords: where the file's addresses went, in one sentence, worded from the tables' counts once the check
+	// has ended (fileCountsWords); "" while it runs. A group whose count isn't known is "an unknown number".
+	CountsWords string `json:"countsWords,omitempty"`
 }
 
 // ShownResult is a result as read: what was found, the admin's choice and edits, and whether it is Added.
@@ -147,9 +157,9 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	if s.Source == "file" {
 		n := func(i int) int { return int(f[i].Int64) }
 		b := func(i int) bool { return f[i].Int64 == 1 }
-		s.File = &FileFacts{Found: n(0), NotRead: n(1), NmapOther: n(2), NmapSkipped: n(3), NmapUnread: b(4),
+		s.File = &ScanFile{FileFacts: FileFacts{Found: n(0), NotRead: n(1), NmapOther: n(2), NmapSkipped: n(3), NmapUnread: b(4),
 			CaddyUnread: b(5), JSONUnread: b(6), NPMUnread: b(7), CaddyNoSites: b(8), ProxyLocal: n(9),
-			ProxyNotPaired: n(10), ProxyNoAddress: n(11), ProxyTooDeep: n(12), ProxySites: n(13), ProxyPatterns: n(14)}
+			ProxyNotPaired: n(10), ProxyNoAddress: n(11), ProxyTooDeep: n(12), ProxySites: n(13), ProxyPatterns: n(14)}}
 	}
 	for _, step := range []struct {
 		what string
@@ -162,6 +172,7 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 		}
 	}
 	s.labelGatewayRows()
+	s.countFile(s.Warnings)
 	s.emptyListsAsLists()
 	return s, nil
 }
@@ -192,9 +203,10 @@ func (s *LatestScan) labelGatewayRows() {
 	}
 }
 
-// Worded is ws worded as this scan's own warnings are (a file check's as a check's); none for none. For the
-// warnings the tables couldn't take, which HOPS holds in memory.
-func (s *LatestScan) Worded(ws []Warning) []Warning {
+// TakeUnsaved is ws worded as this scan's own warnings are (a file check's as a check's); none for none. For the
+// warnings the tables couldn't take, which HOPS holds in memory: they count as the scan's own (a file check whose
+// addresses couldn't be saved knows no group's count, countFile).
+func (s *LatestScan) TakeUnsaved(ws []Warning) []Warning {
 	if len(ws) == 0 {
 		return nil
 	}
@@ -204,7 +216,29 @@ func (s *LatestScan) Worded(ws []Warning) []Warning {
 		w.Words, w.Known = warningWordsIn(w, c)
 		out[i] = w
 	}
+	s.countFile(out)
 	return out
+}
+
+// countFile words a file check's counts line, once it has ended. If ws says some of the file's addresses couldn't
+// be saved, no group's count is known (each absent, "an unknown number"), as for a restored check's left-out groups.
+func (s *LatestScan) countFile(ws []Warning) {
+	if s.File == nil {
+		return
+	}
+	if slices.ContainsFunc(ws, func(w Warning) bool { return w.Kind == scanfacts.WarnFileEntriesNotSaved }) {
+		clear(s.FileGroupCounts)
+	}
+	if s.State == discovery.StateRunning {
+		return
+	}
+	rows := 0
+	for _, r := range s.Results {
+		if !r.PathWord {
+			rows++
+		}
+	}
+	s.File.CountsWords = fileCountsWords(s.File.Found, rows, s.FileGroupCounts)
 }
 
 // emptyListsAsLists makes every list s sends an empty list rather than none, so the wire never says null for
@@ -453,6 +487,7 @@ func readSlowHosts(ctx context.Context, q querier, s *LatestScan) error {
 
 func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 	s.FileGroupCounts = map[string]int{}
+	publicListed := map[string]bool{}
 	for _, g := range FileGroups {
 		if !s.PrivateEntriesLeftOut || !contains(PrivateFileGroups, g) {
 			s.FileGroupCounts[g] = 0 // a group a backup left out has no count: unknown, never 0
@@ -471,6 +506,13 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 			return fmt.Errorf("an entry in group %s, which this restored check left out", e.Group)
 		}
 		s.FileGroupCounts[e.Group]++
+		// A public site is an entry for each address (so it is counted per address), listed once per host.
+		if e.Group == discovery.FileGroupPublic {
+			if publicListed[e.Address] {
+				return nil
+			}
+			publicListed[e.Address] = true
+		}
 		s.FileEntries = append(s.FileEntries, e)
 		return nil
 	}); err != nil {

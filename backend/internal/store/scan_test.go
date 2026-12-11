@@ -99,7 +99,7 @@ func TestStartingAScanRemovesThePreviousOneFirst(t *testing.T) {
 	}
 	got, err := ReadScan(ctx, db)
 	must(t, err)
-	if got.Source != "file" || got.State != "running" || !reflect.DeepEqual(got.File, fileFactsForTest()) || len(got.Results) != 0 {
+	if got.Source != "file" || got.State != "running" || !reflect.DeepEqual(&got.File.FileFacts, fileFactsForTest()) || len(got.Results) != 0 {
 		t.Errorf("read %+v", got)
 	}
 	// The old scan's worker, still running, can't write into the new scan: refused, never written quietly.
@@ -895,6 +895,24 @@ func TestAFileCheckNeverCountsZeroForAGroupNotKept(t *testing.T) {
 	if n := got.FileGroupCounts["not-checked"]; n != 1 {
 		t.Errorf("not-checked counted %d, want 1", n)
 	}
+	// The counts line (once the check has ended) says those groups' numbers are unknown, never 0.
+	_, err = FinishScan(ctx, db, run, ScanEnd{State: "complete", At: 200})
+	must(t, err)
+	got, err = ReadScan(ctx, db)
+	must(t, err)
+	w := got.File.CountsWords
+	for _, bad := range []string{"0 are behind your proxy", "0 are public sites", "0 had a name", "0 weren't read"} {
+		if strings.Contains(w, bad) {
+			t.Errorf("%q says %q", w, bad)
+		}
+	}
+	for _, want := range []string{"an unknown number are behind your proxy", "an unknown number are public sites",
+		"an unknown number had a name HOPS couldn't look up", "an unknown number weren't read", "1 wasn't checked"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("%q doesn't say %q", w, want)
+		}
+	}
+	plainWords(t, w)
 }
 
 // Review 2, N3: a result already a tile is read-only, as today's promoted rows: its choice and its Edit…

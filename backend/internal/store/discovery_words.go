@@ -267,6 +267,29 @@ const PrivateEntriesWords = "This check is from a backup you restored. Backups d
 	"addresses not read aren't shown here, and how many there were isn't known. Check the file again on Settings › " +
 	"Discovery › Sites from a file to see them"
 
+// fileCountsWords is a file check's counts line: of found addresses, rows became results (the file's own
+// addresses, not a path word's finds) and the rest went to the groups in counts. A group absent from counts (a
+// restored check's left-out group, or every group when the check's addresses couldn't all be saved) is "an unknown
+// number", never 0 (R2); every count is in the one number style and agrees with its verb (counted, R30).
+func fileCountsWords(found, rows int, counts map[string]int) string {
+	g := func(group, one, many string) string {
+		n, known := counts[group]
+		if !known {
+			return "an unknown number " + many
+		}
+		return counted.Words(n, one, many)
+	}
+	return "Your file had " + counted.Words(found, "address", "addresses") + ": " + counted.Words(rows, "became a result", "became results") + ", " +
+		g(discovery.FileGroupOtherPath, "is another path of a result", "are other paths of a result") + ", " +
+		g(discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy") + ", " +
+		g(discovery.FileGroupPublic, "is a public site", "are public sites") + ", " +
+		g(discovery.FileGroupLookup, "had a name HOPS couldn't look up", "had a name HOPS couldn't look up") + ", " +
+		g(discovery.FileGroupNoAnswer, "didn't answer", "didn't answer") + ", " +
+		g(discovery.FileGroupNotPage, "answered without a page", "answered without a page") + ", " +
+		g(discovery.FileGroupNotChecked, "wasn't checked", "weren't checked") + " and " +
+		g(discovery.FileGroupNotRead, "wasn't read", "weren't read") + "."
+}
+
 // WarningsLostWords: a warning of this scan couldn't be saved, so some may be missing (warnings_lost).
 const WarningsLostWords = "HOPS couldn't save all of this scan's warnings, so some may be missing below. " + plainerr.LogsHaveReason + "."
 
@@ -362,7 +385,9 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "HOPS no longer has the addresses from this file (it keeps them only while the check runs), so nothing was checked. Give it the file again on Settings › Discovery › Sites from a file."
 	},
 	scanfacts.WarnFileEntriesNotSaved: func(Warning, warningContext) string {
-		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. " + plainerr.LogsHaveReason + "."
+		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses and how many there " +
+			"were in each group isn't known. Check the file again on Settings › Discovery › Sites from a file to see them all. " +
+			plainerr.LogsHaveReason + "."
 	},
 	scanfacts.WarnFileCountLost: func(w Warning, _ warningContext) string {
 		return "HOPS lost count of " + counted.Words(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. " + plainerr.LogsHaveReason + "."

@@ -729,7 +729,7 @@ export interface LatestScan {
   failureWords?: string;
   warningsLost: boolean;
   warningsLostWords?: string;
-  file?: FileFacts;
+  file?: ScanFile;
   results: ShownResult[];
   leftOut: LeftOut[];
   gateway?: Gateway;
@@ -810,6 +810,11 @@ export interface FileFacts {
   caddyNoSites?: boolean;
   proxySites?: number;
   proxyPatterns?: number;
+}
+
+/** Go: store.ScanFile */
+export interface ScanFile extends FileFacts {
+  countsWords?: string;
 }
 
 /** Go: store.DomainCheck */

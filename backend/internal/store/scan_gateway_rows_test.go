@@ -88,15 +88,15 @@ func TestAnUnreadableTilesTableFailsTheReadNeverNotAdded(t *testing.T) {
 // The warnings the tables couldn't take are worded as the scan's own are (a check's noun for a file check).
 func TestUnsavedWarningsAreWordedAsTheScansOwn(t *testing.T) {
 	s := &LatestScan{}
-	got := s.Worded([]Warning{{Kind: scanfacts.WarnProgressNotSaved}, {Kind: "from-a-newer-hops"}})
+	got := s.TakeUnsaved([]Warning{{Kind: scanfacts.WarnProgressNotSaved}, {Kind: "from-a-newer-hops"}})
 	if len(got) != 2 || got[0].Words == "" || !got[0].Known || got[1].Known || got[1].Words == "" {
 		t.Fatalf("worded: %+v", got)
 	}
-	file := (&LatestScan{File: &FileFacts{}}).Worded([]Warning{{Kind: scanfacts.WarnProgressNotSaved}})
+	file := (&LatestScan{File: &ScanFile{}}).TakeUnsaved([]Warning{{Kind: scanfacts.WarnProgressNotSaved}})
 	if file[0].Words == got[0].Words {
 		t.Errorf("a file check's warning is worded as a scan's: %q", file[0].Words)
 	}
-	if none := s.Worded(nil); none != nil {
+	if none := s.TakeUnsaved(nil); none != nil {
 		t.Errorf("no warnings worded as %+v, want none", none)
 	}
 }

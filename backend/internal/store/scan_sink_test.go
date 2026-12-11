@@ -48,7 +48,7 @@ func TestTheTablesTakeEveryScanTheEngineStarts(t *testing.T) {
 			if c.plan != nil {
 				want = upload
 			}
-			if got.Source != "file" || got.File == nil || *got.File != want {
+			if got.Source != "file" || got.File == nil || got.File.FileFacts != want {
 				t.Fatalf("case %d: file check read back as %+v %+v", i, got.Source, got.File)
 			}
 		} else if got.Source != "network" || got.Ranges != c.scan.CIDR || got.Intensity != c.scan.Intensity ||
@@ -369,14 +369,17 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 	}
 	got, err := ReadScan(ctx, db)
 	must(t, err)
-	if len(got.FileEntries) != len(entries) {
-		t.Fatalf("%d entries read back, %d written", len(got.FileEntries), len(entries))
+	// A public site is listed once per host (phase 3.7b, b5): the second entry of public.example.com isn't listed
+	// again, but is counted.
+	listed := slices.Delete(slices.Clone(entries), 4, 5)
+	if len(got.FileEntries) != len(listed) {
+		t.Fatalf("%d entries read back, %d written (%d listed)", len(got.FileEntries), len(entries), len(listed))
 	}
 	for i, e := range got.FileEntries {
 		w := e.Words
 		e.Words = ""
-		if e != entries[i] {
-			t.Errorf("entry %d read back as %+v, want %+v", i, e, entries[i])
+		if e != listed[i] {
+			t.Errorf("entry %d read back as %+v, want %+v", i, e, listed[i])
 		}
 		if (w == "") != (e.Group == discovery.FileGroupPublic) || strings.Contains(w, "recognise") {
 			t.Errorf("entry %+v worded %q", e, w)
