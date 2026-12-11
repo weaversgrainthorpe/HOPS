@@ -1191,17 +1191,50 @@ func valueWords(field string, v any) string {
 	if !ok {
 		return scalarWords(field, v)
 	}
+	kind := plainAmount
 	switch {
 	case opacityFields[field]:
-		return strconv.FormatFloat(math.Round(f*100), 'f', -1, 64) + "%"
-	case secondsFields[field] && f == math.Trunc(f) && f >= 0:
-		return hopstime.DurationWords(time.Duration(f) * time.Second)
+		kind = percentAmount
 	case secondsFields[field]:
+		kind = secondsAmount
+	case minutesFields[field]:
+		kind = minutesAmount
+	}
+	return amountWords(kind, f)
+}
+
+// amountKind is how a number is shown: plain, an opacity as a percent, or a length of time in seconds or minutes.
+type amountKind int
+
+const (
+	plainAmount amountKind = iota
+	percentAmount
+	secondsAmount
+	minutesAmount
+)
+
+// amountWords is f as the screen shows a number of kind (one number style and one wording for a length of time,
+// tenet 12): the values a model check refuses (check.go) and those a conversion changed (valueWords) alike.
+func amountWords(kind amountKind, f float64) string {
+	switch {
+	case kind == percentAmount:
+		return strconv.FormatFloat(math.Round(f*100), 'f', -1, 64) + "%"
+	case kind == secondsAmount && f == math.Trunc(f) && f >= 0:
+		return hopstime.DurationWords(time.Duration(f) * time.Second)
+	case kind == secondsAmount:
 		return strconv.FormatFloat(f, 'f', -1, 64) + " seconds"
-	case minutesFields[field] && f == math.Trunc(f) && f >= 0:
+	case kind == minutesAmount && f == math.Trunc(f) && f >= 0:
 		return hopstime.DurationWords(time.Duration(f) * time.Minute)
 	}
 	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// columnAmounts are the columns a model check reads whose numbers aren't plain (amountWords), by column name.
+var columnAmounts = map[string]amountKind{
+	"opacity": percentAmount, "text_opacity": percentAmount, "icon_opacity": percentAmount, "overlay_opacity": percentAmount,
+	"check_timeout_seconds": secondsAmount, "status_timeout_seconds": secondsAmount, "slide_seconds": secondsAmount,
+	"transition_seconds": secondsAmount,
+	"stop_after_minutes": minutesAmount, "status_interval_minutes": minutesAmount, "edit_idle_minutes": minutesAmount,
 }
 
 // scalarWords is a single value as the words may show it, or "" when they shouldn't: a colour, a

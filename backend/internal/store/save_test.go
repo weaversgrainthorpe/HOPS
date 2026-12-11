@@ -383,7 +383,11 @@ func TestCheckRefusals(t *testing.T) {
 	runRefusals(t, []refusalCase{
 		{"size", func(d *Dashboard) { d.Tabs[0].Items[0].Size = "huge" }, `the tile "A"`, "its size isn't one HOPS knows"},
 		{"colour", func(d *Dashboard) { d.Tabs[0].Look.Color = "red" }, `the "One" tab`, "its colour isn't a colour HOPS can use"},
-		{"opacity", func(d *Dashboard) { d.Tabs[0].Items[0].Opacity = f64(2) }, `the tile "A"`, "its opacity is outside what HOPS allows"},
+		{"opacity", func(d *Dashboard) { d.Tabs[0].Items[0].Opacity = f64(2) }, `the tile "A"`, "its opacity must be from 0% to 100%"},
+		{"check's wait", func(d *Dashboard) { d.Tabs[0].Items[0].Link.TimeoutSeconds = iptr(121) }, `the tile "A"`,
+			"its check's wait must be from 1 second to 2 minutes"},
+		{"transition time", func(d *Dashboard) { d.Background.TransitionDuration = f64(9) }, "the dashboard \"Home\"'s background",
+			"its transition time must be from 0.5 seconds to 5 seconds"},
 		{"rules while off", func(d *Dashboard) { d.Tabs[0].Items[1].Link.MustContain = "ok" }, `the tile "B"`, "status check is off"},
 		{"must contain blank", func(d *Dashboard) { d.Tabs[0].Items[0].Link.MustContain = "   " }, `the tile "A"`, `"must contain" text can't be only spaces`},
 		{"must contain long", func(d *Dashboard) { d.Tabs[0].Items[0].Link.MustContain = strings.Repeat("x", 201) }, `the tile "A"`, "at most 200 characters"},
@@ -410,7 +414,7 @@ func TestCheckRefusals(t *testing.T) {
 		{"colour with an image", func(d *Dashboard) {
 			d.Tabs[1].Background = &Background{Kind: BackgroundColour, Color: "#112233", Picture: "preset:network-grid.jpg"}
 		}, `the "Two" tab's background`, "a colour background has no image; remove it"},
-		{"slideshow time zero", func(d *Dashboard) { d.Background.Interval = iptr(0) }, "the dashboard \"Home\"'s background", "its time per background is outside what HOPS allows"},
+		{"slideshow time zero", func(d *Dashboard) { d.Background.Interval = iptr(0) }, "the dashboard \"Home\"'s background", "its time per background must be at least 1 second"},
 		{"title text", func(d *Dashboard) { d.Header.Title = "" }, `the dashboard "Home"`, "own title text"},
 		{"own title, no text", func(d *Dashboard) { d.Header.TitleText = "" }, `the dashboard "Home"`,
 			"its header's title is set to show its own text, but there is no text; type the title, or show the dashboard's name"},

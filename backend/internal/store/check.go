@@ -582,6 +582,15 @@ func couldntCheckWords(what string) string {
 // rule itself as the detail. An empty value
 // ("" or nil) is the default and always allowed.
 func (c *checker) col(where, table, column string, value any) {
+	if rule, detail := colRefusal(table, column, value); rule != "" {
+		c.add(where, rule, detail)
+	}
+}
+
+// colRefusal is col's words for value against table.column's rule ("" when it keeps the rule), and the detail
+// for the log. A number out of its range says the range, as the screen shows such a number (amountWords):
+// "its check's wait must be from 1 second to 2 minutes".
+func colRefusal(table, column string, value any) (rule, detail string) {
 	what, named := colWords(table, column)
 	if !named {
 		what = "value"
@@ -592,8 +601,7 @@ func (c *checker) col(where, table, column string, value any) {
 		if colsErr != nil {
 			detail = "the schema couldn't be built: " + colsErr.Error()
 		}
-		c.add(where, couldntCheckWords(what), detail)
-		return
+		return couldntCheckWords(what), detail
 	}
 	var (
 		s     string
@@ -617,7 +625,7 @@ func (c *checker) col(where, table, column string, value any) {
 		}
 		f, isNum = *v, true
 	}
-	var rule string
+	amount := columnAmounts[column]
 	switch cl.kind {
 	case ruleChoice:
 		if !slices.Contains(cl.Choices, s) {
@@ -627,22 +635,28 @@ func (c *checker) col(where, table, column string, value any) {
 		if !isColour(s) {
 			rule = "its " + what + " isn't a colour HOPS can use; choose another"
 		}
-	case ruleRange, ruleAtLeast:
-		if !isNum || math.IsNaN(f) || f < cl.lo || (cl.kind == ruleRange && f > cl.hi) {
-			rule = "its " + what + " is outside what HOPS allows"
+	case ruleRange:
+		if !isNum || math.IsNaN(f) || f < cl.lo || f > cl.hi {
+			rule = "its " + what + " must be from " + amountWords(amount, cl.lo) + " to " + amountWords(amount, cl.hi)
+		}
+	case ruleAtLeast:
+		if !isNum || math.IsNaN(f) || f < cl.lo {
+			rule = "its " + what + " must be at least " + amountWords(amount, cl.lo)
 		}
 	case ruleLength:
 		if n := float64(utf8.RuneCountInString(s)); n < cl.lo || n > cl.hi {
-			rule = "its " + what + " is too long or too short"
+			rule = "its " + what + " must be from " + counted.Text(int(cl.lo)) + " to " + counted.Text(int(cl.hi)) +
+				" characters long"
 		}
 	case ruleNotBlank:
 		if strings.Trim(s, " ") == "" {
 			rule = "its " + what + " can't be only spaces"
 		}
 	}
-	if rule != "" {
-		c.add(where, rule, cl.CheckName(table)+" (given "+trunc(fmt.Sprint(valueText(value)))+")")
+	if rule == "" {
+		return "", ""
 	}
+	return rule, cl.CheckName(table) + " (given " + trunc(fmt.Sprint(valueText(value))) + ")"
 }
 
 func valueText(v any) any {

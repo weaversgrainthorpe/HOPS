@@ -743,5 +743,6 @@ func TestTileCheckWaitGoesTo120Seconds(t *testing.T) {
 	if err := editsRefused(Edits{CheckTimeoutSeconds: 120}); err != nil {
 		t.Errorf("a found row's wait of 120 seconds is refused: %v", err)
 	}
-	refusedWith(t, editsRefused(Edits{CheckTimeoutSeconds: 121}), "the check's wait is from 1 to 120 seconds")
+	refusedWith(t, editsRefused(Edits{CheckTimeoutSeconds: 121}), "its check's wait must be from 1 second to 2 minutes")
+	refusedWith(t, editsRefused(Edits{Opacity: f64(1.5)}), "its opacity must be from 0% to 100%")
 }

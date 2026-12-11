@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"log/slog"
@@ -687,9 +686,18 @@ func setCategory(ctx context.Context, q querier, id int64, category string) erro
 }
 
 func editsRefused(e Edits) error {
-	for _, o := range []*float64{e.Opacity, e.TextOpacity, e.IconOpacity} {
-		if o != nil && (*o < 0 || *o > 1) {
-			return refusedChange("an opacity is from 0 to 1. Move its slider, then try again", fmt.Sprint(*o))
+	// The tile's own rules, in the words a dashboard save says them (colRefusal, one wording; tenet 12).
+	for _, o := range []struct {
+		column string
+		value  *float64
+	}{{"opacity", e.Opacity}, {"text_opacity", e.TextOpacity}, {"icon_opacity", e.IconOpacity}} {
+		if rule, detail := colRefusal("items", o.column, o.value); rule != "" {
+			return refusedChange(rule+". Move its slider, then try again", detail)
+		}
+	}
+	if e.CheckTimeoutSeconds != 0 {
+		if rule, detail := colRefusal("link_tiles", "check_timeout_seconds", &e.CheckTimeoutSeconds); rule != "" {
+			return refusedChange(rule, detail)
 		}
 	}
 	switch {
@@ -698,9 +706,6 @@ func editsRefused(e Edits) error {
 	case e.TextColour != "" && !contains(TextColours, e.TextColour), e.OpenMode != "" && !contains(OpenModes, e.OpenMode),
 		e.Size != "" && !contains(Sizes, e.Size):
 		return refusedChange(scanBadValue, fmt.Sprintf("edits %+v", e))
-	case e.CheckTimeoutSeconds < 0 || e.CheckTimeoutSeconds > configdoc.MaxTileTimeoutSeconds:
-		return refusedChange(fmt.Sprintf("the check's wait is from 1 to %d seconds", configdoc.MaxTileTimeoutSeconds),
-			strconv.Itoa(e.CheckTimeoutSeconds))
 	}
 	from := map[int]bool{}
 	for _, c := range e.UpCodes {
