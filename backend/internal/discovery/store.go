@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -293,11 +292,6 @@ type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 	QueryRow(query string, args ...any) *sql.Row
 	Query(query string, args ...any) (*sql.Rows, error)
-}
-
-// GetResultTx is GetResult inside the caller's transaction.
-func (s *Store) GetResultTx(tx *sql.Tx, scanID, resultID string) (*Result, error) {
-	return getResult(tx, scanID, resultID)
 }
 
 func insertResult(q execer, r *Result) error {
@@ -620,45 +614,6 @@ func (s *Store) UpdateResultCurate(scanID, resultID, curateState string, overrid
 	if n, err := res.RowsAffected(); err != nil {
 		return err
 	} else if n == 0 {
-		return ErrResultGone
-	}
-	return nil
-}
-
-// MarkResultsPromoted flips each given result's curate_state to
-// "promoted" in a single statement inside the caller's transaction.
-// Caller must validate that none of the IDs are already promoted before
-// calling — this method is the side-effect, not the guard.
-func (s *Store) MarkResultsPromoted(tx *sql.Tx, scanID string, resultIDs []string) error {
-	unique := map[string]bool{}
-	for _, id := range resultIDs {
-		unique[id] = true
-	}
-	if len(unique) == 0 {
-		return nil
-	}
-	placeholders := make([]string, 0, len(unique))
-	args := []interface{}{CuratePromoted, scanID, CuratePromoted}
-	for id := range unique {
-		placeholders = append(placeholders, "?")
-		args = append(args, id)
-	}
-	// #nosec G202 -- only ? placeholder lists or a fixed/quote-escaped table name, never user input
-	query := `UPDATE scan_results SET curate_state = ?
-	          WHERE scan_id = ? AND curate_state != ? AND id IN (` +
-		strings.Join(placeholders, ",") + `)`
-	res, err := tx.Exec(query, args...)
-	if err != nil {
-		return err
-	}
-	// Every row must be marked: one the scan replaced, or one added by
-	// another Add, since it was read means this Add is refused (the
-	// caller's write is rolled back with it).
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if int(n) != len(unique) {
 		return ErrResultGone
 	}
 	return nil

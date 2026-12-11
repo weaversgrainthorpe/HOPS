@@ -103,31 +103,6 @@ func TestImport_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 	}
 }
 
-// A folder Discovery promote creates is Flat.
-func TestPromote_CreatesFlatFolder(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	scanID, rid := seedScan(t, db)
-	if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid)); code != 200 {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	n := 0
-	for _, k := range storedDash(t, db, "d1")["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any) {
-		f := k.(configdoc.Obj)
-		if f["kind"] != "folder" || f["id"] == "g1" {
-			continue
-		}
-		n++
-		if f["shape"] != "folder-flat" {
-			t.Errorf("promoted folder %v shape %v, want folder-flat", f["name"], f["shape"])
-		}
-	}
-	if n == 0 {
-		t.Fatal("promote created no folder")
-	}
-}
-
 // Homer, Dashy and Heimdall imports are converted folders: Rounded.
 func TestImport_OtherDashboardsAreRounded(t *testing.T) {
 	sources := map[string][]byte{

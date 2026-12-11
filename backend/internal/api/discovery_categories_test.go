@@ -5,9 +5,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 const dcPath = "/api/discovery/categories"
@@ -155,111 +152,6 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 	}
 	if code, _ := c.do("DELETE", dcPath+"/lab", nil); code != 404 {
 		t.Errorf("delete again: %d", code)
-	}
-}
-
-// Add to dashboard makes the folder from your category's name and icon; a
-// result whose category no longer exists shows (and is added) as Other, with a
-// note on its row.
-func TestPromoteUsesYourCategoryAndNotesUnknown(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	scanID, rid := seedScan(t, db)
-	st := discovery.NewStore(db)
-	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Home lab", "icon": "mdi:flask"}); code != 201 {
-		t.Fatalf("create: %d %v", code, out)
-	}
-	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Rack", "icon": "/api/icons/dashboard/proxmox.svg"}); code != 201 {
-		t.Fatalf("create: %d %v", code, out)
-	}
-	insertResults(t, st, scanID, "result-0010", "result-0011")
-	if _, err := db.Exec(`UPDATE scan_results SET category = 'home-lab' WHERE id = ?`, rid); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`UPDATE scan_results SET category = 'rack' WHERE id = 'result-0010'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`UPDATE scan_results SET category = 'old-gone' WHERE id = 'result-0011'`); err != nil {
-		t.Fatal(err)
-	}
-
-	code, out := c.do("GET", "/api/discovery/scans/"+scanID, nil)
-	if code != 200 {
-		t.Fatalf("results: %d %v", code, out)
-	}
-	notes := map[string]string{}
-	for _, x := range out["results"].([]interface{}) {
-		m := x.(map[string]interface{})
-		n, _ := m["categoryNote"].(string)
-		notes[m["id"].(string)] = n
-		if m["id"] == "result-0011" && m["category"] != "old-gone" {
-			t.Errorf("the stored category was re-filed: %v", m["category"])
-		}
-	}
-	if notes[rid] != "" || notes["result-0010"] != "" || !strings.Contains(notes["result-0011"], `Its category no longer exists, so it is in Other`) {
-		t.Errorf("notes: %v", notes)
-	}
-
-	code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", map[string]interface{}{
-		"target": map[string]interface{}{"dashboardId": "d1", "tabId": "t1"}, "resultIds": []string{rid, "result-0010", "result-0011"}})
-	if code != 200 {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	d := storedDash(t, db, "d1")
-	assertCurrentDashboard(t, d)
-	folders := map[string]configdoc.Obj{}
-	for _, k := range d["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any) {
-		if m := k.(configdoc.Obj); m["kind"] == "folder" {
-			folders[m["name"].(string)] = m
-		}
-	}
-	// The folder has your category's icon (an image is the folder's iconUrl).
-	if f := folders["Home lab"]; f == nil || f["icon"] != "mdi:flask" || len(contentKids(f)) != 1 {
-		t.Errorf("Home lab folder: %v", f)
-	}
-	if f := folders["Rack"]; f == nil || f["iconUrl"] != "/api/icons/dashboard/proxmox.svg" || f["icon"] != nil {
-		t.Errorf("Rack folder: %v", f)
-	}
-	if f := folders["Other"]; f == nil || len(contentKids(f)) != 1 {
-		t.Errorf("Other folder (the unknown category): %v", f)
-	}
-}
-
-// Task 87: Add to dashboard from a category with no icon makes a folder with no icon (no icon and no
-// iconUrl: never a folder icon put in its place), and the dashboard is still a valid one.
-func TestPromoteFromCategoryWithNoIconMakesFolderWithNoIcon(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	scanID, rid := seedScan(t, db)
-	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Plain", "icon": ""}); code != 201 || out["icon"] != "" {
-		t.Fatalf("create: %d %v", code, out)
-	}
-	if _, err := db.Exec(`UPDATE scan_results SET category = 'plain' WHERE id = ?`, rid); err != nil {
-		t.Fatal(err)
-	}
-	code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", map[string]interface{}{
-		"target": map[string]interface{}{"dashboardId": "d1", "tabId": "t1"}, "resultIds": []string{rid}})
-	if code != 200 {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	d := storedDash(t, db, "d1")
-	assertCurrentDashboard(t, d)
-	var f configdoc.Obj
-	for _, k := range d["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any) {
-		if m := k.(configdoc.Obj); m["kind"] == "folder" && m["name"] == "Plain" {
-			f = m
-		}
-	}
-	if f == nil || len(contentKids(f)) != 1 {
-		t.Fatalf("Plain folder: %v", f)
-	}
-	if _, has := f["icon"]; has {
-		t.Errorf("the folder has an icon: %v", f["icon"])
-	}
-	if _, has := f["iconUrl"]; has {
-		t.Errorf("the folder has an iconUrl: %v", f["iconUrl"])
 	}
 }
 

@@ -826,11 +826,6 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load that result", plainerr.ReloadAgain, err)
 			return
 		}
-		// The old copy's mark (until phase 3.7); on the tables "added" is worked out live (promoteInTables).
-		if r.storeDB == nil && res.CurateState == discovery.CuratePromoted {
-			writeJSONError(w, fmt.Sprintf("%q at %s has already been added (it is a tile on a dashboard). Untick it and try again.", res.SuggestedName, res.SuggestedURL), http.StatusConflict)
-			return
-		}
 		// The icon the results list shows (SettleResultIcon) is the icon the tile gets.
 		res.TileIcon, res.TileIconURL = discovery.SettleResultIcon(res, hasPackagedIcon)
 		resultsByID[rid] = res
@@ -856,279 +851,23 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't read the discovery categories, so nothing was added", plainerr.ReloadAgain, err)
 		return
 	}
-	if r.storeDB != nil { // the tables hold the dashboards (phase 3.3): one save there, no mark
-		r.promoteInTables(w, req, &body.Target, ordered, cats)
+	if r.storeDB == nil {
+		// Every running HOPS has its tables open (start-up converts the data first): only a router built
+		// without them could get here, and it adds nothing.
+		writeAPIError(w, newAPIError(http.StatusInternalServerError, addTilesNoTablesText))
 		return
 	}
-	// The old document's Add, from here to the end of this function:
-	// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
-	leaseToken := leaseTokenOf(req)
-	update := func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		// Into a dashboard being edited elsewhere: refused (a new one never is).
-		if body.Target.NewDashboard == nil {
-			if d, ok := storedDashboards(stored)[body.Target.DashboardID]; ok {
-				if le := r.editLeaseRefusal(body.Target.DashboardID, d, leaseToken); le != nil {
-					return nil, nil, le
-				}
-			}
-		}
-		return promoteInto(stored, &body.Target, ordered, cats)
-	}
-	// Checked first with the icons as found; only then is a page's own icon
-	// (a data: address) saved to the icon library and the tile given the
-	// library's address, so an Add refused by its checks leaves nothing
-	// behind. An icon saved for an Add that then fails is kept: another tile
-	// (even one only in an unsaved edit) may already use the same picture,
-	// and an unused found icon is harmless (the same picture is reused).
-	if err := r.dryRunDoc(update); err != nil {
-		writeAPIError(w, err)
-		return
-	}
-	if ae := r.saveFoundIcons(ordered); ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	r.updateDocWithBackupAfter(w, update, func(tx *sql.Tx) error {
-		// The scan itself stays in StateComplete so the admin can come back
-		// and promote additional rows from the same draft later.
-		if err := r.discoveryStore.MarkResultsPromoted(tx, scanID, body.ResultIDs); err != nil {
-			if errors.Is(err, discovery.ErrResultGone) {
-				// A row was replaced by the scan, or added by another Add, while
-				// this one ran: refused, and the tiles are not made (this
-				// transaction holds the dashboard write too).
-				return r.goneInTx(tx, scanID, body.ResultIDs)
-			}
-			return plainAPIError(http.StatusInternalServerError, "The tiles were not added: HOPS couldn't note which results were added", err)
-		}
-		return nil
-	})
+	// The tables hold the dashboards (phase 3.3): one save there, and "added" is worked out live (R15).
+	r.promoteInTables(w, req, &body.Target, ordered, cats)
 }
 
-// addTilesFaultText is Add's refusal when the dashboard with the new tiles fails HOPS's own check: a fault in HOPS
-// (review 3.6c list r18, R18-6).
-const addTilesFaultText = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. " + plainerr.FaultInHOPS + ": please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
-
-// promoteInto adds one tile per result to the target in stored (in place) and
-// returns the response body. It is repeatable (no side effects beyond stored).
-//
-// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
-func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Result, cats []discovery.CategoryInfo) (configdoc.Obj, interface{}, error) {
-	bad := func(format string, a ...any) error {
-		return newAPIError(http.StatusBadRequest, fmt.Sprintf(format, a...))
-	}
-	var dash configdoc.Obj
-	isNew := t.NewDashboard != nil
-	if isNew {
-		name := strings.TrimSpace(t.NewDashboard.Name)
-		path := strings.TrimSpace(t.NewDashboard.Path)
-		if path == "" {
-			path = slugifyDashboardPath(name)
-		}
-		list, _ := stored["dashboards"].([]any)
-		path = ensureUniqueDashboardPath(list, path)
-		id, ae := newNodeID("dashboard")
-		if ae != nil {
-			return nil, nil, ae
-		}
-		settings := configdoc.Obj{}
-		for _, k := range settingJSONKeys() {
-			settings[k] = nil
-		}
-		dash = configdoc.Obj{
-			"id": id, "name": name, "path": path, "revision": 0, "order": nextOrder(stored),
-			"settings": settings, "tabs": []any{},
-		}
-		stored["dashboards"] = append(list, dash)
-	} else {
-		dash = storedDashboards(stored)[t.DashboardID]
-		if dash == nil {
-			return nil, nil, bad("The dashboard you chose is no longer on HOPS. Reload the page and choose again.")
-		}
-	}
-	// Taken before any tile is added: a stored address v3 refuses (a v2 rdp: tile) is kept.
-	keep := configdoc.StoredTileURLs(dash)
-	keepDesc := storedLongDescriptions(configdoc.Obj{"dashboards": []any{dash}})
-	keepIcons := storedIconURLs(configdoc.Obj{"dashboards": []any{dash}})
-	keepIconNames := storedIconNames(configdoc.Obj{"dashboards": []any{dash}})
-	newSize := configdoc.NewItemSize(dash)
-	tabID := t.TabID
-	if t.NewTab != nil {
-		id, ae := newNodeID("tab")
-		if ae != nil {
-			return nil, nil, ae
-		}
-		tabs, _ := dash["tabs"].([]any)
-		dash["tabs"] = append(tabs, newTab(id, strings.TrimSpace(t.NewTab.Name)))
-		tabID = id
-	}
-	tab := findTab(dash, tabID)
-	if tab == nil {
-		return nil, nil, bad("The tab you chose is no longer on the dashboard %q. Reload the page and choose again.", dashboardLabel(dash))
-	}
-	if t.FolderID != "" {
-		// Into the picked folder: appended to its ordered list. Folders page
-		// their contents; only when the new tiles raise its minimum (an
-		// own-size folder shows them at their size) does its tab box grow, as a
-		// transfer's does, but never refused for room: the neighbours it now
-		// overlaps are pushed directly below it (configdoc.GrowFolderHolding).
-		container, tabLevel, ae := resolveTarget(dash, tabID, t.FolderID)
-		if ae != nil || tabLevel {
-			return nil, nil, bad("The folder you chose is no longer on that tab. Reload the page and choose again.")
-		}
-		if ae := addTiles(container, results, newSize); ae != nil {
-			return nil, nil, ae
-		}
-		root, _ := tab["root"].(configdoc.Obj)
-		configdoc.GrowFolderHolding(root, t.FolderID) // pushes neighbours below: never refused for room
-	} else {
-		root, _, ae := resolveTarget(dash, tabID, "")
-		if ae != nil {
-			return nil, nil, ae
-		}
-		// Group by category, in the order each category first appears. A
-		// category that no longer exists files under Other (each such row's
-		// note says so on the results and in the preview, before Add).
-		var order []string
-		byCat := map[string][]*discovery.Result{}
-		infos := map[string]discovery.CategoryInfo{}
-		for _, res := range results {
-			info, _ := discovery.ResolveCategory(res.Category, cats)
-			if _, seen := byCat[info.Slug]; !seen {
-				order = append(order, info.Slug)
-				infos[info.Slug] = info
-			}
-			byCat[info.Slug] = append(byCat[info.Slug], res)
-		}
-		for _, cat := range order {
-			info := infos[cat]
-			if f := rootFolderNamed(root, info.DisplayName); f != nil {
-				content, _ := f["content"].(configdoc.Obj)
-				if ae := addTiles(content, byCat[cat], newSize); ae != nil {
-					return nil, nil, ae
-				}
-				// As into a picked folder: its box grows when its minimum went up.
-				id, _ := f["id"].(string)
-				configdoc.GrowFolderHolding(root, id)
-				continue
-			}
-			f, ae := newCategoryFolder(info, byCat[cat], newSize)
-			if ae != nil {
-				return nil, nil, ae
-			}
-			p, _ := f["placement"].(configdoc.Obj)
-			w, _ := toFloat(p["w"])
-			h, _ := toFloat(p["h"])
-			f["placement"] = newFreeSpace(root, freeCellBudget).place(w, h, p)
-			kids, _ := root["children"].([]any)
-			root["children"] = append(kids, f)
-		}
-	}
-	// Bump the target's revision (a new dashboard starts at 1).
-	cur := 0
-	if !isNew {
-		id, _ := dash["id"].(string)
-		n, rerr := storedRevision(id, dash)
-		if rerr != nil {
-			return nil, nil, rerr
-		}
-		cur = n
-	}
-	dash["revision"] = cur + 1
-	if de := descriptionBoundsError(dash, keepDesc); de != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped, the dashboard would be invalid: "+de.Error())
-	}
-	if we := outsidePictureError(dash); we != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped: "+we.Error())
-	}
-	if ie := iconURLBoundsError(dash, keepIcons); ie != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped, the dashboard would be invalid: "+ie.Error())
-	}
-	if ne := iconNameBoundsError(dash, keepIconNames); ne != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Adding the tiles stopped: "+ne.Error())
-	}
-	if err := configdoc.VerifyDashboardKeeping(dash, keep); err != nil {
-		return nil, nil, checkRefusal(err, "Adding the tiles stopped, nothing was added: ", addTilesFaultText)
-	}
-	path, _ := dash["path"].(string)
-	resp := map[string]interface{}{"promoted": len(results), "dashboardPath": path, "dashboardId": dash["id"]}
-	return stored, resp, nil
-}
-
-// rootFolderNamed finds a folder among the root's direct children whose name
-// matches (case-insensitive, trimmed), or nil.
-//
-// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
-func rootFolderNamed(root configdoc.Obj, name string) configdoc.Obj {
-	want := strings.ToLower(strings.TrimSpace(name))
-	kids, _ := root["children"].([]any)
-	for _, k := range kids {
-		km, ok := k.(configdoc.Obj)
-		if !ok || km["kind"] != "folder" || !renderableNode(km) {
-			continue
-		}
-		if n, _ := km["name"].(string); strings.ToLower(strings.TrimSpace(n)) == want {
-			return km
-		}
-	}
-	return nil
-}
-
-// addTiles appends one tile per result to a folder's content, in result
-// order. Folder contents are an ordered list with no placements.
-//
-// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
-func addTiles(content configdoc.Obj, results []*discovery.Result, newSize string) *apiError {
-	for _, res := range results {
-		tile, ae := resultToTile(res, newSize)
-		if ae != nil {
-			return ae
-		}
-		delete(tile, "placement")
-		kids, _ := content["children"].([]any)
-		content["children"] = append(kids, tile)
-	}
-	return nil
-}
+// addTilesNoTablesText: Add on a router without its tables, which no running HOPS is (a fault in HOPS).
+const addTilesNoTablesText = "Couldn't add the tiles, nothing was added: " + plainerr.FaultInHOPS + ": please report it in " +
+	plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
 
 // promoteTilesPerRow is how many Medium tiles wide the box of a folder that
 // promote creates is.
 const promoteTilesPerRow = 4
-
-// newCategoryFolder builds the folder for one category holding its tiles: a
-// Medium folder with Medium contents whose open box holds promoteTilesPerRow
-// Medium tiles a row and all its tiles on page 1 (configdoc.FolderBoxFor). Its
-// placement carries only the size (the caller places it).
-//
-// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
-func newCategoryFolder(info discovery.CategoryInfo, results []*discovery.Result, newSize string) (configdoc.Obj, *apiError) {
-	id, ae := newNodeID("folder")
-	if ae != nil {
-		return nil, ae
-	}
-	content := configdoc.Obj{"children": []any{}}
-	if ae := addTiles(content, results, newSize); ae != nil {
-		return nil, ae
-	}
-	icon, iconURL := categoryIconFields(info.Icon)
-	f := configdoc.Obj{
-		"id": id, "kind": "folder", "name": info.DisplayName,
-		"size": newSize, "contentSize": "medium", "itemSizing": "own", // made in HOPS: each item at its own size; closed at New item size
-		"display": "expanded", "shape": configdoc.ShapeCreated, "showTitle": true, // made in HOPS: Flat
-		"content": content,
-	}
-	if icon != "" {
-		f["icon"] = icon
-	}
-	if iconURL != "" {
-		f["iconUrl"] = iconURL // an image (an uploaded or packaged icon)
-	}
-	// Its open box holds promoteTilesPerRow Medium tiles a row and every
-	// tile on page 1, never below the open-folder minimum (which counts
-	// its largest tile: it is an own-size folder).
-	bw, bh := configdoc.FolderBoxFor(f, len(results), configdoc.FolderWidthFor("medium", promoteTilesPerRow))
-	f["placement"] = configdoc.Obj{"x": 0, "y": 0, "w": float64(bw), "h": float64(bh)}
-	return f, nil
-}
 
 // validatePromoteTarget enforces the "exactly one of ID-or-new" rule for
 // dashboard and tab, plus the cascading rule (new dashboard ⇒ new tab), and
@@ -1594,40 +1333,6 @@ func checkResultOverrides(name, address string, ov map[string]interface{}) *apiE
 	return nil
 }
 
-// goneInTx is the refusal for an Add whose rows changed while it ran, read
-// in its own transaction: the rows no longer in the scan (named from the
-// replacement records) and the rows another Add added.
-//
-// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
-func (r *Router) goneInTx(tx *sql.Tx, scanID string, ids []string) *apiError {
-	var gone, added []string
-	for _, id := range ids {
-		res, err := r.discoveryStore.GetResultTx(tx, scanID, id)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			gone = append(gone, id)
-		case err != nil:
-			return newAPIError(http.StatusInternalServerError, "The ticked results couldn't be checked, so nothing was added. Try again.")
-		case res.CurateState == discovery.CuratePromoted:
-			added = append(added, fmt.Sprintf("%q at %s", displayResultName(res), displayResultURL(res)))
-		}
-	}
-	var parts []string
-	if len(gone) > 0 {
-		known, _ := r.discoveryStore.ReplacedResultsTx(tx, scanID)
-		parts = append(parts, strings.TrimSuffix(goneText(known, gone), " Reload the results, check the ticks and try again."))
-	}
-	if len(added) > 0 {
-		verb := " was"
-		if len(added) > 1 {
-			verb = " were"
-		}
-		parts = append(parts, strings.Join(added, ", ")+verb+" added by another Add while this one ran.")
-	}
-	msg := strings.Join(parts, " ") + " Nothing was added. Reload the results, check the ticks and try again."
-	return &apiError{status: http.StatusConflict, body: map[string]interface{}{"error": msg, "status": http.StatusConflict, "code": "results_gone"}}
-}
-
 func displayResultName(res *discovery.Result) string {
 	if v, ok := res.CurateOverrides["name"].(string); ok && v != "" {
 		return v
@@ -1649,41 +1354,6 @@ func writeResultsGone(w http.ResponseWriter, msg string, status int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	writeJSON(w, map[string]interface{}{"error": msg, "status": status, "code": "results_gone"})
-}
-
-// saveFoundIcons saves each row's page icon (a data: address, settled or
-// chosen in Edit…) into the icon library and points the row's tile at it.
-// A refusal names the row.
-//
-// Removed in rework phase 3.7 (R3.3 ruling, 2026-12-03): the running app uses promoteInTables.
-func (r *Router) saveFoundIcons(results []*discovery.Result) *apiError {
-	for _, res := range results {
-		tile, ae := resultToTile(res, "medium")
-		if ae != nil {
-			return ae
-		}
-		u, _ := tile["iconUrl"].(string)
-		if !strings.HasPrefix(strings.ToLower(u), "data:") {
-			continue
-		}
-		name, _ := tile["name"].(string)
-		lib, _, err := r.ensureFoundIcon(u, name)
-		if err != nil {
-			addr, _ := tile["url"].(string)
-			return rowTileRefusal(name, addr, err.Error())
-		}
-		if v, ok := res.CurateOverrides["iconUrl"].(string); ok && v == u {
-			ov := make(map[string]interface{}, len(res.CurateOverrides))
-			for k, x := range res.CurateOverrides {
-				ov[k] = x
-			}
-			ov["iconUrl"] = lib
-			res.CurateOverrides = ov
-		} else {
-			res.TileIconURL = lib
-		}
-	}
-	return nil
 }
 
 // goneResultsText says, in words, that results are no longer in the scan,

@@ -150,49 +150,6 @@ func r19Fault(configdoc.Obj) error {
 
 const r19DiscoveryFault = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in ` + r19Where + `. Settings › Logs has the technical reason, until HOPS next restarts.`
 
-// R18-2: Edit… › Save on a Discovery row, and Add, with a fault in HOPS: no "change it"; a field problem keeps its hint.
-func TestDiscoveryFaultHasNoChangeIt(t *testing.T) {
-	rowCheckForTest = r19Fault
-	t.Cleanup(func() { rowCheckForTest = nil })
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	scanID, rid := seedScan(t, db)
-	ov := map[string]any{"name": "Proxmox", "url": "https://192.0.2.30:8006/"}
-	logs := logsTo(t)
-	code, resp := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+rid, map[string]any{"curateState": "selected", "overrides": ov})
-	msg, _ := resp["error"].(string)
-	t.Logf("DISCOVERY refusal at Save (HOPS's own check): %s", msg)
-	if code != 400 || msg != r19DiscoveryFault {
-		t.Errorf("Save: got %d %q\nwant %q", code, msg, r19DiscoveryFault)
-	}
-	loggedOnce(t, "Save", logs, `kind is \"box\"`)
-
-	// Add, the row saved with those settings first.
-	rowCheckForTest = nil
-	if code, resp := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+rid, map[string]any{"curateState": "selected", "overrides": ov}); code != 200 {
-		t.Fatalf("saving the row: %d %v", code, resp)
-	}
-	rowCheckForTest = r19Fault
-	before := storedDashJSON(t, db, "d1")
-	code, resp = c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid))
-	msg, _ = resp["error"].(string)
-	if code != 400 || msg != r19DiscoveryFault {
-		t.Errorf("Add: got %d %q\nwant %q", code, msg, r19DiscoveryFault)
-	}
-	if storedDashJSON(t, db, "d1") != before {
-		t.Error("Add: a tile was added")
-	}
-
-	// A field of the dialog: the admin can change it, so each place keeps its hint.
-	rowCheckForTest = nil
-	code, resp = c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+rid, map[string]any{"curateState": "selected", "overrides": map[string]any{"size": "huge"}})
-	msg, _ = resp["error"].(string)
-	if code != 400 || !strings.HasPrefix(msg, `The settings for "Thing" at http://10.0.0.5 were refused: Size is "huge"`) || !strings.HasSuffix(msg, " Change it and click Save.") {
-		t.Errorf("a field at Save: got %d %q", code, msg)
-	}
-}
-
 // R18-5: HOPS's own conversion of a HOPS 2 file failing its check is HOPS's fault.
 func TestHOPS2ConversionCheckFailureIsHOPSsFault(t *testing.T) {
 	importMigrationCheckForTest = func(_, _ configdoc.Obj) error {
@@ -265,29 +222,6 @@ func TestDuplicateFaultIsPlain(t *testing.T) {
 	loggedOnce(t, "duplicate", logs, r18Problem)
 	if storedDocJSON(t, db) != before {
 		t.Error("a copy was made")
-	}
-}
-
-// R18-6 + R18-3: Discovery's Add to a dashboard that, with the tiles, fails HOPS's own check.
-func TestAddTilesFaultIsPlain(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	halfStepStored(t, db)
-	scanID, rid := seedScan(t, db)
-	before := storedDocJSON(t, db)
-	logs := logsTo(t)
-	code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid))
-	msg, _ := resp["error"].(string)
-	t.Logf("DISCOVERY refusal, adding the tiles (HOPS's own check): %s", msg)
-	const want = "Adding the tiles stopped, nothing was added: HOPS's own check found something in the dashboard with these tiles that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
-	if code != 400 || msg != want {
-		t.Errorf("got %d %q\nwant %q", code, msg, want)
-	}
-	noDeveloperWords(t, "add tiles", msg)
-	loggedOnce(t, "add tiles", logs, r18Problem)
-	if storedDocJSON(t, db) != before {
-		t.Error("something was added")
 	}
 }
 

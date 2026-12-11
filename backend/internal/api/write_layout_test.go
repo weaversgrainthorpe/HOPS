@@ -67,16 +67,8 @@ func TestWriteResponsesCarryFreshLayout(t *testing.T) {
 	}
 	sameAsStored(t, "import", resp, c)
 
-	// Promote
-	scanID, rid := seedScan(t, db)
-	code, resp = c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid))
-	if code != 200 {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	sameAsStored(t, "promote", resp, c)
-
 	// DELETE
-	code, resp = c.do("DELETE", "/api/dashboards/d1?revision=4", nil)
+	code, resp = c.do("DELETE", "/api/dashboards/d1?revision=3", nil)
 	if code != 200 {
 		t.Fatalf("delete: %d %v", code, resp)
 	}

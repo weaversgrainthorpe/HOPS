@@ -121,33 +121,6 @@ func TestDeleteDashboard_RequiresAuth(t *testing.T) {
 	}
 }
 
-func TestPromote_NewDashboardAvoidsTakenPath(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	addShowcase(t, db)
-	scanID, rid := seedScan(t, db)
-	body := promoteBody(rid)
-	body["target"] = map[string]interface{}{
-		"newDashboard": map[string]interface{}{"name": "Showcase", "path": "/showcase"},
-		"newTab":       map[string]interface{}{"name": "Found"},
-	}
-	code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", body)
-	if code != 200 {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	if resp["dashboardPath"] != "/showcase-2" {
-		t.Fatalf("dashboardPath = %v, want /showcase-2", resp["dashboardPath"])
-	}
-	paths := map[string]int{}
-	for _, d := range dashList(storedDoc(t, db)) {
-		paths[d["path"].(string)]++
-	}
-	if paths["/showcase"] != 1 || paths["/showcase-2"] != 1 {
-		t.Fatalf("stored paths = %v", paths)
-	}
-}
-
 // Import renames any path clash against every stored dashboard and reports
 // the renamed dashboard by label.
 func TestImport_TakenPathIsRenamed(t *testing.T) {

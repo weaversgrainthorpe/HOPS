@@ -3,8 +3,6 @@ package api
 import (
 	"fmt"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // A folder's itemSizing ("own": each item at its own size; "one": all at
@@ -53,30 +51,6 @@ func TestPut_FolderItemSizingOtherValuesRefused(t *testing.T) {
 	}
 }
 
-func TestPromote_CreatesOwnSizedFolder(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	scanID, rid := seedScan(t, db)
-	if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid)); code != 200 {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	n := 0
-	for _, k := range storedDash(t, db, "d1")["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any) {
-		f := k.(configdoc.Obj)
-		if f["kind"] != "folder" || f["id"] == "g1" {
-			continue
-		}
-		n++
-		if f["itemSizing"] != "own" {
-			t.Errorf("promoted folder %v itemSizing %v, want own", f["name"], f["itemSizing"])
-		}
-	}
-	if n == 0 {
-		t.Fatal("promote created no folder")
-	}
-}
-
 // putSmallOwnFolder adds to d1's tab an own-size folder of Small tiles in a
 // 4×6 box (the Small minimum), clear of everything, named name.
 func putSmallOwnFolder(t *testing.T, c *apiClient, name string) {
@@ -93,34 +67,5 @@ func putSmallOwnFolder(t *testing.T, c *apiClient, name string) {
 	})
 	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("put: %d %v", code, resp)
-	}
-}
-
-// Promoting Medium tiles into an own-size folder of Small tiles raises its
-// minimum; the promote grows its box (as a transfer does), never refused for it.
-func TestPromote_IntoSmallOwnFolderGrowsItsBox(t *testing.T) {
-	for _, how := range []string{"picked folder", "same-named category folder"} {
-		t.Run(how, func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			seed(t, db)
-			putSmallOwnFolder(t, c, "Other") // the category the seeded result is in
-			scanID, rid := seedScan(t, db)
-			body := promoteBody(rid)
-			if how == "picked folder" {
-				body["target"].(map[string]interface{})["folderId"] = "smallown"
-			}
-			if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", body); code != 200 {
-				t.Fatalf("promote: %d %v", code, resp)
-			}
-			f := findNode(storedDash(t, db, "d1"), "smallown")[0]
-			if n := len(f["content"].(configdoc.Obj)["children"].([]any)); n != 2 {
-				t.Fatalf("folder holds %d items, want 2 (the promoted tile went in)", n)
-			}
-			p := f["placement"].(configdoc.Obj)
-			if p["w"] != 6.0 || p["h"] != 8.0 {
-				t.Errorf("box %v×%v, want 6×8 (the Medium minimum)", p["w"], p["h"])
-			}
-		})
 	}
 }

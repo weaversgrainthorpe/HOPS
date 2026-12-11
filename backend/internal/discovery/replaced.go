@@ -28,11 +28,6 @@ func (s *Store) ReplacedResults(scanID string) (map[string]Replacement, error) {
 	return replacedResults(s.db, scanID)
 }
 
-// ReplacedResultsTx is ReplacedResults inside the caller's transaction.
-func (s *Store) ReplacedResultsTx(tx *sql.Tx, scanID string) (map[string]Replacement, error) {
-	return replacedResults(tx, scanID)
-}
-
 func replacedResults(q execer, scanID string) (map[string]Replacement, error) {
 	rows, err := q.Query(`SELECT old_id, name, url, by_id, by_name, by_url
 		FROM scan_replaced_results WHERE scan_id = ?`, scanID)

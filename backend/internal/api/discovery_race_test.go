@@ -75,8 +75,7 @@ func TestRace_EditAfterReplacement(t *testing.T) {
 	}
 }
 
-// The store itself: a write to a row the scan replaced, or one already
-// added, affects nothing and says so (never a quiet success).
+// The store itself: a write to a row the scan replaced affects nothing and says so (never a quiet success).
 func TestStore_WritesToGoneRowsSayGone(t *testing.T) {
 	_, db := setupTestRouter(t)
 	scanID, oldID := seedReplaceable(t, db, discovery.CuratePending)
@@ -84,13 +83,5 @@ func TestStore_WritesToGoneRowsSayGone(t *testing.T) {
 	replaceNow(t, db, scanID, oldID)
 	if err := st.UpdateResultCurate(scanID, oldID, discovery.CurateSelected, nil); err != discovery.ErrResultGone {
 		t.Fatalf("UpdateResultCurate: %v, want ErrResultGone", err)
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback() //nolint:errcheck
-	if err := st.MarkResultsPromoted(tx, scanID, []string{"fe-1", oldID}); err != discovery.ErrResultGone {
-		t.Fatalf("MarkResultsPromoted: %v, want ErrResultGone", err)
 	}
 }

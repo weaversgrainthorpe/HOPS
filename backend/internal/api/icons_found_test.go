@@ -14,7 +14,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // The icon order of every "new tile from an address" route ends with the
@@ -60,69 +59,6 @@ func foundIconCount(t *testing.T, db *sql.DB) int {
 	return n
 }
 
-func TestFoundIcon_SameLibraryIconByEveryRoute(t *testing.T) {
-	_, router, db := setupTestRouterInDir(t, t.TempDir())
-	c := newClient(t, router)
-	seed(t, db)
-	icon := solidPNG(t, color.RGBA{200, 30, 30, 255})
-	srv := siteWithIcon(icon)
-	defer srv.Close()
-
-	// The lookup (tile dialog, Add to HOPS): the page's icon, as a candidate; nothing saved yet.
-	code, look := c.do("POST", "/api/lookup", map[string]any{"url": srv.URL + "/"})
-	dataURL, _ := look["iconUrl"].(string)
-	if code != 200 || look["iconSource"] != "page" || !strings.HasPrefix(dataURL, "data:image/png;base64,") {
-		t.Fatalf("lookup: %d %v", code, look)
-	}
-	if n := foundIconCount(t, db); n != 0 {
-		t.Fatalf("a lookup saved %d icons; a cancelled dialog must leave nothing", n)
-	}
-	// Saving the tile (tile dialog, Add to HOPS): one library icon.
-	code, saved := c.do("POST", "/api/icons/found", map[string]any{"dataUrl": dataURL, "name": "Plain box"})
-	libURL, _ := saved["url"].(string)
-	if code != 200 || !strings.HasPrefix(libURL, "/icons/found-") || saved["created"] != true {
-		t.Fatalf("found icon: %d %v", code, saved)
-	}
-
-	// Discovery: two rows with the same favicon (as a scan stores it).
-	st := discovery.NewStore(db)
-	scanID := "scan-found-1"
-	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"row-a", "row-b"} {
-		if err := st.InsertResult(&discovery.Result{
-			ID: id, ScanID: scanID, Host: "192.0.2.50", Port: 80, DetectorID: "core/http-fallback",
-			Confidence: "medium", Category: discovery.CategoryOther, SuggestedName: "Plain box " + id,
-			SuggestedURL: "http://192.0.2.50/" + id, CurateState: discovery.CuratePending,
-			RawFingerprint: map[string]interface{}{"favicon_data_url": discovery.FaviconDataURL("image/png", icon)},
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := st.SetScanState(scanID, discovery.StateComplete, ""); err != nil {
-		t.Fatal(err)
-	}
-	_, scan := c.do("GET", "/api/discovery/scans/"+scanID, nil)
-	row := scan["results"].([]any)[0].(map[string]any)
-	if row["tileIconUrl"] != dataURL {
-		t.Fatalf("the row shows %v, want the page's icon as found", row["tileIconUrl"])
-	}
-	body := promoteBody("row-a")
-	body["resultIds"] = []string{"row-a", "row-b"}
-	if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", body); code != 200 {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	for _, tile := range otherFolderTiles(t, db) {
-		if tile["iconUrl"] != libURL {
-			t.Errorf("tile %v has icon %v, want the library's %s", tile["name"], tile["iconUrl"], libURL)
-		}
-	}
-	if n := foundIconCount(t, db); n != 1 {
-		t.Fatalf("%d library icons for one picture, want 1", n)
-	}
-}
-
 func otherFolderTiles(t *testing.T, db *sql.DB) []configdoc.Obj {
 	t.Helper()
 	root := storedDash(t, db, "d1")["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)
@@ -139,36 +75,6 @@ func otherFolderTiles(t *testing.T, db *sql.DB) []configdoc.Obj {
 		t.Fatal("no tiles in Other")
 	}
 	return out
-}
-
-// A refused Add leaves no library icon behind.
-func TestFoundIcon_RefusedAddSavesNothing(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	st := discovery.NewStore(db)
-	scanID := "scan-found-2"
-	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.InsertResult(&discovery.Result{
-		ID: "row-x", ScanID: scanID, Host: "192.0.2.51", Port: 80, DetectorID: "core/http-fallback",
-		Confidence: "medium", Category: discovery.CategoryOther, SuggestedName: "Box",
-		SuggestedURL: "http://192.0.2.51/", CurateState: discovery.CuratePending,
-		CurateOverrides: map[string]interface{}{"awayUrl": "javascript:alert(1)"},
-		RawFingerprint:  map[string]interface{}{"favicon_data_url": discovery.FaviconDataURL("image/png", solidPNG(t, color.Black))},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.SetScanState(scanID, discovery.StateComplete, ""); err != nil {
-		t.Fatal(err)
-	}
-	if code, _ := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody("row-x")); code != 400 {
-		t.Fatalf("promote: %d, want 400", code)
-	}
-	if n := foundIconCount(t, db); n != 0 {
-		t.Fatalf("%d library icons after a refused Add", n)
-	}
 }
 
 // ICO favicons (the usual kind): a PNG inside is used as it is, a bitmap is read.

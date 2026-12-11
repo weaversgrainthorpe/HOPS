@@ -243,10 +243,6 @@ func leaseWrites() []leaseWrite {
 			file := c.export("?scope=dashboards") // First (d1), Second (d2)
 			return choose(t, c, file, "replace", "skip")
 		}},
-		{"discovery promote", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
-			code, resp := c.do("POST", "/api/discovery/scans/scan-0001/promote", promoteBody("result-0001"))
-			return code, resp
-		}},
 		{"remove unknown fields", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
 			return c.do("POST", "/api/dashboards/d1/unknown-fields/remove", map[string]interface{}{"revision": currentRev(t, c, "d1")})
 		}},
@@ -261,7 +257,6 @@ func TestEditLease_WritesRefusedUnderAnotherToken(t *testing.T) {
 		for _, then := range []string{"same token", "release", "expiry"} {
 			t.Run(wr.name+"/"+then, func(t *testing.T) {
 				r, _, a, b, clk := leaseSetup(t)
-				seedScan(t, r.db)
 				take(t, a, "d1", true)
 
 				before := storedRaw(r.db)
@@ -363,8 +358,7 @@ func TestEditLease_EndsWithItsSignIn(t *testing.T) {
 // The lease refuses another sign-in only: the holder's own sign-in (another tab of the same
 // browser, whose own check refuses first) is not refused by the server, token or not.
 func TestEditLease_SameSignInIsNotRefused(t *testing.T) {
-	r, _, a, b, _ := leaseSetup(t)
-	seedScan(t, r.db)
+	_, _, a, b, _ := leaseSetup(t)
 	take(t, a, "d1", true)
 	same := &apiClient{t: t, h: a.h, token: a.token, csrf: a.csrf} // the same sign-in, no token
 	for _, wr := range leaseWrites() {

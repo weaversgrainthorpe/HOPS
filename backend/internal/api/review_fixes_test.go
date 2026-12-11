@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // legacyDashWithID is legacyDash for dashboard id, with child ids derived from
@@ -163,8 +162,7 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 		t.Fatal("a rejected write changed the stored doc")
 	}
 
-	// A stored doc that already holds a duplicate: a settings save and
-	// promote refuse to write it back.
+	// A stored doc that already holds a duplicate: a settings save refuses to write it back.
 	doc, err := configdoc.Load(db)
 	if err != nil {
 		t.Fatal(err)
@@ -178,15 +176,7 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 	logs.Reset()
 	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
 	faultLogged(t, "settings over dup doc", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
-	scanID, rid := seedScan(t, db)
-	logs.Reset()
-	code, resp = c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(rid))
-	faultLogged(t, "promote over dup doc", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
 	if storedRaw(db) != before {
 		t.Fatal("a rejected write changed the stored doc")
-	}
-	res, err := discovery.NewStore(db).GetResult(scanID, rid)
-	if err != nil || res.CurateState == discovery.CuratePromoted {
-		t.Fatalf("result marked promoted despite refusal: %v %v", res, err)
 	}
 }
