@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"testing"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
@@ -94,4 +95,16 @@ func seedOldSlowHost(db *sql.DB, h *discovery.SlowHost) error {
 	_, err = db.Exec(`INSERT INTO scan_slow_hosts (scan_id, host, hostname, out_of_time, before_ports, stopped_ports)
 		VALUES (?, ?, ?, ?, ?, ?)`, h.ScanID, h.Host, h.Hostname, yes(h.OutOfTime), yes(h.BeforePorts), string(stopped))
 	return err
+}
+
+// seedOldDetector writes a detector of yours into the old store's table, for the old category routes' tests until
+// phase 3.7b b13 moves them (the detectors' routes write the tables since b12, so no route writes the old one).
+func seedOldDetector(t *testing.T, db *sql.DB, d *discovery.UserDetector) {
+	t.Helper()
+	if d.Confidence == "" {
+		d.Confidence = "medium"
+	}
+	if err := discovery.NewStore(db).CreateDetector(d); err != nil {
+		t.Fatal(err)
+	}
 }

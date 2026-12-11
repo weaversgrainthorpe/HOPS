@@ -953,6 +953,77 @@ export interface SlowHostLines {
   lines: string[];
 }
 
+/** Go: store.DetectorsAnswer */
+export interface DetectorsAnswer {
+  detectors: ListedDetector[];
+  icons: PictureEntry[];
+}
+
+/** Go: store.ListedDetector */
+export interface ListedDetector {
+  ref: string;
+  id: number;
+  builtIn: boolean;
+  changed: boolean;
+  outOfDate: boolean;
+  unknown: boolean;
+  name: string;
+  description: string;
+  icon: string;
+  category: string;
+  categoryNote?: string;
+  urlPath: string;
+  confidence: string;
+  enabled: boolean;
+  ports: number[];
+  rules: Record<string, string[]>;
+  nothingToMatch: boolean;
+  anyPort: boolean;
+  builtInNow?: ListedDetector;
+}
+
+/** Go: store.DetectorSave */
+export interface DetectorSave {
+  name: string;
+  description: string;
+  icon: string;
+  category: string;
+  urlPath: string;
+  confidence: string;
+  enabled: boolean;
+  ports: number[];
+  rules: Record<string, string[]>;
+}
+
+/** Go: store.DetectorSwitch */
+export interface DetectorSwitch {
+  enabled?: boolean;
+}
+
+/** Go: store.DetectorSaved */
+export interface DetectorSaved {
+  ref: string;
+  warning?: string;
+}
+
+/** Go: store.DetectorChanged */
+export interface DetectorChanged {
+  ok: boolean;
+  warning?: string;
+}
+
+/** Go: store.DetectorDeleted */
+export interface DetectorDeleted {
+  results: number;
+  warning?: string;
+}
+
+/** Go: store.DetectorsReset */
+export interface DetectorsReset {
+  reset: number;
+  warning?: string;
+}
+
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */
 export const WIRE_REQUIRED = {
   Dashboard: ["id", "name", "path", "position", "revision", "adminOnly", "tabs"],

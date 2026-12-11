@@ -367,6 +367,32 @@ func TestOnlyADefinitionCanBeSwitchedOff(t *testing.T) {
 	}
 }
 
+// 3.7b b12: one with nothing to match a site by (a path alone matches nothing) is never switched on; off is fine.
+func TestADetectorWithNothingToMatchIsNeverSwitchedOn(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	id, err := SaveDetector(ctx, db, Detector{Name: "Hashed", Confidence: "medium", Ports: []int{80},
+		Rules: map[string][]string{"path": {"/web"}}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r *Refused
+	if err := SetDetectorEnabled(ctx, db, id, true, 2); !errors.As(err, &r) ||
+		!strings.Contains(r.Plain(), "it has nothing to match a site by, so it can't be turned on. Click Edit… beside it") {
+		t.Fatalf("switched on with nothing to match: %v", err)
+	}
+	if err := SetDetectorEnabled(ctx, db, id, false, 2); err != nil {
+		t.Fatalf("off: %v", err)
+	}
+	full, err := SaveDetector(ctx, db, fullDetector(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetDetectorEnabled(ctx, db, full, true, 2); err != nil {
+		t.Fatalf("on with a rule: %v", err)
+	}
+}
+
 func TestTheDetectorsOfYoursHaveALimit(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)

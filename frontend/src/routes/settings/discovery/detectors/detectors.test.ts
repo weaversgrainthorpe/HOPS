@@ -13,10 +13,12 @@ vi.mock('$lib/utils/api', async () => ({
   getDiscoveryCategories: vi.fn(),
   listDetectors: vi.fn(),
   createDetector: vi.fn(),
-  updateDetector: vi.fn(),
+  saveDetector: vi.fn(),
+  switchDetector: vi.fn(),
   deleteDetector: vi.fn(),
-  keepOverride: vi.fn(),
-  resetAllOverrides: vi.fn(),
+  resetDetector: vi.fn(),
+  keepChangedDetector: vi.fn(),
+  resetAllDetectors: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
@@ -25,18 +27,21 @@ import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
+// A detector as the list answer carries it (ListedDetector): a built-in one by default.
 function det(over: Record<string, unknown> = {}) {
   return {
-    id: 'pihole', name: 'Pi-hole', icon: '', category: 'dns', description: '', ports: [80],
-    paths: [], urlPath: '', bodyContains: [], titleContains: [], headerKeys: [],
-    bodyPatterns: [], titlePatterns: [], headerPatterns: [], certNames: [], certPatterns: [],
-    confidence: 'high', enabled: true, source: 'bundled', ...over,
+    ref: 'core/pihole', id: 1, builtIn: true, changed: false, outOfDate: false, unknown: false,
+    name: 'Pi-hole', description: '', icon: '', category: 'dns', urlPath: '', confidence: 'high', enabled: true,
+    ports: [80], rules: {}, nothingToMatch: false, anyPort: false, ...over,
   };
 }
+const answer = (detectors: unknown[], icons: unknown[] = []) => ({ detectors, icons });
+const changedAndOutOfDate = (over: Record<string, unknown> = {}) =>
+  det({ changed: true, outOfDate: true, builtInNow: det(), ...over });
 
 beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset?.());
-  m.listDetectors.mockResolvedValue({ detectors: [det()], problems: [] });
+  m.listDetectors.mockResolvedValue(answer([det()]));
   m.getDiscoveryCategories.mockResolvedValue(categoryList());
 });
 
@@ -73,11 +78,8 @@ describe('Manage detectors', () => {
   });
 
   it('flags an override whose built-in changed, with Compare, Keep mine and Reset to built-in', async () => {
-    m.listDetectors.mockResolvedValue({
-      detectors: [det({ overridden: true, updatedSinceCustomised: true, bodyPatterns: ['mine-body'],
-        builtin: det({ bodyPatterns: ['new-builtin-pattern'] }) })],
-      problems: [],
-    });
+    m.listDetectors.mockResolvedValue(answer([changedAndOutOfDate({ rules: { 'body-pattern': ['mine-body'] },
+      builtInNow: det({ rules: { 'body-pattern': ['new-builtin-pattern'] } }) })]));
     render(Page);
     expect(await screen.findByText(/Updated in this version since you customised it/)).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: /Compare/ }));
@@ -86,72 +88,91 @@ describe('Manage detectors', () => {
   });
 
   it('Keep mine calls the keep endpoint and refreshes', async () => {
-    m.listDetectors.mockResolvedValue({
-      detectors: [det({ overridden: true, updatedSinceCustomised: true, builtin: det() })], problems: [],
-    });
-    m.keepOverride.mockResolvedValue(undefined);
+    m.listDetectors.mockResolvedValue(answer([changedAndOutOfDate()]));
+    m.keepChangedDetector.mockResolvedValue({ ok: true });
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Keep mine/ }));
-    await waitFor(() => expect(m.keepOverride).toHaveBeenCalledWith('pihole'));
+    await waitFor(() => expect(m.keepChangedDetector).toHaveBeenCalledWith('core/pihole'));
     await waitFor(() => expect(m.listDetectors).toHaveBeenCalledTimes(2));
   });
 
   it('a failed Keep mine shows an error banner, not just a toast', async () => {
-    m.listDetectors.mockResolvedValue({
-      detectors: [det({ overridden: true, updatedSinceCustomised: true, builtin: det() })], problems: [],
-    });
-    m.keepOverride.mockRejectedValue(new Error('keep failed hard'));
+    m.listDetectors.mockResolvedValue(answer([changedAndOutOfDate()]));
+    m.keepChangedDetector.mockRejectedValue(new Error('keep failed hard'));
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Keep mine/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('keep failed hard');
   });
 
   it('Reset to built-in deletes the override', async () => {
-    m.listDetectors.mockResolvedValue({
-      detectors: [det({ overridden: true, updatedSinceCustomised: true, builtin: det() })], problems: [],
-    });
-    m.deleteDetector.mockResolvedValue(undefined);
+    m.listDetectors.mockResolvedValue(answer([changedAndOutOfDate()]));
+    m.resetDetector.mockResolvedValue({ ok: true });
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Reset to built-in/ }));
-    await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('pihole'));
+    await waitFor(() => expect(m.resetDetector).toHaveBeenCalledWith('core/pihole'));
+    expect(m.deleteDetector).not.toHaveBeenCalled();
   });
 
-  // Fix round 25 (owner, 2026-12-08: "failure technical details should go"): what it means is said in plain words, with
-  // no Details; the server sends no technical reason (it is in HOPS's log).
-  it('shows damaged stored detectors by name (never the id), what it means in plain words, no Details, and a Delete that calls DELETE by id', async () => {
-    const { confirm } = await import('$lib/stores/confirmModal');
-    m.listDetectors.mockResolvedValue({ detectors: [], problems: [{ id: 'user/broken' }, { id: 'user/odd', name: 'My NAS' }] });
-    m.deleteDetector.mockResolvedValue(undefined);
+  // Since 3.7b the list is read from the tables: a detector that can't be read fails the whole list (the last test
+  // here), so there is no list of damaged detectors to show. A copy of a built-in this HOPS no longer has is listed,
+  // said, and can only be deleted.
+  it('a copy of a built-in HOPS no longer has says so and its Delete removes the copy', async () => {
+    m.listDetectors.mockResolvedValue(answer([det({ ref: 'core/gone', name: 'Gone app', changed: true, unknown: true })]));
+    m.resetDetector.mockResolvedValue({ ok: true });
     render(Page);
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).not.toContain('user/broken');
-    expect(alert.textContent).toContain('Unreadable detector 1');
-    expect(alert.textContent).toContain('"My NAS"');
-    expect(alert.querySelector('details')).toBeNull();
-    expect(alert.textContent!.replace(/\s+/g, ' ')).toContain(
-      "2 saved detectors can't be read: their saved settings are damaged, so scans skip them. Delete them to clear this " +
-      'message, then click Add detector at the top of the page to add again any you still need. Settings › Logs has the ' +
-      'technical reason, until HOPS next restarts.');
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete unreadable detector 1' }));
-    await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('user/broken'));
-    expect(vi.mocked(confirm).mock.calls.at(-1)![0].title).toBe('Delete an unreadable detector?');
-    expect(JSON.stringify(vi.mocked(confirm).mock.calls.at(-1)![0])).not.toContain('user/broken');
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete the unreadable detector My NAS' }));
-    await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('user/odd'));
+    expect((await screen.findByTestId('unknown-built-in')).textContent).toContain('HOPS no longer has this built-in detector.');
+    expect(screen.queryByRole('button', { name: 'Edit Gone app' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Keep mine/ })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete detector Gone app' }));
+    await waitFor(() => expect(m.resetDetector).toHaveBeenCalledWith('core/gone'));
+  });
+
+  it('a detector of yours is turned off, and deleted with its results, by its ref', async () => {
+    m.listDetectors.mockResolvedValue(answer([det({ ref: 'yours:4', id: 4, builtIn: false, name: 'Lab app' })]));
+    m.switchDetector.mockResolvedValue({ ok: true });
+    m.deleteDetector.mockResolvedValue({ results: 2 });
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Turn off detector Lab app' }));
+    await waitFor(() => expect(m.switchDetector).toHaveBeenCalledWith('yours:4', false));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete detector Lab app' }));
+    await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('yours:4'));
+  });
+
+  it('editing a built-in one saves your copy at its ref', async () => {
+    m.saveDetector.mockResolvedValue({ ref: 'core/pihole' });
+    m.listDetectors.mockResolvedValue(answer([det({ rules: { 'title-contains': ['Pi-hole'] } })]));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Edit Pi-hole' }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(m.saveDetector).toHaveBeenCalled());
+    const [ref, input] = m.saveDetector.mock.calls[0];
+    expect(ref).toBe('core/pihole');
+    expect(input.rules['title-contains']).toEqual(['Pi-hole']);
+    expect(m.createDetector).not.toHaveBeenCalled();
+  });
+
+  // The detector-icon test from 3.4, browser side: an icon of yours is a pointer, drawn from the entries the list sent.
+  it('an icon of yours is drawn from the entry the list carries', async () => {
+    m.listDetectors.mockResolvedValue(answer(
+      [det({ ref: 'yours:4', id: 4, builtIn: false, name: 'Lab app', icon: 'yours:7' })],
+      [{ ref: 'yours:7', address: '/api/icons/user/lab.png' }],
+    ));
+    const { container } = render(Page);
+    await screen.findByText('Lab app');
+    const img = container.querySelector('tbody[data-detector-id="yours:4"] .icon-cell img') as HTMLImageElement | null;
+    expect(img?.getAttribute('src')).toContain('/api/icons/user/lab.png');
   });
 
   it('an app icon pointer draws the packaged picture, as drawnIcon draws it everywhere else (review 3.7a N5)', async () => {
-    m.listDetectors.mockResolvedValue({ detectors: [det({ icon: 'app:pi-hole' })], problems: [] });
+    m.listDetectors.mockResolvedValue(answer([det({ icon: 'app:pi-hole' })]));
     const { container } = render(Page);
     await screen.findByText('Pi-hole');
-    const img = container.querySelector('tbody[data-detector-id="pihole"] .icon-cell img') as HTMLImageElement | null;
+    const img = container.querySelector('tbody[data-detector-id="core/pihole"] .icon-cell img') as HTMLImageElement | null;
     expect(img?.getAttribute('src')).toContain('/api/icons/dashboard/pi-hole.svg');
   });
 
   it('shows the nothing-to-match note', async () => {
-    m.listDetectors.mockResolvedValue({
-      detectors: [det({ id: 'user/old', name: 'Old icon app', source: 'user', enabled: false, nothingToMatch: true })], problems: [],
-    });
+    m.listDetectors.mockResolvedValue(answer([det({ ref: 'yours:2', id: 2, builtIn: false, name: 'Old icon app', enabled: false, nothingToMatch: true })]));
     render(Page);
     const note = await screen.findByTestId('nothing-to-match-note');
     expect(note.textContent).toBe('This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.');
@@ -161,9 +182,7 @@ describe('Manage detectors', () => {
   });
 
   it('a detector that also matches on any port says so under its ports, and its form says a copy keeps it (Task 110)', async () => {
-    m.listDetectors.mockResolvedValue({
-      detectors: [det({ id: 'core/hops', name: 'HOPS', category: 'other', ports: [8080], anyPort: true }), det()], problems: [],
-    });
+    m.listDetectors.mockResolvedValue(answer([det({ ref: 'core/hops', id: 9, name: 'HOPS', category: 'other', ports: [8080], anyPort: true }), det()]));
     render(Page);
     const notes = await screen.findAllByTestId('any-port-note');
     expect(notes).toHaveLength(1);
@@ -183,22 +202,17 @@ describe('Manage detectors', () => {
   });
 
   it('the summary counts patterns and certificate rules', async () => {
-    m.listDetectors.mockResolvedValue({
-      detectors: [det({ bodyContains: ['aaaa'], bodyPatterns: ['bbbb', 'cccc'], certNames: ['dddd'] })], problems: [],
-    });
+    m.listDetectors.mockResolvedValue(answer([det({ rules: { 'body-contains': ['aaaa'], 'body-pattern': ['bbbb', 'cccc'], 'cert-name': ['dddd'] } })]));
     render(Page);
     expect(await screen.findByText(/body × 3/)).toBeTruthy();
     expect(screen.getByText(/certificate × 1/)).toBeTruthy();
   });
 
-  const stale = () => ({
-    detectors: [det({ overridden: true, updatedSinceCustomised: true, builtin: det({ bodyPatterns: ['new-builtin-pattern'] }) })],
-    problems: [],
-  });
+  const stale = () => answer([changedAndOutOfDate({ builtInNow: det({ rules: { 'body-pattern': ['new-builtin-pattern'] } }) })]);
 
   it('a failed Keep mine from inside Compare shows the error inside the Compare modal', async () => {
     m.listDetectors.mockResolvedValue(stale());
-    m.keepOverride.mockRejectedValue(new Error('keep exploded'));
+    m.keepChangedDetector.mockRejectedValue(new Error('keep exploded'));
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Compare/ }));
     await screen.findByText('new-builtin-pattern');
@@ -212,7 +226,7 @@ describe('Manage detectors', () => {
 
   it('a failed Reset from inside Compare shows the error inside the Compare modal', async () => {
     m.listDetectors.mockResolvedValue(stale());
-    m.deleteDetector.mockRejectedValue(new Error('reset exploded'));
+    m.resetDetector.mockRejectedValue(new Error('reset exploded'));
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Compare/ }));
     await screen.findByText('new-builtin-pattern');
@@ -238,7 +252,7 @@ describe('Manage detectors', () => {
   it('a failed load says which list and why, and Retry loads it (review M10)', async () => {
     m.listDetectors.mockReset();
     m.listDetectors.mockRejectedValueOnce(new Error('HOPS hit an error'));
-    m.listDetectors.mockResolvedValue({ detectors: [det()], problems: [] });
+    m.listDetectors.mockResolvedValue(answer([det()]));
     render(Page);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("Couldn't load the detectors: HOPS hit an error.");

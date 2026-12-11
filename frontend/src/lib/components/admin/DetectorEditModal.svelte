@@ -3,54 +3,57 @@
   import Modal from '../shared/Modal.svelte';
   import { editTitle } from '$lib/utils/editTitle';
   import TileIconField from './TileIconField.svelte';
-  import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
-  import { type DiscoveryDetector, type DiscoveryDetectorInput } from '$lib/utils/api';
+  import { addFoundIcon } from '$lib/utils/api';
+  import type { DetectorSave, ListedDetector, PictureEntry } from '$lib/generated/wire';
+  import type { DetectorRuleKind } from '$lib/generated/lists';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
-  import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST } from '$lib/settings/detectorPatterns';
+  import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST, type DetectorSeed } from '$lib/settings/detectorPatterns';
 
   interface Props {
-    detector: DiscoveryDetector | null;
-    onSave: (input: DiscoveryDetectorInput) => void | Promise<void>;
+    /** The detector Edit… opened, as the list sent it; null for a new one (Add detector, or made from a result). */
+    detector: ListedDetector | null;
+    /** A new one made from a scan's result: the form opens filled in with it. */
+    seed?: DetectorSeed;
+    onSave: (input: DetectorSave) => void | Promise<void>;
     onCancel: () => void;
   }
 
-  let { detector, onSave, onCancel }: Props = $props();
+  let { detector, seed, onSave, onCancel }: Props = $props();
 
   // svelte-ignore state_referenced_locally
-  let name = $state(detector?.name ?? '');
+  const from = { rules: detector?.rules ?? seed?.rules ?? {} };
+  const lines = (kind: DetectorRuleKind) => ((from.rules as Partial<Record<string, string[]>>)[kind] ?? []).join('\n');
+
+  // svelte-ignore state_referenced_locally
+  let name = $state(detector?.name ?? seed?.name ?? '');
   // svelte-ignore state_referenced_locally
   let description = $state(detector?.description ?? '');
-  // The icon, in the icon editor's two fields (one string on the server: $lib/icons/oneIcon).
+  // The icon: ONE pointer (as a tab's or a folder's: iconPointer.ts), held and saved as it is.
   // svelte-ignore state_referenced_locally
-  const startIcon = splitOneIcon(detector?.icon);
-  let icon = $state<string | undefined>(startIcon.icon);
-  let iconUrl = $state<string | undefined>(startIcon.iconUrl);
+  let icon = $state<string | undefined>(detector?.icon || undefined);
+  /** The entry of the icon picked for it (one of yours is drawn from it). */
+  let iconEntry = $state<PictureEntry | undefined>(undefined);
+  /** The page's own icon a scan found (a seed's): offered while no icon is chosen, kept as one of your icons on Save. */
   // svelte-ignore state_referenced_locally
-  let category = $state<string>(detector?.category ?? 'other');
+  let found = $state(seed?.found ?? '');
+  const foundOffered = $derived(found !== '' && !(icon ?? '').trim());
   // svelte-ignore state_referenced_locally
-  let portsText = $state((detector?.ports ?? []).join(', '));
+  let category = $state<string>(detector?.category || seed?.category || 'other');
   // svelte-ignore state_referenced_locally
-  let pathsText = $state((detector?.paths ?? []).join('\n'));
+  let portsText = $state((detector?.ports ?? seed?.ports ?? []).join(', '));
+  let pathsText = $state(lines('path'));
   // svelte-ignore state_referenced_locally
   let urlPath = $state(detector?.urlPath ?? '');
+  let bodyText = $state(lines('body-contains'));
+  let titleText = $state(lines('title-contains'));
+  let headersText = $state(lines('header-key'));
+  let bodyPatternsText = $state(lines('body-pattern'));
+  let titlePatternsText = $state(lines('title-pattern'));
+  let headerPatternsText = $state(lines('header-pattern'));
+  let certNamesText = $state(lines('cert-name'));
+  let certPatternsText = $state(lines('cert-pattern'));
   // svelte-ignore state_referenced_locally
-  let bodyText = $state((detector?.bodyContains ?? []).join('\n'));
-  // svelte-ignore state_referenced_locally
-  let titleText = $state((detector?.titleContains ?? []).join('\n'));
-  // svelte-ignore state_referenced_locally
-  let headersText = $state((detector?.headerKeys ?? []).join('\n'));
-  // svelte-ignore state_referenced_locally
-  let bodyPatternsText = $state((detector?.bodyPatterns ?? []).join('\n'));
-  // svelte-ignore state_referenced_locally
-  let titlePatternsText = $state((detector?.titlePatterns ?? []).join('\n'));
-  // svelte-ignore state_referenced_locally
-  let headerPatternsText = $state((detector?.headerPatterns ?? []).join('\n'));
-  // svelte-ignore state_referenced_locally
-  let certNamesText = $state((detector?.certNames ?? []).join('\n'));
-  // svelte-ignore state_referenced_locally
-  let certPatternsText = $state((detector?.certPatterns ?? []).join('\n'));
-  // svelte-ignore state_referenced_locally
-  let confidence = $state<'high' | 'medium'>(detector?.confidence ?? 'medium');
+  let confidence = $state<'high' | 'medium'>(detector?.confidence === 'high' || (!detector && seed?.confidence === 'high') ? 'high' : 'medium');
   // svelte-ignore state_referenced_locally
   let enabled = $state(detector?.enabled ?? true);
 
@@ -58,19 +61,16 @@
   let saveError = $state('');
   let showIconEditor = $state(false);
 
-  // The modal handles four distinct flows. They all share the same form
-  // but the title and save-button text differ so the admin knows what's
-  // about to happen.
-  //
-  //   - No detector at all → "New detector"            (POST creates user/*)
-  //   - detector.id == "" (seeded from a result)  → "New detector"  (POST)
-  //   - detector.source == 'user'                 → "Edit detector: <name>" (PATCH)
-  //   - detector.source == 'bundled' + overridden → "Edit detector: <name>" (PATCH), a line says you changed it
-  //   - detector.source == 'bundled' + !overridden→ "Edit detector: <name>" (PATCH upserts), a line says it is built-in
+  // The modal handles four flows. They all share the same form but the title and save-button text differ so the
+  // admin knows what's about to happen:
+  //   - no detector (Add detector, or made from a result) → "New detector" (POST: one of yours)
+  //   - one of yours                                      → "Edit detector: <name>" (PUT)
+  //   - a built-in you changed                            → "Edit detector: <name>" (PUT), a line says you changed it
+  //   - a built-in as HOPS has it                         → "Edit detector: <name>" (PUT makes your copy), a line says so
   const mode = $derived.by(() => {
-    if (!detector?.id) return 'new' as const;
-    if (detector.source === 'user') return 'edit-user' as const;
-    if (detector.overridden) return 'edit-override' as const;
+    if (!detector) return 'new' as const;
+    if (!detector.builtIn) return 'edit-user' as const;
+    if (detector.changed) return 'edit-override' as const;
     return 'customize' as const;
   });
   // The title names the detector as the dialog opened, as every edit dialog does (Task 124):
@@ -161,24 +161,39 @@
     saveError = '';
     saving = true;
     try {
-      const input: DiscoveryDetectorInput = {
+      // The page's own icon (a seed's), kept as one of your icons first: the detector holds the answer's pointer. A
+      // failure is said here and the dialog stays open (choose another icon, or No icon), as the tile dialog does.
+      if (foundOffered) {
+        try {
+          const kept = await addFoundIcon(found, name.trim());
+          icon = kept.entry.ref;
+          iconEntry = kept.entry;
+          found = '';
+        } catch (e) {
+          saveError = `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to your icons"}. Choose another icon, or No icon, and save again.`;
+          return;
+        }
+      }
+      const input: DetectorSave = {
         name: name.trim(),
         description: description.trim(),
-        icon: joinOneIcon(icon, iconUrl, detector?.icon),
+        icon: (icon ?? '').trim(),
         category,
-        ports: parsePorts(portsText),
-        paths: splitLines(pathsText),
         urlPath,
-        bodyContains: splitLines(bodyText),
-        titleContains: splitLines(titleText),
-        headerKeys: splitLines(headersText).map((h) => h.toLowerCase()),
-        bodyPatterns: splitLines(bodyPatternsText),
-        titlePatterns: splitLines(titlePatternsText),
-        headerPatterns: splitLines(headerPatternsText),
-        certNames: splitLines(certNamesText),
-        certPatterns: splitLines(certPatternsText),
         confidence,
         enabled,
+        ports: parsePorts(portsText),
+        rules: {
+          path: splitLines(pathsText),
+          'body-contains': splitLines(bodyText),
+          'title-contains': splitLines(titleText),
+          'header-key': splitLines(headersText).map((h) => h.toLowerCase()),
+          'body-pattern': splitLines(bodyPatternsText),
+          'title-pattern': splitLines(titlePatternsText),
+          'header-pattern': splitLines(headerPatternsText),
+          'cert-name': splitLines(certNamesText),
+          'cert-pattern': splitLines(certPatternsText),
+        },
       };
       await onSave(input);
     } catch (e) {
@@ -227,8 +242,9 @@
 
     <div class="row">
       <span class="label-text">Icon</span>
-      <!-- THE icon field: Edit icon opens the one icon editor (a detector stores one icon, no background colour). -->
-      <TileIconField bind:icon bind:iconUrl bind:open={showIconEditor} emptyIsNoIcon background={false} ownerName={name} />
+      <!-- THE icon field: Edit icon opens the one icon editor (a detector holds one icon pointer, no background colour). -->
+      <TileIconField holdsPointer bind:pointer={icon} bind:entry={iconEntry} pointerFor="this detector" bind:open={showIconEditor}
+        emptyIsNoIcon background={false} ownerName={name} found={foundOffered ? found : undefined} />
     </div>
 
     <div class="row row-split">

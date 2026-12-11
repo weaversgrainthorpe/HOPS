@@ -31,7 +31,7 @@ function row(id: string, name: string, raw: Record<string, unknown>) {
 beforeEach(() => {
   m.getDiagnostics.mockReset();
   m.listDetectors.mockReset();
-  m.listDetectors.mockResolvedValue({ detectors: [{ id: 'apps/immich', name: 'Immich' }] });
+  m.listDetectors.mockResolvedValue({ detectors: [{ ref: 'apps/immich', name: 'Immich' }], icons: [] });
 });
 
 describe('Diagnostics › Detection summary', () => {

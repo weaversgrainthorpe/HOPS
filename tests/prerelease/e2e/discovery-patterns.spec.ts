@@ -11,15 +11,14 @@ const csrfHeaders = async (p: Page) => ({ 'X-CSRF-Token': await getCsrfToken(p.c
 const created: string[] = [];
 test.afterEach(async ({ page }) => {
   const h = await csrfHeaders(page);
-  for (const id of created) await page.request.delete(`/api/discovery/detectors/${id}`, { headers: h });
+  for (const ref of created) await page.request.delete(`/api/discovery/detectors/${encodeURIComponent(ref)}?withResults=1`, { headers: h });
   created.length = 0;
 });
 
 async function userDetectorNames(page: Page): Promise<string[]> {
   const r = await page.request.get('/api/discovery/detectors');
   const body = await r.json();
-  const list = (Array.isArray(body) ? body : body.detectors ?? []) as { id: string; name: string; source?: string }[];
-  return list.map((d) => d.name);
+  return (body.detectors as { name: string }[]).map((d) => d.name);
 }
 
 async function fillBasics(page: Page, name: string) {
@@ -36,15 +35,13 @@ async function trackByName(page: Page, name: string) {
     .poll(async () => {
       const r = await page.request.get('/api/discovery/detectors');
       const body = await r.json();
-      const list = (Array.isArray(body) ? body : body.detectors ?? []) as { id: string; name: string }[];
-      return list.find((d) => d.name === name)?.id ?? '';
+      return (body.detectors as { ref: string; name: string }[]).find((d) => d.name === name)?.ref ?? '';
     }, { message: `detector ${name} should exist in the API` })
     .not.toBe('');
   const r = await page.request.get('/api/discovery/detectors');
   const body = await r.json();
-  const list = (Array.isArray(body) ? body : body.detectors ?? []) as { id: string; name: string }[];
-  const hit = list.find((d) => d.name === name);
-  if (hit) created.push(hit.id);
+  const hit = (body.detectors as { ref: string; name: string }[]).find((d) => d.name === name);
+  if (hit) created.push(hit.ref);
 }
 
 test('a body pattern that matches the empty string is refused with the reason and nothing is stored', async ({ page }) => {
@@ -65,10 +62,10 @@ test('the server refuses the same pattern too (API 400 with the reason, nothing 
   await page.goto(PAGE);
   const r = await page.request.post('/api/discovery/detectors', {
     headers: await csrfHeaders(page),
-    data: { name, ports: [8123], bodyPatterns: ['.*'], confidence: 'medium', enabled: true, category: 'other' },
+    data: { name, ports: [8123], rules: { 'body-pattern': ['.*'] }, confidence: 'medium', enabled: true, category: 'other' },
   });
   expect(r.status()).toBe(400);
-  expect(await r.text()).toContain('matches the empty string');
+  expect(await r.text()).toContain('matches every page');
   expect(await userDetectorNames(page)).not.toContain(name);
 });
 
@@ -104,8 +101,8 @@ test('a valid body-pattern detector saves and the API returns its pattern', asyn
   await expect(page.locator('tbody.detector').filter({ hasText: name })).toBeVisible();
   const r = await page.request.get('/api/discovery/detectors');
   const body = await r.json();
-  const list = (Array.isArray(body) ? body : body.detectors ?? []) as { name: string; bodyPatterns?: string[] }[];
-  expect(list.find((d) => d.name === name)?.bodyPatterns).toEqual(['pi-?hole']);
+  const list = body.detectors as { name: string; rules: Record<string, string[]> }[];
+  expect(list.find((d) => d.name === name)?.rules['body-pattern']).toEqual(['pi-?hole']);
 });
 
 // Task 68 (task-67-row-mark.png): each detector's buttons are inside the table and fully visible at
@@ -148,14 +145,13 @@ test.describe('detectors with nothing to match', () => {
   test('a detector left with no rule shows the note; Turn on is refused; Delete deletes it', async ({ page }) => {
     const name = uniqueName('E2E nothing');
     const h = await csrfHeaders(page);
-    const base = { name, icon: '', category: 'other', description: '', ports: [8123], paths: [], urlPath: '', bodyContains: [], headerKeys: [],
-      bodyPatterns: [], titlePatterns: [], headerPatterns: [], certNames: [], certPatterns: [], confidence: 'medium' };
-    const made = await page.request.post('/api/discovery/detectors', { headers: h, data: { ...base, titleContains: ['e2e-nothing-title'], enabled: true } });
+    const base = { name, icon: '', category: 'other', description: '', ports: [8123], urlPath: '', confidence: 'medium' };
+    const made = await page.request.post('/api/discovery/detectors', { headers: h, data: { ...base, rules: { 'title-contains': ['e2e-nothing-title'] }, enabled: true } });
     expect(made.status(), await made.text()).toBeLessThan(300);
-    const id = (await made.json()).id as string;
-    created.push(id);
+    const ref = (await made.json()).ref as string;
+    created.push(ref);
     // What a detector that only had site icons is now: Off, with nothing to match (the server allows that).
-    const off = await page.request.patch(`/api/discovery/detectors/${encodeURIComponent(id)}`, { headers: h, data: { ...base, titleContains: [], enabled: false } });
+    const off = await page.request.put(`/api/discovery/detectors/${encodeURIComponent(ref)}`, { headers: h, data: { ...base, rules: {}, enabled: false } });
     expect(off.status(), await off.text()).toBe(200);
 
     await page.goto(PAGE);
@@ -165,7 +161,7 @@ test.describe('detectors with nothing to match', () => {
     );
     await row.getByRole('button', { name: `Turn on detector ${name}` }).click();
     await expect(page.locator('.alert-error.notice')).toContainText(`Couldn't turn on "${name}"`);
-    await expect(page.locator('.alert-error.notice')).toContainText('Add at least one thing to match');
+    await expect(page.locator('.alert-error.notice')).toContainText('nothing to match a site by');
     await expect(row.getByText('Off', { exact: true })).toBeVisible();
     await row.getByRole('button', { name: `Delete detector ${name}` }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();

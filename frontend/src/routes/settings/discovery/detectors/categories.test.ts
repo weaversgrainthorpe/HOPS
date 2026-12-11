@@ -38,10 +38,9 @@ const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
 function det(over: Record<string, unknown> = {}) {
   return {
-    id: 'user/lab-app', name: 'Lab app', icon: '', category: 'lab', description: '', ports: [80],
-    paths: [], urlPath: '', bodyContains: ['lab app'], titleContains: [], headerKeys: [],
-    bodyPatterns: [], titlePatterns: [], headerPatterns: [], certNames: [], certPatterns: [],
-    confidence: 'high', enabled: true, source: 'user', ...over,
+    ref: 'yours:1', id: 1, builtIn: false, changed: false, outOfDate: false, unknown: false,
+    name: 'Lab app', description: '', icon: '', category: 'lab', urlPath: '', confidence: 'high', enabled: true,
+    ports: [80], rules: { 'body-contains': ['lab app'] }, nothingToMatch: false, anyPort: false, ...over,
   };
 }
 
@@ -56,7 +55,7 @@ beforeEach(() => {
   vi.mocked(goto).mockClear();
   Object.values(m).forEach((f) => f.mockReset?.());
   confirmMock.mockReset();
-  m.listDetectors.mockResolvedValue({ detectors: [det()], problems: [] });
+  m.listDetectors.mockResolvedValue({ detectors: [det()], icons: [] });
   m.getDiscoveryCategories.mockResolvedValue(mine());
 });
 
@@ -265,7 +264,7 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
   });
 
   it('a detector whose category no longer exists shows Other with a note, in the list and the editor', async () => {
-    m.listDetectors.mockResolvedValue({ detectors: [det({ category: 'old-lab', categoryNote: 'Its category no longer exists, so it is in Other. Choose another to keep it.' })], problems: [] });
+    m.listDetectors.mockResolvedValue({ detectors: [det({ category: 'old-lab', categoryNote: 'Its category no longer exists, so it is in Other. Choose another to keep it.' })], icons: [] });
     render(Page);
     expect((await screen.findByTestId('category-note')).textContent).toContain('Its category no longer exists');
     await fireEvent.click(screen.getByRole('button', { name: 'Edit detector Lab app' }));

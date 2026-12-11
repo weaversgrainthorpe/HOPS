@@ -53,7 +53,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"/api/dashboards/transfer/undo", "/api/dashboards/order/x", "/api/dashboards/delete/x",
 		"/api/backups/hops-backup-2026-11-30_06-00-00Z_manual.db.gz",
 		"/api/backups/upload", "/api/backups/check", "/api/backups/cleanup", "/api/backups/leftover", "/api/backups/pending-restore",
-		"/api/backups/damaged-copy", "/api/backups/attic-unknown", "/api/pictures/outside/remove", "/api/discovery/scans/1/promote")
+		"/api/backups/damaged-copy", "/api/backups/attic-unknown", "/api/pictures/outside/remove", "/api/discovery/scans/1/promote",
+		"/api/discovery/detectors/reset-bundled", "/api/discovery/detectors/core/plex/keep")
 	if len(paths) < 60 {
 		t.Fatalf("only %d routes looked at", len(paths))
 	}
@@ -133,6 +134,10 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		// Phase 3.7b: Discovery's latest scan (start, a file's check, Cancel, Clear, a row's changes, Add).
 		"POST /api/discovery/scan": true, "DELETE /api/discovery/scan": true, "POST /api/discovery/scan/cancel": true,
 		"POST /api/discovery/scan/file": true, "PATCH /api/discovery/scan/results/x": true, "POST /api/discovery/scan/add": true,
+		// Phase 3.7b b12: the detectors (Add, Edit…, on or off, Delete or Reset, Keep mine, Reset all).
+		"POST /api/discovery/detectors": true, "PUT /api/discovery/detectors/x": true, "PATCH /api/discovery/detectors/x": true,
+		"DELETE /api/discovery/detectors/x": true, "POST /api/discovery/detectors/core/plex/keep": true,
+		"POST /api/discovery/detectors/reset-bundled": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -438,5 +443,28 @@ func TestLookOnlyAddsFromTheLatestScanWithoutFetching(t *testing.T) {
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != backups+1 {
 		t.Fatalf("%d backups made before Add in the preview, want 1", n-backups)
+	}
+}
+
+// Phase 3.7b b12: the detectors' changes go through in the preview (the detector-icon test from 3.4 was skipped for
+// this refusal), each with the backup HOPS makes before it (D1 "a").
+func TestLookOnlyLetsDetectorChangesThrough(t *testing.T) {
+	r, h, db := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	t.Cleanup(r.discoveryOrch.Stop)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	backups := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`)
+	code, body := send(t, h, http.MethodPost, detectorsPath, detectorBody("Lab"), session, csrf)
+	ref, _ := body["ref"].(string)
+	if code != http.StatusCreated || ref == "" {
+		t.Fatalf("Add detector in the preview: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodPut, detectorPath("core/pihole"), detectorBody("My Pi-hole"), session, csrf); code != http.StatusOK {
+		t.Fatalf("a built-in's copy in the preview: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodDelete, detectorPath(ref), nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("Delete in the preview: %d %v", code, body)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != backups+3 {
+		t.Fatalf("%d backups made before 3 detector changes in the preview, want 3", n-backups)
 	}
 }

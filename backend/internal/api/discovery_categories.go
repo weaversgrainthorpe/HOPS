@@ -27,8 +27,8 @@ type discoveryCategoryWire struct {
 
 // categoryIconProblem: why a category can't have this icon, or "" when it can. A category can have its
 // own icon (optional), of every kind (detector, icon and background categories: Task 87, one rule):
-// an empty icon is none, and passes. Any other is checked by this one rule, a detector's
-// (detectorIconProblem, iconExistsLookup): an Iconify name, or a picture HOPS serves (one of the icon
+// an empty icon is none, and passes. Any other is checked by this one rule
+// (iconExistsLookup): an Iconify name, or a picture HOPS serves (one of the icon
 // library's, such as an upload in Uploads, or a packaged Dashboard Icons picture), so every list of
 // categories draws it. The icon is normalised in place, a packaged slug becoming its picture's
 // address. A check that failed is the error (answer it with writeIconCheckFailure, a 500), never a

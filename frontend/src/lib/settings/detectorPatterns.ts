@@ -2,6 +2,8 @@
 // server's rules and wording (backend ValidatePattern) so the admin hears
 // about a bad pattern before saving; the server still decides.
 
+import type { DetectorRuleKind } from '$lib/generated/lists';
+
 export const MAX_PATTERN_LEN = 200;
 export const MIN_PATTERN_LEN = 4;
 export const MAX_PER_LIST = 20;
@@ -40,4 +42,22 @@ export function checkCertName(n: string): string | null {
   if (n.length > MAX_PATTERN_LEN) return `certificate name "${n}" is too long (max ${MAX_PATTERN_LEN})`;
   if (n.trim().length < MIN_PATTERN_LEN) return `certificate name "${n}" is too short (min ${MIN_PATTERN_LEN} chars)`;
   return null;
+}
+
+/**
+ * A new detector made from a scan's result (Create detector on a scan's page or on Diagnostics): the edit dialog
+ * opens filled in with it.
+ */
+export interface DetectorSeed {
+  name: string;
+  /** A discovery category's ref ("" = Other). */
+  category: string;
+  ports: number[];
+  rules: Partial<Record<DetectorRuleKind, string[]>>;
+  confidence: 'high' | 'medium';
+  /**
+   * The page's own icon the scan found (a data:image address): offered while no icon is chosen, and saved as one of
+   * your icons when the detector is saved.
+   */
+  found?: string;
 }

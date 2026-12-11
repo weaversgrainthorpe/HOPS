@@ -228,17 +228,17 @@ test.describe('Settings › Icons', () => {
 	// Task 80 (C6): an icon a detector uses is in use too. Deleting it would give every tile made from that
 	// detector a broken picture, so the in-use question lists it, with Locate.
 	test('deleting an icon a detector uses lists the detector first, with Locate', async ({ page }) => {
-		test.skip(true, 'it makes a Discovery detector, which the look-only preview refuses until the Discovery screens move over (phase 3.7)'); // weakened-test: allow refused by the look-only preview until phase 3.7
 		const t = tag();
 		const name = `det-icon-${t}`;
 		const icon = await apiUpload(page, name);
 		const detName = `E2E icon detector ${t}`;
 		const r = await page.request.post('/api/discovery/detectors', {
 			headers: await csrf(page),
-			data: { name: detName, icon: icon.url, category: 'other', ports: [8123], titleContains: [`icon-title-${t}`], confidence: 'medium', enabled: true }
+			// The detector holds a pointer to the icon (as a tile does: "yours:<id>").
+			data: { name: detName, icon: `yours:${icon.id}`, category: 'other', ports: [8123], rules: { 'title-contains': [`icon-title-${t}`] }, confidence: 'medium', enabled: true }
 		});
-		expect(r.status(), await r.text()).toBeLessThan(300);
-		const id = (await r.json()).id as string;
+		expect(r.status(), await r.text()).toBe(201);
+		const ref = (await r.json()).ref as string;
 		try {
 			await openIcons(page);
 			await expect(card(page, name).locator('[data-used]')).toHaveText('used by 1 detector');
@@ -250,7 +250,7 @@ test.describe('Settings › Icons', () => {
 			await expect(page).toHaveURL(/\/settings\/discovery\/detectors$/);
 			await expect(page.locator('tbody.detector').filter({ hasText: detName })).toBeVisible();
 		} finally {
-			await page.request.delete(`/api/discovery/detectors/${id}`, { headers: await csrf(page) });
+			await page.request.delete(`/api/discovery/detectors/${encodeURIComponent(ref)}?withResults=1`, { headers: await csrf(page) });
 		}
 	});
 

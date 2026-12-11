@@ -16,8 +16,7 @@
   import { toast } from '$lib/stores/toast';
   import {
     getDiagnostics, createDetector, listDetectors,
-    type DiscoveryResult, type DiscoveryDetector,
-    type DiscoveryDetectorInput,
+    type DiscoveryResult,
     type DetectionSummaryEntry,
     type DiscoveryLeftOut,
     type DiscoveryScan,
@@ -26,6 +25,8 @@
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import { SITE_NO_ICON, titleSignature } from '$lib/settings/discoveryRowTile';
+  import type { DetectorSave } from '$lib/generated/wire';
+  import type { DetectorSeed } from '$lib/settings/detectorPatterns';
 
   let unidentified = $state<DiscoveryResult[]>([]);
   let summary = $state<DetectionSummaryEntry[]>([]);
@@ -55,7 +56,7 @@
   }
   let loading = $state(true);
   let loadError = $state('');
-  let bootstrapSeed = $state<DiscoveryDetector | null>(null);
+  let bootstrapSeed = $state<DetectorSeed | null>(null);
   // Each detector's name by its id (the summary names detectors, never raw ids: PW3-06). If the names
   // can't be read, the ids show and a line says why.
   let detectorNames = $state<Record<string, string>>({});
@@ -104,7 +105,7 @@
       slowHosts = resp?.slowHosts ?? [];
       slowHostsError = resp?.slowHostsError ?? '';
       if (names.ok) {
-        detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.id, d.name]));
+        detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.ref, d.name]));
         namesError = '';
       } else {
         detectorNames = {};
@@ -121,35 +122,21 @@
   // affordance on the curate UI — but here the rows come from EVERY
   // past scan, so it doubles as "things I've seen on my network but
   // HOPS doesn't recognize yet, anywhere I've scanned".
-  function seedFromResult(r: DiscoveryResult): DiscoveryDetector {
+  function seedFromResult(r: DiscoveryResult): DetectorSeed {
     const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
     const server = typeof fp.server === 'string' ? fp.server : '';
-    const headerKeys = server ? ['server'] : [];
     const faviconUrl = typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
     return {
-      id: '',
       name: r.suggestedName || `Service on ${r.host}`,
-      icon: faviconUrl || '',
       category: r.category ?? 'other',
-      description: '',
       ports: r.port ? [r.port] : [],
-      paths: [],
-      urlPath: '',
-      bodyContains: [],
-      titleContains: titleSignature(r),
-      headerKeys,
-      bodyPatterns: [],
-      titlePatterns: [],
-      headerPatterns: [],
-      certNames: [],
-      certPatterns: [],
+      rules: { 'title-contains': titleSignature(r), 'header-key': server ? ['server'] : [] },
       confidence: 'high',
-      enabled: true,
-      source: 'user',
+      found: faviconUrl || undefined,
     };
   }
 
-  async function handleBootstrapSave(input: DiscoveryDetectorInput) {
+  async function handleBootstrapSave(input: DetectorSave) {
     try {
       await createDetector(input);
       bootstrapSeed = null;
@@ -424,7 +411,8 @@
 
 {#if bootstrapSeed}
   <DetectorEditModal
-    detector={bootstrapSeed}
+    detector={null}
+    seed={bootstrapSeed}
     onSave={handleBootstrapSave}
     onCancel={() => (bootstrapSeed = null)}
   />

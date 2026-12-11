@@ -2,7 +2,8 @@
 import {
   READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings, type PictureList, type PictureUsage, type PictureAdded,
   type EntryEdit, type UsePlace, type PictureDeleted, type CategoryList, type CategoryChange, type CategoryAddedAnswer, type CategoryDeleted,
-  type PictureChanged
+  type PictureChanged, type DetectorsAnswer, type DetectorSave, type DetectorSaved, type DetectorChanged, type DetectorDeleted,
+  type DetectorsReset
 } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
@@ -2339,116 +2340,50 @@ export async function removeOutsidePictures(keys: string[]): Promise<{ removed: 
   return fetchAPI('/pictures/outside/remove', { method: 'POST', body: JSON.stringify({ keys }) });
 }
 
-// ---- Phase 4: admin-defined detectors ----
+// ---- Settings › Discovery › Detectors (on the tables since phase 3.7b b12) ----
+// A detector is named by its ref ("yours:<id>", or a built-in's key such as "core/plex"), path-escaped in the address.
+// Every change takes HOPS's backup first; a backup it couldn't make is said as a warning (sayPictureWarning's toast).
 
-export interface DiscoveryDetector {
-  id: string;
-  name: string;
-  icon: string;
-  category: string;
-  /** Set when its category no longer exists: it shows as Other with this note. */
-  categoryNote?: string;
-  description: string;
-  ports: number[];
-  paths: string[];
-  urlPath: string;
-  bodyContains: string[];
-  titleContains: string[];
-  headerKeys: string[];
-  /**
-   * Server-set: a detector of yours with nothing to match any more (it only had site icons, which are
-   * no longer used). Scans skip it; it can be turned off or deleted, and turning it on needs a rule.
-   */
-  /** The built-in also recognises its app on any other port, by a mark only its own page has; a customised copy keeps it (Task 110). Server-set. */
-  anyPort?: boolean;
-  nothingToMatch?: boolean;
-  // Regexp (RE2, case-insensitive) rules and HTTPS certificate rules.
-  bodyPatterns: string[];
-  titlePatterns: string[];
-  // "name: regexp" entries.
-  headerPatterns: string[];
-  certNames: string[];
-  certPatterns: string[];
-  confidence: 'high' | 'medium';
-  enabled: boolean;
-  source: 'bundled' | 'user';
-  // True for bundled rows whose fields reflect a saved override (the
-  // admin customized this detector). UI shows a "modified" badge and
-  // a Reset button. Always false for `user` rows.
-  overridden?: boolean;
-  // True when this override was saved against an older built-in that has
-  // since changed. Stays set until Keep mine or Reset to built-in.
-  updatedSinceCustomised?: boolean;
-  // The current built-in definition, sent with overrides for Compare.
-  builtin?: DiscoveryDetector;
-  createdAt?: string;
-  updatedAt?: string;
-}
+const detectorAddress = (ref: string, sub = '') => `/discovery/detectors/${encodeURIComponent(ref)}${sub ? `/${sub}` : ''}`;
 
-export interface DiscoveryDetectorInput {
-  name: string;
-  icon?: string;
-  category?: string;
-  description?: string;
-  ports: number[];
-  paths?: string[];
-  urlPath?: string;
-  bodyContains?: string[];
-  titleContains?: string[];
-  headerKeys?: string[];
-  bodyPatterns?: string[];
-  titlePatterns?: string[];
-  headerPatterns?: string[];
-  certNames?: string[];
-  certPatterns?: string[];
-  confidence?: 'high' | 'medium';
-  enabled?: boolean;
-}
-
-// A stored detector row the server could not read, listed so it is never
-// silently dropped from scans.
-export interface DetectorProblem {
-  id: string;
-  /** Its name, when that much of the row could be read. */
-  name?: string;
-}
-
-export async function listDetectors(): Promise<{ detectors: DiscoveryDetector[]; problems?: DetectorProblem[] }> {
+/** GET /api/discovery/detectors: every detector (HOPS's built-ins, your copies of them, yours) and their icons' entries. */
+export async function listDetectors(): Promise<DetectorsAnswer> {
   return fetchAPI('/discovery/detectors');
 }
 
-export async function createDetector(input: DiscoveryDetectorInput): Promise<DiscoveryDetector> {
-  return fetchAPI('/discovery/detectors', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
+/** POST /api/discovery/detectors: Add detector (a detector of yours). */
+export async function createDetector(input: DetectorSave): Promise<DetectorSaved> {
+  return sayPictureWarning((await fetchAPI('/discovery/detectors', { method: 'POST', body: JSON.stringify(input) })) as DetectorSaved);
 }
 
-export async function updateDetector(
-  id: string,
-  input: DiscoveryDetectorInput
-): Promise<DiscoveryDetector> {
-  return fetchAPI(`/discovery/detectors/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    body: JSON.stringify(input),
-  });
+/** PUT …/{ref}: a detector's Edit… (yours; or a built-in, kept as your copy of it). The save replaces it whole. */
+export async function saveDetector(ref: string, input: DetectorSave): Promise<DetectorSaved> {
+  return sayPictureWarning((await fetchAPI(detectorAddress(ref), { method: 'PUT', body: JSON.stringify(input) })) as DetectorSaved);
 }
 
-export async function deleteDetector(id: string): Promise<void> {
-  await fetchAPI(`/discovery/detectors/${encodeURIComponent(id)}`, { method: 'DELETE' });
+/** PATCH …/{ref}: a detector of yours switched on or off. */
+export async function switchDetector(ref: string, enabled: boolean): Promise<DetectorChanged> {
+  return sayPictureWarning((await fetchAPI(detectorAddress(ref), { method: 'PATCH', body: JSON.stringify({ enabled }) })) as DetectorChanged);
 }
 
-// keepOverride acknowledges a changed built-in and keeps my customised copy
-// (clears the "updated in this version" flag).
-export async function keepOverride(id: string): Promise<void> {
-  await fetchAPI(`/discovery/detectors/${encodeURIComponent(id)}/keep`, { method: 'POST' });
+/** DELETE …/{ref} of one of yours: deleted, with the results it found in the latest scan. */
+export async function deleteDetector(ref: string): Promise<DetectorDeleted> {
+  return sayPictureWarning((await fetchAPI(`${detectorAddress(ref)}?withResults=1`, { method: 'DELETE' })) as DetectorDeleted);
 }
 
-// resetAllOverrides removes every customization of a bundled detector,
-// restoring the shipped defaults on the next scan. Returns the number
-// of overrides removed. User-defined detectors are untouched.
-export async function resetAllOverrides(): Promise<{ resetCount: number }> {
-  return fetchAPI('/discovery/detectors/reset-bundled', { method: 'POST' });
+/** DELETE …/{ref} of a built-in: Reset to built-in (your copy of it is thrown away). */
+export async function resetDetector(ref: string): Promise<DetectorChanged> {
+  return sayPictureWarning((await fetchAPI(detectorAddress(ref), { method: 'DELETE' })) as DetectorChanged);
+}
+
+/** POST …/{ref}/keep: Keep mine, for your copy of a built-in that changed since you changed it. */
+export async function keepChangedDetector(ref: string): Promise<DetectorChanged> {
+  return sayPictureWarning((await fetchAPI(detectorAddress(ref, 'keep'), { method: 'POST' })) as DetectorChanged);
+}
+
+/** POST …/reset-bundled: Reset all to built-in (your detectors are untouched). */
+export async function resetAllDetectors(): Promise<DetectorsReset> {
+  return sayPictureWarning((await fetchAPI('/discovery/detectors/reset-bundled', { method: 'POST' })) as DetectorsReset);
 }
 
 export interface DetectionSummaryEntry {

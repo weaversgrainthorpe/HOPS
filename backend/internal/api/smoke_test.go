@@ -87,12 +87,7 @@ func TestSmokeRoutesNoFiveHundred(t *testing.T) {
 		{method: "GET", path: "/api/discovery/scans/does-not-exist"},
 		{method: "GET", path: "/api/discovery/suggest-cidr"},
 
-		// Discovery — detectors.
-		{method: "GET", path: "/api/discovery/detectors"},
-		{method: "GET", path: "/api/discovery/detectors/core/pihole"},
-		{method: "GET", path: "/api/discovery/detectors/user/does-not-exist"},
-		{method: "POST", path: "/api/discovery/detectors", body: `{"name":"smoke-test","ports":[12345],"bodyContains":["smoke"]}`},
-		{method: "POST", path: "/api/discovery/detectors/reset-bundled"},
+		// Discovery — detectors: on the tables, so their smoke is TestSmokeDetectorRoutesNoFiveHundred (a router with them).
 
 		// Discovery — diagnostics.
 		{method: "GET", path: "/api/discovery/diagnostics"},

@@ -79,6 +79,9 @@ const (
 	detectorBadConfidence = "its confidence isn't one HOPS knows. Choose High, Medium or Low"
 	detectorBuiltInGone   = "HOPS has no built-in detector of that name any more. Reload the page"
 	detectorThinOff       = "only a detector of yours, or a built-in you changed, can be switched off"
+	// detectorNothingToMatch: switching on a detector with no rule to match a site by.
+	detectorNothingToMatch = "it has nothing to match a site by, so it can't be turned on. Click Edit… beside it, " +
+		"add something to match, tick On and save"
 )
 
 func refusedDetector(what, detail string) *Refused {
@@ -426,6 +429,17 @@ func SetDetectorEnabled(ctx context.Context, db *sql.DB, id int64, on bool, at i
 		}
 		if changed == 0 {
 			return refusedChange(detectorThinOff, "a thin row")
+		}
+		if on {
+			// One with no rule left to match a site by (its only rule was its site icons) stays off until it has one.
+			var rules int
+			if err := q.QueryRowContext(ctx, `SELECT count(*) FROM detector_rules WHERE detector_id = ? AND kind <> ?`, id,
+				scanfacts.RulePath).Scan(&rules); err != nil {
+				return failure(changeFailed, "reading the detector's signatures", err)
+			}
+			if rules == 0 {
+				return refusedChange(detectorNothingToMatch, "no rule")
+			}
 		}
 		if _, err := q.ExecContext(ctx, `UPDATE detectors SET enabled = ?, updated_at = ? WHERE id = ?`, boolInt(on), at, id); err != nil {
 			return failure(changeFailed, "switching the detector", err)

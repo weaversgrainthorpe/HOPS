@@ -222,6 +222,9 @@ func TestTheDetectorsListSendsEmptyListsNotNull(t *testing.T) {
 	if err := json.Unmarshal(raw, &wire); err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(raw), `"icons":[]`) {
+		t.Errorf("no detector points at an icon of yours, but icons isn't []: %.200s", raw)
+	}
 	for _, k := range []string{"ref", "builtIn", "changed", "outOfDate", "unknown", "name", "icon", "category", "ports",
 		"rules", "confidence", "enabled", "nothingToMatch", "anyPort"} {
 		if _, ok := wire.Detectors[0][k]; !ok {
@@ -369,5 +372,41 @@ func TestADetectorsListThatCantBeReadFailsWhole(t *testing.T) {
 		if !d.BuiltIn {
 			t.Errorf("a detector of yours from nowhere: %+v", d)
 		}
+	}
+}
+
+// 3.7b b12: the list carries the entry of each icon a detector points at, so the page draws one of yours from its
+// address (as a dashboard's icons are drawn); a set icon needs none, but its row's entry is sent too.
+func TestTheDetectorsListCarriesTheEntriesOfTheirIcons(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	p := newPictures(t)
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("lab"), Name: "Lab pic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := fullDetector()
+	mine.Icon = icon.Ref
+	if _, err := SaveDetector(ctx, db, mine, 1); err != nil {
+		t.Fatal(err)
+	}
+	other := fullDetector()
+	other.Name, other.Icon = "Other", "mdi:flask"
+	if _, err := SaveDetector(ctx, db, other, 1); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadDetectorList(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byRef := map[string]PictureEntry{}
+	for _, e := range got.Icons {
+		byRef[e.Ref] = e
+	}
+	if e := byRef[icon.Ref]; len(got.Icons) != 2 || e.Name != "Lab pic" || !strings.HasPrefix(e.Address, "/pictures/") {
+		t.Fatalf("icons = %+v", got.Icons)
+	}
+	if e, ok := byRef["mdi:flask"]; !ok || e.Address != "" {
+		t.Errorf("the set icon's entry: %+v %v", e, ok)
 	}
 }

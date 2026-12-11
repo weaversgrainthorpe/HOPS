@@ -39,7 +39,7 @@
     createDetector, getScanDiff, type FileCheckNotes,
     type ScanDiff,
     type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
-    type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
+    type PromoteTarget,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
@@ -56,6 +56,8 @@
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { TileItem } from '$lib/types';
+  import type { DetectorSave } from '$lib/generated/wire';
+  import type { DetectorSeed } from '$lib/settings/detectorPatterns';
   // Task 161 (M3, fix round M-d): a row whose saved changes, or what HOPS found for it, couldn't be read back
   // says which, in its own words.
   const OVERRIDES_UNREADABLE = "HOPS couldn't read the changes you made to this row, so it shows what HOPS found. Make your changes again before adding it. " + LOGS_HAVE_REASON + '.';
@@ -580,41 +582,26 @@
     return false;
   }
 
-  let bootstrapSeed = $state<DiscoveryDetector | null>(null);
+  let bootstrapSeed = $state<DetectorSeed | null>(null);
 
-  // Build a partial DiscoveryDetector to seed the modal from a curated
-  // row. The modal accepts a DiscoveryDetector | null; passing one of
-  // these makes the form open pre-populated with the result's data.
-  // (id is empty so the modal treats it as creating new.)
-  function seedFromResult(r: DiscoveryResult): DiscoveryDetector {
+  // Seed the new-detector form from a curated row: it opens filled in with
+  // the result's name, port, title and server header, and offers the
+  // page's own icon.
+  function seedFromResult(r: DiscoveryResult): DetectorSeed {
     const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
     const server = typeof fp.server === 'string' ? fp.server : '';
-    const headerKeys = server ? ['server'] : [];
     const faviconUrl = typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
     return {
-      id: '',
       name: r.suggestedName || `Service on ${r.host}`,
-      icon: faviconUrl || '',
       category: r.categoryNote ? OTHER_CATEGORY : (r.category ?? OTHER_CATEGORY),
-      description: '',
       ports: r.port ? [r.port] : [],
-      paths: [],
-      urlPath: '',
-      bodyContains: [],
-      titleContains: titleSignature(r),
-      headerKeys,
-      bodyPatterns: [],
-      titlePatterns: [],
-      headerPatterns: [],
-      certNames: [],
-      certPatterns: [],
+      rules: { 'title-contains': titleSignature(r), 'header-key': server ? ['server'] : [] },
       confidence: 'high',
-      enabled: true,
-      source: 'user',
+      found: faviconUrl || undefined,
     };
   }
 
-  async function handleBootstrapSave(input: DiscoveryDetectorInput) {
+  async function handleBootstrapSave(input: DetectorSave) {
     try {
       await createDetector(input);
       bootstrapSeed = null;
@@ -1514,7 +1501,8 @@
 
 {#if bootstrapSeed}
   <DetectorEditModal
-    detector={bootstrapSeed}
+    detector={null}
+    seed={bootstrapSeed}
     onSave={handleBootstrapSave}
     onCancel={() => (bootstrapSeed = null)}
   />

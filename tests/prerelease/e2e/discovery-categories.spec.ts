@@ -16,7 +16,7 @@ test.afterEach(async ({ page, context }) => {
   const { detectorId, categoryName } = made;
   made = {};
   const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
-  if (detectorId) await page.request.delete(`/api/discovery/detectors/${detectorId}`, { headers: csrf });
+  if (detectorId) await page.request.delete(`/api/discovery/detectors/${encodeURIComponent(detectorId)}?withResults=1`, { headers: csrf });
   if (categoryName) {
     const r: { categories: Array<{ slug: string; name: string }> } = await (await page.request.get('/api/discovery/categories')).json();
     const c = r.categories.find((x) => x.name === categoryName);

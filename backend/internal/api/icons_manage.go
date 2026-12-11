@@ -201,10 +201,10 @@ func (r *Router) addCategoryIconUses(usage map[string][]iconUse) error {
 }
 
 // addDiscoveryIconUses adds the Discovery places that show an icon-library picture (Task 80 fix round
-// 1, C6): your detector categories (their icon is a picture's address) and your detectors (and changed
-// built-ins) whose icon is one (a tile made from a scan result a detector names gets that icon, so
-// deleting it would give those tiles a broken picture). A delete then lists them in the in-use question, never breaking their
-// picture without a word. A read that fails is an error: where an icon is used is never guessed.
+// 1, C6): your detector categories (their icon is a picture's address), so a delete lists them in the in-use
+// question, never breaking their picture without a word. A detector's icon is a pointer into the tables since 3.7b
+// b12, and where it is used is the tables' (store.Usage, detectors.icon_id). A read that fails is an error: where
+// an icon is used is never guessed.
 func (r *Router) addDiscoveryIconUses(usage map[string][]iconUse) error {
 	if r.discoveryStore == nil {
 		return nil
@@ -216,18 +216,6 @@ func (r *Router) addDiscoveryIconUses(usage map[string][]iconUse) error {
 	for _, c := range cats {
 		if !c.Builtin && strings.HasPrefix(c.Icon, "/") {
 			usage[c.Icon] = append(usage[c.Icon], iconUse{Kind: "detector-category", ID: c.Slug, Name: c.DisplayName})
-		}
-	}
-	dets, problems, err := r.discoveryStore.ListDetectors()
-	if err != nil {
-		return fmt.Errorf("read the detectors: %w", err)
-	}
-	if len(problems) > 0 {
-		return fmt.Errorf("%s couldn't be read", counted.Words(len(problems), "detector", "detectors"))
-	}
-	for _, d := range dets {
-		if icon := discovery.NormaliseIcon(d.Icon); strings.HasPrefix(icon, "/") {
-			usage[icon] = append(usage[icon], iconUse{Kind: "detector", ID: d.ID, Name: d.Name})
 		}
 	}
 	return nil

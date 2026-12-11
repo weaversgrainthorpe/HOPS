@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
   import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
@@ -8,8 +7,7 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { drawnIconName } from '$lib/icons/iconSets';
-  import { drawnIcon, isAppIcon } from '$lib/icons/iconPointer';
-  import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
+  import { drawnIcon, provideIconEntries } from '$lib/icons/iconPointer';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -18,11 +16,11 @@
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import {
-    listDetectors, createDetector, updateDetector, deleteDetector,
-    keepOverride, resetAllOverrides,
-    type DiscoveryDetector, type DiscoveryDetectorInput,
-    type DetectorProblem,
+    listDetectors, createDetector, saveDetector, switchDetector, deleteDetector, resetDetector,
+    keepChangedDetector, resetAllDetectors,
   } from '$lib/utils/api';
+  import type { DetectorSave, ListedDetector, PictureEntry } from '$lib/generated/wire';
+  import type { DetectorRuleKind } from '$lib/generated/lists';
   import DiscoveryCategoryManager from '$lib/components/admin/DiscoveryCategoryManager.svelte';
   import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
   import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
@@ -37,17 +35,23 @@
   import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
   import { paginate, readPageSize } from '$lib/utils/pager';
 
-  let detectors = $state<DiscoveryDetector[]>([]);
+  // The list as the server sent it (from the tables since phase 3.7b b12): a detector that can't be read fails the
+  // whole list, said by its LoadError with Retry, never the built-ins alone as if there were none of yours.
+  let detectors = $state<ListedDetector[]>([]);
+  /** The entries of the icons the detectors point at: one of yours is drawn from its entry (as a dashboard's are). */
+  let icons = $state<PictureEntry[]>([]);
+  provideIconEntries(() => icons);
   let loading = $state(true);
   let loadError = $state('');
-  // Stored rows the server could not read, and the last failed action: both
-  // shown as banners, never only as a toast.
-  let problems = $state<DetectorProblem[]>([]);
+  // The last failed action: shown as a banner, never only as a toast.
   let actionError = $state('');
-  let comparing = $state<DiscoveryDetector | null>(null);
+  let comparing = $state<ListedDetector | null>(null);
   let filter = $state<'all' | 'bundled' | 'user'>('all');
-  let editing = $state<DiscoveryDetector | null>(null);
+  let editing = $state<ListedDetector | null>(null);
   let creating = $state(false);
+
+  /** Which of the Show buttons a detector is under: HOPS's built-ins (as they are, or your copies) or yours. */
+  const sourceOf = (d: ListedDetector): 'bundled' | 'user' => (d.builtIn ? 'bundled' : 'user');
 
   // One sort control, the "Sort by" drop-down Settings › Icons and Backgrounds use (Task 67, audit 2 F1).
   type SortKey = 'name' | 'category' | 'ports' | 'source';
@@ -71,28 +75,28 @@
     page = 1;
   });
 
-  function sortValue(d: DiscoveryDetector, key: SortKey): string | number {
+  function sortValue(d: ListedDetector, key: SortKey): string | number {
     switch (key) {
       case 'name': return d.name.toLowerCase();
       case 'category': return categoryLabel(d.category).toLowerCase();
       case 'ports': return d.ports[0] ?? 0;
       case 'source':
-        // bundled-unmodified < bundled-modified < user — gives a natural grouping.
-        if (d.source === 'user') return 2;
-        return d.overridden ? 1 : 0;
+        // built-in as HOPS has it < your copy of a built-in < yours — gives a natural grouping.
+        if (!d.builtIn) return 2;
+        return d.changed ? 1 : 0;
     }
   }
 
   // The search (SearchField, rulebook 28): name, category or a port.
   let query = $state('');
   let searchBox = $state<HTMLInputElement>();
-  const matchesQuery = (d: DiscoveryDetector) => {
+  const matchesQuery = (d: ListedDetector) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return [d.name, categoryLabel(d.category), d.ports.join(' ')].some((t) => t.toLowerCase().includes(q));
   };
   const filtered = $derived(
-    (filter === 'all' ? detectors : detectors.filter((d) => d.source === filter))
+    (filter === 'all' ? detectors : detectors.filter((d) => sourceOf(d) === filter))
       .filter(matchesQuery)
       .slice()
       .sort((a, b) => {
@@ -110,12 +114,11 @@
 
   const counts = $derived({
     all: detectors.length,
-    bundled: detectors.filter((d) => d.source === 'bundled').length,
-    user: detectors.filter((d) => d.source === 'user').length,
+    bundled: detectors.filter((d) => d.builtIn).length,
+    user: detectors.filter((d) => !d.builtIn).length,
   });
 
-  const staleCount = $derived(detectors.filter((d) => d.updatedSinceCustomised).length);
-  const overrideCount = $derived(detectors.filter((d) => d.overridden).length);
+  const overrideCount = $derived(detectors.filter((d) => d.changed && d.builtIn).length);
 
   // THE Manage categories dialog (Task 96): the button beside Add detector, or ?manage=categories
   // (&category= marks one). Closing it reads the detectors and categories again, so every detector's
@@ -146,34 +149,13 @@
   const ANY_PORT_NOTE = 'And any other port: HOPS knows it by how it answers';
   const NOTHING_TO_MATCH = 'This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.';
 
-  function normalise(d: DiscoveryDetector): DiscoveryDetector {
-    return {
-      ...d,
-      ports: d.ports ?? [],
-      paths: d.paths ?? [],
-      bodyContains: d.bodyContains ?? [],
-      titleContains: d.titleContains ?? [],
-      headerKeys: d.headerKeys ?? [],
-      bodyPatterns: d.bodyPatterns ?? [],
-      titlePatterns: d.titlePatterns ?? [],
-      headerPatterns: d.headerPatterns ?? [],
-      certNames: d.certNames ?? [],
-      certPatterns: d.certPatterns ?? [],
-      ...(d.builtin ? { builtin: normalise(d.builtin) } : {}),
-    };
-  }
-
   async function refresh() {
     loading = true;
     loadError = '';
     try {
       const resp = await listDetectors();
-      // Defensive normalisation: each detector's array fields must be
-      // arrays (not null/undefined) so downstream `.length` access
-      // doesn't crash. Belt-and-braces alongside the backend's
-      // nil-to-empty fix.
-      detectors = (resp?.detectors ?? []).map(normalise);
-      problems = resp?.problems ?? [];
+      detectors = resp.detectors;
+      icons = resp.icons;
     } catch (e) {
       loadError = errorReason(e);
       console.error('listDetectors failed:', e);
@@ -182,14 +164,11 @@
     }
   }
 
-  async function handleToggle(d: DiscoveryDetector) {
-    if (d.source !== 'user') return;
+  async function handleToggle(d: ListedDetector) {
+    if (d.builtIn) return;
     actionError = '';
-    // Toggle is implemented as a PATCH with enabled flipped.
-    const input: DiscoveryDetectorInput = wireInputFromDetector(d);
-    input.enabled = !d.enabled;
     try {
-      await updateDetector(d.id, input);
+      await switchDetector(d.ref, !d.enabled);
       d.enabled = !d.enabled;
       toast.success(`${d.enabled ? 'Turned on' : 'Turned off'} "${d.name}"`);
     } catch (e) {
@@ -197,56 +176,37 @@
     }
   }
 
-  async function handleDelete(d: DiscoveryDetector) {
-    if (d.source !== 'user') return;
+  async function handleDelete(d: ListedDetector) {
+    if (d.builtIn && !d.unknown) return;
     const ok = await confirm({
       title: `Delete "${d.name}"?`,
-      message: "Scan results that already used this detector stay as they are; only new scans are affected. This can't be undone.",
+      message: d.unknown
+        ? "HOPS no longer has this built-in detector, so your copy of it is all there is. Scans stop using it, and any results it found in the latest scan are deleted with it (tiles you already added stay). This can't be undone."
+        : "Scans stop using it, and any results it found in the latest scan are deleted with it (tiles you already added stay). This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
     if (!ok) return;
+    actionError = '';
     try {
-      await deleteDetector(d.id);
-      detectors = detectors.filter((x) => x.id !== d.id);
-      toast.success(`Deleted "${d.name}"`);
+      if (d.unknown) {
+        await resetDetector(d.ref);
+        toast.success(`Deleted "${d.name}"`);
+      } else {
+        const { results } = await deleteDetector(d.ref);
+        toast.success(results > 0 ? `Deleted "${d.name}" and ${countWords(results, 'result')} it found in the latest scan` : `Deleted "${d.name}"`);
+      }
+      await refresh();
     } catch (e) {
       actionError = `Couldn't delete "${d.name}": ${errorReason(e)}`;
     }
   }
 
-  // Delete a damaged stored row (by its id, which is never shown: it is named by its name when
-  // that much could be read). The row could not be read, so it cannot be edited; deleting is the
-  // way out. The technical reason is in HOPS's log alone (fix round 25).
-  function problemLabel(p: DetectorProblem): string {
-    return p.name?.trim() ? `the unreadable detector "${p.name.trim()}"` : 'an unreadable detector';
-  }
-  async function handleDeleteProblem(p: DetectorProblem) {
-    const label = problemLabel(p);
-    const ok = await confirm({
-      title: `Delete ${label}?`,
-      message: p.name?.trim()
-        ? `This saved detector can't be read, so scans skip it. This can't be undone.`
-        : `One saved detector can't be read, so its name isn't known and scans skip it. This can't be undone.`,
-      confirmText: 'Delete',
-      confirmStyle: 'danger',
-    });
-    if (!ok) return;
-    actionError = '';
-    try {
-      await deleteDetector(p.id);
-      problems = problems.filter((x) => x.id !== p.id);
-      toast.success(`Deleted ${label}`);
-    } catch (e) {
-      actionError = `Couldn't delete ${label}: ${errorReason(e)}`;
-    }
-  }
-
   // Keep my customised copy of a built-in that changed in this version.
-  async function handleKeepMine(d: DiscoveryDetector) {
+  async function handleKeepMine(d: ListedDetector) {
     actionError = '';
     try {
-      await keepOverride(d.id);
+      await keepChangedDetector(d.ref);
       comparing = null;
       await refresh();
       toast.success(`Keeping your version of "${d.name}"`);
@@ -255,11 +215,10 @@
     }
   }
 
-  // Reset one bundled detector to its shipped defaults by deleting
-  // the override row. The bundled definition then takes over on the
-  // next scan. We refresh after so the UI shows the original fields.
-  async function handleResetOverride(d: DiscoveryDetector) {
-    if (d.source !== 'bundled' || !d.overridden) return;
+  // Reset one built-in detector to HOPS's version: your copy of it is thrown away, and the built-in takes over on
+  // the next scan. The list is read again so it shows the built-in's fields.
+  async function handleResetOverride(d: ListedDetector) {
+    if (!d.builtIn || !d.changed) return;
     const ok = await confirm({
       title: `Reset "${d.name}" to built-in?`,
       message: 'Your changes to this detector will be discarded.',
@@ -269,7 +228,7 @@
     if (!ok) return;
     actionError = '';
     try {
-      await deleteDetector(d.id);
+      await resetDetector(d.ref);
       comparing = null;
       await refresh();
       toast.success(`Reset "${d.name}" to built-in`);
@@ -278,7 +237,7 @@
     }
   }
 
-  // Bulk reset every bundled override. Leaves user/ customs alone.
+  // Reset every built-in you changed. Leaves your own detectors alone.
   async function handleResetAll() {
     if (overrideCount === 0) return;
     const ok = await confirm({
@@ -290,9 +249,9 @@
     if (!ok) return;
     actionError = '';
     try {
-      const { resetCount } = await resetAllOverrides();
+      const { reset } = await resetAllDetectors();
       await refresh();
-      toast.success(`Reset ${countWords(resetCount, 'detector')} to built-in`);
+      toast.success(`Reset ${countWords(reset, 'detector')} to built-in`);
     } catch (e) {
       actionError = `Couldn't reset the detectors to built-in: ${errorReason(e)}`;
     }
@@ -308,82 +267,56 @@
   //   - bundled with override — edit the existing override row
   //   - bundled without override — customize: form pre-populated with
   //     the bundled fields, save creates a new override row
-  function openEdit(d: DiscoveryDetector) {
+  function openEdit(d: ListedDetector) {
     editing = d;
     creating = false;
   }
 
-  // Save dispatches based on the editing target:
-  //   - editing user detector (id starts with user/) → PATCH /detectors/<id>
-  //   - editing bundled override → PATCH /detectors/<id> (id is bundled ID)
-  //   - first-time customize of bundled → PATCH /detectors/<id> (server upserts)
-  //   - creating a brand-new user detector (no editing) → POST /detectors
-  // A refused save throws: the form shows the server's reason inline and stays open.
-  async function handleSave(input: DiscoveryDetectorInput) {
-    let id: string;
+  // Save: Edit… saves the detector it opened by its ref (yours; or a built-in, kept as your copy of it, the first save
+  // making the copy); Add detector adds one of yours. A refused save throws: the form shows the server's reason
+  // inline and stays open. The list is read again, so the row shows what was saved (and its icon's entry).
+  async function handleSave(input: DetectorSave) {
+    let ref: string;
     if (editing) {
-      // PATCH against the existing or to-be-overridden ID.
-      id = editing.id;
-      await updateDetector(id, input);
-      await refresh(); // re-pull so source/overridden flags refresh
+      ref = (await saveDetector(editing.ref, input)).ref;
       toast.success(`Saved "${input.name}"`);
     } else {
-      const created = await createDetector(input);
-      id = created.id;
-      detectors = [...detectors, normalise(created)];
+      ref = (await createDetector(input)).ref;
       toast.success(`Created "${input.name}"`);
     }
     editing = null;
     creating = false;
-    await revealDetector(id);
+    await refresh();
+    await revealDetector(ref);
   }
 
   /**
    * A detector was just created or changed: switch the Show buttons to All if they hide it, show the
    * page that holds it and mark it briefly ($lib/utils/revealRow), so it never lands unseen.
    */
-  async function revealDetector(id: string) {
-    const it = (d: DiscoveryDetector) => d.id === id;
+  async function revealDetector(ref: string) {
+    const it = (d: ListedDetector) => d.ref === ref;
     if (!filtered.some(it) && detectors.some(it)) setFilter('all');
     await tick();
     const p = pageHolding(filtered, it, pageSize);
     if (p) page = p;
-    await markRow(`tbody[data-detector-id="${CSS.escape(id)}"]`);
+    await markRow(`tbody[data-detector-id="${CSS.escape(ref)}"]`);
   }
 
   // From the server's list (a category that no longer exists shows as Other, with the row's note).
   const categoryLabel = (slug: string) => categoryShown($discoveryCategories.list, slug).name;
 
-  function wireInputFromDetector(d: DiscoveryDetector): DiscoveryDetectorInput {
-    return {
-      name: d.name,
-      icon: d.icon,
-      category: d.category,
-      description: d.description,
-      ports: d.ports,
-      paths: d.paths,
-      urlPath: d.urlPath,
-      bodyContains: d.bodyContains,
-      titleContains: d.titleContains,
-      headerKeys: d.headerKeys,
-      bodyPatterns: d.bodyPatterns,
-      titlePatterns: d.titlePatterns,
-      headerPatterns: d.headerPatterns,
-      certNames: d.certNames,
-      certPatterns: d.certPatterns,
-      confidence: d.confidence,
-      enabled: d.enabled,
-    };
-  }
+  const rule = (d: ListedDetector, kind: DetectorRuleKind): string[] => d.rules[kind] ?? [];
 
   // Compact summary of the match grammar for the list row — e.g.
   // "title × 1, body × 3, header × 1".
-  function signatureSummary(d: DiscoveryDetector): string {
+  function signatureSummary(d: ListedDetector): string {
     const parts: string[] = [];
-    const title = d.titleContains.length + d.titlePatterns.length;
-    const body = d.bodyContains.length + d.bodyPatterns.length;
-    const header = d.headerKeys.length + d.headerPatterns.length;
-    const cert = d.certNames.length + d.certPatterns.length;
+    const n = (...kinds: DetectorRuleKind[]) => kinds.reduce((sum, k) => sum + rule(d, k).length, 0);
+    const title = n('title-contains', 'title-pattern');
+    const body = n('body-contains', 'body-pattern');
+    const header = n('header-key', 'header-pattern');
+    const cert = n('cert-name', 'cert-pattern');
     if (title > 0) parts.push(`title × ${title}`);
     if (body > 0) parts.push(`body × ${body}`);
     if (header > 0) parts.push(`header × ${header}`);
@@ -391,17 +324,17 @@
     return parts.join(', ') || '—';
   }
 
-  const COMPARE_FIELDS: Array<[string, (d: DiscoveryDetector) => string[]]> = [
-    ['Body contains', (d) => d.bodyContains],
-    ['Title contains', (d) => d.titleContains],
-    ['Header keys', (d) => d.headerKeys],
-    ['Body patterns', (d) => d.bodyPatterns],
-    ['Title patterns', (d) => d.titlePatterns],
-    ['Header patterns', (d) => d.headerPatterns],
-    ['Certificate names', (d) => d.certNames],
-    ['Certificate patterns', (d) => d.certPatterns],
+  const COMPARE_FIELDS: Array<[string, (d: ListedDetector) => string[]]> = [
+    ['Body contains', (d) => rule(d, 'body-contains')],
+    ['Title contains', (d) => rule(d, 'title-contains')],
+    ['Header keys', (d) => rule(d, 'header-key')],
+    ['Body patterns', (d) => rule(d, 'body-pattern')],
+    ['Title patterns', (d) => rule(d, 'title-pattern')],
+    ['Header patterns', (d) => rule(d, 'header-pattern')],
+    ['Certificate names', (d) => rule(d, 'cert-name')],
+    ['Certificate patterns', (d) => rule(d, 'cert-pattern')],
     ['Ports', (d) => d.ports.map(String)],
-    ['Probe paths', (d) => d.paths],
+    ['Probe paths', (d) => rule(d, 'path')],
   ];
 
   function portsSummary(ports: number[]): string {
@@ -455,30 +388,6 @@
     <div class="alert-error notice" role="alert">{actionError}</div>
   {/if}
 
-  {#if problems.length > 0}
-    <div class="alert-error notice problems" role="alert">
-      <!-- What it means and what to do, in plain words; the technical reason is in HOPS's log alone (owner, 2026-12-08:
-           "failure technical details should go"; fix round 25). -->
-      {#if problems.length === 1}
-        <b>1 saved detector can't be read</b>: its saved settings are damaged, so scans skip it. Delete it to clear this
-        message, then click Add detector at the top of the page to add it again if you still need it.
-      {:else}
-        <b>{formatCount(problems.length)} saved detectors can't be read</b>: their saved settings are damaged, so scans skip
-        them. Delete them to clear this message, then click Add detector at the top of the page to add again any you still
-        need.
-      {/if}
-      {LOGS_HAVE_REASON}.
-      <ul>
-        {#each problems as p, i (p.id)}
-          <li>
-            {p.name?.trim() ? `"${p.name.trim()}"` : `Unreadable detector ${i + 1}`}
-            <ActionButton action="delete" small ariaLabel="Delete {p.name?.trim() ? `the unreadable detector ${p.name.trim()}` : `unreadable detector ${i + 1}`}" onclick={() => handleDeleteProblem(p)} />
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
-
   <!-- The Category column depends on this list: said above the table, as on scan results. -->
   {#if $discoveryCategories.error}
     <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadDiscoveryCategories} />
@@ -513,20 +422,19 @@
       </thead>
       <!-- Each detector is its own <tbody>: its fields, then a full-width line with its actions (as
            Discovery's results), so the buttons are always inside the table, at any width. -->
-      {#each shown as d (d.id)}
-        <tbody class="detector row-group" class:disabled={!d.enabled && d.source === 'user'} data-detector-id={d.id}>
+      {#each shown as d (d.ref)}
+        {@const drawn = drawnIcon(d.icon, [icons])}
+        <tbody class="detector row-group" class:disabled={!d.enabled && !d.builtIn} data-detector-id={d.ref}>
           <tr class="fields">
             <td class="icon-cell">
-              {#if !d.icon}
-                <Icon icon="mdi:radar" width="22" />
-              {:else if d.icon.startsWith('/') || d.icon.startsWith('http')}
-                <img src={iconSrc(d.icon, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, d.icon)) img.style.display = 'none'; }} />
-              {:else if d.icon.includes(':') && !isAppIcon(d.icon)}
-                <Icon icon={drawnIconName(d.icon)} width="22" />
+              {#if drawn.address}
+                {@const address = drawn.address}
+                <!-- A pointer, drawn as everywhere else (drawnIcon): an app icon by its key, one of yours from its entry. -->
+                <img src={iconSrc(address, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, address)) img.style.display = 'none'; }} />
+              {:else if drawn.name}
+                <Icon icon={drawnIconName(drawn.name)} width="22" />
               {:else}
-                {@const packaged = (isAppIcon(d.icon) ? drawnIcon(d.icon).address : undefined) ?? `${DASHBOARD_ICON_PREFIX}${d.icon}.svg`}
-                <!-- An app: pointer is drawn as everywhere else (drawnIcon); a bare name is an older detector's. -->
-                <img src={iconSrc(packaged, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, packaged)) img.style.display = 'none'; }} />
+                <Icon icon="mdi:radar" width="22" />
               {/if}
             </td>
             <td>
@@ -549,11 +457,11 @@
               {#if d.nothingToMatch}<div class="desc" data-testid="nothing-to-match-note">{NOTHING_TO_MATCH}</div>{/if}
             </td>
             <td>
-              <span class="badge badge--{d.source === 'user' ? 'success' : 'info'}">{d.source === 'user' ? 'Yours' : 'Built-in'}</span>
-              {#if d.source === 'bundled' && d.overridden}
+              <span class="badge badge--{d.builtIn ? 'info' : 'success'}">{d.builtIn ? 'Built-in' : 'Yours'}</span>
+              {#if d.builtIn && d.changed}
                 <span class="badge badge--warning badge--pill" title="You've customised this built-in detector">Customised</span>
               {/if}
-              {#if d.source === 'user' && !d.enabled}
+              {#if !d.builtIn && !d.enabled}
                 <span class="badge badge--neutral badge--pill">Off</span>
               {/if}
             </td>
@@ -561,11 +469,14 @@
           <tr class="actions-line">
             <td colspan="6">
               <div class="row-actions" role="group" aria-label="Actions for {d.name}">
-              {#if d.source === 'user'}
+              {#if !d.builtIn}
                 <ActionButton action={d.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{d.enabled ? 'Turn off' : 'Turn on'} detector {d.name}" onclick={() => handleToggle(d)} />
                 <ActionButton action="edit" small ariaLabel="Edit detector {d.name}" onclick={() => openEdit(d)} />
                 <ActionButton action="delete" small ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
-              {:else if d.overridden}
+              {:else if d.unknown}
+                <!-- A copy of a built-in this HOPS no longer has: nothing to edit it against or reset it to. -->
+                <ActionButton action="delete" small ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
+              {:else if d.changed}
                 <ActionButton action="edit" small ariaLabel="Edit {d.name}" onclick={() => openEdit(d)} />
                 <ActionButton action="reset" small label="Reset to built-in" ariaLabel="Reset {d.name} to built-in" onclick={() => handleResetOverride(d)} />
               {:else}
@@ -574,7 +485,16 @@
               </div>
             </td>
           </tr>
-          {#if d.updatedSinceCustomised}
+          {#if d.unknown}
+            <tr class="stale-row">
+              <td colspan="6">
+                <div class="stale-banner status-banner boxed" data-testid="unknown-built-in">
+                  <Icon icon="mdi:alert-outline" width="18" />
+                  <span class="stale-text"><b>HOPS no longer has this built-in detector.</b> Your customised copy of {d.name} still applies to scans. Nothing to do if you still want it; if not, click Delete just above.</span>
+                </div>
+              </td>
+            </tr>
+          {:else if d.outOfDate}
             <tr class="stale-row">
               <td colspan="6">
                 <div class="stale-banner status-banner boxed">
@@ -613,7 +533,7 @@
       <div class="compare-head">Yours</div>
       {#each COMPARE_FIELDS as [label, pick] (label)}
         {@const mine = pick(comparing)}
-        {@const theirs = comparing.builtin ? pick(comparing.builtin) : []}
+        {@const theirs = comparing.builtInNow ? pick(comparing.builtInNow) : []}
         {#if mine.length > 0 || theirs.length > 0}
           <div class="compare-label">{label}</div>
           <ul class="compare-col" class:differs={JSON.stringify(mine) !== JSON.stringify(theirs)}>
@@ -631,7 +551,7 @@
         <ActionButton action="cancel" onclick={() => { comparing = null; actionError = ''; }} />
         {#if comparing}
           {@const c = comparing}
-          {#if c.updatedSinceCustomised}
+          {#if c.outOfDate}
             <Button variant="secondary" onclick={() => handleKeepMine(c)}>Keep mine</Button>
           {/if}
           <Button variant="secondary" onclick={() => handleResetOverride(c)}>Reset to built-in</Button>
@@ -658,8 +578,6 @@
 
   .filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1rem; }
   .notice { margin-bottom: 1rem; }
-  .problems ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
-  .problems li { margin: 0.3rem 0; }
   .stale-row td { padding: 0 var(--space-3) 0.6rem; }
   /* The look is app.css .status-banner (boxed, warning): the theme's colours. */
   .stale-banner { flex-wrap: wrap; gap: 0.6rem; padding: 0.6rem 0.8rem; }

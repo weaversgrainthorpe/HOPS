@@ -18,6 +18,9 @@ import (
 // DetectorsAnswer is the Detectors page's list.
 type DetectorsAnswer struct {
 	Detectors []ListedDetector `json:"detectors"`
+	// Icons are the entries of the icons the detectors point at (a picture of yours is drawn from its entry's
+	// address, as a dashboard's are): [] when none.
+	Icons []PictureEntry `json:"icons"`
 }
 
 // ListedDetector is one row of the Detectors page.
@@ -80,7 +83,11 @@ func ReadDetectorList(ctx context.Context, db *sql.DB) (*DetectorsAnswer, error)
 			copies[d.BuiltinKey] = d
 		}
 	}
-	out := &DetectorsAnswer{Detectors: []ListedDetector{}}
+	icons, err := readDetectorIconEntries(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	out := &DetectorsAnswer{Detectors: []ListedDetector{}, Icons: icons}
 	for _, b := range discovery.BuiltInDefinitions() {
 		row := listedOf(b)
 		if c, ok := copies[b.BuiltinKey]; ok {
@@ -102,6 +109,35 @@ func ReadDetectorList(ctx context.Context, db *sql.DB) (*DetectorsAnswer, error)
 	})
 	for _, d := range yours {
 		out.Detectors = append(out.Detectors, listedOf(d))
+	}
+	return out, nil
+}
+
+// readDetectorIconEntries is the entry of every icon a detector points at, by its pointer (as readIconEntries reads a
+// dashboard's).
+func readDetectorIconEntries(ctx context.Context, q querier) ([]PictureEntry, error) {
+	rows, err := q.QueryContext(ctx, `SELECT ic.id, ic.builtin_key, ic.name, ic.colour, pf.sha256, pf.media_type
+FROM icons ic LEFT JOIN picture_files pf ON pf.sha256 = ic.picture_sha256
+WHERE ic.id IN (SELECT icon_id FROM detectors WHERE icon_id IS NOT NULL) ORDER BY ic.id`)
+	if err != nil {
+		return nil, failure(detectorReadFailed, "reading the detectors' icons", err)
+	}
+	defer rows.Close()
+	out := []PictureEntry{}
+	for rows.Next() {
+		var id int64
+		var key, name, colour, sha, media sql.NullString
+		if err := rows.Scan(&id, &key, &name, &colour, &sha, &media); err != nil {
+			return nil, failure(detectorReadFailed, "reading one of the detectors' icons", err)
+		}
+		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String, Colour: colour.String}
+		if sha.Valid {
+			e.Address = picturesAddress(sha.String, media.String)
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, failure(detectorReadFailed, "reading the detectors' icons", err)
 	}
 	return out, nil
 }

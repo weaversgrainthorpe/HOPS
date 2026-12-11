@@ -127,7 +127,10 @@ func wireRoots() []any {
 		store.DomainCheck{}, store.ResultPath{}, store.LeftOut{}, store.Gateway{}, store.SlowHost{}, store.FileEntry{},
 		store.Warning{},
 		// Settings › Discovery › Diagnostics, from the latest scan (phase 3.7b b10).
-		store.DiagnosticsAnswer{}, store.DetectorCount{}, store.SlowHostLines{}}
+		store.DiagnosticsAnswer{}, store.DetectorCount{}, store.SlowHostLines{},
+		// Settings › Discovery › Detectors on the tables (phase 3.7b b12): the list, a save's body, each change's answer.
+		store.DetectorsAnswer{}, store.ListedDetector{}, store.DetectorSave{}, store.DetectorSwitch{}, store.DetectorSaved{},
+		store.DetectorChanged{}, store.DetectorDeleted{}, store.DetectorsReset{}}
 }
 
 func wireNamed() map[reflect.Type]bool {

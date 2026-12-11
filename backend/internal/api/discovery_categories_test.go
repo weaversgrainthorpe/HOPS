@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 const dcPath = "/api/discovery/categories"
@@ -93,9 +95,7 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 	}
 
 	// Validation accepts your own category everywhere one is set.
-	if code, out := c.do("POST", "/api/discovery/detectors", map[string]interface{}{"name": "Lab thing", "ports": []int{8123}, "titleContains": []string{"Lab thing"}, "category": "lab"}); code != 201 {
-		t.Fatalf("detector in Lab: %d %v", code, out)
-	}
+	seedOldDetector(t, db, &discovery.UserDetector{ID: "user/lab-thing", Name: "Lab thing", Ports: []int{8123}, TitleContains: []string{"Lab thing"}, Category: "lab"})
 	scanID, rid := seedScan(t, db)
 	if code, out := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+rid, map[string]interface{}{"category": "lab"}); code != 200 {
 		t.Fatalf("result into Lab: %d %v", code, out)
@@ -234,6 +234,8 @@ func TestDiscoveryCategoryLongIconNotEchoed(t *testing.T) {
 // Deleting an icon-library picture that a detector category or a detector shows asks first, listing
 // them (Task 80 fix round 1, C6); the usage list says so too.
 func TestIconInUseByDiscoveryIsListed(t *testing.T) {
+	// The old icon library's in-use question lists your detector categories (b13 moves them). A detector's icon is
+	// a pointer into the tables since 3.7b b12: where it is used is the tables' (TestADetectorsIconIsInUse).
 	h, db := setupTestRouter(t)
 	c := newClient(t, h)
 	if _, err := db.Exec(`INSERT INTO icons (id, name, icon, category_id, image_url) VALUES ('lab-pic','Lab pic','', 'uploads','/icons/lab-pic.png')`); err != nil {
@@ -241,9 +243,6 @@ func TestIconInUseByDiscoveryIsListed(t *testing.T) {
 	}
 	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Lab", "icon": "/icons/lab-pic.png"}); code != 201 {
 		t.Fatalf("category: %d %v", code, out)
-	}
-	if code, out := c.do("POST", "/api/discovery/detectors", map[string]interface{}{"name": "Lab app", "ports": []int{8123}, "titleContains": []string{"Lab"}, "icon": "/icons/lab-pic.png"}); code != 201 {
-		t.Fatalf("detector: %d %v", code, out)
 	}
 	code, out := c.do("DELETE", "/api/icons/lab-pic", nil)
 	if code != 409 {
@@ -254,11 +253,11 @@ func TestIconInUseByDiscoveryIsListed(t *testing.T) {
 		m := u.(map[string]interface{})
 		kinds[m["kind"].(string)] = m["name"].(string)
 	}
-	if kinds["detector-category"] != "Lab" || kinds["detector"] != "Lab app" || len(kinds) != 2 {
+	if kinds["detector-category"] != "Lab" || len(kinds) != 1 {
 		t.Errorf("usage: %v", out["usage"])
 	}
 	_, out = c.do("GET", "/api/icons/usage", nil)
-	if uses, _ := out["icons"].(map[string]interface{})["lab-pic"].([]interface{}); len(uses) != 2 {
+	if uses, _ := out["icons"].(map[string]interface{})["lab-pic"].([]interface{}); len(uses) != 1 {
 		t.Errorf("usage list: %v", out["icons"])
 	}
 }
