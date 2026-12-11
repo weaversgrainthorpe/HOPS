@@ -71,7 +71,7 @@ type ShownResult struct {
 	Description string
 	Icon        string
 	PageIconURL string
-	HTTPStatus  int
+	HTTPCode    int
 	Server      string
 	NameSource  string
 	FileAddress string
@@ -171,7 +171,7 @@ ORDER BY r.id`, func(sc scanner) error {
 		var dc DomainCheck
 		e := &r.Edits
 		if err := sc.Scan(&r.ID, &r.Host, &r.HostName, &r.Port, &r.URL, &detKey, &detID, &r.Confidence, &catKey, &catID,
-			&r.Name, &r.Description, &iconChoice, &iconKey, &iconID, &r.PageIconURL, &r.HTTPStatus, &r.Server, &r.NameSource,
+			&r.Name, &r.Description, &iconChoice, &iconKey, &iconID, &r.PageIconURL, &r.HTTPCode, &r.Server, &r.NameSource,
 			&r.FileAddress, &r.NoSiteName, &pathWord, &r.Choice,
 			&e.Name, &e.URL, &e.Description, &editChoice, &editKey, &editIconID, &e.Colour, &e.Opacity, &e.TextOpacity,
 			&e.IconOpacity, &e.TextColour, &e.IconBacking, &e.OpenMode, &e.Size, &e.AwayURL, &status, &e.CheckTimeoutSeconds,

@@ -45,7 +45,7 @@ func fillScan(t *testing.T, db *sql.DB, run Run) int64 {
 	ctx := context.Background()
 	id, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.10", HostName: "nas", Port: 32400,
 		URL: "http://192.168.1.10:32400/", Detector: "core/plex", Confidence: "high", Category: "media", Name: "Plex",
-		Description: "Films", Icon: "mdi:home", PageIconURL: "http://192.168.1.10:32400/favicon.ico", HTTPStatus: 200,
+		Description: "Films", Icon: "mdi:home", PageIconURL: "http://192.168.1.10:32400/favicon.ico", HTTPCode: 200,
 		Server: "nginx", NameSource: "title", Paths: []ResultPath{{URL: "http://192.168.1.10:32400/web", Checked: true}},
 		Behind: []string{"192.168.1.10:32400"},
 		Domain: &DomainCheck{Outcome: "same", URL: "https://nas.example.lan/", AddressURL: "http://192.168.1.10:32400/"}})
@@ -277,7 +277,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 	}
 	r := got.Results[0]
 	if r.ID != id || r.HostName != "nas" || r.Port != 32400 || r.Detector != "core/plex" || r.Category != "media" ||
-		r.Icon != "mdi:home" || r.PageIconURL != "http://192.168.1.10:32400/favicon.ico" || r.HTTPStatus != 200 ||
+		r.Icon != "mdi:home" || r.PageIconURL != "http://192.168.1.10:32400/favicon.ico" || r.HTTPCode != 200 ||
 		r.Server != "nginx" || r.NameSource != "title" || r.Choice != "none" ||
 		!reflect.DeepEqual(r.Paths, []ResultPath{{URL: "http://192.168.1.10:32400/web", Checked: true}}) ||
 		!reflect.DeepEqual(r.Behind, []string{"192.168.1.10:32400"}) ||

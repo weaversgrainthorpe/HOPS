@@ -348,7 +348,7 @@ type NewResult struct {
 	Description    string
 	Icon           string // the icon its tile gets: "" nothing, a built-in key or "yours:<id>"
 	PageIconURL    string // the page's own icon's address
-	HTTPStatus     int
+	HTTPCode       int
 	Server         string
 	NameSource     string
 	FileAddress    string
@@ -419,7 +419,7 @@ func AddResult(ctx context.Context, db *sql.DB, run Run, r NewResult) (int64, er
   domain_check, domain_url, domain_address_url, domain_app, domain_why, domain_target, domain_port, category_gone)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.Host, nullCount(r.Port), r.URL, det, r.Confidence, cat, r.Name, nullText(r.Description), choice, icon,
-			nullText(r.PageIconURL), nullCount(r.HTTPStatus), nullText(r.Server), nullText(r.NameSource), nullText(r.FileAddress),
+			nullText(r.PageIconURL), nullCount(r.HTTPCode), nullText(r.Server), nullText(r.NameSource), nullText(r.FileAddress),
 			nullText(r.NoSiteName), boolInt(r.PathWord), nullText(dc.Outcome), nullText(dc.URL), nullText(dc.AddressURL),
 			nullText(dc.App), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port), gone)
 		if err != nil {
