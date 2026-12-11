@@ -363,7 +363,7 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 			s.FileGroupCounts[g] = 0 // a group a backup left out has no count: unknown, never 0
 		}
 	}
-	return eachRow(ctx, q, `SELECT grp, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
+	return eachRow(ctx, q, `SELECT file_group, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
   coalesce(target, ''), coalesce(fetch_failure, ''), coalesce(no_answer, ''), coalesce(name, ''), coalesce(link, ''),
   coalesce(no_site_name, '') FROM scan_file_entries ORDER BY position`, func(sc scanner) error {
 		var e FileEntry

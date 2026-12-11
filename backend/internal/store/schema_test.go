@@ -163,7 +163,7 @@ var wantTables = map[string]string{
 	"scan_gateway_ports":   "position INTEGER, port INTEGER",
 	"scan_slow_hosts":      "host TEXT, stopped TEXT",
 	"scan_slow_host_ports": "host TEXT, port INTEGER",
-	"scan_file_entries": "position INTEGER, grp TEXT, address TEXT, reason TEXT, http_code INTEGER, target TEXT, " +
+	"scan_file_entries": "position INTEGER, file_group TEXT, address TEXT, reason TEXT, http_code INTEGER, target TEXT, " +
 		"fetch_failure TEXT, no_answer TEXT, name TEXT, link TEXT, no_site_name TEXT",
 	"scan_warnings": "position INTEGER, kind TEXT, subject TEXT, count INTEGER, total INTEGER, detail TEXT",
 	"detectors": "id INTEGER, builtin_key TEXT, name TEXT, description TEXT, icon_choice TEXT, icon_id INTEGER, " +

@@ -820,7 +820,7 @@ func AddFileEntries(ctx context.Context, db *sql.DB, run Run, entries []FileEntr
 			return failure(scanWriteFailed, "reading the file's entries", err)
 		}
 		for i, e := range entries {
-			if _, err := q.ExecContext(ctx, `INSERT INTO scan_file_entries (position, grp, address, reason, http_code, target,
+			if _, err := q.ExecContext(ctx, `INSERT INTO scan_file_entries (position, file_group, address, reason, http_code, target,
   fetch_failure, no_answer, name, link, no_site_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, next+i, e.Group, e.Address,
 				nullText(e.Reason), nullCount(e.HTTPCode), nullText(e.Target), nullText(e.FetchFailure), nullText(e.NoAnswer),
 				nullText(e.Name), nullText(e.Link), nullText(e.NoSiteName)); err != nil {

@@ -292,7 +292,7 @@ func scanSlowHostPortsTable() Table {
 // fileReasonRule: each group's reasons, and no reason in a group without any.
 func fileReasonRule() string {
 	var b strings.Builder
-	b.WriteString("CASE grp")
+	b.WriteString("CASE file_group")
 	for _, g := range fileGroupReasons {
 		b.WriteString(" WHEN '" + g.group + "' THEN " + isIn("reason", g.reasons))
 	}
@@ -307,7 +307,7 @@ func fileReasonRule() string {
 func scanFileEntriesTable() Table {
 	return Table{Name: "scan_file_entries", Cols: []Col{
 		atLeast("position", "INTEGER PRIMARY KEY", 0),
-		choice("grp", "TEXT NOT NULL", FileGroups),
+		choice("file_group", "TEXT NOT NULL", FileGroups),
 		notEmpty("address", "TEXT NOT NULL"),
 		choice("reason", "TEXT", FileEntryReasons),
 		between("http_code", "INTEGER", 100, 999),
@@ -324,8 +324,8 @@ func scanFileEntriesTable() Table {
 			{"target set exactly for a redirect", exactlyFor("target", isIn("reason", fileTargetReasons))},
 			{"fetch_failure set exactly for a page that stopped loading", exactlyFor("fetch_failure", "reason IS 'unfinished'")},
 			{"no_answer set exactly for an address, or a redirect's page, that gave no answer",
-				exactlyFor("no_answer", "grp = 'no-answer' OR reason IS 'redirect-no-answer'")},
-			{"name set exactly for an address behind your proxy", exactlyFor("name", "grp = 'behind'")},
+				exactlyFor("no_answer", "file_group = 'no-answer' OR reason IS 'redirect-no-answer'")},
+			{"name set exactly for an address behind your proxy", exactlyFor("name", "file_group = 'behind'")},
 			{"link set exactly for another path of a row", exactlyFor("link", "reason IS 'other-path'")},
 		}}
 }

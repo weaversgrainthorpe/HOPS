@@ -125,7 +125,7 @@ var keepRules = map[string]string{
 }
 
 // privateEntries picks the file-check entries a backup never holds.
-var privateEntries = `grp IN (` + sqlList(PrivateFileGroups) + `)`
+var privateEntries = `file_group IN (` + sqlList(PrivateFileGroups) + `)`
 
 // scrubEmptyOrder: children before parents, so no delete waits on a key.
 var scrubEmptyOrder = []string{"removed_picture_uses", "removed_pictures", "picture_removals", "backup_picture_names", "backup_pictures",
