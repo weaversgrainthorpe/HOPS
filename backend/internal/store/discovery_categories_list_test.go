@@ -113,12 +113,12 @@ func TestTheDiscoveryCategoriesListEveryCategoryWithItsIconAndUses(t *testing.T)
 		noIcon        bool
 		uses          DiscoveryCategoryUses
 	}{
-		lab.Ref:     {"mdi:flask", "", false, DiscoveryCategoryUses{Detectors: 3, Results: 3}},
-		rack.Ref:    {"app:proxmox", "/api/icons/dashboard/proxmox.svg", false, DiscoveryCategoryUses{Results: 1}},
-		bare.Ref:    {"", "", true, DiscoveryCategoryUses{}},
-		"media":     {"mdi:play-circle", "", false, DiscoveryCategoryUses{Detectors: builtInsIn("media") - 1}},
-		"other":     {"mdi:application", "", false, DiscoveryCategoryUses{Detectors: builtInsIn("other") + 1, Results: 2}},
-		"ai":        {"mdi:robot", "", false, DiscoveryCategoryUses{Detectors: builtInsIn("ai")}},
+		lab.Ref:  {"mdi:flask", "", false, DiscoveryCategoryUses{Detectors: 3, Results: 3}},
+		rack.Ref: {"app:proxmox", "/api/icons/dashboard/proxmox.svg", false, DiscoveryCategoryUses{Results: 1}},
+		bare.Ref: {"", "", true, DiscoveryCategoryUses{}},
+		"media":  {"mdi:play-circle", "", false, DiscoveryCategoryUses{Detectors: builtInsIn("media") - 1}},
+		"other":  {"mdi:application", "", false, DiscoveryCategoryUses{Detectors: builtInsIn("other") + 1, Results: 2}},
+		"ai":     {"mdi:robot", "", false, DiscoveryCategoryUses{Detectors: builtInsIn("ai")}},
 	} {
 		c := discoveryCategoryByRef(t, got, ref)
 		if c.Icon.Ref != want.icon || c.Icon.Address != want.address || c.NoIcon != want.noIcon || c.Uses == nil || *c.Uses != want.uses {
