@@ -177,6 +177,34 @@ func TestSettlingAStuckScanStopsItInTheTablesOnlyWhenNothingRuns(t *testing.T) {
 	}
 }
 
+// A scan whose end couldn't be written (both tries) is settled in the tables on its own once nothing runs,
+// even when its old row did end: never "running" for ever (Task 119).
+func TestAScanWhoseEndCouldntBeWrittenIsStoppedInTheTables(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	s.failFinish = errors.New("database is locked")
+	if _, err := store.CreateScan("noend", "not-an-address", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	o.runScan("noend")
+	if n := countCalls(s, "finish"); n != 2 {
+		t.Fatalf("the end was tried %d times, want 2", n)
+	}
+	if got := s.snapshot().state; got != StateRunning {
+		t.Fatalf("the tables' scan is %q before the settle, want running (the test needs its end unwritten)", got)
+	}
+	sc, _ := store.GetScan("noend")
+	if sc == nil || sc.State != StateFailed {
+		t.Fatalf("old row %+v, want failed (its end was written there)", sc)
+	}
+	if _, err := o.SettleStuck(sc); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.snapshot(); got.state != StateFailed || got.end.Failure != scanfacts.FailStopped {
+		t.Fatalf("after settling: %s %+v, want failed, stopped", got.state, got.end)
+	}
+}
+
 // The time limit is written as its kind with its minutes, and the progress reached the tables.
 func TestTheTimeLimitIsWrittenWithItsMinutes(t *testing.T) {
 	o, store, svc := newLimitsOrchestrator(t)

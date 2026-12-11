@@ -110,7 +110,8 @@ func (o *Orchestrator) progress(scanID, noun string, done, total int) {
 }
 
 // finishRun writes how the scan ended into the Sink, tried twice (a busy database). If both fail, the scan
-// stays running there with no worker, and is marked failed ("stopped") the next time it is settled.
+// stays running there with no worker until the next settle (SettleStuck, when the scans are read) marks it
+// failed ("stopped") on its own (settleTables).
 func (o *Orchestrator) finishRun(scanID string, e scanfacts.ScanEnd) {
 	run, ok := o.runOf(scanID)
 	if !ok {
@@ -125,11 +126,4 @@ func (o *Orchestrator) finishRun(scanID string, e scanfacts.ScanEnd) {
 		slog.Error("discovery: failed to write how a scan ended", "component", "discovery", "scan_id", scanID,
 			"state", e.State, "error", err)
 	}
-}
-
-// idle: no scan has a worker and none is about to start, so a scan still running in the Sink has stopped.
-func (o *Orchestrator) idle() bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return !o.busy && len(o.running) == 0
 }

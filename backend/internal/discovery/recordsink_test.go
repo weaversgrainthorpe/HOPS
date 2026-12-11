@@ -19,6 +19,7 @@ type recordSink struct {
 	failWarnings error // only AddWarning fails
 	failResults  error // only AddResult fails
 	failEntries  error // only AddFileEntries fails
+	failFinish   error // only Finish fails
 	// defs is the detector definitions Detectors answers (kept across scans, as settings are);
 	// failDetectors makes it fail.
 	defs          []scanfacts.Detector
@@ -94,6 +95,9 @@ func (s *recordSink) Finish(_ context.Context, run scanfacts.Run, e scanfacts.Sc
 	defer s.mu.Unlock()
 	if err := s.in("finish", run, false); err != nil {
 		return false, err
+	}
+	if s.failFinish != nil {
+		return false, s.failFinish
 	}
 	if s.state != "running" {
 		return false, nil

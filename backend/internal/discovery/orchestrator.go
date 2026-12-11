@@ -558,6 +558,19 @@ func (o *Orchestrator) Live(scanID string) bool {
 	return o.busy && len(o.running) == 0
 }
 
+// settleTables marks the tables' latest scan failed ("stopped") when it is still running but nothing works on
+// any scan (its end couldn't be written, finishRun), so it never stays "running" for ever. The check and the
+// write are made under o.mu, so a scan starting at that moment (Reserve) waits and is never the one marked.
+func (o *Orchestrator) settleTables() error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.busy || len(o.running) > 0 {
+		return nil
+	}
+	_, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailStopped, hopstime.NowMillis())
+	return err
+}
+
 // devHeldScan is set only by a dev build (heldscans_dev.go, the e2e's
 // --test-held-scans): scans it names count as having a live worker. nil in
 // a release binary.
@@ -573,15 +586,15 @@ const StuckScanReason = "HOPS stopped working on this scan before it finished, s
 // and can be deleted. It reports whether it did. sc may have been read a
 // moment ago: the write happens only if the scan is still unfinished, and
 // if it finished meanwhile sc is refreshed to what it is now.
+//
+// First, on its own, the latest scan in the tables is settled (settleTables): its old row may have ended
+// although the tables' end couldn't be written.
 func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
+	if err := o.settleTables(); err != nil {
+		return false, err
+	}
 	if sc == nil || (sc.State != StatePending && sc.State != StateRunning) || o.Live(sc.ID) {
 		return false, nil
-	}
-	if o.idle() && o.sink != nil {
-		// Nothing works on any scan: the one in the tables, if still running, has stopped too.
-		if _, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailStopped, hopstime.NowMillis()); err != nil {
-			return false, err
-		}
 	}
 	changed, err := o.store.FailIfUnfinished(sc.ID, StuckScanReason)
 	if err != nil {
