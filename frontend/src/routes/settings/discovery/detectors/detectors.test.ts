@@ -54,6 +54,15 @@ describe('Manage detectors', () => {
     }
   });
 
+  it("the list and the form name the things to match a site by as the refusal does, never \"signatures\" (review 3.7b N11)", async () => {
+    render(Page);
+    expect(await screen.findByRole('columnheader', { name: 'Things to match' })).toBeTruthy();
+    await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
+    const group = await screen.findByRole('group', { name: /^Things to match/ });
+    expect(group.querySelector('legend')?.textContent).toMatch(/^Things to match \* — at least 1 across these$/);
+    expect(document.body.textContent).not.toMatch(/signature/i);
+  });
+
   it('a client-detected bad pattern is shown inline and nothing is sent', async () => {
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
@@ -178,7 +187,7 @@ describe('Manage detectors', () => {
     m.listDetectors.mockResolvedValue(answer([det({ ref: 'yours:2', id: 2, builtIn: false, name: 'Old icon app', enabled: false, nothingToMatch: true })]));
     render(Page);
     const note = await screen.findByTestId('nothing-to-match-note');
-    expect(note.textContent).toBe('This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.');
+    expect(note.textContent).toBe('This detector has nothing to match any more: site icons are no longer used. Add another thing to match, or delete it.');
     // Same look as the category note (categoryNote): a small line under the cell it is about.
     expect(note.className).toContain('desc');
     expect(note.tagName).toBe('DIV');

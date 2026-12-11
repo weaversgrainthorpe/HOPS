@@ -226,7 +226,7 @@
     </div>
 
     <fieldset class="signatures">
-      <legend>Match signatures <span class="req">*</span> <span class="hint inline">— at least one across these</span></legend>
+      <legend>Things to match <span class="req">*</span> <span class="hint inline">— at least 1 across these</span></legend>
 
       <div class="row">
         <label for="d-body">Page text contains (one per line)</label>

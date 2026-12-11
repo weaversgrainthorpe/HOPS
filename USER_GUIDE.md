@@ -3180,7 +3180,7 @@ its own file), and its page offers **Check a file** instead of
 Click **Create detector** on a row: the detector form opens filled in with
 the port, title (when the page has one) and server, and the site icon as
 the detector's icon.
-Adjust the signatures, save, and scan again: the next scan recognises it.
+Adjust the things to match, save, and scan again: the next scan recognises it.
 
 ### Detectors
 
@@ -3200,7 +3200,7 @@ other long lists, with **Rows per page**.
   to open**, optional **Extra pages to check (one per line)**, a **Confidence** (*High*
   results are ticked for you in the scan results; *Medium* are not) and
   **On**.
-- It recognises a service by any one or more **Match signatures**:
+- It recognises a service by any one or more **Things to match**:
   - **Page text contains (one per line)**: text in the page that is unique to
     that service (case-sensitive);
   - **Title contains (one per line)**: text in the page's title (not
@@ -3232,12 +3232,12 @@ not clear the notice.
 
 **Nothing to match.** Detectors no longer recognise a service by its site
 icon. A detector of yours that matched only on site icons says, under its
-**Match signatures**: "This detector has nothing to match any more: site
-icons are no longer used. Add another rule or delete it." Scans skip it
-and say so in the scan's warnings. Click **Edit…** to add a rule (page
+**Things to match**: "This detector has nothing to match any more: site
+icons are no longer used. Add another thing to match, or delete it." Scans skip it
+and say so in the scan's warnings. Click **Edit…** to add something to match (page
 text, a title, a header, a pattern or a certificate name), or **Delete**
 to delete it. You can also turn it off with **Turn off**. **Turn on** is
-refused until it has a rule.
+refused until it has something to match.
 
 A detector whose stored record is damaged and can't be read is listed
 separately, with **Delete**, rather than disappearing. If a custom detector

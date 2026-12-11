@@ -160,7 +160,7 @@ test.describe('detectors with nothing to match', () => {
     await page.goto(PAGE);
     const row = page.locator('tbody.detector').filter({ hasText: name });
     await expect(row.getByTestId('nothing-to-match-note')).toHaveText(
-      'This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.'
+      'This detector has nothing to match any more: site icons are no longer used. Add another thing to match, or delete it.'
     );
     await row.getByRole('button', { name: `Turn on detector ${name}` }).click();
     await expect(page.locator('.alert-error.notice')).toContainText(`Couldn't turn on "${name}"`);

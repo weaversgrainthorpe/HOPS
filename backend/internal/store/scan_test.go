@@ -891,7 +891,7 @@ func TestLeftOutAndSlowMachinesInAddressOrder(t *testing.T) {
 // detectors all or nothing (3.7a), so "partly unreadable" can't happen: none read is detectors-unreadable.)
 func TestTheDetectorWarningsAreAllThere(t *testing.T) {
 	for _, c := range []struct{ kind, want string }{
-		{"detector-nothing-to-match", `Your detector "Old app" has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors.`},
+		{"detector-nothing-to-match", `Your detector "Old app" has nothing to match any more (site icons are no longer used), so it was skipped. Add another thing to match, or delete it, in Settings › Discovery › Detectors.`},
 		{"detectors-unreadable", "HOPS couldn't read your detectors (disk error), so only its built-in detectors were used. " + plainerr.TryAgain},
 	} {
 		w, known := warningWords(Warning{Kind: c.kind, Subject: "Old app", Detail: "disk error"})

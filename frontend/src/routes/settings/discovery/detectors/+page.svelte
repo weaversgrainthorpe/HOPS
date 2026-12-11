@@ -144,10 +144,10 @@
     await refresh();
   });
 
-  // Said under Match signatures for a detector the server flags (nothingToMatch): scans skip it.
+  // Said under Things to match for a detector the server flags (nothingToMatch): scans skip it.
   /** Under the ports of a detector that also recognises its app on any port (Task 110). */
   const ANY_PORT_NOTE = 'And any other port: HOPS knows it by how it answers';
-  const NOTHING_TO_MATCH = 'This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.';
+  const NOTHING_TO_MATCH = 'This detector has nothing to match any more: site icons are no longer used. Add another thing to match, or delete it.';
 
   async function refresh() {
     loading = true;
@@ -416,7 +416,7 @@
           <th>Name</th>
           <th>Category</th>
           <th>Ports</th>
-          <th>Match signatures</th>
+          <th>Things to match</th>
           <th>Source</th>
         </tr>
       </thead>
