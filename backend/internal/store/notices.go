@@ -519,8 +519,8 @@ func raiseNotice(ctx context.Context, q querier, n NewNotice) error {
 	if !detailReadLater[n.Kind] {
 		n.Detail = ""
 	}
-	// "subject IS ?": the table's UNIQUE (kind, subject) lets two rows with no subject in (SQL's NULLs are
-	// all different), so the code keeps it to one.
+	// "subject IS ?": the table's one rule is the index on (kind, ifnull(subject, '')); finding the row by subject IS ?
+	// keeps no-subject notices to one.
 	var id int64
 	err := q.QueryRowContext(ctx, `SELECT id FROM notices WHERE kind = ? AND subject IS ?`, n.Kind, nullText(n.Subject)).Scan(&id)
 	switch {
