@@ -115,11 +115,6 @@ func newIconIndex(icons []iconRecord) iconIndex {
 	return idx
 }
 
-// matchIconInMemory matches one name against a pre-loaded icon slice (see the order above).
-func matchIconInMemory(name string, icons []iconRecord) (IconMatch, bool) {
-	return newIconIndex(icons).match(name)
-}
-
 // where is the icons for which keep is true, in library order.
 func (idx iconIndex) where(keep func(ic *indexedIcon) bool) []iconRecord {
 	var out []iconRecord

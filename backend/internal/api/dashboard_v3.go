@@ -539,45 +539,6 @@ func cloneTabWithNewIDs(t configdoc.Obj) (configdoc.Obj, *apiError) {
 	return c, nil
 }
 
-// resolveTarget finds the container named by tab/folder in d: the tab's
-// root (tabLevel true, items placed on the grid) or a folder's content (an
-// ordered list).
-func resolveTarget(d configdoc.Obj, tabID, folderID string) (container configdoc.Obj, tabLevel bool, ae *apiError) {
-	tab := findTab(d, tabID)
-	root, _ := tab["root"].(configdoc.Obj)
-	if root == nil {
-		return nil, false, newAPIError(http.StatusBadRequest, "The tab you chose is no longer on that dashboard. Reload the page and choose again.")
-	}
-	if folderID == "" {
-		return root, true, nil
-	}
-	var find func(c configdoc.Obj) configdoc.Obj
-	find = func(c configdoc.Obj) configdoc.Obj {
-		kids, _ := c["children"].([]any)
-		for _, k := range kids {
-			km, ok := k.(configdoc.Obj)
-			if !ok || km["kind"] != "folder" {
-				continue
-			}
-			content, ok := km["content"].(configdoc.Obj)
-			if !ok {
-				continue
-			}
-			if km["id"] == folderID {
-				return content
-			}
-			if f := find(content); f != nil {
-				return f
-			}
-		}
-		return nil
-	}
-	if f := find(root); f != nil {
-		return f, false, nil
-	}
-	return nil, false, newAPIError(http.StatusBadRequest, "The folder you chose is no longer on that tab. Reload the page and choose again.")
-}
-
 // newTab is an empty tab in the current layout form: a RootColumns grid.
 func newTab(id, name string) configdoc.Obj {
 	return configdoc.Obj{
@@ -636,20 +597,6 @@ func toFloat(v any) (float64, bool) {
 	return 0, false
 }
 
-// rect reads a placement's x, y, w, h.
-func rect(p any) (x, y, w, h float64, ok bool) {
-	pm, isObj := p.(configdoc.Obj)
-	if !isObj {
-		return 0, 0, 0, 0, false
-	}
-	var o [4]bool
-	x, o[0] = toFloat(pm["x"])
-	y, o[1] = toFloat(pm["y"])
-	w, o[2] = toFloat(pm["w"])
-	h, o[3] = toFloat(pm["h"])
-	return x, y, w, h, o[0] && o[1] && o[2] && o[3]
-}
-
 // freeCellBudget is the total number of box comparisons one request may spend
 // searching for free cells, across every node it places. Once spent, cells go
 // below everything already placed, so a crafted container plus a large
@@ -667,63 +614,18 @@ type freeSpace struct {
 	budget int
 }
 
-// newFreeSpace reads tab root c's placed children (every tab is a
-// RootColumns grid).
-func newFreeSpace(c configdoc.Obj, budget int) *freeSpace {
-	fs := &freeSpace{cols: configdoc.RootColumns, budget: budget}
-	kids, _ := c["children"].([]any)
-	for _, k := range kids {
-		if km, ok := k.(configdoc.Obj); ok && renderableNode(km) {
-			x, y, w, h, _ := rect(km["placement"])
-			fs.add(box{x, y, w, h})
-		}
-	}
-	return fs
-}
-
 func (fs *freeSpace) add(b box) {
 	fs.taken = append(fs.taken, b)
 	fs.bottom = math.Max(fs.bottom, b.y+b.h)
 }
 
-// renderableNode mirrors the frontend's isRenderable for a tab-level node: a
-// tile or folder with a finite placement (a folder also needs a
-// content.children array).
-func renderableNode(n configdoc.Obj) bool {
-	if n["kind"] != "tile" && n["kind"] != "folder" {
-		return false
-	}
-	if _, _, _, _, ok := rect(n["placement"]); !ok {
-		return false
-	}
-	if n["kind"] == "folder" {
-		content, _ := n["content"].(configdoc.Obj)
-		if _, ok := content["children"].([]any); !ok {
-			return false
-		}
-	}
-	return true
-}
-
-// place is the first w x h position overlapping nothing, scanning row-major
-// one cell at a time, recorded as taken. Width is capped at the column count
-// and w and h are clamped to at least 1, as the frontend does; from's z is
-// carried. Twin of the frontend's firstFreeCell (treeOps.ts); shared cases:
-// backend/internal/api/testdata/first_free_cell_cases.json.
-func (fs *freeSpace) place(w, h float64, from configdoc.Obj) configdoc.Obj {
-	b := fs.placeCells(0, w, h)
-	out := configdoc.Obj{"x": b.x, "y": b.y, "w": b.w, "h": b.h}
-	if z, ok := from["z"]; ok {
-		out["z"] = z
-	}
-	return out
-}
-
-// placeCells is place's search: the first free w×h cells at row minY or below, recorded as taken. With minY
-// the bottom of the tab before a Move to or Copy to, items land below everything, packed left to right in the
-// order they are placed. It stays first-fit (the frontend's firstFreeCell), so with mixed heights a later,
-// smaller item can fill a gap beside an earlier, taller one: reading order then follows the caller's order only
-// for items of equal height.
+// placeCells is the first free w×h cells at row minY or below, scanning row-major one cell at a time, recorded
+// as taken. Width is capped at the column count and w and h are clamped to at least 1, as the frontend does.
+// Twin of the frontend's firstFreeCell (treeOps.ts); shared cases:
+// backend/internal/api/testdata/first_free_cell_cases.json. With minY the bottom of the tab before a Move to or
+// Copy to, items land below everything, packed left to right in the order they are placed. It stays first-fit
+// (the frontend's firstFreeCell), so with mixed heights a later, smaller item can fill a gap beside an earlier,
+// taller one: reading order then follows the caller's order only for items of equal height.
 func (fs *freeSpace) placeCells(minY, w, h float64) box {
 	cw := math.Min(math.Max(1, math.Floor(w)), fs.cols)
 	chh := math.Max(1, math.Floor(h))

@@ -464,16 +464,14 @@ func TestReservedIDs_MigrationRenamesAndKeepsTheAddress(t *testing.T) {
 }
 
 func TestFreeSpace_BudgetFallsBackBelowEverything(t *testing.T) {
-	kids := []any{}
+	fs := &freeSpace{cols: configdoc.RootColumns, budget: 10} // starved
 	for i := 0; i < 100; i++ {
-		kids = append(kids, tileJSON(fmt.Sprintf("k%d", i), i%24, i/24))
+		fs.add(box{float64(2 * (i % 24)), float64(2 * (i / 24)), 2, 2}) // Small tiles filling the grid's rows
 	}
-	c := configdoc.Obj{"columns": configdoc.RootColumns, "children": kids}
-	fs := newFreeSpace(c, 10) // starved
 	bottom := fs.bottom
-	cell := fs.place(1, 1, nil)
-	if cell["y"].(float64) < bottom {
-		t.Fatalf("starved placement overlaps: %v (bottom %v)", cell, bottom)
+	cell := fs.placeCells(0, 1, 1)
+	if cell.y < bottom {
+		t.Fatalf("starved placement overlaps: %+v (bottom %v)", cell, bottom)
 	}
 }
 

@@ -1011,7 +1011,7 @@ func TestMatchIconInMemoryExact(t *testing.T) {
 		{Name: "google", ID: "google", Normalized: "google", Icon: "mdi:google", ImageURL: "/icons/google.svg", HasImage: true},
 	}
 
-	m, found := matchIconInMemory("Google", icons)
+	m, found := newIconIndex(icons).match("Google")
 	if !found {
 		t.Fatal("expected to find match for 'Google'")
 	}
@@ -1025,7 +1025,7 @@ func TestMatchIconInMemoryNormalized(t *testing.T) {
 		{Name: "home assistant", ID: "home-assistant", Normalized: "homeassistant", Icon: "mdi:home-assistant", HasImage: true, ImageURL: "/icons/ha.svg"},
 	}
 
-	m, found := matchIconInMemory("HomeAssistant", icons)
+	m, found := newIconIndex(icons).match("HomeAssistant")
 	if !found {
 		t.Fatal("expected to find match for 'HomeAssistant'")
 	}
@@ -1040,7 +1040,7 @@ func TestMatchIconInMemoryBrandAlias(t *testing.T) {
 	}
 
 	// "hass" is an alias for "home-assistant"
-	m, found := matchIconInMemory("hass", icons)
+	m, found := newIconIndex(icons).match("hass")
 	if !found {
 		t.Fatal("expected to find match for alias 'hass'")
 	}
@@ -1054,14 +1054,14 @@ func TestMatchIconInMemoryNoMatch(t *testing.T) {
 		{Name: "proxmox", ID: "proxmox", Normalized: "proxmox", Icon: "mdi:proxmox"},
 	}
 
-	_, found := matchIconInMemory("nonexistent-service-xyz", icons)
+	_, found := newIconIndex(icons).match("nonexistent-service-xyz")
 	if found {
 		t.Fatal("expected no match for unknown service")
 	}
 }
 
 func TestMatchIconInMemoryEmpty(t *testing.T) {
-	_, found := matchIconInMemory("", nil)
+	_, found := newIconIndex(nil).match("")
 	if found {
 		t.Fatal("expected no match for empty name")
 	}
@@ -1073,7 +1073,7 @@ func TestMatchIconInMemoryPrefersImage(t *testing.T) {
 		{Name: "nginx", ID: "nginx-svg", Normalized: "nginx", Icon: "", ImageURL: "/icons/nginx.svg", HasImage: true},
 	}
 
-	m, found := matchIconInMemory("nginx", icons)
+	m, found := newIconIndex(icons).match("nginx")
 	if !found {
 		t.Fatal("expected to find match")
 	}

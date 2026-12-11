@@ -72,7 +72,7 @@ func bundledDetectors() []Detector {
 			ports:         []int{8006},
 			bodyContains:  []string{"Proxmox Virtual Environment", "PVEAuthCookie"},
 			titleContains: []string{"Proxmox"},
-			certNames:     []string{"pve-ssl"}, // unverified: see certRulesUnverified
+			certNames:     []string{"pve-ssl"}, // unverified: see certRulesUnverified (cert_rules_test.go)
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
@@ -247,7 +247,7 @@ func bundledDetectors() []Detector {
 			paths:         []string{"/manage/account/login"},
 			bodyContains:  []string{"UniFi", "unifi-network"},
 			titleContains: []string{"UniFi"},
-			certNames:     []string{"unifi"}, // unverified: see certRulesUnverified
+			certNames:     []string{"unifi"}, // unverified: see certRulesUnverified (cert_rules_test.go)
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{

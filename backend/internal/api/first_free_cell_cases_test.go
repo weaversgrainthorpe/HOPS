@@ -15,14 +15,14 @@ func TestFreeSpacePlace_SharedCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type box struct{ X, Y, W, H float64 }
+	type cells struct{ X, Y, W, H float64 }
 	var table struct {
 		Cases []struct {
 			Why   string  `json:"why"`
-			Taken []box   `json:"taken"`
+			Taken []cells `json:"taken"`
 			W     float64 `json:"w"`
 			H     float64 `json:"h"`
-			Want  box     `json:"want"`
+			Want  cells   `json:"want"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
@@ -32,17 +32,13 @@ func TestFreeSpacePlace_SharedCases(t *testing.T) {
 		t.Fatal("no cases")
 	}
 	for _, c := range table.Cases {
-		kids := []any{}
+		space := &freeSpace{cols: configdoc.RootColumns, budget: 1 << 30}
 		for _, b := range c.Taken {
-			kids = append(kids, configdoc.Obj{"kind": "tile", "placement": configdoc.Obj{"x": b.X, "y": b.Y, "w": b.W, "h": b.H}})
+			space.add(box{b.X, b.Y, b.W, b.H})
 		}
-		got := newFreeSpace(configdoc.Obj{"children": kids}, 1<<30).place(c.W, c.H, configdoc.Obj{})
-		want := configdoc.Obj{"x": c.Want.X, "y": c.Want.Y, "w": c.Want.W, "h": c.Want.H}
-		for _, k := range []string{"x", "y", "w", "h"} {
-			if got[k] != want[k] {
-				t.Errorf("%s: got %v, want %v", c.Why, got, want)
-				break
-			}
+		got := space.placeCells(0, c.W, c.H)
+		if want := (box{c.Want.X, c.Want.Y, c.Want.W, c.Want.H}); got != want {
+			t.Errorf("%s: got %+v, want %+v", c.Why, got, want)
 		}
 	}
 }

@@ -80,7 +80,7 @@ func TestIconMatchCommonWords(t *testing.T) {
 		// A word shorter than the minimum never matches on its own.
 		"Pi": "",
 	} {
-		m, ok := matchIconInMemory(name, icons)
+		m, ok := newIconIndex(icons).match(name)
 		got := ""
 		if ok {
 			got = strings.TrimSuffix(strings.TrimPrefix(m.ImageURL, "/api/icons/dashboard/"), ".svg")

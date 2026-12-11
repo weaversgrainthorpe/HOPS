@@ -131,3 +131,17 @@ func TestImport_V2GroupsAreNeverUndersized(t *testing.T) {
 		t.Errorf("converted box %v×%v below its minimum %d×%d", w, h, mw, mh)
 	}
 }
+
+// rect reads a stored placement's x, y, w, h (the old document's tests).
+func rect(p any) (x, y, w, h float64, ok bool) {
+	pm, isObj := p.(configdoc.Obj)
+	if !isObj {
+		return 0, 0, 0, 0, false
+	}
+	var o [4]bool
+	x, o[0] = toFloat(pm["x"])
+	y, o[1] = toFloat(pm["y"])
+	w, o[2] = toFloat(pm["w"])
+	h, o[3] = toFloat(pm["h"])
+	return x, y, w, h, o[0] && o[1] && o[2] && o[3]
+}

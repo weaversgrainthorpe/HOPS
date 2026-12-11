@@ -457,12 +457,6 @@ func (r *Router) attachLayout(resp map[string]interface{}, committed configdoc.O
 	resp["layout"] = r.publicDoc(committed, true)
 }
 
-// updateDoc runs fn on the stored config inside one transaction. fn returns
-// the new document and the response body; any error rolls everything back.
-func (r *Router) updateDoc(w http.ResponseWriter, fn docUpdateFn) {
-	r.updateDocTx(w, loadErr, fn, nil, nil)
-}
-
 // computeDocFaultText is the one write path's refusal when HOPS's own check of every id fails: a fault in HOPS (review
 // 3.6c list r18, R18-6).
 const computeDocFaultText = "Couldn't save the change, nothing was changed: HOPS's own check found something in your dashboards that HOPS can't put right. " + plainerr.FaultInHOPS + ": reload the page and try again, and if it happens again, please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
@@ -484,15 +478,6 @@ func computeDoc(tx *sql.Tx, onLoadErr func(error) *apiError, fn docUpdateFn) (co
 		return nil, nil, checkRefusal(err, "Not saved: ", computeDocFaultText)
 	}
 	return next, resp, nil
-}
-
-// updateDocWithLoadErr is updateDoc with a caller-chosen mapping for a failure
-// to load the stored config (e.g. import's "refused so nothing is overwritten").
-// onCommit (when given) runs once the write has committed, before the
-// response is written: process state that must follow the stored document
-// only (e.g. import's notices) is updated there, never on a rolled-back write.
-func (r *Router) updateDocWithLoadErr(w http.ResponseWriter, onLoadErr func(error) *apiError, fn docUpdateFn, onCommit func()) {
-	r.updateDocTx(w, onLoadErr, fn, nil, onCommit)
 }
 
 // updateDocTx is the one write path: load, fn, verify ids, save, then after
@@ -549,7 +534,7 @@ func (r *Router) updateDocTx(w http.ResponseWriter, onLoadErr func(error) *apiEr
 	writeJSON(w, resp)
 }
 
-// updateDocWithBackup is updateDoc preceded by the pre-update backup, which is
+// updateDocWithBackup is the one write path (updateDocTx) preceded by the pre-update backup, which is
 // taken only for a save that will be accepted: fn first runs in a rolled-back
 // dry run, so a 400/404/409 takes no backup (and so cannot rotate older
 // backups away). The backup runs outside any transaction (with one pooled
