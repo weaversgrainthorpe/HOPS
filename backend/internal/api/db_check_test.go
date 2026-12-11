@@ -610,3 +610,16 @@ func TestRetentionChange_CountsAgain(t *testing.T) {
 		t.Fatalf("no notice after raising the number: %+v", p)
 	}
 }
+
+// Review M1 (owner, 2026-11-21, Task 112): Check database names a background as a background, never "background
+// picture".
+func TestDBCheckBackgroundInAGoneCategorySaysBackground(t *testing.T) {
+	var found []database.CheckFinding
+	ck := &docCheck{emit: func(f database.CheckFinding) { found = append(found, f) }}
+	ck.backgroundCategories(&BackgroundData{Images: []BackgroundImage{{Name: "Sky", URL: "/backgrounds/sky.jpg", Category: "gone"}}})
+	want := `The background "Sky" is in a category that no longer exists. In Settings › Backgrounds, click Edit… on it ` +
+		`and pick another category.`
+	if len(found) != 1 || found[0].Text != want {
+		t.Fatalf("%+v\nwant %q", found, want)
+	}
+}

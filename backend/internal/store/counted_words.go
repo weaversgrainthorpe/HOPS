@@ -240,7 +240,7 @@ func slideshowWords(c Change, s some) (string, bool) {
 		gone += "; with no backgrounds left in it, " + thingAlone(owner) + " now shows what's behind it"
 	}
 	another := s.pick("To choose another: ", "To choose others: ") + editWords(c.Place) + ", and choose a background"
-	pictures := s.of("a", "picture", "pictures")
+	pictures := s.of("a", "background", "backgrounds") // a slideshow's pictures are backgrounds (owner, 2026-11-21, Task 112)
 	switch c.Kind {
 	case ChangePictureMissing:
 		if yours := yourPictureWords(c); yours != "" && s.one() {
@@ -276,7 +276,7 @@ func slideshowWords(c Change, s some) (string, bool) {
 		return lineAt(c.Place, show+" had "+s.of("a", "built-in background", "built-in backgrounds")+" that HOPS 3.2 "+
 			"doesn't have"+gone+". "+another), true
 	case ChangeUnknownValue: // a picture of the slideshow left blank (the document's check refuses any other)
-		blank := show + " had " + s.of("a", "picture left blank", "pictures left blank")
+		blank := show + " had " + s.of("a", "background left blank", "backgrounds left blank")
 		if c.ShowsNow == reasonSlideshowEmpty {
 			return lineAt(c.Place, blank+strings.Replace(gone, " removed", " left out", 1)+". "+another), true
 		}

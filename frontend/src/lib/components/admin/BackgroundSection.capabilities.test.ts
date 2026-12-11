@@ -280,9 +280,9 @@ describe("the picker's categories", () => {
 
     it('the fit hint follows the chosen fit', async () => {
       render(BackgroundSection, { level: 'dashboard', runtime: { reducedMotion: false }, background: slideshow(1) });
-      await fireEvent.click(within(screen.getByRole('group', { name: 'Image fit' })).getByText('Contain'));
+      await fireEvent.click(within(screen.getByRole('group', { name: 'Background fit' })).getByText('Contain'));
       expect(hintOf('image-fit-hint')!.textContent).toBe(BACKGROUND_HINTS.fit.contain);
-      await fireEvent.click(within(screen.getByRole('group', { name: 'Image fit' })).getByText('Fill'));
+      await fireEvent.click(within(screen.getByRole('group', { name: 'Background fit' })).getByText('Fill'));
       expect(hintOf('image-fit-hint')!.textContent).toBe(BACKGROUND_HINTS.fit.fill);
     });
   });

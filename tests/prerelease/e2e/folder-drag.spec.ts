@@ -663,7 +663,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
       const pop = page.locator('[data-reveal-note]');
       await expect(pop).toBeVisible();
       // Its words say what to do (review 3: messages say where and what to do).
-      await expect(pop).toHaveText("Background image couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
+      await expect(pop).toHaveText("Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
       await expect(bw).toHaveAttribute('aria-expanded', 'true');
       await expect(bw).toHaveAttribute('aria-describedby', (await pop.getAttribute('id'))!);
       await page.keyboard.press('Escape');

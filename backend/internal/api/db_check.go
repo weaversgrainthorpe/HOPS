@@ -580,7 +580,7 @@ func (ck *docCheck) backgroundCategories(bg *BackgroundData) {
 		if strings.TrimSpace(name) == "" {
 			name = filepath.Base(img.URL)
 		}
-		ck.emit(dataFinding(fmt.Sprintf("The background picture %q is in a category that no longer exists. In Settings › Backgrounds, click Edit… on it and pick another category.",
+		ck.emit(dataFinding(fmt.Sprintf("The background %q is in a category that no longer exists. In Settings › Backgrounds, click Edit… on it and pick another category.",
 			trunc(name, 80)), nil))
 	}
 }

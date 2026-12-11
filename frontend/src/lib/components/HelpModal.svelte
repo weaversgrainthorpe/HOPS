@@ -444,7 +444,7 @@
                   <li>upload your own (JPEG, PNG, GIF or WebP)</li>
                   <li>or add one with <strong>From address</strong>.</li>
                 </ul>
-                <p>A slideshow changes picture as often as you choose, with the transition effect you pick.</p>
+                <p>A slideshow changes background as often as you choose, with the transition effect you pick.</p>
               </div>
             </div>
             <div class="feature">

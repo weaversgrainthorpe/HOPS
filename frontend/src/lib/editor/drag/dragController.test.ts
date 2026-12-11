@@ -129,7 +129,7 @@ describe('drag engine — starting', () => {
     const { el } = source('a');
     const warn = document.createElement('span');
     el.appendChild(warn);
-    const r = revealNote(warn, { text: "Background image couldn't be loaded", danger: true });
+    const r = revealNote(warn, { text: "Background couldn't be loaded", danger: true });
     warn.click();
     expect(document.querySelectorAll('[data-reveal-note]')).toHaveLength(1);
     // A press on the warning itself (ignored by the popup's press-elsewhere close), then a drag.

@@ -1066,7 +1066,7 @@ func TestDataFolderOtherAddressForms(t *testing.T) {
 	for _, want := range []string{
 		`Backgrounds: your background "Odd" wasn't at an address HOPS can use, so it was removed`,
 		`Dashboard "Home", tab "Main": the tile "A" used a picture as its icon that wasn't at an address HOPS can use, so it was removed and HOPS now shows its plain icon`,
-		`used a picture from a website as its background picture. HOPS now keeps its own copy of that picture`,
+		`used a picture from a website as its background. HOPS now keeps its own copy of that picture`,
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("not listed: %s\nin %s", want, all)

@@ -354,14 +354,14 @@ var changeReasonWords = map[string]string{
 	reasonFolderIconHidden: "its title is hidden, and closed it shows what's inside",
 	reasonItemsOwnSize:     "when open, its tiles are each at their own size",
 	reasonUseBehind:        `it was set to "Use what's behind"`,
-	reasonColourNoPictures: "a colour background shows no pictures",
-	reasonPictureOne:       "a picture background shows one picture",
-	reasonSlideshowOwn:     "a slideshow shows its own pictures",
+	reasonColourNoPictures: "a colour background shows only its colour",
+	reasonPictureOne:       "a picture background shows just one",
+	reasonSlideshowOwn:     "a slideshow shows its own backgrounds",
 	reasonUnknownKind:      "the background's kind isn't one HOPS knows",
 	reasonColourNoFit:      "a colour background has no fit",
 	reasonColourFilled:     "it had no colour, so HOPS showed dark slate",
-	reasonNotSlideshow:     "only a slideshow moves from picture to picture",
-	reasonNoPictureChosen:  "it had no picture chosen",
+	reasonNotSlideshow:     "only a slideshow moves from background to background",
+	reasonNoPictureChosen:  "it had no background chosen",
 	reasonCheckOff:         "its status check was off",
 	reasonPinnedOnly:       "only a pinned note has a pin",
 	reasonDroopCentre:      "a note droops only when its pin is at the left or the right",
@@ -430,15 +430,27 @@ func whatField(field string) string {
 	return fmt.Sprintf("its setting %q", trunc(field))
 }
 
-// pictureWhat names the picture a field held.
+// pictureWhat names what a picture was to the thing: a background is a "background" (owner, 2026-11-21, Task 112).
 func pictureWhat(field string) string {
 	switch field {
 	case "value":
-		return "its background picture"
+		return "its background"
 	case "images":
-		return "one of its slideshow's pictures"
+		return "one of its slideshow's backgrounds"
 	}
 	return "its icon"
+}
+
+// usedWhat is what the thing used, for a line about the file behind it: "a background", "a slideshow background", or
+// "a picture as its icon".
+func usedWhat(field string) string {
+	switch field {
+	case "value":
+		return "a background"
+	case "images":
+		return "a slideshow background"
+	}
+	return "a picture as its icon"
 }
 
 // placeWords names a place: "the tile "Plex" in the folder "Media" on the "Home" tab of the dashboard
@@ -590,8 +602,8 @@ func yourPictureWords(c Change) string {
 	return "your icon " + quotedText(name)
 }
 
-// ownBackground: the line is about a tab's or a dashboard's own background picture, said as "the tab's background
-// picture …" (review 3.6c list r5, R5-3), so a line for several says "each tab's background picture …".
+// ownBackground: the line is about a tab's or a dashboard's own background, said as "the tab's background …"
+// (review 3.6c list r5, R5-3), so a line for several says "each tab's background …".
 func ownBackground(c Change) bool {
 	return c.Field == "value" && (c.Place.Kind == PlaceTab || c.Place.Kind == PlaceDashboard)
 }
@@ -694,10 +706,10 @@ func WordsFor(c Change) string {
 				"and "+showsNow(c)+". "+chooseAnother(c))
 		}
 		if ownBackground(c) {
-			return lineAt(c.Place, thingAlone(c.Place)+"'s background picture was one HOPS couldn't find among its files, so it "+
+			return lineAt(c.Place, thingAlone(c.Place)+"'s background was one HOPS couldn't find among its files, so it "+
 				"was removed and "+showsNow(c)+". "+chooseAnother(c))
 		}
-		return lineAt(c.Place, pic+" used a picture as "+pictureWhat(c.Field)+" that HOPS couldn't find among its files, so it "+
+		return lineAt(c.Place, pic+" used "+usedWhat(c.Field)+" that HOPS couldn't find among its files, so it "+
 			"was removed and "+showsNow(c)+". "+chooseAnother(c))
 	case ChangePictureUnusable:
 		why := "wasn't a picture HOPS can use"
@@ -712,13 +724,13 @@ func WordsFor(c Change) string {
 			why = emptyFileWords
 		}
 		if ownBackground(c) {
-			bg := thingAlone(c.Place) + "'s background picture " + why
+			bg := thingAlone(c.Place) + "'s background " + why
 			if why == "wasn't a picture HOPS can use" { // never "a picture that wasn't a picture" (review 3.6c list r3, P3)
 				bg = thingAlone(c.Place) + "'s background was a file that wasn't a picture HOPS can use"
 			}
 			return lineAt(c.Place, bg+", so it was removed and "+showsNow(c)+". "+chooseAnother(c))
 		}
-		return lineAt(c.Place, pic+" used a picture as "+pictureWhat(c.Field)+" that "+why+", so it was removed and "+
+		return lineAt(c.Place, pic+" used "+usedWhat(c.Field)+" that "+why+", so it was removed and "+
 			showsNow(c)+". "+chooseAnother(c))
 	case ChangePictureFromData:
 		return lineAt(c.Place, pic+" had its own picture as "+pictureWhat(c.Field)+". It is now "+quotedText(textOf(c.New))+

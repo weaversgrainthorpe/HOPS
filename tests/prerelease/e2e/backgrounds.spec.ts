@@ -93,7 +93,7 @@ test.describe('backgrounds in a real browser', () => {
     for (const [k, content] of cases) {
       const badge = page.locator(`${node(k)} [data-bg-failed="folder"]`);
       await expect(badge, `badge on ${k}`).toBeVisible();
-      await expect(badge).toContainText("Background image couldn't be loaded");
+      await expect(badge).toContainText("Background couldn't be loaded");
       const bb = await badge.boundingBox();
       expect(bb, `badge box for ${k}`).toBeTruthy();
       expect(intersects(bb!, await boxOf(page, content)), `badge on ${k} overlaps its content`).toBe(false);

@@ -363,7 +363,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         expect(m.note.l, `${at}: inside the folder`).toBeGreaterThanOrEqual(m.fl + 1 - 0.5);
         expect(m.note.hits, `${at}: the note is a 24 x 24 px target`).toEqual([true, true, true, true, true]);
         expect(m.note.role).toBe('status');
-        expect(m.note.text).toContain("Background image couldn't be loaded");
+        expect(m.note.text).toContain("Background couldn't be loaded");
       }
     }
   });

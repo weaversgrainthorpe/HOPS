@@ -45,6 +45,12 @@ describe('HelpModal', () => {
     expect(textOf(body)).toContain('All icons are kept inside HOPS, so they always show, with or without the internet.');
     expect(textOf(body)).not.toContain('even with no internet');
   });
+  // Review M1 (owner, 2026-11-21, Task 112): a slideshow changes background, the background screens' word.
+  it('says a slideshow changes background', async () => {
+    const body = await features();
+    expect(textOf(body)).toContain('A slideshow changes background as often as you choose, with the transition effect you pick.');
+    expect(textOf(body)).not.toContain('changes picture');
+  });
   const entry = (body: HTMLElement, title: string) => {
     const strong = [...body.querySelectorAll('.feature strong')].find((s) => textOf(s) === title);
     expect(strong, title).toBeDefined();

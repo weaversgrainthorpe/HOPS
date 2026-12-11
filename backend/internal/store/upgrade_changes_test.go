@@ -371,3 +371,38 @@ func TestUpgradeLineSaysBackgroundsForAnEmptiedSlideshow(t *testing.T) {
 		t.Errorf("line: %q", w)
 	}
 }
+
+// Review M1 (owner, 2026-11-21, Task 112): every upgrade line about a background says "background", never "picture"
+// for it; a picture file stays a picture ("a picture from a website", "wasn't a picture HOPS can use").
+func TestUpgradeLinesSayBackgroundForABackground(t *testing.T) {
+	for reason, want := range map[string]string{
+		reasonColourNoPictures: "a colour background shows only its colour",
+		reasonPictureOne:       "a picture background shows just one",
+		reasonSlideshowOwn:     "a slideshow shows its own backgrounds",
+		reasonNotSlideshow:     "only a slideshow moves from background to background",
+		reasonNoPictureChosen:  "it had no background chosen",
+	} {
+		if got := changeReasonWords[reason]; got != want {
+			t.Errorf("%s: %q, want %q", reason, got, want)
+		}
+	}
+	folder := Place{Kind: KindFolder, Name: "F", Dashboard: "Home", Tab: "Main"}
+	for _, l := range []struct {
+		c    Change
+		want string
+	}{
+		{Change{Kind: ChangePictureMissing, Place: folder, ID: "f1", Field: "value", ShowsNow: reasonBehind},
+			`the folder "F" used a background that HOPS couldn't find among its files, so it was removed and`},
+		{Change{Kind: ChangePictureMissing, Place: folder, ID: "f1", Field: "images", ShowsNow: reasonSlideGone},
+			`the slideshow of the folder "F" used a background that HOPS couldn't find among its files, so it was removed and`},
+		{Change{Kind: ChangePictureUnusable, Place: folder, ID: "f1", Field: "value", Reason: reasonUnreadable, ShowsNow: reasonBehind},
+			`the folder "F" used a background that couldn't be read, so it was removed and`},
+		{Change{Kind: ChangeOutsideCopied, Place: folder, ID: "f1", Field: "value"},
+			`the folder "F" used a picture from a website as its background. HOPS now keeps its own copy of that picture, ` +
+				`so the folder looks the same and keeps its background even when the website is down.`},
+	} {
+		if w := WordsFor(l.c); !strings.Contains(w, l.want) {
+			t.Errorf("%s %s: %q\nwant it to say %q", l.c.Kind, l.c.Field, w, l.want)
+		}
+	}
+}

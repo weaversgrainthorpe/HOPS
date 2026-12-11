@@ -247,7 +247,7 @@ for (const W of [1920, 1280, 1024]) {
       const note = hdr.locator('[data-bg-failed]');
       await note.focus();
       await expect(note.locator('.note-tip')).toBeVisible();
-      await expect(note.locator('.note-tip')).toHaveText("Background image couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
+      await expect(note.locator('.note-tip')).toHaveText("Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
     });
 
     test('the navigator: « ‹ … x y z … › », the current page marked, numbers / « / » go there, nothing overflows, 24 px targets', async ({ page, context }) => {

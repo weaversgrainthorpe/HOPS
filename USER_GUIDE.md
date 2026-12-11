@@ -2231,7 +2231,7 @@ For backgrounds:
   back to what's behind it, and a slideshow keeps playing the rest of its
   backgrounds (one left with none shows what's behind it). HOPS never tries
   again by itself. See [Pictures HOPS removed](#pictures-hops-removed).
-- **Image fit**: *Cover* (fills the whole area, keeps the background's shape,
+- **Background fit**: *Cover* (fills the whole area, keeps the background's shape,
   so its edges may be cut off), *Contain* (shows the whole background, keeping
   its shape, with empty space at the sides or top) or *Fill* (stretches the
   background to fill the area exactly, so it may look squashed or stretched).
@@ -2312,7 +2312,7 @@ Icons**.
   place and says what they show afterwards: a dashboard a plain dark
   background, a tab a plain colour (its tab colour, if it has one), a folder
   what is behind it, and a slideshow its other backgrounds. Each of those is
-  marked *Background image couldn't be loaded* in edit mode until you choose
+  marked *Background couldn't be loaded* in edit mode until you choose
   another background. The deleted file is kept with the deleted backgrounds your
   backups may still need.
 - **Edit…** on a built-in background renames it or moves it to another
@@ -2352,7 +2352,7 @@ is one background behind the dashboard, plain colours on tabs and folders, and
 backgrounds only where they help you find things.
 
 If a background can't be loaded (for example after it was deleted
-in Settings › Backgrounds), edit mode says *Background image couldn't be
+in Settings › Backgrounds), edit mode says *Background couldn't be
 loaded*: in the edit toolbar for the dashboard or the tab, and on the folder
 itself for a folder.
 
@@ -3726,7 +3726,7 @@ What you may see:
 - **No problems found**, with the date and time of the check.
 - **A list of problems** in your saved dashboards, each with where it is
   (dashboard › tab › folder › tile, by name): for example 2 items with
-  the same internal name, an icon or background picture that is no longer
+  the same internal name, an icon or background that is no longer
   in HOPS, or a link tile with no address. A tile has **Locate** and
   **Edit…**; a dashboard, tab or folder has **Locate**. An amber notice in
   Settings says how many there are and when HOPS found them (*HOPS found 2

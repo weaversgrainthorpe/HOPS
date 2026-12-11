@@ -271,7 +271,7 @@ describe('dashboard and tab layers', () => {
     await settle();
     expect(layer(container, 'dashboard')?.querySelector('.background-fallback')).not.toBeNull();
     const badge = container.querySelector('[data-bg-failed="dashboard"]');
-    expect(badge?.textContent).toContain("Background image couldn't be loaded");
+    expect(badge?.textContent).toContain("Background couldn't be loaded");
     // The warning sits in the floating editing toolbar, never in a row that moves the page.
     expect(badge?.closest('[role="toolbar"]')).not.toBeNull();
     expect(console.error).toHaveBeenCalledWith('Background image could not be shown', ref('/backgrounds/broken.jpg'));
@@ -401,7 +401,7 @@ describe('folder layers', () => {
     await settle();
     const f = node(container, 'f1');
     expect(f.querySelector<HTMLElement>('.folder-surface-color')?.style.backgroundColor).toBe('rgb(18, 52, 86)');
-    expect(f.querySelector('[data-bg-failed="folder"]')?.textContent).toContain("Background image couldn't be loaded");
+    expect(f.querySelector('[data-bg-failed="folder"]')?.textContent).toContain("Background couldn't be loaded");
     expect(get(failedBackgroundPictures)).toEqual([ref('/backgrounds/missing.jpg')]); // by its pointer
     unmount();
 
@@ -426,11 +426,11 @@ describe('folder layers', () => {
     await settle();
     // The same element (mounted before its text, so the change is announced).
     expect(node(container, 'f1').querySelector('[data-bg-failed-live]')).toBe(live);
-    expect(live.textContent).toBe("Background image couldn't be loaded (Box). To choose another, right-click the folder, choose its Edit…, then click Background…");
+    expect(live.textContent).toBe("Background couldn't be loaded (Box). To choose another, right-click the folder, choose its Edit…, then click Background…");
     // The warning itself is a press-to-show button named by its full words (never by the drawn "!").
     const badge = node(container, 'f1').querySelector('[data-bg-failed="folder"]') as HTMLElement;
     expect(badge.getAttribute('role')).toBe('button');
-    expect(badge.getAttribute('aria-label')).toBe("Background image couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
+    expect(badge.getAttribute('aria-label')).toBe("Background couldn't be loaded. To choose another, right-click the folder, choose its Edit…, then click Background…");
   });
 
   it('view mode has no live region', async () => {

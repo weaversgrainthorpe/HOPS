@@ -570,11 +570,11 @@
   </div>
 {/if}
 
-<!-- Image fit Option -->
+<!-- Background fit -->
 {#if caps.fit && (backgroundType === 'image' || backgroundType === 'slideshow')}
   <div class="form-group">
     <!-- svelte-ignore a11y_label_has_associated_control -->
-    <label id="image-fit-label">Image fit</label>
+    <label id="image-fit-label">Background fit</label>
     <div class="fit-buttons" role="group" aria-labelledby="image-fit-label" aria-describedby="image-fit-hint">
       {#each BACKGROUND_FITS as fit (fit)}
         <button class="fit-btn" class:active={backgroundFit === fit} onclick={() => backgroundFit = fit}>

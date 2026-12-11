@@ -56,7 +56,7 @@ export interface BackgroundCapabilities {
   /** The picture-type group's label. */
   typeLabel: string;
   inherit: InheritWording;
-  /** Image fit (cover / contain / fill), for an image or a slideshow. */
+  /** Background fit (cover / contain / fill), for an image or a slideshow. */
   fit: boolean;
   /** This level's show-through opacity. */
   opacity: boolean;

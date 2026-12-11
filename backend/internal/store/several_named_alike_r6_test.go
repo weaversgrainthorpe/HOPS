@@ -91,13 +91,13 @@ func TestAMergedLineSpeaksOfEachThingInItsBody(t *testing.T) {
 		want string
 	}{
 		{Change{Kind: ChangePictureUnusable, Place: tabPlace, Field: "value", Reason: reasonTooBig, ShowsNow: reasonBehind},
-			`Dashboard "Home", each of the 2 tabs named "Apps": each tab's background picture was bigger than HOPS takes, so ` +
+			`Dashboard "Home", each of the 2 tabs named "Apps": each tab's background was bigger than HOPS takes, so ` +
 				`it was removed and each tab now shows what's behind it. To choose others: `},
 		{Change{Kind: ChangeBuiltInMissing, Place: dashPlace, Field: "value", Old: "/presets/old-sky.jpg", ShowsNow: reasonBehind},
 			`Each of the 2 dashboards named "Home" had a built-in background that HOPS 3.2 doesn't have, so it was removed and ` +
 				`each dashboard now shows what's behind it. To choose others: `},
 		{Change{Kind: ChangePictureMissing, Place: dashPlace, Field: "images", ShowsNow: reasonSlideGone},
-			`Each of the 2 dashboards named "Home": each dashboard's slideshow used a picture that HOPS couldn't find`},
+			`Each of the 2 dashboards named "Home": each dashboard's slideshow used a background that HOPS couldn't find`},
 		{Change{Kind: ChangePictureMissing, Place: tabPlace, Field: "images", ShowsNow: reasonSlideshowEmpty},
 			`with no backgrounds left in it, each tab now shows what's behind it.`},
 		{Change{Kind: ChangeHidden, Place: tilePlace, Field: "iconBgColor", Reason: reasonNoIconOn}, `. Each looks exactly as before. Nothing to do.`},
@@ -116,10 +116,10 @@ func TestAMergedLineSpeaksOfEachThingInItsBody(t *testing.T) {
 		want string
 	}{
 		{Change{Kind: ChangePictureUnusable, Place: tabPlace, Field: "value", Reason: reasonTooBig, ShowsNow: reasonBehind},
-			`Dashboard "Home", tab "Apps": the tab's background picture was bigger than HOPS takes, so it was removed and the ` +
+			`Dashboard "Home", tab "Apps": the tab's background was bigger than HOPS takes, so it was removed and the ` +
 				`tab now shows what's behind it. To choose another: `},
 		{Change{Kind: ChangePictureMissing, Place: tabPlace, Field: "value", ShowsNow: reasonBehind},
-			`Dashboard "Home", tab "Apps": the tab's background picture was one HOPS couldn't find among its files, so it was ` +
+			`Dashboard "Home", tab "Apps": the tab's background was one HOPS couldn't find among its files, so it was ` +
 				`removed and the tab now shows what's behind it. To choose another: `},
 		{Change{Kind: ChangeBuiltInMissing, Place: dashPlace, Field: "value", Old: "/presets/old-sky.jpg", ShowsNow: reasonBehind},
 			`Dashboard "Home": the dashboard had a built-in background that HOPS 3.2 doesn't have, so it was removed and the ` +

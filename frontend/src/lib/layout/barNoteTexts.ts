@@ -7,7 +7,7 @@ export const NOTE_TEXT = {
   unknownShape: (_shape: string) => "This folder's look isn't one this HOPS knows, so it shows as Rounded",
   unknownShapeFix: 'Pick a look in Edit folder › Look',
   unreadableColour: "Its colour can't be read, so the theme colour shows. Pick a colour in Edit folder.",
-  backgroundFailed: "Background image couldn't be loaded",
+  backgroundFailed: "Background couldn't be loaded",
   /**
    * The size notes (folderNotes.boxNotes), in plain words with no grid sizes (owner K2, 2026-11-17): they
    * name what is shown smaller or not shown, and say how to fix it. `names` is "Plex" or "Plex" and 2 more.

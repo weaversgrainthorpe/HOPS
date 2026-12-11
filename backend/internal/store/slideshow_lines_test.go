@@ -32,7 +32,7 @@ func TestASlideshowsRepeatedPicturesAreOneLineSayingHowMany(t *testing.T) {
 		"/presets/old-a.jpg", "/presets/old-b.jpg",
 		"", "  ")
 	for _, want := range []string{
-		slideshowWhere + `used 2 pictures that HOPS couldn't find among its files, so they were removed and the slideshow ` +
+		slideshowWhere + `used 2 backgrounds that HOPS couldn't find among its files, so they were removed and the slideshow ` +
 			`goes on without them. ` + chooseOthers,
 		slideshowWhere + `used 2 pictures from websites, and HOPS couldn't copy them (the websites said they aren't ` +
 			`there), so they were removed and the slideshow goes on without them. Their old addresses are on Settings › ` +
@@ -43,7 +43,7 @@ func TestASlideshowsRepeatedPicturesAreOneLineSayingHowMany(t *testing.T) {
 			`goes on without them. ` + chooseOthers,
 		// Review 3.6c list r3, P3: what the admin sees (the old slideshow skipped a blank picture); r4, R4-10: one "it"
 		// for one thing.
-		slideshowWhere + `had 2 pictures left blank, which the slideshow already skipped, so they were removed; the ` +
+		slideshowWhere + `had 2 backgrounds left blank, which the slideshow already skipped, so they were removed; the ` +
 			`slideshow looks as before. Nothing to do`,
 	} {
 		if !listed(t, in.db, want) {
@@ -60,13 +60,13 @@ func TestASlideshowsRepeatedPicturesAreOneLineSayingHowMany(t *testing.T) {
 // With none of its pictures left, the line says what the tab shows now; one picture is said as one.
 func TestASlideshowWithNonePicturesLeftSaysWhatShows(t *testing.T) {
 	in := slideshowTab(t, "/backgrounds/gone-a.jpg", "/backgrounds/gone-b.jpg")
-	want := slideshowWhere + `used 2 pictures that HOPS couldn't find among its files, so they were removed; with no ` +
+	want := slideshowWhere + `used 2 backgrounds that HOPS couldn't find among its files, so they were removed; with no ` +
 		`backgrounds left in it, the tab now shows what's behind it. ` + chooseOthers
 	if !listed(t, in.db, want) {
 		t.Errorf("not listed:\n%s\nlisting: %q", want, listing(t, in.db))
 	}
 	in = slideshowTab(t, "/backgrounds/gone-a.jpg", "https://pics.example.com/ok-a.png")
-	want = slideshowWhere + `used a picture that HOPS couldn't find among its files, so it was removed and the slideshow ` +
+	want = slideshowWhere + `used a background that HOPS couldn't find among its files, so it was removed and the slideshow ` +
 		`goes on without it. To choose another: open the dashboard, click the pencil in the top bar, then the pencil next ` +
 		`to the tab's name, and choose a background`
 	if !listed(t, in.db, want) {
@@ -104,7 +104,7 @@ func TestBackupsWithNoTimeAreCountedInOneLine(t *testing.T) {
 // left does.
 func TestASlideshowPictureLeftBlankSaysWhatShows(t *testing.T) {
 	in := slideshowTab(t, "", "https://pics.example.com/ok-a.png")
-	want := slideshowWhere + `had a picture left blank, which the slideshow already skipped, so it was removed; the slideshow ` +
+	want := slideshowWhere + `had a background left blank, which the slideshow already skipped, so it was removed; the slideshow ` +
 		`looks as before. Nothing to do`
 	var found *NoticeItem
 	for _, l := range listingLines(t, in.db) {
@@ -119,7 +119,7 @@ func TestASlideshowPictureLeftBlankSaysWhatShows(t *testing.T) {
 		t.Error("a blank picture the slideshow skipped asks nothing, but is a line to look at")
 	}
 	in = slideshowTab(t, "", " ")
-	want = slideshowWhere + `had 2 pictures left blank, so they were left out; with no backgrounds left in it, the tab now ` +
+	want = slideshowWhere + `had 2 backgrounds left blank, so they were left out; with no backgrounds left in it, the tab now ` +
 		`shows what's behind it. ` + chooseOthers
 	if !listed(t, in.db, want) {
 		t.Errorf("not listed:\n%s\nlisting: %q", want, listing(t, in.db))
