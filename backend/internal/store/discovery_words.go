@@ -301,7 +301,7 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 			counted.Text(w.Count) + " of its " + counted.Words(w.Total, "question", "questions") + " for them" + reasonIn(w.Detail) + "."
 	},
 	scanfacts.WarnSSDPCapped: func(w Warning, _ warningContext) string {
-		return fmt.Sprintf("Some smart TVs and media players may be missing: more than %d devices answered, and HOPS asks only the first %d what they are.", w.Count, w.Count)
+		return "Some smart TVs and media players may be missing: more than " + counted.Text(w.Count) + " devices answered, and HOPS asks only the first " + counted.Text(w.Count) + " what they are."
 	},
 	scanfacts.WarnSSDPFailed: func(w Warning, _ warningContext) string {
 		return "Smart TVs and media players may be missing: HOPS couldn't ask for them here" + reasonIn(w.Detail) + "."
