@@ -7,7 +7,7 @@
   import type { DetectorSave, ListedDetector, PictureEntry } from '$lib/generated/wire';
   import type { DetectorRuleKind } from '$lib/generated/lists';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
-  import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST, type DetectorSeed } from '$lib/settings/detectorPatterns';
+  import { detectorRefusal, parsePorts, type DetectorSeed } from '$lib/settings/detectorPatterns';
 
   interface Props {
     /** The detector Edit… opened, as the list sent it; null for a new one (Add detector, or made from a result). */
@@ -90,66 +90,28 @@
       .filter((x) => x.length > 0);
   }
 
-  function parsePorts(s: string): number[] {
-    const out: number[] = [];
-    for (const piece of s.split(/[,\s]+/)) {
-      const p = piece.trim();
-      if (!p) continue;
-      const n = Number(p);
-      if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 65535) {
-        throw new Error(`Invalid port "${p}" — must be an integer 1-65535`);
-      }
-      out.push(n);
-    }
-    return out;
+  /** The save's rules, from the boxes: one per line, blank lines left out. */
+  function rulesNow(): Record<DetectorRuleKind, string[]> {
+    return {
+      path: splitLines(pathsText),
+      'body-contains': splitLines(bodyText),
+      'title-contains': splitLines(titleText),
+      'header-key': splitLines(headersText).map((h) => h.toLowerCase()),
+      'body-pattern': splitLines(bodyPatternsText),
+      'title-pattern': splitLines(titlePatternsText),
+      'header-pattern': splitLines(headerPatternsText),
+      'cert-name': splitLines(certNamesText),
+      'cert-pattern': splitLines(certPatternsText),
+    };
   }
 
+  /**
+   * The server's checks, in its words (detectorRefusal, one wording for each rule): '' when it would be saved. A
+   * saved detector of yours that is Off may have nothing to match (one that only had site icons, no longer used),
+   * so it can still be renamed or kept off; turning it On needs a rule.
+   */
   function validate(): string {
-    if (!name.trim()) return 'Give the detector a name.';
-    if (name.length > 200) return 'Name must be 200 characters or fewer';
-    try {
-      const ports = parsePorts(portsText);
-      if (ports.length === 0) return 'At least one port is required';
-    } catch (e) {
-      return e instanceof Error ? e.message : 'Ports invalid';
-    }
-    for (const path of splitLines(pathsText)) {
-      if (!path.startsWith('/')) return `Path "${path}" must start with /`;
-      if (path.includes('..')) return `Path "${path}" must not contain ..`;
-    }
-    if (urlPath && !urlPath.startsWith('/')) return 'Page to open must start with /';
-    const body = splitLines(bodyText);
-    const title = splitLines(titleText);
-    const headers = splitLines(headersText);
-    for (const b of body) if (b.length < 4) return `Body signature "${b}" is too short (min 4 chars)`;
-    for (const t of title) if (t.length < 3) return `Title signature "${t}" is too short (min 3 chars)`;
-    const lists: Array<[string, string[], (p: string) => string | null, string]> = [
-      ['body patterns', splitLines(bodyPatternsText), checkPattern, 'Body'],
-      ['title patterns', splitLines(titlePatternsText), checkPattern, 'Title'],
-      ['header patterns', splitLines(headerPatternsText), checkHeaderPattern, 'Header'],
-      ['certificate names', splitLines(certNamesText), checkCertName, ''],
-      ['certificate patterns', splitLines(certPatternsText), checkPattern, 'Certificate'],
-    ];
-    let patternCount = 0;
-    for (const [what, items, check, prefix] of lists) {
-      if (items.length > MAX_PER_LIST) return `Too many ${what} (max ${MAX_PER_LIST}, got ${items.length})`;
-      for (const it of items) {
-        const reason = check(it);
-        if (reason) {
-          // Reasons that already name their list (header, certificate name) just get capitalised.
-          const own = reason.startsWith('header pattern') || reason.startsWith('certificate name');
-          return prefix && !own ? `${prefix} ${reason}` : reason[0].toUpperCase() + reason.slice(1);
-        }
-      }
-      patternCount += items.length;
-    }
-    // As the server: a saved detector of yours that is Off may have nothing to match (one that only had
-    // site icons, no longer used), so it can still be renamed or kept off; turning it On needs a rule.
-    const offWithoutRules = mode === 'edit-user' && !enabled;
-    if (body.length + title.length + headers.length + patternCount === 0 && !offWithoutRules) {
-      return 'Add at least one thing to match: page text, page title, header, pattern or certificate name';
-    }
-    return '';
+    return detectorRefusal({ name, urlPath, enabled, ports: parsePorts(portsText), rules: rulesNow() }, mode === 'edit-user');
   }
 
   async function handleSave() {
@@ -183,17 +145,7 @@
         confidence,
         enabled,
         ports: parsePorts(portsText),
-        rules: {
-          path: splitLines(pathsText),
-          'body-contains': splitLines(bodyText),
-          'title-contains': splitLines(titleText),
-          'header-key': splitLines(headersText).map((h) => h.toLowerCase()),
-          'body-pattern': splitLines(bodyPatternsText),
-          'title-pattern': splitLines(titlePatternsText),
-          'header-pattern': splitLines(headerPatternsText),
-          'cert-name': splitLines(certNamesText),
-          'cert-pattern': splitLines(certPatternsText),
-        },
+        rules: rulesNow(),
       };
       await onSave(input);
     } catch (e) {

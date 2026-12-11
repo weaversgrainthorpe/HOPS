@@ -61,7 +61,10 @@ describe('Manage detectors', () => {
     await fireEvent.input(screen.getByLabelText(/^Ports/), { target: { value: '80' } });
     await fireEvent.input(screen.getByLabelText(/Page text patterns/), { target: { value: '.*' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
-    expect((await screen.findByText(/matches the empty string/)).textContent).toContain('.*');
+    // The server's words for the same rule (one wording, review 3.7b M2).
+    expect((await screen.findByText(/matches every page/)).textContent).toBe(
+      'Couldn\'t save the detector, nothing was changed: ".*" in "Page text patterns" matches every page, so it would ' +
+      'recognise any site. Make it match something in particular, then save.');
     expect(m.createDetector).not.toHaveBeenCalled();
   });
 
@@ -237,16 +240,18 @@ describe('Manage detectors', () => {
     expect(alert.closest('[role="dialog"]')).not.toBeNull();
   });
 
-  it('a bare header pattern is refused with a single "Header pattern" prefix', async () => {
+  it('a bare header pattern is refused in the server\'s words, naming the field as it is on screen', async () => {
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
     await fireEvent.input(await screen.findByLabelText(/^Name/), { target: { value: 'X app' } });
     await fireEvent.input(screen.getByLabelText(/^Ports/), { target: { value: '80' } });
     await fireEvent.input(screen.getByLabelText(/Header patterns/), { target: { value: 'server' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
-    const msg = await screen.findByText(/must be "key: pattern"/);
-    expect(msg.textContent).toMatch(/^Header pattern "server"/);
-    expect(msg.textContent).not.toContain('Header header');
+    const msg = await screen.findByText(/a colon, then a pattern/);
+    expect(msg.textContent).toBe('Couldn\'t save the detector, nothing was changed: each line in "Header patterns" is a ' +
+      'header\'s name, a colon, then a pattern, and "server" isn\'t. To match a header being there at all, use "Response ' +
+      'headers present". Change it, then save.');
+    expect(m.createDetector).not.toHaveBeenCalled();
   });
 
   it('a failed load says which list and why, and Retry loads it (review M10)', async () => {

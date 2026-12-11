@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, uniqueName } from '../helpers';
 
-// Manage detectors: pattern and certificate-name fields. A pattern that matches the empty string is
+// Manage detectors: pattern and certificate-name fields. A pattern that matches every page is
 // refused with the reason and nothing is stored; a certificate-name-only detector saves. No scan runs.
 
 const PAGE = '/settings/discovery/detectors';
@@ -44,13 +44,15 @@ async function trackByName(page: Page, name: string) {
   if (hit) created.push(hit.ref);
 }
 
-test('a body pattern that matches the empty string is refused with the reason and nothing is stored', async ({ page }) => {
+test('a body pattern that matches every page is refused with the reason and nothing is stored', async ({ page }) => {
   const name = uniqueName('E2E pat');
   await page.goto(PAGE);
   await fillBasics(page, name);
   await modal(page).getByLabel('Page text patterns (one per line)').fill('.*');
   await modal(page).getByRole('button', { name: 'Create' }).click();
-  await expect(modal(page).locator('.error')).toContainText('matches the empty string');
+  // The server's words for the same rule (one wording, review 3.7b M2).
+  await expect(modal(page).locator('.error')).toHaveText('Couldn\'t save the detector, nothing was changed: ".*" in "Page text patterns" ' +
+    'matches every page, so it would recognise any site. Make it match something in particular, then save.');
   await expect(modal(page)).toBeVisible();
   await modal(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('tbody.detector').filter({ hasText: name })).toHaveCount(0);
@@ -138,7 +140,8 @@ test.describe('detectors with nothing to match', () => {
     await expect(modal(page).getByText('Site icons')).toHaveCount(0);
     await expect(modal(page).getByRole('button', { name: 'Add site icon' })).toHaveCount(0);
     await modal(page).getByRole('button', { name: 'Create' }).click();
-    await expect(modal(page).locator('.error')).toHaveText('Add at least one thing to match: page text, page title, header, pattern or certificate name');
+    await expect(modal(page).locator('.error')).toHaveText("Couldn't save the detector, nothing was changed: add at least one thing to " +
+      'match: page text, page title, header, pattern or certificate name. Then save.');
     await modal(page).getByRole('button', { name: 'Cancel', exact: true }).last().click();
   });
 

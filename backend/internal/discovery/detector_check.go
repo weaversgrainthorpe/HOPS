@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
@@ -17,6 +16,11 @@ import (
 // of yours). It tidies d in place: the name and the certificate names are trimmed, as they are stored.
 // offMayBeEmpty lets a detector that is Off have nothing to match (one whose only rule was its site icons, no
 // longer used): it can still be renamed or kept off; turning it on needs a rule.
+//
+// Twin of the browser's detectorRefusal (frontend/src/lib/settings/detectorPatterns.ts), which the edit dialog
+// runs before it sends anything, in the same words and order (one wording for each rule, review 3.7b M2); the
+// browser leaves to the server what it can't judge the same way (a pattern only Go can read, one too complicated).
+// shared cases: backend/internal/api/testdata/detector_save_rules.json.
 func CheckDefinition(d *scanfacts.Detector, offMayBeEmpty bool) error {
 	d.Name = strings.TrimSpace(d.Name)
 	if d.Name == "" {
@@ -69,7 +73,7 @@ func CheckDefinition(d *scanfacts.Detector, offMayBeEmpty bool) error {
 	} {
 		if n := len(r[l.kind]); n > maxPatternsPerList {
 			return invalid(`"` + l.label + `" can have at most ` + counted.Words(maxPatternsPerList, "line", "lines") + ", and it has " +
-				strconv.Itoa(n) + ". Remove some, then save")
+				counted.Text(n) + ". Remove some, then save")
 		}
 		if l.kind == scanfacts.RuleCertName {
 			continue
@@ -85,7 +89,7 @@ func CheckDefinition(d *scanfacts.Detector, offMayBeEmpty bool) error {
 				expr = strings.TrimSpace(e)
 			}
 			if why := patternProblem(expr); why != "" {
-				return invalid(shownValue(p) + ` in "` + l.label + `" ` + why + ". Change it, then save")
+				return invalid(shownValue(p) + ` in "` + l.label + `" ` + why + ", then save")
 			}
 		}
 	}
@@ -106,24 +110,24 @@ func NothingToMatchRules(rules map[string][]string) bool {
 	return true
 }
 
-// patternProblem is why expr can't be a detector's pattern, in words that follow its value ("isn't a pattern HOPS
-// can read"), or "" when it can.
+// patternProblem is why expr can't be a detector's pattern and what to do about it, in words that follow its value
+// and come before ", then save" ("isn't a pattern HOPS can read. Check …"), or "" when it can.
 func patternProblem(expr string) string {
 	if len(expr) > maxPatternLen {
-		return "is longer than " + counted.Words(maxPatternLen, "character", "characters")
+		return "is longer than " + counted.Words(maxPatternLen, "character", "characters") + ". Shorten it"
 	}
 	re, err := regexp.Compile("(?i)" + expr)
 	if err != nil {
-		return "isn't a pattern HOPS can read (check its brackets and special characters)"
+		return "isn't a pattern HOPS can read. Check its brackets and special characters"
 	}
 	if re.MatchString("") {
-		return "matches every page, so it would recognise anything. Make it match something in particular"
+		return "matches every page, so it would recognise any site. Make it match something in particular"
 	}
 	if checkPatternCost(expr) != nil {
 		return "is too complicated for HOPS to check quickly. Make it simpler"
 	}
 	if len(expr) < minSignatureLen {
-		return "is shorter than " + counted.Words(minSignatureLen, "character", "characters")
+		return "is shorter than " + counted.Words(minSignatureLen, "character", "characters") + ". Make it longer"
 	}
 	return ""
 }

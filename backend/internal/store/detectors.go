@@ -73,10 +73,12 @@ func builtInDetectorFingerprint(key string) (string, bool) {
 
 // The detector refusals.
 const (
-	detectorNoName        = "it needs a name. Type one, then try again"
-	detectorBadPort       = "each port must be a number from 1 to 65535, listed once. Check the Ports box"
-	detectorBadRule       = "one of its signatures is empty or of a kind HOPS doesn't know. Check the signature boxes"
-	detectorBadConfidence = "its confidence isn't one HOPS knows. Choose High, Medium or Low"
+	detectorNoName = "it needs a name. Type one, then try again"
+	// detectorBadPort: the browser's dialog says it in the same words (detectorRefusal, the twin of
+	// discovery.CheckDefinition and of this rule); shared cases: backend/internal/api/testdata/detector_save_rules.json.
+	detectorBadPort       = "each port in Ports must be a number from 1 to 65535, listed only once. Change Ports, then save"
+	detectorBadRule       = "one of the things to match a site by is empty, or of a kind this HOPS doesn't know. Reload the page, make your changes again, then save"
+	detectorBadConfidence = "its confidence isn't one HOPS knows. Choose High or Medium in Confidence, then save"
 	detectorBuiltInGone   = "HOPS has no built-in detector of that name any more. Reload the page"
 	detectorThinOff       = "only a detector of yours, or a built-in you changed, can be switched off"
 	// detectorNothingToMatch: switching on a detector with no rule to match a site by.
@@ -89,8 +91,8 @@ func refusedDetector(what, detail string) *Refused {
 }
 
 func tooManyDetectors() string {
-	return fmt.Sprintf("you have %d detectors of your own, the most HOPS keeps. Delete one you no longer need first",
-		maxDetectorsOfYours)
+	return "you have " + counted.Words(maxDetectorsOfYours, "detector", "detectors") +
+		" of your own, the most HOPS keeps. Delete one you no longer need first"
 }
 
 // checkDetector refuses a definition the database would refuse, in plain words, before anything is written.

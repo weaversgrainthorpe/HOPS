@@ -1,47 +1,134 @@
-// Client-side convenience checks for detector patterns. They mirror the
-// server's rules and wording (backend ValidatePattern) so the admin hears
-// about a bad pattern before saving; the server still decides.
+// The detector dialog's own checks (Settings › Discovery › Detectors, Add detector or Edit…), before it sends
+// anything: the server's rules, first refusal first, in the server's words (one wording for each rule, review 3.7b
+// M2). What the browser can't judge the server's way (a pattern only Go can read, one too complicated for HOPS to
+// check quickly) is left to the server, whose refusal the dialog shows as it comes.
 
 import type { DetectorRuleKind } from '$lib/generated/lists';
+import { countWords, formatCount } from '$lib/utils/formatCount';
 
-export const MAX_PATTERN_LEN = 200;
-export const MIN_PATTERN_LEN = 4;
-export const MAX_PER_LIST = 20;
+const MAX_NAME_LEN = 200;
+const MAX_PATTERN_LEN = 200;
+const MIN_PATTERN_LEN = 4;
+const MAX_PER_LIST = 20;
 
-/** null = ok, otherwise the reason the pattern would be refused. */
-export function checkPattern(p: string): string | null {
-  if (p.length > MAX_PATTERN_LEN) return `pattern "${p}" is too long (max ${MAX_PATTERN_LEN})`;
-  // JavaScript and the server (Go RE2) accept different syntax, e.g. (?s) and
-  // (?P<n>…) are valid on the server only. When JS cannot compile the pattern
-  // it is NOT refused here: the server decides. Only the length rules and,
-  // for patterns JS can compile, the empty-match rule apply client-side.
-  let re: RegExp | null = null;
+/** What every refusal of a detector's save starts with, on the server and here. */
+const REFUSED = "Couldn't save the detector, nothing was changed: ";
+
+/** What the dialog checks: the save's body, its ports as the Ports field gave them (NaN for a piece that isn't a number). */
+export interface DetectorToCheck {
+  name: string;
+  urlPath: string;
+  enabled: boolean;
+  ports: number[];
+  rules: Partial<Record<DetectorRuleKind, string[]>>;
+}
+
+/** The ports typed in Ports ("80, 443 8080"), in order; a piece that isn't a whole number is NaN (detectorRefusal says so). */
+export function parsePorts(text: string): number[] {
+  return text
+    .split(/[,\s]+/)
+    .filter((p) => p !== '')
+    .map((p) => (/^\d+$/.test(p) ? Number(p) : NaN));
+}
+
+/** Its length as the server counts it (bytes of UTF-8). */
+function size(s: string): number {
+  return new TextEncoder().encode(s).length;
+}
+
+/** A value the admin typed, in quotes, cut short when long. */
+function shown(s: string): string {
+  const chars = Array.from(s);
+  return `"${chars.length > 60 ? chars.slice(0, 60).join('') + '…' : s}"`;
+}
+
+/** Why expr can't be a pattern, and what to do, in words before ", then save"; '' when it can or the server decides. */
+function patternProblem(expr: string): string {
+  if (size(expr) > MAX_PATTERN_LEN) return `is longer than ${countWords(MAX_PATTERN_LEN, 'character')}. Shorten it`;
+  let re: RegExp;
   try {
-    re = new RegExp(p, 'i');
+    re = new RegExp(expr, 'i');
   } catch {
-    re = null;
+    return ''; // Go reads patterns JavaScript can't ((?s), (?P<n>…)): the server decides.
   }
-  if (re && re.test('')) return `pattern "${p}" matches the empty string`;
-  if (p.length < MIN_PATTERN_LEN) return `pattern "${p}" is too short (min ${MIN_PATTERN_LEN} chars)`;
-  return null;
+  if (re.test('')) return 'matches every page, so it would recognise any site. Make it match something in particular';
+  if (size(expr) < MIN_PATTERN_LEN) return `is shorter than ${countWords(MIN_PATTERN_LEN, 'character')}. Make it longer`;
+  return '';
 }
 
-/** A header pattern is "name: regexp". */
-export function checkHeaderPattern(p: string): string | null {
-  const i = p.indexOf(':');
-  const key = i < 0 ? '' : p.slice(0, i).trim();
-  const expr = i < 0 ? '' : p.slice(i + 1).trim();
-  if (!key || !expr) {
-    return `header pattern "${p}" must be "key: pattern" (use header keys to match on presence alone)`;
+/**
+ * Why the server would refuse to save d, in its words (the whole sentence the admin sees), or '' when it would save
+ * it or only the server can tell. offMayBeEmpty: a detector of yours being saved Off may have nothing to match.
+ * Twin of the server's discovery.CheckDefinition (backend/internal/discovery/detector_check.go), then the store's
+ * port rule (detectorBadPort, backend/internal/store/detectors.go); shared cases:
+ * backend/internal/api/testdata/detector_save_rules.json.
+ */
+export function detectorRefusal(d: DetectorToCheck, offMayBeEmpty: boolean): string {
+  const no = (why: string) => `${REFUSED}${why}.`;
+  const name = d.name.trim();
+  if (name === '') return no('give it a name in Name, then save');
+  if (size(name) > MAX_NAME_LEN) return no(`its name is longer than ${countWords(MAX_NAME_LEN, 'character')}. Shorten it, then save`);
+  if (d.ports.length === 0) return no('add at least one port in Ports, then save');
+  if (d.urlPath !== '' && !d.urlPath.startsWith('/')) return no('the page in "Page to open" must start with /. Change it, then save');
+  const rules = d.rules;
+  for (const p of rules.path ?? []) {
+    if (!p.startsWith('/') || p.includes('..')) {
+      return no(`each page in "Extra pages to check" must start with / and can't contain "..", and ${shown(p)} doesn't. Change it, then save`);
+    }
   }
-  return checkPattern(expr);
-}
-
-/** Certificate names are plain text, matched as a substring. */
-export function checkCertName(n: string): string | null {
-  if (n.length > MAX_PATTERN_LEN) return `certificate name "${n}" is too long (max ${MAX_PATTERN_LEN})`;
-  if (n.trim().length < MIN_PATTERN_LEN) return `certificate name "${n}" is too short (min ${MIN_PATTERN_LEN} chars)`;
-  return null;
+  const certs = (rules['cert-name'] ?? []).map((n) => n.trim());
+  const lengths: Array<[string[], string, number]> = [
+    [rules['body-contains'] ?? [], 'Page text contains', MIN_PATTERN_LEN],
+    [rules['title-contains'] ?? [], 'Title contains', 3],
+    [certs, 'Certificate names', MIN_PATTERN_LEN],
+  ];
+  for (const [lines, label, min] of lengths) {
+    for (const s of lines) {
+      if (size(s) < min) {
+        return no(`each line in "${label}" needs at least ${countWords(min, 'character')}, and ${shown(s)} is shorter. Make it longer or remove it, then save`);
+      }
+      if (label === 'Certificate names' && size(s) > MAX_PATTERN_LEN) {
+        return no(`each line in "Certificate names" can be at most ${countWords(MAX_PATTERN_LEN, 'character')} long, and ${shown(s)} is longer. Shorten it, then save`);
+      }
+    }
+  }
+  const patterns: Array<[DetectorRuleKind, string]> = [
+    ['body-pattern', 'Page text patterns'], ['title-pattern', 'Title patterns'], ['header-pattern', 'Header patterns'],
+    ['cert-name', 'Certificate names'], ['cert-pattern', 'Certificate patterns'],
+  ];
+  for (const [kind, label] of patterns) {
+    const lines = rules[kind] ?? [];
+    if (lines.length > MAX_PER_LIST) {
+      return no(`"${label}" can have at most ${countWords(MAX_PER_LIST, 'line')}, and it has ${formatCount(lines.length)}. Remove some, then save`);
+    }
+    if (kind === 'cert-name') continue;
+    for (const p of lines) {
+      let expr = p;
+      if (kind === 'header-pattern') {
+        const i = p.indexOf(':');
+        const key = i < 0 ? '' : p.slice(0, i).trim();
+        expr = i < 0 ? '' : p.slice(i + 1).trim();
+        if (key === '' || expr === '') {
+          return no(`each line in "Header patterns" is a header's name, a colon, then a pattern, and ${shown(p)} isn't. To match a header being there at all, use "Response headers present". Change it, then save`);
+        }
+      }
+      const why = patternProblem(expr);
+      if (why) return no(`${shown(p)} in "${label}" ${why}, then save`);
+    }
+  }
+  const nothingToMatch = Object.entries(rules).every(([kind, lines]) => kind === 'path' || (lines ?? []).length === 0);
+  if (nothingToMatch && !(offMayBeEmpty && !d.enabled)) {
+    return no('add at least one thing to match: page text, page title, header, pattern or certificate name. Then save');
+  }
+  // The store's port rule, checked after the definition's (the server's order).
+  const seen = new Set<number>();
+  for (const p of d.ports) {
+    if (!Number.isInteger(p) || p < 1 || p > 65535 || seen.has(p)) {
+      return no('each port in Ports must be a number from 1 to 65535, listed only once. Change Ports, then save');
+    }
+    seen.add(p);
+  }
+  return '';
 }
 
 /**

@@ -190,7 +190,7 @@ func TestADetectorSaveIsRefusedInPlainWords(t *testing.T) {
 	}{
 		{"no name", func(b map[string]any) { b["name"] = "  " }, "give it a name in Name"},
 		{"no port", func(b map[string]any) { b["ports"] = []int{} }, "add at least one port in Ports"},
-		{"a port out of range", func(b map[string]any) { b["ports"] = []int{70000} }, "each port must be a number from 1 to 65535"},
+		{"a port out of range", func(b map[string]any) { b["ports"] = []int{70000} }, "each port in Ports must be a number from 1 to 65535"},
 		{"nothing to match", rules(scanfacts.RulePath, "/login"), "add at least one thing to match"},
 		{"a short page text", rules(scanfacts.RuleBodyContains, "abc"), `"Page text contains" needs at least 4 characters, and "abc" is shorter`},
 		{"a pattern that matches everything", rules(scanfacts.RuleBodyPattern, ".*"), `".*" in "Page text patterns" matches every page`},
@@ -201,7 +201,7 @@ func TestADetectorSaveIsRefusedInPlainWords(t *testing.T) {
 		{"an extra page with ..", func(b map[string]any) {
 			b["rules"] = map[string][]string{scanfacts.RuleTitleContains: {"Lab"}, scanfacts.RulePath: {"/../etc"}}
 		}, `"Extra pages to check" must start with / and can't contain ".."`},
-		{"a confidence HOPS doesn't know", func(b map[string]any) { b["confidence"] = "certain" }, "Choose High, Medium or Low"},
+		{"a confidence HOPS doesn't know", func(b map[string]any) { b["confidence"] = "certain" }, "Choose High or Medium in Confidence"},
 		{"a category that isn't there", func(b map[string]any) { b["category"] = "yours:999" }, "the category you chose isn't there any more"},
 		{"an icon HOPS doesn't have", func(b map[string]any) { b["icon"] = "mdi:nope-not-an-icon" }, "the icon you chose isn't one HOPS has or one of yours"},
 		// R3.3 Q3's rule for a detector: an icon in the old library is no icon HOPS has.
