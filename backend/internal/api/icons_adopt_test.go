@@ -172,6 +172,13 @@ func TestAdoptOrphanIconsUnreadableFileIsANotice(t *testing.T) {
 	if !strings.Contains(text, "cafe.png (it can't be read") || !strings.Contains(text, "empty.png (it can't be read: the file is empty)") {
 		t.Errorf("notice: %q", text)
 	}
+	// The place in words, as the Old files list says it; the server's path is for HOPS's log only (review M3, R29).
+	const lead = "HOPS couldn't add 2 icon files in the folder icons in HOPS's data folder to Settings › Icons: "
+	const tail = ". Tiles that use them may show no icon. Check that HOPS can use its data folder (About HOPS, ⓘ in the " +
+		"top bar, shows where). HOPS tries again when the files change."
+	if !strings.HasPrefix(text, lead) || !strings.HasSuffix(text, tail) || strings.Contains(text, dir) {
+		t.Errorf("notice's words: %q\nwant %q … %q, with no path", text, lead, tail)
+	}
 	// The file is still there, and once readable the next load adopts it and the notice goes.
 	os.Chmod(bad, 0o644)
 	os.Remove(filepath.Join(icons, "empty.png"))
@@ -269,8 +276,13 @@ func TestAdoptUnreadableFolderIsANoticeAboutTheFolder(t *testing.T) {
 			text = m["text"].(string)
 		}
 	}
-	if !strings.Contains(text, "HOPS couldn't look in "+icons) || !strings.Contains(text, "the folder can't be read") || strings.Contains(text, "1 icon file") {
-		t.Errorf("notice: %q", text)
+	// The place in words, as the Old files list says it; the server's path is for HOPS's log only (review M3, R29).
+	const lead = "HOPS couldn't look in the folder icons in HOPS's data folder for icon files to add to Settings › Icons: " +
+		"the folder can't be read"
+	const tail = ". Some of your icons may be missing from that list. Check that HOPS can use its data folder (About HOPS, ⓘ " +
+		"in the top bar, shows where). HOPS tries again each time this page loads."
+	if !strings.HasPrefix(text, lead) || !strings.HasSuffix(text, tail) || strings.Contains(text, dir) || strings.Contains(text, "1 icon file") {
+		t.Errorf("notice: %q\nwant %q … %q, with no path", text, lead, tail)
 	}
 	// Fixed: the next load adds the file and the notice goes.
 	os.Chmod(icons, 0o755)

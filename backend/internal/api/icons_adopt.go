@@ -308,6 +308,10 @@ func readable(path string) error {
 	return nil
 }
 
+// iconsFolderWords is the icons folder as a reader is told it: the place in words, as the Old files list says it
+// (store old_files.go); the server's path is for HOPS's log only (review M3, R29).
+const iconsFolderWords = "the folder icons in HOPS's data folder"
+
 // iconAdoptNotice is the sticky admin notice for icon files that couldn't be
 // added to the library, or a folder or library that couldn't be read. A load
 // tries again when something changed: always after a folder or library
@@ -321,12 +325,11 @@ func (r *Router) iconAdoptNotice() (notice, bool) {
 		r.adoptOrphanIcons()
 	}
 	files, _, folder, _ := r.iconAdopt.snapshot()
-	dir := filepath.Join(r.config.DataDir, "icons")
 	link := &noticeLink{Href: "/settings/icons", Label: "Settings › Icons"}
 	if folder != "" {
 		return notice{
 			ID: "icon-adopt-failed",
-			Text: "HOPS couldn't look in " + dir + " for icon files to add to Settings › Icons: " + folder +
+			Text: "HOPS couldn't look in " + iconsFolderWords + " for icon files to add to Settings › Icons: " + folder +
 				". Some of your icons may be missing from that list. " + checkDataFolder + " HOPS tries again each time this page loads.",
 			Level: "warning", Sticky: true, Link: link,
 		}, true
@@ -338,7 +341,7 @@ func (r *Router) iconAdoptNotice() (notice, bool) {
 		ID: "icon-adopt-failed",
 		Text: fmt.Sprintf("HOPS couldn't add %s in %s to Settings › Icons: %s. "+
 			"Tiles that use %s may show no icon. %s HOPS tries again when the files change.",
-			counted.Words(len(files), "icon file", "icon files"), dir, strings.Join(files, ", "),
+			counted.Words(len(files), "icon file", "icon files"), iconsFolderWords, strings.Join(files, ", "),
 			map[bool]string{true: "it", false: "them"}[len(files) == 1], checkDataFolder),
 		Level:  "warning",
 		Sticky: true,
