@@ -123,7 +123,7 @@ var SlowHostStops = []string{SlowStoppedChecks, SlowStoppedPorts}
 const (
 	NoAnswerBadPort        = "bad-port"         // HOPS doesn't open that port: it isn't for web pages
 	NoAnswerTimeout        = "timeout"          // no answer within the lookup's time
-	NoAnswerNameNotFound   = "name-not-found"   // the name couldn't be found
+	NoAnswerNameNotFound   = "name-not-found"   // no address was found for its name
 	NoAnswerBlocked        = "blocked"          // HOPS does not connect to that kind of address
 	NoAnswerRefused        = "refused"          // nothing is listening there
 	NoAnswerUnreachable    = "unreachable"      // it can't be reached
