@@ -212,6 +212,25 @@ func TestALeftOutAddressThatCantBeSavedIsSaid(t *testing.T) {
 	}
 }
 
+// A gateway record the tables can't take is said on the scan (never missing quietly from Diagnostics); a
+// replaced scan's is not.
+func TestAGatewayThatCantBeSavedIsSaid(t *testing.T) {
+	o, _, _ := newLimitsOrchestrator(t)
+	startRunIn(t, o, "gw")
+	sinkOf(t, o).failWrites = errors.New("disk I/O error")
+	o.saveGateway("gw", &scanfacts.Gateway{State: GatewaySkipped, Kind: GatewayRouter, Problem: scanfacts.GatewayListenOnly})
+	if w := o.Warnings("gw"); !hasWarning(w, scanfacts.WarnGatewayNotSaved) {
+		t.Fatalf("warnings = %+v, want the gateway-not-saved warning", w)
+	}
+	sinkOf(t, o).failWrites = nil
+	startRunIn(t, o, "old")
+	startRunIn(t, o, "new")
+	o.saveGateway("old", &scanfacts.Gateway{State: GatewaySkipped, Kind: GatewayRouter, Problem: scanfacts.GatewayListenOnly})
+	if w := o.Warnings("old"); len(w) != 0 || sinkGateway(t, o) != nil {
+		t.Fatalf("a replaced scan's gateway: warnings %+v, written %+v", w, sinkGateway(t, o))
+	}
+}
+
 // A scan replaced by a newer one (or cleared) stops, and writes nothing more: not even a warning, which would
 // land in the newer scan's page.
 func TestAReplacedScanStopsAndWritesNothingMore(t *testing.T) {

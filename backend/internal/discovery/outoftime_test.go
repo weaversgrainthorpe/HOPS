@@ -160,9 +160,9 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 		t.Errorf("left out = %+v", left)
 	}
 	// Saved for the scan's warning and Diagnostics (Task 119).
-	if slow, err := store.ListSlowHosts("oot"); err != nil || len(slow) != 1 || !slow[0].OutOfTime || slow[0].Host != "127.0.0.1" {
-		t.Errorf("slow machines = %+v, %v; want 127.0.0.1 out of time", slow, err)
-	} else if w := ScanOutOfTimeWarning(slow); !strings.Contains(w, "checking 127.0.0.1,") {
+	if slow := sinkSlow(t, o); len(slow) != 1 || slow["127.0.0.1"].Stopped == "" {
+		t.Errorf("slow machines = %+v; want 127.0.0.1 out of time", slow)
+	} else if w := OutOfTimeWarning([]string{"127.0.0.1"}); !strings.Contains(w, "checking 127.0.0.1,") {
 		t.Errorf("warning = %q", w)
 	}
 
@@ -176,7 +176,7 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	if w := o.Warnings("intime"); len(w) != 0 {
 		t.Errorf("warnings = %+v", w)
 	}
-	if slow, _ := store.ListSlowHosts("intime"); len(slow) != 0 {
+	if slow := sinkSlow(t, o); len(slow) != 0 {
 		t.Errorf("slow machines = %+v, want none", slow)
 	}
 }
@@ -201,7 +201,7 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 	if len(open) != 2 {
 		t.Fatalf("open = %v: the stop came before the ports were found", open)
 	}
-	if slow, _ := store.ListSlowHosts("stop"); len(slow) != 0 {
+	if slow := sinkSlow(t, o); len(slow) != 0 {
 		t.Errorf("slow machines after a Stop = %+v, want none", slow)
 	}
 	if w := o.Warnings("stop"); len(w) != 0 {

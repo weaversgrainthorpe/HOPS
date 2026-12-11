@@ -117,16 +117,29 @@ func ScanOutOfTimeWarning(hosts []*SlowHost) string {
 	return OutOfTimeWarning(addrs)
 }
 
-// noteSlowHost saves h when it ran out of time or a port stopped answering.
-// If it can't be saved, the scan says so (never only in the log).
-func (o *Orchestrator) noteSlowHost(scanID string, h *SlowHost) {
-	if !h.OutOfTime && len(h.StoppedPorts) == 0 {
+// noteSlowHost writes host into the tables when it ran out of time (before
+// its app checks, or before every port was tried) or a port stopped
+// answering. If it can't be saved, the scan says so (never only in the log);
+// a scan replaced by a newer one just stops.
+func (o *Orchestrator) noteSlowHost(scanID, host, hostname string, outOfTime, beforePorts bool, stopped []int) {
+	if !outOfTime && len(stopped) == 0 {
 		return
 	}
-	h.ScanID = scanID
-	if err := o.store.SetSlowHost(h); err != nil {
+	h := scanfacts.SlowHost{Host: host, HostName: hostname, Ports: stopped}
+	switch {
+	case outOfTime && beforePorts:
+		h.Stopped = scanfacts.SlowStoppedPorts
+	case outOfTime:
+		h.Stopped = scanfacts.SlowStoppedChecks
+	}
+	run, ok := o.runOf(scanID)
+	err := errNoRun
+	if ok {
+		err = o.sink.SetSlowHost(sinkCtx(), run, h)
+	}
+	if err != nil && !o.replaced(scanID, err) {
 		slog.Error("discovery: failed to save a slow machine", "component", "discovery",
-			"scan_id", scanID, "host", h.Host, "error", err)
+			"scan_id", scanID, "host", host, "error", err)
 		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSlowHostNotSaved})
 	}
 }

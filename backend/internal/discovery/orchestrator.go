@@ -622,12 +622,12 @@ func (o *Orchestrator) runScan(scanID string) {
 	// Listen only scan or one of this computer only (Task 116). Finding it
 	// never fails the scan: the record says why.
 	gw, hosts := o.planGateway(scanID, scan.CIDR, scan.Intensity, hosts)
-	gwToCheck := gw.State == GatewayNotChecked && gw.Address != ""
+	gwToCheck := gatewayToCheck(gw)
 	checkGateway := func(ctx context.Context, ports []int, hints *PassiveHints, dets []Detector) bool {
 		gp := &gatewayProbe{}
 		// Inside the range: the router ports and the scan's own; outside it,
 		// the router ports only.
-		hit, open := o.probeHostAs(ctx, scanID, gw.Address, gatewayPortsFor(gw.InRange, ports), hints, dets, gp)
+		hit, open := o.probeHostAs(ctx, scanID, gw.Address, gatewayPortsFor(gatewayInRange(gw), ports), hints, dets, gp)
 		state := GatewayChecked
 		if ctx.Err() != nil {
 			if len(open) == 0 {
@@ -637,8 +637,8 @@ func (o *Orchestrator) runScan(scanID string) {
 		} else if gp.outOfTime {
 			state = GatewayOutOfTime // its own time ran out: said, with what answered
 		}
-		gw.State, gw.Name, gw.Answered = state, gp.name, open
-		o.saveGateway(gw)
+		gw.State, gw.Name, gw.Ports = state, gp.name, slices.Clone(open)
+		o.saveGateway(scanID, gw)
 		return hit
 	}
 
@@ -1271,8 +1271,7 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 			slog.Info("discovery: a machine ran out of time", "component", "discovery",
 				"scan_id", scanID, "host", host, "budget", hostBudget.String())
 		}
-		o.noteSlowHost(scanID, &SlowHost{Host: host, Hostname: probe.Hostname, OutOfTime: outOfTime,
-			BeforePorts: outOfTime && portsCut, StoppedPorts: probe.stoppedPorts()})
+		o.noteSlowHost(scanID, host, probe.Hostname, outOfTime, outOfTime && portsCut, probe.stoppedPorts())
 	}
 	if len(probe.OpenPorts) == 0 {
 		noteHost()

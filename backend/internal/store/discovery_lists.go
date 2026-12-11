@@ -53,12 +53,11 @@ var (
 	GatewayKinds  = []string{discovery.GatewayRouter, discovery.GatewayDockerHost}
 	GatewayStates = []string{discovery.GatewayChecked, discovery.GatewayNotFound, discovery.GatewayExcluded,
 		discovery.GatewayNotChecked, discovery.GatewaySkipped, discovery.GatewayStopped, discovery.GatewayOutOfTime}
-	// GatewayProblems: why the gateway wasn't found or wasn't checked (gateway.go's sentences).
-	GatewayProblems = []string{"no-route", "unreadable", "unsupported", "test-build-off", "never-scans", "not-home",
-		"loopback", "listen-only"}
+	// GatewayProblems: why the gateway wasn't found or wasn't checked.
+	GatewayProblems = scanfacts.GatewayProblems
 	// SlowHostStops: what a machine's time ran out before: its app checks, or trying every port. Empty: it
 	// didn't run out of time; only ports stopped answering.
-	SlowHostStops = []string{"checks", "ports"}
+	SlowHostStops = scanfacts.SlowHostStops
 	// FileGroups: as discovery names them, in the order the results page shows them.
 	FileGroups = discovery.FileGroups
 	// PrivateFileGroups hold names or addresses that may be public sites: a backup never holds them (Task 142).

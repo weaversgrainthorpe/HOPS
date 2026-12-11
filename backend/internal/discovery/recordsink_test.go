@@ -247,3 +247,15 @@ func sinkLeftOut(t *testing.T, o *Orchestrator) []scanfacts.LeftOut {
 	t.Helper()
 	return sinkOf(t, o).snapshot().leftOut
 }
+
+// sinkGateway is the gateway record in o's record sink (nil: none written).
+func sinkGateway(t *testing.T, o *Orchestrator) *scanfacts.Gateway {
+	t.Helper()
+	return sinkOf(t, o).snapshot().gateway
+}
+
+// sinkSlow is the slow machines in o's record sink, by address.
+func sinkSlow(t *testing.T, o *Orchestrator) map[string]scanfacts.SlowHost {
+	t.Helper()
+	return sinkOf(t, o).snapshot().slow
+}

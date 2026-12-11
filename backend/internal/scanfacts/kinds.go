@@ -93,3 +93,29 @@ const (
 
 // FetchFailures is every fetch failure, in the order above.
 var FetchFailures = []string{FetchTooLong, FetchClosed, FetchTLS, FetchOther}
+
+// Why the gateway wasn't found or wasn't checked (Gateway.Problem; store.GatewayProblems).
+const (
+	GatewayNoRoute      = "no-route"       // this computer has no IPv4 default route
+	GatewayUnreadable   = "unreadable"     // its network routes couldn't be read
+	GatewayUnsupported  = "unsupported"    // no gateway lookup on this kind of computer
+	GatewayTestBuildOff = "test-build-off" // a dev test build never contacts the real router
+	GatewayNeverScans   = "never-scans"    // its address is one HOPS never scans (Address)
+	GatewayNotHome      = "not-home"       // its address isn't on the home network (Address)
+	GatewayLoopback     = "loopback"       // the scan only covers this computer
+	GatewayListenOnly   = "listen-only"    // a Listen only scan sends nothing
+)
+
+// GatewayProblems is every gateway problem, in the order above.
+var GatewayProblems = []string{GatewayNoRoute, GatewayUnreadable, GatewayUnsupported, GatewayTestBuildOff,
+	GatewayNeverScans, GatewayNotHome, GatewayLoopback, GatewayListenOnly}
+
+// What a slow machine's time ran out before (SlowHost.Stopped; store.SlowHostStops). "": it didn't run out
+// of time; only ports stopped answering.
+const (
+	SlowStoppedChecks = "checks" // its app checks
+	SlowStoppedPorts  = "ports"  // trying every port
+)
+
+// SlowHostStops is every slow-machine stop, in the order above.
+var SlowHostStops = []string{SlowStoppedChecks, SlowStoppedPorts}

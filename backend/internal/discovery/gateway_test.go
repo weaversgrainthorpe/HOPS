@@ -3,7 +3,6 @@ package discovery
 import (
 	"context"
 	"crypto/tls"
-	"database/sql"
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
@@ -63,7 +62,7 @@ func TestParseProcNetRoute(t *testing.T) {
 		got, err := parseProcNetRoute(strings.NewReader(table))
 		if err == nil || errors.Is(err, errNoDefaultRoute) || got != "" {
 			t.Errorf("%s: got %q, %v; want an unreadable-table error", name, got, err)
-		} else if gatewayProblem(err) != gatewayUnreadable {
+		} else if gatewayProblem(err) != scanfacts.GatewayUnreadable {
 			t.Errorf("%s: said as %q", name, gatewayProblem(err))
 		}
 	}
@@ -122,81 +121,93 @@ func TestPlanGateway(t *testing.T) {
 		if _, err := store.CreateScan(id, "x", IntensityLight, "", 0); err != nil {
 			t.Fatal(err)
 		}
+		startRunIn(t, o, id)
+	}
+	// Each record planned is the one written into the tables.
+	written := func(g *scanfacts.Gateway) {
+		t.Helper()
+		if got := sinkGateway(t, o); got == nil || !reflect.DeepEqual(*got, *g) {
+			t.Fatalf("written %+v, planned %+v", got, g)
+		}
 	}
 	// Outside the range: added, first.
 	withGateway(t, "192.168.1.1", nil, false)
 	mk("out")
 	g, hosts := o.planGateway("out", "192.168.5.0/30", IntensityLight, []string{"192.168.5.1", "192.168.5.2"})
-	if !reflect.DeepEqual(hosts, []string{"192.168.1.1", "192.168.5.1", "192.168.5.2"}) || g.InRange || g.State != GatewayNotChecked || g.Kind != GatewayRouter {
+	if !reflect.DeepEqual(hosts, []string{"192.168.1.1", "192.168.5.1", "192.168.5.2"}) || g.InRange == nil || gatewayInRange(g) || g.State != GatewayNotChecked || g.Kind != GatewayRouter {
 		t.Fatalf("outside: %+v %v", g, hosts)
 	}
+	written(g)
 	// Inside the range: moved first, never twice.
 	mk("in")
 	g, hosts = o.planGateway("in", "192.168.1.0/30", IntensityLight, []string{"192.168.1.2", "192.168.1.1"})
-	if !reflect.DeepEqual(hosts, []string{"192.168.1.1", "192.168.1.2"}) || !g.InRange {
+	if !reflect.DeepEqual(hosts, []string{"192.168.1.1", "192.168.1.2"}) || !gatewayInRange(g) {
 		t.Fatalf("inside: %+v %v", g, hosts)
 	}
+	written(g)
 	// Left out with "!": not checked, and said.
 	mk("ex")
 	g, hosts = o.planGateway("ex", "192.168.1.0/30, !192.168.1.1", IntensityLight, []string{"192.168.1.2"})
-	if !reflect.DeepEqual(hosts, []string{"192.168.1.2"}) || g.State != GatewayExcluded {
+	if !reflect.DeepEqual(hosts, []string{"192.168.1.2"}) || g.State != GatewayExcluded || g.InRange != nil {
 		t.Fatalf("excluded: %+v %v", g, hosts)
 	}
+	written(g)
 	// Not found: the scan goes on, and the record says why.
 	withGateway(t, "", errNoDefaultRoute, false)
 	mk("none")
 	g, hosts = o.planGateway("none", "192.168.5.1", IntensityLight, []string{"192.168.5.1"})
-	if !reflect.DeepEqual(hosts, []string{"192.168.5.1"}) || g.State != GatewayNotFound || g.Problem != gatewayNoRoute {
+	if !reflect.DeepEqual(hosts, []string{"192.168.5.1"}) || g.State != GatewayNotFound || g.Problem != scanfacts.GatewayNoRoute ||
+		g.Address != "" {
 		t.Fatalf("none: %+v %v", g, hosts)
 	}
-	saved, err := store.GetScanGateway("none")
-	if err != nil || saved.Lines[0] != "HOPS couldn't find this computer's gateway." {
-		t.Fatalf("saved = %+v, %v", saved, err)
-	}
+	written(g)
 	// Routes that can't be read: said, never a raw error.
 	withGateway(t, "", errors.New("open /proc/net/route: permission denied"), false)
 	mk("unread")
 	g, _ = o.planGateway("unread", "192.168.5.1", IntensityLight, []string{"192.168.5.1"})
-	if g.Problem != gatewayUnreadable {
+	if g.State != GatewayNotFound || g.Problem != scanfacts.GatewayUnreadable {
 		t.Fatalf("unreadable: %+v", g)
 	}
+	written(g)
 	// An address HOPS never scans.
 	withGateway(t, "169.254.1.1", nil, false)
 	mk("ll")
 	g, hosts = o.planGateway("ll", "192.168.5.1", IntensityLight, []string{"192.168.5.1"})
-	if g.State != GatewayNotFound || !strings.Contains(g.Problem, "169.254.1.1") || len(hosts) != 1 {
+	if g.State != GatewayNotFound || g.Problem != scanfacts.GatewayNeverScans || g.Address != "169.254.1.1" || len(hosts) != 1 {
 		t.Fatalf("link-local: %+v %v", g, hosts)
 	}
+	written(g)
 	// A scan of this computer only, or a Listen only scan: not looked up,
 	// not checked, and said.
 	lookups := 0
 	findGateway = func() (string, error) { lookups++; return "192.168.1.1", nil }
 	mk("lo")
 	g, hosts = o.planGateway("lo", "127.0.0.1/30", IntensityLight, []string{"127.0.0.1", "127.0.0.2"})
-	if g.State != GatewaySkipped || len(hosts) != 2 || lookups != 0 {
+	if g.State != GatewaySkipped || g.Problem != scanfacts.GatewayLoopback || len(hosts) != 2 || lookups != 0 {
 		t.Fatalf("loopback: %+v %v lookups=%d", g, hosts, lookups)
 	}
-	if saved, _ := store.GetScanGateway("lo"); !reflect.DeepEqual(saved.Lines, []string{"This scan only covers this computer, so the router wasn't checked."}) {
-		t.Fatalf("loopback lines = %q", saved.Lines)
-	}
+	written(g)
 	mk("listen")
 	g, hosts = o.planGateway("listen", "192.168.5.0/30", IntensityPassive, []string{"192.168.5.1"})
-	if g.State != GatewaySkipped || len(hosts) != 1 || lookups != 0 || GatewayLines(g)[0] != gatewayLineListenOnly {
+	if g.State != GatewaySkipped || len(hosts) != 1 || lookups != 0 || g.Problem != scanfacts.GatewayListenOnly {
 		t.Fatalf("listen only: %+v %v lookups=%d", g, hosts, lookups)
 	}
+	written(g)
 	if onlyLoopback([]string{"127.0.0.1", "192.168.1.5"}) || !onlyLoopback([]string{"127.0.0.1", "127.8.9.10", "::1"}) || onlyLoopback(nil) {
 		t.Fatal("onlyLoopback")
 	}
 
 	// A public gateway (a hosted server, a modem in bridge mode) is never
-	// contacted or labelled; the line says so.
+	// contacted or checked; its address is kept only for the words that say
+	// so (store's gatewayProblemWords).
 	findGateway = func() (string, error) { return "203.0.113.1", nil }
 	mk("public")
 	g, hosts = o.planGateway("public", "192.168.5.1", IntensityLight, []string{"192.168.5.1"})
-	if g.State != GatewaySkipped || g.Address != "" || !reflect.DeepEqual(hosts, []string{"192.168.5.1"}) ||
-		!reflect.DeepEqual(GatewayLines(g), []string{"This computer's gateway (203.0.113.1) isn't on your home network, so HOPS didn't check it."}) {
-		t.Fatalf("public: %+v %v %q", g, hosts, GatewayLines(g))
+	if g.State != GatewaySkipped || g.Problem != scanfacts.GatewayNotHome || g.Address != "203.0.113.1" ||
+		!reflect.DeepEqual(hosts, []string{"192.168.5.1"}) {
+		t.Fatalf("public: %+v %v", g, hosts)
 	}
+	written(g)
 	if ip, _, _ := o.GatewayToCheck(); ip != "" {
 		t.Fatalf("public gateway counted: %q", ip)
 	}
@@ -212,7 +223,7 @@ func TestPlanGateway(t *testing.T) {
 	withGateway(t, "192.168.1.1", nil, false)
 	o.LookUpGatewayWith(NoGateway)
 	mk("injected")
-	if g, _ = o.planGateway("injected", "192.168.5.1", IntensityLight, []string{"192.168.5.1"}); g.State != GatewayNotFound {
+	if g, _ = o.planGateway("injected", "192.168.5.1", IntensityLight, []string{"192.168.5.1"}); g.State != GatewayNotFound || g.Problem != scanfacts.GatewayNoRoute {
 		t.Fatalf("injected: %+v", g)
 	}
 }
@@ -223,11 +234,18 @@ func TestGatewayDockerLabelling(t *testing.T) {
 	if _, err := store.CreateScan("d", "x", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "d")
 	g, _ := o.planGateway("d", "192.168.1.0/30", IntensityLight, []string{"192.168.1.1"})
-	if g.Kind != GatewayDockerHost || g.RowNote() != "This computer (Docker host)" {
-		t.Fatalf("docker: %+v note %q", g, g.RowNote())
+	if g.Kind != GatewayDockerHost || g.Address != "172.17.0.1" || sinkGateway(t, o).Kind != GatewayDockerHost {
+		t.Fatalf("docker: %+v", g)
 	}
-	lines := GatewayLines(g)
+	// Diagnostics' words for such a record, as old scans keep it (read from
+	// the old store until the screens move).
+	old := &ScanGateway{Address: g.Address, Kind: g.Kind, State: g.State}
+	if old.RowNote() != "This computer (Docker host)" {
+		t.Fatalf("docker note %q", old.RowNote())
+	}
+	lines := GatewayLines(old)
 	if lines[0] != "HOPS runs in Docker, so it can't see your router as its gateway. Add your router's address to the scan range to include it." {
 		t.Fatalf("lines = %q", lines)
 	}
@@ -256,7 +274,7 @@ func TestGatewayLines(t *testing.T) {
 		g    ScanGateway
 		want []string
 	}{
-		{"not found", ScanGateway{State: GatewayNotFound, Kind: GatewayRouter, Problem: gatewayNoRoute}, []string{
+		{"not found", ScanGateway{State: GatewayNotFound, Kind: GatewayRouter, Problem: "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."}, []string{
 			"HOPS couldn't find this computer's gateway.",
 			"This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway).",
 			"To include your router, add its address (for example 192.168.1.1) to the scan range.",
@@ -281,7 +299,7 @@ func TestGatewayLines(t *testing.T) {
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"The scan range leaves it out (with !), so HOPS didn't check it.",
 		}},
-		{"skipped", ScanGateway{State: GatewaySkipped, Kind: GatewayRouter, Problem: gatewayLineLoopback}, []string{
+		{"skipped", ScanGateway{State: GatewaySkipped, Kind: GatewayRouter, Problem: "This scan only covers this computer, so the router wasn't checked."}, []string{
 			"This scan only covers this computer, so the router wasn't checked.",
 		}},
 		{"stopped partway", ScanGateway{State: GatewayStopped, Kind: GatewayRouter, Address: "192.168.1.1", Answered: []int{80}}, []string{
@@ -294,7 +312,7 @@ func TestGatewayLines(t *testing.T) {
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"The scan stopped before HOPS checked it.",
 		}},
-		{"Docker, not found", ScanGateway{State: GatewayNotFound, Kind: GatewayDockerHost, Problem: gatewayNoRoute}, []string{
+		{"Docker, not found", ScanGateway{State: GatewayNotFound, Kind: GatewayDockerHost, Problem: "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."}, []string{
 			"HOPS couldn't find this computer's gateway.",
 			"This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway).",
 			"HOPS runs in Docker, so it can't see your router as its gateway. Add your router's address to the scan range to include it.",
@@ -504,12 +522,10 @@ func TestScanChecksGateway(t *testing.T) {
 	if sweptHas("127.0.0.1") || !sweptHas("127.0.0.2") {
 		t.Fatalf("SNMP sweep = %v: the gateway outside the range must not be in it", swept.Load())
 	}
-	g, err := store.GetScanGateway("outside")
-	if err != nil || g.State != GatewayChecked || g.InRange || !reflect.DeepEqual(g.Answered, []int{port}) {
-		t.Fatalf("outside = %+v, %v", g, err)
-	}
-	if g.Note != "Your router (this computer's gateway)" {
-		t.Errorf("note = %q", g.Note)
+	g := sinkGateway(t, o)
+	if g == nil || g.State != GatewayChecked || g.InRange == nil || *g.InRange || g.Kind != GatewayRouter ||
+		g.Address != "127.0.0.1" || !reflect.DeepEqual(g.Ports, []int{port}) {
+		t.Fatalf("outside = %+v", g)
 	}
 	rows, _ := store.ListResults("outside")
 	var gwRows []*Result
@@ -528,8 +544,8 @@ func TestScanChecksGateway(t *testing.T) {
 	if !sweptHas("127.0.0.1") {
 		t.Errorf("inside the range, the gateway is an ordinary address of the scan: SNMP sweep = %v", swept.Load())
 	}
-	g, _ = store.GetScanGateway("inside")
-	if g.State != GatewayChecked || !g.InRange {
+	g = sinkGateway(t, o)
+	if g == nil || g.State != GatewayChecked || !gatewayInRange(g) {
 		t.Fatalf("inside = %+v", g)
 	}
 	if n := roots.Load(); n != 1 {
@@ -542,8 +558,8 @@ func TestScanChecksGateway(t *testing.T) {
 	// Left out with "!".
 	roots.Store(0)
 	runLoopbackScan(t, o, store, "excluded", "127.0.0.2, !127.0.0.1", IntensityLight)
-	g, _ = store.GetScanGateway("excluded")
-	if g.State != GatewayExcluded || roots.Load() != 0 {
+	g = sinkGateway(t, o)
+	if g == nil || g.State != GatewayExcluded || roots.Load() != 0 {
 		t.Fatalf("excluded = %+v, asked %d times", g, roots.Load())
 	}
 
@@ -552,17 +568,12 @@ func TestScanChecksGateway(t *testing.T) {
 	coversOnlyThisComputer = onlyLoopback
 	roots.Store(0)
 	runLoopbackScan(t, o, store, "lo", "127.0.0.2", IntensityLight)
-	g, _ = store.GetScanGateway("lo")
-	if g.State != GatewaySkipped || roots.Load() != 0 {
+	g = sinkGateway(t, o)
+	if g == nil || g.State != GatewaySkipped || g.Problem != scanfacts.GatewayLoopback || roots.Load() != 0 {
 		t.Fatalf("loopback = %+v, asked %d times", g, roots.Load())
 	}
-
-	if err := store.DeleteScan("outside"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.GetScanGateway("outside"); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("after delete: %v", err)
-	}
+	// A new scan's start removes the previous one's gateway first: store's
+	// TestStartingAScanRemovesThePreviousOneFirst.
 }
 
 // Not found: the scan still completes, and Diagnostics says why.
@@ -575,9 +586,8 @@ func TestScanWithoutGatewayCompletes(t *testing.T) {
 	if sc.State != StateComplete {
 		t.Fatalf("scan = %+v", sc)
 	}
-	g, err := store.GetScanGateway("nogw")
-	if err != nil || g.State != GatewayNotFound || g.Lines[0] != gatewayLineNotFound {
-		t.Fatalf("gateway = %+v, %v", g, err)
+	if g := sinkGateway(t, o); g == nil || g.State != GatewayNotFound || g.Problem != scanfacts.GatewayNoRoute {
+		t.Fatalf("gateway = %+v", g)
 	}
 }
 

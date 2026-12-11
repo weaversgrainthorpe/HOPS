@@ -100,12 +100,8 @@ func TestQNAPLike404sDontUseUpTheTime(t *testing.T) {
 	if n := int(ran.Load()); n != len(dets) {
 		t.Errorf("%d of %d app checks ran", n, len(dets))
 	}
-	slow, err := store.ListSlowHosts("qnap")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(slow) != 0 {
-		t.Errorf("slow-machine records = %+v, want none (no out-of-time, no port stopped)", slow[0])
+	if slow := sinkSlow(t, o); len(slow) != 0 {
+		t.Errorf("slow-machine records = %+v, want none (no out-of-time, no port stopped)", slow)
 	}
 	if w := o.Warnings("qnap"); len(w) != 0 {
 		t.Errorf("warnings = %+v, want none", w)
@@ -221,8 +217,8 @@ func TestStalledPageIsJudgedOnWhatArrived(t *testing.T) {
 	}
 	startRunIn(t, o, "stall")
 	o.probeHostAs(context.Background(), "stall", "127.0.0.1", []int{html.port, plain.port}, nil, nil, nil)
-	if slow, err := store.ListSlowHosts("stall"); err != nil || len(slow) != 0 {
-		t.Errorf("slow-machine records %d (err %v), want none: a stall is an answer", len(slow), err)
+	if slow := sinkSlow(t, o); len(slow) != 0 {
+		t.Errorf("slow-machine records %+v, want none: a stall is an answer", slow)
 	}
 	rows, _ := store.ListResults("stall")
 	if !slices.ContainsFunc(rows, func(r *Result) bool { return r.Port == html.port }) {

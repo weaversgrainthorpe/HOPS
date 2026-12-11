@@ -19,7 +19,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Task 116: a Light or Thorough scan also checks this computer's default
@@ -65,21 +64,7 @@ const (
 	gatewayLineNotChecked   = "The scan stopped before HOPS checked it."
 	gatewayLineStopped      = "The scan stopped while HOPS was checking it, so not every port was tried."
 	gatewayLineOutOfTime    = "HOPS ran out of time checking it, so some ports may not have been tried. What it couldn't finish is under Not listed, with why."
-	gatewayLineLoopback     = "This scan only covers this computer, so the router wasn't checked."
-	gatewayLineListenOnly   = "A Listen only scan sends nothing to any address, so the router wasn't checked."
 	gatewayLineNoneAnswered = "None of these ports answered, so HOPS found no web page on it. Its page may be on another port, or it may not accept connections from this computer."
-)
-
-// Why the gateway wasn't found, in plain words (Problem).
-const (
-	gatewayNoRoute     = "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."
-	gatewayUnreadable  = "HOPS couldn't read this computer's network routes. " + plainerr.LogsHaveReason + "."
-	gatewayUnsupported = "HOPS can't look up the gateway on this kind of computer."
-	gatewayNeverScans  = "Its address, %s, is one HOPS never scans (link-local, multicast, reserved or unspecified)."
-	// gatewayNotHome: the gateway is a public address (a hosted server, a
-	// modem in bridge mode): Discovery never contacts a public address it
-	// found by itself (the file check's homeAddrIP rule).
-	gatewayNotHome = "This computer's gateway (%s) isn't on your home network, so HOPS didn't check it."
 )
 
 var (
@@ -107,7 +92,7 @@ func (o *Orchestrator) GatewayToCheck() (ip, kind string, unknown bool) {
 	ip, problem, err := o.resolveGateway()
 	if err != nil {
 		logGatewayError("", err)
-		return "", "", gatewayProblem(err) == gatewayUnreadable
+		return "", "", gatewayProblem(err) == scanfacts.GatewayUnreadable
 	}
 	if problem != "" {
 		return "", "", false
@@ -134,9 +119,12 @@ func (o *Orchestrator) resolveGateway() (ip, problem string, err error) {
 	a, ok := netguard.ParseIP(ip)
 	switch {
 	case !ok || netguard.Blocked(a):
-		return ip, fmt.Sprintf(gatewayNeverScans, ip), nil
+		return ip, scanfacts.GatewayNeverScans, nil
 	case !homeAddrIP(a):
-		return ip, fmt.Sprintf(gatewayNotHome, ip), nil
+		// A public address (a hosted server, a modem in bridge mode):
+		// Discovery never contacts a public address it found by itself (the
+		// file check's homeAddrIP rule).
+		return ip, scanfacts.GatewayNotHome, nil
 	}
 	return ip, "", nil
 }
@@ -401,24 +389,22 @@ func portList(ports []int) string {
 	return strings.Join(s[:len(s)-1], ", ") + " and " + s[len(s)-1]
 }
 
-// gatewayProblem is why the gateway couldn't be found, in plain words.
+// gatewayProblem is why the gateway couldn't be found (a GatewayProblems kind).
 func gatewayProblem(err error) string {
 	switch {
 	case errors.Is(err, errNoDefaultRoute):
-		return gatewayNoRoute
+		return scanfacts.GatewayNoRoute
 	case errors.Is(err, errGatewayUnsupported):
-		return gatewayUnsupported
+		return scanfacts.GatewayUnsupported
 	case errors.Is(err, errGatewayOff):
-		return gatewayOffWords
+		return scanfacts.GatewayTestBuildOff
 	}
-	return gatewayUnreadable
+	return scanfacts.GatewayUnreadable
 }
 
 // errGatewayOff: a dev test build (--no-lan-multicast) never contacts the
 // real network's router.
 var errGatewayOff = errors.New("discovery: the gateway check is off in this dev test build")
-
-const gatewayOffWords = "The gateway check is switched off in this test build of HOPS."
 
 // targetsExclude reports whether the scan's targets leave ip out with "!" or
 // "NOT " (expandTargets' exclusions).
@@ -445,19 +431,19 @@ func targetsExclude(input, ip string) bool {
 // already expanded) and records it. It returns the record, and hosts with the
 // gateway first when it is to be checked: added when outside the range, moved
 // to the front (never twice) when inside, so it is checked early.
-func (o *Orchestrator) planGateway(scanID, targets, intensity string, hosts []string) (*ScanGateway, []string) {
-	g := &ScanGateway{ScanID: scanID, State: GatewayNotChecked, Kind: GatewayRouter}
+func (o *Orchestrator) planGateway(scanID, targets, intensity string, hosts []string) (*scanfacts.Gateway, []string) {
+	g := &scanfacts.Gateway{State: GatewayNotChecked, Kind: GatewayRouter}
 	// Not checked at all (no lookup, no connection) when the scan covers
 	// only this computer, or is Listen only, which sends nothing. A test
 	// suite scanning loopback therefore never contacts the real router.
 	switch {
 	case coversOnlyThisComputer(hosts):
-		g.State, g.Problem = GatewaySkipped, gatewayLineLoopback
-		o.saveGateway(g)
+		g.State, g.Problem = GatewaySkipped, scanfacts.GatewayLoopback
+		o.saveGateway(scanID, g)
 		return g, hosts
 	case intensity == IntensityPassive:
-		g.State, g.Problem = GatewaySkipped, gatewayLineListenOnly
-		o.saveGateway(g)
+		g.State, g.Problem = GatewaySkipped, scanfacts.GatewayListenOnly
+		o.saveGateway(scanID, g)
 		return g, hosts
 	}
 	if dockerBridged() {
@@ -468,41 +454,51 @@ func (o *Orchestrator) planGateway(scanID, targets, intensity string, hosts []st
 	case err != nil:
 		logGatewayError(scanID, err)
 		g.State, g.Problem = GatewayNotFound, gatewayProblem(err)
-		o.saveGateway(g)
+		o.saveGateway(scanID, g)
 		return g, hosts
-	case problem == fmt.Sprintf(gatewayNotHome, ip):
-		// Not checked, not labelled: its address is only named in the line.
-		g.State, g.Problem = GatewaySkipped, problem
-		o.saveGateway(g)
+	case problem == scanfacts.GatewayNotHome:
+		// Not checked, not labelled: its address is only named in the words.
+		g.State, g.Problem, g.Address = GatewaySkipped, problem, ip
+		o.saveGateway(scanID, g)
 		return g, hosts
 	case problem != "":
-		g.State, g.Problem = GatewayNotFound, problem
-		o.saveGateway(g)
+		g.State, g.Problem, g.Address = GatewayNotFound, problem, ip
+		o.saveGateway(scanID, g)
 		return g, hosts
 	}
 	g.Address = ip
 	if targetsExclude(targets, ip) {
 		g.State = GatewayExcluded
-		o.saveGateway(g)
+		o.saveGateway(scanID, g)
 		return g, hosts
 	}
+	inRange := false
 	out := make([]string, 0, len(hosts)+1)
 	out = append(out, ip)
 	for _, h := range hosts {
 		if h == ip {
-			g.InRange = true
+			inRange = true
 			continue
 		}
 		out = append(out, h)
 	}
-	o.saveGateway(g)
+	g.InRange = &inRange
+	o.saveGateway(scanID, g)
 	return g, out
+}
+
+// gatewayInRange: the gateway to check is in the scan range.
+func gatewayInRange(g *scanfacts.Gateway) bool { return g.InRange != nil && *g.InRange }
+
+// gatewayToCheck: planGateway left the gateway to be checked.
+func gatewayToCheck(g *scanfacts.Gateway) bool {
+	return g.State == GatewayNotChecked && g.Address != ""
 }
 
 // passiveHosts is the scan's addresses for the passive prelude: hosts
 // without the gateway when planGateway added it from outside the range.
-func passiveHosts(g *ScanGateway, hosts []string) []string {
-	if g == nil || g.InRange || g.State != GatewayNotChecked || g.Address == "" || len(hosts) == 0 || hosts[0] != g.Address {
+func passiveHosts(g *scanfacts.Gateway, hosts []string) []string {
+	if g == nil || gatewayInRange(g) || !gatewayToCheck(g) || len(hosts) == 0 || hosts[0] != g.Address {
 		return hosts
 	}
 	return hosts[1:]
@@ -546,11 +542,18 @@ func gatewayPortsFor(inRange bool, scanPorts []int) []int {
 	return out
 }
 
-// saveGateway stores the scan's gateway record. If it can't, the scan says so.
-func (o *Orchestrator) saveGateway(g *ScanGateway) {
-	if err := o.store.SetScanGateway(g); err != nil {
-		slog.Error("discovery: failed to save the gateway check", "component", "discovery", "scan_id", g.ScanID, "error", err)
-		o.addWarning(g.ScanID, scanfacts.Warning{Kind: scanfacts.WarnGatewayNotSaved})
+// saveGateway writes the scan's gateway record into the tables. If it can't,
+// the scan says so (never only in the log); a scan replaced by a newer one
+// just stops.
+func (o *Orchestrator) saveGateway(scanID string, g *scanfacts.Gateway) {
+	run, ok := o.runOf(scanID)
+	err := errNoRun
+	if ok {
+		err = o.sink.SetGateway(sinkCtx(), run, *g)
+	}
+	if err != nil && !o.replaced(scanID, err) {
+		slog.Error("discovery: failed to save the gateway check", "component", "discovery", "scan_id", scanID, "error", err)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnGatewayNotSaved})
 	}
 }
 

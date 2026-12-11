@@ -105,24 +105,24 @@ func leftOutWords(l LeftOut) string {
 	return unrecognised("HOPS left this address out", l.Reason)
 }
 
-// gatewayProblemWords: why the gateway wasn't found or wasn't checked (gateway.go's sentences).
+// gatewayProblemWords: why the gateway wasn't found or wasn't checked.
 func gatewayProblemWords(problem, address string) string {
 	switch problem {
-	case "no-route":
+	case scanfacts.GatewayNoRoute:
 		return "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."
-	case "unreadable":
+	case scanfacts.GatewayUnreadable:
 		return "HOPS couldn't read this computer's network routes. " + plainerr.LogsHaveReason + "."
-	case "unsupported":
+	case scanfacts.GatewayUnsupported:
 		return "HOPS can't look up the gateway on this kind of computer."
-	case "test-build-off":
+	case scanfacts.GatewayTestBuildOff:
 		return "The gateway check is switched off in this test build of HOPS."
-	case "never-scans":
+	case scanfacts.GatewayNeverScans:
 		return "Its address, " + address + ", is one HOPS never scans (link-local, multicast, reserved or unspecified)."
-	case "not-home":
+	case scanfacts.GatewayNotHome:
 		return "This computer's gateway (" + address + ") isn't on your home network, so HOPS didn't check it."
-	case "loopback":
+	case scanfacts.GatewayLoopback:
 		return "This scan only covers this computer, so the router wasn't checked."
-	case "listen-only":
+	case scanfacts.GatewayListenOnly:
 		return "A Listen only scan sends nothing to any address, so the router wasn't checked."
 	}
 	return unrecognised("HOPS didn't check this computer's gateway", problem) + "."
