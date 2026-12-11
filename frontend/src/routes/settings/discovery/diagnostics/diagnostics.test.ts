@@ -23,6 +23,7 @@ import { page } from '$app/state';
 // The test stand-in's page (a plain object): its url is swapped per test.
 const statePage = page as unknown as { url: URL };
 import Page from './+page.svelte';
+import { ROW_NO_ICON, SITE_NO_ICON } from '$lib/settings/discoveryRowTile';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
@@ -249,6 +250,26 @@ describe('Diagnostics › Unrecognised services', () => {
     expect(within(found).getByTestId('row-icon').querySelector('[data-one-icon="name"]')).not.toBeNull();
     // R1: never a picture from outside HOPS.
     expect(document.querySelector('img')).toBeNull();
+  });
+
+  it("the icon cell is the scan page's (review 3.7b N6): one size, No icon said as a dash, no icon found as the placeholder", async () => {
+    m.getDiagnostics.mockResolvedValue(answer({
+      scan: latest({ icons: [{ ref: 'mdi:printer', name: 'Printer' }] }),
+      unidentified: [
+        row(1, 'Plain'),
+        row(2, 'Chose none', { icon: 'mdi:printer', edits: { icon: 'none', edited: true } as ShownResult['edits'] }),
+        row(3, 'Held', { pageIconUrl: 'http://192.0.2.5:2283/favicon.ico', pageIconHeld: true }),
+      ],
+    }));
+    render(Page);
+    const none = (await screen.findByText('Chose none')).closest('tr')!;
+    const dash = within(none).getByRole('img', { name: ROW_NO_ICON });
+    expect(dash.textContent).toBe('—');
+    expect(dash.querySelector('svg')).toBeNull();
+    const plain = screen.getByText('Plain').closest('tr')!;
+    expect(within(plain).getByRole('img', { name: SITE_NO_ICON }).textContent).not.toBe('—');
+    const img = within(screen.getByText('Held').closest('tr')!).getByTestId('held-page-icon');
+    expect([img.getAttribute('width'), img.getAttribute('height')]).toEqual(['24', '24']);
   });
 
   it("a row whose icon HOPS holds shows it, sent by HOPS itself; one gone since says so", async () => {

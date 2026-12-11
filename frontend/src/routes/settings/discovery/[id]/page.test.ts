@@ -276,6 +276,8 @@ describe('discovery row icons', () => {
     expect(cell(1).querySelector('[data-one-icon="name"]')).not.toBeNull();
     expect(within(cell(1)).queryByRole('img')).toBeNull();
     expect(cell(2).querySelector('img')?.getAttribute('src')).toBe(api.heldPageIconAddress(2));
+    // One cell for both pages (review 3.7b N6): every picture at one size.
+    expect([cell(2).querySelector('img')?.getAttribute('width'), cell(2).querySelector('img')?.getAttribute('height')]).toEqual(['24', '24']);
     within(cell(3)).getByRole('img', { name: SITE_ICON_NOT_HELD });
     const blank = within(cell(4)).getByRole('img', { name: SITE_NO_ICON });
     expect(blank.getAttribute('title')).toBeNull(); // rulebook 33: the HOPS hover card, never a native title

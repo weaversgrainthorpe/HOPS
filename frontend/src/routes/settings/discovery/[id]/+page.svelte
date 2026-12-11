@@ -20,7 +20,6 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import OneIcon from '$lib/components/shared/OneIcon.svelte';
-  import { hoverCard } from '$lib/utils/hoverCard';
   import Button from '$lib/components/shared/Button.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { isValidUrl } from '$lib/utils/url';
@@ -31,7 +30,7 @@
   import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
   import {
-    getLatestScan, cancelLatestScan, clearScan, setResult, addResults, startScan, heldPageIconAddress, httpStatusOf,
+    getLatestScan, cancelLatestScan, clearScan, setResult, addResults, startScan, httpStatusOf,
     createDetector, EditLeaseError, FieldError,
     type ScanAnswer, type ShownResult, type Edits, type PromoteTarget,
   } from '$lib/utils/api';
@@ -44,7 +43,8 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '$lib/settings/discoverySelection';
-  import { rowIcon, rowIconWords, rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor, ROW_PLACEHOLDER_ICON } from '$lib/settings/discoveryRowTile';
+  import { rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
   import { provideIconEntries } from '$lib/icons/iconPointer';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote } from '$lib/settings/fileSites';
@@ -669,8 +669,6 @@
              the two lines share hover, the selected look and one separator. -->
     {#each rows as r (r.id)}
           {@const isAdded = r.added}
-          {@const shown = rowIcon(r, icons)}
-          {@const iconWords = rowIconWords(shown, !!iconsNotLoaded[r.id])}
           {@const rowName = rowNameOf(r)}
           {@const addr = urlDrafts[r.id] || r.url}
           <tbody class="result row-group" class:selected={selected[r.id]} class:promoted={isAdded} data-result-id={r.id}>
@@ -687,22 +685,7 @@
                   />
                 {/if}
               </td>
-              <!-- Exactly the icon the tile gets (the server's rule: Edit…'s choice, else the one HOPS found, else the
-                   site's own, which only ever comes from HOPS itself, never the site's address). -->
-              <td class="icon-cell" data-testid="row-icon" data-icon={shown.kind === 'pointer' ? shown.entry.ref : ''}>
-                {#if iconWords}
-                  {#if shown.kind === 'none'}
-                    <span class="muted small" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}>—</span>
-                  {:else}
-                    <span class="no-site-icon" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}><Icon icon={ROW_PLACEHOLDER_ICON} width="24" class="muted-icon" /></span>
-                  {/if}
-                {:else if shown.kind === 'page'}
-                  <img src={heldPageIconAddress(r.id)} alt="" class="row-icon" data-testid="held-page-icon"
-                    onerror={() => (iconsNotLoaded[r.id] = true)} />
-                {:else if shown.kind === 'pointer'}
-                  <OneIcon icon={shown.entry} size={24} />
-                {/if}
-              </td>
+              <DiscoveryRowIcon row={r} {icons} notLoaded={!!iconsNotLoaded[r.id]} onNotLoaded={() => (iconsNotLoaded[r.id] = true)} />
               <td class:mono={!fromFile}>
                 {#if fromFile}
                   <!-- From your file: the address in full, as the file wrote it, with its path. -->
@@ -1213,14 +1196,6 @@
   table.results tbody.result.selected:hover { background: color-mix(in srgb, rgba(79,140,255,0.12) 60%, var(--bg-tertiary) 25%); }
   .check-col { width: 1%; }
   .icon-col { width: 1%; }
-  .icon-cell { padding: 0.4rem 0.5rem; vertical-align: middle; }
-  .icon-cell .row-icon {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
-    display: block;
-  }
-  .icon-cell :global(.muted-icon) { color: var(--text-secondary); opacity: 0.6; }
   /* A container, so the cells tighten when the table frame is narrow (not the window). */
   .results-scroll { container-type: inline-size; position: relative; }
   @container (max-width: 60rem) {

@@ -6,19 +6,17 @@
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
-  import { hoverCard } from '$lib/utils/hoverCard';
   import { goto } from '$app/navigation';
-  import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason, withLead, endSentence } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
-  import { getDiagnostics, createDetector, heldPageIconAddress, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
+  import { getDiagnostics, createDetector, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { rowIcon, rowIconWords, detectorSeedFor, ROW_PLACEHOLDER_ICON } from '$lib/settings/discoveryRowTile';
-  import OneIcon from '$lib/components/shared/OneIcon.svelte';
+  import { detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
   import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import type { DetectorSave } from '$lib/generated/wire';
   import type { DetectorSeed } from '$lib/settings/detectorPatterns';
@@ -240,21 +238,10 @@
       </thead>
       <tbody>
         {#each unidentified as r (r.id)}
-          {@const shown = rowIcon(r, scan?.icons ?? [])}
-          {@const words = rowIconWords(shown, iconsNotLoaded.includes(r.id))}
           <tr>
-            <!-- The icon the scan's page shows for the row (the same rule): an icon HOPS found is drawn. -->
-            <td class="icon-cell" data-testid="row-icon" data-icon={shown.kind === 'pointer' ? shown.entry.ref : ''}>
-              {#if words}
-                <span class="no-site-icon" role="img" aria-label={words} use:hoverCard={{ name: words }}><Icon icon={ROW_PLACEHOLDER_ICON} width="22" /></span>
-              {:else if shown.kind === 'page'}
-                <!-- The picture HOPS holds from the scan, sent by HOPS itself (never the site's address, R1). -->
-                <img src={heldPageIconAddress(r.id)} alt="" width="22" height="22" data-testid="held-page-icon"
-                  onerror={() => (iconsNotLoaded = [...iconsNotLoaded, r.id])} />
-              {:else if shown.kind === 'pointer'}
-                <OneIcon icon={shown.entry} size={22} />
-              {/if}
-            </td>
+            <!-- The icon the scan's page shows for the row: the same cell. -->
+            <DiscoveryRowIcon row={r} icons={scan?.icons ?? []} notLoaded={iconsNotLoaded.includes(r.id)}
+              onNotLoaded={() => (iconsNotLoaded = [...iconsNotLoaded, r.id])} />
             <td>
               <div class="mono">{r.host}</div>
               {#if r.hostName}
@@ -413,7 +400,6 @@
   table.diag th, table.diag td { padding: 0.6rem var(--space-3); font-size: var(--font-small); vertical-align: middle; }
   .num { font-variant-numeric: tabular-nums; }
 
-  .icon-cell { width: 36px; text-align: center; }
   .actions-col { width: 1%; white-space: nowrap; }
   .actions { display: flex; gap: 0.5rem; align-items: center; }
 </style>
