@@ -307,6 +307,32 @@ func (p *Pictures) withPicturesAs(ctx context.Context, db *sql.DB, plain, what s
 }
 
 // add is the door, inside transaction q. The pending, when not nil, is a file the door touched.
+// takes is whether the door takes b into list, by what b is: its kind (media), or the refusal add answers.
+func takes(list pictureList, b []byte) (string, error) {
+	if len(b) == 0 {
+		return "", refusedAdd(pictureEmpty, "no bytes")
+	}
+	media := pictureKind(b)
+	if media == "" || !contains(list.media, media) {
+		return "", refusedAdd(pictureUnknownKind(list), "kind "+orNone(media))
+	}
+	if media == "image/svg+xml" {
+		if err := svgReadable(b); errors.Is(err, errSVGEntities) {
+			return "", refusedAdd(pictureSVGEntities, "svg: "+err.Error())
+		} else if err != nil {
+			return "", refusedAdd(pictureSVGUnreadable, "svg: "+err.Error())
+		}
+	}
+	return media, nil
+}
+
+// TakesIcon is nil when the door would take b as an icon of yours, else its refusal (as Adder.Icon would answer),
+// so a caller that may leave a picture out (Discovery's Add, a page's own icon) can, before the one save.
+func TakesIcon(b []byte) error {
+	_, err := takes(iconList, b)
+	return err
+}
+
 func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewPicture) (*Added, *pending, error) {
 	var pend *pending
 	// How it came in is the caller's to say, never guessed (an "upload" default would put a wrong tag on a
@@ -316,19 +342,9 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 		return nil, pend, failure(addFailed, "checking how the picture came in",
 			fmt.Errorf("%w: how the picture came in is %q, not one of %s for %s", errFaultInHOPS, in.AddedBy, strings.Join(list.origins, ", "), list.table))
 	}
-	if len(in.Bytes) == 0 {
-		return nil, pend, refusedAdd(pictureEmpty, "no bytes")
-	}
-	media := pictureKind(in.Bytes)
-	if media == "" || !contains(list.media, media) {
-		return nil, pend, refusedAdd(pictureUnknownKind(list), "kind "+orNone(media))
-	}
-	if media == "image/svg+xml" {
-		if err := svgReadable(in.Bytes); errors.Is(err, errSVGEntities) {
-			return nil, pend, refusedAdd(pictureSVGEntities, "svg: "+err.Error())
-		} else if err != nil {
-			return nil, pend, refusedAdd(pictureSVGUnreadable, "svg: "+err.Error())
-		}
+	media, err := takes(list, in.Bytes)
+	if err != nil {
+		return nil, pend, err
 	}
 	sum := sha256.Sum256(in.Bytes)
 	sha := hex.EncodeToString(sum[:])
@@ -337,7 +353,7 @@ func (p *Pictures) add(ctx context.Context, q querier, list pictureList, in NewP
 	// in with (as today's found pictures: "the first one saved wins"); in.AddedBy is not stored.
 	var id int64
 	var name string
-	err := q.QueryRowContext(ctx, `SELECT id, name FROM `+list.table+` WHERE picture_sha256 = ?`, sha).Scan(&id, &name)
+	err = q.QueryRowContext(ctx, `SELECT id, name FROM `+list.table+` WHERE picture_sha256 = ?`, sha).Scan(&id, &name)
 	switch {
 	case err == nil:
 		pend, err = p.ensureFile(sha, media, in.Bytes)

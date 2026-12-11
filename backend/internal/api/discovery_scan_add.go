@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -83,6 +84,13 @@ func addSameAddressWords(a, b, address string) string {
 func pageIconNote(name, why string) string {
 	return fmt.Sprintf("Added %q without its icon: HOPS couldn't get the picture from its page again (%s). To give "+
 		"it one, edit the tile on its dashboard and choose an icon in its Edit….", name, why)
+}
+
+// pageIconUnusableNote says that the tile name was added without its icon because the picture from its page
+// (held from the scan or fetched again) is none HOPS can use as an icon.
+func pageIconUnusableNote(name string) string {
+	return fmt.Sprintf("Added %q without its icon: %s. To give it one, edit the tile on its dashboard and choose an "+
+		"icon in its Edit….", name, unreadable("its page's icon"))
 }
 
 // pageIconMoreNote ends the notes when more tiles than droppedListed were added without their icons (R2: a capped
@@ -236,24 +244,33 @@ func (r *Router) handleScanAdd(w http.ResponseWriter, req *http.Request) {
 
 // pageIconsFor is the pictures of the tiles at idx whose icon is their page's own: the one HOPS held from the
 // scan, else fetched again from the row's page icon address (the icon From address way: the shared outbound
-// policy, the icon size limit, at most a few at once, within the request's reply time). notes names each tile
-// added without its icon, and why (first droppedListed, then how many more).
+// policy, the icon size limit, at most a few at once, within the request's reply time), each made ready as every
+// found icon is (usablePageIcon: an ICO becomes a PNG of it). notes names each tile added without its icon, and
+// why (first droppedListed, then how many more): one HOPS couldn't get, or one it got but can't use as an icon,
+// which is left out rather than refusing the whole Add.
 func (r *Router) pageIconsFor(req *http.Request, rows []store.ShownResult, tiles []*store.Item, idx []int) ([]store.FoundIcon, []string) {
 	var icons []store.FoundIcon
 	var fetch []int
+	note := map[int]string{}
+	use := func(i int, data []byte) {
+		if b, ok := r.usablePageIcon(data); ok {
+			icons = append(icons, store.FoundIcon{ItemID: tiles[i].ID, Name: tiles[i].Name, Bytes: b})
+			return
+		}
+		note[i] = pageIconUnusableNote(tiles[i].Name)
+	}
 	for _, i := range idx {
 		if f, ok := r.heldPicture(rows[i].ID); ok {
-			icons = append(icons, store.FoundIcon{ItemID: tiles[i].ID, Name: tiles[i].Name, Bytes: f.Body})
+			use(i, f.Body)
 			continue
 		}
 		fetch = append(fetch, i)
 	}
-	why := map[int]string{}
 	switch {
 	case len(fetch) == 0:
 	case r.lookOnlyFetchRefusal() != nil:
 		for _, i := range fetch {
-			why[i] = pageIconPreviewWhy
+			note[i] = pageIconNote(tiles[i].Name, pageIconPreviewWhy)
 		}
 	default:
 		got := r.fetchPageIcons(req.Context(), rows, fetch)
@@ -261,29 +278,47 @@ func (r *Router) pageIconsFor(req *http.Request, rows []store.ShownResult, tiles
 			o := got[rows[i].PageIconURL]
 			switch {
 			case rows[i].PageIconURL == "":
-				why[i] = pageIconNoneWhy
+				note[i] = pageIconNote(tiles[i].Name, pageIconNoneWhy)
 			case o.data != nil:
-				icons = append(icons, store.FoundIcon{ItemID: tiles[i].ID, Name: tiles[i].Name, Bytes: o.data})
+				use(i, o.data)
 			default:
-				why[i] = lowerFirst(strings.TrimSuffix(o.Reason, "."))
+				note[i] = pageIconNote(tiles[i].Name, lowerFirst(strings.TrimSuffix(o.Reason, ".")))
 			}
 		}
 	}
 	var notes []string
 	listed := 0
 	for _, i := range idx { // in the tiles' order
-		w, missed := why[i]
+		n, missed := note[i]
 		if !missed {
 			continue
 		}
 		if listed == droppedListed {
-			notes = append(notes, pageIconMoreNote(len(why)-droppedListed))
+			notes = append(notes, pageIconMoreNote(len(note)-droppedListed))
 			break
 		}
-		notes = append(notes, pageIconNote(tiles[i].Name, w))
+		notes = append(notes, n)
 		listed++
 	}
 	return icons, notes
+}
+
+// usablePageIcon is a page's own picture as HOPS keeps an icon (preparedIcon, by what its bytes are), when the
+// door takes it (store.TakesIcon); false for one no icon can be (a BMP, a damaged SVG, a video...): its tile is
+// added without it, said (pageIconUnusableNote), the why logged.
+func (r *Router) usablePageIcon(data []byte) ([]byte, bool) {
+	err := errors.New("its bytes are no icon picture")
+	if iconBytesKind(data) != "" {
+		var b []byte
+		if b, err = r.preparedIcon(data, pageIconSubject); err == nil {
+			if err = store.TakesIcon(b); err == nil {
+				return b, true
+			}
+		}
+	}
+	slog.Info("discovery: Add left out a page's icon it can't use; its tile is added without it", "component", "discovery",
+		"reason", plainWordsOf(err))
+	return nil, false
 }
 
 // fetchedIcon is how fetching one page icon address went: its picture, or why not (Reason).

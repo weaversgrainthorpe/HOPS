@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"image/color"
 	"net/http"
@@ -713,4 +715,76 @@ func newTiles(d *store.Dashboard, before *store.Dashboard) []*store.Item {
 		}
 	})
 	return out
+}
+
+// A page's own icon HOPS can't use as an icon (owner's controller, b15b fix round: a BMP, say, held or fetched
+// again) never refuses the whole Add: its tile is added without its icon, said per tile as a picture HOPS
+// couldn't get is. One HOPS can use is made ready as every found icon is (an ICO becomes a PNG of it) and added.
+func TestAddFromTheLatestScanLeavesOutAPageIconItCantUse(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	bmp := append([]byte("BM"), make([]byte, 64)...)
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "image/bmp")
+		_, _ = w.Write(bmp)
+	}))
+	t.Cleanup(site.Close)
+	inner := solidPNG(t, color.RGBA{0, 0, 255, 255})
+	var ico bytes.Buffer
+	_ = binary.Write(&ico, binary.LittleEndian, []uint16{0, 1, 1})
+	ico.Write([]byte{16, 16, 0, 0})
+	_ = binary.Write(&ico, binary.LittleEndian, []uint16{1, 32})
+	_ = binary.Write(&ico, binary.LittleEndian, []uint32{uint32(len(inner)), 22})
+	ico.Write(inner)
+	ids := latestRows(t, r,
+		store.NewResult{Name: "Held ICO", URL: "http://192.0.2.5/", PageIconURL: site.URL + "/a.ico"},
+		store.NewResult{Name: "Held BMP", URL: "http://192.0.2.6/", PageIconURL: site.URL + "/b.ico"},
+		store.NewResult{Name: "Fetched BMP", URL: "http://192.0.2.7/", PageIconURL: site.URL + "/c.ico"},
+		store.NewResult{Name: "Held damaged SVG", URL: "http://192.0.2.8/", PageIconURL: site.URL + "/d.svg"})
+	held := map[int64][]byte{ids[0]: ico.Bytes(), ids[1]: bmp, ids[3]: []byte(`<svg xmlns="http://www.w3.org/2000/svg"><g>`)}
+	was := heldPageIcon
+	heldPageIcon = func(id int64) (discovery.FoundIcon, bool) {
+		if b, ok := held[id]; ok {
+			return discovery.FoundIcon{URL: "held", ContentType: "image/x-icon", Body: b}, true
+		}
+		return discovery.FoundIcon{}, false
+	}
+	t.Cleanup(func() { heldPageIcon = was })
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := assembled(t, r, "lab")
+	code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf)
+	if code != http.StatusOK || body["promoted"] != float64(4) {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	icons := map[string]string{}
+	for _, it := range newTiles(assembled(t, r, "lab"), before) {
+		icons[it.Name] = it.Icon
+	}
+	if !strings.HasPrefix(icons["Held ICO"], "yours:") {
+		t.Errorf("the held ICO wasn't added as an icon: %v", icons)
+	}
+	var media string
+	if err := db.QueryRow(`SELECT f.media_type FROM icons i JOIN picture_files f ON f.sha256 = i.picture_sha256 WHERE i.added_by = ?`,
+		store.AddedByDiscovery).Scan(&media); err != nil || media != "image/png" {
+		t.Errorf("the held ICO is kept as %q (%v), want a PNG of it", media, err)
+	}
+	warning := fmt.Sprint(body["warning"])
+	for _, name := range []string{"Held BMP", "Fetched BMP", "Held damaged SVG"} {
+		if icons[name] != "" {
+			t.Errorf("%q has the icon %q, want none", name, icons[name])
+		}
+		want := fmt.Sprintf(`Added %q without its icon: its page's icon isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, `+
+			`SVG or ICO). To give it one, edit the tile on its dashboard and choose an icon in its Edit….`, name)
+		if name == "Fetched BMP" { // the fetch itself refuses it, in the shared fetch's words
+			want = `Added "Fetched BMP" without its icon: HOPS couldn't get the picture from its page again (that address ` +
+				`isn't a picture: it is a picture of a type HOPS can't use (image/bmp)).`
+		}
+		if !strings.Contains(warning, want) {
+			t.Errorf("the warning %q doesn't say %q", warning, want)
+		}
+	}
+	if strings.Contains(warning, `"Held ICO"`) {
+		t.Errorf("the warning names the tile that has its icon: %q", warning)
+	}
 }

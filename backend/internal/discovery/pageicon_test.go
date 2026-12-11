@@ -93,6 +93,9 @@ func TestDeclaredPageIcon_PageMustBeUsable(t *testing.T) {
 
 var pngIcon = append([]byte("\x89PNG\r\n\x1a\n"), []byte(strings.Repeat("logo-bytes", 8))...)
 
+// bmpIcon is a picture no icon can be (a Windows bitmap).
+var bmpIcon = append([]byte("BM"), make([]byte, 64)...)
+
 func dataURLOf(ct string, b []byte) string {
 	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(b)
 }
@@ -115,6 +118,9 @@ func TestPageIconDataURL_Fallback(t *testing.T) {
 		{"declared too small: /favicon.ico", &HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "image/png"}, Body: []byte("x")}, favURL},
 		{"declared over the size cap: /favicon.ico", &HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "image/png"}, Body: append(pngIcon, make([]byte, faviconReadCap)...)}, favURL},
 		{"declared unreachable: /favicon.ico", nil, favURL},
+		// One no icon can be (a BMP) isn't the page's icon, whatever its type says: it is never held for Add.
+		{"declared is a BMP: /favicon.ico", &HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "image/bmp"}, Body: bmpIcon}, favURL},
+		{"declared says PNG, is a BMP: /favicon.ico", &HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "image/png"}, Body: bmpIcon}, favURL},
 	} {
 		calls := 0
 		found := pagePicture(declared, func(u *url.URL) *HTTPSnapshot {
@@ -144,6 +150,10 @@ func TestPageIconDataURL_Fallback(t *testing.T) {
 	}
 	if got := pagePicture(nil, nil, favAt, nil); got.DataURL() != "" || got.URL != "" {
 		t.Errorf("no icon at all: %q from %q", got.DataURL(), got.URL)
+	}
+	bmpFav := &HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "image/x-icon"}, Body: bmpIcon}
+	if got := pagePicture(nil, nil, favAt, bmpFav); got.DataURL() != "" || got.URL != "" {
+		t.Errorf("a BMP /favicon.ico is the page's icon: %.40q from %q", got.DataURL(), got.URL)
 	}
 	big := &HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "image/x-icon"}, Body: append(icoBody, make([]byte, faviconReadCap)...)}
 	if got := pagePicture(nil, nil, favAt, big); got.DataURL() != "" || got.URL != "" {
