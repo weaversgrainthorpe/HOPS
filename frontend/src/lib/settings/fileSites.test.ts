@@ -1,6 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { proxyCountLines, progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, warningsNotKeptText } from './fileSites';
-import type { FileCheckNotes, FileCheckSummary } from '$lib/utils/api';
+import { proxyCountLines, progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, warningsNotKeptText } from './fileSites';
+import type { FileCheckNotes, FileCheckSummary, FileCheckAnswer, LatestScan } from '$lib/utils/api';
+import type { FileFacts } from '$lib/generated/wire';
+
+// POST /api/discovery/scan/file's answer (phase 3.7b): what the file held, and the check it started (absent when none
+// started, or one started that HOPS couldn't show), with the server's sentences.
+const facts = (over: Partial<FileFacts> = {}): FileFacts => ({
+	found: 0, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false, caddyUnreadable: false, jsonUnreadable: false,
+	proxyLocal: 0, proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
+});
+const STARTED = { state: 'running' } as LatestScan;
+const answer = (over: Partial<FileFacts>, rest: { started?: boolean; messages?: string[] } = {}): FileCheckAnswer => ({
+	upload: facts(over), messages: rest.messages ?? [], ...(rest.started ? { scan: STARTED } : {})
+});
 
 const check = (done: number, total: number) => ({ intensity: 'file', cidr: 'from-file', progressDone: done, progressTotal: total });
 const scan = (done: number, total: number) => ({ intensity: 'light', cidr: '10.0.0.0/24', progressDone: done, progressTotal: total });
@@ -75,9 +87,9 @@ describe("a file check's rows", () => {
 		expect(q.message).not.toMatch(/remember/i);
 		expect(q.message).toContain("where each address of your file went");
 	});
-	it('an upload that started no check says what it found, then why', () => {
-		expect(uploadLines({ found: 2, nmapOther: 0, notRead: 0, nmapSkipped: 0, nmapUnreadable: false, scanId: null, scanBusy: true, messages: ['A network scan is running.'] }))
-			.toEqual(['Found 2 addresses in the file.', 'A network scan is running.']);
+	it('an upload whose check HOPS could not show says what it found, then why', () => {
+		const why = "HOPS is checking the addresses in your file, but couldn't load the check to show it here.";
+		expect(uploadLines(answer({ found: 2 }, { messages: [why] }))).toEqual(['Found 2 addresses in the file.', why]);
 	});
 });
 
@@ -115,33 +127,31 @@ describe("Task 164: a recognised proxy file that matched fewer names than it has
 		expect(proxyCountLines({})).toEqual([]);
 	});
 	it("an upload that starts no check shows each count beside \"No addresses found\", in the results page's words", () => {
-		const u = { ...up, scanId: null, scanBusy: false, messages: ['No addresses found in this file.'], proxyLocal: 2 };
+		const u = answer({ proxyLocal: 2 }, { messages: ['No addresses found in this file.'] });
 		expect(uploadLines(u)).toEqual(['No addresses found in this file.', ...proxyCountLines({ proxyLocal: 2 })]);
 		expect(uploadLines(u)[1]).toBe(fileWarningLines({ upload: { ...up, proxyLocal: 2 } })[0]);
 		// A started check says them on its results page instead.
-		expect(uploadLines({ ...u, found: 1, scanId: 'x', messages: [] })).toEqual(['Found 1 address in the file.']);
-		// Another check is running: this file isn't checked, and the answer says only that (follow-up N2).
-		const busy = 'HOPS is still checking another file. Give it this file again when that check finishes.';
-		expect(uploadLines({ ...u, found: 1, scanBusy: true, messages: [busy] })).toEqual(['Found 1 address in the file.', busy]);
+		expect(uploadLines(answer({ found: 1, proxyLocal: 2 }, { started: true }))).toEqual(['Found 1 address in the file.']);
+		// Another check running is a refusal now (the page's alert, in the server's words), never this list.
 	});
 });
 
 describe('Task 161: nothing a file held is left unsaid', () => {
 	const up = { found: 0, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false };
 	it('an upload that starts no check says what its nmap file held, and that it could not be read as nmap (H3)', () => {
-		const u = { ...up, nmapOther: 40, nmapSkipped: 3, scanId: null, scanBusy: false, messages: ['No addresses found in this file.'] };
+		const u = answer({ nmapOther: 40, nmapSkipped: 3 }, { messages: ['No addresses found in this file.'] });
 		expect(uploadLines(u)).toEqual([
 			'No addresses found in this file.',
 			"40 other services in it aren't web pages, so they weren't checked.",
 			"3 machines in the nmap file have no address HOPS can use, so they weren't checked."
 		]);
-		expect(uploadLines({ ...u, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: true })).toEqual(['No addresses found in this file.', NMAP_UNREADABLE]);
-		// The same when a scan is running (the file isn't checked at all).
-		expect(uploadLines({ ...u, found: 1, nmapOther: 1, nmapSkipped: 0, scanBusy: true, messages: ['busy'] })).toEqual([
-			'Found 1 address in the file.', 'busy', "1 other service in it isn't a web page, so it wasn't checked."
+		expect(uploadLines(answer({ nmapUnreadable: true }, { messages: ['No addresses found in this file.'] }))).toEqual(['No addresses found in this file.', NMAP_UNREADABLE]);
+		// The same when a check started but couldn't be shown here.
+		expect(uploadLines(answer({ found: 1, nmapOther: 1 }, { messages: ['not shown'] }))).toEqual([
+			'Found 1 address in the file.', 'not shown', "1 other service in it isn't a web page, so it wasn't checked."
 		]);
 		// A started check says them on its results page instead.
-		expect(uploadLines({ ...u, found: 1, scanId: 'x', messages: [] })).toEqual(['Found 1 address in the file.']);
+		expect(uploadLines(answer({ found: 1, nmapOther: 40 }, { started: true }))).toEqual(['Found 1 address in the file.']);
 	});
 	it('an Nginx Proxy Manager export cut short, and Caddy JSON with no site, are said (M1, M2)', () => {
 		expect(fileWarningLines({ upload: { ...up, found: 2, jsonUnreadable: true, npmUnreadable: true } })).toEqual([FILE_NPM_UNREADABLE]);
@@ -181,5 +191,14 @@ describe('Task 161 fix round: why warnings may not all be shown (I4, M-a)', () =
 		expect(warningsNotKeptText('some-lost', { intensity: 'file' })).toContain('click Check a file above and give HOPS the file again');
 		expect(warningsNotKeptText('', { intensity: 'light' })).toBe('');
 		expect(warningsNotKeptText(undefined, null)).toBe('');
+	});
+});
+
+describe('uploadNeedsCare: the upload report is a warning when nothing was found or the check is not shown (phase 3.7b)', () => {
+	it('nothing found, a check HOPS could not show, or a file it could not read whole', () => {
+		expect(uploadNeedsCare(answer({}, { messages: ['No addresses found in this file.'] }))).toBe(true);
+		expect(uploadNeedsCare(answer({ found: 3 }, { messages: ['not shown'] }))).toBe(true);
+		expect(uploadNeedsCare(answer({ found: 3, caddyUnreadable: true }, { started: true }))).toBe(true);
+		expect(uploadNeedsCare(answer({ found: 3 }, { started: true }))).toBe(false);
 	});
 });

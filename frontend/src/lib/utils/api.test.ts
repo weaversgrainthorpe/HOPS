@@ -377,3 +377,82 @@ describe('login: HOPS hit a problem', () => {
 		expect((err as Error).message).not.toMatch(/journalctl|docker logs|see the log/);
 	});
 });
+
+// Phase 3.7b: the latest scan's calls, on /api/discovery/scan (HOPS keeps one scan, so no scan id). Each sends what
+// its route takes, and an answer HOPS doesn't send is a failure in words, never "no scan" or an empty list.
+describe('the latest scan: one address, the wire form', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	const answering = (body: unknown, status = 200) => {
+		const f = vi.fn(async () => new Response(JSON.stringify(body), { status }));
+		vi.stubGlobal('fetch', f);
+		return f;
+	};
+	const sent = (f: ReturnType<typeof vi.fn>) => {
+		const [url, init] = f.mock.calls[0] as [string, RequestInit | undefined];
+		return { url: String(url), method: init?.method ?? 'GET', body: init?.body };
+	};
+
+	it('each call goes to its route, with its body', async () => {
+		const api = await import('./api');
+		let f = answering({ scan: null });
+		expect(await api.getLatestScan()).toEqual({ scan: null });
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan', method: 'GET' });
+
+		f = answering({ scan: { state: 'running' } }, 201);
+		await api.startScan({ ranges: '192.0.2.0/24', intensity: 'light', domain: '' });
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan', method: 'POST' });
+		expect(JSON.parse(String(sent(f).body))).toEqual({ ranges: '192.0.2.0/24', intensity: 'light', domain: '' });
+
+		f = answering({ result: 'cancelling' });
+		expect((await api.cancelLatestScan()).result).toBe('cancelling');
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan/cancel', method: 'POST' });
+
+		f = answering({ cleared: true });
+		await api.clearScan();
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan', method: 'DELETE' });
+
+		f = answering({ result: { id: 7, choice: 'ticked' } });
+		expect((await api.setResult(7, { choice: 'ticked' })).result.id).toBe(7);
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan/results/7', method: 'PATCH' });
+		expect(JSON.parse(String(sent(f).body))).toEqual({ choice: 'ticked' });
+
+		f = answering({ promoted: 2, dashboardPath: '/home', warning: 'No backup.' });
+		expect(await api.addResults({ dashboardId: 'd1', tabId: 't1' }, [7, 8])).toEqual({ promoted: 2, dashboardPath: '/home', warning: 'No backup.' });
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan/add', method: 'POST' });
+		expect(JSON.parse(String(sent(f).body))).toEqual({ target: { dashboardId: 'd1', tabId: 't1' }, ids: [7, 8] });
+
+		f = answering({ scan: null, unidentified: [], summary: [], gatewayLines: [], slowHostLines: [] });
+		expect((await api.getDiagnostics()).scan).toBeNull();
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan/diagnostics', method: 'GET' });
+
+		f = answering({ upload: { found: 0 }, messages: ['No addresses found in this file.'] });
+		expect((await api.uploadFileCheck('just words')).messages).toEqual(['No addresses found in this file.']);
+		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan/file', method: 'POST', body: 'just words' });
+	});
+
+	it('an answer HOPS does not send is a failure in words', async () => {
+		const api = await import('./api');
+		const calls: [() => Promise<unknown>, unknown][] = [
+			[() => api.getLatestScan(), {}],
+			[() => api.startScan({ ranges: '192.0.2.1', intensity: 'light', domain: '' }), null],
+			[() => api.cancelLatestScan(), {}],
+			[() => api.clearScan(), {}],
+			[() => api.setResult(1, { choice: 'ignored' }), {}],
+			[() => api.getDiagnostics(), { scan: null, summary: [] }],
+		];
+		for (const [call, body] of calls) {
+			answering(body);
+			await expect(call()).rejects.toThrow(api.SCAN_ANSWER_UNREADABLE);
+		}
+		answering({});
+		await expect(api.addResults({ dashboardId: 'd1' }, [1])).rejects.toThrow("HOPS didn't confirm that the tiles were added.");
+		answering({ messages: [] });
+		await expect(api.uploadFileCheck('x')).rejects.toThrow("HOPS didn't say what it found in the file.");
+	});
+
+	it("a refusal is the server's words (a scan running)", async () => {
+		const api = await import('./api');
+		answering({ error: 'A network scan is running. Give HOPS this file again when the scan finishes.' }, 409);
+		await expect(api.uploadFileCheck('nas.lan')).rejects.toThrow('A network scan is running. Give HOPS this file again when the scan finishes.');
+	});
+});

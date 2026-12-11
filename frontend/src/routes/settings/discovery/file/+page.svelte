@@ -3,9 +3,11 @@
   // Pattern (tenet 12): the lede, then "What you can use" (ImportModal's Supported formats box), then ONE
   // input area copied from New scan's form (.form, .field, .actions: Upload a file or paste the text, one
   // primary Find sites). Find sites goes straight to the check's results page, as Start scan does: the
-  // results are the normal scan results page, with every address of the file accounted for. An upload
-  // that starts no check (nothing found, a scan running) says why here, in UploadResults (as Settings ›
-  // Icons). HOPS keeps no list of addresses between checks: to check again, give it the file again.
+  // results are the normal scan results page, with every address of the file accounted for. The check is the
+  // latest scan (phase 3.7b: HOPS keeps one, so a check replaces it). An upload that starts no check (nothing
+  // found), or whose check HOPS couldn't show, says why here, in UploadResults (as Settings › Icons); one HOPS
+  // refused (a scan or check running) says so in the page's alert. HOPS keeps no list of addresses between
+  // checks: to check again, give it the file again.
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import Button from '$lib/components/shared/Button.svelte';
@@ -13,13 +15,13 @@
   import Icon from '@iconify/svelte';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
   import UploadResults from '$lib/components/shared/UploadResults.svelte';
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason, withLead } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import {
-    uploadFileSites, FILE_SITES_MAX_BYTES, FILE_SITES_TOO_BIG, FILE_SITES_MAX_WORDS, type FileSitesUpload,
+    uploadFileCheck, FILE_SITES_MAX_BYTES, FILE_SITES_TOO_BIG, FILE_SITES_MAX_WORDS, type FileCheckAnswer,
   } from '$lib/utils/api';
-  import { uploadLines, uploadNeedsCare } from '$lib/settings/fileSites';
+  import { uploadLines, uploadNeedsCare, LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import { ALREADY_RULE } from '$lib/settings/onDashboards';
 
   let actionError = $state('');
@@ -28,7 +30,7 @@
   // paste box is off: HOPS reads the file (one rule, said under the box).
   let chosen = $state<File | null>(null);
   let sending = $state(false);
-  let report = $state<FileSitesUpload | null>(null);
+  let report = $state<FileCheckAnswer | null>(null);
   // After Find sites: the report takes the focus, and a live region says what it holds (a status
   // inserted already holding its words is often not read out).
   let reportHeading = $state<HTMLElement | null>(null);
@@ -49,16 +51,16 @@
     announce = '';
     report = null;
     try {
-      const r = await uploadFileSites(text);
-      if (r.scanId) {
-        // A check started: its results page shows its progress, then what it found (as Start scan).
+      const r = await uploadFileCheck(text);
+      if (r.scan) {
+        // A check started: the latest scan's page shows its progress, then what it found (as Start scan).
         toast.success(CHECK_STARTED);
-        await goto(`/settings/discovery/${r.scanId}`);
+        await goto(LATEST_SCAN_PAGE);
         return;
       }
       report = r;
     } catch (e) {
-      actionError = `Couldn't read the addresses: ${errorReason(e)}`;
+      actionError = withLead("Couldn't check the addresses in your file", errorReason(e));
     } finally {
       sending = false;
     }
@@ -182,8 +184,8 @@
   </form>
 
   {#if report}
-    <!-- An upload that started no check (nothing found, a scan running): what it found and why, here
-         (UploadResults' lines form, as Settings › Icons). One that started a check went to its results. -->
+    <!-- An upload that started no check (nothing found), or whose check HOPS couldn't show: what it found and
+         why, here (UploadResults' lines form, as Settings › Icons). One that started a check went to its results. -->
     <UploadResults summary={reportLines[0] ?? ''} lines={reportLines.slice(1)} warn={uploadNeedsCare(report)}
       bind:heading={reportHeading} ondismiss={() => (report = null)} data-testid="upload-report" />
   {/if}

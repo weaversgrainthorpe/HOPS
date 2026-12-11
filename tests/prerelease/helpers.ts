@@ -344,37 +344,35 @@ export async function flourishesDone(page: Page): Promise<void> {
 }
 
 /**
- * Start a light loopback discovery scan and return its id. HOPS allows ONE scan at a time (a second
- * gets 409), so any scan an earlier spec left running or pending is cancelled first, waiting until it
- * has actually stopped. With `leaveRunning: false` (the default) the new scan is cancelled too, so it
- * never blocks a later spec; pages that only need a scan to exist work the same.
+ * Start a light loopback discovery scan (phase 3.7b: on /api/discovery/scan, which replaces the latest scan, the only
+ * one HOPS keeps) and return the word its page is at ('latest': /settings/discovery/latest). HOPS allows ONE scan at
+ * a time (a second gets 409), so a scan an earlier spec left running is cancelled first, waiting until it has
+ * actually stopped. With `leaveRunning: false` (the default) the new scan is cancelled too, so it never blocks a later
+ * spec; pages that only need a scan to exist work the same.
  */
 export async function startScan(page: Page, opts: { leaveRunning?: boolean } = {}): Promise<string> {
 	const headers = { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' };
-	const active = async (): Promise<string[]> => {
-		const list = await page.request.get('/api/discovery/scans');
-		expect(list.ok(), `list scans: ${list.status()}`).toBeTruthy();
-		return ((await list.json()).scans ?? [])
-			.filter((s: { state: string }) => s.state === 'running' || s.state === 'pending')
-			.map((s: { id: string }) => s.id);
+	const running = async (): Promise<boolean> => {
+		const r = await page.request.get('/api/discovery/scan');
+		expect(r.ok(), `the latest scan: ${r.status()}`).toBeTruthy();
+		return (await r.json()).scan?.state === 'running';
 	};
-	const cancel = async (id: string) => {
-		const c = await page.request.post(`/api/discovery/scans/${id}/cancel`, { headers });
-		expect([200, 202, 204, 409].includes(c.status()), `cancel scan ${id}: ${c.status()} ${await c.text()}`).toBeTruthy();
+	const cancel = async () => {
+		const c = await page.request.post('/api/discovery/scan/cancel', { headers });
+		expect([200, 404, 409].includes(c.status()), `cancel the scan: ${c.status()} ${await c.text()}`).toBeTruthy();
 	};
-	for (const id of await active()) await cancel(id);
-	await expect.poll(active, { message: 'earlier scans stopped', timeout: 15_000 }).toEqual([]);
+	if (await running()) await cancel();
+	await expect.poll(running, { message: 'an earlier scan stopped', timeout: 15_000 }).toBe(false);
 	// Loopback only, always: a scan of this computer only never checks the gateway (Task 116), which is
 	// what keeps the suite (release mode too, which has no --no-lan-multicast) off the real router. A
 	// spec that scans any other range, even TEST-NET, would check the real router's ports.
-	const r = await page.request.post('/api/discovery/scans', { headers, data: JSON.stringify({ cidr: '127.0.0.1/32', intensity: 'light' }) });
+	const r = await page.request.post('/api/discovery/scan', { headers, data: JSON.stringify({ ranges: '127.0.0.1/32', intensity: 'light', domain: '' }) });
 	expect(r.ok(), await r.text()).toBeTruthy();
-	const id: string = (await r.json()).id;
 	if (!opts.leaveRunning) {
-		await cancel(id);
-		await expect.poll(active, { message: `scan ${id} stopped`, timeout: 15_000 }).toEqual([]);
+		await cancel();
+		await expect.poll(running, { message: 'the new scan stopped', timeout: 15_000 }).toBe(false);
 	}
-	return id;
+	return 'latest';
 }
 
 /**

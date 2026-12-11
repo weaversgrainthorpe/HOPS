@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
+// Settings › Discovery › Diagnostics, phase 3.7b: everything is worked out from the latest scan (the only one HOPS
+// keeps) in one answer, GET /api/discovery/scan/diagnostics (the wire's DiagnosticsAnswer).
+
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('$lib/stores/auth', () => ({
   isAuthenticated: writable(true),
@@ -14,6 +17,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
+import type { DiagnosticsAnswer, LatestScan, ShownResult, LeftOut } from '$lib/utils/api';
 import { page } from '$app/state';
 // The test stand-in's page (a plain object): its url is swapped per test.
 const statePage = page as unknown as { url: URL };
@@ -21,86 +25,160 @@ import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
-function row(id: string, name: string, raw: Record<string, unknown>) {
+function latest(over: Partial<LatestScan> = {}): LatestScan {
   return {
-    id, scanId: 's', host: '192.0.2.5', port: 2283, detectorId: 'core/http-fallback', confidence: 'low',
-    category: 'other', suggestedName: name, suggestedUrl: '', curateState: 'pending', createdAt: '', rawFingerprint: raw,
+    source: 'network', ranges: '192.168.1.0/24', intensity: 'light', state: 'complete', startedAt: '2026-11-21T09:00:00Z',
+    finishedAt: '2026-11-21T09:05:00Z', progressTotal: 1, progressDone: 1, warningsLost: false, results: [], leftOut: [],
+    slowHosts: [], fileEntries: [], fileGroupCounts: {}, warnings: [], privateEntriesLeftOut: false, ...over,
+  } as LatestScan;
+}
+
+function answer(over: Partial<DiagnosticsAnswer> = {}): DiagnosticsAnswer {
+  return { scan: latest(), unidentified: [], summary: [], gatewayLines: [], slowHostLines: [], ...over };
+}
+
+function row(id: number, name: string, over: Partial<ShownResult> = {}): ShownResult {
+  return {
+    id, host: '192.0.2.5', hostName: '', port: 2283, url: 'http://192.0.2.5:2283', detector: 'core/http-fallback',
+    confidence: 'low', category: '', name, description: '', icon: '', pageIconUrl: '', httpCode: 200, server: '',
+    nameSource: '', fileAddress: '', noSiteName: '', pathWord: false, paths: [], behind: [], choice: 'none',
+    edits: {} as ShownResult['edits'], added: false, ...over,
   };
+}
+
+function left(host: string, port: number, words: string, over: Partial<LeftOut> = {}): LeftOut {
+  return { host, hostName: '', port, path: '', reason: 'not-page', words, ...over };
 }
 
 beforeEach(() => {
   m.getDiagnostics.mockReset();
   m.listDetectors.mockReset();
-  m.listDetectors.mockResolvedValue({ detectors: [{ ref: 'apps/immich', name: 'Immich' }], icons: [] });
+  statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
+});
+
+describe('Diagnostics: one read of the latest scan', () => {
+  it("asks for the latest scan's diagnostics only (no scan of its own, no detectors list)", async () => {
+    statePage.url = new URL('http://localhost/settings/discovery/diagnostics?scan=s2');
+    m.getDiagnostics.mockResolvedValue(answer());
+    render(Page);
+    await screen.findByTestId('not-listed');
+    expect(m.getDiagnostics).toHaveBeenCalledWith();
+    expect(m.listDetectors).not.toHaveBeenCalled();
+  });
+
+  it("a read that failed is the page's can't-load with Retry, never an empty list or no scan", async () => {
+    m.getDiagnostics.mockRejectedValueOnce(new Error("Couldn't load the diagnostics: the database is busy. Reload the page."));
+    m.getDiagnostics.mockResolvedValueOnce(answer());
+    render(Page);
+    expect(await screen.findByText(/Couldn't load the diagnostics: the database is busy/)).toBeInTheDocument();
+    expect(screen.queryByTestId('no-scan')).toBeNull();
+    expect(screen.queryByText(/Every web page/)).toBeNull();
+    expect(screen.queryByTestId('not-listed')).toBeNull();
+    screen.getByRole('button', { name: /Retry/ }).click();
+    await screen.findByTestId('not-listed');
+    expect(m.getDiagnostics).toHaveBeenCalledTimes(2);
+  });
+
+  it('no scan: said once, with where to start one, and no section claims all is well', async () => {
+    m.getDiagnostics.mockResolvedValue(answer({ scan: undefined }));
+    render(Page);
+    const none = await screen.findByTestId('no-scan');
+    expect(none.textContent).toContain('No scan yet. Start one with New scan');
+    expect(screen.queryByText(/Every web page/)).toBeNull();
+    expect(screen.queryByText(/Nothing was left out/)).toBeNull();
+    expect(screen.queryByTestId('gateway')).toBeNull();
+  });
+
+  it("what HOPS couldn't check about the scan is said at the top", async () => {
+    const why = "HOPS couldn't check whether the latest scan has stopped. Reload the page.";
+    m.getDiagnostics.mockResolvedValue(answer({ problems: [why] }));
+    render(Page);
+    expect((await screen.findByTestId('diagnostics-problem')).textContent).toBe(why);
+  });
+
+  it('the lede says it is the latest scan, never "all your scans"', async () => {
+    m.getDiagnostics.mockResolvedValue(answer());
+    render(Page);
+    await screen.findByTestId('not-listed');
+    const lede = document.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ');
+    expect(lede).toContain('Everything here is from your latest scan, the only one HOPS keeps.');
+    expect(document.body.textContent).not.toMatch(/all your scans|past scans|across all scans/);
+  });
 });
 
 describe('Diagnostics › Detection summary', () => {
-  it("names each detector (the id only as a tooltip), and says when the names couldn't be read (PW3-06)", async () => {
-    m.getDiagnostics.mockResolvedValue({
-      summary: [{ detectorId: 'apps/immich', count: 2, distinctHosts: 1, lastSeen: '' }, { detectorId: 'apps/gone', count: 1, distinctHosts: 1, lastSeen: '' }],
-      unidentified: [],
-    });
+  it("names each detector in the server's words, with its counts and the scan it is from; no Last seen", async () => {
+    m.getDiagnostics.mockResolvedValue(answer({
+      summary: [
+        { detector: 'apps/immich', name: 'Immich', count: 2, hosts: 1 },
+        { detector: 'apps/gone', name: "A built-in detector this HOPS doesn't have (\"apps/gone\")", count: 1, hosts: 1 },
+      ],
+    }));
     render(Page);
     const cell = await screen.findByText('Immich');
-    expect(cell.closest('td')?.getAttribute('title')).toBe('apps/immich');
-    expect(screen.getByText('apps/gone')).toBeInTheDocument();
+    const table = cell.closest('table')!;
+    expect([...table.querySelectorAll('th')].map((t) => t.textContent)).toEqual(['Detector', 'Detections', 'Devices']);
+    expect(within(table).getByText(/A built-in detector this HOPS doesn't have/)).toBeInTheDocument();
+    expect(within(table).queryByText('apps/immich')).toBeNull();
+    const count = cell.closest('section')!.querySelector('.count')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(count).toMatch(/^From the scan of .+ \(192\.168\.1\.0\/24\)\. 3 total detections across 2 distinct detectors\.$/);
   });
 
-  it("names that couldn't be read are said, never quietly replaced", async () => {
-    m.listDetectors.mockRejectedValue(new Error('database is locked'));
-    m.getDiagnostics.mockResolvedValue({ summary: [{ detectorId: 'apps/immich', count: 2, distinctHosts: 1, lastSeen: '' }], unidentified: [] });
+  it('a finished scan with no web pages says so, and where to look; a running one says not yet', async () => {
+    m.getDiagnostics.mockResolvedValue(answer());
+    const r = render(Page);
+    expect((await screen.findByTestId('no-results')).textContent).toContain('Your latest scan found no web pages');
+    expect(screen.queryByText(/No scan yet/)).toBeNull();
+    r.unmount();
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'running' }) }));
     render(Page);
-    expect(await screen.findByText(/Couldn't load the detectors' names, so their ids are shown: database is locked/)).toBeInTheDocument();
+    expect((await screen.findByTestId('no-results')).textContent).toContain("The scan hasn't found any web pages yet.");
   });
 });
 
 describe('Diagnostics › Unrecognised services', () => {
-  it('a row with a site icon shows its picture and Create detector; there is no Recognise this icon…', async () => {
-    m.getDiagnostics.mockResolvedValue({
-      summary: [],
-      unidentified: [row('a', 'Photos', { favicon_data_url: 'data:image/png;base64,iVBORw0KGgo=' })],
-    });
+  it("a row shows its address, name, web server and answer code, and Create detector seeds from it", async () => {
+    m.getDiagnostics.mockResolvedValue(answer({
+      unidentified: [row(1, 'Photos', { hostName: 'photos.lan', server: 'nginx', httpCode: 401, nameSource: 'title', category: 'media' })],
+    }));
     render(Page);
     const tr = (await screen.findByText('Photos')).closest('tr')!;
-    expect(tr.querySelector('td.icon-cell img')).not.toBeNull();
-    expect(within(tr).getByRole('button', { name: /Create detector/ })).toBeInTheDocument();
-    expect(within(tr).queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
-    expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
+    expect(within(tr).getByText('photos.lan')).toBeInTheDocument();
+    expect(within(tr).getByText('nginx')).toBeInTheDocument();
+    expect(within(tr).getByText('401')).toBeInTheDocument();
+    expect(screen.getByText('1 unrecognised service in your latest scan.')).toBeInTheDocument();
+    within(tr).getByRole('button', { name: /Create detector/ }).click();
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
   });
 
-  it('a row whose site has no icon shows the ? icon, which says so on hover and to a screen reader, and no note (Task 114)', async () => {
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [row('c', 'Plain', {}), row('b', 'Old', { favicon_failed: true })] });
+  it('a row whose site has no icon says so; one with an icon of its own says it is not shown here', async () => {
+    m.getDiagnostics.mockResolvedValue(answer({
+      unidentified: [row(1, 'Plain'), row(2, 'Own', { pageIconUrl: 'http://192.0.2.5:2283/favicon.ico' })],
+    }));
     render(Page);
-    for (const name of ['Plain', 'Old']) {
-      const tr = (await screen.findByText(name)).closest('tr')!;
-      expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
-      expect(tr.querySelector('td.icon-cell img')).toBeNull();
-      const ph = within(tr).getByRole('img', { name: 'This site has no icon' });
-      // Rulebook 33: the HOPS hover card, never a native title.
-      expect(ph.getAttribute('title')).toBeNull();
-    }
+    const plain = (await screen.findByText('Plain')).closest('tr')!;
+    const ph = within(plain).getByRole('img', { name: 'This site has no icon' });
+    // Rulebook 33: the HOPS hover card, never a native title.
+    expect(ph.getAttribute('title')).toBeNull();
+    const own = screen.getByText('Own').closest('tr')!;
+    within(own).getByRole('img', { name: "This site has an icon of its own. It isn't shown here; the tile gets it when you add this site" });
+    // R1: never a picture from outside HOPS.
+    expect(document.querySelector('img')).toBeNull();
   });
 });
 
 describe('Diagnostics › Not listed (Task 114)', () => {
-  const left = (id: string, host: string, port: number, reason: string, hostname = '', url = '') => ({
-    id, scanId: 's', host, hostname, port, url, reason, createdAt: '2026-11-21T09:00:00Z',
-  });
-  const scan = { id: 's2', createdAt: '2026-11-21T09:00:00Z', cidr: '192.168.1.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
-
-  beforeEach(() => {
-    statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
-  });
-
-  it("one scan's addresses left out: folded with a count; opened, each shows its address, port, path and reason", async () => {
-    m.getDiagnostics.mockResolvedValue({
-      summary: [], unidentified: [], leftOutScan: scan,
-      leftOut: [
-        left('a', '192.168.1.11', 8000, 'Answered, but not with a web page (405 Method Not Allowed)'),
-        left('b', '192.0.2.7', 9100, 'Answered with data, not a web page', 'printer.lan'),
-        left('c', '192.0.2.8', 443, 'Answered with data, not a web page', 'proxy.lan', 'https://proxy.lan/api/'),
-      ],
-    });
+  it("folded with a count; opened, each shows its address, name, path and HOPS's words", async () => {
+    m.getDiagnostics.mockResolvedValue(answer({
+      scan: latest({
+        leftOut: [
+          left('192.168.1.11', 8000, 'Answered, but not with a web page (405 Method Not Allowed)'),
+          left('192.0.2.7', 9100, 'Answered with data, not a web page', { hostName: 'printer.lan' }),
+          left('192.0.2.8', 443, 'Answered with data, not a web page', { hostName: 'proxy.lan', path: '/api/' }),
+        ],
+      }),
+    }));
     render(Page);
     const details = (await screen.findByTestId('not-listed')) as HTMLDetailsElement;
     expect(details.open).toBe(false);
@@ -112,75 +190,49 @@ describe('Diagnostics › Not listed (Task 114)', () => {
     const tr = within(details).getByText('192.168.1.11').closest('tr')!;
     expect(within(tr).getByText('8000')).toBeInTheDocument();
     expect(within(tr).getByText('Answered, but not with a web page (405 Method Not Allowed)')).toBeInTheDocument();
-    const tr2 = within(details).getByText('192.0.2.7').closest('tr')!;
-    expect(within(tr2).getByText('printer.lan')).toBeInTheDocument();
-    const tr3 = within(details).getByText('192.0.2.8').closest('tr')!;
-    expect(within(tr3).getByText('/api/')).toBeInTheDocument();
-    expect(m.getDiagnostics).toHaveBeenCalledWith(undefined);
+    expect(within(within(details).getByText('192.0.2.7').closest('tr')!).getByText('printer.lan')).toBeInTheDocument();
+    expect(within(within(details).getByText('192.0.2.8').closest('tr')!).getByText('/api/')).toBeInTheDocument();
   });
 
-  it('opened from a scan\'s link: that scan is asked for, and the section starts open', async () => {
-    statePage.url = new URL('http://localhost/settings/discovery/diagnostics?scan=s2#not-listed');
+  it('opened at #not-listed, the section starts open', async () => {
+    statePage.url = new URL('http://localhost/settings/discovery/diagnostics#not-listed');
     Element.prototype.scrollIntoView = vi.fn();
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [left('a', '192.168.1.11', 8000, 'x')] });
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ leftOut: [left('192.168.1.11', 8000, 'x')] }) }));
     render(Page);
     const details = (await screen.findByTestId('not-listed')) as HTMLDetailsElement;
-    expect(m.getDiagnostics).toHaveBeenCalledWith('s2');
     await waitFor(() => expect(details.open).toBe(true));
   });
 
   it('none left out of this scan says so', async () => {
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [] });
+    m.getDiagnostics.mockResolvedValue(answer());
     render(Page);
     const details = await screen.findByTestId('not-listed');
     expect(within(details).getByRole('heading', { name: 'Not listed (0)' })).toBeInTheDocument();
     expect(within(details).getByText(/Nothing was left out of this scan/)).toBeInTheDocument();
   });
-
-  it("a list that couldn't be read is said with Retry, never as none", async () => {
-    m.getDiagnostics.mockResolvedValue({
-      summary: [], unidentified: [],
-      leftOutError: "Couldn't load the addresses that weren't listed: the database is busy. Reload the page.",
-    });
-    render(Page);
-    const section = (await screen.findByRole('heading', { name: 'Not listed' })).closest('section')!;
-    expect(within(section).getByText(/Couldn't load the addresses that weren't listed: the database is busy/)).toBeInTheDocument();
-    expect(within(section).getByRole('button', { name: /Retry/ })).toBeInTheDocument();
-    expect(within(section).queryByText(/Nothing was left out/)).toBeNull();
-  });
-
-  it("a summary that couldn't be read is said, never as no scans", async () => {
-    m.getDiagnostics.mockResolvedValue({ unidentified: [], leftOut: [], summaryError: "Couldn't count the detections: busy. Reload the page." });
-    render(Page);
-    expect(await screen.findByText(/Couldn't count the detections: busy/)).toBeInTheDocument();
-    expect(screen.queryByText(/No scan results yet/)).toBeNull();
-  });
 });
 
 describe("Diagnostics › This computer's gateway (Task 116)", () => {
-  const scan = { id: 's3', createdAt: '2026-11-21T09:00:00Z', cidr: '192.0.2.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
   const lines = [
     "This computer's gateway is 192.168.1.1 (router.example.lan), which is usually your router.",
     'Ports that answered: 80 and 443. Each web page is in the results; anything else is under Not listed, with why.',
   ];
 
-  beforeEach(() => {
-    statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
-  });
-
   it("shows the scan's gateway lines, and the gateway's Not listed rows carry the router note", async () => {
-    m.getDiagnostics.mockResolvedValue({
-      summary: [], unidentified: [], leftOutScan: scan,
-      gateway: { address: '192.168.1.1', kind: 'router', state: 'checked', inRange: false, answered: [80, 443], lines, note: 'Your router (this computer\'s gateway)' },
-      leftOut: [
-        { id: 'a', scanId: 's3', host: '192.168.1.1', port: 8080, reason: 'Answered with data, not a web page', createdAt: '', gatewayNote: "Your router (this computer's gateway)" },
-        { id: 'b', scanId: 's3', host: '192.0.2.9', port: 22, reason: "The port is open, but it didn't answer as a web page", createdAt: '' },
-      ],
-    });
+    m.getDiagnostics.mockResolvedValue(answer({
+      gatewayLines: lines,
+      scan: latest({
+        leftOut: [
+          left('192.168.1.1', 8080, 'Answered with data, not a web page', { gatewayNote: "Your router (this computer's gateway)" }),
+          left('192.0.2.9', 22, "The port is open, but it didn't answer as a web page"),
+        ],
+      }),
+    }));
     render(Page);
     const section = await screen.findByTestId('gateway');
     expect(within(section).getByRole('heading', { name: "This computer's gateway" })).toBeInTheDocument();
     for (const l of lines) expect(within(section).getByText(l)).toBeInTheDocument();
+    expect(within(section).getByText(/From the scan of .*\(192\.168\.1\.0\/24\)/)).toBeInTheDocument();
     const details = screen.getByTestId('not-listed');
     const gwRow = within(details).getByText('192.168.1.1').closest('tr')!;
     expect(within(gwRow).getByTestId('gateway-note')).toHaveTextContent("Your router (this computer's gateway)");
@@ -188,79 +240,41 @@ describe("Diagnostics › This computer's gateway (Task 116)", () => {
     expect(within(other).queryByTestId('gateway-note')).toBeNull();
   });
 
-  it("a gateway that wasn't found is said", async () => {
-    m.getDiagnostics.mockResolvedValue({
-      summary: [], unidentified: [], leftOutScan: scan, leftOut: [],
-      gateway: { state: 'not-found', inRange: false, answered: [], lines: ["HOPS couldn't find this computer's gateway.", 'HOPS can\'t look up the gateway on this kind of computer.'] },
-    });
+  it("no record: the server's reason, never \"older versions\"; a running scan says not yet, with no New scan", async () => {
+    const why = "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again.";
+    m.getDiagnostics.mockResolvedValue(answer({ gatewayMissing: why }));
+    const r = render(Page);
+    const box = await screen.findByTestId('gateway-missing');
+    expect(box.textContent).toContain(why);
+    expect(box.textContent).toContain('New scan');
+    expect(box.textContent).not.toContain('older versions');
+    r.unmount();
+
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'running' }),
+      gatewayMissing: "This scan hasn't checked this computer's gateway yet. Reload the page in a moment." }));
     render(Page);
-    const section = await screen.findByTestId('gateway');
-    expect(within(section).getByText("HOPS couldn't find this computer's gateway.")).toBeInTheDocument();
+    const box2 = await screen.findByTestId('gateway-missing');
+    expect(box2.textContent).toContain("hasn't checked this computer's gateway yet");
+    expect(box2.textContent).not.toContain('New scan');
   });
 
-  it("a scan from an older version says it didn't check; an unreadable record is said with Retry; a file check has no section", async () => {
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [] });
-    const { unmount } = render(Page);
-    expect(await screen.findByText(/This scan didn't check this computer's gateway/)).toBeInTheDocument();
-    unmount();
-
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [], gatewayError: "Couldn't load what HOPS found on this computer's gateway: busy. Reload the page." });
-    const r2 = render(Page);
-    const section = await screen.findByTestId('gateway');
-    expect(within(section).getByText(/Couldn't load what HOPS found on this computer's gateway: busy/)).toBeInTheDocument();
-    expect(within(section).getByRole('button', { name: /Retry/ })).toBeInTheDocument();
-    r2.unmount();
-
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: { ...scan, intensity: 'file', cidr: 'from-file' }, leftOut: [] });
+  it('a file check has no gateway section', async () => {
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ source: 'file', ranges: undefined, intensity: undefined }) }));
     render(Page);
     await screen.findByTestId('not-listed');
     expect(screen.queryByTestId('gateway')).toBeNull();
   });
 });
 
-describe("Diagnostics › This computer's gateway: why a newer scan has none (Task 161, M4)", () => {
-  const scan = { id: 's5', createdAt: '2026-11-24T09:00:00Z', cidr: '192.0.2.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
-  beforeEach(() => {
-    statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
-  });
-  it("says the server's reason (a save that failed), never \"older versions\"", async () => {
-    const why = "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).";
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [], gatewayMissing: why });
-    render(Page);
-    const box = await screen.findByTestId('gateway-missing');
-    expect(box.textContent).toContain(why);
-    expect(box.textContent).not.toContain('older versions');
-  });
-  it('a running scan says not yet, with no "Start a New scan"', async () => {
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: { ...scan, state: 'running' }, leftOut: [],
-      gatewayMissing: "This scan hasn't checked this computer's gateway yet. Reload the page in a moment." });
-    render(Page);
-    const box = await screen.findByTestId('gateway-missing');
-    expect(box.textContent).toContain("hasn't checked this computer's gateway yet");
-    expect(box.textContent).not.toContain('New scan');
-  });
-});
-
 describe('Diagnostics › Ran out of time (Task 119)', () => {
-  const scan = { id: 's4', createdAt: '2026-11-22T09:00:00Z', cidr: '192.168.1.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
   const qnap = [
     '192.168.1.13 (qnap.lan): HOPS ran out of time before every app check had run, so an app here may be listed under a general name.',
     'Port 8080 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.',
   ];
   const web = ['192.168.1.20: Port 80 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.'];
 
-  beforeEach(() => {
-    statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
-  });
-
-  it("shows each slow machine's lines, from the same scan as Not listed", async () => {
-    m.getDiagnostics.mockResolvedValue({
-      summary: [], unidentified: [], leftOutScan: scan, leftOut: [],
-      slowHosts: [
-        { host: '192.168.1.13', hostname: 'qnap.lan', outOfTime: true, beforePorts: false, stoppedPorts: [8080], lines: qnap },
-        { host: '192.168.1.20', outOfTime: false, beforePorts: false, stoppedPorts: [80], lines: web },
-      ],
-    });
+  it("shows each slow machine's lines, from the latest scan", async () => {
+    m.getDiagnostics.mockResolvedValue(answer({ slowHostLines: [{ host: '192.168.1.13', lines: qnap }, { host: '192.168.1.20', lines: web }] }));
     render(Page);
     const section = await screen.findByTestId('out-of-time');
     expect(within(section).getByRole('heading', { name: 'Ran out of time or stopped answering' })).toBeInTheDocument();
@@ -269,38 +283,26 @@ describe('Diagnostics › Ran out of time (Task 119)', () => {
     expect(within(section).getByText(/From the scan of .*\(192\.168\.1\.0\/24\)/)).toBeInTheDocument();
   });
 
-  it("no slow machines: no section; unreadable: said with Retry, never as none", async () => {
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [], slowHosts: [] });
-    const { unmount } = render(Page);
+  it('no slow machines: no section', async () => {
+    m.getDiagnostics.mockResolvedValue(answer());
+    render(Page);
     await screen.findByTestId('not-listed');
     expect(screen.queryByTestId('out-of-time')).toBeNull();
-    unmount();
-
-    m.getDiagnostics.mockResolvedValue({
-      summary: [], unidentified: [], leftOutScan: scan, leftOut: [],
-      slowHostsError: "Couldn't load the machines HOPS ran out of time on: busy. Reload the page.",
-    });
-    render(Page);
-    const section = await screen.findByTestId('out-of-time');
-    expect(within(section).getByText(/Couldn't load the machines HOPS ran out of time on: busy/)).toBeInTheDocument();
-    expect(within(section).getByRole('button', { name: /Retry/ })).toBeInTheDocument();
   });
 });
 
 describe('Diagnostics › Addresses from your file (Task 142)', () => {
-  const check = { id: 'c1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state: 'complete', progressTotal: 1, progressDone: 1 };
-  const base = { summary: [], unidentified: [], leftOutScan: check, leftOut: [] };
-
   it("points to the check's results, which list every address of the file; a network scan has no such part", async () => {
-    m.getDiagnostics.mockResolvedValue(base);
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ source: 'file', ranges: undefined, intensity: undefined }) }));
     const { unmount } = render(Page);
     const sec = await screen.findByTestId('skipped');
     // One name for one idea (review 3.6c list r6, R6-7): what the file's addresses became are "results", as everywhere.
     expect((sec.textContent ?? '').replace(/\s+/g, ' ')).toContain("The check's results list every address of your file: " +
       'the ones that became results, and the rest in groups that say why.');
-    expect(within(sec).getByRole('link', { name: "check's results" }).getAttribute('href')).toBe('/settings/discovery/c1');
+    expect(within(sec).getByRole('link', { name: "check's results" }).getAttribute('href')).toBe('/settings/discovery/latest');
+    expect(within(screen.getByTestId('not-listed')).getByText(/^From the check of your file of .+\.$/)).toBeInTheDocument();
     unmount();
-    m.getDiagnostics.mockResolvedValue({ ...base, leftOutScan: { ...check, intensity: 'light', cidr: '192.168.1.0/24' } });
+    m.getDiagnostics.mockResolvedValue(answer());
     render(Page);
     await screen.findByTestId('not-listed');
     expect(screen.queryByTestId('skipped')).toBeNull();

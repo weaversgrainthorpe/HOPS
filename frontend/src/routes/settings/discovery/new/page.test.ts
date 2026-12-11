@@ -21,7 +21,7 @@ vi.mock('$lib/stores/auth', () => ({
 }));
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  createScan: vi.fn(),
+  startScan: vi.fn(),
   suggestDiscoveryCIDR: vi.fn(),
   listSettings: vi.fn(),
 }));
@@ -40,11 +40,11 @@ const box = () => document.getElementById('domain') as HTMLInputElement;
 const start = () => screen.getByRole('button', { name: /Start scan/ });
 
 beforeEach(() => {
-  m.createScan.mockReset();
+  m.startScan.mockReset();
   m.suggestDiscoveryCIDR.mockReset();
   m.listSettings.mockReset();
   m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24' });
-  m.createScan.mockResolvedValue({ id: 'new1' });
+  m.startScan.mockResolvedValue({ scan: { state: 'running' } });
   m.listSettings.mockResolvedValue(remembered(''));
   vi.mocked(goto).mockClear();
   state.url = new URL('http://localhost/settings/discovery/new');
@@ -60,10 +60,26 @@ describe('New discovery scan: no home domain', () => {
     expect(document.getElementById('internal-domain')).toBeNull();
     expect(screen.queryByTestId('old-domain-note')).toBeNull();
     await fireEvent.click(start());
-    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
-    const sent = m.createScan.mock.calls[0][0];
-    expect(sent).toEqual({ cidr: '192.0.2.0/24', intensity: 'light', label: '', domain: '' });
+    await waitFor(() => expect(m.startScan).toHaveBeenCalledTimes(1));
+    const sent = m.startScan.mock.calls[0][0];
+    expect(sent).toEqual({ ranges: '192.0.2.0/24', intensity: 'light', domain: '' });
     expect('internalDomain' in sent).toBe(false);
+    // HOPS keeps one scan, the latest: its page is where a started scan is shown.
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/settings/discovery/latest'));
+  });
+
+  // Phase 3.7b: HOPS keeps one scan, so there is no label to tell scans apart (the scan has nowhere to keep one,
+  // and a box whose words were dropped would be a silent loss).
+  it('has no Label box, and an old label in the address is not sent', async () => {
+    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=full&label=Main');
+    render(Page);
+    await waitFor(() => expect(m.suggestDiscoveryCIDR).toHaveBeenCalled());
+    expect(document.getElementById('label')).toBeNull();
+    expect(screen.queryByText(/Label \(optional\)/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/tell scans apart/);
+    await fireEvent.click(start());
+    await waitFor(() => expect(m.startScan).toHaveBeenCalledTimes(1));
+    expect(m.startScan.mock.calls[0][0]).toEqual({ ranges: '192.0.2.0/24', intensity: 'full', domain: '' });
   });
 
   it('Edit & re-scan of an older scan with a home domain puts it in Your domain, and says so in one line', async () => {
@@ -76,8 +92,8 @@ describe('New discovery scan: no home domain', () => {
     // The scan's own options, never the remembered domain.
     expect(m.listSettings).not.toHaveBeenCalled();
     await fireEvent.click(start());
-    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
-    expect(m.createScan.mock.calls[0][0]).toEqual({ cidr: '192.0.2.0/24', intensity: 'light', label: 'Old', domain: 'example.lan' });
+    await waitFor(() => expect(m.startScan).toHaveBeenCalledTimes(1));
+    expect(m.startScan.mock.calls[0][0]).toEqual({ ranges: '192.0.2.0/24', intensity: 'light', domain: 'example.lan' });
   });
 });
 
@@ -91,8 +107,8 @@ describe('New discovery scan: Your domain', () => {
     expect(box()).toHaveAttribute('placeholder', 'e.g. example.com');
     expect(screen.getByTestId('domain-hint').textContent).toContain(DOMAIN_HELP);
     await fireEvent.click(start());
-    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
-    expect(m.createScan.mock.calls[0][0].domain).toBe('example.com');
+    await waitFor(() => expect(m.startScan).toHaveBeenCalledTimes(1));
+    expect(m.startScan.mock.calls[0][0].domain).toBe('example.com');
   });
 
   it('comes before Scan intensity (owner 2026-11-23)', async () => {
@@ -107,8 +123,8 @@ describe('New discovery scan: Your domain', () => {
     await waitFor(() => expect(box()).toHaveValue('example.com'));
     await fireEvent.input(box(), { target: { value: '' } });
     await fireEvent.click(start());
-    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
-    expect(m.createScan.mock.calls[0][0].domain).toBe('');
+    await waitFor(() => expect(m.startScan).toHaveBeenCalledTimes(1));
+    expect(m.startScan.mock.calls[0][0].domain).toBe('');
   });
 
   it('is sent as the server keeps it: trimmed, lower-cased, without a final dot', async () => {
@@ -116,13 +132,13 @@ describe('New discovery scan: Your domain', () => {
     await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
     await fireEvent.input(box(), { target: { value: '  Lab.Example.COM. ' } });
     await fireEvent.click(start());
-    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
-    expect(m.createScan.mock.calls[0][0].domain).toBe('lab.example.com');
+    await waitFor(() => expect(m.startScan).toHaveBeenCalledTimes(1));
+    expect(m.startScan.mock.calls[0][0].domain).toBe('lab.example.com');
   });
 
   it("a bad value: the server's words under the box, no scan, and Start off until it is changed", async () => {
     const why = 'Type only the domain, without https:// in front: for example example.com.';
-    m.createScan.mockRejectedValue(new api.FieldError(why, 'domain'));
+    m.startScan.mockRejectedValue(new api.FieldError(why, 'domain'));
     render(Page);
     await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
     await fireEvent.input(box(), { target: { value: 'https://example.com' } });
@@ -159,11 +175,11 @@ describe('New discovery scan: Your domain', () => {
     expect((await screen.findByTestId('domain-memory-error')).textContent).toContain("HOPS couldn't read the domain your last scan used");
     expect(box()).toHaveValue('');
     await fireEvent.click(start());
-    await waitFor(() => expect(m.createScan).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(m.startScan).toHaveBeenCalledTimes(1));
   });
 
   it('a domain the server could not remember is said after the scan starts', async () => {
-    m.createScan.mockResolvedValue({ id: 'new1', domainNotRemembered: "The scan started, but HOPS couldn't remember its domain." });
+    m.startScan.mockResolvedValue({ scan: { state: 'running' }, domainNotRemembered: "The scan started, but HOPS couldn't remember its domain." });
     const { toast } = await import('$lib/stores/toast');
     const warn = vi.spyOn(toast, 'warning');
     render(Page);
@@ -171,6 +187,30 @@ describe('New discovery scan: Your domain', () => {
     await fireEvent.click(start());
     await waitFor(() => expect(warn).toHaveBeenCalledWith("The scan started, but HOPS couldn't remember its domain."));
     warn.mockRestore();
+  });
+
+  it("a scan that started but couldn't be read back says so, and its page is still opened", async () => {
+    const why = "HOPS is scanning, but couldn't load the scan to show it here. Open Settings › Discovery to see it.";
+    m.startScan.mockResolvedValue({ messages: [why] });
+    const { toast } = await import('$lib/stores/toast');
+    const warn = vi.spyOn(toast, 'warning');
+    render(Page);
+    await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
+    await fireEvent.click(start());
+    await waitFor(() => expect(warn).toHaveBeenCalledWith(why));
+    expect(goto).toHaveBeenCalledWith('/settings/discovery/latest');
+    warn.mockRestore();
+  });
+
+  it("a refused start says the server's words and goes nowhere", async () => {
+    m.startScan.mockRejectedValue(new Error('A scan is already running. Wait for it to finish, or cancel it in Settings › Discovery, then start yours.'));
+    render(Page);
+    await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
+    await fireEvent.click(start());
+    await waitFor(() => expect(document.querySelector('.error')?.textContent).toBe(
+      "Couldn't start the scan: A scan is already running. Wait for it to finish, or cancel it in Settings › Discovery, then start yours."
+    ));
+    expect(goto).not.toHaveBeenCalled();
   });
 });
 

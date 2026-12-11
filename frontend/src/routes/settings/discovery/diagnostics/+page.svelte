@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { isHopsPicture } from '$lib/utils/hopsPicture';
+  // Settings › Discovery › Diagnostics (phase 3.7b): worked out from the latest scan, the only one HOPS keeps, in one
+  // read (GET /api/discovery/scan/diagnostics). A read that fails is the page's can't-load with Retry, never an empty
+  // list; no scan is said as no scan.
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { onMount, tick } from 'svelte';
@@ -7,63 +9,37 @@
   import { hoverCard } from '$lib/utils/hoverCard';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason, withLead } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
-  import {
-    getDiagnostics, createDetector, listDetectors,
-    type DiscoveryResult,
-    type DetectionSummaryEntry,
-    type DiscoveryLeftOut,
-    type DiscoveryScan,
-    type DiscoveryGateway,
-    type DiscoverySlowHost,
-  } from '$lib/utils/api';
+  import { getDiagnostics, createDetector, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { SITE_NO_ICON, titleSignature } from '$lib/settings/discoveryRowTile';
+  import { SITE_NO_ICON, SITE_ICON_NOT_SHOWN, titleWords } from '$lib/settings/discoveryRowTile';
+  import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import type { DetectorSave } from '$lib/generated/wire';
   import type { DetectorSeed } from '$lib/settings/detectorPatterns';
 
-  let unidentified = $state<DiscoveryResult[]>([]);
-  let summary = $state<DetectionSummaryEntry[]>([]);
-  let summaryError = $state('');
-  // Addresses that answered a scan without a web page, so weren't listed (Task 114), each with why.
-  let leftOut = $state<DiscoveryLeftOut[]>([]);
-  let leftOutScan = $state<DiscoveryScan | null>(null);
-  let leftOutError = $state('');
-  // What that scan did with this computer's gateway, usually the router (Task 116).
-  let gateway = $state<DiscoveryGateway | null>(null);
-  let gatewayError = $state('');
-  let gatewayMissing = $state('');
-  // That scan's machines it ran out of time on, or whose ports stopped answering (Task 119).
-  let slowHosts = $state<DiscoverySlowHost[]>([]);
-  let slowHostsError = $state('');
+  let answer = $state<DiagnosticsAnswer | null>(null);
+  const scan = $derived(answer?.scan ?? null);
+  const fileCheck = $derived(scan?.source === 'file');
   // Folded until clicked; open when the page is opened at #not-listed (a scan's results page links there).
   let notListedOpen = $state(false);
-
-  /** A file's site's path ("/grafana/"), shown under its address: two sites behind one proxy differ by it. */
-  function leftOutPath(l: DiscoveryLeftOut): string {
-    try {
-      const p = new URL(l.url ?? '').pathname;
-      return p && p !== '/' ? p : '';
-    } catch {
-      return '';
-    }
-  }
   let loading = $state(true);
   let loadError = $state('');
   let bootstrapSeed = $state<DetectorSeed | null>(null);
-  // Each detector's name by its id (the summary names detectors, never raw ids: PW3-06). If the names
-  // can't be read, the ids show and a line says why.
-  let detectorNames = $state<Record<string, string>>({});
-  let namesError = $state('');
 
+  const summary = $derived(answer?.summary ?? []);
+  const unidentified = $derived(answer?.unidentified ?? []);
+  const leftOut = $derived(scan?.leftOut ?? []);
   const totalDetections = $derived(summary.reduce((sum, s) => sum + s.count, 0));
-  const distinctDetectors = $derived(summary.length);
+
+  /** A file's site's path ("/grafana/"), shown under its address: two sites behind one proxy differ by it. */
+  function leftOutPath(l: LeftOut): string {
+    return l.path && l.path !== '/' ? l.path : '';
+  }
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -78,7 +54,7 @@
       await tick();
       document.getElementById(page.url.hash.slice(1))?.scrollIntoView({ block: 'start' });
     }
-    if (page.url.hash === '#not-listed' && leftOutScan) {
+    if (page.url.hash === '#not-listed' && scan) {
       notListedOpen = true;
       await tick();
       document.getElementById('not-listed')?.scrollIntoView({ block: 'start' });
@@ -89,50 +65,23 @@
     loading = true;
     loadError = '';
     try {
-      const [resp, names] = await Promise.all([
-        getDiagnostics(page.url.searchParams.get('scan') ?? undefined),
-        listDetectors().then((d) => ({ ok: true as const, d }), (e) => ({ ok: false as const, e })),
-      ]);
-      unidentified = resp?.unidentified ?? [];
-      summary = resp?.summary ?? [];
-      summaryError = resp?.summaryError ?? '';
-      leftOut = resp?.leftOut ?? [];
-      leftOutScan = resp?.leftOutScan ?? null;
-      leftOutError = resp?.leftOutError ?? '';
-      gateway = resp?.gateway ?? null;
-      gatewayError = resp?.gatewayError ?? '';
-      gatewayMissing = resp?.gatewayMissing ?? '';
-      slowHosts = resp?.slowHosts ?? [];
-      slowHostsError = resp?.slowHostsError ?? '';
-      if (names.ok) {
-        detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.ref, d.name]));
-        namesError = '';
-      } else {
-        detectorNames = {};
-        namesError = errorReason(names.e);
-      }
+      answer = await getDiagnostics();
     } catch (e) {
+      answer = null;
       loadError = errorReason(e);
     } finally {
       loading = false;
     }
   }
 
-  // Seed the detector form from a row. Same shape as the bootstrap
-  // affordance on the curate UI — but here the rows come from EVERY
-  // past scan, so it doubles as "things I've seen on my network but
-  // HOPS doesn't recognize yet, anywhere I've scanned".
-  function seedFromResult(r: DiscoveryResult): DetectorSeed {
-    const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
-    const server = typeof fp.server === 'string' ? fp.server : '';
-    const faviconUrl = typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
+  // Seed the detector form from a row of the latest scan that no app's detector recognised.
+  function seedFromResult(r: ShownResult): DetectorSeed {
     return {
-      name: r.suggestedName || `Service on ${r.host}`,
-      category: r.category ?? 'other',
+      name: r.name || `Service on ${r.host}`,
+      category: r.category ?? '',
       ports: r.port ? [r.port] : [],
-      rules: { 'title-contains': titleSignature(r), 'header-key': server ? ['server'] : [] },
+      rules: { 'title-contains': titleWords(r), 'header-key': r.server ? ['server'] : [] },
       confidence: 'high',
-      found: faviconUrl || undefined,
     };
   }
 
@@ -148,24 +97,11 @@
     }
   }
 
-  function faviconURL(r: DiscoveryResult): string {
-    const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
-    // Only a picture inside the page (the server fetched it), never an address: the same guard as every <img> (Task 166).
-    return isHopsPicture(fp.favicon_data_url) ? fp.favicon_data_url : '';
-  }
-
-  function serverHeader(r: DiscoveryResult): string {
-    const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
-    return typeof fp.server === 'string' ? fp.server : '';
-  }
-
-  function httpStatus(r: DiscoveryResult): string {
-    const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
-    const s = fp.httpStatus;
-    return typeof s === 'number' ? String(s) : '';
-  }
-
   const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
+  /** Which scan a section is from: its start, and what it covered. */
+  const fromWhat = $derived(
+    !scan ? '' : fileCheck ? `From the check of your file of ${fmtTime(scan.startedAt)}.` : `From the scan of ${fmtTime(scan.startedAt)}${scan.ranges ? ` (${scan.ranges})` : ''}.`
+  );
 </script>
 
 <div class="page">
@@ -174,17 +110,14 @@
   </header>
 
   <p class="lede">
-    <b>Detection summary</b> shows which detectors
-    matched across all your scans — to check HOPS recognises what you
-    expect. <b>Unrecognised services</b> lists web pages no detector
-    matched; click <b>Create detector</b> on a row to start a new
-    detector from what HOPS saw. <b>This computer's gateway</b> says, for one
-    scan, what HOPS found on it (it is usually your router). If that scan ran out of time on a
-    machine, or a port stopped answering, <b>Ran out of time or stopped answering</b> names it and says
-    what HOPS couldn't finish. For a check of your file, <b>Skipped from your file</b> lists the addresses it
-    didn't check, and why. <b>Not listed</b> shows, for
-    that scan, the addresses that answered but aren't web pages you can open,
-    and why: click it to open it.
+    Everything here is from your latest scan, the only one HOPS keeps. <b>Detection summary</b> shows which detectors
+    matched in it — to check HOPS recognises what you expect. <b>Unrecognised services</b> lists web pages no detector
+    matched; click <b>Create detector</b> on a row to start a new detector from what HOPS saw.
+    <b>This computer's gateway</b> says what the scan found on it (it is usually your router). If the scan ran out of
+    time on a machine, or a port stopped answering, <b>Ran out of time or stopped answering</b> names it and says
+    what HOPS couldn't finish. For a check of your file, <b>Addresses from your file</b> points to where every
+    address of it went. <b>Not listed</b> shows the addresses that answered but aren't web pages you can open, and
+    why: click it to open it.
   </p>
   <p class="lede-aside">
     <b>A note about titles:</b> some services (Uptime Kuma is the classic)
@@ -198,40 +131,44 @@
     <p class="muted">Loading…</p>
   {:else if loadError}
     <LoadError what="the diagnostics" error={loadError} onretry={refresh} />
+  {:else if !scan}
+    <EmptyState icon="mdi:radar" data-testid="no-scan">No scan yet. Start one with <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).</EmptyState>
   {:else}
+    {#each answer?.problems ?? [] as problem, i (i)}
+      <div class="alert-error notice" role="alert" data-testid="diagnostics-problem">{problem}</div>
+    {/each}
+
     <!-- Section 1: Detection summary -->
     <section class="section">
       <h3 class="sub-title">Detection summary</h3>
-      {#if summaryError}
-        <LoadError what="the detection summary" error={summaryError} whole onretry={refresh} />
-      {:else if summary.length === 0}
-        <EmptyState icon="mdi:radar">No scan results yet. Start one with <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).</EmptyState>
+      {#if summary.length === 0}
+        <EmptyState icon="mdi:radar" data-testid="no-results">
+          {#if scan.state === 'running'}
+            The {fileCheck ? 'check' : 'scan'} hasn't found any web pages yet. Reload the page in a moment to see what it has found.
+          {:else}
+            Your latest {fileCheck ? 'check' : 'scan'} found no web pages, so no detector matched anything. If you expected
+            some, open its results (<a href={LATEST_SCAN_PAGE}>Settings › Discovery</a>) to see why.
+          {/if}
+        </EmptyState>
       {:else}
         <p class="count">
-          {formatCount(totalDetections)} total detection{totalDetections === 1 ? '' : 's'}
-          across {distinctDetectors} distinct detector{distinctDetectors === 1 ? '' : 's'}.
+          {fromWhat}
+          {formatCount(totalDetections)} total detection{totalDetections === 1 ? '' : 's'} across {countWords(summary.length, 'distinct detector')}.
         </p>
-        {#if namesError}
-          <p class="hint" role="status">Couldn't load the detectors' names, so their ids are shown: {namesError}</p>
-        {/if}
         <div class="table-scroll"><table class="data-table summary">
           <thead>
             <tr>
               <th>Detector</th>
               <th>Detections</th>
               <th>Devices</th>
-              <th>Last seen</th>
             </tr>
           </thead>
           <tbody>
-            {#each summary as s (s.detectorId)}
+            {#each summary as s (s.detector)}
               <tr>
-                <td title={detectorNames[s.detectorId] ? s.detectorId : undefined}>
-                  {#if detectorNames[s.detectorId]}{detectorNames[s.detectorId]}{:else}<span class="mono">{s.detectorId}</span>{/if}
-                </td>
+                <td>{s.name}</td>
                 <td class="num">{formatCount(s.count)}</td>
-                <td class="num">{formatCount(s.distinctHosts)}</td>
-                <td class="muted small">{fmtTime(s.lastSeen)}</td>
+                <td class="num">{formatCount(s.hosts)}</td>
               </tr>
             {/each}
           </tbody>
@@ -244,11 +181,11 @@
       <h3 class="sub-title">Unrecognised services</h3>
       {#if unidentified.length === 0}
         <EmptyState icon="mdi:check-circle-outline">
-          Every web page in your past scans matched a detector. If a future scan finds an app HOPS doesn't
-          recognise yet, it is listed here, where you can turn it into a new detector.
+          Every web page in your latest {fileCheck ? 'check' : 'scan'} matched a detector. If a scan finds an app HOPS
+          doesn't recognise yet, it is listed here, where you can turn it into a new detector.
         </EmptyState>
       {:else}
-        <p class="count">{countWords(unidentified.length, 'unidentified service')} across all scans.</p>
+        <p class="count">{countWords(unidentified.length, 'unrecognised service')} in your latest {fileCheck ? 'check' : 'scan'}.</p>
         <div class="table-scroll"><table class="data-table diag">
       <thead>
         <tr>
@@ -258,31 +195,26 @@
           <th>Title / suggested name</th>
           <th>Web server</th>
           <th>Answer code</th>
-          <th>Last seen</th>
           <th class="actions-col"></th>
         </tr>
       </thead>
       <tbody>
         {#each unidentified as r (r.id)}
+          {@const iconWords = r.icon || r.pageIconUrl ? SITE_ICON_NOT_SHOWN : SITE_NO_ICON}
           <tr>
             <td class="icon-cell">
-              {#if faviconURL(r)}
-                <img src={faviconURL(r)} alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
-              {:else}
-                <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} use:hoverCard={{ name: SITE_NO_ICON }}><Icon icon="mdi:help-circle-outline" width="22" /></span>
-              {/if}
+              <span class="no-site-icon" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}><Icon icon="mdi:help-circle-outline" width="22" /></span>
             </td>
             <td>
               <div class="mono">{r.host}</div>
-              {#if r.hostname}
-                <div class="hostname mono">{r.hostname}</div>
+              {#if r.hostName}
+                <div class="hostname mono">{r.hostName}</div>
               {/if}
             </td>
             <td class="mono">{r.port}</td>
-            <td>{r.suggestedName || '—'}</td>
-            <td class="mono small">{serverHeader(r) || '—'}</td>
-            <td class="mono small">{httpStatus(r) || '—'}</td>
-            <td class="muted small">{fmtTime(r.createdAt)}</td>
+            <td>{r.name || '—'}</td>
+            <td class="mono small">{r.server || '—'}</td>
+            <td class="mono small">{r.httpCode ? r.httpCode : '—'}</td>
             <td class="actions">
               <ActionButton action="create" small label="Create detector" title="Create a detector from this row" onclick={() => (bootstrapSeed = seedFromResult(r))} />
             </td>
@@ -293,118 +225,101 @@
       {/if}
     </section>
 
-    <!-- Section 3: this computer's gateway, usually the router (Task 116): the same scan as Not listed.
-         A file check has none. -->
-    {#if leftOutScan && leftOutScan.intensity !== 'file'}
+    <!-- Section 3: this computer's gateway, usually the router (Task 116). A file check has none. -->
+    {#if !fileCheck}
       <section class="section" id="gateway" data-testid="gateway">
         <h3 class="sub-title">This computer's gateway</h3>
-        {#if gatewayError}
-          <LoadError what="what HOPS found on this computer's gateway" error={gatewayError} whole onretry={refresh} />
-        {:else if !gateway}
+        {#if (answer?.gatewayLines ?? []).length === 0}
           <EmptyState icon="mdi:radar" data-testid="gateway-missing">
-            {gatewayMissing || "This scan didn't check this computer's gateway: scans made with older versions of HOPS didn't."}
-            {#if leftOutScan.state !== 'pending' && leftOutScan.state !== 'running'}
+            {answer?.gatewayMissing || "HOPS has no record of what this scan did with this computer's gateway."}
+            {#if scan.state !== 'running'}
               Start a <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>) to check it.
             {/if}
           </EmptyState>
         {:else}
-          <p class="count">From the scan of {fmtTime(leftOutScan.createdAt)} ({leftOutScan.label || leftOutScan.cidr}).</p>
-          {#each gateway.lines as line, i (i)}
+          <p class="count">{fromWhat}</p>
+          {#each answer?.gatewayLines ?? [] as line, i (i)}
             <p class="gateway-line">{line}</p>
           {/each}
         {/if}
       </section>
     {/if}
 
-    <!-- Section 3b: the machines that scan ran out of time on, or whose ports stopped answering
-         (Task 119): the same scan as Not listed; shown only when there are any (the scan's warning
-         links here in words). -->
-    {#if leftOutScan && leftOutScan.intensity !== 'file' && (slowHostsError || slowHosts.length > 0)}
+    <!-- Section 3b: the machines the scan ran out of time on, or whose ports stopped answering (Task 119); shown
+         only when there are any (the scan's warning links here in words). -->
+    {#if !fileCheck && (answer?.slowHostLines ?? []).length > 0}
       <section class="section" id="out-of-time" data-testid="out-of-time">
         <h3 class="sub-title">Ran out of time or stopped answering</h3>
-        {#if slowHostsError}
-          <LoadError what="the machines HOPS ran out of time on" error={slowHostsError} whole onretry={refresh} />
-        {:else}
-          <p class="count">From the scan of {fmtTime(leftOutScan.createdAt)} ({leftOutScan.label || leftOutScan.cidr}).</p>
-          {#each slowHosts as h (h.host)}
-            <div class="slow-host" data-testid="slow-host">
-              {#each h.lines as line, i (i)}
-                <p class="gateway-line">{line}</p>
-              {/each}
-            </div>
-          {/each}
-        {/if}
+        <p class="count">{fromWhat}</p>
+        {#each answer?.slowHostLines ?? [] as h (h.host)}
+          <div class="slow-host" data-testid="slow-host">
+            {#each h.lines as line, i (i)}
+              <p class="gateway-line">{line}</p>
+            {/each}
+          </div>
+        {/each}
       </section>
     {/if}
 
     <!-- A check of your file (Task 142): its results page lists every address of the file in a group
          with why, so this page only points there. -->
-    {#if leftOutScan && leftOutScan.intensity === 'file'}
+    {#if fileCheck}
       <section class="section" id="skipped" data-testid="skipped">
         <h3 class="sub-title">Addresses from your file</h3>
         <p class="gateway-line">
-          The <a href={`/settings/discovery/${encodeURIComponent(leftOutScan.id)}`}>check's results</a> list every address
+          The <a href={LATEST_SCAN_PAGE}>check's results</a> list every address
           of your file: the ones that became results, and the rest in groups that say why.
         </p>
       </section>
     {/if}
 
-    <!-- Section 4: answered, but not a web page (Task 114): one scan's (?scan=, else the newest),
-         folded, with its count. -->
+    <!-- Section 4: answered, but not a web page (Task 114): folded, with its count. -->
     <section class="section" id="not-listed">
-      {#if leftOutError}
-        <h3 class="sub-title">Not listed</h3>
-        <LoadError what="the addresses that weren't listed" error={leftOutError} whole onretry={refresh} />
-      {:else if !leftOutScan}
-        <h3 class="sub-title">Not listed</h3>
-        <EmptyState icon="mdi:radar">No scans yet. Start one with <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).</EmptyState>
-      {:else}
-        <details class="not-listed" bind:open={notListedOpen} data-testid="not-listed">
-          <summary><h3 class="sub-title">Not listed ({formatCount(leftOut.length)})</h3></summary>
-          <p class="count">
-            From the {leftOutScan.intensity === 'file' ? 'check of your file' : 'scan'} of {fmtTime(leftOutScan.createdAt)}{leftOutScan.intensity === 'file' ? '' : ` (${leftOutScan.label || leftOutScan.cidr})`}.
-            {#if leftOut.length > 0}
-              {countWords(leftOut.length, 'address', 'addresses')} answered, but not with a web page you
-              can open, so Discovery didn't list {leftOut.length === 1 ? 'it' : 'them'}.
-            {/if}
-          </p>
-          {#if leftOut.length === 0}
-            <EmptyState icon="mdi:check-circle-outline">
-              Nothing was left out of this scan: everything that answered was a web page you can open.
-            </EmptyState>
-          {:else}
-            <div class="table-scroll"><table class="data-table diag left-out">
-              <thead>
-                <tr>
-                  <th>Address</th>
-                  <th>Port</th>
-                  <th>Why it isn't listed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each leftOut as l (l.id)}
-                  <tr>
-                    <td>
-                      <div class="mono">{l.host}</div>
-                      {#if l.hostname && l.hostname !== l.host}
-                        <div class="hostname mono">{l.hostname}</div>
-                      {/if}
-                      {#if leftOutPath(l)}
-                        <div class="hostname mono">{leftOutPath(l)}</div>
-                      {/if}
-                      {#if l.gatewayNote}
-                        <div class="muted small" data-testid="gateway-note">{l.gatewayNote}</div>
-                      {/if}
-                    </td>
-                    <td class="mono">{l.port}</td>
-                    <td>{l.reason}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table></div>
+      <details class="not-listed" bind:open={notListedOpen} data-testid="not-listed">
+        <summary><h3 class="sub-title">Not listed ({formatCount(leftOut.length)})</h3></summary>
+        <p class="count">
+          {fromWhat}
+          {#if leftOut.length > 0}
+            {countWords(leftOut.length, 'address', 'addresses')} answered, but not with a web page you
+            can open, so Discovery didn't list {leftOut.length === 1 ? 'it' : 'them'}.
           {/if}
-        </details>
-      {/if}
+        </p>
+        {#if leftOut.length === 0}
+          <EmptyState icon="mdi:check-circle-outline">
+            Nothing was left out of this {fileCheck ? 'check' : 'scan'}: everything that answered was a web page you can open.
+          </EmptyState>
+        {:else}
+          <div class="table-scroll"><table class="data-table diag left-out">
+            <thead>
+              <tr>
+                <th>Address</th>
+                <th>Port</th>
+                <th>Why it isn't listed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each leftOut as l, i (i)}
+                <tr>
+                  <td>
+                    <div class="mono">{l.host}</div>
+                    {#if l.hostName && l.hostName !== l.host}
+                      <div class="hostname mono">{l.hostName}</div>
+                    {/if}
+                    {#if leftOutPath(l)}
+                      <div class="hostname mono">{leftOutPath(l)}</div>
+                    {/if}
+                    {#if l.gatewayNote}
+                      <div class="muted small" data-testid="gateway-note">{l.gatewayNote}</div>
+                    {/if}
+                  </td>
+                  <td class="mono">{l.port}</td>
+                  <td>{l.words}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table></div>
+        {/if}
+      </details>
     </section>
   {/if}
 </div>

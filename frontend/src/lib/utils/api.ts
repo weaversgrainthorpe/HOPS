@@ -3,7 +3,8 @@ import {
   READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings, type PictureList, type PictureUsage, type PictureAdded,
   type EntryEdit, type UsePlace, type PictureDeleted, type CategoryList, type CategoryChange, type CategoryAddedAnswer, type CategoryDeleted,
   type PictureChanged, type DetectorsAnswer, type DetectorSave, type DetectorSaved, type DetectorChanged, type DetectorDeleted,
-  type DetectorsReset, type DiscoveryCategoriesAnswer
+  type DetectorsReset, type DiscoveryCategoriesAnswer, type ScanAnswer, type ScanStartAnswer, type ScanCancelAnswer,
+  type ScanCleared, type ResultAnswer, type Edits, type DiagnosticsAnswer, type FileCheckAnswer
 } from '$lib/generated/wire';
 import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
@@ -2101,6 +2102,117 @@ export async function promoteScan(
   };
 }
 
+// ---- The latest scan (phase 3.7b): HOPS keeps one scan, the latest, at /api/discovery/scan ----
+// Every answer is the wire form (generated from the server's types, $lib/generated/wire): times are UTC with a Z, and
+// every sentence the page shows comes from the server. An answer HOPS can't read is said as a failure, never shown as
+// "no scan" or an empty list.
+
+export type {
+  ScanAnswer, LatestScan, ShownResult, Edits, ScanStartAnswer, ScanCancelAnswer, DiagnosticsAnswer, FileCheckAnswer,
+  LeftOut, SlowHostLines, DetectorCount
+} from '$lib/generated/wire';
+
+/** Said when an answer about the latest scan isn't one HOPS sends (cut short, or from something else). */
+export const SCAN_ANSWER_UNREADABLE = "HOPS sent an answer this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.";
+
+/**
+ * GET /api/discovery/scan: the latest scan, whole (`scan` is null when no scan has been run, or it was cleared), what
+ * this HOPS is doing on it now (`live`), its warnings HOPS couldn't save (`unsavedWarnings`) and what HOPS couldn't
+ * check about it (`problems`). A read that fails throws, with the server's words.
+ */
+export async function getLatestScan(): Promise<ScanAnswer> {
+  const r = (await fetchAPI('/discovery/scan')) as ScanAnswer | null;
+  if (!r || typeof r !== 'object' || !('scan' in r)) throw new Error(SCAN_ANSWER_UNREADABLE);
+  return r;
+}
+
+/**
+ * POST /api/discovery/scan: New scan's Start scan. The previous scan is gone before the answer (a new scan replaces it
+ * at once). `ranges`: the addresses as typed, comma-separated; `domain`: Your domain ('' for none; a bad one is
+ * refused as a FieldError on 'domain').
+ */
+export async function startScan(input: { ranges: string; intensity: 'passive' | 'light' | 'full'; domain: string }): Promise<ScanStartAnswer> {
+  const r = (await fetchAPI('/discovery/scan', { method: 'POST', body: JSON.stringify(input) })) as ScanStartAnswer | null;
+  if (!r || typeof r !== 'object') throw new Error(SCAN_ANSWER_UNREADABLE);
+  return r;
+}
+
+/** POST /api/discovery/scan/cancel: Cancel the running scan or check; `result` says what happened, `message` in words. */
+export async function cancelLatestScan(): Promise<ScanCancelAnswer> {
+  const r = (await fetchAPI('/discovery/scan/cancel', { method: 'POST' })) as ScanCancelAnswer | null;
+  if (!r || typeof r.result !== 'string') throw new Error(SCAN_ANSWER_UNREADABLE);
+  return r;
+}
+
+/** DELETE /api/discovery/scan: Clear the latest scan (refused while one runs, in the server's words). */
+export async function clearScan(): Promise<void> {
+  const r = (await fetchAPI('/discovery/scan', { method: 'DELETE' })) as ScanCleared | null;
+  if (r?.cleared !== true) throw new Error(SCAN_ANSWER_UNREADABLE);
+}
+
+/**
+ * PATCH /api/discovery/scan/results/{id}: tick or ignore a result (`choice`), file it under a category (its ref), or
+ * save its Edit… (`edits`, whole). Answers the result as it is now.
+ */
+export async function setResult(
+  id: number,
+  change: { choice?: 'none' | 'ticked' | 'ignored'; category?: string; edits?: Edits }
+): Promise<ResultAnswer> {
+  const r = (await fetchAPI(`/discovery/scan/results/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    body: JSON.stringify(change)
+  })) as ResultAnswer | null;
+  if (!r?.result || typeof r.result.id !== 'number') throw new Error(SCAN_ANSWER_UNREADABLE);
+  return r;
+}
+
+/** POST /api/discovery/scan/add: Add the ticked results (their ids) as tiles where `target` says. */
+export async function addResults(
+  target: PromoteTarget,
+  ids: number[]
+): Promise<{ promoted: number; dashboardPath?: string; warning?: string } & FreshLayout> {
+  const resp = await fetchAPI('/discovery/scan/add', { method: 'POST', body: JSON.stringify({ target, ids }) });
+  if (!resp || typeof resp.promoted !== 'number') {
+    throw new Error("HOPS didn't confirm that the tiles were added. Reload the page to check.");
+  }
+  return {
+    promoted: resp.promoted,
+    ...(typeof resp.dashboardPath === 'string' ? { dashboardPath: resp.dashboardPath } : {}),
+    ...warningOf(resp),
+    ...freshOf(resp)
+  };
+}
+
+/**
+ * GET /api/discovery/scan/diagnostics: Diagnostics, worked out from the latest scan in one read (`scan` null when no
+ * scan has been run). A read that fails throws, with the server's words, never an empty list.
+ */
+export async function getDiagnostics(): Promise<DiagnosticsAnswer> {
+  const r = (await fetchAPI('/discovery/scan/diagnostics')) as DiagnosticsAnswer | null;
+  if (
+    !r || !('scan' in r) || !Array.isArray(r.summary) || !Array.isArray(r.unidentified) ||
+    !Array.isArray(r.gatewayLines) || !Array.isArray(r.slowHostLines)
+  ) throw new Error(SCAN_ANSWER_UNREADABLE);
+  return r;
+}
+
+/**
+ * POST /api/discovery/scan/file: Sites from a file's Find sites. A file with addresses starts a check of them (it
+ * replaces the latest scan; `scan` is the check, absent only when it couldn't be read back, which `messages` says);
+ * a file with none starts nothing (`messages` says why). Refused while a scan or check runs, in the server's words.
+ */
+export async function uploadFileCheck(text: string): Promise<FileCheckAnswer> {
+  // The server reads at most 5 MB: a bigger text is refused here, before it is sent.
+  if (new Blob([text]).size > FILE_SITES_MAX_BYTES) throw new Error(FILE_SITES_TOO_BIG);
+  const r = (await fetchAPI('/discovery/scan/file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    body: text,
+  })) as FileCheckAnswer | null;
+  if (!r?.upload || typeof r.upload.found !== 'number') throw new Error("HOPS didn't say what it found in the file. Give it the file again.");
+  return { ...r, messages: Array.isArray(r.messages) ? r.messages : [] };
+}
+
 // ---- Sites from a file (Settings › Discovery › Sites from a file) ----
 // Each check looks only at the file given, as a scan of its own kind ("From your file", intensity
 // 'file'). No list of addresses is kept between checks, and the file itself is never kept.
@@ -2156,40 +2268,6 @@ export interface FileGroupList {
   items: { address: string; reason?: string }[];
 }
 
-/** POST /api/discovery/file-sites's answer: what the file held, and the check it started (if any). */
-export interface FileSitesUpload {
-  /** Addresses found in the file (`notRead` of them past a limit). */
-  found: number;
-  /** nmap open ports that aren't web pages (counted, not checked). */
-  nmapOther: number;
-  /** Addresses past the most HOPS reads from one file. */
-  notRead: number;
-  /** nmap hosts with open ports but no usable address. */
-  nmapSkipped: number;
-  /** The file looked like nmap results but couldn't be read as them. */
-  nmapUnreadable: boolean;
-  /** The file is shaped like Caddy's JSON config but isn't valid JSON. */
-  caddyUnreadable?: boolean;
-  /** The file is shaped like JSON (not Caddy's) but isn't valid JSON. */
-  jsonUnreadable?: boolean;
-  /** What the proxy settings held that HOPS couldn't use (the check's own counts, FileCheckNotes.upload). */
-  proxyLocal?: number;
-  proxyNotPaired?: number;
-  proxyNoAddress?: number;
-  proxyTooDeep?: number;
-  /** Task 161: an Nginx Proxy Manager export that isn't valid JSON; Caddy's JSON config with no site;
-   *  the site names the proxy settings forward. */
-  npmUnreadable?: boolean;
-  caddyNoSites?: boolean;
-  proxySites?: number;
-  proxyPatterns?: number;
-  /** The check started for them, or null (nothing found, or a scan is running: nothing is kept). */
-  scanId: string | null;
-  scanBusy: boolean;
-  /** Plain sentences to show as they are. */
-  messages: string[];
-}
-
 /** One check's counts. Every address of the file is counted once:
  *  found == rows + otherPaths + behindProxy + public + lookupFailed + noAnswer + notPage + notChecked + notRead. */
 export interface FileCheckSummary {
@@ -2211,19 +2289,6 @@ export interface FileCheckSummary {
   stopped?: string;
   /** The groups' addresses couldn't be saved when the check ran: only their counts are left (Task 161). */
   entriesUnsaved?: boolean;
-}
-
-/** Sends a file's text (or pasted text): a check of its addresses starts straight away. */
-export async function uploadFileSites(text: string): Promise<FileSitesUpload> {
-  // The server reads at most 5 MB: a bigger text is refused here, before it is sent.
-  if (new Blob([text]).size > FILE_SITES_MAX_BYTES) throw new Error(FILE_SITES_TOO_BIG);
-  const r = (await fetchAPI('/discovery/file-sites', {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-    body: text,
-  })) as FileSitesUpload | null;
-  if (!r || typeof r.found !== 'number') throw new Error("HOPS didn't say what it found in the file. Give it the file again.");
-  return { ...r, messages: Array.isArray(r.messages) ? r.messages : [] };
 }
 
 /**
@@ -2373,86 +2438,6 @@ export async function keepChangedDetector(ref: string): Promise<DetectorChanged>
 /** POST …/reset-bundled: Reset all to built-in (your detectors are untouched). */
 export async function resetAllDetectors(): Promise<DetectorsReset> {
   return sayPictureWarning((await fetchAPI('/discovery/detectors/reset-bundled', { method: 'POST' })) as DetectorsReset);
-}
-
-export interface DetectionSummaryEntry {
-  detectorId: string;
-  count: number;
-  distinctHosts: number;
-  lastSeen: string;
-}
-
-/**
- * An address a scan or file check found answering but didn't list, because its answer isn't a web
- * page a person can open (backend discovery.LeftOut, Task 114). `reason` is HOPS's plain sentence.
- */
-export interface DiscoveryLeftOut {
-  id: string;
-  scanId: string;
-  host: string;
-  hostname?: string;
-  port: number;
-  url?: string;
-  reason: string;
-  createdAt: string;
-  /** Set on rows from this computer's gateway, as on results (Task 116). */
-  gatewayNote?: string;
-}
-
-/** What a scan did with this computer's gateway, usually the router (Task 116). */
-export interface DiscoveryGateway {
-  address?: string;
-  name?: string;
-  kind?: 'router' | 'docker-host';
-  state: 'checked' | 'stopped' | 'out-of-time' | 'not-found' | 'excluded' | 'not-checked' | 'skipped';
-  inRange: boolean;
-  answered: number[];
-  /** What Diagnostics says, in plain words. */
-  lines: string[];
-  note?: string;
-}
-
-/** A machine a scan ran out of time on, or whose ports stopped answering (Task 119). */
-export interface DiscoverySlowHost {
-  host: string;
-  hostname?: string;
-  outOfTime: boolean;
-  beforePorts: boolean;
-  stoppedPorts: number[];
-  /** What Diagnostics says, in plain words; the first names the machine. */
-  lines: string[];
-}
-
-// getDiagnostics returns the deduplicated list of HTTP services across
-// every past scan that no specific detector matched (promotion
-// candidates) plus a summary of how many results each detector has
-// produced across all scans (helps the admin see which detectors are
-// active even when nothing is unidentified), and the addresses scans left
-// out because they answered without a web page (Task 114): those of the
-// scan given, else of the newest scan.
-export async function getDiagnostics(scanId?: string): Promise<{
-  unidentified: DiscoveryResult[];
-  /** Absent when it couldn't be read: summaryError then says why (never shown as "no scans"). */
-  summary?: DetectionSummaryEntry[];
-  summaryError?: string;
-  /** One scan's addresses left out, one per address, port and path; absent when unreadable: leftOutError says why. */
-  leftOut?: DiscoveryLeftOut[];
-  /** The scan they are from (absent when there is no scan yet). */
-  leftOutScan?: DiscoveryScan;
-  leftOutError?: string;
-  /** What that scan did with this computer's gateway; absent for a file check or a scan from before 3.2. */
-  gateway?: DiscoveryGateway;
-  /** Why the gateway's record couldn't be read. */
-  gatewayError?: string;
-  /** Why a network scan has no gateway record, in plain words (Task 161): an older scan, not yet, stopped
-   *  first, or a save that failed. */
-  gatewayMissing?: string;
-  /** That scan's machines it ran out of time on, or whose ports stopped answering; absent when unreadable. */
-  slowHosts?: DiscoverySlowHost[];
-  /** Why they couldn't be read (never shown as "none"). */
-  slowHostsError?: string;
-}> {
-  return fetchAPI(`/discovery/diagnostics${scanId ? `?scan=${encodeURIComponent(scanId)}` : ''}`);
 }
 
 /** One tile whose status check has failed without a break for longer than the set time. */

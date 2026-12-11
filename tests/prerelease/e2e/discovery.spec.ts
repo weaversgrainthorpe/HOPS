@@ -58,12 +58,13 @@ test('create a discovery scan against loopback and confirm it lands', async ({ p
 
 // Task 116: every scan records what it did with this computer's gateway, and Diagnostics says it.
 // The suite scans loopback only, so the router is never checked (nor contacted), and the scan says so.
+// Phase 3.7b: Diagnostics reads the latest scan (the only one HOPS keeps), on /api/discovery/scan/diagnostics.
 test("a finished loopback scan's Diagnostics says the router wasn't checked", async ({ page }) => {
-  const id = await startScan(page, { leaveRunning: true });
+  await startScan(page, { leaveRunning: true });
   await expect
-    .poll(async () => (await (await page.request.get(`/api/discovery/scans/${id}`)).json()).scan.state, { timeout: 60_000 })
+    .poll(async () => (await (await page.request.get('/api/discovery/scan')).json()).scan?.state, { timeout: 60_000 })
     .toBe('complete');
-  await page.goto(`/settings/discovery/diagnostics?scan=${id}`);
+  await page.goto('/settings/discovery/diagnostics');
   const section = page.getByTestId('gateway');
   await expect(section.getByRole('heading', { name: "This computer's gateway", level: 3 })).toBeVisible({ timeout: 10_000 });
   await expect(section.getByText("This scan only covers this computer, so the router wasn't checked.")).toBeVisible();

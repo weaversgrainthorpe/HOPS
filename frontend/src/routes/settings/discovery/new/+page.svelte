@@ -10,7 +10,8 @@
   import Button from '$lib/components/shared/Button.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
-  import { createScan, FieldError, listSettings, suggestDiscoveryCIDR } from '$lib/utils/api';
+  import { startScan, FieldError, listSettings, suggestDiscoveryCIDR } from '$lib/utils/api';
+  import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, OLD_DOMAIN_NOTE, normaliseDomain } from '$lib/settings/domainLinks';
   import { effectiveHostCount, ipToInt, parseTarget, targetSets } from '$lib/settings/discoveryTargets';
 
@@ -19,7 +20,6 @@
   // IPv4. The form sends them to the server as a comma-separated string.
   let targets = $state<string[]>([]);
   let draft = $state('');
-  let label = $state('');
   let intensity = $state<'passive' | 'light' | 'full'>('light');
   // Your domain for this scan (Task 140): '' for no links by name. It starts as the domain the last network
   // scan used (remembered by the server), or, on Edit & re-scan, as the scan's own. The server checks it
@@ -50,7 +50,6 @@
     const intensityParam = params.get('intensity');
     const domainParam = params.get('internalDomain');
     const yourDomainParam = params.get('domain');
-    const labelParam = params.get('label');
     if (targetsParam) {
       targets = targetsParam
         .split(',')
@@ -64,7 +63,6 @@
     if (intensityParam === 'passive' || intensityParam === 'light' || intensityParam === 'full') {
       intensity = intensityParam;
     }
-    if (labelParam) label = labelParam;
     if (targetsParam) {
       // Edit & re-scan: the scan's own domain, carried like its other options (none stays none). A scan from
       // before Task 110 with a home domain has it put in instead.
@@ -250,15 +248,13 @@
     }
     submitting = true;
     try {
-      const scan = await createScan({
-        cidr: targets.join(', '),
-        intensity,
-        label: label.trim(),
-        domain: normaliseDomain(domain),
-      });
+      // The latest scan is replaced at once: HOPS keeps one scan (phase 3.7b).
+      const started = await startScan({ ranges: targets.join(', '), intensity, domain: normaliseDomain(domain) });
       toast.success('Scan started');
-      if (scan.domainNotRemembered) toast.warning(scan.domainNotRemembered);
-      goto(`/settings/discovery/${scan.id}`);
+      if (started.domainNotRemembered) toast.warning(started.domainNotRemembered);
+      // The scan started, but HOPS couldn't read it back to answer: its words (the scan's page shows it).
+      for (const m of started.messages ?? []) toast.warning(m);
+      goto(LATEST_SCAN_PAGE);
     } catch (e) {
       submitting = false;
       if (e instanceof FieldError && e.field === 'domain') {
@@ -354,18 +350,6 @@
           </div>
         {/if}
       {/if}
-    </div>
-
-    <div class="field">
-      <label for="label">Label (optional)</label>
-      <input
-        id="label"
-        type="text"
-        bind:value={label}
-        placeholder="e.g. Main LAN"
-        autocomplete="off"
-      />
-      <div class="hint">Just a note to help you tell scans apart later.</div>
     </div>
 
     <div class="field">

@@ -1,7 +1,7 @@
 // Discovery's results: the tile each row becomes. One icon per row, settled by the server with the
 // tile dialog's lookup rule (tileIcon / tileIconUrl), unless the row's icon was changed: the list
 // shows exactly that icon, and Add sends it, so the icon you see is the icon the tile gets.
-import type { DiscoveryResult, DiscoveryReplacement } from '$lib/utils/api';
+import type { DiscoveryResult, DiscoveryReplacement, ShownResult } from '$lib/utils/api';
 import type { TileItem } from '$lib/types';
 
 /**
@@ -11,6 +11,12 @@ import type { TileItem } from '$lib/types';
 export const SITE_NO_ICON = 'This site has no icon';
 
 /**
+ * Diagnostics' words for a row whose site has an icon of its own (phase 3.7b): HOPS holds the picture only to give it
+ * to the tile, so the row shows the blank placeholder and says so.
+ */
+export const SITE_ICON_NOT_SHOWN = "This site has an icon of its own. It isn't shown here; the tile gets it when you add this site";
+
+/**
  * Create detector's title signature for a row: its name only when that name is the page's own title
  * (rawFingerprint.nameSource 'title'). A name HOPS made from the host or address ("nas (port 8080)")
  * is in no page title, so a detector seeded with it would never match.
@@ -18,6 +24,14 @@ export const SITE_NO_ICON = 'This site has no icon';
 export function titleSignature(r: Pick<DiscoveryResult, 'rawFingerprint' | 'suggestedName'>): string[] {
 	const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
 	return fp.nameSource === 'title' && r.suggestedName ? [r.suggestedName] : [];
+}
+
+/**
+ * Create detector's title words for a result of the latest scan (the wire's ShownResult): its name only when that
+ * name is the page's own title (nameSource 'title'), as titleSignature.
+ */
+export function titleWords(r: Pick<ShownResult, 'nameSource' | 'name'>): string[] {
+	return r.nameSource === 'title' && r.name ? [r.name] : [];
 }
 
 /** A row's icon: an Iconify name or an image address (at most one is set), or none. */

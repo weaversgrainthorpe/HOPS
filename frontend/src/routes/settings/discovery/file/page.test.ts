@@ -9,25 +9,31 @@ vi.mock('$lib/stores/auth', () => ({
 }));
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  uploadFileSites: vi.fn(),
+  uploadFileCheck: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
-import type { FileSitesUpload } from '$lib/utils/api';
+import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
+import type { FileFacts } from '$lib/generated/wire';
 import { goto } from '$app/navigation';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
 
-function upload(over: Partial<FileSitesUpload> = {}): FileSitesUpload {
-  return { found: 12, nmapOther: 0, notRead: 0, nmapSkipped: 0, nmapUnreadable: false, scanId: 'chk2', scanBusy: false, messages: [], ...over };
+// POST /api/discovery/scan/file's answer (phase 3.7b): what the file held, and the check it started (the latest scan).
+function upload(over: Partial<FileFacts> = {}, rest: { started?: boolean; messages?: string[] } = { started: true }): FileCheckAnswer {
+  const upload: FileFacts = {
+    found: 12, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false, caddyUnreadable: false, jsonUnreadable: false,
+    proxyLocal: 0, proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
+  };
+  return { upload, messages: rest.messages ?? [], ...(rest.started ? { scan: { state: 'running' } as LatestScan } : {}) };
 }
 
 const pageText = () => document.body.textContent ?? '';
 
 beforeEach(() => {
-  m.uploadFileSites.mockReset();
+  m.uploadFileCheck.mockReset();
   gotoMock.mockClear();
 });
 
@@ -88,15 +94,15 @@ describe('Sites from a file', () => {
   });
 
   it('paste: Find sites sends the pasted text and goes to the check\'s results page', async () => {
-    m.uploadFileSites.mockResolvedValue(upload());
+    m.uploadFileCheck.mockResolvedValue(upload());
     await paste('http://wiki.lan\nnas.lan:5001');
-    await waitFor(() => expect(m.uploadFileSites).toHaveBeenCalledWith('http://wiki.lan\nnas.lan:5001'));
-    await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery/chk2'));
+    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('http://wiki.lan\nnas.lan:5001'));
+    await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery/latest'));
     expect(screen.queryByTestId('upload-report')).toBeNull();
   });
 
   it('Upload a file only fills the input area (name and size, ×); Find sites sends it and goes to the results', async () => {
-    m.uploadFileSites.mockResolvedValue(upload());
+    m.uploadFileCheck.mockResolvedValue(upload());
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-sites-input')).toBeTruthy());
     const find = screen.getByRole('button', { name: 'Find sites' }) as HTMLButtonElement;
@@ -105,17 +111,17 @@ describe('Sites from a file', () => {
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [f] } });
     // Choosing starts nothing: the file is shown, and the paste box is off (the file is what is read).
     await waitFor(() => expect(squash(screen.getByTestId('chosen-file').textContent)).toBe('bookmarks.html (15 bytes)'));
-    expect(m.uploadFileSites).not.toHaveBeenCalled();
+    expect(m.uploadFileCheck).not.toHaveBeenCalled();
     expect((screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement).disabled).toBe(true);
     expect(screen.getByTestId('chosen-hint').textContent).toBe('Find sites reads the file you chose. To paste text instead, remove the file (×).');
     expect(find.disabled).toBe(false);
     await fireEvent.click(find);
-    await waitFor(() => expect(m.uploadFileSites).toHaveBeenCalledWith('http://wiki.lan'));
-    await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery/chk2'));
+    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('http://wiki.lan'));
+    await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery/latest'));
   });
 
   it('a chosen file can be removed; the pasted text is then what Find sites sends', async () => {
-    m.uploadFileSites.mockResolvedValue(upload());
+    m.uploadFileCheck.mockResolvedValue(upload());
     render(Page);
     const box = await waitFor(() => screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement);
     await fireEvent.input(box, { target: { value: 'nas.lan' } });
@@ -125,11 +131,11 @@ describe('Sites from a file', () => {
     await waitFor(() => expect(screen.queryByTestId('chosen-file')).toBeNull());
     expect(box.disabled).toBe(false);
     await fireEvent.click(screen.getByRole('button', { name: 'Find sites' }));
-    await waitFor(() => expect(m.uploadFileSites).toHaveBeenCalledWith('nas.lan'));
+    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('nas.lan'));
   });
 
   it('no addresses: said plainly here, and nowhere to go', async () => {
-    m.uploadFileSites.mockResolvedValue(upload({ found: 0, scanId: null, messages: ['No addresses found in this file.'] }));
+    m.uploadFileCheck.mockResolvedValue(upload({ found: 0 }, { messages: ['No addresses found in this file.'] }));
     await paste('just words');
     await waitFor(() => expect(pageText()).toContain('No addresses found in this file.'));
     expect(gotoMock).not.toHaveBeenCalled();
@@ -137,11 +143,11 @@ describe('Sites from a file', () => {
   });
 
   it('a refused upload is shown on the page and takes the focus', async () => {
-    m.uploadFileSites.mockRejectedValue(new Error('HOPS is already reading another file. Try again in a moment.'));
+    m.uploadFileCheck.mockRejectedValue(new Error('HOPS is already reading another file. Try again in a moment.'));
     await paste('http://wiki.lan');
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("Couldn't read the addresses: HOPS is already reading another file."));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("Couldn't check the addresses in your file: HOPS is already reading another file. Try again in a moment."));
     await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('alert'));
-    expect(screen.getByTestId('upload-announce').textContent).toContain("Couldn't read the addresses");
+    expect(screen.getByTestId('upload-announce').textContent).toContain("Couldn't check the addresses in your file");
   });
 
   it('a file over 5 MB is refused before it is sent', async () => {
@@ -151,27 +157,34 @@ describe('Sites from a file', () => {
     Object.defineProperty(big, 'size', { value: 6 * 1024 * 1024 });
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [big] } });
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('bigger than 5 MB'));
-    expect(m.uploadFileSites).not.toHaveBeenCalled();
+    expect(m.uploadFileCheck).not.toHaveBeenCalled();
   });
 
-  it('after an upload that started no check, the report takes the focus and its words are read out', async () => {
-    m.uploadFileSites.mockResolvedValue(upload({ scanId: null, scanBusy: true, messages: ['A network scan is running. Give HOPS this file again when the scan finishes.'] }));
+  it('after an upload whose check HOPS could not show, the report takes the focus and its words are read out', async () => {
+    const why = "HOPS is checking the addresses in your file, but couldn't load the check to show it here. Open Settings › Discovery to see it.";
+    m.uploadFileCheck.mockResolvedValue(upload({}, { messages: [why] }));
     await paste('http://wiki.lan');
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Found 12 addresses in the file.'));
     expect(screen.getByTestId('upload-report').hasAttribute('data-upload-results')).toBe(true);
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy();
     expect(screen.getByTestId('upload-announce').textContent).toContain('Found 12 addresses in the file.');
+    expect(pageText()).toContain(why);
+    expect(gotoMock).not.toHaveBeenCalled();
   });
 
+  // Phase 3.7b: a scan or check running refuses the file (409, the server's words): the alert says so, nothing is
+  // kept, and the file stays chosen to give again.
   it('busy: a running scan is said, nothing is kept, and the file stays chosen to give again', async () => {
-    m.uploadFileSites.mockResolvedValue(upload({ scanId: null, scanBusy: true, messages: ['A network scan is running. Give HOPS this file again when the scan finishes.'] }));
+    m.uploadFileCheck.mockRejectedValue(new Error('A network scan is running. Give HOPS this file again when the scan finishes.'));
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-sites-input')).toBeTruthy());
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [new File(['http://wiki.lan'], 'bookmarks.html')] } });
     await fireEvent.click(screen.getByRole('button', { name: 'Find sites' }));
-    await waitFor(() => expect(pageText()).toContain('Give HOPS this file again when the scan finishes.'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
+      "Couldn't check the addresses in your file: A network scan is running. Give HOPS this file again when the scan finishes."
+    ));
     expect(gotoMock).not.toHaveBeenCalled();
-    expect(pageText()).toContain('Found 12 addresses in the file.');
+    expect(screen.queryByTestId('upload-report')).toBeNull();
     expect(screen.getByTestId('chosen-file')).toBeTruthy();
   });
 

@@ -2,7 +2,7 @@
 // a file, and where every address of it went. Every number says what it counts; nothing is left out
 // because it is 0 when 0 is itself the news (an upload that found nothing).
 import { formatCount } from '$lib/utils/formatCount';
-import type { FileCheckNotes, FileGroup, FileGroupList, FileSitesUpload } from '$lib/utils/api';
+import type { FileCheckNotes, FileGroup, FileGroupList, FileCheckAnswer } from '$lib/utils/api';
 import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
 
 /** "1 address" / "12 addresses". */
@@ -10,25 +10,26 @@ export function addresses(n: number): string {
 	return `${formatCount(n)} ${n === 1 ? 'address' : 'addresses'}`;
 }
 
-/** The lines said after an upload that started no check, in order: what was found, then why. */
-export function uploadLines(u: FileSitesUpload): string[] {
+/** The latest scan's page (HOPS keeps one scan, the latest): where Start scan and Find sites go once it has started. */
+export const LATEST_SCAN_PAGE = '/settings/discovery/latest';
+
+/** The lines said after an upload that started no check (or one HOPS couldn't show), in order: what was found, then why. */
+export function uploadLines(u: FileCheckAnswer): string[] {
 	const out: string[] = [];
-	if (u.found > 0) out.push(`Found ${addresses(u.found)} in the file.`);
-	// The server's own sentences: nothing found, a scan running.
-	out.push(...u.messages);
-	// When the file has no address to check, what its proxy settings held that HOPS couldn't use is said
-	// here, in the results page's words (a started check says it there). When another check or scan is
-	// running, the file isn't checked at all: the answer says only that, and to give the file again.
-	if (!u.scanId && !u.scanBusy) out.push(...proxyCountLines(u));
-	// What an nmap file held besides web addresses, and that it couldn't be read as nmap (Task 161): a
-	// started check says these on its results page; with none, they are said here.
-	if (!u.scanId) out.push(...nmapUploadLines(u));
+	const f = u.upload;
+	if (f.found > 0) out.push(`Found ${addresses(f.found)} in the file.`);
+	// The server's own sentences: nothing found, or a check that started but couldn't be shown here.
+	out.push(...(u.messages ?? []));
+	// With no check shown, what the file's proxy settings held that HOPS couldn't use, and what an nmap file held
+	// besides web addresses (Task 161), are said here, in the results page's words (a check shown says them there).
+	if (!u.scan) out.push(...proxyCountLines(f), ...nmapUploadLines(f));
 	return out;
 }
 
-/** True when an upload's answer is news to be careful about (nothing found, nothing checked). */
-export function uploadNeedsCare(u: FileSitesUpload): boolean {
-	return u.found === 0 || u.scanBusy || u.nmapUnreadable || !!u.caddyUnreadable || !!u.jsonUnreadable || !!u.npmUnreadable || !!u.caddyNoSites;
+/** True when an upload's answer is news to be careful about: nothing found or shown, or a file HOPS couldn't read whole. */
+export function uploadNeedsCare(u: FileCheckAnswer): boolean {
+	const f = u.upload;
+	return f.found === 0 || !u.scan || f.nmapUnreadable || !!f.caddyUnreadable || !!f.jsonUnreadable || !!f.npmUnreadable || !!f.caddyNoSites;
 }
 
 /** A "From your file" scan (a check of the addresses in one file, not a network scan). */
