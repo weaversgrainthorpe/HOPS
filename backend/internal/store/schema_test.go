@@ -362,3 +362,37 @@ func TestCreateIsAllOrNothing(t *testing.T) {
 		t.Errorf("after a failed Create the database holds %v, want only the clashing table", names)
 	}
 }
+
+// A notice is one per kind and subject, "no subject" counted as one, by its one expression index; a plain
+// UNIQUE (kind, subject) beside it added no rule (it lets any number of rows with no subject in) and is gone
+// (schema batch #13). The rule still holds both ways.
+func TestNoticesHaveOneRuleForOnePerKindAndSubject(t *testing.T) {
+	db := created(t)
+	var names []string
+	rows, err := db.Query(`SELECT name FROM pragma_index_list('notices') ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, n)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(names, ", "); got != "notices_one_per_kind_subject" {
+		t.Errorf("notices' indexes are %q; want only notices_one_per_kind_subject", got)
+	}
+	for _, subject := range []any{nil, "hops-backup-x"} {
+		if _, err := db.Exec(`INSERT INTO notices (kind, subject, raised_at) VALUES ('backup-failed', ?, 1)`, subject); err != nil {
+			t.Fatal(err)
+		}
+		_, err := db.Exec(`INSERT INTO notices (kind, subject, raised_at) VALUES ('backup-failed', ?, 2)`, subject)
+		if err == nil || !strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			t.Errorf("a second notice of the same kind and subject %v: got %v, want it refused", subject, err)
+		}
+	}
+}

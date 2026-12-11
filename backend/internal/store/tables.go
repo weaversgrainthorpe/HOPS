@@ -468,9 +468,10 @@ func noticesTable() Table {
 		// detail: the technical side of the restore's own notices, read back to write it to HOPS's log once the restore
 		// is in place (detailReadLater, logRestored); never shown, and empty for every other kind.
 		col("detail", "TEXT"),
-	}, Keys: []string{"UNIQUE (kind, subject)"},
+	},
 		// One notice per kind and subject, "no subject" counted as one: SQL's UNIQUE (kind, subject) lets in any
-		// number of rows with no subject (owner/controller, 2026-11-28, phase 1.6 Q3).
+		// number of rows with no subject (owner/controller, 2026-11-28, phase 1.6 Q3), so this index is the one rule
+		// (a plain UNIQUE beside it added none; schema batch #13). It also serves finding a notice by kind.
 		Indexes: []string{"CREATE UNIQUE INDEX notices_one_per_kind_subject ON notices(kind, ifnull(subject, ''))"}}
 }
 
