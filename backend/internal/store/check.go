@@ -243,6 +243,10 @@ func (c *checker) dashboard(d *Dashboard) {
 		c.add(w, "its header has its own title text, but the title is set to show "+shows+"; remove the text, or show it",
 			"decision 4: header_title_text only with header_title own")
 	}
+	if d.Header.Title == "own" && d.Header.TitleText == "" {
+		c.add(w, "its header's title is set to show its own text, but there is no text; type the title, or show the dashboard's name",
+			"header_title own needs header_title_text")
+	}
 	s := d.Settings
 	if s.StatusChecksEnabled != nil && *s.StatusChecksEnabled {
 		c.add(w, "its status checks can follow the global setting or be turned off here, but not turned on here",

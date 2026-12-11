@@ -449,8 +449,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// R3.6d, review D6, owner 2026-12-10: Removed pictures keeps Locate).
 	// 412: tile_status, "an HTTP code always with the outcome code" (Task R3.7s, schema batch #2).
 	// 413: tabs.id, 1 to 100 characters, as dashboards' and items' ids (schema batch #5a).
-	if len(names) != 413 {
-		t.Errorf("the schema has %d named rules, the design 413", len(names))
+	// 414: dashboards.header_title_text not empty, as header_left_text (schema batch #5c).
+	if len(names) != 414 {
+		t.Errorf("the schema has %d named rules, the design 414", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

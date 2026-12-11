@@ -66,7 +66,7 @@ func dashboardsTable() (Table, error) {
 		choice("header_left", "TEXT", HeaderLefts),
 		notEmpty("header_left_text", "TEXT"), // only with header_left own (decision 4)
 		choice("header_title", "TEXT", HeaderTitles),
-		col("header_title_text", "TEXT"),
+		notEmpty("header_title_text", "TEXT"), // only with header_title own (decision 4); empty would be a second form of the name
 		// The dashboard's own settings: empty = the global setting (decision 7 for the first).
 		custom("status_checks_enabled", "INTEGER", "empty to follow the global setting, or 0 to turn checks off",
 			"status_checks_enabled IS NULL OR status_checks_enabled = 0"),

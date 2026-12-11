@@ -404,6 +404,8 @@ func TestCheckRefusals(t *testing.T) {
 			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Interval: iptr(3)}
 		}, `the "Two" tab's background`, "a picture background has no time per picture"},
 		{"title text", func(d *Dashboard) { d.Header.Title = "" }, `the dashboard "Home"`, "own title text"},
+		{"own title, no text", func(d *Dashboard) { d.Header.TitleText = "" }, `the dashboard "Home"`,
+			"its header's title is set to show its own text, but there is no text; type the title, or show the dashboard's name"},
 		{"path", func(d *Dashboard) { d.Path = "home" }, `the dashboard "Home"`, "address must start with one /"},
 		{"droop centre", func(d *Dashboard) { note(d).PinAt = "" }, `the note "N"`, "droops only"},
 		{"pin on speech", func(d *Dashboard) { note(d).Shape = "speech" }, `the note "N"`, "only a pinned note has a pin"},
