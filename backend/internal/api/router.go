@@ -718,6 +718,7 @@ func (r *Router) setupRoutes() {
 	// The latest scan, from the tables (phase 3.7b, discovery_scan.go): beside the old scans routes until they go.
 	r.handle("/api/discovery/scan", r.protected(r.handleDiscoveryScan))
 	r.handle("/api/discovery/scan/file", r.protected(r.handleScanFile))
+	r.handle("/api/discovery/scan/diagnostics", r.protected(r.handleScanDiagnostics))
 	r.handle("/api/discovery/scans", r.protected(r.handleDiscoveryScansCollection))
 	r.handle("/api/discovery/scans/", r.protected(r.handleDiscoveryScansItem))
 	r.handle("/api/discovery/detectors", r.protected(r.handleDiscoveryDetectorsCollection))

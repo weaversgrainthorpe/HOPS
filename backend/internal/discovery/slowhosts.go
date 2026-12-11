@@ -48,30 +48,39 @@ const WarnSlowHostsUnread = "HOPS couldn't read which addresses it ran out of ti
 // maxNamedAddresses: the warning names this many addresses, then "and N more".
 const maxNamedAddresses = 5
 
-// label is the machine as Diagnostics names it: its address, and its name
-// in brackets when it has one.
-func (h *SlowHost) label() string {
-	if h.Hostname != "" && h.Hostname != h.Host {
-		return fmt.Sprintf("%s (%s)", h.Host, h.Hostname)
-	}
-	return h.Host
-}
-
-// SlowHostLines is what Diagnostics says about h: one line for running out of
-// time, one per port that stopped answering. The first names the machine.
+// SlowHostLines is what Diagnostics says about an old scan's slow machine (the old store's read side, until it goes
+// in phase 3.7b b20): SlowHostFactLines over its record.
 func SlowHostLines(h *SlowHost) []string {
-	var lines []string
+	f := scanfacts.SlowHost{Host: h.Host, HostName: h.Hostname, Ports: h.StoppedPorts}
 	switch {
 	case h.OutOfTime && h.BeforePorts:
-		lines = append(lines, slowHostBeforePorts)
+		f.Stopped = scanfacts.SlowStoppedPorts
 	case h.OutOfTime:
+		f.Stopped = scanfacts.SlowStoppedChecks
+	}
+	return SlowHostFactLines(f)
+}
+
+// SlowHostFactLines is what Diagnostics says about a slow machine: one line for running out of time, one per port
+// that stopped answering. The first names the machine (its address, and its name in brackets when it has one).
+// The one place these lines are written.
+func SlowHostFactLines(h scanfacts.SlowHost) []string {
+	var lines []string
+	switch h.Stopped {
+	case scanfacts.SlowStoppedPorts:
+		lines = append(lines, slowHostBeforePorts)
+	case scanfacts.SlowStoppedChecks:
 		lines = append(lines, slowHostOutOfTime)
 	}
-	for _, p := range h.StoppedPorts {
+	for _, p := range h.Ports {
 		lines = append(lines, fmt.Sprintf(slowHostPortStopped, p))
 	}
 	if len(lines) > 0 {
-		lines[0] = h.label() + ": " + lines[0]
+		label := h.Host
+		if h.HostName != "" && h.HostName != h.Host {
+			label = fmt.Sprintf("%s (%s)", h.Host, h.HostName)
+		}
+		lines[0] = label + ": " + lines[0]
 	}
 	return lines
 }

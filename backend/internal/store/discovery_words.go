@@ -129,6 +129,20 @@ func gatewayProblemWords(problem, address string) string {
 	return unrecognised("HOPS didn't check this computer's gateway", problem) + "."
 }
 
+// GatewayMissingWords says why a network scan has no gateway record, by its state (Task 161, M4): every scan
+// saves one as it starts, so a finished scan without one is a save that failed. Never blamed on an older version:
+// every scan in the tables is this HOPS's own.
+func GatewayMissingWords(state string) string {
+	switch state {
+	case discovery.StatePending, discovery.StateRunning:
+		return "This scan hasn't checked this computer's gateway yet. Reload the page in a moment."
+	case discovery.StateFailed, discovery.StateCancelled:
+		return "This scan stopped before HOPS saved what it found on this computer's gateway."
+	}
+	return "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; " +
+		plainerr.IfItKeepsHappening + "."
+}
+
 // noAnswerWords: why an address gave no answer, in discovery's words (NoAnswerWords, the one place they are
 // written, shared with Look up).
 func noAnswerWords(cause string) string {

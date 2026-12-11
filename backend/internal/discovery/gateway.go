@@ -316,20 +316,31 @@ func GatewayRowNote(kind string) string {
 	return ""
 }
 
-// GatewayLines is what Diagnostics says about a scan's gateway, in plain
-// words: the gateway found and which ports answered, or why none did, or
-// why it wasn't found.
+// GatewayLines is what Diagnostics says about an old scan's gateway (the old store's read side, until it goes in
+// phase 3.7b b20): GatewayFactLines over its record, whose Problem is already in words.
 func GatewayLines(g *ScanGateway) []string {
 	if g == nil {
 		return nil
 	}
+	inRange := g.InRange
+	return GatewayFactLines(&scanfacts.Gateway{Address: g.Address, Name: g.Name, Kind: g.Kind, State: g.State,
+		InRange: &inRange, Ports: g.Answered}, g.Problem)
+}
+
+// GatewayFactLines is what Diagnostics says about a scan's gateway, in plain words: the gateway found and which
+// ports answered, or why none did, or why it wasn't found or checked (problemWords: its Problem in words, the
+// store's word table's). The one place these lines are written.
+func GatewayFactLines(g *scanfacts.Gateway, problemWords string) []string {
+	if g == nil {
+		return nil
+	}
 	if g.State == GatewaySkipped {
-		return []string{g.Problem}
+		return []string{problemWords}
 	}
 	if g.State == GatewayNotFound {
 		lines := []string{gatewayLineNotFound}
-		if g.Problem != "" {
-			lines = append(lines, g.Problem)
+		if problemWords != "" {
+			lines = append(lines, problemWords)
 		}
 		if g.Kind == GatewayDockerHost {
 			return append(lines, gatewayLineDocker)
@@ -354,7 +365,7 @@ func GatewayLines(g *ScanGateway) []string {
 		return append(lines, gatewayLineNotChecked)
 	}
 	tried := "HOPS tried the ports routers use for their pages: " + portList(gatewayPorts) + "."
-	if g.InRange {
+	if gatewayInRange(g) {
 		// Inside the range: the router ports and the scan's own (gatewayPortsFor).
 		tried = "It is in the scan range. HOPS tried the ports routers use for their pages (" + portList(gatewayPorts) + ") as well as the scan's own."
 	} else {
@@ -370,17 +381,17 @@ func GatewayLines(g *ScanGateway) []string {
 	case GatewayOutOfTime:
 		lines = append(lines, gatewayLineOutOfTime)
 	}
-	if len(g.Answered) == 0 {
+	if len(g.Ports) == 0 {
 		if g.State == GatewayStopped || g.State == GatewayOutOfTime {
 			return lines
 		}
 		return append(lines, gatewayLineNoneAnswered)
 	}
 	word := "Ports that answered: "
-	if len(g.Answered) == 1 {
+	if len(g.Ports) == 1 {
 		word = "The port that answered: "
 	}
-	return append(lines, word+portList(g.Answered)+". Each web page is in the results; anything else is under Not listed, with why.")
+	return append(lines, word+portList(g.Ports)+". Each web page is in the results; anything else is under Not listed, with why.")
 }
 
 // portList is "80, 443 and 8080".

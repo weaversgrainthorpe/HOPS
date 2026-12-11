@@ -123,7 +123,9 @@ func wireRoots() []any {
 		// Discovery's latest scan (phase 3.7b): GET /api/discovery/scan's answer, and a row's Edit… changes.
 		store.ScanAnswer{}, store.FileCheckAnswer{}, store.ScanLive{}, store.LatestScan{}, store.ShownResult{}, store.Edits{}, store.FileFacts{}, store.ScanFile{},
 		store.DomainCheck{}, store.ResultPath{}, store.LeftOut{}, store.Gateway{}, store.SlowHost{}, store.FileEntry{},
-		store.Warning{}}
+		store.Warning{},
+		// Settings › Discovery › Diagnostics, from the latest scan (phase 3.7b b10).
+		store.DiagnosticsAnswer{}, store.DetectorCount{}, store.SlowHostLines{}}
 }
 
 func wireNamed() map[reflect.Type]bool {

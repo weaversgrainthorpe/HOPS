@@ -153,3 +153,41 @@ func (r *Router) handleGetLatestScan(w http.ResponseWriter, req *http.Request) {
 	}
 	writeJSON(w, answer)
 }
+
+// handleScanDiagnostics: GET /api/discovery/scan/diagnostics answers store.DiagnosticsAnswer: Settings › Discovery
+// › Diagnostics reads the latest scan, because no other is kept (owner, 2026-12-11). As GET /api/discovery/scan, the
+// read first settles a scan left running with nothing working on it (a settle that fails is said in problems), and
+// a read that fails is the can't-load answer, never "no scan has been run" or an empty list.
+func (r *Router) handleScanDiagnostics(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.storeDB == nil || r.discoveryOrch == nil {
+		slog.Error("discovery: the diagnostics were read on a router without its tables or scan engine", "component", "discovery")
+		writeJSONError(w, diagnosticsNoTablesText, http.StatusInternalServerError)
+		return
+	}
+	var problems []string
+	if p := r.settleTables(); p != "" {
+		problems = append(problems, p)
+	}
+	answer, err := store.ReadDiagnostics(req.Context(), r.storeDB)
+	if err != nil {
+		detail := err.Error()
+		var d interface{ Detail() string }
+		if errors.As(err, &d) {
+			detail = d.Detail()
+		}
+		slog.Error("discovery: couldn't read the diagnostics of the latest scan", "component", "discovery", "detail", detail)
+		writeJSONError(w, plainFailureNext("Couldn't load the diagnostics", err, plainerr.ReloadAgain), http.StatusInternalServerError)
+		return
+	}
+	answer.Problems = problems
+	writeJSON(w, answer)
+}
+
+// diagnosticsNoTablesText: the diagnostics read on a router without its tables or its scan engine, which no
+// running HOPS is (a fault in HOPS).
+const diagnosticsNoTablesText = "Couldn't load the diagnostics: " + plainerr.FaultInHOPS + ": please report it in " +
+	plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."

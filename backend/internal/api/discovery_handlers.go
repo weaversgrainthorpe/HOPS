@@ -19,6 +19,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Discovery API handlers (Phase 1).
@@ -267,22 +268,16 @@ func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Req
 	writeJSON(w, out)
 }
 
-// gatewayMissingText says why a network scan has no gateway record (Task
-// 161, M4): every scan since 3.2 saves one as it starts, so on a newer scan a
-// missing one is a save that failed, never blamed on an older version.
+// gatewayMissingText says why an old scan has no gateway record (Task 161, M4): store.GatewayMissingWords, and a
+// scan made before 3.2 never saved one. The old store's read side, until it goes (phase 3.7b b18).
 func gatewayMissingText(scan *discovery.Scan) string {
-	switch {
 	// Every scan since 3.2 saves its gateway record as it starts (Listen only
 	// too, gateway.go planGateway), and every one since 3.2 also keeps its
 	// warnings, so WarningsKeptOlder means "made before 3.2" (N5).
-	case scan.WarningsKept == discovery.WarningsKeptOlder:
+	if scan.WarningsKept == discovery.WarningsKeptOlder {
 		return "This scan didn't check this computer's gateway: scans made with older versions of HOPS didn't."
-	case scan.State == discovery.StatePending || scan.State == discovery.StateRunning:
-		return "This scan hasn't checked this computer's gateway yet. Reload the page in a moment."
-	case scan.State == discovery.StateFailed || scan.State == discovery.StateCancelled:
-		return "This scan stopped before HOPS saved what it found on this computer's gateway."
 	}
-	return "HOPS couldn't save what it found on this computer's gateway for this scan. Run the scan again; " + plainerr.IfItKeepsHappening + "."
+	return store.GatewayMissingWords(scan.State)
 }
 
 // diagnosticsLeftOut adds leftOutScan and leftOut (or leftOutError, never an

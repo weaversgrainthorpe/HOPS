@@ -905,6 +905,31 @@ export interface Warning {
   words: string;
 }
 
+/** Go: store.DiagnosticsAnswer */
+export interface DiagnosticsAnswer {
+  scan?: LatestScan;
+  unidentified: ShownResult[];
+  summary: DetectorCount[];
+  gatewayLines: string[];
+  gatewayMissing?: string;
+  slowHostLines: SlowHostLines[];
+  problems?: string[];
+}
+
+/** Go: store.DetectorCount */
+export interface DetectorCount {
+  detector: string;
+  name: string;
+  count: number;
+  hosts: number;
+}
+
+/** Go: store.SlowHostLines */
+export interface SlowHostLines {
+  host: string;
+  lines: string[];
+}
+
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */
 export const WIRE_REQUIRED = {
   Dashboard: ["id", "name", "path", "position", "revision", "adminOnly", "tabs"],
