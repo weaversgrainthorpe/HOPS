@@ -420,7 +420,7 @@ func TestCheckRefusals(t *testing.T) {
 			f := d.Tabs[0].Items[2]
 			f.Icon, f.Folder.ShowTitle = "mdi:apps", false
 		}, `the folder "F"`, "its icon isn't shown anywhere"},
-		{"script name", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "a/b")} }, `the script tile "S"`, "with no / or"},
+		{"script name", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "a/b")} }, `the script tile "S"`, "with no slash or backslash"},
 		{"script name spaces", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "   ")} }, `the script tile "S"`, "not only spaces"},
 		{"checks on", func(d *Dashboard) { b := true; d.Settings.StatusChecksEnabled = &b }, `the dashboard "Home"`, "not turned on here"},
 	})

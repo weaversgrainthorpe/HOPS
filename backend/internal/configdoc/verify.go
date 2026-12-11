@@ -1271,7 +1271,7 @@ func (v *verifier) checkSshScripts(d Obj) {
 		case strings.TrimSpace(s) == "":
 			v.add("%s: action is %s, want a script name, not only spaces", who, trunc(show(s)))
 		case strings.ContainsAny(s, `/\`):
-			v.add("%s: action is %s, want a script name with no / or \\", who, trunc(show(s)))
+			v.add("%s: action is %s, want a script name with no slash or backslash", who, trunc(show(s)))
 		}
 		if w, has := n["whenClicked"]; has && w != nil && w != "run" && w != "confirm" {
 			v.add("%s: whenClicked is %s, want \"run\" or \"confirm\" (or absent)", who, trunc(show(w)))

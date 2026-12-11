@@ -68,12 +68,12 @@ describe('sshScriptProblems: the same rules as the server (verify.go checkSshScr
     expect(sshScriptProblems({ computer: 'h1', action: 'example-say-hello', stopAfterMinutes: 1 })).toEqual({});
   });
 
-  it('action: required, 1 to 200 characters, no / or \\', () => {
+  it('action: required, 1 to 200 characters, no slash or backslash', () => {
     expect(sshScriptProblems({ computer: 'h1', action: '' }).action).toBe('Choose the script to run: a script name of 1 to 200 characters.');
     expect(sshScriptProblems({ computer: 'h1', action: '   ' }).action).toBe('Choose the script to run: a script name of 1 to 200 characters.');
     expect(sshScriptProblems({ computer: 'h1', action: 'x'.repeat(201) }).action).toBe('The script name is 201 characters: it must be 1 to 200.');
-    expect(sshScriptProblems({ computer: 'h1', action: 'a/b' }).action).toBe("A script name can't contain / or \\: it's a name in the HOPS actions folder, not a path.");
-    expect(sshScriptProblems({ computer: 'h1', action: 'a\\b' }).action).toBe("A script name can't contain / or \\: it's a name in the HOPS actions folder, not a path.");
+    expect(sshScriptProblems({ computer: 'h1', action: 'a/b' }).action).toBe("A script name can't contain a slash or backslash: it's a name in the HOPS actions folder, not a path.");
+    expect(sshScriptProblems({ computer: 'h1', action: 'a\\b' }).action).toBe("A script name can't contain a slash or backslash: it's a name in the HOPS actions folder, not a path.");
   });
 
   it('Stop it after: a whole number of minutes from 1 to 10080 (a week)', () => {

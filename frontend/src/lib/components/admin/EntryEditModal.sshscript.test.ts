@@ -317,7 +317,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await fireEvent.input(box, { target: { value: 'a/b' } });
     await save();
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toContain("A script name can't contain / or \\");
+    expect(screen.getByRole('alert').textContent).toContain("A script name can't contain a slash or backslash");
   });
 
   it('the actions can\'t be asked for: a text box with HOPS\'s reason', async () => {

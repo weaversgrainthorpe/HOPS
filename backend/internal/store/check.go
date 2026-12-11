@@ -435,7 +435,7 @@ func (c *checker) item(w string, folder *Item, it *Item) {
 		}
 		if n := utf8.RuneCountInString(s.Action); n < 1 || n > MaxScriptName || strings.TrimSpace(s.Action) == "" ||
 			strings.ContainsAny(s.Action, `/\`) {
-			c.add(w, fmt.Sprintf(`its script's name must be 1 to %d characters, not only spaces, with no / or \`, MaxScriptName), "")
+			c.add(w, fmt.Sprintf("its script's name must be 1 to %d characters, not only spaces, with no slash or backslash", MaxScriptName), "")
 		}
 		if s.WhenClicked == "" {
 			c.add(w, "it needs what clicking it does (run, or ask first)", "")

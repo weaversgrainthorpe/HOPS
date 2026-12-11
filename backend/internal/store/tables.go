@@ -236,7 +236,7 @@ func scriptTilesTable() Table {
 		col("item_id", "TEXT PRIMARY KEY"),
 		always("script"),
 		col("helper_id", "TEXT NOT NULL REFERENCES helpers(id) ON DELETE RESTRICT"),
-		custom("script_name", "TEXT NOT NULL", `1 to 200 characters, not only spaces, with no / or \`,
+		custom("script_name", "TEXT NOT NULL", "1 to 200 characters, not only spaces, with no slash or backslash",
 			`length(script_name) BETWEEN 1 AND 200 AND length(trim(script_name)) > 0 AND instr(script_name, '/') = 0 AND instr(script_name, '\') = 0`),
 		yesNo("show_output", "INTEGER NOT NULL DEFAULT 1"),
 		choice("when_clicked", "TEXT NOT NULL DEFAULT 'run'", WhenClicked),
