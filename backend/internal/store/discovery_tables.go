@@ -137,7 +137,7 @@ func scanResultsTable() Table {
 		// and saved through the one door only at Add (owner, 2026-11-28; the memory and Add are phase 3.7).
 		notEmpty("page_icon_url", "TEXT"),
 		// What the screens read of today's raw_fingerprint (ruling C).
-		between("http_status", "INTEGER", 100, 999),
+		between("http_code", "INTEGER", 100, 999),
 		col("server", "TEXT"),
 		choice("name_source", "TEXT", NameSources),
 		notEmpty("file_address", "TEXT"), // a file check's row: the file's address as written

@@ -414,7 +414,7 @@ func AddResult(ctx context.Context, db *sql.DB, run Run, r NewResult) (int64, er
 			dc = &DomainCheck{}
 		}
 		res, err := q.ExecContext(ctx, `INSERT INTO scan_results (host, port, url, detector_id, confidence, category_id, name,
-  description, icon_choice, icon_id, page_icon_url, http_status, server, name_source, file_address, no_site_name, path_word,
+  description, icon_choice, icon_id, page_icon_url, http_code, server, name_source, file_address, no_site_name, path_word,
   domain_check, domain_url, domain_address_url, domain_app, domain_why, domain_target, domain_port, category_gone)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.Host, nullCount(r.Port), r.URL, det, r.Confidence, cat, r.Name, nullText(r.Description), choice, icon,

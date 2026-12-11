@@ -149,7 +149,7 @@ func readResults(ctx context.Context, q querier, s *LatestScan) error {
 	err := eachRow(ctx, q, `SELECT r.id, r.host, coalesce(h.name, ''), coalesce(r.port, 0), r.url, coalesce(d.builtin_key, ''),
   d.id, r.confidence, coalesce(c.builtin_key, ''), r.category_id, r.name, coalesce(r.description, ''),
   coalesce(r.icon_choice, ''), coalesce(ic.builtin_key, ''), r.icon_id, coalesce(r.page_icon_url, ''),
-  coalesce(r.http_status, 0), coalesce(r.server, ''), coalesce(r.name_source, ''), coalesce(r.file_address, ''),
+  coalesce(r.http_code, 0), coalesce(r.server, ''), coalesce(r.name_source, ''), coalesce(r.file_address, ''),
   coalesce(r.no_site_name, ''), r.path_word, r.choice,
   coalesce(r.edit_name, ''), coalesce(r.edit_url, ''), coalesce(r.edit_description, ''), coalesce(r.edit_icon_choice, ''),
   coalesce(ei.builtin_key, ''), r.edit_icon_id, coalesce(r.edit_colour, ''), r.edit_opacity, r.edit_text_opacity,
