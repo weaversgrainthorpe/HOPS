@@ -12,6 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Task 162, H2: when HOPS can't read its sign-ins, every caller says so (503, plain words), never
@@ -208,6 +209,10 @@ func TestListingProblems(t *testing.T) {
 	got := listingProblems(one, database.BackupListing{Unreadable: []string{"hops-backup-b.db", "hops-backup-c.db"}}, nil, false, now)
 	if len(got) != 1 || got[0].Kind != ProblemBackupsUnreadable || !strings.HasPrefix(got[0].Reason, "2 backup files couldn't be read, so they aren't listed: hops-backup-b.db, hops-backup-c.db.") {
 		t.Fatalf("unreadable files: %+v", got)
+	}
+	// HOPS's one data-folder sentence (tenet 12; schema batch leftovers).
+	if !strings.HasSuffix(got[0].Reason, ". "+plainerr.DataFolderCheckSentence+".") {
+		t.Errorf("unreadable files don't end with the one data-folder sentence: %q", got[0].Reason)
 	}
 	got = listingProblems(nil, database.BackupListing{}, nil, false, now)
 	if len(got) != 1 || got[0].Kind != ProblemNoBackups || !strings.HasPrefix(got[0].Reason, "There are no backups, though HOPS takes one every time it starts") {

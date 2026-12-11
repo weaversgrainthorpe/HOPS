@@ -625,7 +625,7 @@ func listingProblems(backups []database.BackupInfo, listing database.BackupListi
 			what = counted.Text(n) + " backup files couldn't be read, so they aren't listed: "
 		}
 		out = append(out, database.BackupProblem{Kind: ProblemBackupsUnreadable, At: now,
-			Reason: what + strings.Join(listing.Unreadable, ", ") + ". Check that HOPS can read its backups folder, in its data folder " + plainerr.DataFolderWhere + "."})
+			Reason: what + strings.Join(listing.Unreadable, ", ") + ". " + plainerr.DataFolderCheckSentence + "."})
 	}
 	// While the start-up backup is still being made, the page says so instead (startupPending).
 	if len(backups) == 0 && len(listing.Unreadable) == 0 && !startupPending {

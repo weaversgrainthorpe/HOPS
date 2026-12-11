@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -517,6 +518,10 @@ func TestTheSafeModeCopyIsWrittenFromTheRow(t *testing.T) {
 	var f *Failure
 	if !errors.As(err, &f) || !strings.Contains(f.Plain(), "recovery page") || f.Detail() == "" {
 		t.Errorf("got %T %v, want a Failure naming the recovery page, with detail", err, err)
+	}
+	// HOPS's one data-folder sentence (tenet 12; schema batch leftovers), never a wording of its own.
+	if f != nil && !strings.Contains(f.Plain(), plainerr.DataFolderCheckSentence+", then restart HOPS from Settings › Global settings") {
+		t.Errorf("%q doesn't say the one data-folder sentence", f.Plain())
 	}
 }
 

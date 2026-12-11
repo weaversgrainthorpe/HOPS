@@ -126,7 +126,7 @@ const (
 		"to turn it on, or clear Server to turn it off."
 	safeModeCopyFailed = "couldn't keep a copy of the port and \"Listen on\" for the recovery page (\"HOPS can't " +
 		"start safely\"). HOPS is running normally, but that page would use port 8080 until the copy is " +
-		"written. Check that HOPS can write to its data folder, then restart HOPS from Settings › Global settings"
+		"written. " + plainerr.DataFolderCheckSentence + ", then restart HOPS from Settings › Global settings"
 	duplicateProxy = "%s is in the list twice. Remove one of them."
 	// sameNetwork: the second spelling, then the first.
 	sameNetwork = "%s is in the list twice: it is the same network as %s. Remove one of them."

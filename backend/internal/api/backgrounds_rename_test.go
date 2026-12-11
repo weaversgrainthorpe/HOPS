@@ -166,7 +166,7 @@ func TestRenameUploadedBackgroundCategory(t *testing.T) {
 		n, ok := (&Router{bgRenameErr: err}).bgRenameNotice()
 		want := `HOPS couldn't rename the background category "Uploaded" to "Uploads" when it started: HOPS isn't allowed ` +
 			`to use a file in its data folder. Your backgrounds are fine; the category keeps its old name. Check that HOPS ` +
-			`can read and write its data folder (About HOPS, ⓘ in the top bar, shows where). Then restart HOPS ` +
+			`can use its data folder (About HOPS, ⓘ in the top bar, shows where). Then restart HOPS ` +
 			`(Settings › Global settings › Restart HOPS).`
 		if !ok || n.Text != want {
 			t.Fatalf("notice:\n got %+v\nwant text %q", n, want)
