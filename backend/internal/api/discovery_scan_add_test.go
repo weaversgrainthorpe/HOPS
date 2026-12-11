@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -787,5 +788,19 @@ func TestAddFromTheLatestScanLeavesOutAPageIconItCantUse(t *testing.T) {
 	}
 	if strings.Contains(warning, `"Held ICO"`) {
 		t.Errorf("the warning names the tile that has its icon: %q", warning)
+	}
+}
+
+// N2 (review 3.7b): a scan left running with nothing working on it that HOPS couldn't mark as stopped will never
+// finish, so Add is refused in those words (never "wait for the scan to finish"), and nothing is added.
+func TestAddAfterASettleThatFailedSaysSo(t *testing.T) {
+	var reads atomic.Int32
+	_, c, sink := latestScanRouter(t, func(s store.ScanSink) scanfacts.Sink {
+		return countingSink{ScanSink: s, reads: &reads, failSettle: true}
+	})
+	startedInTables(t, sink)
+	code, resp := c.do(http.MethodPost, scanAddPath, scanAddBody(labTab, 1))
+	if want := tablesNotStoppedWords + " Nothing was added."; code != http.StatusInternalServerError || resp["error"] != want {
+		t.Fatalf("Add after a settle that failed: %d %v, want 500 %q", code, resp, want)
 	}
 }

@@ -111,7 +111,8 @@ func lowerFirst(s string) string {
 
 // handleScanAdd: POST /api/discovery/scan/add, addResultsBody, answers today's Add answer {promoted,
 // dashboardPath, dashboardId, layout, warning?}. All or nothing for the tiles: refused, nothing added, said: a
-// result no longer in the latest scan (409, counted), the scan still running (400), two results at one address,
+// result no longer in the latest scan (409, counted), the scan still running (400; 500 with the settle's words when it
+// was left running and HOPS couldn't mark it as stopped), two results at one address,
 // a tile a save would refuse (400, naming the row by its name and address), a site already a tile (409), the
 // dashboard, tab or folder gone, the dashboard being edited in another browser, a page's picture the door
 // refuses. A page's own picture HOPS can't get is the one thing an Add goes ahead without: the tile is added with
@@ -147,10 +148,9 @@ func (r *Router) handleScanAdd(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	// The scan as it is now: a scan left running with nothing working on it is settled first (as every read of
-	// it), so it never blocks Add for ever.
-	if p := r.settleTables(); p != "" {
-		slog.Warn("discovery: Add couldn't settle the latest scan", "component", "discovery", "problem", p)
-	}
+	// it), so it never blocks Add for ever. A settle that failed (logged by settleTables) is said below if the
+	// scan still reads running: it would never finish, so "wait for it" would be untrue.
+	settleProblem := r.settleTables()
 	scan, err := store.ReadScan(req.Context(), r.storeDB)
 	if err != nil {
 		slog.Error("discovery: Add couldn't read the latest scan", "component", "discovery", "detail", storeDetail(err))
@@ -159,6 +159,10 @@ func (r *Router) handleScanAdd(w http.ResponseWriter, req *http.Request) {
 	}
 	if scan == nil {
 		writeJSONError(w, addNoScanText, http.StatusConflict)
+		return
+	}
+	if scan.State == discovery.StateRunning && settleProblem != "" {
+		writeJSONError(w, settleProblem+" Nothing was added.", http.StatusInternalServerError)
 		return
 	}
 	if scan.State == discovery.StateRunning {
