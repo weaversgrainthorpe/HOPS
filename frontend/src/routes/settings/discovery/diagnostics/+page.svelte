@@ -12,7 +12,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { errorReason, withLead } from '$lib/utils/errors';
+  import { errorReason, withLead, endSentence } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import { getDiagnostics, createDetector, heldPageIconAddress, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
@@ -99,9 +99,32 @@
   }
 
   const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
-  /** Which scan a section is from: its start, and what it covered. */
+  const scanWord = $derived(fileCheck ? 'check' : 'scan');
+  /** The scan's state (review 3.7b M1): what a scan that didn't finish found is never said as all there is. */
+  const running = $derived(scan?.state === 'running');
+  const stopped = $derived(scan?.state === 'failed' || scan?.state === 'cancelled');
+  /** Said with the counts of a scan that hasn't finished, or never did: they are only part of what is there. */
+  const partway = $derived(
+    !scan || scan.state === 'complete' ? ''
+      : running ? `The ${scanWord} is still running, so this is only what it has found so far.`
+      : scan.state === 'cancelled' ? `The ${scanWord} was cancelled before it finished, so this is only what it found before then.`
+      : `The ${scanWord} didn't finish, so this is only what it found before it stopped.`
+  );
+  /** Which scan a section is from: its start, and what it covered; and that it is partway, when it is. */
   const fromWhat = $derived(
-    !scan ? '' : fileCheck ? `From the check of your file of ${fmtTime(scan.startedAt)}.` : `From the scan of ${fmtTime(scan.startedAt)}${scan.ranges ? ` (${scan.ranges})` : ''}.`
+    (!scan ? '' : fileCheck ? `From the check of your file of ${fmtTime(scan.startedAt)}.` : `From the scan of ${fmtTime(scan.startedAt)}${scan.ranges ? ` (${scan.ranges})` : ''}.`) +
+      (partway ? ` ${partway}` : '')
+  );
+  /** Unrecognised services, when there are none: by the scan's state and whether it found any web page at all. */
+  const noneUnrecognised = $derived(
+    running
+      ? summary.length === 0 ? `The ${scanWord} hasn't found any web pages yet. Reload the page in a moment to see what it has found.`
+        : `So far, every web page the ${scanWord} has found matched a detector. Reload the page in a moment to see more.`
+      : stopped
+        ? summary.length === 0 ? `The ${scanWord} stopped before it found any web pages, so there is nothing to recognise.`
+          : `Every web page the ${scanWord} found before it stopped matched a detector. It didn't finish, so it may have missed some.`
+        : summary.length === 0 ? `Your latest ${scanWord} found no web pages, so there is nothing to recognise.`
+          : `Every web page in your latest ${scanWord} matched a detector. If a scan finds an app HOPS doesn't recognise yet, it is listed here, where you can turn it into a new detector.`
   );
 </script>
 
@@ -138,11 +161,28 @@
     {#each answer?.problems ?? [] as problem, i (i)}
       <div class="alert-error notice" role="alert" data-testid="diagnostics-problem">{problem}</div>
     {/each}
+    {#if scan.state === 'failed'}
+      <!-- Why the scan stopped, in the scan page's words and look (review 3.7b M1). -->
+      <div class="alert-error notice" role="alert" data-testid="scan-failed">{endSentence(scan.failureWords || `Couldn't finish the ${scanWord}`)}</div>
+    {/if}
 
     <!-- Section 1: Detection summary -->
     <section class="section">
       <h3 class="sub-title">Detection summary</h3>
       {#if summary.length === 0}
+        {#if scan.state === 'cancelled'}
+          <!-- The scan page's words for a cancelled scan with nothing found (review 3.7b M1). -->
+          <EmptyState icon="mdi:cancel" data-testid="no-results">
+            {#if fileCheck}
+              Check cancelled before any site answered. To check again, give HOPS the file again on <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>.
+            {:else}
+              Scan cancelled before any services were found. To scan again, start a <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).
+            {/if}
+          </EmptyState>
+        {:else if scan.state === 'failed'}
+          <!-- Under the red line saying why, as on the scan page. -->
+          <EmptyState icon="mdi:alert-circle-outline" data-testid="no-results" text={`The ${scanWord} stopped before it found anything.`} />
+        {:else}
         <EmptyState icon="mdi:radar" data-testid="no-results">
           {#if scan.state === 'running'}
             The {fileCheck ? 'check' : 'scan'} hasn't found any web pages yet. Reload the page in a moment to see what it has found.
@@ -151,6 +191,7 @@
             some, open its results (<a href={LATEST_SCAN_PAGE}>Settings › Discovery</a>) to see why.
           {/if}
         </EmptyState>
+        {/if}
       {:else}
         <p class="count">
           {fromWhat}
@@ -181,12 +222,10 @@
     <section class="section">
       <h3 class="sub-title">Unrecognised services</h3>
       {#if unidentified.length === 0}
-        <EmptyState icon="mdi:check-circle-outline">
-          Every web page in your latest {fileCheck ? 'check' : 'scan'} matched a detector. If a scan finds an app HOPS
-          doesn't recognise yet, it is listed here, where you can turn it into a new detector.
-        </EmptyState>
+        <EmptyState icon={scan.state === 'complete' && summary.length > 0 ? 'mdi:check-circle-outline' : 'mdi:radar'}
+          data-testid="none-unrecognised" text={noneUnrecognised} />
       {:else}
-        <p class="count">{countWords(unidentified.length, 'unrecognised service')} in your latest {fileCheck ? 'check' : 'scan'}.</p>
+        <p class="count">{countWords(unidentified.length, 'unrecognised service')} in your latest {scanWord}.{partway ? ` ${partway}` : ''}</p>
         <div class="table-scroll"><table class="data-table diag">
       <thead>
         <tr>
@@ -296,9 +335,15 @@
           {/if}
         </p>
         {#if leftOut.length === 0}
-          <EmptyState icon="mdi:check-circle-outline">
-            Nothing was left out of this {fileCheck ? 'check' : 'scan'}: everything that answered was a web page you can open.
-          </EmptyState>
+          {#if scan.state === 'complete'}
+            <EmptyState icon="mdi:check-circle-outline" data-testid="nothing-left-out">
+              Nothing was left out of this {scanWord}: everything that answered was a web page you can open.
+            </EmptyState>
+          {:else}
+            <!-- The line above says the scan is partway; this says only what is known so far. -->
+            <EmptyState icon="mdi:radar" data-testid="nothing-left-out"
+              text={`Nothing that answered ${running ? 'so far' : 'before it stopped'} was left out.`} />
+          {/if}
         {:else}
           <div class="table-scroll"><table class="data-table diag left-out">
             <thead>

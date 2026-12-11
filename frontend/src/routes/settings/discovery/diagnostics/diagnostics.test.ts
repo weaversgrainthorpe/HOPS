@@ -138,6 +138,76 @@ describe('Diagnostics › Detection summary', () => {
   });
 });
 
+describe("Diagnostics reads the scan's state (review 3.7b M1)", () => {
+  const immich = { detector: 'apps/immich', name: 'Immich', count: 2, hosts: 1 };
+  const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+
+  it('a failed scan with nothing found says why it stopped, never "found no web pages" or "every web page matched"', async () => {
+    const why = 'The scan stopped because HOPS shut down, so it didn\'t finish. Start it again';
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'failed', failure: 'shutdown', failureWords: why }),
+      gatewayMissing: "This scan stopped before HOPS saved what it found on this computer's gateway." }));
+    render(Page);
+    expect((await screen.findByTestId('scan-failed')).textContent).toBe(`${why}.`);
+    expect(screen.getByTestId('no-results').textContent).toContain('The scan stopped before it found anything.');
+    expect(screen.getByTestId('none-unrecognised').textContent).toContain('The scan stopped before it found any web pages');
+    expect(screen.getByTestId('nothing-left-out').textContent!.trim()).toBe('Nothing that answered before it stopped was left out.');
+    expect(screen.getByTestId('not-listed').querySelector('.count')!.textContent).toContain("The scan didn't finish");
+    expect(text()).not.toMatch(/found no web pages|Every web page|Nothing was left out of this scan/);
+  });
+
+  it("a scan that ran out of time marks its counts as partway, under the scan's own words", async () => {
+    const why = 'The scan stopped after reaching the 60-minute limit (Settings › Discovery); results found so far are kept but the scan is incomplete';
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'failed', failure: 'time-limit', failureWords: why }),
+      summary: [immich] }));
+    render(Page);
+    expect((await screen.findByTestId('scan-failed')).textContent).toBe(`${why}.`);
+    const count = screen.getByText('Immich').closest('section')!.querySelector('.count')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(count).toMatch(/^From the scan of .+\. The scan didn't finish, so this is only what it found before it stopped\. 2 total detections/);
+    expect(screen.getByTestId('none-unrecognised').textContent).toContain(
+      "Every web page the scan found before it stopped matched a detector. It didn't finish, so it may have missed some.");
+    expect(text()).not.toMatch(/Every web page in your latest scan matched/);
+  });
+
+  it('a cancelled scan: none found says so in the scan page\'s words; found ones are marked as partway', async () => {
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'cancelled' }) }));
+    const r = render(Page);
+    expect((await screen.findByTestId('no-results')).textContent).toContain('Scan cancelled before any services were found.');
+    expect(screen.queryByTestId('scan-failed')).toBeNull();
+    expect(text()).not.toMatch(/found no web pages|Every web page|Nothing was left out of this scan/);
+    r.unmount();
+
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'cancelled' }), summary: [immich],
+      unidentified: [row(1, 'Photos')] }));
+    render(Page);
+    const count = (await screen.findByText('Immich')).closest('section')!.querySelector('.count')!.textContent!.replace(/\s+/g, ' ');
+    expect(count).toContain('The scan was cancelled before it finished, so this is only what it found before then.');
+    expect(screen.getByText(/1 unrecognised service in your latest scan\./).textContent).toContain('cancelled before it finished');
+  });
+
+  it("a running scan with nothing yet never says every web page matched; one with some says so far", async () => {
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'running' }) }));
+    const r = render(Page);
+    expect((await screen.findByTestId('none-unrecognised')).textContent).toContain("The scan hasn't found any web pages yet.");
+    expect(screen.getByTestId('nothing-left-out').textContent!.trim()).toBe('Nothing that answered so far was left out.');
+    expect(screen.getByTestId('not-listed').querySelector('.count')!.textContent).toContain('The scan is still running');
+    expect(text()).not.toMatch(/Every web page|Nothing was left out of this scan/);
+    r.unmount();
+
+    m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'running' }), summary: [immich] }));
+    render(Page);
+    const count = (await screen.findByText('Immich')).closest('section')!.querySelector('.count')!.textContent!.replace(/\s+/g, ' ');
+    expect(count).toContain('The scan is still running, so this is only what it has found so far.');
+    expect(screen.getByTestId('none-unrecognised').textContent).toContain('So far, every web page the scan has found matched a detector.');
+  });
+
+  it('a finished scan with web pages and none unrecognised still says every web page matched', async () => {
+    m.getDiagnostics.mockResolvedValue(answer({ summary: [immich] }));
+    render(Page);
+    expect((await screen.findByTestId('none-unrecognised')).textContent).toContain('Every web page in your latest scan matched a detector.');
+    expect(screen.getByText('Immich').closest('section')!.querySelector('.count')!.textContent).not.toMatch(/only what it/);
+  });
+});
+
 describe('Diagnostics › Unrecognised services', () => {
   it("a row shows its address, name, web server and answer code, and Create detector seeds from it", async () => {
     m.getDiagnostics.mockResolvedValue(answer({
