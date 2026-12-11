@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	_ "embed"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"strings"
 	"testing"
 )
@@ -138,9 +139,9 @@ func TestHOPSTwoServersOneMachineAreTwoRows(t *testing.T) {
 // The rule is part of the built-in's hash, so a change to it marks a copy out
 // of date; every detector without one hashes as before.
 func TestHOPSAnyPortSurvivesCustomisingAndCountsInTheHash(t *testing.T) {
-	copyOf := &UserDetector{ID: "core/hops", Name: "My HOPS", Icon: "hops", Category: CategoryOther, Ports: []int{8080, 9090},
-		BodyContains: []string{hopsPageMark}, Confidence: ConfidenceHigh, Enabled: true}
-	d, err := copyOf.ToDetector()
+	copyOf := defOf(1, "My HOPS", []int{8080, 9090}, scanfacts.RuleBodyContains, hopsPageMark)
+	copyOf.BuiltinKey, copyOf.Icon, copyOf.Category = "core/hops", "hops", CategoryOther
+	d, err := compileDetector(copyOf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,9 +149,9 @@ func TestHOPSAnyPortSurvivesCustomisingAndCountsInTheHash(t *testing.T) {
 	if hits := d.Run(context.Background(), p); len(hits) != 1 || hits[0].Port != 8099 {
 		t.Fatalf("customised copy on 8099: %+v, want one row", hits)
 	}
-	mine := *copyOf
-	mine.ID = "user/my-hops"
-	d2, _ := mine.ToDetector()
+	mine := copyOf
+	mine.BuiltinKey, mine.ID = "", 7
+	d2, _ := compileDetector(mine)
 	if hits := d2.Run(context.Background(), p); len(hits) != 0 {
 		t.Fatalf("a detector of yours matched an unlisted port: %+v", hits)
 	}

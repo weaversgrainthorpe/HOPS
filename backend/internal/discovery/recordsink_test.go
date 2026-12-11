@@ -17,6 +17,10 @@ type recordSink struct {
 	failStart    error
 	failWrites   error
 	failWarnings error // only AddWarning fails
+	// defs is the detector definitions Detectors answers (kept across scans, as settings are);
+	// failDetectors makes it fail.
+	defs          []scanfacts.Detector
+	failDetectors error
 }
 
 // sinkData is what the sink holds: the latest scan's facts.
@@ -258,4 +262,31 @@ func sinkGateway(t *testing.T, o *Orchestrator) *scanfacts.Gateway {
 func sinkSlow(t *testing.T, o *Orchestrator) map[string]scanfacts.SlowHost {
 	t.Helper()
 	return sinkOf(t, o).snapshot().slow
+}
+
+func (s *recordSink) Detectors(context.Context) ([]scanfacts.Detector, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "detectors")
+	if s.failDetectors != nil {
+		return nil, s.failDetectors
+	}
+	return append([]scanfacts.Detector(nil), s.defs...), nil
+}
+
+// defOf is a switched-on detector of yours with id, name, ports and one rule.
+func defOf(id int64, name string, ports []int, kind, value string) scanfacts.Detector {
+	return scanfacts.Detector{ID: id, Changed: true, Name: name, Confidence: ConfidenceHigh, Enabled: true, Ports: ports,
+		Rules: map[string][]string{kind: {value}}}
+}
+
+// countCalls is how many times s was asked for name.
+func countCalls(s *recordSink, name string) int {
+	n := 0
+	for _, c := range s.snapshot().calls {
+		if c == name {
+			n++
+		}
+	}
+	return n
 }

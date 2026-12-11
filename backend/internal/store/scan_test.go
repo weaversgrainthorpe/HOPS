@@ -735,15 +735,16 @@ func TestLeftOutAndSlowMachinesInAddressOrder(t *testing.T) {
 	}
 }
 
-// Review 1, finding 6: today's two other detector warnings have their kinds.
+// Review 1, finding 6: the detector warnings a scan can give have their kinds. (The tables read the
+// detectors all or nothing (3.7a), so "partly unreadable" can't happen: none read is detectors-unreadable.)
 func TestTheDetectorWarningsAreAllThere(t *testing.T) {
-	for kind, want := range map[string]string{
-		"detector-nothing-to-match":   `Your detector "Old app" has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors.`,
-		"detectors-partly-unreadable": "Some of your detectors weren't used in this scan: HOPS couldn't read them all (disk error).",
+	for _, c := range []struct{ kind, want string }{
+		{"detector-nothing-to-match", `Your detector "Old app" has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors.`},
+		{"detectors-unreadable", "Your detectors weren't used in this scan: HOPS couldn't read them (disk error)."},
 	} {
-		w, known := warningWords(Warning{Kind: kind, Subject: "Old app", Detail: "disk error"})
-		if !known || w != want {
-			t.Errorf("%s: %q, %v\nwant %q", kind, w, known, want)
+		w, known := warningWords(Warning{Kind: c.kind, Subject: "Old app", Detail: "disk error"})
+		if !known || w != c.want {
+			t.Errorf("%s: %q, %v\nwant %q", c.kind, w, known, c.want)
 		}
 	}
 }

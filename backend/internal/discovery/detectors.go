@@ -58,31 +58,30 @@ type EmittedHit struct {
 	LeftOut *scanfacts.LeftOut
 }
 
-// Registry holds the bundled detectors and a reference to the store so
-// admin-defined user detectors can be loaded fresh on each scan (SpecificForScan)
-// call. Specific detectors run first; fallback detectors run only on
-// (host, port) tuples no specific detector claimed.
+// Registry holds the bundled detectors and where the admin's detectors are
+// read from, fresh on each scan (SpecificForScan). Specific detectors run
+// first; fallback detectors run only on (host, port) tuples no specific
+// detector claimed.
 type Registry struct {
 	bundled  []Detector
 	fallback []Detector
-	store    *Store // optional; nil disables user-detector loading
-	// loadUser fetches the enabled user detectors plus load warnings.
-	// Defaults to the store's loader; a field so tests can count calls.
+	// loadUser fetches the enabled detectors of yours and changed built-ins,
+	// compiled, plus load warnings; nil: the bundled ones only. A field so
+	// tests can count calls.
 	loadUser func() ([]Detector, []scanfacts.Warning)
 }
 
-// NewRegistry returns the registry of bundled detectors. Pass the
-// Store to also load admin-defined user detectors (Phase 4); pass nil
-// for pure-bundled callers (e.g. tests).
-func NewRegistry(store *Store) *Registry {
+// NewRegistry returns the registry of bundled detectors. Pass defs (the
+// tables' detector definitions, the scan sink's Detectors) to also run the
+// admin's; nil for the bundled ones only.
+func NewRegistry(defs func(context.Context) ([]scanfacts.Detector, error)) *Registry {
 	r := &Registry{
 		fallback: []Detector{
 			httpFallbackDetector{},
 		},
-		store: store,
 	}
-	if store != nil {
-		r.loadUser = store.LoadUserDetectorsForScan
+	if defs != nil {
+		r.loadUser = func() ([]Detector, []scanfacts.Warning) { return detectorsForScan(defs(sinkCtx())) }
 	}
 	for _, d := range coreDetectors() {
 		r.bundled = append(r.bundled, d)
@@ -98,14 +97,12 @@ func NewRegistry(store *Store) *Registry {
 // every probe; nothing may call it per host or port.
 //
 // Merge rules:
-//   - For each bundled detector, if a `user_detectors` row exists with
-//     the SAME id (e.g. `core/sonarr`), the override replaces the
-//     bundled one. The override carries the admin's edited fields;
-//     the bundled definition is suppressed entirely for that scan.
-//   - Custom user detectors (`user/*` IDs) are appended at the end.
-//   - Disabled user_detectors rows are skipped at the SQL level by
-//     LoadUserDetectorsForScan, so a disabled override falls back to
-//     the bundled definition automatically.
+//   - For each bundled detector, a changed copy of it (the same key, e.g.
+//     `core/sonarr`) replaces the bundled one. The copy carries the admin's
+//     edited fields; the bundled definition is suppressed for that scan.
+//   - Detectors of yours (`yours:<id>`) are appended at the end.
+//   - A switched-off definition is skipped by detectorsForScan, so a
+//     switched-off copy falls back to the bundled definition.
 func (r *Registry) SpecificForScan() (dets []Detector, warnings []scanfacts.Warning) {
 	out := make([]Detector, 0, len(r.bundled)+8)
 	if r.loadUser == nil {
@@ -116,7 +113,7 @@ func (r *Registry) SpecificForScan() (dets []Detector, warnings []scanfacts.Warn
 	overrides := make(map[string]Detector, len(stored))
 	customs := make([]Detector, 0, len(stored))
 	for _, ud := range stored {
-		if strings.HasPrefix(ud.ID(), "user/") {
+		if strings.HasPrefix(ud.ID(), scanfacts.YoursPrefix) {
 			customs = append(customs, ud)
 		} else {
 			overrides[ud.ID()] = ud

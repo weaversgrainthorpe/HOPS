@@ -63,8 +63,7 @@ var (
 	// PrivateFileGroups hold names or addresses that may be public sites: a backup never holds them (Task 142).
 	PrivateFileGroups = discovery.PrivateFileGroups()
 	// DetectorRuleKinds: the nine lists a detector matches with (today nine JSON columns).
-	DetectorRuleKinds = []string{"path", "body-contains", "title-contains", "header-key", "body-pattern",
-		"title-pattern", "header-pattern", "cert-name", "cert-pattern"}
+	DetectorRuleKinds = scanfacts.DetectorRuleKinds
 )
 
 // fileGroupReasons is each file group's reasons, from today's file check (filecheck.go, fileaddrs.go,

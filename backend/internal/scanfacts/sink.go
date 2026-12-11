@@ -25,4 +25,7 @@ type Sink interface {
 	// AddWarning adds a warning once (also to a finished scan); it answers whether it was new.
 	AddWarning(ctx context.Context, run Run, w Warning) (bool, error)
 	MarkWarningsLost(ctx context.Context, run Run) error
+	// Detectors is every detector definition (yours and the built-ins you changed, enabled or not), read
+	// once per scan, all or nothing: an error means none could be read.
+	Detectors(ctx context.Context) ([]Detector, error)
 }

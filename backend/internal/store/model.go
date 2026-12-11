@@ -3,6 +3,8 @@ package store
 import (
 	"strconv"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // The dashboard model (design §4.1): one typed Go model, and the one JSON tree the browser gets and
@@ -231,7 +233,7 @@ type PictureEntry struct {
 }
 
 // yoursPrefix starts a pointer at a picture of the admin's own.
-const yoursPrefix = "yours:"
+const yoursPrefix = scanfacts.YoursPrefix
 
 // YoursRef is the tree's pointer at the admin's own icon or background with row id id.
 func YoursRef(id int64) string { return yoursPrefix + strconv.FormatInt(id, 10) }

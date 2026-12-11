@@ -55,40 +55,42 @@ type UserDetector struct {
 	BaseHash string `json:"-"`
 }
 
-// ToDetector turns a stored UserDetector into a Detector usable by the
-// orchestrator's probe pipeline. The conversion reuses the matching
-// internals of httpFingerprintDetector by wrapping one with the same
-// fields — so any future improvements to the bundled matcher (regex,
-// case-insensitive body, etc.) automatically benefit user detectors.
+// compileDetector turns a definition from the tables into the matcher a scan
+// runs, named as results name it (Detector.Ref). It reuses the bundled
+// matcher (httpFingerprintDetector) with the same fields, so any improvement
+// to it benefits the admin's detectors too.
 //
-// It returns an error when a stored pattern does not compile, so a bad
-// row is reported by the caller rather than silently skipped.
-func (u *UserDetector) ToDetector() (Detector, error) {
-	cp, err := compilePatterns(u.BodyPatterns, u.TitlePatterns, u.HeaderPatterns, u.CertNames, u.CertPatterns)
+// It returns an error when a pattern does not compile, so the scan says so
+// rather than skipping the detector quietly.
+func compileDetector(d scanfacts.Detector) (Detector, error) {
+	r := d.Rules
+	cp, err := compilePatterns(r[scanfacts.RuleBodyPattern], r[scanfacts.RuleTitlePattern], r[scanfacts.RuleHeaderPattern],
+		r[scanfacts.RuleCertName], r[scanfacts.RuleCertPattern])
 	if err != nil {
-		return nil, fmt.Errorf("detector %s: %w", u.ID, err)
+		return nil, fmt.Errorf("detector %s: %w", d.Ref(), err)
 	}
+	list := func(kind string) []string { return append([]string(nil), r[kind]...) }
 	return httpFingerprintDetector{
-		bodyPatterns:   append([]string(nil), u.BodyPatterns...),
-		titlePatterns:  append([]string(nil), u.TitlePatterns...),
-		headerPatterns: append([]string(nil), u.HeaderPatterns...),
-		certNames:      append([]string(nil), u.CertNames...),
-		certPatterns:   append([]string(nil), u.CertPatterns...),
+		bodyPatterns:   list(scanfacts.RuleBodyPattern),
+		titlePatterns:  list(scanfacts.RuleTitlePattern),
+		headerPatterns: list(scanfacts.RuleHeaderPattern),
+		certNames:      list(scanfacts.RuleCertName),
+		certPatterns:   list(scanfacts.RuleCertPattern),
 		patterns:       cp,
-		id:             u.ID,
-		name:           u.Name,
-		icon:           u.Icon,
-		category:       u.Category,
-		description:    u.Description,
-		ports:          append([]int(nil), u.Ports...),
-		paths:          append([]string(nil), u.Paths...),
-		urlPath:        u.URLPath,
-		bodyContains:   append([]string(nil), u.BodyContains...),
-		titleContains:  append([]string(nil), u.TitleContains...),
-		headerKeys:     append([]string(nil), u.HeaderKeys...),
-		confidence:     u.Confidence,
-		// A customised copy of a built-in keeps its any-port rule (Task 110).
-		anyPort: bundledAnyPort(u.ID),
+		id:             d.Ref(),
+		name:           d.Name,
+		icon:           d.Icon,
+		category:       d.Category,
+		description:    d.Description,
+		ports:          append([]int(nil), d.Ports...),
+		paths:          list(scanfacts.RulePath),
+		urlPath:        d.URLPath,
+		bodyContains:   list(scanfacts.RuleBodyContains),
+		titleContains:  list(scanfacts.RuleTitleContains),
+		headerKeys:     list(scanfacts.RuleHeaderKey),
+		confidence:     d.Confidence,
+		// A changed copy of a built-in keeps its any-port rule (Task 110).
+		anyPort: bundledAnyPort(d.BuiltinKey),
 	}, nil
 }
 
@@ -636,37 +638,22 @@ func (s *Store) ResetAllOverrides() (int, error) {
 	return int(n), nil
 }
 
-// LoadUserDetectorsForScan returns the enabled user detectors converted
-// to Detectors ready for the probe pipeline, plus human-readable
-// warnings. Disabled detectors are skipped at the SQL level so a scan
-// never wastes work matching them. A row that cannot be read, decoded or
-// compiled is skipped with a warning naming it, and a query failure
-// yields a single warning: nothing is dropped silently, so the caller
-// must surface the warnings to the user.
-func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []scanfacts.Warning) {
-	if s == nil || s.db == nil {
-		return nil, nil
-	}
-	rows, err := s.db.Query(`SELECT ` + userDetectorColumns + ` FROM user_detectors WHERE enabled = 1`)
+// detectorsForScan is the switched-on definitions (defs, as read from the
+// tables, or err when they couldn't be) compiled for a scan, plus the
+// warnings the scan shows: none could be read (the scan runs the built-ins
+// only), or one can't be used. Nothing is dropped silently.
+func detectorsForScan(defs []scanfacts.Detector, err error) (dets []Detector, warnings []scanfacts.Warning) {
 	if err != nil {
 		slog.Warn("discovery: couldn't load your detectors", "component", "discovery", "error", err)
 		return nil, []scanfacts.Warning{{Kind: scanfacts.WarnDetectorsUnreadable, Detail: plainerr.Reason(err)}}
 	}
-	defer rows.Close()
-	for rows.Next() {
-		d, err := scanUserDetector(rows.Scan)
-		if err != nil {
-			w := scanfacts.Warning{Kind: scanfacts.WarnDetectorUnreadable} // with no name: "One of your detectors"
-			if d != nil {
-				w.Subject = d.Name
-			}
-			slog.Warn("discovery: a detector couldn't be read", "component", "discovery", "error", err)
-			warnings = append(warnings, w)
+	for _, d := range defs {
+		if !d.Enabled {
 			continue
 		}
-		det, err := d.ToDetector()
+		det, err := compileDetector(d)
 		if err != nil {
-			slog.Warn("discovery: a detector's patterns can't be used", "component", "discovery", "detector", d.ID, "error", err)
+			slog.Warn("discovery: a detector's patterns can't be used", "component", "discovery", "detector", d.Ref(), "error", err)
 			warnings = append(warnings, scanfacts.Warning{Kind: scanfacts.WarnDetectorBadPattern, Subject: d.Name})
 			continue
 		}
@@ -675,10 +662,6 @@ func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []scanfact
 			continue
 		}
 		dets = append(dets, det)
-	}
-	if err := rows.Err(); err != nil {
-		slog.Warn("discovery: couldn't load all your detectors", "component", "discovery", "error", err)
-		warnings = append(warnings, scanfacts.Warning{Kind: scanfacts.WarnDetectorsPartlyUnreadable, Detail: plainerr.Reason(err)})
 	}
 	return dets, warnings
 }

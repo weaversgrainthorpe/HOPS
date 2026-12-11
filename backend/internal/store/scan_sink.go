@@ -57,3 +57,5 @@ func (s ScanSink) AddWarning(ctx context.Context, run Run, w Warning) (bool, err
 func (s ScanSink) MarkWarningsLost(ctx context.Context, run Run) error {
 	return MarkWarningsLost(ctx, s.DB, run)
 }
+
+func (s ScanSink) Detectors(ctx context.Context) ([]Detector, error) { return ReadDetectors(ctx, s.DB) }

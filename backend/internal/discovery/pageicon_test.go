@@ -463,12 +463,7 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	o, store, _ := newLimitsOrchestrator(t)
 	s := newD2Site(t, 0)
 	_, port := s.hostPort(t)
-	ud := &UserDetector{ID: "user/loopback", Name: "Loopback", Ports: []int{port}, BodyContains: []string{"never-present-text"}}
-	det, err := ud.ToDetector()
-	if err != nil {
-		t.Fatal(err)
-	}
-	o.registry.loadUser = func() ([]Detector, []scanfacts.Warning) { return []Detector{det}, nil }
+	sinkOf(t, o).defs = []scanfacts.Detector{defOf(1, "Loopback", []int{port}, scanfacts.RuleBodyContains, "never-present-text")}
 	runLoopbackScan(t, o, store, "d2", "127.0.0.1", IntensityLight)
 	results, err := store.ListResults("d2")
 	if err != nil {

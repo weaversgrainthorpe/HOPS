@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"errors"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	_ "modernc.org/sqlite"
@@ -113,83 +114,6 @@ func TestCompilePatternsTrimsCertNames(t *testing.T) {
 	}
 }
 
-func TestLoadForScanReportsBadRow(t *testing.T) {
-	s, db := newDetectorStore(t)
-	good := baseUD()
-	good.ID = "user/good"
-	good.Enabled = true
-	good.BodyContains = []string{"hello world"}
-	if err := s.CreateDetector(good); err != nil {
-		t.Fatal(err)
-	}
-	bad := baseUD()
-	bad.ID = "user/bad"
-	bad.Enabled = true
-	bad.BodyContains = []string{"hello world"}
-	if err := s.CreateDetector(bad); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`UPDATE user_detectors SET body_patterns = 'not json' WHERE id = 'user/bad'`); err != nil {
-		t.Fatal(err)
-	}
-	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 1 || dets[0].ID() != "user/good" {
-		t.Fatalf("good row not loaded: %v", dets)
-	}
-	if len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorUnreadable {
-		t.Fatalf("warnings = %+v", warns)
-	}
-}
-
-func TestLoadForScanReportsBadPatternRow(t *testing.T) {
-	s, db := newDetectorStore(t)
-	d := baseUD()
-	d.ID = "user/badre"
-	d.Enabled = true
-	d.BodyContains = []string{"hello world"}
-	if err := s.CreateDetector(d); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`UPDATE user_detectors SET body_patterns = '["("]' WHERE id = 'user/badre'`); err != nil {
-		t.Fatal(err)
-	}
-	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 0 || len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorBadPattern {
-		t.Fatalf("dets=%v warns=%+v", dets, warns)
-	}
-}
-
-func TestLoadForScanReportsScanError(t *testing.T) {
-	s, db := newDetectorStore(t)
-	d := baseUD()
-	d.ID = "user/nulled"
-	d.Enabled = true
-	d.BodyContains = []string{"hello world"}
-	if err := s.CreateDetector(d); err != nil {
-		t.Fatal(err)
-	}
-	// An unconvertible created_by makes the row fail to scan.
-	if _, err := db.Exec(`UPDATE user_detectors SET created_by = 'x' WHERE id = 'user/nulled'`); err != nil {
-		t.Fatal(err)
-	}
-	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 0 || len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorUnreadable {
-		t.Fatalf("dets=%v warns=%+v", dets, warns)
-	}
-}
-
-func TestLoadForScanReportsQueryError(t *testing.T) {
-	s, db := newDetectorStore(t)
-	db.Close()
-	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 0 {
-		t.Fatalf("dets = %v", dets)
-	}
-	if len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorsUnreadable || warns[0].Detail == "" {
-		t.Fatalf("warnings = %+v", warns)
-	}
-}
-
 func TestListDetectorsSurfacesCorruptRowAndKeepsGoodOnes(t *testing.T) {
 	s, db := newDetectorStore(t)
 	for _, id := range []string{"user/good", "user/broken"} {
@@ -224,5 +148,27 @@ func TestListDetectorsSurfacesCorruptRowAndKeepsGoodOnes(t *testing.T) {
 	_, probs, _ = s.ListDetectors()
 	if len(probs) != 0 {
 		t.Fatalf("problem remains after delete: %+v", probs)
+	}
+}
+
+// A detector whose pattern can't be used is skipped with a warning naming it.
+func TestDetectorsForScanReportsABadPattern(t *testing.T) {
+	d := defOf(1, "Bad", []int{80}, scanfacts.RuleBodyContains, "hello world")
+	d.Rules[scanfacts.RuleBodyPattern] = []string{"("}
+	dets, warns := detectorsForScan([]scanfacts.Detector{d}, nil)
+	if len(dets) != 0 || len(warns) != 1 || warns[0] != (scanfacts.Warning{Kind: scanfacts.WarnDetectorBadPattern, Subject: "Bad"}) {
+		t.Fatalf("dets=%v warns=%+v", dets, warns)
+	}
+}
+
+// Detectors that can't be read (the tables read them all or nothing) are one warning with the reason: the
+// scan runs the built-ins only, and says so.
+func TestDetectorsForScanReportsTheyCouldntBeRead(t *testing.T) {
+	dets, warns := detectorsForScan(nil, errors.New("sql: database is closed"))
+	if len(dets) != 0 {
+		t.Fatalf("dets = %v", dets)
+	}
+	if len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorsUnreadable || warns[0].Detail == "" {
+		t.Fatalf("warnings = %+v", warns)
 	}
 }

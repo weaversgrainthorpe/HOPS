@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Detectors as rows (design §2.11; plan phase 1.7). A built-in detector is read from the running HOPS; the
@@ -34,33 +35,11 @@ var ErrNoDetector = errors.New("that detector isn't there any more, or isn't cha
 const detectorReadFailed = "couldn't read the detectors. Reload the page; if it keeps happening, restart HOPS from " +
 	"Settings › Global settings"
 
-// Detector is one detector's definition: one of yours, or a built-in you changed.
-type Detector struct {
-	ID          int64  // set when read or saved
-	BuiltinKey  string // the built-in it is a changed copy of; "" for yours
-	Changed     bool   // read: holds its own definition (always, for one of yours)
-	Name        string
-	Description string
-	// Icon and Category are pointers, as the wire tree names them: "" nothing chosen, "none" No icon (icon
-	// only), a built-in key ("mdi:home"; a category's slug), or "yours:<id>".
-	Icon       string
-	Category   string // "" = Other
-	URLPath    string
-	Confidence string // one of Confidences
-	Enabled    bool
-	Ports      []int
-	Rules      map[string][]string // by DetectorRuleKinds, each list in its order; absent = none
-	BasedOn    string              // read: a changed built-in's fingerprint when it was changed
-	// OutOfDate (read): a changed built-in whose built-in has changed since, or that this HOPS doesn't have.
-	OutOfDate bool
-	// Unknown (read): a changed built-in this HOPS doesn't have (from a newer release): shown, never dropped.
-	Unknown   bool
-	CreatedAt int64
-	UpdatedAt int64
-}
+// Detector is scanfacts': one detector's definition (Confidence one of Confidences).
+type Detector = scanfacts.Detector
 
 // YoursDetectorRef is the pointer to detector id of yours, as results name it.
-func YoursDetectorRef(id int64) string { return yoursPrefix + strconv.FormatInt(id, 10) }
+func YoursDetectorRef(id int64) string { return scanfacts.YoursRef(id) }
 
 var (
 	builtInDetectorsOnce sync.Once

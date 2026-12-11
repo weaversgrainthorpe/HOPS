@@ -147,3 +147,20 @@ func TestTheTablesTakeEveryGatewayAndSlowMachineTheEngineWrites(t *testing.T) {
 		}
 	}
 }
+
+// A scan reads the detectors through its sink: each with the rule lists the engine compiles, named as results
+// name it (yours:<id>, or the built-in key it changes).
+func TestAScanReadsTheDetectorsThroughItsSink(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	mine := Detector{Name: "Mine", Confidence: discovery.ConfidenceHigh, Enabled: true, Ports: []int{9000},
+		Rules: map[string][]string{scanfacts.RuleTitleContains: {"Mine"}, scanfacts.RuleBodyPattern: {"mi-?ne"}}}
+	id, err := SaveDetector(ctx, db, mine, 10)
+	must(t, err)
+	got, err := ScanSink{DB: db}.Detectors(ctx)
+	must(t, err)
+	if len(got) != 1 || got[0].Ref() != YoursDetectorRef(id) || !reflect.DeepEqual(got[0].Rules, mine.Rules) ||
+		!reflect.DeepEqual(got[0].Ports, mine.Ports) || !got[0].Enabled {
+		t.Fatalf("read %+v", got)
+	}
+}

@@ -127,7 +127,7 @@ func NewOrchestrator(store *Store, sink scanfacts.Sink, settingsSvc settings.Rea
 		sink:           sink,
 		runs:           make(map[string]scanfacts.Run),
 		settings:       settingsSvc,
-		registry:       NewRegistry(store),
+		registry:       NewRegistry(sink.Detectors),
 		running:        make(map[string]runEntry),
 		minute:         time.Minute,
 		recent:         make(map[string][]string),

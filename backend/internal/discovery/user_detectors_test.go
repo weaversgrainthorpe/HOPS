@@ -135,15 +135,14 @@ func TestValidateDetectorTooManyPatterns(t *testing.T) {
 	}
 }
 
-func TestToDetectorCompilesPatternsAndReportsBadOnes(t *testing.T) {
-	d := baseUD()
-	d.BodyPatterns = []string{"pi-?hole"}
-	det, err := d.ToDetector()
-	if err != nil || det == nil {
+func TestCompileDetectorCompilesPatternsAndReportsBadOnes(t *testing.T) {
+	d := defOf(1, "Pi-hole", []int{80}, scanfacts.RuleBodyPattern, "pi-?hole")
+	det, err := compileDetector(d)
+	if err != nil || det == nil || det.ID() != "yours:1" {
 		t.Fatalf("got %v %v", det, err)
 	}
-	d.BodyPatterns = []string{"("}
-	if _, err := d.ToDetector(); err == nil {
+	d.Rules[scanfacts.RuleBodyPattern] = []string{"("}
+	if _, err := compileDetector(d); err == nil {
 		t.Fatal("bad stored pattern must be reported")
 	}
 }
@@ -220,23 +219,29 @@ func TestUserDetectorNothingToMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	det, err := u.ToDetector()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !NothingToMatch(det) || !NothingToMatchUser(u) {
+	if !NothingToMatchUser(u) {
 		t.Error("a favicon-only detector is not flagged as having nothing to match")
 	}
 	if NothingToMatchUser(d) {
 		t.Error("a stored detector with a title rule is flagged")
 	}
-	titled, _ := d.ToDetector()
+	// In the tables, such a detector has no rule rows left.
+	hashed := scanfacts.Detector{ID: 1, Changed: true, Name: "Hashed", Confidence: ConfidenceHigh, Enabled: true}
+	det, err := compileDetector(hashed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !NothingToMatch(det) {
+		t.Error("a detector with no rules is not flagged as having nothing to match")
+	}
+	titledDef := defOf(2, "Titled", nil, scanfacts.RuleTitleContains, "Titled app")
+	titled, _ := compileDetector(titledDef)
 	if NothingToMatch(titled) {
 		t.Error("a detector with a title rule is flagged")
 	}
-	dets, warnings := s.LoadUserDetectorsForScan()
-	if len(dets) != 1 || dets[0].ID() != "user/titled" {
-		t.Errorf("scan detectors: %v, want only user/titled", dets)
+	dets, warnings := detectorsForScan([]scanfacts.Detector{hashed, titledDef}, nil)
+	if len(dets) != 1 || dets[0].ID() != "yours:2" {
+		t.Errorf("scan detectors: %v, want only yours:2", dets)
 	}
 	want := scanfacts.Warning{Kind: scanfacts.WarnDetectorNothingToMatch, Subject: "Hashed"}
 	if len(warnings) != 1 || warnings[0] != want {

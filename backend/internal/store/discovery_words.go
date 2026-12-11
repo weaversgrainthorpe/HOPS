@@ -338,18 +338,8 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	scanfacts.WarnDetectorsUnreadable: func(w Warning, _ warningContext) string {
 		return "Your detectors weren't used in this scan: HOPS couldn't read them" + reasonIn(w.Detail) + "."
 	},
-	scanfacts.WarnDetectorUnreadable: func(w Warning, _ warningContext) string {
-		name := "One of your detectors"
-		if w.Subject != "" {
-			name = "Your detector " + quoted(w.Subject)
-		}
-		return name + " was skipped: HOPS couldn't read it. Fix it in Settings › Discovery › Detectors."
-	},
 	scanfacts.WarnDetectorNothingToMatch: func(w Warning, _ warningContext) string {
 		return "Your detector " + quoted(w.Subject) + " has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors."
-	},
-	scanfacts.WarnDetectorsPartlyUnreadable: func(w Warning, _ warningContext) string {
-		return "Some of your detectors weren't used in this scan: HOPS couldn't read them all" + reasonIn(w.Detail) + "."
 	},
 	scanfacts.WarnDetectorBadPattern: func(w Warning, _ warningContext) string {
 		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors."
