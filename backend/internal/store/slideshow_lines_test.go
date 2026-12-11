@@ -61,7 +61,7 @@ func TestASlideshowsRepeatedPicturesAreOneLineSayingHowMany(t *testing.T) {
 func TestASlideshowWithNonePicturesLeftSaysWhatShows(t *testing.T) {
 	in := slideshowTab(t, "/backgrounds/gone-a.jpg", "/backgrounds/gone-b.jpg")
 	want := slideshowWhere + `used 2 pictures that HOPS couldn't find among its files, so they were removed; with no ` +
-		`pictures left in it, the tab now shows what's behind it. ` + chooseOthers
+		`backgrounds left in it, the tab now shows what's behind it. ` + chooseOthers
 	if !listed(t, in.db, want) {
 		t.Errorf("not listed:\n%s\nlisting: %q", want, listing(t, in.db))
 	}
@@ -119,7 +119,7 @@ func TestASlideshowPictureLeftBlankSaysWhatShows(t *testing.T) {
 		t.Error("a blank picture the slideshow skipped asks nothing, but is a line to look at")
 	}
 	in = slideshowTab(t, "", " ")
-	want = slideshowWhere + `had 2 pictures left blank, so they were left out; with no pictures left in it, the tab now ` +
+	want = slideshowWhere + `had 2 pictures left blank, so they were left out; with no backgrounds left in it, the tab now ` +
 		`shows what's behind it. ` + chooseOthers
 	if !listed(t, in.db, want) {
 		t.Errorf("not listed:\n%s\nlisting: %q", want, listing(t, in.db))

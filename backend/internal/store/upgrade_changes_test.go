@@ -355,3 +355,19 @@ func TestUpgradeLinesSayBackgroundForASlideshow(t *testing.T) {
 		}
 	}
 }
+
+// Review M1: a slideshow left empty by the upgrade says "backgrounds", in the line and in its reason's words.
+func TestUpgradeLineSaysBackgroundsForAnEmptiedSlideshow(t *testing.T) {
+	const want = "with none of its slideshow's backgrounds left, it now shows what's behind it"
+	if got := changeReasonWords[reasonSlideshowEmpty]; got != want {
+		t.Errorf("reason words: %q, want %q", got, want)
+	}
+	tab := Place{Kind: PlaceTab, Dashboard: "Home", Tab: "Main", Part: PartBackground}
+	c := Change{Kind: ChangePictureMissing, Place: tab, ID: "t1", Field: "images", ShowsNow: reasonSlideshowEmpty, Old: "/backgrounds/a.jpg"}
+	if got := showsNow(c); got != "with none of its slideshow's backgrounds left, the tab now shows what's behind it" {
+		t.Errorf("shows now: %q", got)
+	}
+	if w := pageLine(c); !strings.Contains(w, "; with no backgrounds left in it, the tab now shows what's behind it.") {
+		t.Errorf("line: %q", w)
+	}
+}

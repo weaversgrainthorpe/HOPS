@@ -237,7 +237,7 @@ func slideshowWords(c Change, s some) (string, bool) {
 	case reasonSlideGone:
 		gone += " and the slideshow goes on without " + s.it()
 	case reasonSlideshowEmpty:
-		gone += "; with no pictures left in it, " + thingAlone(owner) + " now shows what's behind it"
+		gone += "; with no backgrounds left in it, " + thingAlone(owner) + " now shows what's behind it"
 	}
 	another := s.pick("To choose another: ", "To choose others: ") + editWords(c.Place) + ", and choose a background"
 	pictures := s.of("a", "picture", "pictures")

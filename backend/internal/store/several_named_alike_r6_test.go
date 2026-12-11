@@ -99,7 +99,7 @@ func TestAMergedLineSpeaksOfEachThingInItsBody(t *testing.T) {
 		{Change{Kind: ChangePictureMissing, Place: dashPlace, Field: "images", ShowsNow: reasonSlideGone},
 			`Each of the 2 dashboards named "Home": each dashboard's slideshow used a picture that HOPS couldn't find`},
 		{Change{Kind: ChangePictureMissing, Place: tabPlace, Field: "images", ShowsNow: reasonSlideshowEmpty},
-			`with no pictures left in it, each tab now shows what's behind it.`},
+			`with no backgrounds left in it, each tab now shows what's behind it.`},
 		{Change{Kind: ChangeHidden, Place: tilePlace, Field: "iconBgColor", Reason: reasonNoIconOn}, `. Each looks exactly as before. Nothing to do.`},
 		{Change{Kind: ChangeColourWritten, Place: folderPlace, Field: "color", Reason: reasonColourFilled}, `so each looks exactly as before.`},
 		{Change{Kind: ChangePictureFromData, Place: tilePlace, Field: "icon", New: "Uploaded Image 1"}, `, and each still uses it.`},

@@ -226,7 +226,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 		{"a background picture that isn't there", func(d map[string]any) any {
 			d["background"] = map[string]any{"kind": "picture", "picture": "yours:999999"}
 			return nil
-		}, http.StatusBadRequest, `its background picture is no longer in Your backgrounds; choose another`},
+		}, http.StatusBadRequest, `its background is no longer in Your backgrounds; choose another`},
 		{"a built-in icon HOPS doesn't have", func(d map[string]any) any { itemByID(d, "e1")["icon"] = "mdi:no-such-icon-at-all"; return nil },
 			http.StatusBadRequest, `its icon isn't one HOPS has or one of yours; choose another`},
 		{"a javascript: address", func(d map[string]any) any {

@@ -372,7 +372,7 @@ var changeReasonWords = map[string]string{
 	reasonGenericIcon:      "HOPS now shows its plain icon",
 	reasonBehind:           "it now shows what's behind it",
 	reasonSlideGone:        "its slideshow goes on without it",
-	reasonSlideshowEmpty:   "with none of its slideshow's pictures left, it now shows what's behind it",
+	reasonSlideshowEmpty:   "with none of its slideshow's backgrounds left, it now shows what's behind it",
 	reasonReadStopped:      "the checks stay stopped here, as they were",
 	reasonReadOpen:         "it is open, as it was drawn",
 	reasonReadLink:         "it is a link tile, as it was drawn",
@@ -1110,7 +1110,7 @@ func showsNow(c Change) string {
 	case reasonBehind:
 		return thingAlone(c.Place) + " now shows what's behind it"
 	case reasonSlideshowEmpty:
-		return "with none of its slideshow's pictures left, " + thingAlone(c.Place) + " now shows what's behind it"
+		return "with none of its slideshow's backgrounds left, " + thingAlone(c.Place) + " now shows what's behind it"
 	}
 	if w := changeReasonWords[c.ShowsNow]; w != "" {
 		return w

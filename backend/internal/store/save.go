@@ -417,7 +417,7 @@ func (s *saver) resolve() error {
 		case err != nil:
 			hard("adding the background "+ref, err)
 		case !ok:
-			c.add(where(), "its background picture is no longer in Your backgrounds; choose another",
+			c.add(where(), "its background is no longer in Your backgrounds; choose another",
 				"no background of yours for "+ref)
 		default:
 			s.backgrounds[ref] = id
