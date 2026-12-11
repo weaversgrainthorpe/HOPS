@@ -92,13 +92,10 @@ func TestProbeNeverAsksAClosedPort(t *testing.T) {
 		httpFingerprintDetector{id: "test/closed", name: "Closed app", ports: []int{closed}, paths: []string{"/identity", "/web/index.html", "/login"}, bodyContains: []string{"never"}},
 		httpFingerprintDetector{id: "test/open", name: "Media app", ports: []int{open}, paths: []string{"/identity"}, bodyContains: []string{"MediaContainer"}},
 	}
-	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("closed", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "closed")
+	o, _, _ := newLimitsOrchestrator(t)
+	scan := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	start := time.Now()
-	o.probeHost(context.Background(), "closed", "127.0.0.1", []int{open}, nil, dets)
+	o.probeHost(context.Background(), scan, "127.0.0.1", []int{open}, nil, dets)
 	if n := accepts.Load(); n != 0 {
 		t.Fatalf("the closed port was asked %d times", n)
 	}
@@ -131,14 +128,11 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	slow1, _ := silentPort(t)
 	slow2, _ := silentPort(t)
 
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	o.hostBudget = 300 * time.Millisecond
-	if _, err := store.CreateScan("oot", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "oot")
+	oot := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	dets := []Detector{httpFingerprintDetector{id: "test/x", name: "X", ports: []int{fast}, paths: []string{"/a"}, bodyContains: []string{"never"}}}
-	hit, open := o.probeHostAs(context.Background(), "oot", "127.0.0.1", []int{fast, slow1, slow2}, nil, dets, nil)
+	hit, open := o.probeHostAs(context.Background(), oot, "127.0.0.1", []int{fast, slow1, slow2}, nil, dets, nil)
 	if !hit || !slices.Equal(open, []int{fast, slow1, slow2}) {
 		t.Fatalf("hit=%v open=%v", hit, open)
 	}
@@ -167,13 +161,10 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	}
 
 	// A machine checked in time has no such warning.
-	if _, err := store.CreateScan("intime", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "intime")
+	intime := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	o.hostBudget = 0
-	o.probeHost(context.Background(), "intime", "127.0.0.1", []int{fast}, nil, nil)
-	if w := o.Warnings("intime"); len(w) != 0 {
+	o.probeHost(context.Background(), intime, "127.0.0.1", []int{fast}, nil, nil)
+	if w := o.Warnings(intime); len(w) != 0 {
 		t.Errorf("warnings = %+v", w)
 	}
 	if slow := sinkSlow(t, o); len(slow) != 0 {
@@ -188,23 +179,20 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 	srv := httptest.NewServer(htmlPage("Page"))
 	t.Cleanup(srv.Close)
 	slow, _ := silentPort(t)
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	o.hostBudget = 5 * time.Second
-	if _, err := store.CreateScan("stop", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "stop")
+	stop := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	time.AfterFunc(150*time.Millisecond, cancel) // Stop, while the silent port is being asked
-	_, open := o.probeHostAs(ctx, "stop", "127.0.0.1", []int{portOf(t, srv.URL), slow}, nil, nil, nil)
+	_, open := o.probeHostAs(ctx, stop, "127.0.0.1", []int{portOf(t, srv.URL), slow}, nil, nil, nil)
 	if len(open) != 2 {
 		t.Fatalf("open = %v: the stop came before the ports were found", open)
 	}
 	if slow := sinkSlow(t, o); len(slow) != 0 {
 		t.Errorf("slow machines after a Stop = %+v, want none", slow)
 	}
-	if w := o.Warnings("stop"); len(w) != 0 {
+	if w := o.Warnings(stop); len(w) != 0 {
 		t.Errorf("warnings = %+v", w)
 	}
 	if left := sinkLeftOut(t, o); len(left) != 0 {
@@ -216,14 +204,11 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 func TestGatewayOutOfTimeIsSaid(t *testing.T) {
 	slow, _ := silentPort(t)
 	withReverseName(t, "")
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	o.hostBudget = 300 * time.Millisecond
-	if _, err := store.CreateScan("gwoot", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "gwoot")
+	gwoot := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	gp := &gatewayProbe{}
-	o.probeHostAs(context.Background(), "gwoot", "127.0.0.1", []int{slow}, nil, nil, gp)
+	o.probeHostAs(context.Background(), gwoot, "127.0.0.1", []int{slow}, nil, nil, gp)
 	if !gp.outOfTime {
 		t.Fatal("the gateway's probe didn't record that it ran out of time")
 	}
@@ -241,19 +226,16 @@ func TestGatewayOutOfTimeIsSaid(t *testing.T) {
 func TestOpenPortNothingJudgedIsNotListed(t *testing.T) {
 	srv := httptest.NewServer(htmlPage("Page"))
 	t.Cleanup(srv.Close)
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	o.registry.fallback = nil // nothing judges the port
-	if _, err := store.CreateScan("net", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "net")
+	scan := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	port := portOf(t, srv.URL)
-	o.probeHost(context.Background(), "net", "127.0.0.1", []int{port}, nil, nil)
+	o.probeHost(context.Background(), scan, "127.0.0.1", []int{port}, nil, nil)
 	left := sinkLeftOut(t, o)
 	if len(left) != 1 || left[0].Port != port || left[0].Reason != scanfacts.LeftOutUnjudged {
 		t.Fatalf("left out = %+v", left)
 	}
-	if w := o.Warnings("net"); len(w) != 0 {
+	if w := o.Warnings(scan); len(w) != 0 {
 		t.Errorf("warnings = %+v", w)
 	}
 }
@@ -263,28 +245,22 @@ func TestOpenPortNothingJudgedIsNotListed(t *testing.T) {
 func TestResultNotSavedIsAWarning(t *testing.T) {
 	srv := httptest.NewServer(htmlPage("Page"))
 	t.Cleanup(srv.Close)
-	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("nosave", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "nosave")
+	o, _, _ := newLimitsOrchestrator(t)
+	nosave := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	sinkOf(t, o).failResults = errors.New("disk full")
-	if hit := o.probeHost(context.Background(), "nosave", "127.0.0.1", []int{portOf(t, srv.URL)}, nil, nil); !hit {
+	if hit := o.probeHost(context.Background(), nosave, "127.0.0.1", []int{portOf(t, srv.URL)}, nil, nil); !hit {
 		t.Fatal("no hit")
 	}
-	if w := o.Warnings("nosave"); !hasWarning(w, scanfacts.WarnResultNotSaved) {
+	if w := o.Warnings(nosave); !hasWarning(w, scanfacts.WarnResultNotSaved) {
 		t.Errorf("warnings = %+v, want the not-saved warning", w)
 	}
 	// The passive results (a device that announces itself) say it too.
-	if _, err := store.CreateScan("nosave2", "127.0.0.1", IntensityPassive, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "nosave2")
-	if id := o.saveResult("nosave2", scanfacts.NewResult{Host: "192.168.1.5", Port: 80, URL: "http://192.168.1.5/",
+	nosave2 := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive})
+	if id := o.saveResult(nosave2, scanfacts.NewResult{Host: "192.168.1.5", Port: 80, URL: "http://192.168.1.5/",
 		Detector: "passive/mdns", Confidence: ConfidenceMedium, Category: CategoryOther}, FoundIcon{}); id != 0 {
 		t.Errorf("a result that wasn't saved has id %d", id)
 	}
-	if w := o.Warnings("nosave2"); !hasWarning(w, scanfacts.WarnResultNotSaved) {
+	if w := o.Warnings(nosave2); !hasWarning(w, scanfacts.WarnResultNotSaved) {
 		t.Errorf("warnings = %+v", w)
 	}
 }
@@ -339,13 +315,10 @@ func TestGatewaySignInListedBesideSilentPorts(t *testing.T) {
 
 	paths := []string{"/identity", "/web/index.html", "/login", "/api", "/system/status"}
 	dets := []Detector{httpFingerprintDetector{id: "test/media", name: "Media", ports: []int{swallowed}, paths: paths, bodyContains: []string{"never"}}}
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	o.hostBudget = 2 * time.Second
-	if _, err := store.CreateScan("gw", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "gw")
-	o.probeHostAs(context.Background(), "gw", "127.0.0.1", []int{signIn, silent}, nil, dets, &gatewayProbe{})
+	gw := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
+	o.probeHostAs(context.Background(), gw, "127.0.0.1", []int{signIn, silent}, nil, dets, &gatewayProbe{})
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the detector's closed port was asked %d times", n)
 	}

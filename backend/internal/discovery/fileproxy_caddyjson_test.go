@@ -112,8 +112,8 @@ func TestFileCheckCaddyJSONOneRowPerName(t *testing.T) {
 			ex.Addresses[i].Port = port
 		}
 	}
-	o, store, _ := newLimitsOrchestrator(t)
-	_, _, _, rows := submitPlanAndWait(t, o, store, PlanFromExtracted(ex))
+	o, _, _ := newLimitsOrchestrator(t)
+	_, _, _, rows := submitPlanAndWait(t, o, PlanFromExtracted(ex))
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
 	}

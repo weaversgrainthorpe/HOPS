@@ -108,31 +108,25 @@ func TestSlowHostsAreSavedPerScan(t *testing.T) {
 // record with that port (no warning); one that can't be saved is a warning.
 func TestProbeSavesPortsThatStoppedAnswering(t *testing.T) {
 	ps := newPathServer(t, neutralPage, hang)
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	o.requestTimeout = testRequestTimeout
 	o.hostBudget = 15 * testRequestTimeout
-	if _, err := store.CreateScan("st", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "st")
+	st := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	var dets []Detector
 	for _, p := range []string{"/a", "/b", "/c", "/d", "/e", "/f"} {
 		dets = append(dets, httpFingerprintDetector{id: "test" + p, name: "X", ports: []int{ps.port}, paths: []string{p}, bodyContains: []string{"never"}})
 	}
-	o.probeHostAs(context.Background(), "st", "127.0.0.1", []int{ps.port}, nil, dets, nil)
+	o.probeHostAs(context.Background(), st, "127.0.0.1", []int{ps.port}, nil, dets, nil)
 	// It had time (Stopped ""), so the scan's out-of-time warning doesn't name it.
 	got := sinkSlow(t, o)
 	if h, ok := got["127.0.0.1"]; len(got) != 1 || !ok || h.Stopped != "" || !slices.Equal(h.Ports, []int{ps.port}) {
 		t.Fatalf("slow = %+v", got)
 	}
 
-	if _, err := store.CreateScan("st2", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "st2")
+	st2 := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	sinkOf(t, o).failWrites = errors.New("disk I/O error")
-	o.probeHostAs(context.Background(), "st2", "127.0.0.1", []int{ps.port}, nil, dets, nil)
-	if w := o.Warnings("st2"); !hasWarning(w, scanfacts.WarnSlowHostNotSaved) {
+	o.probeHostAs(context.Background(), st2, "127.0.0.1", []int{ps.port}, nil, dets, nil)
+	if w := o.Warnings(st2); !hasWarning(w, scanfacts.WarnSlowHostNotSaved) {
 		t.Errorf("warnings = %+v, want the not-saved warning", w)
 	}
 }

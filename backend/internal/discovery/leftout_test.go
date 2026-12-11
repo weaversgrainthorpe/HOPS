@@ -135,11 +135,7 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 		{name: "a doctype and only a script, sent as text/plain", handler: typed(200, "text/plain", "<!DOCTYPE><script>location='/ui/'</script>"), listed: true},
 	}
 
-	o, store, _ := newLimitsOrchestrator(t)
-	scanID := NewID()
-	if _, err := store.CreateScan(scanID, "127.0.0.1/32", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
+	o, _, _ := newLimitsOrchestrator(t)
 	byPort := map[int]site{}
 	var ports []int
 	for _, s := range sites {
@@ -170,7 +166,7 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 	byPort[rawPort] = site{name: "not HTTP", why: scanfacts.LeftOut{Reason: scanfacts.LeftOutNotHTTP}}
 	ports = append(ports, rawPort)
 
-	startRunIn(t, o, scanID)
+	scanID := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1/32", Intensity: IntensityLight})
 	o.probeHost(context.Background(), scanID, "127.0.0.1", ports, newPassiveHints(), nil)
 
 	rows := sinkResults(t, o)
@@ -318,24 +314,19 @@ func TestFileCheck_RedirectQueryNeverStored(t *testing.T) {
 		fmt.Fprint(w, "<html><title>Grafana</title></html>")
 	}))
 	a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}
-	o, store, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	_, _, d, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if len(rows) != 1 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	// Nothing the check wrote into the tables holds it, nor anything in the old copy.
-	if d := sinkOf(t, o).snapshot(); strings.Contains(fmt.Sprintf("%+v %+v %+v", d.results, d.entries, d.leftOut), "secret") {
-		t.Errorf("a query string was written: %+v %+v", d.results, d.entries)
-	}
-	var n int
-	if err := store.db.QueryRow(`SELECT (SELECT COUNT(*) FROM scan_left_out WHERE reason LIKE '%secret%' OR url LIKE '%secret%')
-		+ (SELECT COUNT(*) FROM scan_file_entries WHERE reason LIKE '%secret%' OR address LIKE '%secret%')`).Scan(&n); err != nil || n != 0 {
-		t.Errorf("a query string was stored: %d, %v", n, err)
+	// Nothing the check wrote into the tables holds it: not its results, entries, left-out addresses or warnings.
+	if strings.Contains(fmt.Sprintf("%+v %+v %+v %+v", d.results, d.entries, d.leftOut, d.warnings), "secret") {
+		t.Errorf("a query string was written: %+v %+v %+v %+v", d.results, d.entries, d.leftOut, d.warnings)
 	}
 
 	long := "another" + strings.Repeat("x", 300) + ".home.example"
 	withFakeFileDNS(t, map[string][]string{long: {"127.0.0.1"}})
 	other := loopSite(t, http.RedirectHandler("http://"+long+"/x?token=secret", http.StatusFound))
-	o, _, _, _ = runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: other}}, nil)
+	o, _, _, _ := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: other}}, nil)
 	why := leftOutOf(t, o)[net.JoinHostPort("127.0.0.1", strconv.Itoa(other))]
 	if why.Reason != scanfacts.FileOtherAddress || strings.Contains(why.Target, "secret") || !strings.HasSuffix(why.Target, "…") ||
 		utf8.RuneCountInString(why.Target) > maxTargetLen {

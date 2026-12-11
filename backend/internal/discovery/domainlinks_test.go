@@ -250,15 +250,12 @@ func TestProbeUsesDomainLinkForTheSameApp(t *testing.T) {
 		map[string]http.Handler{"lab-pve.example.com": bodyPage("<html>ProxApp</html>")})
 	dets := []Detector{httpFingerprintDetector{id: "test/prox", name: "Prox app", ports: []int{port}, bodyContains: []string{"ProxApp"}, confidence: ConfidenceHigh}}
 
-	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("dom", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "dom")
+	o, _, _ := newLimitsOrchestrator(t)
+	dom := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight, Domain: "example.com"})
 	hints := newPassiveHints()
 	hints.putHostname("127.0.0.1", "Lab-PVE.internal")
-	o.setDomainChecker("dom", newDomainChecker("example.com", dets, hints.hostnames()))
-	o.probeHost(context.Background(), "dom", "127.0.0.1", []int{port}, hints, dets)
+	o.setDomainChecker(dom, newDomainChecker("example.com", dets, hints.hostnames()))
+	o.probeHost(context.Background(), dom, "127.0.0.1", []int{port}, hints, dets)
 
 	rows := sinkResults(t, o)
 	if len(rows) != 1 {
@@ -308,15 +305,12 @@ func TestProbeFallbackRowSaysNotTried(t *testing.T) {
 	port := portOf(t, addr.URL)
 	dns := withFakeFileDNS(t, map[string][]string{"photos.example.com": {"127.0.0.1"}})
 
-	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("fb", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "fb")
+	o, _, _ := newLimitsOrchestrator(t)
+	fb := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight, Domain: "example.com"})
 	hints := newPassiveHints()
 	hints.putHostname("127.0.0.1", "photos.internal")
-	o.setDomainChecker("fb", newDomainChecker("example.com", nil, hints.hostnames()))
-	o.probeHost(context.Background(), "fb", "127.0.0.1", []int{port}, hints, nil)
+	o.setDomainChecker(fb, newDomainChecker("example.com", nil, hints.hostnames()))
+	o.probeHost(context.Background(), fb, "127.0.0.1", []int{port}, hints, nil)
 
 	rows := sinkResults(t, o)
 	if len(rows) != 1 {
@@ -495,19 +489,16 @@ func TestDomainCheckReviseStopsForAReplacedScan(t *testing.T) {
 // I3: a named device that only announced itself (no detector named it) says
 // it wasn't tried; a scan keeps the domain it was started with.
 func TestPassiveNamedRowSaysNotTried(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScanWithDomain("ps", "192.0.2.0/24", IntensityPassive, "", "example.com", 0); err != nil {
-		t.Fatal(err)
-	}
-	if sc, _ := store.GetScan("ps"); sc == nil || sc.DomainLinks != "example.com" {
+	o, _, _ := newLimitsOrchestrator(t)
+	ps := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityPassive, Domain: "example.com"})
+	if sc := sinkOf(t, o).snapshot().scan; sc == nil || sc.DomainTried != "example.com" {
 		t.Fatalf("scan's domain not recorded: %+v", sc)
 	}
-	startRunIn(t, o, "ps")
 	hints := newPassiveHints()
 	hints.putHostname("192.0.2.95", "Printer.internal")
 	hints.putMDNS("192.0.2.95", mdnsInstance{Instance: "Office printer", Service: "_http._tcp.local.", Host: "192.0.2.95", Port: 80})
-	o.setDomainChecker("ps", newDomainChecker("example.com", nil, hints.hostnames()))
-	o.emitPassiveResults("ps", "192.0.2.95", hints)
+	o.setDomainChecker(ps, newDomainChecker("example.com", nil, hints.hostnames()))
+	o.emitPassiveResults(ps, "192.0.2.95", hints)
 	rows := sinkResults(t, o)
 	if len(rows) == 0 {
 		t.Fatal("no rows")
@@ -583,36 +574,31 @@ func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 // none tries none, whatever is remembered; a recorded value HOPS can't use
 // is said, never quietly dropped.
 func TestScanUsesItsOwnDomain(t *testing.T) {
-	o, store, svc := newLimitsOrchestrator(t)
+	o, _, svc := newLimitsOrchestrator(t)
 	if err := svc.Set(settings.KeyDiscoveryDomain, "remembered.example.org"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.CreateScanWithDomain("own", "192.0.2.0/24", IntensityLight, "", "example.com", 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.CreateScan("none", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.CreateScanWithDomain("bad", "192.0.2.0/24", IntensityLight, "", "https://example.com", 0); err != nil {
-		t.Fatal(err)
-	}
-	for id, want := range map[string]string{"own": "example.com", "none": "", "bad": ""} {
-		sc, err := store.GetScan(id)
-		if err != nil {
-			t.Fatal(err)
+	// Each scan's domain as the tables keep it (the one it was started with), the one it tries, and what it says.
+	for _, c := range []struct {
+		name, domain, want string
+		unusable           bool
+	}{
+		{"own", "example.com", "example.com", false}, {"none", "", "", false}, {"bad", "https://example.com", "", true},
+	} {
+		key := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight, Domain: c.domain})
+		sc := sinkOf(t, o).snapshot().scan
+		if sc.DomainTried != c.domain {
+			t.Errorf("%s: scan keeps %q, want %q", c.name, sc.DomainTried, c.domain)
 		}
-		if got := o.scanDomain(id, sc.DomainLinks); got != want {
-			t.Errorf("%s: tries links on %q, want %q", id, got, want)
+		if got := o.scanDomain(key, sc.DomainTried); got != c.want {
+			t.Errorf("%s: tries links on %q, want %q", c.name, got, c.want)
 		}
-	}
-	if sc, _ := store.GetScan("own"); sc.DomainLinks != "example.com" {
-		t.Errorf("scan keeps %q, want example.com", sc.DomainLinks)
-	}
-	if w := o.Warnings("own"); len(w) != 0 {
-		t.Errorf("own: warnings %v", w)
-	}
-	if w := o.Warnings("bad"); len(w) != 1 || w[0].Kind != scanfacts.WarnDomainUnusable {
-		t.Errorf("bad: warnings %v, want one saying the domain can't be used", w)
+		w := o.Warnings(key)
+		if c.unusable && (len(w) != 1 || w[0].Kind != scanfacts.WarnDomainUnusable) {
+			t.Errorf("%s: warnings %v, want one saying the domain can't be used", c.name, w)
+		} else if !c.unusable && len(w) != 0 {
+			t.Errorf("%s: warnings %v", c.name, w)
+		}
 	}
 }
 
@@ -621,20 +607,17 @@ func TestScanUsesItsOwnDomain(t *testing.T) {
 func TestScanEndRevisesAndSaysWhatItCouldntDo(t *testing.T) {
 	domainSites(t, map[string][]string{"tiled.example.com": {"127.0.0.1"}},
 		map[string]http.Handler{"tiled.example.com": bodyPage("ProxApp")})
-	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("rv", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "rv")
+	o, _, _ := newLimitsOrchestrator(t)
+	rv := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight, Domain: "example.com"})
 	s := sinkOf(t, o)
-	run, _ := o.runOf("rv")
+	run, _ := o.runOf(rv)
 	c := newDomainChecker("example.com", testDomainDets, nil)
 	applyAndSave(t, c, s, run, "tiled.internal", proxRow("192.0.2.100"))
 	s.tiles = map[string]bool{domainLinkURL("tiled.example.com"): true}
 	applyAndSave(t, c, s, run, "tiled.lan", proxRow("192.0.2.101"))
 	s.failMark = errors.New("disk full")
-	o.reviseDomainLinks("rv", c)
-	w := o.Warnings("rv")
+	o.reviseDomainLinks(rv, c)
+	w := o.Warnings(rv)
 	if !slices.Contains(w, scanfacts.Warning{Kind: scanfacts.WarnNameLinkAdded, Count: 1}) ||
 		!slices.Contains(w, scanfacts.Warning{Kind: scanfacts.WarnTileNotMarked, Subject: "Prox"}) {
 		t.Errorf("warnings = %+v, want one row already a tile and the tile not marked", w)

@@ -10,40 +10,18 @@ import (
 	"strconv"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
-// runLoopbackScan runs a scan over the given loopback targets and waits for it
-// to reach a terminal state. Loopback only: nothing goes onto the LAN.
-func runLoopbackScan(t *testing.T, o *Orchestrator, store *Store, id, targets, intensity string) {
+// runLoopbackScan runs a scan of the given loopback targets through StartScan to its end, and answers what o's
+// record sink holds then (the scan, ended). Loopback only: nothing goes onto the LAN.
+func runLoopbackScan(t *testing.T, o *Orchestrator, targets, intensity string) sinkData {
 	t.Helper()
-	if _, err := store.CreateScan(id, targets, intensity, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	if !o.Reserve() {
-		t.Fatal("reserve")
-	}
-	o.Submit(id)
-	waitScanDone(t, store, id)
-}
-
-// waitScanDone waits (at most 30 s) for a scan to reach a terminal state.
-func waitScanDone(t *testing.T, store *Store, id string) *Scan {
-	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		sc, _ := store.GetScan(id)
-		if sc != nil && sc.State != StatePending && sc.State != StateRunning {
-			return sc
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("scan did not finish")
-	return nil
+	_, d := scanToEnd(t, o, ScanParams{Ranges: targets, Intensity: intensity})
+	return d
 }
 
 func TestSpecificForScanCompilesOnce(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	// A loopback web server with a real favicon, on a port a user detector
 	// declares: the scan probes it and reaches the per-port favicon pass,
 	// which used to reload the detector set for every unclaimed port.
@@ -66,7 +44,7 @@ func TestSpecificForScanCompilesOnce(t *testing.T) {
 		defOf(1, "Loopback", []int{port}, scanfacts.RuleBodyContains, "never-present-text"),
 		defOf(2, "x", nil, scanfacts.RuleBodyPattern, "("),
 	}
-	runLoopbackScan(t, o, store, "once", "127.0.0.1,127.0.0.2,127.0.0.3", IntensityLight)
+	runLoopbackScan(t, o, "127.0.0.1,127.0.0.2,127.0.0.3", IntensityLight)
 	if favicons.Load() == 0 {
 		t.Fatal("scan never reached the favicon pass; the test no longer covers the per-port path")
 	}
@@ -81,12 +59,12 @@ func TestSpecificForScanCompilesOnce(t *testing.T) {
 }
 
 func TestScanSurfacesBrokenDetectorWarning(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	d := defOf(1, "X", nil, scanfacts.RuleBodyContains, "hello world")
 	d.Rules[scanfacts.RuleBodyPattern] = []string{"("}
 	sinkOf(t, o).defs = []scanfacts.Detector{d}
 	// Even a passive-only scan reports it: the set is loaded at scan start.
-	runLoopbackScan(t, o, store, "broken", "127.0.0.1", IntensityPassive)
+	runLoopbackScan(t, o, "127.0.0.1", IntensityPassive)
 	ws := savedWarnings(t, o)
 	want := scanfacts.Warning{Kind: scanfacts.WarnDetectorBadPattern, Subject: "X"}
 	if !slices.Contains(ws, want) {

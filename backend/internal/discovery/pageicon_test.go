@@ -469,12 +469,12 @@ func TestLookup_DeclaredIconFallsBackToFavicon(t *testing.T) {
 // A full loopback scan of the D2 page: the stored result shows the page's
 // logo and is not named "Loading..".
 func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	s := newD2Site(t, 0)
 	_, port := s.hostPort(t)
 	probeOnly(t, port)
 	sinkOf(t, o).defs = []scanfacts.Detector{defOf(1, "Loopback", []int{port}, scanfacts.RuleBodyContains, "never-present-text")}
-	runLoopbackScan(t, o, store, "d2", "127.0.0.1", IntensityLight)
+	runLoopbackScan(t, o, "127.0.0.1", IntensityLight)
 	results := sinkResults(t, o)
 	var row *scanfacts.NewResult
 	var id int64
@@ -510,28 +510,17 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 // when the next scan starts (R3: before it looks at anything); a picture from a scan a newer one replaced is
 // never held.
 func TestPageIconPicturesGoWhenTheNextScanStarts(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
-	for _, id := range []string{"first", "next"} {
-		if _, err := store.CreateScan(id, "192.0.2.0/24", IntensityLight, "", 0); err != nil {
-			t.Fatal(err)
-		}
-	}
-	first, _ := store.GetScan("first")
-	if !o.startRun(first, nil) {
-		t.Fatal("first scan didn't start")
-	}
+	o, _, _ := newLimitsOrchestrator(t)
+	first := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight})
 	icon := FoundIcon{URL: "http://192.0.2.5/favicon.ico", ContentType: "image/png", Body: pngIcon}
-	id := o.saveResult("first", scanfacts.NewResult{Host: "192.0.2.5", Port: 80, URL: "http://192.0.2.5/",
+	id := o.saveResult(first, scanfacts.NewResult{Host: "192.0.2.5", Port: 80, URL: "http://192.0.2.5/",
 		Detector: "core/http-fallback", Confidence: ConfidenceMedium, Category: CategoryOther, Name: "Thing",
 		PageIconURL: icon.URL}, icon)
 	if got, ok := o.FoundIcon(id); id == 0 || !ok || got.DataURL() != icon.DataURL() {
 		t.Fatalf("result %d: icon held %v", id, ok)
 	}
-	oldRun, _ := o.runOf("first")
-	next, _ := store.GetScan("next")
-	if !o.startRun(next, nil) {
-		t.Fatal("next scan didn't start")
-	}
+	oldRun, _ := o.runOf(first)
+	next := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight})
 	if _, ok := o.FoundIcon(id); ok {
 		t.Error("the previous scan's picture is still held after the next scan started")
 	}
@@ -542,7 +531,7 @@ func TestPageIconPicturesGoWhenTheNextScanStarts(t *testing.T) {
 	// The next scan's own result with a picture never takes the earlier id (ids never repeat, as the tables'),
 	// so the page's stale id still finds nothing.
 	nextIcon := FoundIcon{URL: "http://192.0.2.6/favicon.ico", ContentType: "image/png", Body: pngIcon}
-	nextID := o.saveResult("next", scanfacts.NewResult{Host: "192.0.2.6", Port: 80, URL: "http://192.0.2.6/",
+	nextID := o.saveResult(next, scanfacts.NewResult{Host: "192.0.2.6", Port: 80, URL: "http://192.0.2.6/",
 		Detector: "core/http-fallback", Confidence: ConfidenceMedium, Category: CategoryOther, Name: "Other",
 		PageIconURL: nextIcon.URL}, nextIcon)
 	if nextID == 0 || nextID == id {
@@ -562,23 +551,15 @@ func TestHeldPageIconPicturesStayWithinTheirCap(t *testing.T) {
 	old := maxHeldIconBytes
 	maxHeldIconBytes = 2 * len(pngIcon)
 	t.Cleanup(func() { maxHeldIconBytes = old })
-	o, store, _ := newLimitsOrchestrator(t)
-	for _, id := range []string{"first", "next"} {
-		if _, err := store.CreateScan(id, "192.0.2.0/24", IntensityLight, "", 0); err != nil {
-			t.Fatal(err)
-		}
-	}
+	o, _, _ := newLimitsOrchestrator(t)
 	save := func(scanID, host string) int64 {
 		icon := FoundIcon{URL: "http://" + host + "/favicon.ico", ContentType: "image/png", Body: pngIcon}
 		return o.saveResult(scanID, scanfacts.NewResult{Host: host, Port: 80, URL: "http://" + host + "/",
 			Detector: "core/http-fallback", Confidence: ConfidenceMedium, Category: CategoryOther, Name: host,
 			PageIconURL: icon.URL}, icon)
 	}
-	first, _ := store.GetScan("first")
-	if !o.startRun(first, nil) {
-		t.Fatal("first scan didn't start")
-	}
-	a, b, c := save("first", "192.0.2.5"), save("first", "192.0.2.6"), save("first", "192.0.2.7")
+	first := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight})
+	a, b, c := save(first, "192.0.2.5"), save(first, "192.0.2.6"), save(first, "192.0.2.7")
 	for _, id := range []int64{a, b} {
 		if _, ok := o.FoundIcon(id); !ok {
 			t.Errorf("result %d's picture, within the cap, isn't held", id)
@@ -590,11 +571,8 @@ func TestHeldPageIconPicturesStayWithinTheirCap(t *testing.T) {
 	if got := sinkResults(t, o); len(got) != 3 || got[2].PageIconURL == "" {
 		t.Fatalf("results %+v: the one past the cap must keep its page icon address", got)
 	}
-	next, _ := store.GetScan("next")
-	if !o.startRun(next, nil) {
-		t.Fatal("next scan didn't start")
-	}
-	if id := save("next", "192.0.2.8"); id == 0 {
+	next := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight})
+	if id := save(next, "192.0.2.8"); id == 0 {
 		t.Fatal("not saved")
 	} else if _, ok := o.FoundIcon(id); !ok {
 		t.Error("the next scan's first picture isn't held: the cap wasn't given back")

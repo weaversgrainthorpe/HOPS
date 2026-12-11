@@ -5,26 +5,22 @@ import (
 )
 
 // Task 119 fix round 1: a scan can be cancelled from the moment it is
-// submitted, while it is still pending; it ends cancelled, never complete.
+// started, before its worker has looked at anything; it ends cancelled, never complete.
 func TestCancelWhilePendingHolds(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("pend", "127.0.0.1", IntensityLight, "", 0); err != nil {
+	o, _, _ := newLimitsOrchestrator(t)
+	run, err := o.StartScan(ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !o.Reserve() {
-		t.Fatal("reserve")
-	}
-	o.Submit("pend")
-	if !o.Cancel("pend") {
-		t.Fatal("Cancel found no worker for a scan just submitted")
+	if !o.CancelRun(run.Token) {
+		t.Fatal("Cancel found no worker for a scan just started")
 	}
 	o.wg.Wait()
-	sc, err := store.GetScan("pend")
-	if err != nil || sc.State != StateCancelled {
-		t.Fatalf("scan = %+v, %v; want cancelled", sc, err)
+	if d := sinkOf(t, o).snapshot(); d.token != run.Token || d.state != StateCancelled || d.end.State != StateCancelled {
+		t.Fatalf("scan = %s %+v; want cancelled", d.state, d.end)
 	}
-	// Its worker has gone: nothing to cancel, and it isn't live.
-	if o.Cancel("pend") || o.Live("pend") {
+	// Its worker has gone: nothing to cancel, and nothing works on it.
+	if o.CancelRun(run.Token) || o.RunNow(run.Token).Working {
 		t.Fatal("a finished scan still has a worker")
 	}
 }

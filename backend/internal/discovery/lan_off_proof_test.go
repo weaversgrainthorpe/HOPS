@@ -20,13 +20,9 @@ func forgetRefusedFrom(n int) {
 // runTestScan runs one scan of a made-up range (TEST-NET-1) to its end, as a test does with no seam of its own.
 func runTestScan(t *testing.T, intensity string) []scanfacts.Warning {
 	t.Helper()
-	o, store, _ := newLimitsOrchestrator(t)
-	id := "lan-" + intensity
-	if _, err := store.CreateScan(id, "192.0.2.0/30", intensity, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	o.runScan(id)
-	return sinkOf(t, o).snapshot().warnings
+	o, _, _ := newLimitsOrchestrator(t)
+	_, d := scanToEnd(t, o, ScanParams{Ranges: "192.0.2.0/30", Intensity: intensity})
+	return d.warnings
 }
 
 // Decision 5 (Task R3.7b): an untagged test's passive or light scan sends nothing onto the LAN. Every LAN

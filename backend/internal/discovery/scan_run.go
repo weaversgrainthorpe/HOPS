@@ -103,7 +103,22 @@ func (o *Orchestrator) start(job scanJob) (scanfacts.Run, error) {
 	if !o.Reserve() {
 		return scanfacts.Run{}, ErrScanBusy
 	}
-	// The previous scan's page-icon pictures go first, with its results (R3; owner, 1.7).
+	run, err := o.begin(&job)
+	if err != nil {
+		o.Release()
+		return scanfacts.Run{}, err
+	}
+	o.launch(job.key, func() {
+		defer o.endRun(job.key)
+		o.runJob(job)
+	})
+	return run, nil
+}
+
+// begin starts job in the Sink, before its worker runs (the caller holds the scan slot): the previous scan's
+// page-icon pictures, and what HOPS held in memory for it, go first with its results (R3; owner, 1.7), and from
+// then on the scan is known by its run's key (job.key). An error is a *StartError.
+func (o *Orchestrator) begin(job *scanJob) (scanfacts.Run, error) {
 	o.forgetIcons(0)
 	run, err := o.sink.Start(sinkCtx(), newScanFor(job.params, job.plan, hopstime.NowMillis()))
 	if err != nil {
@@ -111,7 +126,6 @@ func (o *Orchestrator) start(job scanJob) (scanfacts.Run, error) {
 		if !nothing {
 			o.forgetRunMemory() // the previous scan is gone, so what HOPS held for it goes too
 		}
-		o.Release()
 		slog.Error("discovery: couldn't start a scan", "component", "discovery", "previous_scan_kept", nothing, "error", err)
 		return scanfacts.Run{}, &StartError{NothingChanged: nothing, File: job.params.Intensity == IntensityFile, Err: err}
 	}
@@ -121,10 +135,6 @@ func (o *Orchestrator) start(job scanJob) (scanfacts.Run, error) {
 	o.mu.Lock()
 	o.runs[job.key] = run
 	o.mu.Unlock()
-	o.launch(job.key, func() {
-		defer o.endRun(job.key)
-		o.runJob(job)
-	})
 	return run, nil
 }
 

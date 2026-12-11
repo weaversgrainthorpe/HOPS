@@ -1,19 +1,23 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The file checks' test helpers (their routes' tests are discovery_scan_file_test.go).
 
-// waitIdle waits for every scan to end (the check runs in the background).
+// waitIdle waits for the latest scan or file check to end (it runs in the background): the tables no longer
+// hold it as running, and its worker has freed the scan slot.
 func waitIdle(t *testing.T, r *Router) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		running, err := r.discoveryStore.FileCheckRunning()
+		running, err := store.ScanUnfinished(context.Background(), r.storeDB)
 		if err != nil {
 			t.Fatal(err)
 		}

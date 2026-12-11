@@ -20,6 +20,7 @@ type recordSink struct {
 	failResults  error // only AddResult fails
 	failEntries  error // only AddFileEntries fails
 	failFinish   error // only Finish fails
+	failProgress error // only Progress fails
 	failClear    error // only Clear fails
 	// defs is the detector definitions Detectors answers (kept across scans, as settings are);
 	// failDetectors makes it fail.
@@ -93,6 +94,9 @@ func (s *recordSink) Progress(_ context.Context, run scanfacts.Run, done, total 
 	defer s.mu.Unlock()
 	if err := s.in("progress", run, true); err != nil {
 		return err
+	}
+	if s.failProgress != nil {
+		return s.failProgress
 	}
 	s.progress = [2]int{done, total}
 	return nil
@@ -283,22 +287,53 @@ func (s *recordSink) snapshot() sinkData {
 	return c
 }
 
-// startRunIn starts scanID's scan in o's sink, as runScan does first, for a test that runs a scan's steps
-// (probeHost and the like) on their own.
-func startRunIn(t *testing.T, o *Orchestrator, scanID string) {
+// startTestScan starts a scan of p in o's record sink by its run, as StartScan does before its worker runs (begin:
+// the previous scan's pictures and what HOPS held for it go first), and answers the key the scan's steps are known
+// by (its run's), for a test that runs those steps (probeHost and the like) itself. Starting another replaces it,
+// as in the tables.
+func startTestScan(t *testing.T, o *Orchestrator, p ScanParams) string {
 	t.Helper()
-	s, ok := o.sink.(*recordSink)
-	if !ok {
-		t.Fatal("this orchestrator's sink isn't a recordSink")
-	}
-	run, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "127.0.0.1",
-		Intensity: IntensityLight, At: 1})
-	if err != nil {
+	sinkOf(t, o) // a record sink, so the test reads what the scan wrote
+	job := scanJob{params: p}
+	if _, err := o.begin(&job); err != nil {
 		t.Fatal(err)
 	}
-	o.mu.Lock()
-	o.runs[scanID] = run
-	o.mu.Unlock()
+	return job.key
+}
+
+// scanToEnd runs a network scan of p through StartScan (the route's entry) and waits for its worker to end; it
+// answers the scan's key and what o's record sink holds then, which must be the scan, ended.
+func scanToEnd(t *testing.T, o *Orchestrator, p ScanParams) (string, sinkData) {
+	t.Helper()
+	run, err := o.StartScan(p)
+	return endOf(t, o, run, err)
+}
+
+// checkToEnd runs a file check of plan through StartFileCheck (the route's entry) and waits for its worker to
+// end, as scanToEnd.
+func checkToEnd(t *testing.T, o *Orchestrator, plan *FilePlan) (string, sinkData) {
+	t.Helper()
+	run, err := o.StartFileCheck(plan)
+	return endOf(t, o, run, err)
+}
+
+// endOf waits for the worker of the scan run started (err: it didn't) to end, and answers its key and what o's
+// record sink holds: that scan, ended (never still running), with the scan slot free again.
+func endOf(t *testing.T, o *Orchestrator, run scanfacts.Run, err error) (string, sinkData) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("the scan didn't start: %v", err)
+	}
+	o.wg.Wait() // its worker has ended
+	d := sinkOf(t, o).snapshot()
+	if d.scan == nil || d.token != run.Token || d.state == "" || d.state == StateRunning {
+		t.Fatalf("after its worker ended the latest scan is %+v (%q), want this one, ended", d.scan, d.state)
+	}
+	if !o.Reserve() {
+		t.Fatal("the scan slot wasn't freed when the scan ended")
+	}
+	o.Release()
+	return runKey(run.Token), d
 }
 
 // sinkResults are the results o's latest scan wrote, as the tables hold them, in the order written.

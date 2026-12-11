@@ -78,16 +78,13 @@ func TestQNAPLike404sDontUseUpTheTime(t *testing.T) {
 	ports := map[int]int{443: a.port, 8080: b.port}
 	open := []int{a.port, b.port}
 
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	o.requestTimeout = testRequestTimeout
 	o.hostBudget = budget
 	dets, ran := bundledOn(t, o, ports)
-	if _, err := store.CreateScan("qnap", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "qnap")
+	qnap := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	start := time.Now()
-	_, got := o.probeHostAs(context.Background(), "qnap", "127.0.0.1", open, nil, dets, nil)
+	_, got := o.probeHostAs(context.Background(), qnap, "127.0.0.1", open, nil, dets, nil)
 	took := time.Since(start)
 	if !slices.Equal(got, open) {
 		t.Fatalf("open = %v, want %v", got, open)
@@ -103,7 +100,7 @@ func TestQNAPLike404sDontUseUpTheTime(t *testing.T) {
 	if slow := sinkSlow(t, o); len(slow) != 0 {
 		t.Errorf("slow-machine records = %+v, want none (no out-of-time, no port stopped)", slow)
 	}
-	if w := o.Warnings("qnap"); len(w) != 0 {
+	if w := o.Warnings(qnap); len(w) != 0 {
 		t.Errorf("warnings = %+v, want none", w)
 	}
 	for _, s := range []*rawServer{a, b} {
@@ -209,14 +206,11 @@ func TestStalledPageIsJudgedOnWhatArrived(t *testing.T) {
 
 	// Through a scan: the HTML page is listed by the fallback, and the
 	// stalls don't stop the port.
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	o.requestTimeout = timeout
 	o.hostBudget = 15 * timeout
-	if _, err := store.CreateScan("stall", "127.0.0.1", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	startRunIn(t, o, "stall")
-	o.probeHostAs(context.Background(), "stall", "127.0.0.1", []int{html.port, plain.port}, nil, nil, nil)
+	stall := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
+	o.probeHostAs(context.Background(), stall, "127.0.0.1", []int{html.port, plain.port}, nil, nil, nil)
 	if slow := sinkSlow(t, o); len(slow) != 0 {
 		t.Errorf("slow-machine records %+v, want none: a stall is an answer", slow)
 	}

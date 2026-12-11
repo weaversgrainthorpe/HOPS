@@ -188,20 +188,17 @@ func TestSlowMachinesFitTheirTime(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ports, servers := tc.servers(t)
-			o, store, _ := newLimitsOrchestrator(t)
+			o, _, _ := newLimitsOrchestrator(t)
 			o.requestTimeout = testRequestTimeout
 			o.hostBudget = budget
 			dets, ran := bundledOn(t, o, ports)
-			if _, err := store.CreateScan("slow", "127.0.0.1", IntensityLight, "", 0); err != nil {
-				t.Fatal(err)
-			}
-			startRunIn(t, o, "slow")
+			slow := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 			var open []int
 			for _, s := range servers {
 				open = append(open, s.port)
 			}
 			start := time.Now()
-			_, got := o.probeHostAs(context.Background(), "slow", "127.0.0.1", open, nil, dets, nil)
+			_, got := o.probeHostAs(context.Background(), slow, "127.0.0.1", open, nil, dets, nil)
 			took := time.Since(start)
 			if !slices.Equal(got, open) {
 				t.Fatalf("open = %v, want %v", got, open)
@@ -209,7 +206,7 @@ func TestSlowMachinesFitTheirTime(t *testing.T) {
 			if took >= budget {
 				t.Errorf("the machine took %v, budget %v", took, budget)
 			}
-			if w := o.Warnings("slow"); len(w) != 0 {
+			if w := o.Warnings(slow); len(w) != 0 {
 				t.Errorf("warnings = %+v, want none (the machine had time)", w)
 			}
 			if n := int(ran.Load()); n != len(dets) {
@@ -372,14 +369,10 @@ func TestAppCheckResultsAreDeterministic(t *testing.T) {
 			ports: [][]int{{a.port, b.port}, {b.port}, {a.port}}[i%3], paths: paths, bodyContains: []string{needle},
 		})
 	}
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	var want []string
 	for run := range 6 {
-		id := fmt.Sprintf("det%d", run)
-		if _, err := store.CreateScan(id, "127.0.0.1", IntensityLight, "", 0); err != nil {
-			t.Fatal(err)
-		}
-		startRunIn(t, o, id)
+		id := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 		o.probeHostAs(context.Background(), id, "127.0.0.1", []int{a.port, b.port, c.port}, nil, dets, nil)
 		var got []string
 		for _, r := range sinkResults(t, o) { // in the order written

@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings/settingstest"
 	_ "modernc.org/sqlite"
@@ -73,7 +73,7 @@ func TestOneScanAtATime(t *testing.T) {
 }
 
 func TestScanStopsAtMaxDurationAndSaysSo(t *testing.T) {
-	o, store, svc := newLimitsOrchestrator(t)
+	o, _, svc := newLimitsOrchestrator(t)
 	if err := svc.Set(settings.KeyDiscoveryMaxScanMinutes, "1"); err != nil {
 		t.Fatal(err)
 	}
@@ -85,37 +85,15 @@ func TestScanStopsAtMaxDurationAndSaysSo(t *testing.T) {
 		return nil, ctx.Err()
 	}
 	t.Cleanup(func() { browseMDNS = old })
-	if _, err := store.CreateScan("lim", "127.0.0.1", IntensityPassive, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	if !o.Reserve() {
-		t.Fatal("reserve")
-	}
 	start := time.Now()
-	o.Submit("lim")
-	var sc *Scan
-	for time.Since(start) < 20*time.Second {
-		sc, _ = store.GetScan("lim")
-		if sc != nil && sc.State != StatePending && sc.State != StateRunning {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if sc == nil || sc.State != StateFailed || !strings.Contains(sc.ErrorMessage, "1-minute limit") {
-		t.Fatalf("scan = %+v, want failed with the time-limit message", sc)
+	// Run to its end; the slot is freed when the scan ends (scanToEnd requires both).
+	_, d := scanToEnd(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive})
+	if d.state != StateFailed || d.end.Failure != scanfacts.FailTimeLimit || d.end.TimeLimitMinutes != 1 {
+		t.Fatalf("scan = %s %+v, want failed at the 1-minute limit", d.state, d.end)
 	}
 	if el := time.Since(start); el > 10*time.Second {
 		t.Errorf("scan ran %v past a 50ms limit", el)
 	}
-	// The slot is freed when the scan ends.
-	deadline := time.Now().Add(2 * time.Second)
-	for !o.Reserve() {
-		if time.Now().After(deadline) {
-			t.Fatal("slot not released after the scan ended")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	o.Release()
 }
 
 // A scan from before Task 110 that had a home domain may have replaced rows

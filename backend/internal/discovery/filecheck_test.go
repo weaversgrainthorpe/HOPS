@@ -193,64 +193,33 @@ func addsUp(t *testing.T, s *checkCounts) {
 	}
 }
 
-// runFileCheckFor runs a file check of addrs with paths and waits for it to end.
-func runFileCheckFor(t *testing.T, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []scanfacts.NewResult) {
+// runFileCheckFor runs a file check of addrs with paths to its end on a new orchestrator, and answers it, the
+// check's key, what its record sink holds then (the check, ended) and the rows it wrote.
+func runFileCheckFor(t *testing.T, addrs []FileAddress, paths []string) (*Orchestrator, string, sinkData, []scanfacts.NewResult) {
 	t.Helper()
-	o, store, _ := newLimitsOrchestrator(t)
-	return runFileCheckOn(t, o, store, addrs, paths)
+	o, _, _ := newLimitsOrchestrator(t)
+	return runFileCheckOn(t, o, addrs, paths)
 }
 
-func runFileCheckOn(t *testing.T, o *Orchestrator, store *Store, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []scanfacts.NewResult) {
+// runFileCheckOn runs a file check of addrs with paths to its end on o, as runFileCheckFor.
+func runFileCheckOn(t *testing.T, o *Orchestrator, addrs []FileAddress, paths []string) (*Orchestrator, string, sinkData, []scanfacts.NewResult) {
 	t.Helper()
-	return submitPlanAndWait(t, o, store, &FilePlan{Addresses: addrs, Paths: paths})
+	return submitPlanAndWait(t, o, &FilePlan{Addresses: addrs, Paths: paths})
 }
 
-// submitPlanAndWait runs a file check of plan, its upload facts counting its addresses as the upload's
-// handler does, and answers the rows it wrote into o's sink.
-func submitPlanAndWait(t *testing.T, o *Orchestrator, store *Store, plan *FilePlan) (*Orchestrator, *Store, *Scan, []scanfacts.NewResult) {
+// submitPlanAndWait runs a file check of plan through StartFileCheck to its end, its upload facts counting its
+// addresses as the upload's handler does, as runFileCheckFor.
+func submitPlanAndWait(t *testing.T, o *Orchestrator, plan *FilePlan) (*Orchestrator, string, sinkData, []scanfacts.NewResult) {
 	t.Helper()
-	sc := startFileCheck(t, o, store, plan)
-	return o, store, waitScanEnded(t, store, sc.ID, 30*time.Second), sinkResults(t, o)
+	countUpload(plan)
+	key, d := checkToEnd(t, o, plan)
+	return o, key, d, d.results
 }
 
-// startFileCheck starts a file check of plan (its upload's Found and NotRead as the handler counts them).
-func startFileCheck(t *testing.T, o *Orchestrator, store *Store, plan *FilePlan) *Scan {
-	t.Helper()
+// countUpload fills plan's upload facts (Found and NotRead) as the upload's handler counts them, unless set.
+func countUpload(plan *FilePlan) {
 	if plan != nil && plan.Upload.Found == 0 {
 		plan.Upload.Found, plan.Upload.NotRead = len(plan.Addresses)+plan.NotRead, plan.NotRead
-	}
-	if !o.Reserve() {
-		t.Fatal("scan slot busy")
-	}
-	id := NewID()
-	sc, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "From your file", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if plan == nil {
-		o.Submit(id)
-	} else {
-		o.SubmitFileCheck(id, plan)
-	}
-	return sc
-}
-
-// waitScanEnded waits for scan id's old row to leave pending and running (the bridge until phase 3.7b).
-func waitScanEnded(t *testing.T, store *Store, id string, within time.Duration) *Scan {
-	t.Helper()
-	deadline := time.Now().Add(within)
-	for {
-		sc, err := store.GetScan(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if sc.State != StatePending && sc.State != StateRunning {
-			return sc
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("file check still %s after %s", sc.State, within)
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -267,9 +236,9 @@ func TestFileCheckAnswered(t *testing.T) {
 	}))
 	withFakeFileDNS(t, map[string][]string{"grafana.lan": {"127.0.0.1"}})
 	a := FileAddress{Scheme: "http", Host: "grafana.lan", Port: port}
-	o, _, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
-	if sc.State != StateComplete || sc.Intensity != IntensityFile || sc.CIDR != FileScanCIDR {
-		t.Fatalf("scan = %+v", sc)
+	o, _, d, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	if d.state != StateComplete || d.scan.Source != scanfacts.SourceFile || d.scan.Ranges != "" || d.scan.File == nil {
+		t.Fatalf("scan = %s %+v", d.state, d.scan)
 	}
 	if len(rows) != 1 {
 		t.Fatalf("got %d rows, want 1", len(rows))
@@ -295,8 +264,8 @@ func TestFileCheckAnswered(t *testing.T) {
 		t.Errorf("summary = %+v", n.Summary)
 	}
 	// The last count is the addresses checked alone (1 of 1), never names plus addresses (I3).
-	if sc.ProgressTotal != 1 || sc.ProgressDone != 1 {
-		t.Errorf("progress %d/%d, want 1/1 (one address checked)", sc.ProgressDone, sc.ProgressTotal)
+	if d.progress != [2]int{1, 1} {
+		t.Errorf("progress %d/%d, want 1/1 (one address checked)", d.progress[0], d.progress[1])
 	}
 }
 
@@ -522,14 +491,19 @@ func TestFileCheckCancelCountsAddUp(t *testing.T) {
 	for i := range 40 {
 		addrs = append(addrs, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port, Path: fmt.Sprintf("/a%d", i)})
 	}
-	o, store, _ := newLimitsOrchestrator(t)
-	id := startFileCheck(t, o, store, &FilePlan{Addresses: addrs}).ID
-	time.Sleep(300 * time.Millisecond)
-	o.Cancel(id)
-	if sc := waitScanEnded(t, store, id, 20*time.Second); sc.State != StateCancelled {
-		t.Errorf("state %s", sc.State)
+	o, _, _ := newLimitsOrchestrator(t)
+	plan := &FilePlan{Addresses: addrs}
+	countUpload(plan)
+	run, err := o.StartFileCheck(plan)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if d := sinkOf(t, o).snapshot(); d.state != StateCancelled {
+	time.Sleep(300 * time.Millisecond)
+	if !o.CancelRun(run.Token) {
+		t.Fatal("Cancel found no worker for the running check")
+	}
+	o.wg.Wait() // its worker has ended
+	if d := sinkOf(t, o).snapshot(); d.token != run.Token || d.state != StateCancelled {
 		t.Errorf("in the tables: %s, want cancelled", d.state)
 	}
 	n := notesOf(t, o)
@@ -768,7 +742,7 @@ func TestFileCheckClassifiesThenChecks(t *testing.T) {
 func TestFileCheckLookupFailedSaid(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{}, "flaky.example.com")
 	a := FileAddress{Scheme: "http", Host: "flaky.example.com"}
-	o, _, sc, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	o, key, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
@@ -776,7 +750,7 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 	if why, _ := reasonIn(t, o, FileGroupLookup, FileAddressText(a)); why.Reason != scanfacts.FileLookupFailed {
 		t.Errorf("lookup group = %+v", why)
 	}
-	for _, w := range o.Warnings(sc.ID) {
+	for _, w := range o.Warnings(key) {
 		if w.Kind == scanfacts.WarnNamesMissing {
 			t.Errorf("said as a warning as well: %+v", w)
 		}
@@ -788,15 +762,15 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 
 func TestFileCheckNothingKeptSaid(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
-	o, _, sc, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
-	if sc.State != StateComplete {
-		t.Errorf("state %s", sc.State)
+	o, key, d, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	if d.state != StateComplete {
+		t.Errorf("state %s", d.state)
 	}
 	// Task 126: the results page says it from the check's own counts.
 	if c := notesOf(t, o).Summary; c.Rows != 0 || c.Public != 1 {
 		t.Errorf("the check's own counts = %+v, want 0 rows, 1 public", c)
 	}
-	if w := o.Warnings(sc.ID); len(w) != 0 {
+	if w := o.Warnings(key); len(w) != 0 {
 		t.Errorf("warnings = %v, want none (the note says it)", w)
 	}
 }
@@ -813,10 +787,9 @@ func TestFileCheckCountsAreInTheTables(t *testing.T) {
 	if _, err := store.db.Exec(`DROP TABLE scan_file_check`); err != nil {
 		t.Fatal(err)
 	}
-	_, _, sc, rows := runFileCheckOn(t, o, store, addrs, nil)
-	d := sinkOf(t, o).snapshot()
-	if d.state != StateComplete || sc.State != StateComplete || d.scan.File.Found != 2 || len(rows) != 0 {
-		t.Fatalf("check %s/%s, found %d, rows %+v", d.state, sc.State, d.scan.File.Found, rows)
+	_, _, d, rows := runFileCheckOn(t, o, addrs, nil)
+	if d.state != StateComplete || d.scan.File.Found != 2 || len(rows) != 0 {
+		t.Fatalf("check %s, found %d, rows %+v", d.state, d.scan.File.Found, rows)
 	}
 	want := []scanfacts.FileEntry{
 		{Group: FileGroupPublic, Address: "public.example.com"},
@@ -916,8 +889,8 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 		NotRead:      2,
 		NotReadHosts: map[string][]string{scanfacts.FileNotReadTooMany: {"late.example.com"}},
 	}
-	o, store, _ := newLimitsOrchestrator(t)
-	_, _, _, rows := submitPlanAndWait(t, o, store, plan)
+	o, _, _ := newLimitsOrchestrator(t)
+	_, _, _, rows := submitPlanAndWait(t, o, plan)
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
 	}
@@ -947,23 +920,8 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 // Task 142: a check whose addresses are gone (HOPS restarted before it
 // began) says so, and checks nothing.
 func TestFileCheckWithoutPlanSaid(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
-	o.Reserve()
-	id := NewID()
-	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	o.Submit(id)
-	for deadline := time.Now().Add(10 * time.Second); ; {
-		sc, _ := store.GetScan(id)
-		if sc.State != StateRunning && sc.State != StatePending {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("still running")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	o, _, _ := newLimitsOrchestrator(t)
+	id, _ := checkToEnd(t, o, nil)
 	if w := o.Warnings(id); !hasWarning(w, scanfacts.WarnFileNoPlan) {
 		t.Errorf("warnings = %+v, want the one saying HOPS no longer has the file's addresses", w)
 	}
@@ -974,12 +932,12 @@ func TestFileCheckWithoutPlanSaid(t *testing.T) {
 // from a backup, nor counts them as none.
 func TestFileCheckEntriesUnsavedKept(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	sink := sinkOf(t, o)
 	sink.mu.Lock()
 	sink.failEntries = errors.New("disk full")
 	sink.mu.Unlock()
-	runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	runFileCheckOn(t, o, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
 	if d := sink.snapshot(); !hasWarning(d.warnings, scanfacts.WarnFileEntriesNotSaved) || len(d.entries) != 0 || d.state != StateComplete {
 		t.Errorf("check %s, entries %+v, warnings %+v: want the lists said as unsaved", d.state, d.entries, d.warnings)
 	}
@@ -987,7 +945,7 @@ func TestFileCheckEntriesUnsavedKept(t *testing.T) {
 	sink.mu.Lock()
 	sink.failEntries = nil
 	sink.mu.Unlock()
-	runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	runFileCheckOn(t, o, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
 	if s := notesOf(t, o).Summary; s.EntriesUnsaved || s.Public != 1 {
 		t.Errorf("summary = %+v, lists saved but said unsaved", s)
 	}
