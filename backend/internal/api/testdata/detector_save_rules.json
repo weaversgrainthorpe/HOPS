@@ -1,5 +1,5 @@
 {
- "_comment": "Shared by backend/internal/api/discovery_detector_rules_test.go and frontend/src/lib/settings/detectorPatterns.test.ts: the detector dialog's own checks (detectorRefusal) must refuse what the server's detector save refuses (discovery.CheckDefinition, then the store's port rule), first refusal first, in the same words (review 3.7b M2). Each case changes the base detector (name Lab, ports [8123], matched by the title text \"Lab app\", medium confidence, On) by its detector's fields (rules replaces the rules whole). edit: an existing detector of yours is saved (the server's PUT; the dialog lets one of yours that is Off have nothing to match). want: the whole refusal the admin sees, or \"\" when it is saved. serverOnly: the browser can't judge it the server's way (Go's patterns), so the dialog sends it and shows the server's refusal: its own check must answer \"\".",
+ "_comment": "Shared by backend/internal/api/discovery_detector_rules_test.go and frontend/src/lib/settings/detectorPatterns.test.ts: the detector dialog's own checks (detectorRefusal) must refuse what the server's detector save refuses (discovery.CheckDefinition, then the store's port rule), first refusal first, in the same words (review 3.7b M2). Each case changes the base detector (name Lab, ports [8123], matched by the title text \"Lab app\", medium confidence, On) by its detector's fields (rules replaces the rules whole). edit: an existing detector of yours is saved (the server's PUT; the dialog lets one of yours that is Off have nothing to match). want: the whole refusal the admin sees, or \"\" when it is saved. serverOnly: the browser can't judge it the server's way (a pattern only Go reads, or one JavaScript reads but Go can't, or one too complicated), so the dialog sends it and shows the server's refusal: its own check must answer \"\".",
  "base": {
   "name": "Lab",
   "description": "",
@@ -1227,6 +1227,30 @@
     }
    },
    "want": "Couldn't save the detector, nothing was changed: \"[a-z]{1000}x\" in \"Page text patterns\" is too complicated for HOPS to check quickly. Make it simpler, then save.",
+   "serverOnly": true
+  },
+  {
+   "why": "a lookahead, which JavaScript reads but HOPS can't",
+   "detector": {
+    "rules": {
+     "body-pattern": [
+      "(?!abcd)"
+     ]
+    }
+   },
+   "want": "Couldn't save the detector, nothing was changed: \"(?!abcd)\" in \"Page text patterns\" isn't a pattern HOPS can read. Check its brackets and special characters, then save.",
+   "serverOnly": true
+  },
+  {
+   "why": "a backreference, which JavaScript reads but HOPS can't",
+   "detector": {
+    "rules": {
+     "title-pattern": [
+      "\\1"
+     ]
+    }
+   },
+   "want": "Couldn't save the detector, nothing was changed: \"\\1\" in \"Title patterns\" isn't a pattern HOPS can read. Check its brackets and special characters, then save.",
    "serverOnly": true
   },
   {

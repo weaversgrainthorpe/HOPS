@@ -1,7 +1,8 @@
 // The detector dialog's own checks (Settings › Discovery › Detectors, Add detector or Edit…), before it sends
 // anything: the server's rules, first refusal first, in the server's words (one wording for each rule, review 3.7b
-// M2). What the browser can't judge the server's way (a pattern only Go can read, one too complicated for HOPS to
-// check quickly) is left to the server, whose refusal the dialog shows as it comes.
+// M2). What the browser can't judge the server's way (a pattern only Go can read, or one JavaScript reads but Go
+// can't, such as (?!abcd) or \1; one too complicated for HOPS to check quickly) is left to the server, whose
+// refusal the dialog shows as it comes.
 
 import type { DetectorRuleKind } from '$lib/generated/lists';
 import { countWords, formatCount } from '$lib/utils/formatCount';
@@ -42,9 +43,50 @@ function shown(s: string): string {
   return `"${chars.length > 60 ? chars.slice(0, 60).join('') + '…' : s}"`;
 }
 
+/** Escapes JavaScript and Go both read the same way, besides a punctuation mark's (\b and \B only outside [ ]). */
+const SHARED_ESCAPES = 'dDsSwWtnrfv';
+
+/**
+ * Whether expr uses something JavaScript reads but Go may not, or reads another way: a lookaround ((?=, (?!, (?<=,
+ * (?<!), a backreference (\1, \k<…>), any other escape of a letter, digit or non-ASCII character (\u, \x, \c, \p,
+ * \A, \z …), a [:class:] inside [ ], a ] first inside [ ], or a repeat over 1,000. The server judges such a
+ * pattern (review 3.7b R1).
+ */
+function goMayReadOtherwise(expr: string): boolean {
+  let inClass = false;
+  for (let i = 0; i < expr.length; i++) {
+    const c = expr[i];
+    if (c === '\\') {
+      const n = expr[i + 1] ?? '';
+      i++;
+      if (n === '' || (n.charCodeAt(0) < 128 && !/[A-Za-z0-9]/.test(n))) continue;
+      if (SHARED_ESCAPES.includes(n) || (!inClass && (n === 'b' || n === 'B'))) continue;
+      return true;
+    }
+    if (inClass) {
+      if (c === ']') inClass = false;
+      else if (c === '[' && expr[i + 1] === ':') return true;
+      continue;
+    }
+    if (c === '[') {
+      inClass = true;
+      if (expr[i + 1] === '^') i++;
+      if (expr[i + 1] === ']') return true; // Go reads []a] as "] or a", JavaScript as nothing at all, then "a]"
+      continue;
+    }
+    if (c === '(' && /^\(\?(=|!|<=|<!)/.test(expr.slice(i))) return true;
+    if (c === '{') {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(expr.slice(i));
+      if (m && (Number(m[1]) > 1000 || (m[3] !== undefined && m[3] !== '' && Number(m[3]) > 1000))) return true;
+    }
+  }
+  return false;
+}
+
 /** Why expr can't be a pattern, and what to do, in words before ", then save"; '' when it can or the server decides. */
 function patternProblem(expr: string): string {
   if (size(expr) > MAX_PATTERN_LEN) return `is longer than ${countWords(MAX_PATTERN_LEN, 'character')}. Shorten it`;
+  if (goMayReadOtherwise(expr)) return ''; // (?!abcd), \1: JavaScript reads them, Go can't. The server decides.
   let re: RegExp;
   try {
     re = new RegExp(expr, 'i');
