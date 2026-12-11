@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -165,4 +166,69 @@ func TestDeletingACategoryCountsEachKindOfUse(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 	plainWords(t, r.Plain())
+}
+
+// An icon category whose own icon is an icon in that category: the one place where two tables point at each other
+// (icons.category_id and icon_categories.icon_id, both ON DELETE RESTRICT). Both deletes work, each way round, and
+// each refusal says what to do (schema batch #4).
+func TestIconInItsOwnCategoryDeletesBothWays(t *testing.T) {
+	ctx := context.Background()
+	setup := func(t *testing.T) (*sql.DB, *Pictures, *CategoryAdded, *Added) {
+		t.Helper()
+		db, p := created(t), newPictures(t)
+		cat, err := AddCategory(ctx, db, IconCategories, "Servers", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("rack"), Name: "rack", Category: cat.Ref})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := SetCategoryIcon(ctx, db, IconCategories, cat.Ref, icon.Ref); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(t, db, `SELECT count(*) FROM icon_categories c JOIN icons i ON i.id = c.icon_id AND i.category_id = c.id`); n != 1 {
+			t.Fatalf("%d categories show an icon of their own; want 1", n)
+		}
+		return db, p, cat, icon
+	}
+	t.Run("delete the category", func(t *testing.T) {
+		db, _, cat, icon := setup(t)
+		before := dump(t, db)
+		_, err := DeleteCategory(ctx, db, IconCategories, cat.Ref, "")
+		refusedWith(t, err, "it has 1 icon. Choose where it goes")
+		if dump(t, db) != before {
+			t.Fatal("a refused delete changed the database")
+		}
+		moved, err := DeleteCategory(ctx, db, IconCategories, cat.Ref, "media")
+		if err != nil || moved != 1 {
+			t.Fatalf("moved %d, %v; want the icon moved and the category deleted", moved, err)
+		}
+		if n := count(t, db, `SELECT count(*) FROM icon_categories WHERE name = 'Servers'`); n != 0 {
+			t.Fatal("the category is still there")
+		}
+		if n := count(t, db, `SELECT count(*) FROM icons i JOIN icon_categories c ON c.id = i.category_id
+			WHERE i.id = ? AND c.builtin_key = 'media'`, icon.ID); n != 1 {
+			t.Fatal("the icon isn't in Media")
+		}
+	})
+	t.Run("delete the icon", func(t *testing.T) {
+		db, p, cat, icon := setup(t)
+		before := dump(t, db)
+		_, err := p.DeleteIcon(ctx, db, icon.ID, false)
+		refusedWith(t, err, `is used by the icon category "Servers". Choose another for each, or delete it and let HOPS clear those uses`)
+		if dump(t, db) != before {
+			t.Fatal("a refused delete changed the database")
+		}
+		if _, err := p.DeleteIcon(ctx, db, icon.ID, true); err != nil {
+			t.Fatalf("deleting the icon and clearing its uses: %v", err)
+		}
+		if n := count(t, db, `SELECT count(*) FROM icons WHERE id = ?`, icon.ID); n != 0 {
+			t.Fatal("the icon is still there")
+		}
+		if n := count(t, db, `SELECT count(*) FROM icon_categories WHERE id = ? AND icon_choice IS NULL AND icon_id IS NULL`,
+			cat.ID); n != 1 {
+			t.Fatal("the category didn't stay, with its icon cleared")
+		}
+	})
 }
