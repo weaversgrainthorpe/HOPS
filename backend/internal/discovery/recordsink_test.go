@@ -29,12 +29,15 @@ type recordSink struct {
 	// only the check (no link).
 	tiles    map[string]bool
 	failMark error
+	// lastID is the last result id given: ids never repeat across scans, as the tables' (AUTOINCREMENT).
+	lastID int64
 }
 
 // sinkData is what the sink holds: the latest scan's facts.
 type sinkData struct {
 	calls    []string // each write's name, in order (across scans)
 	token    int64
+	base     int64 // the last result id given before this scan (its first result is base+1)
 	scan     *scanfacts.NewScan
 	state    string // "", running, complete, cancelled, failed
 	end      scanfacts.ScanEnd
@@ -76,7 +79,8 @@ func (s *recordSink) Start(_ context.Context, n scanfacts.NewScan) (scanfacts.Ru
 	if s.failStart != nil {
 		return scanfacts.Run{}, s.failStart
 	}
-	s.sinkData = sinkData{calls: s.calls, token: s.token + 1, scan: &n, state: "running", slow: map[string]scanfacts.SlowHost{}}
+	s.sinkData = sinkData{calls: s.calls, token: s.token + 1, base: s.lastID, scan: &n, state: "running",
+		slow: map[string]scanfacts.SlowHost{}}
 	return scanfacts.Run{Token: s.token, StartedAt: n.At}, nil
 }
 
@@ -130,7 +134,8 @@ func (s *recordSink) AddResult(_ context.Context, run scanfacts.Run, r scanfacts
 		return 0, s.failResults
 	}
 	s.results = append(s.results, r)
-	return int64(len(s.results)), nil
+	s.lastID++
+	return s.lastID, nil
 }
 
 func (s *recordSink) SetResultDomain(_ context.Context, run scanfacts.Run, id int64, link string, dc scanfacts.DomainCheck) (bool, error) {
@@ -139,13 +144,14 @@ func (s *recordSink) SetResultDomain(_ context.Context, run scanfacts.Run, id in
 	if err := s.in("result-domain", run, true); err != nil {
 		return false, err
 	}
-	if id < 1 || int(id) > len(s.results) {
+	i := id - s.base - 1 // this scan's results are numbered on from the ids before it
+	if i < 0 || int(i) >= len(s.results) {
 		return false, scanfacts.ErrScanReplaced
 	}
 	if link == "" && s.failMark != nil {
 		return false, s.failMark
 	}
-	r := &s.results[id-1]
+	r := &s.results[i]
 	r.Domain = &dc
 	if link == "" || s.tiles[r.URL] {
 		return false, nil

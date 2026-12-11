@@ -122,7 +122,9 @@ var (
 
 func scanResultsTable() Table {
 	cols := []Col{
-		col("id", "INTEGER PRIMARY KEY"),
+		// A result's id never repeats, also across scans and Clear (AUTOINCREMENT): an id from an earlier scan
+		// is never taken for one of the latest scan's results (R3).
+		col("id", "INTEGER PRIMARY KEY AUTOINCREMENT"),
 		col("host", "TEXT NOT NULL REFERENCES scan_hosts(address) ON DELETE CASCADE"),
 		between("port", "INTEGER", 1, 65535), // empty: a passive answer with no port (SNMP, SSDP; ruling A)
 		notEmpty("url", "TEXT NOT NULL"),

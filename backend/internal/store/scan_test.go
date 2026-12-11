@@ -599,6 +599,36 @@ func TestProgressAndAnUnfinishedScan(t *testing.T) {
 	}
 }
 
+// A result's id never repeats, across a new scan or Clear (R3): an id the page still shows from an earlier
+// scan is refused as not in the latest scan, never taken for a result of the new one.
+func TestAResultIdNeverRepeatsAcrossScans(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	seen := map[int64]bool{}
+	for i, next := range []func(){
+		func() {},
+		func() { startNetwork(t, db) },
+		func() { must(t, ClearScan(ctx, db)) },
+	} {
+		next()
+		run := startNetwork(t, db)
+		id := fillScan(t, db, run)
+		if seen[id] {
+			t.Fatalf("round %d: result id %d was an earlier scan's", i, id)
+		}
+		for old := range seen {
+			if err := SetResultChoice(ctx, db, old, "ticked"); !errors.Is(err, ErrResultGone) {
+				t.Errorf("round %d: ticking an earlier scan's result %d: %v, want ErrResultGone", i, old, err)
+			}
+			if _, err := SetResultDomain(ctx, db, run, old, "", DomainCheck{Outcome: "same", URL: "https://nas.example.lan/",
+				AddressURL: "http://192.168.1.10:32400/"}); !errors.Is(err, ErrResultGone) {
+				t.Errorf("round %d: an earlier scan's result %d's domain check: %v, want ErrResultGone", i, old, err)
+			}
+		}
+		seen[id] = true
+	}
+}
+
 // A name found shared after a result was saved: the result goes back to its address, unless a tile already
 // has its link (it is left as it is, as today).
 func TestARevisedDomainLinkLeavesAnAddedResultAlone(t *testing.T) {

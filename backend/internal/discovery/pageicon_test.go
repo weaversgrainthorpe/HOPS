@@ -538,4 +538,19 @@ func TestPageIconPicturesGoWhenTheNextScanStarts(t *testing.T) {
 	if _, ok := o.FoundIcon(id); ok {
 		t.Error("a replaced scan's picture was held")
 	}
+	// The next scan's own result with a picture never takes the earlier id (ids never repeat, as the tables'),
+	// so the page's stale id still finds nothing.
+	nextIcon := FoundIcon{URL: "http://192.0.2.6/favicon.ico", ContentType: "image/png", Body: pngIcon}
+	nextID := o.saveResult("next", scanfacts.NewResult{Host: "192.0.2.6", Port: 80, URL: "http://192.0.2.6/",
+		Detector: "core/http-fallback", Confidence: ConfidenceMedium, Category: CategoryOther, Name: "Other",
+		PageIconURL: nextIcon.URL}, nextIcon)
+	if nextID == 0 || nextID == id {
+		t.Fatalf("the next scan's result has id %d, the earlier one had %d", nextID, id)
+	}
+	if _, ok := o.FoundIcon(id); ok {
+		t.Error("the earlier scan's result id found a picture")
+	}
+	if got, ok := o.FoundIcon(nextID); !ok || got.URL != nextIcon.URL {
+		t.Errorf("the next scan's picture: %+v %v", got, ok)
+	}
 }

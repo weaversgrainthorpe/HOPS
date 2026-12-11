@@ -341,7 +341,8 @@ func (o *Orchestrator) forgetIcons(token int64) {
 }
 
 // FoundIcon is the picture of the latest scan's result id's page icon, while HOPS still holds it (false: none
-// held, as after a restart: Add then fetches it again from the result's page icon address).
+// held, as after a restart: Add then fetches it again from the result's page icon address). Result ids never
+// repeat across scans (the tables' AUTOINCREMENT), so an earlier scan's id finds nothing here.
 func (o *Orchestrator) FoundIcon(id int64) (FoundIcon, bool) {
 	o.iconsMu.Lock()
 	defer o.iconsMu.Unlock()
