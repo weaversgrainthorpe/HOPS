@@ -219,6 +219,36 @@ func DetectorWireView(d Detector) *DetectorView {
 	}
 }
 
+// BuiltInDefinitions are HOPS's built-in detectors the Detectors page lists (BundledSpecific's fingerprint ones:
+// DetectorWireView), in HOPS's order, each in the shape the tables hold a definition in (keyed by BuiltinKey,
+// switched on), so the page shows a built-in and your changed copy of it the same way. compileDetector is its twin
+// the other way; the any-port rule isn't part of a definition (BundledAnyPort).
+func BuiltInDefinitions() []scanfacts.Detector {
+	var out []scanfacts.Detector
+	for _, d := range NewRegistry(nil).BundledSpecific() {
+		v := DetectorWireView(d)
+		if v == nil {
+			continue
+		}
+		rules := map[string][]string{}
+		for kind, list := range map[string][]string{
+			scanfacts.RulePath: v.Paths, scanfacts.RuleBodyContains: v.BodyContains,
+			scanfacts.RuleTitleContains: v.TitleContains, scanfacts.RuleHeaderKey: v.HeaderKeys,
+			scanfacts.RuleBodyPattern: v.BodyPatterns, scanfacts.RuleTitlePattern: v.TitlePatterns,
+			scanfacts.RuleHeaderPattern: v.HeaderPatterns, scanfacts.RuleCertName: v.CertNames,
+			scanfacts.RuleCertPattern: v.CertPatterns,
+		} {
+			if len(list) > 0 {
+				rules[kind] = append([]string(nil), list...)
+			}
+		}
+		out = append(out, scanfacts.Detector{BuiltinKey: v.ID, Name: v.Name, Description: v.Description, Icon: v.Icon,
+			Category: v.Category, URLPath: v.URLPath, Confidence: v.Confidence, Enabled: true,
+			Ports: append([]int(nil), v.Ports...), Rules: rules})
+	}
+	return out
+}
+
 func anyPortBody(r *anyPortRule) []string {
 	if r == nil || len(r.bodyContains) == 0 {
 		return nil

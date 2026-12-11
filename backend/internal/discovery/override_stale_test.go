@@ -228,3 +228,27 @@ func TestOrchestratorStampsFrozen310Hashes(t *testing.T) {
 		t.Error("pihole should be stale after stamping")
 	}
 }
+
+// The Detectors page's built-ins (BuiltInDefinitions) lose nothing: each, compiled as the tables' definitions are,
+// is the built-in itself (the same fingerprint), so the list shows exactly what HOPS runs.
+func TestEachBuiltInDefinitionIsTheBuiltInItself(t *testing.T) {
+	defs := BuiltInDefinitions()
+	n := 0
+	for _, d := range NewRegistry(nil).BundledSpecific() {
+		if DetectorWireView(d) != nil {
+			n++
+		}
+	}
+	if len(defs) == 0 || len(defs) != n {
+		t.Fatalf("%d definitions for %d listable built-ins", len(defs), n)
+	}
+	for _, def := range defs {
+		c, err := compileDetector(def)
+		if err != nil {
+			t.Fatalf("%s: %v", def.BuiltinKey, err)
+		}
+		if got, want := BundledHash(c), BundledHash(bundledByID(t, def.BuiltinKey)); got != want || !def.Enabled {
+			t.Errorf("%s: fingerprint %q, want %q (enabled %v)", def.BuiltinKey, got, want, def.Enabled)
+		}
+	}
+}
