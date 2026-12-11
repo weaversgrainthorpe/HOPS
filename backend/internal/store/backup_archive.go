@@ -360,6 +360,10 @@ func scrubAnyForm(ctx context.Context, path string) (string, error) {
 	return form, scrubOldForm(ctx, path)
 }
 
+// oldPrivateEntries is privateEntries in the old form's own table, whose group column is grp (the new one's is
+// file_group).
+var oldPrivateEntries = `grp IN (` + sqlList(PrivateFileGroups) + `)`
+
 // scrubOldForm removes from an OLD-form database copy what a backup never holds (R17), as releases 3.0 and
 // 3.1 did and more: the sign-ins, the server's secrets, the admin's password, and the addresses from a file
 // that may name public sites. Then it compacts the copy and checks they are gone.
@@ -389,7 +393,7 @@ func scrubOldForm(ctx context.Context, path string) error {
 		{"sessions", `DELETE FROM sessions`, `SELECT count(*) FROM sessions`},
 		{"server_secrets", `DELETE FROM server_secrets`, `SELECT count(*) FROM server_secrets`},
 		{"users", `UPDATE users SET password_hash = '', must_change_password = 0`, `SELECT count(*) FROM users WHERE password_hash != ''`},
-		{"scan_file_entries", `DELETE FROM scan_file_entries WHERE ` + privateEntries, `SELECT count(*) FROM scan_file_entries WHERE ` + privateEntries},
+		{"scan_file_entries", `DELETE FROM scan_file_entries WHERE ` + oldPrivateEntries, `SELECT count(*) FROM scan_file_entries WHERE ` + oldPrivateEntries},
 		{"helper_codes", `DELETE FROM helper_codes`, `SELECT count(*) FROM helper_codes`},
 	}
 	var present []int
