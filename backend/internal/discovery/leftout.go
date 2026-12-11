@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Discovery lists only web pages a person can open (Task 114). An address
@@ -69,9 +70,9 @@ const (
 	leftOutUnjudged = "HOPS couldn't finish checking this port, so it couldn't tell whether this is a web page."
 )
 
-// tookTooLong: a Not listed reason that a fetch timing out gave.
-func tookTooLong(reason string) bool {
-	return reason == leftOutTimeout || reason == fmt.Sprintf(leftOutRedirectDead, "it took too long")
+// tookTooLong: a left-out reason that a fetch timing out gave.
+func tookTooLong(l *scanfacts.LeftOut) bool {
+	return l.Reason == scanfacts.LeftOutTimeout || l.Reason == scanfacts.LeftOutRedirectDead && l.FetchFailure == scanfacts.FetchTooLong
 }
 
 // leftOutStatus: an answer whose status isn't a page to use.
@@ -105,20 +106,33 @@ func capText(s string, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
-// fetchFailWords is why a fetch failed, in plain words, for the reasons
-// above.
-func fetchFailWords(err error) string {
+// fetchFailure is why a fetch failed, as its kind (scanfacts.FetchFailures).
+func fetchFailure(err error) string {
 	var recErr tls.RecordHeaderError
 	var certErr *tls.CertificateVerificationError
 	var alert tls.AlertError
 	switch {
 	case err == nil:
-		return "the server didn't answer properly"
+		return scanfacts.FetchOther
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err) || errors.Is(err, errBodyStalled):
-		return "it took too long"
+		return scanfacts.FetchTooLong
 	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
-		return "the server closed the connection"
+		return scanfacts.FetchClosed
 	case errors.As(err, &recErr) || errors.As(err, &certErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
+		return scanfacts.FetchTLS
+	}
+	return scanfacts.FetchOther
+}
+
+// fetchFailWords is fetchFailure in the words the file check's groups still keep in the old store (until its
+// entries move to the tables, phase 3.7a's file step, which deletes this).
+func fetchFailWords(err error) string {
+	switch fetchFailure(err) {
+	case scanfacts.FetchTooLong:
+		return "it took too long"
+	case scanfacts.FetchClosed:
+		return "the server closed the connection"
+	case scanfacts.FetchTLS:
 		return "the secure (https) connection failed"
 	}
 	return "the server didn't answer properly"
@@ -127,14 +141,14 @@ func fetchFailWords(err error) string {
 // rootFailReason is why an open port gave no web answer (M1): one that
 // timed out or failed its https set-up is said as that, not as "not a web
 // page".
-func rootFailReason(err error) string {
-	switch fetchFailWords(err) {
-	case "it took too long":
-		return leftOutTimeout
-	case "the secure (https) connection failed":
-		return leftOutTLS
+func rootFailReason(err error) *scanfacts.LeftOut {
+	switch fetchFailure(err) {
+	case scanfacts.FetchTooLong:
+		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutTimeout}
+	case scanfacts.FetchTLS:
+		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutTLS}
 	}
-	return leftOutNotHTTP
+	return &scanfacts.LeftOut{Reason: scanfacts.LeftOutNotHTTP}
 }
 
 // isHTMLAnswer: the body is a web page: sent as HTML with something in it,
@@ -165,8 +179,9 @@ func browserSignIn(snap *HTTPSnapshot) bool {
 	return false
 }
 
-// WebPageProblem says why an answer is not a web page a person can use, or
-// "" when it is one:
+// WebPageProblem says why an answer is not a web page a person can use, as
+// a left-out reason with its values (only the reason's fields set), or nil
+// when it is one:
 //   - a 2xx with an HTML body;
 //   - a sign-in page: a 401 or 403 with an HTML body, or a 401 asking for
 //     the browser's own sign-in box (browserSignIn).
@@ -178,7 +193,48 @@ func browserSignIn(snap *HTTPSnapshot) bool {
 //
 // A redirect is never a page itself: the caller follows a redirect on the
 // same host first (its own rule) and asks again of where it landed.
-func WebPageProblem(snap *HTTPSnapshot) string {
+func WebPageProblem(snap *HTTPSnapshot) *scanfacts.LeftOut {
+	if snap == nil {
+		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutNotHTTP}
+	}
+	s := snap.Status
+	if browserSignIn(snap) {
+		return nil
+	}
+	switch {
+	case s >= 200 && s < 300, s == http.StatusUnauthorized, s == http.StatusForbidden:
+		if isHTMLAnswer(snap) {
+			if isHTTPNoise(snap) {
+				return &scanfacts.LeftOut{Reason: scanfacts.LeftOutDefaultPage}
+			}
+			return nil
+		}
+		if snap.BodyErr != nil {
+			return &scanfacts.LeftOut{Reason: scanfacts.LeftOutUnfinished, FetchFailure: fetchFailure(snap.BodyErr)}
+		}
+		if s >= 200 && s < 300 {
+			if len(strings.TrimSpace(string(snap.Body))) == 0 {
+				return &scanfacts.LeftOut{Reason: scanfacts.LeftOutEmpty}
+			}
+			return &scanfacts.LeftOut{Reason: scanfacts.LeftOutData}
+		}
+		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: s}
+	case s >= 300 && s < 400:
+		loc := strings.TrimSpace(snap.Headers["location"])
+		if loc == "" {
+			return &scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: s}
+		}
+		if t := redirectTarget(loc); t != "" {
+			return &scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirect, Target: t}
+		}
+		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectOdd}
+	}
+	return &scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: s}
+}
+
+// pageProblemText is WebPageProblem in the sentences the file check's groups still keep in the old store (until
+// its entries move to the tables, phase 3.7a's file step, which deletes this and its sentences).
+func pageProblemText(snap *HTTPSnapshot) string {
 	if snap == nil {
 		return leftOutNotHTTP
 	}

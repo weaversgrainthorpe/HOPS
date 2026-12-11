@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -193,6 +194,7 @@ func TestSlowMachinesFitTheirTime(t *testing.T) {
 			if _, err := store.CreateScan("slow", "127.0.0.1", IntensityLight, "", 0); err != nil {
 				t.Fatal(err)
 			}
+			startRunIn(t, o, "slow")
 			var open []int
 			for _, s := range servers {
 				open = append(open, s.port)
@@ -228,10 +230,10 @@ func TestSlowMachinesFitTheirTime(t *testing.T) {
 			}
 			// Every open port ends with a result or a Not listed line (Task 118).
 			rows, _ := store.ListResults("slow")
-			left, _ := store.ListLeftOut("slow")
+			left := sinkLeftOut(t, o)
 			for _, p := range open {
 				ok := slices.ContainsFunc(rows, func(r *Result) bool { return r.Port == p }) ||
-					slices.ContainsFunc(left, func(l *LeftOut) bool { return l.Port == p })
+					slices.ContainsFunc(left, func(l scanfacts.LeftOut) bool { return l.Port == p })
 				if !ok {
 					t.Errorf("port %d has neither a result nor a Not listed line", p)
 				}

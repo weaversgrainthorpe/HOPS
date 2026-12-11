@@ -202,3 +202,29 @@ func TestTheTimeLimitIsWrittenWithItsMinutes(t *testing.T) {
 		t.Fatalf("progress = %v, want 1 of 1", got.progress)
 	}
 }
+
+// An address left out that can't be saved is said on the scan (never missing quietly from Diagnostics).
+func TestALeftOutAddressThatCantBeSavedIsSaid(t *testing.T) {
+	o, _, _ := newLimitsOrchestrator(t)
+	o.leaveOut("norun", scanfacts.LeftOut{Host: "192.0.2.5", Port: 8080, Reason: scanfacts.LeftOutData})
+	if w := o.Warnings("norun"); !hasWarning(w, scanfacts.WarnLeftOutNotSaved) {
+		t.Fatalf("warnings = %+v, want the left-out-not-saved warning", w)
+	}
+}
+
+// A scan replaced by a newer one (or cleared) stops, and writes nothing more: not even a warning, which would
+// land in the newer scan's page.
+func TestAReplacedScanStopsAndWritesNothingMore(t *testing.T) {
+	o, _, _ := newLimitsOrchestrator(t)
+	startRunIn(t, o, "old")
+	ctx, _, done := o.scanContext("old")
+	defer done()
+	startRunIn(t, o, "new") // a newer scan: "old"'s run is replaced
+	o.leaveOut("old", scanfacts.LeftOut{Host: "192.0.2.5", Port: 8080, Reason: scanfacts.LeftOutData})
+	if ctx.Err() == nil {
+		t.Fatal("the replaced scan wasn't stopped")
+	}
+	if got := sinkOf(t, o).snapshot(); len(got.leftOut) != 0 || len(got.warnings) != 0 {
+		t.Fatalf("the newer scan got %+v and warnings %+v from the replaced one", got.leftOut, got.warnings)
+	}
+}

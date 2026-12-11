@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -367,6 +368,7 @@ func TestGatewayHTTPSAsksByName(t *testing.T) {
 	if _, err := store.CreateScan("sni", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "sni")
 
 	// Not the gateway: asked by address only, so the handshake fails and the
 	// port is left out with why.
@@ -374,8 +376,8 @@ func TestGatewayHTTPSAsksByName(t *testing.T) {
 	if rows, _ := store.ListResults("sni"); len(rows) != 0 {
 		t.Fatalf("listed by address: %+v", rows[0])
 	}
-	left, _ := store.ListLeftOut("sni")
-	if len(left) != 1 || left[0].Reason != leftOutTLS {
+	left := sinkLeftOut(t, o)
+	if len(left) != 1 || left[0].Reason != scanfacts.LeftOutTLS {
 		t.Fatalf("left out = %+v", left)
 	}
 
@@ -383,6 +385,7 @@ func TestGatewayHTTPSAsksByName(t *testing.T) {
 	if _, err := store.CreateScan("sni2", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "sni2")
 	gp := &gatewayProbe{}
 	hit, open := o.probeHostAs(context.Background(), "sni2", "127.0.0.1", []int{port}, nil, nil, gp)
 	if !hit || !reflect.DeepEqual(open, []int{port}) || gp.name != name {
@@ -425,6 +428,7 @@ func TestGatewayHTTPSFallsBackToAddress(t *testing.T) {
 	if _, err := store.CreateScan("fb", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "fb")
 	o.probeHostAs(context.Background(), "fb", "127.0.0.1", []int{port}, nil, nil, &gatewayProbe{})
 	rows, _ := store.ListResults("fb")
 	if len(rows) != 1 || rows[0].SuggestedURL != fmt.Sprintf("https://127.0.0.1:%d", port) || rows[0].SuggestedName != "Router" {
@@ -629,6 +633,7 @@ func TestGatewayMadeUpNameNeverUsed(t *testing.T) {
 	if _, err := store.CreateScan("mu", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "mu")
 	gp := &gatewayProbe{}
 	o.probeHostAs(context.Background(), "mu", "127.0.0.1", []int{port}, nil, nil, gp)
 	if gp.name != "" {
@@ -661,10 +666,11 @@ func TestGatewayRedirectToItsNameFollowed(t *testing.T) {
 	if _, err := store.CreateScan("rd", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "rd")
 	o.probeHostAs(context.Background(), "rd", "127.0.0.1", []int{port}, nil, nil, &gatewayProbe{})
 	rows, _ := store.ListResults("rd")
 	if len(rows) != 1 || rows[0].SuggestedName != "OPNsense" {
-		left, _ := store.ListLeftOut("rd")
+		left := sinkLeftOut(t, o)
 		t.Fatalf("rows = %+v, left out = %+v", rows, left)
 	}
 }

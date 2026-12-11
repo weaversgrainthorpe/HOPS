@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"sync"
+	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
@@ -215,4 +216,34 @@ func (s *recordSink) snapshot() sinkData {
 		c.slow[k] = v
 	}
 	return c
+}
+
+// startRunIn starts scanID's scan in o's sink, as runScan does first, for a test that runs a scan's steps
+// (probeHost and the like) on their own.
+func startRunIn(t *testing.T, o *Orchestrator, scanID string) {
+	t.Helper()
+	s, ok := o.sink.(*recordSink)
+	if !ok {
+		t.Fatal("this orchestrator's sink isn't a recordSink")
+	}
+	run, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "127.0.0.1",
+		Intensity: IntensityLight, At: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.mu.Lock()
+	o.runs[scanID] = run
+	o.mu.Unlock()
+}
+
+// leftOutWhy is l with only its reason's values (the machine and port cleared), to compare with a want.
+func leftOutWhy(l scanfacts.LeftOut) scanfacts.LeftOut {
+	l.Host, l.HostName, l.Port, l.Path = "", "", 0, ""
+	return l
+}
+
+// sinkLeftOut are the addresses o's latest scan left out, as the tables hold them.
+func sinkLeftOut(t *testing.T, o *Orchestrator) []scanfacts.LeftOut {
+	t.Helper()
+	return sinkOf(t, o).snapshot().leftOut
 }

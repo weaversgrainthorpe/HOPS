@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"io"
 	"net"
 	"net/http"
@@ -84,6 +85,7 @@ func TestQNAPLike404sDontUseUpTheTime(t *testing.T) {
 	if _, err := store.CreateScan("qnap", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "qnap")
 	start := time.Now()
 	_, got := o.probeHostAs(context.Background(), "qnap", "127.0.0.1", open, nil, dets, nil)
 	took := time.Since(start)
@@ -117,10 +119,10 @@ func TestQNAPLike404sDontUseUpTheTime(t *testing.T) {
 		}
 	}
 	rows, _ := store.ListResults("qnap")
-	left, _ := store.ListLeftOut("qnap")
+	left := sinkLeftOut(t, o)
 	for _, p := range open {
 		ok := slices.ContainsFunc(rows, func(r *Result) bool { return r.Port == p }) ||
-			slices.ContainsFunc(left, func(l *LeftOut) bool { return l.Port == p })
+			slices.ContainsFunc(left, func(l scanfacts.LeftOut) bool { return l.Port == p })
 		if !ok {
 			t.Errorf("port %d has neither a result nor a Not listed line", p)
 		}
@@ -198,15 +200,15 @@ func TestStalledPageIsJudgedOnWhatArrived(t *testing.T) {
 	if !errors.Is(s.BodyErr, errBodyStalled) || !strings.Contains(string(s.Body), "Stalls After HTML") {
 		t.Fatalf("body=%q err=%v", s.Body, s.BodyErr)
 	}
-	if why := WebPageProblem(s); why != "" {
-		t.Errorf("HTML that stalled: %q, want listed", why)
+	if why := WebPageProblem(s); why != nil {
+		t.Errorf("HTML that stalled: %+v, want listed", why)
 	}
 	ps, err := httpGetProbe(context.Background(), "127.0.0.1", plain.port, "/", false, timeout)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if why, want := WebPageProblem(ps), fmt.Sprintf(leftOutUnfinished, "it took too long"); why != want {
-		t.Errorf("non-HTML that stalled: %q, want %q", why, want)
+	if why, want := WebPageProblem(ps), (scanfacts.LeftOut{Reason: scanfacts.LeftOutUnfinished, FetchFailure: scanfacts.FetchTooLong}); why == nil || *why != want {
+		t.Errorf("non-HTML that stalled: %+v, want %+v", why, want)
 	}
 
 	// Through a scan: the HTML page is listed by the fallback, and the
@@ -217,6 +219,7 @@ func TestStalledPageIsJudgedOnWhatArrived(t *testing.T) {
 	if _, err := store.CreateScan("stall", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "stall")
 	o.probeHostAs(context.Background(), "stall", "127.0.0.1", []int{html.port, plain.port}, nil, nil, nil)
 	if slow, err := store.ListSlowHosts("stall"); err != nil || len(slow) != 0 {
 		t.Errorf("slow-machine records %d (err %v), want none: a stall is an answer", len(slow), err)
@@ -225,9 +228,9 @@ func TestStalledPageIsJudgedOnWhatArrived(t *testing.T) {
 	if !slices.ContainsFunc(rows, func(r *Result) bool { return r.Port == html.port }) {
 		t.Errorf("the HTML page that stalled isn't listed: %+v", rows)
 	}
-	left, _ := store.ListLeftOut("stall")
-	if !slices.ContainsFunc(left, func(l *LeftOut) bool {
-		return l.Port == plain.port && strings.HasPrefix(l.Reason, "The page didn't finish loading")
+	left := sinkLeftOut(t, o)
+	if !slices.ContainsFunc(left, func(l scanfacts.LeftOut) bool {
+		return l.Port == plain.port && l.Reason == scanfacts.LeftOutUnfinished
 	}) {
 		t.Errorf("the non-HTML page that stalled isn't left out as unfinished: %+v", left)
 	}
@@ -352,8 +355,8 @@ func TestIdleCutFollowsTheTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if why, want := WebPageProblem(s), fmt.Sprintf(leftOutUnfinished, "it took too long"); why != want {
-		t.Errorf("timeout %v: %q, want %q", short, why, want)
+	if why, want := WebPageProblem(s), (scanfacts.LeftOut{Reason: scanfacts.LeftOutUnfinished, FetchFailure: scanfacts.FetchTooLong}); why == nil || *why != want {
+		t.Errorf("timeout %v: %+v, want %+v", short, why, want)
 	}
 	// The timeout raised: the same page arrives whole and is listed.
 	raised := 4 * pause
@@ -364,8 +367,8 @@ func TestIdleCutFollowsTheTimeout(t *testing.T) {
 	if s.BodyErr != nil || !strings.Contains(string(s.Body), "Slow Device") {
 		t.Fatalf("timeout %v: body=%q err=%v, want the whole page", raised, s.Body, s.BodyErr)
 	}
-	if why := WebPageProblem(s); why != "" {
-		t.Errorf("timeout %v: %q, want listed", raised, why)
+	if why := WebPageProblem(s); why != nil {
+		t.Errorf("timeout %v: %+v, want listed", raised, why)
 	}
 }
 
@@ -380,7 +383,7 @@ func TestBodyNotReadGivesTheSameVerdict(t *testing.T) {
 		return noLength("404 Not Found", "text/html", "<html>no /setup here</html>")
 	})
 	timeout := testRequestTimeout
-	run := func(checkFirst bool) string {
+	run := func(checkFirst bool) scanfacts.LeftOut {
 		t.Helper()
 		p := newHostProbe("127.0.0.1", timeout)
 		p.OpenPorts = []int{srv.port}
@@ -398,13 +401,13 @@ func TestBodyNotReadGivesTheSameVerdict(t *testing.T) {
 			}
 		}
 		hits := httpFallbackDetector{}.Run(context.Background(), p)
-		if len(hits) != 1 || hits[0].LeftOut == "" {
+		if len(hits) != 1 || hits[0].LeftOut == nil {
 			t.Fatalf("fallback hits = %+v, want one Not listed line", hits)
 		}
-		return hits[0].LeftOut
+		return *hits[0].LeftOut
 	}
 	first, second := run(true), run(false)
 	if first != second {
-		t.Errorf("app check first: %q; fallback first: %q", first, second)
+		t.Errorf("app check first: %+v; fallback first: %+v", first, second)
 	}
 }

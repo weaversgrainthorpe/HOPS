@@ -55,7 +55,7 @@ type EmittedHit struct {
 	// LeftOut, set only by the fallback, says why this port is not a
 	// result: it answered, but not with a web page a person can open
 	// (WebPageProblem). The orchestrator records it for Diagnostics.
-	LeftOut string
+	LeftOut *scanfacts.LeftOut
 }
 
 // Registry holds the bundled detectors and a reference to the store so
@@ -674,11 +674,11 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 				if path := p.redirectPath(loc, port); path != "" {
 					followed, err := p.HTTP(ctx, port, path)
 					if err != nil || followed == nil {
-						out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: fmt.Sprintf(leftOutRedirectDead, fetchFailWords(err))})
+						out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: &scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectDead, FetchFailure: fetchFailure(err)}})
 						continue
 					}
 					if followed.Status >= 300 && followed.Status < 400 {
-						out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: leftOutTwoHops})
+						out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: &scanfacts.LeftOut{Reason: scanfacts.LeftOutTwoHops}})
 						continue
 					}
 					snap = followed
@@ -689,7 +689,7 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 		// A redirect to this same machine on another port or scheme (http to
 		// https) is said as that, not as "another address" (Task 118).
 		if snap.Status >= 300 && snap.Status < 400 {
-			if why := p.sameHostRedirect(snap.Headers["location"], port); why != "" {
+			if why := p.sameHostRedirect(snap.Headers["location"], port); why != nil {
 				out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: why})
 				continue
 			}
@@ -698,7 +698,7 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 		// Only a web page a person can use is listed (WebPageProblem): a
 		// 405, JSON, SOAP, an empty answer or a web server's default page is
 		// left out, with its reason.
-		if why := WebPageProblem(snap); why != "" {
+		if why := WebPageProblem(snap); why != nil {
 			out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: why})
 			continue
 		}
@@ -739,12 +739,12 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 
 // sameHostRedirect is the Not listed reason for a redirect from port to this
 // same machine (its address, its name, or the name the port answered by) on
-// another port or scheme, or "" when loc goes elsewhere. The target is named
+// another port or scheme, or nil when loc goes elsewhere. The target is named
 // by scheme, host and port only, never its path or query.
-func (p *Probe) sameHostRedirect(loc string, port int) string {
+func (p *Probe) sameHostRedirect(loc string, port int) *scanfacts.LeftOut {
 	u, err := url.Parse(strings.TrimSpace(loc))
 	if err != nil || u.Host == "" {
-		return ""
+		return nil
 	}
 	if u.Scheme == "" { // "//host:port/": the scheme the port was asked with
 		u.Scheme = "http"
@@ -753,7 +753,7 @@ func (p *Probe) sameHostRedirect(loc string, port int) string {
 		}
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return ""
+		return nil
 	}
 	h := strings.TrimSuffix(u.Hostname(), ".")
 	same := strings.EqualFold(h, p.Host)
@@ -763,7 +763,7 @@ func (p *Probe) sameHostRedirect(loc string, port int) string {
 		}
 	}
 	if !same {
-		return ""
+		return nil
 	}
 	to := 80
 	if u.Scheme == "https" {
@@ -772,18 +772,18 @@ func (p *Probe) sameHostRedirect(loc string, port int) string {
 	if u.Port() != "" {
 		n, err := strconv.Atoi(u.Port())
 		if err != nil || n < 1 || n > 65535 {
-			return ""
+			return nil
 		}
 		to = n
 	}
 	if to == port {
-		return "" // the same port (by another name): the general words
+		return nil // the same port (by another name): the general words
 	}
 	target := capText(constructURL(u.Scheme, u.Hostname(), to), maxTargetLen)
 	if slices.Contains(p.OpenPorts, to) {
-		return fmt.Sprintf(leftOutRedirectSameHost, target, to)
+		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectSameHost, Target: target, TargetPort: to}
 	}
-	return fmt.Sprintf(leftOutRedirectSameHostClosed, target, to)
+	return &scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectSameHostClosed, Target: target, TargetPort: to}
 }
 
 // localRedirectPath returns the path (plus query) a Location header

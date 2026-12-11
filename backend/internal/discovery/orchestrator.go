@@ -275,12 +275,17 @@ func (o *Orchestrator) SavedWarnings(sc *Scan) ScanWarnings {
 	return out
 }
 
-// leaveOut records an address the scan found answering but didn't list
-// (LeftOut), for Diagnostics. If it can't be saved, the scan says so.
-func (o *Orchestrator) leaveOut(scanID string, l *LeftOut) {
-	if err := o.store.InsertLeftOut(l); err != nil {
+// leaveOut records an address the scan found answering but didn't list, with
+// why, for Diagnostics. If it can't be saved, the scan says so.
+func (o *Orchestrator) leaveOut(scanID string, l scanfacts.LeftOut) {
+	run, ok := o.runOf(scanID)
+	err := errNoRun
+	if ok {
+		err = o.sink.AddLeftOut(sinkCtx(), run, l)
+	}
+	if err != nil && !o.replaced(scanID, err) {
 		slog.Error("discovery: failed to save an address left out", "component", "discovery",
-			"scan_id", scanID, "host", l.Host, "port", l.Port, "error", err)
+			"scan_id", scanID, "host", l.Host, "port", l.Port, "reason", l.Reason, "error", err)
 		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnLeftOutNotSaved})
 	}
 }
@@ -1202,7 +1207,7 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 				// named answer is kept when it is a web page, or when the
 				// address gives no answer at all.
 				named, nerr := httpGetProbeAs(ctx, host, p, "/", true, gw.name, timeout)
-				if nerr == nil && WebPageProblem(named) == "" {
+				if nerr == nil && WebPageProblem(named) == nil {
 					hitsCh <- portHit{port: p, snap: named, byName: gw.name}
 					return
 				}
@@ -1397,9 +1402,11 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		return anyEmit, open
 	}
 	defer noteHost()
-	leave := func(port int, rawURL, reason string) {
+	leave := func(port int, why *scanfacts.LeftOut) {
 		covered[port] = true
-		o.leaveOut(scanID, &LeftOut{ScanID: scanID, Host: host, Hostname: probe.Hostname, Port: port, URL: probe.addressByName(rawURL, port), Reason: reason})
+		l := *why
+		l.Host, l.HostName, l.Port = host, probe.Hostname, port
+		o.leaveOut(scanID, l)
 	}
 
 	for _, det := range o.registry.Fallback() {
@@ -1407,12 +1414,12 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 			if claimedPorts[hit.Port] {
 				continue // a specific detector already covered this port
 			}
-			if hit.LeftOut != "" {
-				reason := hit.LeftOut
-				if ctx.Err() != nil && tookTooLong(reason) {
-					reason = leftOutHostOutOfTime
+			if hit.LeftOut != nil {
+				why := hit.LeftOut
+				if ctx.Err() != nil && tookTooLong(why) {
+					why = &scanfacts.LeftOut{Reason: scanfacts.LeftOutHostOutOfTime}
 				}
-				leave(hit.Port, hit.SuggestedURL, reason)
+				leave(hit.Port, why)
 				continue
 			}
 			covered[hit.Port] = true
@@ -1423,11 +1430,11 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	// Every open port ends with a result or a Not listed line.
 	for _, port := range open {
 		if !covered[port] {
-			why := leftOutUnjudged
+			why := scanfacts.LeftOut{Reason: scanfacts.LeftOutUnjudged}
 			if ctx.Err() != nil {
-				why = leftOutHostOutOfTime
+				why.Reason = scanfacts.LeftOutHostOutOfTime
 			}
-			leave(port, constructURL(schemeForPort(probe.tlsFor(port)), host, port), why)
+			leave(port, &why)
 		}
 	}
 	return anyEmit, open

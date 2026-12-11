@@ -397,7 +397,7 @@ func sameHost(a, b *url.URL) bool {
 }
 
 // pageProblem says why an answer isn't a web page a person can open (the
-// rule a scan's fallback uses, WebPageProblem), or "" when it is one. A
+// rule a scan's fallback uses, in its old sentences: pageProblemText), or "" when it is one. A
 // redirect the check didn't follow gives its own reason (errText).
 func pageProblem(a fileAnswer) string {
 	if a.state == FileCheckNoAnswer {
@@ -407,7 +407,7 @@ func pageProblem(a fileAnswer) string {
 	if a.state == FileCheckOutside {
 		why = OutsideHomeText
 	} else {
-		why = WebPageProblem(a.snap)
+		why = pageProblemText(a.snap)
 	}
 	if why != "" && a.errText != "" {
 		return a.errText

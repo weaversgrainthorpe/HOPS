@@ -58,6 +58,9 @@ func NewScanOf(scan *Scan, plan *FilePlan, at int64) scanfacts.NewScan {
 // startFailedText: the scan couldn't be started (its cause is in HOPS's log).
 const startFailedText = "HOPS couldn't start this scan, so it didn't run. Start it again; " + plainerr.IfItKeepsHappening + "."
 
+// errNoRun: a scan's step wrote with no run in the Sink (a fault: a scan always starts there first).
+var errNoRun = errors.New("discovery: the scan has no run in the latest-scan tables")
+
 // runOf is the Sink's run of scanID (false: it has none, as in a test that calls a step on its own).
 func (o *Orchestrator) runOf(scanID string) (scanfacts.Run, bool) {
 	o.mu.Lock()

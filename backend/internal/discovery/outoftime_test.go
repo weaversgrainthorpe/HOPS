@@ -96,6 +96,7 @@ func TestProbeNeverAsksAClosedPort(t *testing.T) {
 	if _, err := store.CreateScan("closed", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "closed")
 	start := time.Now()
 	o.probeHost(context.Background(), "closed", "127.0.0.1", []int{open}, nil, dets)
 	if n := accepts.Load(); n != 0 {
@@ -135,6 +136,7 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	if _, err := store.CreateScan("oot", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "oot")
 	dets := []Detector{httpFingerprintDetector{id: "test/x", name: "X", ports: []int{fast}, paths: []string{"/a"}, bodyContains: []string{"never"}}}
 	hit, open := o.probeHostAs(context.Background(), "oot", "127.0.0.1", []int{fast, slow1, slow2}, nil, dets, nil)
 	if !hit || !slices.Equal(open, []int{fast, slow1, slow2}) {
@@ -144,14 +146,14 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	if len(rows) != 1 || rows[0].Port != fast || rows[0].SuggestedName != "Fast page" {
 		t.Fatalf("rows = %+v, want the fast page", rows)
 	}
-	left, _ := store.ListLeftOut("oot")
+	left := sinkLeftOut(t, o)
 	reasons := map[int]string{}
 	for _, l := range left {
 		reasons[l.Port] = l.Reason
 	}
 	for _, p := range []int{slow1, slow2} {
-		if reasons[p] != leftOutHostOutOfTime {
-			t.Errorf("port %d: reason %q, want %q", p, reasons[p], leftOutHostOutOfTime)
+		if reasons[p] != scanfacts.LeftOutHostOutOfTime {
+			t.Errorf("port %d: reason %q, want %q", p, reasons[p], scanfacts.LeftOutHostOutOfTime)
 		}
 	}
 	if len(left) != 2 {
@@ -168,6 +170,7 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	if _, err := store.CreateScan("intime", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "intime")
 	o.hostBudget = 0
 	o.probeHost(context.Background(), "intime", "127.0.0.1", []int{fast}, nil, nil)
 	if w := o.Warnings("intime"); len(w) != 0 {
@@ -190,6 +193,7 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 	if _, err := store.CreateScan("stop", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "stop")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	time.AfterFunc(150*time.Millisecond, cancel) // Stop, while the silent port is being asked
@@ -203,7 +207,7 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 	if w := o.Warnings("stop"); len(w) != 0 {
 		t.Errorf("warnings = %+v", w)
 	}
-	if left, _ := store.ListLeftOut("stop"); len(left) != 0 {
+	if left := sinkLeftOut(t, o); len(left) != 0 {
 		t.Errorf("left out after a Stop = %+v", left)
 	}
 }
@@ -217,6 +221,7 @@ func TestGatewayOutOfTimeIsSaid(t *testing.T) {
 	if _, err := store.CreateScan("gwoot", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "gwoot")
 	gp := &gatewayProbe{}
 	o.probeHostAs(context.Background(), "gwoot", "127.0.0.1", []int{slow}, nil, nil, gp)
 	if !gp.outOfTime {
@@ -241,10 +246,11 @@ func TestOpenPortNothingJudgedIsNotListed(t *testing.T) {
 	if _, err := store.CreateScan("net", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "net")
 	port := portOf(t, srv.URL)
 	o.probeHost(context.Background(), "net", "127.0.0.1", []int{port}, nil, nil)
-	left, _ := store.ListLeftOut("net")
-	if len(left) != 1 || left[0].Port != port || left[0].Reason != leftOutUnjudged {
+	left := sinkLeftOut(t, o)
+	if len(left) != 1 || left[0].Port != port || left[0].Reason != scanfacts.LeftOutUnjudged {
 		t.Fatalf("left out = %+v", left)
 	}
 	if w := o.Warnings("net"); len(w) != 0 {
@@ -261,6 +267,7 @@ func TestResultNotSavedIsAWarning(t *testing.T) {
 	if _, err := store.CreateScan("nosave", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "nosave")
 	if _, err := store.db.Exec(`CREATE TRIGGER no_results BEFORE INSERT ON scan_results BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -274,6 +281,7 @@ func TestResultNotSavedIsAWarning(t *testing.T) {
 	if _, err := store.CreateScan("nosave2", "127.0.0.1", IntensityPassive, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "nosave2")
 	o.saveResult("nosave2", &Result{ID: newID(), ScanID: "nosave2", Host: "192.168.1.5", Port: 80, Category: CategoryOther, CurateState: CuratePending})
 	if w := o.Warnings("nosave2"); !hasWarning(w, scanfacts.WarnResultNotSaved) {
 		t.Errorf("warnings = %+v", w)
@@ -335,6 +343,7 @@ func TestGatewaySignInListedBesideSilentPorts(t *testing.T) {
 	if _, err := store.CreateScan("gw", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
+	startRunIn(t, o, "gw")
 	o.probeHostAs(context.Background(), "gw", "127.0.0.1", []int{signIn, silent}, nil, dets, &gatewayProbe{})
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the detector's closed port was asked %d times", n)
@@ -343,7 +352,7 @@ func TestGatewaySignInListedBesideSilentPorts(t *testing.T) {
 	if len(rows) != 1 || rows[0].Port != signIn || rows[0].SuggestedName != "OPNsense" {
 		t.Fatalf("rows = %d, want the sign-in page", len(rows))
 	}
-	left, _ := store.ListLeftOut("gw")
+	left := sinkLeftOut(t, o)
 	if len(left) != 1 || left[0].Port != silent || left[0].Reason == "" {
 		t.Fatalf("left out = %+v, want the silent port with a reason", left)
 	}
@@ -355,32 +364,35 @@ func TestRedirectWordingSameHost(t *testing.T) {
 	redirect := func(loc string) *HTTPSnapshot {
 		return &HTTPSnapshot{Status: 301, Headers: map[string]string{"location": loc}}
 	}
+	same := func(target string, port int) scanfacts.LeftOut {
+		return scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectSameHost, Target: target, TargetPort: port}
+	}
 	cases := []struct {
 		name     string
 		hostname string
 		open     []int
 		loc      string
-		want     string
+		want     scanfacts.LeftOut
 	}{
-		{"same address, https on an open port", "", []int{80, 443}, "https://192.168.1.10/", "Sends visitors to https://192.168.1.10 (port 443), which HOPS checks on its own."},
-		{"same address, another open port", "", []int{80, 8443}, "https://192.168.1.10:8443/ui/login?next=secret", "Sends visitors to https://192.168.1.10:8443 (port 8443), which HOPS checks on its own."},
-		{"the probe's name for it", "deco.lan", []int{80, 443}, "https://DECO.lan/", "Sends visitors to https://DECO.lan (port 443), which HOPS checks on its own."},
-		{"same address, a port not found open", "", []int{80}, "https://192.168.1.10:9443/", "Sends visitors to https://192.168.1.10:9443 (port 9443), which this scan didn't find open."},
-		{"same address, no scheme given", "", []int{80, 8443}, "//192.168.1.10:8443/", "Sends visitors to http://192.168.1.10:8443 (port 8443), which HOPS checks on its own."},
-		{"another address", "", []int{80, 443}, "https://192.168.1.20/", "Sends visitors to 192.168.1.20. HOPS doesn't open pages on another address."},
-		{"another name", "deco.lan", []int{80, 443}, "http://router.lan:8080/x", "Sends visitors to router.lan:8080. HOPS doesn't open pages on another address."},
+		{"same address, https on an open port", "", []int{80, 443}, "https://192.168.1.10/", same("https://192.168.1.10", 443)},
+		{"same address, another open port", "", []int{80, 8443}, "https://192.168.1.10:8443/ui/login?next=secret", same("https://192.168.1.10:8443", 8443)},
+		{"the probe's name for it", "deco.lan", []int{80, 443}, "https://DECO.lan/", same("https://DECO.lan", 443)},
+		{"same address, a port not found open", "", []int{80}, "https://192.168.1.10:9443/", scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectSameHostClosed, Target: "https://192.168.1.10:9443", TargetPort: 9443}},
+		{"same address, no scheme given", "", []int{80, 8443}, "//192.168.1.10:8443/", same("http://192.168.1.10:8443", 8443)},
+		{"another address", "", []int{80, 443}, "https://192.168.1.20/", scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirect, Target: "192.168.1.20"}},
+		{"another name", "deco.lan", []int{80, 443}, "http://router.lan:8080/x", scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirect, Target: "router.lan:8080"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			p := &Probe{Host: "192.168.1.10", Hostname: c.hostname, OpenPorts: c.open, HTTPResponses: map[int]*HTTPSnapshot{80: redirect(c.loc)}}
-			var got string
+			var got scanfacts.LeftOut
 			for _, h := range (httpFallbackDetector{}).Run(context.Background(), p) {
-				if h.Port == 80 {
-					got = h.LeftOut
+				if h.Port == 80 && h.LeftOut != nil {
+					got = *h.LeftOut
 				}
 			}
 			if got != c.want {
-				t.Errorf("reason %q, want %q", got, c.want)
+				t.Errorf("why %+v, want %+v", got, c.want)
 			}
 		})
 	}

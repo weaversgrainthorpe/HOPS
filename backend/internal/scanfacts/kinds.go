@@ -57,3 +57,39 @@ const (
 
 // WarningKinds is every warning kind, in the order above.
 var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSNMPPartial, WarnARPUnavailable, WarnARPFailed, WarnDetectorsUnreadable, WarnDetectorUnreadable, WarnDetectorNothingToMatch, WarnDetectorsPartlyUnreadable, WarnDetectorBadPattern, WarnDomainUnusable, WarnScanUnreadable, WarnTargetsUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileNoPlan, WarnFileEntriesNotSaved, WarnFileCounts, WarnFileCountLost, WarnFileCountsNotKept, WarnUploadNotesNotKept}
+
+// Why an address that answered isn't listed (LeftOut.Reason; store.LeftOutReasons), and the values each uses.
+const (
+	LeftOutNotHTTP                = "not-http"                  // open, but it didn't answer as a web page
+	LeftOutTimeout                = "timeout"                   // open, but it didn't answer in time
+	LeftOutTLS                    = "tls"                       // open, but its secure (https) connection failed
+	LeftOutData                   = "data"                      // answered with data, not a web page
+	LeftOutEmpty                  = "empty"                     // answered with an empty page
+	LeftOutDefaultPage            = "default-page"              // a web server's default page
+	LeftOutUnfinished             = "unfinished"                // the page stopped loading (FetchFailure)
+	LeftOutStatus                 = "status"                    // a status that isn't a page (HTTPCode)
+	LeftOutRedirect               = "redirect"                  // sends visitors to another address (Target, host and port)
+	LeftOutRedirectDead           = "redirect-dead"             // sends visitors to a page here that didn't answer (FetchFailure)
+	LeftOutRedirectOdd            = "redirect-odd"              // sends visitors to a page HOPS doesn't open
+	LeftOutTwoHops                = "two-hops"                  // keeps sending visitors on, more than once
+	LeftOutRedirectSameHost       = "redirect-same-host"        // to this machine's other port, checked on its own (Target, TargetPort)
+	LeftOutRedirectSameHostClosed = "redirect-same-host-closed" // to this machine's port the scan didn't find open (Target, TargetPort)
+	LeftOutHostOutOfTime          = "host-out-of-time"          // the machine's time ran out before HOPS could tell
+	LeftOutUnjudged               = "unjudged"                  // HOPS couldn't finish checking the port
+)
+
+// LeftOutReasons is every left-out reason, in the order above.
+var LeftOutReasons = []string{LeftOutNotHTTP, LeftOutTimeout, LeftOutTLS, LeftOutData, LeftOutEmpty, LeftOutDefaultPage,
+	LeftOutUnfinished, LeftOutStatus, LeftOutRedirect, LeftOutRedirectDead, LeftOutRedirectOdd, LeftOutTwoHops,
+	LeftOutRedirectSameHost, LeftOutRedirectSameHostClosed, LeftOutHostOutOfTime, LeftOutUnjudged}
+
+// Why a page stopped loading, or a redirect's page didn't answer (FetchFailure; store.FetchFailures).
+const (
+	FetchTooLong = "too-long" // it took too long
+	FetchClosed  = "closed"   // the server closed the connection
+	FetchTLS     = "tls"      // the secure (https) connection failed
+	FetchOther   = "other"    // the server didn't answer properly
+)
+
+// FetchFailures is every fetch failure, in the order above.
+var FetchFailures = []string{FetchTooLong, FetchClosed, FetchTLS, FetchOther}

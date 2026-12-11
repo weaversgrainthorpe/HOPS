@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -51,7 +52,7 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 		name    string
 		handler http.HandlerFunc
 		listed  bool
-		reason  string // when not listed
+		why     scanfacts.LeftOut // when not listed
 	}
 	html := func(status int, body string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -85,27 +86,27 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 			}
 			html(200, "<html><head><title>Uptime Kuma</title></head><body>ok</body></html>")(w, r)
 		}, listed: true},
-		{name: "405 with no body", handler: typed(405, "", ""), reason: "Answered, but not with a web page (405 Method Not Allowed)"},
-		{name: "404", handler: func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }, reason: "Answered, but not with a web page (404 Not Found)"},
-		{name: "500", handler: html(500, "<html><head><title>Oops</title></head><body>broken</body></html>"), reason: "Answered, but not with a web page (500 Internal Server Error)"},
-		{name: "JSON", handler: typed(200, "application/json", `{"status":"ok"}`), reason: leftOutData},
-		{name: "SOAP fault", handler: typed(500, "text/xml", `<?xml version="1.0"?><SOAP-ENV:Envelope><SOAP-ENV:Body><SOAP-ENV:Fault/></SOAP-ENV:Body></SOAP-ENV:Envelope>`), reason: "Answered, but not with a web page (500 Internal Server Error)"},
-		{name: "SOAP answer 200", handler: typed(200, "application/soap+xml", `<?xml version="1.0"?><env:Envelope/>`), reason: leftOutData},
-		{name: "plain text", handler: typed(200, "text/plain", "pong"), reason: leftOutData},
-		{name: "empty", handler: typed(200, "text/html", ""), reason: leftOutEmpty},
+		{name: "405 with no body", handler: typed(405, "", ""), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: 405}},
+		{name: "404", handler: func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }, why: scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: 404}},
+		{name: "500", handler: html(500, "<html><head><title>Oops</title></head><body>broken</body></html>"), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: 500}},
+		{name: "JSON", handler: typed(200, "application/json", `{"status":"ok"}`), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutData}},
+		{name: "SOAP fault", handler: typed(500, "text/xml", `<?xml version="1.0"?><SOAP-ENV:Envelope><SOAP-ENV:Body><SOAP-ENV:Fault/></SOAP-ENV:Body></SOAP-ENV:Envelope>`), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: 500}},
+		{name: "SOAP answer 200", handler: typed(200, "application/soap+xml", `<?xml version="1.0"?><env:Envelope/>`), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutData}},
+		{name: "plain text", handler: typed(200, "text/plain", "pong"), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutData}},
+		{name: "empty", handler: typed(200, "text/html", ""), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutEmpty}},
 		{name: "a redirect to another host", handler: func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "http://elsewhere.example:8443/login?state=secret&token=abc", http.StatusFound)
-		}, reason: "Sends visitors to elsewhere.example:8443. HOPS doesn't open pages on another address."},
+		}, why: scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirect, Target: "elsewhere.example:8443"}},
 		{name: "a redirect to a very long host is cut short", handler: func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "http://"+strings.Repeat("a", 300)+".example/", http.StatusFound)
-		}, reason: fmt.Sprintf(leftOutRedirect, strings.Repeat("a", maxTargetLen-1)+"…")},
+		}, why: scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirect, Target: strings.Repeat("a", maxTargetLen-1) + "…"}},
 		{name: "a followed redirect that didn't answer", handler: func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/" {
 				http.Redirect(w, r, "/login?next=secret", http.StatusFound)
 				return
 			}
 			hangUp(w)
-		}, reason: fmt.Sprintf(leftOutRedirectDead, "the server closed the connection")},
+		}, why: scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectDead, FetchFailure: scanfacts.FetchClosed}},
 		{name: "two redirects", handler: func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/":
@@ -115,20 +116,20 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 			default:
 				html(200, "<html><body>ui</body></html>")(w, r)
 			}
-		}, reason: leftOutTwoHops},
+		}, why: scanfacts.LeftOut{Reason: scanfacts.LeftOutTwoHops}},
 		{name: "a Bearer 401 from an API", handler: func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="registry"`)
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(401)
 			fmt.Fprint(w, `{"errors":[{"code":"UNAUTHORIZED"}]}`)
-		}, reason: "Answered, but not with a web page (401 Unauthorized)"},
+		}, why: scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: 401}},
 		{name: "a Bearer 401 with a sign-in page", handler: func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("WWW-Authenticate", `Bearer`)
 			html(401, "<html><head><title>Sign in</title></head><body>form</body></html>")(w, r)
 		}, listed: true},
 		{name: "a page that stopped partway, HTML so far", handler: partial("text/html", "<!DOCTYPE html><html><head><title>Grafana</title></head><body>"), listed: true},
-		{name: "a body that stopped partway, not HTML", handler: partial("application/octet-stream", "\x00\x01binary"), reason: fmt.Sprintf(leftOutUnfinished, "the server closed the connection")},
-		{name: "a web server's default page", handler: html(200, "<html><head><title>Welcome to nginx!</title></head><body>Welcome to nginx!</body></html>"), reason: leftOutDefaultPage},
+		{name: "a body that stopped partway, not HTML", handler: partial("application/octet-stream", "\x00\x01binary"), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutUnfinished, FetchFailure: scanfacts.FetchClosed}},
+		{name: "a web server's default page", handler: html(200, "<html><head><title>Welcome to nginx!</title></head><body>Welcome to nginx!</body></html>"), why: scanfacts.LeftOut{Reason: scanfacts.LeftOutDefaultPage}},
 		{name: "HTML after a byte-order mark, sent as text/plain", handler: typed(200, "text/plain", "\ufeff<!DOCTYPE html><html><body>app</body></html>"), listed: true},
 		{name: "a doctype and only a script, sent as text/plain", handler: typed(200, "text/plain", "<!DOCTYPE><script>location='/ui/'</script>"), listed: true},
 	}
@@ -165,9 +166,10 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 		}
 	}()
 	rawPort := ln.Addr().(*net.TCPAddr).Port
-	byPort[rawPort] = site{name: "not HTTP", reason: leftOutNotHTTP}
+	byPort[rawPort] = site{name: "not HTTP", why: scanfacts.LeftOut{Reason: scanfacts.LeftOutNotHTTP}}
 	ports = append(ports, rawPort)
 
+	startRunIn(t, o, scanID)
 	o.probeHost(context.Background(), scanID, "127.0.0.1", ports, newPassiveHints(), nil)
 
 	rows, err := store.ListResults(scanID)
@@ -178,27 +180,24 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 	for _, r := range rows {
 		listed[r.Port] = true
 	}
-	left, err := store.ListLeftOut(scanID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reasons := map[int]string{}
-	for _, l := range left {
-		if l.ScanID != scanID || l.Host != "127.0.0.1" {
-			t.Errorf("left out %+v: wrong scan or host", l)
+	reasons := map[int]scanfacts.LeftOut{}
+	for _, l := range sinkOf(t, o).snapshot().leftOut {
+		if l.Host != "127.0.0.1" {
+			t.Errorf("left out %+v: wrong host", l)
 		}
-		reasons[l.Port] = l.Reason
+		reasons[l.Port] = leftOutWhy(l)
 	}
 	for port, s := range byPort {
+		why, left := reasons[port]
 		switch {
 		case s.listed && !listed[port]:
-			t.Errorf("%s: not listed (left out: %q)", s.name, reasons[port])
-		case s.listed && reasons[port] != "":
+			t.Errorf("%s: not listed (left out: %+v)", s.name, why)
+		case s.listed && left:
 			t.Errorf("%s: also left out", s.name)
 		case !s.listed && listed[port]:
 			t.Errorf("%s: listed, want left out", s.name)
-		case !s.listed && reasons[port] != s.reason:
-			t.Errorf("%s: reason %q, want %q", s.name, reasons[port], s.reason)
+		case !s.listed && why != s.why:
+			t.Errorf("%s: why %+v, want %+v", s.name, why, s.why)
 		}
 	}
 }
@@ -207,7 +206,7 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 func TestHTTPFallback_DefaultPageLeftOutWithReason(t *testing.T) {
 	snap := &HTTPSnapshot{Status: 200, Headers: map[string]string{"content-type": "text/html"}, Body: []byte("<html><title>Welcome to nginx!</title><body>Welcome to nginx!</body></html>")}
 	hits := httpFallbackDetector{}.Run(context.Background(), &Probe{Host: "192.0.2.4", OpenPorts: []int{80}, HTTPResponses: map[int]*HTTPSnapshot{80: snap}})
-	if len(hits) != 1 || hits[0].LeftOut != leftOutDefaultPage {
+	if len(hits) != 1 || hits[0].LeftOut == nil || *hits[0].LeftOut != (scanfacts.LeftOut{Reason: scanfacts.LeftOutDefaultPage}) {
 		t.Fatalf("hits = %+v", hits)
 	}
 }
@@ -296,14 +295,14 @@ func TestHTTPFallback_RootFailureSaysWhy(t *testing.T) {
 		err  error
 		want string
 	}{
-		{nil, leftOutNotHTTP},
-		{context.DeadlineExceeded, leftOutTimeout},
-		{tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}, leftOutTLS},
-		{errors.New(`malformed HTTP response "SSH-2.0-OpenSSH_9.6"`), leftOutNotHTTP},
+		{nil, scanfacts.LeftOutNotHTTP},
+		{context.DeadlineExceeded, scanfacts.LeftOutTimeout},
+		{tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}, scanfacts.LeftOutTLS},
+		{errors.New(`malformed HTTP response "SSH-2.0-OpenSSH_9.6"`), scanfacts.LeftOutNotHTTP},
 	} {
 		p := &Probe{Host: "192.0.2.4", OpenPorts: []int{8443}, HTTPResponses: map[int]*HTTPSnapshot{}, rootErr: map[int]error{8443: c.err}}
 		hits := httpFallbackDetector{}.Run(context.Background(), p)
-		if len(hits) != 1 || hits[0].LeftOut != c.want {
+		if len(hits) != 1 || hits[0].LeftOut == nil || *hits[0].LeftOut != (scanfacts.LeftOut{Reason: c.want}) {
 			t.Errorf("%v: hits = %+v, want %q", c.err, hits, c.want)
 		}
 	}

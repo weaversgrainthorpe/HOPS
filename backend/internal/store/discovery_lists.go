@@ -46,11 +46,9 @@ var (
 	DomainWhys = append(append([]string(nil), NoAnswerCauses...), "dns-no-address", "dns-not-found", "dns-timeout",
 		"dns-error")
 	// FetchFailures: why a page stopped loading, or a redirect's page didn't answer (fetchFailWords).
-	FetchFailures = []string{"too-long", "closed", "tls", "other"}
+	FetchFailures = scanfacts.FetchFailures
 	// LeftOutReasons: why an address that answered isn't listed (leftout.go's sentences).
-	LeftOutReasons = []string{"not-http", "timeout", "tls", "data", "empty", "default-page", "unfinished", "status",
-		"redirect", "redirect-dead", "redirect-odd", "two-hops", "redirect-same-host", "redirect-same-host-closed",
-		"host-out-of-time", "unjudged"}
+	LeftOutReasons = scanfacts.LeftOutReasons
 	// GatewayKinds, GatewayStates: as discovery names them.
 	GatewayKinds  = []string{discovery.GatewayRouter, discovery.GatewayDockerHost}
 	GatewayStates = []string{discovery.GatewayChecked, discovery.GatewayNotFound, discovery.GatewayExcluded,
