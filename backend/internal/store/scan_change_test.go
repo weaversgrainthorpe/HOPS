@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -156,5 +157,46 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://pi.example.lan/admi
 		if changed || tile != c.want {
 			t.Errorf("%s: domain answer changed %v, tile %q; want left as it is, named %q", c.host, changed, tile, c.want)
 		}
+	}
+}
+
+// N7 (review 3.7b): a change reads its one row (twice, inside its write), never the whole scan, and that row is
+// exactly the row ReadScan reads: its child rows, Edit…'s changes and the gateway's words included; a row not there
+// is ErrResultGone.
+func TestReadResultIsTheRowReadScanReads(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	first := fillScan(t, db, run)
+	gwRow, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.1", Port: 80, URL: "http://192.168.1.1/",
+		Detector: "core/plex", Confidence: "high", Name: "Router", Paths: []ResultPath{{URL: "http://192.168.1.1/admin"}},
+		Behind: []string{"192.168.1.1:8443"}})
+	must(t, err)
+	bare, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.12", Port: 80, URL: "http://192.168.1.12/",
+		Detector: "core/plex", Confidence: "high", Name: "Bare"})
+	must(t, err)
+	all, err := ReadScan(ctx, db)
+	must(t, err)
+	if len(all.Results) != 3 {
+		t.Fatalf("the scan holds %d results, want 3", len(all.Results))
+	}
+	for _, want := range all.Results {
+		got, err := readResult(ctx, db, want.ID)
+		must(t, err)
+		if !reflect.DeepEqual(*got, want) {
+			t.Errorf("result %d:\n got %+v\nwant %+v", want.ID, *got, want)
+		}
+	}
+	if r, _ := readResult(ctx, db, gwRow); r == nil || r.GatewayNote == "" || len(r.Paths) != 1 || len(r.Behind) != 1 {
+		t.Errorf("the gateway's row: %+v", r)
+	}
+	if r, _ := readResult(ctx, db, first); r == nil || len(r.Edits.UpCodes) != 1 {
+		t.Errorf("the edited row: %+v", r)
+	}
+	if r, _ := readResult(ctx, db, bare); r == nil || r.Paths == nil || r.Behind == nil || r.Edits.UpCodes == nil {
+		t.Errorf("a row with no child rows has its lists as lists: %+v", r)
+	}
+	if _, err := readResult(ctx, db, bare+100); !errors.Is(err, ErrResultGone) {
+		t.Errorf("a row not there: %v, want ErrResultGone", err)
 	}
 }

@@ -323,7 +323,17 @@ func orEmpty[T any](l []T) []T {
 func readScanFailed(step string, err error) error { return failure(scanReadFailed, step, err) }
 
 func readResults(ctx context.Context, q querier, s *LatestScan) error {
+	return readResultsOf(ctx, q, s, 0)
+}
+
+// readResultsOf reads the results into s: every one, or only result only (> 0) with its child rows (readResult: a
+// change to one row reads that row, not the whole scan; review 3.7b N7).
+func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) error {
 	at := map[int64]int{}
+	where, child, args := "", "", []any{}
+	if only > 0 {
+		where, child, args = "WHERE r.id = ?\n", "WHERE result_id = ? ", []any{only}
+	}
 	err := eachRow(ctx, q, `SELECT r.id, r.host, coalesce(h.name, ''), coalesce(r.port, 0), r.url, coalesce(d.builtin_key, ''),
   d.id, r.confidence, coalesce(c.builtin_key, ''), r.category_id, r.name, coalesce(r.description, ''),
   coalesce(r.icon_choice, ''), coalesce(ic.builtin_key, ''), r.icon_id, coalesce(r.page_icon_url, ''),
@@ -340,7 +350,7 @@ func readResults(ctx context.Context, q querier, s *LatestScan) error {
 FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON d.id = r.detector_id
   LEFT JOIN discovery_categories c ON c.id = r.category_id LEFT JOIN icons ic ON ic.id = r.icon_id
   LEFT JOIN icons ei ON ei.id = r.edit_icon_id
-ORDER BY r.id`, func(sc scanner) error {
+`+where+`ORDER BY r.id`, func(sc scanner) error {
 		var r ShownResult
 		var detKey, catKey, iconChoice, iconKey, editChoice, editKey string
 		var detID int64
@@ -389,11 +399,11 @@ ORDER BY r.id`, func(sc scanner) error {
 		at[r.ID] = len(s.Results)
 		s.Results = append(s.Results, r)
 		return nil
-	})
+	}, args...)
 	if err != nil {
 		return err
 	}
-	if err := eachRow(ctx, q, `SELECT result_id, url, checked FROM scan_result_paths ORDER BY result_id, position`, func(sc scanner) error {
+	if err := eachRow(ctx, q, `SELECT result_id, url, checked FROM scan_result_paths `+child+`ORDER BY result_id, position`, func(sc scanner) error {
 		var id int64
 		var p ResultPath
 		var checked int
@@ -402,20 +412,20 @@ ORDER BY r.id`, func(sc scanner) error {
 		}
 		p.Checked = checked == 1
 		return appendTo(at, id, "path", func(i int) { s.Results[i].Paths = append(s.Results[i].Paths, p) })
-	}); err != nil {
+	}, args...); err != nil {
 		return err
 	}
-	if err := eachRow(ctx, q, `SELECT result_id, address FROM scan_result_behind ORDER BY result_id, position`, func(sc scanner) error {
+	if err := eachRow(ctx, q, `SELECT result_id, address FROM scan_result_behind `+child+`ORDER BY result_id, position`, func(sc scanner) error {
 		var id int64
 		var a string
 		if err := sc.Scan(&id, &a); err != nil {
 			return err
 		}
 		return appendTo(at, id, "address behind", func(i int) { s.Results[i].Behind = append(s.Results[i].Behind, a) })
-	}); err != nil {
+	}, args...); err != nil {
 		return err
 	}
-	return eachRow(ctx, q, `SELECT result_id, from_code, to_code FROM scan_result_up_codes ORDER BY result_id, from_code`, func(sc scanner) error {
+	return eachRow(ctx, q, `SELECT result_id, from_code, to_code FROM scan_result_up_codes `+child+`ORDER BY result_id, from_code`, func(sc scanner) error {
 		var id int64
 		var c [2]int
 		if err := sc.Scan(&id, &c[0], &c[1]); err != nil {
@@ -424,7 +434,7 @@ ORDER BY r.id`, func(sc scanner) error {
 		return appendTo(at, id, "status code range", func(i int) {
 			s.Results[i].Edits.UpCodes = append(s.Results[i].Edits.UpCodes, CodeRange{From: c[0], To: c[1]})
 		})
-	})
+	}, args...)
 }
 
 // appendTo adds a child row to its result; a child of a result that isn't there is damage, never dropped quietly.

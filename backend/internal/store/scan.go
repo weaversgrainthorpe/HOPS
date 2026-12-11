@@ -843,20 +843,23 @@ func ChangeResult(ctx context.Context, db *sql.DB, id int64, change ResultChange
 	return shown, nil
 }
 
-// readResult is result id as ReadScan reads it, or ErrResultGone.
+// readResult is result id as ReadScan reads it, or ErrResultGone. It reads that row only (with its child rows and
+// the gateway, whose words a row may carry), never the whole scan: a PATCH reads it twice inside its write
+// transaction, and a scan may hold hundreds of results (review 3.7b N7, Pi Zero).
 func readResult(ctx context.Context, q querier, id int64) (*ShownResult, error) {
-	s, err := ReadScan(ctx, q)
-	if err != nil {
-		return nil, err
+	s := &LatestScan{}
+	if err := readResultsOf(ctx, q, s, id); err != nil {
+		return nil, readScanFailed("reading the result", err)
 	}
-	if s != nil {
-		for i := range s.Results {
-			if s.Results[i].ID == id {
-				return &s.Results[i], nil
-			}
-		}
+	if len(s.Results) == 0 {
+		return nil, ErrResultGone
 	}
-	return nil, ErrResultGone
+	if err := readGateway(ctx, q, s); err != nil {
+		return nil, readScanFailed("reading the gateway", err)
+	}
+	s.labelGatewayRows()
+	s.emptyListsAsLists()
+	return &s.Results[0], nil
 }
 
 // LeftOut is scanfacts'.
