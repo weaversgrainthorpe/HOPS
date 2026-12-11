@@ -73,22 +73,22 @@ type ScanEnd struct {
 
 // DomainCheck is what trying a result's link on Your domain found (ruling F).
 type DomainCheck struct {
-	Outcome    string // one of DomainChecks
-	URL        string // the link tried (its host is the name tried)
-	AddressURL string // the row's link by its address
-	App        string // different: what answered instead ("" = not recognised)
-	ErrorCode  int    // different, with no App: the error page's code (400–999) that answered; 0 = not an error page
-	Why        string // no-answer: one of DomainWhys ("" = not said)
-	Target     string // redirect: where it sends visitors
-	Port       int    // used-by-port: the port whose row uses the link
-	Name       string // read: the name tried
-	Words      string // read
+	Outcome    string `json:"outcome" ts:"DomainCheckOutcome"` // one of DomainChecks
+	URL        string `json:"url"`                             // the link tried (its host is the name tried)
+	AddressURL string `json:"addressUrl"`                      // the row's link by its address
+	App        string `json:"app,omitempty"`                   // different: what answered instead ("" = not recognised)
+	ErrorCode  int    `json:"errorCode,omitempty"`             // different, with no App: the error page's code (400–999) that answered; 0 = not an error page
+	Why        string `json:"why,omitempty"`                   // no-answer: one of DomainWhys ("" = not said)
+	Target     string `json:"target,omitempty"`                // redirect: where it sends visitors
+	Port       int    `json:"port,omitempty"`                  // used-by-port: the port whose row uses the link
+	Name       string `json:"name"`                            // read: the name tried
+	Words      string `json:"words"`                           // read
 }
 
 // ResultPath is another path of a file check's row, and whether it was checked.
 type ResultPath struct {
-	URL     string
-	Checked bool
+	URL     string `json:"url"`
+	Checked bool   `json:"checked"`
 }
 
 // NewResult is one result to add.
@@ -116,53 +116,60 @@ type NewResult struct {
 
 // LeftOut is an address that answered but isn't listed, with why.
 type LeftOut struct {
-	Host, HostName string
-	Port           int
-	Path           string
-	Reason         string // one of LeftOutReasons
-	HTTPCode       int    // status
-	Target         string // the redirects
-	TargetPort     int    // a redirect to the same machine
-	FetchFailure   string // unfinished, redirect-dead
-	Words          string // read
+	Host         string `json:"host"`
+	HostName     string `json:"hostName"`
+	Port         int    `json:"port"`
+	Path         string `json:"path"`
+	Reason       string `json:"reason"`                 // one of LeftOutReasons
+	HTTPCode     int    `json:"httpCode,omitempty"`     // status
+	Target       string `json:"target,omitempty"`       // the redirects
+	TargetPort   int    `json:"targetPort,omitempty"`   // a redirect to the same machine
+	FetchFailure string `json:"fetchFailure,omitempty"` // unfinished, redirect-dead
+	Words        string `json:"words"`                  // read
 }
 
 // Gateway is what the scan did with this computer's gateway.
 type Gateway struct {
-	Address, Name, Kind, State, Problem string
-	InRange                             *bool // nil where the state doesn't check it
-	Ports                               []int // that answered, in the order tried
-	ProblemWords                        string
+	Address      string `json:"address,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Kind         string `json:"kind,omitempty"`
+	State        string `json:"state" ts:"DiscoveryGatewayState"`
+	Problem      string `json:"problem,omitempty"`
+	InRange      *bool  `json:"inRange,omitempty"` // nil where the state doesn't check it
+	Ports        []int  `json:"ports"`             // that answered, in the order tried
+	ProblemWords string `json:"problemWords,omitempty"`
 }
 
 // SlowHost is a machine the scan ran out of time on, or whose ports stopped answering.
 type SlowHost struct {
-	Host, HostName string
-	Stopped        string // checks, ports, or "" (it didn't run out of time)
-	Ports          []int  // the ports that stopped answering
+	Host     string `json:"host"`
+	HostName string `json:"hostName"`
+	Stopped  string `json:"stopped"` // checks, ports, or "" (it didn't run out of time)
+	Ports    []int  `json:"ports"`   // the ports that stopped answering
 }
 
 // FileEntry is an address of a file check that didn't become a row, in its group, with why.
 type FileEntry struct {
-	Group        string // one of FileGroups
-	Address      string // "" only when a backup left it out (read)
-	Reason       string
-	HTTPCode     int
-	Target       string
-	FetchFailure string
-	NoAnswer     string
-	Name         string
-	Link         string
-	NoSiteName   string
-	Words        string // read
+	Group        string `json:"group" ts:"DiscoveryFileGroup"` // one of FileGroups
+	Address      string `json:"address"`                       // "" only when a backup left it out (read)
+	Reason       string `json:"reason,omitempty"`
+	HTTPCode     int    `json:"httpCode,omitempty"`
+	Target       string `json:"target,omitempty"`
+	FetchFailure string `json:"fetchFailure,omitempty"`
+	NoAnswer     string `json:"noAnswer,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Link         string `json:"link,omitempty"`
+	NoSiteName   string `json:"noSiteName,omitempty"`
+	Words        string `json:"words"` // read
 }
 
 // Warning is one of the scan's warnings, as a fact.
 type Warning struct {
-	Kind         string
-	Subject      string
-	Count, Total int
-	Detail       string // a cause its words name, in brackets (warningWordsIn)
-	Known        bool   // read: a kind HOPS names
-	Words        string // read
+	Kind    string `json:"kind"`
+	Subject string `json:"subject,omitempty"`
+	Count   int    `json:"count,omitempty"`
+	Total   int    `json:"total,omitempty"`
+	Detail  string `json:"detail,omitempty"` // a cause its words name, in brackets (warningWordsIn)
+	Known   bool   `json:"known"`            // read: a kind HOPS names
+	Words   string `json:"words"`            // read
 }

@@ -106,7 +106,11 @@ func TestTheTablesTakeEveryGatewayAndSlowMachineTheEngineWrites(t *testing.T) {
 		must(t, err)
 		w := got.Gateway.ProblemWords
 		got.Gateway.ProblemWords = ""
-		if !reflect.DeepEqual(*got.Gateway, g) {
+		want := g
+		if want.Ports == nil {
+			want.Ports = []int{} // the read sends a list as [] when it is empty (the wire, 3.7b)
+		}
+		if !reflect.DeepEqual(*got.Gateway, want) {
 			t.Errorf("read back %+v, wrote %+v", *got.Gateway, g)
 		}
 		if g.Problem != "" {

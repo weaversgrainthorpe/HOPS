@@ -2,7 +2,7 @@
 // Change the Go list named beside each value, then run `npm run twins` in frontend/ and commit both.
 // The twins-generated guard fails when this file differs from what the Go lists make.
 
-import type { BackgroundFit, BackgroundKind, BackupReason, FolderMinimisedIcon, FolderShape, HeaderLeft, HeaderTitle, ItemKind, ItemSize, ItemSizing, LineGroup, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, OpenMode, PinMetal, TabPosition, TextColorMode, TransitionName, WhenClicked } from './lists';
+import type { BackgroundFit, BackgroundKind, BackupReason, DetectorConfidence, DiscoveryFileGroup, DiscoveryGatewayState, DiscoveryResultChoice, DiscoveryScanIntensity, DiscoveryScanSource, DiscoveryScanState, DomainCheckOutcome, FolderMinimisedIcon, FolderShape, HeaderLeft, HeaderTitle, ItemKind, ItemSize, ItemSizing, LineGroup, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, OpenMode, PinMetal, TabPosition, TextColorMode, TransitionName, WhenClicked } from './lists';
 
 /** The format number GET /api/config's answer carries for this wire form (Go: store.ReadFormat). */
 export const READ_FORMAT = 1;
@@ -696,6 +696,199 @@ export interface NoticeLine {
   backupAt?: string;
   backupAtText?: string;
   group?: LineGroup;
+}
+
+/** Go: store.ScanAnswer */
+export interface ScanAnswer {
+  scan?: LatestScan;
+  live?: ScanLive;
+  unsavedWarnings?: Warning[];
+  problems?: string[];
+}
+
+/** Go: store.ScanLive */
+export interface ScanLive {
+  phase: string;
+  progressOf: string;
+  recentHosts: string[];
+}
+
+/** Go: store.LatestScan */
+export interface LatestScan {
+  source: DiscoveryScanSource;
+  ranges?: string;
+  intensity?: DiscoveryScanIntensity;
+  domainTried?: string;
+  state: DiscoveryScanState;
+  startedAt: string;
+  finishedAt?: string;
+  progressTotal: number;
+  progressDone: number;
+  failure?: string;
+  timeLimitMinutes?: number;
+  failureWords?: string;
+  warningsLost: boolean;
+  warningsLostWords?: string;
+  file?: FileFacts;
+  results: ShownResult[];
+  leftOut: LeftOut[];
+  gateway?: Gateway;
+  slowHosts: SlowHost[];
+  fileEntries: FileEntry[];
+  fileGroupCounts: Record<string, number>;
+  warnings: Warning[];
+  privateEntriesLeftOut: boolean;
+  privateEntriesWords?: string;
+}
+
+/** Go: store.ShownResult */
+export interface ShownResult {
+  id: number;
+  host: string;
+  hostName: string;
+  port: number;
+  url: string;
+  detector: string;
+  confidence: DetectorConfidence;
+  category: string;
+  name: string;
+  description: string;
+  icon: string;
+  pageIconUrl: string;
+  httpCode: number;
+  server: string;
+  nameSource: string;
+  fileAddress: string;
+  noSiteName: string;
+  pathWord: boolean;
+  paths: ResultPath[];
+  behind: string[];
+  choice: DiscoveryResultChoice;
+  edits: Edits;
+  domain?: DomainCheck;
+  categoryNote?: string;
+  added: boolean;
+}
+
+/** Go: store.Edits */
+export interface Edits {
+  name: string;
+  url: string;
+  description: string;
+  icon: string;
+  colour: string;
+  opacity?: number;
+  textOpacity?: number;
+  iconOpacity?: number;
+  textColour: string;
+  iconBacking: string;
+  openMode?: OpenMode;
+  size?: ItemSize;
+  awayUrl: string;
+  statusCheck?: boolean;
+  checkTimeoutSeconds: number;
+  checkMustContain: string;
+  upCodes: CodeRange[];
+  edited: boolean;
+}
+
+/** Go: store.FileFacts */
+export interface FileFacts {
+  found: number;
+  notRead: number;
+  nmapOther: number;
+  nmapSkipped: number;
+  nmapUnreadable: boolean;
+  caddyUnreadable: boolean;
+  jsonUnreadable: boolean;
+  proxyLocal: number;
+  proxyNotPaired: number;
+  proxyNoAddress: number;
+  proxyTooDeep: number;
+  npmUnreadable?: boolean;
+  caddyNoSites?: boolean;
+  proxySites?: number;
+  proxyPatterns?: number;
+}
+
+/** Go: store.DomainCheck */
+export interface DomainCheck {
+  outcome: DomainCheckOutcome;
+  url: string;
+  addressUrl: string;
+  app?: string;
+  errorCode?: number;
+  why?: string;
+  target?: string;
+  port?: number;
+  name: string;
+  words: string;
+}
+
+/** Go: store.ResultPath */
+export interface ResultPath {
+  url: string;
+  checked: boolean;
+}
+
+/** Go: store.LeftOut */
+export interface LeftOut {
+  host: string;
+  hostName: string;
+  port: number;
+  path: string;
+  reason: string;
+  httpCode?: number;
+  target?: string;
+  targetPort?: number;
+  fetchFailure?: string;
+  words: string;
+}
+
+/** Go: store.Gateway */
+export interface Gateway {
+  address?: string;
+  name?: string;
+  kind?: string;
+  state: DiscoveryGatewayState;
+  problem?: string;
+  inRange?: boolean;
+  ports: number[];
+  problemWords?: string;
+}
+
+/** Go: store.SlowHost */
+export interface SlowHost {
+  host: string;
+  hostName: string;
+  stopped: string;
+  ports: number[];
+}
+
+/** Go: store.FileEntry */
+export interface FileEntry {
+  group: DiscoveryFileGroup;
+  address: string;
+  reason?: string;
+  httpCode?: number;
+  target?: string;
+  fetchFailure?: string;
+  noAnswer?: string;
+  name?: string;
+  link?: string;
+  noSiteName?: string;
+  words: string;
+}
+
+/** Go: store.Warning */
+export interface Warning {
+  kind: string;
+  subject?: string;
+  count?: number;
+  total?: number;
+  detail?: string;
+  known: boolean;
+  words: string;
 }
 
 /** Each saved type's fields a save must carry (Go: the `wire:"required"` tags; store.MissingField refuses one left out). */

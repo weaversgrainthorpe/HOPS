@@ -8,8 +8,10 @@ import (
 	"net"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
 // addressKey orders machines as today's lists do (discovery's sortKeyForIP): an IPv4 address by its number,
@@ -32,60 +34,71 @@ func beforeByAddress(a, b string) (less, same bool) {
 	return false, true
 }
 
-// LatestScan is the latest scan or file check, whole, with its words (owner, item 5).
+// LatestScan is the latest scan or file check, whole, with its words (owner, item 5). It is also its wire form
+// (GET /api/discovery/scan, phase 3.7b; generated into the browser's wire.ts): its lists are sent as [] when
+// empty, never null, and its times as UTC ending in Z (tenet 13).
 type LatestScan struct {
-	Source, Ranges, Intensity, DomainTried string
-	State                                  string
-	StartedAt, FinishedAt                  int64
-	ProgressTotal, ProgressDone            int
-	Failure                                string
-	TimeLimitMinutes                       int
-	FailureWords                           string // "" unless it failed
-	WarningsLost                           bool
-	WarningsLostWords                      string // "" unless WarningsLost
-	File                                   *FileFacts
-	Results                                []ShownResult
-	LeftOut                                []LeftOut
-	Gateway                                *Gateway
-	SlowHosts                              []SlowHost
-	FileEntries                            []FileEntry
-	FileGroupCounts                        map[string]int // worked out from FileEntries: 0 when none; a group a restored check left out is absent (unknown)
-	Warnings                               []Warning
+	Source      string `json:"source" ts:"DiscoveryScanSource"`
+	Ranges      string `json:"ranges,omitempty"`
+	Intensity   string `json:"intensity,omitempty" ts:"DiscoveryScanIntensity"`
+	DomainTried string `json:"domainTried,omitempty"`
+	State       string `json:"state" ts:"DiscoveryScanState"`
+	// StartedAt, FinishedAt: HOPS's clock (milliseconds); sent as Started, Finished.
+	StartedAt, FinishedAt int64         `json:"-"`
+	Started               string        `json:"startedAt"`
+	Finished              string        `json:"finishedAt,omitempty"` // "" while it runs
+	ProgressTotal         int           `json:"progressTotal"`
+	ProgressDone          int           `json:"progressDone"`
+	Failure               string        `json:"failure,omitempty"`
+	TimeLimitMinutes      int           `json:"timeLimitMinutes,omitempty"`
+	FailureWords          string        `json:"failureWords,omitempty"` // "" unless it failed
+	WarningsLost          bool          `json:"warningsLost"`
+	WarningsLostWords     string        `json:"warningsLostWords,omitempty"` // "" unless WarningsLost
+	File                  *FileFacts    `json:"file,omitempty"`
+	Results               []ShownResult `json:"results"`
+	LeftOut               []LeftOut     `json:"leftOut"`
+	Gateway               *Gateway      `json:"gateway,omitempty"`
+	SlowHosts             []SlowHost    `json:"slowHosts"`
+	FileEntries           []FileEntry   `json:"fileEntries"`
+	// FileGroupCounts is worked out from FileEntries: 0 when none; a group a restored check left out is absent
+	// (unknown, never 0).
+	FileGroupCounts map[string]int `json:"fileGroupCounts"`
+	Warnings        []Warning      `json:"warnings"`
 	// PrivateEntriesLeftOut: this check came back with a restored backup, which doesn't keep the groups that may
 	// name a public site (Task 142): those groups have no count in FileGroupCounts (unknown, not 0).
-	PrivateEntriesLeftOut bool
-	PrivateEntriesWords   string
+	PrivateEntriesLeftOut bool   `json:"privateEntriesLeftOut"`
+	PrivateEntriesWords   string `json:"privateEntriesWords,omitempty"`
 }
 
 // ShownResult is a result as read: what was found, the admin's choice and edits, and whether it is Added.
 type ShownResult struct {
-	ID          int64
-	Host        string
-	HostName    string
-	Port        int // 0: a passive answer with no port
-	URL         string
-	Detector    string // a built-in key, or "yours:<id>"
-	Confidence  string
-	Category    string // a key or "yours:<id>"; "" = Other
-	Name        string
-	Description string
-	Icon        string
-	PageIconURL string
-	HTTPCode    int
-	Server      string
-	NameSource  string
-	FileAddress string
-	NoSiteName  string
-	PathWord    bool
-	Paths       []ResultPath
-	Behind      []string
-	Choice      string
-	Edits       Edits
-	Domain      *DomainCheck
+	ID          int64        `json:"id"`
+	Host        string       `json:"host"`
+	HostName    string       `json:"hostName"`
+	Port        int          `json:"port"` // 0: a passive answer with no port
+	URL         string       `json:"url"`
+	Detector    string       `json:"detector"` // a built-in key, or "yours:<id>"
+	Confidence  string       `json:"confidence" ts:"DetectorConfidence"`
+	Category    string       `json:"category"` // a key or "yours:<id>"; "" = Other
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	Icon        string       `json:"icon"` // the icon its tile gets: "" none found, a built-in key or "yours:<id>"
+	PageIconURL string       `json:"pageIconUrl"`
+	HTTPCode    int          `json:"httpCode"`
+	Server      string       `json:"server"`
+	NameSource  string       `json:"nameSource"`
+	FileAddress string       `json:"fileAddress"`
+	NoSiteName  string       `json:"noSiteName"`
+	PathWord    bool         `json:"pathWord"`
+	Paths       []ResultPath `json:"paths"`
+	Behind      []string     `json:"behind"`
+	Choice      string       `json:"choice" ts:"DiscoveryResultChoice"`
+	Edits       Edits        `json:"edits"`
+	Domain      *DomainCheck `json:"domain,omitempty"`
 	// CategoryNote: its category was deleted while the scan ran, so it is in Other (today's note); "" otherwise.
-	CategoryNote string
+	CategoryNote string `json:"categoryNote,omitempty"`
 	// Added: a tile has this result's address (its edited one when it has one), worked out now (R15).
-	Added bool
+	Added bool `json:"added"`
 }
 
 // ReadScan reads the latest scan, whole; nil when there is none (never scanned, or cleared).
@@ -113,6 +126,10 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	}
 	s.Ranges, s.Intensity, s.DomainTried = ranges.String, intensity.String, domain.String
 	s.FinishedAt, s.Failure, s.TimeLimitMinutes = finished.Int64, failure.String, int(limit.Int64)
+	s.Started = hopstime.Stamp(time.UnixMilli(s.StartedAt))
+	if finished.Valid {
+		s.Finished = hopstime.Stamp(time.UnixMilli(s.FinishedAt))
+	}
 	if s.Failure != "" {
 		s.FailureWords = scanFailureWords(s.Failure, s.TimeLimitMinutes)
 	}
@@ -139,7 +156,36 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 			return nil, readScanFailed("reading "+step.what, err)
 		}
 	}
+	s.emptyListsAsLists()
 	return s, nil
+}
+
+// emptyListsAsLists makes every list s sends an empty list rather than none, so the wire never says null for
+// "there are none".
+func (s *LatestScan) emptyListsAsLists() {
+	s.Results = orEmpty(s.Results)
+	s.LeftOut = orEmpty(s.LeftOut)
+	s.SlowHosts = orEmpty(s.SlowHosts)
+	s.FileEntries = orEmpty(s.FileEntries)
+	s.Warnings = orEmpty(s.Warnings)
+	for i := range s.Results {
+		r := &s.Results[i]
+		r.Paths, r.Behind, r.Edits.UpCodes = orEmpty(r.Paths), orEmpty(r.Behind), orEmpty(r.Edits.UpCodes)
+	}
+	if s.Gateway != nil {
+		s.Gateway.Ports = orEmpty(s.Gateway.Ports)
+	}
+	for i := range s.SlowHosts {
+		s.SlowHosts[i].Ports = orEmpty(s.SlowHosts[i].Ports)
+	}
+}
+
+// orEmpty is l, or an empty list when it is none.
+func orEmpty[T any](l []T) []T {
+	if l == nil {
+		return []T{}
+	}
+	return l
 }
 
 func readScanFailed(step string, err error) error { return failure(scanReadFailed, step, err) }
@@ -243,7 +289,9 @@ ORDER BY r.id`, func(sc scanner) error {
 		if err := sc.Scan(&id, &c[0], &c[1]); err != nil {
 			return err
 		}
-		return appendTo(at, id, "status code range", func(i int) { s.Results[i].Edits.UpCodes = append(s.Results[i].Edits.UpCodes, c) })
+		return appendTo(at, id, "status code range", func(i int) {
+			s.Results[i].Edits.UpCodes = append(s.Results[i].Edits.UpCodes, CodeRange{From: c[0], To: c[1]})
+		})
 	})
 }
 
@@ -409,4 +457,28 @@ FROM scan_warnings ORDER BY position`, func(sc scanner) error {
 		s.Warnings = append(s.Warnings, w)
 		return nil
 	})
+}
+
+// ScanAnswer is GET /api/discovery/scan's answer (phase 3.7b, the wire): the latest scan, read whole.
+type ScanAnswer struct {
+	// Scan: null when no scan has been run (never, or it was cleared). A read that failed is never sent as null:
+	// the route answers its can't-load refusal instead.
+	Scan *LatestScan `json:"scan"`
+	// Live: what this HOPS is doing on it right now; only while it works on it.
+	Live *ScanLive `json:"live,omitempty"`
+	// UnsavedWarnings: the scan's warnings the tables couldn't take, held in memory while HOPS runs.
+	UnsavedWarnings []Warning `json:"unsavedWarnings,omitempty"`
+	// Problems: HOPS couldn't check or mark whether the scan has stopped, or couldn't mark the scans a restart
+	// interrupted: each in words.
+	Problems []string `json:"problems,omitempty"`
+}
+
+// ScanLive is what HOPS is doing on the running scan, from memory (never stored).
+type ScanLive struct {
+	// Phase: the step it is on, in words ("" between steps).
+	Phase string `json:"phase"`
+	// ProgressOf: what the progress counts while a file check runs: "names", then "addresses" ("" otherwise).
+	ProgressOf string `json:"progressOf"`
+	// RecentHosts: the addresses it is looking at now, newest first.
+	RecentHosts []string `json:"recentHosts"`
 }

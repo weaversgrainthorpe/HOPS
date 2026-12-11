@@ -53,7 +53,7 @@ func fillScan(t *testing.T, db *sql.DB, run Run) int64 {
 		Behind: []string{"192.168.1.10:32400"},
 		Domain: &DomainCheck{Outcome: "same", URL: "https://nas.example.lan/", AddressURL: "http://192.168.1.10:32400/"}})
 	must(t, err)
-	must(t, SetResultEdits(ctx, db, id, Edits{Name: "My Plex", Icon: "mdi:server", UpCodes: [][2]int{{200, 299}}}))
+	must(t, SetResultEdits(ctx, db, id, Edits{Name: "My Plex", Icon: "mdi:server", UpCodes: []CodeRange{{200, 299}}}))
 	must(t, AddLeftOut(ctx, db, run, LeftOut{Host: "192.168.1.10", Port: 8080, Path: "/", Reason: "status", HTTPCode: 405}))
 	must(t, SetGateway(ctx, db, run, Gateway{Address: "192.168.1.1", Kind: "router", State: "checked", InRange: yes(true),
 		Ports: []int{443, 80}}))
@@ -322,7 +322,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 		r.Server != "nginx" || r.NameSource != "title" || r.Choice != "none" ||
 		!reflect.DeepEqual(r.Paths, []ResultPath{{URL: "http://192.168.1.10:32400/web", Checked: true}}) ||
 		!reflect.DeepEqual(r.Behind, []string{"192.168.1.10:32400"}) ||
-		r.Edits.Name != "My Plex" || r.Edits.Icon != "mdi:server" || !reflect.DeepEqual(r.Edits.UpCodes, [][2]int{{200, 299}}) ||
+		r.Edits.Name != "My Plex" || r.Edits.Icon != "mdi:server" || !reflect.DeepEqual(r.Edits.UpCodes, []CodeRange{{200, 299}}) ||
 		r.Domain == nil || r.Domain.Outcome != "same" || r.Domain.Name != "nas.example.lan" {
 		t.Errorf("result 1 read back: %+v %+v", r, r.Domain)
 	}

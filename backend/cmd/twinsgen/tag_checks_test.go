@@ -69,3 +69,22 @@ func TestTsunionTagChecksRefuseABadTag(t *testing.T) {
 		}
 	}
 }
+
+// A map keyed by text is a Record (the latest scan's counts by group, phase 3.7b); any other key is refused.
+func TestAMapKeyedByTextIsARecord(t *testing.T) {
+	named := map[reflect.Type]bool{reflect.TypeOf(goodRow{}): true}
+	for _, c := range []struct {
+		v    any
+		want string
+	}{
+		{map[string]int{}, "Record<string, number>"},
+		{map[string][]goodRow{}, "Record<string, goodRow[]>"},
+	} {
+		if got, err := tsType(reflect.TypeOf(c.v), named); err != nil || got != c.want {
+			t.Errorf("%T: got %q %v, want %q", c.v, got, err, c.want)
+		}
+	}
+	if _, err := tsType(reflect.TypeOf(map[int]string{}), named); err == nil || !strings.Contains(err.Error(), "only text keys") {
+		t.Errorf("a map keyed by a number: got %v, want a refusal", err)
+	}
+}

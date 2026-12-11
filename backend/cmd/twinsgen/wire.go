@@ -119,7 +119,11 @@ func wireRoots() []any {
 		store.BackupPicturesPlan{}, store.BackupDeletion{}, store.BackupCleanupPlan{}, store.BackupCleanupDone{}, store.BackupNotDeleted{}, store.BackupAlreadyHad{}, store.BackupNamed{},
 		store.LeftoversDeleted{}, store.LeftoverNotDeleted{}, store.OldFile{},
 		// The admin's notices (GET /api/config's `notices`, review 3.6c B13).
-		store.Notice{}, store.NoticeLink{}, store.NoticeLine{}}
+		store.Notice{}, store.NoticeLink{}, store.NoticeLine{},
+		// Discovery's latest scan (phase 3.7b): GET /api/discovery/scan's answer, and a row's Edit… changes.
+		store.ScanAnswer{}, store.ScanLive{}, store.LatestScan{}, store.ShownResult{}, store.Edits{}, store.FileFacts{},
+		store.DomainCheck{}, store.ResultPath{}, store.LeftOut{}, store.Gateway{}, store.SlowHost{}, store.FileEntry{},
+		store.Warning{}}
 }
 
 func wireNamed() map[reflect.Type]bool {
@@ -299,6 +303,15 @@ func tsType(t reflect.Type, named map[reflect.Type]bool) (string, error) {
 			return "", fmt.Errorf("%s isn't in the list", t.Name())
 		}
 		return t.Name(), nil
+	case reflect.Map:
+		if t.Key().Kind() != reflect.String {
+			return "", fmt.Errorf("a map keyed by %s has no TypeScript type here (only text keys)", t.Key().Kind())
+		}
+		el, err := tsType(t.Elem(), named)
+		if err != nil {
+			return "", err
+		}
+		return "Record<string, " + el + ">", nil
 	}
 	return "", fmt.Errorf("a %s has no TypeScript type here", t.Kind())
 }

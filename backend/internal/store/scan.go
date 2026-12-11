@@ -516,23 +516,29 @@ func SetResultChoice(ctx context.Context, db *sql.DB, id int64, choice string) e
 }
 
 // Edits are the admin's Edit… changes to a result (today curate_overrides): empty = HOPS's suggestion.
+// It is sent and taken whole (PATCH /api/discovery/scan/results/{id}, phase 3.7b): "" or none is HOPS's own.
 type Edits struct {
-	Name, URL, Description string
-	Icon                   string // "" nothing changed, "none" No icon, a built-in key or "yours:<id>"
-	Colour                 string
-	Opacity, TextOpacity   *float64
-	IconOpacity            *float64
-	TextColour             string
-	IconBacking            string
-	OpenMode               string
-	Size                   string
-	AwayURL                string
-	StatusCheck            *bool
-	CheckTimeoutSeconds    int
-	CheckMustContain       string
-	UpCodes                [][2]int
+	Name        string   `json:"name"`
+	URL         string   `json:"url"`
+	Description string   `json:"description"`
+	Icon        string   `json:"icon"` // "" nothing changed, "none" No icon, a built-in key, "yours:<id>" or PageIcon
+	Colour      string   `json:"colour"`
+	Opacity     *float64 `json:"opacity,omitempty"`
+	TextOpacity *float64 `json:"textOpacity,omitempty"`
+	IconOpacity *float64 `json:"iconOpacity,omitempty"`
+	TextColour  string   `json:"textColour"`
+	IconBacking string   `json:"iconBacking"`
+	OpenMode    string   `json:"openMode,omitempty" ts:"OpenMode"`
+	Size        string   `json:"size,omitempty" ts:"ItemSize"`
+	AwayURL     string   `json:"awayUrl"`
+	StatusCheck *bool    `json:"statusCheck,omitempty"`
+	// CheckTimeoutSeconds: 0 is the tile's default wait.
+	CheckTimeoutSeconds int    `json:"checkTimeoutSeconds"`
+	CheckMustContain    string `json:"checkMustContain"`
+	// UpCodes: the codes that count as up, in the tile's own shape (tenet 12); none = the default codes.
+	UpCodes []CodeRange `json:"upCodes"`
 	// Edited: the results page's Edited mark (today's "edited" override), as the page sets it.
-	Edited bool
+	Edited bool `json:"edited"`
 }
 
 // PageIcon is the Edit… icon choice "the page's own icon": the result keeps it as a candidate until Add, which
@@ -609,7 +615,7 @@ func editsRefused(e Edits) error {
 			strconv.Itoa(e.CheckTimeoutSeconds))
 	}
 	for _, c := range e.UpCodes {
-		if c[0] < 100 || c[1] > 599 || c[0] > c[1] {
+		if c.From < 100 || c.To > 599 || c.From > c.To {
 			return refusedChange("each status code range runs from low to high, within 100 to 599", fmt.Sprint(c))
 		}
 	}
@@ -661,7 +667,7 @@ func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
 		}
 		for _, c := range e.UpCodes {
 			if _, err := q.ExecContext(ctx, `INSERT INTO scan_result_up_codes (result_id, from_code, to_code) VALUES (?, ?, ?)`,
-				id, c[0], c[1]); err != nil {
+				id, c.From, c.To); err != nil {
 				return failure(changeFailed, "writing the result's status codes", err)
 			}
 		}
