@@ -703,3 +703,18 @@ func TestTabIDIsHeldLikeAnItemID(t *testing.T) {
 		}
 	}
 }
+
+// A scan warning's count and total are at least 1, as a notice's count is: none is stored as empty, never 0
+// (nullCount), so a 0 is never a second form of "none" (schema batch #8).
+func TestScanWarningCountsAreAtLeastOne(t *testing.T) {
+	db := seeded(t)
+	for _, col := range []string{"count", "total"} {
+		err := inRolledBack(t, db, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`UPDATE scan_warnings SET ` + col + ` = 0`)
+			return err
+		})
+		if err == nil || !strings.Contains(err.Error(), "CHECK constraint failed: scan_warnings."+col+": at least 1") {
+			t.Errorf("a warning's %s of 0: got %v, want its at-least-1 rule's refusal", col, err)
+		}
+	}
+}

@@ -337,8 +337,8 @@ func scanWarningsTable() Table {
 		atLeast("position", "INTEGER PRIMARY KEY", 0),
 		custom("kind", "TEXT NOT NULL", "a kind HOPS's code names, starting with a lower-case letter", "kind GLOB '[a-z]*'"),
 		col("subject", "TEXT"),
-		atLeast("count", "INTEGER", 0),
-		atLeast("total", "INTEGER", 0),
+		atLeast("count", "INTEGER", 1), // empty = none (nullCount), never 0
+		atLeast("total", "INTEGER", 1),
 		col("detail", "TEXT"), // a cause the warning's words name (warningWordsIn)
 	}}
 }
