@@ -116,11 +116,17 @@ func TestClearForgetsTheScanItsPicturesAndWhatHOPSHeldForIt(t *testing.T) {
 }
 
 // A new start forgets what this HOPS held for the previous run (its scan is gone with it); a start whose clear
-// failed leaves the previous scan, and what HOPS holds for it, as they were.
+// failed leaves the previous scan, and what HOPS holds for it (its page icons' pictures too), as they were.
 func TestANewStartForgetsWhatHOPSHeldForThePreviousRun(t *testing.T) {
 	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	first := runWithUnsaved(t, o)
+	iconID := s.snapshot().base + 1
+	o.holdIcon(first, iconID, FoundIcon{URL: "http://192.0.2.1/favicon.ico", ContentType: "image/png", Body: []byte("png")})
+	held := func() bool { _, ok := o.FoundIcon(iconID); return ok }
+	if !held() {
+		t.Fatal("the picture wasn't held; the test needs it")
+	}
 
 	s.mu.Lock()
 	s.failStart = fmt.Errorf("removing the previous scan: database is locked (%w)", scanfacts.ErrNothingChanged)
@@ -131,6 +137,9 @@ func TestANewStartForgetsWhatHOPSHeldForThePreviousRun(t *testing.T) {
 	if len(o.RunNow(first.Token).Unsaved) == 0 {
 		t.Fatal("a start that changed nothing dropped the previous scan's unsaved warnings")
 	}
+	if !held() {
+		t.Fatal("a start that changed nothing dropped the previous scan's page icon picture (its rows would say HOPS no longer has it)")
+	}
 
 	s.mu.Lock()
 	s.failStart = errors.New("writing the new scan: database is locked")
@@ -140,6 +149,9 @@ func TestANewStartForgetsWhatHOPSHeldForThePreviousRun(t *testing.T) {
 	}
 	if u := o.RunNow(first.Token).Unsaved; len(u) != 0 {
 		t.Fatalf("the previous scan is gone (the start failed after its clear), but its unsaved warnings are held: %v", u)
+	}
+	if held() {
+		t.Fatal("the previous scan is gone (the start failed after its clear), but its page icon picture is held")
 	}
 
 	s.mu.Lock()
