@@ -10,6 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+	"log/slog"
 	"strconv"
 	"strings"
 )
@@ -104,8 +105,10 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 		return Run{}, nothingChanged(failure(scanWriteFailed, "making the scan's run token", err))
 	}
 	run := Run{Token: token, StartedAt: n.At}
+	var hadNames bool
 	err = inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
-		if err := clearScan(ctx, q); err != nil {
+		var err error
+		if hadNames, err = clearScan(ctx, q); err != nil {
 			return err
 		}
 		cols := []string{"id", "source", "ranges", "intensity", "domain_tried", "state", "started_at", "finished_at",
@@ -129,6 +132,7 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 	if err != nil {
 		return Run{}, nothingChanged(err)
 	}
+	emptyJournalOfNames(ctx, db, hadNames)
 	err = inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
 		sets := "state = 'running', finished_at = NULL, failure = NULL"
 		var args []any
@@ -164,22 +168,52 @@ func (e startNothingChanged) Unwrap() []error { return []error{e.err, scanfacts.
 
 // ClearScan empties the latest scan (Clear on Settings › Discovery).
 func ClearScan(ctx context.Context, db *sql.DB) error {
-	return inTxAs(ctx, db, changeFailed, func(q querier) error { return clearScan(ctx, q) })
+	var hadNames bool
+	err := inTxAs(ctx, db, changeFailed, func(q querier) error {
+		var err error
+		hadNames, err = clearScan(ctx, q)
+		return err
+	})
+	if err == nil {
+		emptyJournalOfNames(ctx, db, hadNames)
+	}
+	return err
 }
 
 // clearScan deletes every row of the scan tables inside q, then the thin rows of built-ins only the
-// results used (decision 2).
-func clearScan(ctx context.Context, q querier) error {
+// results used (decision 2). It answers whether a file check's addresses were among them (emptyJournalOfNames).
+func clearScan(ctx context.Context, q querier) (bool, error) {
 	if _, err := deleteResults(ctx, q, `1`); err != nil {
-		return err
+		return false, err
 	}
+	hadNames := false
 	for _, t := range []string{"scan_slow_host_ports", "scan_slow_hosts", "scan_left_out", "scan_hosts",
 		"scan_gateway_ports", "scan_gateway", "scan_file_entries", "scan_warnings", "scan"} {
-		if _, err := q.ExecContext(ctx, `DELETE FROM `+t); err != nil {
-			return failure(scanWriteFailed, "removing the previous scan's "+t, err)
+		r, err := q.ExecContext(ctx, `DELETE FROM `+t)
+		if err != nil {
+			return false, failure(scanWriteFailed, "removing the previous scan's "+t, err)
+		}
+		if t == "scan_file_entries" {
+			n, _ := r.RowsAffected()
+			hadNames = n > 0
 		}
 	}
-	return nil
+	return hadNames, nil
+}
+
+// emptyJournalOfNames empties the write-ahead log once a file check's addresses (public sites' names among
+// them) were deleted (Task 142): secure_delete overwrites them in the database, and the checkpoint moves that
+// into the database and truncates the log, so no copy of them stays readable on disk. A busy log is only
+// logged: the names are already gone from every list, and the next checkpoint or restart empties it.
+func emptyJournalOfNames(ctx context.Context, db *sql.DB, hadNames bool) {
+	if !hadNames {
+		return
+	}
+	var busy, logPages, done int
+	if err := db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &done); err != nil || busy != 0 {
+		slog.Warn("discovery: couldn't empty the journal after deleting a file check's addresses",
+			"component", "discovery", "busy", busy, "error", err)
+	}
 }
 
 // deleteResults deletes the results where (with args), with their lists, and the thin rows of the built-ins
