@@ -184,6 +184,9 @@ var tableCases = []badCase{
 	{"note_tiles: a droop only with the pin at the left or right", "note_tiles", "", "pin_place = NULL"}, // empty = centre
 	{"note_tiles: tape only on a taped note", "note_tiles", "", "tape = 'top'"},
 	{"note_tiles: a tail only on a speech or thought bubble", "note_tiles", "", "tail = 'left'"},
+	// An empty shape is Rounded, which has no tail (schema batch #1: the rule's IN let an empty shape through).
+	{"note_tiles: a tail only on a speech or thought bubble", "note_tiles", "",
+		"shape = NULL, pin = NULL, pin_colour = NULL, pin_metal = NULL, pin_place = NULL, droops = 0, tail = 'left'"},
 	{"note_tiles: a fold only on a sticky note", "note_tiles", "", "fold = 'right'"},
 	{"note_tiles: wide_w and wide_h set together", "note_tiles", "", "wide_h = NULL"},
 	{"script_tiles.script_name: 1 to 200 characters, not only spaces, with no / or \\", "script_tiles", "", "script_name = ''"},
@@ -665,3 +668,4 @@ func TestTileStatusTakesAnHTTPCodeWithAnOKOutcome(t *testing.T) {
 		t.Errorf("an ok outcome with its HTTP code is refused: %v", err)
 	}
 }
+
