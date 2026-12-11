@@ -147,35 +147,34 @@ func TestARestartThatCantMarkTheScanSaysSo(t *testing.T) {
 
 // A scan with no worker left is marked stopped in the tables when it is settled, but never one that runs.
 func TestSettlingAStuckScanStopsItInTheTablesOnlyWhenNothingRuns(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	if _, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
 		Intensity: IntensityLight, At: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.CreateScan("stuck", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.SetScanState("stuck", StateRunning, ""); err != nil {
-		t.Fatal(err)
-	}
-	sc, _ := store.GetScan("stuck")
 	if !o.Reserve() { // a scan is about to start: the tables' running scan is that one's
 		t.Fatal("reserve")
 	}
-	if _, err := o.SettleStuck(sc); err != nil {
+	if _, err := o.SettleTables(); err != nil {
 		t.Fatal(err)
 	}
 	if s.snapshot().state != "running" {
 		t.Fatal("a scan was stopped in the tables while one was starting")
 	}
 	o.Release()
-	sc, _ = store.GetScan("stuck")
-	if _, err := o.SettleStuck(sc); err != nil {
-		t.Fatal(err)
+	if stuck, err := o.SettleTables(); !stuck || err != nil {
+		t.Fatalf("settle = %v %v, want stuck, no error", stuck, err)
 	}
 	if got := s.snapshot(); got.state != StateFailed || got.end.Failure != scanfacts.FailStopped {
 		t.Fatalf("after settling: %s %+v, want failed, stopped", got.state, got.end)
+	}
+	// Nothing left to settle: a read, never a write (review 3.7a R1).
+	if stuck, err := o.SettleTables(); stuck || err != nil {
+		t.Fatalf("settle again = %v %v, want nothing", stuck, err)
+	}
+	if n := countCalls(s, "fail-unfinished"); n != 1 {
+		t.Fatalf("the tables were written %d times, want once", n)
 	}
 }
 
@@ -199,7 +198,7 @@ func TestAScanWhoseEndCouldntBeWrittenIsStoppedInTheTables(t *testing.T) {
 	if sc == nil || sc.State != StateFailed {
 		t.Fatalf("old row %+v, want failed (its end was written there)", sc)
 	}
-	if _, err := o.SettleStuck(sc); err != nil {
+	if _, err := o.SettleTables(); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.snapshot(); got.state != StateFailed || got.end.Failure != scanfacts.FailStopped {

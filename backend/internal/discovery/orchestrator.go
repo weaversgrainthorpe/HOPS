@@ -568,17 +568,27 @@ func (o *Orchestrator) Live(scanID string) bool {
 	return o.busy && len(o.running) == 0
 }
 
-// settleTables marks the tables' latest scan failed ("stopped") when it is still running but nothing works on
-// any scan (its end couldn't be written, finishRun), so it never stays "running" for ever. The check and the
-// write are made under o.mu, so a scan starting at that moment (Reserve) waits and is never the one marked.
-func (o *Orchestrator) settleTables() error {
+// SettleTables marks the tables' latest scan failed ("stopped") when it is still running but nothing works on
+// any scan (its end couldn't be written, finishRun), so it never stays "running" for ever. It is called once
+// per read of the scans, and writes only when there is something to settle: a read finds the scan running
+// first (review 3.7a R1). stuck answers whether it was found running with nothing working on it, so a failure
+// says which went wrong: the read (false) or the write (true). The check and the write are made under o.mu, so
+// a scan starting at that moment (Reserve) waits and is never the one marked.
+func (o *Orchestrator) SettleTables() (stuck bool, err error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.busy || len(o.running) > 0 {
-		return nil
+		return false, nil
 	}
-	_, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailStopped, hopstime.NowMillis())
-	return err
+	running, err := o.sink.Unfinished(sinkCtx())
+	if err != nil || !running {
+		return false, err
+	}
+	if _, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailStopped, hopstime.NowMillis()); err != nil {
+		return true, err
+	}
+	slog.Warn("discovery: the latest scan, left running with nothing working on it, was marked failed", "component", "discovery")
+	return true, nil
 }
 
 // devHeldScan is set only by a dev build (heldscans_dev.go, the e2e's
@@ -597,12 +607,9 @@ const StuckScanReason = "HOPS stopped working on this scan before it finished, s
 // moment ago: the write happens only if the scan is still unfinished, and
 // if it finished meanwhile sc is refreshed to what it is now.
 //
-// First, on its own, the latest scan in the tables is settled (settleTables): its old row may have ended
-// although the tables' end couldn't be written.
+// The latest scan in the tables is settled on its own (SettleTables), once per read: its old row may have
+// ended although the tables' end couldn't be written.
 func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
-	if err := o.settleTables(); err != nil {
-		return false, err
-	}
 	if sc == nil || (sc.State != StatePending && sc.State != StateRunning) || o.Live(sc.ID) {
 		return false, nil
 	}

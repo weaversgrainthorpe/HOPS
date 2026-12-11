@@ -18,6 +18,8 @@ type Sink interface {
 	Finish(ctx context.Context, run Run, e ScanEnd) (bool, error)
 	// FailUnfinished marks the latest scan failed with kind (restarted, stopped) when it is still running.
 	FailUnfinished(ctx context.Context, kind string, at int64) (bool, error)
+	// Unfinished answers whether the latest scan is still running (a read: nothing changes).
+	Unfinished(ctx context.Context) (bool, error)
 	AddResult(ctx context.Context, run Run, r NewResult) (int64, error)
 	// SetResultDomain writes result id's domain check; with a link, the link and the check change together,
 	// only when no tile has the row's link (it answers whether they did; an Added row is left as it is).

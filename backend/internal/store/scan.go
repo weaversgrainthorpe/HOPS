@@ -301,6 +301,16 @@ func FailUnfinished(ctx context.Context, db *sql.DB, kind string, at int64) (boo
 	return n == 1, nil
 }
 
+// ScanUnfinished answers whether the latest scan is still running. A read: nothing is written, so a busy
+// database never fails a check that had nothing to settle (review 3.7a R1).
+func ScanUnfinished(ctx context.Context, db *sql.DB) (bool, error) {
+	var running bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scan WHERE id = 1 AND state = 'running')`).Scan(&running); err != nil {
+		return false, readScanFailed("checking whether the latest scan still runs", err)
+	}
+	return running, nil
+}
+
 // nullCount is n, or empty for 0 (none).
 func nullCount(n int) any {
 	if n == 0 {

@@ -26,6 +26,10 @@ func (s ScanSink) FailUnfinished(ctx context.Context, kind string, at int64) (bo
 	return FailUnfinished(ctx, s.DB, kind, at)
 }
 
+func (s ScanSink) Unfinished(ctx context.Context) (bool, error) {
+	return ScanUnfinished(ctx, s.DB)
+}
+
 func (s ScanSink) AddResult(ctx context.Context, run Run, r NewResult) (int64, error) {
 	return AddResult(ctx, s.DB, run, r)
 }

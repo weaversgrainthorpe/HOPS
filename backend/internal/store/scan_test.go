@@ -582,6 +582,9 @@ func TestProgressAndAnUnfinishedScan(t *testing.T) {
 	if err := SetScanProgress(ctx, db, run, 11, 10); !errors.As(err, &r) {
 		t.Errorf("progress past its total: %v", err)
 	}
+	if running, err := ScanUnfinished(ctx, db); err != nil || !running {
+		t.Errorf("a running scan: unfinished %v %v", running, err)
+	}
 	// HOPS restarted while the scan ran: marked failed with why, once.
 	ok, err := FailUnfinished(ctx, db, "restarted", 900)
 	must(t, err)
@@ -589,6 +592,9 @@ func TestProgressAndAnUnfinishedScan(t *testing.T) {
 	must(t, err)
 	if !ok || again {
 		t.Errorf("marked %v then %v; want true then false", ok, again)
+	}
+	if running, err := ScanUnfinished(ctx, db); err != nil || running {
+		t.Errorf("a failed scan: unfinished %v %v", running, err)
 	}
 	got, err := ReadScan(ctx, db)
 	must(t, err)

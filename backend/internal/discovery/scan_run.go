@@ -114,8 +114,8 @@ func (o *Orchestrator) progress(scanID, noun string, done, total int) {
 }
 
 // finishRun writes how the scan ended into the Sink, tried twice (a busy database). If both fail, the scan
-// stays running there with no worker until the next settle (SettleStuck, when the scans are read) marks it
-// failed ("stopped") on its own (settleTables).
+// stays running there with no worker until the next read of the scans settles the tables (SettleTables) and
+// marks it failed ("stopped").
 func (o *Orchestrator) finishRun(scanID string, e scanfacts.ScanEnd) {
 	run, ok := o.runOf(scanID)
 	if !ok {

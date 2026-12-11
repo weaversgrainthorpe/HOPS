@@ -110,6 +110,13 @@ func (s *recordSink) Finish(_ context.Context, run scanfacts.Run, e scanfacts.Sc
 	return true, nil
 }
 
+func (s *recordSink) Unfinished(context.Context) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "unfinished")
+	return s.state == "running", nil
+}
+
 func (s *recordSink) FailUnfinished(_ context.Context, kind string, at int64) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

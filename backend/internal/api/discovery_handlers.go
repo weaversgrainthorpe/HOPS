@@ -361,6 +361,33 @@ func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
 // stuckWordsFailed: a scan with no worker couldn't be marked failed.
 const stuckWordsFailed = "A scan below shows as running or pending, but HOPS isn't working on it, and HOPS couldn't mark it as stopped. Reload the page; " + plainerr.IfItKeepsHappening + "."
 
+// The words when the latest scan in the tables couldn't be settled (Orchestrator.SettleTables): its own, never a
+// listed scan's stuck words (review 3.7a R1).
+const (
+	// tablesUncheckedWords: HOPS couldn't read whether the latest scan still runs.
+	tablesUncheckedWords = "HOPS couldn't check whether the latest scan has stopped. Reload the page; " + plainerr.IfItKeepsHappening + "."
+	// tablesNotStoppedWords: it was left running with nothing working on it, and couldn't be marked as stopped.
+	tablesNotStoppedWords = "HOPS stopped working on the latest scan before it finished, but couldn't mark it as stopped. Reload the page; " + plainerr.IfItKeepsHappening + "."
+)
+
+// settleTables settles the latest scan in the tables, once per read of the scans; the words for a failure, or "".
+func (r *Router) settleTables() string {
+	if r.discoveryOrch == nil {
+		return ""
+	}
+	stuck, err := r.discoveryOrch.SettleTables()
+	switch {
+	case err == nil:
+		return ""
+	case stuck:
+		slog.Error("discovery: failed to mark the latest scan, left running, as stopped", "component", "discovery", "error", err)
+		return tablesNotStoppedWords
+	default:
+		slog.Error("discovery: failed to read whether the latest scan still runs", "component", "discovery", "error", err)
+		return tablesUncheckedWords
+	}
+}
+
 // settleStuck marks each listed scan left pending or running with no worker
 // as failed (Orchestrator.SettleStuck); the words for any it couldn't, or "".
 func (r *Router) settleStuck(scans []*discovery.Scan) string {
@@ -391,7 +418,7 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 	// Task 119: a scan left pending or running with no worker is marked
 	// failed with why, so it never shows as running for ever (and the list
 	// stops re-reading itself). One that can't be marked is said.
-	stuckProblem := r.settleStuck(scans)
+	stuckProblem := strings.TrimSpace(r.settleTables() + " " + r.settleStuck(scans))
 	changes := map[string]interface{}{}
 	changesErrors := map[string]string{}
 	for _, sc := range scans {
@@ -463,6 +490,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	}
 	// Task 119: pending or running with no worker is marked failed, with
 	// why, as the list does, so its page never shows it running for ever.
+	tablesWarning := r.settleTables()
 	stuckWarning := ""
 	if r.settleStuck([]*discovery.Scan{scan}) != "" {
 		stuckWarning = "HOPS isn't working on this " + jobWord(scan) + " any more, but couldn't mark it as stopped. Reload the page; " + plainerr.IfItKeepsHappening + "."
@@ -495,8 +523,10 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	// Task 161: saved with the scan, so said after a restart too.
 	sw := r.discoveryOrch.SavedWarnings(scan)
 	warnings := sw.Warnings
-	if stuckWarning != "" {
-		warnings = append(warnings, stuckWarning)
+	for _, w := range []string{tablesWarning, stuckWarning} {
+		if w != "" {
+			warnings = append(warnings, w)
+		}
 	}
 	if gwHost, note, err := r.discoveryStore.ScanGatewayNote(scanID); err != nil {
 		slog.Error("discovery: failed to read the scan's gateway", "component", "discovery", "scan_id", scanID, "error", err)
