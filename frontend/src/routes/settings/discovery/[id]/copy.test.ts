@@ -12,7 +12,6 @@ vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) })
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getScan: vi.fn(),
-  getScanDiff: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';
@@ -30,7 +29,6 @@ beforeEach(() => {
   toast.clear();
   copyText.mockReset();
   copyText.mockResolvedValue(undefined);
-  m.getScanDiff.mockResolvedValue({ baselineId: '', new: [], changed: [], gone: [] });
   m.getScan.mockResolvedValue({
     scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 },
     results: [{

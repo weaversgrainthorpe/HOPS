@@ -15,7 +15,7 @@ describe('more counts over 999', () => {
     expect(retentionSentence({ count: 1000 } as BackupRetention, (s) => s)).toContain('plus your newest 1,000 others');
   });
   it('"1,500 ticked results are hidden"', () => {
-    expect(hiddenTickedMessage(1500)).toBe("1,500 ticked results are hidden by the search or filter and won't be added.");
+    expect(hiddenTickedMessage(1500)).toBe("1,500 ticked results are hidden by the search and won't be added.");
   });
   it('"signed in on 1,200 other browsers"', () => {
     const others = Array.from({ length: 1200 }, () => ({ lastActive: 'x' }));

@@ -83,9 +83,13 @@ describe("a file check's rows", () => {
 		expect(isPathWordRow(row({}))).toBe(false);
 	});
 	it('deleting a check says what goes with it, and nothing about remembered addresses', () => {
-		const q = deleteScanQuestion({ intensity: 'file', cidr: 'from-file' }, '20 Nov 2026');
+		const q = deleteScanQuestion({ intensity: 'file' }, '20 Nov 2026', 'from-file');
 		expect(q.message).not.toMatch(/remember/i);
 		expect(q.message).toContain("where each address of your file went");
+	});
+	it('the latest scan asks the same question, a check or a scan by its source', () => {
+		expect(deleteScanQuestion({ source: 'file' }, '20 Nov 2026', '').title).toBe('Delete the check from 20 Nov 2026?');
+		expect(deleteScanQuestion({ source: 'network' }, '20 Nov 2026', '192.0.2.0/24').title).toBe('Delete the scan of 192.0.2.0/24?');
 	});
 	it('an upload whose check HOPS could not show says what it found, then why', () => {
 		const why = "HOPS is checking the addresses in your file, but couldn't load the check to show it here.";

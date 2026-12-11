@@ -428,7 +428,7 @@ a:focus-visible {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Filter toggles (Discovery re-scan: New or changed / All / Gone; Detectors: All / Bundled / User; more below).
+/* Filter toggles (Detectors: All / Bundled / User; more below).
    The chosen one is filled with the accent; the others are outline buttons, so they read as clickable.
    Each button carries aria-pressed. The edge uses --field-border (>= 3:1 on every preset). */
 .filter-toggles { display: inline-flex; flex-wrap: wrap; gap: 6px; }

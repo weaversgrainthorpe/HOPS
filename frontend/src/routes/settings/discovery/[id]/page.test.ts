@@ -24,7 +24,6 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getDiscoveryCategories: vi.fn(),
   getScan: vi.fn(),
-  getScanDiff: vi.fn(),
   updateScanResult: vi.fn(),
   promoteScan: vi.fn(),
   lookupAddress: vi.fn(),
@@ -59,7 +58,6 @@ function result(id: string, suggestedUrl: string) {
 beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset?.());
   setLayout();
-  m.getScanDiff.mockResolvedValue({ baselineId: '', new: [], changed: [], gone: [] });
   m.getDiscoveryCategories.mockResolvedValue(categoryList());
   m.getScan.mockResolvedValue({
     scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 },
@@ -533,7 +531,7 @@ describe('the search never hides ticked rows quietly', () => {
     expect(screen.queryByTestId('hidden-ticked')).toBeNull();
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'svc-r2' } });
     await waitFor(() =>
-      expect(screen.getByTestId('hidden-ticked').textContent).toContain("2 ticked results are hidden by the search or filter and won't be added.")
+      expect(screen.getByTestId('hidden-ticked').textContent).toContain("2 ticked results are hidden by the search and won't be added.")
     );
     await fireEvent.click(within(screen.getByTestId('hidden-ticked')).getByRole('button', { name: 'Show all' }));
     await waitFor(() => expect(screen.queryByTestId('hidden-ticked')).toBeNull());
@@ -568,9 +566,6 @@ describe('a check of the addresses in your file', () => {
     expect(goto).toHaveBeenCalledWith('/settings/discovery/file');
     const hosts = Array.from(container.querySelectorAll('.file-address')).map((e) => e.textContent?.trim());
     expect(hosts).toEqual(['http://wiki.lan/grafana', 'sonarr.example.com']);
-    // A file check is never compared with another file's check.
-    expect(m.getScanDiff).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('diff-bar')).toBeNull();
   });
 
   it('a name behind your proxy says the address it forwards to', async () => {
@@ -639,7 +634,6 @@ describe('already on your dashboards', () => {
     ]);
     m.getScan.mockResolvedValue({ scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
       results: rows(), recentHosts: [], phase: '', warnings: [] });
-    m.getScanDiff.mockResolvedValue({ scanId: 's1', comparable: false, ignored: [], states: {}, previous: {}, counts: { new: 0, changed: 0, unchanged: 0, gone: 0 }, gone: [] });
     vi.mocked(showOnDashboard).mockReset();
   });
   const markOf = (container: HTMLElement, id: string) => container.querySelector<HTMLButtonElement>(`tbody[data-result-id="${id}"] [data-testid="already-tile"]`);
@@ -820,59 +814,6 @@ describe('already on your dashboards', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  // Fix round 2 (R1): a row the comparison with the earlier scan calls unchanged is never ticked for
-  // you, whichever answer comes first: the comparison, or the dashboards.
-  const compared = {
-    scanId: 's1', comparable: true, baseline: { id: 'b', createdAt: '2026-11-11T10:00:00Z', cidr: '10.0.0.0/24', state: 'complete' }, ignored: [],
-    states: { a1: 'new', a2: 'unchanged', a3: 'new', a4: 'new' }, previous: {}, counts: { new: 3, changed: 0, unchanged: 1, gone: 0 }, gone: [],
-  };
-  async function expectUnchangedUnticked(container: HTMLElement) {
-    // a2 is hidden by What's new; it must not be a hidden ticked row.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Add 3 to dashboard' })).toBeTruthy());
-    expect(screen.queryByTestId('hidden-ticked')).toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: /^All/ }));
-    const box = container.querySelector<HTMLInputElement>('tbody[data-result-id="a2"] input[type="checkbox"]')!;
-    expect(box.checked).toBe(false);
-  }
-
-  it('R1, the comparison answers before the dashboards: the unchanged row stays unticked', async () => {
-    m.getScanDiff.mockResolvedValue(compared);
-    config.set(null);
-    const { container } = render(Page);
-    await screen.findByTestId('diff-summary');
-    expect(screen.getByTestId('reading-dashboards')).toBeTruthy();
-    setLayout([]);
-    await waitFor(() => expect(screen.queryByTestId('reading-dashboards')).toBeNull());
-    await expectUnchangedUnticked(container);
-  });
-
-  it('R1, the dashboards answer before the comparison: the unchanged row stays unticked', async () => {
-    let answer: (v: unknown) => void = () => {};
-    m.getScanDiff.mockReturnValue(new Promise((done) => { answer = done; }));
-    config.set(null);
-    const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(4));
-    setLayout([]);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Add 4 to dashboard' })).toBeTruthy());
-    answer(compared);
-    await screen.findByTestId('diff-summary');
-    await expectUnchangedUnticked(container);
-  });
-
-  it('over 999 new, changed or gone: the summary and every chip use the one number style', async () => {
-    m.getScanDiff.mockResolvedValue({ ...compared, counts: { new: 1200, changed: 1300, unchanged: 1, gone: 1100 } });
-    render(Page);
-    const summary = await screen.findByTestId('diff-summary');
-    expect(summary.querySelector('strong')?.textContent).toBe('1,200 new, 1,100 gone');
-    expect(summary.textContent).toContain('1,200 new, 1,100 gone, 1,300 changed');
-    const chip = (name: RegExp) => screen.getByRole('button', { name }).querySelector('.count')!;
-    expect(chip(/^New or changed/).textContent).toBe('2,500');
-    expect(chip(/^New or changed/)).toHaveAttribute('aria-label', '2,500 in all');
-    expect(chip(/^Gone/).textContent).toBe('1,100');
-    expect(chip(/^Gone/)).toHaveAttribute('aria-label', '1,100 in all');
-    expect(chip(/^All/).textContent).toBe('4');
-  });
-
   it('r1: a failed read of the dashboards is said even while an earlier copy is used', async () => {
     configError.set('HOPS is busy');
     render(Page);
@@ -887,23 +828,6 @@ describe('already on your dashboards', () => {
     render(Page);
     await screen.findAllByTestId('already-tile');
     expect((screen.getByRole('checkbox', { name: /Tick all/ }) as HTMLInputElement).disabled).toBe(true);
-  });
-});
-
-// A file check's gone row shows the full remembered address (with its path), not only the host.
-describe('discovery gone table', () => {
-  it('shows the full address for a file check row, the host for any other', async () => {
-    const gone = (o: object) => ({ host: '10.0.0.1', port: 443, detectorId: 'x', suggestedName: 'n', suggestedUrl: 'https://10.0.0.1/', wasPromoted: false, ...o });
-    m.getScanDiff.mockResolvedValue({
-      scanId: 's1', comparable: true, baseline: { id: 'b', createdAt: '2026-11-11T10:00:00Z', cidr: '10.0.0.0/24', state: 'complete' }, ignored: [],
-      states: {}, previous: {}, counts: { new: 0, changed: 0, unchanged: 0, gone: 2 },
-      gone: [gone({ detectorId: 'file/site', address: 'proxy.lan/grafana' }), gone({ host: '10.0.0.9', detectorId: 'app/y' })],
-    });
-    render(Page);
-    await fireEvent.click(await screen.findByRole('button', { name: /^Gone/ }));
-    const rows = (await screen.findByTestId('gone-table')).querySelectorAll('tbody tr');
-    expect(rows[0].querySelector('td')?.textContent).toBe('proxy.lan/grafana');
-    expect(rows[1].querySelector('td')?.textContent).toBe('10.0.0.9');
   });
 });
 

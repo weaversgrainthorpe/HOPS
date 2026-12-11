@@ -31,7 +31,7 @@ describe('a developer refusal reads the same from every reader', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn(async () => refusal()));
     const api = await import('./api');
-    const err = await api.listScans().catch((e: Error) => e);
+    const err = await api.getLatestScan().catch((e: Error) => e);
     expect((err as Error).message).toBe(REFUSED_AS_INVALID);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Icon ID required'));
   });

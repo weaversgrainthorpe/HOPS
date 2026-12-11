@@ -13,20 +13,22 @@
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import {
-    listScans, deleteScan, cancelScan,
-    type DiscoveryScan, type ScanState, type DiscoveryScanChanges,
+    getLatestScan, cancelLatestScan, clearScan,
+    type LatestScan,
   } from '$lib/utils/api';
-  import { scanAddresses, jobNoun, deleteScanQuestion, deleteWhyNot, cancelToast, isFileScan } from '$lib/settings/fileSites';
+  import type { DiscoveryScanState } from '$lib/generated/lists';
+  import { scanAddresses, jobNoun, deleteScanQuestion, deleteWhyNot, cancelToast, isFileScan, LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
 
-  let scans = $state<DiscoveryScan[]>([]);
+  // HOPS keeps one scan, the latest: the list is that scan's row, or none (null: no scan has been run, or it was
+  // cleared). A read that fails is said (LoadError with Retry), never shown as "no scan".
+  let scan = $state<LatestScan | null>(null);
   let loading = $state(true);
   let loadError = $state('');
-  // Off only when the list loaded and is empty: a failed load says so itself and leaves it on.
-  let noScansYet = $derived(!loading && !loadError && scans.length === 0);
+  // Off only when the read worked and there is no scan: a failed load says so itself and leaves it on.
+  let noScansYet = $derived(!loading && !loadError && scan === null);
   const diagnosticsOffReason = 'Not available until you have run a scan: Diagnostics shows what your scans found.';
-  let changes = $state<Record<string, DiscoveryScanChanges>>({});
-  let changesErrors = $state<Record<string, string>>({});
-  let startProblem = $state('');
+  // What HOPS couldn't check about the scan while reading it (the server's words).
+  let problems = $state<string[]>([]);
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -39,12 +41,11 @@
 
   // While a scan or a check runs, the list reads itself again (Task 119), as its results page does, so
   // its state and progress stay true and Delete comes back when it ends, without a reload. A failed
-  // read keeps the list on show, said as possibly out of date, and is tried again.
+  // read keeps the row on show, said as possibly out of date, and is tried again.
   let liveTimer: ReturnType<typeof setTimeout> | null = null;
   let liveFailCount = 0;
   let liveError = $state('');
   let destroyed = false;
-  const anyRunning = (list: DiscoveryScan[]) => list.some((s) => s.state === 'running' || s.state === 'pending');
 
   onDestroy(() => {
     destroyed = true;
@@ -54,12 +55,12 @@
   function scheduleLive(delayMs: number) {
     if (liveTimer) clearTimeout(liveTimer);
     liveTimer = null;
-    if (destroyed || !anyRunning(scans)) return;
+    if (destroyed || scan?.state !== 'running') return;
     liveTimer = setTimeout(() => void refresh(true), delayMs);
   }
 
   // Each read is numbered: an answer older than the newest one already shown is dropped, so a slow
-  // earlier read never puts back an older list.
+  // earlier read never puts back an older row.
   let readSeq = 0;
   let shownSeq = 0;
 
@@ -70,13 +71,11 @@
       loadError = '';
     }
     try {
-      const { scans: list, changes: changesMap, changesErrors: errMap, startProblem: sp } = await listScans();
+      const answer = await getLatestScan();
       if (seq < shownSeq) return;
       shownSeq = seq;
-      startProblem = sp ?? '';
-      scans = list;
-      changes = changesMap ?? {};
-      changesErrors = errMap ?? {};
+      problems = answer.problems ?? [];
+      scan = answer.scan ?? null;
       liveFailCount = 0;
       liveError = '';
       scheduleLive(2000);
@@ -85,7 +84,7 @@
       if (!live) {
         loadError = errorReason(e);
       } else {
-        // One blip is not mentioned; from the second, the list stays on show under the error.
+        // One blip is not mentioned; from the second, the row stays on show under the error.
         liveFailCount++;
         if (liveFailCount > 1) liveError = errorReason(e);
         scheduleLive(Math.min(15000, 2000 * Math.pow(2, liveFailCount - 1)));
@@ -95,10 +94,10 @@
     }
   }
 
-  async function handleCancel(scan: DiscoveryScan) {
-    const noun = jobNoun(scan);
+  async function handleCancel(s: LatestScan) {
+    const noun = jobNoun(s);
     try {
-      const said = cancelToast(await cancelScan(scan.id), noun);
+      const said = cancelToast(await cancelLatestScan(), noun);
       toast[said.kind](said.text);
       await refresh();
     } catch (e) {
@@ -106,12 +105,12 @@
     }
   }
 
-  async function handleDelete(scan: DiscoveryScan) {
-    const noun = jobNoun(scan);
-    const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.createdAt)));
+  async function handleDelete(s: LatestScan) {
+    const noun = jobNoun(s);
+    const ok = await confirm(deleteScanQuestion(s, fmtTime(s.startedAt), s.ranges ?? ''));
     if (!ok) return;
     try {
-      await deleteScan(scan.id);
+      await clearScan();
       toast.success(`Deleted the ${noun}`);
       await refresh();
     } catch (e) {
@@ -119,17 +118,15 @@
     }
   }
 
-  /** A row's name for its buttons (rulebook 16: "Delete Home" where a list repeats the button). */
-  function rowName(scan: DiscoveryScan): string {
-    return isFileScan(scan) ? `the check from ${fmtTime(scan.createdAt)}` : `the scan of ${scan.cidr} from ${fmtTime(scan.createdAt)}`;
+  /** The row's name for its buttons (rulebook 16: "Delete Home" where a list repeats the button). */
+  function rowName(s: LatestScan): string {
+    return isFileScan(s) ? `the check from ${fmtTime(s.startedAt)}` : `the scan of ${s.ranges ?? ''} from ${fmtTime(s.startedAt)}`;
   }
 
-  function stateBadge(state: ScanState): { label: string; class: string } {
+  function stateBadge(state: DiscoveryScanState): { label: string; class: string } {
     switch (state) {
       case 'running':  return { label: 'Running',   class: 'badge--info' };
-      case 'pending':  return { label: 'Pending',   class: 'badge--warning' };
       case 'complete': return { label: 'Complete',  class: 'badge--success' };
-      case 'promoted': return { label: 'Added',  class: 'badge--accent' };
       case 'cancelled':return { label: 'Cancelled', class: 'badge--neutral' };
       case 'failed':   return { label: 'Failed',    class: 'badge--danger' };
     }
@@ -185,48 +182,46 @@
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
-    <LoadError what="the scans" error={loadError} onretry={refresh} />
-  {:else if scans.length === 0}
-    <EmptyState icon="mdi:radar">No scans yet. Click <b>New scan</b> to find what's running on your home network.</EmptyState>
+    <LoadError what="the latest scan" error={loadError} onretry={refresh} />
   {:else}
-    {#if startProblem}
-      <div class="alert-error notice" role="alert">{startProblem}</div>
-    {/if}
-    {#if liveError}
-      <LoadError
-        what="the scans"
-        error={liveError}
-        stale
-        staleNote="What is shown below was loaded earlier and may be out of date."
-        note="HOPS keeps trying by itself (reconnecting…)."
-        onretry={() => refresh(true)}
-      />
-    {/if}
-    <div class="table-scroll" class:stale-data={!!liveError}><table class="data-table scans">
-      <thead>
-        <tr>
-          <th>Created</th>
-          <th>Addresses</th>
-          <th>State</th>
-          <th>Progress</th>
-          <th>Since previous</th>
-          <th>Label</th>
-          <th class="actions-col">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each scans as scan (scan.id)}
-          {@const b = stateBadge(scan.state)}
-          {@const name = rowName(scan)}
-          {@const whyNoDelete = deleteWhyNot(scan)}
+    {#each problems as problem (problem)}
+      <div class="alert-error notice" role="alert">{problem}</div>
+    {/each}
+    {#if !scan}
+      <EmptyState icon="mdi:radar">No scan yet. Click <b>New scan</b> to find what's running on your home network.</EmptyState>
+    {:else}
+      {@const b = stateBadge(scan.state)}
+      {@const name = rowName(scan)}
+      {@const whyNoDelete = deleteWhyNot(scan)}
+      {#if liveError}
+        <LoadError
+          what="the latest scan"
+          error={liveError}
+          stale
+          staleNote="What is shown below was loaded earlier and may be out of date."
+          note="HOPS keeps trying by itself (reconnecting…)."
+          onretry={() => refresh(true)}
+        />
+      {/if}
+      <div class="table-scroll" class:stale-data={!!liveError}><table class="data-table scans">
+        <thead>
           <tr>
-            <td>{fmtTime(scan.createdAt)}</td>
+            <th>Created</th>
+            <th>Addresses</th>
+            <th>State</th>
+            <th>Progress</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>{fmtTime(scan.startedAt)}</td>
             <!-- A check of the addresses from your file has no range: it says so. -->
-            <td class:mono={scan.intensity !== 'file'}>{scanAddresses(scan)}</td>
+            <td class:mono={!isFileScan(scan)}>{scanAddresses(scan)}</td>
             <td>
               <span class="badge {b.class}">{b.label}</span>
-              {#if scan.state === 'failed' && scan.errorMessage}
-                <div class="fail-why">{scan.errorMessage}</div>
+              {#if scan.state === 'failed' && scan.failureWords}
+                <div class="fail-why">{scan.failureWords}</div>
               {/if}
             </td>
             <td>
@@ -236,34 +231,20 @@
                 —
               {/if}
             </td>
-            <td class="since">
-              {#if changesErrors[scan.id]}
-                <span class="badge badge--danger" title={`Couldn't compare with the previous ${jobNoun(scan)}: ${changesErrors[scan.id]}`}>Not compared</span>
-              {:else if changes[scan.id]}
-                {@const c = changes[scan.id]}
-                <span class="badge badge--success" title="{c.new} new since the previous {jobNoun(scan)}">+{c.new}</span>
-                <span class="badge badge--danger" title="{c.gone} gone since the previous {jobNoun(scan)}">−{c.gone}</span>
-                {#if c.changed > 0}<span class="muted" title="{c.changed} changed"> ~{c.changed}</span>{/if}
-              {:else}
-                <span class="muted">—</span>
-              {/if}
-            </td>
-            <!-- A check's label is "From your file", as its Addresses say: said once. -->
-            <td>{scan.label && scan.label !== scanAddresses(scan) ? scan.label : ''}</td>
             <td class="actions">
-              <ActionButton action="open" iconOnly title="Open the results" ariaLabel={`Open the results of ${name}`} onclick={() => goto(`/settings/discovery/${scan.id}`)} />
-              {#if scan.state === 'running' || scan.state === 'pending'}
-                <ActionButton action="cancel" iconOnly title={`Cancel the ${jobNoun(scan)}`} ariaLabel={`Cancel ${name}`} onclick={() => handleCancel(scan)} />
+              <ActionButton action="open" iconOnly title="Open the results" ariaLabel={`Open the results of ${name}`} onclick={() => goto(LATEST_SCAN_PAGE)} />
+              {#if scan.state === 'running'}
+                <ActionButton action="cancel" iconOnly title={`Cancel the ${jobNoun(scan)}`} ariaLabel={`Cancel ${name}`} onclick={() => scan && handleCancel(scan)} />
               {/if}
               <!-- Delete is off while it runs, with why (Task 119: HOPS won't delete it until it has finished). -->
               <ActionButton action="delete" iconOnly title={whyNoDelete || `Delete the ${jobNoun(scan)}`} ariaLabel={`Delete ${name}`}
-                disabled={!!whyNoDelete} aria-describedby={whyNoDelete ? `delete-why-${scan.id}` : undefined} onclick={() => handleDelete(scan)} />
-              {#if whyNoDelete}<span class="sr-only" id={`delete-why-${scan.id}`}>{whyNoDelete}</span>{/if}
+                disabled={!!whyNoDelete} aria-describedby={whyNoDelete ? 'delete-why' : undefined} onclick={() => scan && handleDelete(scan)} />
+              {#if whyNoDelete}<span class="sr-only" id="delete-why">{whyNoDelete}</span>{/if}
             </td>
           </tr>
-        {/each}
-      </tbody>
-    </table></div>
+        </tbody>
+      </table></div>
+    {/if}
   {/if}
 </div>
 

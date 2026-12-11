@@ -114,8 +114,6 @@ test.describe('Sites from a file', () => {
 		// Each row shows the full address from the file (the order is the server's; the set is what matters).
 		const shown = (await page.locator('.file-address').allInnerTexts()).map((t) => t.trim().replace(/\/$/, '')).sort();
 		expect(shown).toEqual([wiki, notes].sort());
-		// A check is never compared with another file's check.
-		await expect(page.getByTestId('diff-bar')).toHaveCount(0);
 
 		// Add the wiki to a new dashboard.
 		for (const box of await rows.locator('input[type="checkbox"]').all()) await box.uncheck();
@@ -182,9 +180,9 @@ test.describe('Sites from a file', () => {
 			await expect(tile).toBeVisible();
 			await expect(tile).toHaveAttribute('data-search-hit', /pulse|still/);
 
-			// The list page names both checks "From your file".
+			// The list page shows the latest check, named "From your file" (HOPS keeps one scan, the latest).
 			await page.goto('/settings/discovery');
-			await expect(page.locator('table.scans tbody tr td:nth-child(2)').filter({ hasText: 'From your file' })).toHaveCount(2);
+			await expect(page.locator('table.scans tbody tr td:nth-child(2)').filter({ hasText: 'From your file' })).toHaveCount(1);
 			await expect(page.locator('table.scans')).not.toContainText('from-file');
 
 			// Paste the text and click Find sites: the same way, straight to the check's results, about

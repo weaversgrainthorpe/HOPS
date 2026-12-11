@@ -17,7 +17,6 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getDiscoveryCategories: vi.fn(),
   getScan: vi.fn(),
-  getScanDiff: vi.fn(),
   updateScanResult: vi.fn(),
   promoteScan: vi.fn(),
   lookupAddress: vi.fn(),
@@ -36,7 +35,6 @@ const row = (id: string, category: string) => ({
 
 beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset?.());
-  m.getScanDiff.mockResolvedValue({ baselineId: '', new: [], changed: [], gone: [] });
   m.getDiscoveryCategories.mockResolvedValue(categoryList([
     { ref: 'bare', name: 'Bare', icon: { ref: '' } },
     { ref: 'lab', name: 'Lab', icon: { ref: 'mdi:flask' } }

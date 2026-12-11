@@ -1957,40 +1957,6 @@ export interface DiscoveryResult {
 /** A row an old scan (before 3.2) replaced: the same service found by its name on its home domain. */
 export interface DiscoveryReplacement { name: string; url: string; byId: string; byName: string; byUrl: string; }
 
-export interface DiscoveryScanChanges { new: number; changed: number; gone: number; baselineId: string; }
-
-export async function listScans(): Promise<{
-  scans: DiscoveryScan[];
-  changes?: Record<string, DiscoveryScanChanges>;
-  changesErrors?: Record<string, string>;
-  /** HOPS couldn't mark the scans a restart interrupted (so one may look running when it isn't). */
-  startProblem?: string;
-}> {
-  return fetchAPI('/discovery/scans');
-}
-
-export type DiffState = 'new' | 'changed' | 'unchanged';
-export interface DiffScanRef { id: string; createdAt: string; cidr: string; state: string; label?: string; }
-export interface DiffGone {
-  host: string; hostname?: string; port: number; detectorId: string;
-  suggestedName: string; suggestedUrl: string; address?: string; wasPromoted: boolean;
-}
-export interface ScanDiff {
-  scanId: string;
-  comparable: boolean;
-  reason?: 'first' | 'unfinished';
-  baseline: DiffScanRef | null;
-  ignored: DiffScanRef[];
-  states: Record<string, DiffState>;
-  previous: Record<string, { detectorId: string; suggestedName: string }>;
-  gone: DiffGone[];
-  counts: { new: number; changed: number; unchanged: number; gone: number };
-}
-
-export async function getScanDiff(id: string): Promise<ScanDiff> {
-  return fetchAPI(`/discovery/scans/${encodeURIComponent(id)}/diff`);
-}
-
 export async function createScan(input: {
   cidr: string;
   intensity?: ScanIntensity;

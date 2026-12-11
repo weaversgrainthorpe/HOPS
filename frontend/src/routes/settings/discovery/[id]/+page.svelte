@@ -1,6 +1,6 @@
 <script lang="ts">
   import { LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
-  import { formatDate, dateStyle, isKnownTime } from '$lib/utils/dateTime';
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import InputWithIcon from '$lib/components/shared/InputWithIcon.svelte';
@@ -36,8 +36,7 @@
   import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
   import {
     getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError, FieldError,
-    createDetector, getScanDiff, type FileCheckNotes,
-    type ScanDiff,
+    createDetector, type FileCheckNotes,
     type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
     type PromoteTarget,
   } from '$lib/utils/api';
@@ -49,11 +48,11 @@
   import {
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
-  import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
+  import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '$lib/settings/discoverySelection';
   import { rowIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow, warningsNotKeptText } from '$lib/settings/fileSites';
-  import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
+  import { NO_REASON } from '$lib/utils/errors';
   import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
   import type { TileItem } from '$lib/types';
   import type { DetectorSave, PictureEntry } from '$lib/generated/wire';
@@ -139,43 +138,13 @@
   let promoting = $state(false);
   let rescanning = $state(false);
 
-  // What's new since the previous completed scan of this range.
-  type DiffFilter = 'new' | 'all' | 'gone';
-  let diff = $state<ScanDiff | null>(null);
-  let diffError = $state('');
-  let diffFilter = $state<DiffFilter>('all');
-  let diffLoadedFor = '';
-  const finished = $derived(scan?.state === 'complete' || scan?.state === 'promoted');
-  $effect(() => {
-    const id = scan?.id;
-    // A check of a file looks only at that file: it is never compared with another file's check.
-    if (!id || !finished || isFileScan(scan) || diffLoadedFor === id) return;
-    diffLoadedFor = id;
-    diff = null;
-    diffError = '';
-    getScanDiff(id).then((d) => {
-      if (scan?.id !== id) return;
-      diff = d;
-      if (d.comparable) untickUnchangedDefaults(selected, autoTicked, d.states);
-      // Default to the changes when there is something to compare against.
-      diffFilter = d.comparable ? 'new' : 'all';
-    }).catch((e) => {
-      if (scan?.id !== id) return;
-      diffError = e instanceof Error && e.message ? e.message : NO_REASON_SHORT;
-    });
-  });
   // The search (SearchField, rulebook 28): name, address, host or category.
   let resultQuery = $state('');
   let resultSearchBox = $state<HTMLInputElement>();
-  const diffShown = $derived(
-    diff?.comparable && diffFilter === 'new'
-      ? results.filter((r) => diff!.states[r.id] === 'new' || diff!.states[r.id] === 'changed')
-      : results
-  );
   const visibleResults = $derived.by(() => {
     const q = resultQuery.trim().toLowerCase();
-    if (!q) return diffShown;
-    return diffShown.filter((r) =>
+    if (!q) return results;
+    return results.filter((r) =>
       [r.suggestedName, r.suggestedUrl, r.host, r.hostname ?? '', r.category].some((t) => t.toLowerCase().includes(q))
     );
   });
@@ -225,9 +194,6 @@
     if (!dashboardsKnown || waitingTick.size === 0) return;
     for (const r of results) {
       if (!waitingTick.has(r.id)) continue;
-      // Not a row the comparison with the earlier scan calls unchanged (fix round 2, R1): those are never
-      // ticked for you, whichever answer came first (the diff unticks a default tick it finds).
-      if (diff?.comparable && diff.states[r.id] === 'unchanged') continue;
       if (!isAlready(r) && r.curateState === 'pending' && !selected[r.id]) {
         selected[r.id] = true;
         autoTicked.add(r.id);
@@ -259,7 +225,6 @@
   const fileWarnings = $derived(fromFile ? fileWarningLines(fileNotes) : []);
   // Why Delete is off while the job runs (Task 119); '' once it has finished.
   const whyNoDelete = $derived(deleteWhyNot(scan));
-  const scanOf = (ts?: string) => (isKnownTime(ts) ? `the ${formatDate(ts, 'date', $dateStyle)} ${scanWord}` : `the earlier ${scanWord}`);
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -301,9 +266,6 @@
     fileNotes = null;
     fileNotesError = '';
     lastResultTs = '';
-    diff = null;
-    diffError = '';
-    diffLoadedFor = '';
     selected = {};
     alreadyOpen = {};
     autoTicked = new Set();
@@ -702,7 +664,7 @@
 
   async function handleDelete() {
     if (!scan) return;
-    const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.createdAt)));
+    const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.createdAt), scan.cidr));
     if (!ok) return;
     try {
       await deleteScan(scan.id);
@@ -946,7 +908,6 @@
             <th class="icon-col"></th>
             <th>Address</th>
             <th>Port</th>
-            {#if diff?.comparable}<th>Since last {scanWord}</th>{/if}
             <th>How sure</th>
             <th>Category</th>
             <th>Name</th>
@@ -1017,14 +978,6 @@
                 {/if}
               </td>
               <td class="mono">{r.port}</td>
-              {#if diff?.comparable}
-                {@const ds = diff.states[r.id]}
-                <td data-testid="diff-state">
-                  {#if ds === 'new'}<span class="badge badge--success">New</span>
-                  {:else if ds === 'changed'}<span class="badge badge--warning" title="Was {diff.previous[r.id]?.suggestedName} in the last {scanWord}">Changed</span>
-                  {:else}<span class="muted small">unchanged</span>{/if}
-                </td>
-              {/if}
               <td>
                 {#if isPromoted}
                   <span class="badge badge--accent" title="This service is already a tile on one of your dashboards — it won't be added again.">Added</span>
@@ -1146,7 +1099,7 @@
             </tr>
             {#if !isPromoted}
             <tr class="actions-line">
-              <td colspan={diff?.comparable ? 9 : 8}>
+              <td colspan="8">
                 {#if placesOf[r.id] && alreadyOpen[r.id]}
                   <!-- Each tile that uses this address, with the shared Locate (PlacesList, as the delete
                        question and HOPS helpers list places). -->
@@ -1327,62 +1280,7 @@
       </p>
     {/if}
 
-    {#if finished && !fromFile}
-      {#if diffError}
-        <div class="alert-error diff-error" role="alert" data-testid="diff-error">
-          Couldn't compare with the previous {scanWord}: {diffError.replace(/\.\s*$/, '')}. The list below is everything this {scanWord} found, not just what is new.
-        </div>
-      {:else if diff}
-        <div class="diff-bar" data-testid="diff-bar">
-          {#if diff.comparable && diff.baseline}
-            <div class="diff-summary" data-testid="diff-summary">
-              <strong>{formatCount(diff.counts.new)} new, {formatCount(diff.counts.gone)} gone</strong>{#if diff.counts.changed > 0}, {formatCount(diff.counts.changed)} changed{/if}
-              since {scanOf(diff.baseline.createdAt)}{#if diff.baseline.label && !fromFile}{' '}({diff.baseline.label}){/if}
-            </div>
-            <div class="diff-filter filter-toggles" role="group" aria-label="Show">
-              <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${formatCount(diff.counts.new + diff.counts.changed)} in all`}>{formatCount(diff.counts.new + diff.counts.changed)}</span></button>
-              <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count" aria-label={`${formatCount(results.length)} in all`}>{formatCount(results.length)}</span></button>
-              <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${formatCount(diff.counts.gone)} in all`}>{formatCount(diff.counts.gone)}</span></button>
-            </div>
-
-          {:else}
-            <div class="diff-summary" data-testid="diff-summary">{fromFile ? 'First check of the addresses from your file' : 'First scan of this range'} — nothing to compare.</div>
-          {/if}
-          {#each diff.ignored as ig (ig.id)}
-            <div class="muted small" data-testid="diff-ignored">
-              Not compared with {scanOf(ig.createdAt)}{fromFile ? '' : ' of this range'} — it {ig.state === 'failed' ? 'failed' : 'was cancelled'}, so its list is incomplete.
-            </div>
-          {/each}
-        </div>
-      {/if}
-    {/if}
-
-    {#if diff?.comparable && diffFilter === 'gone'}
-      {#if diff.gone.length === 0}
-        <EmptyState text={`Nothing has disappeared since ${scanOf(diff.baseline?.createdAt)}.`} clear={{ label: 'Clear filters', onclick: () => (diffFilter = 'all') }} data-testid="gone-empty" />
-      {:else}
-        <div class="table-scroll"><table class="data-table results gone-table" data-testid="gone-table">
-          <thead><tr><th>Address</th><th>Port</th><th>Name</th><th>Tile address</th><th></th></tr></thead>
-          <tbody>
-            {#each diff.gone as g (g.host + ':' + g.port + ':' + g.detectorId + ':' + (g.address ?? ''))}
-              <tr class="gone-row">
-                <td class="mono">{#if g.address}<span class="file-address">{g.address}</span>{:else}{g.host}{/if}{#if g.hostname && !g.address}<div class="muted small">{g.hostname}</div>{/if}</td>
-                <td class="mono">{g.port}</td>
-                <td>{g.suggestedName}</td>
-                <td class="mono small">{g.suggestedUrl}</td>
-                <td>
-                  {#if g.wasPromoted}
-                    <span class="badge badge--danger" title="This is a tile on one of your dashboards, and it didn't answer this {scanWord}. Check it in Settings › Dashboards › Dead links.">Tile's service gone</span>
-                  {:else}
-                    <span class="badge badge--neutral">Gone</span>
-                  {/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table></div>
-      {/if}
-    {:else if results.length === 0}
+    {#if results.length === 0}
       {#if scan.state === 'cancelled'}
         <EmptyState icon="mdi:cancel">
           {#if fromFile}
@@ -1411,11 +1309,9 @@
       {/if}
     {:else}
       <SearchField bind:value={resultQuery} bind:input={resultSearchBox} placeholder="Name, address or category…"
-        found={visibleResults.length} total={results.length} narrowed={diffFilter !== 'all'} />
+        found={visibleResults.length} total={results.length} />
       {#if visibleResults.length === 0 && resultQuery.trim()}
         <EmptyState text={nothingMatches(resultQuery)} clear={{ label: clearLabel(), onclick: () => (resultQuery = ''), focus: () => resultSearchBox }} />
-      {:else if visibleResults.length === 0}
-        <EmptyState text={`Nothing new since ${scanOf(diff?.baseline?.createdAt)}.`} clear={{ label: 'Clear filters', onclick: () => (diffFilter = 'all') }} data-testid="nothing-new" />
       {/if}
       {#if listNotice}
         <div class="list-notice" role="alert" data-testid="list-notice">
@@ -1428,9 +1324,9 @@
           <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={tickable.length === 0} onchange={toggleAll} />
           <Button variant="secondary" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
         </div>
-        <!-- Any scan, any narrowing (the search, or What's new): ticked rows it hides are said, never quiet. -->
+        <!-- Any scan, any search: ticked rows it hides are said, never quiet. -->
         {#if hiddenTicked > 0}
-          <p class="hint hidden-ticked" role="status" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => { diffFilter = 'all'; resultQuery = ''; }}>Show all</Button></p>
+          <p class="hint hidden-ticked" role="status" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => (resultQuery = '')}>Show all</Button></p>
         {/if}
         <div class="bulk">
           {#if promotedCount > 0}
@@ -1620,9 +1516,6 @@
 
   /* Promoted rows fade slightly to signal "this one's done"; the icon in
      the checkbox cell takes the row's accent so it doesn't look ticked. */
-  .diff-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 12px; }
-  .diff-summary { color: var(--text-primary); }
-  .diff-error { margin-bottom: 12px; }
   table.results tbody.result.promoted { background: color-mix(in srgb, var(--color-accent-violet) 4%, transparent); }
   table.results tbody.result.promoted td { color: var(--text-secondary); }
   table.results tbody.result.promoted :global(.promoted-icon) { color: var(--color-success-text); }

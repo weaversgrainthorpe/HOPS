@@ -32,12 +32,14 @@ export function uploadNeedsCare(u: FileCheckAnswer): boolean {
 	return f.found === 0 || !u.scan || f.nmapUnreadable || !!f.caddyUnreadable || !!f.jsonUnreadable || !!f.npmUnreadable || !!f.caddyNoSites;
 }
 
-/** A "From your file" scan (a check of the addresses in one file, not a network scan). */
-export const isFileScan = (s: { intensity?: string } | null | undefined): boolean => s?.intensity === 'file';
+/** A "From your file" scan (a check of the addresses in one file, not a network scan): the latest scan says so by its
+ *  `source`; the scan page's older answer (read until it moves to the latest scan) by its `intensity`. */
+export const isFileScan = (s: { intensity?: string; source?: string } | null | undefined): boolean =>
+	s?.source === 'file' || s?.intensity === 'file';
 
-/** What a scan's Addresses show: "From your file" for a file check, else its range. */
-export function scanAddresses(s: { intensity?: string; cidr: string }): string {
-	return isFileScan(s) ? 'From your file' : s.cidr;
+/** What the latest scan's Addresses show: "From your file" for a file check, else the ranges it scanned. */
+export function scanAddresses(s: { source: string; ranges?: string }): string {
+	return isFileScan(s) ? 'From your file' : (s.ranges ?? '');
 }
 
 /** A row of a file check (its raw fingerprint says source "file"). */
@@ -54,7 +56,7 @@ export function fileRowAddress(r: { suggestedUrl: string; rawFingerprint?: Recor
 /** The job's noun: a "From your file" scan is a **check** (of the addresses in a file), anything
  *  else a **scan** (of a network range). One word for one thing on every screen (consistency audit 3
  *  CA3-01). */
-export function jobNoun(s: { intensity?: string } | null | undefined): 'check' | 'scan' {
+export function jobNoun(s: { intensity?: string; source?: string } | null | undefined): 'check' | 'scan' {
 	return isFileScan(s) ? 'check' : 'scan';
 }
 
@@ -91,7 +93,7 @@ export function progressText(
 /** Why Delete is off for a scan or a check that hasn't finished (Task 119: HOPS refuses to delete it,
  *  since it is still writing its results); '' once it has finished. The list and the results page say
  *  the same. */
-export function deleteWhyNot(s: { intensity?: string; state: string } | null | undefined): string {
+export function deleteWhyNot(s: { intensity?: string; source?: string; state: string } | null | undefined): string {
 	if (!s || (s.state !== 'running' && s.state !== 'pending')) return '';
 	return `Cancel the ${jobNoun(s)} first, then delete it.`;
 }
@@ -108,12 +110,12 @@ export function cancelToast(
 }
 
 /** The question before deleting a scan or a check (Discovery's list and the results page ask the same).
- *  `when`: its start, as the page shows times. */
-export function deleteScanQuestion(s: { intensity?: string; cidr: string; label?: string }, when: string) {
+ *  `when`: its start, as the page shows times; `range`: the addresses a network scan scanned. */
+export function deleteScanQuestion(s: { intensity?: string; source?: string; label?: string }, when: string, range: string) {
 	const file = isFileScan(s);
 	const label = s.label?.trim();
 	return {
-		title: file ? `Delete the check from ${when}?` : label ? `Delete "${label}"?` : `Delete the scan of ${s.cidr}?`,
+		title: file ? `Delete the check from ${when}?` : label ? `Delete "${label}"?` : `Delete the scan of ${range}?`,
 		message: file
 			? "Its results, and the list of where each address of your file went, go with it. This can't be undone."
 			: "Its results go with it. This can't be undone.",

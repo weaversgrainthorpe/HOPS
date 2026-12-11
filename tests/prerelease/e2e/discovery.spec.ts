@@ -13,9 +13,9 @@ import { getCsrfToken, openDiscovery, startScan } from '../helpers';
 
 test('discovery index page loads', async ({ page }) => {
   await openDiscovery(page);
-  // Either the empty-state message or the scan-list table
+  // Either the empty-state message or the latest scan's row
   await expect(
-    page.getByText(/No scans yet/).or(page.locator('table.scans')),
+    page.getByText(/No scan yet/).or(page.locator('table.scans')),
   ).toBeVisible({ timeout: 10_000 });
 });
 
