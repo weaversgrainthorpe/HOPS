@@ -232,3 +232,39 @@ func TestIconInItsOwnCategoryDeletesBothWays(t *testing.T) {
 		}
 	})
 }
+
+// Discovery's Add names and icons each folder from the Discovery categories (phase 3.7b b9): every built-in by its
+// key, and yours by "yours:<id>", each with its icon ("" none chosen, "none" No icon). A read that fails is a
+// failure, never fewer categories (which would file rows under Other).
+func TestDiscoveryCategoryFoldersNameEveryCategory(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	refs := map[string]string{}
+	for name, icon := range map[string]string{"Home lab": "mdi:flask", "Rack": "app:proxmox", "Plain": "", "Bare": "none"} {
+		c, err := AddCategory(ctx, db, DiscoveryCategories, name, icon)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs[name] = c.Ref
+	}
+	got, err := DiscoveryCategoryFolders(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ref, want := range map[string]CategoryFolder{"other": {"Other", "mdi:application"}, "ai": {"AI", "mdi:robot"},
+		refs["Home lab"]: {"Home lab", "mdi:flask"}, refs["Rack"]: {"Rack", "app:proxmox"}, refs["Plain"]: {"Plain", ""},
+		refs["Bare"]: {"Bare", "none"}} {
+		if got[ref] != want {
+			t.Errorf("%s: %+v, want %+v", ref, got[ref], want)
+		}
+	}
+	if len(got) != len(BuiltInCategories(DiscoveryCategories))+4 {
+		t.Errorf("%d categories, want every built-in and 4 of yours", len(got))
+	}
+	mustExec(t, db, `ALTER TABLE discovery_categories RENAME TO dc_gone`)
+	var f *Failure
+	if got, err := DiscoveryCategoryFolders(ctx, db); !errors.As(err, &f) || got != nil ||
+		!strings.Contains(f.Plain(), "couldn't read the Discovery categories") {
+		t.Fatalf("an unreadable list: %v %v", got, err)
+	}
+}

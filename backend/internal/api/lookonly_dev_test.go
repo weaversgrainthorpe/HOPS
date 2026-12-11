@@ -130,10 +130,9 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"POST /api/backups/{name}": true, "DELETE /api/backups/pending-restore": true, "DELETE /api/backups/damaged-copy": true,
 		// Phase 3.6d: Settings › Database (Check database, and Delete of a record on Removed pictures).
 		"POST /api/backups/check": true, "DELETE /api/pictures/removed/x": true,
-		// Phase 3.7b: Discovery's latest scan (start, a file's check, Cancel, Clear, a row's changes); Add stays
-		// refused until it moves.
+		// Phase 3.7b: Discovery's latest scan (start, a file's check, Cancel, Clear, a row's changes, Add).
 		"POST /api/discovery/scan": true, "DELETE /api/discovery/scan": true, "POST /api/discovery/scan/cancel": true,
-		"POST /api/discovery/scan/file": true, "PATCH /api/discovery/scan/results/x": true,
+		"POST /api/discovery/scan/file": true, "PATCH /api/discovery/scan/results/x": true, "POST /api/discovery/scan/add": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -388,7 +387,7 @@ func TestLookOnlyStatusBadgeSaysChecksAreOff(t *testing.T) {
 func asObj(v any) map[string]any { m, _ := v.(map[string]any); return m }
 
 // Phase 3.7b: the preview lets Discovery's moved changes reach their handlers (Clear, Cancel here), with no backup
-// first (D1 "a"); a row's change and Add, still on the old routes, stay refused.
+// first (D1 "a"); the old routes' change to a row and Add stay refused.
 func TestLookOnlyLetsDiscoveryScanChangesThrough(t *testing.T) {
 	r, h, db := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
 	t.Cleanup(r.discoveryOrch.Stop)
@@ -415,5 +414,29 @@ func TestLookOnlyLetsDiscoveryScanChangesThrough(t *testing.T) {
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 0 {
 		t.Fatalf("%d backups made by Discovery's changes in the preview", n)
+	}
+}
+
+// Phase 3.7b b9: Add from the latest scan goes through in the preview, with the backup HOPS makes before it (D1
+// "a"); a page's own icon HOPS doesn't hold is never fetched there (the preview asks no site): the tile is added
+// without it, and the answer says so and why.
+func TestLookOnlyAddsFromTheLatestScanWithoutFetching(t *testing.T) {
+	r, h, db := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	site := newIconSite(t)
+	ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/", PageIconURL: site.URL + "/favicon.ico"})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	backups := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`)
+	code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf)
+	if code != http.StatusOK || !strings.Contains(fmt_(body["warning"]), `Added "Thing" without its icon: HOPS couldn't get the `+
+		`picture from its page again (this look-only preview fetches no pictures from sites).`) {
+		t.Fatalf("Add in the preview: %d %v", code, body)
+	}
+	if n := site.count("/favicon.ico"); n != 0 {
+		t.Fatalf("the preview fetched the page's icon %d times", n)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != backups+1 {
+		t.Fatalf("%d backups made before Add in the preview, want 1", n-backups)
 	}
 }

@@ -1,0 +1,684 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"image/color"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// POST /api/discovery/scan/add (phase 3.7b step b9): Add from the latest scan in the tables, beside the old route
+// (its tests, discovery_add_tables*_test.go, stay until b18; these are their ports). Made-up addresses only; a
+// page's icon is fetched only from a test server on this computer.
+
+const scanAddPath = "/api/discovery/scan/add"
+
+func scanAddBody(target map[string]any, ids ...int64) map[string]any {
+	return map[string]any{"target": target, "ids": ids}
+}
+
+// latestRows puts a finished network scan in r's tables holding one row for each of rows (each at 192.0.2.<5+i>,
+// port 80, found by the Plex detector unless it says otherwise) and answers their ids, in order.
+func latestRows(t *testing.T, r *Router, rows ...store.NewResult) []int64 {
+	t.Helper()
+	ctx := context.Background()
+	sink := store.ScanSink{DB: r.storeDB}
+	run := startedInTables(t, sink)
+	ids := make([]int64, len(rows))
+	for i, n := range rows {
+		if n.Host == "" {
+			n.Host = fmt.Sprintf("192.0.2.%d", i+5)
+		}
+		if n.Port == 0 {
+			n.Port = 80
+		}
+		if n.Detector == "" {
+			n.Detector = "core/plex"
+		}
+		if n.Confidence == "" {
+			n.Confidence = "high"
+		}
+		id, err := store.AddResult(ctx, sink.DB, run, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = id
+	}
+	if _, err := sink.Finish(ctx, run, scanfacts.ScanEnd{State: discovery.StateComplete, At: 2}); err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+// editRow gives the row id its Edit… changes.
+func editRow(t *testing.T, r *Router, id int64, e store.Edits) {
+	t.Helper()
+	if err := store.SetResultEdits(context.Background(), r.storeDB, id, e); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// addedRows is which of the latest scan's rows read as Added, by name.
+func addedRows(t *testing.T, r *Router) map[string]bool {
+	t.Helper()
+	scan, err := store.ReadScan(context.Background(), r.storeDB)
+	if err != nil || scan == nil {
+		t.Fatalf("the latest scan: %v %v", scan, err)
+	}
+	out := map[string]bool{}
+	for _, res := range scan.Results {
+		out[res.Name] = res.Added
+	}
+	return out
+}
+
+// Onto a tab: the rows land in a new folder per category, placed where there is room, in one save of the dashboard
+// (its revision goes up by one), with the backup HOPS makes before each change (D1 "a"); the rows read as Added
+// because a tile has their address now (R15), and not once the tile is gone.
+func TestAddFromTheLatestScanOntoATab(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/"}, store.NewResult{Name: "Other thing", URL: "http://192.0.2.6/"})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := assembled(t, r, "lab")
+	backups := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`)
+	code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf)
+	if code != http.StatusOK || body["promoted"] != float64(2) || body["dashboardId"] != "lab" || body["warning"] != nil {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	if _, ok := body["layout"].(map[string]any); !ok {
+		t.Fatalf("the answer carries no layout: %v", body)
+	}
+	lab := assembled(t, r, "lab")
+	if lab.Revision != 2 {
+		t.Fatalf("Lab's revision: %d", lab.Revision)
+	}
+	tiles := newTiles(lab, before)
+	if len(tiles) != 2 || tiles[0].Name != "Thing" || tiles[0].Link.URL != "http://192.0.2.5/" || tiles[1].Name != "Other thing" {
+		t.Fatalf("the new tiles: %+v", tiles)
+	}
+	folder := lab.Tabs[0].Items[len(lab.Tabs[0].Items)-1]
+	if folder.Folder == nil || folder.Name != "Other" || len(folder.Folder.Items) != 2 || folder.Placement == nil || folder.Placement.W == 0 {
+		t.Fatalf("the category folder: %+v", folder)
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != backups+1 {
+		t.Fatalf("%d backups made before the Add, want 1", n-backups)
+	}
+	if got := addedRows(t, r); !got["Thing"] || !got["Other thing"] {
+		t.Fatalf("Added after the Add: %v", got)
+	}
+	folder.Folder.Items = folder.Folder.Items[1:] // the tile "Thing" deleted from its dashboard
+	if _, err := store.SaveDashboard(t.Context(), r.storeDB, lab, lab.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if got := addedRows(t, r); got["Thing"] || !got["Other thing"] {
+		t.Fatalf("Added after its tile was deleted: %v", got)
+	}
+}
+
+// Into a chosen folder: at the end of its list; it grows when what it holds needs more room. Onto a new dashboard
+// with a new tab: made, at a free address.
+func TestAddFromTheLatestScanIntoAFolderAndANewDashboard(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/"}, store.NewResult{Name: "Big", URL: "http://192.0.2.6/"})
+	editRow(t, r, ids[1], store.Edits{Size: "large"})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(map[string]any{"dashboardId": "lab", "tabId": "lab-main", "folderId": "lf"}, ids[1]), session, csrf)
+	if code != http.StatusOK {
+		t.Fatalf("into a folder: %d %v", code, body)
+	}
+	lf := tabItem(assembled(t, r, "lab"), "lf")
+	if n := len(lf.Folder.Items); n != 2 || lf.Folder.Items[1].Name != "Big" || lf.Folder.Items[1].Size != "large" {
+		t.Fatalf("the folder's items: %+v", lf.Folder.Items)
+	}
+	if mw, mh := store.FolderMinCells(lf); lf.Placement.W < mw || lf.Placement.H < mh {
+		t.Fatalf("the folder's box %+v is below its minimum %d×%d", lf.Placement, mw, mh)
+	}
+	code, body = send(t, h, http.MethodPost, scanAddPath, scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "Lab"},
+		"newTab": map[string]any{"name": "Found"}}, ids[0]), session, csrf)
+	if code != http.StatusOK || body["dashboardPath"] != "/lab-2" {
+		t.Fatalf("onto a new dashboard: %d %v", code, body)
+	}
+	made := assembled(t, r, body["dashboardId"].(string))
+	if made.Name != "Lab" || len(made.Tabs) != 1 || made.Tabs[0].Name != "Found" || len(newTiles(made, &store.Dashboard{})) != 1 {
+		t.Fatalf("the new dashboard: %+v", made)
+	}
+}
+
+// Refused, each said, nothing added: a site already a tile (on any dashboard), named as it was checked (Edit…'s
+// name and address); an address a tile can't have (HOPS's own); two rows at one address; the dashboard, tab or
+// folder gone; the dashboard being edited in another browser.
+func TestAddFromTheLatestScanRefusals(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/"},
+		store.NewResult{Name: "Deep again", URL: "https://deep.example.com"}, // Home's folder holds it
+		store.NewResult{Name: "Bad", URL: "data:text/html,x"},
+		store.NewResult{Name: "Found name", URL: "http://192.0.2.8/"},
+		store.NewResult{Name: "Twin", URL: "http://192.0.2.9/"})
+	// Renamed and readdressed in Edit… to an address already a tile: the refusal names what was checked.
+	editRow(t, r, ids[3], store.Edits{Name: "Edited name", URL: "https://deep.example.com"})
+	// Readdressed in Edit… to the first row's address.
+	editRow(t, r, ids[4], store.Edits{URL: "http://192.0.2.5/"})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := tablesDump(t, db)
+	for _, c := range []struct {
+		what   string
+		body   map[string]any
+		status int
+		want   string
+	}{
+		{"a site already a tile", scanAddBody(labTab, ids[0], ids[1]), http.StatusConflict,
+			`"Deep again" at https://deep.example.com has already been added (it is a tile on a dashboard). Untick it and try again.`},
+		{"an edited row already a tile", scanAddBody(labTab, ids[3]), http.StatusConflict,
+			`"Edited name" at https://deep.example.com has already been added (it is a tile on a dashboard). Untick it and try again.`},
+		{"an address a tile can't have", scanAddBody(labTab, ids[0], ids[2]), http.StatusBadRequest,
+			`The settings for "Bad" at data:text/html,x were refused: its address must start with`},
+		{"two rows at one address", scanAddBody(labTab, ids[0], ids[4]), http.StatusBadRequest,
+			`"Thing" and "Twin" are both at http://192.0.2.5/, so nothing was added: HOPS keeps one tile for each address.`},
+		{"the dashboard gone", scanAddBody(map[string]any{"dashboardId": "gone", "tabId": "lab-main"}, ids[0]), http.StatusBadRequest,
+			"The dashboard you chose is no longer on HOPS. Reload the page and choose again."},
+		{"the tab gone", scanAddBody(map[string]any{"dashboardId": "lab", "tabId": "gone"}, ids[0]), http.StatusBadRequest,
+			`The tab you chose is no longer on the dashboard "Lab". Reload the page and choose again.`},
+		{"the folder gone", scanAddBody(map[string]any{"dashboardId": "lab", "tabId": "lab-main", "folderId": "gone"}, ids[0]), http.StatusBadRequest,
+			"The folder you chose is no longer on that tab. Reload the page and choose again."},
+	} {
+		code, body := send(t, h, http.MethodPost, scanAddPath, c.body, session, csrf)
+		if code != c.status || !strings.Contains(fmt.Sprint(body["error"]), c.want) {
+			t.Errorf("%s: %d %v", c.what, code, body)
+		}
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("a refused Add changed something")
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 0 {
+		t.Fatalf("a refused Add left %d backups", n)
+	}
+	if code, lease := send(t, h, http.MethodPost, "/api/dashboards/lab/edit-lease", map[string]any{"token": ""}, session, csrf); code != http.StatusOK {
+		t.Fatalf("lease: %d %v", code, lease)
+	}
+	other, otherCSRF := loginTestUserWithCSRF(t, h)
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids[0]), other, otherCSRF); code != http.StatusConflict || body["editLease"] != true {
+		t.Fatalf("Lab leased in another browser: %d %v", code, body)
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("an Add refused by the lease changed something")
+	}
+}
+
+// Every Edit… change the row holds is the tile's: name, address, description, open mode, size, icon (a built-in
+// picked over the row's own), icon background, away address, the status check with its wait (up to 120 seconds),
+// must contain and codes, colour, the opacities and text colour; No icon stays No icon; a check switched off keeps
+// no rules.
+func TestAddFromTheLatestScanAppliesEveryEdit(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	ids := latestRows(t, r, store.NewResult{Name: "pve", URL: "http://192.0.2.5/", Icon: "app:proxmox"},
+		store.NewResult{Name: "Bare", URL: "http://192.0.2.6/", Icon: "app:proxmox"},
+		store.NewResult{Name: "Quiet", URL: "http://192.0.2.7/", Icon: "app:proxmox"})
+	on, off := true, false
+	f8, f9, f7 := 0.8, 0.9, 0.7
+	editRow(t, r, ids[0], store.Edits{Name: "Hypervisor", URL: "https://pve.example.lan:8006/", Description: "The cluster",
+		OpenMode: "iframe", Size: "large", Icon: "mdi:server", IconBacking: "#112233", AwayURL: "https://pve.example.invalid/",
+		StatusCheck: &on, CheckTimeoutSeconds: 120, CheckMustContain: "Proxmox", UpCodes: []store.CodeRange{{From: 200, To: 399}},
+		Colour: "#336699", Opacity: &f8, TextOpacity: &f9, IconOpacity: &f7, TextColour: "light", Edited: true})
+	editRow(t, r, ids[1], store.Edits{Icon: "none"})
+	editRow(t, r, ids[2], store.Edits{StatusCheck: &off, OpenMode: "newtab", TextColour: "auto"})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := assembled(t, r, "lab")
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf); code != http.StatusOK {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	tiles := newTiles(assembled(t, r, "lab"), before)
+	if len(tiles) != 3 {
+		t.Fatalf("tiles: %+v", tiles)
+	}
+	it, l := tiles[0], tiles[0].Link
+	f := func(p *float64) float64 {
+		if p == nil {
+			return -1
+		}
+		return *p
+	}
+	if it.Name != "Hypervisor" || l.URL != "https://pve.example.lan:8006/" || it.Description != "The cluster" || l.OpenMode != "iframe" ||
+		it.Size != "large" || it.Icon != "mdi:server" || it.IconBgColor != "#112233" || l.AwayURL != "https://pve.example.invalid/" ||
+		it.Color != "#336699" || f(it.Opacity) != 0.8 || f(it.TextOpacity) != 0.9 || f(it.IconOpacity) != 0.7 || it.TextColor != "light" {
+		t.Fatalf("the tile: %+v %+v", it, l)
+	}
+	if !l.StatusCheck || l.TimeoutSeconds == nil || *l.TimeoutSeconds != 120 || l.MustContain != "Proxmox" ||
+		!slices.Equal(l.UpCodes, []store.CodeRange{{From: 200, To: 399}}) {
+		t.Fatalf("the status check: %+v", l)
+	}
+	if tiles[1].Icon != "none" || tiles[1].Name != "Bare" {
+		t.Fatalf("No icon became %q", tiles[1].Icon)
+	}
+	if q := tiles[2]; q.Icon != "app:proxmox" || q.Link.StatusCheck || q.Link.OpenMode != "" || q.TextColor != "" {
+		t.Fatalf("the row's own icon, check off, the defaults stored empty: %+v %+v", q, q.Link)
+	}
+}
+
+// With no folder picked: one folder per category, named and iconned from the Discovery categories in the tables
+// (yours with a built-in icon, a Dashboard Icon or none; a built-in, AI), and a row whose category was deleted while
+// the scan ran files under Other with Other's icon. A second Add appends to the same folder.
+func TestAddFromTheLatestScanFoldersPerCategory(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	ctx := context.Background()
+	refs := map[string]string{}
+	for name, icon := range map[string]string{"Home lab": "mdi:flask", "Rack": "app:proxmox", "Plain": ""} {
+		c, err := store.AddCategory(ctx, db, store.DiscoveryCategories, name, icon)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs[name] = c.Ref
+	}
+	ids := latestRows(t, r,
+		store.NewResult{Name: "A", URL: "http://192.0.2.5/", Category: refs["Home lab"]},
+		store.NewResult{Name: "B", URL: "http://192.0.2.6/", Category: refs["Rack"]},
+		store.NewResult{Name: "C", URL: "http://192.0.2.7/", Category: discovery.CategoryMedia},
+		store.NewResult{Name: "D", URL: "http://192.0.2.8/", Category: discovery.CategoryAI},
+		store.NewResult{Name: "E", URL: "http://192.0.2.9/", Category: refs["Plain"]},
+		store.NewResult{Name: "F", URL: "http://192.0.2.10/", Category: refs["Home lab"]})
+	// C's category was deleted while the scan ran: the tables hold it in Other, saying so.
+	if _, err := db.Exec(`UPDATE scan_results SET category_id = NULL, category_gone = 1 WHERE id = ?`, ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	session, csrf := loginTestUserWithCSRF(t, h)
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids[:5]...), session, csrf); code != http.StatusOK {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	folders := func() map[string]*store.Item {
+		out := map[string]*store.Item{}
+		for _, it := range assembled(t, r, "lab").Tabs[0].Items {
+			if it.Folder != nil && it.ID != "lf" {
+				out[it.Name] = it
+			}
+		}
+		return out
+	}
+	got := folders()
+	for name, want := range map[string]struct{ icon, tile string }{"Home lab": {"mdi:flask", "A"}, "Rack": {"app:proxmox", "B"},
+		"Other": {"mdi:application", "C"}, "AI": {"mdi:robot", "D"}, "Plain": {"", "E"}} {
+		f := got[name]
+		if f == nil || f.Icon != want.icon || len(f.Folder.Items) != 1 || f.Folder.Items[0].Name != want.tile {
+			t.Errorf("the folder %q: %+v", name, f)
+		}
+	}
+	if len(got) != 5 {
+		t.Fatalf("folders: %v", got)
+	}
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids[5]), session, csrf); code != http.StatusOK {
+		t.Fatalf("a second add: %d %v", code, body)
+	}
+	again := folders()
+	if len(again) != 5 || len(again["Home lab"].Folder.Items) != 2 || again["Home lab"].Folder.Items[1].Name != "F" {
+		t.Fatalf("a second Add made another folder or didn't append: %v", again["Home lab"].Folder.Items)
+	}
+}
+
+// A folder Add makes is made in HOPS: Flat, its items each at their own size (so no one contents size), open, its
+// title shown; it and its tiles are at the dashboard's New item size; it is placed where there is room.
+func TestAddFromTheLatestScanFolderLookAndNewItemSize(t *testing.T) {
+	for _, size := range []string{"", "large", "small"} {
+		t.Run("size="+size, func(t *testing.T) {
+			r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+			t.Cleanup(r.discoveryOrch.Stop)
+			seedTransfer(t, r)
+			lab := assembled(t, r, "lab")
+			lab.NewItemSize = size
+			if _, err := store.SaveDashboard(t.Context(), r.storeDB, lab, 1); err != nil {
+				t.Fatal(err)
+			}
+			ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/"})
+			session, csrf := loginTestUserWithCSRF(t, h)
+			if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf); code != http.StatusOK {
+				t.Fatalf("add: %d %v", code, body)
+			}
+			items := assembled(t, r, "lab").Tabs[0].Items
+			f := items[len(items)-1]
+			if f.Name != "Other" || f.Size != size || f.Folder.Shape != "folder-flat" || f.Folder.ItemSizing != "own" || f.Folder.ContentSize != "" ||
+				!f.Folder.Open || !f.Folder.ShowTitle || f.Folder.Items[0].Size != size {
+				t.Fatalf("the folder: %+v %+v; its tile's size %q", f, f.Folder, f.Folder.Items[0].Size)
+			}
+			if mw, mh := store.FolderMinCells(f); f.Placement.W < mw || f.Placement.H < mh {
+				t.Fatalf("its box %+v is below its minimum %d×%d", f.Placement, mw, mh)
+			}
+		})
+	}
+}
+
+// Into a folder two levels down: the tiles are appended there in the order ticked; the tab-level folder holding it
+// grows when its minimum went up, pushing the tile below it down (never refused for room); the other dashboard is
+// untouched and the target's revision goes up by one.
+func TestAddFromTheLatestScanIntoAFolderTwoLevelsDown(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	lab := assembled(t, r, "lab")
+	lf := tabItem(lab, "lf")
+	lf.Folder.Items = append(lf.Folder.Items, &store.Item{ID: "deep", Kind: store.KindFolder, Name: "Deep", Folder: &store.Folder{ShowTitle: true,
+		Items: []*store.Item{}}})
+	mw, mh := store.FolderMinCells(lf)
+	lf.Placement.W, lf.Placement.H = max(lf.Placement.W, mw), max(lf.Placement.H, mh)
+	tabItem(lab, "l3").Placement.Y = lf.Placement.Y + lf.Placement.H
+	if _, err := store.SaveDashboard(t.Context(), r.storeDB, lab, 1); err != nil {
+		t.Fatal(err)
+	}
+	ids := latestRows(t, r, store.NewResult{Name: "One", URL: "http://192.0.2.5/"}, store.NewResult{Name: "Two", URL: "http://192.0.2.6/"})
+	for _, id := range ids {
+		editRow(t, r, id, store.Edits{Size: "large"})
+	}
+	session, csrf := loginTestUserWithCSRF(t, h)
+	homeRows := tablesDumpOf(t, r, "home")
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(map[string]any{"dashboardId": "lab", "tabId": "lab-main", "folderId": "deep"},
+		ids[1], ids[0]), session, csrf); code != http.StatusOK {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	after := assembled(t, r, "lab")
+	deep := tabItem(after, "deep")
+	if len(deep.Folder.Items) != 2 || deep.Folder.Items[0].Name != "Two" || deep.Folder.Items[1].Name != "One" || deep.Folder.Items[0].Placement != nil {
+		t.Fatalf("the folder two levels down: %+v", deep.Folder.Items)
+	}
+	holder, below := tabItem(after, "lf"), tabItem(after, "l3")
+	if nw, nh := store.FolderMinCells(holder); holder.Placement.W < nw || holder.Placement.H < nh {
+		t.Fatalf("the tab-level folder %+v is below its new minimum %d×%d", holder.Placement, nw, nh)
+	}
+	if below.Placement.Y < holder.Placement.Y+holder.Placement.H {
+		t.Fatalf("the tile below wasn't pushed: %+v, folder %+v", below.Placement, holder.Placement)
+	}
+	if after.Revision != 3 || tablesDumpOf(t, r, "home") != homeRows {
+		t.Fatalf("revision %d; Home changed: %v", after.Revision, tablesDumpOf(t, r, "home") != homeRows)
+	}
+}
+
+// The checks before anything is added: a new dashboard's address that can't be used, a name too long, too many
+// results, results gone from the latest scan (counted, never an id), no scan any more (cleared); each refused,
+// nothing added. The same id twice is one tile.
+func TestAddFromTheLatestScanRequestChecks(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/"})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := tablesDump(t, db)
+	many := make([]int64, store.MaxDashboardNodes+1)
+	for i := range many {
+		many[i] = ids[0]
+	}
+	for _, c := range []struct {
+		what   string
+		body   map[string]any
+		status int
+		want   string
+	}{
+		{"an address that can't be used", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "X", "path": "/api/x"}, "newTab": map[string]any{"name": "T"}}, ids[0]),
+			http.StatusBadRequest, `the address for the new dashboard "X" can't be used`},
+		{"a name too long", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": strings.Repeat("n", MaxDashboardNameRunes+1)}, "newTab": map[string]any{"name": "T"}}, ids[0]),
+			http.StatusBadRequest, "name"},
+		{"too many", map[string]any{"target": labTab, "ids": many}, http.StatusBadRequest, "Untick some"},
+		{"one gone of two", scanAddBody(labTab, ids[0], 99999), http.StatusConflict,
+			"1 of the results you ticked is no longer in the latest scan (a new scan or Clear replaced it), so nothing was added. " +
+				"Reload the page, tick what you want again, and click Add."},
+		{"all gone", scanAddBody(labTab, 99998, 99999), http.StatusConflict, "The results you ticked are no longer in the latest scan"},
+		{"no id", scanAddBody(labTab), http.StatusBadRequest, ""},
+	} {
+		code, body := send(t, h, http.MethodPost, scanAddPath, c.body, session, csrf)
+		if code != c.status || !strings.Contains(fmt.Sprint(body["error"]), c.want) || strings.Contains(fmt.Sprint(body["error"]), "9999") {
+			t.Errorf("%s: %d %.300v", c.what, code, body)
+		}
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("a refused Add changed something")
+	}
+	lab := assembled(t, r, "lab")
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids[0], ids[0]), session, csrf); code != http.StatusOK ||
+		body["promoted"] != float64(1) || len(newTiles(assembled(t, r, "lab"), lab)) != 1 {
+		t.Fatalf("the same id twice: %d %v", code, body)
+	}
+	if code, resp := send(t, h, http.MethodDelete, "/api/discovery/scan", nil, session, csrf); code != http.StatusOK {
+		t.Fatalf("clear: %d %v", code, resp)
+	}
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids[0]), session, csrf); code != http.StatusConflict ||
+		body["error"] != addNoScanText {
+		t.Fatalf("after Clear: %d %v", code, body)
+	}
+}
+
+// While the latest scan (or file check) is running, Add is refused, saying which: nothing added.
+func TestAddFromTheLatestScanWaitsForTheScan(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	asked, release := holdMDNS(t)
+	if code, resp := send(t, h, http.MethodPost, "/api/discovery/scan", map[string]any{"ranges": "192.0.2.0/30", "intensity": "passive"}, session, csrf); code != http.StatusCreated {
+		close(release)
+		t.Fatalf("start: %d %v", code, resp)
+	}
+	<-asked
+	before := tablesDump(t, db)
+	code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, 1), session, csrf)
+	close(release)
+	waitIdle(t, r)
+	if code != http.StatusBadRequest || body["error"] != "Wait for the scan to finish (or cancel it), then add its results. Nothing was added." {
+		t.Fatalf("while it runs: %d %v", code, body)
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("an Add refused while the scan runs changed something")
+	}
+}
+
+// Another browser's edit lease on the target refuses the Add; once it runs out, the Add goes through.
+func TestAddFromTheLatestScanAfterTheLeaseRunsOut(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	clk := &fakeClock{t: time.Date(2026, 11, 13, 10, 42, 0, 0, time.Local)}
+	r.leases.now = clk.now
+	ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/"})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	if code, lease := send(t, h, http.MethodPost, "/api/dashboards/lab/edit-lease", map[string]any{"token": ""}, session, csrf); code != http.StatusOK {
+		t.Fatalf("lease: %d %v", code, lease)
+	}
+	other, otherCSRF := loginTestUserWithCSRF(t, h)
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), other, otherCSRF); code != http.StatusConflict {
+		t.Fatalf("under the lease: %d %v", code, body)
+	}
+	clk.add(editLeaseRenewWindow)
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), other, otherCSRF); code != http.StatusOK {
+		t.Fatalf("after it ran out: %d %v", code, body)
+	}
+}
+
+// iconSite is a test site on this computer serving a page icon at /favicon.ico (a picture), /page.ico (a web page)
+// and nothing else (404), counting what it was asked.
+type iconSite struct {
+	*httptest.Server
+	mu    sync.Mutex
+	asked map[string]int
+}
+
+func newIconSite(t *testing.T) *iconSite {
+	t.Helper()
+	png := solidPNG(t, color.Black)
+	s := &iconSite{asked: map[string]int{}}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		s.mu.Lock()
+		s.asked[req.URL.Path]++
+		s.mu.Unlock()
+		switch req.URL.Path {
+		case "/favicon.ico":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(png)
+		case "/page.ico":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<!doctype html><html><body>not a picture</body></html>"))
+		default:
+			http.NotFound(w, req)
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *iconSite) count(path string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.asked[path]
+}
+
+// A page's own icon: the picture HOPS held from the scan becomes one of yours (added by Discovery) in the Add's
+// own save, never fetched; one not held is fetched again from the row's page icon address (once for two rows
+// with the same address: the same picture is one icon of yours); Edit…'s "page" choice is the page's own too. One
+// HOPS can't get (the site says it isn't there, it isn't a picture, the site can't be reached) adds the tile
+// without its icon, and the answer names each and says why and what to do. A refused Add leaves no picture.
+func TestAddFromTheLatestScanPageIcons(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	site := newIconSite(t)
+	held := solidPNG(t, color.White)
+	ids := latestRows(t, r,
+		store.NewResult{Name: "Held", URL: "http://192.0.2.5/", PageIconURL: site.URL + "/held.ico"},
+		store.NewResult{Name: "Fetched", URL: "http://192.0.2.6/", PageIconURL: site.URL + "/favicon.ico"},
+		store.NewResult{Name: "Fetched too", URL: "http://192.0.2.7/", PageIconURL: site.URL + "/favicon.ico"},
+		store.NewResult{Name: "Chosen", URL: "http://192.0.2.8/", Icon: "app:proxmox", PageIconURL: site.URL + "/favicon.ico"},
+		store.NewResult{Name: "Missing", URL: "http://192.0.2.9/", PageIconURL: site.URL + "/gone.ico"},
+		store.NewResult{Name: "A page", URL: "http://192.0.2.10/", PageIconURL: site.URL + "/page.ico"},
+		store.NewResult{Name: "Unreachable", URL: "http://192.0.2.11/", PageIconURL: "http://127.0.0.1:9/favicon.ico"},
+		store.NewResult{Name: "Deep again", URL: "https://deep.example.com", PageIconURL: site.URL + "/favicon.ico"})
+	editRow(t, r, ids[3], store.Edits{Icon: store.PageIcon}) // the row's suggestion was a built-in; Edit… chose the page's own
+	was := heldPageIcon
+	heldPageIcon = func(id int64) (discovery.FoundIcon, bool) {
+		if id == ids[0] {
+			return discovery.FoundIcon{URL: site.URL + "/held.ico", ContentType: "image/png", Body: held}, true
+		}
+		return discovery.FoundIcon{}, false
+	}
+	t.Cleanup(func() { heldPageIcon = was })
+	session, csrf := loginTestUserWithCSRF(t, h)
+	discovered := func() int {
+		return tableCount(t, db, `SELECT count(*) FROM icons WHERE added_by = ?`, store.AddedByDiscovery)
+	}
+	// Refused (a site already a tile): no picture left behind.
+	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids[0], ids[1], ids[7]), session, csrf); code != http.StatusConflict {
+		t.Fatalf("an Add with a site already a tile: %d %v", code, body)
+	}
+	if n := discovered(); n != 0 {
+		t.Fatalf("a refused Add left %d pictures", n)
+	}
+	site.mu.Lock()
+	site.asked = map[string]int{}
+	site.mu.Unlock()
+	before := assembled(t, r, "lab")
+	code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids[:7]...), session, csrf)
+	if code != http.StatusOK || body["promoted"] != float64(7) {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	icons := map[string]string{}
+	for _, it := range newTiles(assembled(t, r, "lab"), before) {
+		icons[it.Name] = it.Icon
+	}
+	if !strings.HasPrefix(icons["Held"], "yours:") || !strings.HasPrefix(icons["Fetched"], "yours:") || icons["Fetched too"] != icons["Fetched"] ||
+		icons["Chosen"] != icons["Fetched"] || icons["Held"] == icons["Fetched"] {
+		t.Fatalf("the pages' own icons: %v", icons)
+	}
+	for _, name := range []string{"Missing", "A page", "Unreachable"} {
+		if icons[name] != "" {
+			t.Errorf("%q has the icon %q, want none", name, icons[name])
+		}
+	}
+	if n := discovered(); n != 2 {
+		t.Fatalf("%d pictures added by Discovery, want 2 (the held one, the fetched one)", n)
+	}
+	if site.count("/held.ico") != 0 || site.count("/favicon.ico") != 1 {
+		t.Fatalf("fetched: %v", site.asked)
+	}
+	warning := fmt.Sprint(body["warning"])
+	for _, want := range []string{
+		`Added "Missing" without its icon: HOPS couldn't get the picture from its page again (the site said this picture isn't there). ` +
+			`To give it one, edit the tile on its dashboard and choose an icon in its Edit….`,
+		`Added "A page" without its icon: HOPS couldn't get the picture from its page again (that address isn't a picture: it is a web page, not a picture).`,
+		`Added "Unreachable" without its icon: HOPS couldn't get the picture from its page again (couldn't reach the site`,
+	} {
+		if !strings.Contains(warning, want) {
+			t.Errorf("the warning %q doesn't say %q", warning, want)
+		}
+	}
+	for _, name := range []string{"Held", "Fetched", "Chosen"} {
+		if strings.Contains(warning, `"`+name+`"`) {
+			t.Errorf("the warning names %q, which has its icon: %q", name, warning)
+		}
+	}
+}
+
+// More tiles without their icons than the answer lists: the first ten are named, then how many more (R2: a capped
+// list says so).
+func TestAddFromTheLatestScanCountsTheIconsItCouldntGetPastTen(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	site := newIconSite(t)
+	var rows []store.NewResult
+	for i := range 12 {
+		rows = append(rows, store.NewResult{Name: fmt.Sprintf("Site %d", i+1), URL: fmt.Sprintf("http://192.0.2.%d/", i+5),
+			PageIconURL: fmt.Sprintf("%s/gone-%d.ico", site.URL, i)})
+	}
+	ids := latestRows(t, r, rows...)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf)
+	warning := fmt.Sprint(body["warning"])
+	if code != http.StatusOK || !strings.Contains(warning, `Added "Site 10" without its icon`) || strings.Contains(warning, `"Site 11"`) ||
+		!strings.Contains(warning, "2 more tiles were added without their icons for the same kinds of reasons: edit each one on its dashboard") {
+		t.Fatalf("%d %q", code, warning)
+	}
+}
+
+// The latest scan can't be read: refused in plain words saying nothing was added and what to do, never a table
+// name; nothing added, no backup kept. (The Discovery categories are read by the same read, so they fail with it;
+// their own read failing is store's TestDiscoveryCategoryFoldersNameEveryCategory.)
+func TestAddFromTheLatestScanThatCantReadAddsNothing(t *testing.T) {
+	for _, c := range []struct{ table, want string }{
+		{"scan_results", "Couldn't read the latest scan, so nothing was added"},
+	} {
+		t.Run(c.table, func(t *testing.T) {
+			r, h, db := tablesInstall(t, "v2_basic.v31.json")
+			t.Cleanup(r.discoveryOrch.Stop)
+			seedTransfer(t, r)
+			ids := latestRows(t, r, store.NewResult{Name: "Thing", URL: "http://192.0.2.5/"})
+			session, csrf := loginTestUserWithCSRF(t, h)
+			before := tablesDump(t, db)
+			if _, err := db.Exec(`ALTER TABLE ` + c.table + ` RENAME TO gone_for_the_test`); err != nil {
+				t.Fatal(err)
+			}
+			code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf)
+			msg := fmt.Sprint(body["error"])
+			if code != http.StatusInternalServerError || !strings.HasPrefix(msg, c.want) || !strings.Contains(msg, "Reload the page") ||
+				strings.Contains(msg, c.table) || strings.Contains(msg, "gone_for_the_test") {
+				t.Fatalf("%d %q", code, msg)
+			}
+			if tablesDump(t, db) != before {
+				t.Fatal("an Add that couldn't read changed something")
+			}
+			if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 0 {
+				t.Fatalf("a refused Add left %d backups", n)
+			}
+		})
+	}
+}

@@ -455,6 +455,15 @@ func TestDiscoveryScanChangesMakeNoBackup(t *testing.T) {
 			t.Errorf("%s %s isn't one of Discovery's changes", mp[0], mp[1])
 		}
 	}
+	// Add writes tiles, which you made: HOPS backs up first, and the preview lets it through (b9).
+	if !tablesChange(http.MethodPost, "/api/discovery/scan/add") || !lookOnlyOpenDiscovery(http.MethodPost, "/api/discovery/scan/add") {
+		t.Error("Add from the latest scan isn't a change HOPS backs up first, or isn't one of Discovery's changes")
+	}
+	for _, mp := range [][2]string{{http.MethodGet, "/api/discovery/scan/add"}, {http.MethodPut, "/api/discovery/scan/add"}} {
+		if tablesChange(mp[0], mp[1]) || lookOnlyOpenDiscovery(mp[0], mp[1]) {
+			t.Errorf("%s %s is a change", mp[0], mp[1])
+		}
+	}
 	for _, mp := range [][2]string{{http.MethodGet, "/api/discovery/scan"}, {http.MethodPut, "/api/discovery/scan"},
 		{http.MethodDelete, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scans"}, {http.MethodPost, "/api/discovery/scans/1/promote"},
 		{http.MethodPost, "/api/discovery/scan/results/12"}, {http.MethodPatch, "/api/discovery/scan/results/"},

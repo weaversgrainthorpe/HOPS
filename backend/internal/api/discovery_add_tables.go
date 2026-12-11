@@ -21,18 +21,63 @@ import (
 
 const promoteDashboardGone = "The dashboard you chose is no longer on HOPS. Reload the page and choose again."
 
-// promoteInTables adds ordered (the ticked results, loaded and checked by handlePromoteScan) to t.
+// promoteInTables adds ordered (the ticked results of the old scan copy, loaded and checked by handlePromoteScan) to
+// t. It goes with the old routes (phase 3.7b step b18); Add from the latest scan is handleScanAdd.
 func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *promoteTarget, ordered []*discovery.Result, cats []discovery.CategoryInfo) {
+	place, ok := r.addPlaceOf(w, req, t)
+	if !ok {
+		return
+	}
+	var icons []store.FoundIcon
+	tiles := make([]*store.Item, len(ordered))
+	folders := make([]addFolder, len(ordered))
+	var notes []string
+	for i, res := range ordered {
+		it, icon, note, ae := resultItem(res, place.d.NewItemSize)
+		if ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+		if note != "" {
+			notes = append(notes, note)
+		}
+		if icon != nil {
+			icons = append(icons, *icon)
+		}
+		info, _ := discovery.ResolveCategory(res.Category, cats)
+		iconName, iconURL := categoryIconFields(info.Icon)
+		icon2, iconOK := builtInIconOf(iconName, iconURL)
+		folders[i] = addFolder{Key: info.Slug, Name: info.DisplayName, Icon: icon2}
+		if !iconOK {
+			folders[i].Note = oldPictureNote("the folder", info.DisplayName)
+		}
+		tiles[i] = it
+	}
+	r.addInto(w, req, place, tiles, folders, icons, notes)
+}
+
+// addPlace is where an Add puts its tiles: the dashboard (read now, at revision base; a new one is made in the
+// save), the tab, and the folder chosen (nil: one folder per category at the tab's level).
+type addPlace struct {
+	d      *store.Dashboard
+	base   int64
+	tab    *store.Tab
+	folder *store.Item
+}
+
+// addPlaceOf reads and checks t (validatePromoteTarget passed): the dashboard (or a new one with its unique
+// address), its tab (or a new one) and the folder chosen. Refused, said and nothing changed (false): the
+// dashboard, tab or folder no longer there, the dashboard being edited in another browser.
+func (r *Router) addPlaceOf(w http.ResponseWriter, req *http.Request, t *promoteTarget) (*addPlace, bool) {
 	bad := func(format string, a ...any) {
 		writeAPIError(w, newAPIError(http.StatusBadRequest, fmt.Sprintf(format, a...)))
 	}
-	var d *store.Dashboard
-	var base int64
+	p := &addPlace{}
 	if t.NewDashboard != nil {
 		index, err := store.Index(req.Context(), r.storeDB)
 		if err != nil {
 			writeAPIError(w, tablesRefusal(err, "", promoteDashboardGone))
-			return
+			return nil, false
 		}
 		paths := make([]interface{}, 0, len(index))
 		for _, e := range index {
@@ -46,111 +91,110 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 		id, ae := newNodeID("dashboard")
 		if ae != nil {
 			writeAPIError(w, ae)
-			return
+			return nil, false
 		}
-		d = &store.Dashboard{ID: id, Name: name, Path: normPath(ensureUniqueDashboardPath(paths, path)), Tabs: []*store.Tab{}}
+		p.d = &store.Dashboard{ID: id, Name: name, Path: normPath(ensureUniqueDashboardPath(paths, path)), Tabs: []*store.Tab{}}
 	} else {
 		tree, err := store.Assemble(req.Context(), r.storeDB, t.DashboardID)
 		if errors.Is(err, store.ErrNoDashboard) {
 			bad(promoteDashboardGone)
-			return
+			return nil, false
 		}
 		if err != nil {
 			writeAPIError(w, tablesRefusal(err, t.DashboardID, promoteDashboardGone))
-			return
+			return nil, false
 		}
-		d, base = tree.Dashboard, tree.Dashboard.Revision
+		p.d, p.base = tree.Dashboard, tree.Dashboard.Revision
 		// Into a dashboard being edited elsewhere: refused (a new one never is).
-		if le := r.editLeaseRefusal(d.ID, configdoc.Obj{"id": d.ID, "name": d.Name}, leaseTokenOf(req)); le != nil {
+		if le := r.editLeaseRefusal(p.d.ID, configdoc.Obj{"id": p.d.ID, "name": p.d.Name}, leaseTokenOf(req)); le != nil {
 			writeAPIError(w, le)
-			return
+			return nil, false
 		}
 	}
-	var tab *store.Tab
 	if t.NewTab != nil {
 		id, ae := newNodeID("tab")
 		if ae != nil {
 			writeAPIError(w, ae)
-			return
+			return nil, false
 		}
-		tab = &store.Tab{ID: id, Name: strings.TrimSpace(t.NewTab.Name), Items: []*store.Item{}}
-		d.Tabs = append(d.Tabs, tab)
+		p.tab = &store.Tab{ID: id, Name: strings.TrimSpace(t.NewTab.Name), Items: []*store.Item{}}
+		p.d.Tabs = append(p.d.Tabs, p.tab)
 	} else {
-		for _, x := range d.Tabs {
+		for _, x := range p.d.Tabs {
 			if x.ID == t.TabID {
-				tab = x
+				p.tab = x
 			}
 		}
-		if tab == nil {
-			bad("The tab you chose is no longer on the dashboard %q. Reload the page and choose again.", untitled(d.Name))
-			return
+		if p.tab == nil {
+			bad("The tab you chose is no longer on the dashboard %q. Reload the page and choose again.", untitled(p.d.Name))
+			return nil, false
 		}
-	}
-	// The tiles first; a page's own icon becomes one of yours in the save's own transaction, so a refused Add
-	// leaves no picture behind.
-	var icons []store.FoundIcon
-	added := map[string]bool{}
-	// The new tiles by id, to name a refused one by the name and address that were checked (the row's Edit…
-	// changes in).
-	byItem := map[string]*store.Item{}
-	tiles := make([]*store.Item, len(ordered))
-	var notes []string
-	for i, res := range ordered {
-		it, icon, note, ae := resultItem(res, d.NewItemSize)
-		if ae != nil {
-			writeAPIError(w, ae)
-			return
-		}
-		if note != "" {
-			notes = append(notes, note)
-		}
-		if icon != nil {
-			icons = append(icons, *icon)
-		}
-		tiles[i], added[it.ID], byItem[it.ID] = it, true, it
 	}
 	if t.FolderID != "" {
-		var folder *store.Item
-		(&store.Dashboard{Tabs: []*store.Tab{tab}}).Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+		(&store.Dashboard{Tabs: []*store.Tab{p.tab}}).Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
 			if it.ID == t.FolderID && it.Folder != nil {
-				folder = it
+				p.folder = it
 			}
 		})
-		if folder == nil {
+		if p.folder == nil {
 			bad("The folder you chose is no longer on that tab. Reload the page and choose again.")
-			return
+			return nil, false
 		}
-		folder.Folder.Items = append(folder.Folder.Items, tiles...)
-		store.GrowFolderHolding(tab, t.FolderID) // pushes what it now overlaps below it: never refused for room
+	}
+	return p, true
+}
+
+// addFolder is the category folder a tile of an Add goes in when no folder was chosen: the category's key, name
+// and icon; Note is said when the folder is made (its icon couldn't be used), "" otherwise.
+type addFolder struct {
+	Key, Name, Icon, Note string
+}
+
+// addInto adds tiles (made at the dashboard's New item size) to place in ONE save (store.SaveDashboardAdding):
+// into the chosen folder, or tile i into folders[i]'s folder at the tab's level (one with that name reused, else
+// made where there is room). icons are pages' own pictures, made yours in the save; notes are said with the
+// answer. Refused, nothing added: a site already a tile (named as it was checked), a picture the door refuses,
+// what every save refuses.
+func (r *Router) addInto(w http.ResponseWriter, req *http.Request, place *addPlace, tiles []*store.Item, folders []addFolder,
+	icons []store.FoundIcon, notes []string) {
+	d, tab := place.d, place.tab
+	// The new tiles by id, to name a refused one by the name and address that were checked (the row's Edit…
+	// changes in).
+	added := map[string]bool{}
+	byItem := map[string]*store.Item{}
+	for _, it := range tiles {
+		added[it.ID], byItem[it.ID] = true, it
+	}
+	if place.folder != nil {
+		place.folder.Folder.Items = append(place.folder.Folder.Items, tiles...)
+		store.GrowFolderHolding(tab, place.folder.ID) // pushes what it now overlaps below it: never refused for room
 	} else {
-		// One folder per category, in the order each first appears; a category that no longer exists files under
-		// Other (the results page says so before Add).
+		// One folder per category, in the order each first appears.
 		var order []string
 		byCat := map[string][]*store.Item{}
-		infos := map[string]discovery.CategoryInfo{}
-		for i, res := range ordered {
-			info, _ := discovery.ResolveCategory(res.Category, cats)
-			if _, seen := byCat[info.Slug]; !seen {
-				order = append(order, info.Slug)
-				infos[info.Slug] = info
+		infos := map[string]addFolder{}
+		for i, f := range folders {
+			if _, seen := byCat[f.Key]; !seen {
+				order = append(order, f.Key)
+				infos[f.Key] = f
 			}
-			byCat[info.Slug] = append(byCat[info.Slug], tiles[i])
+			byCat[f.Key] = append(byCat[f.Key], tiles[i])
 		}
 		space := tabSpace(tab)
 		for _, cat := range order {
 			info := infos[cat]
-			if f := tabFolderNamed(tab, info.DisplayName); f != nil {
+			if f := tabFolderNamed(tab, info.Name); f != nil {
 				f.Folder.Items = append(f.Folder.Items, byCat[cat]...)
 				store.GrowFolderHolding(tab, f.ID)
 				continue
 			}
-			f, note, ae := newCategoryFolderItem(info, byCat[cat], d.NewItemSize)
+			f, ae := newCategoryFolderItem(info.Name, info.Icon, byCat[cat], d.NewItemSize)
 			if ae != nil {
 				writeAPIError(w, ae)
 				return
 			}
-			if note != "" {
-				notes = append(notes, note)
+			if info.Note != "" {
+				notes = append(notes, info.Note)
 			}
 			fw, fh := store.FolderBoxFor(f, len(byCat[cat]), promoteTilesPerRow)
 			b := space.placeCells(0, float64(fw), float64(fh))
@@ -159,7 +203,7 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 		}
 	}
 	pics := store.NewPictures(filepath.Join(r.config.DataDir, "pictures"))
-	tree, err := pics.SaveDashboardAdding(req.Context(), r.storeDB, d, base, added, icons)
+	tree, err := pics.SaveDashboardAdding(req.Context(), r.storeDB, d, place.base, added, icons)
 	if err != nil {
 		var already *store.AlreadyATile
 		var iconRefused *store.FoundIconRefused
@@ -177,7 +221,7 @@ func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *pr
 		writeAPIError(w, tablesRefusal(err, d.ID, promoteDashboardGone))
 		return
 	}
-	resp := map[string]interface{}{"promoted": len(ordered), "dashboardPath": tree.Dashboard.Path, "dashboardId": tree.Dashboard.ID}
+	resp := map[string]interface{}{"promoted": len(tiles), "dashboardPath": tree.Dashboard.Path, "dashboardId": tree.Dashboard.ID}
 	r.answerAfterTablesWrite(req, resp, notes)
 	writeJSON(w, resp)
 }
@@ -193,25 +237,18 @@ func tabFolderNamed(tab *store.Tab, name string) *store.Item {
 	return nil
 }
 
-// newCategoryFolderItem is the folder Add makes for one category, holding its tiles: made in HOPS (own size
-// items, the Flat shape, its title shown, open), at the dashboard's New item size, with the category's icon.
-// Its box is set by the caller.
-func newCategoryFolderItem(info discovery.CategoryInfo, tiles []*store.Item, newSize string) (*store.Item, string, *apiError) {
+// newCategoryFolderItem is the folder Add makes for one category (name, icon), holding its tiles: made in HOPS
+// (own size items, the Flat shape, its title shown, open), at the dashboard's New item size. Its box is set by the
+// caller.
+func newCategoryFolderItem(name, icon string, tiles []*store.Item, newSize string) (*store.Item, *apiError) {
 	id, ae := newNodeID("folder")
 	if ae != nil {
-		return nil, "", ae
+		return nil, ae
 	}
-	f := &store.Item{ID: id, Kind: store.KindFolder, Name: info.DisplayName, Size: newSize,
+	return &store.Item{ID: id, Kind: store.KindFolder, Name: name, Size: newSize, Icon: icon,
 		Folder: &store.Folder{Open: true, ItemSizing: "own", // own size: no one contents size (decision 4); boxed as Medium
 			Shape: configdoc.ShapeCreated, ShowTitle: true,
-			Items: tiles}}
-	iconName, iconURL := categoryIconFields(info.Icon)
-	icon, ok := builtInIconOf(iconName, iconURL)
-	f.Icon = icon
-	if !ok {
-		return f, oldPictureNote("the folder", info.DisplayName), nil
-	}
-	return f, "", nil
+			Items: tiles}}, nil
 }
 
 // builtInIconOf is the tree's icon for an icon given by name (a built-in's key, kept as it is) or by a picture

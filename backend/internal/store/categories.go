@@ -328,3 +328,32 @@ func inTx(ctx context.Context, db *sql.DB, fn func(q querier) error) error {
 	}
 	return nil
 }
+
+// CategoryFolder is a Discovery category as Discovery's Add makes its folder: its name, and its icon ("" none
+// chosen, "none" No icon, a built-in icon's key or "yours:<id>").
+type CategoryFolder struct {
+	Name, Icon string
+}
+
+// discoveryCategoriesReadFailed: the Discovery categories couldn't be read.
+const discoveryCategoriesReadFailed = "couldn't read the Discovery categories. Reload the page; if it keeps happening, " +
+	"restart HOPS from Settings › Global settings"
+
+// DiscoveryCategoryFolders is every Discovery category by its ref (a built-in's key, or "yours:<id>"): HOPS's
+// built-ins and yours, as Manage categories lists them. A built-in category this HOPS doesn't have is named by its
+// key, with no icon.
+func DiscoveryCategoryFolders(ctx context.Context, db *sql.DB) (map[string]CategoryFolder, error) {
+	cats, err := listCategories(ctx, db, DiscoveryCategories)
+	if err != nil {
+		return nil, failure(discoveryCategoriesReadFailed, "reading the Discovery categories", err)
+	}
+	out := make(map[string]CategoryFolder, len(cats.ordered))
+	for _, c := range cats.ordered {
+		f := CategoryFolder{Name: c.name, Icon: c.icon.Ref}
+		if c.noIcon {
+			f.Icon = "none"
+		}
+		out[c.ref] = f
+	}
+	return out, nil
+}
