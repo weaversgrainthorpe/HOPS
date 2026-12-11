@@ -706,6 +706,13 @@ export interface ScanAnswer {
   problems?: string[];
 }
 
+/** Go: store.FileCheckAnswer */
+export interface FileCheckAnswer {
+  upload: FileFacts;
+  scan?: LatestScan;
+  messages?: string[];
+}
+
 /** Go: store.ScanLive */
 export interface ScanLive {
   phase: string;

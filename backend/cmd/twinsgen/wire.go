@@ -121,7 +121,7 @@ func wireRoots() []any {
 		// The admin's notices (GET /api/config's `notices`, review 3.6c B13).
 		store.Notice{}, store.NoticeLink{}, store.NoticeLine{},
 		// Discovery's latest scan (phase 3.7b): GET /api/discovery/scan's answer, and a row's Edit… changes.
-		store.ScanAnswer{}, store.ScanLive{}, store.LatestScan{}, store.ShownResult{}, store.Edits{}, store.FileFacts{}, store.ScanFile{},
+		store.ScanAnswer{}, store.FileCheckAnswer{}, store.ScanLive{}, store.LatestScan{}, store.ShownResult{}, store.Edits{}, store.FileFacts{}, store.ScanFile{},
 		store.DomainCheck{}, store.ResultPath{}, store.LeftOut{}, store.Gateway{}, store.SlowHost{}, store.FileEntry{},
 		store.Warning{}}
 }

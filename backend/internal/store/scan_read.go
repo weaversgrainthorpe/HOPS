@@ -568,6 +568,19 @@ type ScanAnswer struct {
 	Problems []string `json:"problems,omitempty"`
 }
 
+// FileCheckAnswer is POST /api/discovery/scan/file's answer (phase 3.7b, the wire): what the upload read from the
+// file, and the check it started as the latest scan.
+type FileCheckAnswer struct {
+	Upload FileFacts `json:"upload"`
+	// Scan: the check, read whole as GET /api/discovery/scan reads it; absent when the file had nothing to check,
+	// or when the check started but couldn't be read back (Messages then says so).
+	Scan *LatestScan `json:"scan,omitempty"`
+	// Messages: what the page says as it is when there is no check to show: nothing found in the file, a JSON file
+	// that couldn't be read, or a check that started but couldn't be read back. A started check says the file's
+	// problems on its own page, as its warnings.
+	Messages []string `json:"messages,omitempty"`
+}
+
 // ScanLive is what HOPS is doing on the running scan, from memory (never stored).
 type ScanLive struct {
 	// Phase: the step it is on, in words ("" between steps).

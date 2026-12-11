@@ -81,36 +81,80 @@ type fileUploadAnswer struct {
 	Messages []string `json:"messages"`
 }
 
-func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request) {
+// readUploadedFile reads a file's text sent to a check route and picks out its addresses, within the upload limits:
+// at most FileSitesMaxBytes (also for a body of no declared length), one upload read at a time, and a file built to
+// use up memory refused. ok false: the refusal is written. Otherwise the caller holds the upload slot until it calls
+// done. Both file routes use it (the old /api/discovery/file-sites until phase 3.7b's b18, and
+// /api/discovery/scan/file).
+func (r *Router) readUploadedFile(w http.ResponseWriter, req *http.Request) (ex discovery.Extracted, done func(), ok bool) {
 	if req.ContentLength > FileSitesMaxBytes {
 		writeJSONError(w, fileSitesTooBigText, http.StatusRequestEntityTooLarge)
-		return
+		return ex, nil, false
 	}
 	select {
 	case r.fileUploadSlot <- struct{}{}:
-		defer func() { <-r.fileUploadSlot }()
 	default:
 		writeJSONError(w, fileSitesUploadBusy, http.StatusConflict)
-		return
+		return ex, nil, false
 	}
+	done = func() { <-r.fileUploadSlot }
 	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, FileSitesMaxBytes))
 	if err != nil {
+		done()
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			writeJSONError(w, fileSitesTooBigText, http.StatusRequestEntityTooLarge)
-			return
+			return ex, nil, false
 		}
 		writeJSONError(w, "HOPS couldn't read the file you sent. Try again.", http.StatusBadRequest)
-		return
+		return ex, nil, false
 	}
-	ex := discovery.ExtractAddresses(string(body))
+	ex = discovery.ExtractAddresses(string(body))
 	if ex.Refused != "" {
 		// A file built to use up memory (nmap XML nested too deep, JSON
 		// with far more pieces than a real proxy file): refused
 		// in plain words, and nothing is kept.
+		done()
 		writeJSONError(w, ex.Refused, http.StatusBadRequest)
+		return ex, nil, false
+	}
+	return ex, done, true
+}
+
+// uploadFacts is what an upload read from its file, as a check keeps it.
+func uploadFacts(ex discovery.Extracted) discovery.FileUploadNotes {
+	return discovery.FileUploadNotes{Found: len(ex.Addresses) + ex.NotRead, NotRead: ex.NotRead, NmapOther: ex.NmapOther,
+		NmapSkipped: ex.NmapSkipped, NmapUnread: ex.NmapUnreadable, CaddyUnread: ex.CaddyUnreadable,
+		JSONUnread: ex.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired,
+		ProxyNoAddress: ex.ProxyNoAddress, ProxyTooDeep: ex.ProxyTooDeep, NPMUnread: ex.NPMUnreadable,
+		CaddyNoSites: ex.CaddyNoSites, ProxySites: ex.ProxySites, ProxyPatterns: ex.ProxyPatterns}
+}
+
+// jsonUnreadWords: a JSON file that couldn't be read, said when no check starts (a started check says it on its
+// results page, in the same words).
+func jsonUnreadWords(ex discovery.Extracted) []string {
+	var out []string
+	if ex.CaddyUnreadable {
+		out = append(out, discovery.FileCaddyUnreadableText)
+	}
+	switch {
+	case ex.NPMUnreadable:
+		out = append(out, discovery.FileNPMUnreadableText)
+	case ex.JSONUnreadable:
+		out = append(out, discovery.FileJSONUnreadableText)
+	}
+	if ex.CaddyNoSites {
+		out = append(out, discovery.FileCaddyNoSitesText)
+	}
+	return out
+}
+
+func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request) {
+	ex, done, ok := r.readUploadedFile(w, req)
+	if !ok {
 		return
 	}
+	defer done()
 	ans := fileUploadAnswer{
 		Found: len(ex.Addresses) + ex.NotRead, NmapOther: ex.NmapOther, NotRead: ex.NotRead,
 		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable, CaddyUnreadable: ex.CaddyUnreadable,
@@ -122,32 +166,14 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	// When no check starts, the page shows only these sentences, so a JSON
 	// file that couldn't be read is said here (a started check says it on its
 	// results page, in the same words).
-	jsonUnread := func() {
-		if ex.CaddyUnreadable {
-			ans.Messages = append(ans.Messages, discovery.FileCaddyUnreadableText)
-		}
-		switch {
-		case ex.NPMUnreadable:
-			ans.Messages = append(ans.Messages, discovery.FileNPMUnreadableText)
-		case ex.JSONUnreadable:
-			ans.Messages = append(ans.Messages, discovery.FileJSONUnreadableText)
-		}
-		if ex.CaddyNoSites {
-			ans.Messages = append(ans.Messages, discovery.FileCaddyNoSitesText)
-		}
-	}
+	jsonUnread := func() { ans.Messages = append(ans.Messages, jsonUnreadWords(ex)...) }
 	if len(ex.Addresses) == 0 {
 		ans.Messages = append(ans.Messages, fileSitesNoneFoundText)
 		jsonUnread()
 		writeJSON(w, ans)
 		return
 	}
-	notes := discovery.FileUploadNotes{Found: ans.Found, NotRead: ans.NotRead, NmapOther: ans.NmapOther,
-		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable, CaddyUnread: ans.CaddyUnreadable,
-		JSONUnread: ans.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired, ProxyNoAddress: ex.ProxyNoAddress, ProxyTooDeep: ex.ProxyTooDeep,
-		NPMUnread: ex.NPMUnreadable, CaddyNoSites: ex.CaddyNoSites, ProxySites: ex.ProxySites,
-		ProxyPatterns: ex.ProxyPatterns}
-	id, busy, err := r.startFileCheck(req, discovery.PlanFromExtracted(ex), notes)
+	id, busy, err := r.startFileCheck(req, discovery.PlanFromExtracted(ex), uploadFacts(ex))
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
 		writeJSONError(w, plainFailureNext("HOPS couldn't start checking the addresses", err, "Give it the file again; "+plainerr.IfItKeepsHappening+"."), http.StatusInternalServerError)
