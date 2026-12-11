@@ -24,7 +24,7 @@ test('protected endpoints reject unauthenticated GET with 401', async ({ request
     '/api/icons',
     '/api/icon-categories',
     '/api/backgrounds',
-    '/api/discovery/scans',
+    '/api/discovery/scan',
     '/api/discovery/detectors',
   ];
 

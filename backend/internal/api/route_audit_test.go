@@ -123,15 +123,11 @@ var routeClasses = map[string]routeRule{
 	"/api/discovery/scan/diagnostics": {class: classProtected, reason: "the latest discovery scan's diagnostics: read (admin)"},
 	"/api/discovery/scan/results/":    {class: classProtected, reason: "ticks, ignores, files or edits one result of the latest discovery scan; serves its held page icon (admin)"},
 	"/api/discovery/scan/add":         {class: classProtected, reason: "adds results of the latest discovery scan as tiles on a dashboard (admin)"},
-	"/api/discovery/scans":            {class: classProtected, reason: "network discovery scans: list/start (admin)"},
-	"/api/discovery/scans/":           {class: classProtected, reason: "network discovery scan results/cancel/diff (admin)"},
 	"/api/discovery/detectors":        {class: classProtected, reason: "discovery detectors from the tables: list/add (admin)"},
 	"/api/discovery/detectors/":       {class: classProtected, reason: "one discovery detector: edit/on-off/delete/reset/keep mine; reset all (admin)"},
 	"/api/discovery/categories":       {class: classProtected, reason: "discovery categories: list/add (admin)"},
 	"/api/discovery/categories/":      {class: classProtected, reason: "discovery category rename/icon/delete (admin)"},
-	"/api/discovery/diagnostics":      {class: classProtected, reason: "discovery diagnostics (admin)"},
 	"/api/discovery/suggest-cidr":     {class: classProtected, reason: "reveals the server's network layout (admin)"},
-	"/api/discovery/file-sites":       {class: classProtected, reason: "sites from a file: upload (admin; the check fetches home addresses)"},
 	"/api/lookup":                     {class: classProtected, reason: "fetches an admin-typed address from the server (outbound request; SSRF policy in discovery.LookupURL) (admin)"},
 	"/api/frame-check":                {class: classProtected, reason: "asks an admin-typed address whether it opens Inside HOPS (outbound request through the status checker's guarded probe) (admin)"},
 	"/api/icon-categories/":           {class: classProtected, reason: "icon category writes (admin)"},
@@ -173,8 +169,6 @@ var sentinelProbes = [][2]string{
 	{"POST", "/api/frame-check"},
 	{"GET", "/api/icons/usage"},
 	{"GET", "/api/backgrounds/usage"},
-	{"GET", "/api/discovery/scans"},
-	{"GET", "/api/discovery/scans/some-scan/diff"},
 	{"GET", "/api/discovery/scan"},
 	{"POST", "/api/discovery/scan"},
 	{"DELETE", "/api/discovery/scan"},
@@ -191,8 +185,6 @@ var sentinelProbes = [][2]string{
 	{"DELETE", "/api/discovery/detectors/core%2Fplex"},
 	{"POST", "/api/discovery/detectors/core%2Fplex/keep"},
 	{"POST", "/api/discovery/detectors/reset-bundled"},
-	{"GET", "/api/discovery/diagnostics"},
-	{"POST", "/api/discovery/file-sites"},
 	{"GET", "/api/discovery/categories"},
 	{"DELETE", "/api/discovery/categories/some-category"},
 	{"GET", "/api/notices/layered-status-checks-v4/dismiss"},
@@ -454,16 +446,16 @@ func TestRemovedIconRecognitionRoutes(t *testing.T) {
 	}
 }
 
-// Addresses removed in 3.2 (Task 179) answer as any address HOPS doesn't
-// have: the old Check again for sites from a file is not registered, and no
-// detector is read on its own (404); on addresses that still answer
-// something else, the removed method is refused as every other wrong method
-// is (405). No stub says "gone".
+// Addresses removed in 3.2 (Task 179) and in phase 3.7b (b18: Discovery's old scans, Diagnostics and Sites from a
+// file routes, now on /api/discovery/scan) answer as any address HOPS doesn't have: they are not registered, and
+// no detector is read on its own (404); on addresses that still answer something else, the removed method is
+// refused as every other wrong method is (405). No stub says "gone".
 func TestRemovedOldAddresses(t *testing.T) {
 	rt, h, _ := setupTestRouterInDir(t, t.TempDir())
 	session, csrf := loginTestUserWithCSRF(t, h)
 	for _, p := range rt.routes {
-		if p == "/api/discovery/file-sites/check" {
+		switch strings.TrimSuffix(p, "/") {
+		case "/api/discovery/file-sites/check", "/api/discovery/file-sites", "/api/discovery/scans", "/api/discovery/diagnostics":
 			t.Errorf("removed route %q is still registered", p)
 		}
 	}
@@ -472,8 +464,13 @@ func TestRemovedOldAddresses(t *testing.T) {
 		want         int
 	}{
 		{"POST", "/api/discovery/file-sites/check", http.StatusNotFound},
-		{"GET", "/api/discovery/file-sites", http.StatusMethodNotAllowed},
-		{"DELETE", "/api/discovery/file-sites", http.StatusMethodNotAllowed},
+		{"POST", "/api/discovery/file-sites", http.StatusNotFound},
+		{"GET", "/api/discovery/scans", http.StatusNotFound},
+		{"POST", "/api/discovery/scans", http.StatusNotFound},
+		{"GET", "/api/discovery/scans/s1", http.StatusNotFound},
+		{"POST", "/api/discovery/scans/s1/promote", http.StatusNotFound},
+		{"PATCH", "/api/discovery/scans/s1/results/r1", http.StatusNotFound},
+		{"GET", "/api/discovery/diagnostics", http.StatusNotFound},
 		{"GET", "/api/discovery/detectors/core/plex", http.StatusNotFound},
 		{"PUT", "/api/dashboards/d1/settings", http.StatusMethodNotAllowed},
 		{"POST", "/api/icons", http.StatusMethodNotAllowed},

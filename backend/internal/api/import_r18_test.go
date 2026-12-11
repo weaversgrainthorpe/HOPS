@@ -234,29 +234,6 @@ func TestDatabaseCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	}
 }
 
-// R17-2, Discovery's check of a row's tile: a problem the tile dialog has no field for is HOPS's own fault; a problem
-// with a field of the dialog is still named by that field (the admin can change it).
-func TestDiscoveryRowCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
-	logs := logsTo(t)
-	tile := configdoc.Obj{"kind": "box", "type": "link", "url": "http://a.example.lan", "size": "medium"}
-	got := rowTileProblem(tile)
-	full := rowTileRefusal("Proxmox", "https://192.0.2.30:8006/", got).body["error"].(string)
-	t.Logf("DISCOVERY refusal (HOPS's own check): %s", full)
-	const want = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts.`
-	if full != want {
-		t.Errorf("got %q\nwant %q", full, want)
-	}
-	if !strings.Contains(logs.String(), `kind is \"box\"`) {
-		t.Errorf("the problem isn't in the log:\n%s", logs.String())
-	}
-	tile = configdoc.Obj{"kind": "tile", "type": "link", "url": "http://a.example.lan", "size": "huge"}
-	if got := rowTileProblem(tile); !strings.HasPrefix(got, `Size is "huge"`) {
-		t.Errorf("a field of the dialog: %q", got)
-	} else if full := rowTileRefusal("Proxmox", "", got).body["error"].(string); !strings.HasSuffix(full, rowAddHint) {
-		t.Errorf("a field of the dialog keeps its hint: %q", full)
-	}
-}
-
 // R17-2, the import's check of every dashboard with the new ones added.
 func TestImportMergeCheckIsPlain(t *testing.T) {
 	logs := logsTo(t)

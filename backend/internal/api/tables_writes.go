@@ -76,9 +76,9 @@ func lookOnlyOpenPictures(method, path string) bool {
 
 // lookOnlyOpenDiscovery: method and path are one of Discovery's changes phase 3.7b moved to the latest-scan tables
 // (discovery_scan.go, discovery_scan_result.go, discovery_scan_add.go) and the tables (discovery_detectors.go,
-// discovery_categories.go), and only those so far: starting a scan (which also remembers its domain for the next New
-// scan form), a check of the addresses in a file, Cancel, Clear, a change to one of its results (tick, ignore,
-// category, Edit…), Add, and the detectors' and the categories' changes. Only Add and the detectors' and the
+// discovery_categories.go), and only those: starting a scan (which also remembers its domain for the next New scan
+// form), a check of the addresses in a file, Cancel, Clear, a change to one of its results (tick, ignore, category,
+// Edit…), Add, and the detectors' and the categories' changes. Only Add and the detectors' and the
 // categories' changes are on tablesChange (discoveryAdd, discoveryDetectors, discoveryCategories): the others make
 // no backup first (owner, 2026-12-11, D1 "a": the scan's own working data is the latest scan only, made again by
 // scanning, and a backup for each would push useful backups out of the number kept); Add writes tiles, and a

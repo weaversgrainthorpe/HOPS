@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 type apiClient struct {
@@ -443,25 +442,4 @@ func storedDash(t *testing.T, db *sql.DB, id string) configdoc.Obj {
 		t.Fatalf("dashboard %s missing", id)
 	}
 	return d
-}
-
-// seedScan inserts a complete scan with one pending result in the old copy and returns the ids.
-func seedScan(t *testing.T, db *sql.DB) (scanID, resultID string) {
-	t.Helper()
-	st := discovery.NewStore(db)
-	scanID, resultID = "scan-0001", "result-0001"
-	if _, err := st.CreateScan(scanID, "10.0.0.0/24", "passive", "t", 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := seedOldResult(db, &discovery.Result{
-		ID: resultID, ScanID: scanID, Host: "10.0.0.5", Port: 80, DetectorID: "x",
-		Confidence: "high", Category: discovery.CategoryOther, SuggestedName: "Thing",
-		SuggestedURL: "http://10.0.0.5", CurateState: discovery.CuratePending,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.SetScanState(scanID, discovery.StateComplete, ""); err != nil {
-		t.Fatal(err)
-	}
-	return
 }

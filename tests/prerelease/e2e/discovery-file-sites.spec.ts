@@ -21,18 +21,16 @@ async function headers(page: Page) {
 /** No scan may be running (a file check needs the one scan slot). */
 async function cleanSlate(page: Page) {
 	const h = await headers(page);
-	const active = async (): Promise<string[]> => {
-		const r = await page.request.get('/api/discovery/scans');
-		expect(r.ok(), `list scans: ${r.status()}`).toBeTruthy();
-		return ((await r.json()).scans ?? [])
-			.filter((s: { state: string }) => s.state === 'running' || s.state === 'pending')
-			.map((s: { id: string }) => s.id);
+	const running = async (): Promise<boolean> => {
+		const r = await page.request.get('/api/discovery/scan');
+		expect(r.ok(), `the latest scan: ${r.status()}`).toBeTruthy();
+		return (await r.json()).scan?.state === 'running';
 	};
-	for (const id of await active()) {
-		const c = await page.request.post(`/api/discovery/scans/${id}/cancel`, { headers: h });
-		expect([200, 202, 204, 409].includes(c.status()), `cancel scan ${id}: ${c.status()}`).toBeTruthy();
+	if (await running()) {
+		const c = await page.request.post('/api/discovery/scan/cancel', { headers: h });
+		expect([200, 404, 409].includes(c.status()), `cancel the scan: ${c.status()}`).toBeTruthy();
 	}
-	await expect.poll(active, { message: 'earlier scans stopped', timeout: 15_000 }).toEqual([]);
+	await expect.poll(running, { message: 'the earlier scan stopped', timeout: 15_000 }).toBe(false);
 }
 
 test.describe.configure({ mode: 'serial' });

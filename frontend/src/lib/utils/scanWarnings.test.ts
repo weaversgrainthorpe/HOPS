@@ -15,7 +15,7 @@ describe('warningsHeading (Task 72 fix round 1, I-1)', () => {
   // Review 3.6c list r9, R9-6 (tenet 12): THE group heading (app.css .line-group-heading) never ends with a colon,
   // as "Check these", "You may want to look at" and "Nothing to do" don't.
   it('no heading ends with a colon', () => {
-    for (const state of ['running', 'pending', 'failed', 'cancelled', 'complete', 'promoted']) {
+    for (const state of ['running', 'pending', 'failed', 'cancelled', 'complete']) {
       for (const noun of ['scan', 'check'] as const) expect(warningsHeading(state, noun)).not.toMatch(/:\s*$/);
     }
   });

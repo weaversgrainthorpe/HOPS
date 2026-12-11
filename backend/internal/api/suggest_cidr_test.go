@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net"
+	"net/http"
 	"testing"
 )
 
@@ -36,5 +37,43 @@ func TestSuggestLocalCIDRNeverMadeUp(t *testing.T) {
 	interfaceAddrs = nets("100.64.3.7/10", "192.168.7.20/16")
 	if c, why := suggestLocalCIDR(); c != "192.168.7.0/24" || why != "" {
 		t.Errorf("home network: %q %q", c, why)
+	}
+}
+
+// Task 116: the New scan page's count includes the gateway, so suggest-cidr
+// says which it is; none found gives none (and a link-local one never).
+// (Moved here from the old Diagnostics tests, phase 3.7b b18.)
+func TestSuggestCIDRGivesGateway(t *testing.T) {
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	t.Cleanup(r.discoveryOrch.Stop)
+	c := newClient(t, h)
+	get := func() map[string]interface{} {
+		t.Helper()
+		code, m := c.do(http.MethodGet, "/api/discovery/suggest-cidr", nil)
+		if code != http.StatusOK {
+			t.Fatalf("suggest-cidr: %d %v", code, m)
+		}
+		return m
+	}
+	if m := get(); m["gateway"] != nil {
+		t.Fatalf("no gateway = %v", m)
+	}
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "192.168.1.1", nil })
+	if m := get(); m["gateway"] != "192.168.1.1" || m["gatewayKind"] != "router" || m["gatewayUnknown"] != nil {
+		t.Fatalf("gateway = %v", m)
+	}
+	// A public gateway is never checked, so never counted.
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "203.0.113.1", nil })
+	if m := get(); m["gateway"] != nil {
+		t.Fatalf("public = %v", m)
+	}
+	// Routes that can't be read: said.
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "", errors.New("permission denied") })
+	if m := get(); m["gateway"] != nil || m["gatewayUnknown"] != true {
+		t.Fatalf("unreadable = %v", m)
+	}
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "169.254.0.1", nil })
+	if m := get(); m["gateway"] != nil {
+		t.Fatalf("link-local = %v", m)
 	}
 }

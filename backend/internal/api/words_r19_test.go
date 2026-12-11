@@ -143,13 +143,6 @@ func TestUploadRefusalOfHOPSsOwnCheckSaysWhatNext(t *testing.T) {
 	}
 }
 
-// r19Fault is a problem of HOPS's own check that no field of the tile dialog holds.
-func r19Fault(configdoc.Obj) error {
-	return &configdoc.VerifyError{Problems: []string{`tile "Proxmox" ("` + rowCheckID + `"): kind is "box", want "tile"`}}
-}
-
-const r19DiscoveryFault = `The settings for "Proxmox" at https://192.0.2.30:8006/ were refused: HOPS's own check found something in them that HOPS can't put right. This is a fault in HOPS, not something you did: please report it in ` + r19Where + `. Settings › Logs has the technical reason, until HOPS next restarts.`
-
 // R18-5: HOPS's own conversion of a HOPS 2 file failing its check is HOPS's fault.
 func TestHOPS2ConversionCheckFailureIsHOPSsFault(t *testing.T) {
 	importMigrationCheckForTest = func(_, _ configdoc.Obj) error {

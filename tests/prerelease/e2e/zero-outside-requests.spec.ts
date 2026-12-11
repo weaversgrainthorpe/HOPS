@@ -198,12 +198,12 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
   test.skip(true, 'starting a discovery scan is refused in the look-only preview until discovery moves over (phase 3.7)'); // weakened-test: allow refused by the look-only preview until phase 3.7
   const scan = await startScan(page, { leaveRunning: true });
   await expect
-    .poll(async () => (await (await page.request.get(`/api/discovery/scans/${scan}`)).json()).scan.state, { timeout: 60_000 })
+    .poll(async () => (await (await page.request.get('/api/discovery/scan')).json()).scan?.state, { timeout: 60_000 })
     .toBe('complete');
   await page.goto(`/settings/discovery/${scan}`);
   await expect(page.getByRole('heading', { name: 'Scan results', level: 2 })).toBeVisible({ timeout: 10_000 });
   await page.waitForLoadState('networkidle');
-  await page.goto(`/settings/discovery/diagnostics?scan=${scan}`);
+  await page.goto('/settings/discovery/diagnostics');
   await expect(page.getByTestId('gateway')).toBeVisible({ timeout: 10_000 });
   await page.waitForLoadState('networkidle');
 

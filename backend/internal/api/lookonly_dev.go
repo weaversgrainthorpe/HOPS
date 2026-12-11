@@ -60,7 +60,7 @@ var lookOnlyAreas = []struct {
 	{"settings", lookOnlyOpenSettings},                               // phase 3.5
 	{"backups", lookOnlyOpenBackups},                                 // phase 3.6a (restoring one: 3.6b)
 	{"Settings › Database", lookOnlyOpenDatabase},                    // phase 3.6d
-	{"Discovery", lookOnlyOpenDiscovery},                             // phase 3.7b (so far: start, file check, Cancel, Clear, a result, Add, detectors, categories)
+	{"Discovery", lookOnlyOpenDiscovery},                             // phase 3.7b (every change: start, file check, Cancel, Clear, a result, Add, detectors, categories)
 }
 
 // lookOnlyAreaOpen: method and path belong to an area on lookOnlyAreas.

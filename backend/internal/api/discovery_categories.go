@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -132,19 +131,4 @@ func (r *Router) handleDiscoveryCategoriesItem(w http.ResponseWriter, req *http.
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
-}
-
-// ---- the old discovery store's categories, for the old routes that still read them until 3.7b b18 -------------
-
-// discoveryCategoryList is the old store's merged list (the old Add and a result's category on the old scan routes).
-func (r *Router) discoveryCategoryList() ([]discovery.CategoryInfo, error) {
-	return r.discoveryStore.Categories()
-}
-
-// categoryIconFields: the folder fields for an old category's icon (an image is the folder's iconUrl).
-func categoryIconFields(icon string) (name, url string) {
-	if strings.HasPrefix(icon, "/") {
-		return "", icon
-	}
-	return icon, ""
 }

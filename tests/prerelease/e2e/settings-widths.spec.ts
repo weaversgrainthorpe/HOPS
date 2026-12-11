@@ -206,8 +206,8 @@ test.describe('settings widths', () => {
 
 	test('the empty Discovery list box uses the full width', async ({ page }) => {
 		await page.setViewportSize({ width: 1920, height: 900 });
-		await page.route('**/api/discovery/scans', (r) =>
-			r.request().method() === 'GET' ? r.fulfill({ json: { scans: [] } }) : r.continue()
+		await page.route('**/api/discovery/scan', (r) =>
+			r.request().method() === 'GET' ? r.fulfill({ json: { scan: null } }) : r.continue()
 		);
 		await open(page, '/settings/discovery', 'Discovery');
 		const box = page.locator('.empty-state');

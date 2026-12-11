@@ -3,58 +3,21 @@ package api
 import (
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"path/filepath"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Discovery's Add on the new tables (the data rework, phase 3.3; design §4.3): the found sites become link tiles on
 // the chosen dashboard in ONE save (store.SaveDashboardAdding), as Add does today: into the chosen folder, or one
 // folder per category at the tab's level. "Added" is worked out live (design §2.11, R15): no mark is written, and a
-// site already a tile on any dashboard is refused inside the save's transaction. The scan and its results are still
-// the old code's until phase 3.7.
+// site already a tile on any dashboard is refused inside the save's transaction. The ticked results are the latest
+// scan's (handleScanAdd, discovery_scan_add.go).
 
 const promoteDashboardGone = "The dashboard you chose is no longer on HOPS. Reload the page and choose again."
-
-// promoteInTables adds ordered (the ticked results of the old scan copy, loaded and checked by handlePromoteScan) to
-// t. It goes with the old routes (phase 3.7b step b18); Add from the latest scan is handleScanAdd.
-func (r *Router) promoteInTables(w http.ResponseWriter, req *http.Request, t *promoteTarget, ordered []*discovery.Result, cats []discovery.CategoryInfo) {
-	place, ok := r.addPlaceOf(w, req, t)
-	if !ok {
-		return
-	}
-	var icons []store.FoundIcon
-	tiles := make([]*store.Item, len(ordered))
-	folders := make([]addFolder, len(ordered))
-	var notes []string
-	for i, res := range ordered {
-		it, icon, note, ae := resultItem(res, place.d.NewItemSize)
-		if ae != nil {
-			writeAPIError(w, ae)
-			return
-		}
-		if note != "" {
-			notes = append(notes, note)
-		}
-		if icon != nil {
-			icons = append(icons, *icon)
-		}
-		info, _ := discovery.ResolveCategory(res.Category, cats)
-		iconName, iconURL := categoryIconFields(info.Icon)
-		icon2, iconOK := builtInIconOf(iconName, iconURL)
-		folders[i] = addFolder{Key: info.Slug, Name: info.DisplayName, Icon: icon2}
-		if !iconOK {
-			folders[i].Note = oldPictureNote("the folder", info.DisplayName)
-		}
-		tiles[i] = it
-	}
-	r.addInto(w, req, place, tiles, folders, icons, notes)
-}
 
 // addPlace is where an Add puts its tiles: the dashboard (read now, at revision base; a new one is made in the
 // save), the tab, and the folder chosen (nil: one folder per category at the tab's level).
@@ -145,9 +108,9 @@ func (r *Router) addPlaceOf(w http.ResponseWriter, req *http.Request, t *promote
 }
 
 // addFolder is the category folder a tile of an Add goes in when no folder was chosen: the category's key, name
-// and icon; Note is said when the folder is made (its icon couldn't be used), "" otherwise.
+// and icon.
 type addFolder struct {
-	Key, Name, Icon, Note string
+	Key, Name, Icon string
 }
 
 // addInto adds tiles (made at the dashboard's New item size) to place in ONE save (store.SaveDashboardAdding):
@@ -192,9 +155,6 @@ func (r *Router) addInto(w http.ResponseWriter, req *http.Request, place *addPla
 			if ae != nil {
 				writeAPIError(w, ae)
 				return
-			}
-			if info.Note != "" {
-				notes = append(notes, info.Note)
 			}
 			fw, fh := store.FolderBoxFor(f, len(byCat[cat]), promoteTilesPerRow)
 			b := space.placeCells(0, float64(fw), float64(fh))
@@ -251,112 +211,6 @@ func newCategoryFolderItem(name, icon string, tiles []*store.Item, newSize strin
 			Items: tiles}}, nil
 }
 
-// builtInIconOf is the tree's icon for an icon given by name (a built-in's key, kept as it is) or by a picture
-// HOPS serves: a packaged Dashboard Icon (/api/icons/dashboard/<name>.svg) is the built-in "app:<name>" (one HOPS
-// doesn't have is refused by the save, naming the tile). false: the picture is one in the icon library of before
-// HOPS moved to its new storage, which the tree can't point at (the item gets no icon, and the answer says so).
-func builtInIconOf(name, url string) (string, bool) {
-	switch {
-	case url == "":
-		return name, true
-	case strings.HasPrefix(url, discovery.DashboardIconPrefix):
-		return "app:" + strings.TrimSuffix(strings.TrimPrefix(url, discovery.DashboardIconPrefix), ".svg"), true
-	}
-	// A built-in's name given as well is not used: the picture is the icon the admin saw, never swapped silently.
-	return "", false
-}
-
-// oldPictureNote says that what was added has no icon because its picture is from before the new storage.
-func oldPictureNote(what, name string) string {
-	return fmt.Sprintf("Added without its icon: %s %q (its picture is from before HOPS moved to its new storage); choose one in its Edit.",
-		what, name)
-}
-
-// resultItem is the link tile Add makes from res, with the Edit… changes the row holds, at size newSize unless
-// the row was given one; a page's own icon (a data: picture) is made one of yours first. note says the tile was
-// added without its icon (a picture from before the new storage), when so. icon is the page's own picture, to
-// be made one of yours in the save (nil for none).
-func resultItem(res *discovery.Result, newSize string) (it *store.Item, icon *store.FoundIcon, note string, ae *apiError) {
-	ov := res.CurateOverrides
-	name := res.SuggestedName
-	if v, ok := ov["name"].(string); ok && v != "" {
-		name = v
-	}
-	address := res.SuggestedURL
-	if v, ok := ov["url"].(string); ok && v != "" {
-		address = v
-	}
-	if ae := checkResultOverrides(name, address, ov); ae != nil {
-		return nil, nil, "", ae
-	}
-	id, ae := newNodeID("tile")
-	if ae != nil {
-		return nil, nil, "", ae
-	}
-	it = &store.Item{ID: id, Kind: store.KindLink, Name: name, Size: newSize, Description: res.SuggestedDesc,
-		Link: &store.Link{URL: address}}
-	if v, ok := ov["description"].(string); ok {
-		it.Description = v
-	}
-	if v, ok := ov["size"].(string); ok && v != "" {
-		it.Size = v
-	}
-	if v, ok := ov["openMode"].(string); ok && v != "newtab" {
-		it.Link.OpenMode = v
-	}
-	if v, ok := ov[configdoc.AwayURLKey].(string); ok {
-		it.Link.AwayURL = v
-	}
-	if sc, ok := ov["statusCheck"].(map[string]interface{}); ok {
-		if p := rowStatusCheck(it.Link, sc); p != "" {
-			return nil, nil, "", rowTileRefusal(name, address, "Status check: "+p)
-		}
-	}
-	for key, to := range map[string]*string{"color": &it.Color, "textColor": &it.TextColor, "iconBgColor": &it.IconBgColor} {
-		if v, ok := ov[key].(string); ok {
-			*to = v
-		}
-	}
-	for key, to := range map[string]**float64{"opacity": &it.Opacity, "textOpacity": &it.TextOpacity, "iconOpacity": &it.IconOpacity} {
-		if v, ok := ov[key].(float64); ok {
-			*to = &v
-		}
-	}
-	// The icon: the one the results list shows, or the row's Edit… choice.
-	iconName, iconURL := res.TileIcon, res.TileIconURL
-	_, hasIcon := ov["icon"]
-	_, hasIconURL := ov["iconUrl"]
-	if hasIcon || hasIconURL {
-		iconName, iconURL = "", ""
-		if v, _ := ov["icon"].(string); v != "" {
-			iconName, iconURL = discovery.RouteTileIcon(v)
-		}
-		if v, _ := ov["iconUrl"].(string); v != "" {
-			iconURL = v
-			if n, _ := ov["icon"].(string); !strings.Contains(n, ":") {
-				iconName = ""
-			}
-		}
-	}
-	switch {
-	case ov["noIcon"] == true:
-		it.Icon = "none"
-	case strings.HasPrefix(strings.ToLower(iconURL), "data:"):
-		_, data, err := decodeImageDataURL(iconURL) // the door reads the kind from the bytes themselves
-		if err != nil {
-			return nil, nil, "", rowTileRefusal(name, address, "Icon: "+strings.TrimSuffix(plainWordsOf(err), "."))
-		}
-		icon = &store.FoundIcon{ItemID: it.ID, Name: name, Bytes: data}
-	default:
-		icon, ok := builtInIconOf(iconName, iconURL)
-		it.Icon = icon
-		if !ok {
-			note = oldPictureNote("the tile", name)
-		}
-	}
-	return it, icon, note, nil
-}
-
 // plainWordsOf is an error's plain words: a store refusal or failure says its own; anything else its text.
 func plainWordsOf(err error) string {
 	var p interface{ Plain() string }
@@ -364,36 +218,4 @@ func plainWordsOf(err error) string {
 		return p.Plain()
 	}
 	return err.Error()
-}
-
-// rowStatusCheck sets l's status check from a row's stored settings (enabled, and its rules while it is on: a
-// rule does nothing while the check is off, and the tile can't keep one then, decision 4); a rule HOPS can't use
-// is the problem, in words.
-func rowStatusCheck(l *store.Link, sc map[string]interface{}) string {
-	l.StatusCheck = sc["enabled"] == true
-	if !l.StatusCheck {
-		return ""
-	}
-	if v, has := sc["timeoutSeconds"]; has && v != nil {
-		f, ok := v.(float64)
-		if !ok || f != math.Trunc(f) || f < 1 || f > float64(configdoc.MaxTileTimeoutSeconds) {
-			return fmt.Sprintf("the timeout must be a whole number of seconds from 1 to %d", configdoc.MaxTileTimeoutSeconds)
-		}
-		n := int(f)
-		l.TimeoutSeconds = &n
-	}
-	if v, ok := sc["mustContain"].(string); ok {
-		l.MustContain = v
-	}
-	if v, has := sc["upCodes"]; has && v != nil {
-		s, ok := v.(string)
-		codes, err := configdoc.ParseUpCodes(s)
-		if !ok || err != nil {
-			return "the codes that count as up can't be read (write them like 200-399, 401)"
-		}
-		for _, c := range codes {
-			l.UpCodes = append(l.UpCodes, store.CodeRange{From: c.Lo, To: c.Hi})
-		}
-	}
-	return ""
 }

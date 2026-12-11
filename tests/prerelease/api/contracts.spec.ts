@@ -80,12 +80,15 @@ test('GET /api/logs returns records plus what is missing (start, dropped, capaci
   expect((await request.get('/api/logs?level=loud')).status()).toBe(400);
 });
 
-test('GET /api/discovery/scans returns a scans array', async ({ request }) => {
-  const r = await request.get('/api/discovery/scans');
+test('GET /api/discovery/scan returns the latest scan, null when none has been run', async ({ request }) => {
+  const r = await request.get('/api/discovery/scan');
   expect(r.status()).toBe(200);
   const body = await r.json();
-  expect(body).toHaveProperty('scans');
-  expect(Array.isArray(body.scans)).toBeTruthy();
+  expect(body).toHaveProperty('scan');
+  if (body.scan !== null) {
+    expect(Array.isArray(body.scan.results)).toBeTruthy();
+    expect(body.scan.startedAt).toMatch(/Z$/);
+  }
 });
 
 test('GET /api/discovery/detectors returns the bundled detector list with category+ports+signatures', async ({ request }) => {

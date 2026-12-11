@@ -10,12 +10,10 @@ import (
 // Decision 5 (Task R3.7b): a scan started through the API in a test sends nothing onto the LAN. Every LAN
 // question it asks (mDNS, SSDP, SNMP, names) reaches a refusing stand-in (lan_off_test.go), on either build.
 func TestATestScanThroughTheAPISendsNothingOntoTheLAN(t *testing.T) {
-	r, router, db := setupTestRouterInDir(t, t.TempDir())
-	c := newClient(t, router)
-	seed(t, db)
+	r, c, _ := latestScanRouter(t, nil)
 	before := len(lanSendsRefused())
-	code, resp := c.do("POST", "/api/discovery/scans", map[string]any{"cidr": "192.0.2.0/30", "intensity": "passive"})
-	if code != 201 && code != 200 {
+	code, resp := c.do("POST", "/api/discovery/scan", map[string]any{"ranges": "192.0.2.0/30", "intensity": "passive"})
+	if code != 201 {
 		t.Fatalf("create: %d %v", code, resp)
 	}
 	t.Cleanup(r.discoveryOrch.Stop) // the scan ends with the test

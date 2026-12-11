@@ -81,16 +81,9 @@ func TestSmokeRoutesNoFiveHundred(t *testing.T) {
 		{method: "GET", path: "/api/dead-links"},
 		{method: "PUT", path: "/api/settings/discovery.max_parallel_probes", body: `{"value":"64"}`},
 
-		// Discovery — scans.
-		{method: "GET", path: "/api/discovery/scans"},
-		{method: "POST", path: "/api/discovery/scans", body: `{"cidr":"172.16.0.0/24","intensity":"passive"}`},
-		{method: "GET", path: "/api/discovery/scans/does-not-exist"},
+		// Discovery: the latest scan, its detectors and categories are on the tables, so their smoke is
+		// TestSmokeLatestScanRoutesNoFiveHundred and TestSmokeDetectorRoutesNoFiveHundred (a router with them).
 		{method: "GET", path: "/api/discovery/suggest-cidr"},
-
-		// Discovery — detectors: on the tables, so their smoke is TestSmokeDetectorRoutesNoFiveHundred (a router with them).
-
-		// Discovery — diagnostics.
-		{method: "GET", path: "/api/discovery/diagnostics"},
 
 		// Icons + categories.
 		{method: "GET", path: "/api/icon-categories"},

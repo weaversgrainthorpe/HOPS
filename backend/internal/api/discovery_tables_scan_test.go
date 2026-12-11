@@ -12,13 +12,13 @@ import (
 // A file check started here runs in the latest-scan tables (plan phase 3.7a): started with what the upload
 // read, its progress written, and ended complete.
 func TestAFileCheckRunsInTheTablesWithItsCounts(t *testing.T) {
-	c, r, _ := newFileSitesClient(t)
-	code, out := c.upload("http://127.0.0.1:9/ and 127.0.0.1:7")
-	if code != http.StatusOK || out["found"] != float64(2) {
+	r, c, tables := fileCheckRouterNoOld(t)
+	code, out := uploadCheck(c, "http://127.0.0.1:9/ and 127.0.0.1:7")
+	if code != http.StatusCreated || out["upload"].(map[string]any)["found"] != float64(2) {
 		t.Fatalf("upload: %d %v", code, out)
 	}
-	waitIdle(t, r)
-	got, err := store.ReadScan(context.Background(), settingsDBOf(t, r))
+	waitCheckEnded(t, r, &tables)
+	got, err := store.ReadScan(context.Background(), tables.DB)
 	if err != nil {
 		t.Fatal(err)
 	}

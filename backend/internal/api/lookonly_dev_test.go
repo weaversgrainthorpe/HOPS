@@ -56,7 +56,7 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"/api/dashboards/transfer/undo", "/api/dashboards/order/x", "/api/dashboards/delete/x",
 		"/api/backups/hops-backup-2026-11-30_06-00-00Z_manual.db.gz",
 		"/api/backups/upload", "/api/backups/check", "/api/backups/cleanup", "/api/backups/leftover", "/api/backups/pending-restore",
-		"/api/backups/damaged-copy", "/api/backups/attic-unknown", "/api/pictures/outside/remove", "/api/discovery/scans/1/promote",
+		"/api/backups/damaged-copy", "/api/backups/attic-unknown", "/api/pictures/outside/remove",
 		"/api/discovery/detectors/reset-bundled", "/api/discovery/detectors/core/plex/keep")
 	if len(paths) < 60 {
 		t.Fatalf("only %d routes looked at", len(paths))
@@ -189,7 +189,7 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 			t.Fatalf("visitor %s: %d %s", p, w.Code, w.Body.String())
 		}
 	}
-	for _, p := range []string{"/api/runs", "/api/discovery/scans/1/promote", "/api/settings/x"} {
+	for _, p := range []string{"/api/runs", "/api/settings/x"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, p, strings.NewReader("{}")))
 		var body map[string]any
@@ -397,7 +397,7 @@ func TestLookOnlyStatusBadgeSaysChecksAreOff(t *testing.T) {
 func asObj(v any) map[string]any { m, _ := v.(map[string]any); return m }
 
 // Phase 3.7b: the preview lets Discovery's moved changes reach their handlers (Clear, Cancel here), with no backup
-// first (D1 "a"); the old routes' change to a row and Add stay refused.
+// first (D1 "a").
 func TestLookOnlyLetsDiscoveryScanChangesThrough(t *testing.T) {
 	r, h, db := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
 	t.Cleanup(r.discoveryOrch.Stop)
@@ -413,14 +413,6 @@ func TestLookOnlyLetsDiscoveryScanChangesThrough(t *testing.T) {
 	if code, body := send(t, h, http.MethodPatch, "/api/discovery/scan/results/1", map[string]any{"choice": "ticked"}, session, csrf); code != http.StatusNotFound ||
 		body["error"] != resultGoneText {
 		t.Fatalf("a change to a result in the preview: %d %v", code, body)
-	}
-	if code, body := send(t, h, http.MethodPatch, "/api/discovery/scans/1/results/x", map[string]any{}, session, csrf); code != http.StatusConflict ||
-		body["error"] != lookOnlyText {
-		t.Fatalf("the old change to a result in the preview: %d %v", code, body)
-	}
-	if code, body := send(t, h, http.MethodPost, "/api/discovery/scans/1/promote", map[string]any{}, session, csrf); code != http.StatusConflict ||
-		body["error"] != lookOnlyText {
-		t.Fatalf("the old Add in the preview: %d %v", code, body)
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != 0 {
 		t.Fatalf("%d backups made by Discovery's changes in the preview", n)

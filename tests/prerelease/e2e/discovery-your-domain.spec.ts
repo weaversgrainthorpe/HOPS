@@ -16,10 +16,11 @@ async function setRemembered(page: Page, context: BrowserContext, value: string)
   expect(r.ok(), await r.text()).toBeTruthy();
 }
 
-async function scanCount(page: Page): Promise<number> {
-  const r = await page.request.get('/api/discovery/scans');
-  expect(r.ok(), `list scans: ${r.status()}`).toBeTruthy();
-  return ((await r.json()).scans ?? []).length;
+/** When the latest scan started (null: no scan): a scan that starts changes it. */
+async function latestStarted(page: Page): Promise<string | null> {
+  const r = await page.request.get('/api/discovery/scan');
+  expect(r.ok(), `the latest scan: ${r.status()}`).toBeTruthy();
+  return (await r.json()).scan?.startedAt ?? null;
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -53,25 +54,24 @@ test('Your domain: typed on New scan, refused with how to fix it, kept by the sc
   await expect(page.getByRole('radio', { name: /Listen only/ })).toBeChecked();
 
   // A bad value: refused under the box, the edit kept, no scan started, Start off until it is changed.
-  const before = await scanCount(page);
+  const before = await latestStarted(page);
   await box(page).fill('https://example.com/');
   await start(page).click();
   await expect(page.getByTestId('domain-error')).toContainText('without https:// in front');
   await expect(box(page)).toHaveValue('https://example.com/');
   await expect(start(page)).toBeDisabled();
   await expect(page).toHaveURL(/\/settings\/discovery\/new$/);
-  expect(await scanCount(page)).toBe(before);
+  expect(await latestStarted(page)).toBe(before);
 
   // A good one, typed with capitals: the scan keeps it as HOPS keeps it, and its results say it.
   await box(page).fill('Lab.Example.COM');
   await expect(page.getByTestId('domain-error')).toHaveCount(0);
   await start(page).click();
   await expect(page).toHaveURL(/\/settings\/discovery\/(?!new)[^/]+$/);
-  const id = page.url().split('/').pop()!;
-  const cancel = await page.request.post(`/api/discovery/scans/${id}/cancel`, {
+  const cancel = await page.request.post('/api/discovery/scan/cancel', {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) }
   });
-  expect([200, 202, 204, 409].includes(cancel.status()), `cancel: ${cancel.status()}`).toBeTruthy();
+  expect([200, 409].includes(cancel.status()), `cancel: ${cancel.status()}`).toBeTruthy();
   await expect(page.locator('.sub')).toContainText('Your domain: lab.example.com');
 
   // The next New scan starts with it.

@@ -27,7 +27,6 @@ var ownBodyCap = map[string]string{
 	"/api/backgrounds":              "limited by the upload.max_bytes_background setting (upload_limits.go)",
 	"/api/backgrounds/from-address": "a data: address of up to the upload.max_bytes_background setting (backgrounds_from_address.go)",
 	"/api/helpers/report":           "its own 1 MiB limit and its report-too-large code (helpers_link.go)",
-	"/api/discovery/file-sites":     "a file's text of up to 5 MiB, a fixed limit (file_sites_handlers.go)",
 	"/api/discovery/scan/file":      "a file's text of up to 5 MiB, a fixed limit (file_sites_handlers.go's readUploadedFile)",
 }
 

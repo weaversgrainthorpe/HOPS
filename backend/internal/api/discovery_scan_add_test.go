@@ -17,9 +17,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// POST /api/discovery/scan/add (phase 3.7b step b9): Add from the latest scan in the tables, beside the old route
-// (its tests, discovery_add_tables*_test.go, stay until b18; these are their ports). Made-up addresses only; a
-// page's icon is fetched only from a test server on this computer.
+// POST /api/discovery/scan/add (phase 3.7b step b9): Add from the latest scan in the tables (these are the ports of
+// the old Add's tests, which went with its route in b18). Made-up addresses only; a page's icon is fetched only from
+// a test server on this computer.
 
 const scanAddPath = "/api/discovery/scan/add"
 
@@ -429,6 +429,13 @@ func TestAddFromTheLatestScanRequestChecks(t *testing.T) {
 	}{
 		{"an address that can't be used", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "X", "path": "/api/x"}, "newTab": map[string]any{"name": "T"}}, ids[0]),
 			http.StatusBadRequest, `the address for the new dashboard "X" can't be used`},
+		// Port of TestPromoteNewDashboard_RejectsUnsafePath: an address with a backslash, a line break or a leading space.
+		{"a backslash address", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "Promo", "path": `\evil.test`}, "newTab": map[string]any{"name": "T"}}, ids[0]),
+			http.StatusBadRequest, `the address for the new dashboard "Promo" can't be used`},
+		{"a line break in the address", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "Promo", "path": "/x\n"}, "newTab": map[string]any{"name": "T"}}, ids[0]),
+			http.StatusBadRequest, `the address for the new dashboard "Promo" can't be used`},
+		{"a leading space in the address", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "Promo", "path": " /x"}, "newTab": map[string]any{"name": "T"}}, ids[0]),
+			http.StatusBadRequest, `the address for the new dashboard "Promo" can't be used`},
 		{"a name too long", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": strings.Repeat("n", MaxDashboardNameRunes+1)}, "newTab": map[string]any{"name": "T"}}, ids[0]),
 			http.StatusBadRequest, "name"},
 		{"too many", map[string]any{"target": labTab, "ids": many}, http.StatusBadRequest, "Untick some"},
@@ -681,4 +688,29 @@ func TestAddFromTheLatestScanThatCantReadAddsNothing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// labTab is the Lab dashboard's Main tab of the v2_basic fixture, as Add's target.
+var labTab = map[string]any{"dashboardId": "lab", "tabId": "lab-main"}
+
+// tabItem finds the item id on dashboard d at any depth.
+func tabItem(d *store.Dashboard, id string) *store.Item {
+	var out *store.Item
+	d.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+		if it.ID == id {
+			out = it
+		}
+	})
+	return out
+}
+
+// newTiles is every link tile on d whose id isn't in before.
+func newTiles(d *store.Dashboard, before *store.Dashboard) []*store.Item {
+	var out []*store.Item
+	d.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+		if it.Link != nil && tabItem(before, it.ID) == nil {
+			out = append(out, it)
+		}
+	})
+	return out
 }

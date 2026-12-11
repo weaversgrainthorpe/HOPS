@@ -258,21 +258,28 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   test.setTimeout(300_000);
   // Nothing may leave HOPS (Task 171): refused, and checked at the end.
   const outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
-  // Discovery pages show their scan badges and "Create detector" rows only when there is scan data,
-  // which otherwise depends on what earlier tests left behind. Supply it, so every run checks them.
+  // Discovery pages show their scan badge, its results and "Create detector" rows only when there is a scan,
+  // which otherwise depends on what earlier tests left behind. Supply the latest scan (the wire's shape, every list
+  // present), so every run checks them.
   const now = new Date().toISOString();
-  await page.route((u) => u.pathname === '/api/discovery/scans', (route) =>
-    route.request().method() === 'GET'
-      ? route.fulfill({ json: { scans: [
-          { id: 'scan-c', createdAt: now, cidr: '192.0.2.0/28', intensity: 'light', state: 'complete', progressTotal: 16, progressDone: 16, finishedAt: now },
-          { id: 'scan-f', createdAt: now, cidr: '192.0.2.16/28', intensity: 'light', state: 'failed', progressTotal: 16, progressDone: 3, errorMessage: 'synthetic failure' }
-        ] } })
-      : route.fallback());
-  await page.route((u) => u.pathname === '/api/discovery/diagnostics', (route) =>
+  const edits = { name: '', url: '', description: '', icon: '', colour: '', textColour: '', iconBacking: '', awayUrl: '',
+    checkTimeoutSeconds: 0, checkMustContain: '', upCodes: [], edited: false };
+  const row = (id: number, detector: string, name: string, confidence: string) => ({
+    id, host: '192.0.2.5', hostName: '', port: 8080 + id, url: `http://192.0.2.5:${8080 + id}/`, detector, confidence,
+    category: 'other', name, description: '', icon: '', pageIconUrl: '', httpCode: 200, server: '', nameSource: '',
+    fileAddress: '', noSiteName: '', pathWord: false, paths: [], behind: [], choice: 'none', edits, added: false,
+    pageIconHeld: false });
+  const unidentified = row(1, 'generic/http', 'Web service on 192.0.2.5', 'low');
+  const scan = { source: 'network', ranges: '192.0.2.0/28', intensity: 'light', state: 'complete', startedAt: now,
+    finishedAt: now, progressTotal: 16, progressDone: 16, warningsLost: false,
+    results: [row(0, 'core/pihole', 'Pi-hole', 'high'), unidentified], leftOut: [], slowHosts: [], fileEntries: [],
+    fileGroupCounts: {}, warnings: [], privateEntriesLeftOut: false, icons: [] };
+  await page.route((u) => u.pathname === '/api/discovery/scan', (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: { scan } }) : route.fallback());
+  await page.route((u) => u.pathname === '/api/discovery/scan/diagnostics', (route) =>
     route.fulfill({ json: {
-      unidentified: [{ id: 'r1', scanId: 'scan-c', host: '192.0.2.5', port: 8080, detectorId: 'generic/http', confidence: 'low',
-        category: 'other', suggestedName: 'Web service on 192.0.2.5', suggestedUrl: 'http://192.0.2.5:8080', curateState: 'pending', createdAt: now }],
-      summary: [{ detectorId: 'core/pihole', count: 2, distinctHosts: 1, lastSeen: now }]
+      scan, unidentified: [unidentified], summary: [{ detector: 'core/pihole', name: 'Pi-hole', count: 1, hosts: 1 }],
+      gatewayLines: [], slowHostLines: []
     } }));
   const tokens = presetTokens();
   const findings: Finding[] = [];

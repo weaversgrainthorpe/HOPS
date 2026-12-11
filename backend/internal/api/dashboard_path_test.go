@@ -101,26 +101,6 @@ func TestImport_RejectsUnsafePath(t *testing.T) {
 	}
 }
 
-func TestPromoteNewDashboard_RejectsUnsafePath(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	scanID, rid := seedScan(t, db)
-	for _, p := range []string{`\evil.test`, "/x\n", " /x"} {
-		body := map[string]interface{}{
-			"target": map[string]interface{}{
-				"newDashboard": map[string]interface{}{"name": "Promo", "path": p},
-				"newTab":       map[string]interface{}{"name": "T"},
-			},
-			"resultIds": []string{rid},
-		}
-		code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", body)
-		if code != 400 || !strings.Contains(resp["error"].(string), "Promo") {
-			t.Errorf("%q: %d %v", p, code, resp)
-		}
-	}
-}
-
 // A dashboard path whose first segment is one of HOPS's own pages or server routes would be
 // unreachable (the page or route wins), so it is refused, case-insensitively.
 func TestDashboardPathProblem_ReservedSegments(t *testing.T) {

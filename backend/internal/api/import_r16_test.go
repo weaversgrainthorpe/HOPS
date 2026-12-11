@@ -102,24 +102,6 @@ func TestUnknownNestedSettingIsNamedInTheReadersWords(t *testing.T) {
 	}
 }
 
-// R15-6: Discovery's check of a row's tile still names a setting HOPS doesn't recognise by the tile dialog's words.
-func TestDiscoveryRowCheckNamesAnUnknownSetting(t *testing.T) {
-	tile := func(extra configdoc.Obj) configdoc.Obj {
-		t := configdoc.Obj{"kind": "tile", "type": "link", "url": "http://a.example.lan", "size": "medium"}
-		for k, v := range extra {
-			t[k] = v
-		}
-		return t
-	}
-	if got, want := rowTileProblem(tile(configdoc.Obj{"zzz": 1})), "HOPS doesn't recognise the setting zzz"; got != want {
-		t.Errorf("a tile key:\n got %q\nwant %q", got, want)
-	}
-	if got, want := rowTileProblem(tile(configdoc.Obj{"statusCheck": configdoc.Obj{"enabled": false, "zzz": 1}})),
-		"HOPS doesn't recognise the setting Status check › zzz"; got != want {
-		t.Errorf("a status check key:\n got %q\nwant %q", got, want)
-	}
-}
-
 // R15-4 (R6, R4, tenet 12): a file over the import's size limit is refused in plain words, counted in the one number
 // style.
 func TestImportTooBigSaysSettingsAndValues(t *testing.T) {

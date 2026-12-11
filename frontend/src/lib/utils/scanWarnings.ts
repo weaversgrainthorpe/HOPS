@@ -4,7 +4,7 @@
  * job is a check (consistency audit 3 CA3-01).
  */
 export function warningsHeading(state: string, noun: 'scan' | 'check' = 'scan'): string {
-  if (state === 'complete' || state === 'promoted') return `The ${noun} finished, but some things may be missing`;
+  if (state === 'complete') return `The ${noun} finished, but some things may be missing`;
   if (state === 'failed' || state === 'cancelled') return 'Before it stopped, some things were already missing';
   return 'So far, some things may be missing';
 }

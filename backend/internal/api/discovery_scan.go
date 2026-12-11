@@ -14,8 +14,7 @@ import (
 )
 
 // /api/discovery/scan is the latest scan, from the tables (plan phase 3.7b): HOPS keeps one scan, so the route has
-// no scan id. Its answers are the store's own types (the wire, generated into the browser's wire.ts). It lives
-// beside the old /api/discovery/scans routes until the browser moves to it (b14–b16) and they go (b18).
+// no scan id. Its answers are the store's own types (the wire, generated into the browser's wire.ts).
 
 // storeDetail is a store failure's technical detail, for HOPS's log (the words the admin sees say what to do).
 func storeDetail(err error) string {

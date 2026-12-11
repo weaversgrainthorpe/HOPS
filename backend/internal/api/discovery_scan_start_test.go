@@ -465,9 +465,8 @@ func TestDiscoveryScanChangesMakeNoBackup(t *testing.T) {
 		}
 	}
 	for _, mp := range [][2]string{{http.MethodGet, "/api/discovery/scan"}, {http.MethodPut, "/api/discovery/scan"},
-		{http.MethodDelete, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scans"}, {http.MethodPost, "/api/discovery/scans/1/promote"},
-		{http.MethodPost, "/api/discovery/scan/results/12"}, {http.MethodPatch, "/api/discovery/scan/results/"},
-		{http.MethodPatch, "/api/discovery/scan/results/12/x"}, {http.MethodPatch, "/api/discovery/scans/1/results/12"}} {
+		{http.MethodDelete, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scan/results/12"},
+		{http.MethodPatch, "/api/discovery/scan/results/"}, {http.MethodPatch, "/api/discovery/scan/results/12/x"}} {
 		if lookOnlyOpenDiscovery(mp[0], mp[1]) {
 			t.Errorf("%s %s is open as one of Discovery's moved changes", mp[0], mp[1])
 		}

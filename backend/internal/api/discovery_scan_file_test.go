@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -380,5 +382,197 @@ func TestAFileChecksGroupsAreOnEveryReadAndUnreadableEntriesAreSaid(t *testing.T
 	}
 	if msg, _ := resp["error"].(string); !strings.HasPrefix(msg, "Couldn't load the latest scan") || strings.Contains(msg, "scan_file_entries") {
 		t.Errorf("unreadable entries: %q", msg)
+	}
+}
+
+// noScanStarted requires the tables to hold no scan: nothing was started for the file.
+func noScanStarted(t *testing.T, tables store.ScanSink) {
+	t.Helper()
+	if s, err := store.ReadScan(context.Background(), tables.DB); err != nil || s != nil {
+		t.Errorf("a check was started: %+v, %v", s, err)
+	}
+}
+
+// Port of TestUploadNoAddresses (phase 3.7b b18): a file with no address in it (empty, words, a picture) starts
+// nothing and says so.
+func TestAFileWithNoAddressesSaysSo(t *testing.T) {
+	_, c, tables := fileCheckRouterNoOld(t)
+	for _, text := range []string{"", "just some words, no addresses here", "\x89PNG\r\n\x1a\n\x00\x00binary"} {
+		code, out := uploadCheck(c, text)
+		upload, _ := out["upload"].(map[string]any)
+		if _, sent := out["scan"]; code != http.StatusOK || sent || upload["found"] != float64(0) || !hasMessage(out, fileSitesNoneFoundText) {
+			t.Errorf("%q: %d %v", text, code, out)
+		}
+	}
+	noScanStarted(t, tables)
+}
+
+// Port of TestUploadCaddyJSONUnreadableSaid (Task 159): a file meant as Caddy's JSON config that isn't valid JSON is
+// said: in the answer's words when no check starts, and kept with the check (for its page) when one does.
+func TestAFileCheckSaysCaddysJSONCouldntBeRead(t *testing.T) {
+	r, c, tables := fileCheckRouterNoOld(t)
+	code, out := uploadCheck(c, `{"apps": {"http": {"servers": {"srv0": {"routes": [`)
+	if code != http.StatusOK || out["upload"].(map[string]any)["caddyUnreadable"] != true ||
+		!hasMessage(out, fileSitesNoneFoundText) || !hasMessage(out, discovery.FileCaddyUnreadableText) {
+		t.Fatalf("nothing found: %d %v", code, out)
+	}
+	code, out = uploadCheck(c, `{"apps": {"http": {"servers": {"srv0": {"listen": ["127.0.0.1:9"`)
+	if code != http.StatusCreated || out["upload"].(map[string]any)["caddyUnreadable"] != true || hasMessage(out, discovery.FileCaddyUnreadableText) {
+		t.Fatalf("check started: %d %v", code, out)
+	}
+	waitCheckEnded(t, r, &tables)
+	if file, _ := latestRead(t, c)["file"].(map[string]any); file["caddyUnreadable"] != true {
+		t.Errorf("not kept with the check: %v", file)
+	}
+}
+
+// Port of TestUploadJSONWordsAndCounts (Task 159 follow-up): broken JSON that isn't Caddy's is said as JSON, in the
+// words the check's page uses; JSON built to use up memory is refused in plain words and starts nothing; what a
+// proxy file held that HOPS can't check or match is kept with the check.
+func TestAFileCheckSaysBrokenJSONAndKeepsTheProxyCounts(t *testing.T) {
+	r, c, tables := fileCheckRouterNoOld(t)
+	code, out := uploadCheck(c, `{"apps": ["a"], "servers": [{"url": "http://127.0.0.1:9/"}`)
+	if upload := out["upload"].(map[string]any); code != http.StatusCreated || upload["jsonUnreadable"] != true || upload["caddyUnreadable"] != false {
+		t.Fatalf("broken JSON: %d %v", code, out)
+	}
+	waitCheckEnded(t, r, &tables)
+	if file, _ := latestRead(t, c)["file"].(map[string]any); file["jsonUnreadable"] != true || file["caddyUnreadable"] != false {
+		t.Errorf("broken JSON not kept: %v", file)
+	}
+	code, out = uploadCheck(c, `{"url": "nothing here"`)
+	if code != http.StatusOK || !hasMessage(out, discovery.FileJSONUnreadableText) {
+		t.Errorf("broken JSON, nothing found: %d %v", code, out)
+	}
+
+	before := latestRead(t, c)["startedAt"]
+	code, out = uploadCheck(c, `{"apps":{"http":{"servers":{"s":{"routes":[`+strings.Repeat(`{},`, 300_000)+`{}]}}}}}`)
+	if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "far more pieces than a real Caddy or Nginx Proxy Manager file") {
+		t.Errorf("hostile JSON: %d %v", code, out)
+	}
+	if latestRead(t, c)["startedAt"] != before {
+		t.Errorf("a refused file started a check")
+	}
+
+	code, out = uploadCheck(c, "http://127.0.0.1:9 {\n\treverse_proxy radarr:7878 localhost:7879 127.0.0.1:7\n}\n")
+	if code != http.StatusCreated {
+		t.Fatalf("Caddyfile: %d %v", code, out)
+	}
+	waitCheckEnded(t, r, &tables)
+	// radarr:7878, localhost:7879 and (Task 164) 127.0.0.1:7, the proxy's own machine.
+	if file, _ := latestRead(t, c)["file"].(map[string]any); file["proxyLocal"] != float64(3) {
+		t.Errorf("container names and localhost not kept: %v", file)
+	}
+}
+
+// Port of TestUploadNoAddressesStillSaysProxyCounts (Task 164): a file that starts no check still says what its proxy
+// settings held that HOPS couldn't use. A Caddy JSON config whose only route forwards to container names finds no
+// address: "No addresses found", with the counts.
+func TestAFileWithNoAddressesStillSaysTheProxyCounts(t *testing.T) {
+	_, c, tables := fileCheckRouterNoOld(t)
+	code, out := uploadCheck(c, `{"apps":{"http":{"servers":{"s":{"routes":[
+ {"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"sonarr:8989"},{"dial":"radarr:7878"}]}]}]}}}}}`)
+	if _, sent := out["scan"]; code != http.StatusOK || sent || !hasMessage(out, fileSitesNoneFoundText) {
+		t.Fatalf("container names only: %d %v", code, out)
+	}
+	upload := out["upload"].(map[string]any)
+	if upload["proxyLocal"] != float64(2) || upload["proxyNotPaired"] != float64(0) || upload["proxyNoAddress"] != float64(0) || upload["proxyTooDeep"] != float64(0) {
+		t.Errorf("counts not in the answer: %v", upload)
+	}
+	// (A named site's "not matched" count, proxyNoAddress, is read by the discovery tests: a name here would be
+	// looked up in DNS.)
+	noScanStarted(t, tables)
+}
+
+// Port of TestUploadNPMAndCaddyNoSitesSaid (Task 161 M1, M2): a file that starts no check says when an Nginx Proxy
+// Manager export couldn't be read, and when Caddy's JSON config held no site; a pattern site name is counted.
+func TestAFileSaysAnUnreadableNPMExportAndACaddyConfigWithNoSite(t *testing.T) {
+	_, c, _ := fileCheckRouterNoOld(t)
+	code, out := uploadCheck(c, `[{"domain_names":["*.example.com"],"forward_host":"sonarr"`)
+	if code != http.StatusOK || !hasMessage(out, discovery.FileNPMUnreadableText) || hasMessage(out, discovery.FileJSONUnreadableText) ||
+		out["upload"].(map[string]any)["npmUnreadable"] != true {
+		t.Errorf("NPM cut short: %d %v", code, out)
+	}
+	code, out = uploadCheck(c, `{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"remote_ip":{"ranges":["192.0.2.0/24"]}}],"handle":[{"handler":"static_response"}]}]}}}}}`)
+	if code != http.StatusOK || !hasMessage(out, discovery.FileCaddyNoSitesText) || out["upload"].(map[string]any)["caddyNoSites"] != true {
+		t.Errorf("Caddy JSON with no site: %d %v", code, out)
+	}
+	code, out = uploadCheck(c, "server { server_name sonarr.*; location / { proxy_pass http://sonarr:8989; } }\n")
+	if upload := out["upload"].(map[string]any); code != http.StatusOK || upload["proxyPatterns"] != float64(1) || upload["proxySites"] != float64(1) {
+		t.Errorf("pattern name: %d %v", code, out)
+	}
+}
+
+// Port of TestFileTextNeverStored: the file's text is never kept: no table of either database holds any of it beyond
+// the addresses, and no log line (at debug, while the upload and its check run) does.
+func TestAFileChecksTextIsNeverStored(t *testing.T) {
+	old := slog.Default()
+	lv := &slog.LevelVar{}
+	lv.Set(slog.LevelDebug)
+	slog.SetDefault(slog.New(logbuf.NewHandler(slog.NewTextHandler(io.Discard, nil), logbuf.Shared(), lv)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	r, c, tables, oldDB := fileCheckRouter(t)
+	marker := "PrivateNoteZebra42"
+	text := "# " + marker + " my homelab notes\nhttp://127.0.0.1:9/app?apikey=" + marker + "Key\nnas at 192.0.2.77 " + marker + "\n"
+	if code, out := uploadCheck(c, text); code != http.StatusCreated {
+		t.Fatalf("%d %v", code, out)
+	}
+	waitCheckEnded(t, r, &tables)
+	for _, db := range []*sql.DB{oldDB, tables.DB} {
+		names, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'table'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var tbs []string
+		for names.Next() {
+			var n string
+			if err := names.Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			tbs = append(tbs, n)
+		}
+		names.Close()
+		if len(tbs) == 0 {
+			t.Fatal("no tables read")
+		}
+		for _, tb := range tbs {
+			rows, err := db.Query(`SELECT * FROM "` + tb + `"`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cols, _ := rows.Columns()
+			for rows.Next() {
+				vals := make([]any, len(cols))
+				ptrs := make([]any, len(cols))
+				for i := range vals {
+					ptrs[i] = &vals[i]
+				}
+				if err := rows.Scan(ptrs...); err != nil {
+					t.Fatal(err)
+				}
+				for _, v := range vals {
+					s := ""
+					switch x := v.(type) {
+					case string:
+						s = x
+					case []byte:
+						s = string(x)
+					}
+					if strings.Contains(s, marker) || strings.Contains(s, "homelab notes") {
+						t.Errorf("table %s holds the file's text: %.80q", tb, s)
+					}
+				}
+			}
+			rows.Close()
+		}
+	}
+	for _, rec := range logbuf.Shared().Snapshot().Records {
+		line := rec.Message
+		for _, a := range rec.Attrs {
+			line += " " + a.Key + "=" + a.Value
+		}
+		if strings.Contains(line, marker) || strings.Contains(line, "homelab notes") {
+			t.Errorf("log line holds the file's text: %q", line)
+		}
 	}
 }

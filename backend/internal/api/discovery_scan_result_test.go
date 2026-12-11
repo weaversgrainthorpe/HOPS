@@ -121,7 +121,7 @@ func TestAResultsEditIsCheckedWhenSaved(t *testing.T) {
 					t.Errorf("%q does not say %q", msg, w)
 				}
 			}
-			for _, bad := range []string{rowCheckID, rowCheckDashboard, rowCheckTab, "awayUrl", "statusCheck", "textColour",
+			for _, bad := range []string{rowCheckDashboard, rowCheckTab, "awayUrl", "statusCheck", "textColour",
 				"upCodes", "checkTimeoutSeconds", "edit_", "scan_results", "link_tiles", "tile-", "couldn't make the change"} {
 				if strings.Contains(msg, bad) {
 					t.Errorf("%q shows %q", msg, bad)

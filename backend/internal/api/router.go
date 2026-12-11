@@ -699,40 +699,20 @@ func (r *Router) setupRoutes() {
 	// link tile, GET ?id= polls it, DELETE ?id= cancels it (dead_links_scan.go).
 	r.handle("/api/dead-links/check-all", r.protected(r.handleDeadLinksCheckAll))
 
-	// Network discovery routes (admin-only). The collection handler
-	// dispatches by method; the item handler parses /{id}/... .
-	//
-	// Two quirks worth flagging for anyone refactoring:
-	//
-	// 1. GET /api/discovery/scans/{id} accepts ?resultsSince=<rfc3339>
-	//    as a polling cursor. The first call should pass nothing
-	//    (returns the full result set); subsequent polls pass the
-	//    max createdAt the client has seen, and the server returns
-	//    only newer rows. Don't replace this with a bare GET — the
-	//    frontend's delta polling depends on the cursor.
-	//
-	// 2. POST /api/discovery/detectors/reset-bundled looks like a
-	//    detector ID but isn't — it's a sentinel that resets every
-	//    override at once. handleDiscoveryDetectorsItem peels off
-	//    that literal before treating the path segment as an ID.
-	// The latest scan, from the tables (phase 3.7b, discovery_scan.go): beside the old scans routes until they go.
+	// Network discovery routes (admin-only). Discovery keeps only the latest scan, in the tables (discovery_scan.go).
+	// POST /api/discovery/detectors/reset-bundled looks like a detector's ref but isn't: it puts every built-in back
+	// at once, and the detectors' item handler peels off that literal before treating the segment as a ref.
 	r.handle("/api/discovery/scan", r.protected(r.handleDiscoveryScan))
 	r.handle("/api/discovery/scan/file", r.protected(r.handleScanFile))
 	r.handle("/api/discovery/scan/cancel", r.protected(r.handleScanCancel))
 	r.handle("/api/discovery/scan/diagnostics", r.protected(r.handleScanDiagnostics))
 	r.handle("/api/discovery/scan/results/", r.protected(r.handleScanResult))
 	r.handle("/api/discovery/scan/add", r.protected(r.handleScanAdd))
-	r.handle("/api/discovery/scans", r.protected(r.handleDiscoveryScansCollection))
-	r.handle("/api/discovery/scans/", r.protected(r.handleDiscoveryScansItem))
 	r.handle("/api/discovery/detectors", r.protected(r.handleDiscoveryDetectorsCollection))
 	r.handle("/api/discovery/detectors/", r.protected(r.handleDiscoveryDetectorsItem))
 	r.handle("/api/discovery/categories", r.protected(r.handleDiscoveryCategoriesCollection))
 	r.handle("/api/discovery/categories/", r.protected(r.handleDiscoveryCategoriesItem))
-	r.handle("/api/discovery/diagnostics", r.protected(r.handleDiscoveryDiagnostics))
 	r.handle("/api/discovery/suggest-cidr", r.protected(r.handleSuggestCIDR))
-	// Sites from a file (file_sites_handlers.go): the upload reads a raw
-	// text body of up to 5 MiB (its own limit, bodycap.go).
-	r.handle("/api/discovery/file-sites", r.protected(r.handleFileSites))
 
 	// The tile dialog's address lookup (admin-only, POST only): fetches one
 	// admin-typed address and suggests a name and icon (lookup_handlers.go).

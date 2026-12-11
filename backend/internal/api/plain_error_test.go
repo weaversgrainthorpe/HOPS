@@ -89,24 +89,6 @@ func TestBackgroundsLoadFailureIsLogged(t *testing.T) {
 	}
 }
 
-// C1: a Discovery failure that asks for a report with what Settings › Logs shows has logged its cause.
-func TestDiscoveryScanFailureIsLogged(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	if _, err := db.Exec(`DROP TABLE scans`); err != nil {
-		t.Fatal(err)
-	}
-	buf := captureLog(t)
-	code, resp := c.do("POST", "/api/discovery/scans/s1/cancel", nil)
-	msg, _ := resp["error"].(string)
-	if code != 500 || !strings.Contains(msg, "if it keeps happening, please report it") {
-		t.Fatalf("%d %q", code, msg)
-	}
-	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "no such table") {
-		t.Fatalf("no log line with the cause: %s", buf.String())
-	}
-}
-
 // N1 (fix round 2): an upload that isn't a readable picture says so in plain
 // words; the decoder's own error ("image: unknown format") goes to the log.
 func TestUnreadablePictureUploadIsPlain(t *testing.T) {
