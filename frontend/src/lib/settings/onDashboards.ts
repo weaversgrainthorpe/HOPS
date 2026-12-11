@@ -10,7 +10,7 @@
  */
 import type { TreeConfig } from '$lib/types/layout';
 import { eachTile } from '$lib/utils/duplicates';
-import type { DiscoveryResult } from '$lib/utils/api';
+import type { ShownResult } from '$lib/utils/api';
 import type { Place } from '$lib/components/shared/PlacesList.svelte';
 import { formatCount } from '$lib/utils/formatCount';
 import { named } from '$lib/utils/untitled';
@@ -86,7 +86,7 @@ export function tilePlaces(doc: TreeConfig | null | undefined): Map<string, Tile
 type RowLink = { url: string; path: string; by: MatchBy };
 
 /** The row fields rowLinks reads. */
-export type RowForLinks = Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint'>;
+export type RowForLinks = Pick<ShownResult, 'url'> & { paths?: ShownResult['paths'] };
 
 /**
  * The links a row stands for (Task 164, the owner's one rule for a network scan and a file check alike):
@@ -98,16 +98,15 @@ export type RowForLinks = Pick<DiscoveryResult, 'suggestedUrl' | 'rawFingerprint
  */
 export function rowLinks(r: RowForLinks, shown?: string): RowLink[] {
 	// An emptied Tile address is no address: it matches nothing (the row can't be added until it has one).
-	const tileAddress = shown ?? r.suggestedUrl;
+	const tileAddress = shown ?? r.url;
 	const out: RowLink[] = [{ url: tileAddress, path: '', by: 'address' }];
-	const paths = r.rawFingerprint?.paths;
-	if (Array.isArray(paths) && paths.length > 0) {
+	const paths = (r.paths ?? []).map((p) => p.url);
+	if (paths.length > 0) {
 		// A site with several paths (Task 142): its first path, the row's link, is one of them too, so it
 		// still counts when another path (or a typed address) is the Tile address. A row with no other
 		// paths whose address was changed stands only for the address it now has.
-		const all = [r.suggestedUrl, ...paths];
+		const all = [r.url, ...paths];
 		for (const p of all) {
-			if (typeof p !== 'string') continue;
 			let path = p;
 			try {
 				path = new URL(p).pathname;

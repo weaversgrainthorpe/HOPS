@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  saveDashboardV3, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, downloadNoticeReport, createDashboard, reorderDashboards, promoteScan, ConflictError, MigrationFailedError
+  saveDashboardV3, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, downloadNoticeReport, createDashboard, reorderDashboards, addResults, ConflictError, MigrationFailedError
 } from './api';
 import type { TreeDashboard } from '$lib/types/layout';
 import { savedDashboard } from '$lib/utils/api';
@@ -298,12 +298,12 @@ describe('dashboard writes', () => {
     expect(JSON.parse(init.body as string)).toEqual({ order: ['b', 'a'] });
   });
 
-  it('promoteScan sends the folder target and returns the warning', async () => {
+  it('addResults sends the folder target and returns the warning', async () => {
     respond(200, { promoted: 2, dashboardPath: '/a', warning: 'Folder "X" may need resizing to show all its tiles.', layout: doc });
-    const r = await promoteScan('s1', { dashboardId: 'a', tabId: 't', folderId: 'f' }, ['r1', 'r2']);
+    const r = await addResults({ dashboardId: 'a', tabId: 't', folderId: 'f' }, [1, 2]);
     expect(r).toEqual({ promoted: 2, dashboardPath: '/a', warning: 'Folder "X" may need resizing to show all its tiles.', layout: doc });
     const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({ target: { dashboardId: 'a', tabId: 't', folderId: 'f' }, resultIds: ['r1', 'r2'] });
+    expect(JSON.parse(init.body as string)).toEqual({ target: { dashboardId: 'a', tabId: 't', folderId: 'f' }, ids: [1, 2] });
   });
 });
 

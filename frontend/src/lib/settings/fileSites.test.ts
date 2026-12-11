@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { proxyCountLines, progressText, fileAccounting, fileFoundText, behindNote, rowPaths, isPathWordRow, deleteScanQuestion, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, warningsNotKeptText } from './fileSites';
-import type { FileCheckNotes, FileCheckSummary, FileCheckAnswer, LatestScan } from '$lib/utils/api';
+import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, rowPathsChecked, nameNoSiteNote, deleteScanQuestion, deleteWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText } from './fileSites';
+import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
+import { latestScan, shownResult } from '../../test/latestScanFixture';
 import type { FileFacts } from '$lib/generated/wire';
 
 // POST /api/discovery/scan/file's answer (phase 3.7b): what the file held, and the check it started (absent when none
@@ -14,8 +15,8 @@ const answer = (over: Partial<FileFacts>, rest: { started?: boolean; messages?: 
 	upload: facts(over), messages: rest.messages ?? [], ...(rest.started ? { scan: STARTED } : {})
 });
 
-const check = (done: number, total: number) => ({ intensity: 'file', cidr: 'from-file', progressDone: done, progressTotal: total });
-const scan = (done: number, total: number) => ({ intensity: 'light', cidr: '10.0.0.0/24', progressDone: done, progressTotal: total });
+const check = (done: number, total: number) => ({ source: 'file', progressDone: done, progressTotal: total });
+const scan = (done: number, total: number) => ({ source: 'network', ranges: '10.0.0.0/24', progressDone: done, progressTotal: total });
 
 describe('progressText: every count is true (Task 106 fix round 1, I3)', () => {
   it('a file check says what it counts, one thing at a time', () => {
@@ -33,59 +34,66 @@ describe('progressText: every count is true (Task 106 fix round 1, I3)', () => {
 });
 
 
-const SUMMARY: FileCheckSummary = {
-	scanId: 'c1', found: 13, rows: 2, otherPaths: 2, behindProxy: 1, public: 3, lookupFailed: 1,
-	noAnswer: 1, notPage: 1, notChecked: 0, notRead: 2, pathsFound: 1
-};
-
-describe('a file check: every address of the file is in one place (Task 142)', () => {
-	const notes: FileCheckNotes = {
-		summary: SUMMARY,
-		groups: { public: { total: 2, items: [{ address: 'public.example.com' }, { address: '203.0.113.9' }] } }
-	};
-	it('the rows (those already on your dashboards among them: Task 146), then each group: they add up to what was found', () => {
-		const acc = fileAccounting(notes, 2)!;
-		expect(acc.found).toBe(13);
-		expect(acc.addsUp).toBe(true);
-		expect(acc.lines.map((l) => [l.key, l.n])).toEqual([
-			['rows', 2], ['other-path', 2], ['behind', 1], ['public', 3], ['lookup', 1],
-			['no-answer', 1], ['not-page', 1], ['not-read', 2]
-		]);
-		expect(acc.lines.reduce((t, l) => t + l.n, 0)).toBe(13);
-		// A group carries its list (public sites by host name only).
-		expect(acc.lines.find((l) => l.key === 'public')?.group?.items.map((e) => e.address)).toEqual(['public.example.com', '203.0.113.9']);
-		expect(acc.lines.find((l) => l.key === 'rows')?.label).toBe('are sites in the list below');
-		expect(fileAccounting(notes, 1)!.lines[0].label).toBe('is a site in the list below');
+describe('a file check: every address of the file is in one group (Task 142; counted by the server since 3.7b)', () => {
+	const entry = (group: string, address: string, words = '') => ({ group, address, words }) as LatestScan['fileEntries'][number];
+	it("each group in the page's order with its count and its addresses; groups with none are left out", () => {
+		const s = latestScan({
+			source: 'file', file: { ...facts({ found: 6 }) },
+			fileGroupCounts: { 'other-path': 0, behind: 0, public: 3, lookup: 1, 'no-answer': 0, 'not-page': 0, 'not-checked': 0, 'not-read': 2 },
+			fileEntries: [entry('lookup', 'nas.lan', 'no such name'), entry('public', 'public.example.com'), entry('public', '203.0.113.9'),
+				entry('not-read', '198.51.100.1', 'past the most'), entry('not-read', '198.51.100.2', 'past the most')]
+		});
+		const lines = fileGroupLines(s);
+		expect(lines.map((l) => [l.id, l.n, l.entries.length])).toEqual([['public', 3, 2], ['lookup', 1, 1], ['not-read', 2, 2]]);
+		expect(lines[1].entries[0].words).toBe('no such name');
 	});
-	it("counts that don't add up are said, never hidden", () => {
-		expect(fileAccounting(notes, 1)!.addsUp).toBe(false);
+	it('a group whose count is not known is never 0: it is listed when it has addresses, its count left unsaid', () => {
+		const s = latestScan({ source: 'file', file: { ...facts({ found: 2 }) }, fileGroupCounts: {},
+			fileEntries: [entry('no-answer', '192.0.2.7', 'timed out')] });
+		expect(fileGroupLines(s).map((l) => [l.id, l.n])).toEqual([['no-answer', undefined]]);
 	});
-	it('no counts yet (the check is running or never ended): nothing to show', () => {
-		expect(fileAccounting({}, 0)).toBeNull();
-		expect(fileAccounting(null, 0)).toBeNull();
+	it('a proxy file keeps "Behind your proxy (0)"; any other file leaves the 0 out (Task 161, H1)', () => {
+		const counts = { 'other-path': 0, behind: 0, public: 0, lookup: 0, 'no-answer': 0, 'not-page': 0, 'not-checked': 0, 'not-read': 0 };
+		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2, proxySites: 2 }) }, fileGroupCounts: counts })).map((l) => l.id)).toEqual(['behind']);
+		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2 }) }, fileGroupCounts: counts }))).toEqual([]);
 	});
-	it('the lead says how many the file had', () => {
-		expect(fileFoundText(13)).toBe('Your file had 13 addresses. Each one is in one place below.');
-		expect(fileFoundText(1)).toBe('Your file had 1 address. Each one is in one place below.');
+	it('a group listed by name says both counts (Task 161, L2)', () => {
+		expect(groupListedText(3, 2)).toBe('2 names are listed (3 addresses).');
+		expect(groupListedText(5000, 1)).toBe('1 name is listed (5,000 addresses).');
+		expect(groupListedText(4, 4)).toBe('');
+		expect(groupListedText(undefined, 4)).toBe('');
+	});
+	it('sites found by trying the paths a file names are said apart', () => {
+		expect(pathsFoundText(0)).toBe('');
+		expect(pathsFoundText(1)).toBe('HOPS also found 1 site by trying the paths your file names (like /grafana).');
+		expect(pathsFoundText(1200)).toBe('HOPS also found 1,200 sites by trying the paths your file names (like /grafana).');
 	});
 });
 
 describe("a file check's rows", () => {
-	const row = (fp: Record<string, unknown>) => ({ rawFingerprint: fp });
 	it('a name behind a reverse proxy says the address it forwards to', () => {
-		expect(behindNote(row({ behind: ['192.0.2.10:8003'] }))).toBe('behind your proxy: 192.0.2.10:8003');
-		expect(behindNote(row({}))).toBe('');
+		expect(behindNote(shownResult(1, { behind: ['192.0.2.10:8003'] }))).toBe('behind your proxy: 192.0.2.10:8003');
+		expect(behindNote(shownResult(1))).toBe('');
 	});
-	it("a site's other paths are offered; a path-word find is marked", () => {
-		expect(rowPaths(row({ paths: ['https://grafana.lan/d/a', 3] }))).toEqual(['https://grafana.lan/d/a']);
-		expect(rowPaths(row({}))).toEqual([]);
-		expect(isPathWordRow(row({ pathWord: true }))).toBe(true);
-		expect(isPathWordRow(row({}))).toBe(false);
+	it("a site's other paths are offered, each said checked or not", () => {
+		const r = shownResult(1, { paths: [{ url: 'https://grafana.lan/d/a', checked: true }, { url: 'https://grafana.lan/x', checked: false }] });
+		expect(rowPaths(r)).toEqual(['https://grafana.lan/d/a', 'https://grafana.lan/x']);
+		expect([...rowPathsChecked(r)]).toEqual(['https://grafana.lan/d/a']);
+		expect(rowPaths(shownResult(1))).toEqual([]);
+	});
+	it('an address checked because its name gave no site says so', () => {
+		expect(nameNoSiteNote(shownResult(1, { noSiteName: 'jellyfin.example.com' }))).toBe('its name jellyfin.example.com gave no site, so this address is used');
+		expect(nameNoSiteNote(shownResult(1))).toBe('');
 	});
 	it('deleting a check says what goes with it, and nothing about remembered addresses', () => {
-		const q = deleteScanQuestion({ intensity: 'file' }, '20 Nov 2026', 'from-file');
+		const q = deleteScanQuestion({ source: 'file' }, '20 Nov 2026', '');
 		expect(q.message).not.toMatch(/remember/i);
 		expect(q.message).toContain("where each address of your file went");
+	});
+	it('Delete is off only while it runs, saying to cancel first', () => {
+		expect(deleteWhyNot({ source: 'file', state: 'running' })).toBe('Cancel the check first, then delete it.');
+		expect(deleteWhyNot({ source: 'network', state: 'running' })).toBe('Cancel the scan first, then delete it.');
+		expect(deleteWhyNot({ source: 'network', state: 'failed' })).toBe('');
 	});
 	it('the latest scan asks the same question, a check or a scan by its source', () => {
 		expect(deleteScanQuestion({ source: 'file' }, '20 Nov 2026', '').title).toBe('Delete the check from 20 Nov 2026?');
@@ -98,19 +106,18 @@ describe("a file check's rows", () => {
 });
 
 describe('fileWarningLines: what a proxy file held that HOPS could not use is said (Task 159 follow-up)', () => {
-	const up = { found: 4, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false };
 	it('a broken JSON file: Caddy only when it is shaped like Caddy, in the upload answer\'s words', () => {
-		expect(fileWarningLines({ upload: { ...up, caddyUnreadable: true } })).toEqual([FILE_CADDY_UNREADABLE]);
-		expect(fileWarningLines({ upload: { ...up, jsonUnreadable: true } })).toEqual([FILE_JSON_UNREADABLE]);
+		expect(fileWarningLines(facts({ caddyUnreadable: true }))).toEqual([FILE_CADDY_UNREADABLE]);
+		expect(fileWarningLines(facts({ jsonUnreadable: true }))).toEqual([FILE_JSON_UNREADABLE]);
 		expect(FILE_JSON_UNREADABLE).not.toContain('Caddy');
 	});
 	it('container names, localhost, names past the limit and routes nested too deep are counted', () => {
-		expect(fileWarningLines({ upload: { ...up, proxyLocal: 1, proxyNotPaired: 1, proxyTooDeep: 1 } })).toEqual([
+		expect(fileWarningLines(facts({ proxyLocal: 1, proxyNotPaired: 1, proxyTooDeep: 1 }))).toEqual([
 			"1 of the addresses your proxy forwards to is a container name or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.",
 			'1 name or address in your proxy settings was past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
 			"1 part of your proxy settings is nested more than 32 deep, so HOPS didn't read it."
 		]);
-		expect(fileWarningLines({ upload: { ...up, proxyLocal: 3, proxyNotPaired: 1200, proxyTooDeep: 2 } })).toEqual([
+		expect(fileWarningLines(facts({ proxyLocal: 3, proxyNotPaired: 1200, proxyTooDeep: 2 }))).toEqual([
 			"3 of the addresses your proxy forwards to are container names or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.",
 			'1,200 names or addresses in your proxy settings were past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
 			"2 parts of your proxy settings are nested more than 32 deep, so HOPS didn't read them."
@@ -119,7 +126,6 @@ describe('fileWarningLines: what a proxy file held that HOPS could not use is sa
 });
 
 describe("Task 164: a recognised proxy file that matched fewer names than it has says so; an upload that starts no check says the counts", () => {
-	const up = { found: 0, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false };
 	it('names not matched to an address are counted, in one wording', () => {
 		expect(proxyCountLines({ proxyNoAddress: 1 })).toEqual([
 			"HOPS couldn't match 1 name in your proxy settings to an address it forwards to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses its name only."
@@ -127,13 +133,13 @@ describe("Task 164: a recognised proxy file that matched fewer names than it has
 		expect(proxyCountLines({ proxyNoAddress: 3 })[0]).toBe(
 			"HOPS couldn't match 3 names in your proxy settings to an address they forward to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses their names only."
 		);
-		expect(fileWarningLines({ upload: { ...up, found: 2, proxyNoAddress: 3 } })).toEqual(proxyCountLines({ proxyNoAddress: 3 }));
+		expect(fileWarningLines(facts({ found: 2, proxyNoAddress: 3 }))).toEqual(proxyCountLines({ proxyNoAddress: 3 }));
 		expect(proxyCountLines({})).toEqual([]);
 	});
 	it("an upload that starts no check shows each count beside \"No addresses found\", in the results page's words", () => {
 		const u = answer({ proxyLocal: 2 }, { messages: ['No addresses found in this file.'] });
 		expect(uploadLines(u)).toEqual(['No addresses found in this file.', ...proxyCountLines({ proxyLocal: 2 })]);
-		expect(uploadLines(u)[1]).toBe(fileWarningLines({ upload: { ...up, proxyLocal: 2 } })[0]);
+		expect(uploadLines(u)[1]).toBe(fileWarningLines(facts({ proxyLocal: 2 }))[0]);
 		// A started check says them on its results page instead.
 		expect(uploadLines(answer({ found: 1, proxyLocal: 2 }, { started: true }))).toEqual(['Found 1 address in the file.']);
 		// Another check running is a refusal now (the page's alert, in the server's words), never this list.
@@ -141,7 +147,6 @@ describe("Task 164: a recognised proxy file that matched fewer names than it has
 });
 
 describe('Task 161: nothing a file held is left unsaid', () => {
-	const up = { found: 0, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false };
 	it('an upload that starts no check says what its nmap file held, and that it could not be read as nmap (H3)', () => {
 		const u = answer({ nmapOther: 40, nmapSkipped: 3 }, { messages: ['No addresses found in this file.'] });
 		expect(uploadLines(u)).toEqual([
@@ -158,22 +163,9 @@ describe('Task 161: nothing a file held is left unsaid', () => {
 		expect(uploadLines(answer({ found: 1, nmapOther: 40 }, { started: true }))).toEqual(['Found 1 address in the file.']);
 	});
 	it('an Nginx Proxy Manager export cut short, and Caddy JSON with no site, are said (M1, M2)', () => {
-		expect(fileWarningLines({ upload: { ...up, found: 2, jsonUnreadable: true, npmUnreadable: true } })).toEqual([FILE_NPM_UNREADABLE]);
-		expect(fileWarningLines({ upload: { ...up, found: 2, caddyNoSites: true } })).toEqual([FILE_CADDY_NO_SITES]);
+		expect(fileWarningLines(facts({ found: 2, jsonUnreadable: true, npmUnreadable: true }))).toEqual([FILE_NPM_UNREADABLE]);
+		expect(fileWarningLines(facts({ found: 2, caddyNoSites: true }))).toEqual([FILE_CADDY_NO_SITES]);
 		expect(FILE_NPM_UNREADABLE).toContain('Nginx Proxy Manager');
-	});
-	it('a proxy file keeps "Behind your proxy (0)"; any other file leaves the 0 out (H1)', () => {
-		const summary = { scanId: 's', found: 2, rows: 2, otherPaths: 0, behindProxy: 0, public: 0, lookupFailed: 0, noAnswer: 0, notPage: 0, notChecked: 0, notRead: 0, pathsFound: 0 };
-		const keys = (proxySites: number) => fileAccounting({ upload: { ...up, found: 2, proxySites }, summary }, 2)!.lines.map((l) => l.key);
-		expect(keys(2)).toEqual(['rows', 'behind']);
-		expect(keys(0)).toEqual(['rows']);
-	});
-	it('a group listed by name says both counts (L2)', () => {
-		const items = (k: number) => Array.from({ length: k }, (_, i) => ({ address: `n${i}.example.com` }));
-		expect(groupListedText(5000, { total: 1000, items: items(500) })).toBe('The first 500 of the 1,000 names are listed (5,000 addresses).');
-		expect(groupListedText(3, { total: 2, items: items(2) })).toBe('All 2 names are listed (3 addresses).');
-		expect(groupListedText(700, { total: 700, items: items(500) })).toBe('The first 500 of 700 are listed.');
-		expect(groupListedText(4, { total: 4, items: items(4) })).toBe('');
 	});
 });
 
@@ -183,18 +175,6 @@ describe('Task 161 fix round: pattern site names are said (M-b)', () => {
 			"1 site name in your proxy settings is a pattern (like sonarr.* or *.example.com), not one site's name, so HOPS lists that site by the address it forwards to instead."
 		]);
 		expect(proxyCountLines({ proxyPatterns: 3 })[0]).toContain('3 site names in your proxy settings are patterns');
-	});
-});
-
-describe('Task 161 fix round: why warnings may not all be shown (I4, M-a)', () => {
-	it('says where to click, for a scan and for a check; nothing when all are here', () => {
-		expect(warningsNotKeptText('older', { intensity: 'light' })).toBe(
-			"This scan is from an older HOPS, which didn't keep a scan's warnings after a restart, so any it had aren't shown here. If something looks missing, click Edit & re-scan above to run it again."
-		);
-		expect(warningsNotKeptText('some-lost', { intensity: 'full' })).toContain("HOPS couldn't save some of this scan's warnings");
-		expect(warningsNotKeptText('some-lost', { intensity: 'file' })).toContain('click Check a file above and give HOPS the file again');
-		expect(warningsNotKeptText('', { intensity: 'light' })).toBe('');
-		expect(warningsNotKeptText(undefined, null)).toBe('');
 	});
 });
 

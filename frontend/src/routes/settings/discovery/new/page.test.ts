@@ -35,7 +35,6 @@ const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 const remembered = (value: string) => ({
   settings: [{ key: 'discovery.domain', type: 'domain', value, default: '', restartRequired: false, description: 'x' }],
 });
-const NOTE = "This scan is from an older HOPS. Its home domain is now used as Your domain: each machine's name is tried there.";
 const box = () => document.getElementById('domain') as HTMLInputElement;
 const start = () => screen.getByRole('button', { name: /Start scan/ });
 
@@ -82,18 +81,15 @@ describe('New discovery scan: no home domain', () => {
     expect(m.startScan.mock.calls[0][0]).toEqual({ ranges: '192.0.2.0/24', intensity: 'full', domain: '' });
   });
 
-  it('Edit & re-scan of an older scan with a home domain puts it in Your domain, and says so in one line', async () => {
-    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=light&internalDomain=Example.LAN&label=Old');
+  it('an old home domain in the address is not used: Edit & re-scan carries only the scan\'s own Your domain', async () => {
+    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=light&internalDomain=Example.LAN');
     render(Page);
-    const note = await screen.findByTestId('old-domain-note');
-    expect(note.textContent?.replace(/\s+/g, ' ').trim()).toBe(NOTE);
-    expect(box()).toHaveValue('example.lan');
-    expect(document.getElementById('internal-domain')).toBeNull();
-    // The scan's own options, never the remembered domain.
-    expect(m.listSettings).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.body.textContent).toContain('192.0.2.0/24'));
+    expect(box()).toHaveValue('');
+    expect(document.body.textContent).not.toMatch(/older HOPS|home domain/i);
     await fireEvent.click(start());
     await waitFor(() => expect(m.startScan).toHaveBeenCalledTimes(1));
-    expect(m.startScan.mock.calls[0][0]).toEqual({ ranges: '192.0.2.0/24', intensity: 'light', domain: 'example.lan' });
+    expect(m.startScan.mock.calls[0][0]).toEqual({ ranges: '192.0.2.0/24', intensity: 'light', domain: '' });
   });
 });
 

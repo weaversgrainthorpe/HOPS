@@ -30,7 +30,7 @@ describe('more counts over 999', () => {
     expect(out.some((l) => l.startsWith('Left out'))).toBe(false);
   });
   it('Discovery\'s Your domain line: "1,500 rows have a machine name"', () => {
-    const rows = Array.from({ length: 1500 }, () => ({ domainCheck: { outcome: 'zz-unknown' } })) as never;
+    const rows = Array.from({ length: 1500 }, () => ({ domain: { outcome: 'zz-unknown' } })) as never;
     expect(domainSummary(rows, 'example.lan', 'complete')).toMatch(/^Your domain: 1,500 rows have a machine name\. HOPS can't say what happened for 1,500\./);
   });
   it('the export warning: "1,500 pictures couldn\'t be read", "and 1,495 more"', () => {

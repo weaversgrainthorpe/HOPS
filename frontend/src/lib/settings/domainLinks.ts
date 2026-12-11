@@ -1,9 +1,11 @@
 import { formatCount } from '$lib/utils/formatCount';
 import { settingDefinition } from '$lib/generated/settings';
+import type { DomainCheck } from '$lib/generated/wire';
 /**
- * Your domain (Tasks 138 and 140): the words of the New scan page's Your domain box and of what a network scan
- * found when it tried each named machine's link on it (the results page's note under a row's link, and the summary).
- * The server decides each outcome (backend/internal/discovery/domainlinks.go); these are only its words.
+ * Your domain (Tasks 138 and 140): the words of the New scan page's Your domain box, the results page's switch between
+ * a row's two links, and its summary of what a network scan found when it tried each named machine's link. The server
+ * decides each outcome (backend/internal/discovery/domainlinks.go) and words the line under each row's link
+ * (DomainCheck.words).
  */
 
 /**
@@ -25,72 +27,13 @@ export const DOMAIN_HELP: string = (() => {
   return d.description;
 })();
 
-/** The note on Edit & re-scan of a scan from before 3.2 with a home domain: it is now used as Your domain. */
-export const OLD_DOMAIN_NOTE = 'Its home domain is now used as Your domain: each machine\'s name is tried there.';
-
 /** What the server stores for what is typed: trimmed, lower-cased, without a final dot. */
 export function normaliseDomain(v: string): string {
   return v.trim().toLowerCase().replace(/\.$/, '');
 }
 
-/** One row's check, as the server sends it (Result.domainCheck). */
-export interface DomainCheck {
-  outcome: 'same' | 'no-answer' | 'different' | 'outside' | 'out-of-time' | 'stopped' | 'shared' | 'unreadable' | string;
-  /** The name tried (proxmox.example.com) and its link. */
-  name: string;
-  url: string;
-  /** The row's link by its address, kept so the row can switch back to it. */
-  addressUrl: string;
-  /** What answered instead (a different app). */
-  app?: string;
-  /** Why the name gave no answer. */
-  why?: string;
-  /** Where the name sends visitors (a redirect HOPS doesn't follow). */
-  target?: string;
-  /** The port of the same machine whose row uses the link. */
-  port?: number;
-}
-
-/**
- * The short line shown under a row's link: what the scan found at the name's link, and which link the row uses.
- * `current` is the row's link now, so a row switched back to its address says so.
- */
-export function domainLine(dc: DomainCheck, current?: string): string {
-  const n = dc.name;
-  switch (dc.outcome) {
-    case 'same':
-      return current !== undefined && current === dc.addressUrl
-        ? `${n}: same app; using the address (your choice)`
-        : `${n}: same app, using it`;
-    case 'no-answer':
-      return dc.why ? `${n}: no answer (${dc.why}), using the address` : `${n}: no answer, using the address`;
-    case 'different':
-      return `${n}: a different app (${dc.app || 'not recognised'}), using the address`;
-    case 'redirect':
-      return `${n}: sends visitors to ${dc.target || 'another page'}, which HOPS doesn't follow, using the address`;
-    case 'outside':
-      return `${n}: not on your home network, using the address`;
-    case 'out-of-time':
-      return `${n}: not checked (time ran out), using the address`;
-    case 'stopped':
-      return `${n}: not checked (the scan was stopped), using the address`;
-    case 'shared':
-      return `${n}: another machine has the same name, so HOPS can't tell which it is; using the address`;
-    case 'shared-after-added':
-      return `${n}: another machine turned out to have the same name after this row was added as a tile; check that tile's link`;
-    case 'used-by-port':
-      return `${n}: already the link of port ${dc.port ?? '?'} on this machine, using the address`;
-    case 'not-tried':
-      return `not tried: HOPS can't tell which app this is, so it can't check ${n}`;
-    case 'unreadable':
-      return "HOPS couldn't read what this scan found on your domain for this row. Scan again to check it.";
-    default:
-      return `${n}: HOPS can't say what happened, using the address`;
-  }
-}
-
 /** The row's link can switch: to the address when it uses the name's link, back to the name's when it uses the address. */
-export function domainSwitch(dc: DomainCheck | undefined, current: string): { label: string; url: string } | null {
+export function domainSwitch(dc: Pick<DomainCheck, 'outcome' | 'url' | 'addressUrl' | 'name'> | undefined, current: string): { label: string; url: string } | null {
   if (!dc || dc.outcome !== 'same' || !dc.addressUrl || !dc.url) return null;
   if (current === dc.addressUrl) return { label: `Use ${dc.name} instead`, url: dc.url };
   return { label: 'Use the address instead', url: dc.addressUrl };
@@ -116,19 +59,19 @@ const PARTS: readonly [string, string, string][] = [
  * The scan's counts ("" when the scan didn't try links on a domain), e.g. "Your domain: 3 rows have a machine name. 2 are
  * the same app and use the link by name, 1 had no answer. Each row says what happened under its link."
  */
-export function domainSummary(rows: readonly { domainCheck?: DomainCheck }[], scanDomain?: string, scanState?: string, namesMissing = false): string {
+export function domainSummary(rows: readonly { domain?: Pick<DomainCheck, 'outcome'> }[], scanDomain?: string, scanState?: string, namesMissing = false): string {
   const counts = new Map<string, number>();
   let total = 0;
   for (const r of rows) {
-    if (!r.domainCheck) continue;
+    if (!r.domain) continue;
     total++;
-    counts.set(r.domainCheck.outcome, (counts.get(r.domainCheck.outcome) ?? 0) + 1);
+    counts.set(r.domain.outcome, (counts.get(r.domain.outcome) ?? 0) + 1);
   }
   // The scan tried links on a domain, and no row had a name: said once it has finished (never the same as Your
   // domain being off). One that was stopped or failed ended early: it says so, not that no machine had a name.
   if (total === 0) {
     if (!scanDomain) return '';
-    if (scanState === 'complete' || scanState === 'promoted') {
+    if (scanState === 'complete') {
       // Task 161 (L8): tied to the names HOPS couldn't look up, when the server says some (a typed flag).
       const lookups = namesMissing ? " HOPS couldn't look up some machines' names (see the warnings above)." : '';
       return `Your domain: no row had a machine name, so no link by name was tried.${lookups}`;

@@ -30,7 +30,7 @@ function latest(o: Partial<LatestScan> = {}): LatestScan {
   return {
     source: 'network', ranges: '192.0.2.0/24', intensity: 'light', state: 'complete', startedAt: '2026-11-15T09:00:00Z',
     finishedAt: '2026-11-15T09:05:00Z', progressTotal: 254, progressDone: 254, warningsLost: false, results: [], leftOut: [],
-    slowHosts: [], fileEntries: [], fileGroupCounts: {}, warnings: [], privateEntriesLeftOut: false, ...o,
+    slowHosts: [], fileEntries: [], fileGroupCounts: {}, warnings: [], privateEntriesLeftOut: false, icons: [], ...o,
   };
 }
 const answer = (scan: LatestScan | null, o: Partial<ScanAnswer> = {}) => ({ scan, ...o }) as ScanAnswer;

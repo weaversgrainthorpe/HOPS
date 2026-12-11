@@ -15,9 +15,10 @@
   import { errorReason, withLead } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
-  import { getDiagnostics, createDetector, heldPageIconAddress, getHeldPageIcon, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
+  import { getDiagnostics, createDetector, heldPageIconAddress, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { SITE_NO_ICON, SITE_ICON_NOT_SHOWN, SITE_ICON_NOT_HELD, SITE_ICON_NOT_LOADED, CHOOSE_DETECTOR_ICON, titleWords } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, rowIconWords, detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import OneIcon from '$lib/components/shared/OneIcon.svelte';
   import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import type { DetectorSave } from '$lib/generated/wire';
   import type { DetectorSeed } from '$lib/settings/detectorPatterns';
@@ -77,40 +78,12 @@
     }
   }
 
-  // Seed the detector form from a row of the latest scan that no app's detector recognised.
-  function seedFromResult(r: ShownResult): DetectorSeed {
-    return {
-      name: r.name || `Service on ${r.host}`,
-      category: r.category ?? '',
-      ports: r.port ? [r.port] : [],
-      rules: { 'title-contains': titleWords(r), 'header-key': r.server ? ['server'] : [] },
-      confidence: 'high',
-    };
-  }
-
   /**
-   * Create detector: the form filled in from the row, offering the site's own icon when HOPS holds it (kept as one of
-   * your icons on Save). A site whose icon can't be offered says why in the form, never silently left out.
+   * Create detector: the form filled in from the row (the scan's page does the same), offering the site's own icon
+   * when HOPS holds it; a site whose icon can't be offered says why in the form.
    */
   async function createFromResult(r: ShownResult) {
-    const seed = seedFromResult(r);
-    if (r.pageIconHeld) {
-      try {
-        seed.found = await getHeldPageIcon(r.id);
-      } catch (e) {
-        seed.foundNote = `${errorReason(e).trim().replace(/\.+$/, '')}. ${CHOOSE_DETECTOR_ICON}`;
-      }
-    } else if (r.pageIconUrl) {
-      seed.foundNote = `${SITE_ICON_NOT_HELD}. ${CHOOSE_DETECTOR_ICON}`;
-    }
-    bootstrapSeed = seed;
-  }
-
-  /** The words of a row's icon cell: why its placeholder shows (none when its held picture shows). */
-  function iconWords(r: ShownResult): string {
-    if (r.pageIconHeld) return iconsNotLoaded.includes(r.id) ? SITE_ICON_NOT_LOADED : '';
-    if (r.pageIconUrl) return SITE_ICON_NOT_HELD;
-    return r.icon ? SITE_ICON_NOT_SHOWN : SITE_NO_ICON;
+    bootstrapSeed = await detectorSeedFor(r);
   }
 
   async function handleBootstrapSave(input: DetectorSave) {
@@ -228,15 +201,19 @@
       </thead>
       <tbody>
         {#each unidentified as r (r.id)}
-          {@const words = iconWords(r)}
+          {@const shown = rowIcon(r, scan?.icons ?? [])}
+          {@const words = rowIconWords(shown, iconsNotLoaded.includes(r.id))}
           <tr>
-            <td class="icon-cell">
+            <!-- The icon the scan's page shows for the row (the same rule): an icon HOPS found is drawn. -->
+            <td class="icon-cell" data-testid="row-icon" data-icon={shown.kind === 'pointer' ? shown.entry.ref : ''}>
               {#if words}
                 <span class="no-site-icon" role="img" aria-label={words} use:hoverCard={{ name: words }}><Icon icon="mdi:help-circle-outline" width="22" /></span>
-              {:else}
+              {:else if shown.kind === 'page'}
                 <!-- The picture HOPS holds from the scan, sent by HOPS itself (never the site's address, R1). -->
                 <img src={heldPageIconAddress(r.id)} alt="" width="22" height="22" data-testid="held-page-icon"
                   onerror={() => (iconsNotLoaded = [...iconsNotLoaded, r.id])} />
+              {:else if shown.kind === 'pointer'}
+                <OneIcon icon={shown.entry} size={22} />
               {/if}
             </td>
             <td>

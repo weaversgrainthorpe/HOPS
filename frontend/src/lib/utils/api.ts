@@ -19,7 +19,6 @@ import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } f
 import { isIconUse, ICON_UPLOAD_TYPES, type IconUse } from '$lib/icons/iconManage';
 import type { BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
-import type { DomainCheck } from '$lib/settings/domainLinks';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
@@ -335,10 +334,6 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       if (response.status === 409 && typeof parsedBody?.detail === 'string' && parsedBody.detail) {
         throw new Error(parsedBody.detail);
       }
-      // Discovery: ticked results the scan removed (or replaced) after the page listed them.
-      if (parsedBody?.code === 'results_gone') {
-        throw new ResultsGoneError(serverMsg || 'Some results are no longer there.');
-      }
       if (response.status === 409 && Array.isArray(parsedBody?.places)) {
         // Where it is used, as sent; places HOPS can't read are said as such, never a half-drawn list.
         if (!(parsedBody.places as unknown[]).every(isIconUse)) throw new Error(PLACES_UNREADABLE);
@@ -415,14 +410,6 @@ async function fetchWithin(endpoint: string, timeoutMs: number) {
     throw e;
   } finally {
     clearTimeout(timer);
-  }
-}
-
-/** Discovery: a ticked or edited result is no longer in the scan (it was replaced or removed). */
-export class ResultsGoneError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ResultsGoneError';
   }
 }
 
@@ -1852,34 +1839,6 @@ export async function resetSetting(key: string): Promise<SettingSaved> {
   return fetchAPI(`/settings/${encodeURIComponent(key)}`, { method: 'DELETE' });
 }
 
-// Network discovery — Phase 1.
-
-export type ScanState =
-  | 'pending' | 'running' | 'complete'
-  | 'cancelled' | 'failed' | 'promoted';
-// 'file': a check of the addresses in one file (Sites from a file), not a network scan.
-export type ScanIntensity = 'passive' | 'light' | 'full' | 'file';
-export type CurateState = 'pending' | 'selected' | 'ignored' | 'promoted';
-
-export interface DiscoveryScan {
-  id: string;
-  createdAt: string;
-  createdBy?: number;
-  cidr: string;
-  intensity: ScanIntensity;
-  state: ScanState;
-  progressTotal: number;
-  progressDone: number;
-  startedAt?: string;
-  finishedAt?: string;
-  errorMessage?: string;
-  label?: string;
-  /** Only on scans from before Task 110: the home domain it guessed names under. New scans have none. */
-  internalDomain?: string;
-  /** The scan's own Your domain (typed on the New scan page, Tasks 138 and 140); absent when it had none. */
-  domainLinks?: string;
-}
-
 // ---- The Discovery categories (on the tables since phase 3.7b b13) ----
 // A category is named by its ref (a built-in's key such as "media", or "yours:<id>"), path-escaped in the address; its
 // icon is a pointer, sent with its entry as the Icons and Backgrounds categories' are. Every change takes HOPS's backup
@@ -1920,121 +1879,6 @@ export async function deleteDiscoveryCategory(ref: string, opts: { moveTo?: stri
   return sayPictureWarning((await fetchAPI(`${discoveryCategoryAddress(ref)}${q}`, { method: 'DELETE' })) as CategoryDeleted);
 }
 
-export interface DiscoveryResult {
-  id: string;
-  scanId: string;
-  host: string;
-  hostname?: string;
-  port: number;
-  detectorId: string;
-  confidence: 'high' | 'medium' | 'low';
-  category: string;
-  /** Set when its category no longer exists: it shows as Other with this note. */
-  categoryNote?: string;
-  /** Set on rows from this computer's gateway: "Your router (this computer's gateway)" (Task 116). */
-  gatewayNote?: string;
-  /** What the scan found when it tried the row's link on Your domain (Task 138); absent when it tried none. */
-  domainCheck?: DomainCheck;
-  /** The row's saved changes / what HOPS found for it couldn't be read back (Task 161): each said on the row. */
-  overridesUnreadable?: boolean;
-  foundUnreadable?: boolean;
-  suggestedName: string;
-  suggestedIcon?: string;
-  suggestedUrl: string;
-  suggestedDesc?: string;
-  rawFingerprint?: Record<string, unknown>;
-  curateState: CurateState;
-  curateOverrides?: Record<string, unknown>;
-  createdAt: string;
-  /**
-   * The icon a tile made from this row gets (set by the server, never stored): the rule of the tile
-   * dialog's address lookup. The results list shows exactly this icon.
-   */
-  tileIcon?: string;
-  tileIconUrl?: string;
-}
-
-/** A row an old scan (before 3.2) replaced: the same service found by its name on its home domain. */
-export interface DiscoveryReplacement { name: string; url: string; byId: string; byName: string; byUrl: string; }
-
-export async function createScan(input: {
-  cidr: string;
-  intensity?: ScanIntensity;
-  label?: string;
-  /** Your domain for this scan (Task 140): '' for no links by name. A bad one is refused as a FieldError on 'domain'. */
-  domain?: string;
-}): Promise<DiscoveryScan & { domainNotRemembered?: string }> {
-  return fetchAPI('/discovery/scans', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-}
-
-export async function getScan(id: string, resultsSince?: string): Promise<{
-  scan: DiscoveryScan;
-  results: DiscoveryResult[];
-  recentHosts?: string[];
-  phase?: string;
-  /** What the progress counts while a file check runs: "names" (looked up), then "addresses" (checked). */
-  progressOf?: string;
-  warnings?: string[];
-  /** Some machines' names couldn't be looked up (typed, Task 161): Your domain's line says so. */
-  namesMissing?: boolean;
-  /** Why this scan's warnings may not all be shown (Task 161): 'older' (made before HOPS kept them),
-   *  'some-lost' (one couldn't be saved), or '' when they are all here. An information note, not a warning. */
-  warningsNotKept?: '' | 'older' | 'some-lost';
-  /** The machines the scan ran out of time on, named (Task 119); '' or absent for none. The page adds a link to this scan's Diagnostics. */
-  outOfTime?: string;
-  /** Old scans only (before 3.2): rows removed because the same service found by its name on the home domain took their place; old id → the replacement. */
-  replaced?: Record<string, DiscoveryReplacement>;
-  /** How many answers weren't web pages, so aren't listed (Diagnostics › Not listed); absent when unreadable. */
-  leftOutCount?: number;
-  /** Why leftOutCount couldn't be read (never shown as 0). */
-  leftOutError?: string;
-  /** A file check only (Task 126): what the upload that started it read, and its own counts once it
-   *  has ended. Absent when unreadable: fileNotesError then says why. */
-  fileNotes?: FileCheckNotes;
-  fileNotesError?: string;
-}> {
-  // Pass resultsSince as a cursor so the server only returns rows
-  // newer than what we've already loaded. The first call passes
-  // nothing and gets the full set; subsequent polls during a running
-  // scan get only the delta.
-  const q = resultsSince ? `?resultsSince=${encodeURIComponent(resultsSince)}` : '';
-  return fetchAPI(`/discovery/scans/${encodeURIComponent(id)}${q}`);
-}
-
-/** What a Cancel did (Task 119): `cancelling` (the job is stopping), `finished` (it had already ended,
- *  nothing to cancel) or `stopped` (HOPS had stopped working on it: marked as failed, so it can be
- *  deleted). `message` says it in words for the last two. */
-export interface CancelScanOutcome {
-  result: 'cancelling' | 'finished' | 'stopped';
-  message?: string;
-}
-
-export async function cancelScan(id: string): Promise<CancelScanOutcome> {
-  return fetchAPI(`/discovery/scans/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
-}
-
-export async function deleteScan(id: string): Promise<void> {
-  await fetchAPI(`/discovery/scans/${encodeURIComponent(id)}`, { method: 'DELETE' });
-}
-
-export async function updateScanResult(
-  scanId: string,
-  resultId: string,
-  patch: {
-    curateState?: CurateState;
-    overrides?: Record<string, unknown>;
-    category?: string;
-  }
-): Promise<void> {
-  await fetchAPI(
-    `/discovery/scans/${encodeURIComponent(scanId)}/results/${encodeURIComponent(resultId)}`,
-    { method: 'PATCH', body: JSON.stringify(patch) }
-  );
-}
-
 // PromoteTarget describes where promoted tiles should land: a dashboard and
 // tab (existing or new; a new dashboard implies a new tab) and optionally an
 // existing folder (any depth) of an existing tab that takes every tile.
@@ -2048,26 +1892,6 @@ export interface PromoteTarget {
   folderId?: string;
 }
 
-export async function promoteScan(
-  scanId: string,
-  target: PromoteTarget,
-  resultIds: string[]
-): Promise<{ promoted: number; dashboardPath?: string; warning?: string } & FreshLayout> {
-  const resp = await fetchAPI(`/discovery/scans/${encodeURIComponent(scanId)}/promote`, {
-    method: 'POST',
-    body: JSON.stringify({ target, resultIds }),
-  });
-  if (!resp || typeof resp.promoted !== 'number') {
-    throw new Error("HOPS didn't confirm that the tiles were added. Reload the page to check.");
-  }
-  return {
-    promoted: resp.promoted,
-    ...(typeof resp.dashboardPath === 'string' ? { dashboardPath: resp.dashboardPath } : {}),
-    ...warningOf(resp),
-    ...freshOf(resp)
-  };
-}
-
 // ---- The latest scan (phase 3.7b): HOPS keeps one scan, the latest, at /api/discovery/scan ----
 // Every answer is the wire form (generated from the server's types, $lib/generated/wire): times are UTC with a Z, and
 // every sentence the page shows comes from the server. An answer HOPS can't read is said as a failure, never shown as
@@ -2075,7 +1899,7 @@ export async function promoteScan(
 
 export type {
   ScanAnswer, LatestScan, ShownResult, Edits, ScanStartAnswer, ScanCancelAnswer, DiagnosticsAnswer, FileCheckAnswer,
-  LeftOut, SlowHostLines, DetectorCount
+  LeftOut, SlowHostLines, DetectorCount, FileEntry, DomainCheck, ResultPath
 } from '$lib/generated/wire';
 
 /** Said when an answer about the latest scan isn't one HOPS sends (cut short, or from something else). */
@@ -2224,73 +2048,6 @@ export { FILE_SITES_MAX_BYTES };
 export const FILE_SITES_MAX_WORDS = `${FILE_SITES_MAX_BYTES / (1024 * 1024)} MB`;
 /** Said when a file is over FILE_SITES_MAX_BYTES (the server's own words). */
 export const FILE_SITES_TOO_BIG = `That file is bigger than ${FILE_SITES_MAX_WORDS}, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.`;
-
-/** What one file check said, kept with it (Tasks 126 and 142): what the file held, its counts (absent
- *  until it has ended) and, on a full read, every group's addresses. */
-export interface FileCheckNotes {
-  upload?: {
-    /** Addresses in the file (the ones read and the `notRead` ones). */
-    found: number;
-    notRead: number;
-    nmapOther: number;
-    nmapSkipped: number;
-    nmapUnreadable: boolean;
-    /** The file is shaped like Caddy's JSON config but isn't valid JSON (absent on older checks). */
-    caddyUnreadable?: boolean;
-    /** The file is shaped like JSON (not Caddy's) but isn't valid JSON (absent on older checks). */
-    jsonUnreadable?: boolean;
-    /** Addresses a proxy forwards to that are container names or the proxy's own machine (localhost, 127.x, ::1): HOPS can't check them from here. */
-    proxyLocal?: number;
-    /** Names and forwarded-to addresses past the most HOPS matches in one site, so not matched. */
-    proxyNotPaired?: number;
-    /** Names in proxy settings forwarded only to addresses HOPS can't use, so not matched (Task 164). */
-    proxyNoAddress?: number;
-    /** Caddy JSON routes and Traefik settings nested deeper than HOPS reads. */
-    proxyTooDeep?: number;
-    /** Shaped like an Nginx Proxy Manager export, but not valid JSON (Task 161). */
-    npmUnreadable?: boolean;
-    /** Caddy's JSON config with no site HOPS can read (Task 161). */
-    caddyNoSites?: boolean;
-    /** Site names the file's proxy settings forward somewhere (Task 161): above 0, a proxy's settings. */
-    proxySites?: number;
-    /** Site names that are patterns (sonarr.*, *.example.com), not one site's name (Task 161 fix round). */
-    proxyPatterns?: number;
-  };
-  summary?: FileCheckSummary;
-  groups?: Partial<Record<FileGroup, FileGroupList>>;
-}
-
-/** The groups an address of the file is in when it isn't a row's own link (the server's FileGroup*). */
-export type FileGroup = 'other-path' | 'behind' | 'public' | 'lookup' | 'no-answer' | 'not-page' | 'not-checked' | 'not-read';
-
-/** One group: its count, and at most 500 of its addresses with why. */
-export interface FileGroupList {
-  total: number;
-  items: { address: string; reason?: string }[];
-}
-
-/** One check's counts. Every address of the file is counted once:
- *  found == rows + otherPaths + behindProxy + public + lookupFailed + noAnswer + notPage + notChecked + notRead. */
-export interface FileCheckSummary {
-  scanId: string;
-  found: number;
-  /** The file's addresses that are a row's own link. */
-  rows: number;
-  otherPaths: number;
-  behindProxy: number;
-  public: number;
-  lookupFailed: number;
-  noAnswer: number;
-  notPage: number;
-  notChecked: number;
-  notRead: number;
-  /** Sites found by trying the file's path words (like /grafana): not addresses of the file. */
-  pathsFound: number;
-  /** Why the check ended early ('' or absent when it finished). */
-  stopped?: string;
-  /** The groups' addresses couldn't be saved when the check ran: only their counts are left (Task 161). */
-  entriesUnsaved?: boolean;
-}
 
 /**
  * gateway: the gateway a Light or Thorough scan also checks (Task 116), when one is found, and

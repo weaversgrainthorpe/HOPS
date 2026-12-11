@@ -1,14 +1,12 @@
 <script lang="ts">
-  import { LOGS_HAVE_REASON, IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
+  import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import InputWithIcon from '$lib/components/shared/InputWithIcon.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import { pageTitleOverride } from '$lib/settings/settingsPages';
-  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
-  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import SearchField from '$lib/components/shared/SearchField.svelte';
@@ -16,13 +14,11 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { nothingMatches, clearLabel } from '$lib/utils/noMatch';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason, errorReasonInline } from '$lib/utils/errors';
+  import { errorReason, errorReasonInline, endSentence, NO_REASON } from '$lib/utils/errors';
   import { warningsHeading } from '$lib/utils/scanWarnings';
   import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
-  import { page } from '$app/state';
   import Icon from '@iconify/svelte';
-  import { drawnIconName } from '$lib/icons/iconSets';
   import OneIcon from '$lib/components/shared/OneIcon.svelte';
   import { hoverCard } from '$lib/utils/hoverCard';
   import Button from '$lib/components/shared/Button.svelte';
@@ -35,10 +31,9 @@
   import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
   import {
-    getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError, FieldError,
-    createDetector, type FileCheckNotes,
-    type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
-    type PromoteTarget,
+    getLatestScan, cancelLatestScan, clearScan, setResult, addResults, startScan, heldPageIconAddress, httpStatusOf,
+    createDetector, EditLeaseError, FieldError,
+    type ScanAnswer, type ShownResult, type Edits, type PromoteTarget,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
@@ -49,89 +44,58 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '$lib/settings/discoverySelection';
-  import { rowIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, rowIconWords, rowEntry, editsFromEntry, rowEdits, detectorSeedFor } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, isPathWordRow, warningsNotKeptText } from '$lib/settings/fileSites';
-  import { NO_REASON } from '$lib/utils/errors';
-  import { domainLine, domainSwitch, domainSummary, normaliseDomain, OLD_DOMAIN_NOTE } from '$lib/settings/domainLinks';
+  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote } from '$lib/settings/fileSites';
+  import { domainSwitch, domainSummary } from '$lib/settings/domainLinks';
   import type { TileItem } from '$lib/types';
   import type { DetectorSave, PictureEntry } from '$lib/generated/wire';
   import type { DetectorSeed } from '$lib/settings/detectorPatterns';
-  // Task 161 (M3, fix round M-d): a row whose saved changes, or what HOPS found for it, couldn't be read back
-  // says which, in its own words.
-  const OVERRIDES_UNREADABLE = "HOPS couldn't read the changes you made to this row, so it shows what HOPS found. Make your changes again before adding it. " + LOGS_HAVE_REASON + '.';
-  const foundUnreadable = (file: boolean) =>
-    `HOPS couldn't read some of what it found for this row (such as its icon and other paths), so they aren't shown. ${file ? 'Give HOPS the file again in Settings › Discovery › Sites from a file' : 'Click Re-scan above'} to find them again. ${LOGS_HAVE_REASON}.`;
 
-  const scanId = $derived(page.params.id ?? '');
+  // HOPS keeps one scan, the latest (phase 3.7b): this page shows it, whatever its address says (3.7c moves it onto
+  // Settings › Discovery). Every read is the whole scan (GET /api/discovery/scan); while it runs the page reads it
+  // again every 2 seconds. A read that fails is said (LoadError with Retry), never shown as "no scan" or an empty list;
+  // a later read that fails keeps the rows on show, marked as possibly out of date.
 
-  let scan = $state<DiscoveryScan | null>(null);
-  let results = $state<DiscoveryResult[]>([]);
-  let recentHosts = $state<string[]>([]);
-  let phase = $state('');
-  let progressOf = $state('');
-  let warnings = $state<string[]>([]);
-  // Task 161: names HOPS couldn't look up (typed), and why warnings may not all be shown.
-  let namesMissing = $state(false);
-  let warningsNotKept = $state('');
-  // Some warnings couldn't be saved (N10): said in the warnings box, not as an information note.
-  const warningsLost = $derived(warningsNotKept === 'some-lost' ? warningsNotKeptText(warningsNotKept, scan) : '');
-  // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
-  let domainNote = $derived(domainSummary(results, scan?.domainLinks, scan?.state, namesMissing));
-  // The machines this scan ran out of time on, named (Task 119); shown with the warnings and a link
-  // to this scan's Diagnostics.
-  let outOfTime = $state('');
-  // Answers that weren't web pages, so aren't listed (Task 114): their count, and a link to them in
-  // Diagnostics › Not listed. A count that couldn't be read is said, never as none.
-  let leftOutCount = $state(0);
-  let leftOutError = $state('');
-  // Cursor for delta polling. After each successful poll, set to the
-  // max createdAt seen so far; the next poll only fetches rows
-  // at or after this (the server is inclusive: one-second timestamps; rows we already have are skipped by id). Cleared when navigating to a different
-  // scan (in the scanId effect below).
-  let lastResultTs = $state('');
+  /** Said when a change meets a result the latest scan no longer has (a new scan or Clear replaced it; HOPS answers 404). */
+  const RESULT_GONE =
+    "That result is no longer in the latest scan (a new scan or Clear replaced it), so your change wasn't saved. The page now shows the latest scan.";
+
+  let answer = $state<ScanAnswer | null>(null);
+  const scan = $derived(answer?.scan ?? null);
+  const results = $derived(scan?.results ?? []);
+  const icons = $derived(scan?.icons ?? []);
+  // What this HOPS is doing on the scan now (only while it works on it).
+  const live = $derived(answer?.live);
   let loading = $state(true);
   let loadError = $state('');
-  let pollTimer: ReturnType<typeof setTimeout> | null = null;
-  let stopped = false;
-  // Count of consecutive failed polls. Resets on success. Drives the
-  // exponential backoff so a flaky network doesn't hammer the API and
-  // doesn't freeze the live progress UI either.
-  let pollFailCount = 0;
+  // A read answered and there is no scan (never run, or it was cleared): said, never a blank page.
+  const noScan = $derived(answer !== null && !scan);
+  // Which scan the ticks and typed values belong to (its start): a new scan's rows start afresh.
+  let heldScan = '';
 
-  // Curate state — selected IDs + per-row override drafts (name, url).
-  // We sync to the server via PATCH on blur so a half-curated draft
-  // survives a reload.
-  let selected = $state<Record<string, boolean>>({});
+  // The ticks and the values typed in each row, by its id; filled from the server, never over what is typed.
+  let selected = $state<Record<number, boolean>>({});
   // Rows ticked only because they are high confidence; the admin has not touched them.
-  let autoTicked = new Set<string>();
-  let nameDrafts = $state<Record<string, string>>({});
-  let urlDrafts = $state<Record<string, string>>({});
+  let autoTicked = new Set<number>();
+  let nameDrafts = $state<Record<number, string>>({});
+  let urlDrafts = $state<Record<number, string>>({});
   // The Tile address as last committed (blur, Enter, a switch or path pick, Edit…, or as read): what
   // "Already a tile" is worked out from (Task 164 follow-up), never each keystroke, so typing through a
   // tile's address on the way to another one never changes the mark or drops a default tick.
-  let urlCommitted = $state<Record<string, string>>({});
-
-  // Local per-row category override before any PATCH lands. Lets the
-  // dropdown reflect the user's choice immediately without waiting on
-  // the server round-trip.
-  let categoryDrafts = $state<Record<string, string>>({});
-
-  // Edit…: a row edited with the tile dialog. Its other tile fields (icon, description, open mode,
-  // size, away address, status check, colours) and whether it was edited; saved on the row and used by Add.
-  let rowDrafts = $state<Record<string, RowDraft>>({});
-  let editedRows = $state<Record<string, boolean>>({});
-  // Rows removed (or, on an old scan, replaced) while the page listed them (said once, in words;
-  // never per row or by id).
+  let urlCommitted = $state<Record<number, string>>({});
+  // The category chosen in each row's drop-down, before HOPS answers.
+  let categoryDrafts = $state<Record<number, string>>({});
+  // Held page pictures that didn't load (gone since the page was read): their cell says so.
+  let iconsNotLoaded = $state<Record<number, boolean>>({});
+  // A change that met a result no longer there: said once, in words (never per row or by id).
   let listNotice = $state('');
-  let editingRow = $state<{ r: DiscoveryResult; entry: TileItem } | null>(null);
-  /** Edit…: opens the tile dialog with the row as it is now (taken once, so polling never resets it). */
-  function editRow(r: DiscoveryResult) {
+  let editingRow = $state<{ r: ShownResult; entry: TileItem } | null>(null);
+  /** Edit…: opens the tile dialog with the row as it is now (taken once, so a re-read never resets it). */
+  function editRow(r: ShownResult) {
     rowEditError = '';
-    editingRow = { r, entry: rowEntry(r, nameDrafts[r.id] ?? r.suggestedName, urlDrafts[r.id] ?? r.suggestedUrl, rowDrafts[r.id] ?? {}) };
+    editingRow = { r, entry: rowEntry(r, nameDrafts[r.id] ?? r.name, urlDrafts[r.id] ?? r.url) };
   }
-  /** The icon a row shows: exactly the one its tile gets. */
-  const shownIcon = (r: DiscoveryResult) => rowIcon(r);
 
   // Promote dialog (PromoteDialog picks the target from the v3 tree).
   let showPromote = $state(false);
@@ -145,7 +109,8 @@
     const q = resultQuery.trim().toLowerCase();
     if (!q) return results;
     return results.filter((r) =>
-      [r.suggestedName, r.suggestedUrl, r.host, r.hostname ?? '', r.category].some((t) => t.toLowerCase().includes(q))
+      [nameDrafts[r.id] ?? r.name, urlDrafts[r.id] ?? r.url, r.host, r.hostName, categoryShown($discoveryCategories.list, r.category).name]
+        .some((t) => t.toLowerCase().includes(q))
     );
   });
   const resultsFiltered = $derived(visibleResults.length < results.length);
@@ -153,7 +118,7 @@
   // or one of its other paths is a tile's web address on any dashboard (Task 164) stays in its place in the list, marked "Already a tile (n)" with a closed list
   // of those tiles (each with Locate), unticked and never ticked by Select all (it would be a duplicate).
   // It can still be ticked by hand. Read from the dashboards HOPS holds; when they can't be read, that
-  // is said and no row is marked.
+  // is said and no row is marked. (A row whose own address is a tile's is Added: HOPS says so, and it is read-only.)
   // Known: every dashboard is held. Until then the rows wait unticked under a quiet "reading" line; only a
   // real failure is said as one (LoadError), never the wait (fix round 1, I6).
   const dashboardsKnown = $derived(!!$config && !needsWholeConfig($config));
@@ -162,26 +127,26 @@
   );
   const places = $derived(dashboardsKnown ? tilePlaces($config) : new Map<string, TilePlace[]>());
   const placesOf = $derived.by(() => {
-    const out: Record<string, TilePlace[]> = {};
+    const out: Record<number, TilePlace[]> = {};
     for (const r of results) {
-      if (r.curateState === 'promoted') continue; // added by this job: it stays in the list, marked Added
+      if (r.added) continue; // already a tile at its address: it is marked Added
       // Its Tile address as committed (typed, picked or switched; Task 164): an edit re-evaluates the
       // mark. An emptied address matches nothing (and the row can't be added until it has one).
-      const p = rowPlaces(r, places, urlCommitted[r.id] ?? r.suggestedUrl);
+      const p = rowPlaces(r, places, urlCommitted[r.id] ?? r.url);
       if (p.length > 0) out[r.id] = p;
     }
     return out;
   });
-  const isAlready = (r: DiscoveryResult) => !!placesOf[r.id];
+  const isAlready = (r: ShownResult) => !!placesOf[r.id];
   // The rows Tick all and Tick all likely matches act on: shown, not added yet, not already a tile.
-  const tickable = $derived(visibleResults.filter((r) => r.curateState !== 'promoted' && !isAlready(r)));
+  const tickable = $derived(visibleResults.filter((r) => !r.added && !isAlready(r)));
   const alreadyCount = $derived(results.filter((r) => isAlready(r)).length);
   // Which rows' "Already a tile" lists are open (closed at first).
-  let alreadyOpen = $state<Record<string, boolean>>({});
+  let alreadyOpen = $state<Record<number, boolean>>({});
   // A row that turns out to be on a dashboard loses a default tick; a tick given by hand stays. Rows
   // read before the dashboards wait unticked (waitingTick) and get their default tick only once the
   // dashboards are known and they aren't on one, so no row is shown ticked and then unticked.
-  let waitingTick = new Set<string>();
+  let waitingTick = new Set<number>();
   $effect(() => {
     for (const r of results) {
       if (isAlready(r) && autoTicked.has(r.id)) {
@@ -194,20 +159,18 @@
     if (!dashboardsKnown || waitingTick.size === 0) return;
     for (const r of results) {
       if (!waitingTick.has(r.id)) continue;
-      if (!isAlready(r) && r.curateState === 'pending' && !selected[r.id]) {
+      if (!isAlready(r) && !r.added && r.choice === 'none' && !selected[r.id]) {
         selected[r.id] = true;
         autoTicked.add(r.id);
       }
     }
     waitingTick = new Set();
   });
-  // For a file check: the file's own rows, and how many of them are already on your dashboards (a row
-  // found by trying a path the file names isn't an address of the file).
-  const fileRows = $derived(results.filter((r) => !isPathWordRow(r)).length);
-  const fileRowsAlready = $derived(results.filter((r) => !isPathWordRow(r) && isAlready(r)).length);
+  // For a file check: how many of the file's own rows are already on your dashboards (a row found by trying a path
+  // the file names isn't an address of the file).
+  const fileRowsAlready = $derived(results.filter((r) => !r.pathWord && isAlready(r)).length);
   const allShownTicked = $derived(tickable.length > 0 && tickable.every((r) => selected[r.id]));
-  const someShownTicked = $derived(visibleResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
-  // "the 18 Nov 2026 scan"; one whose time HOPS didn't send reads "the earlier scan", never a blank.
+  const someShownTicked = $derived(visibleResults.some((r) => !r.added && selected[r.id]));
   // A "From your file" scan is a check of the addresses in one file: it is called a check.
   const fromFile = $derived(isFileScan(scan));
   const scanWord = $derived(fromFile ? 'check' : 'scan');
@@ -217,14 +180,20 @@
     pageTitleOverride.set(pageTitle);
     return () => pageTitleOverride.set(null);
   });
-  // A file check's own counts and groups, kept with it (Tasks 126 and 142): what the file held and where
-  // every address went (FileCheckGroups, below). Unreadable is said (LoadError), never shown as none.
-  let fileNotes = $state<FileCheckNotes | null>(null);
-  let fileNotesError = $state('');
-  const fileSummary = $derived(fileNotes?.summary ?? null);
-  const fileWarnings = $derived(fromFile ? fileWarningLines(fileNotes) : []);
   // Why Delete is off while the job runs (Task 119); '' once it has finished.
   const whyNoDelete = $derived(deleteWhyNot(scan));
+  const running = $derived(scan?.state === 'running');
+  // The warnings box: the scan's own, those HOPS couldn't save (held in memory), and what a file held that HOPS
+  // couldn't use; each in the server's words.
+  const warningLines = $derived([
+    ...(scan?.warnings ?? []).map((w) => w.words),
+    ...(answer?.unsavedWarnings ?? []).map((w) => w.words),
+    ...(fromFile ? fileWarningLines(scan?.file) : [])
+  ]);
+  // Your domain (Task 138): what the scan found when it tried each named machine's link, counted.
+  const domainNote = $derived(
+    domainSummary(results, scan?.domainTried, scan?.state, (scan?.warnings ?? []).some((w) => w.kind === 'names-missing'))
+  );
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -232,288 +201,115 @@
       goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
       return;
     }
-    // The scan is read by the scanId effect below (once), alongside the dashboards: never twice.
     void loadCategories();
+    void refresh();
     await loadConfig();
   });
 
+  // While the scan or check runs, the page reads it again every 2 seconds (the whole scan). One failed read is
+  // not mentioned; from the second, the rows stay on show, dimmed, under the error, and it keeps trying (backing off
+  // to 15 seconds). Each read is numbered: an answer older than the one shown is dropped.
+  let liveTimer: ReturnType<typeof setTimeout> | null = null;
+  let liveFailCount = 0;
+  let destroyed = false;
+  let readSeq = 0;
+  let shownSeq = 0;
+
   onDestroy(() => {
-    stopped = true;
-    if (pollTimer) clearTimeout(pollTimer);
+    destroyed = true;
+    if (liveTimer) clearTimeout(liveTimer);
   });
 
-  // SvelteKit reuses this component when navigating between
-  // /settings/discovery/[id] URLs (e.g. after rescan creates a new scan
-  // and we goto its page). `onMount` doesn't re-fire in that case, so
-  // we need an effect that watches scanId and triggers a fresh load
-  // when it changes. Without this, the URL updates but the page still
-  // shows the previous scan's data.
-  let lastLoadedScanId = '';
-  $effect(() => {
-    const id = scanId;
-    if (!id || id === lastLoadedScanId) return;
-    if (!$isAuthenticated) return;
-    lastLoadedScanId = id;
-    // Reset state from the previous scan before reloading.
-    scan = null;
-    results = [];
-    recentHosts = [];
-    phase = '';
-    warnings = [];
-    namesMissing = false;
-    warningsNotKept = '';
-    outOfTime = '';
-    fileNotes = null;
-    fileNotesError = '';
-    lastResultTs = '';
-    selected = {};
-    alreadyOpen = {};
-    autoTicked = new Set();
-    waitingTick = new Set();
-    nameDrafts = {};
-    urlDrafts = {};
-    urlCommitted = {};
-    categoryDrafts = {};
-    rowDrafts = {};
-    editedRows = {};
-    editingRow = null;
-    listNotice = '';
-    loading = true;
-    loadError = '';
-    stopped = false;
-    if (pollTimer) {
-      clearTimeout(pollTimer);
-      pollTimer = null;
+  function scheduleLive(delayMs: number) {
+    if (liveTimer) clearTimeout(liveTimer);
+    liveTimer = null;
+    if (destroyed || scan?.state !== 'running') return;
+    liveTimer = setTimeout(() => void refresh(true), delayMs);
+  }
+
+  async function refresh(live = false) {
+    const seq = ++readSeq;
+    try {
+      const a = await getLatestScan();
+      if (destroyed || seq < shownSeq) return;
+      shownSeq = seq;
+      adopt(a);
+      loadError = '';
+      liveFailCount = 0;
+      scheduleLive(2000);
+    } catch (e) {
+      if (destroyed || seq < shownSeq) return; // a newer read already answered
+      liveFailCount++;
+      if (!live || liveFailCount > 1) loadError = errorReason(e);
+      if (scan?.state === 'running') scheduleLive(Math.min(15000, 2000 * Math.pow(2, liveFailCount - 1)));
+    } finally {
+      if (!live) loading = false;
     }
-    refresh();
-  });
+  }
 
-  /** Retry on the load error: read now, instead of waiting for the next poll. */
+  /** Retry on the load error: read now, instead of waiting for the next re-read. */
   async function retryLoad() {
-    if (pollTimer) {
-      clearTimeout(pollTimer);
-      pollTimer = null;
-    }
+    if (liveTimer) clearTimeout(liveTimer);
+    liveTimer = null;
     if (!scan) loading = true;
     await refresh();
   }
 
-  async function refresh() {
-    // Capture scanId at the start of the call. By the time getScan
-    // resolves, scanId may have changed (rapid navigation, rescan).
-    // We compare on return and discard if it has — otherwise an
-    // in-flight fetch for scan A would clobber the freshly-loaded
-    // scan B's data + reschedule a poll against A.
-    const inflightScanId = scanId;
-    try {
-      // Use the cursor on subsequent polls to fetch only new results.
-      // First call (lastResultTs is "") returns the full set so the
-      // page hydrates correctly on initial load and after navigation.
-      let data = await getScan(inflightScanId, lastResultTs);
-      if (inflightScanId !== scanId || stopped) {
-        // Navigation happened (or onDestroy fired) while we were
-        // awaiting — drop the response on the floor.
-        return;
-      }
-      // The scan just finished: the whole list is read again and replaces the held one, so rows
-      // removed meanwhile (or, for an old scan from before 3.2, replaced by the same service found
-      // by its name on its home domain) are dropped; the delta can't say so.
-      const full = lastResultTs === '' || isTerminal(data.scan);
-      if (lastResultTs !== '' && isTerminal(data.scan)) {
-        data = await getScan(inflightScanId, '');
-        if (inflightScanId !== scanId || stopped) return;
-      }
-      scan = data.scan;
-      // Merge delta into the existing array (by id, so duplicates from
-      // a borderline timestamp collision are deduped). A full read
-      // replaces the list (adoptFull).
-      let carried: string[] = [];
-      if (full) {
-        carried = adoptFull(data.results, data.replaced);
-      } else if (data.results.length > 0) {
-        const seen = new Set(results.map((r) => r.id));
-        for (const r of data.results) {
-          if (!seen.has(r.id)) results.push(r);
-        }
-      }
-      // Advance the cursor to the latest createdAt across the merged set.
-      for (const r of results) {
-        if (r.createdAt && r.createdAt > lastResultTs) lastResultTs = r.createdAt;
-      }
-      recentHosts = data.recentHosts ?? [];
-      phase = data.phase ?? '';
-      progressOf = data.progressOf ?? '';
-      warnings = data.warnings ?? [];
-      namesMissing = !!data.namesMissing;
-      warningsNotKept = data.warningsNotKept ?? '';
-      outOfTime = data.outOfTime ?? '';
-      leftOutCount = data.leftOutCount ?? 0;
-      leftOutError = data.leftOutError ?? '';
-      // The groups come on a full read only: a delta read keeps the ones held.
-      const notes = data.fileNotes ?? null;
-      fileNotes = notes && !notes.groups && fileNotes?.groups && notes.summary ? { ...notes, groups: fileNotes.groups } : notes;
-      fileNotesError = data.fileNotesError ?? '';
-
-      hydrateDrafts();
-
-      // Ticks and edits moved to a replacement row are saved on it.
-      for (const id of carried) {
-        const r = results.find((x) => x.id === id);
-        if (r) void persistCurateState(r);
-      }
-      loadError = '';
-      pollFailCount = 0;
-      // If still running, schedule another poll. Short-poll every 1s
-      // while running, matches what the plan committed to. The
-      // scanId-equality recheck below is belt-and-braces against a
-      // navigation that happens between the await and now.
-      if (!stopped && scan && inflightScanId === scanId &&
-          (scan.state === 'running' || scan.state === 'pending')) {
-        pollTimer = setTimeout(refresh, 1000);
-      }
-    } catch (e) {
-      if (inflightScanId !== scanId) return; // navigation already moved on
-      // Don't freeze the progress UI on a single network blip. Keep
-      // the last known scan + results visible, count the failure, and
-      // retry with exponential backoff (1s, 2s, 4s, 8s, 15s cap)
-      // instead of giving up. The user sees the previous progress bar
-      // until a successful poll arrives.
-      pollFailCount++;
-      // Nothing shown yet: say so at once (never a blank page). While polling a scan already on show,
-      // one blip is not mentioned; from the second, the scan stays on show, dimmed, under the error.
-      if (!scan || pollFailCount > 1) loadError = errorReason(e);
-      if (!stopped && scan && (scan.state === 'running' || scan.state === 'pending')) {
-        const backoffMs = Math.min(15000, 1000 * Math.pow(2, pollFailCount - 1));
-        pollTimer = setTimeout(refresh, backoffMs);
-      }
-    } finally {
-      if (inflightScanId === scanId) loading = false;
+  /** Takes a read: a different scan (a new one started, or it was cleared) starts its rows afresh. */
+  function adopt(a: ScanAnswer) {
+    const next = a.scan ?? null;
+    const key = next ? `${next.source} ${next.startedAt}` : '';
+    if (key !== heldScan) {
+      heldScan = key;
+      selected = {};
+      autoTicked = new Set();
+      waitingTick = new Set();
+      nameDrafts = {};
+      urlDrafts = {};
+      urlCommitted = {};
+      categoryDrafts = {};
+      alreadyOpen = {};
+      iconsNotLoaded = {};
+      editingRow = null;
     }
+    answer = a;
+    hydrateDrafts();
   }
 
-  /** Fills each row's tick and drafts from the server, never over local edits. */
+  /** Puts a row as HOPS answered it (after a change) in its place. */
+  function replaceRow(row: ShownResult) {
+    if (!answer?.scan) return;
+    answer.scan.results = answer.scan.results.map((x) => (x.id === row.id ? row : x));
+  }
+
+  /** Fills each row's tick and typed values from the server, never over what is typed. */
   function hydrateDrafts() {
-    // Hydrate curate drafts from the server (don't overwrite local
-    // edits the user already made — only fill blanks). New
-    // high-confidence rows default to ticked; medium/low default to
-    // unticked unless the server already says "selected". Already-
-    // promoted rows stay unticked locally — their checkbox is locked
-    // and they're excluded from any subsequent promote payload.
+    // A row ticked in an earlier visit stays ticked. A high-confidence row nobody has ticked or ignored is ticked for
+    // you, unless it is already on your dashboards (it would be a duplicate); one that is Added is never ticked.
     for (const r of results) {
       if (selected[r.id] === undefined) {
-        if (r.curateState === 'promoted') {
+        if (r.added || r.choice === 'ignored') {
           selected[r.id] = false;
-        } else if (r.curateState === 'selected') {
+        } else if (r.choice === 'ticked') {
           selected[r.id] = true;
-        } else if (r.curateState === 'pending' && r.confidence === 'high' && !dashboardsKnown) {
+        } else if (r.confidence === 'high' && !dashboardsKnown) {
           selected[r.id] = false;
           waitingTick.add(r.id);
-        } else if (r.curateState === 'pending' && r.confidence === 'high' && !isAlready(r)) {
+        } else if (r.confidence === 'high' && !isAlready(r)) {
           selected[r.id] = true;
           autoTicked.add(r.id);
         } else {
           selected[r.id] = false;
         }
       }
-      if (nameDrafts[r.id] === undefined) {
-        const ov = r.curateOverrides as Record<string, unknown> | undefined;
-        nameDrafts[r.id] = (ov?.name as string) ?? r.suggestedName;
-      }
+      if (nameDrafts[r.id] === undefined) nameDrafts[r.id] = r.edits.name || r.name;
       if (urlDrafts[r.id] === undefined) {
-        const ov = r.curateOverrides as Record<string, unknown> | undefined;
-        urlDrafts[r.id] = (ov?.url as string) ?? r.suggestedUrl;
+        urlDrafts[r.id] = r.edits.url || r.url;
         urlCommitted[r.id] = urlDrafts[r.id];
       }
-      if (categoryDrafts[r.id] === undefined) {
-        // A category that no longer exists shows as Other (the row's note says so); it is never re-saved until chosen.
-        categoryDrafts[r.id] = r.categoryNote ? OTHER_CATEGORY : (r.category ?? OTHER_CATEGORY);
-      }
-      if (rowDrafts[r.id] === undefined) {
-        const ov = r.curateOverrides as Record<string, unknown> | undefined;
-        rowDrafts[r.id] = draftFromOverrides(ov);
-        editedRows[r.id] = ov?.edited === true;
-      }
-  }
-  }
-
-  /**
-   * Replaces the list with a full read: rows the scan removed leave the page with their ticks and
-   * edits, which move to the row that replaced them (when there is one and it is untouched).
-   * Returns the replacement rows that took a tick or edit (to save), and sets the notice when a
-   * ticked row went.
-   */
-  function adoptFull(fresh: DiscoveryResult[], replaced: Record<string, DiscoveryReplacement> | undefined): string[] {
-    const gone = vanishedRows(results, fresh, replaced);
-    const carried: string[] = [];
-    let ticked = 0;
-    let moved = 0;
-    let allKnown = true;
-    for (const { row, by } of gone) {
-      const wasTicked = !!selected[row.id];
-      const wasEdited = !!editedRows[row.id];
-      if (wasTicked) ticked++;
-      if (wasTicked && !by) allKnown = false;
-      // A name or address typed in the row's own inputs counts as a change too (as on the server).
-      const typedName = nameDrafts[row.id] !== undefined && nameDrafts[row.id] !== row.suggestedName ? nameDrafts[row.id] : undefined;
-      const typedUrl = urlDrafts[row.id] !== undefined && urlDrafts[row.id] !== row.suggestedUrl ? urlDrafts[row.id] : undefined;
-      if (by && by.curateState !== 'promoted' && (wasTicked || wasEdited || typedName !== undefined || typedUrl !== undefined)) {
-        if (wasTicked) {
-          selected[by.id] = true;
-          autoTicked.delete(by.id);
-          moved++;
-        }
-        if (wasEdited && !editedRows[by.id]) {
-          rowDrafts[by.id] = rowDrafts[row.id] ?? {};
-          editedRows[by.id] = true;
-        }
-        // A typed name or address goes with it; otherwise the new row's own.
-        if (typedName !== undefined) nameDrafts[by.id] = typedName;
-        if (typedUrl !== undefined) urlDrafts[by.id] = urlCommitted[by.id] = typedUrl;
-        carried.push(by.id);
-      }
-      delete selected[row.id];
-      autoTicked.delete(row.id);
-      delete nameDrafts[row.id];
-      delete urlDrafts[row.id];
-      delete urlCommitted[row.id];
-      delete categoryDrafts[row.id];
-      delete rowDrafts[row.id];
-      delete editedRows[row.id];
-      if (editingRow?.r.id === row.id) editingRow = null;
+      // A category that no longer exists shows as Other (the row's note says so); it is never re-saved until chosen.
+      if (categoryDrafts[r.id] === undefined) categoryDrafts[r.id] = r.categoryNote ? OTHER_CATEGORY : r.category || OTHER_CATEGORY;
     }
-    results = fresh;
-    if (ticked > 0) listNotice = vanishedMessage(ticked, moved, allKnown);
-    return carried;
-  }
-
-  /**
-   * After a refusal: reads the whole list again. Returns how many held rows had vanished (and says
-   * so, once); 0 when the refusal had another cause.
-   */
-  async function recheckRows(): Promise<number> {
-    if (!scan) return 0;
-    const id = scan.id;
-    try {
-      const data = await getScan(id, '');
-      if (scan?.id !== id) return 0;
-      const gone = vanishedRows(results, data.results, data.replaced);
-      scan = data.scan;
-      const carried = adoptFull(data.results, data.replaced);
-      if (gone.length > 0 && !listNotice) listNotice = vanishedMessage(0, 0, gone.every((g) => g.by !== null), gone.length);
-      hydrateDrafts();
-      for (const cid of carried) {
-        const r = results.find((x) => x.id === cid);
-        if (r) await persistCurateState(r, true);
-      }
-      return gone.length;
-    } catch {
-      return 0; // the reload failed too: the caller says the original refusal
-    }
-  }
-
-  function isTerminal(s: DiscoveryScan | null): boolean {
-    if (!s) return false;
-    return ['complete', 'cancelled', 'failed', 'promoted'].includes(s.state);
   }
 
   // Protocol-scheme URLs (postgres://, mongodb://, redis://, mysql://,
@@ -527,40 +323,15 @@
     return !lower.startsWith('http://') && !lower.startsWith('https://');
   }
 
-
-  // Rows where the bundled detectors didn't identify the service — the
-  // bootstrap-detector affordance is most useful here, since the admin
-  // can promote an unrecognized HTTP service to a recognized one with
-  // a couple of clicks. Generic HTTP fallback rows are the canonical
-  // case; we also surface it on name-on-domain rows of old scans (before
-  // 3.2) that didn't match any specific detector (their matchedCore is "").
-  function canBootstrapDetector(r: DiscoveryResult): boolean {
-    if (r.detectorId === 'core/http-fallback' || r.detectorId === 'core/http-80' || r.detectorId === 'core/http-443') return true;
-    if (r.detectorId === 'dns/forward') {
-      const fp = r.rawFingerprint as Record<string, unknown> | undefined;
-      const matched = (fp?.matchedCore as string) ?? '';
-      return matched === '';
-    }
-    return false;
-  }
+  // Rows no app's detector recognised (the fallback detectors'): Create detector is most useful there, since the
+  // admin can make an unrecognised web service a recognised one with a couple of clicks.
+  const FALLBACK_DETECTORS = ['core/http-fallback', 'core/http-80', 'core/http-443'];
+  const canBootstrapDetector = (r: ShownResult) => FALLBACK_DETECTORS.includes(r.detector);
 
   let bootstrapSeed = $state<DetectorSeed | null>(null);
-
-  // Seed the new-detector form from a curated row: it opens filled in with
-  // the result's name, port, title and server header, and offers the
-  // page's own icon.
-  function seedFromResult(r: DiscoveryResult): DetectorSeed {
-    const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
-    const server = typeof fp.server === 'string' ? fp.server : '';
-    const faviconUrl = typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
-    return {
-      name: r.suggestedName || `Service on ${r.host}`,
-      category: r.categoryNote ? OTHER_CATEGORY : (r.category ?? OTHER_CATEGORY),
-      ports: r.port ? [r.port] : [],
-      rules: { 'title-contains': titleSignature(r), 'header-key': server ? ['server'] : [] },
-      confidence: 'high',
-      found: faviconUrl || undefined,
-    };
+  /** Create detector: the form filled in from the row (Diagnostics opens it the same way). */
+  async function createFromResult(r: ShownResult) {
+    bootstrapSeed = await detectorSeedFor(r);
   }
 
   async function handleBootstrapSave(input: DetectorSave) {
@@ -576,7 +347,7 @@
   async function handleCancel() {
     if (!scan) return;
     try {
-      const said = cancelToast(await cancelScan(scan.id), scanWord);
+      const said = cancelToast(await cancelLatestScan(), scanWord);
       toast[said.kind](said.text);
       await refresh();
     } catch (e) {
@@ -584,42 +355,28 @@
     }
   }
 
-  // "Edit & re-scan" — navigates to the New Scan form pre-filled with
-  // this draft's targets, intensity, label and Your domain (and, for a scan from
-  // before Task 110, its home domain, which the form uses as Your domain) so the
-  // admin can tweak (e.g. add a !172.16.0.50 exclusion for that printer
-  // that jams on probes) before kicking off a fresh scan. The current
-  // draft is left in place; the admin can delete it after the new
-  // scan is running if they want.
+  // "Edit & re-scan": New scan, filled in with this scan's addresses, intensity and Your domain, so the admin can
+  // change them (e.g. add a !172.16.0.50 exclusion for the printer that jams on probes) before starting it.
   function handleEditAndRescan() {
     if (!scan) return;
     const params = new URLSearchParams();
-    params.set('targets', scan.cidr);
+    params.set('targets', scan.ranges ?? '');
     if (scan.intensity) params.set('intensity', scan.intensity);
-    if (scan.internalDomain) params.set('internalDomain', scan.internalDomain);
-    if (scan.domainLinks) params.set('domain', scan.domainLinks);
-    if (scan.label) params.set('label', scan.label);
-    // Stop polling on the old scan before navigating away (same race
-    // we fixed for handleRescan — the timer can interfere with goto).
-    stopped = true;
-    if (pollTimer) {
-      clearTimeout(pollTimer);
-      pollTimer = null;
-    }
+    if (scan.domainTried) params.set('domain', scan.domainTried);
+    stopReading();
     goto(`/settings/discovery/new?${params.toString()}`);
   }
 
+  function stopReading() {
+    if (liveTimer) clearTimeout(liveTimer);
+    liveTimer = null;
+  }
+
   async function handleRescan() {
-    if (!scan || rescanning) return;
+    if (!scan || rescanning || !scan.intensity) return;
     rescanning = true;
-    // The scan's own Your domain goes with it (Task 140). A scan from before Task 110 with a home domain
-    // has that used as Your domain instead, and the toast says so.
-    const oldHomeDomain = !scan.domainLinks && !!scan.internalDomain;
-    const domain = scan.domainLinks || normaliseDomain(scan.internalDomain ?? '');
-    // Safety net for the case where the underlying fetch hangs without
-    // resolving (server restart mid-request, dropped connection that
-    // never errors out): unstick the button after 15s with an explicit
-    // error message rather than sitting on "Starting…" indefinitely.
+    // Safety net for a request that never answers (a restart mid-request, a dropped connection that never errors
+    // out): the button comes back after 15 s with words, never "Starting…" for ever.
     let resolved = false;
     const safety = setTimeout(() => {
       if (resolved) return;
@@ -627,47 +384,34 @@
       toast.error(`The new scan didn't start in time. Click Re-scan again; ${IF_IT_KEEPS_HAPPENING}.`);
     }, 15_000);
     try {
-      const fresh = await createScan({
-        cidr: scan.cidr,
-        intensity: scan.intensity,
-        label: scan.label,
-        domain,
-      });
-      resolved = true;
-      clearTimeout(safety);
-      // Stop the old-scan polling loop BEFORE navigating — otherwise
-      // the 1s refresh timer can race with goto, kick off a fetch
-      // mid-navigation, and leave the page stuck on "Starting…".
-      stopped = true;
-      if (pollTimer) {
-        clearTimeout(pollTimer);
-        pollTimer = null;
-      }
-      toast.success(oldHomeDomain ? `Started a new scan with the same settings. ${OLD_DOMAIN_NOTE}` : 'Started a new scan with the same settings');
+      // The scan's own Your domain goes with it (Task 140).
+      const fresh = await startScan({ ranges: scan.ranges ?? '', intensity: scan.intensity, domain: scan.domainTried ?? '' });
+      toast.success('Started a new scan with the same settings');
       if (fresh.domainNotRemembered) toast.warning(fresh.domainNotRemembered);
-      await goto(`/settings/discovery/${fresh.id}`);
-      // Reset rescanning as a defensive fallback in case the page is
-      // still mounted (goto resolved but the component didn't unmount).
-      rescanning = false;
+      for (const m of fresh.messages ?? []) toast.warning(m);
     } catch (e) {
-      resolved = true;
-      clearTimeout(safety);
-      // A domain HOPS refuses (a home domain from an older HOPS): said, with where to change it.
+      // A domain HOPS refuses: said, with where to change it.
       toast.error(
         e instanceof FieldError && e.field === 'domain'
           ? `Couldn't start the new scan: ${e.message} Click Edit & re-scan to change Your domain.`
           : `Couldn't start the new scan: ${errorReason(e)}`
       );
+    } finally {
+      resolved = true;
+      clearTimeout(safety);
       rescanning = false;
     }
+    // The new scan replaced this one (or, if it didn't start, the page shows what HOPS holds now).
+    await refresh();
   }
 
   async function handleDelete() {
     if (!scan) return;
-    const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.createdAt), scan.cidr));
+    const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.startedAt), scan.ranges ?? ''));
     if (!ok) return;
     try {
-      await deleteScan(scan.id);
+      await clearScan();
+      stopReading();
       toast.success(`Deleted the ${scanWord}`);
       goto('/settings/discovery');
     } catch (e) {
@@ -676,14 +420,11 @@
   }
 
   function toggleAll(state: boolean) {
-    // Already-promoted rows are locked — bulk actions skip them so the
-    // user can't accidentally untick the visual "this is on the dashboard"
-    // marker or attempt to re-promote a row that already shipped.
-    // They also act on the rows shown only; ticks on filtered-out rows stay as they are.
-    // Rows already on your dashboards are never ticked by it: each is ticked by hand, if at all (unticking
-    // all unticks them too).
+    // Added rows are read-only: bulk actions skip them. They also act on the rows shown only; ticks on rows the
+    // search hides stay as they are. Rows already on your dashboards are never ticked by it: each is ticked by hand,
+    // if at all (unticking all unticks them too). Ticks are saved by Add, not one by one here.
     for (const r of visibleResults) {
-      if (r.curateState === 'promoted') continue;
+      if (r.added) continue;
       if (state && isAlready(r)) continue;
       selected[r.id] = state;
       autoTicked.delete(r.id);
@@ -698,51 +439,75 @@
     }
   }
 
-  let promotedCount = $derived(
-    results.reduce((n, r) => n + (r.curateState === 'promoted' ? 1 : 0), 0)
-  );
+  const addedCount = $derived(results.reduce((n, r) => n + (r.added ? 1 : 0), 0));
 
-  /** Saves the row's tick and tile fields; false (and said) when HOPS refused or couldn't be reached. */
-  /** Why the last persistCurateState failed (null: it didn't). */
-  let lastPersistError: unknown = null;
-  /** Your domain's switch: the row's link becomes the other one (by name or by address), saved as a typed one is. */
-  function useLink(r: DiscoveryResult, url: string) {
+  /** Why the last change failed (null: it didn't). */
+  let lastChangeError: unknown = null;
+
+  /**
+   * Saves a change to a row (PATCH): the row as HOPS answered takes its place. False (and said, unless `quiet`) when
+   * HOPS refused it or couldn't be reached. A result the latest scan no longer has is said once, and the page reads
+   * the latest scan again; one that has become a tile meanwhile is said in HOPS's words, and shown as Added.
+   */
+  async function change(r: ShownResult, body: { choice?: 'none' | 'ticked' | 'ignored'; category?: string; edits?: Edits }, failed: string, quiet = false): Promise<boolean> {
+    lastChangeError = null;
+    try {
+      replaceRow((await setResult(r.id, body)).result);
+      return true;
+    } catch (e) {
+      lastChangeError = e;
+      if (quiet) return false;
+      if (await saidGone(e)) return false;
+      toast.error(`${failed}: ${errorReason(e)}`);
+      if (httpStatusOf(e) === 409) void refresh(); // already a tile: the read shows it Added
+      return false;
+    }
+  }
+
+  /** A change met a result that is no longer there (HOPS answers 404): said once, and the latest scan read again. */
+  async function saidGone(e: unknown): Promise<boolean> {
+    if (httpStatusOf(e) !== 404) return false;
+    listNotice = RESULT_GONE;
+    await refresh();
+    return true;
+  }
+
+  const rowNameOf = (r: ShownResult) => nameDrafts[r.id] || r.name || r.host;
+  const changesFailed = (r: ShownResult) => `The changes to "${rowNameOf(r)}" weren't saved`;
+
+  /** The row's tick (by hand), saved on it. */
+  function saveTick(r: ShownResult) {
+    autoTicked.delete(r.id);
+    waitingTick.delete(r.id);
+    void change(r, { choice: selected[r.id] ? 'ticked' : 'none' }, changesFailed(r));
+  }
+
+  /** Your domain's switch, or another path: the row's link becomes that one, saved as a typed one is. */
+  function useLink(r: ShownResult, url: string) {
     urlDrafts[r.id] = url;
-    void persistCurateState(r);
+    void persistRow(r);
   }
 
   // A Tile address changed (typed, picked or switched) to one a tile has: the row's default tick goes,
   // as for any row already on your dashboards (Task 164). A tick given by hand stays.
-  function dropDefaultTickIfTile(r: DiscoveryResult) {
+  function dropDefaultTickIfTile(r: ShownResult) {
     if (autoTicked.has(r.id) && isAlready(r)) selected[r.id] = false;
   }
 
-  async function persistCurateState(r: DiscoveryResult, quiet = false): Promise<boolean> {
-    lastPersistError = null;
+  /** Saves the name and Tile address typed in the row (when they changed); false when HOPS refused or wasn't reached. */
+  async function persistRow(r: ShownResult, quiet = false): Promise<boolean> {
+    lastChangeError = null;
     // Saving is committing: the mark follows the Tile address now held.
     if (urlDrafts[r.id] !== undefined) urlCommitted[r.id] = urlDrafts[r.id];
     // A default tick stays a default tick through other edits (a typed address, a name), so a later
     // commit to a tile's address can still drop it; only a tick given by hand is kept (the checkbox).
     dropDefaultTickIfTile(r);
-    waitingTick.delete(r.id);
-    if (!scan) return false;
-    // Locked rows are read-only — the server rejects writes to them
-    // anyway but skipping here avoids spurious error toasts on blur.
-    if (r.curateState === 'promoted') return true;
-    // The icon the row shows is sent too: it is the icon the tile gets.
-    const overrides = rowOverrides(r, nameDrafts[r.id], urlDrafts[r.id], rowDrafts[r.id] ?? {}, !!editedRows[r.id]);
-    const curateState = selected[r.id] ? 'selected' : 'pending';
-    try {
-      await updateScanResult(scan.id, r.id, { curateState, overrides });
-      return true;
-    } catch (e) {
-      lastPersistError = e;
-      if (quiet) return false;
-      // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
-      if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return false;
-      toast.error(`The changes to "${nameDrafts[r.id] || r.suggestedName}" weren't saved: ${errorReason(e)}`);
-      return false;
-    }
+    if (r.added) return true; // read-only: HOPS would refuse it
+    // An emptied name is HOPS's own again, shown as such (never a blank that quietly becomes another name).
+    if (!(nameDrafts[r.id] ?? '').trim()) nameDrafts[r.id] = r.name;
+    const edits = rowEdits(r, nameDrafts[r.id] ?? r.name, urlDrafts[r.id] ?? r.url);
+    if (edits.name === r.edits.name && edits.url === r.edits.url) return true; // nothing to save
+    return change(r, { edits }, changesFailed(r), quiet);
   }
 
   /** Edit…'s Save: the dialog's values are the row's (shown, saved on the row, and what Add creates). */
@@ -750,68 +515,51 @@
   // tile checks, in the dialog's words) shows in the dialog, which stays open.
   let rowEditError = $state('');
   let rowEditBusy = $state(false);
-  async function finishRowEdit(r: DiscoveryResult, e: TileItem, extra: { size?: string }) {
-    if (!scan || rowEditBusy) return;
-    const out = draftFromEntry(e, extra, rowDrafts[r.id] ?? {});
-    const overrides = rowOverrides(r, out.name, out.url, out.draft, true);
+  async function finishRowEdit(r: ShownResult, e: TileItem, extra: { size?: string }) {
+    if (rowEditBusy) return;
     rowEditError = '';
     rowEditBusy = true;
     try {
-      await updateScanResult(scan.id, r.id, { curateState: selected[r.id] ? 'selected' : 'pending', overrides });
+      replaceRow((await setResult(r.id, { edits: editsFromEntry(r, e, extra) })).result);
     } catch (err) {
       rowEditBusy = false;
-      // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
-      if (err instanceof ResultsGoneError && (await recheckRows()) > 0) {
+      if (httpStatusOf(err) === 404) {
         editingRow = null;
+        await saidGone(err);
         return;
       }
-      rowEditError = err instanceof Error && err.message ? err.message : "HOPS couldn't save the row's settings. Try again.";
+      rowEditError = errorReason(err, "HOPS couldn't save the row's settings. Try again.");
       return;
     }
     rowEditBusy = false;
-    nameDrafts[r.id] = out.name;
-    urlDrafts[r.id] = urlCommitted[r.id] = out.url;
+    nameDrafts[r.id] = e.name ?? '';
+    urlDrafts[r.id] = urlCommitted[r.id] = e.link?.url ?? '';
     dropDefaultTickIfTile(r);
     autoTicked.delete(r.id);
-    rowDrafts[r.id] = out.draft;
-    editedRows[r.id] = true;
     editingRow = null;
   }
 
   // The category list, read afresh when the page opens. Until it is (or when it can't be: LoadError
-  // above the table) each row shows its stored category, never a drop-down from an old copy.
+  // above the table) each row shows its category's name when known, never a drop-down from an old copy.
   let catsReady = $state(false);
   async function loadCategories() {
     catsReady = !(await loadDiscoveryCategories());
   }
 
-  async function persistCategory(r: DiscoveryResult) {
-    if (!scan) return;
-    if (r.curateState === 'promoted') return;
+  async function persistCategory(r: ShownResult) {
+    if (r.added) return;
     const cat = categoryDrafts[r.id];
     if (!cat) return;
-    try {
-      await updateScanResult(scan.id, r.id, { category: cat });
-      // Reflect the change in the local result so promote-preview
-      // counts update without a refetch.
-      results = results.map((x) => (x.id === r.id ? { ...x, category: cat, categoryNote: undefined } : x));
-    } catch (e) {
-      // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
-      if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return;
-      toast.error(`The category of "${nameDrafts[r.id] || r.suggestedName}" wasn't saved: ${errorReason(e)}`);
-    }
+    await change(r, { category: cat }, `The category of "${rowNameOf(r)}" wasn't saved`);
   }
 
-  // selectedCount excludes already-promoted rows so the "Promote N"
-  // button reflects only what would actually be added on the next click.
-  // Only rows shown by the current filter count; ticks on hidden rows are kept
-  // but never promoted while hidden.
+  // The rows Add adds: ticked, shown by the search, and not tiles yet. Ticks on hidden rows are kept but never
+  // added while hidden.
   let selectedCount = $derived(promotableRows(visibleResults, selected).length);
   let hiddenTicked = $derived(hiddenTickedCount(results, visibleResults, selected));
 
-  // Categories that will become folders when the user presses Promote.
-  // Preview shown in the modal so the admin sees the distribution
-  // before committing.
+  // Categories that will become folders when the user clicks Add: shown in the dialog, so the admin sees the
+  // spread before committing.
   let categoriesInSelection = $derived.by(() => {
     // Named and iconned from the server's list, as the folders will be; a category that no longer
     // exists goes to Other (as the server files it).
@@ -826,12 +574,12 @@
   });
 
   // A ticked row whose Tile address was emptied: said, and nothing is added (the server would otherwise
-  // fall back to the row's first link, which may be a tile already). Task 164 follow-up.
-  function noAddressRow(): DiscoveryResult | undefined {
+  // fall back to the row's own link, which may be a tile already). Task 164 follow-up.
+  function noAddressRow(): ShownResult | undefined {
     return promotableRows(visibleResults, selected).find((r) => urlDrafts[r.id] !== undefined && !urlDrafts[r.id].trim());
   }
-  const noAddressText = (r: DiscoveryResult) =>
-    `"${nameDrafts[r.id] || r.suggestedName || r.host}" has no Tile address. Type one, or untick it, then click Add again.`;
+  const noAddressText = (r: ShownResult) =>
+    `"${rowNameOf(r)}" has no Tile address. Type one, or untick it, then click Add again.`;
 
   function openPromote() {
     if (selectedCount === 0) {
@@ -856,31 +604,29 @@
     promoting = true;
     listNotice = '';
     const rows = promotableRows(visibleResults, selected);
-    const ids = rows.map((r) => r.id);
-    // Push the latest overrides for selected rows so the server has them
-    // before promoting. A row whose changes weren't saved stops the add (already said).
+    // The names and addresses typed in the ticked rows are saved first. A row whose changes weren't saved stops the
+    // add, said once (a result no longer there: the notice, and the latest scan read again).
     for (const r of rows) {
-      if (!(await persistCurateState(r, true))) {
+      if (!(await persistRow(r, true))) {
         promoting = false;
-        // Rows the scan replaced: the list is refreshed and that is said once (never a toast per row).
-        if (lastPersistError instanceof ResultsGoneError && (await recheckRows()) > 0) {
+        if (await saidGone(lastChangeError)) {
           showPromote = false;
           return;
         }
-        const why = errorReasonInline(lastPersistError);
-        toast.error(`Nothing was added: the changes to "${nameDrafts[r.id] || r.suggestedName}" weren't saved (${why})`);
+        toast.error(`Nothing was added: the changes to "${rowNameOf(r)}" weren't saved (${errorReasonInline(lastChangeError)})`);
         return;
       }
     }
     try {
-      const resp = await promoteScan(scan.id, target, ids);
+      const resp = await addResults(target, rows.map((r) => r.id));
       const dashName = target.newDashboard?.name ?? $dashboards.find((d) => d.id === target.dashboardId)?.name ?? '';
-      const tiles = `${resp.promoted} tile${resp.promoted === 1 ? '' : 's'}`;
+      const tiles = `${formatCount(resp.promoted)} tile${resp.promoted === 1 ? '' : 's'}`;
       toast.success(dashName ? `Added ${tiles} to "${dashName}"` : `Added ${tiles} to the dashboard`);
       if (resp.warning) showSaveWarning(resp.warning);
       // Take the committed document (a response without one marks the held
-      // one stale and reloads it), so the pre-promote tiles never show as current.
+      // one stale and reloads it), so the tiles from before Add never show as current.
       applySavedLayout(resp);
+      stopReading();
       // Take the user to where their new tiles now live.
       if (resp.dashboardPath) goto(dashboardHref(resp.dashboardPath));
       else goto('/settings/discovery');
@@ -888,11 +634,6 @@
       promoting = false;
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
-      // Only this refusal is about vanished rows; any other is shown as it is.
-      if (e instanceof ResultsGoneError && (await recheckRows()) > 0) {
-        showPromote = false;
-        return;
-      }
       toast.error(`Couldn't add the tiles: ${e instanceof Error && e.message ? e.message : NO_REASON}`);
     }
   }
@@ -900,7 +641,7 @@
   const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
 </script>
 
-{#snippet resultsTable(rows: DiscoveryResult[], label: string)}
+{#snippet resultsTable(rows: ShownResult[], label: string)}
   <div class="table-scroll results-scroll"><table class="data-table results" aria-label={label}>
         <thead>
           <tr>
@@ -918,51 +659,48 @@
              fix round 2), so the actions never start past the table's edge. One tbody per result lets
              the two lines share hover, the selected look and one separator. -->
     {#each rows as r (r.id)}
-          {@const isPromoted = r.curateState === 'promoted'}
-          {@const shown = shownIcon(r)}
-          {@const rowName = nameDrafts[r.id] || r.suggestedName || r.host}
-          {@const addr = urlDrafts[r.id] || r.suggestedUrl}
-          <tbody class="result row-group" class:selected={selected[r.id]} class:promoted={isPromoted} data-result-id={r.id}>
+          {@const isAdded = r.added}
+          {@const shown = rowIcon(r, icons)}
+          {@const iconWords = rowIconWords(shown, !!iconsNotLoaded[r.id])}
+          {@const rowName = rowNameOf(r)}
+          {@const addr = urlDrafts[r.id] || r.url}
+          <tbody class="result row-group" class:selected={selected[r.id]} class:promoted={isAdded} data-result-id={r.id}>
             <tr class="fields">
               <td>
-                {#if isPromoted}
+                {#if isAdded}
                   <Icon icon="mdi:check-circle-outline" width="20" class="promoted-icon" />
                 {:else}
                   <input
                     type="checkbox"
+                    aria-label={`Tick ${rowName}`}
                     bind:checked={selected[r.id]}
-                    onchange={() => { autoTicked.delete(r.id); persistCurateState(r); }}
+                    onchange={() => saveTick(r)}
                   />
                 {/if}
               </td>
-              <!-- Exactly the icon the tile gets (the tile dialog's lookup rule, or the one chosen for the row). -->
-              <td class="icon-cell" data-testid="row-icon" data-icon={shown.icon ?? ''} data-icon-url={shown.iconUrl ?? ''}>
-                {#if shown.noIcon}
-                  <span class="muted small" role="img" aria-label="No icon: the tile shows its name only" use:hoverCard={{ name: 'No icon: the tile shows its name only' }}>—</span>
-                {:else if shown.iconUrl}
-                  <img use:chosenIconOnError={shown.iconUrl} src={iconSrc(shown.iconUrl, $themeBackdrop)} alt="" class="row-icon" loading="lazy" decoding="async" />
-                {:else if shown.icon}
-                  <Icon icon={drawnIconName(shown.icon)} width="24" />
-                {:else}
-                  <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} use:hoverCard={{ name: SITE_NO_ICON }}><Icon icon="mdi:application-outline" width="24" class="muted-icon" /></span>
+              <!-- Exactly the icon the tile gets (the server's rule: Edit…'s choice, else the one HOPS found, else the
+                   site's own, which only ever comes from HOPS itself, never the site's address). -->
+              <td class="icon-cell" data-testid="row-icon" data-icon={shown.kind === 'pointer' ? shown.entry.ref : ''}>
+                {#if iconWords}
+                  {#if shown.kind === 'none'}
+                    <span class="muted small" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}>—</span>
+                  {:else}
+                    <span class="no-site-icon" role="img" aria-label={iconWords} use:hoverCard={{ name: iconWords }}><Icon icon="mdi:application-outline" width="24" class="muted-icon" /></span>
+                  {/if}
+                {:else if shown.kind === 'page'}
+                  <img src={heldPageIconAddress(r.id)} alt="" class="row-icon" data-testid="held-page-icon"
+                    onerror={() => (iconsNotLoaded[r.id] = true)} />
+                {:else if shown.kind === 'pointer'}
+                  <OneIcon icon={shown.entry} size={24} />
                 {/if}
               </td>
-              <td class:mono={!isFileRow(r)}>
-                {#if isFileRow(r)}
+              <td class:mono={!fromFile}>
+                {#if fromFile}
                   <!-- From your file: the address in full, as the file wrote it, with its path. -->
                   <span class="file-address">{fileRowAddress(r)}</span>
-                {:else if r.detectorId === 'dns/forward'}
-                  <!-- Forward-enum hits live behind a reverse proxy:
-                       the FQDN is the canonical "where", the resolved
-                       IP is just the proxy door. Showing the IP as the
-                       primary line implied the service ran there — it
-                       doesn't. Swap the hierarchy so the row reads
-                       correctly. -->
-                  {r.hostname || r.host}
-                  {#if r.hostname}<div class="muted small">via {r.host}</div>{/if}
                 {:else}
                   {r.host}
-                  {#if r.hostname}<div class="muted small">{r.hostname}</div>{/if}
+                  {#if r.hostName}<div class="muted small">{r.hostName}</div>{/if}
                 {/if}
                 {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
                 {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
@@ -977,16 +715,16 @@
                       class="badge badge--neutral">{alreadyMark(placesOf[r.id])}</span></button>
                 {/if}
               </td>
-              <td class="mono">{r.port}</td>
+              <td class="mono">{r.port || ''}</td>
               <td>
-                {#if isPromoted}
-                  <span class="badge badge--accent" title="This service is already a tile on one of your dashboards — it won't be added again.">Added</span>
+                {#if isAdded}
+                  <span class="badge badge--accent" title="A tile on one of your dashboards already has this address: it won't be added again.">Added</span>
                 {:else}
                   <span class="badge badge--{r.confidence === 'high' ? 'success' : r.confidence === 'medium' ? 'warning' : 'neutral'}">{r.confidence.charAt(0).toUpperCase() + r.confidence.slice(1)}</span>
                 {/if}
               </td>
               <td class="cat-cell">
-                {#if isPromoted}
+                {#if isAdded}
                   {@const catShown = categoryShown($discoveryCategories.list, r.category)}
                   <span class="cat-static">
                     <OneIcon icon={catShown.icon} size={14} />
@@ -995,29 +733,29 @@
                 {:else if catsReady && !$discoveryCategories.error}
                   <CategorySelect
                     class="cat-select"
-                    aria-label="Category of {nameDrafts[r.id] || r.suggestedName}"
+                    aria-label="Category of {rowName}"
                     categories={categoryOptions($discoveryCategories.list)}
                     firstIds={DISCOVERY_FIRST_CATEGORY_IDS}
                     bind:value={categoryDrafts[r.id]}
                     onchange={() => persistCategory(r)}
                   />
-                {:else}
-                  <span class="cat-static">{r.category ?? OTHER_CATEGORY}</span>
+                {:else if $discoveryCategories.list.length > 0}
+                  <span class="cat-static">{categoryShown($discoveryCategories.list, r.category).name}</span>
                 {/if}
                 {#if r.categoryNote}
-                  <div class="muted small cat-note" data-testid="category-note">{isPromoted ? noteWithoutChoice(r.categoryNote) : r.categoryNote}</div>
+                  <div class="muted small cat-note" data-testid="category-note">{isAdded ? noteWithoutChoice(r.categoryNote) : r.categoryNote}</div>
                 {/if}
               </td>
               <td>
                 <input
                   class="inline-input"
                   type="text"
-                  aria-label="Name of the tile for {r.host}:{r.port}"
+                  aria-label="Name of the tile for {r.host}{r.port ? `:${r.port}` : ''}"
                   bind:value={nameDrafts[r.id]}
-                  onblur={() => persistCurateState(r)}
-                  disabled={isPromoted}
+                  onblur={() => persistRow(r)}
+                  disabled={isAdded}
                 />
-                {#if editedRows[r.id]}
+                {#if r.edits.edited}
                   <span class="badge badge--neutral edited-mark" data-testid="row-edited" title="Edited with Edit…: Add creates the tile with these settings">Edited</span>
                 {/if}
               </td>
@@ -1026,9 +764,9 @@
                   class="inline-input mono"
                   ariaLabel={`Tile address for ${rowName}`}
                   bind:value={urlDrafts[r.id]}
-                  onblur={() => persistCurateState(r)}
-                  onenter={() => persistCurateState(r)}
-                  disabled={isPromoted}
+                  onblur={() => persistRow(r)}
+                  onenter={() => persistRow(r)}
+                  disabled={isAdded}
                 >
                   {#if isCopyOnlyURL(addr)}
                     <CopyButton
@@ -1057,10 +795,10 @@
                     </button>
                   {/if}
                 </InputWithIcon>
-                {#if rowPaths(r).length > 0 && !isPromoted}
+                {#if rowPaths(r).length > 0 && !isAdded}
                   <!-- One row per site (Task 142): its other paths from the file, one click away (Your
                        domain's switch, below, does the same for the link by name). -->
-                  {@const choices = [r.suggestedUrl, ...rowPaths(r)]}
+                  {@const choices = [r.url, ...rowPaths(r)]}
                   {@const checkedPaths = rowPathsChecked(r)}
                   {@const unchecked = rowPaths(r).filter((c) => !checkedPaths.has(c)).length}
                   <!-- Never unverified as verified (fix round 1, I5): a path HOPS didn't check says so. -->
@@ -1069,7 +807,7 @@
                       <select class="path-select" aria-label={`Path for ${rowName}`} value={choices.includes(addr) ? addr : ''}
                         onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) useLink(r, v); }}>
                         {#if !choices.includes(addr)}<option value="">(typed)</option>{/if}
-                        {#each choices as c (c)}<option value={c}>{c === r.suggestedUrl || checkedPaths.has(c) ? c : `${c} (not checked)`}</option>{/each}
+                        {#each choices as c (c)}<option value={c}>{c === r.url || checkedPaths.has(c) ? c : `${c} (not checked)`}</option>{/each}
                       </select>
                     </label>
                     {#if unchecked > 0}
@@ -1077,19 +815,12 @@
                     {/if}
                   </div>
                 {/if}
-                {#if r.overridesUnreadable}
-                  <!-- Task 161 (M3): never a quiet fall back to HOPS's suggestion. -->
-                  <div class="muted small domain-note" data-testid="overrides-unreadable">{OVERRIDES_UNREADABLE}</div>
-                {/if}
-                {#if r.foundUnreadable}
-                  <div class="muted small domain-note" data-testid="found-unreadable">{foundUnreadable(fromFile)}</div>
-                {/if}
-                {#if r.domainCheck}
-                  <!-- Your domain (Task 138): what the scan found at the machine's link by name, and the other
-                       link one click away (the address stays reachable). -->
-                  {@const sw = isPromoted ? null : domainSwitch(r.domainCheck, addr)}
+                {#if r.domain}
+                  <!-- Your domain (Task 138): what the scan found at the machine's link by name (the server's words,
+                       for the link the row uses), and the other link one click away. -->
+                  {@const sw = isAdded ? null : domainSwitch(r.domain, addr)}
                   <div class="muted small domain-note" data-testid="domain-note">
-                    {domainLine(r.domainCheck, addr)}
+                    {r.domain.words}
                     {#if sw}
                       <Button variant="secondary" size="small" ariaLabel={`${sw.label}, for ${rowName}`} onclick={() => useLink(r, sw.url)}>{sw.label}</Button>
                     {/if}
@@ -1097,7 +828,7 @@
                 {/if}
               </td>
             </tr>
-            {#if !isPromoted}
+            {#if !isAdded}
             <tr class="actions-line">
               <td colspan="8">
                 {#if placesOf[r.id] && alreadyOpen[r.id]}
@@ -1110,20 +841,18 @@
                 <!-- Create detector, then Edit…; left-aligned, wrapping. (Open and Copy sit inside the Tile address box.)
                      Names say which result each button belongs to. -->
                 <div class="row-actions" role="group" aria-label={`Actions for ${rowName}`}>
-                  {#if canBootstrapDetector(r) && !isPromoted}
+                  {#if canBootstrapDetector(r)}
                     <ActionButton
                       action="create"
                       small
                       label="Create detector"
                       ariaLabel={`Create detector from ${rowName}`}
-                      onclick={() => (bootstrapSeed = seedFromResult(r))}
+                      onclick={() => createFromResult(r)}
                       title="Create a detector from this — HOPS will identify this service in future scans"
                     />
                   {/if}
-                  {#if !isPromoted}
-                    <ActionButton action="edit" small class="edit-row" ariaLabel={`Edit ${rowName}`} onclick={() => editRow(r)}
-                      title="Edit the tile this adds" />
-                  {/if}
+                  <ActionButton action="edit" small class="edit-row" ariaLabel={`Edit ${rowName}`} onclick={() => editRow(r)}
+                    title="Edit the tile this adds" />
                 </div>
               </td>
             </tr>
@@ -1143,15 +872,11 @@
         {#if scan}
           <div class="sub">
             {#if fromFile}
-              <!-- Its label is "From your file" too: said once. -->
-              From your file · {fmtTime(scan.createdAt)}
-              {#if scan.label && scan.label !== 'From your file'}· {scan.label}{/if}
+              From your file · {fmtTime(scan.startedAt)}
             {:else}
-              <span class="mono">{scan.cidr}</span> · {SCAN_KIND[scan.intensity] ?? scan.intensity} · {fmtTime(scan.createdAt)}
-              {#if scan.label}· {scan.label}{/if}
+              <span class="mono">{scan.ranges}</span> · {SCAN_KIND[scan.intensity ?? ''] ?? scan.intensity} · {fmtTime(scan.startedAt)}
+              {#if scan.domainTried}· Your domain: {scan.domainTried}{/if}
             {/if}
-            {#if scan.internalDomain}· home domain {scan.internalDomain}{/if}
-            {#if scan.domainLinks}· Your domain: {scan.domainLinks}{/if}
           </div>
         {/if}
       </div>
@@ -1163,7 +888,7 @@
         <ActionButton action="delete" onclick={handleDelete} disabled={!!whyNoDelete} title={whyNoDelete || undefined}
           aria-describedby={whyNoDelete ? 'delete-why' : undefined} />
         {#if whyNoDelete}<span class="sr-only" id="delete-why">{whyNoDelete}</span>{/if}
-        {#if scan.state === 'running' || scan.state === 'pending'}
+        {#if running}
           <!-- THE Cancel (ActionButton, as the Discovery list's row), with the job named (fix round 1, M7). -->
           <ActionButton action="cancel" label={fromFile ? 'Cancel check' : 'Cancel scan'} onclick={handleCancel} />
         {:else if fromFile}
@@ -1185,10 +910,30 @@
     {:else}What this scan found. Tick the devices and services you want, then add them to a dashboard as tiles.{/if}
   </p>
 
-  {#if loading && !scan}
+  {#each answer?.problems ?? [] as problem (problem)}
+    <!-- What HOPS couldn't check about the scan while reading it (the server's words). -->
+    <div class="alert-error scan-error" role="alert">{problem}</div>
+  {/each}
+
+  {#if listNotice}
+    <div class="list-notice" role="alert" data-testid="list-notice">
+      <span>{listNotice}</span>
+      <PanelClose onclick={() => (listNotice = '')} />
+    </div>
+  {/if}
+
+  {#if loading && !answer}
     <p class="muted">Loading…</p>
-  {:else if loadError && !scan}
-    <LoadError what="these results" error={loadError} onretry={retryLoad} />
+  {:else if loadError && !answer}
+    <LoadError what="the latest scan" error={loadError} onretry={retryLoad} />
+  {:else if noScan}
+    {#if loadError}
+      <LoadError what="the latest scan" error={loadError} stale staleNote="This was loaded earlier and may be out of date." onretry={retryLoad} />
+    {/if}
+    <!-- Read, and there is no scan: never run, or it was deleted (never said for a read that failed). -->
+    <EmptyState icon="mdi:radar" data-testid="no-scan">
+      No scan yet. To find what's running on your home network, start one on <a href="/settings/discovery/new">Settings › Discovery › New scan</a>.
+    </EmptyState>
   {:else if scan}
 
     {#if loadError}
@@ -1197,26 +942,26 @@
         error={loadError}
         stale
         staleNote="What is shown below was loaded earlier and may be out of date."
-        note={scan.state === 'running' || scan.state === 'pending' ? 'HOPS keeps trying by itself (reconnecting…).' : undefined}
+        note={running ? 'HOPS keeps trying by itself (reconnecting…).' : undefined}
         onretry={retryLoad}
       />
     {/if}
     <div class:stale-data={!!loadError}>
 
-    {#if scan.state === 'running' || scan.state === 'pending'}
+    {#if running}
       <!-- One ProgressBar (rulebook 52): its words hold the count and the phase, read out as they change. -->
       <div class="progress" data-testid="scan-progress">
         <ProgressBar value={scan.progressDone} max={scan.progressTotal} label={fromFile ? 'Progress of the check' : 'Addresses scanned'}
-          text={progressText(scan, phase, progressOf)} />
-        {#if recentHosts.length > 0}
-          <p class="recent muted small">Now: <span class="mono">{recentHosts.slice(0, 5).join(', ')}</span></p>
+          text={progressText(scan, live?.phase ?? '', live?.progressOf ?? '')} />
+        {#if (live?.recentHosts ?? []).length > 0}
+          <p class="recent muted small">Now: <span class="mono">{live?.recentHosts.slice(0, 5).join(', ')}</span></p>
         {/if}
       </div>
     {:else if scan.state === 'failed'}
-      <div class="alert-error scan-error" role="alert">Couldn't finish the {scanWord}{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
+      <div class="alert-error scan-error" role="alert" data-testid="scan-failed">{endSentence(scan.failureWords || `Couldn't finish the ${scanWord}`)}</div>
     {/if}
 
-    {#if warnings.length > 0 || outOfTime || fileWarnings.length > 0 || warningsLost}
+    {#if warningLines.length > 0 || scan.outOfTimeWords || scan.warningsLostWords}
       <div class="status-banner boxed lines warnings" role="alert">
         <Icon icon="mdi:alert-outline" width="20" />
         <div>
@@ -1226,16 +971,15 @@
           <div class="line-group">
             <strong class="line-group-heading">{warningsHeading(scan.state, scanWord)}</strong>
             <ul>
-              {#each warnings as w}<li>{w}</li>{/each}
-              {#each fileWarnings as w}<li>{w}</li>{/each}
-              {#if warningsLost}
+              {#each warningLines as w, i (i)}<li>{w}</li>{/each}
+              {#if scan.warningsLostWords}
                 <!-- Task 161 follow-up (N10): a warning that couldn't be saved is a real failure: the warnings box. -->
-                <li data-testid="warnings-lost">{warningsLost}</li>
+                <li data-testid="warnings-lost">{scan.warningsLostWords}</li>
               {/if}
-              {#if outOfTime}
+              {#if scan.outOfTimeWords}
                 <li data-testid="out-of-time-warning">
-                  {outOfTime} See what HOPS couldn't finish in
-                  <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#out-of-time`}>Discovery › Diagnostics</a>.
+                  {scan.outOfTimeWords} See what HOPS couldn't finish in
+                  <a href="/settings/discovery/diagnostics#out-of-time">Discovery › Diagnostics</a>.
                 </li>
               {/if}
             </ul>
@@ -1244,20 +988,9 @@
       </div>
     {/if}
 
-    {#if fileNotesError}
-      <LoadError what="how many addresses this check found and skipped" error={fileNotesError} whole onretry={retryLoad} />
-    {/if}
-    {#if fromFile && fileSummary}
-      <!-- Where every address of the file went (Task 142): groups that add up to the number found. -->
-      <FileCheckGroups notes={fileNotes} rows={fileRows} alreadyRows={fileRowsAlready} {dashboardsKnown} />
-    {/if}
-
-    {#if warningsNotKept === 'older'}
-      <!-- Task 161 fix round (I4): provenance, not a problem the scan had: the information note's look. -->
-      <p class="status-banner boxed tone-info info-note" role="status" data-testid="warnings-not-kept">
-        <Icon icon="mdi:information-outline" width="20" />
-        <span>{warningsNotKeptText(warningsNotKept, scan)}</span>
-      </p>
+    {#if fromFile}
+      <!-- Where every address of the file went (Task 142): the server's counts, then each group with its addresses. -->
+      <FileCheckGroups {scan} alreadyRows={fileRowsAlready} {dashboardsKnown} />
     {/if}
 
     {#if domainNote}
@@ -1268,14 +1001,13 @@
       </p>
     {/if}
 
-    {#if leftOutError}
-      <LoadError what="the count of answers that weren't web pages" error={leftOutError} whole onretry={retryLoad} />
-    {:else if leftOutCount > 0}
+    {#if scan.leftOut.length > 0}
+      {@const n = scan.leftOut.length}
       <p class="status-banner boxed tone-info left-out-note" role="status" data-testid="left-out-note">
         <Icon icon="mdi:information-outline" width="20" />
         <span>
-          {formatCount(leftOutCount)} other answer{leftOutCount === 1 ? " wasn't a web page, so it isn't" : "s weren't web pages, so they aren't"} listed.
-          See {leftOutCount === 1 ? 'it' : 'them'} in <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#not-listed`}>Discovery › Diagnostics</a>.
+          {formatCount(n)} other answer{n === 1 ? " wasn't a web page, so it isn't" : "s weren't web pages, so they aren't"} listed.
+          See {n === 1 ? 'it' : 'them'} in <a href="/settings/discovery/diagnostics#not-listed">Discovery › Diagnostics</a>.
         </span>
       </p>
     {/if}
@@ -1292,18 +1024,18 @@
       {:else if scan.state === 'complete'}
         <EmptyState icon="mdi:magnify-close" data-testid={fromFile ? 'file-empty' : undefined}>
           {#if fromFile}
-            {#if fileSummary}
+            {#if scan.file?.countsWords}
               No address from your file became a site to add. The groups above say where each one went, and why.
             {:else}
               The check finished with no sites to add, and HOPS can't say why: the note above says what went wrong.
             {/if}
           {:else}
-            The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
+            The scan finished and found nothing at {scan.ranges}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
           {/if}
         </EmptyState>
       {:else if scan.state === 'failed'}
         <!-- Task 161 (L3): a failed job with no rows says it stopped, under the red banner above. -->
-        <EmptyState icon="mdi:alert-circle-outline" data-testid="failed-empty" text={`The ${fromFile ? 'check' : 'scan'} stopped before it found anything.`} />
+        <EmptyState icon="mdi:alert-circle-outline" data-testid="failed-empty" text={`The ${scanWord} stopped before it found anything.`} />
       {:else}
         <EmptyState text="No results yet." />
       {/if}
@@ -1312,12 +1044,6 @@
         found={visibleResults.length} total={results.length} />
       {#if visibleResults.length === 0 && resultQuery.trim()}
         <EmptyState text={nothingMatches(resultQuery)} clear={{ label: clearLabel(), onclick: () => (resultQuery = ''), focus: () => resultSearchBox }} />
-      {/if}
-      {#if listNotice}
-        <div class="list-notice" role="alert" data-testid="list-notice">
-          <span>{listNotice}</span>
-          <PanelClose onclick={() => (listNotice = '')} />
-        </div>
       {/if}
       <div class="curate-toolbar">
         <div class="bulk">
@@ -1329,8 +1055,8 @@
           <p class="hint hidden-ticked" role="status" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => (resultQuery = '')}>Show all</Button></p>
         {/if}
         <div class="bulk">
-          {#if promotedCount > 0}
-            <span class="muted">{formatCount(promotedCount)} already added ·</span>
+          {#if addedCount > 0}
+            <span class="muted">{formatCount(addedCount)} already added ·</span>
           {/if}
           <span class="muted">{formatCount(selectedCount)} ticked</span>
           <Button
@@ -1428,7 +1154,7 @@
   .file-address { overflow-wrap: anywhere; }
   .scan-error { margin-bottom: 1rem; }
   /* Your domain's summary: the warnings box's spacing. */
-  .domain-summary, .info-note { margin: 0 0 1rem; }
+  .domain-summary { margin: 0 0 1rem; }
   /* Your domain's line under a row's link, its switch button beside it (wrapping when narrow). */
   .domain-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin-top: 0.25rem; overflow-wrap: anywhere; }
   .progress { margin-bottom: 1rem; }

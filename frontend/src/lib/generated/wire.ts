@@ -769,6 +769,8 @@ export interface LatestScan {
   warnings: Warning[];
   privateEntriesLeftOut: boolean;
   privateEntriesWords?: string;
+  outOfTimeWords?: string;
+  icons: PictureEntry[];
 }
 
 /** Go: store.ShownResult */

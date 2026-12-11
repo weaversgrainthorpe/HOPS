@@ -54,11 +54,11 @@ describe('already on your dashboards', () => {
 		expect(places.get('https://jellyfin.example.com')?.map((p) => p.tile)).toEqual(['Jellyfin', 'Jellyfin copy']);
 	});
 	it("a row's link and its other paths are matched, each saying why", () => {
-		const row = (suggestedUrl: string, extra: Record<string, unknown> = {}) => ({ suggestedUrl, rawFingerprint: {}, ...extra });
+		const row = (url: string, extra: Record<string, unknown> = {}) => ({ url, paths: [], ...extra });
 		expect(where(row('https://jellyfin.example.com/'))).toEqual(['Media › Main › Jellyfin – same address', 'Media › Main › Boxes › Jellyfin copy – same address']);
 		expect(where(row('http://192.0.2.5:5000'))).toEqual(['Home › Main › NAS – same address']);
 		expect(rowPlaces(row('http://192.0.2.6:5000'), places)).toEqual([]);
-		expect(where(row('http://192.0.2.5:5000/x', { rawFingerprint: { paths: ['http://192.0.2.5:5000/'] } }))).toEqual(['Home › Main › NAS – another page of the site (/)']);
+		expect(where(row('http://192.0.2.5:5000/x', { paths: [{ url: 'http://192.0.2.5:5000/', checked: true }] }))).toEqual(['Home › Main › NAS – another page of the site (/)']);
 		expect(where(row('https://wiki.example.com/'))).toEqual(["Media › Main › Wiki – its away link"]);
 	});
 
@@ -69,48 +69,48 @@ describe('already on your dashboards', () => {
 		const p4 = tilePlaces(t4);
 		const ids = (r: Parameters<typeof rowPlaces>[0] & Record<string, unknown>, shown?: string) => rowPlaces(r, p4, shown).map((p) => p.tileId);
 		it('a file pair 192.0.2.4:80 → https://jellyfin.example.com (the row is the name): Already a tile', () => {
-			expect(ids({ suggestedUrl: 'https://jellyfin.example.com', rawFingerprint: { behind: ['192.0.2.4:80'] } })).toEqual(['j']);
+			expect(ids({ url: 'https://jellyfin.example.com', paths: [], behind: ['192.0.2.4:80'] })).toEqual(['j']);
 		});
 		it('a file pair 192.0.2.4:80 → https://jellyfin2.example.com: new, whether a tile is at the other name or at the address behind it', () => {
-			const r = { suggestedUrl: 'https://jellyfin2.example.com/', rawFingerprint: { behind: ['192.0.2.4:80'] } };
+			const r = { url: 'https://jellyfin2.example.com/', paths: [], behind: ['192.0.2.4:80'] };
 			expect(ids(r)).toEqual([]);
 		});
 		it('a bare address row http://192.0.2.4/: Already a tile', () => {
 			// http://192.0.2.4/ and http://192.0.2.4:80/ are the same web address (the usual port).
-			expect(ids({ suggestedUrl: 'http://192.0.2.4/', rawFingerprint: {} })).toEqual(['ip', 'bare']);
+			expect(ids({ url: 'http://192.0.2.4/', paths: [] })).toEqual(['ip', 'bare']);
 		});
 		it('a network row whose Tile address the user switched to the IP: Already a tile; at the name, it is not', () => {
-			const r = { suggestedUrl: 'https://media.example.com/', rawFingerprint: {},
-				domainCheck: { outcome: 'same', name: 'media.example.com', url: 'https://media.example.com/', addressUrl: 'http://192.0.2.4/' } };
+			const r = { url: 'https://media.example.com/', paths: [],
+				domain: { outcome: 'same', name: 'media.example.com', url: 'https://media.example.com/', addressUrl: 'http://192.0.2.4/' } };
 			expect(ids(r)).toEqual([]);
 			expect(ids(r, 'http://192.0.2.4/')).toEqual(['ip', 'bare']);
 		});
 		it("an edited Tile address re-evaluates the mark: the edit counts, the old link doesn't", () => {
-			const r = { suggestedUrl: 'http://192.0.2.9/', rawFingerprint: {} };
+			const r = { url: 'http://192.0.2.9/', paths: [] };
 			expect(ids(r)).toEqual([]);
 			expect(ids(r, 'https://jellyfin.example.com/')).toEqual(['j']);
-			expect(ids({ suggestedUrl: 'https://jellyfin.example.com/', rawFingerprint: {} }, 'http://192.0.2.9/')).toEqual([]);
+			expect(ids({ url: 'https://jellyfin.example.com/', paths: [] }, 'http://192.0.2.9/')).toEqual([]);
 		});
 		it("a row with other paths still counts its first path when another is the Tile address", () => {
-			const r = { suggestedUrl: 'https://jellyfin.example.com/', rawFingerprint: { paths: ['https://jellyfin.example.com/web'] } };
+			const r = { url: 'https://jellyfin.example.com/', paths: [{ url: 'https://jellyfin.example.com/web', checked: true }] };
 			expect(ids(r, 'https://jellyfin.example.com/web')).toEqual(['j']);
 		});
 		it('the address a proxy forwards to and the address behind a name never mark a row (removed matches)', () => {
-			expect(ids({ suggestedUrl: 'https://sonarr.example.com/', rawFingerprint: { behind: ['192.0.2.4:80'] } })).toEqual([]);
-			expect(ids({ suggestedUrl: 'https://films.example.com/', rawFingerprint: {},
-				domainCheck: { outcome: 'same', name: 'films.example.com', url: 'https://films.example.com/', addressUrl: 'http://192.0.2.4/' } })).toEqual([]);
-			expect(ids({ suggestedUrl: 'http://192.0.2.9/', rawFingerprint: {},
-				domainCheck: { outcome: 'same', name: 'jellyfin.example.com', url: 'https://jellyfin.example.com/', addressUrl: 'http://192.0.2.9/' } })).toEqual([]);
+			expect(ids({ url: 'https://sonarr.example.com/', paths: [], behind: ['192.0.2.4:80'] })).toEqual([]);
+			expect(ids({ url: 'https://films.example.com/', paths: [],
+				domain: { outcome: 'same', name: 'films.example.com', url: 'https://films.example.com/', addressUrl: 'http://192.0.2.4/' } })).toEqual([]);
+			expect(ids({ url: 'http://192.0.2.9/', paths: [],
+				domain: { outcome: 'same', name: 'jellyfin.example.com', url: 'https://jellyfin.example.com/', addressUrl: 'http://192.0.2.9/' } })).toEqual([]);
 		});
 		it('a row with no usable web address matches nothing', () => {
-			expect(ids({ suggestedUrl: '', rawFingerprint: {} })).toEqual([]);
-			expect(ids({ suggestedUrl: 'nas', rawFingerprint: {} })).toEqual([]);
+			expect(ids({ url: '', paths: [] })).toEqual([]);
+			expect(ids({ url: 'nas', paths: [] })).toEqual([]);
 		});
 		it('the count follows the marks', () => {
 			const rows = [
-				{ suggestedUrl: 'https://jellyfin.example.com', rawFingerprint: {} },
-				{ suggestedUrl: 'https://jellyfin2.example.com/', rawFingerprint: { behind: ['192.0.2.4:80'] } },
-				{ suggestedUrl: 'http://192.0.2.4/', rawFingerprint: {} }
+				{ url: 'https://jellyfin.example.com', paths: [] },
+				{ url: 'https://jellyfin2.example.com/', paths: [], behind: ['192.0.2.4:80'] },
+				{ url: 'http://192.0.2.4/', paths: [] }
 			];
 			const n = rows.filter((r) => rowPlaces(r, p4).length > 0).length;
 			expect(alreadyCountText(n)).toBe('2 are already on your dashboards (left unticked)');
@@ -120,21 +120,21 @@ describe('already on your dashboards', () => {
 		});
 	});
 	it("a match on one of the row's other paths says which path", () => {
-		const r = { suggestedUrl: 'http://192.0.2.30/', rawFingerprint: { paths: ['http://192.0.2.30/admin'] } };
+		const r = { url: 'http://192.0.2.30/', paths: [{ url: 'http://192.0.2.30/admin', checked: true }] };
 		expect(where(r)).toEqual(['Media › Main › NAS admin – another page of the site (/admin)']);
 	});
 	it('two tiles of one name on one dashboard are two places', () => {
 		const twins = { dashboards: [{ id: 'd', name: 'Home', path: '/', position: 0, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
 			tile('x1', 'NAS', 'http://192.0.2.5/'), tile('x2', 'NAS', 'http://192.0.2.5/')] }] }] } as unknown as TreeConfig;
-		expect(rowPlaces({ suggestedUrl: 'http://192.0.2.5/' }, tilePlaces(twins)).map((p) => p.tileId)).toEqual(['x1', 'x2']);
+		expect(rowPlaces({ url: 'http://192.0.2.5/' }, tilePlaces(twins)).map((p) => p.tileId)).toEqual(['x1', 'x2']);
 	});
 	it("each place's Locate goes to the tile: its dashboard, tab and folders (the shared showOnDashboard target)", () => {
-		const [, copy] = alreadyPlaces(rowPlaces({ suggestedUrl: 'https://jellyfin.example.com/' }, places));
+		const [, copy] = alreadyPlaces(rowPlaces({ url: 'https://jellyfin.example.com/' }, places));
 		expect(copy.key).toBe('d1:b');
 		expect(copy.locate).toEqual({ kind: 'tile', id: 'b', dashboardId: 'd1', dashboardPath: '/media', dashboardName: 'Media', tabId: 't1', folderIds: ['f'] });
 	});
 	it('the mark and the count say how many', () => {
-		expect(alreadyMark(rowPlaces({ suggestedUrl: 'https://jellyfin.example.com/' }, places))).toBe('Already a tile (2)');
+		expect(alreadyMark(rowPlaces({ url: 'https://jellyfin.example.com/' }, places))).toBe('Already a tile (2)');
 		expect(alreadyCountText(1)).toBe('1 is already on your dashboards (left unticked)');
 		expect(alreadyCountText(3)).toBe('3 are already on your dashboards (left unticked)');
 	});

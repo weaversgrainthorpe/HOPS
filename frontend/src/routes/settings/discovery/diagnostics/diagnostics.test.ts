@@ -30,7 +30,7 @@ function latest(over: Partial<LatestScan> = {}): LatestScan {
   return {
     source: 'network', ranges: '192.168.1.0/24', intensity: 'light', state: 'complete', startedAt: '2026-11-21T09:00:00Z',
     finishedAt: '2026-11-21T09:05:00Z', progressTotal: 1, progressDone: 1, warningsLost: false, results: [], leftOut: [],
-    slowHosts: [], fileEntries: [], fileGroupCounts: {}, warnings: [], privateEntriesLeftOut: false, ...over,
+    slowHosts: [], fileEntries: [], fileGroupCounts: {}, warnings: [], privateEntriesLeftOut: false, icons: [], ...over,
   } as LatestScan;
 }
 
@@ -154,12 +154,13 @@ describe('Diagnostics › Unrecognised services', () => {
     expect(dialog).toBeInTheDocument();
   });
 
-  it("a row whose site has no icon says so; one whose icon HOPS no longer holds says why and what Add does", async () => {
+  it("a row whose site has no icon says so; one whose icon HOPS no longer holds says why; an icon HOPS found is drawn", async () => {
     m.getDiagnostics.mockResolvedValue(answer({
+      scan: latest({ icons: [{ ref: 'mdi:printer', name: 'Printer' }] }),
       unidentified: [
         row(1, 'Plain'),
         row(2, 'Own', { pageIconUrl: 'http://192.0.2.5:2283/favicon.ico' }),
-        row(3, 'Found', { icon: 'app:immich' }),
+        row(3, 'Found', { icon: 'mdi:printer' }),
       ],
     }));
     render(Page);
@@ -172,7 +173,10 @@ describe('Diagnostics › Unrecognised services', () => {
       name: "This site has an icon of its own, but HOPS no longer has it to show (it keeps them only until it restarts, and only up to a limit). Adding the site fetches its icon again",
     });
     const found = screen.getByText('Found').closest('tr')!;
-    within(found).getByRole('img', { name: "This site has an icon of its own. It isn't shown here; the tile gets it when you add this site" });
+    // The icon HOPS found is drawn, as the scan's page draws it (no words in its place).
+    expect(within(found).getByTestId('row-icon').getAttribute('data-icon')).toBe('mdi:printer');
+    expect(within(found).queryByRole('img')).toBeNull();
+    expect(within(found).getByTestId('row-icon').querySelector('[data-one-icon="name"]')).not.toBeNull();
     // R1: never a picture from outside HOPS.
     expect(document.querySelector('img')).toBeNull();
   });

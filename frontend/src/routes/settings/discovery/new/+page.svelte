@@ -12,7 +12,7 @@
   import { toast } from '$lib/stores/toast';
   import { startScan, FieldError, listSettings, suggestDiscoveryCIDR } from '$lib/utils/api';
   import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
-  import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, OLD_DOMAIN_NOTE, normaliseDomain } from '$lib/settings/domainLinks';
+  import { DOMAIN_HELP, DOMAIN_KEY, DOMAIN_PLACEHOLDER, normaliseDomain } from '$lib/settings/domainLinks';
   import { effectiveHostCount, ipToInt, parseTarget, targetSets } from '$lib/settings/discoveryTargets';
 
   // Targets are chips — each chip is a CIDR ("10.0.0.0/24"), a range
@@ -28,9 +28,6 @@
   let domainError = $state('');
   // The remembered domain couldn't be read: said under the box (the form still works; the box starts empty).
   let domainMemoryError = $state('');
-  // Edit & re-scan of a scan from before Task 110 that had a home domain: it is now used as Your domain, and
-  // the form says so (one line).
-  let oldDomain = $state('');
   let domainInput = $state<HTMLInputElement | null>(null);
   let submitting = $state(false);
   let formError = $state('');
@@ -48,7 +45,6 @@
     const params = page.url.searchParams;
     const targetsParam = params.get('targets');
     const intensityParam = params.get('intensity');
-    const domainParam = params.get('internalDomain');
     const yourDomainParam = params.get('domain');
     if (targetsParam) {
       targets = targetsParam
@@ -64,13 +60,8 @@
       intensity = intensityParam;
     }
     if (targetsParam) {
-      // Edit & re-scan: the scan's own domain, carried like its other options (none stays none). A scan from
-      // before Task 110 with a home domain has it put in instead.
+      // Edit & re-scan: the scan's own domain, carried like its other options (none stays none).
       if (yourDomainParam) domain = normaliseDomain(yourDomainParam);
-      else if (domainParam) {
-        domain = normaliseDomain(domainParam);
-        oldDomain = domainParam;
-      }
     } else {
       void loadRememberedDomain(); // alongside the address suggestion, not before it
     }
@@ -279,12 +270,6 @@
     are kept in Discovery.
   </p>
 
-  {#if oldDomain}
-    <p class="status-banner boxed tone-info old-domain-note" role="status" data-testid="old-domain-note">
-      <Icon icon="mdi:information-outline" width="18" />
-      <span>This scan is from an older HOPS. {OLD_DOMAIN_NOTE}</span>
-    </p>
-  {/if}
 
   <form onsubmit={submit} class="form">
     <div class="field">

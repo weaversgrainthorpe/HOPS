@@ -70,6 +70,12 @@ type LatestScan struct {
 	// name a public site (Task 142): those groups have no count in FileGroupCounts (unknown, not 0).
 	PrivateEntriesLeftOut bool   `json:"privateEntriesLeftOut"`
 	PrivateEntriesWords   string `json:"privateEntriesWords,omitempty"`
+	// OutOfTimeWords names the machines the scan ran out of time on (SlowHosts with a Stopped), in the words
+	// Diagnostics uses; "" for none. The scan's page shows it with its warnings (phase 3.7b b16).
+	OutOfTimeWords string `json:"outOfTimeWords,omitempty"`
+	// Icons are the entries of the icons the results point at (found, and chosen in Edit…), so the page draws one of
+	// yours from its address, as the detectors list does (b16); [] for none.
+	Icons []PictureEntry `json:"icons"`
 	// RunToken names the run this scan is (0: none): what HOPS holds in memory for it is found by it. Never sent.
 	RunToken int64 `json:"-"`
 }
@@ -170,15 +176,49 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 		fn   func(context.Context, querier, *LatestScan) error
 	}{{"the results", readResults}, {"the addresses left out", readLeftOut},
 		{"the gateway", readGateway}, {"the slow machines", readSlowHosts}, {"the file's addresses", readFileEntries},
-		{"the warnings", readWarnings}} {
+		{"the warnings", readWarnings}, {"the results' icons", readResultIconEntries}} {
 		if err := step.fn(ctx, q, s); err != nil {
 			return nil, readScanFailed("reading "+step.what, err)
 		}
 	}
 	s.labelGatewayRows()
+	s.nameOutOfTime()
 	s.countFile(s.Warnings)
 	s.emptyListsAsLists()
 	return s, nil
+}
+
+// nameOutOfTime words the machines the scan ran out of time on (a slow machine whose ports only stopped answering
+// ran out of no time), in address order.
+func (s *LatestScan) nameOutOfTime() {
+	var hosts []string
+	for _, h := range s.SlowHosts {
+		if h.Stopped != "" {
+			hosts = append(hosts, h.Host)
+		}
+	}
+	s.OutOfTimeWords = discovery.OutOfTimeWarning(hosts)
+}
+
+// readResultIconEntries is the entry of every icon a result points at, found or chosen in Edit… (as
+// readDetectorIconEntries reads the detectors').
+func readResultIconEntries(ctx context.Context, q querier, s *LatestScan) error {
+	return eachRow(ctx, q, `SELECT ic.id, ic.builtin_key, ic.name, ic.colour, pf.sha256, pf.media_type
+FROM icons ic LEFT JOIN picture_files pf ON pf.sha256 = ic.picture_sha256
+WHERE ic.id IN (SELECT icon_id FROM scan_results WHERE icon_id IS NOT NULL
+  UNION SELECT edit_icon_id FROM scan_results WHERE edit_icon_id IS NOT NULL) ORDER BY ic.id`, func(sc scanner) error {
+		var id int64
+		var key, name, colour, sha, media sql.NullString
+		if err := sc.Scan(&id, &key, &name, &colour, &sha, &media); err != nil {
+			return err
+		}
+		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String, Colour: colour.String}
+		if sha.Valid {
+			e.Address = picturesAddress(sha.String, media.String)
+		}
+		s.Icons = append(s.Icons, e)
+		return nil
+	})
 }
 
 // gatewayChecked are the gateway's states in which the scan checked it (or was to, and stopped first): only then
@@ -257,6 +297,7 @@ func (s *LatestScan) emptyListsAsLists() {
 	s.Results = orEmpty(s.Results)
 	s.LeftOut = orEmpty(s.LeftOut)
 	s.SlowHosts = orEmpty(s.SlowHosts)
+	s.Icons = orEmpty(s.Icons)
 	s.FileEntries = orEmpty(s.FileEntries)
 	s.Warnings = orEmpty(s.Warnings)
 	for i := range s.Results {
