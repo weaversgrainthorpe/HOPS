@@ -46,7 +46,7 @@ func (g *gen) background() *Background {
 	case 1:
 		return &Background{Kind: BackgroundPicture, Picture: pick(g, picturePool), Fit: pick(g, append([]string{""}, BackgroundFits...))}
 	case 2:
-		n := g.r.IntN(4)
+		n := 1 + g.r.IntN(3) // a slideshow has at least one picture (the editor and the save refuse an empty one)
 		b := &Background{Kind: BackgroundSlideshow, Interval: iptr(1 + g.r.IntN(60)), Transition: pick(g, BackgroundTransitions)}
 		for range n {
 			b.Images = append(b.Images, pick(g, picturePool))

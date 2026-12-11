@@ -356,6 +356,9 @@ func (c *checker) background(where string, b *Background) {
 	case BackgroundSlideshow:
 		hidden("colour", b.Color != "")
 		hidden("single picture", b.Picture != "")
+		if len(b.Images) == 0 { // the editor's own words (BackgroundSection); never made by the upgrade (what's behind shows)
+			c.add(w, "a slideshow needs at least one image", "")
+		}
 		if len(b.Images) > MaxSlides {
 			c.add(w, "a slideshow can hold at most "+counted.Words(MaxSlides, "picture", "pictures")+"; it has "+counted.Text(len(b.Images)), "")
 		}

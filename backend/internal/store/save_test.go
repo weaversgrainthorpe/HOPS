@@ -395,6 +395,7 @@ func TestCheckRefusals(t *testing.T) {
 		{"tab and tile share", func(d *Dashboard) { d.Tabs[1].ID = "a" }, `the "Two" tab`, "the same as another tab, tile or folder"},
 		{"icon", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "http://x.example.com/i.png" }, `the tile "A"`, "its icon isn't one HOPS has"},
 		{"slideshow colour", func(d *Dashboard) { d.Background.Color = "#fff" }, "the dashboard \"Home\"'s background", "a slideshow has no colour"},
+		{"slideshow with no pictures", func(d *Dashboard) { d.Background.Images = nil }, "the dashboard \"Home\"'s background", "a slideshow needs at least one image"},
 		{"slideshow single picture", func(d *Dashboard) { d.Background.Picture = "preset:network-grid.jpg" }, "the dashboard \"Home\"'s background", "a slideshow has no single picture"},
 		{"colour fit", func(d *Dashboard) { folder(d).Background.Fit = "cover" }, `the folder "F" on the "One" tab's background`, "a colour background has no fit"},
 		{"picture with slides", func(d *Dashboard) {
