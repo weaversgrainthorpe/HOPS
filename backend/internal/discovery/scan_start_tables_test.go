@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings/settingstest"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -35,11 +34,7 @@ func tablesOrchestrator(t *testing.T) (*discovery.Orchestrator, *sql.DB) {
 	if err := store.Create(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	old := openFile(t, "old.db") // the old store, which a scan started by its run never touches
-	if err := database.RunMigrations(old); err != nil {
-		t.Fatal(err)
-	}
-	o := discovery.NewOrchestrator(discovery.NewStore(old), store.ScanSink{DB: db}, settingstest.New())
+	o := discovery.NewOrchestrator(store.ScanSink{DB: db}, settingstest.New())
 	t.Cleanup(o.Stop)
 	run, err := store.StartScan(ctx, db, store.NewScan{Source: "network", Ranges: "192.0.2.0/24", Intensity: "light", At: 100})
 	if err != nil {

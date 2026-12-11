@@ -1,7 +1,6 @@
 package discovery
 
 import (
-	"net/url"
 	"strings"
 )
 
@@ -65,35 +64,4 @@ func NormaliseIcon(icon string) string {
 		return icon
 	}
 	return strings.ToLower(icon)
-}
-
-// SettleResultIcon is the icon a tile made from a scan result gets, by the
-// lookup's order (LookupURL):
-//  1. the identified app's icon (SuggestedIcon): by a detector, an icon
-//     fingerprint, or how its favicon looks (a DetectorLooks row);
-//  2. a shipped icon named after the public host of its address (has may be
-//     nil: no guess);
-//  3. the page's own favicon, fetched by the scan, as a data: address (a
-//     candidate: Add saves it to the icon library and the tile uses that);
-//  4. else none: the default icon.
-//
-// The results list shows exactly this icon, and Add creates the tile with it.
-func SettleResultIcon(r *Result, has func(string) bool) (iconName, iconURL string) {
-	if r == nil {
-		return "", ""
-	}
-	if n, u := RouteTileIcon(r.SuggestedIcon); n != "" || u != "" {
-		return n, u
-	}
-	if has != nil {
-		if u, err := url.Parse(strings.TrimSpace(r.SuggestedURL)); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
-			if name := PackagedIconForHost(u.Hostname(), has); name != "" {
-				return "", DashboardIconPrefix + name + ".svg"
-			}
-		}
-	}
-	if fav, _ := r.RawFingerprint["favicon_data_url"].(string); strings.HasPrefix(fav, "data:image/") {
-		return "", fav
-	}
-	return "", ""
 }

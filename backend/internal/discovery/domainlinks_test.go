@@ -250,7 +250,7 @@ func TestProbeUsesDomainLinkForTheSameApp(t *testing.T) {
 		map[string]http.Handler{"lab-pve.example.com": bodyPage("<html>ProxApp</html>")})
 	dets := []Detector{httpFingerprintDetector{id: "test/prox", name: "Prox app", ports: []int{port}, bodyContains: []string{"ProxApp"}, confidence: ConfidenceHigh}}
 
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	dom := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight, Domain: "example.com"})
 	hints := newPassiveHints()
 	hints.putHostname("127.0.0.1", "Lab-PVE.internal")
@@ -273,29 +273,6 @@ func TestProbeUsesDomainLinkForTheSameApp(t *testing.T) {
 	}
 }
 
-// A row without a check reads back without one; a stored check HOPS can't
-// read is said (unreadable), never dropped.
-func TestDomainCheckStored(t *testing.T) {
-	_, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("s", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
-		t.Fatal(err)
-	}
-	plain := &Result{ID: "plain", ScanID: "s", Host: "192.0.2.1", Port: 80, DetectorID: "x", Confidence: ConfidenceLow,
-		SuggestedName: "x", SuggestedURL: "http://192.0.2.1/", CurateState: CuratePending}
-	if err := store.seedResult(plain); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := store.GetResult("s", "plain"); got == nil || got.DomainCheck != nil {
-		t.Fatalf("plain row: %+v", got)
-	}
-	if _, err := store.db.Exec(`UPDATE scan_results SET domain_check = '{not json' WHERE id = 'plain'`); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := store.GetResult("s", "plain"); got == nil || got.DomainCheck == nil || got.DomainCheck.Outcome != DomainUnreadable {
-		t.Fatalf("unreadable row: %+v", got)
-	}
-}
-
 // A machine with a name whose page no detector names (the generic fallback's
 // row): with a domain set, the row says it wasn't tried; nothing is fetched
 // at the name.
@@ -305,7 +282,7 @@ func TestProbeFallbackRowSaysNotTried(t *testing.T) {
 	port := portOf(t, addr.URL)
 	dns := withFakeFileDNS(t, map[string][]string{"photos.example.com": {"127.0.0.1"}})
 
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	fb := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight, Domain: "example.com"})
 	hints := newPassiveHints()
 	hints.putHostname("127.0.0.1", "photos.internal")
@@ -489,7 +466,7 @@ func TestDomainCheckReviseStopsForAReplacedScan(t *testing.T) {
 // I3: a named device that only announced itself (no detector named it) says
 // it wasn't tried; a scan keeps the domain it was started with.
 func TestPassiveNamedRowSaysNotTried(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	ps := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityPassive, Domain: "example.com"})
 	if sc := sinkOf(t, o).snapshot().scan; sc == nil || sc.DomainTried != "example.com" {
 		t.Fatalf("scan's domain not recorded: %+v", sc)
@@ -574,7 +551,7 @@ func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 // none tries none, whatever is remembered; a recorded value HOPS can't use
 // is said, never quietly dropped.
 func TestScanUsesItsOwnDomain(t *testing.T) {
-	o, _, svc := newLimitsOrchestrator(t)
+	o, svc := newLimitsOrchestrator(t)
 	if err := svc.Set(settings.KeyDiscoveryDomain, "remembered.example.org"); err != nil {
 		t.Fatal(err)
 	}
@@ -607,7 +584,7 @@ func TestScanUsesItsOwnDomain(t *testing.T) {
 func TestScanEndRevisesAndSaysWhatItCouldntDo(t *testing.T) {
 	domainSites(t, map[string][]string{"tiled.example.com": {"127.0.0.1"}},
 		map[string]http.Handler{"tiled.example.com": bodyPage("ProxApp")})
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	rv := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight, Domain: "example.com"})
 	s := sinkOf(t, o)
 	run, _ := o.runOf(rv)

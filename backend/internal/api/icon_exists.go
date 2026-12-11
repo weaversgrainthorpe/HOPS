@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -45,16 +46,20 @@ func packagedIconKnown(slug string) (bool, error) {
 // (/icons/…, with its row). A bare icon id is refused: it would be routed as a
 // Dashboard Icons slug and draw nothing. A lookup that fails (the database, the
 // packaged icons or the icon names list can't be read) is an error, wrapped in
-// discovery.ErrIconCheck: the caller answers 500 "Couldn't check the icon",
+// errIconCheck: the caller answers 500 "Couldn't check the icon",
 // never "that icon can't be used" (Task 82 fix round 1, no silent failures).
 func (r *Router) iconExistsLookup(id string) (bool, error) {
 	ok, err := r.iconExistsCheck(id)
 	if err != nil {
 		slog.Error("icons: icon existence check failed", "component", "icons", "icon", id, "error", err)
-		return false, fmt.Errorf("%w: %w", discovery.ErrIconCheck, err)
+		return false, fmt.Errorf("%w: %w", errIconCheck, err)
 	}
 	return ok, nil
 }
+
+// errIconCheck wraps a failure to check an icon (the check itself failed): a server error, never a refusal of
+// the icon (Task 82 fix round 1, no silent failures).
+var errIconCheck = errors.New("couldn't check the icon")
 
 // iconLookupQuery is the icon library lookup by picture address (a var so a test can break it).
 var iconLookupQuery = `SELECT COUNT(*) FROM icons WHERE image_url = ?`

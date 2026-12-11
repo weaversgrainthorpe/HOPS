@@ -188,7 +188,7 @@ func TestSlowMachinesFitTheirTime(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ports, servers := tc.servers(t)
-			o, _, _ := newLimitsOrchestrator(t)
+			o, _ := newLimitsOrchestrator(t)
 			o.requestTimeout = testRequestTimeout
 			o.hostBudget = budget
 			dets, ran := bundledOn(t, o, ports)
@@ -369,7 +369,7 @@ func TestAppCheckResultsAreDeterministic(t *testing.T) {
 			ports: [][]int{{a.port, b.port}, {b.port}, {a.port}}[i%3], paths: paths, bodyContains: []string{needle},
 		})
 	}
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	var want []string
 	for run := range 6 {
 		id := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})

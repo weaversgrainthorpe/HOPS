@@ -20,7 +20,7 @@ func forgetRefusedFrom(n int) {
 // runTestScan runs one scan of a made-up range (TEST-NET-1) to its end, as a test does with no seam of its own.
 func runTestScan(t *testing.T, intensity string) []scanfacts.Warning {
 	t.Helper()
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	_, d := scanToEnd(t, o, ScanParams{Ranges: "192.0.2.0/30", Intensity: intensity})
 	return d.warnings
 }

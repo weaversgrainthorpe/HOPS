@@ -17,7 +17,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -115,9 +114,6 @@ func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, e
 		if err := ck.run(ctx, doc, nil); err != nil {
 			return err
 		}
-		if err := ck.detectorCategories(ctx, q); err != nil {
-			return err
-		}
 		return r.picturesFromTables(ctx, emit)
 	}
 	bg, bgErr := r.loadBackgroundData()
@@ -129,64 +125,11 @@ func (r *Router) checkStoredData(ctx context.Context, q database.CheckQuerier, e
 	if err := ck.run(ctx, doc, bg); err != nil {
 		return err
 	}
-	if err := ck.detectorCategories(ctx, q); err != nil {
-		return err
-	}
 	if bgErr != nil {
 		return &database.PlainCheckError{Words: "HOPS couldn't read its list of backgrounds (Settings › Backgrounds), so the categories of your background " +
 			"pictures weren't checked (" + plainerr.LogsHaveReason + ")"}
 	}
 	return nil
-}
-
-// detectorCategories: each of your Discovery detectors must be in a category
-// that exists: a built-in one (known in code) or one of yours (stored). An
-// empty one is Other. A database without Discovery's tables has none to check.
-func (ck *docCheck) detectorCategories(ctx context.Context, q database.CheckQuerier) error {
-	var n int
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('user_detectors', 'discovery_categories')`).Scan(&n); err != nil {
-		return err
-	}
-	if n < 2 {
-		slog.Info("database check: no Discovery tables, so no detector categories to check", "component", "backup")
-		return nil
-	}
-	mine := map[string]bool{}
-	rows, err := q.QueryContext(ctx, `SELECT slug FROM discovery_categories`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var slug string
-		if err := rows.Scan(&slug); err != nil {
-			rows.Close() // #nosec G104 -- read-only query on an error path; the scan error is returned
-			return err
-		}
-		mine[slug] = true
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close() // #nosec G104 -- read-only query on an error path; the read error is returned
-		return err
-	}
-	rows.Close() // #nosec G104 -- read-only query; nothing to lose on close
-	rows, err = q.QueryContext(ctx, `SELECT id, name, category FROM user_detectors ORDER BY name COLLATE NOCASE`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close() // #nosec G104 -- read-only query; nothing to lose on close
-	for rows.Next() {
-		var id, name, cat string
-		if err := rows.Scan(&id, &name, &cat); err != nil {
-			return err
-		}
-		if cat == "" || discovery.IsBuiltinCategory(cat) || mine[cat] {
-			continue
-		}
-		place := iconUse{Kind: "detector", ID: id, Name: name}
-		ck.emit(dataFinding("This Discovery detector is in a category that no longer exists, so Discovery files what it finds under Other. "+
-			"Click Locate beside it below, open the detector and pick another category.", &place))
-	}
-	return rows.Err()
 }
 
 // dataFinding is a problem in HOPS's own data, at place (nil: nowhere to go).

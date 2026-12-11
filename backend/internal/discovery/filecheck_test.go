@@ -197,7 +197,7 @@ func addsUp(t *testing.T, s *checkCounts) {
 // check's key, what its record sink holds then (the check, ended) and the rows it wrote.
 func runFileCheckFor(t *testing.T, addrs []FileAddress, paths []string) (*Orchestrator, string, sinkData, []scanfacts.NewResult) {
 	t.Helper()
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	return runFileCheckOn(t, o, addrs, paths)
 }
 
@@ -491,7 +491,7 @@ func TestFileCheckCancelCountsAddUp(t *testing.T) {
 	for i := range 40 {
 		addrs = append(addrs, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port, Path: fmt.Sprintf("/a%d", i)})
 	}
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	plan := &FilePlan{Addresses: addrs}
 	countUpload(plan)
 	run, err := o.StartFileCheck(plan)
@@ -778,15 +778,11 @@ func TestFileCheckNothingKeptSaid(t *testing.T) {
 // Task 126 (phase 3.7a): what was skipped is never lost. The check's counts are in the tables from its
 // start and its entries, never kept apart (so they can't fail to be kept apart): the file's 2 addresses, no
 // result, 1 public site and 1 name HOPS couldn't look up, which store's file-counts words read
-// (store's TestAFileChecksCountsAreWordedFromTheTables). The old copy's counts table is gone here, and the check
-// doesn't miss it.
+// (store's TestAFileChecksCountsAreWordedFromTheTables).
 func TestFileCheckCountsAreInTheTables(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}}, "flaky.example.com")
 	addrs := []FileAddress{{Scheme: "https", Host: "public.example.com"}, {Scheme: "http", Host: "flaky.example.com"}}
-	o, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.db.Exec(`DROP TABLE scan_file_check`); err != nil {
-		t.Fatal(err)
-	}
+	o, _ := newLimitsOrchestrator(t)
 	_, _, d, rows := runFileCheckOn(t, o, addrs, nil)
 	if d.state != StateComplete || d.scan.File.Found != 2 || len(rows) != 0 {
 		t.Fatalf("check %s, found %d, rows %+v", d.state, d.scan.File.Found, rows)
@@ -889,7 +885,7 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 		NotRead:      2,
 		NotReadHosts: map[string][]string{scanfacts.FileNotReadTooMany: {"late.example.com"}},
 	}
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, plan)
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
@@ -917,22 +913,12 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 	}
 }
 
-// Task 142: a check whose addresses are gone (HOPS restarted before it
-// began) says so, and checks nothing.
-func TestFileCheckWithoutPlanSaid(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
-	id, _ := checkToEnd(t, o, nil)
-	if w := o.Warnings(id); !hasWarning(w, scanfacts.WarnFileNoPlan) {
-		t.Errorf("warnings = %+v, want the one saying HOPS no longer has the file's addresses", w)
-	}
-}
-
 // Task 161 (M5): when a check's lists couldn't be saved, it says so on its page (the lists, and the counts
 // worked out from them, are missing addresses), so the page never explains the empty lists as a copy restored
 // from a backup, nor counts them as none.
 func TestFileCheckEntriesUnsavedKept(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	sink := sinkOf(t, o)
 	sink.mu.Lock()
 	sink.failEntries = errors.New("disk full")

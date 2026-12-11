@@ -78,7 +78,7 @@ func TestQNAPLike404sDontUseUpTheTime(t *testing.T) {
 	ports := map[int]int{443: a.port, 8080: b.port}
 	open := []int{a.port, b.port}
 
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.requestTimeout = testRequestTimeout
 	o.hostBudget = budget
 	dets, ran := bundledOn(t, o, ports)
@@ -206,7 +206,7 @@ func TestStalledPageIsJudgedOnWhatArrived(t *testing.T) {
 
 	// Through a scan: the HTML page is listed by the fallback, and the
 	// stalls don't stop the port.
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.requestTimeout = timeout
 	o.hostBudget = 15 * timeout
 	stall := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})

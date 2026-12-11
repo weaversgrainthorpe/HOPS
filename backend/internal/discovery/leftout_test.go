@@ -135,7 +135,7 @@ func TestHTTPFallback_OnlyWebPagesListed(t *testing.T) {
 		{name: "a doctype and only a script, sent as text/plain", handler: typed(200, "text/plain", "<!DOCTYPE><script>location='/ui/'</script>"), listed: true},
 	}
 
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	byPort := map[int]site{}
 	var ports []int
 	for _, s := range sites {
@@ -202,43 +202,6 @@ func TestHTTPFallback_DefaultPageLeftOutWithReason(t *testing.T) {
 	hits := httpFallbackDetector{}.Run(context.Background(), &Probe{Host: "192.0.2.4", OpenPorts: []int{80}, HTTPResponses: map[int]*HTTPSnapshot{80: snap}})
 	if len(hits) != 1 || hits[0].LeftOut == nil || *hits[0].LeftOut != (scanfacts.LeftOut{Reason: scanfacts.LeftOutDefaultPage}) {
 		t.Fatalf("hits = %+v", hits)
-	}
-}
-
-// Not listed is per scan: one scan's rows only, one per address, port and
-// path (two of a file's sites behind one proxy are two rows), and they go
-// with their scan.
-func TestListLeftOut_PerScanByPath(t *testing.T) {
-	_, store, _ := newLimitsOrchestrator(t)
-	for _, id := range []string{"s1", "s2"} {
-		if _, err := store.CreateScan(id, "192.0.2.0/24", IntensityLight, "", 0); err != nil {
-			t.Fatal(err)
-		}
-	}
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(store.seedLeftOut(&LeftOut{ScanID: "s1", Host: "192.0.2.5", Port: 8000, Reason: "old"}))
-	must(store.seedLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/metrics/", Reason: "Answered with data, not a web page"}))
-	must(store.seedLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/api/", Reason: "Answered with data, not a web page"}))
-	must(store.seedLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.9", Port: 80, Reason: "first by address"}))
-	ls, err := store.ListLeftOut("s2")
-	must(err)
-	if len(ls) != 3 || ls[0].Host != "192.0.2.9" || ls[1].URL != "https://proxy.lan/api/" || ls[2].URL != "https://proxy.lan/metrics/" {
-		t.Fatalf("s2 = %+v", ls)
-	}
-	if n, err := store.CountLeftOut("s2"); err != nil || n != 3 {
-		t.Fatalf("count = %d, %v", n, err)
-	}
-	must(store.DeleteScan("s2"))
-	if ls, err = store.ListLeftOut("s2"); err != nil || len(ls) != 0 {
-		t.Fatalf("after delete = %+v, %v", ls, err)
-	}
-	if ls, _ = store.ListLeftOut("s1"); len(ls) != 1 || ls[0].Reason != "old" {
-		t.Fatalf("s1 = %+v", ls)
 	}
 }
 

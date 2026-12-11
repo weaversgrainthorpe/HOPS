@@ -36,8 +36,6 @@ const (
 	WarnDetectorNothingToMatch = "detector-nothing-to-match" // your detector Subject has nothing left to match
 	WarnDetectorBadPattern     = "detector-bad-pattern"      // your detector Subject has a pattern HOPS can't use
 	WarnDomainUnusable         = "domain-unusable"           // the scan's Your domain isn't one HOPS can use
-	WarnScanUnreadable         = "scan-unreadable"           // the scan couldn't be read when it was about to start
-	WarnTargetsUnusable        = "targets-unusable"          // the scan's addresses aren't ones HOPS can scan (Detail)
 	WarnNameLinkNotReverted    = "name-link-not-reverted"    // Count rows with a shared name couldn't go back to their address
 	WarnNameLinkAdded          = "name-link-added"           // Count rows of a tile's shared name were added
 	WarnTileNotMarked          = "tile-not-marked"           // the tile Subject couldn't be marked as having a shared name
@@ -46,13 +44,12 @@ const (
 	WarnGatewayNotSaved        = "gateway-not-saved"         // what the gateway check found couldn't be saved
 	WarnSlowHostNotSaved       = "slow-host-not-saved"       // a slow machine couldn't be saved
 	WarnProgressNotSaved       = "progress-not-saved"        // the scan's progress couldn't be saved
-	WarnFileNoPlan             = "file-no-plan"              // HOPS no longer had the file's addresses
 	WarnFileEntriesNotSaved    = "file-entries-not-saved"    // some of the file's addresses couldn't be saved
 	WarnFileCountLost          = "file-count-lost"           // HOPS lost count of Count of the file's addresses
 )
 
 // WarningKinds is every warning kind, in the order above.
-var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSNMPPartial, WarnARPUnavailable, WarnARPFailed, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnDomainUnusable, WarnScanUnreadable, WarnTargetsUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileNoPlan, WarnFileEntriesNotSaved, WarnFileCountLost}
+var WarningKinds = []string{WarnNamesMissing, WarnDNSSettingsUnreadable, WarnZonePartial, WarnZoneRefused, WarnMDNSFailed, WarnMDNSPartial, WarnSSDPCapped, WarnSSDPFailed, WarnSNMPPartial, WarnARPUnavailable, WarnARPFailed, WarnDetectorsUnreadable, WarnDetectorNothingToMatch, WarnDetectorBadPattern, WarnDomainUnusable, WarnNameLinkNotReverted, WarnNameLinkAdded, WarnTileNotMarked, WarnLeftOutNotSaved, WarnResultNotSaved, WarnGatewayNotSaved, WarnSlowHostNotSaved, WarnProgressNotSaved, WarnFileEntriesNotSaved, WarnFileCountLost}
 
 // Why an address that answered isn't listed (LeftOut.Reason; store.LeftOutReasons), and the values each uses.
 const (

@@ -95,9 +95,6 @@ func TestAScanIsStartedByItsRunAndAnswersTheLatestScan(t *testing.T) {
 		t.Errorf("remembered domain %q, want example.com", got)
 	}
 	waitIdle(t, r)
-	if scans, err := r.discoveryStore.ListScans(); err != nil || len(scans) != 0 {
-		t.Fatalf("old scan rows %v %v, want none for a scan started by its run", scans, err)
-	}
 	if s := latestScanOrNil(t, c); s == nil || s["state"] != discovery.StateComplete || s["domainTried"] != "example.com" {
 		t.Fatalf("after it ended: %v", s)
 	}

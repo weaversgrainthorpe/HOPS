@@ -21,7 +21,7 @@ func runLoopbackScan(t *testing.T, o *Orchestrator, targets, intensity string) s
 }
 
 func TestSpecificForScanCompilesOnce(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	// A loopback web server with a real favicon, on a port a user detector
 	// declares: the scan probes it and reaches the per-port favicon pass,
 	// which used to reload the detector set for every unclaimed port.
@@ -59,7 +59,7 @@ func TestSpecificForScanCompilesOnce(t *testing.T) {
 }
 
 func TestScanSurfacesBrokenDetectorWarning(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	d := defOf(1, "X", nil, scanfacts.RuleBodyContains, "hello world")
 	d.Rules[scanfacts.RuleBodyPattern] = []string{"("}
 	sinkOf(t, o).defs = []scanfacts.Detector{d}
@@ -78,7 +78,7 @@ func TestScanSurfacesBrokenDetectorWarning(t *testing.T) {
 // The scan runs the tables' detectors: a changed built-in replaces the bundled one under its key, one switched
 // off falls back to the bundled one, yours (switched on) are added as "yours:<id>", and none read is said.
 func TestTheScanRunsTheTablesDetectors(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	sonarr := defOf(1, "My Sonarr", []int{8989}, scanfacts.RuleTitleContains, "Mine")
 	sonarr.BuiltinKey = "core/sonarr"
 	radarr := defOf(2, "My Radarr", []int{7878}, scanfacts.RuleTitleContains, "Mine")

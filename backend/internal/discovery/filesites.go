@@ -3,23 +3,16 @@ package discovery
 // Sites from a file (Task 142: only this file). A check covers the addresses
 // in the file just given, and nothing else: HOPS keeps no list of addresses
 // between checks, and never keeps the file. What one check found is kept with
-// it, like any scan: its rows, its counts (scan_file_check) and every address
-// that didn't become a row, in a group with why (scan_file_entries). Public
-// sites are listed by host name only. Deleted with the check.
+// it in the latest-scan tables, like any scan: its rows, its counts and every
+// address that didn't become a row, in a group with why. Public sites are
+// listed by host name only. Deleted with the check.
 
 import (
-	"database/sql"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"strconv"
 	"strings"
 )
-
-// fileRowSource is raw_fingerprint "source" on a file check's rows.
-const fileRowSource = "file"
 
 // OutsideHomeText is what a row says when its address redirects outside the
 // home network (the redirect is not followed).
@@ -34,7 +27,7 @@ const (
 )
 
 // The groups an address of the file is in when it didn't become a row
-// (scan_file_entries.grp). Every address of the file is in exactly one group
+// (a file entry's group). Every address of the file is in exactly one group
 // or is a row's own link: the check's tally adds them up (fileTally).
 const (
 	FileGroupOtherPath  = "other-path"  // another path of a row's site, offered in its address box
@@ -101,34 +94,6 @@ func fileURLWith(a FileAddress, scheme string) string {
 	return scheme + "://" + host + path
 }
 
-// FileCheckSummary is an earlier check's counts as the old store kept them,
-// read for the old results page until the routes read the tables (phase
-// 3.7b deletes it with that read). A check now writes its counts into the
-// tables, and keeps its own tally only to see a lost address (fileTally).
-type FileCheckSummary struct {
-	ScanID       string `json:"scanId"`
-	Found        int    `json:"found"`
-	Rows         int    `json:"rows"`
-	OtherPaths   int    `json:"otherPaths"`
-	BehindProxy  int    `json:"behindProxy"`
-	Public       int    `json:"public"`
-	LookupFailed int    `json:"lookupFailed"`
-	NoAnswer     int    `json:"noAnswer"`
-	NotPage      int    `json:"notPage"`
-	NotChecked   int    `json:"notChecked"`
-	NotRead      int    `json:"notRead"`
-	// PathsFound: sites found by trying the file's path words (like /grafana)
-	// on an address whose main page is no use. Not addresses of the file, so
-	// not in Found.
-	PathsFound int `json:"pathsFound"`
-	// Stopped says why the check ended early ("" when it finished).
-	Stopped string `json:"stopped,omitempty"`
-	// EntriesUnsaved (Task 161): the groups' addresses couldn't be saved
-	// when the check ran, so only their counts are left (never read as a
-	// copy restored from a backup).
-	EntriesUnsaved bool `json:"entriesUnsaved,omitempty"`
-}
-
 // FileUploadNotes is what the upload that started a check read from its file.
 type FileUploadNotes = scanfacts.FileFacts
 
@@ -144,110 +109,3 @@ const (
 	FileNPMUnreadableText = "This file looks like an Nginx Proxy Manager export, but it isn't valid JSON, so HOPS only picked out the addresses in its text and couldn't match names to the addresses they forward to. Check the file is complete, or export it again."
 	FileCaddyNoSitesText  = "HOPS read this file as Caddy's JSON config, but none of its routes names a site by host name or forwards to an address HOPS can read (addresses written as {…} settings or as socket files can't be checked from here)."
 )
-
-// FileEntry is one address of the file that didn't become a row, with why.
-type FileEntry struct {
-	Address string `json:"address"`
-	Reason  string `json:"reason,omitempty"`
-}
-
-// FileGroupList is one group's addresses: at most maxFileGroupListed of Total.
-type FileGroupList struct {
-	Total int         `json:"total"`
-	Items []FileEntry `json:"items"`
-}
-
-// maxFileGroupListed: the most addresses of one group the results page lists.
-const maxFileGroupListed = 500
-
-// FileCheckNotes is what one file check said, kept with it so its results
-// page says it: Upload is what the file held, Summary nil until the check
-// has ended, Groups (when asked for) each group's addresses.
-type FileCheckNotes struct {
-	Upload  *FileUploadNotes          `json:"upload,omitempty"`
-	Summary *FileCheckSummary         `json:"summary,omitempty"`
-	Groups  map[string]*FileGroupList `json:"groups,omitempty"`
-}
-
-// SaveFileCheckUpload keeps what the upload read with the check it started.
-func (s *Store) SaveFileCheckUpload(scanID string, u FileUploadNotes) error {
-	b, err := json.Marshal(u)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(`INSERT INTO scan_file_check (scan_id, upload) VALUES (?, ?)
-		ON CONFLICT(scan_id) DO UPDATE SET upload = excluded.upload`, scanID, string(b))
-	return err
-}
-
-// FileCheckNotes is what a check said; empty (no upload, no summary) when
-// nothing was kept for it. withGroups also reads each group's addresses.
-func (s *Store) FileCheckNotes(scanID string, withGroups bool) (*FileCheckNotes, error) {
-	var upload, summary string
-	err := s.db.QueryRow(`SELECT upload, summary FROM scan_file_check WHERE scan_id = ?`, scanID).Scan(&upload, &summary)
-	if errors.Is(err, sql.ErrNoRows) {
-		return &FileCheckNotes{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	n := &FileCheckNotes{}
-	if upload != "" {
-		n.Upload = &FileUploadNotes{}
-		if err := json.Unmarshal([]byte(upload), n.Upload); err != nil {
-			return nil, fmt.Errorf("read what the upload found: %w", err)
-		}
-	}
-	if summary != "" {
-		n.Summary = &FileCheckSummary{}
-		if err := json.Unmarshal([]byte(summary), n.Summary); err != nil {
-			return nil, fmt.Errorf("read the check's counts: %w", err)
-		}
-	}
-	if withGroups && n.Summary != nil {
-		g, err := s.fileGroups(scanID)
-		if err != nil {
-			return nil, fmt.Errorf("read the addresses that aren't rows: %w", err)
-		}
-		n.Groups = g
-	}
-	return n, nil
-}
-
-// fileGroups is each group's count and first maxFileGroupListed addresses.
-func (s *Store) fileGroups(scanID string) (map[string]*FileGroupList, error) {
-	out := map[string]*FileGroupList{}
-	for _, g := range FileGroups {
-		out[g] = &FileGroupList{Items: []FileEntry{}}
-	}
-	rows, err := s.db.Query(`SELECT grp, address, reason FROM scan_file_entries WHERE scan_id = ? ORDER BY seq`, scanID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var g string
-		var e FileEntry
-		if err := rows.Scan(&g, &e.Address, &e.Reason); err != nil {
-			return nil, err
-		}
-		l := out[g]
-		if l == nil {
-			l = &FileGroupList{Items: []FileEntry{}}
-			out[g] = l
-		}
-		l.Total++
-		if len(l.Items) < maxFileGroupListed {
-			l.Items = append(l.Items, e)
-		}
-	}
-	return out, rows.Err()
-}
-
-// FileCheckRunning says whether a file check is pending or running.
-func (s *Store) FileCheckRunning() (bool, error) {
-	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM scans WHERE cidr = ? AND state IN (?, ?)`,
-		FileScanCIDR, StatePending, StateRunning).Scan(&n)
-	return n > 0, err
-}

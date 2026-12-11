@@ -44,7 +44,7 @@ func olderScan(t *testing.T, s *recordSink) {
 // R3: a new scan starts in the tables before it looks at anything, and starting removes the previous scan's
 // results first, so even a scan that fails at once leaves nothing older looking current.
 func TestAScanStartsInTheTablesFirstAndTheOldResultsGo(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	olderScan(t, s)
 	_, got := scanToEnd(t, o, ScanParams{Ranges: "not-an-address", Intensity: IntensityLight})
@@ -62,7 +62,7 @@ func TestAScanStartsInTheTablesFirstAndTheOldResultsGo(t *testing.T) {
 // A scan that can't be started in the tables doesn't run at all, and says why (never a scan that runs with
 // nowhere to put what it finds).
 func TestAScanThatCantStartDoesntRunAndSaysWhy(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	s.failStart = errors.New("couldn't save what the scan found. Try the scan again")
 	_, err := o.StartScan(ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive})
@@ -78,7 +78,7 @@ func TestAScanThatCantStartDoesntRunAndSaysWhy(t *testing.T) {
 
 // Stopped by the admin: written as cancelled, partway, never as complete.
 func TestACancelledScanIsWrittenCancelled(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	old := browseMDNS
 	listening := make(chan struct{})
 	browseMDNS = func(ctx context.Context, _ hostAllowlist) ([]mdnsInstance, error) {
@@ -107,39 +107,53 @@ func TestACancelledScanIsWrittenCancelled(t *testing.T) {
 
 // A restart: the scan the tables still hold as running is marked failed, "restarted".
 func TestARestartMarksTheUnfinishedScanRestarted(t *testing.T) {
-	o, _, svc := newLimitsOrchestrator(t)
+	o, svc := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	if _, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
 		Intensity: IntensityLight, At: 1}); err != nil {
 		t.Fatal(err)
 	}
-	restarted := NewOrchestrator(o.store, s, svc)
+	restarted := NewOrchestrator(s, svc)
 	t.Cleanup(restarted.Stop)
 	restarted.Start()
 	if got := s.snapshot(); got.state != StateFailed || got.end.Failure != scanfacts.FailRestarted {
 		t.Fatalf("after a restart: %s %+v, want failed, restarted", got.state, got.end)
 	}
-	if p := restarted.StartProblem(); p != "" {
-		t.Fatalf("start problem %q", p)
-	}
 }
 
-// A restart whose mark can't be written says so on the scan list (never quietly "running").
-func TestARestartThatCantMarkTheScanSaysSo(t *testing.T) {
-	o, _, svc := newLimitsOrchestrator(t)
+// A restart whose mark can't be written leaves the scan to the first read, which settles it (SettleTables: the
+// scan's page then says HOPS stopped working on it, never quietly "running").
+func TestARestartThatCantMarkTheScanLeavesItToTheFirstRead(t *testing.T) {
+	o, svc := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
+	if _, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
+		Intensity: IntensityLight, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
 	s.failWrites = errors.New("disk I/O error")
-	restarted := NewOrchestrator(o.store, s, svc)
+	s.mu.Unlock()
+	restarted := NewOrchestrator(s, svc)
 	t.Cleanup(restarted.Stop)
 	restarted.Start()
-	if restarted.StartProblem() != restartNotMarkedText {
-		t.Fatalf("start problem %q", restarted.StartProblem())
+	if got := s.snapshot(); got.state != StateRunning {
+		t.Fatalf("test set-up: the restart's mark was written: %s", got.state)
+	}
+	s.mu.Lock()
+	s.failWrites = nil
+	s.mu.Unlock()
+	stuck, err := restarted.SettleTables()
+	if err != nil || !stuck {
+		t.Fatalf("settle: stuck %v, err %v; want the scan settled", stuck, err)
+	}
+	if got := s.snapshot(); got.state != StateFailed || got.end.Failure != scanfacts.FailStopped {
+		t.Fatalf("after the first read: %s %+v, want failed, stopped", got.state, got.end)
 	}
 }
 
 // A scan with no worker left is marked stopped in the tables when it is settled, but never one that runs.
 func TestSettlingAStuckScanStopsItInTheTablesOnlyWhenNothingRuns(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	if _, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
 		Intensity: IntensityLight, At: 1}); err != nil {
@@ -173,7 +187,7 @@ func TestSettlingAStuckScanStopsItInTheTablesOnlyWhenNothingRuns(t *testing.T) {
 // A scan whose end couldn't be written (both tries) is settled in the tables on its own once nothing runs,
 // even when its old row did end: never "running" for ever (Task 119).
 func TestAScanWhoseEndCouldntBeWrittenIsStoppedInTheTables(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	s.failFinish = errors.New("database is locked")
 	if _, err := o.StartScan(ScanParams{Ranges: "not-an-address", Intensity: IntensityLight}); err != nil {
@@ -196,7 +210,7 @@ func TestAScanWhoseEndCouldntBeWrittenIsStoppedInTheTables(t *testing.T) {
 
 // The time limit is written as its kind with its minutes, and the progress reached the tables.
 func TestTheTimeLimitIsWrittenWithItsMinutes(t *testing.T) {
-	o, _, svc := newLimitsOrchestrator(t)
+	o, svc := newLimitsOrchestrator(t)
 	if err := svc.Set(settings.KeyDiscoveryMaxScanMinutes, "1"); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +232,7 @@ func TestTheTimeLimitIsWrittenWithItsMinutes(t *testing.T) {
 
 // An address left out that can't be saved is said on the scan (never missing quietly from Diagnostics).
 func TestALeftOutAddressThatCantBeSavedIsSaid(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.leaveOut("norun", scanfacts.LeftOut{Host: "192.0.2.5", Port: 8080, Reason: scanfacts.LeftOutData})
 	if w := o.Warnings("norun"); !hasWarning(w, scanfacts.WarnLeftOutNotSaved) {
 		t.Fatalf("warnings = %+v, want the left-out-not-saved warning", w)
@@ -228,7 +242,7 @@ func TestALeftOutAddressThatCantBeSavedIsSaid(t *testing.T) {
 // A gateway record the tables can't take is said on the scan (never missing quietly from Diagnostics); a
 // replaced scan's is not.
 func TestAGatewayThatCantBeSavedIsSaid(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	gw := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	sinkOf(t, o).failWrites = errors.New("disk I/O error")
 	o.saveGateway(gw, &scanfacts.Gateway{State: GatewaySkipped, Kind: GatewayRouter, Problem: scanfacts.GatewayListenOnly})
@@ -247,7 +261,7 @@ func TestAGatewayThatCantBeSavedIsSaid(t *testing.T) {
 // A scan replaced by a newer one (or cleared) stops, and writes nothing more: not even a warning, which would
 // land in the newer scan's page.
 func TestAReplacedScanStopsAndWritesNothingMore(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	old := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	ctx, _, done := o.scanContext(old)
 	defer done()
@@ -267,7 +281,7 @@ func TestAReplacedScanIsLoggedOnce(t *testing.T) {
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	replaced := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	_, _, done := o.scanContext(replaced)
 	defer done()
@@ -307,9 +321,9 @@ func probesWatched(t *testing.T, sink *recordSink) (probed <-chan struct{}, sawS
 
 // M1 (engine half): a scan started by its run is cleared and started in the tables before StartScan answers,
 // and StartScan answers before a single question is asked: the probe below holds until the test releases it,
-// after the answer, so a start that waited for any probe would never answer. No old scan row is written for it.
+// after the answer, so a start that waited for any probe would never answer.
 func TestAStartIsAnsweredBeforeAnyProbe(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	olderScan(t, s)
 	probed, sawStart, release := probesWatched(t, s)
@@ -356,9 +370,6 @@ func TestAStartIsAnsweredBeforeAnyProbe(t *testing.T) {
 	if end := s.snapshot().end; end.State != StateCancelled {
 		t.Fatalf("end = %+v, want cancelled", end)
 	}
-	if scans, err := store.ListScans(); err != nil || len(scans) != 0 {
-		t.Fatalf("old scan rows = %d (%v), want none for a scan started by its run", len(scans), err)
-	}
 	if !o.Reserve() {
 		t.Fatal("the slot wasn't freed when the scan ended")
 	}
@@ -369,7 +380,7 @@ func TestAStartIsAnsweredBeforeAnyProbe(t *testing.T) {
 // is asked, the previous scan stays as it was, and the slot is free again. A start while one runs is refused
 // before anything is touched.
 func TestAStartWhoseClearFailsIsRefusedAndNothingRuns(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	olderScan(t, s)
 	probed, _, _ := probesWatched(t, s)

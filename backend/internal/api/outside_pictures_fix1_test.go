@@ -372,38 +372,6 @@ func TestOutsideFix_RemoveThemRefusedWhileEditing(t *testing.T) {
 	}
 }
 
-// F10: a Discovery result's saved Edit… icon at an outside address goes through the pass and Check
-// database: copied in or removed (the override dropped), listed with where it was.
-func TestOutsideFix_DiscoveryResultIcon(t *testing.T) {
-	site := newPicSite(t)
-	dir := t.TempDir()
-	r, _, db := setupTestRouterInDir(t, dir)
-	scanID, rid := seedIconScan(t, db, "mdi:server")
-	if err := discovery.NewStore(db).UpdateResultCurate(scanID, rid, discovery.CuratePending, map[string]any{"iconUrl": site.url("/gone.png"), "name": "My PVE"}); err != nil {
-		t.Fatal(err)
-	}
-	listed, total, err := r.checkOutsideForDatabase(context.Background())
-	if err != nil || total != 1 {
-		t.Fatalf("Check database: %v %d %v", listed, total, err)
-	}
-	if _, err := db.Exec("DELETE FROM once_markers WHERE name = ?", database.OutsidePicturesMarker); err != nil {
-		t.Fatal(err)
-	}
-	_, h := restartRouterInDir(t, db, dir)
-	res, err := discovery.NewStore(db).GetResult(scanID, rid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, has := res.CurateOverrides["iconUrl"]; has || res.CurateOverrides["name"] != "My PVE" {
-		t.Errorf("overrides: %v (want iconUrl dropped, the rest kept)", res.CurateOverrides)
-	}
-	rec := removedList(t, newClient(t, h))[0]
-	row := rowFor(t, rec, site.url("/gone.png"))
-	if uses, _ := row["iconUses"].([]any); len(uses) != 1 || uses[0].(map[string]any)["kind"] != useDiscoveryResult {
-		t.Errorf("row: %v", row)
-	}
-}
-
 // Review 2, N1 (a): attempt 2 that fails before its try is recorded (it can't read what to copy) says
 // it didn't try and tries at the next start, never "its second try … won't try again"; nothing is fetched.
 func TestOutsideFix2_FailureBeforeTheTryIsRecordedSaysItDidntTry(t *testing.T) {

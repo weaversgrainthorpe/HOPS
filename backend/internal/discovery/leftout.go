@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -18,24 +17,9 @@ import (
 // Discovery lists only web pages a person can open (Task 114). An address
 // that answered with anything else (a 405, a JSON or SOAP answer, an empty
 // page, a port that doesn't speak HTTP) is not a result: it is left out, and
-// its address, port and reason are kept (scan_left_out), so Settings ›
+// its address, port and reason are kept with the scan, so Settings ›
 // Discovery › Diagnostics shows each one. Nothing is dropped without a
 // reason. Recognised apps (a detector's match) keep their own rules.
-
-// LeftOut is one address a scan or file check found answering but didn't
-// list, with why, in words.
-type LeftOut struct {
-	ID        string `json:"id"`
-	ScanID    string `json:"scanId"`
-	Host      string `json:"host"`
-	Hostname  string `json:"hostname,omitempty"`
-	Port      int    `json:"port"`
-	URL       string `json:"url,omitempty"`
-	Reason    string `json:"reason"`
-	CreatedAt string `json:"createdAt"`
-	// GatewayNote: as Result's, set by the API; never stored.
-	GatewayNote string `json:"gatewayNote,omitempty"`
-}
 
 // tookTooLong: a left-out reason that a fetch timing out gave.
 func tookTooLong(l *scanfacts.LeftOut) bool {
@@ -175,49 +159,4 @@ func WebPageProblem(snap *HTTPSnapshot) *scanfacts.LeftOut {
 		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectOdd}
 	}
 	return &scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: s}
-}
-
-// ListLeftOut is one scan's addresses left out, one row per address, port
-// and path (a file's sites behind one proxy differ only by path), by host
-// and port. They go when the scan is deleted, as its results do.
-func (s *Store) ListLeftOut(scanID string) ([]*LeftOut, error) {
-	rows, err := s.db.Query(`SELECT id, scan_id, host, hostname, port, url, reason, created_at
-		FROM scan_left_out WHERE scan_id = ?`, scanID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []*LeftOut{}
-	for rows.Next() {
-		l := &LeftOut{}
-		if err := rows.Scan(&l.ID, &l.ScanID, &l.Host, &l.Hostname, &l.Port, &l.URL, &l.Reason, &l.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, l)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if ka, kb := sortKeyForIP(a.Host), sortKeyForIP(b.Host); ka != kb {
-			return ka < kb
-		}
-		if a.Host != b.Host {
-			return a.Host < b.Host
-		}
-		if a.Port != b.Port {
-			return a.Port < b.Port
-		}
-		return a.URL < b.URL
-	})
-	return out, nil
-}
-
-// CountLeftOut is how many addresses a scan left out (its results page
-// says so, with a link to Diagnostics).
-func (s *Store) CountLeftOut(scanID string) (int, error) {
-	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM scan_left_out WHERE scan_id = ?`, scanID).Scan(&n)
-	return n, err
 }

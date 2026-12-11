@@ -1,13 +1,10 @@
 package api
 
 import (
-	"encoding/json"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -29,12 +26,5 @@ func TestFailureAnswersCarryNoTechnicalWords(t *testing.T) {
 		if f, ok := c.typ.FieldByName("Detail"); ok {
 			t.Errorf("%s still has a field for the technical words (%s, json %q): the screen shows none", c.name, f.Name, f.Tag.Get("json"))
 		}
-	}
-	b, err := json.Marshal(discovery.DetectorProblem{ID: "user/x", Name: "Router", Reason: "sql: Scan error on column 3"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(b), "reason") || strings.Contains(string(b), "Scan error") {
-		t.Errorf("an unreadable detector is sent with its technical reason: %s", b)
 	}
 }

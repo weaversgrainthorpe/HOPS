@@ -240,12 +240,7 @@ func scanOf(t *testing.T, s *d2Site, hostname string, timeout time.Duration) (na
 	if len(hits) != 1 {
 		t.Fatalf("generic web-page result: %d hits", len(hits))
 	}
-	r := &Result{SuggestedURL: hits[0].SuggestedURL, RawFingerprint: map[string]interface{}{}}
-	if d := p.pageIcon(context.Background(), port).DataURL(); d != "" {
-		r.RawFingerprint["favicon_data_url"] = d
-	}
-	_, iconURL := SettleResultIcon(r, func(string) bool { return false })
-	return hits[0].SuggestedName, iconURL
+	return hits[0].SuggestedName, p.pageIcon(context.Background(), port).DataURL()
 }
 
 func TestD2_ScanAndLookupAgree(t *testing.T) {
@@ -469,7 +464,7 @@ func TestLookup_DeclaredIconFallsBackToFavicon(t *testing.T) {
 // A full loopback scan of the D2 page: the stored result shows the page's
 // logo and is not named "Loading..".
 func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := newD2Site(t, 0)
 	_, port := s.hostPort(t)
 	probeOnly(t, port)
@@ -510,7 +505,7 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 // when the next scan starts (R3: before it looks at anything); a picture from a scan a newer one replaced is
 // never held.
 func TestPageIconPicturesGoWhenTheNextScanStarts(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	first := startTestScan(t, o, ScanParams{Ranges: "192.0.2.0/24", Intensity: IntensityLight})
 	icon := FoundIcon{URL: "http://192.0.2.5/favicon.ico", ContentType: "image/png", Body: pngIcon}
 	id := o.saveResult(first, scanfacts.NewResult{Host: "192.0.2.5", Port: 80, URL: "http://192.0.2.5/",
@@ -551,7 +546,7 @@ func TestHeldPageIconPicturesStayWithinTheirCap(t *testing.T) {
 	old := maxHeldIconBytes
 	maxHeldIconBytes = 2 * len(pngIcon)
 	t.Cleanup(func() { maxHeldIconBytes = old })
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	save := func(scanID, host string) int64 {
 		icon := FoundIcon{URL: "http://" + host + "/favicon.ico", ContentType: "image/png", Body: pngIcon}
 		return o.saveResult(scanID, scanfacts.NewResult{Host: host, Port: 80, URL: "http://" + host + "/",

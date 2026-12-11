@@ -310,15 +310,6 @@ func hashView(v *DetectorView) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// OverrideStale reports whether the built-in changed since the admin
-// customised it. An empty recorded hash counts as stale, and so does an
-// empty current hash: both are the fail-safe direction, so a missing or
-// failed stamp shows the flag rather than hiding a changed built-in.
-func OverrideStale(bundled Detector, ov *UserDetector) bool {
-	cur := BundledHash(bundled)
-	return cur == "" || ov.BaseHash != cur
-}
-
 //go:embed data/bundled_defs_v3.1.0.json
 var bundledDefsV310 []byte
 
@@ -339,20 +330,6 @@ func Hashes310() (map[string]string, error) {
 		out[v.ID] = hashView(v)
 	}
 	return out, nil
-}
-
-// StampOverrideBases records, for each customised built-in saved before
-// the base hash existed, the 3.1.0 definition it was made against, so it
-// reports stale whenever the built-in has changed since, in this or any
-// later release. An error is returned (the caller must log it at
-// Error); the rows then stay unstamped, flagged, and are retried at the
-// next start.
-func (o *Orchestrator) StampOverrideBases() error {
-	base, err := Hashes310()
-	if err != nil {
-		return err
-	}
-	return o.store.StampLegacyOverrideBases(base)
 }
 
 func nonNilInts(s []int) []int {

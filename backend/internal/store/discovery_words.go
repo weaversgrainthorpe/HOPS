@@ -391,12 +391,6 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	scanfacts.WarnDomainUnusable: func(Warning, warningContext) string {
 		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. " + plainerr.LogsHaveReason + "."
 	},
-	scanfacts.WarnScanUnreadable: func(Warning, warningContext) string {
-		return "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file); " + plainerr.IfItKeepsHappening + "."
-	},
-	scanfacts.WarnTargetsUnusable: func(w Warning, _ warningContext) string {
-		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan" + reasonIn(w.Detail) + ". Click New scan in Settings › Discovery and type the addresses again."
-	},
 	scanfacts.WarnNameLinkNotReverted: func(w Warning, _ warningContext) string {
 		return discovery.NameLinkNotReverted(w.Count)
 	},
@@ -420,9 +414,6 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	},
 	scanfacts.WarnProgressNotSaved: func(_ Warning, c warningContext) string {
 		return "HOPS couldn't save this " + c.noun + "'s progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. " + plainerr.LogsHaveReason + "."
-	},
-	scanfacts.WarnFileNoPlan: func(Warning, warningContext) string {
-		return "HOPS no longer has the addresses from this file (it keeps them only while the check runs), so nothing was checked. Give it the file again on Settings › Discovery › Sites from a file."
 	},
 	scanfacts.WarnFileEntriesNotSaved: func(Warning, warningContext) string {
 		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses, and the counts " +

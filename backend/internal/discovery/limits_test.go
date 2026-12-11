@@ -2,35 +2,23 @@ package discovery
 
 import (
 	"context"
-	"database/sql"
 	"strconv"
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings/settingstest"
 	_ "modernc.org/sqlite"
 )
 
-func newLimitsOrchestrator(t *testing.T) (*Orchestrator, *Store, *settingstest.Reader) {
+func newLimitsOrchestrator(t *testing.T) (*Orchestrator, *settingstest.Reader) {
 	t.Helper()
-	db, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	db.SetMaxOpenConns(1)
-	if err := database.RunMigrations(db); err != nil {
-		t.Fatalf("migrations: %v", err)
-	}
 	svc := settingstest.New()
-	store := NewStore(db)
-	o := NewOrchestrator(store, newRecordSink(), svc)
+	o := NewOrchestrator(newRecordSink(), svc)
 	t.Cleanup(o.Stop)
 	restrictProbes(t, o) // no port where a real service on this machine may listen (probeports_test.go)
-	return o, store, svc
+	return o, svc
 }
 
 // The limits are GUI settings (registered definitions with sane
@@ -58,7 +46,7 @@ func TestScanLimitsAreSettingsWithSaneDefaults(t *testing.T) {
 }
 
 func TestOneScanAtATime(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	if !o.Reserve() {
 		t.Fatal("first Reserve refused")
 	}
@@ -73,7 +61,7 @@ func TestOneScanAtATime(t *testing.T) {
 }
 
 func TestScanStopsAtMaxDurationAndSaysSo(t *testing.T) {
-	o, _, svc := newLimitsOrchestrator(t)
+	o, svc := newLimitsOrchestrator(t)
 	if err := svc.Set(settings.KeyDiscoveryMaxScanMinutes, "1"); err != nil {
 		t.Fatal(err)
 	}
@@ -93,39 +81,5 @@ func TestScanStopsAtMaxDurationAndSaysSo(t *testing.T) {
 	}
 	if el := time.Since(start); el > 10*time.Second {
 		t.Errorf("scan ran %v past a 50ms limit", el)
-	}
-}
-
-// A scan from before Task 110 that had a home domain may have replaced rows
-// found by address (scan_replaced_results). Nothing replaces rows any more,
-// but the record still reads (a new orchestrator on the same store, as after
-// a restart), so the refusal can name the row; it goes with the scan.
-func TestOldScanReplacedRecordStillReads(t *testing.T) {
-	o, store, svc := newLimitsOrchestrator(t)
-	scanID := "scan-old-1"
-	if _, err := store.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`UPDATE scans SET internal_domain = 'example.lan' WHERE id = ?`, scanID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.db.Exec(`INSERT INTO scan_replaced_results (old_id, scan_id, name, url, by_id, by_name, by_url)
-		VALUES ('direct-1', ?, 'Grafana', 'http://192.0.2.40:3000/', 'fe-1', 'Grafana', 'https://grafana.example.lan/')`, scanID); err != nil {
-		t.Fatal(err)
-	}
-	restarted := NewOrchestrator(store, newRecordSink(), svc)
-	t.Cleanup(restarted.Stop)
-	got := restarted.Replaced(scanID)["direct-1"]
-	if got.ByID != "fe-1" || got.Name != "Grafana" || got.URL != "http://192.0.2.40:3000/" || got.ByURL != "https://grafana.example.lan/" {
-		t.Fatalf("replaced = %+v", got)
-	}
-	if sc, err := store.GetScan(scanID); err != nil || sc.InternalDomain != "example.lan" {
-		t.Fatalf("old scan's domain = %v %v, want it still read", sc, err)
-	}
-	if err := store.DeleteScan(scanID); err != nil {
-		t.Fatal(err)
-	}
-	if len(o.Replaced(scanID)) != 0 {
-		t.Fatal("not deleted with the scan")
 	}
 }

@@ -15,7 +15,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // statusDash is a v2 dashboard (ids prefixed by p) with one tile whose
@@ -74,9 +73,8 @@ func restartRouter(t *testing.T, db *sql.DB) http.Handler {
 		t.Fatal(err)
 	}
 	svc := testLiveSettings(t, nil, nil)
-	store := discovery.NewStore(db)
 	cfg := &config.Config{DataDir: t.TempDir()}
-	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), store, testOrchestrator(t, store, svc), migration)
+	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), testOrchestrator(t, svc), migration)
 	return h
 }
 

@@ -294,36 +294,6 @@ func TestDatabaseCheck_DuplicateAcrossDashboards_DeleteOneKeepsOther(t *testing.
 	}
 }
 
-// Task 169 Q6: a Discovery detector's category must exist: a built-in one (known in
-// code) or one of yours. Only a category that is neither is a problem.
-func TestDatabaseCheck_DetectorCategories(t *testing.T) {
-	r, _, db := setupTestRouterInDir(t, t.TempDir())
-	for _, q := range []string{
-		`CREATE TABLE IF NOT EXISTS discovery_categories (slug TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
-		`CREATE TABLE IF NOT EXISTS user_detectors (id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'other')`,
-		`INSERT INTO discovery_categories (slug, name) VALUES ('mine-1', 'Mine')`,
-		`INSERT INTO user_detectors (id, name, category) VALUES ('user/a', 'Built-in category', 'ai'), ('user/b', 'My category', 'mine-1'),
-			('user/c', 'No category', ''), ('user/d', 'Lost category', 'deleted-long-ago')`,
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
-	}
-	res := r.backupManager.CheckDatabase(context.Background(), db, false, database.CheckByButton)
-	var got []string
-	for _, f := range res.Findings {
-		if u, ok := f.Place.(*iconUse); ok && u.Kind == "detector" {
-			got = append(got, u.Name)
-			if !strings.Contains(f.Text, "category that no longer exists") {
-				t.Errorf("words: %q", f.Text)
-			}
-		}
-	}
-	if len(got) != 1 || got[0] != "Lost category" {
-		t.Fatalf("only the detector whose category is neither built-in nor yours: %v (%+v)", got, res)
-	}
-}
-
 // Q1: a damaged copy kept aside is never hidden: Settings › Backups lists it, downloads
 // it (with its WAL) and deletes it when asked.
 func TestDatabaseCheck_DamagedCopyListedDownloadedDeleted(t *testing.T) {

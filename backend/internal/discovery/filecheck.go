@@ -1,8 +1,8 @@
 package discovery
 
 // The "From your file" check (Part 3; Task 142: only this file): a scan of
-// its own kind (intensity IntensityFile, cidr FileScanCIDR) over the
-// addresses of the file just given, held in memory for this check only.
+// its own kind (intensity IntensityFile) over the addresses of the file just
+// given, held in memory for this check only.
 //
 //  1. A name and the address it forwards to (a reverse proxy's settings)
 //     become one: the address is a note on the name's row (fileproxy.go).
@@ -15,7 +15,7 @@ package discovery
 //     redirect to anywhere else is not followed. A site's first path that
 //     answers with a page is its row; its other paths are offered in the
 //     row's address box. Every address that isn't a row's link is kept in a
-//     group with why (scan_file_entries), so the counts add up.
+//     group with why (in the latest-scan tables), so the counts add up.
 //
 // Nothing here writes or logs the file's text, only addresses and counts.
 
@@ -106,27 +106,6 @@ type FilePlan struct {
 // PlanFromExtracted is the check's plan for what a file held.
 func PlanFromExtracted(ex Extracted) *FilePlan {
 	return &FilePlan{Addresses: ex.Addresses, Paths: ex.Paths, Proxies: ex.Proxies, NotRead: ex.NotRead, NotReadHosts: ex.NotReadHosts}
-}
-
-// SubmitFileCheck runs a file check (a scan created with IntensityFile, after
-// Reserve) over plan, kept in memory for this scan only.
-func (o *Orchestrator) SubmitFileCheck(scanID string, plan *FilePlan) {
-	o.filePlansMu.Lock()
-	if o.filePlans == nil {
-		o.filePlans = map[string]*FilePlan{}
-	}
-	o.filePlans[scanID] = plan
-	o.filePlansMu.Unlock()
-	o.Submit(scanID)
-}
-
-// takeFilePlan is scanID's plan, taken out: a file's addresses don't outlive its check.
-func (o *Orchestrator) takeFilePlan(scanID string) *FilePlan {
-	o.filePlansMu.Lock()
-	defer o.filePlansMu.Unlock()
-	p := o.filePlans[scanID]
-	delete(o.filePlans, scanID)
-	return p
 }
 
 // fileResolver resolves host names for one check. Each name is looked up at
@@ -466,19 +445,9 @@ type fileCheckRun struct {
 	total   int
 }
 
-// runFileCheck is the body of a file check of plan (runJob branches here
+// runFileCheck is the body of a file check of plan (never nil: StartFileCheck's; runJob branches here
 // before expandTargets). The caller sets the terminal state from ctx.
 func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *FilePlan) {
-	if hasOldRow(scanID) {
-		if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
-			o.progressNotSaved(scanID, "check", err)
-		}
-	}
-	if plan == nil {
-		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnFileNoPlan}) // its addresses live in memory only
-		o.progress(scanID, "check", 0, 0)
-		return
-	}
 	fr := newFileResolver()
 	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, clients: newFileClients(fr), paths: plan.Paths,
 		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{}}

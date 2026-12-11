@@ -10,7 +10,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // The folders the move to 3.2 made bigger are named in a one-time notice (fix round 2: never log-only).
@@ -79,9 +78,8 @@ func TestMigrationNoticesSurviveRestart(t *testing.T) {
 func restartRouterWith(t *testing.T, db *sql.DB, migration configdoc.MigrationResult) http.Handler {
 	t.Helper()
 	svc := testLiveSettings(t, nil, nil)
-	store := discovery.NewStore(db)
 	cfg := &config.Config{DataDir: t.TempDir()}
-	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), store, testOrchestrator(t, store, svc), migration)
+	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), testOrchestrator(t, svc), migration)
 	return h
 }
 

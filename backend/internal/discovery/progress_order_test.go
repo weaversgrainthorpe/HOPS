@@ -50,7 +50,7 @@ func (s *reorderSink) Progress(ctx context.Context, run scanfacts.Run, done, tot
 // TestAFileCheckRunsInTheTablesWithItsCounts, when two workers' writes landed out of order).
 func TestAFileChecksCountNeverGoesBackwards(t *testing.T) {
 	const workers = 8
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	sink := newReorderSink()
 	o.sink = sink
 	run, err := sink.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceFile, At: 1})

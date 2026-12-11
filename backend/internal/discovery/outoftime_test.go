@@ -92,7 +92,7 @@ func TestProbeNeverAsksAClosedPort(t *testing.T) {
 		httpFingerprintDetector{id: "test/closed", name: "Closed app", ports: []int{closed}, paths: []string{"/identity", "/web/index.html", "/login"}, bodyContains: []string{"never"}},
 		httpFingerprintDetector{id: "test/open", name: "Media app", ports: []int{open}, paths: []string{"/identity"}, bodyContains: []string{"MediaContainer"}},
 	}
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	scan := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	start := time.Now()
 	o.probeHost(context.Background(), scan, "127.0.0.1", []int{open}, nil, dets)
@@ -128,7 +128,7 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	slow1, _ := silentPort(t)
 	slow2, _ := silentPort(t)
 
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.hostBudget = 300 * time.Millisecond
 	oot := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	dets := []Detector{httpFingerprintDetector{id: "test/x", name: "X", ports: []int{fast}, paths: []string{"/a"}, bodyContains: []string{"never"}}}
@@ -179,7 +179,7 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 	srv := httptest.NewServer(htmlPage("Page"))
 	t.Cleanup(srv.Close)
 	slow, _ := silentPort(t)
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.hostBudget = 5 * time.Second
 	stop := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -204,7 +204,7 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 func TestGatewayOutOfTimeIsSaid(t *testing.T) {
 	slow, _ := silentPort(t)
 	withReverseName(t, "")
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.hostBudget = 300 * time.Millisecond
 	gwoot := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	gp := &gatewayProbe{}
@@ -212,11 +212,11 @@ func TestGatewayOutOfTimeIsSaid(t *testing.T) {
 	if !gp.outOfTime {
 		t.Fatal("the gateway's probe didn't record that it ran out of time")
 	}
-	lines := GatewayLines(&ScanGateway{Address: "192.168.1.1", State: GatewayOutOfTime, Kind: GatewayRouter, Answered: []int{443}})
+	lines := GatewayFactLines(&scanfacts.Gateway{Address: "192.168.1.1", State: GatewayOutOfTime, Kind: GatewayRouter, Ports: []int{443}}, "")
 	if !slices.Contains(lines, gatewayLineOutOfTime) {
 		t.Errorf("lines = %q", lines)
 	}
-	if lines := GatewayLines(&ScanGateway{Address: "192.168.1.1", State: GatewayOutOfTime, Kind: GatewayRouter}); slices.Contains(lines, gatewayLineNoneAnswered) {
+	if lines := GatewayFactLines(&scanfacts.Gateway{Address: "192.168.1.1", State: GatewayOutOfTime, Kind: GatewayRouter}, ""); slices.Contains(lines, gatewayLineNoneAnswered) {
 		t.Errorf("out of time with nothing found yet says none answered: %q", lines)
 	}
 }
@@ -226,7 +226,7 @@ func TestGatewayOutOfTimeIsSaid(t *testing.T) {
 func TestOpenPortNothingJudgedIsNotListed(t *testing.T) {
 	srv := httptest.NewServer(htmlPage("Page"))
 	t.Cleanup(srv.Close)
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.registry.fallback = nil // nothing judges the port
 	scan := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	port := portOf(t, srv.URL)
@@ -245,7 +245,7 @@ func TestOpenPortNothingJudgedIsNotListed(t *testing.T) {
 func TestResultNotSavedIsAWarning(t *testing.T) {
 	srv := httptest.NewServer(htmlPage("Page"))
 	t.Cleanup(srv.Close)
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	nosave := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	sinkOf(t, o).failResults = errors.New("disk full")
 	if hit := o.probeHost(context.Background(), nosave, "127.0.0.1", []int{portOf(t, srv.URL)}, nil, nil); !hit {
@@ -315,7 +315,7 @@ func TestGatewaySignInListedBesideSilentPorts(t *testing.T) {
 
 	paths := []string{"/identity", "/web/index.html", "/login", "/api", "/system/status"}
 	dets := []Detector{httpFingerprintDetector{id: "test/media", name: "Media", ports: []int{swallowed}, paths: paths, bodyContains: []string{"never"}}}
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.hostBudget = 2 * time.Second
 	gw := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	o.probeHostAs(context.Background(), gw, "127.0.0.1", []int{signIn, silent}, nil, dets, &gatewayProbe{})

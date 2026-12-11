@@ -150,8 +150,6 @@ func TestIconBuiltIn_OnePass(t *testing.T) {
 	}
 	for _, q := range []string{
 		"INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('pets', 'Pets', '" + jellyfinCDN + "', 99, 0)",
-		"INSERT INTO discovery_categories (slug, name, icon) VALUES ('labs', 'Labs', '" + proxmoxRaw + "')",
-		"INSERT INTO user_detectors (id, name, icon) VALUES ('my-app', 'My app', '" + jellyfinCDN + "')",
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -176,12 +174,10 @@ func TestIconBuiltIn_OnePass(t *testing.T) {
 	if tile, _ := firstTileOf(doc)["iconUrl"].(string); !strings.HasPrefix(tile, "/icons/addr-") {
 		t.Errorf("tile icon %q: want the copy", tile)
 	}
-	var a, b, det string
+	var a string
 	_ = db.QueryRow("SELECT icon FROM icon_categories WHERE id = 'pets'").Scan(&a)
-	_ = db.QueryRow("SELECT icon FROM discovery_categories WHERE slug = 'labs'").Scan(&b)
-	_ = db.QueryRow("SELECT icon FROM user_detectors WHERE id = 'my-app'").Scan(&det)
-	if a != jellyfinOwn || b != proxmoxOwn || det != jellyfinOwn {
-		t.Errorf("icon category %q, Discovery category %q, detector %q", a, b, det)
+	if a != jellyfinOwn {
+		t.Errorf("icon category %q", a)
 	}
 	data, _ = r2.loadBackgroundData()
 	for _, c := range data.Categories {

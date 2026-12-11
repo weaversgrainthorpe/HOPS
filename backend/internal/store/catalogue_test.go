@@ -66,7 +66,7 @@ func TestBuiltInCategoriesFromTheBinary(t *testing.T) {
 		{IconCategories, "media", "Media & Streaming"},
 		{BackgroundCategories, "network", "Network"},
 		{BackgroundCategories, "uploaded", "Uploads"},
-		{DiscoveryCategories, discovery.CategoryMedia, discovery.BuiltinCategoryInfo(discovery.CategoryMedia).DisplayName},
+		{DiscoveryCategories, discovery.CategoryMedia, "Media"},
 	} {
 		b, ok := BuiltInCategory(c.list, c.key)
 		if !ok || b.Name != c.name || b.Icon == "" {

@@ -3,8 +3,6 @@ package discovery
 import (
 	"bufio"
 	"context"
-	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
@@ -279,31 +277,6 @@ func hexLEIPv4(s string) (string, bool) {
 	return net.IPv4(byte(v), byte(v>>8), byte(v>>16), byte(v>>24)).String(), true
 }
 
-// ScanGateway is what a scan did with this computer's gateway, kept per scan
-// for Diagnostics.
-type ScanGateway struct {
-	ScanID   string `json:"-"`
-	Address  string `json:"address,omitempty"`
-	Name     string `json:"name,omitempty"` // its reverse-DNS name, asked for first over https
-	Kind     string `json:"kind,omitempty"` // GatewayRouter or GatewayDockerHost
-	State    string `json:"state"`
-	Problem  string `json:"problem,omitempty"` // GatewayNotFound: why, in plain words
-	InRange  bool   `json:"inRange"`
-	Answered []int  `json:"answered"` // ports that answered (open), in the order tried
-	// Lines and Note are filled in when read (GatewayLines, Note); never stored.
-	Lines []string `json:"lines"`
-	Note  string   `json:"note,omitempty"`
-}
-
-// RowNote is the note on this gateway's rows in the results and in Not
-// listed, or "".
-func (g *ScanGateway) RowNote() string {
-	if g == nil || g.Address == "" {
-		return ""
-	}
-	return GatewayRowNote(g.Kind)
-}
-
 // GatewayRowNote is the note on the rows of a gateway of kind (GatewayRouter, GatewayDockerHost) in the results
 // and in Not listed, or "" for a kind HOPS doesn't know: the one place these words are written.
 func GatewayRowNote(kind string) string {
@@ -314,17 +287,6 @@ func GatewayRowNote(kind string) string {
 		return gatewayNoteRouter
 	}
 	return ""
-}
-
-// GatewayLines is what Diagnostics says about an old scan's gateway (the old store's read side, until it goes in
-// phase 3.7b b20): GatewayFactLines over its record, whose Problem is already in words.
-func GatewayLines(g *ScanGateway) []string {
-	if g == nil {
-		return nil
-	}
-	inRange := g.InRange
-	return GatewayFactLines(&scanfacts.Gateway{Address: g.Address, Name: g.Name, Kind: g.Kind, State: g.State,
-		InRange: &inRange, Ports: g.Answered}, g.Problem)
 }
 
 // GatewayFactLines is what Diagnostics says about a scan's gateway, in plain words: the gateway found and which
@@ -622,39 +584,4 @@ func gatewayNameUsable(name string) bool {
 		}
 	}
 	return true
-}
-
-// GetScanGateway is a scan's gateway record, with its Diagnostics lines and
-// row note; sql.ErrNoRows when the scan has none (a file check, or a scan
-// from before 3.2).
-func (s *Store) GetScanGateway(scanID string) (*ScanGateway, error) {
-	g := &ScanGateway{ScanID: scanID}
-	var inRange int
-	var answered string
-	err := s.db.QueryRow(`SELECT address, name, kind, state, problem, in_range, answered FROM scan_gateway WHERE scan_id = ?`, scanID).
-		Scan(&g.Address, &g.Name, &g.Kind, &g.State, &g.Problem, &inRange, &answered)
-	if err != nil {
-		return nil, err
-	}
-	g.InRange = inRange != 0
-	if err := json.Unmarshal([]byte(answered), &g.Answered); err != nil {
-		return nil, fmt.Errorf("discovery: gateway ports of scan %s: %w", scanID, err)
-	}
-	g.Answered = nonNilInts(g.Answered)
-	g.Lines = GatewayLines(g)
-	g.Note = g.RowNote()
-	return g, nil
-}
-
-// ScanGatewayNote is the note for a scan's gateway rows and the gateway's
-// address; "" for both when the scan has no gateway record.
-func (s *Store) ScanGatewayNote(scanID string) (host, note string, err error) {
-	g, err := s.GetScanGateway(scanID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil
-	}
-	if err != nil {
-		return "", "", err
-	}
-	return g.Address, g.RowNote(), nil
 }

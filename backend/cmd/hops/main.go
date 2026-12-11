@@ -340,23 +340,16 @@ func run() bool {
 	defer statusChecker.Stop()
 
 	// Initialize the discovery orchestrator. Start() runs the one-time
-	// startup recovery pass (running or pending scans a restart left → failed,
-	// Store.MarkOrphanedScans); Stop()
-	// signals every in-flight scan to abort and waits for clean exit.
-	discoveryStore := discovery.NewStore(db)
-	discoveryOrch := discovery.NewOrchestrator(discoveryStore, store.ScanSink{DB: storeDB}, settingsSvc)
+	// startup recovery pass (the latest scan, left running by a restart →
+	// failed); Stop() signals every in-flight scan to abort and waits for
+	// clean exit.
+	discoveryOrch := discovery.NewOrchestrator(store.ScanSink{DB: storeDB}, settingsSvc)
 	discoveryOrch.Start()
 	defer discoveryOrch.Stop()
-	// Record which built-in each customised detector was copied from. On
-	// failure the rows stay flagged "updated in this version" (fail-safe).
-	if err := discoveryOrch.StampOverrideBases(); err != nil {
-		slog.Error("discovery: could not record the built-in version behind customised detectors; they will show as updated in this version",
-			"component", "discovery", "error", err)
-	}
 
 	// Initialize API router
 	startTime := time.Now()
-	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
+	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryOrch, migration)
 	apiRouter.SetStore(storeDB)
 	// Everything start-up has to say is recorded now, before anything can end this start (a listener that can't
 	// open does): only the start-page notice, which needs the address HOPS listens on, comes later (openServing;

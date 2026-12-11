@@ -3,7 +3,6 @@ package discovery
 import (
 	"bytes"
 	"context"
-	"strings"
 	"testing"
 	"time"
 )
@@ -199,14 +198,12 @@ func TestCompileRejectsBadHeaderPattern(t *testing.T) {
 	}
 }
 
+// A pattern over the cost cap is refused when saved (CheckDefinition's "too complicated", detector_check_test.go),
+// and stored rows are held to the same cap at scan time.
 func TestPatternCostCap(t *testing.T) {
-	if err := ValidatePattern(`[a-z]{1000}x`); err == nil || !strings.Contains(err.Error(), "too complex") {
-		t.Fatalf("expected too complex, got %v", err)
-	}
-	if err := ValidatePattern(`pi-?hole`); err != nil {
+	if _, err := compilePatterns([]string{`pi-?hole`}, nil, nil, nil, nil); err != nil {
 		t.Fatalf("pi-?hole refused: %v", err)
 	}
-	// Stored rows are held to the same cap at scan time.
 	if _, err := compilePatterns([]string{`[a-z]{1000}x`}, nil, nil, nil, nil); err == nil {
 		t.Fatal("body pattern over the cap compiled")
 	}

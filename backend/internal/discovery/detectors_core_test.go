@@ -443,11 +443,21 @@ func TestExcludeTitleVetoesMatch(t *testing.T) {
 
 // ---- Catalogue invariants ----
 
+// builtinCategory is the built-in category slug, and whether there is one.
+func builtinCategory(slug string) (CategoryInfo, bool) {
+	for _, c := range BuiltinCategories() {
+		if c.Slug == slug {
+			return c, true
+		}
+	}
+	return CategoryInfo{}, false
+}
+
 func TestCategoryAIExistsAndSorts(t *testing.T) {
-	if !IsBuiltinCategory("ai") || CategoryAI != "ai" {
+	info, ok := builtinCategory("ai")
+	if !ok || CategoryAI != "ai" {
 		t.Fatal("ai category missing")
 	}
-	info := BuiltinCategoryInfo("ai")
 	if info.DisplayName != "AI" || info.Icon != "mdi:robot" {
 		t.Fatalf("ai info = %+v", info)
 	}
@@ -482,7 +492,7 @@ func TestBundledDetectorsWellFormed(t *testing.T) {
 			t.Errorf("duplicate detector id %s", hp.id)
 		}
 		ids[hp.id] = true
-		if !IsBuiltinCategory(hp.category) {
+		if _, ok := builtinCategory(hp.category); !ok {
 			t.Errorf("%s: unknown category %q", hp.id, hp.category)
 		}
 		checkIconShips(t, hp.id, hp.icon, kept)

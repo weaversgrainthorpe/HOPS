@@ -209,10 +209,9 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 	settingsSvc := testLiveSettings(t, storeDB, settingsRows)
 
 	authService := auth.NewService(db)
-	discoveryStore := discovery.NewStore(db)
-	discoveryOrch := discovery.NewOrchestrator(discoveryStore, testScanSink(t, settingsSvc), settingsSvc)
+	discoveryOrch := discovery.NewOrchestrator(testScanSink(t, settingsSvc), settingsSvc)
 	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
-	r, router := NewRouter(db, authService, cfg, settingsSvc, time.Now(), discoveryStore, discoveryOrch, migration)
+	r, router := NewRouter(db, authService, cfg, settingsSvc, time.Now(), discoveryOrch, migration)
 
 	return r, router, db
 }
@@ -1363,8 +1362,8 @@ func TestMethodNotAllowed(t *testing.T) {
 
 // testOrchestrator is a discovery orchestrator whose scans never contact the
 // real router (Task 116: no gateway found).
-func testOrchestrator(t *testing.T, store *discovery.Store, svc settings.Reader) *discovery.Orchestrator {
-	o := discovery.NewOrchestrator(store, testScanSink(t, svc), svc)
+func testOrchestrator(t *testing.T, svc settings.Reader) *discovery.Orchestrator {
+	o := discovery.NewOrchestrator(testScanSink(t, svc), svc)
 	o.LookUpGatewayWith(discovery.NoGateway)
 	return o
 }

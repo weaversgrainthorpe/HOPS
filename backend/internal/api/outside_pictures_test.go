@@ -230,8 +230,6 @@ func noStoredValueHolds(t *testing.T, r *Router, db *sql.DB, s string) {
 	for _, q := range []string{
 		"SELECT COUNT(*) FROM icons WHERE image_url LIKE ?",
 		"SELECT COUNT(*) FROM icon_categories WHERE icon LIKE ?",
-		"SELECT COUNT(*) FROM discovery_categories WHERE icon LIKE ?",
-		"SELECT COUNT(*) FROM user_detectors WHERE icon LIKE ?",
 	} {
 		var n int
 		if err := db.QueryRow(q, "%"+s+"%").Scan(&n); err != nil || n != 0 {
@@ -562,16 +560,13 @@ func TestOutsidePass_FailedWriteChangesNothing(t *testing.T) {
 	}
 }
 
-// The icon library, the backgrounds list, detectors and categories are covered too (G2, R1).
+// The icon library, the backgrounds list and the categories are covered too (G2, R1).
 func TestOutsidePass_KeptOutsideTheDashboards(t *testing.T) {
 	site := newPicSite(t)
 	dir := t.TempDir()
 	r, _, db := setupTestRouterInDir(t, dir)
 	gone, sky := site.url("/gone.png"), site.url("/sky.png")
 	if _, err := db.Exec(`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('old-1', 'Old', '', ?, ?, 0)`, database.UploadsCategoryID, gone); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO user_detectors (id, name, icon) VALUES ('d1', 'Mine', ?)`, sky); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('c1', 'Mine', ?, 5, 0)`, "//"+site.hostPort()+"/gone.png"); err != nil {
@@ -606,10 +601,6 @@ func TestOutsidePass_KeptOutsideTheDashboards(t *testing.T) {
 	if !lib || !list {
 		t.Errorf("the icon library's and the backgrounds list's rows: %v", rec["rows"])
 	}
-	var det string
-	if err := db.QueryRow("SELECT icon FROM user_detectors WHERE id = 'd1'").Scan(&det); err != nil || !strings.HasPrefix(det, "/icons/") {
-		t.Errorf("detector icon %q %v: want the copy", det, err)
-	}
 }
 
 // restartRouterInDir is restartRouter over the same data folder, also returning the *Router.
@@ -620,8 +611,7 @@ func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Han
 		t.Fatal(err)
 	}
 	svc := testLiveSettings(t, nil, nil)
-	store := discovery.NewStore(db)
-	return NewRouter(db, auth.NewService(db), &config.Config{DataDir: dir}, svc, time.Now(), store, testOrchestrator(t, store, svc), migration)
+	return NewRouter(db, auth.NewService(db), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc), migration)
 }
 
 // backgroundFileNames lists the files in the data folder's backgrounds folder.

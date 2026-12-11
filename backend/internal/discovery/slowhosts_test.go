@@ -5,7 +5,6 @@ import (
 	"errors"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -33,74 +32,31 @@ func TestOutOfTimeWarningNamesTheAddresses(t *testing.T) {
 			t.Errorf("%v:\n got %q\nwant %q", c.hosts, got, c.want)
 		}
 	}
-	// Only the machines that ran out of time are named: a port that stopped
-	// answering alone is said in Diagnostics.
-	w := ScanOutOfTimeWarning([]*SlowHost{{Host: "192.168.1.13", OutOfTime: true}, {Host: "192.168.1.20", StoppedPorts: []int{8080}}})
-	if !strings.Contains(w, "checking 192.168.1.13,") || strings.Contains(w, "192.168.1.20") {
-		t.Errorf("warning = %q", w)
-	}
+	// Only the machines that ran out of time are named (the page's words, from the tables): store
+	// TestTheLatestScanNamesTheMachinesItRanOutOfTimeOn.
 }
 
-func TestSlowHostLines(t *testing.T) {
+func TestSlowHostFactLines(t *testing.T) {
 	cases := []struct {
-		h    SlowHost
+		h    scanfacts.SlowHost
 		want []string
 	}{
-		{SlowHost{Host: "192.168.1.13", Hostname: "qnap.lan", OutOfTime: true, StoppedPorts: []int{443, 8080}}, []string{
+		{scanfacts.SlowHost{Host: "192.168.1.13", HostName: "qnap.lan", Stopped: scanfacts.SlowStoppedChecks, Ports: []int{443, 8080}}, []string{
 			"192.168.1.13 (qnap.lan): HOPS ran out of time before every app check had run, so an app here may be listed under a general name.",
 			"Port 443 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.",
 			"Port 8080 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.",
 		}},
-		{SlowHost{Host: "192.168.1.8", StoppedPorts: []int{80}}, []string{
+		{scanfacts.SlowHost{Host: "192.168.1.8", Ports: []int{80}}, []string{
 			"192.168.1.8: Port 80 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.",
 		}},
-		{SlowHost{Host: "192.168.1.9", OutOfTime: true, BeforePorts: true}, []string{
+		{scanfacts.SlowHost{Host: "192.168.1.9", Stopped: scanfacts.SlowStoppedPorts}, []string{
 			"192.168.1.9: HOPS ran out of time before it had tried every port, so a page here may be missing, and an app here may be listed under a general name.",
 		}},
 	}
 	for _, c := range cases {
-		if got := SlowHostLines(&c.h); !slices.Equal(got, c.want) {
+		if got := SlowHostFactLines(c.h); !slices.Equal(got, c.want) {
 			t.Errorf("%+v:\n got %q\nwant %q", c.h, got, c.want)
 		}
-	}
-}
-
-// An old scan's slow machines (the old store's read side, until 3.7b) are
-// kept per scan, listed by address with their lines, and deleted with the
-// scan. A second save replacing the first is the tables' now (phase 3.7a a9):
-// store's TestASlowMachineSavedAgainIsReplaced.
-func TestSlowHostsAreSavedPerScan(t *testing.T) {
-	_, store, _ := newLimitsOrchestrator(t)
-	for _, id := range []string{"a", "b"} {
-		if _, err := store.CreateScan(id, "192.168.1.0/24", IntensityLight, "", 0); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, h := range []*SlowHost{
-		{ScanID: "a", Host: "192.168.1.13", Hostname: "qnap.lan", OutOfTime: true, StoppedPorts: []int{8080}},
-		{ScanID: "b", Host: "192.168.1.2", OutOfTime: true},
-		{ScanID: "a", Host: "192.168.1.8", OutOfTime: true, StoppedPorts: []int{80}},
-	} {
-		if err := store.seedSlowHost(h); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := store.ListSlowHosts("a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 2 || got[0].Host != "192.168.1.8" || !got[0].OutOfTime || got[1].Host != "192.168.1.13" ||
-		!slices.Equal(got[1].StoppedPorts, []int{8080}) || len(got[1].Lines) != 2 || !strings.HasPrefix(got[1].Lines[0], "192.168.1.13 (qnap.lan): ") {
-		t.Fatalf("a = %+v", got)
-	}
-	if err := store.DeleteScan("a"); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := store.ListSlowHosts("a"); len(got) != 0 {
-		t.Fatalf("after delete = %+v", got)
-	}
-	if got, _ := store.ListSlowHosts("b"); len(got) != 1 {
-		t.Fatalf("b = %+v", got)
 	}
 }
 
@@ -108,7 +64,7 @@ func TestSlowHostsAreSavedPerScan(t *testing.T) {
 // record with that port (no warning); one that can't be saved is a warning.
 func TestProbeSavesPortsThatStoppedAnswering(t *testing.T) {
 	ps := newPathServer(t, neutralPage, hang)
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	o.requestTimeout = testRequestTimeout
 	o.hostBudget = 15 * testRequestTimeout
 	st := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})

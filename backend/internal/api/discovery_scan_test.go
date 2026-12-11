@@ -27,7 +27,7 @@ func latestScanRouter(t *testing.T, sink func(store.ScanSink) scanfacts.Sink) (*
 	tables := testScanSink(t, r.settings)
 	r.storeDB = tables.DB
 	if sink != nil {
-		o := discovery.NewOrchestrator(r.discoveryStore, sink(tables), r.settings)
+		o := discovery.NewOrchestrator(sink(tables), r.settings)
 		o.LookUpGatewayWith(discovery.NoGateway)
 		r.discoveryOrch = o
 	}

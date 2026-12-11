@@ -75,29 +75,6 @@ func BuiltinCategories() []CategoryInfo {
 	return out
 }
 
-// BuiltinCategoryInfo returns the built-in entry for a slug, or the "other"
-// entry if the slug isn't a built-in one. Your own categories are looked up
-// through the Store (Store.Categories, ResolveCategory).
-func BuiltinCategoryInfo(slug string) CategoryInfo {
-	for _, c := range categoryCatalogue {
-		if c.Slug == slug {
-			return c
-		}
-	}
-	return CategoryInfo{Slug: CategoryOther, DisplayName: "Other", Icon: "mdi:application", Builtin: true}
-}
-
-// IsBuiltinCategory reports whether the slug is a built-in category. Whether
-// a slug is valid at all (built-in or yours) is Store.CategoryKnown.
-func IsBuiltinCategory(slug string) bool {
-	for _, c := range categoryCatalogue {
-		if c.Slug == slug {
-			return true
-		}
-	}
-	return false
-}
-
 // categoryForMDNSService maps mDNS service-type names to a category so
 // passive mDNS results carry the same auto-grouping signal as active
 // HTTP-fingerprint results.

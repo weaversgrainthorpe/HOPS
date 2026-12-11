@@ -35,39 +35,16 @@ func runWithUnsaved(t *testing.T, o *Orchestrator) scanfacts.Run {
 	return run
 }
 
-// runKeysHeld is how many in-memory entries o holds for scans started by their run.
+// runKeysHeld is how many in-memory entries o holds for scans.
 func runKeysHeld(o *Orchestrator) int {
-	n := 0
 	o.warningsMu.RLock()
-	for k := range o.warnings {
-		if !hasOldRow(k) {
-			n++
-		}
-	}
-	for k := range o.unsaved {
-		if !hasOldRow(k) {
-			n++
-		}
-	}
+	n := len(o.warnings) + len(o.unsaved)
 	o.warningsMu.RUnlock()
 	o.phaseMu.RLock()
-	for k := range o.phase {
-		if !hasOldRow(k) {
-			n++
-		}
-	}
-	for k := range o.progressOf {
-		if !hasOldRow(k) {
-			n++
-		}
-	}
+	n += len(o.phase) + len(o.progressOf)
 	o.phaseMu.RUnlock()
 	o.recentMu.RLock()
-	for k := range o.recent {
-		if !hasOldRow(k) {
-			n++
-		}
-	}
+	n += len(o.recent)
 	o.recentMu.RUnlock()
 	return n
 }
@@ -76,7 +53,7 @@ func runKeysHeld(o *Orchestrator) int {
 // the tables couldn't take. While a scan holds the slot it is refused and nothing changes; a clear the tables
 // refuse changes nothing either. A write of the cleared run is refused afterwards (its worker would stop).
 func TestClearForgetsTheScanItsPicturesAndWhatHOPSHeldForIt(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	run := runWithUnsaved(t, o)
 	o.holdIcon(run, s.snapshot().base+1, FoundIcon{URL: "http://192.0.2.1/favicon.ico", ContentType: "image/png", Body: []byte("png")})
@@ -141,7 +118,7 @@ func TestClearForgetsTheScanItsPicturesAndWhatHOPSHeldForIt(t *testing.T) {
 // A new start forgets what this HOPS held for the previous run (its scan is gone with it); a start whose clear
 // failed leaves the previous scan, and what HOPS holds for it, as they were.
 func TestANewStartForgetsWhatHOPSHeldForThePreviousRun(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	first := runWithUnsaved(t, o)
 
@@ -181,7 +158,7 @@ func TestANewStartForgetsWhatHOPSHeldForThePreviousRun(t *testing.T) {
 // b6's carried note: a file check that can't start says so in its own words, about checking the file, never
 // "this scan"; a network scan keeps its own.
 func TestAFileCheckThatCantStartSaysSoInItsOwnWords(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	for _, tc := range []struct {
 		err        error
@@ -209,7 +186,7 @@ func TestAFileCheckThatCantStartSaysSoInItsOwnWords(t *testing.T) {
 
 // Cancel finds the worker by the scan's run, whichever key it runs under; a token no worker has is false.
 func TestCancelRunStopsTheScanByItsRun(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	s := sinkOf(t, o)
 	probed, _, release := probesWatched(t, s)
 	run, err := o.StartScan(ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive})

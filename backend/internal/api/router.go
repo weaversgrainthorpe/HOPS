@@ -87,7 +87,6 @@ type Router struct {
 	backupManager  *database.BackupManager
 	startTime      time.Time
 	bootID         string // random per start (GET /api/health): tells a restart from a long uptime
-	discoveryStore *discovery.Store
 	discoveryOrch  *discovery.Orchestrator
 	// shutdownReq is closed by handlers that want to trigger a graceful
 	// server restart (most notably backup-restore — restoring a SQLite
@@ -379,7 +378,7 @@ func (rl *RateLimiter) Refund(ip string) {
 // admin-tunable knobs (login rate limit, trusted proxies, etc.) come from
 // the settings service, not the static config — those are now configurable
 // via the GUI in /api/settings.
-func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryStore *discovery.Store, discoveryOrch *discovery.Orchestrator, migration configdoc.MigrationResult) (*Router, http.Handler) {
+func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryOrch *discovery.Orchestrator, migration configdoc.MigrationResult) (*Router, http.Handler) {
 	// Login rate limit comes from settings (default 20/min, validated by the
 	// settings service so it's always sane here).
 	rateLimit := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin)
@@ -427,7 +426,6 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		backupManager:    backupManager,
 		startTime:        startTime,
 		bootID:           newBootID(),
-		discoveryStore:   discoveryStore,
 		discoveryOrch:    discoveryOrch,
 		shutdownReq:      make(chan struct{}),
 		cleanupStop:      make(chan struct{}),

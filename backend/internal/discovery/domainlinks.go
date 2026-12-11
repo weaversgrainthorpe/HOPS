@@ -3,12 +3,12 @@ package discovery
 // Your domain (Task 138, design/specs/2026-11-23-your-domain-links-design.md).
 //
 // When a network scan is started with Your domain (typed on Settings › Discovery › New scan,
-// Task 140; the scan keeps it in scans.domain_links), it tries, for
+// Task 140; the scan keeps it, ScanParams.Domain), it tries, for
 // each row whose address has a name (its reverse-DNS name), the link
 // https://<the name's first part>.<your domain>/. HOPS uses that link only
 // when it answers AND the same detector (the same app) matches there as on
 // the address and port; otherwise the address link stays. Every row with a
-// link to try says what happened (DomainCheck), so nothing is silent.
+// link to try says what happened (scanfacts.DomainCheck), so nothing is silent.
 //
 // Per address, never across addresses: an address can only get its OWN
 // name, and a name that two addresses share is never used for either, so
@@ -36,7 +36,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
-// The outcomes of a row's domain check (DomainCheck.Outcome). Stored, and
+// The outcomes of a row's domain check (scanfacts.DomainCheck.Outcome). Stored, and
 // read by the results page, so the values are part of the contract.
 const (
 	DomainSame      = "same"        // the same app answered there: the row uses it
@@ -57,30 +57,7 @@ const (
 	// fallback, or a device that only announced itself), so "the same app"
 	// can't be told: not fetched.
 	DomainNotTried = "not-tried"
-	// DomainUnreadable: a stored check HOPS couldn't read back (said, never dropped).
-	DomainUnreadable = "unreadable"
 )
-
-// DomainCheck is what an old scan (from before phase 3.7a) found when it tried a row's link on Your domain, as the
-// old store kept it: read for the old routes until they move to the tables (phase 3.7b). A scan now writes
-// scanfacts.DomainCheck.
-type DomainCheck struct {
-	Outcome string `json:"outcome"`
-	// Name is the name tried (proxmox.example.com), URL its link.
-	Name string `json:"name"`
-	URL  string `json:"url"`
-	// AddressURL is the row's link by its address, kept so the row can
-	// switch back to it when the name's link is used.
-	AddressURL string `json:"addressUrl"`
-	// App is what answered instead (DomainDifferent).
-	App string `json:"app,omitempty"`
-	// Why the name gave no answer (DomainNoAnswer), in words.
-	Why string `json:"why,omitempty"`
-	// Target is where the name sends visitors (DomainRedirect).
-	Target string `json:"target,omitempty"`
-	// Port is the row of the same machine that uses the link (DomainUsedByPort).
-	Port int `json:"port,omitempty"`
-}
 
 // domainLinkURL is the link tried for a name: https on its usual port. A var
 // so the tests can point it at a local test server's port.

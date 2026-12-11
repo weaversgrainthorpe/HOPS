@@ -116,7 +116,7 @@ func withGateway(t *testing.T, ip string, err error, docker bool) {
 }
 
 func TestPlanGateway(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	// mk starts a scan of ranges at intensity (replacing the one before), and answers its key.
 	mk := func(ranges, intensity string) string {
 		return startTestScan(t, o, ScanParams{Ranges: ranges, Intensity: intensity})
@@ -217,20 +217,18 @@ func TestPlanGateway(t *testing.T) {
 }
 
 func TestGatewayDockerLabelling(t *testing.T) {
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	withGateway(t, "172.17.0.1", nil, true)
 	d := startTestScan(t, o, ScanParams{Ranges: "192.168.1.0/30", Intensity: IntensityLight})
 	g, _ := o.planGateway(d, "192.168.1.0/30", IntensityLight, []string{"192.168.1.1"})
 	if g.Kind != GatewayDockerHost || g.Address != "172.17.0.1" || sinkGateway(t, o).Kind != GatewayDockerHost {
 		t.Fatalf("docker: %+v", g)
 	}
-	// Diagnostics' words for such a record, as old scans keep it (read from
-	// the old store until the screens move).
-	old := &ScanGateway{Address: g.Address, Kind: g.Kind, State: g.State}
-	if old.RowNote() != "This computer (Docker host)" {
-		t.Fatalf("docker note %q", old.RowNote())
+	// The row note and Diagnostics' words for such a gateway.
+	if GatewayRowNote(g.Kind) != "This computer (Docker host)" {
+		t.Fatalf("docker note %q", GatewayRowNote(g.Kind))
 	}
-	lines := GatewayLines(old)
+	lines := GatewayFactLines(&scanfacts.Gateway{Address: g.Address, Kind: g.Kind, State: g.State}, "")
 	if lines[0] != "HOPS runs in Docker, so it can't see your router as its gateway. Add your router's address to the scan range to include it." {
 		t.Fatalf("lines = %q", lines)
 	}
@@ -248,61 +246,63 @@ func TestGatewayDockerLabelling(t *testing.T) {
 		t.Error("a container's own network taken for the host's")
 	}
 	// Not Docker: the router.
-	if (&ScanGateway{Address: "192.168.1.1", Kind: GatewayRouter}).RowNote() != "Your router (this computer's gateway)" {
+	if GatewayRowNote(GatewayRouter) != "Your router (this computer's gateway)" {
 		t.Fatal("router note")
 	}
 }
 
-func TestGatewayLines(t *testing.T) {
+func TestGatewayFactLines(t *testing.T) {
+	yes := true
 	cases := []struct {
-		name string
-		g    ScanGateway
-		want []string
+		name    string
+		g       scanfacts.Gateway
+		problem string // the Problem's words
+		want    []string
 	}{
-		{"not found", ScanGateway{State: GatewayNotFound, Kind: GatewayRouter, Problem: "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."}, []string{
+		{"not found", scanfacts.Gateway{State: GatewayNotFound, Kind: GatewayRouter}, "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway).", []string{
 			"HOPS couldn't find this computer's gateway.",
 			"This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway).",
 			"To include your router, add its address (for example 192.168.1.1) to the scan range.",
 		}},
-		{"outside the range, two answered, asked by name", ScanGateway{State: GatewayChecked, Kind: GatewayRouter, Address: "192.168.1.1", Name: "router.example.lan", Answered: []int{80, 443}}, []string{
+		{"outside the range, two answered, asked by name", scanfacts.Gateway{State: GatewayChecked, Kind: GatewayRouter, Address: "192.168.1.1", Name: "router.example.lan", Ports: []int{80, 443}}, "", []string{
 			"This computer's gateway is 192.168.1.1 (router.example.lan), which is usually your router.",
 			"It isn't in the scan range, but HOPS checked it anyway. HOPS tried the ports routers use for their pages: 80, 443, 8080, 8443, 4443, 10443, 444, 81, 8000 and 8888.",
 			"For https, HOPS asked for router.example.lan by name first, then by its address.",
 			"Ports that answered: 80 and 443. Each web page is in the results; anything else is under Not listed, with why.",
 		}},
-		{"in the range, none answered", ScanGateway{State: GatewayChecked, Kind: GatewayRouter, Address: "192.168.1.1", InRange: true, Answered: []int{}}, []string{
+		{"in the range, none answered", scanfacts.Gateway{State: GatewayChecked, Kind: GatewayRouter, Address: "192.168.1.1", InRange: &yes, Ports: []int{}}, "", []string{
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"It is in the scan range. HOPS tried the ports routers use for their pages (80, 443, 8080, 8443, 4443, 10443, 444, 81, 8000 and 8888) as well as the scan's own.",
 			"None of these ports answered, so HOPS found no web page on it. Its page may be on another port, or it may not accept connections from this computer.",
 		}},
-		{"one answered", ScanGateway{State: GatewayChecked, Kind: GatewayRouter, Address: "192.168.1.1", Answered: []int{8443}}, []string{
+		{"one answered", scanfacts.Gateway{State: GatewayChecked, Kind: GatewayRouter, Address: "192.168.1.1", Ports: []int{8443}}, "", []string{
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"It isn't in the scan range, but HOPS checked it anyway. HOPS tried the ports routers use for their pages: 80, 443, 8080, 8443, 4443, 10443, 444, 81, 8000 and 8888.",
 			"The port that answered: 8443. Each web page is in the results; anything else is under Not listed, with why.",
 		}},
-		{"left out with !", ScanGateway{State: GatewayExcluded, Kind: GatewayRouter, Address: "192.168.1.1"}, []string{
+		{"left out with !", scanfacts.Gateway{State: GatewayExcluded, Kind: GatewayRouter, Address: "192.168.1.1"}, "", []string{
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"The scan range leaves it out (with !), so HOPS didn't check it.",
 		}},
-		{"skipped", ScanGateway{State: GatewaySkipped, Kind: GatewayRouter, Problem: "This scan only covers this computer, so the router wasn't checked."}, []string{
+		{"skipped", scanfacts.Gateway{State: GatewaySkipped, Kind: GatewayRouter}, "This scan only covers this computer, so the router wasn't checked.", []string{
 			"This scan only covers this computer, so the router wasn't checked.",
 		}},
-		{"stopped partway", ScanGateway{State: GatewayStopped, Kind: GatewayRouter, Address: "192.168.1.1", Answered: []int{80}}, []string{
+		{"stopped partway", scanfacts.Gateway{State: GatewayStopped, Kind: GatewayRouter, Address: "192.168.1.1", Ports: []int{80}}, "", []string{
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"It isn't in the scan range, but HOPS checked it anyway. HOPS tried the ports routers use for their pages: 80, 443, 8080, 8443, 4443, 10443, 444, 81, 8000 and 8888.",
 			"The scan stopped while HOPS was checking it, so not every port was tried.",
 			"The port that answered: 80. Each web page is in the results; anything else is under Not listed, with why.",
 		}},
-		{"stopped first", ScanGateway{State: GatewayNotChecked, Kind: GatewayRouter, Address: "192.168.1.1"}, []string{
+		{"stopped first", scanfacts.Gateway{State: GatewayNotChecked, Kind: GatewayRouter, Address: "192.168.1.1"}, "", []string{
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"The scan stopped before HOPS checked it.",
 		}},
-		{"Docker, not found", ScanGateway{State: GatewayNotFound, Kind: GatewayDockerHost, Problem: "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."}, []string{
+		{"Docker, not found", scanfacts.Gateway{State: GatewayNotFound, Kind: GatewayDockerHost}, "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway).", []string{
 			"HOPS couldn't find this computer's gateway.",
 			"This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway).",
 			"HOPS runs in Docker, so it can't see your router as its gateway. Add your router's address to the scan range to include it.",
 		}},
-		{"Docker, checked", ScanGateway{State: GatewayChecked, Kind: GatewayDockerHost, Address: "172.17.0.1", Answered: []int{}}, []string{
+		{"Docker, checked", scanfacts.Gateway{State: GatewayChecked, Kind: GatewayDockerHost, Address: "172.17.0.1", Ports: []int{}}, "", []string{
 			"HOPS runs in Docker, so it can't see your router as its gateway. Add your router's address to the scan range to include it.",
 			"This computer's gateway is 172.17.0.1: the computer Docker runs on, not your router.",
 			"It isn't in the scan range, but HOPS checked it anyway. HOPS tried the ports routers use for their pages: 80, 443, 8080, 8443, 4443, 10443, 444, 81, 8000 and 8888.",
@@ -310,7 +310,7 @@ func TestGatewayLines(t *testing.T) {
 		}},
 	}
 	for _, c := range cases {
-		if got := GatewayLines(&c.g); !reflect.DeepEqual(got, c.want) {
+		if got := GatewayFactLines(&c.g, c.problem); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
 		}
 	}
@@ -367,7 +367,7 @@ func TestGatewayHTTPSAsksByName(t *testing.T) {
 		fmt.Fprint(w, "<html><head><title>OPNsense</title></head><body>sign in</body></html>")
 	})
 	withReverseName(t, name)
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	sni := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 
 	// Not the gateway: asked by address only, so the handshake fails and the
@@ -421,7 +421,7 @@ func TestGatewayHTTPSFallsBackToAddress(t *testing.T) {
 	tlsExpectedPorts[port] = true
 	t.Cleanup(func() { delete(tlsExpectedPorts, port) })
 	withReverseName(t, "router.example.lan")
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	fb := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	o.probeHostAs(context.Background(), fb, "127.0.0.1", []int{port}, nil, nil, &gatewayProbe{})
 	rows := sinkResults(t, o)
@@ -488,7 +488,7 @@ func TestScanChecksGateway(t *testing.T) {
 		}
 		return false
 	}
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	withGatewayPorts(t, closed, port) // its own ports only (probeports_test.go)
 
 	// Outside the range: the router ports only (anything else this computer
@@ -556,7 +556,7 @@ func TestScanChecksGateway(t *testing.T) {
 func TestScanWithoutGatewayCompletes(t *testing.T) {
 	withGateway(t, "", errNoDefaultRoute, false)
 	notOnlyLoopback(t)
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	if d := runLoopbackScan(t, o, "127.0.0.2", IntensityLight); d.state != StateComplete {
 		t.Fatalf("scan = %+v, %s %+v", d.scan, d.state, d.end)
 	}
@@ -613,7 +613,7 @@ func TestGatewayMadeUpNameNeverUsed(t *testing.T) {
 	tlsExpectedPorts[port] = true
 	t.Cleanup(func() { delete(tlsExpectedPorts, port) })
 	withReverseName(t, "_gateway")
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	mu := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	gp := &gatewayProbe{}
 	o.probeHostAs(context.Background(), mu, "127.0.0.1", []int{port}, nil, nil, gp)
@@ -643,7 +643,7 @@ func TestGatewayRedirectToItsNameFollowed(t *testing.T) {
 		fmt.Fprint(w, "<html><head><title>OPNsense</title></head><body>sign in</body></html>")
 	})
 	withReverseName(t, name)
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	rd := startTestScan(t, o, ScanParams{Ranges: "127.0.0.1", Intensity: IntensityLight})
 	o.probeHostAs(context.Background(), rd, "127.0.0.1", []int{port}, nil, nil, &gatewayProbe{})
 	rows := sinkResults(t, o)

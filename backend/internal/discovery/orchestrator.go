@@ -3,7 +3,6 @@ package discovery
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -30,26 +29,23 @@ import (
 // total concurrent probes across all scans (the limit comes from the
 // settings service and updates live).
 //
-// Phase 1 enqueues scans synchronously: Submit() spawns the worker right
-// away. There's no central run-loop because there's no scheduling work to
+// A scan is started synchronously (StartScan, StartFileCheck): its worker is
+// spawned right away. There's no central run-loop because there's no scheduling work to
 // do — every scan is admin-initiated, runs to completion, and exits.
 // Later phases (background recurring scans) might grow a scheduler here.
 type Orchestrator struct {
-	store *Store
 	// sink takes what each scan finds, into the latest-scan tables (scan_run.go).
 	sink     scanfacts.Sink
 	settings settings.Reader
 	registry *Registry
 
 	mu sync.Mutex
-	// running: each scan with a live worker, from Submit until its worker
+	// running: each scan with a live worker, from its start (launch) until its worker
 	// ends (Task 119: so Cancel also works on a scan still pending).
 	running map[string]runEntry
 	busy    bool // the single scan slot is taken (Reserve/Release)
-	// runs: each running scan's run in the sink, by its key (runKey, or the old scan id until phase 3.7b's b20).
+	// runs: each running scan's run in the sink, by its key (runKey).
 	runs map[string]scanfacts.Run
-	// startProblem: Start couldn't mark the scans a restart interrupted (StartProblem).
-	startProblem string
 
 	// gatewayLookup, when set, replaces findGateway (LookUpGatewayWith).
 	gatewayLookup func() (string, error)
@@ -89,15 +85,8 @@ type Orchestrator struct {
 	warnings   map[string][]scanfacts.Warning
 	// unsaved: the warnings the tables couldn't take (UnsavedWarnings).
 	unsaved map[string][]scanfacts.Warning
-	// readFailLogged: scans whose saved warnings couldn't be read, logged once.
-	readFailLogged sync.Map
 	// replacedLogged: scans whose writes were refused as replaced, logged and stopped once (replaced).
 	replacedLogged sync.Map
-
-	// filePlans: what a file check looks at (SubmitFileCheck), by scan id.
-	// In memory only: a file's addresses are never kept between checks.
-	filePlansMu sync.Mutex
-	filePlans   map[string]*FilePlan
 
 	// foundIcons: the pictures of the latest scan's page icons, by result id, in memory only (owner, 1.7: the
 	// tables keep each icon's address; Add saves the picture, or fetches it again after a restart). Forgotten
@@ -130,10 +119,9 @@ const recentHostsToTrack = 8
 // NewOrchestrator constructs the orchestrator. Doesn't start any work —
 // call Start() to spawn the recovery pass that cleans up orphaned
 // "running" scans from a previous process.
-func NewOrchestrator(store *Store, sink scanfacts.Sink, settingsSvc settings.Reader) *Orchestrator {
+func NewOrchestrator(sink scanfacts.Sink, settingsSvc settings.Reader) *Orchestrator {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Orchestrator{
-		store:          store,
 		sink:           sink,
 		runs:           make(map[string]scanfacts.Run),
 		settings:       settingsSvc,
@@ -238,50 +226,6 @@ func (o *Orchestrator) progressNotSaved(scanID, noun string, err error) {
 	o.addWarning(scanID, w)
 }
 
-// ScanWarnings is what a scan's results page says about its warnings.
-type ScanWarnings struct {
-	// Warnings: those saved with it, then any held only here (one that
-	// couldn't be saved); a failed read is said, never read as "none".
-	Warnings []string
-	// NamesMissing: names couldn't be looked up (WarningKindNamesMissing).
-	NamesMissing bool
-	// NotKept (fix round, I4): "older" for a finished scan made before
-	// warnings were kept, "some-lost" for one where a warning couldn't be
-	// saved; "" otherwise. Said as an information note, not a warning.
-	NotKept string
-}
-
-// SavedWarnings is a scan's warnings for its results page, as the old store kept them (scans from before
-// phase 3.7a; the routes read the tables from phase 3.7b).
-func (o *Orchestrator) SavedWarnings(sc *Scan) ScanWarnings {
-	out := ScanWarnings{Warnings: []string{}}
-	saved, err := o.store.ScanWarnings(sc.ID)
-	kinds, kerr := map[string]bool{}, error(nil)
-	if err == nil {
-		kinds, kerr = o.store.ScanWarningKinds(sc.ID)
-	}
-	if err == nil {
-		err = kerr
-	}
-	if err != nil {
-		// Logged once per scan: the page asks about once a second (N6).
-		if _, logged := o.readFailLogged.LoadOrStore(sc.ID, true); !logged {
-			slog.Error("discovery: couldn't read a scan's warnings", "component", "discovery", "scan_id", sc.ID, "error", err)
-		}
-		out.Warnings = append(out.Warnings, "HOPS couldn't read the warnings saved with this scan, so some may be missing here. Reload the page; "+plainerr.IfItKeepsHappening+".")
-	}
-	out.Warnings = append(out.Warnings, saved...)
-	out.NamesMissing = kinds[WarningKindNamesMissing]
-	switch {
-	case sc.State == StatePending || sc.State == StateRunning:
-	case sc.WarningsKept == WarningsKeptOlder:
-		out.NotKept = "older"
-	case sc.WarningsKept == WarningsKeptSomeLost:
-		out.NotKept = "some-lost"
-	}
-	return out
-}
-
 // leaveOut records an address the scan found answering but didn't list, with
 // why, for Diagnostics. If it can't be saved, the scan says so.
 func (o *Orchestrator) leaveOut(scanID string, l scanfacts.LeftOut) {
@@ -368,31 +312,6 @@ func (o *Orchestrator) Warnings(scanID string) []scanfacts.Warning {
 	return append([]scanfacts.Warning(nil), o.warnings[scanID]...)
 }
 
-// ClearWarnings drops the per-scan warning list — called by the
-// DeleteScan handler so we don't leak memory for old scans.
-func (o *Orchestrator) ClearWarnings(scanID string) {
-	o.warningsMu.Lock()
-	delete(o.warnings, scanID)
-	delete(o.unsaved, scanID)
-	o.warningsMu.Unlock()
-	o.readFailLogged.Delete(scanID)
-}
-
-// Replaced is the scan's replaced results, by old id (nil when none or
-// they couldn't be read: the caller then words its message without names).
-// Only scans from before Task 110 have any: a scan with a home domain used to
-// replace a row found by address with the same app found by its name there.
-// Nothing replaces rows any more; the record is kept so those old scans still
-// name what was replaced.
-func (o *Orchestrator) Replaced(scanID string) map[string]Replacement {
-	m, err := o.store.ReplacedResults(scanID)
-	if err != nil {
-		slog.Error("discovery: failed to read replaced results", "component", "discovery", "scan_id", scanID, "error", err)
-		return nil
-	}
-	return m
-}
-
 // setPhase records the current discovery phase for a running scan.
 // Visible to the UI via the GetScan response so the progress bar's
 // non-linear behaviour (passive does nothing visible, then dead hosts
@@ -438,41 +357,15 @@ func (o *Orchestrator) RecentHosts(scanID string) []string {
 	return out
 }
 
-// Start performs the one-time startup recovery pass: any scan left
-// running or pending by a previous process is marked failed, with a reason
-// the scan list shows (Store.MarkOrphanedScans). If that can't be done,
-// StartProblem says so and the scan list shows it.
-// Should be called once on app boot, before any HTTP traffic.
-// (Pre-v1.8 also reopened legacy 'promoted' scans here; that migration
-// was retired in v1.8 once all installs had upgraded.)
+// Start performs the one-time startup recovery pass: the latest scan, if a previous process left it running,
+// is marked failed ("restarted"), so its page says so. If that can't be written, the scan stays running in the
+// tables with nothing working on it, and the first read of the latest scan settles it (SettleTables), saying so
+// on the page if that fails too. Should be called once on app boot, before any HTTP traffic.
 func (o *Orchestrator) Start() {
-	n, err := o.store.MarkOrphanedScans()
-	if err != nil {
-		slog.Error("discovery: failed to mark the scans a restart interrupted",
-			"component", "discovery", "error", err)
-		o.mu.Lock()
-		o.startProblem = restartNotMarkedText
-		o.mu.Unlock()
-	} else if n > 0 {
-		slog.Warn("discovery: scans interrupted by a restart marked failed", "component", "discovery", "scans", n)
-	}
 	if _, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailRestarted, hopstime.NowMillis()); err != nil {
-		slog.Error("discovery: failed to mark the scan a restart interrupted", "component", "discovery", "error", err)
-		o.mu.Lock()
-		o.startProblem = restartNotMarkedText
-		o.mu.Unlock()
+		slog.Error("discovery: failed to mark the scan a restart interrupted; the first read of it settles it", "component", "discovery", "error", err)
 	}
 	slog.Info("discovery orchestrator started", "component", "discovery")
-}
-
-// restartNotMarkedText: Start couldn't mark the scans a restart interrupted.
-const restartNotMarkedText = "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped. Click its Cancel, then delete it and start a new one. " + plainerr.LogsHaveReason + "."
-
-// StartProblem is why Start couldn't clean up after a restart, or "".
-func (o *Orchestrator) StartProblem() string {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.startProblem
 }
 
 // Registry returns the underlying detector registry. The API layer
@@ -490,7 +383,7 @@ func (o *Orchestrator) Stop() {
 
 // Reserve claims the single scan slot: HOPS runs one discovery scan at a
 // time. It returns false while another scan holds the slot. A successful
-// Reserve must be followed by Submit (which frees the slot when the scan
+// Reserve must be followed by launch (which frees the slot when the scan
 // ends) or Release.
 func (o *Orchestrator) Reserve() bool {
 	o.mu.Lock()
@@ -510,19 +403,10 @@ func (o *Orchestrator) Release() {
 }
 
 // runEntry is a scan's live worker: the context its work runs under (from
-// Submit) and its cancel.
+// launch) and its cancel.
 type runEntry struct {
 	ctx    context.Context
 	cancel context.CancelFunc
-}
-
-// Submit kicks off the worker goroutine for an already-persisted scan
-// (one created by the API handler, after Reserve). Returns immediately; the
-// worker runs until completion, cancellation, shutdown or the maximum scan
-// duration, then frees the scan slot. The scan can be cancelled from the
-// moment Submit returns, while it is still pending (Task 119).
-func (o *Orchestrator) Submit(scanID string) {
-	o.launch(scanID, func() { o.runScan(scanID) })
 }
 
 // launch runs work in the worker of the scan known by key, which holds the scan slot (Reserve) and frees it
@@ -547,8 +431,8 @@ func (o *Orchestrator) launch(key string, work func()) {
 }
 
 // Cancel signals a scan's worker to stop, and reports whether it had one.
-// false: the scan has no live worker (finished, never submitted, or left
-// pending or running by a failed write or a restart); see SettleStuck.
+// false: the scan has no live worker (finished, or left running in the
+// tables by a failed write or a restart); see SettleTables.
 func (o *Orchestrator) Cancel(scanID string) bool {
 	o.mu.Lock()
 	e, ok := o.running[scanID]
@@ -557,21 +441,6 @@ func (o *Orchestrator) Cancel(scanID string) bool {
 		e.cancel()
 	}
 	return ok
-}
-
-// Live reports whether a scan may have a live worker: it has one, or the
-// scan slot is reserved and no worker has started yet (the API handler is
-// between creating the scan and Submit).
-func (o *Orchestrator) Live(scanID string) bool {
-	if devHeldScan != nil && devHeldScan(scanID) {
-		return true
-	}
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if _, ok := o.running[scanID]; ok {
-		return true
-	}
-	return o.busy && len(o.running) == 0
 }
 
 // SettleTables marks the tables' latest scan failed ("stopped") when it is still running but nothing works on
@@ -597,48 +466,15 @@ func (o *Orchestrator) SettleTables() (stuck bool, err error) {
 	return true, nil
 }
 
-// devHeldScan is set only by a dev build (heldscans_dev.go, the e2e's
-// --test-held-scans): scans it names count as having a live worker. nil in
-// a release binary.
-var devHeldScan func(scanID string) bool
+// RestartedScanReason is what the latest scan, left unfinished by a restart, says on its page (Start).
+const RestartedScanReason = "HOPS restarted before this scan finished. Start it again."
 
-// StuckScanReason is why a scan left pending or running with no worker was
-// marked failed (Task 119).
+// StuckScanReason is why the latest scan, left running with no worker, was marked failed (SettleTables;
+// Task 119).
 const StuckScanReason = "HOPS stopped working on this scan before it finished, so it is marked as failed. Start it again if you need it."
 
-// SettleStuck marks sc failed, with StuckScanReason, when it is pending or
-// running but has no live worker (a write that failed at its end, or a
-// restart Start couldn't clean up), so it never stays "running" for ever
-// and can be deleted. It reports whether it did. sc may have been read a
-// moment ago: the write happens only if the scan is still unfinished, and
-// if it finished meanwhile sc is refreshed to what it is now.
-//
-// The latest scan in the tables is settled on its own (SettleTables), once per read: its old row may have
-// ended although the tables' end couldn't be written.
-func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
-	if sc == nil || (sc.State != StatePending && sc.State != StateRunning) || o.Live(sc.ID) {
-		return false, nil
-	}
-	changed, err := o.store.FailIfUnfinished(sc.ID, StuckScanReason)
-	if err != nil {
-		return false, err
-	}
-	if !changed {
-		// It finished (or went) between the read and now: never overwritten.
-		now, err := o.store.GetScan(sc.ID)
-		if err != nil {
-			return false, err
-		}
-		*sc = *now
-		return false, nil
-	}
-	slog.Warn("discovery: a scan with no worker was marked failed", "component", "discovery", "scan_id", sc.ID, "was", sc.State)
-	sc.State, sc.ErrorMessage = StateFailed, StuckScanReason
-	return true, nil
-}
-
 // scanDomain is the Your domain a network scan tries links on: the one the
-// scan was started with (scans.domain_links), never the remembered value in
+// scan was started with (ScanParams.Domain), never the remembered value in
 // the settings. "" when it has none. A recorded value HOPS can't use (only
 // possible if the database was changed by hand) is said as a scan warning,
 // never quietly dropped.
@@ -654,35 +490,8 @@ func (o *Orchestrator) scanDomain(scanID, domain string) string {
 	return domain
 }
 
-// runScan is the worker body of a scan the old Submit started: it reads the
-// scan's old row, starts it in the Sink (startRun) and runs it (runJob).
-func (o *Orchestrator) runScan(scanID string) {
-	scan, err := o.store.GetScan(scanID)
-	if err != nil {
-		slog.Error("discovery: scan disappeared before worker started",
-			"component", "discovery", "scan_id", scanID, "error", err)
-		o.takeFilePlan(scanID) // a file check's addresses don't outlive it
-		if !errors.Is(err, sql.ErrNoRows) {
-			// Still there but unreadable: its page says why it never ran (L7),
-			// beside the "stopped" words SettleStuck gives it.
-			o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnScanUnreadable})
-		}
-		return
-	}
-	job := scanJob{key: scanID, params: ScanParams{Ranges: scan.CIDR, Intensity: scan.Intensity, Domain: scan.DomainLinks}}
-	if scan.Intensity == IntensityFile {
-		job.plan = o.takeFilePlan(scanID) // a file check's addresses don't outlive it
-	}
-	if !o.startRun(scan, job.plan) {
-		return
-	}
-	defer o.endRun(scanID)
-	o.runJob(job)
-}
-
 // runJob drives one scan, already started in the Sink, to its end. Every
-// failure is written on the scan (the Sink, and an old scan row when it has
-// one); nothing returns to the caller, a worker goroutine.
+// failure is written on the scan (the Sink); nothing returns to the caller, a worker goroutine.
 func (o *Orchestrator) runJob(job scanJob) {
 	scanID, scan := job.key, job.params
 	if scan.Intensity == IntensityFile {
@@ -696,15 +505,8 @@ func (o *Orchestrator) runJob(job scanJob) {
 
 	hosts, err := expandTargets(scan.Ranges)
 	if err != nil {
+		slog.Error("discovery: a scan's ranges can't be read", "component", "discovery", "scan_id", scanID, "error", err)
 		o.finishRun(scanID, scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailInvalidTargets})
-		if !hasOldRow(scanID) {
-			return
-		}
-		if serr := o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error()); serr != nil {
-			// The reason isn't saved as its error: said as a warning (L7).
-			slog.Error("discovery: couldn't mark a scan failed", "component", "discovery", "scan_id", scanID, "error", serr)
-			o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnTargetsUnusable, Detail: plainerr.Reason(err)})
-		}
 		return
 	}
 	// This computer's gateway (usually the router) is checked first in a Light
@@ -744,11 +546,6 @@ func (o *Orchestrator) runJob(job scanJob) {
 
 	total := len(hosts)
 	o.progress(scanID, "scan", 0, total)
-	if hasOldRow(scanID) {
-		if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
-			o.progressNotSaved(scanID, "scan", err)
-		}
-	}
 	slog.Info("discovery scan started",
 		"component", "discovery", "scan_id", scanID,
 		"cidr", scan.Ranges, "intensity", scan.Intensity, "hosts", total)
@@ -908,7 +705,7 @@ func unmarkedWarnings(names []string) []scanfacts.Warning {
 // hit via Cancel(), and ends at the hard ceiling on the whole scan (GUI
 // setting discovery.max_scan_minutes). done releases it.
 func (o *Orchestrator) scanContext(scanID string) (ctx context.Context, maxMinutes int, done func()) {
-	// Under Submit's context, so a Cancel while the scan was pending holds.
+	// Under launch's context, so a Cancel while the scan was starting holds.
 	parent := o.shutdownCtx
 	o.mu.Lock()
 	e, submitted := o.running[scanID]
@@ -924,7 +721,7 @@ func (o *Orchestrator) scanContext(scanID string) (ctx context.Context, maxMinut
 	ctx, cancelLimit := context.WithTimeoutCause(ctx, time.Duration(maxMinutes)*o.minute, errScanTimeLimit)
 
 	if !submitted {
-		// Run without Submit (tests): Cancel still reaches it.
+		// Run without launch (tests): Cancel still reaches it.
 		o.mu.Lock()
 		o.running[scanID] = runEntry{ctx: ctx, cancel: cancel}
 		o.mu.Unlock()
@@ -940,47 +737,31 @@ func (o *Orchestrator) scanContext(scanID string) (ctx context.Context, maxMinut
 	}
 }
 
-// scanEnd is how a scan whose context is ctx ended: complete, or failed or
-// cancelled, as the tables hold it (end) and as the old scan row says it
-// (errMsg, until phase 3.7b).
-func (o *Orchestrator) scanEnd(ctx context.Context, maxMinutes int) (end scanfacts.ScanEnd, errMsg string) {
+// scanEnd is how a scan whose context is ctx ended: complete, or failed or cancelled, as the tables hold it.
+func (o *Orchestrator) scanEnd(ctx context.Context, maxMinutes int) scanfacts.ScanEnd {
 	switch {
 	case errors.Is(o.shutdownCtx.Err(), context.Canceled):
 		// shutdownCtx was cancelled — the server is going down.
-		return scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailShutdown}, "scan was interrupted by a server shutdown"
+		return scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailShutdown}
 	case errors.Is(context.Cause(ctx), errScanTimeLimit):
 		// Hit the maximum scan duration: stop, keep what was found, and
 		// say so — a truncated scan must not read as complete.
-		return scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailTimeLimit, TimeLimitMinutes: maxMinutes},
-			fmt.Sprintf("scan stopped after reaching the %d-minute limit (Settings → Discovery); results found so far are kept but the scan is incomplete", maxMinutes)
+		return scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailTimeLimit, TimeLimitMinutes: maxMinutes}
 	case errors.Is(ctx.Err(), context.Canceled):
 		// per-scan ctx cancelled — admin pressed Cancel.
-		return scanfacts.ScanEnd{State: StateCancelled}, ""
+		return scanfacts.ScanEnd{State: StateCancelled}
 	}
-	return scanfacts.ScanEnd{State: StateComplete}, ""
+	return scanfacts.ScanEnd{State: StateComplete}
 }
 
-// finishScan writes the scan's terminal state (scanEnd).
+// finishScan writes the scan's terminal state (scanEnd). If it can't be written, the scan stays running in the
+// tables with no worker until the next read settles it (finishRun, SettleTables).
 func (o *Orchestrator) finishScan(scanID string, ctx context.Context, maxMinutes int) {
-	end, errMsg := o.scanEnd(ctx, maxMinutes)
-	state := end.State
-	// Tried twice (a busy database). If both fail, the scan is left pending
-	// or running with no worker: the API marks it failed with why the next
-	// time it is read (SettleStuck), so it is never "running" for ever.
-	if hasOldRow(scanID) {
-		err := o.store.SetScanState(scanID, state, errMsg)
-		if err != nil {
-			err = o.store.SetScanState(scanID, state, errMsg)
-		}
-		if err != nil {
-			slog.Error("discovery: failed to set terminal scan state",
-				"component", "discovery", "scan_id", scanID, "state", state, "error", err)
-		}
-	}
+	end := o.scanEnd(ctx, maxMinutes)
 	o.finishRun(scanID, end)
 	o.clearRecent(scanID)
 	slog.Info("discovery scan finished",
-		"component", "discovery", "scan_id", scanID, "state", state)
+		"component", "discovery", "scan_id", scanID, "state", end.State)
 }
 
 func schemeForPort(tlsOn bool) string {

@@ -17,26 +17,6 @@ func bundledByID(t *testing.T, id string) Detector {
 	return nil
 }
 
-func legacyOverride(t *testing.T, s *Store, id string) {
-	t.Helper()
-	d := baseUD()
-	d.ID = id
-	d.Enabled = true
-	d.BodyContains = []string{"signature"}
-	if err := s.CreateDetector(d); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func storedBase(t *testing.T, s *Store, id string) string {
-	t.Helper()
-	d, err := s.GetDetector(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d.BaseHash
-}
-
 func TestBundledHashStableAndSensitive(t *testing.T) {
 	a := bundledByID(t, "core/pihole")
 	h := BundledHash(a)
@@ -56,19 +36,6 @@ func TestBundledHashStableAndSensitive(t *testing.T) {
 	}
 }
 
-func TestOverrideStaleWhenBuiltinChanges(t *testing.T) {
-	b := bundledByID(t, "core/pihole")
-	if !OverrideStale(b, &UserDetector{ID: "core/pihole", BaseHash: "deadbeefdeadbeef"}) {
-		t.Error("fake hash should be stale")
-	}
-	if !OverrideStale(b, &UserDetector{ID: "core/pihole", BaseHash: ""}) {
-		t.Error("empty hash must count as stale")
-	}
-	if OverrideStale(b, &UserDetector{ID: "core/pihole", BaseHash: BundledHash(b)}) {
-		t.Error("current hash must not be stale")
-	}
-}
-
 func frozen(t *testing.T) map[string]string {
 	t.Helper()
 	h, err := Hashes310()
@@ -76,43 +43,6 @@ func frozen(t *testing.T) map[string]string {
 		t.Fatal(err)
 	}
 	return h
-}
-
-func TestLegacyOverrideUnchangedBuiltinIsStampedNotStale(t *testing.T) {
-	s, _ := newDetectorStore(t)
-	// core/homepage is unchanged since 3.1.0 (its icon was already a pointer, mdi:view-dashboard).
-	legacyOverride(t, s, "core/homepage")
-	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
-		t.Fatal(err)
-	}
-	b := bundledByID(t, "core/homepage")
-	d, _ := s.GetDetector("core/homepage")
-	if d.BaseHash == "" || OverrideStale(b, d) {
-		t.Errorf("unchanged built-in: base %q, stale %v", d.BaseHash, OverrideStale(b, d))
-	}
-}
-
-func TestLegacyOverrideChangedBuiltinIsStale(t *testing.T) {
-	s, _ := newDetectorStore(t)
-	legacyOverride(t, s, "core/pihole")
-	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
-		t.Fatal(err)
-	}
-	d, _ := s.GetDetector("core/pihole")
-	if d.BaseHash != frozen(t)["core/pihole"] || !OverrideStale(bundledByID(t, "core/pihole"), d) {
-		t.Errorf("changed built-in must be stamped with its 3.1.0 hash and stale, base %q", d.BaseHash)
-	}
-}
-
-func TestLegacyOverrideUnknownIDStaysUnstamped(t *testing.T) {
-	s, _ := newDetectorStore(t)
-	legacyOverride(t, s, "core/not-in-310")
-	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
-		t.Fatal(err)
-	}
-	if got := storedBase(t, s, "core/not-in-310"); got != "" {
-		t.Errorf("id absent from 3.1.0 stamped %q", got)
-	}
 }
 
 // The ids whose 3.1.0 definition differs from today's are exactly the
@@ -167,65 +97,6 @@ func TestBundledHashGolden(t *testing.T) {
 	d := bundledByID(t, "core/sonarr")
 	if got, want := BundledHash(d), "e0648e90fa5fd932"; got != want {
 		t.Fatalf("BundledHash(core/sonarr) = %q, want %q (did DetectorView change?)", got, want)
-	}
-}
-
-func TestOverrideStaleWhenCurrentHashEmpty(t *testing.T) {
-	if !OverrideStale(httpFallbackDetector{}, &UserDetector{ID: "core/x", BaseHash: ""}) {
-		t.Error("empty current hash must report stale")
-	}
-}
-
-func TestStampDoesNotTouchStampedOrUserRows(t *testing.T) {
-	s, _ := newDetectorStore(t)
-	legacyOverride(t, s, "core/sonarr")
-	if err := s.SetBaseHash("core/sonarr", "oldoldoldoldold1"); err != nil {
-		t.Fatal(err)
-	}
-	u := baseUD()
-	u.BodyContains = []string{"signature"}
-	if err := s.CreateDetector(u); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
-		t.Fatal(err)
-	}
-	if got := storedBase(t, s, "core/sonarr"); got != "oldoldoldoldold1" {
-		t.Errorf("stamped row rewritten to %q", got)
-	}
-	if got := storedBase(t, s, u.ID); got != "" {
-		t.Errorf("user row stamped %q", got)
-	}
-}
-
-func TestStampFailureLeavesRowsStale(t *testing.T) {
-	s, db := newDetectorStore(t)
-	legacyOverride(t, s, "core/sonarr")
-	if _, err := db.Exec(`CREATE TRIGGER no_stamp BEFORE UPDATE ON user_detectors BEGIN SELECT RAISE(ABORT, 'disk says no'); END`); err != nil {
-		t.Fatal(err)
-	}
-	err := s.StampLegacyOverrideBases(frozen(t))
-	if err == nil {
-		t.Fatal("stamp failure must be returned")
-	}
-	d, _ := s.GetDetector("core/sonarr")
-	if d.BaseHash != "" || !OverrideStale(bundledByID(t, "core/sonarr"), d) {
-		t.Errorf("row must stay flagged after a failed stamp, base %q", d.BaseHash)
-	}
-}
-
-func TestOrchestratorStampsFrozen310Hashes(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
-	legacyOverride(t, store, "core/sonarr")
-	legacyOverride(t, store, "core/pihole")
-	if err := o.StampOverrideBases(); err != nil {
-		t.Fatal(err)
-	}
-	if storedBase(t, store, "core/sonarr") != frozen(t)["core/sonarr"] {
-		t.Error("sonarr not stamped with its 3.1.0 hash")
-	}
-	if d, _ := store.GetDetector("core/pihole"); !OverrideStale(bundledByID(t, "core/pihole"), d) {
-		t.Error("pihole should be stale after stamping")
 	}
 }
 

@@ -20,14 +20,14 @@ func TestTheTablesTakeEveryScanTheEngineStarts(t *testing.T) {
 	sink := ScanSink{DB: db}
 	upload := discovery.FileUploadNotes{Found: 3, NotRead: 1, CaddyUnread: true, ProxySites: 2}
 	cases := []struct {
-		scan *discovery.Scan
+		scan discovery.ScanParams
 		plan *discovery.FilePlan
 	}{
-		{&discovery.Scan{CIDR: "192.168.1.0/24", Intensity: discovery.IntensityPassive}, nil},
-		{&discovery.Scan{CIDR: "192.168.1.10-20", Intensity: discovery.IntensityLight, DomainLinks: "example.lan"}, nil},
-		{&discovery.Scan{CIDR: "192.168.1.5", Intensity: discovery.IntensityFull}, nil},
-		{&discovery.Scan{CIDR: discovery.FileScanCIDR, Intensity: discovery.IntensityFile}, &discovery.FilePlan{Upload: upload}},
-		{&discovery.Scan{CIDR: discovery.FileScanCIDR, Intensity: discovery.IntensityFile}, nil},
+		{discovery.ScanParams{Ranges: "192.168.1.0/24", Intensity: discovery.IntensityPassive}, nil},
+		{discovery.ScanParams{Ranges: "192.168.1.10-20", Intensity: discovery.IntensityLight, Domain: "example.lan"}, nil},
+		{discovery.ScanParams{Ranges: "192.168.1.5", Intensity: discovery.IntensityFull}, nil},
+		{discovery.ScanParams{Intensity: discovery.IntensityFile}, &discovery.FilePlan{Upload: upload}},
+		{discovery.ScanParams{Intensity: discovery.IntensityFile}, nil},
 	}
 	for i, c := range cases {
 		run, err := sink.Start(ctx, discovery.NewScanOf(c.scan, c.plan, 100+int64(i)))
@@ -51,8 +51,8 @@ func TestTheTablesTakeEveryScanTheEngineStarts(t *testing.T) {
 			if got.Source != "file" || got.File == nil || got.File.FileFacts != want {
 				t.Fatalf("case %d: file check read back as %+v %+v", i, got.Source, got.File)
 			}
-		} else if got.Source != "network" || got.Ranges != c.scan.CIDR || got.Intensity != c.scan.Intensity ||
-			got.DomainTried != c.scan.DomainLinks {
+		} else if got.Source != "network" || got.Ranges != c.scan.Ranges || got.Intensity != c.scan.Intensity ||
+			got.DomainTried != c.scan.Domain {
 			t.Fatalf("case %d: network scan read back as %+v", i, got)
 		}
 	}
@@ -96,7 +96,7 @@ func TestTheTablesTakeEveryGatewayAndSlowMachineTheEngineWrites(t *testing.T) {
 	}
 	problems := map[string]bool{}
 	for i, g := range gateways {
-		run, err := sink.Start(ctx, discovery.NewScanOf(&discovery.Scan{CIDR: "192.168.1.0/24",
+		run, err := sink.Start(ctx, discovery.NewScanOf(discovery.ScanParams{Ranges: "192.168.1.0/24",
 			Intensity: discovery.IntensityLight}, nil, 100+int64(i)))
 		must(t, err)
 		if err := sink.SetGateway(ctx, run, g); err != nil {
@@ -126,7 +126,7 @@ func TestTheTablesTakeEveryGatewayAndSlowMachineTheEngineWrites(t *testing.T) {
 		}
 	}
 
-	run, err := sink.Start(ctx, discovery.NewScanOf(&discovery.Scan{CIDR: "192.168.1.0/24",
+	run, err := sink.Start(ctx, discovery.NewScanOf(discovery.ScanParams{Ranges: "192.168.1.0/24",
 		Intensity: discovery.IntensityLight}, nil, 200))
 	must(t, err)
 	slow := []SlowHost{
@@ -178,8 +178,8 @@ func TestTheTablesTakeEveryResultTheEngineWrites(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
 	sink := ScanSink{DB: db}
-	run, err := sink.Start(ctx, discovery.NewScanOf(&discovery.Scan{CIDR: "192.168.1.0/24",
-		Intensity: discovery.IntensityLight, DomainLinks: "example.lan"}, nil, 100))
+	run, err := sink.Start(ctx, discovery.NewScanOf(discovery.ScanParams{Ranges: "192.168.1.0/24",
+		Intensity: discovery.IntensityLight, Domain: "example.lan"}, nil, 100))
 	must(t, err)
 	addr := "https://192.168.1.20:8443/"
 	hit := NewResult{Host: "192.168.1.20", HostName: "media.lan", Port: 8443, URL: addr, Detector: "core/plex",
@@ -266,8 +266,8 @@ func TestADomainCheckThatMetAnErrorPageSaysItsCode(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
 	sink := ScanSink{DB: db}
-	run, err := sink.Start(ctx, discovery.NewScanOf(&discovery.Scan{CIDR: "192.168.1.0/24",
-		Intensity: discovery.IntensityLight, DomainLinks: "example.lan"}, nil, 100))
+	run, err := sink.Start(ctx, discovery.NewScanOf(discovery.ScanParams{Ranges: "192.168.1.0/24",
+		Intensity: discovery.IntensityLight, Domain: "example.lan"}, nil, 100))
 	must(t, err)
 	addr := "https://192.168.1.20:8443/"
 	r := NewResult{Host: "192.168.1.20", HostName: "media.lan", Port: 8443, URL: addr, Detector: "core/plex",
@@ -330,7 +330,7 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
 	sink := ScanSink{DB: db}
-	scan := &discovery.Scan{CIDR: discovery.FileScanCIDR, Intensity: discovery.IntensityFile}
+	scan := discovery.ScanParams{Intensity: discovery.IntensityFile}
 	run, err := sink.Start(ctx, discovery.NewScanOf(scan, &discovery.FilePlan{Upload: discovery.FileUploadNotes{Found: 40, NotRead: 3}}, 100))
 	must(t, err)
 	a := "http://192.168.1.20:8080/"
@@ -410,7 +410,7 @@ func TestAFileChecksCountsAreInTheTables(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
 	sink := ScanSink{DB: db}
-	scan := &discovery.Scan{CIDR: discovery.FileScanCIDR, Intensity: discovery.IntensityFile}
+	scan := discovery.ScanParams{Intensity: discovery.IntensityFile}
 	run, err := sink.Start(ctx, discovery.NewScanOf(scan, &discovery.FilePlan{Upload: discovery.FileUploadNotes{Found: 2}}, 100))
 	must(t, err)
 	must(t, sink.AddFileEntries(ctx, run, []FileEntry{

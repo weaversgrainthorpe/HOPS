@@ -109,7 +109,7 @@ func TestFileCheckNameWinsOverForwardedAddress(t *testing.T) {
 	withFakeFileDNS(t, map[string][]string{"sonarr.home.example": {"127.0.0.1"}, "radarr.home.example": {"127.0.0.1"}})
 	text := fmt.Sprintf("http://sonarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:8003\n}\nhttp://radarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:8004\n}\n", port)
 	ex := testSitesAt(ExtractAddresses(text))
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, PlanFromExtracted(ex))
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
@@ -151,7 +151,7 @@ func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
 	if len(ex.Proxies) != 1 {
 		t.Fatalf("pairs = %v", ex.Proxies)
 	}
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, PlanFromExtracted(ex))
 	if len(rows) != 1 || rows[0].Name != "Sonarr" || rows[0].NoSiteName != "sonarr.example.com" {
 		t.Fatalf("rows = %+v", rows)
@@ -306,7 +306,7 @@ func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 	}))
 	withFakeFileDNS(t, map[string][]string{"old.example.com": {"203.0.113.5"}, "sonarr.home.example": {"127.0.0.1"}})
 	text := fmt.Sprintf("old.example.com {\n\treverse_proxy 192.0.2.77:%[1]d\n}\nhttp://sonarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:%[1]d\n}\n", site)
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, PlanFromExtracted(testSitesAt(ExtractAddresses(text))))
 	if len(rows) != 1 || rows[0].Host != "sonarr.home.example" {
 		t.Fatalf("rows = %+v", rows)
@@ -427,7 +427,7 @@ func TestFileCheckProxyOwnMachineGroupsAddUp(t *testing.T) {
 	if ex.ProxyLocal != 1 || ex.ProxyNoAddress != 1 {
 		t.Fatalf("local %d, not paired %d", ex.ProxyLocal, ex.ProxyNoAddress)
 	}
-	o, _, _ := newLimitsOrchestrator(t)
+	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, PlanFromExtracted(ex))
 	if len(rows) != 1 || rows[0].Host != "sonarr.home.example" {
 		t.Fatalf("rows = %+v", rows)

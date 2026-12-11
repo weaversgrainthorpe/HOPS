@@ -23,7 +23,7 @@ func fileCheckOf(t *testing.T, upload discovery.FileUploadNotes, entries []FileE
 	t.Helper()
 	ctx := context.Background()
 	sink := &ScanSink{DB: created(t)}
-	scan := &discovery.Scan{CIDR: discovery.FileScanCIDR, Intensity: discovery.IntensityFile}
+	scan := discovery.ScanParams{Intensity: discovery.IntensityFile}
 	run, err := sink.Start(ctx, discovery.NewScanOf(scan, &discovery.FilePlan{Upload: upload}, 100))
 	must(t, err)
 	if len(entries) > 0 {

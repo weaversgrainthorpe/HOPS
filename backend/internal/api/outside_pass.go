@@ -431,9 +431,6 @@ func (r *Router) writePass(event, file string, c copyResult, markDone bool) (int
 	if err := changeKeptIcons(tx, c.change); err != nil {
 		return 0, err
 	}
-	if err := changeDiscoveryResultIcons(tx, c.change); err != nil {
-		return 0, err
-	}
 	var id int64
 	if len(c.rows) > 0 || c.copiedIcons+c.copiedBgs > 0 {
 		if id, err = insertRemovedRecord(tx, time.Now().UTC(), event, file, c); err != nil {

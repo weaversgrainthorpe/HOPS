@@ -179,8 +179,7 @@ func lookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 	if !res.Reached || res.Icon != "" || res.IconURL != "" {
 		return res
 	}
-	// The one icon order of every "new tile from an address" route
-	// (SettleResultIcon is the same for Discovery's rows):
+	// The icon order of a new tile from an address (the tile dialog, Add to HOPS):
 	//  1. a recognised app's icon (set above, by a detector);
 	//  2. a shipped icon named after a public site (google.com, youtube.co.uk);
 	if deps.HasPackagedIcon != nil {

@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -134,9 +133,8 @@ func outsideKey(picture, raw string) string {
 // Where an outside picture is kept outside the dashboards: these kinds are added to the usage kinds
 // (iconUse.Kind / bgUse.Kind) for the list's "where used".
 const (
-	useIconLibrary     = "icon-library"     // one of Your icons (the icon library)
-	useBackgroundLst   = "background-list"  // one of Your backgrounds (the backgrounds list)
-	useDiscoveryResult = "discovery-result" // a Discovery scan's result, its saved Edit… icon (its scan id is in DashboardID)
+	useIconLibrary   = "icon-library"    // one of Your icons (the icon library)
+	useBackgroundLst = "background-list" // one of Your backgrounds (the backgrounds list)
 )
 
 // outsideFound is every outside picture found, by its stored address, with the places that use it.
@@ -215,14 +213,13 @@ func findOutsideInDoc(doc configdoc.Obj, f outsideFound) {
 	}
 }
 
-// findOutsideKept adds every outside picture kept outside the dashboards: your icon categories,
-// Discovery's categories and detectors, the icon library (read through q), and your background
-// categories and backgrounds list (bg, read beforehand under bgMu; nil when there is none to read).
+// findOutsideKept adds every outside picture kept outside the dashboards: your icon categories, the icon
+// library (read through q), and your background categories and backgrounds list (bg, read beforehand under
+// bgMu; nil when there is none to read). Discovery's categories, detectors and results are in the tables,
+// which can't hold one (an icon there is a pointer to one of HOPS's own; the store's Check database).
 func findOutsideKept(q rowsQuerier, bg *BackgroundData, f outsideFound) error {
 	for _, t := range []struct{ kind, query string }{
 		{"icon-category", "SELECT id, name, icon FROM icon_categories WHERE is_preset = 0"},
-		{"detector-category", "SELECT slug, name, icon FROM discovery_categories"},
-		{"detector", "SELECT id, name, icon FROM user_detectors"},
 		{useIconLibrary, "SELECT CAST(id AS TEXT), name, COALESCE(image_url, '') FROM icons WHERE is_preset = 0"},
 	} {
 		rows, err := q.Query(t.query)
@@ -248,9 +245,6 @@ func findOutsideKept(q rowsQuerier, bg *BackgroundData, f outsideFound) error {
 		if err != nil {
 			return fmt.Errorf("read the %ss' icons: %w", strings.ReplaceAll(t.kind, "-", " "), err)
 		}
-	}
-	if err := findDiscoveryResultIcons(q, f); err != nil {
-		return err
 	}
 	if bg != nil {
 		for _, c := range bg.Categories {
@@ -400,18 +394,12 @@ func changeDashboard(d configdoc.Obj, c pictureChange) bool {
 }
 
 // changeKeptIcons applies c to the icons kept in the database (inside the pass's transaction): your icon
-// categories, Discovery's categories and detectors take the copy or no icon; an icon library entry at
-// an outside address is removed either way (its copy is its own entry in Your icons › Uploads).
+// categories take the copy or no icon; an icon library entry at an outside address is removed either way
+// (its copy is its own entry in Your icons › Uploads).
 func changeKeptIcons(tx *sql.Tx, c pictureChange) error {
 	set := func(from, to string) error {
-		for _, q := range []string{
-			"UPDATE icon_categories SET icon = ? WHERE icon = ? AND is_preset = 0",
-			"UPDATE discovery_categories SET icon = ? WHERE icon = ?",
-			"UPDATE user_detectors SET icon = ? WHERE icon = ?",
-		} {
-			if _, err := tx.Exec(q, to, from); err != nil {
-				return fmt.Errorf("change an icon kept in the database: %w", err)
-			}
+		if _, err := tx.Exec("UPDATE icon_categories SET icon = ? WHERE icon = ? AND is_preset = 0", to, from); err != nil {
+			return fmt.Errorf("change an icon kept in the database: %w", err)
 		}
 		if isOutsidePicture(from) {
 			if _, err := tx.Exec("DELETE FROM icons WHERE image_url = ? AND is_preset = 0", from); err != nil {
@@ -456,81 +444,4 @@ func changeBackgroundData(data *BackgroundData, c pictureChange) bool {
 	}
 	data.Images = kept
 	return changed
-}
-
-// discoveryOverrides is a Discovery result's saved Edit… overrides with an icon in them (3.1 could store
-// an outside address there; F10). A database without Discovery's tables has none.
-type discoveryOverrides struct {
-	id, scan, name string
-	ov             map[string]any
-}
-
-func readDiscoveryOverrides(q rowsQuerier) ([]discoveryOverrides, error) {
-	rows, err := q.Query(`SELECT id, scan_id, suggested_name, curate_overrides FROM scan_results WHERE curate_overrides LIKE '%icon%'`)
-	if err != nil {
-		if strings.Contains(err.Error(), "no such table") {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("read Discovery's results: %w", err)
-	}
-	defer rows.Close()
-	var out []discoveryOverrides
-	for rows.Next() {
-		var d discoveryOverrides
-		var raw string
-		if err := rows.Scan(&d.id, &d.scan, &d.name, &raw); err != nil {
-			return nil, fmt.Errorf("read Discovery's results: %w", err)
-		}
-		if json.Unmarshal([]byte(raw), &d.ov) != nil || d.ov == nil {
-			continue // overrides it can't read are said by Discovery's own page (OverridesUnreadable)
-		}
-		if n, _ := d.ov["name"].(string); strings.TrimSpace(n) != "" {
-			d.name = n
-		}
-		out = append(out, d)
-	}
-	return out, rows.Err()
-}
-
-// findDiscoveryResultIcons adds the Discovery results whose saved icon is an outside picture.
-func findDiscoveryResultIcons(q rowsQuerier, f outsideFound) error {
-	list, err := readDiscoveryOverrides(q)
-	if err != nil {
-		return err
-	}
-	for _, d := range list {
-		use := iconUse{Kind: useDiscoveryResult, ID: d.id, Name: d.name, DashboardID: d.scan}
-		if u, _ := d.ov["iconUrl"].(string); isOutsidePicture(u) {
-			f.Icons[u] = append(f.Icons[u], use)
-		}
-		if u, _ := d.ov["icon"].(string); isOutsideIconName(u) {
-			f.Icons[u] = append(f.Icons[u], use)
-		}
-	}
-	return nil
-}
-
-// changeDiscoveryResultIcons applies c to Discovery's saved result icons, inside the pass's write: the
-// copy goes in iconUrl; a removed one drops iconUrl and any leftover icon name (as an item does, Q3).
-func changeDiscoveryResultIcons(tx *sql.Tx, c pictureChange) error {
-	if len(c.IconCopy)+len(c.IconGone) == 0 {
-		return nil
-	}
-	list, err := readDiscoveryOverrides(tx)
-	if err != nil {
-		return err
-	}
-	for _, d := range list {
-		if !changeItemIcon(configdoc.Obj(d.ov), c) {
-			continue
-		}
-		b, err := json.Marshal(d.ov)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`UPDATE scan_results SET curate_overrides = ? WHERE id = ?`, string(b), d.id); err != nil {
-			return fmt.Errorf("change a Discovery result's icon: %w", err)
-		}
-	}
-	return nil
 }
