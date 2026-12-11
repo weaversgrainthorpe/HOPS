@@ -76,7 +76,7 @@ func TestAScanThatCantStartDoesntRunAndSaysWhy(t *testing.T) {
 		t.Fatalf("sink calls = %v, want only the start that failed", got)
 	}
 	sc, _ := store.GetScan("nostart")
-	if sc == nil || sc.State != StateFailed || sc.ErrorMessage != startFailedText {
+	if sc == nil || sc.State != StateFailed || sc.ErrorMessage != StartFailedText {
 		t.Fatalf("scan = %+v, want failed saying it couldn't start", sc)
 	}
 }

@@ -22,7 +22,7 @@ var (
 	ScanStates = []string{discovery.StateRunning, discovery.StateComplete, discovery.StateCancelled, discovery.StateFailed}
 	// ScanFailures: why a scan failed, one kind for each of today's error_message sentences.
 	ScanFailures = []string{scanfacts.FailInvalidTargets, scanfacts.FailShutdown, scanfacts.FailTimeLimit,
-		scanfacts.FailRestarted, scanfacts.FailStopped}
+		scanfacts.FailRestarted, scanfacts.FailStopped, scanfacts.FailNotStarted}
 	// Confidences: how sure a detector is.
 	Confidences = []string{discovery.ConfidenceHigh, discovery.ConfidenceMedium, discovery.ConfidenceLow}
 	// EditIconChoices: an Edit… icon choice: none, an icon, or the page's own icon (kept until Add).

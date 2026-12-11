@@ -15,6 +15,7 @@ const (
 	FailTimeLimit      = "time-limit"      // it reached Settings › Discovery's time limit (ScanEnd.TimeLimitMinutes)
 	FailRestarted      = "restarted"       // HOPS restarted while it ran
 	FailStopped        = "stopped"         // HOPS stopped working on it (no worker left)
+	FailNotStarted     = "not-started"     // HOPS couldn't start it, so it never ran (its cause is in HOPS's log)
 )
 
 // Warning kinds (Warning.Kind): what a scan warns of, and which of Warning's values each uses. Each is worded

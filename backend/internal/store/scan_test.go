@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // Discovery's latest scan (design §2.11; plan phase 1.7; Task 197): one scan at a time, no JSON, "Added"
@@ -112,8 +114,42 @@ func TestStartingAScanRemovesThePreviousOneFirst(t *testing.T) {
 	}
 }
 
-// One transaction: a start whose new row is refused leaves the old scan whole and as old as it was.
-func TestAStartThatFailsChangesNothing(t *testing.T) {
+// The stale-data rule: a start that fails after the previous scan was removed leaves no results at all, and
+// the tables say the latest scan failed to start (never the previous scan standing as the latest).
+func TestAStartThatFailsAfterTheClearLeavesAScanThatDidntStart(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	old := startNetwork(t, db)
+	fillScan(t, db, old)
+	bad := fileFactsForTest()
+	bad.Found = -1 // refused by the database, after the previous scan was removed
+	if _, err := StartScan(ctx, db, NewScan{Source: "file", File: bad, At: 200}); err == nil {
+		t.Fatal("a start with a negative count went through")
+	}
+	for _, table := range discoveryScanTables {
+		want := 0
+		if table == "scan" {
+			want = 1
+		}
+		if n := count(t, db, `SELECT count(*) FROM `+table); n != want {
+			t.Errorf("%s: %d rows after a failed start, want %d", table, n, want)
+		}
+	}
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	if got.StartedAt != 200 || got.Source != "file" || got.State != "failed" || got.Failure != "not-started" ||
+		got.FailureWords != discovery.StartFailedText || len(got.Results) != 0 {
+		t.Errorf("after a failed start: %+v, want this scan failed to start, with no results", got)
+	}
+	// The old scan's worker can't write into it.
+	if _, err := AddResult(ctx, db, old, NewResult{Host: "192.168.1.10", Port: 80, URL: "http://192.168.1.10/",
+		Detector: "core/plex", Confidence: "high", Name: "Late"}); !errors.Is(err, ErrScanReplaced) {
+		t.Errorf("a write from the old scan: %v, want ErrScanReplaced", err)
+	}
+}
+
+// A start whose removal of the previous scan fails changes nothing (the scan doesn't run; its route says so).
+func TestAStartWhoseClearFailsChangesNothing(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
 	old := startNetwork(t, db)
@@ -122,10 +158,14 @@ func TestAStartThatFailsChangesNothing(t *testing.T) {
 	for _, table := range discoveryScanTables {
 		before[table] = count(t, db, `SELECT count(*) FROM `+table)
 	}
-	bad := fileFactsForTest()
-	bad.Found = -1 // refused by the database, after the delete
-	if _, err := StartScan(ctx, db, NewScan{Source: "file", File: bad, At: 200}); err == nil {
-		t.Fatal("a start with a negative count went through")
+	if _, err := db.Exec(`CREATE TRIGGER no_clear BEFORE DELETE ON scan_warnings BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StartScan(ctx, db, NewScan{Source: "file", File: fileFactsForTest(), At: 200}); err == nil {
+		t.Fatal("a start whose clear failed went through")
+	}
+	if _, err := db.Exec(`DROP TRIGGER no_clear`); err != nil {
+		t.Fatal(err)
 	}
 	for _, table := range discoveryScanTables {
 		if n := count(t, db, `SELECT count(*) FROM `+table); n != before[table] {
@@ -134,7 +174,7 @@ func TestAStartThatFailsChangesNothing(t *testing.T) {
 	}
 	got, err := ReadScan(ctx, db)
 	must(t, err)
-	if got.StartedAt != 100 || got.Source != "network" {
+	if got.StartedAt != 100 || got.Source != "network" || got.State != "running" {
 		t.Errorf("the old scan changed: %+v", got)
 	}
 	// A start refused before anything is written says so plainly.

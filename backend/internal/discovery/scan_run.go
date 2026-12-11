@@ -12,7 +12,10 @@ import (
 
 // The scan in the tables (plan phase 3.7a). Each scan is started in the Sink first: that removes the previous
 // scan's results before this one looks at a single address (R3), so a scan that fails or is stopped never
-// leaves an older one's results looking current. What the scan finds goes to the Sink as kinds and values.
+// leaves an older one's results looking current. A start that fails after the removal leaves the tables
+// holding this scan as failed to start; one whose removal failed leaves the previous scan as it was, and
+// only this scan's old row (below) says it didn't run (phase 3.7b starts the scan in the route itself, so
+// the route refuses then). What the scan finds goes to the Sink as kinds and values.
 //
 // Until the routes move to the tables (phase 3.7b) a scan also keeps its old scan row (its id, state and
 // progress), which the old routes answer from: start, the progress bar and Cancel. Nothing is copied between
@@ -30,7 +33,7 @@ func (o *Orchestrator) startRun(scan *Scan, plan *FilePlan) bool {
 	run, err := o.sink.Start(sinkCtx(), NewScanOf(scan, plan, hopstime.NowMillis()))
 	if err != nil {
 		slog.Error("discovery: couldn't start a scan", "component", "discovery", "scan_id", scan.ID, "error", err)
-		if serr := o.store.SetScanState(scan.ID, StateFailed, startFailedText); serr != nil {
+		if serr := o.store.SetScanState(scan.ID, StateFailed, StartFailedText); serr != nil {
 			// Left pending with no worker: it is marked failed ("stopped") the next time it is read (SettleStuck).
 			slog.Error("discovery: couldn't mark a scan failed", "component", "discovery", "scan_id", scan.ID, "error", serr)
 		}
@@ -58,8 +61,9 @@ func NewScanOf(scan *Scan, plan *FilePlan, at int64) scanfacts.NewScan {
 	return n
 }
 
-// startFailedText: the scan couldn't be started (its cause is in HOPS's log).
-const startFailedText = "HOPS couldn't start this scan, so it didn't run. Start it again; " + plainerr.IfItKeepsHappening + "."
+// StartFailedText: the scan couldn't be started (its cause is in HOPS's log); also the words of a scan the
+// tables hold as failed to start (store, FailNotStarted).
+const StartFailedText = "HOPS couldn't start this scan, so it didn't run. Start it again; " + plainerr.IfItKeepsHappening + "."
 
 // errNoRun: a scan's step wrote with no run in the Sink (a fault: a scan always starts there first).
 var errNoRun = errors.New("discovery: the scan has no run in the latest-scan tables")

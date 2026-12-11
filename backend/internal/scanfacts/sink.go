@@ -8,8 +8,10 @@ import "context"
 // findings are refused with ErrScanFinished once it has ended. Any other error is a write that failed: the
 // engine says so on the scan, never quietly.
 type Sink interface {
-	// Start removes the previous scan first, then starts this one, all or nothing (R3: a scan that can't
-	// start leaves nothing that looks current).
+	// Start removes the previous scan in a write of its own, leaving this one as failed to start
+	// (FailNotStarted), then marks it running. An error means the scan didn't start: either nothing changed
+	// (the removal failed, and the previous scan is still there, as old as it was) or the tables hold only
+	// this scan, failed to start, and no results (R3).
 	Start(ctx context.Context, n NewScan) (Run, error)
 	Progress(ctx context.Context, run Run, done, total int) error
 	// Finish writes how the scan ended, only while it still runs; it answers whether it did.

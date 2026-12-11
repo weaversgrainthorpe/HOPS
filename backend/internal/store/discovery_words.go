@@ -39,6 +39,8 @@ func scanFailureWords(kind string, minutes int) string {
 		return discovery.RestartedScanReason
 	case "stopped":
 		return discovery.StuckScanReason
+	case "not-started":
+		return discovery.StartFailedText
 	}
 	return unrecognised("The scan failed", kind) + ". Start it again"
 }

@@ -15,9 +15,9 @@ import (
 )
 
 // Discovery's latest scan as rows (design §2.11; plan phase 1.7; Task 197, owner: "Latest only, until next").
-// Only the latest scan or file check is kept: StartScan deletes the previous one's rows first, in the same
-// transaction as the new scan row, so a failed or stopped run never leaves an older one looking current
-// (R3), and Clear empties it. "Added" isn't stored: a result is Added while a tile has its address (R15).
+// Only the latest scan or file check is kept: StartScan deletes the previous one's rows first, in a write of
+// their own before the new scan runs, so a failed, stopped or unstarted run never leaves an older one looking
+// current (R3), and Clear empties it. "Added" isn't stored: a result is Added while a tile has its address (R15).
 //
 // A Run names the scan a worker writes for. Every write a worker makes names its Run, and is refused
 // (ErrScanReplaced) once a newer scan has started or the scan was cleared, so an old worker still running
@@ -79,8 +79,15 @@ func fileFactValues(f *FileFacts) []any {
 // NewScan is scanfacts'.
 type NewScan = scanfacts.NewScan
 
-// StartScan deletes the previous scan's rows, then writes the new scan as running, in one transaction: all
-// of it or (an error) nothing, so the old scan is then still there, as old as it was.
+// StartScan starts the new scan in two writes, so a failed start never leaves an older scan looking current
+// (R3, the stale-data rule):
+//  1. the previous scan's rows are deleted, and the new scan is put in their place as one that failed to start
+//     (FailNotStarted), all in one write;
+//  2. the new scan is then marked running, with its file's facts.
+//
+// If the first write fails, nothing changed (the previous scan is still there, as old as it was) and the
+// start answers its error; if the second fails, the tables hold no results, only a scan that failed to
+// start. Either way the scan doesn't run.
 func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 	switch {
 	case n.At <= 0:
@@ -101,22 +108,49 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 		if err := clearScan(ctx, q); err != nil {
 			return err
 		}
-		cols := []string{"id", "source", "ranges", "intensity", "domain_tried", "state", "started_at", "run_token"}
-		args := []any{1, n.Source, nullText(n.Ranges), nullText(n.Intensity), nullText(n.DomainTried), "running", run.StartedAt,
-			run.Token}
+		cols := []string{"id", "source", "ranges", "intensity", "domain_tried", "state", "started_at", "finished_at",
+			"failure", "run_token"}
+		args := []any{1, n.Source, nullText(n.Ranges), nullText(n.Intensity), nullText(n.DomainTried), "failed", run.StartedAt,
+			run.StartedAt, scanfacts.FailNotStarted, run.Token}
 		if n.File != nil {
+			// The file's facts are written with the start (step 2): a value the database refuses then leaves
+			// this scan failed to start, never the previous one standing.
 			for _, f := range fileFacts {
 				cols = append(cols, f.col)
+				args = append(args, 0)
 			}
-			args = append(args, fileFactValues(n.File)...)
 		}
 		marks := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
 		if _, err := q.ExecContext(ctx, `INSERT INTO scan (`+strings.Join(cols, ", ")+`) VALUES (`+marks+`)`, args...); err != nil {
-			return failure(scanWriteFailed, "writing the new scan", err)
+			return failure(scanWriteFailed, "removing the previous scan", err)
 		}
 		return nil
 	})
-	return run, err
+	if err != nil {
+		return Run{}, err
+	}
+	err = inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
+		sets := "state = 'running', finished_at = NULL, failure = NULL"
+		var args []any
+		if n.File != nil {
+			for _, f := range fileFacts {
+				sets += ", " + f.col + " = ?"
+			}
+			args = append(args, fileFactValues(n.File)...)
+		}
+		r, err := q.ExecContext(ctx, `UPDATE scan SET `+sets+` WHERE id = 1 AND run_token = ?`, append(args, run.Token)...)
+		if err != nil {
+			return failure(scanWriteFailed, "writing the new scan", err)
+		}
+		if got, err := r.RowsAffected(); err != nil || got != 1 {
+			return failure(scanWriteFailed, "writing the new scan", fmt.Errorf("%d rows changed (%v)", got, err))
+		}
+		return nil
+	})
+	if err != nil {
+		return Run{}, err
+	}
+	return run, nil
 }
 
 // ClearScan empties the latest scan (Clear on Settings › Discovery).
