@@ -156,7 +156,7 @@ func TestAStartIsRefusedForWhatItCantScanAndWhileOneRuns(t *testing.T) {
 		t.Fatal("reserve")
 	}
 	code, resp := c.do(http.MethodPost, "/api/discovery/scan", map[string]any{"ranges": "192.0.2.0/30", "intensity": "passive", "domain": "lab.example.com"})
-	if code != http.StatusConflict || resp["error"] != scanBusyUnknown {
+	if code != http.StatusConflict || resp["error"] != "HOPS is busy with Discovery for a moment. Try again." {
 		t.Fatalf("busy, not in the tables yet: %d %v", code, resp)
 	}
 	unchanged("busy")
@@ -375,6 +375,14 @@ func TestClearEmptiesTheLatestScan(t *testing.T) {
 	if !r.discoveryOrch.Reserve() {
 		t.Fatal("reserve")
 	}
+	// N9 (review 3.7b): the slot held with no scan running in the tables (a category delete, a start in between):
+	// never "a scan or check is still running".
+	tables.Clear(context.Background())
+	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusConflict ||
+		resp["error"] != "HOPS is busy with Discovery for a moment. Try again." {
+		t.Fatalf("busy, nothing running in the tables: %d %v", code, resp)
+	}
+	fileCheckInTables(t, tables)
 	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusConflict ||
 		resp["error"] != "This check is still running. Cancel it first, then clear it." {
 		t.Fatalf("busy check: %d %v", code, resp)

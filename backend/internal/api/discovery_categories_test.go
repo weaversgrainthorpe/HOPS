@@ -254,7 +254,8 @@ func TestADiscoveryCategoryInUseIsCountedAndItsUsesMovedOnDelete(t *testing.T) {
 }
 
 // A category is never deleted while a scan runs: the scan keeps filing results in the categories its detectors had
-// when it started.
+// when it started. The refusal says what holds Discovery: a scan, a file's check, or (nothing running in the
+// tables: a start or another change in between) HOPS busy for a moment (N9, review 3.7b).
 func TestADiscoveryCategoryIsNotDeletedWhileAScanRuns(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
@@ -262,9 +263,25 @@ func TestADiscoveryCategoryIsNotDeletedWhileAScanRuns(t *testing.T) {
 	if !r.discoveryOrch.Reserve() {
 		t.Fatal("reserve")
 	}
-	code, out := c.do(http.MethodDelete, dcItem(lab), nil)
-	if code != http.StatusConflict || errText(out) != categoryScanRunningText {
-		t.Errorf("delete during a scan: %d %v", code, out)
+	tables := store.ScanSink{DB: r.storeDB}
+	for _, tc := range []struct {
+		what  string
+		setUp func()
+		want  string
+	}{
+		{"nothing running in the tables", func() {}, "HOPS is busy with Discovery for a moment. Try again."},
+		{"a scan", func() { startedInTables(t, tables) }, "A scan is running. Delete this category when it finishes."},
+		{"a file's check", func() { fileCheckInTables(t, tables) },
+			"HOPS is checking the addresses in a file. Delete this category when that check finishes."},
+	} {
+		tc.setUp()
+		code, out := c.do(http.MethodDelete, dcItem(lab), nil)
+		if code != http.StatusConflict || errText(out) != tc.want {
+			t.Errorf("delete while busy, %s: %d %v, want %q", tc.what, code, out, tc.want)
+		}
+	}
+	if err := tables.Clear(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	r.discoveryOrch.Release()
 	if code, out := c.do(http.MethodDelete, dcItem(lab), nil); code != http.StatusOK {

@@ -107,21 +107,34 @@ func (r *Router) handleStartFileCheck(w http.ResponseWriter, req *http.Request) 
 }
 
 // fileCheckBusyWords says what is running when a file can't be checked: another file's check, or a network scan,
-// from the latest scan in the tables. If HOPS can't tell, it says so without guessing.
+// from the latest scan in the tables; nothing running there (busy for a moment); if HOPS can't tell, it says so
+// without guessing.
 func (r *Router) fileCheckBusyWords(req *http.Request) string {
 	switch r.runningJob(req) {
 	case jobCheck:
 		return fileSitesBusyFileCheck
 	case jobScan:
 		return fileSitesBusyScan
+	case jobNone:
+		return discoveryBusyFileText
 	}
 	return fileSitesBusyUnknown
 }
 
-// The nouns of the latest scan: a network scan, or a file check.
+// The nouns of the latest scan: a network scan, or a file check; and what runningJob says when none is running in
+// the tables (jobNone), or when it couldn't read them (jobUnknown).
 const (
-	jobScan  = "scan"
-	jobCheck = "check"
+	jobScan    = "scan"
+	jobCheck   = "check"
+	jobNone    = ""
+	jobUnknown = "unknown"
+)
+
+// discoveryBusyText, discoveryBusyFileText: the scan slot is held with nothing running in the tables: a scan just
+// starting, Clear, or a Discovery category being deleted, each over in a moment.
+const (
+	discoveryBusyText     = "HOPS is busy with Discovery for a moment. Try again."
+	discoveryBusyFileText = "HOPS is busy with Discovery for a moment. Give it this file again."
 )
 
 // jobOf is the latest scan's noun.
@@ -132,16 +145,17 @@ func jobOf(scan *store.LatestScan) string {
 	return jobScan
 }
 
-// runningJob is the noun of the scan the tables say is running (jobScan, or jobCheck for a file check), or ""
-// when HOPS can't tell: the read failed, or the scan slot is held by a scan not in the tables yet.
+// runningJob is the noun of the scan the tables say is running (jobScan, or jobCheck for a file check); jobNone
+// when none is running there (the scan slot is held by a scan not in the tables yet, Clear or a category delete);
+// jobUnknown when HOPS can't tell (the read failed).
 func (r *Router) runningJob(req *http.Request) string {
 	scan, err := store.ReadScan(req.Context(), r.storeDB)
 	switch {
 	case err != nil:
 		slog.Error("discovery: couldn't tell which scan is running", "component", "discovery", "detail", storeDetail(err))
-		return ""
+		return jobUnknown
 	case scan == nil || scan.State != discovery.StateRunning:
-		return "" // the slot is held, but not by the latest scan
+		return jobNone // the slot is held, but not by the latest scan
 	}
 	return jobOf(scan)
 }
@@ -256,13 +270,16 @@ func (r *Router) handleStartScan(w http.ResponseWriter, req *http.Request) {
 }
 
 // scanBusyWords says what is running when a scan can't be started: a network scan, or a file check, from the
-// latest scan in the tables; if HOPS can't tell, it says so without guessing.
+// latest scan in the tables; nothing running there (busy for a moment); if HOPS can't tell, it says so without
+// guessing.
 func (r *Router) scanBusyWords(req *http.Request) string {
 	switch r.runningJob(req) {
 	case jobScan:
 		return scanBusyScan
 	case jobCheck:
 		return scanBusyFileCheck
+	case jobNone:
+		return discoveryBusyText
 	}
 	return scanBusyUnknown
 }
@@ -366,9 +383,12 @@ const (
 	clearBusyUnknown = "A scan or check is still running. Cancel it first, then clear it."
 )
 
-// clearBusyWords: Clear refused while the scan (or check) runs.
+// clearBusyWords: Clear refused while the scan (or check, job) runs, or while Discovery is busy for a moment.
 func clearBusyWords(job string) string {
-	if job == "" {
+	switch job {
+	case jobNone:
+		return discoveryBusyText
+	case jobUnknown:
 		return clearBusyUnknown
 	}
 	return "This " + job + " is still running. Cancel it first, then clear it."

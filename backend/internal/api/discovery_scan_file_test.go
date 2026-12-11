@@ -156,6 +156,9 @@ func TestAFileCheckIsRefusedWhileAScanOrCheckRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, fileSitesBusyUnknown},
+		// N9 (review 3.7b): the slot held with nothing running in the tables (a category delete, a start in between).
+		{"nothing running", func(t *testing.T, s store.ScanSink) {},
+			"HOPS is busy with Discovery for a moment. Give it this file again."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, c, tables := fileCheckRouterNoOld(t)
@@ -168,7 +171,7 @@ func TestAFileCheckIsRefusedWhileAScanOrCheckRuns(t *testing.T) {
 			if code != http.StatusConflict || out["error"] != tc.want {
 				t.Fatalf("%d %v, want 409 %q", code, out, tc.want)
 			}
-			if tc.name == "can't tell" {
+			if tc.name == "can't tell" || tc.name == "nothing running" {
 				return
 			}
 			if s, err := store.ReadScan(context.Background(), tables.DB); err != nil || s.State != discovery.StateRunning || s.File != nil && s.File.Found != 1 {

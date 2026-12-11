@@ -26,9 +26,20 @@ import (
 
 const discoveryCategoriesPrefix = "/api/discovery/categories/"
 
-// categoryScanRunningText: a delete while a scan or a file's check runs (it keeps filing results in the categories
-// its detectors had when it started).
-const categoryScanRunningText = "A scan is running. Delete this category when it finishes."
+// categoryDeleteBusyWords: a delete refused while a scan or a file's check runs (it keeps filing results in the
+// categories its detectors had when it started), said by what runs (job, runningJob's noun); or while Discovery is
+// busy for a moment with nothing running in the tables.
+func categoryDeleteBusyWords(job string) string {
+	switch job {
+	case jobScan:
+		return "A scan is running. Delete this category when it finishes."
+	case jobCheck:
+		return "HOPS is checking the addresses in a file. Delete this category when that check finishes."
+	case jobNone:
+		return discoveryBusyText
+	}
+	return "A scan or check is running. Delete this category when it finishes."
+}
 
 // discoveryCategoryError is a store error as the answer: a refusal in its plain words (400), anything else a plain
 // failure (500). The technical words go to the log only (R4).
@@ -118,7 +129,7 @@ func (r *Router) handleDiscoveryCategoriesItem(w http.ResponseWriter, req *http.
 		// delete now could leave it a category that no longer exists. The scan slot is held for the delete, so no
 		// scan starts during it either.
 		if !r.discoveryOrch.Reserve() {
-			writeJSONError(w, categoryScanRunningText, http.StatusConflict)
+			writeJSONError(w, categoryDeleteBusyWords(r.runningJob(req)), http.StatusConflict)
 			return
 		}
 		defer r.discoveryOrch.Release()
