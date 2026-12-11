@@ -15,7 +15,7 @@ vi.mock('$lib/stores/editSession', async () => ({
 import * as api from '$lib/utils/api';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
-import { FOUND_ICON_NOTE } from '$lib/utils/addressLookup';
+import { FOUND_ICON_NOTE, PAGE_ICON_NOT_FOR_ROW } from '$lib/utils/addressLookup';
 import * as editSession from '$lib/stores/editSession';
 import type { PictureEntry } from '$lib/generated/wire';
 import type { TileItem } from '$lib/types';
@@ -327,5 +327,23 @@ describe("EntryEditModal and the page's own icon", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(saveFound).not.toHaveBeenCalled();
     expect((onSave.mock.calls[0][0] as TileItem).icon).toBe('none');
+  });
+
+  // R3.7b (b17 owed): a Discovery row's Edit… (forRow) never takes a looked-up page's own picture, so it never says
+  // the picture is added to Discovered when the tile is saved; it says to pick an icon instead.
+  it("a Discovery row's Edit…: the page's own icon isn't offered, and the line says to pick one", async () => {
+    const onSave = vi.fn();
+    render(EntryEditModal, { entry: { ...blank, link: { url: 'http://192.0.2.10/', statusCheck: false } } as TileItem,
+      forRow: true, onSave, onCancel: vi.fn() });
+    await tick();
+    await typeAddress('http://box.lan/');
+    await waitFor(() => expect(status()).toBe(`Name filled in from the page title. ${PAGE_ICON_NOT_FOR_ROW}`));
+    expect(status()).not.toContain('Discovered');
+    expect(screen.queryByTestId('found-icon-note')).toBeNull();
+    expect(screen.getByTestId('icon-summary-text').textContent).not.toContain("The page's own icon");
+    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(saveFound).not.toHaveBeenCalled();
+    expect(JSON.stringify(onSave.mock.calls[0][0])).not.toContain(fav);
   });
 });

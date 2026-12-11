@@ -60,6 +60,21 @@ export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Pick one un
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
 
+/**
+ * Said in a Discovery result's Edit… when the looked-up address's page has an icon of its own and the Icon field is
+ * empty: that dialog never takes it (Add uses only the icon of the page the scan found), so it says what to do instead.
+ */
+export const PAGE_ICON_NOT_FOR_ROW =
+  "HOPS can only use the icon of the page the scan found, not this address's own icon. Pick one under Icon below.";
+
+/**
+ * Where the dialog's lookup may put a page's own picture: `takesPageIcon` false for a Discovery result's Edit…, which
+ * never offers it (its own "page" icon is the scanned page's).
+ */
+export interface LookupOptions {
+  takesPageIcon?: boolean;
+}
+
 /** Where a page's own icon goes when the tile is saved (said wherever it is offered). */
 export const FOUND_ICON_NOTE = `the page's own icon, added to ${DISCOVERED_PLACE} when the tile is saved`;
 
@@ -154,7 +169,8 @@ const blank = (s: string | undefined) => !(s ?? '').trim();
 export function applyLookup(
   fields: LookupFields,
   prev: Suggested | null,
-  res: LookupResult
+  res: LookupResult,
+  opts: LookupOptions = {}
 ): { fields: LookupFields; filled: { name: boolean; icon: boolean }; suggested: Suggested } {
   const out = { ...fields };
   const nameIsOurs = blank(fields.name) || (prev?.name !== undefined && fields.name === prev.name);
@@ -162,7 +178,7 @@ export function applyLookup(
   const iconIsOurs = blank(fields.icon) || (hadSuggestedIcon && fields.icon === prev!.icon);
   const newName = res.reached ? (res.name ?? '').trim() : '';
   const newIcon = lookupIcon(res);
-  const newFound = foundIcon(res);
+  const newFound = opts.takesPageIcon === false ? '' : foundIcon(res);
   const fillName = nameIsOurs && newName !== '';
   const fillIcon = iconIsOurs && (newIcon !== '' || newFound !== '');
   if (fillName) out.name = newName;
@@ -180,7 +196,11 @@ export function applyLookup(
 }
 
 /** The status line for a finished lookup. */
-export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: boolean; iconSet?: boolean }): string {
+export function lookupMessage(
+  res: LookupResult,
+  filled: { name: boolean; icon: boolean; iconSet?: boolean },
+  opts: LookupOptions = {}
+): string {
   const host = res.host;
   let msg: string;
   if (!res.reached) {
@@ -200,8 +220,14 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     const filledWhat = found ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';
     // An icon that couldn't be got or read (or one HOPS can't use) is said as that, never as "no icon" (a
     // sentence of its own). Only when the Icon field is still empty (filled.iconSet: an icon, or No icon, is set).
-    const problem = (res.iconProblem || pageIconOnly(res)) && !filled.icon && !filled.iconSet ? ICON_NONE_USABLE : '';
-    const iconPart = (filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
+    // A Discovery result's Edit… doesn't take the page's own picture: said as that, never as "kept" or "added".
+    const empty = !filled.icon && !filled.iconSet;
+    const notTaken = opts.takesPageIcon === false && found && lookupIcon(res) === '' && empty;
+    const problem = notTaken
+      ? PAGE_ICON_NOT_FOR_ROW
+      : (res.iconProblem || pageIconOnly(res)) && empty ? ICON_NONE_USABLE : '';
+    const kept = !filled.icon && hasIcon && !notTaken;
+    const iconPart = (filled.icon ? filledWhat : kept ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
     if (res.nameSource === 'title') {
       msg = filled.name
         ? `Name filled in from the page title${iconPart}`

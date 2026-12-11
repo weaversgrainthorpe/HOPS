@@ -455,7 +455,8 @@
       const r = applyLookup(
         { name: editedEntry.name ?? '', icon: editedEntry.icon === NO_ICON ? '' : (editedEntry.icon ?? ''), found: foundIcon },
         suggested,
-        res
+        res,
+        { takesPageIcon: !forRow }
       );
       // No icon is the admin's choice: a lookup never puts an icon over it.
       if (editedEntry.icon === NO_ICON) r.filled.icon = false;
@@ -466,7 +467,7 @@
       }
       suggested = r.suggested;
       lookupFailed = !res.reached;
-      lookupStatus = lookupMessage(res, { ...r.filled, iconSet: !!editedEntry.icon });
+      lookupStatus = lookupMessage(res, { ...r.filled, iconSet: !!editedEntry.icon }, { takesPageIcon: !forRow });
     } catch (e) {
       if (seq !== lookupSeq) return;
       if (dropIfStale(target.url)) return;

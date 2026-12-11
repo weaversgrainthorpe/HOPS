@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FOUND_ICON_NOTE, ICON_NONE_USABLE, applyLookup, foundIcon, lookupIcon, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
+import { FOUND_ICON_NOTE, ICON_NONE_USABLE, PAGE_ICON_NOT_FOR_ROW, applyLookup, foundIcon, lookupIcon, settleAddLookup, addLookupFailedMessage, lookupMessage, lookupTarget, shouldLookUp, lookupFailedMessage, lookupStillApplies, withHttps, type LookupResult } from './addressLookup';
 
 const app: LookupResult = { host: 'pi.lan', reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg', iconRef: 'app:pi-hole' };
 const title: LookupResult = { host: 'nas.lan', reached: true, name: 'My NAS', nameSource: 'title' };
@@ -194,6 +194,34 @@ describe('the status line: an icon HOPS could not use', () => {
   });
   it('not said when an icon (or No icon) is already set: there is nothing to choose', () => {
     expect(lookupMessage({ ...base, iconProblem: 'unreadable' }, { name: true, icon: false, iconSet: true })).toBe('Name filled in from the page title');
+  });
+});
+
+// R3.7b (b17 owed): a Discovery row's Edit… never takes the looked-up page's own picture (Add uses only the icon of
+// the page the scan found), so its status line never says the picture goes to Discovered when the tile is saved.
+describe("a Discovery row's Edit…: a looked-up page's own icon isn't taken", () => {
+  const page: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title',
+    iconUrl: 'data:image/png;base64,AAAA', iconSource: 'page' };
+  const row = { takesPageIcon: false };
+  it('nothing is offered and the line says what to do instead', () => {
+    const r = applyLookup(empty, null, page, row);
+    expect(r.fields).toEqual({ name: 'Box', icon: '' });
+    expect(r.filled).toEqual({ name: true, icon: false });
+    const line = lookupMessage(page, r.filled, row);
+    expect(line).toBe(`Name filled in from the page title. ${PAGE_ICON_NOT_FOR_ROW}`);
+    expect(line).not.toContain('Discovered');
+    expect(line).not.toContain('your icon was kept');
+    expect(PAGE_ICON_NOT_FOR_ROW).toBe("HOPS can only use the icon of the page the scan found, not this address's own icon. Pick one under Icon below.");
+  });
+  it('an icon already set is kept, and nothing more is said', () => {
+    const r = applyLookup({ name: '', icon: 'mdi:server' }, null, page, row);
+    expect(r.fields.icon).toBe('mdi:server');
+    expect(lookupMessage(page, { ...r.filled, iconSet: true }, row)).toBe('Name filled in from the page title; your icon was kept');
+  });
+  it("an icon HOPS has (an app's or a site's) is still filled in", () => {
+    const r = applyLookup(empty, null, app, row);
+    expect(r.fields).toEqual({ name: 'Pi-hole', icon: 'app:pi-hole' });
+    expect(lookupMessage(app, r.filled, row)).toBe('Name and icon filled in from pi.lan');
   });
 });
 
