@@ -43,7 +43,8 @@ func bundledOn(t *testing.T, o *Orchestrator, ports map[int]int) ([]Detector, *a
 	t.Helper()
 	ran := &atomic.Int32{}
 	var out []Detector
-	for _, d := range o.registry.BundledSpecific() {
+	// The built-ins as HOPS has them (o's own have no ports in a test: probeports_test.go).
+	for _, d := range coreDetectors() {
 		h, ok := d.(httpFingerprintDetector)
 		if !ok {
 			continue

@@ -472,6 +472,7 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	o, store, _ := newLimitsOrchestrator(t)
 	s := newD2Site(t, 0)
 	_, port := s.hostPort(t)
+	probeOnly(t, port)
 	sinkOf(t, o).defs = []scanfacts.Detector{defOf(1, "Loopback", []int{port}, scanfacts.RuleBodyContains, "never-present-text")}
 	runLoopbackScan(t, o, store, "d2", "127.0.0.1", IntensityLight)
 	results := sinkResults(t, o)

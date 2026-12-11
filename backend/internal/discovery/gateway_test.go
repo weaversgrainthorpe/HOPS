@@ -493,7 +493,6 @@ func TestScanChecksGateway(t *testing.T) {
 	}
 	closed := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
-	withGatewayPorts(t, closed, port)
 	withGateway(t, "127.0.0.1", nil, false)
 	withReverseName(t, "")
 	notOnlyLoopback(t)
@@ -514,6 +513,7 @@ func TestScanChecksGateway(t *testing.T) {
 		return false
 	}
 	o, store, _ := newLimitsOrchestrator(t)
+	withGatewayPorts(t, closed, port) // its own ports only (probeports_test.go)
 
 	// Outside the range: the router ports only (anything else this computer
 	// runs on the scan's ports isn't asked of the gateway), and no SNMP or

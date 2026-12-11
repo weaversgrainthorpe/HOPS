@@ -60,6 +60,7 @@ func TestSpecificForScanCompilesOnce(t *testing.T) {
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL)
 	port, _ := strconv.Atoi(u.Port())
+	probeOnly(t, port)
 	sink := sinkOf(t, o)
 	sink.defs = []scanfacts.Detector{
 		defOf(1, "Loopback", []int{port}, scanfacts.RuleBodyContains, "never-present-text"),

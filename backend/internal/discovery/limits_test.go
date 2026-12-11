@@ -29,6 +29,7 @@ func newLimitsOrchestrator(t *testing.T) (*Orchestrator, *Store, *settingstest.R
 	store := NewStore(db)
 	o := NewOrchestrator(store, newRecordSink(), svc)
 	t.Cleanup(o.Stop)
+	restrictProbes(t, o) // no port where a real service on this machine may listen (probeports_test.go)
 	return o, store, svc
 }
 
