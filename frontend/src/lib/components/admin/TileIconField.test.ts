@@ -226,6 +226,19 @@ describe("TileIconField: a Discovery result's page icon", () => {
 		}
 	});
 
+	// Fix round b17 (a): a row's icon cleared by hand in Edit icon is what an empty icon is for a row, HOPS's own icon
+	// for it, so the field draws and names what Add gives, never "Default icon" while the tile would get another.
+	it("an icon cleared by hand in Edit icon is the row's own icon from HOPS, shown as such", async () => {
+		for (const [emptyPointer, words] of [['mdi:server', 'mdi:server'], ['page', "The page's own icon"], ['', 'Default icon']] as const) {
+			const { unmount } = render(TileIconField, { props: { ...props('mdi:home', held), emptyPointer } });
+			const dlg = await typeIn('');
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe(words);
+			unmount();
+		}
+	});
+
 	it('a field with no page icon offers none, and "page" means nothing special there', () => {
 		render(TileIconField, { props: { holdsPointer: true, pointer: 'mdi:server', pointerFor: 'this tile' } });
 		expect(screen.queryByRole('button', { name: "Use the page's own icon" })).toBeNull();

@@ -44,7 +44,7 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '$lib/settings/discoverySelection';
-  import { rowIcon, rowIconWords, rowEntry, rowPageIcon, editsFromEntry, rowEdits, detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, rowIconWords, rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor } from '$lib/settings/discoveryRowTile';
   import { provideIconEntries } from '$lib/icons/iconPointer';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote } from '$lib/settings/fileSites';
@@ -1125,6 +1125,7 @@
     forRow
     entry={editingRow.entry}
     pageIcon={rowPageIcon(r)}
+    rowHopsIcon={rowHopsPointer(r)}
     onSave={(e, extra) => finishRowEdit(r, e, extra)}
     onCancel={() => (editingRow = null)}
     saveError={rowEditError}

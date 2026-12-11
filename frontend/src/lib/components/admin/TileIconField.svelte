@@ -66,6 +66,11 @@
      * "page" (PAGE_ICON). Drawn from HOPS's held copy, or its words say why no picture shows. Absent: the site has none.
      */
     page?: PageIconChoice;
+    /**
+     * Pointer fields of a Discovery result's Edit… only: what an icon cleared by hand in Edit icon stands for, HOPS's
+     * own icon for the row (rowHopsPointer), so the field draws and names what Add gives. "": the tile's default icon.
+     */
+    emptyPointer?: string;
   }
 
   let {
@@ -84,7 +89,8 @@
     entry = $bindable(),
     pointerFor = 'this',
     found,
-    page
+    page,
+    emptyPointer = ''
   }: Props = $props();
 
   // A dashboard's pointer, drawn (a built-in by its key, one of yours from the dashboard's entries), and as the
@@ -170,8 +176,8 @@
       }
       // The picture it already has (one of yours too) is kept as it is.
       else if (draft.iconUrl && draft.iconUrl === curUrl) { /* unchanged */ }
-      // A set icon typed by its name.
-      else if (!draft.iconUrl) pointer = draft.icon?.trim() || undefined;
+      // A set icon typed by its name; none (cleared by hand) is what an empty icon is here.
+      else if (!draft.iconUrl) pointer = draft.icon?.trim() || emptyPointer || undefined;
       // A picture with no row (never sent by the icon list): said, and nothing changes.
       else {
         pickRefusal = PICK_AGAIN;

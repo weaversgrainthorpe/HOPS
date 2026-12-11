@@ -71,6 +71,8 @@
     forRow?: boolean;
     /** A Discovery row whose site has its own page icon: offered in Icon as "The page's own icon" (TileIconField). */
     pageIcon?: PageIconChoice;
+    /** A Discovery row's own icon from HOPS (rowHopsPointer): what its icon cleared by hand stands for (TileIconField). */
+    rowHopsIcon?: string;
     /**
      * Edits a tile from a Settings › Dashboards report (ReportRowActions): Save saves straight to its
      * dashboard, so the dialog works outside edit mode. Duplicate and Move or copy to… need the
@@ -81,7 +83,7 @@
     saveError?: string;
   }
 
-  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, pageIcon, outsideEditor = false, saveError = '' }: Props = $props();
+  let { entry, onSave, onCancel, onDelete, onDuplicate, onMoveCopy, statusContext, checkSize, forRow = false, pageIcon, rowHopsIcon = '', outsideEditor = false, saveError = '' }: Props = $props();
 
   // Size (one of the five sizes): picking one stages it (checked at once, refusals shown
   // inline); Save passes it as `{ size }` so the editor sets the span on a tab. Not picking passes
@@ -1146,7 +1148,8 @@
         <TileIconField holdsPointer bind:pointer={editedEntry.icon} bind:entry={iconEntry} pointerFor={isNote ? 'this note' : 'this tile'}
           bind:iconBgColor={editedEntry.iconBgColor}
           bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
-          found={foundOffered ? foundIcon : undefined} page={forRow ? pageIcon : undefined} />
+          found={foundOffered ? foundIcon : undefined} page={forRow ? pageIcon : undefined}
+          emptyPointer={forRow ? rowHopsIcon : ''} />
       </div>
 
       {#if !isSsh}

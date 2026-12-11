@@ -119,7 +119,16 @@ export async function detectorSeedFor(r: ShownResult): Promise<DetectorSeed> {
  * page icon when it has one (the server's resultTile rule), else none (the tile's default icon).
  */
 function rowPointer(r: Pick<ShownResult, 'icon' | 'pageIconUrl' | 'pageIconHeld' | 'edits'>): string {
-  return r.edits.icon || r.icon || (r.pageIconUrl || r.pageIconHeld ? PAGE_ICON : '');
+  return r.edits.icon || rowHopsPointer(r);
+}
+
+/**
+ * HOPS's own icon for a row, whatever Edit… chose: the one HOPS found, else the site's own page icon, else none (the
+ * tile's default icon). It is what an icon cleared by hand in a row's Edit… stands for (TileIconField emptyPointer),
+ * as an empty icon is HOPS's on the server.
+ */
+export function rowHopsPointer(r: Pick<ShownResult, 'icon' | 'pageIconUrl' | 'pageIconHeld'>): string {
+  return r.icon || (r.pageIconUrl || r.pageIconHeld ? PAGE_ICON : '');
 }
 
 /**

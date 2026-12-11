@@ -7,7 +7,7 @@ vi.mock('$lib/utils/api', async () => ({
 
 import * as api from '$lib/utils/api';
 import {
-  titleWords, rowIcon, rowIconWords, rowEntry, rowPageIcon, editsFromEntry, rowEdits, detectorSeedFor,
+  titleWords, rowIcon, rowIconWords, rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor,
   SITE_NO_ICON, SITE_ICON_NOT_HELD, SITE_ICON_NOT_LOADED, ROW_NO_ICON, CHOOSE_DETECTOR_ICON
 } from './discoveryRowTile';
 import { shownResult, noEdits } from '../../test/latestScanFixture';
@@ -159,6 +159,16 @@ describe("Edit…: the row's icon and link settings", () => {
     const chosen = shownResult(1, { icon: 'app:plex', edits: noEdits({ icon: 'page' }) });
     expect(editsFromEntry(chosen, rowEntry(chosen, 'a', chosen.url), {}).icon).toBe('page');
     expect(editsFromEntry(chosen, { ...rowEntry(chosen, 'a', chosen.url), icon: 'app:plex' }, {}).icon).toBe('app:plex');
+  });
+
+  it("an icon cleared in Edit… is HOPS's own for the row: the one it found, else the page's own, else none", () => {
+    expect(rowHopsPointer(shownResult(1, { icon: 'app:plex', pageIconUrl: 'http://x/f.ico', edits: noEdits({ icon: 'yours:7' }) }))).toBe('app:plex');
+    expect(rowHopsPointer(shownResult(1, { pageIconUrl: 'http://x/f.ico', edits: noEdits({ icon: 'yours:7' }) }))).toBe('page');
+    expect(rowHopsPointer(shownResult(1, { pageIconHeld: true }))).toBe('page');
+    expect(rowHopsPointer(shownResult(1, { edits: noEdits({ icon: 'none' }) }))).toBe('');
+    // Saved as it shows: HOPS's own icon while nothing else was chosen, else that icon's pointer.
+    const found = shownResult(1, { icon: 'app:plex' });
+    expect(editsFromEntry(found, { ...rowEntry(found, 'a', found.url), icon: rowHopsPointer(found) }, {}).icon).toBe('');
   });
 
   it("the page's own icon is offered from HOPS's held copy, else with words saying why none shows (never the site's address)", () => {
