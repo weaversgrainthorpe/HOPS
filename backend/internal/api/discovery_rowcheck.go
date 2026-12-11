@@ -107,11 +107,17 @@ func namesADialogField(p string) bool {
 // rowTileRefusal is the 400 for a row whose tile is refused; it ends with rowAddHint only when the admin can change what
 // caused it (any problem but rowCheckFault).
 func rowTileRefusal(name, address, problem string) *apiError {
+	return rowRefusal(name, address, problem, rowAddHint)
+}
+
+// rowRefusal is the 400 for a row whose settings are refused, named by its name and address, ending with hint
+// (rowAddHint at Add, rowSaveHint at Save in Edit…, "" when problem says what to do) unless HOPS's own check found a
+// fault the admin can't change (rowCheckFault).
+func rowRefusal(name, address, problem, hint string) *apiError {
 	where := fmt.Sprintf("%q", name)
 	if address != "" {
 		where += " at " + address
 	}
-	hint := rowAddHint
 	if problem == rowCheckFault {
 		hint = ""
 	}

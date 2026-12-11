@@ -720,6 +720,7 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/discovery/scan/file", r.protected(r.handleScanFile))
 	r.handle("/api/discovery/scan/cancel", r.protected(r.handleScanCancel))
 	r.handle("/api/discovery/scan/diagnostics", r.protected(r.handleScanDiagnostics))
+	r.handle("/api/discovery/scan/results/", r.protected(r.handleScanResult))
 	r.handle("/api/discovery/scans", r.protected(r.handleDiscoveryScansCollection))
 	r.handle("/api/discovery/scans/", r.protected(r.handleDiscoveryScansItem))
 	r.handle("/api/discovery/detectors", r.protected(r.handleDiscoveryDetectorsCollection))

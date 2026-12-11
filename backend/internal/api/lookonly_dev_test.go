@@ -130,10 +130,10 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"POST /api/backups/{name}": true, "DELETE /api/backups/pending-restore": true, "DELETE /api/backups/damaged-copy": true,
 		// Phase 3.6d: Settings › Database (Check database, and Delete of a record on Removed pictures).
 		"POST /api/backups/check": true, "DELETE /api/pictures/removed/x": true,
-		// Phase 3.7b: Discovery's latest scan (start, a file's check, Cancel, Clear); Add and a row's changes stay
-		// refused until they move.
+		// Phase 3.7b: Discovery's latest scan (start, a file's check, Cancel, Clear, a row's changes); Add stays
+		// refused until it moves.
 		"POST /api/discovery/scan": true, "DELETE /api/discovery/scan": true, "POST /api/discovery/scan/cancel": true,
-		"POST /api/discovery/scan/file": true,
+		"POST /api/discovery/scan/file": true, "PATCH /api/discovery/scan/results/x": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -399,6 +399,15 @@ func TestLookOnlyLetsDiscoveryScanChangesThrough(t *testing.T) {
 	if code, body := send(t, h, http.MethodPost, "/api/discovery/scan/cancel", nil, session, csrf); code != http.StatusNotFound ||
 		body["error"] != noScanToCancelText {
 		t.Fatalf("Cancel in the preview: %d %v", code, body)
+	}
+	// A change to a result (b8) goes through: here no scan, so it is said as gone, never the look-only refusal.
+	if code, body := send(t, h, http.MethodPatch, "/api/discovery/scan/results/1", map[string]any{"choice": "ticked"}, session, csrf); code != http.StatusNotFound ||
+		body["error"] != resultGoneText {
+		t.Fatalf("a change to a result in the preview: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodPatch, "/api/discovery/scans/1/results/x", map[string]any{}, session, csrf); code != http.StatusConflict ||
+		body["error"] != lookOnlyText {
+		t.Fatalf("the old change to a result in the preview: %d %v", code, body)
 	}
 	if code, body := send(t, h, http.MethodPost, "/api/discovery/scans/1/promote", map[string]any{}, session, csrf); code != http.StatusConflict ||
 		body["error"] != lookOnlyText {

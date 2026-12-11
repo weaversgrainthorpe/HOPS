@@ -26,8 +26,9 @@ type Sink interface {
 	Clear(ctx context.Context) error
 	AddResult(ctx context.Context, run Run, r NewResult) (int64, error)
 	// SetResultDomain writes result id's domain check; with a link, the link and the check change together,
-	// only when no tile has the row's link (it answers whether they did; an Added row is left as it is).
-	SetResultDomain(ctx context.Context, run Run, id int64, link string, dc DomainCheck) (bool, error)
+	// only when no tile has the row's link (it answers whether they did; an Added row is left as it is, and its
+	// answer carries the name its tile was given: the name typed in Edit…, else HOPS's, else its address).
+	SetResultDomain(ctx context.Context, run Run, id int64, link string, dc DomainCheck) (changed bool, tile string, err error)
 	AddLeftOut(ctx context.Context, run Run, l LeftOut) error
 	SetGateway(ctx context.Context, run Run, g Gateway) error
 	SetSlowHost(ctx context.Context, run Run, h SlowHost) error

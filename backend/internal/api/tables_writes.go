@@ -75,9 +75,9 @@ func lookOnlyOpenPictures(method, path string) bool {
 }
 
 // lookOnlyOpenDiscovery: method and path are one of Discovery's changes phase 3.7b moved to the latest-scan tables
-// (discovery_scan.go), and only those so far: starting a scan (which also remembers its domain for the next New
-// scan form), a check of the addresses in a file, Cancel and Clear. They are not on tablesChange: they make no
-// backup first (owner, 2026-12-11, D1 "a": the scan's own working data is the latest scan only, made again by
+// (discovery_scan.go, discovery_scan_result.go), and only those so far: starting a scan (which also remembers its
+// domain for the next New scan form), a check of the addresses in a file, Cancel, Clear, and a change to one of its
+// results (tick, ignore, category, Edit…). They are not on tablesChange: they make no backup first (owner, 2026-12-11, D1 "a": the scan's own working data is the latest scan only, made again by
 // scanning, and a backup for each would push useful backups out of the number kept).
 func lookOnlyOpenDiscovery(method, path string) bool {
 	switch path {
@@ -85,6 +85,9 @@ func lookOnlyOpenDiscovery(method, path string) bool {
 		return method == http.MethodPost || method == http.MethodDelete
 	case "/api/discovery/scan/file", "/api/discovery/scan/cancel":
 		return method == http.MethodPost
+	}
+	if id, ok := strings.CutPrefix(path, "/api/discovery/scan/results/"); ok && id != "" && !strings.Contains(id, "/") {
+		return method == http.MethodPatch
 	}
 	return false
 }

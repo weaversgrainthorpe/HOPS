@@ -32,8 +32,12 @@ type CategoryAdded struct {
 	Ref string // "yours:<id>"
 }
 
+// ChangeRefusedLead opens the words of every change refusedChange refuses (a caller that names the thing itself
+// words the reason after it).
+const ChangeRefusedLead = "couldn't make the change, nothing was changed: "
+
 func refusedChange(what, detail string) *Refused {
-	return &Refused{What: "couldn't make the change, nothing was changed: " + what, Technical: detail}
+	return &Refused{What: ChangeRefusedLead + what, Technical: detail}
 }
 
 // AddCategory adds a category of yours called name to list, with icon ("" nothing chosen, "none" No

@@ -461,12 +461,14 @@ func resultIcon(ctx context.Context, q querier, icon string) (any, any, error) {
 
 // SetResultDomain changes a result's domain check. With a link (not ""), the link and the check change together
 // and only when the row isn't Added (a tile has its link): an Added row keeps its link and its check, as today,
-// and the caller then writes what it should say on its own. It answers whether the link changed.
-func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link string, dc DomainCheck) (bool, error) {
+// and the caller then writes what it should say on its own. It answers whether the link changed, and, for an
+// Added row left as it is, the name its tile was given (tileNameSQL: the name typed in Edit…, else HOPS's, else its
+// address), so a warning about that tile names it as the admin knows it (phase 3.7b).
+func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link string, dc DomainCheck) (bool, string, error) {
 	if err := checkDomain(&dc); err != nil {
-		return false, err
+		return false, "", err
 	}
-	changed := false
+	changed, tile := false, ""
 	err := inRun(ctx, db, run, true, func(q querier) error {
 		sets := `domain_check = ?, domain_url = ?, domain_address_url = ?, domain_app = ?, domain_error_code = ?,
   domain_why = ?, domain_target = ?, domain_port = ?`
@@ -490,17 +492,21 @@ func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link st
 			changed = link != ""
 			return nil
 		}
-		var there bool
-		if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scan_results WHERE id = ?)`, id).Scan(&there); err != nil {
-			return failure(scanWriteFailed, "finding the result", err)
-		}
-		if !there || link == "" {
+		err = q.QueryRowContext(ctx, `SELECT `+tileNameSQL+` FROM scan_results WHERE id = ?`, id).Scan(&tile)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && link == "" {
 			return ErrResultGone
+		}
+		if err != nil {
+			return failure(scanWriteFailed, "finding the result", err)
 		}
 		return nil // Added: left as it is
 	})
-	return changed, err
+	return changed, tile, err
 }
+
+// tileNameSQL is, in a query of scan_results, the name a result's tile gets: the name typed in Edit…, else HOPS's
+// suggestion, else its address (as Add names it).
+const tileNameSQL = `coalesce(edit_name, nullif(name, ''), host)`
 
 // SetResultChoice ticks, ignores or clears a result.
 func SetResultChoice(ctx context.Context, db *sql.DB, id int64, choice string) error {
@@ -511,17 +517,21 @@ func SetResultChoice(ctx context.Context, db *sql.DB, id int64, choice string) e
 		if err := notAdded(ctx, q, id); err != nil {
 			return err
 		}
-		r, err := q.ExecContext(ctx, `UPDATE scan_results SET choice = ? WHERE id = ?`, choice, id)
-		if err != nil {
-			return failure(changeFailed, "writing the choice", err)
-		}
-		if n, err := r.RowsAffected(); err != nil {
-			return failure(changeFailed, "writing the choice", err)
-		} else if n == 0 {
-			return ErrResultGone
-		}
-		return nil
+		return setChoice(ctx, q, id, choice)
 	})
+}
+
+func setChoice(ctx context.Context, q querier, id int64, choice string) error {
+	r, err := q.ExecContext(ctx, `UPDATE scan_results SET choice = ? WHERE id = ?`, choice, id)
+	if err != nil {
+		return failure(changeFailed, "writing the choice", err)
+	}
+	if n, err := r.RowsAffected(); err != nil {
+		return failure(changeFailed, "writing the choice", err)
+	} else if n == 0 {
+		return ErrResultGone
+	}
+	return nil
 }
 
 // Edits are the admin's Edit… changes to a result (today curate_overrides): empty = HOPS's suggestion.
@@ -554,12 +564,25 @@ type Edits struct {
 // saves it through the one door (owner, 2026-11-28; phase 3.7).
 const PageIcon = "page"
 
-// notAdded refuses a result that isn't there (ErrResultGone) or is already a tile (a tile has its address):
-// an Added result is read-only, as today's promoted rows, so it can't be changed or ticked into a second tile.
+// ResultAdded: the result is already a tile (a tile has its address), so it is read-only, as today's promoted rows:
+// it can't be changed, or ticked into a second tile. Name and URL are its tile's (tileNameSQL, and its address).
+type ResultAdded struct {
+	Name, URL string
+}
+
+func (e *ResultAdded) Plain() string {
+	return ChangeRefusedLead + "that result is already a tile on a dashboard, so it can't be changed here any more. " +
+		"Change the tile instead"
+}
+func (e *ResultAdded) Detail() string { return "result is Added: " + trunc(e.URL) }
+func (e *ResultAdded) Error() string  { return e.Plain() }
+
+// notAdded refuses a result that isn't there (ErrResultGone) or is already a tile (*ResultAdded).
 func notAdded(ctx context.Context, q querier, id int64) error {
 	var added int
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url))
-FROM scan_results r WHERE r.id = ?`, id).Scan(&added)
+	var name, address string
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url)),
+  `+tileNameSQL+`, coalesce(edit_url, url) FROM scan_results r WHERE r.id = ?`, id).Scan(&added, &name, &address)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrResultGone
 	}
@@ -567,8 +590,7 @@ FROM scan_results r WHERE r.id = ?`, id).Scan(&added)
 		return failure(changeFailed, "finding the result", err)
 	}
 	if added == 1 {
-		return refusedChange("that result is already a tile on a dashboard, so it can't be changed here any more. "+
-			"Change the tile instead", "result is Added")
+		return &ResultAdded{Name: name, URL: address}
 	}
 	return nil
 }
@@ -580,31 +602,35 @@ func SetResultCategory(ctx context.Context, db *sql.DB, id int64, category strin
 		if err := notAdded(ctx, q, id); err != nil {
 			return err
 		}
-		var old sql.NullInt64
-		if err := q.QueryRowContext(ctx, `SELECT category_id FROM scan_results WHERE id = ?`, id).Scan(&old); err != nil {
-			return failure(changeFailed, "finding the result", err)
-		}
-		var cat any
-		if category != "" {
-			c, ok, err := resolveCategory(ctx, q, DiscoveryCategories, category)
-			if err != nil {
-				return failure(changeFailed, "finding the category", err)
-			}
-			if !ok {
-				return refusedChange(categoryGone, "no category "+trunc(category))
-			}
-			cat = c
-		}
-		if _, err := q.ExecContext(ctx, `UPDATE scan_results SET category_id = ?, category_gone = 0 WHERE id = ?`, cat, id); err != nil {
-			return failure(changeFailed, "changing the result's category", err)
-		}
-		if old.Valid {
-			if err := sweepThin(ctx, q, DiscoveryCategories, old.Int64); err != nil {
-				return failure(changeFailed, "removing a category nothing uses", err)
-			}
-		}
-		return nil
+		return setCategory(ctx, q, id, category)
 	})
+}
+
+func setCategory(ctx context.Context, q querier, id int64, category string) error {
+	var old sql.NullInt64
+	if err := q.QueryRowContext(ctx, `SELECT category_id FROM scan_results WHERE id = ?`, id).Scan(&old); err != nil {
+		return failure(changeFailed, "finding the result", err)
+	}
+	var cat any
+	if category != "" {
+		c, ok, err := resolveCategory(ctx, q, DiscoveryCategories, category)
+		if err != nil {
+			return failure(changeFailed, "finding the category", err)
+		}
+		if !ok {
+			return refusedChange(categoryGone, "no category "+trunc(category))
+		}
+		cat = c
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE scan_results SET category_id = ?, category_gone = 0 WHERE id = ?`, cat, id); err != nil {
+		return failure(changeFailed, "changing the result's category", err)
+	}
+	if old.Valid {
+		if err := sweepThin(ctx, q, DiscoveryCategories, old.Int64); err != nil {
+			return failure(changeFailed, "removing a category nothing uses", err)
+		}
+	}
+	return nil
 }
 
 func editsRefused(e Edits) error {
@@ -623,10 +649,15 @@ func editsRefused(e Edits) error {
 		return refusedChange(fmt.Sprintf("the check's wait is from 1 to %d seconds", configdoc.MaxTileTimeoutSeconds),
 			strconv.Itoa(e.CheckTimeoutSeconds))
 	}
+	from := map[int]bool{}
 	for _, c := range e.UpCodes {
 		if c.From < 100 || c.To > 599 || c.From > c.To {
 			return refusedChange("each status code range runs from low to high, within 100 to 599", fmt.Sprint(c))
 		}
+		if from[c.From] {
+			return refusedChange("the status codes list the same code twice. Remove one, then try again", fmt.Sprint(c))
+		}
+		from[c.From] = true
 	}
 	return nil
 }
@@ -640,53 +671,134 @@ func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
 		if err := notAdded(ctx, q, id); err != nil {
 			return err
 		}
-		var old sql.NullInt64
-		err := q.QueryRowContext(ctx, `SELECT edit_icon_id FROM scan_results WHERE id = ?`, id).Scan(&old)
-		if err != nil {
-			return failure(changeFailed, "finding the result", err)
+		return setEdits(ctx, q, id, e)
+	})
+}
+
+func setEdits(ctx context.Context, q querier, id int64, e Edits) error {
+	var old sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT edit_icon_id FROM scan_results WHERE id = ?`, id).Scan(&old)
+	if err != nil {
+		return failure(changeFailed, "finding the result", err)
+	}
+	var choice, icon any
+	if e.Icon == PageIcon {
+		var page sql.NullString
+		if err := q.QueryRowContext(ctx, `SELECT page_icon_url FROM scan_results WHERE id = ?`, id).Scan(&page); err != nil {
+			return failure(changeFailed, "finding the result's page icon", err)
 		}
-		var choice, icon any
-		if e.Icon == PageIcon {
-			var page sql.NullString
-			if err := q.QueryRowContext(ctx, `SELECT page_icon_url FROM scan_results WHERE id = ?`, id).Scan(&page); err != nil {
-				return failure(changeFailed, "finding the result's page icon", err)
-			}
-			if !page.Valid {
-				return refusedChange("this page has no icon of its own. Choose another icon", "no page icon")
-			}
-			choice = PageIcon
-		} else if choice, icon, err = categoryIcon(ctx, q, e.Icon); err != nil {
-			return err
+		if !page.Valid {
+			return refusedChange("this page has no icon of its own. Choose another icon", "no page icon")
 		}
-		var status any
-		if e.StatusCheck != nil {
-			status = boolInt(*e.StatusCheck)
-		}
-		if _, err := q.ExecContext(ctx, `UPDATE scan_results SET edit_name = ?, edit_url = ?, edit_description = ?,
+		choice = PageIcon
+	} else if choice, icon, err = categoryIcon(ctx, q, e.Icon); err != nil {
+		return err
+	}
+	var status any
+	if e.StatusCheck != nil {
+		status = boolInt(*e.StatusCheck)
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE scan_results SET edit_name = ?, edit_url = ?, edit_description = ?,
   edit_icon_choice = ?, edit_icon_id = ?, edit_colour = ?, edit_opacity = ?, edit_text_opacity = ?, edit_icon_opacity = ?,
   edit_text_colour = ?, edit_icon_backing = ?, edit_open_mode = ?, edit_size = ?, edit_away_url = ?, edit_status_check = ?,
   edit_check_timeout_seconds = ?, edit_check_must_contain = ?, edited = ? WHERE id = ?`,
-			nullText(e.Name), nullText(e.URL), nullText(e.Description), choice, icon, nullText(e.Colour), e.Opacity,
-			e.TextOpacity, e.IconOpacity, nullText(e.TextColour), nullText(e.IconBacking), nullText(e.OpenMode),
-			nullText(e.Size), nullText(e.AwayURL), status, nullCount(e.CheckTimeoutSeconds), nullText(e.CheckMustContain), boolInt(e.Edited), id); err != nil {
-			return failure(changeFailed, "writing the result's changes", err)
+		nullText(e.Name), nullText(e.URL), nullText(e.Description), choice, icon, nullText(e.Colour), e.Opacity,
+		e.TextOpacity, e.IconOpacity, nullText(e.TextColour), nullText(e.IconBacking), nullText(e.OpenMode),
+		nullText(e.Size), nullText(e.AwayURL), status, nullCount(e.CheckTimeoutSeconds), nullText(e.CheckMustContain), boolInt(e.Edited), id); err != nil {
+		return failure(changeFailed, "writing the result's changes", err)
+	}
+	if _, err := q.ExecContext(ctx, `DELETE FROM scan_result_up_codes WHERE result_id = ?`, id); err != nil {
+		return failure(changeFailed, "replacing the result's status codes", err)
+	}
+	for _, c := range e.UpCodes {
+		if _, err := q.ExecContext(ctx, `INSERT INTO scan_result_up_codes (result_id, from_code, to_code) VALUES (?, ?, ?)`,
+			id, c.From, c.To); err != nil {
+			return failure(changeFailed, "writing the result's status codes", err)
 		}
-		if _, err := q.ExecContext(ctx, `DELETE FROM scan_result_up_codes WHERE result_id = ?`, id); err != nil {
-			return failure(changeFailed, "replacing the result's status codes", err)
+	}
+	if old.Valid {
+		if err := sweepThin(ctx, q, "icons", old.Int64); err != nil {
+			return failure(changeFailed, "removing an icon nothing uses", err)
 		}
-		for _, c := range e.UpCodes {
-			if _, err := q.ExecContext(ctx, `INSERT INTO scan_result_up_codes (result_id, from_code, to_code) VALUES (?, ?, ?)`,
-				id, c.From, c.To); err != nil {
-				return failure(changeFailed, "writing the result's status codes", err)
+	}
+	return nil
+}
+
+// ResultChange is one change to a result of the latest scan (PATCH /api/discovery/scan/results/{id}): each part
+// only when given (nil: left as it is).
+type ResultChange struct {
+	Choice   *string // none, ticked or ignored
+	Category *string // a key or "yours:<id>"; "" = Other
+	Edits    *Edits  // the Edit… changes, whole
+}
+
+// ChangeResult makes change to result id, all or nothing, in one transaction, and answers the result as it now
+// is (read as ReadScan reads it). A result that isn't there is ErrResultGone; one already a tile is refused
+// (*ResultAdded). When the change has edits, check is first given the result as it would be with them (the tile
+// Add would make from it is checked there, so a refusal is in the tile's words); its error is answered as it is,
+// and nothing is kept. A change to the latest scan's working list only: it makes no backup first (owner,
+// 2026-12-11, D1 "a").
+func ChangeResult(ctx context.Context, db *sql.DB, id int64, change ResultChange, check func(ShownResult) error) (*ShownResult, error) {
+	if change.Choice != nil && !contains(ResultChoices, *change.Choice) {
+		return nil, refusedChange(scanBadValue, "choice "+strconv.Quote(*change.Choice))
+	}
+	var shown *ShownResult
+	err := inTx(ctx, db, func(q querier) error {
+		if err := notAdded(ctx, q, id); err != nil {
+			return err
+		}
+		if change.Edits != nil && check != nil {
+			row, err := readResult(ctx, q, id)
+			if err != nil {
+				return err
+			}
+			row.Edits = *change.Edits
+			if err := check(*row); err != nil {
+				return err
 			}
 		}
-		if old.Valid {
-			if err := sweepThin(ctx, q, "icons", old.Int64); err != nil {
-				return failure(changeFailed, "removing an icon nothing uses", err)
+		if change.Choice != nil {
+			if err := setChoice(ctx, q, id, *change.Choice); err != nil {
+				return err
 			}
 		}
-		return nil
+		if change.Category != nil {
+			if err := setCategory(ctx, q, id, *change.Category); err != nil {
+				return err
+			}
+		}
+		if change.Edits != nil {
+			if err := editsRefused(*change.Edits); err != nil {
+				return err
+			}
+			if err := setEdits(ctx, q, id, *change.Edits); err != nil {
+				return err
+			}
+		}
+		var err error
+		shown, err = readResult(ctx, q, id)
+		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return shown, nil
+}
+
+// readResult is result id as ReadScan reads it, or ErrResultGone.
+func readResult(ctx context.Context, q querier, id int64) (*ShownResult, error) {
+	s, err := ReadScan(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if s != nil {
+		for i := range s.Results {
+			if s.Results[i].ID == id {
+				return &s.Results[i], nil
+			}
+		}
+	}
+	return nil, ErrResultGone
 }
 
 // LeftOut is scanfacts'.

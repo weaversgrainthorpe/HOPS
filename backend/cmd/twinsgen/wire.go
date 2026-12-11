@@ -122,6 +122,7 @@ func wireRoots() []any {
 		store.Notice{}, store.NoticeLink{}, store.NoticeLine{},
 		// Discovery's latest scan (phase 3.7b): GET /api/discovery/scan's answer, and a row's Edit… changes.
 		store.ScanAnswer{}, store.FileCheckAnswer{}, store.ScanStartAnswer{}, store.ScanCancelAnswer{}, store.ScanCleared{},
+		store.ResultAnswer{},
 		store.ScanLive{}, store.LatestScan{}, store.ShownResult{}, store.Edits{}, store.FileFacts{}, store.ScanFile{},
 		store.DomainCheck{}, store.ResultPath{}, store.LeftOut{}, store.Gateway{}, store.SlowHost{}, store.FileEntry{},
 		store.Warning{},

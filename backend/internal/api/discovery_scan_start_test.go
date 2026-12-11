@@ -442,11 +442,12 @@ func TestClearForgetsTheScansUnsavedWarnings(t *testing.T) {
 	}
 }
 
-// D1 (owner, 2026-12-11, "a"): starting a scan, a file check, Cancel and Clear make no backup first; a dashboard's
-// save still does (TestBackupsTablesBackupBeforeEachChange).
+// D1 (owner, 2026-12-11, "a"): starting a scan, a file check, Cancel, Clear and a change to a result (b8) make no
+// backup first; a dashboard's save still does (TestBackupsTablesBackupBeforeEachChange).
 func TestDiscoveryScanChangesMakeNoBackup(t *testing.T) {
 	for _, mp := range [][2]string{{http.MethodPost, "/api/discovery/scan"}, {http.MethodDelete, "/api/discovery/scan"},
-		{http.MethodPost, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scan/file"}} {
+		{http.MethodPost, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scan/file"},
+		{http.MethodPatch, "/api/discovery/scan/results/12"}} {
 		if tablesChange(mp[0], mp[1]) {
 			t.Errorf("%s %s takes a backup first", mp[0], mp[1])
 		}
@@ -455,7 +456,9 @@ func TestDiscoveryScanChangesMakeNoBackup(t *testing.T) {
 		}
 	}
 	for _, mp := range [][2]string{{http.MethodGet, "/api/discovery/scan"}, {http.MethodPut, "/api/discovery/scan"},
-		{http.MethodDelete, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scans"}, {http.MethodPost, "/api/discovery/scans/1/promote"}} {
+		{http.MethodDelete, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scans"}, {http.MethodPost, "/api/discovery/scans/1/promote"},
+		{http.MethodPost, "/api/discovery/scan/results/12"}, {http.MethodPatch, "/api/discovery/scan/results/"},
+		{http.MethodPatch, "/api/discovery/scan/results/12/x"}, {http.MethodPatch, "/api/discovery/scans/1/results/12"}} {
 		if lookOnlyOpenDiscovery(mp[0], mp[1]) {
 			t.Errorf("%s %s is open as one of Discovery's moved changes", mp[0], mp[1])
 		}
@@ -472,6 +475,11 @@ func TestDiscoveryScanChangesMakeNoBackup(t *testing.T) {
 		t.Fatalf("file check: %d %v", code, out)
 	}
 	waitIdle(t, r)
+	_, id := finishedInTables(t, store.ScanSink{DB: r.storeDB})
+	if code, resp := c.do(http.MethodPatch, resultPath(id), map[string]any{"choice": "ticked",
+		"edits": map[string]any{"name": "Films"}}); code != http.StatusOK {
+		t.Fatalf("a change to a result: %d %v", code, resp)
+	}
 	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusOK {
 		t.Fatalf("clear: %d %v", code, resp)
 	}

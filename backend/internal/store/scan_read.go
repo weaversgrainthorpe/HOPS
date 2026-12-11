@@ -608,6 +608,12 @@ type ScanCleared struct {
 	Cleared bool `json:"cleared"`
 }
 
+// ResultAnswer is PATCH /api/discovery/scan/results/{id}'s answer (phase 3.7b, the wire): the result as it now
+// reads, as in GET /api/discovery/scan.
+type ResultAnswer struct {
+	Result ShownResult `json:"result"`
+}
+
 // ScanLive is what HOPS is doing on the running scan, from memory (never stored).
 type ScanLive struct {
 	// Phase: the step it is on, in words ("" between steps).

@@ -153,9 +153,8 @@ type domainChecker struct {
 // domainRow is a saved row whose link was tried on a name: its id in the tables, what the check found, and
 // the name its tile would have.
 type domainRow struct {
-	id   int64
-	dc   scanfacts.DomainCheck
-	tile string
+	id int64
+	dc scanfacts.DomainCheck
 }
 
 // domainPage is one name's answer.
@@ -468,7 +467,7 @@ func (c *domainChecker) saved(name string, id int64, r scanfacts.NewResult) {
 		return
 	}
 	c.mu.Lock()
-	c.rows[name] = append(c.rows[name], domainRow{id: id, dc: *r.Domain, tile: tileNameOf(r)})
+	c.rows[name] = append(c.rows[name], domainRow{id: id, dc: *r.Domain})
 	c.mu.Unlock()
 }
 
@@ -492,7 +491,8 @@ func (c *domainChecker) notTried(hostname string, r *scanfacts.NewResult) {
 // neither). A row whose link a tile already has keeps its link (the tile has
 // it) and is marked so its line says so. It answers how many rows couldn't be
 // corrected, how many were already tiles, and the tile names of those that
-// couldn't be marked (the scan's warning names each). err is
+// couldn't be marked (the scan's warning names each, as the tile was named:
+// the name typed in Edit…, from the sink's answer). err is
 // scanfacts.ErrScanReplaced when the scan was replaced or cleared: nothing
 // more is written for it.
 func (c *domainChecker) revise(ctx context.Context, sink scanfacts.Sink, run scanfacts.Run) (failed, added int, unmarked []string, err error) {
@@ -506,7 +506,7 @@ func (c *domainChecker) revise(ctx context.Context, sink scanfacts.Sink, run sca
 	c.mu.Unlock()
 	for _, r := range fix {
 		dc := scanfacts.DomainCheck{Outcome: DomainShared, URL: r.dc.URL, AddressURL: r.dc.AddressURL}
-		changed, err := sink.SetResultDomain(ctx, run, r.id, dc.AddressURL, dc)
+		changed, tile, err := sink.SetResultDomain(ctx, run, r.id, dc.AddressURL, dc)
 		if errors.Is(err, scanfacts.ErrScanReplaced) {
 			return failed, added, unmarked, err
 		}
@@ -519,13 +519,13 @@ func (c *domainChecker) revise(ctx context.Context, sink scanfacts.Sink, run sca
 			// Already a tile: its link stays (the tile has it), its line
 			// says the name turned out shared, and the count is kept.
 			dc.Outcome = DomainSharedLate
-			if _, err := sink.SetResultDomain(ctx, run, r.id, "", dc); err != nil {
+			if _, _, err := sink.SetResultDomain(ctx, run, r.id, "", dc); err != nil {
 				if errors.Is(err, scanfacts.ErrScanReplaced) {
 					return failed, added, unmarked, err
 				}
 				slog.Error("discovery: couldn't mark a tile's row whose name is shared", "component", "discovery", "error", err)
 				// Named in the scan's warning (Task 161, M7): its own line can't say it.
-				unmarked = append(unmarked, r.tile)
+				unmarked = append(unmarked, tile)
 			}
 			added++
 			continue
@@ -536,15 +536,6 @@ func (c *domainChecker) revise(ctx context.Context, sink scanfacts.Sink, run sca
 		c.mu.Unlock()
 	}
 	return failed, added, unmarked, nil
-}
-
-// tileNameOf is the name a row's tile has: HOPS's suggestion, else its
-// address.
-func tileNameOf(r scanfacts.NewResult) string {
-	if r.Name != "" {
-		return r.Name
-	}
-	return r.Host
 }
 
 // logSummary writes the scan's counts to the log (the results page says

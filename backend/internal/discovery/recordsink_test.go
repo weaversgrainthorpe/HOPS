@@ -30,6 +30,9 @@ type recordSink struct {
 	// SetResultDomain fail when it changes only the check (no link).
 	tiles    map[string]bool
 	failMark error
+	// typed: the names typed in a row's Edit… (by result id), as the tables keep them: an Added row's answer names
+	// its tile by it, else by HOPS's name, else by its address.
+	typed map[int64]string
 	// lastID is the last result id given: ids never repeat across scans, as the tables' (AUTOINCREMENT).
 	lastID int64
 }
@@ -159,29 +162,37 @@ func (s *recordSink) AddResult(_ context.Context, run scanfacts.Run, r scanfacts
 	return s.lastID, nil
 }
 
-func (s *recordSink) SetResultDomain(_ context.Context, run scanfacts.Run, id int64, link string, dc scanfacts.DomainCheck) (bool, error) {
+func (s *recordSink) SetResultDomain(_ context.Context, run scanfacts.Run, id int64, link string, dc scanfacts.DomainCheck) (bool, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.in("result-domain", run, true); err != nil {
-		return false, err
+		return false, "", err
 	}
 	i := id - s.base - 1 // this scan's results are numbered on from the ids before it
 	if i < 0 || int(i) >= len(s.results) {
-		return false, scanfacts.ErrScanReplaced
+		return false, "", scanfacts.ErrScanReplaced
 	}
 	if link == "" && s.failMark != nil {
-		return false, s.failMark
+		return false, "", s.failMark
 	}
 	r := &s.results[i]
 	if link != "" && s.tiles[r.URL] {
-		return false, nil // Added: its link and its check are left as they are
+		// Added: its link and its check are left as they are; the answer names its tile.
+		tile := s.typed[id]
+		if tile == "" {
+			tile = r.Name
+		}
+		if tile == "" {
+			tile = r.Host
+		}
+		return false, tile, nil
 	}
 	r.Domain = &dc
 	if link == "" {
-		return false, nil
+		return false, "", nil
 	}
 	r.URL = link
-	return true, nil
+	return true, "", nil
 }
 
 func (s *recordSink) AddLeftOut(_ context.Context, run scanfacts.Run, l scanfacts.LeftOut) error {

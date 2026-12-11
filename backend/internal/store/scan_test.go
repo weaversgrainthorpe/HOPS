@@ -641,7 +641,7 @@ func TestAResultIdNeverRepeatsAcrossScans(t *testing.T) {
 			if err := SetResultChoice(ctx, db, old, "ticked"); !errors.Is(err, ErrResultGone) {
 				t.Errorf("round %d: ticking an earlier scan's result %d: %v, want ErrResultGone", i, old, err)
 			}
-			if _, err := SetResultDomain(ctx, db, run, old, "", DomainCheck{Outcome: "same", URL: "https://nas.example.lan/",
+			if _, _, err := SetResultDomain(ctx, db, run, old, "", DomainCheck{Outcome: "same", URL: "https://nas.example.lan/",
 				AddressURL: "http://192.168.1.10:32400/"}); !errors.Is(err, ErrResultGone) {
 				t.Errorf("round %d: an earlier scan's result %d's domain check: %v, want ErrResultGone", i, old, err)
 			}
@@ -674,7 +674,7 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://pi.example.lan/');`
 		changed bool
 	}{{free, "nas", true}, {added, "pi", false}} {
 		dc := DomainCheck{Outcome: "shared", URL: "https://" + c.host + ".example.lan/", AddressURL: "http://" + c.host + "/"}
-		changed, err := SetResultDomain(ctx, db, run, c.id, "http://"+c.host+"/", dc)
+		changed, _, err := SetResultDomain(ctx, db, run, c.id, "http://"+c.host+"/", dc)
 		must(t, err)
 		if changed != c.changed {
 			t.Errorf("%s: link changed %v, want %v", c.host, changed, c.changed)
@@ -692,7 +692,7 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://pi.example.lan/');`
 	late := DomainCheck{Outcome: "shared-after-added", URL: "https://pi.example.lan/", AddressURL: "http://pi/"}
 	mustExec(t, db, `CREATE TRIGGER no_late BEFORE UPDATE ON scan_results WHEN NEW.domain_check = 'shared-after-added'
 BEGIN SELECT RAISE(ABORT, 'refused'); END`)
-	if _, err := SetResultDomain(ctx, db, run, added, "", late); err == nil {
+	if _, _, err := SetResultDomain(ctx, db, run, added, "", late); err == nil {
 		t.Fatal("the refused write went through")
 	}
 	mustExec(t, db, `DROP TRIGGER no_late`)
@@ -701,14 +701,14 @@ BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 	if r := got.Results[1]; r.URL != "https://pi.example.lan/" || r.Domain.Outcome != "same" {
 		t.Errorf("after a failed late mark: %+v %+v", r.URL, r.Domain)
 	}
-	changed, err := SetResultDomain(ctx, db, run, added, "", late)
+	changed, _, err := SetResultDomain(ctx, db, run, added, "", late)
 	must(t, err)
 	got, err = ReadScan(ctx, db)
 	must(t, err)
 	if r := got.Results[1]; changed || r.URL != "https://pi.example.lan/" || r.Domain.Outcome != "shared-after-added" {
 		t.Errorf("after the late mark: changed %v, %+v %+v", changed, r.URL, r.Domain)
 	}
-	if _, err := SetResultDomain(ctx, db, run, 99, "", DomainCheck{Outcome: "same", URL: "https://x/", AddressURL: "http://x/"}); !errors.Is(err, ErrResultGone) {
+	if _, _, err := SetResultDomain(ctx, db, run, 99, "", DomainCheck{Outcome: "same", URL: "https://x/", AddressURL: "http://x/"}); !errors.Is(err, ErrResultGone) {
 		t.Errorf("a result not there: %v", err)
 	}
 }
@@ -800,7 +800,8 @@ func TestCategoryEditedMarkAndPageIcon(t *testing.T) {
 INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
 INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Plex');
 INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.168.1.10/');`)
-	if err := SetResultCategory(ctx, db, id, "media"); !errors.As(err, &r) {
+	var added *ResultAdded
+	if err := SetResultCategory(ctx, db, id, "media"); !errors.As(err, &added) {
 		t.Errorf("an Added result's category changed: %v", err)
 	}
 }
@@ -941,9 +942,9 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.168.1.10/');`)
 		"choice": SetResultChoice(ctx, db, id, "ticked"),
 		"edits":  SetResultEdits(ctx, db, id, Edits{Name: "Twice"}),
 	} {
-		var r *Refused
-		if !errors.As(err, &r) || !strings.Contains(r.Plain(), "already a tile on a dashboard") {
-			t.Errorf("%s on an Added result: %v, want the refusal SetResultCategory gives", name, err)
+		var r *ResultAdded
+		if !errors.As(err, &r) || !strings.Contains(r.Plain(), "already a tile on a dashboard") || r.Name != "Plex" {
+			t.Errorf("%s on an Added result: %v, want the refusal SetResultCategory gives, naming its tile", name, err)
 		}
 	}
 	got, err := ReadScan(ctx, db)

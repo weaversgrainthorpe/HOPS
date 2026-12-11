@@ -731,6 +731,11 @@ export interface ScanCleared {
   cleared: boolean;
 }
 
+/** Go: store.ResultAnswer */
+export interface ResultAnswer {
+  result: ShownResult;
+}
+
 /** Go: store.ScanLive */
 export interface ScanLive {
   phase: string;

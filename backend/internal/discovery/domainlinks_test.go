@@ -543,7 +543,9 @@ func TestDomainCheckLateSharedTileIsSaid(t *testing.T) {
 }
 
 // Task 161 (M7): a tile's row that couldn't be marked as shared is named,
-// for the scan's warning, never only in the log.
+// for the scan's warning, never only in the log. It is named as its tile
+// was: the name typed in the row's Edit… before Add (phase 3.7b, a7 owed 2),
+// from the sink's answer; else HOPS's name.
 func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 	domainSites(t, map[string][]string{"tiled.example.com": {"127.0.0.1"}},
 		map[string]http.Handler{"tiled.example.com": bodyPage("ProxApp")})
@@ -551,17 +553,23 @@ func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 	c := newDomainChecker("example.com", testDomainDets, nil)
 	main := proxRow("192.0.2.100")
 	main.Name = "Proxmox (main)"
-	applyAndSave(t, c, s, run, "tiled.internal", main)
+	id := applyAndSave(t, c, s, run, "tiled.internal", main)
+	s.typed = map[int64]string{id: "Shelf server"} // renamed in Edit…, then added as a tile
 	s.tiles = map[string]bool{domainLinkURL("tiled.example.com"): true}
 	applyAndSave(t, c, s, run, "tiled.lan", proxRow("192.0.2.101"))
 	s.failMark = errors.New("disk full")
-	// Named as its tile would be, and said as a scan warning.
+	// Named as its tile is, and said as a scan warning.
 	_, added, unmarked, err := c.revise(context.Background(), s, run)
-	if added != 1 || len(unmarked) != 1 || unmarked[0] != "Proxmox (main)" || err != nil {
-		t.Fatalf("added %d, unmarked %q, %v", added, unmarked, err)
+	if added != 1 || len(unmarked) != 1 || unmarked[0] != "Shelf server" || err != nil {
+		t.Fatalf("added %d, unmarked %q, %v; want the tile named as typed", added, unmarked, err)
 	}
-	if w := unmarkedWarnings(unmarked); len(w) != 1 || w[0] != (scanfacts.Warning{Kind: scanfacts.WarnTileNotMarked, Subject: "Proxmox (main)"}) {
+	if w := unmarkedWarnings(unmarked); len(w) != 1 || w[0] != (scanfacts.Warning{Kind: scanfacts.WarnTileNotMarked, Subject: "Shelf server"}) {
 		t.Errorf("warning = %+v, want the tile-not-marked warning naming the tile", w)
+	}
+	// Not renamed: HOPS's name.
+	s.typed = nil
+	if _, _, unmarked, _ = c.revise(context.Background(), s, run); len(unmarked) != 1 || unmarked[0] != "Proxmox (main)" {
+		t.Errorf("unmarked %q, want HOPS's name when none was typed", unmarked)
 	}
 	// Its line still says what the scan first found: never "shared … using the address" while its link is
 	// still the name (review 3.7a M5).

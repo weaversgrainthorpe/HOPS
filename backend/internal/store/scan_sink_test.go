@@ -236,7 +236,7 @@ func TestTheTablesTakeEveryResultTheEngineWrites(t *testing.T) {
 	}
 	for _, dc := range checks {
 		dc.URL, dc.AddressURL = "https://media.example.lan/", addr
-		if _, err := sink.SetResultDomain(ctx, run, ids[0], "", dc); err != nil {
+		if _, _, err := sink.SetResultDomain(ctx, run, ids[0], "", dc); err != nil {
 			t.Fatalf("%+v: %v (%s)", dc, err, detailOf(err))
 		}
 		got, err := ReadScan(ctx, db)
@@ -253,7 +253,7 @@ func TestTheTablesTakeEveryResultTheEngineWrites(t *testing.T) {
 		}
 	}
 	// revise: back to its address, said as shared; a link a tile has is kept.
-	changed, err := sink.SetResultDomain(ctx, run, ids[0], addr, DomainCheck{Outcome: discovery.DomainShared,
+	changed, _, err := sink.SetResultDomain(ctx, run, ids[0], addr, DomainCheck{Outcome: discovery.DomainShared,
 		URL: "https://media.example.lan/", AddressURL: addr})
 	if err != nil || !changed {
 		t.Fatalf("revise: changed %v, %v", changed, err)
@@ -288,7 +288,7 @@ func TestADomainCheckThatMetAnErrorPageSaysItsCode(t *testing.T) {
 	if w, want := words(), "media.example.lan: a different app (an error page, code 502), using the address"; w != want {
 		t.Errorf("written with the result: %q\n    want %q", w, want)
 	}
-	if _, err := sink.SetResultDomain(ctx, run, id, "", DomainCheck{Outcome: discovery.DomainDifferent,
+	if _, _, err := sink.SetResultDomain(ctx, run, id, "", DomainCheck{Outcome: discovery.DomainDifferent,
 		URL: "https://media.example.lan/", AddressURL: addr, ErrorCode: 404}); err != nil {
 		t.Fatalf("revise: %v (%s)", err, detailOf(err))
 	}
@@ -296,7 +296,7 @@ func TestADomainCheckThatMetAnErrorPageSaysItsCode(t *testing.T) {
 		t.Errorf("revised: %q\n    want %q", w, want)
 	}
 	// Nothing named it and it wasn't an error page: not recognised, with no code.
-	if _, err := sink.SetResultDomain(ctx, run, id, "", DomainCheck{Outcome: discovery.DomainDifferent,
+	if _, _, err := sink.SetResultDomain(ctx, run, id, "", DomainCheck{Outcome: discovery.DomainDifferent,
 		URL: "https://media.example.lan/", AddressURL: addr}); err != nil {
 		t.Fatalf("revise: %v (%s)", err, detailOf(err))
 	}
@@ -312,7 +312,7 @@ func TestADomainCheckThatMetAnErrorPageSaysItsCode(t *testing.T) {
 		dc.URL, dc.AddressURL = "https://media.example.lan/", addr
 		// Refused by HOPS's own check, in its words, before the database's rule is reached.
 		var ref *Refused
-		if _, err := sink.SetResultDomain(ctx, run, id, "", dc); !errors.As(err, &ref) || !strings.HasSuffix(ref.What, scanBadValue) {
+		if _, _, err := sink.SetResultDomain(ctx, run, id, "", dc); !errors.As(err, &ref) || !strings.HasSuffix(ref.What, scanBadValue) {
 			t.Errorf("%+v: %v", dc, err)
 		}
 		bad := r

@@ -36,7 +36,7 @@ func (s ScanSink) AddResult(ctx context.Context, run Run, r NewResult) (int64, e
 	return AddResult(ctx, s.DB, run, r)
 }
 
-func (s ScanSink) SetResultDomain(ctx context.Context, run Run, id int64, link string, dc DomainCheck) (bool, error) {
+func (s ScanSink) SetResultDomain(ctx context.Context, run Run, id int64, link string, dc DomainCheck) (bool, string, error) {
 	return SetResultDomain(ctx, s.DB, run, id, link, dc)
 }
 
