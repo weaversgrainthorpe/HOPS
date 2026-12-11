@@ -483,14 +483,32 @@ func TestBundledDetectorsWellFormed(t *testing.T) {
 		if !IsBuiltinCategory(hp.category) {
 			t.Errorf("%s: unknown category %q", hp.id, hp.category)
 		}
-		if strings.Contains(hp.icon, ":") {
-			// Iconify names must be in the offline bundle's keep-list.
-			if !kept[hp.icon] {
-				t.Errorf("%s: iconify icon %q not in frontend/scripts/icon-keep.txt", hp.id, hp.icon)
-			}
-		} else if _, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+hp.icon+".svg"); err != nil {
-			t.Errorf("%s: dashboard icon %q not bundled", hp.id, hp.icon)
+		checkIconShips(t, hp.id, hp.icon, kept)
+	}
+	// The passive answers' own icons (mDNS, SNMP, SSDP) are pointers too; mDNS names two apps.
+	for _, svc := range []string{"_homeassistant._tcp.local.", "_plex._tcp.local."} {
+		_, icon, _, _ := mdnsSuggest("192.0.2.1", "", mdnsInstance{Service: svc})
+		checkIconShips(t, "mDNS "+svc, icon, kept)
+	}
+}
+
+// checkIconShips: icon is a pointer (owner ruling 2026-12-11: one way to name an icon) naming an icon that
+// ships with HOPS: "app:<name>" a bundled Dashboard Icon, any other "<set>:<name>" an Iconify icon in the
+// offline bundle's keep-list. A bare name is never written.
+func checkIconShips(t *testing.T, who, icon string, kept map[string]bool) {
+	t.Helper()
+	if app, ok := strings.CutPrefix(icon, "app:"); ok {
+		if _, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+app+".svg"); err != nil {
+			t.Errorf("%s: app icon %q isn't bundled", who, icon)
 		}
+		return
+	}
+	if !strings.Contains(icon, ":") {
+		t.Errorf("%s: icon %q isn't a pointer (app:<name> or <set>:<name>)", who, icon)
+		return
+	}
+	if !kept[icon] {
+		t.Errorf("%s: iconify icon %q not in frontend/scripts/icon-keep.txt", who, icon)
 	}
 }
 

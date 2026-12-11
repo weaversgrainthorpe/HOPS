@@ -50,7 +50,7 @@ func coreDetectors() []Detector {
 func bundledDetectors() []Detector {
 	return []Detector{
 		httpFingerprintDetector{
-			id: "core/pihole", name: "Pi-hole", icon: "pi-hole", category: CategoryNetwork,
+			id: "core/pihole", name: "Pi-hole", icon: "app:pi-hole", category: CategoryNetwork,
 			description:   "Network-wide ad blocker",
 			ports:         []int{80, 443},
 			paths:         []string{"/admin/"},
@@ -67,7 +67,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/proxmox", name: "Proxmox VE", icon: "proxmox", category: CategoryVirtualization,
+			id: "core/proxmox", name: "Proxmox VE", icon: "app:proxmox", category: CategoryVirtualization,
 			description:   "Proxmox Virtual Environment",
 			ports:         []int{8006},
 			bodyContains:  []string{"Proxmox Virtual Environment", "PVEAuthCookie"},
@@ -76,7 +76,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/homeassistant", name: "Home Assistant", icon: "home-assistant", category: CategoryAutomation,
+			id: "core/homeassistant", name: "Home Assistant", icon: "app:home-assistant", category: CategoryAutomation,
 			description:   "Home automation",
 			ports:         []int{8123},
 			bodyContains:  []string{"Home Assistant", "home-assistant"},
@@ -85,7 +85,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/plex", name: "Plex", icon: "plex", category: CategoryMedia,
+			id: "core/plex", name: "Plex", icon: "app:plex", category: CategoryMedia,
 			description:  "Plex media server",
 			ports:        []int{32400},
 			paths:        []string{"/identity"},
@@ -94,7 +94,7 @@ func bundledDetectors() []Detector {
 			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/jellyfin", name: "Jellyfin", icon: "jellyfin", category: CategoryMedia,
+			id: "core/jellyfin", name: "Jellyfin", icon: "app:jellyfin", category: CategoryMedia,
 			description: "Jellyfin media server",
 			ports:       []int{8096},
 			paths:       []string{"/web/index.html", "/System/Info/Public"},
@@ -107,7 +107,7 @@ func bundledDetectors() []Detector {
 			confidence:           ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/sonarr", name: "Sonarr", icon: "sonarr", category: CategoryDownloads,
+			id: "core/sonarr", name: "Sonarr", icon: "app:sonarr", category: CategoryDownloads,
 			description:   "TV series automation",
 			ports:         []int{8989},
 			paths:         []string{"/login", "/initialize.js"},
@@ -116,7 +116,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/radarr", name: "Radarr", icon: "radarr", category: CategoryDownloads,
+			id: "core/radarr", name: "Radarr", icon: "app:radarr", category: CategoryDownloads,
 			description:   "Movie automation",
 			ports:         []int{7878},
 			paths:         []string{"/login", "/initialize.js"},
@@ -125,7 +125,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/prowlarr", name: "Prowlarr", icon: "prowlarr", category: CategoryDownloads,
+			id: "core/prowlarr", name: "Prowlarr", icon: "app:prowlarr", category: CategoryDownloads,
 			description:   "Indexer manager",
 			ports:         []int{9696},
 			paths:         []string{"/login", "/initialize.js"},
@@ -134,7 +134,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/lidarr", name: "Lidarr", icon: "lidarr", category: CategoryDownloads,
+			id: "core/lidarr", name: "Lidarr", icon: "app:lidarr", category: CategoryDownloads,
 			description:   "Music automation",
 			ports:         []int{8686},
 			paths:         []string{"/login", "/initialize.js"},
@@ -143,7 +143,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/bazarr", name: "Bazarr", icon: "bazarr", category: CategoryDownloads,
+			id: "core/bazarr", name: "Bazarr", icon: "app:bazarr", category: CategoryDownloads,
 			description:   "Subtitle automation",
 			ports:         []int{6767},
 			paths:         []string{"/login"},
@@ -152,7 +152,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/overseerr", name: "Overseerr", icon: "overseerr", category: CategoryDownloads,
+			id: "core/overseerr", name: "Overseerr", icon: "app:overseerr", category: CategoryDownloads,
 			description:   "Media request management",
 			ports:         []int{5055},
 			paths:         []string{"/login", "/api/v1/status"},
@@ -164,7 +164,7 @@ func bundledDetectors() []Detector {
 			confidence:           ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/tautulli", name: "Tautulli", icon: "tautulli", category: CategoryMedia,
+			id: "core/tautulli", name: "Tautulli", icon: "app:tautulli", category: CategoryMedia,
 			description:   "Plex monitoring",
 			ports:         []int{8181},
 			paths:         []string{"/auth/login"},
@@ -173,7 +173,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/npm", name: "Nginx Proxy Manager", icon: "nginx-proxy-manager", category: CategoryNetwork,
+			id: "core/npm", name: "Nginx Proxy Manager", icon: "app:nginx-proxy-manager", category: CategoryNetwork,
 			description:   "Nginx Proxy Manager",
 			ports:         []int{81},
 			paths:         []string{"/login", "/api/"},
@@ -182,7 +182,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/portainer", name: "Portainer", icon: "portainer", category: CategoryVirtualization,
+			id: "core/portainer", name: "Portainer", icon: "app:portainer", category: CategoryVirtualization,
 			description:   "Container management",
 			ports:         []int{9000, 9443},
 			paths:         []string{"/api/system/status", "/api/system/info"},
@@ -191,7 +191,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/cockpit", name: "Cockpit", icon: "cockpit", category: CategoryMonitoring,
+			id: "core/cockpit", name: "Cockpit", icon: "app:cockpit", category: CategoryMonitoring,
 			description:   "Server admin console",
 			ports:         []int{9090},
 			bodyContains:  []string{"Cockpit", "id=\"cockpit-bus\""},
@@ -199,7 +199,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/adguard", name: "AdGuard Home", icon: "adguard-home", category: CategoryNetwork,
+			id: "core/adguard", name: "AdGuard Home", icon: "app:adguard-home", category: CategoryNetwork,
 			description:   "AdGuard Home DNS / ad blocker",
 			ports:         []int{3000, 80},
 			paths:         []string{"/control/status"},
@@ -208,7 +208,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/grafana", name: "Grafana", icon: "grafana", category: CategoryMonitoring,
+			id: "core/grafana", name: "Grafana", icon: "app:grafana", category: CategoryMonitoring,
 			description:   "Grafana dashboards",
 			ports:         []int{3000},
 			paths:         []string{"/login", "/api/health"},
@@ -218,7 +218,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/uptime-kuma", name: "Uptime Kuma", icon: "uptime-kuma", category: CategoryMonitoring,
+			id: "core/uptime-kuma", name: "Uptime Kuma", icon: "app:uptime-kuma", category: CategoryMonitoring,
 			description: "Self-hosted uptime monitor",
 			ports:       []int{3001, 3000},
 			// UK redirects "/" to "/dashboard" (302) with an empty body;
@@ -232,7 +232,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/vaultwarden", name: "Vaultwarden", icon: "vaultwarden", category: CategoryAuth,
+			id: "core/vaultwarden", name: "Vaultwarden", icon: "app:vaultwarden", category: CategoryAuth,
 			description:   "Vaultwarden password manager",
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/alive", "/#/login"},
@@ -241,7 +241,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/unifi", name: "UniFi Controller", icon: "unifi", category: CategoryNetwork,
+			id: "core/unifi", name: "UniFi Controller", icon: "app:unifi", category: CategoryNetwork,
 			description:   "Ubiquiti UniFi Controller",
 			ports:         []int{8443},
 			paths:         []string{"/manage/account/login"},
@@ -251,7 +251,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/truenas", name: "TrueNAS", icon: "truenas", category: CategoryStorage,
+			id: "core/truenas", name: "TrueNAS", icon: "app:truenas", category: CategoryStorage,
 			description:   "TrueNAS storage",
 			ports:         []int{80, 443},
 			bodyContains:  []string{"TrueNAS", "FreeNAS"},
@@ -259,7 +259,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/dozzle", name: "Dozzle", icon: "dozzle", category: CategoryVirtualization,
+			id: "core/dozzle", name: "Dozzle", icon: "app:dozzle", category: CategoryVirtualization,
 			description:   "Docker log viewer",
 			ports:         []int{8080},
 			bodyContains:  []string{"Dozzle"},
@@ -267,7 +267,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/opnsense", name: "OPNsense", icon: "opnsense", category: CategoryNetwork,
+			id: "core/opnsense", name: "OPNsense", icon: "app:opnsense", category: CategoryNetwork,
 			description:   "OPNsense firewall",
 			ports:         []int{80, 443, 8443},
 			titleContains: []string{"OPNsense"},
@@ -281,7 +281,7 @@ func bundledDetectors() []Detector {
 			confidence: ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/pfsense", name: "pfSense", icon: "pfsense", category: CategoryNetwork,
+			id: "core/pfsense", name: "pfSense", icon: "app:pfsense", category: CategoryNetwork,
 			description:   "pfSense firewall",
 			ports:         []int{80, 443},
 			titleContains: []string{"pfSense"},
@@ -289,7 +289,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/ntfy", name: "ntfy", icon: "ntfy", category: CategoryNotifications,
+			id: "core/ntfy", name: "ntfy", icon: "app:ntfy", category: CategoryNotifications,
 			description:   "ntfy push notifications",
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/v1/health"},
@@ -298,7 +298,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/reolink", name: "Reolink", icon: "reolink", category: CategorySurveillance,
+			id: "core/reolink", name: "Reolink", icon: "app:reolink", category: CategorySurveillance,
 			description:   "Reolink camera / NVR",
 			ports:         []int{80, 443},
 			titleContains: []string{"Reolink"},
@@ -306,7 +306,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/tplink-deco", name: "TP-Link Deco", icon: "tp-link", category: CategoryIoT,
+			id: "core/tplink-deco", name: "TP-Link Deco", icon: "app:tp-link", category: CategoryIoT,
 			description: "TP-Link Deco mesh node",
 			ports:       []int{80, 443},
 			paths:       []string{"/webpages/index.html", "/webpages/login.html"},
@@ -326,7 +326,7 @@ func bundledDetectors() []Detector {
 			confidence: ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/tplink-switch", name: "TP-Link switch", icon: "tp-link", category: CategoryNetwork,
+			id: "core/tplink-switch", name: "TP-Link switch", icon: "app:tp-link", category: CategoryNetwork,
 			description: "TP-Link switch web page",
 			ports:       []int{80, 443},
 			// Task 121: the older TP-Link "Easy Smart"-style sign-in page: a
@@ -339,7 +339,7 @@ func bundledDetectors() []Detector {
 			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/qnap", name: "QNAP", icon: "qnap", category: CategoryStorage,
+			id: "core/qnap", name: "QNAP", icon: "app:qnap", category: CategoryStorage,
 			description: "QNAP NAS",
 			ports:       []int{80, 443, 8080, 8081, 5000},
 			// QNAP's root path is a JS redirect with no identifying
@@ -352,7 +352,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/synology", name: "Synology DSM", icon: "synology", category: CategoryStorage,
+			id: "core/synology", name: "Synology DSM", icon: "app:synology", category: CategoryStorage,
 			description:   "Synology DiskStation Manager",
 			ports:         []int{5000, 5001},
 			paths:         []string{"/webman/index.cgi"},
@@ -361,7 +361,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/frigate", name: "Frigate", icon: "frigate", category: CategorySurveillance,
+			id: "core/frigate", name: "Frigate", icon: "app:frigate", category: CategorySurveillance,
 			description:   "Frigate NVR",
 			ports:         []int{5000, 8971},
 			paths:         []string{"/api/version", "/api/config"},
@@ -370,7 +370,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/immich", name: "Immich", icon: "immich", category: CategoryPhotos,
+			id: "core/immich", name: "Immich", icon: "app:immich", category: CategoryPhotos,
 			description:   "Immich photo / video manager",
 			ports:         []int{2283, 80, 443},
 			paths:         []string{"/api/server/ping", "/auth/login"},
@@ -382,7 +382,7 @@ func bundledDetectors() []Detector {
 			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/pigallery2", name: "PiGallery2", icon: "pigallery2", category: CategoryPhotos,
+			id: "core/pigallery2", name: "PiGallery2", icon: "app:pigallery2", category: CategoryPhotos,
 			description: "PiGallery2 photo gallery",
 			ports:       []int{80, 3000},
 			// Every PiGallery2 answers with this header, on every page, and
@@ -396,7 +396,7 @@ func bundledDetectors() []Detector {
 			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/paperless-ngx", name: "Paperless-ngx", icon: "paperless-ngx", category: CategoryDocuments,
+			id: "core/paperless-ngx", name: "Paperless-ngx", icon: "app:paperless-ngx", category: CategoryDocuments,
 			description:   "Paperless-ngx document management",
 			ports:         []int{8000, 80, 443},
 			paths:         []string{"/accounts/login/"},
@@ -405,7 +405,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/nextcloud", name: "Nextcloud", icon: "nextcloud", category: CategoryStorage,
+			id: "core/nextcloud", name: "Nextcloud", icon: "app:nextcloud", category: CategoryStorage,
 			description:   "Nextcloud",
 			ports:         []int{80, 443},
 			paths:         []string{"/status.php", "/login"},
@@ -414,7 +414,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/gitea", name: "Gitea", icon: "gitea", category: CategoryCode,
+			id: "core/gitea", name: "Gitea", icon: "app:gitea", category: CategoryCode,
 			description:   "Gitea self-hosted Git",
 			ports:         []int{3000, 80, 443},
 			titleContains: []string{"Gitea"},
@@ -422,7 +422,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/syncthing", name: "Syncthing", icon: "syncthing", category: CategoryStorage,
+			id: "core/syncthing", name: "Syncthing", icon: "app:syncthing", category: CategoryStorage,
 			description:   "Syncthing file sync",
 			ports:         []int{8384},
 			titleContains: []string{"Syncthing"},
@@ -430,7 +430,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/qbittorrent", name: "qBittorrent", icon: "qbittorrent", category: CategoryDownloads,
+			id: "core/qbittorrent", name: "qBittorrent", icon: "app:qbittorrent", category: CategoryDownloads,
 			description:   "qBittorrent web UI",
 			ports:         []int{8080, 8090},
 			titleContains: []string{"qBittorrent"},
@@ -438,7 +438,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/transmission", name: "Transmission", icon: "transmission", category: CategoryDownloads,
+			id: "core/transmission", name: "Transmission", icon: "app:transmission", category: CategoryDownloads,
 			description:   "Transmission web UI",
 			ports:         []int{9091},
 			titleContains: []string{"Transmission"},
@@ -447,7 +447,7 @@ func bundledDetectors() []Detector {
 		},
 		// ---- Additional HTTP detectors (Phase 3.1 expansion) ----
 		httpFingerprintDetector{
-			id: "core/audiobookshelf", name: "Audiobookshelf", icon: "audiobookshelf", category: CategoryMedia,
+			id: "core/audiobookshelf", name: "Audiobookshelf", icon: "app:audiobookshelf", category: CategoryMedia,
 			description:   "Audiobook & podcast server",
 			ports:         []int{13378, 8765, 80, 443},
 			paths:         []string{"/ping", "/login"},
@@ -456,7 +456,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/calibre-web", name: "Calibre-web", icon: "calibre-web", category: CategoryDocuments,
+			id: "core/calibre-web", name: "Calibre-web", icon: "app:calibre-web", category: CategoryDocuments,
 			description:   "Calibre-web e-book server",
 			ports:         []int{8083, 80, 443},
 			paths:         []string{"/login"},
@@ -465,7 +465,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/navidrome", name: "Navidrome", icon: "navidrome", category: CategoryMedia,
+			id: "core/navidrome", name: "Navidrome", icon: "app:navidrome", category: CategoryMedia,
 			description:   "Navidrome music server",
 			ports:         []int{4533, 80, 443},
 			paths:         []string{"/app/", "/api/ping"},
@@ -474,7 +474,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/mealie", name: "Mealie", icon: "mealie", category: CategoryDocuments,
+			id: "core/mealie", name: "Mealie", icon: "app:mealie", category: CategoryDocuments,
 			description:   "Mealie recipe manager",
 			ports:         []int{9925, 9000, 80, 443},
 			paths:         []string{"/api/app/about"},
@@ -483,7 +483,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/linkding", name: "Linkding", icon: "linkding", category: CategoryDocuments,
+			id: "core/linkding", name: "Linkding", icon: "app:linkding", category: CategoryDocuments,
 			description:   "Linkding bookmark manager",
 			ports:         []int{9090, 80, 443},
 			paths:         []string{"/login/", "/api/health"},
@@ -492,7 +492,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/freshrss", name: "FreshRSS", icon: "freshrss", category: CategoryDocuments,
+			id: "core/freshrss", name: "FreshRSS", icon: "app:freshrss", category: CategoryDocuments,
 			description:   "FreshRSS feed reader",
 			ports:         []int{80, 443},
 			paths:         []string{"/i/", "/p/i/"},
@@ -501,7 +501,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/miniflux", name: "Miniflux", icon: "miniflux", category: CategoryDocuments,
+			id: "core/miniflux", name: "Miniflux", icon: "app:miniflux", category: CategoryDocuments,
 			description:   "Miniflux feed reader",
 			ports:         []int{8080, 80, 443},
 			paths:         []string{"/login", "/healthcheck"},
@@ -510,7 +510,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/mattermost", name: "Mattermost", icon: "mattermost", category: CategoryOther,
+			id: "core/mattermost", name: "Mattermost", icon: "app:mattermost", category: CategoryOther,
 			description:   "Mattermost team chat",
 			ports:         []int{8065, 80, 443},
 			paths:         []string{"/api/v4/system/ping"},
@@ -519,7 +519,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/rocketchat", name: "Rocket.Chat", icon: "rocket-chat", category: CategoryOther,
+			id: "core/rocketchat", name: "Rocket.Chat", icon: "app:rocket-chat", category: CategoryOther,
 			description:   "Rocket.Chat team chat",
 			ports:         []int{3000, 80, 443},
 			paths:         []string{"/api/info"},
@@ -528,7 +528,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/seafile", name: "Seafile", icon: "seafile", category: CategoryStorage,
+			id: "core/seafile", name: "Seafile", icon: "app:seafile", category: CategoryStorage,
 			description:   "Seafile file hosting",
 			ports:         []int{8000, 80, 443},
 			paths:         []string{"/accounts/login/", "/api2/ping/"},
@@ -537,7 +537,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/owncloud", name: "ownCloud", icon: "owncloud", category: CategoryStorage,
+			id: "core/owncloud", name: "ownCloud", icon: "app:owncloud", category: CategoryStorage,
 			description:   "ownCloud file hosting",
 			ports:         []int{80, 443},
 			paths:         []string{"/status.php", "/login"},
@@ -546,7 +546,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/vikunja", name: "Vikunja", icon: "vikunja", category: CategoryDocuments,
+			id: "core/vikunja", name: "Vikunja", icon: "app:vikunja", category: CategoryDocuments,
 			description:   "Vikunja task management",
 			ports:         []int{3456, 80, 443},
 			paths:         []string{"/api/v1/info"},
@@ -555,7 +555,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/wikijs", name: "Wiki.js", icon: "wikijs", category: CategoryDocuments,
+			id: "core/wikijs", name: "Wiki.js", icon: "app:wikijs", category: CategoryDocuments,
 			description:   "Wiki.js wiki",
 			ports:         []int{3000, 80, 443},
 			paths:         []string{"/login", "/healthz"},
@@ -564,7 +564,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/bookstack", name: "BookStack", icon: "bookstack", category: CategoryDocuments,
+			id: "core/bookstack", name: "BookStack", icon: "app:bookstack", category: CategoryDocuments,
 			description:   "BookStack wiki",
 			ports:         []int{8080, 80, 443},
 			paths:         []string{"/login"},
@@ -573,7 +573,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/minio", name: "MinIO", icon: "minio", category: CategoryStorage,
+			id: "core/minio", name: "MinIO", icon: "app:minio", category: CategoryStorage,
 			description:   "MinIO object storage",
 			ports:         []int{9000, 9001, 80, 443},
 			paths:         []string{"/minio/health/live", "/login"},
@@ -582,7 +582,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/prometheus", name: "Prometheus", icon: "prometheus", category: CategoryMonitoring,
+			id: "core/prometheus", name: "Prometheus", icon: "app:prometheus", category: CategoryMonitoring,
 			description:   "Prometheus metrics",
 			ports:         []int{9090},
 			paths:         []string{"/-/healthy", "/graph"},
@@ -591,7 +591,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/alertmanager", name: "Alertmanager", icon: "alertmanager", category: CategoryMonitoring,
+			id: "core/alertmanager", name: "Alertmanager", icon: "app:alertmanager", category: CategoryMonitoring,
 			description:   "Prometheus Alertmanager",
 			ports:         []int{9093},
 			paths:         []string{"/-/healthy", "/#/alerts"},
@@ -600,7 +600,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/loki", name: "Loki", icon: "loki", category: CategoryMonitoring,
+			id: "core/loki", name: "Loki", icon: "app:loki", category: CategoryMonitoring,
 			description:  "Grafana Loki log aggregation",
 			ports:        []int{3100},
 			paths:        []string{"/ready", "/metrics"},
@@ -608,7 +608,7 @@ func bundledDetectors() []Detector {
 			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/traefik", name: "Traefik", icon: "traefik", category: CategoryNetwork,
+			id: "core/traefik", name: "Traefik", icon: "app:traefik", category: CategoryNetwork,
 			description:   "Traefik reverse proxy dashboard",
 			ports:         []int{8080, 80, 443},
 			paths:         []string{"/dashboard/", "/api/version"},
@@ -617,7 +617,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/caddy", name: "Caddy", icon: "caddy", category: CategoryNetwork,
+			id: "core/caddy", name: "Caddy", icon: "app:caddy", category: CategoryNetwork,
 			description:  "Caddy admin API",
 			ports:        []int{2019},
 			paths:        []string{"/config/", "/reverse_proxy/upstreams"},
@@ -625,7 +625,7 @@ func bundledDetectors() []Detector {
 			confidence:   ConfidenceMedium,
 		},
 		httpFingerprintDetector{
-			id: "core/jenkins", name: "Jenkins", icon: "jenkins", category: CategoryCode,
+			id: "core/jenkins", name: "Jenkins", icon: "app:jenkins", category: CategoryCode,
 			description:   "Jenkins CI",
 			ports:         []int{8080, 80, 443},
 			paths:         []string{"/login", "/api/json"},
@@ -635,7 +635,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/gitlab", name: "GitLab", icon: "gitlab", category: CategoryCode,
+			id: "core/gitlab", name: "GitLab", icon: "app:gitlab", category: CategoryCode,
 			description:   "GitLab self-hosted",
 			ports:         []int{80, 443, 8929},
 			paths:         []string{"/users/sign_in", "/-/health"},
@@ -644,7 +644,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/woodpecker", name: "Woodpecker CI", icon: "woodpecker-ci", category: CategoryCode,
+			id: "core/woodpecker", name: "Woodpecker CI", icon: "app:woodpecker-ci", category: CategoryCode,
 			description:   "Woodpecker CI",
 			ports:         []int{8000, 80, 443},
 			paths:         []string{"/version", "/login"},
@@ -653,7 +653,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/n8n", name: "n8n", icon: "n8n", category: CategoryAutomation,
+			id: "core/n8n", name: "n8n", icon: "app:n8n", category: CategoryAutomation,
 			description:   "n8n workflow automation",
 			ports:         []int{5678, 80, 443},
 			paths:         []string{"/healthz", "/rest/login"},
@@ -662,7 +662,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/guacamole", name: "Apache Guacamole", icon: "guacamole", category: CategoryAuth,
+			id: "core/guacamole", name: "Apache Guacamole", icon: "app:guacamole", category: CategoryAuth,
 			description:   "Guacamole remote desktop gateway",
 			ports:         []int{8080, 80, 443},
 			paths:         []string{"/guacamole/", "/guacamole/#/"},
@@ -671,7 +671,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/filebrowser", name: "File Browser", icon: "filebrowser", category: CategoryStorage,
+			id: "core/filebrowser", name: "File Browser", icon: "app:filebrowser", category: CategoryStorage,
 			description:   "File Browser web file manager",
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/login"},
@@ -680,7 +680,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/netdata", name: "Netdata", icon: "netdata", category: CategoryMonitoring,
+			id: "core/netdata", name: "Netdata", icon: "app:netdata", category: CategoryMonitoring,
 			description:   "Netdata real-time monitoring",
 			ports:         []int{19999},
 			titleContains: []string{"Netdata"},
@@ -689,7 +689,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/viewpower", name: "ViewPower", icon: "ups", category: CategoryMonitoring,
+			id: "core/viewpower", name: "ViewPower", icon: "app:ups", category: CategoryMonitoring,
 			description: "ViewPower UPS monitoring (Voltronic / MUST)",
 			ports:       []int{15178, 8080, 80},
 			// ViewPower is a Tomcat-hosted Java app; the root path serves
@@ -708,7 +708,7 @@ func bundledDetectors() []Detector {
 		// the raw protocol ports (5432 / 3306 / etc.) live outside
 		// the dashboard scope.
 		httpFingerprintDetector{
-			id: "core/pgadmin", name: "pgAdmin 4", icon: "pgadmin", category: CategoryOther,
+			id: "core/pgadmin", name: "pgAdmin 4", icon: "app:pgadmin", category: CategoryOther,
 			description: "pgAdmin 4 — PostgreSQL web admin",
 			ports:       []int{80, 443, 5050, 8080},
 			// pgAdmin is usually reverse-proxied under /pgadmin4; the
@@ -725,7 +725,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/phpmyadmin", name: "phpMyAdmin", icon: "phpmyadmin", category: CategoryOther,
+			id: "core/phpmyadmin", name: "phpMyAdmin", icon: "app:phpmyadmin", category: CategoryOther,
 			description:   "phpMyAdmin — MySQL/MariaDB web admin",
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/phpmyadmin/", "/phpmyadmin/index.php"},
@@ -735,7 +735,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/adminer", name: "Adminer", icon: "adminer", category: CategoryOther,
+			id: "core/adminer", name: "Adminer", icon: "app:adminer", category: CategoryOther,
 			description:   "Adminer — universal database web admin",
 			ports:         []int{80, 443, 8080},
 			paths:         []string{"/adminer/", "/adminer.php"},
@@ -751,7 +751,7 @@ func bundledDetectors() []Detector {
 		// dashboard-icons SVG exists); they're kept in the offline bundle
 		// via frontend/scripts/icon-keep.txt.
 		httpFingerprintDetector{
-			id: "core/node-red", name: "Node-RED", icon: "node-red", category: CategoryAutomation,
+			id: "core/node-red", name: "Node-RED", icon: "app:node-red", category: CategoryAutomation,
 			description:   "Node-RED flow-based automation",
 			ports:         []int{1880},
 			titleContains: []string{"Node-RED"},
@@ -759,7 +759,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/couchdb", name: "CouchDB Fauxton", icon: "couchdb", category: CategoryOther,
+			id: "core/couchdb", name: "CouchDB Fauxton", icon: "app:couchdb", category: CategoryOther,
 			description: "Apache CouchDB — Fauxton web admin",
 			ports:       []int{5984},
 			// GET / is CouchDB's JSON welcome; the browser UI lives at
@@ -772,7 +772,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/hops", name: "HOPS", icon: "hops", category: CategoryOther,
+			id: "core/hops", name: "HOPS", icon: "app:hops", category: CategoryOther,
 			description: "HOPS (Home Operations Portal System) dashboard",
 			ports:       []int{8080},
 			// Every HOPS since 2.0 serves this meta description on its page,
@@ -803,7 +803,7 @@ func bundledDetectors() []Detector {
 		},
 		// ---- AI ----
 		httpFingerprintDetector{
-			id: "core/open-webui", name: "Open WebUI", icon: "open-webui", category: CategoryAI,
+			id: "core/open-webui", name: "Open WebUI", icon: "app:open-webui", category: CategoryAI,
 			description:   "Open WebUI chat interface for local LLMs",
 			ports:         []int{3000, 8080},
 			paths:         []string{"/api/config"},
@@ -840,14 +840,14 @@ func bundledDetectors() []Detector {
 		},
 		// ---- Smart home ----
 		httpFingerprintDetector{
-			id: "core/zigbee2mqtt", name: "Zigbee2MQTT", icon: "zigbee2mqtt", category: CategoryAutomation,
+			id: "core/zigbee2mqtt", name: "Zigbee2MQTT", icon: "app:zigbee2mqtt", category: CategoryAutomation,
 			description:   "Zigbee2MQTT frontend",
 			ports:         []int{8080},
 			titleContains: []string{"Zigbee2MQTT"},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/esphome", name: "ESPHome", icon: "esphome", category: CategoryAutomation,
+			id: "core/esphome", name: "ESPHome", icon: "app:esphome", category: CategoryAutomation,
 			description:   "ESPHome device dashboard",
 			ports:         []int{6052},
 			titleContains: []string{"ESPHome"},
@@ -864,7 +864,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/homebridge", name: "Homebridge", icon: "homebridge", category: CategoryAutomation,
+			id: "core/homebridge", name: "Homebridge", icon: "app:homebridge", category: CategoryAutomation,
 			description:   "Homebridge UI",
 			ports:         []int{8581},
 			titleContains: []string{"Homebridge"},
@@ -872,7 +872,7 @@ func bundledDetectors() []Detector {
 		},
 		// ---- Media ----
 		httpFingerprintDetector{
-			id: "core/emby", name: "Emby", icon: "emby", category: CategoryMedia,
+			id: "core/emby", name: "Emby", icon: "app:emby", category: CategoryMedia,
 			description: "Emby media server",
 			ports:       []int{8096},
 			// Same port as Jellyfin (a fork of Emby) whose web client
@@ -884,7 +884,7 @@ func bundledDetectors() []Detector {
 			confidence:           ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/jellyseerr", name: "Jellyseerr", icon: "jellyseerr", category: CategoryDownloads,
+			id: "core/jellyseerr", name: "Jellyseerr", icon: "app:jellyseerr", category: CategoryDownloads,
 			description: "Media request management for Jellyfin / Emby",
 			ports:       []int{5055},
 			paths:       []string{"/login"},
@@ -893,7 +893,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/readarr", name: "Readarr", icon: "readarr", category: CategoryDownloads,
+			id: "core/readarr", name: "Readarr", icon: "app:readarr", category: CategoryDownloads,
 			description:   "Book automation",
 			ports:         []int{8787},
 			paths:         []string{"/login", "/initialize.js"},
@@ -902,21 +902,21 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/kavita", name: "Kavita", icon: "kavita", category: CategoryMedia,
+			id: "core/kavita", name: "Kavita", icon: "app:kavita", category: CategoryMedia,
 			description:   "Kavita reading server (comics, manga, books)",
 			ports:         []int{5000},
 			titleContains: []string{"Kavita"},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/komga", name: "Komga", icon: "komga", category: CategoryMedia,
+			id: "core/komga", name: "Komga", icon: "app:komga", category: CategoryMedia,
 			description:   "Komga comics / manga server",
 			ports:         []int{25600},
 			titleContains: []string{"Komga"},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/stash", name: "Stash", icon: "stash", category: CategoryMedia,
+			id: "core/stash", name: "Stash", icon: "app:stash", category: CategoryMedia,
 			description: "Stash media organiser",
 			ports:       []int{9999},
 			// Exact title: a substring "stash" would also catch
@@ -947,7 +947,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/wg-easy", name: "wg-easy", icon: "wireguard", category: CategoryNetwork,
+			id: "core/wg-easy", name: "wg-easy", icon: "app:wireguard", category: CategoryNetwork,
 			description: "wg-easy WireGuard admin UI",
 			ports:       []int{51821},
 			// Older builds title the page just "WireGuard" — too generic
@@ -957,7 +957,7 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/openwrt", name: "OpenWrt LuCI", icon: "openwrt", category: CategoryNetwork,
+			id: "core/openwrt", name: "OpenWrt LuCI", icon: "app:openwrt", category: CategoryNetwork,
 			description: "OpenWrt router (LuCI web interface)",
 			ports:       []int{80, 443},
 			// / is a meta-refresh to cgi-bin/luci/ naming LuCI; the login
@@ -970,14 +970,14 @@ func bundledDetectors() []Detector {
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/mikrotik", name: "MikroTik WebFig", icon: "mikrotik", category: CategoryNetwork,
+			id: "core/mikrotik", name: "MikroTik WebFig", icon: "app:mikrotik", category: CategoryNetwork,
 			description:   "MikroTik RouterOS WebFig",
 			ports:         []int{80, 443},
 			titleContains: []string{"RouterOS"},
 			confidence:    ConfidenceHigh,
 		},
 		httpFingerprintDetector{
-			id: "core/omada", name: "Omada Controller", icon: "omada", category: CategoryNetwork,
+			id: "core/omada", name: "Omada Controller", icon: "app:omada", category: CategoryNetwork,
 			description: "TP-Link Omada SDN controller",
 			ports:       []int{8043, 8088},
 			// / redirects to /<omadacId>/login; /api/info names the

@@ -8,6 +8,8 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { drawnIconName } from '$lib/icons/iconSets';
+  import { isAppIcon } from '$lib/icons/iconPointer';
+  import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -519,10 +521,11 @@
                 <Icon icon="mdi:radar" width="22" />
               {:else if d.icon.startsWith('/') || d.icon.startsWith('http')}
                 <img src={iconSrc(d.icon, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, d.icon)) img.style.display = 'none'; }} />
-              {:else if d.icon.includes(':')}
+              {:else if d.icon.includes(':') && !isAppIcon(d.icon)}
                 <Icon icon={drawnIconName(d.icon)} width="22" />
               {:else}
-                <img src={iconSrc(`/api/icons/dashboard/${d.icon}.svg`, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, `/api/icons/dashboard/${d.icon}.svg`)) img.style.display = 'none'; }} />
+                {@const packaged = `${DASHBOARD_ICON_PREFIX}${isAppIcon(d.icon) ? d.icon.slice('app:'.length) : d.icon}.svg`}
+                <img src={iconSrc(packaged, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, packaged)) img.style.display = 'none'; }} />
               {/if}
             </td>
             <td>

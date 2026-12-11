@@ -72,7 +72,7 @@ func TestHOPSHit(t *testing.T) {
 			got = d.Run(context.Background(), p)
 		}
 	}
-	if len(got) != 1 || got[0].SuggestedName != "HOPS" || got[0].SuggestedIcon != "hops" || got[0].Category != CategoryOther {
+	if len(got) != 1 || got[0].SuggestedName != "HOPS" || got[0].SuggestedIcon != "app:hops" || got[0].Category != CategoryOther {
 		t.Fatalf("hit = %+v", got)
 	}
 	if got[0].SuggestedURL != "http://"+fxHost+":8099/" && got[0].SuggestedURL != "http://"+fxHost+":8099" {
@@ -140,7 +140,7 @@ func TestHOPSTwoServersOneMachineAreTwoRows(t *testing.T) {
 // of date; every detector without one hashes as before.
 func TestHOPSAnyPortSurvivesCustomisingAndCountsInTheHash(t *testing.T) {
 	copyOf := defOf(1, "My HOPS", []int{8080, 9090}, scanfacts.RuleBodyContains, hopsPageMark)
-	copyOf.BuiltinKey, copyOf.Icon, copyOf.Category = "core/hops", "hops", CategoryOther
+	copyOf.BuiltinKey, copyOf.Icon, copyOf.Category = "core/hops", "app:hops", CategoryOther
 	d, err := compileDetector(copyOf)
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestPiGallery2Hit(t *testing.T) {
 			got = d.Run(context.Background(), p)
 		}
 	}
-	if len(got) != 1 || got[0].SuggestedName != "PiGallery2" || got[0].SuggestedIcon != "pigallery2" || got[0].Category != CategoryPhotos {
+	if len(got) != 1 || got[0].SuggestedName != "PiGallery2" || got[0].SuggestedIcon != "app:pigallery2" || got[0].Category != CategoryPhotos {
 		t.Fatalf("hit = %+v", got)
 	}
 }

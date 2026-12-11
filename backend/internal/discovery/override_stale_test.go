@@ -1,6 +1,10 @@
 package discovery
 
-import "testing"
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
 
 func bundledByID(t *testing.T, id string) Detector {
 	t.Helper()
@@ -76,12 +80,13 @@ func frozen(t *testing.T) map[string]string {
 
 func TestLegacyOverrideUnchangedBuiltinIsStampedNotStale(t *testing.T) {
 	s, _ := newDetectorStore(t)
-	legacyOverride(t, s, "core/sonarr")
+	// core/homepage is unchanged since 3.1.0 (its icon was already a pointer, mdi:view-dashboard).
+	legacyOverride(t, s, "core/homepage")
 	if err := s.StampLegacyOverrideBases(frozen(t)); err != nil {
 		t.Fatal(err)
 	}
-	b := bundledByID(t, "core/sonarr")
-	d, _ := s.GetDetector("core/sonarr")
+	b := bundledByID(t, "core/homepage")
+	d, _ := s.GetDetector("core/homepage")
 	if d.BaseHash == "" || OverrideStale(b, d) {
 		t.Errorf("unchanged built-in: base %q, stale %v", d.BaseHash, OverrideStale(b, d))
 	}
@@ -111,8 +116,11 @@ func TestLegacyOverrideUnknownIDStaysUnstamped(t *testing.T) {
 }
 
 // The ids whose 3.1.0 definition differs from today's are exactly the
-// ones 3.2 changed. When a later release changes another built-in, add
-// it here (and to builtinsChangedIn32) on purpose.
+// ones 3.2 changed: their matching rules (builtinsChangedIn32), and every
+// one whose icon was a bare packaged name, now its pointer "app:<name>"
+// (owner ruling 2026-12-11: one way to name an icon; each such changed
+// built-in shows "out of date" once). When a later release changes another
+// built-in, add it here (and to builtinsChangedIn32) on purpose.
 func TestFrozen310HashesDifferExactlyForChangedBuiltins(t *testing.T) {
 	old := frozen(t)
 	got := map[string]bool{}
@@ -128,22 +136,36 @@ func TestFrozen310HashesDifferExactlyForChangedBuiltins(t *testing.T) {
 			got[d.ID()] = true
 		}
 	}
-	want := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true, "core/immich": true, "core/tplink-deco": true, "core/opnsense": true}
-	if len(got) != len(want) {
-		t.Fatalf("changed since 3.1.0 = %v, want %v", got, want)
-	}
-	for id := range want {
-		if !got[id] || !builtinsChangedIn32[id] {
-			t.Errorf("%s: changed=%v, in builtinsChangedIn32=%v", id, got[id], builtinsChangedIn32[id])
+	rules := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true, "core/immich": true, "core/tplink-deco": true, "core/opnsense": true}
+	want := map[string]bool{}
+	for id := range rules {
+		want[id] = true
+		if !builtinsChangedIn32[id] {
+			t.Errorf("%s: not in builtinsChangedIn32", id)
 		}
+	}
+	for _, d := range NewRegistry(nil).BundledSpecific() {
+		if _, was := old[d.ID()]; was && strings.HasPrefix(d.(httpFingerprintDetector).icon, "app:") {
+			want[d.ID()] = true
+		}
+	}
+	if len(builtinsChangedIn32) != len(rules) {
+		t.Errorf("builtinsChangedIn32 = %v, want %v", builtinsChangedIn32, rules)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("changed since 3.1.0 = %v\nwant %v", got, want)
 	}
 }
 
 func TestBundledHashGolden(t *testing.T) {
 	// Pins DetectorView's field names and order: changing them re-flags
-	// every customised built-in. Regenerate only on purpose.
+	// every customised built-in. Regenerate only on purpose. Re-pinned
+	// 2026-12-11 by the owner's ruling that a detector's icon is a pointer
+	// (sonarr's "sonarr" became "app:sonarr"): every built-in whose icon was
+	// a bare name has a new fingerprint, and a changed copy of one shows
+	// "out of date" once (accepted).
 	d := bundledByID(t, "core/sonarr")
-	if got, want := BundledHash(d), "3567ea002111ca9b"; got != want {
+	if got, want := BundledHash(d), "e0648e90fa5fd932"; got != want {
 		t.Fatalf("BundledHash(core/sonarr) = %q, want %q (did DetectorView change?)", got, want)
 	}
 }

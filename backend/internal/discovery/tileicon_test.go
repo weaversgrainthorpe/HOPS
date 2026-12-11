@@ -88,6 +88,10 @@ func TestRouteTileIcon(t *testing.T) {
 		{"", "", ""},
 		{"mdi:server", "mdi:server", ""},
 		{"proxmox", "", "/api/icons/dashboard/proxmox.svg"},
+		// A packaged icon's pointer, as detectors name it (owner ruling 2026-12-11); never a path out of the folder.
+		{"app:proxmox", "", "/api/icons/dashboard/proxmox.svg"},
+		{"app:../hops", "", ""},
+		{"app:", "", ""},
 		// What the icon editor stores for a detector, fingerprint or category: the tile's picture as it is.
 		{"/icons/addr-1a2b.png", "", "/icons/addr-1a2b.png"},
 		{"/api/icons/dashboard/plex.svg", "", "/api/icons/dashboard/plex.svg"},

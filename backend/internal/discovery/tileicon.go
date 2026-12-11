@@ -30,6 +30,12 @@ func RouteTileIcon(icon string) (iconName, iconURL string) {
 			return "", icon
 		}
 		return "", ""
+	case strings.HasPrefix(icon, "app:"):
+		// A packaged Dashboard Icon by its pointer ("app:plex", how detectors name it).
+		if name := strings.TrimPrefix(icon, "app:"); name != "" && !strings.ContainsAny(name, "/\\.") {
+			return "", DashboardIconPrefix + name + ".svg"
+		}
+		return "", ""
 	case strings.Contains(icon, ":"):
 		return icon, ""
 	default:

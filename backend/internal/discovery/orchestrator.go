@@ -1724,10 +1724,10 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, ur
 		icon = "mdi:cast-variant"
 		url = constructURL("http", host, inst.Port)
 	case "_homeassistant._tcp.local.":
-		icon = "home-assistant"
+		icon = "app:home-assistant"
 		url = constructURL("http", host, inst.Port)
 	case "_plex._tcp.local.":
-		icon = "plex"
+		icon = "app:plex"
 		url = constructURL("http", host, 32400)
 	case "_smb._tcp.local.":
 		icon = "mdi:nas"

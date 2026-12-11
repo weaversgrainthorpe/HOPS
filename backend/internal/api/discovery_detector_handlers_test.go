@@ -579,7 +579,7 @@ func TestDetectorListSaysWhichBuiltinsRecogniseAnyPort(t *testing.T) {
 		}
 		if d.ID == "core/pigallery2" {
 			found = true
-			if d.Name != "PiGallery2" || d.Icon != "pigallery2" || d.Category != "photos" || len(d.Ports) != 2 || d.Ports[0] != 80 || d.Ports[1] != 3000 {
+			if d.Name != "PiGallery2" || d.Icon != "app:pigallery2" || d.Category != "photos" || len(d.Ports) != 2 || d.Ports[0] != 80 || d.Ports[1] != 3000 {
 				t.Errorf("PiGallery2 = %+v", d)
 			}
 		}
