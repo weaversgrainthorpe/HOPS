@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -642,42 +643,42 @@ func (s *Store) ResetAllOverrides() (int, error) {
 // compiled is skipped with a warning naming it, and a query failure
 // yields a single warning: nothing is dropped silently, so the caller
 // must surface the warnings to the user.
-func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []string) {
+func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []scanfacts.Warning) {
 	if s == nil || s.db == nil {
 		return nil, nil
 	}
 	rows, err := s.db.Query(`SELECT ` + userDetectorColumns + ` FROM user_detectors WHERE enabled = 1`)
 	if err != nil {
 		slog.Warn("discovery: couldn't load your detectors", "component", "discovery", "error", err)
-		return nil, []string{"Your detectors weren't used in this scan: HOPS couldn't read them (" + plainerr.Reason(err) + ")."}
+		return nil, []scanfacts.Warning{{Kind: scanfacts.WarnDetectorsUnreadable, Detail: plainerr.Reason(err)}}
 	}
 	defer rows.Close()
 	for rows.Next() {
 		d, err := scanUserDetector(rows.Scan)
 		if err != nil {
-			name := "one of your detectors"
-			if d != nil && d.Name != "" {
-				name = fmt.Sprintf("Your detector %q", d.Name)
+			w := scanfacts.Warning{Kind: scanfacts.WarnDetectorUnreadable} // with no name: "One of your detectors"
+			if d != nil {
+				w.Subject = d.Name
 			}
 			slog.Warn("discovery: a detector couldn't be read", "component", "discovery", "error", err)
-			warnings = append(warnings, capitalizeFirst(name)+" was skipped: HOPS couldn't read it. Fix it in Settings › Discovery › Detectors.")
+			warnings = append(warnings, w)
 			continue
 		}
 		det, err := d.ToDetector()
 		if err != nil {
 			slog.Warn("discovery: a detector's patterns can't be used", "component", "discovery", "detector", d.ID, "error", err)
-			warnings = append(warnings, fmt.Sprintf("Your detector %q was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors.", d.Name))
+			warnings = append(warnings, scanfacts.Warning{Kind: scanfacts.WarnDetectorBadPattern, Subject: d.Name})
 			continue
 		}
 		if NothingToMatch(det) {
-			warnings = append(warnings, fmt.Sprintf("Your detector %q has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors.", d.Name))
+			warnings = append(warnings, scanfacts.Warning{Kind: scanfacts.WarnDetectorNothingToMatch, Subject: d.Name})
 			continue
 		}
 		dets = append(dets, det)
 	}
 	if err := rows.Err(); err != nil {
 		slog.Warn("discovery: couldn't load all your detectors", "component", "discovery", "error", err)
-		warnings = append(warnings, "Some of your detectors weren't used in this scan: HOPS couldn't read them all ("+plainerr.Reason(err)+").")
+		warnings = append(warnings, scanfacts.Warning{Kind: scanfacts.WarnDetectorsPartlyUnreadable, Detail: plainerr.Reason(err)})
 	}
 	return dets, warnings
 }

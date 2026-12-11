@@ -13,8 +13,9 @@ import (
 type recordSink struct {
 	mu sync.Mutex
 	sinkData
-	failStart  error
-	failWrites error
+	failStart    error
+	failWrites   error
+	failWarnings error // only AddWarning fails
 }
 
 // sinkData is what the sink holds: the latest scan's facts.
@@ -176,6 +177,9 @@ func (s *recordSink) AddWarning(_ context.Context, run scanfacts.Run, w scanfact
 	defer s.mu.Unlock()
 	if err := s.in("warning", run, false); err != nil {
 		return false, err
+	}
+	if s.failWarnings != nil {
+		return false, s.failWarnings
 	}
 	for _, have := range s.warnings {
 		if have == w {

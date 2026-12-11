@@ -33,8 +33,6 @@ const (
 	fileSitesBusyScan      = "A network scan is running. Give HOPS this file again when the scan finishes."
 	fileSitesBusyUnknown   = "Another scan or check is running. Give HOPS this file again when it finishes."
 	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
-	// fileUploadNotesNotKept: what the upload read couldn't be kept with its check.
-	fileUploadNotesNotKept = "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. " + plainerr.LogsHaveReason + "."
 )
 
 // fileSitesTooBigText: the limit is said from FileSitesMaxBytes, never written twice.
@@ -201,9 +199,9 @@ func (r *Router) startFileCheck(req *http.Request, plan *discovery.FilePlan, upl
 		return "", false, err
 	}
 	if err := r.discoveryStore.SaveFileCheckUpload(id, upload); err != nil {
-		// The check still runs; its results page says what it can't show.
+		// The check still runs, and its counts are in the latest-scan tables from its start (phase 3.7a): only
+		// the old page's copy is missing, which the routes stop reading at phase 3.7b.
 		slog.Error("discovery: couldn't keep an upload's counts with its check", "component", "discovery", "scan_id", id, "error", err)
-		r.discoveryOrch.AddWarning(id, fileUploadNotesNotKept)
 	}
 	plan.Upload = upload
 	r.discoveryOrch.SubmitFileCheck(id, plan)

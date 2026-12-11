@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -76,7 +77,7 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 		dets, warns := r.discoveryOrch.Registry().SpecificForScan()
 		deps.Detectors = dets
 		for _, w := range warns {
-			warnings = append(warnings, "A detector could not be used: "+w)
+			warnings = append(warnings, "A detector could not be used: "+store.WarningWords(w))
 		}
 	} else {
 		warnings = append(warnings, "App detection is not available, so no app could be recognised.")

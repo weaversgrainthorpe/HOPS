@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"log/slog"
 	"sort"
 	"strings"
@@ -40,10 +41,6 @@ const (
 	slowHostBeforePorts = "HOPS ran out of time before it had tried every port, so a page here may be missing, and an app here may be listed under a general name."
 	slowHostPortStopped = "Port %d stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name."
 )
-
-// warnSlowHostNotSaved: a slow machine HOPS couldn't save, so neither the
-// warning nor Diagnostics can name it.
-const warnSlowHostNotSaved = "HOPS ran out of time on some addresses, or some ports stopped answering, but it couldn't save which, so Settings › Discovery › Diagnostics doesn't show them. " + plainerr.LogsHaveReason + "."
 
 // WarnSlowHostsUnread: the scan's slow machines couldn't be read.
 const WarnSlowHostsUnread = "HOPS couldn't read which addresses it ran out of time on. Reload the page; " + plainerr.IfItKeepsHappening + "."
@@ -130,7 +127,7 @@ func (o *Orchestrator) noteSlowHost(scanID string, h *SlowHost) {
 	if err := o.store.SetSlowHost(h); err != nil {
 		slog.Error("discovery: failed to save a slow machine", "component", "discovery",
 			"scan_id", scanID, "host", h.Host, "error", err)
-		o.addWarning(scanID, warnSlowHostNotSaved)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSlowHostNotSaved})
 	}
 }
 

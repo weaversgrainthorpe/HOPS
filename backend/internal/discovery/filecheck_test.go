@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -708,8 +709,8 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 		t.Errorf("lookup group = %q", why)
 	}
 	for _, w := range o.Warnings(sc.ID) {
-		if strings.Contains(w, "couldn't look up") {
-			t.Errorf("said as a warning as well: %v", w)
+		if w.Kind == scanfacts.WarnNamesMissing || w.Kind == scanfacts.WarnFileCounts {
+			t.Errorf("said as a warning as well: %+v", w)
 		}
 	}
 	if c := notesOf(t, store, sc.ID).Summary; c.LookupFailed != 1 || c.Public != 0 {
@@ -741,13 +742,13 @@ func TestFileCheckCountsNotKeptSaidInWarnings(t *testing.T) {
 	if _, err := store.db.Exec(`DROP TABLE scan_file_check`); err != nil {
 		t.Fatal(err)
 	}
-	_, _, sc, _ := runFileCheckOn(t, o, store, addrs, nil)
-	// Review 3.6c list r4, R4-4: each count's verb agrees with it ("1 is a public site", never "1 are public sites").
-	want := []string{fileCheckCountsNotKept, "Your file had 2 addresses: 0 became results", "1 is a public site, 1 had a name HOPS couldn't look up"}
-	got := strings.Join(o.Warnings(sc.ID), "\n")
-	for _, w := range want {
-		if !strings.Contains(got, w) {
-			t.Errorf("warnings lack %q:\n%s", w, got)
+	runFileCheckOn(t, o, store, addrs, nil)
+	// The counts are worded from what the check holds when shown (store's file-counts words, with each verb
+	// agreeing with its count: review 3.6c list r4, R4-4); phase 3.7a's file step checks the tables hold them.
+	got := savedWarnings(t, o)
+	for _, kind := range []string{scanfacts.WarnFileCountsNotKept, scanfacts.WarnFileCounts} {
+		if !hasWarning(got, kind) {
+			t.Errorf("warnings lack %s:\n%+v", kind, got)
 		}
 	}
 }
@@ -887,8 +888,8 @@ func TestFileCheckWithoutPlanSaid(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if w := strings.Join(o.Warnings(id), "\n"); !strings.Contains(w, "Give it the file again") {
-		t.Errorf("warnings = %q", w)
+	if w := o.Warnings(id); !hasWarning(w, scanfacts.WarnFileNoPlan) {
+		t.Errorf("warnings = %+v, want the one saying HOPS no longer has the file's addresses", w)
 	}
 }
 

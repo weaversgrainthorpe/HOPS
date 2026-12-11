@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -170,7 +171,7 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	o.hostBudget = 0
 	o.probeHost(context.Background(), "intime", "127.0.0.1", []int{fast}, nil, nil)
 	if w := o.Warnings("intime"); len(w) != 0 {
-		t.Errorf("warnings = %q", w)
+		t.Errorf("warnings = %+v", w)
 	}
 	if slow, _ := store.ListSlowHosts("intime"); len(slow) != 0 {
 		t.Errorf("slow machines = %+v, want none", slow)
@@ -200,7 +201,7 @@ func TestScanStopIsNotOutOfTime(t *testing.T) {
 		t.Errorf("slow machines after a Stop = %+v, want none", slow)
 	}
 	if w := o.Warnings("stop"); len(w) != 0 {
-		t.Errorf("warnings = %q", w)
+		t.Errorf("warnings = %+v", w)
 	}
 	if left, _ := store.ListLeftOut("stop"); len(left) != 0 {
 		t.Errorf("left out after a Stop = %+v", left)
@@ -247,7 +248,7 @@ func TestOpenPortNothingJudgedIsNotListed(t *testing.T) {
 		t.Fatalf("left out = %+v", left)
 	}
 	if w := o.Warnings("net"); len(w) != 0 {
-		t.Errorf("warnings = %q", w)
+		t.Errorf("warnings = %+v", w)
 	}
 }
 
@@ -266,16 +267,16 @@ func TestResultNotSavedIsAWarning(t *testing.T) {
 	if hit := o.probeHost(context.Background(), "nosave", "127.0.0.1", []int{portOf(t, srv.URL)}, nil, nil); !hit {
 		t.Fatal("no hit")
 	}
-	if w := o.Warnings("nosave"); !slices.Contains(w, warnResultNotSaved) {
-		t.Errorf("warnings = %q, want the not-saved warning", w)
+	if w := o.Warnings("nosave"); !hasWarning(w, scanfacts.WarnResultNotSaved) {
+		t.Errorf("warnings = %+v, want the not-saved warning", w)
 	}
 	// The passive results (a device that announces itself) say it too.
 	if _, err := store.CreateScan("nosave2", "127.0.0.1", IntensityPassive, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	o.saveResult("nosave2", &Result{ID: newID(), ScanID: "nosave2", Host: "192.168.1.5", Port: 80, Category: CategoryOther, CurateState: CuratePending})
-	if w := o.Warnings("nosave2"); !slices.Contains(w, warnResultNotSaved) {
-		t.Errorf("warnings = %q", w)
+	if w := o.Warnings("nosave2"); !hasWarning(w, scanfacts.WarnResultNotSaved) {
+		t.Errorf("warnings = %+v", w)
 	}
 }
 

@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"log/slog"
 	"net"
 	"net/http"
@@ -37,7 +38,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -436,10 +436,6 @@ const (
 	nameFailed
 )
 
-// fileCheckNoPlanText: the check's addresses are gone (they live in memory
-// only, and HOPS restarted before the check began).
-const fileCheckNoPlanText = "HOPS no longer has the addresses from this file (it keeps them only while the check runs), so nothing was checked. Give it the file again on Settings › Discovery › Sites from a file."
-
 // fileCheckRun is one check's shared state.
 type fileCheckRun struct {
 	o       *Orchestrator
@@ -477,7 +473,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		o.progressNotSaved(scanID, "check", err)
 	}
 	if plan == nil {
-		o.addWarning(scanID, fileCheckNoPlanText)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnFileNoPlan}) // its addresses live in memory only
 		o.progress(scanID, "check", 0, 0)
 		return
 	}
@@ -498,7 +494,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	run.behindNotes = notes
 	kept := run.classify(ctx, addrs)
 	if ctx.Err() == nil {
-		var detWarnings []string
+		var detWarnings []scanfacts.Warning
 		run.dets, detWarnings = o.registry.SpecificForScan()
 		for _, w := range detWarnings {
 			o.addWarning(scanID, w)
@@ -898,7 +894,7 @@ func (r *fileCheckRun) saveFailed(err error) {
 	r.mu.Unlock()
 	if first {
 		slog.Error("discovery: file check couldn't save what it found", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. "+plainerr.LogsHaveReason+".")
+		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnFileEntriesNotSaved})
 	}
 }
 
@@ -912,7 +908,7 @@ func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts
 	if err != nil {
 		// Counted as a row already: said like any row that couldn't be saved, never missing quietly.
 		slog.Error("discovery: file check couldn't build a row", "component", "discovery", "scan_id", r.scanID, "address", site, "error", err)
-		r.o.addWarning(r.scanID, warnResultNotSaved)
+		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnResultNotSaved})
 		return
 	}
 	hostname := ""
@@ -963,7 +959,7 @@ func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts
 	}
 	if err := r.o.store.InsertResult(res); err != nil {
 		slog.Error("discovery: failed to persist result", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, warnResultNotSaved)
+		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnResultNotSaved})
 	}
 }
 
@@ -987,17 +983,11 @@ func (r *fileCheckRun) sayOutcome(noted bool) {
 	s, id, o := r.sum, r.scanID, r.o
 	if !noted {
 		// Each count's verb agrees with it (review 3.6c list r4, R4-4), in the one number style (R4-5).
-		o.addWarning(id, "Your file had "+counted.Words(s.Found, "address", "addresses")+": "+counted.Words(s.Rows, "became a result", "became results")+", "+
-			counted.Words(s.OtherPaths, "is another path of a result", "are other paths of a result")+", "+
-			counted.Words(s.BehindProxy, "is behind your proxy", "are behind your proxy")+", "+
-			counted.Words(s.Public, "is a public site", "are public sites")+", "+
-			counted.Text(s.LookupFailed)+" had a name HOPS couldn't look up, "+counted.Text(s.NoAnswer)+" didn't answer, "+
-			counted.Text(s.NotPage)+" answered without a page, "+counted.Words(s.NotChecked, "wasn't checked", "weren't checked")+
-			" and "+counted.Words(s.NotRead, "wasn't read", "weren't read")+".")
+		o.addWarning(id, scanfacts.Warning{Kind: scanfacts.WarnFileCounts}) // its counts are worked out from what the check holds
 	}
 	if lost := s.Found - s.Accounted(); lost != 0 {
 		slog.Error("discovery: file check counts don't add up", "component", "discovery", "scan_id", id, "found", s.Found, "accounted", s.Accounted())
-		o.addWarning(id, fmt.Sprintf("HOPS lost count of %s from your file, so the groups below don't add up. "+plainerr.LogsHaveReason+".", counted.Words(max(lost, -lost), "address", "addresses")))
+		o.addWarning(id, scanfacts.Warning{Kind: scanfacts.WarnFileCountLost, Count: max(lost, -lost)})
 	}
 }
 
@@ -1020,21 +1010,13 @@ func (r *fileCheckRun) saveSummary(ctx context.Context) bool {
 	noted := true
 	if err := r.o.store.saveFileCheckNotesSummary(r.sum); err != nil {
 		slog.Error("discovery: file check couldn't keep its counts with it", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, fileCheckCountsNotKept)
+		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnFileCountsNotKept})
 		noted = false
 	}
 	slog.Info("discovery file check finished", "component", "discovery", "scan_id", r.scanID,
 		"found", r.sum.Found, "rows", r.sum.Rows, "no_answer", r.sum.NoAnswer)
 	return noted
 }
-
-// fileCheckCountsNotKept: the check's counts couldn't be kept with it (what
-// it found is then said in the warnings).
-const fileCheckCountsNotKept = "HOPS couldn't save this check's counts, so this page can't show its groups. " + plainerr.LogsHaveReason + "."
-
-// AddWarning adds a warning to a scan's results page (the API's own
-// problems with a scan it started, said where the scan's are).
-func (o *Orchestrator) AddWarning(scanID, msg string) { o.addWarning(scanID, msg) }
 
 // lookingUpNames is the progress line while the check looks up n names, agreeing with n, in the one number style
 // (review 3.6c list r5, R5-5).

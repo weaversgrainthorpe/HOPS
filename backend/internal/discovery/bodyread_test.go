@@ -106,7 +106,7 @@ func TestQNAPLike404sDontUseUpTheTime(t *testing.T) {
 		t.Errorf("slow-machine records = %+v, want none (no out-of-time, no port stopped)", slow[0])
 	}
 	if w := o.Warnings("qnap"); len(w) != 0 {
-		t.Errorf("warnings = %q, want none", w)
+		t.Errorf("warnings = %+v, want none", w)
 	}
 	for _, s := range []*rawServer{a, b} {
 		if s.total() < 10 {

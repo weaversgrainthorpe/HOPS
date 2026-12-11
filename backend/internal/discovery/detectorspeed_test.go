@@ -207,7 +207,7 @@ func TestSlowMachinesFitTheirTime(t *testing.T) {
 				t.Errorf("the machine took %v, budget %v", took, budget)
 			}
 			if w := o.Warnings("slow"); len(w) != 0 {
-				t.Errorf("warnings = %q, want none (the machine had time)", w)
+				t.Errorf("warnings = %+v, want none (the machine had time)", w)
 			}
 			if n := int(ran.Load()); n != len(dets) {
 				t.Errorf("%d of %d app checks ran", n, len(dets))

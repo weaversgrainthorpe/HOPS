@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"io"
 	"log/slog"
 	"net"
@@ -62,25 +62,25 @@ type axfrPartialError struct{ err error }
 func (e *axfrPartialError) Error() string { return "the transfer stopped partway: " + e.err.Error() }
 func (e *axfrPartialError) Unwrap() error { return e.err }
 
-// axfrWarning is the scan warning for a failed zone transfer, or "" when
+// axfrWarning is the scan warning for a failed zone transfer, or nil when
 // there is nothing to report. A refusal by policy is already nil (a real
 // answer). A resolver that won't even take a TCP connection is just "no AXFR
 // here" for the zone HOPS guessed from resolv.conf. A transfer that started
 // and then failed is always reported: names it would have given are missing.
-func axfrWarning(zone string, err error) string {
+func axfrWarning(zone string, err error) *scanfacts.Warning {
 	if err == nil {
-		return ""
+		return nil
 	}
 	var dialErr *axfrDialError
 	if errors.As(err, &dialErr) {
-		return ""
+		return nil
 	}
 	slog.Warn("discovery: DNS zone transfer failed", "component", "discovery", "zone", zone, "error", err)
 	var partial *axfrPartialError
 	if errors.As(err, &partial) {
-		return "Names on " + zone + " may be missing: its name server stopped partway through the list, so only some arrived."
+		return &scanfacts.Warning{Kind: scanfacts.WarnZonePartial, Subject: zone}
 	}
-	return "Names on " + zone + " may be missing: its name server wouldn't list them (" + plainerr.Reason(err) + ")."
+	return &scanfacts.Warning{Kind: scanfacts.WarnZoneRefused, Subject: zone, Detail: plainerr.Reason(err)}
 }
 
 // enrichDNSForHosts runs the two enrichment sources and returns the scan
@@ -91,18 +91,17 @@ func axfrWarning(zone string, err error) string {
 // none, AXFR skips.
 //
 // namesWarning: said when some addresses' names couldn't be looked up, apart
-// from the others ("" when none), so the scan saves it typed
-// (WarningKindNamesMissing) without picking it by position.
-func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveHints) (namesWarning string, warnings []string) {
+// from the others (nil when none).
+func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveHints) (namesWarning *scanfacts.Warning, warnings []scanfacts.Warning) {
 	if hints == nil || len(allow) == 0 {
-		return "", nil
+		return nil, nil
 	}
 
 	// PTR sweep first — fast and reliable for any host with a reverse
 	// DNS record. Runs concurrently across the host list.
 	if failed, total, firstErr := bulkReverseDNS(ctx, allowHostList(allow), hints); failed > 0 {
 		slog.Warn("discovery: reverse DNS failed for some addresses", "component", "discovery", "failed", failed, "total", total, "error", firstErr)
-		namesWarning = "Some device names may be missing: " + counted.Text(failed) + " of " + counted.Words(total, "address", "addresses") + " couldn't be looked up."
+		namesWarning = &scanfacts.Warning{Kind: scanfacts.WarnNamesMissing, Count: failed, Total: total}
 	}
 
 	// AXFR is opportunistic. Pick a resolver IP + a candidate zone; if
@@ -110,7 +109,7 @@ func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveH
 	resolverIP, err := resolverFromResolvConf()
 	if err != nil {
 		slog.Warn("discovery: couldn't read the name server settings", "component", "discovery", "file", resolvConfPath, "error", err)
-		return namesWarning, append(warnings, "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings ("+plainerr.Reason(err)+").")
+		return namesWarning, append(warnings, scanfacts.Warning{Kind: scanfacts.WarnDNSSettingsUnreadable, Detail: plainerr.Reason(err)})
 	}
 	if resolverIP == "" {
 		return namesWarning, warnings
@@ -125,8 +124,8 @@ func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveH
 		slog.Debug("discovery: AXFR attempt failed",
 			"component", "discovery", "resolver", resolverIP, "zone", zone,
 			"error", err)
-		if w := axfrWarning(zone, err); w != "" {
-			warnings = append(warnings, w)
+		if w := axfrWarning(zone, err); w != nil {
+			warnings = append(warnings, *w)
 		}
 	}
 	return namesWarning, warnings

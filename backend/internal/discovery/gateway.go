@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"io"
 	"log/slog"
 	"net"
@@ -549,7 +550,7 @@ func gatewayPortsFor(inRange bool, scanPorts []int) []int {
 func (o *Orchestrator) saveGateway(g *ScanGateway) {
 	if err := o.store.SetScanGateway(g); err != nil {
 		slog.Error("discovery: failed to save the gateway check", "component", "discovery", "scan_id", g.ScanID, "error", err)
-		o.addWarning(g.ScanID, "HOPS couldn't save what it found on this computer's gateway, so Settings › Discovery › Diagnostics may not say it. "+plainerr.LogsHaveReason+".")
+		o.addWarning(g.ScanID, scanfacts.Warning{Kind: scanfacts.WarnGatewayNotSaved})
 	}
 }
 

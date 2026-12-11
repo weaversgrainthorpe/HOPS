@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	_ "modernc.org/sqlite"
 )
 
@@ -135,8 +136,8 @@ func TestLoadForScanReportsBadRow(t *testing.T) {
 	if len(dets) != 1 || dets[0].ID() != "user/good" {
 		t.Fatalf("good row not loaded: %v", dets)
 	}
-	if len(warns) != 1 || !strings.Contains(warns[0], `was skipped: HOPS couldn't read it`) {
-		t.Fatalf("warnings = %q", warns)
+	if len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorUnreadable {
+		t.Fatalf("warnings = %+v", warns)
 	}
 }
 
@@ -153,8 +154,8 @@ func TestLoadForScanReportsBadPatternRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 0 || len(warns) != 1 || !strings.Contains(warns[0], `was skipped: one of its patterns can't be used`) {
-		t.Fatalf("dets=%v warns=%q", dets, warns)
+	if len(dets) != 0 || len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorBadPattern {
+		t.Fatalf("dets=%v warns=%+v", dets, warns)
 	}
 }
 
@@ -172,8 +173,8 @@ func TestLoadForScanReportsScanError(t *testing.T) {
 		t.Fatal(err)
 	}
 	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 0 || len(warns) != 1 || !strings.Contains(warns[0], `was skipped: HOPS couldn't read it`) {
-		t.Fatalf("dets=%v warns=%q", dets, warns)
+	if len(dets) != 0 || len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorUnreadable {
+		t.Fatalf("dets=%v warns=%+v", dets, warns)
 	}
 }
 
@@ -184,8 +185,8 @@ func TestLoadForScanReportsQueryError(t *testing.T) {
 	if len(dets) != 0 {
 		t.Fatalf("dets = %v", dets)
 	}
-	if len(warns) != 1 || !strings.HasPrefix(warns[0], "Your detectors weren't used in this scan") {
-		t.Fatalf("warnings = %q", warns)
+	if len(warns) != 1 || warns[0].Kind != scanfacts.WarnDetectorsUnreadable || warns[0].Detail == "" {
+		t.Fatalf("warnings = %+v", warns)
 	}
 }
 

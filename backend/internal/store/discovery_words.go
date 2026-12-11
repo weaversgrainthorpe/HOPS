@@ -11,6 +11,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Discovery's words (owner, item 5: "Store the fact, word it when shown"; words.go's pattern): every kind is
@@ -299,100 +300,100 @@ func reasonIn(detail string) string { return inBrackets(detail) }
 // warningKinds is every scan warning kind HOPS's code names (decision 12: no CHECK list), each with its
 // words: today's sentences, kind for kind.
 var warningKinds = map[string]func(w Warning, c warningContext) string{
-	"names-missing": func(w Warning, _ warningContext) string {
+	scanfacts.WarnNamesMissing: func(w Warning, _ warningContext) string {
 		return "Some device names may be missing: " + counted.Text(w.Count) + " of " + counted.Words(w.Total, "address", "addresses") +
 			" couldn't be looked up."
 	},
-	"dns-settings-unreadable": func(w Warning, _ warningContext) string {
+	scanfacts.WarnDNSSettingsUnreadable: func(w Warning, _ warningContext) string {
 		return "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings" + reasonIn(w.Detail) + "."
 	},
-	"zone-partial": func(w Warning, _ warningContext) string {
+	scanfacts.WarnZonePartial: func(w Warning, _ warningContext) string {
 		return "Names on " + w.Subject + " may be missing: its name server stopped partway through the list, so only some arrived."
 	},
-	"zone-refused": func(w Warning, _ warningContext) string {
+	scanfacts.WarnZoneRefused: func(w Warning, _ warningContext) string {
 		return "Names on " + w.Subject + " may be missing: its name server wouldn't list them" + reasonIn(w.Detail) + "."
 	},
-	"mdns-failed": func(w Warning, _ warningContext) string {
+	scanfacts.WarnMDNSFailed: func(w Warning, _ warningContext) string {
 		return "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here" + reasonIn(w.Detail) + "."
 	},
-	"mdns-partial": func(w Warning, _ warningContext) string {
+	scanfacts.WarnMDNSPartial: func(w Warning, _ warningContext) string {
 		return "Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send " +
 			counted.Text(w.Count) + " of its " + counted.Words(w.Total, "question", "questions") + " for them" + reasonIn(w.Detail) + "."
 	},
-	"ssdp-capped": func(w Warning, _ warningContext) string {
+	scanfacts.WarnSSDPCapped: func(w Warning, _ warningContext) string {
 		return fmt.Sprintf("Some smart TVs and media players may be missing: more than %d devices answered, and HOPS asks only the first %d what they are.", w.Count, w.Count)
 	},
-	"ssdp-failed": func(w Warning, _ warningContext) string {
+	scanfacts.WarnSSDPFailed: func(w Warning, _ warningContext) string {
 		return "Smart TVs and media players may be missing: HOPS couldn't ask for them here" + reasonIn(w.Detail) + "."
 	},
-	"snmp-partial": func(w Warning, _ warningContext) string {
+	scanfacts.WarnSNMPPartial: func(w Warning, _ warningContext) string {
 		return "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them" + reasonIn(w.Detail) + "."
 	},
-	"arp-unavailable": func(Warning, warningContext) string {
+	scanfacts.WarnARPUnavailable: func(Warning, warningContext) string {
 		return "Some devices may be missing: this system doesn't let HOPS see which devices this computer has talked to recently."
 	},
-	"arp-failed": func(w Warning, _ warningContext) string {
+	scanfacts.WarnARPFailed: func(w Warning, _ warningContext) string {
 		return "Some devices may be missing: HOPS couldn't read which devices this computer has talked to recently" + reasonIn(w.Detail) + "."
 	},
-	"detectors-unreadable": func(w Warning, _ warningContext) string {
+	scanfacts.WarnDetectorsUnreadable: func(w Warning, _ warningContext) string {
 		return "Your detectors weren't used in this scan: HOPS couldn't read them" + reasonIn(w.Detail) + "."
 	},
-	"detector-unreadable": func(w Warning, _ warningContext) string {
+	scanfacts.WarnDetectorUnreadable: func(w Warning, _ warningContext) string {
 		name := "One of your detectors"
 		if w.Subject != "" {
 			name = "Your detector " + quoted(w.Subject)
 		}
 		return name + " was skipped: HOPS couldn't read it. Fix it in Settings › Discovery › Detectors."
 	},
-	"detector-nothing-to-match": func(w Warning, _ warningContext) string {
+	scanfacts.WarnDetectorNothingToMatch: func(w Warning, _ warningContext) string {
 		return "Your detector " + quoted(w.Subject) + " has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors."
 	},
-	"detectors-partly-unreadable": func(w Warning, _ warningContext) string {
+	scanfacts.WarnDetectorsPartlyUnreadable: func(w Warning, _ warningContext) string {
 		return "Some of your detectors weren't used in this scan: HOPS couldn't read them all" + reasonIn(w.Detail) + "."
 	},
-	"detector-bad-pattern": func(w Warning, _ warningContext) string {
+	scanfacts.WarnDetectorBadPattern: func(w Warning, _ warningContext) string {
 		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors."
 	},
-	"domain-unusable": func(Warning, warningContext) string {
+	scanfacts.WarnDomainUnusable: func(Warning, warningContext) string {
 		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. " + plainerr.LogsHaveReason + "."
 	},
-	"scan-unreadable": func(Warning, warningContext) string {
+	scanfacts.WarnScanUnreadable: func(Warning, warningContext) string {
 		return "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file); " + plainerr.IfItKeepsHappening + "."
 	},
-	"targets-unusable": func(w Warning, _ warningContext) string {
+	scanfacts.WarnTargetsUnusable: func(w Warning, _ warningContext) string {
 		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan" + reasonIn(w.Detail) + ". Click New scan in Settings › Discovery and type the addresses again."
 	},
-	"name-link-not-reverted": func(w Warning, _ warningContext) string {
+	scanfacts.WarnNameLinkNotReverted: func(w Warning, _ warningContext) string {
 		return discovery.NameLinkNotReverted(w.Count)
 	},
-	"name-link-added": func(w Warning, _ warningContext) string {
+	scanfacts.WarnNameLinkAdded: func(w Warning, _ warningContext) string {
 		return discovery.NameLinkAdded(w.Count)
 	},
-	"tile-not-marked": func(w Warning, _ warningContext) string {
+	scanfacts.WarnTileNotMarked: func(w Warning, _ warningContext) string {
 		return "HOPS couldn't mark the tile " + quoted(w.Subject) + " as having a name another machine also has. Open that tile on your dashboard and check its link. " + plainerr.LogsHaveReason + "."
 	},
-	"left-out-not-saved": func(Warning, warningContext) string {
+	scanfacts.WarnLeftOutNotSaved: func(Warning, warningContext) string {
 		return "HOPS couldn't save some of the addresses it left out (they answered, but not with a web page), so Settings › Discovery › Diagnostics may not show them all. " + plainerr.LogsHaveReason + "."
 	},
-	"result-not-saved": func(Warning, warningContext) string {
+	scanfacts.WarnResultNotSaved: func(Warning, warningContext) string {
 		return "HOPS couldn't save some of the sites it found. " + plainerr.LogsHaveReason + "."
 	},
-	"gateway-not-saved": func(Warning, warningContext) string {
+	scanfacts.WarnGatewayNotSaved: func(Warning, warningContext) string {
 		return "HOPS couldn't save what it found on this computer's gateway, so Settings › Discovery › Diagnostics may not say it. " + plainerr.LogsHaveReason + "."
 	},
-	"slow-host-not-saved": func(Warning, warningContext) string {
+	scanfacts.WarnSlowHostNotSaved: func(Warning, warningContext) string {
 		return "HOPS ran out of time on some addresses, or some ports stopped answering, but it couldn't save which, so Settings › Discovery › Diagnostics doesn't show them. " + plainerr.LogsHaveReason + "."
 	},
-	"progress-not-saved": func(_ Warning, c warningContext) string {
+	scanfacts.WarnProgressNotSaved: func(_ Warning, c warningContext) string {
 		return "HOPS couldn't save this " + c.noun + "'s progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. " + plainerr.LogsHaveReason + "."
 	},
-	"file-no-plan": func(Warning, warningContext) string {
+	scanfacts.WarnFileNoPlan: func(Warning, warningContext) string {
 		return "HOPS no longer has the addresses from this file (it keeps them only while the check runs), so nothing was checked. Give it the file again on Settings › Discovery › Sites from a file."
 	},
-	"file-entries-not-saved": func(Warning, warningContext) string {
+	scanfacts.WarnFileEntriesNotSaved: func(Warning, warningContext) string {
 		return "HOPS couldn't save some of what this check found, so the lists below may be missing addresses. " + plainerr.LogsHaveReason + "."
 	},
-	"file-counts": func(_ Warning, c warningContext) string {
+	scanfacts.WarnFileCounts: func(_ Warning, c warningContext) string {
 		// A group with no count (a restored check, whose backup didn't keep it) is "an unknown number", never 0 (R2).
 		// The words of the discovery package's own summary (filecheck.go sayOutcome), each verb agreeing with its count
 		// and "results", one noun for both twins (review 3.6c list r5, R5-5a).
@@ -413,15 +414,22 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 			g(discovery.FileGroupNotChecked, "wasn't checked", "weren't checked", "weren't checked") + " and " +
 			g(discovery.FileGroupNotRead, "wasn't read", "weren't read", "weren't read") + "."
 	},
-	"file-count-lost": func(w Warning, _ warningContext) string {
+	scanfacts.WarnFileCountLost: func(w Warning, _ warningContext) string {
 		return "HOPS lost count of " + counted.Words(w.Count, "address", "addresses") + " from your file, so the groups below don't add up. " + plainerr.LogsHaveReason + "."
 	},
-	"file-counts-not-kept": func(Warning, warningContext) string {
+	scanfacts.WarnFileCountsNotKept: func(Warning, warningContext) string {
 		return "HOPS couldn't save this check's counts, so this page can't show its groups. " + plainerr.LogsHaveReason + "."
 	},
-	"upload-notes-not-kept": func(Warning, warningContext) string {
+	scanfacts.WarnUploadNotesNotKept: func(Warning, warningContext) string {
 		return "HOPS couldn't save what it read from your file (how many addresses it found), so this page can't say it. " + plainerr.LogsHaveReason + "."
 	},
+}
+
+// WarningWords is w's words, as shown wherever a scan's warning is shown (also outside Discovery: the tile
+// dialog's Look up says the detectors it couldn't use).
+func WarningWords(w Warning) string {
+	words, _ := warningWords(w)
+	return words
 }
 
 // warningWordsIn is w's words, and whether its kind is one HOPS names.

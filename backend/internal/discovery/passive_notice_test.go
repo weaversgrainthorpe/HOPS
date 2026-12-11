@@ -3,11 +3,14 @@ package discovery
 import (
 	"context"
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,13 +23,24 @@ func withARP(t *testing.T, supported bool, path string) {
 	t.Cleanup(func() { arpSupported, arpTablePath = oldS, oldP })
 }
 
-func hasWarning(ws []string, sub string) bool {
+// hasWarning: ws holds a warning of kind (with any values).
+func hasWarning(ws []scanfacts.Warning, kind string) bool { return countKind(ws, kind) > 0 }
+
+// countKind is how many of ws are of kind.
+func countKind(ws []scanfacts.Warning, kind string) int {
+	n := 0
 	for _, w := range ws {
-		if strings.Contains(w, sub) {
-			return true
+		if w.Kind == kind {
+			n++
 		}
 	}
-	return false
+	return n
+}
+
+// savedWarnings are the warnings o wrote into the tables for its latest scan.
+func savedWarnings(t *testing.T, o *Orchestrator) []scanfacts.Warning {
+	t.Helper()
+	return sinkOf(t, o).snapshot().warnings
 }
 
 func TestReadARP_UnsupportedPlatformSaysSo(t *testing.T) {
@@ -71,8 +85,8 @@ func TestCollectARP_UnavailableBecomesScanNotice(t *testing.T) {
 	withARP(t, false, "/proc/net/arp")
 	o := NewOrchestrator(nil, newRecordSink(), nil)
 	o.collectARP("s1", newHostAllowlist([]string{"10.0.0.5"}), newPassiveHints())
-	if ws := o.Warnings("s1"); !hasWarning(ws, "this system doesn't let HOPS see which devices") {
-		t.Fatalf("warnings = %q, want the ARP-unavailable notice", ws)
+	if ws := o.Warnings("s1"); !slices.Contains(ws, scanfacts.Warning{Kind: scanfacts.WarnARPUnavailable}) {
+		t.Fatalf("warnings = %+v, want the ARP-unavailable notice", ws)
 	}
 }
 
@@ -80,8 +94,8 @@ func TestCollectARP_UnreadableBecomesScanNotice(t *testing.T) {
 	withARP(t, true, t.TempDir())
 	o := NewOrchestrator(nil, newRecordSink(), nil)
 	o.collectARP("s2", newHostAllowlist([]string{"10.0.0.5"}), newPassiveHints())
-	if ws := o.Warnings("s2"); !hasWarning(ws, "HOPS couldn't read which devices this computer has talked to recently") {
-		t.Fatalf("warnings = %q, want the ARP-unreadable notice", ws)
+	if ws := o.Warnings("s2"); !hasWarning(ws, scanfacts.WarnARPFailed) || ws[0].Detail == "" {
+		t.Fatalf("warnings = %+v, want the ARP-unreadable notice with its cause", ws)
 	}
 }
 
@@ -133,11 +147,11 @@ func TestEnrichDNS_ReverseFailuresBecomeWarning(t *testing.T) {
 	resolvConfPath = filepath.Join(t.TempDir(), "absent") // no AXFR attempt
 	// Task 161 (I3, N8): returned apart from the others, so the scan saves it typed.
 	names, ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
-	if !strings.HasPrefix(names, "Some device names may be missing: 1 of 1 address couldn't be looked up") {
-		t.Fatalf("names warning = %q, want the reverse-DNS failure", names)
+	if want := (scanfacts.Warning{Kind: scanfacts.WarnNamesMissing, Count: 1, Total: 1}); names == nil || *names != want {
+		t.Fatalf("names warning = %+v, want the reverse-DNS failure %+v", names, want)
 	}
-	if hasWarning(ws, "Some device names may be missing") {
-		t.Errorf("the names warning is also among the others: %q", ws)
+	if hasWarning(ws, scanfacts.WarnNamesMissing) {
+		t.Errorf("the names warning is also among the others: %+v", ws)
 	}
 }
 
@@ -147,11 +161,11 @@ func TestEnrichDNS_UnreadableResolvConfBecomesWarning(t *testing.T) {
 	lookupAddr = func(context.Context, string) ([]string, error) { return []string{"a.lan."}, nil }
 	resolvConfPath = t.TempDir() // a directory: unreadable as a file
 	names, ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
-	if names != "" {
-		t.Errorf("names all looked up, but said missing: %q", names)
+	if names != nil {
+		t.Errorf("names all looked up, but said missing: %+v", names)
 	}
-	if !hasWarning(ws, "couldn't read this computer's name server settings") {
-		t.Fatalf("warnings = %q, want the resolv.conf read failure", ws)
+	if !hasWarning(ws, scanfacts.WarnDNSSettingsUnreadable) {
+		t.Fatalf("warnings = %+v, want the resolv.conf read failure", ws)
 	}
 }
 
@@ -209,21 +223,21 @@ func TestAttemptAXFR_RefusalVsCutOff(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "stopped partway") {
 		t.Errorf("a malformed answer: %v, want the transfer said to have stopped partway", err)
 	}
-	if w := axfrWarning("lan", err); w != "Names on lan may be missing: its name server stopped partway through the list, so only some arrived." {
-		t.Errorf("warning %q, want the plain stopped-partway sentence (no parser words)", w)
+	if w := axfrWarning("lan", err); w == nil || *w != (scanfacts.Warning{Kind: scanfacts.WarnZonePartial, Subject: "lan"}) {
+		t.Errorf("warning %+v, want the zone's stopped-partway warning (no parser words)", w)
 	}
 }
 
 func TestAXFRWarning(t *testing.T) {
 	dialErr := &axfrDialError{err: errors.New("connection refused")}
-	if w := axfrWarning("lan", dialErr); w != "" {
-		t.Errorf("resolver refuses TCP: %q, want no warning", w)
+	if w := axfrWarning("lan", dialErr); w != nil {
+		t.Errorf("resolver refuses TCP: %+v, want no warning", w)
 	}
-	if w := axfrWarning("lan", errors.New("cut off")); !strings.Contains(w, "lan") {
-		t.Errorf("transfer cut off: %q, want a warning naming the zone", w)
+	if w := axfrWarning("lan", errors.New("cut off")); w == nil || w.Kind != scanfacts.WarnZoneRefused || w.Subject != "lan" {
+		t.Errorf("transfer cut off: %+v, want a warning naming the zone", w)
 	}
-	if w := axfrWarning("lan", nil); w != "" {
-		t.Errorf("no error: %q, want none", w)
+	if w := axfrWarning("lan", nil); w != nil {
+		t.Errorf("no error: %+v, want none", w)
 	}
 }
 
@@ -289,10 +303,13 @@ func TestPassivePartialSaid(t *testing.T) {
 	withARP(t, false, "/proc/net/arp")
 	o := NewOrchestrator(nil, newRecordSink(), nil)
 	o.runPassivePrelude(context.Background(), "p1", newHostAllowlist(nil))
-	got := strings.Join(o.Warnings("p1"), "\n")
-	for _, want := range []string{"HOPS couldn't send 3 of its 9 questions for them", "more than 64 devices answered, and HOPS asks only the first 64"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("warnings lack %q:\n%s", want, got)
+	got := o.Warnings("p1")
+	for _, want := range []scanfacts.Warning{
+		{Kind: scanfacts.WarnMDNSPartial, Count: 3, Total: 9, Detail: plainerr.Reason(errors.New("network is unreachable"))},
+		{Kind: scanfacts.WarnSSDPCapped, Count: 64},
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("warnings lack %+v:\n%+v", want, got)
 		}
 	}
 }

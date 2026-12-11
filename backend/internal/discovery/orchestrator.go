@@ -86,9 +86,9 @@ type Orchestrator struct {
 	// on the GetScan response so the UI can show "scan completed but
 	// these enrichment sources failed" instead of a silent success.
 	warningsMu sync.RWMutex
-	warnings   map[string][]string
-	// warningKinds: the kinds of a scan's warnings held here (addWarningKind).
-	warningKinds map[string]map[string]bool
+	warnings   map[string][]scanfacts.Warning
+	// unsaved: the warnings the tables couldn't take (UnsavedWarnings).
+	unsaved map[string][]scanfacts.Warning
 	// readFailLogged: scans whose saved warnings couldn't be read, logged once.
 	readFailLogged sync.Map
 
@@ -133,7 +133,8 @@ func NewOrchestrator(store *Store, sink scanfacts.Sink, settingsSvc settings.Rea
 		recent:         make(map[string][]string),
 		phase:          make(map[string]string),
 		progressOf:     make(map[string]string),
-		warnings:       make(map[string][]string),
+		warnings:       make(map[string][]scanfacts.Warning),
+		unsaved:        make(map[string][]scanfacts.Warning),
 		shutdownCtx:    ctx,
 		shutdownCancel: cancel,
 	}
@@ -168,74 +169,67 @@ func (o *Orchestrator) clearRecent(scanID string) {
 	o.phaseMu.Unlock()
 }
 
-// addWarning records a non-fatal degradation for a scan. Idempotent
-// per-message — the same warning is recorded only once even if the
-// underlying source fails repeatedly.
-func (o *Orchestrator) addWarning(scanID, msg string) {
-	o.addWarningKind(scanID, "", msg)
-}
-
-// addWarningKind is addWarning with a kind the page reads as a flag
-// (WarningKindNamesMissing), never by matching its words.
-func (o *Orchestrator) addWarningKind(scanID, kind, msg string) {
-	if scanID == "" || msg == "" {
+// addWarning records a non-fatal degradation for a scan, as its kind and values (scanfacts.Warning), once:
+// the same warning again is not added. It is written into the tables with the scan, so its page still says it
+// after a restart. If it can't be, the scan is marked as having lost a warning (its page then says some may be
+// missing), and it is held here (UnsavedWarnings) until HOPS restarts, never dropped quietly.
+func (o *Orchestrator) addWarning(scanID string, w scanfacts.Warning) {
+	if scanID == "" || w.Kind == "" {
 		return
 	}
 	o.warningsMu.Lock()
-	if kind != "" {
-		if o.warningKinds == nil {
-			o.warningKinds = map[string]map[string]bool{}
-		}
-		if o.warningKinds[scanID] == nil {
-			o.warningKinds[scanID] = map[string]bool{}
-		}
-		o.warningKinds[scanID][kind] = true
+	if slices.Contains(o.warnings[scanID], w) {
+		o.warningsMu.Unlock()
+		return
 	}
-	for _, existing := range o.warnings[scanID] {
-		if existing == msg {
-			o.warningsMu.Unlock()
+	o.warnings[scanID] = append(o.warnings[scanID], w)
+	o.warningsMu.Unlock()
+	run, ok := o.runOf(scanID)
+	if !ok {
+		// The scan isn't in the tables (it never started there): held here.
+		o.holdUnsaved(scanID, w)
+		return
+	}
+	if _, err := o.sink.AddWarning(sinkCtx(), run, w); err != nil {
+		if o.replaced(scanID, err) {
 			return
 		}
-	}
-	o.warnings[scanID] = append(o.warnings[scanID], msg)
-	o.warningsMu.Unlock()
-	if o.store == nil {
-		return // a test's orchestrator with no store
-	}
-	// Task 161: saved with the scan, so its page still says it after a
-	// restart. If it can't be, that is said now, and the scan is marked so
-	// that after a restart its page says some may be missing (M-a).
-	if err := o.store.AddScanWarning(scanID, kind, msg); err != nil {
-		slog.Error("discovery: couldn't save a scan's warning", "component", "discovery", "scan_id", scanID, "error", err)
-		if merr := o.store.MarkWarningsLost(scanID); merr != nil {
+		slog.Error("discovery: couldn't save a scan's warning", "component", "discovery", "scan_id", scanID, "kind", w.Kind, "error", err)
+		if merr := o.sink.MarkWarningsLost(sinkCtx(), run); merr != nil && !o.replaced(scanID, merr) {
 			slog.Error("discovery: couldn't mark a scan's warnings as not all saved", "component", "discovery", "scan_id", scanID, "error", merr)
 		}
-		o.warningsMu.Lock()
-		if !slices.Contains(o.warnings[scanID], WarningsNotSaved) {
-			o.warnings[scanID] = append(o.warnings[scanID], WarningsNotSaved)
-		}
-		o.warningsMu.Unlock()
+		o.holdUnsaved(scanID, w)
 	}
 }
+
+// holdUnsaved keeps a warning the tables don't have, for UnsavedWarnings.
+func (o *Orchestrator) holdUnsaved(scanID string, w scanfacts.Warning) {
+	o.warningsMu.Lock()
+	o.unsaved[scanID] = append(o.unsaved[scanID], w)
+	o.warningsMu.Unlock()
+}
+
+// UnsavedWarnings are scanID's warnings that couldn't be written into the tables, held until HOPS restarts.
+func (o *Orchestrator) UnsavedWarnings(scanID string) []scanfacts.Warning {
+	o.warningsMu.RLock()
+	defer o.warningsMu.RUnlock()
+	return append([]scanfacts.Warning(nil), o.unsaved[scanID]...)
+}
+
+// AddWarning is addWarning for the API.
+func (o *Orchestrator) AddWarning(scanID string, w scanfacts.Warning) { o.addWarning(scanID, w) }
 
 // progressNotSaved says, once per scan, that its state or progress couldn't
 // be saved (Task 161, M6): the list and the bar may not have shown it moving.
-// noun: "scan", or "check" for a file check.
+// noun ("scan" or "check") is worded from the scan when shown.
 func (o *Orchestrator) progressNotSaved(scanID, noun string, err error) {
-	msg := strings.ReplaceAll(WarnProgressNotSaved, "this scan's", "this "+noun+"'s")
-	if slices.Contains(o.Warnings(scanID), msg) {
+	w := scanfacts.Warning{Kind: scanfacts.WarnProgressNotSaved}
+	if slices.Contains(o.Warnings(scanID), w) {
 		return // said, and logged, once
 	}
-	slog.Error("discovery: couldn't save a scan's progress", "component", "discovery", "scan_id", scanID, "error", err)
-	o.addWarning(scanID, msg)
+	slog.Error("discovery: couldn't save a scan's progress", "component", "discovery", "scan_id", scanID, "what", noun, "error", err)
+	o.addWarning(scanID, w)
 }
-
-// WarnProgressNotSaved: a scan's state or progress couldn't be saved.
-const WarnProgressNotSaved = "HOPS couldn't save this scan's progress while it ran, so the list and the progress bar may not have shown it moving. Its results are here as it found them. " + plainerr.LogsHaveReason + "."
-
-// WarningsNotSaved: a scan's warning couldn't be saved with it, so it lasts
-// only until HOPS restarts.
-const WarningsNotSaved = "HOPS couldn't save this scan's warnings with it, so they will be gone if HOPS restarts. " + plainerr.LogsHaveReason + "."
 
 // ScanWarnings is what a scan's results page says about its warnings.
 type ScanWarnings struct {
@@ -250,7 +244,8 @@ type ScanWarnings struct {
 	NotKept string
 }
 
-// SavedWarnings is a scan's warnings for its results page.
+// SavedWarnings is a scan's warnings for its results page, as the old store kept them (scans from before
+// phase 3.7a; the routes read the tables from phase 3.7b).
 func (o *Orchestrator) SavedWarnings(sc *Scan) ScanWarnings {
 	out := ScanWarnings{Warnings: []string{}}
 	saved, err := o.store.ScanWarnings(sc.ID)
@@ -269,20 +264,12 @@ func (o *Orchestrator) SavedWarnings(sc *Scan) ScanWarnings {
 		out.Warnings = append(out.Warnings, "HOPS couldn't read the warnings saved with this scan, so some may be missing here. Reload the page; "+plainerr.IfItKeepsHappening+".")
 	}
 	out.Warnings = append(out.Warnings, saved...)
-	for _, w := range o.Warnings(sc.ID) {
-		if !slices.Contains(out.Warnings, w) {
-			out.Warnings = append(out.Warnings, w)
-		}
-	}
-	o.warningsMu.RLock()
-	out.NamesMissing = kinds[WarningKindNamesMissing] || o.warningKinds[sc.ID][WarningKindNamesMissing]
-	o.warningsMu.RUnlock()
+	out.NamesMissing = kinds[WarningKindNamesMissing]
 	switch {
 	case sc.State == StatePending || sc.State == StateRunning:
 	case sc.WarningsKept == WarningsKeptOlder:
 		out.NotKept = "older"
-	case sc.WarningsKept == WarningsKeptSomeLost && !slices.Contains(out.Warnings, WarningsNotSaved):
-		// (Before a restart, WarningsNotSaved already says it.)
+	case sc.WarningsKept == WarningsKeptSomeLost:
 		out.NotKept = "some-lost"
 	}
 	return out
@@ -294,7 +281,7 @@ func (o *Orchestrator) leaveOut(scanID string, l *LeftOut) {
 	if err := o.store.InsertLeftOut(l); err != nil {
 		slog.Error("discovery: failed to save an address left out", "component", "discovery",
 			"scan_id", scanID, "host", l.Host, "port", l.Port, "error", err)
-		o.addWarning(scanID, "HOPS couldn't save some of the addresses it left out (they answered, but not with a web page), so Settings › Discovery › Diagnostics may not show them all. "+plainerr.LogsHaveReason+".")
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnLeftOutNotSaved})
 	}
 }
 
@@ -305,22 +292,15 @@ func (o *Orchestrator) saveResult(scanID string, r *Result) {
 	if err := o.store.InsertResult(r); err != nil {
 		slog.Error("discovery: failed to persist result", "component", "discovery",
 			"scan_id", scanID, "host", r.Host, "port", r.Port, "error", err)
-		o.addWarning(scanID, warnResultNotSaved)
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnResultNotSaved})
 	}
 }
 
-// warnResultNotSaved: a result HOPS found but couldn't save (the file
-// check says the same).
-const warnResultNotSaved = "HOPS couldn't save some of the sites it found. " + plainerr.LogsHaveReason + "."
-
-// Warnings returns a snapshot of the per-scan warning list. Caller-
-// owned; safe to mutate.
-func (o *Orchestrator) Warnings(scanID string) []string {
+// Warnings is every warning said for scanID (saved or not), in order.
+func (o *Orchestrator) Warnings(scanID string) []scanfacts.Warning {
 	o.warningsMu.RLock()
 	defer o.warningsMu.RUnlock()
-	out := make([]string, len(o.warnings[scanID]))
-	copy(out, o.warnings[scanID])
-	return out
+	return append([]scanfacts.Warning(nil), o.warnings[scanID]...)
 }
 
 // ClearWarnings drops the per-scan warning list — called by the
@@ -328,7 +308,7 @@ func (o *Orchestrator) Warnings(scanID string) []string {
 func (o *Orchestrator) ClearWarnings(scanID string) {
 	o.warningsMu.Lock()
 	delete(o.warnings, scanID)
-	delete(o.warningKinds, scanID)
+	delete(o.unsaved, scanID)
 	o.warningsMu.Unlock()
 	o.readFailLogged.Delete(scanID)
 }
@@ -580,7 +560,7 @@ func (o *Orchestrator) scanDomain(scanID string, scan *Scan) string {
 	}
 	if err := settings.CheckDomain(domain); err != nil {
 		slog.Error("discovery: the scan's domain isn't a domain", "component", "discovery", "scan_id", scanID, "error", err)
-		o.addWarning(scanID, "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. "+plainerr.LogsHaveReason+".")
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnDomainUnusable})
 		return ""
 	}
 	return domain
@@ -599,7 +579,7 @@ func (o *Orchestrator) runScan(scanID string) {
 		if !errors.Is(err, sql.ErrNoRows) {
 			// Still there but unreadable: its page says why it never ran (L7),
 			// beside the "stopped" words SettleStuck gives it.
-			o.addWarning(scanID, "HOPS couldn't read this scan when it was about to start, so it didn't run. To run it again, click Edit & re-scan above (for a check of a file, click Check a file); "+plainerr.IfItKeepsHappening+".")
+			o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnScanUnreadable})
 		}
 		return
 	}
@@ -628,7 +608,7 @@ func (o *Orchestrator) runScan(scanID string) {
 		if serr := o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error()); serr != nil {
 			// The reason isn't saved as its error: said as a warning (L7).
 			slog.Error("discovery: couldn't mark a scan failed", "component", "discovery", "scan_id", scanID, "error", serr)
-			o.addWarning(scanID, "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan ("+plainerr.Reason(err)+"). Click New scan in Settings › Discovery and type the addresses again.")
+			o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnTargetsUnusable, Detail: plainerr.Reason(err)})
 		}
 		return
 	}
@@ -796,13 +776,13 @@ func (o *Orchestrator) runScan(scanID string) {
 	if domainLinks != nil {
 		failed, added := domainLinks.revise(o.store, scanID)
 		if failed > 0 {
-			o.addWarning(scanID, NameLinkNotReverted(failed))
+			o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnNameLinkNotReverted, Count: failed})
 		}
 		if added > 0 {
-			o.addWarning(scanID, NameLinkAdded(added))
+			o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnNameLinkAdded, Count: added})
 		}
-		for _, msg := range unmarkedWarnings(domainLinks.unmarked) {
-			o.addWarning(scanID, msg)
+		for _, w := range unmarkedWarnings(domainLinks.unmarked) {
+			o.addWarning(scanID, w)
 		}
 		domainLinks.logSummary(scanID)
 	}
@@ -812,10 +792,10 @@ func (o *Orchestrator) runScan(scanID string) {
 
 // unmarkedWarnings is the scan warning for each tile's row revise couldn't
 // mark as sharing its name, by the tile's name (M7).
-func unmarkedWarnings(names []string) []string {
-	out := make([]string, 0, len(names))
+func unmarkedWarnings(names []string) []scanfacts.Warning {
+	out := make([]scanfacts.Warning, 0, len(names))
 	for _, n := range names {
-		out = append(out, fmt.Sprintf("HOPS couldn't mark the tile %q as having a name another machine also has. Open that tile on your dashboard and check its link. "+plainerr.LogsHaveReason+".", n))
+		out = append(out, scanfacts.Warning{Kind: scanfacts.WarnTileNotMarked, Subject: n})
 	}
 	return out
 }
@@ -1483,14 +1463,13 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	if err != nil {
 		slog.Warn("discovery: mDNS browse failed",
 			"component", "discovery", "error", err)
-		msg := "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here (" + plainerr.Reason(err) + ")."
+		w := scanfacts.Warning{Kind: scanfacts.WarnMDNSFailed, Detail: plainerr.Reason(err)}
 		// Only some questions couldn't be sent (Task 161, L5): said as that.
 		var partial *partialSendError
 		if errors.As(err, &partial) {
-			msg = "Some devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't send " +
-				counted.Text(partial.unsent) + " of its " + counted.Words(partial.total, "question", "questions") + " for them (" + plainerr.Reason(partial.err) + ")."
+			w = scanfacts.Warning{Kind: scanfacts.WarnMDNSPartial, Count: partial.unsent, Total: partial.total, Detail: plainerr.Reason(partial.err)}
 		}
-		o.addWarning(scanID, msg)
+		o.addWarning(scanID, w)
 	}
 	// Whatever arrived before a failure is still real.
 	for _, e := range entries {
@@ -1507,8 +1486,8 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// server can't drag out the prelude.
 	dctx, dcancel := context.WithTimeout(ctx, 4*time.Second)
 	namesWarning, dnsWarnings := enrichDNSForHosts(dctx, allow, hints)
-	if namesWarning != "" {
-		o.addWarningKind(scanID, WarningKindNamesMissing, namesWarning)
+	if namesWarning != nil {
+		o.addWarning(scanID, *namesWarning)
 	}
 	for _, w := range dnsWarnings {
 		o.addWarning(scanID, w)
@@ -1525,13 +1504,13 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	var capped *ssdpCapError
 	if errors.As(err, &capped) {
 		// More answered than HOPS asks about (Task 161, L5), said with any other failure (N1).
-		o.addWarning(scanID, fmt.Sprintf("Some smart TVs and media players may be missing: more than %d devices answered, and HOPS asks only the first %d what they are.", ssdpMaxFetches, ssdpMaxFetches))
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSSDPCapped, Count: ssdpMaxFetches})
 		err = capped.err
 	}
 	if err != nil {
 		slog.Warn("discovery: SSDP browse failed",
 			"component", "discovery", "error", err)
-		o.addWarning(scanID, "Smart TVs and media players may be missing: HOPS couldn't ask for them here ("+plainerr.Reason(err)+").")
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSSDPFailed, Detail: plainerr.Reason(err)})
 	}
 	for _, d := range devs {
 		hints.putSSDP(d.Host, d)
@@ -1552,7 +1531,7 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	snmpResults, err := snmpSweep(snctx, allowedIPs)
 	if err != nil {
 		slog.Warn("discovery: SNMP sweep incomplete", "component", "discovery", "error", err)
-		o.addWarning(scanID, "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them ("+plainerr.Reason(err)+").")
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnSNMPPartial, Detail: plainerr.Reason(err)})
 	}
 	for _, r := range snmpResults {
 		hints.putSNMP(r.Host, r)
@@ -1573,11 +1552,11 @@ func (o *Orchestrator) collectARP(scanID string, allow hostAllowlist, hints *Pas
 	entries, err := readARPTableForHosts(allow)
 	switch {
 	case errors.Is(err, errARPUnavailable):
-		o.addWarning(scanID, "Some devices may be missing: this system doesn't let HOPS see which devices this computer has talked to recently.")
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnARPUnavailable})
 		return
 	case err != nil:
 		slog.Warn("discovery: ARP table read failed", "component", "discovery", "error", err)
-		o.addWarning(scanID, "Some devices may be missing: HOPS couldn't read which devices this computer has talked to recently ("+plainerr.Reason(err)+").")
+		o.addWarning(scanID, scanfacts.Warning{Kind: scanfacts.WarnARPFailed, Detail: plainerr.Reason(err)})
 		return
 	}
 	for _, e := range entries {

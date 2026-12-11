@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"slices"
 	"strings"
 	"testing"
@@ -131,7 +132,7 @@ func TestProbeSavesPortsThatStoppedAnswering(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.probeHostAs(context.Background(), "st2", "127.0.0.1", []int{ps.port}, nil, dets, nil)
-	if w := o.Warnings("st2"); !slices.Contains(w, warnSlowHostNotSaved) {
-		t.Errorf("warnings = %q, want the not-saved warning", w)
+	if w := o.Warnings("st2"); !hasWarning(w, scanfacts.WarnSlowHostNotSaved) {
+		t.Errorf("warnings = %+v, want the not-saved warning", w)
 	}
 }

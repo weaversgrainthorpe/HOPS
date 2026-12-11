@@ -3,6 +3,7 @@ package discovery
 import (
 	"database/sql"
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"strings"
 	"testing"
 )
@@ -237,9 +238,9 @@ func TestUserDetectorNothingToMatch(t *testing.T) {
 	if len(dets) != 1 || dets[0].ID() != "user/titled" {
 		t.Errorf("scan detectors: %v, want only user/titled", dets)
 	}
-	want := `Your detector "Hashed" has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors.`
+	want := scanfacts.Warning{Kind: scanfacts.WarnDetectorNothingToMatch, Subject: "Hashed"}
 	if len(warnings) != 1 || warnings[0] != want {
-		t.Errorf("warnings %q, want [%q]", warnings, want)
+		t.Errorf("warnings %+v, want [%+v]", warnings, want)
 	}
 }
 

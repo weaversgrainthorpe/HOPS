@@ -29,8 +29,8 @@ func (o *Orchestrator) startRun(scan *Scan, plan *FilePlan) bool {
 	if err != nil {
 		slog.Error("discovery: couldn't start a scan", "component", "discovery", "scan_id", scan.ID, "error", err)
 		if serr := o.store.SetScanState(scan.ID, StateFailed, startFailedText); serr != nil {
+			// Left pending with no worker: it is marked failed ("stopped") the next time it is read (SettleStuck).
 			slog.Error("discovery: couldn't mark a scan failed", "component", "discovery", "scan_id", scan.ID, "error", serr)
-			o.addWarning(scan.ID, startFailedText)
 		}
 		return false
 	}

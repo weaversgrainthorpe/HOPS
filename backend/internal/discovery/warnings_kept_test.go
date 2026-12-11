@@ -1,7 +1,11 @@
 package discovery
 
 import (
+	"context"
+	"errors"
 	"slices"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"strings"
 	"testing"
 )
@@ -19,9 +23,13 @@ func TestScanWarningsKeptAfterRestart(t *testing.T) {
 	if err := store.SetScanState(sc.ID, StateComplete, ""); err != nil {
 		t.Fatal(err)
 	}
-	o.addWarning(sc.ID, "Apple TVs and printers may be missing.")
-	o.addWarning(sc.ID, "Apple TVs and printers may be missing.") // once
-	o.addWarningKind(sc.ID, WarningKindNamesMissing, "Some names may be missing.")
+	// A scan from before phase 3.7a, its warnings as the old store kept them (the routes read it until 3.7b).
+	for _, w := range [][2]string{{"", "Apple TVs and printers may be missing."}, {WarningKindNamesMissing, "Some names may be missing."}} {
+		if err := store.AddScanWarning(sc.ID, w[0], w[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = o
 
 	restarted := NewOrchestrator(store, newRecordSink(), svc)
 	t.Cleanup(restarted.Stop)
@@ -69,28 +77,65 @@ func TestScanWarningsNotSavedSaid(t *testing.T) {
 	if _, err := store.db.Exec(`DROP TABLE scan_warnings`); err != nil {
 		t.Fatal(err)
 	}
-	o.addWarning(sc.ID, "Some names may be missing.")
+	// An old scan's warnings that can't be read are said, never read as "none".
 	got := o.SavedWarnings(sc).Warnings
-	joined := strings.Join(got, "\n")
-	for _, want := range []string{"Some names may be missing.", WarningsNotSaved, "couldn't read the warnings saved with this scan"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("warnings lack %q: %q", want, got)
-		}
+	if joined := strings.Join(got, "\n"); !strings.Contains(joined, "couldn't read the warnings saved with this scan") {
+		t.Errorf("warnings lack the can't-read line: %q", got)
 	}
-	// Fix round (M-a): marked, so after a restart the page says some may be missing.
+	// One the old store marked as having lost a warning says so after a restart.
+	if _, err := store.db.Exec(`UPDATE scans SET keeps_warnings = ?, state = 'complete' WHERE id = ?`, WarningsKeptSomeLost, sc.ID); err != nil {
+		t.Fatal(err)
+	}
 	sc, _ = store.GetScan(sc.ID)
-	if sc.WarningsKept != WarningsKeptSomeLost {
-		t.Errorf("keeps_warnings = %d, want %d", sc.WarningsKept, WarningsKeptSomeLost)
-	}
-	sc.State = StateComplete
-	// Before a restart, WarningsNotSaved already says it: not said twice (N10).
-	if v := o.SavedWarnings(sc); v.NotKept != "" {
-		t.Errorf("before a restart: %+v", v)
-	}
 	restarted := NewOrchestrator(store, newRecordSink(), nil)
 	t.Cleanup(restarted.Stop)
 	if v := restarted.SavedWarnings(sc); v.NotKept != "some-lost" {
 		t.Errorf("after a restart: %+v", v)
+	}
+}
+
+// A scan's warnings go into the tables with it, once each (the same warning again is not added).
+func TestScanWarningsGoIntoTheTablesOnce(t *testing.T) {
+	o, _, _ := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	run, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
+		Intensity: IntensityLight, At: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.runs["w3"] = run
+	mdns := scanfacts.Warning{Kind: scanfacts.WarnMDNSFailed, Detail: "it timed out"}
+	names := scanfacts.Warning{Kind: scanfacts.WarnNamesMissing, Count: 2, Total: 9}
+	o.addWarning("w3", mdns)
+	o.addWarning("w3", mdns) // once
+	o.addWarning("w3", names)
+	if got := s.snapshot().warnings; !slices.Equal(got, []scanfacts.Warning{mdns, names}) {
+		t.Errorf("tables hold %+v, want each warning once", got)
+	}
+	if got := o.UnsavedWarnings("w3"); len(got) != 0 {
+		t.Errorf("held %+v, want none (all saved)", got)
+	}
+}
+
+// A warning the tables can't take marks the scan as having lost one (its page then says some may be missing),
+// and is held for the page until HOPS restarts: never dropped quietly.
+func TestAWarningTheTablesCantTakeIsHeldAndMarked(t *testing.T) {
+	o, _, _ := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	run, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
+		Intensity: IntensityLight, At: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.runs["w4"] = run
+	s.failWarnings = errors.New("disk full")
+	w := scanfacts.Warning{Kind: scanfacts.WarnSSDPFailed, Detail: "it timed out"}
+	o.addWarning("w4", w)
+	if got := s.snapshot(); !got.lost || len(got.warnings) != 0 {
+		t.Errorf("tables: lost %v, warnings %+v, want marked lost with none saved", got.lost, got.warnings)
+	}
+	if got := o.UnsavedWarnings("w4"); len(got) != 1 || got[0] != w {
+		t.Errorf("held warnings = %+v, want %+v", got, w)
 	}
 }
 
@@ -145,15 +190,8 @@ func TestProgressNotSavedSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, sc, _ := runFileCheckOn(t, o, store, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
-	want := strings.ReplaceAll(WarnProgressNotSaved, "this scan's", "this check's")
-	n := 0
-	for _, w := range o.Warnings(sc.ID) {
-		if w == want {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Errorf("progress warning said %d times: %q", n, o.Warnings(sc.ID))
+	if n := countKind(o.Warnings(sc.ID), scanfacts.WarnProgressNotSaved); n != 1 {
+		t.Errorf("progress warning said %d times: %+v", n, o.Warnings(sc.ID))
 	}
 	if sc.State != StateComplete {
 		t.Errorf("state %s", sc.State)
@@ -171,8 +209,8 @@ func TestScanStartReasonSaidWhenNotSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.runScan("bad")
-	if got := strings.Join(o.Warnings("bad"), "\n"); !strings.Contains(got, "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan") {
-		t.Errorf("warnings = %q", got)
+	if got := o.Warnings("bad"); !hasWarning(got, scanfacts.WarnTargetsUnusable) || got[0].Detail == "" {
+		t.Errorf("warnings = %+v, want the addresses-unusable warning with its reason", got)
 	}
 }
 
@@ -184,7 +222,7 @@ func TestClearWarningsDropsKindsAndLogMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.addWarningKind(sc.ID, WarningKindNamesMissing, "Some names may be missing.")
+	o.addWarning(sc.ID, scanfacts.Warning{Kind: scanfacts.WarnNamesMissing, Count: 1, Total: 2}) // no run: held here
 	if _, err := store.db.Exec(`DROP TABLE scan_warnings`); err != nil {
 		t.Fatal(err)
 	}
@@ -193,10 +231,7 @@ func TestClearWarningsDropsKindsAndLogMark(t *testing.T) {
 		t.Fatalf("read failure not marked")
 	}
 	o.ClearWarnings(sc.ID)
-	o.warningsMu.RLock()
-	_, kinds := o.warningKinds[sc.ID]
-	o.warningsMu.RUnlock()
-	if _, logged := o.readFailLogged.Load(sc.ID); kinds || logged || len(o.Warnings(sc.ID)) != 0 {
-		t.Errorf("left after clear: kinds %v, logged %v, warnings %q", kinds, logged, o.Warnings(sc.ID))
+	if _, logged := o.readFailLogged.Load(sc.ID); logged || len(o.Warnings(sc.ID)) != 0 || len(o.UnsavedWarnings(sc.ID)) != 0 {
+		t.Errorf("left after clear: logged %v, warnings %+v, held %+v", logged, o.Warnings(sc.ID), o.UnsavedWarnings(sc.ID))
 	}
 }

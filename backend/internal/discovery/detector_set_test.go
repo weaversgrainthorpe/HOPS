@@ -1,11 +1,12 @@
 package discovery
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -64,9 +65,9 @@ func TestSpecificForScanCompilesOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls atomic.Int32
-	o.registry.loadUser = func() ([]Detector, []string) {
+	o.registry.loadUser = func() ([]Detector, []scanfacts.Warning) {
 		calls.Add(1)
-		return []Detector{det}, []string{`Detector "user/x" was skipped: boom`}
+		return []Detector{det}, []scanfacts.Warning{{Kind: scanfacts.WarnDetectorBadPattern, Subject: "x"}}
 	}
 	runLoopbackScan(t, o, store, "once", "127.0.0.1,127.0.0.2,127.0.0.3", IntensityLight)
 	if favicons.Load() == 0 {
@@ -79,7 +80,7 @@ func TestSpecificForScanCompilesOnce(t *testing.T) {
 	dets, warns := o.registry.SpecificForScan()
 	bundled := len(o.registry.BundledSpecific())
 	if bundled == 0 || len(dets) != bundled+1 || len(warns) != 1 {
-		t.Fatalf("merged set: %d detectors (%d bundled), warnings %q", len(dets), bundled, warns)
+		t.Fatalf("merged set: %d detectors (%d bundled), warnings %+v", len(dets), bundled, warns)
 	}
 }
 
@@ -97,11 +98,12 @@ func TestScanSurfacesBrokenDetectorWarning(t *testing.T) {
 	}
 	// Even a passive-only scan reports it: the set is loaded at scan start.
 	runLoopbackScan(t, o, store, "broken", "127.0.0.1", IntensityPassive)
-	ws := o.Warnings("broken")
-	if !hasWarning(ws, `Your detector "X" was skipped`) {
-		t.Fatalf("warnings = %q, want the skipped-detector warning", ws)
+	ws := savedWarnings(t, o)
+	want := scanfacts.Warning{Kind: scanfacts.WarnDetectorBadPattern, Subject: "X"}
+	if !slices.Contains(ws, want) {
+		t.Fatalf("warnings = %+v, want the skipped-detector warning %+v", ws, want)
 	}
-	if strings.Count(strings.Join(ws, "\n"), "was skipped") != 1 {
-		t.Errorf("warning repeated: %q", ws)
+	if countKind(ws, scanfacts.WarnDetectorBadPattern) != 1 {
+		t.Errorf("warning repeated: %+v", ws)
 	}
 }

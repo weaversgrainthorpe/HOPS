@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net/url"
 	"slices"
 	"strconv"
@@ -67,7 +68,7 @@ type Registry struct {
 	store    *Store // optional; nil disables user-detector loading
 	// loadUser fetches the enabled user detectors plus load warnings.
 	// Defaults to the store's loader; a field so tests can count calls.
-	loadUser func() ([]Detector, []string)
+	loadUser func() ([]Detector, []scanfacts.Warning)
 }
 
 // NewRegistry returns the registry of bundled detectors. Pass the
@@ -105,7 +106,7 @@ func NewRegistry(store *Store) *Registry {
 //   - Disabled user_detectors rows are skipped at the SQL level by
 //     LoadUserDetectorsForScan, so a disabled override falls back to
 //     the bundled definition automatically.
-func (r *Registry) SpecificForScan() (dets []Detector, warnings []string) {
+func (r *Registry) SpecificForScan() (dets []Detector, warnings []scanfacts.Warning) {
 	out := make([]Detector, 0, len(r.bundled)+8)
 	if r.loadUser == nil {
 		out = append(out, r.bundled...)

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -534,8 +535,8 @@ func TestDomainCheckLateSharedUnmarkedNamed(t *testing.T) {
 	if _, added := c.revise(store, "lu"); added != 1 || len(c.unmarked) != 1 || c.unmarked[0] != "Proxmox (main)" {
 		t.Fatalf("added %d, unmarked %q", added, c.unmarked)
 	}
-	if w := unmarkedWarnings(c.unmarked); len(w) != 1 || !strings.Contains(w[0], `the tile "Proxmox (main)"`) || !strings.Contains(w[0], "Open that tile on your dashboard") {
-		t.Errorf("warning = %q", w)
+	if w := unmarkedWarnings(c.unmarked); len(w) != 1 || w[0] != (scanfacts.Warning{Kind: scanfacts.WarnTileNotMarked, Subject: "Proxmox (main)"}) {
+		t.Errorf("warning = %+v, want the tile-not-marked warning naming the tile", w)
 	}
 }
 
@@ -572,7 +573,7 @@ func TestScanUsesItsOwnDomain(t *testing.T) {
 	if w := o.Warnings("own"); len(w) != 0 {
 		t.Errorf("own: warnings %v", w)
 	}
-	if w := o.Warnings("bad"); len(w) != 1 || !strings.Contains(w[0], "this scan's domain isn't one HOPS can use") {
+	if w := o.Warnings("bad"); len(w) != 1 || w[0].Kind != scanfacts.WarnDomainUnusable {
 		t.Errorf("bad: warnings %v, want one saying the domain can't be used", w)
 	}
 }

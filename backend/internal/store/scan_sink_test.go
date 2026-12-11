@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Every scan the engine starts (discovery.NewScanOf) is one the tables take, through the engine's Sink: each
@@ -50,5 +51,18 @@ func TestTheTablesTakeEveryScanTheEngineStarts(t *testing.T) {
 			got.DomainTried != c.scan.DomainLinks {
 			t.Fatalf("case %d: network scan read back as %+v", i, got)
 		}
+	}
+}
+
+// Every warning kind the engine can write has its words here, and every word is for a kind it can write: a
+// kind added on one side only is caught here, not by a scan that can't save its warning.
+func TestEveryWarningKindTheEngineWritesIsWorded(t *testing.T) {
+	for _, k := range scanfacts.WarningKinds {
+		if _, ok := warningKinds[k]; !ok {
+			t.Errorf("warning kind %q has no words", k)
+		}
+	}
+	if len(warningKinds) != len(scanfacts.WarningKinds) {
+		t.Errorf("%d worded kinds, %d kinds the engine writes", len(warningKinds), len(scanfacts.WarningKinds))
 	}
 }

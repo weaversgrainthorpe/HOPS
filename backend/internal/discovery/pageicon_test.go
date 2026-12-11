@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -467,7 +468,7 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.registry.loadUser = func() ([]Detector, []string) { return []Detector{det}, nil }
+	o.registry.loadUser = func() ([]Detector, []scanfacts.Warning) { return []Detector{det}, nil }
 	runLoopbackScan(t, o, store, "d2", "127.0.0.1", IntensityLight)
 	results, err := store.ListResults("d2")
 	if err != nil {
