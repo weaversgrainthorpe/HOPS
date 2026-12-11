@@ -97,11 +97,17 @@ test('GET /api/discovery/detectors returns the bundled detector list with catego
   const body = await r.json();
   expect(body).toHaveProperty('detectors');
   expect(body.detectors.length).toBeGreaterThan(0);
+  // The detector shape (wire.ts ListedDetector): where one came from is `builtIn` (HOPS's own or yours),
+  // its signatures are `rules`; the pictures the rows' icons point at come beside the list.
+  expect(Array.isArray(body.icons)).toBeTruthy();
   const first = body.detectors[0];
   expect(first).toHaveProperty('id');
+  expect(first).toHaveProperty('ref');
   expect(first).toHaveProperty('category');
-  expect(first).toHaveProperty('ports');
-  expect(first).toHaveProperty('source');
+  expect(Array.isArray(first.ports)).toBeTruthy();
+  expect(typeof first.builtIn).toBe('boolean');
+  expect(typeof first.rules).toBe('object');
+  expect(body.detectors.some((d: { builtIn: boolean }) => d.builtIn)).toBeTruthy();
 });
 
 test('GET /api/icons returns the one icon list with each row\'s pointer, name and built-in mark', async ({ request }) => {
