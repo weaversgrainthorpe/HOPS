@@ -32,7 +32,7 @@ func seedUses(t *testing.T, s *Store, slug string) {
 		if _, err := s.db.Exec(`UPDATE scans SET created_at = ? WHERE id = ?`, []string{"2026-01-01 00:00:00", "2026-02-01 00:00:00"}[i], scan); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.InsertResult(&Result{ID: scan + "-r", ScanID: scan, Host: "lab.example.lan", Port: 80, DetectorID: d.ID,
+		if err := s.seedResult(&Result{ID: scan + "-r", ScanID: scan, Host: "lab.example.lan", Port: 80, DetectorID: d.ID,
 			Confidence: "high", Category: slug, SuggestedName: "Lab", SuggestedURL: "http://lab.example.lan", CurateState: CuratePending}); err != nil {
 			t.Fatal(err)
 		}

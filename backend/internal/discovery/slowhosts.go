@@ -144,20 +144,6 @@ func (o *Orchestrator) noteSlowHost(scanID, host, hostname string, outOfTime, be
 	}
 }
 
-// SetSlowHost stores (or replaces) one machine's record for its scan.
-func (s *Store) SetSlowHost(h *SlowHost) error {
-	stopped, err := json.Marshal(nonNilInts(h.StoppedPorts))
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(`INSERT INTO scan_slow_hosts (scan_id, host, hostname, out_of_time, before_ports, stopped_ports)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(scan_id, host) DO UPDATE SET hostname = excluded.hostname, out_of_time = excluded.out_of_time,
-			before_ports = excluded.before_ports, stopped_ports = excluded.stopped_ports`,
-		h.ScanID, h.Host, h.Hostname, boolInt(h.OutOfTime), boolInt(h.BeforePorts), string(stopped))
-	return err
-}
-
 // ListSlowHosts is a scan's slow machines by address, each with its
 // Diagnostics lines.
 func (s *Store) ListSlowHosts(scanID string) ([]*SlowHost, error) {
@@ -193,11 +179,4 @@ func (s *Store) ListSlowHosts(scanID string) ([]*SlowHost, error) {
 		return out[i].Host < out[j].Host
 	})
 	return out, nil
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }

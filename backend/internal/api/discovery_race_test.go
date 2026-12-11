@@ -24,7 +24,7 @@ func seedReplaceable(t *testing.T, db *sql.DB, state string) (scanID, oldID stri
 	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InsertResult(&discovery.Result{
+	if err := seedOldResult(db, &discovery.Result{
 		ID: oldID, ScanID: scanID, Host: "192.0.2.40", Port: 3000, DetectorID: "core/grafana",
 		Confidence: "high", Category: discovery.CategoryOther, SuggestedName: "Grafana", SuggestedIcon: "grafana",
 		SuggestedURL: "http://192.0.2.40:3000/", CurateState: state,
@@ -48,7 +48,7 @@ func replaceNow(t *testing.T, db *sql.DB, scanID, oldID string) {
 		DetectorID: "dns/forward", Confidence: "high", Category: discovery.CategoryOther, SuggestedName: "Grafana",
 		SuggestedIcon: "grafana", SuggestedURL: "https://grafana.example.lan/",
 		RawFingerprint: map[string]interface{}{"matchedCore": "core/grafana"}, CurateState: discovery.CuratePending}
-	if err := st.InsertResult(fe); err != nil {
+	if err := seedOldResult(db, fe); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`DELETE FROM scan_results WHERE id = ? AND scan_id = ?`, oldID, scanID); err != nil {

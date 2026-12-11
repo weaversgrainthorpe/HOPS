@@ -285,7 +285,7 @@ func TestDomainCheckStored(t *testing.T) {
 	}
 	plain := &Result{ID: "plain", ScanID: "s", Host: "192.0.2.1", Port: 80, DetectorID: "x", Confidence: ConfidenceLow,
 		SuggestedName: "x", SuggestedURL: "http://192.0.2.1/", CurateState: CuratePending}
-	if err := store.InsertResult(plain); err != nil {
+	if err := store.seedResult(plain); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := store.GetResult("s", "plain"); got == nil || got.DomainCheck != nil {

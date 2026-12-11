@@ -607,24 +607,6 @@ func gatewayNameUsable(name string) bool {
 	return true
 }
 
-// SetScanGateway stores (or replaces) a scan's gateway record.
-func (s *Store) SetScanGateway(g *ScanGateway) error {
-	answered, err := json.Marshal(nonNilInts(g.Answered))
-	if err != nil {
-		return err
-	}
-	inRange := 0
-	if g.InRange {
-		inRange = 1
-	}
-	_, err = s.db.Exec(`INSERT INTO scan_gateway (scan_id, address, name, kind, state, problem, in_range, answered)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(scan_id) DO UPDATE SET address = excluded.address, name = excluded.name, kind = excluded.kind,
-			state = excluded.state, problem = excluded.problem, in_range = excluded.in_range, answered = excluded.answered`,
-		g.ScanID, g.Address, g.Name, g.Kind, g.State, g.Problem, inRange, string(answered))
-	return err
-}
-
 // GetScanGateway is a scan's gateway record, with its Diagnostics lines and
 // row note; sql.ErrNoRows when the scan has none (a file check, or a scan
 // from before 3.2).

@@ -25,7 +25,7 @@ func TestScanWarningsKeptAfterRestart(t *testing.T) {
 	}
 	// A scan from before phase 3.7a, its warnings as the old store kept them (the routes read it until 3.7b).
 	for _, w := range [][2]string{{"", "Apple TVs and printers may be missing."}, {WarningKindNamesMissing, "Some names may be missing."}} {
-		if err := store.AddScanWarning(sc.ID, w[0], w[1]); err != nil {
+		if err := store.seedScanWarning(sc.ID, w[0], w[1]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -148,7 +148,7 @@ func TestResultDetailsUnreadableSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"ok", "bad-overrides", "bad-raw", "empty"} {
-		if err := store.InsertResult(&Result{ID: id, ScanID: "d1", Host: "192.0.2.5", Port: 80, DetectorID: "core/http-fallback",
+		if err := store.seedResult(&Result{ID: id, ScanID: "d1", Host: "192.0.2.5", Port: 80, DetectorID: "core/http-fallback",
 			Confidence: "medium", SuggestedURL: "http://192.0.2.5", CurateState: CuratePending,
 			CurateOverrides: map[string]interface{}{"name": "Proxmox (main)"}}); err != nil {
 			t.Fatal(err)

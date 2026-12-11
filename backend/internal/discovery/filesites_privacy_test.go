@@ -57,11 +57,11 @@ func TestDeleteFileCheckLeavesNoNames(t *testing.T) {
 	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "From your file", 0); err != nil {
 		t.Fatal(err)
 	}
-	var entries []fileGroupEntry
+	var entries []FileEntry
 	for i := range 2000 {
-		entries = append(entries, fileGroupEntry{group: FileGroupPublic, FileEntry: FileEntry{Address: fmt.Sprintf("pub%04d.example.com", i)}})
+		entries = append(entries, FileEntry{Address: fmt.Sprintf("pub%04d.example.com", i)})
 	}
-	if err := store.saveFileEntries(id, entries); err != nil {
+	if err := store.seedFileEntries(id, FileGroupPublic, entries); err != nil {
 		t.Fatal(err)
 	}
 	if in := onDisk(t, path, "pub0001.example.com"); len(in) == 0 {

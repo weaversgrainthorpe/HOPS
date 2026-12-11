@@ -28,7 +28,7 @@ func addScan(t *testing.T, r *Router, results ...*discovery.Result) string {
 			res.Category = discovery.CategoryOther
 		}
 		res.CurateState = discovery.CuratePending
-		if err := st.InsertResult(res); err != nil {
+		if err := seedOldResult(r.db, res); err != nil {
 			t.Fatal(err)
 		}
 	}

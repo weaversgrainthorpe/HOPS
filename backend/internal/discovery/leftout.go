@@ -10,10 +10,8 @@ import (
 	"sort"
 	"strings"
 	"syscall"
-	"time"
 	"unicode/utf8"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
@@ -177,17 +175,6 @@ func WebPageProblem(snap *HTTPSnapshot) *scanfacts.LeftOut {
 		return &scanfacts.LeftOut{Reason: scanfacts.LeftOutRedirectOdd}
 	}
 	return &scanfacts.LeftOut{Reason: scanfacts.LeftOutStatus, HTTPCode: s}
-}
-
-// InsertLeftOut records an address left out of a scan's results.
-func (s *Store) InsertLeftOut(l *LeftOut) error {
-	if l.ID == "" {
-		l.ID = newID()
-	}
-	_, err := s.db.Exec(`INSERT INTO scan_left_out (id, scan_id, host, hostname, port, url, reason, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		l.ID, l.ScanID, l.Host, l.Hostname, l.Port, l.URL, l.Reason, hopstime.Stamp(time.Now()))
-	return err
 }
 
 // ListLeftOut is one scan's addresses left out, one row per address, port

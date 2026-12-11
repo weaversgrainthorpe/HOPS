@@ -56,21 +56,6 @@ func (s *Store) CreateScanWithDomain(id, cidr, intensity, label, domain string, 
 	return s.GetScan(id)
 }
 
-// AddScanWarning saves one of a scan's warnings with it (Task 161), once,
-// with its kind ("" for most).
-func (s *Store) AddScanWarning(scanID, kind, msg string) error {
-	_, err := s.db.Exec(`INSERT OR IGNORE INTO scan_warnings (scan_id, seq, message, kind)
-		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM scan_warnings WHERE scan_id = ?), ?, ?)`, scanID, scanID, msg, kind)
-	return err
-}
-
-// MarkWarningsLost records that one of a scan's warnings couldn't be saved,
-// so after a restart its page says some may be missing (fix round, M-a).
-func (s *Store) MarkWarningsLost(scanID string) error {
-	_, err := s.db.Exec(`UPDATE scans SET keeps_warnings = ? WHERE id = ?`, WarningsKeptSomeLost, scanID)
-	return err
-}
-
 // ScanWarningKinds is the kinds of a scan's saved warnings.
 func (s *Store) ScanWarningKinds(scanID string) (map[string]bool, error) {
 	rows, err := s.db.Query(`SELECT DISTINCT kind FROM scan_warnings WHERE scan_id = ? AND kind != ''`, scanID)
@@ -283,55 +268,11 @@ func (s *Store) UpdateScanProgress(id string, done, total int) error {
 	return err
 }
 
-// InsertResult writes one scan_result row. Called from the orchestrator
-// for every detector emit.
-func (s *Store) InsertResult(r *Result) error { return insertResult(s.db, r) }
-
 // execer is a *sql.DB or a *sql.Tx.
 type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 	QueryRow(query string, args ...any) *sql.Row
 	Query(query string, args ...any) (*sql.Rows, error)
-}
-
-func insertResult(q execer, r *Result) error {
-	raw := []byte("{}")
-	if r.RawFingerprint != nil {
-		if b, err := json.Marshal(r.RawFingerprint); err == nil {
-			raw = b
-		}
-	}
-	overrides := []byte("{}")
-	if r.CurateOverrides != nil {
-		if b, err := json.Marshal(r.CurateOverrides); err == nil {
-			overrides = b
-		}
-	}
-	category := r.Category
-	if category == "" {
-		category = CategoryOther
-	}
-	domain := ""
-	if r.DomainCheck != nil {
-		b, err := json.Marshal(r.DomainCheck)
-		if err != nil {
-			return fmt.Errorf("domain check: %w", err)
-		}
-		domain = string(b)
-	}
-	now := hopstime.Stamp(time.Now())
-	_, err := q.Exec(`
-		INSERT INTO scan_results (
-			id, scan_id, host, hostname, port, detector_id, confidence, category,
-			suggested_name, suggested_icon, suggested_url, suggested_desc,
-			raw_fingerprint, curate_state, curate_overrides, created_at, domain_check
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`,
-		r.ID, r.ScanID, r.Host, r.Hostname, r.Port, r.DetectorID, r.Confidence, category,
-		r.SuggestedName, r.SuggestedIcon, r.SuggestedURL, r.SuggestedDesc,
-		string(raw), r.CurateState, string(overrides), now, domain,
-	)
-	return err
 }
 
 // resultColumns are the columns every read of a result selects, in the
@@ -378,34 +319,6 @@ func scanResult(sc rowScanner) (*Result, error) {
 		r.DomainCheck = dc
 	}
 	return r, nil
-}
-
-// ReviseResultDomain changes a saved row's link and its domain check (a name
-// found shared after the row was saved). A row already added as a tile is
-// left as it is; changed reports whether the row was revised.
-func (s *Store) ReviseResultDomain(scanID, resultID, link string, dc *DomainCheck) (changed bool, err error) {
-	b, err := json.Marshal(dc)
-	if err != nil {
-		return false, err
-	}
-	res, err := s.db.Exec(`UPDATE scan_results SET suggested_url = ?, domain_check = ? WHERE id = ? AND scan_id = ? AND curate_state != ?`,
-		link, string(b), resultID, scanID, CuratePromoted)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
-}
-
-// MarkResultDomain changes only a saved row's domain check (also on a row
-// already added as a tile).
-func (s *Store) MarkResultDomain(scanID, resultID string, dc *DomainCheck) error {
-	b, err := json.Marshal(dc)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(`UPDATE scan_results SET domain_check = ? WHERE id = ? AND scan_id = ?`, string(b), resultID, scanID)
-	return err
 }
 
 // ListResults returns every result for a scan, ordered by host then

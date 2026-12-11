@@ -10,7 +10,7 @@ func TestResultsSinceIncludesRowsFromTheCursorSecond(t *testing.T) {
 	if _, err := store.CreateScan("s1", "192.0.2.0/24", "light", "", 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.InsertResult(&Result{ID: "r1", ScanID: "s1", Host: "192.0.2.1", Port: 80, DetectorID: "x/a", Confidence: "high", CurateState: CuratePending}); err != nil {
+	if err := store.seedResult(&Result{ID: "r1", ScanID: "s1", Host: "192.0.2.1", Port: 80, DetectorID: "x/a", Confidence: "high", CurateState: CuratePending}); err != nil {
 		t.Fatal(err)
 	}
 	first, err := store.ListResultsSince("s1", "")
@@ -19,7 +19,7 @@ func TestResultsSinceIncludesRowsFromTheCursorSecond(t *testing.T) {
 	}
 	cursor := first[0].CreatedAt
 	// A second row in the same second (force the timestamp so the test does not depend on timing).
-	if err := store.InsertResult(&Result{ID: "r2", ScanID: "s1", Host: "192.0.2.2", Port: 80, DetectorID: "x/a", Confidence: "high", CurateState: CuratePending}); err != nil {
+	if err := store.seedResult(&Result{ID: "r2", ScanID: "s1", Host: "192.0.2.2", Port: 80, DetectorID: "x/a", Confidence: "high", CurateState: CuratePending}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.db.Exec(`UPDATE scan_results SET created_at = ? WHERE id = 'r2'`, cursor); err != nil {

@@ -225,10 +225,10 @@ func TestListLeftOut_PerScanByPath(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(store.InsertLeftOut(&LeftOut{ScanID: "s1", Host: "192.0.2.5", Port: 8000, Reason: "old"}))
-	must(store.InsertLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/metrics/", Reason: "Answered with data, not a web page"}))
-	must(store.InsertLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/api/", Reason: "Answered with data, not a web page"}))
-	must(store.InsertLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.9", Port: 80, Reason: "first by address"}))
+	must(store.seedLeftOut(&LeftOut{ScanID: "s1", Host: "192.0.2.5", Port: 8000, Reason: "old"}))
+	must(store.seedLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/metrics/", Reason: "Answered with data, not a web page"}))
+	must(store.seedLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.10", Port: 443, URL: "https://proxy.lan/api/", Reason: "Answered with data, not a web page"}))
+	must(store.seedLeftOut(&LeftOut{ScanID: "s2", Host: "192.0.2.9", Port: 80, Reason: "first by address"}))
 	ls, err := store.ListLeftOut("s2")
 	must(err)
 	if len(ls) != 3 || ls[0].Host != "192.0.2.9" || ls[1].URL != "https://proxy.lan/api/" || ls[2].URL != "https://proxy.lan/metrics/" {

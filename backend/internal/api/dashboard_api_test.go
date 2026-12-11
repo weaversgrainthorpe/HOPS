@@ -453,7 +453,7 @@ func seedScan(t *testing.T, db *sql.DB) (scanID, resultID string) {
 	if _, err := st.CreateScan(scanID, "10.0.0.0/24", "passive", "t", 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InsertResult(&discovery.Result{
+	if err := seedOldResult(db, &discovery.Result{
 		ID: resultID, ScanID: scanID, Host: "10.0.0.5", Port: 80, DetectorID: "x",
 		Confidence: "high", Category: discovery.CategoryOther, SuggestedName: "Thing",
 		SuggestedURL: "http://10.0.0.5", CurateState: discovery.CuratePending,

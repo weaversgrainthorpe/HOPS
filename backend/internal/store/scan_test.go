@@ -708,6 +708,29 @@ func TestThePassiveResultIsKeptOnce(t *testing.T) {
 	must(t, err)
 }
 
+// A slow machine saved a second time in one scan is replaced, with its ports, never listed twice (the old store's
+// "replaced on a second save", phase 3.7a a9).
+func TestASlowMachineSavedAgainIsReplaced(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	must(t, SetSlowHost(ctx, db, run, SlowHost{Host: "192.168.1.8", Ports: []int{80, 8080}}))
+	must(t, SetSlowHost(ctx, db, run, SlowHost{Host: "192.168.1.13", HostName: "qnap.lan", Stopped: "checks", Ports: []int{8080}}))
+	must(t, SetSlowHost(ctx, db, run, SlowHost{Host: "192.168.1.8", Stopped: "ports", Ports: []int{80}}))
+	got, err := ReadScan(ctx, db)
+	must(t, err)
+	want := []SlowHost{{Host: "192.168.1.8", Stopped: "ports", Ports: []int{80}},
+		{Host: "192.168.1.13", HostName: "qnap.lan", Stopped: "checks", Ports: []int{8080}}}
+	if len(got.SlowHosts) != len(want) {
+		t.Fatalf("slow machines %+v, want %+v", got.SlowHosts, want)
+	}
+	for i, h := range got.SlowHosts {
+		if h.Host != want[i].Host || h.HostName != want[i].HostName || h.Stopped != want[i].Stopped || !reflect.DeepEqual(h.Ports, want[i].Ports) {
+			t.Errorf("slow machine %d: %+v, want %+v", i, h, want[i])
+		}
+	}
+}
+
 // Review 1, finding 11: left-out addresses and slow machines in address order, as today (.2 before .10).
 func TestLeftOutAndSlowMachinesInAddressOrder(t *testing.T) {
 	ctx := context.Background()

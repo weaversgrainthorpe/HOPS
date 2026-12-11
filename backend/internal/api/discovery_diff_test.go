@@ -24,7 +24,7 @@ func diffScan(t *testing.T, db *sql.DB, id, cidr, createdAt, state string, rows 
 		if r[4] != nil {
 			cur = r[4].(string)
 		}
-		if err := st.InsertResult(&discovery.Result{
+		if err := seedOldResult(db, &discovery.Result{
 			ID: fmt.Sprintf("%s-r%d", id, i), ScanID: id, Host: r[0].(string), Port: r[1].(int),
 			DetectorID: r[2].(string), Confidence: "high", Category: discovery.CategoryOther,
 			SuggestedName: r[3].(string), SuggestedURL: "http://" + r[0].(string), CurateState: cur,

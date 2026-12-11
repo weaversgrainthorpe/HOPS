@@ -30,7 +30,7 @@ func TestDiagnosticsListsLeftOut(t *testing.T) {
 		{ScanID: "s2", Host: "192.0.2.12", Port: 9100, URL: "http://192.0.2.12:9100", Reason: "Answered with data, not a web page"},
 		{ScanID: "s2", Host: "192.0.2.13", Port: 22, URL: "http://192.0.2.13:22", Reason: "The port is open, but it didn't answer as a web page"},
 	} {
-		if err := r.discoveryStore.InsertLeftOut(l); err != nil {
+		if err := seedOldLeftOut(db, l); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -105,14 +105,14 @@ func TestDiagnosticsAndResultsShowGateway(t *testing.T) {
 		{ID: "r1", ScanID: "g1", Host: "192.168.1.1", Port: 443, DetectorID: "core/http-fallback", Confidence: "medium", SuggestedName: "Router", SuggestedURL: "https://192.168.1.1", CurateState: discovery.CuratePending},
 		{ID: "r2", ScanID: "g1", Host: "192.0.2.5", Port: 80, DetectorID: "core/http-fallback", Confidence: "medium", SuggestedName: "NAS", SuggestedURL: "http://192.0.2.5", CurateState: discovery.CuratePending},
 	} {
-		if err := st.InsertResult(res); err != nil {
+		if err := seedOldResult(db, res); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := st.InsertLeftOut(&discovery.LeftOut{ScanID: "g1", Host: "192.168.1.1", Port: 8080, Reason: "Answered with data, not a web page"}); err != nil {
+	if err := seedOldLeftOut(db, &discovery.LeftOut{ScanID: "g1", Host: "192.168.1.1", Port: 8080, Reason: "Answered with data, not a web page"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetScanGateway(&discovery.ScanGateway{ScanID: "g1", Address: "192.168.1.1", Kind: discovery.GatewayRouter, State: discovery.GatewayChecked, Answered: []int{443, 8080}}); err != nil {
+	if err := seedOldGateway(db, &discovery.ScanGateway{ScanID: "g1", Address: "192.168.1.1", Kind: discovery.GatewayRouter, State: discovery.GatewayChecked, Answered: []int{443, 8080}}); err != nil {
 		t.Fatal(err)
 	}
 	const note = "Your router (this computer's gateway)"
@@ -260,7 +260,7 @@ func TestDiagnosticsAndResultsNameSlowMachines(t *testing.T) {
 		{ScanID: "t1", Host: "192.168.1.8", OutOfTime: true},
 		{ScanID: "t1", Host: "192.168.1.20", StoppedPorts: []int{80}},
 	} {
-		if err := st.SetSlowHost(h); err != nil {
+		if err := seedOldSlowHost(db, h); err != nil {
 			t.Fatal(err)
 		}
 	}

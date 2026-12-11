@@ -20,7 +20,7 @@ func seedIconScan(t *testing.T, db *sql.DB, icon string) (string, string) {
 	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InsertResult(&discovery.Result{
+	if err := seedOldResult(db, &discovery.Result{
 		ID: rid, ScanID: scanID, Host: "192.0.2.30", Port: 8006, DetectorID: "core/proxmox",
 		Confidence: "high", Category: discovery.CategoryOther, SuggestedName: "Proxmox",
 		SuggestedIcon: icon, SuggestedURL: "https://192.0.2.30:8006/", CurateState: discovery.CuratePending,

@@ -67,7 +67,7 @@ func TestDiffFileVsFile(t *testing.T) {
 		}
 		for _, r := range rows {
 			r.ScanID = id
-			if err := store.InsertResult(r); err != nil {
+			if err := store.seedResult(r); err != nil {
 				t.Fatal(err)
 			}
 		}

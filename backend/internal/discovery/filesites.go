@@ -185,17 +185,6 @@ func (s *Store) SaveFileCheckUpload(scanID string, u FileUploadNotes) error {
 	return err
 }
 
-// saveFileCheckNotesSummary keeps a check's counts with it.
-func (s *Store) saveFileCheckNotesSummary(c FileCheckSummary) error {
-	b, err := json.Marshal(c)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(`INSERT INTO scan_file_check (scan_id, summary) VALUES (?, ?)
-		ON CONFLICT(scan_id) DO UPDATE SET summary = excluded.summary`, c.ScanID, string(b))
-	return err
-}
-
 // FileCheckNotes is what a check said; empty (no upload, no summary) when
 // nothing was kept for it. withGroups also reads each group's addresses.
 func (s *Store) FileCheckNotes(scanID string, withGroups bool) (*FileCheckNotes, error) {
@@ -228,35 +217,6 @@ func (s *Store) FileCheckNotes(scanID string, withGroups bool) (*FileCheckNotes,
 		n.Groups = g
 	}
 	return n, nil
-}
-
-// fileGroupEntry is one entry to save, in its group.
-type fileGroupEntry struct {
-	group string
-	FileEntry
-}
-
-// saveFileEntries keeps a check's groups (one transaction).
-func (s *Store) saveFileEntries(scanID string, entries []fileGroupEntry) error {
-	if len(entries) == 0 {
-		return nil
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() // #nosec G104 -- a no-op after Commit
-	stmt, err := tx.Prepare(`INSERT INTO scan_file_entries (scan_id, grp, seq, address, reason) VALUES (?, ?, ?, ?, ?)`)
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-	for i, e := range entries {
-		if _, err := stmt.Exec(scanID, e.group, i, e.Address, e.Reason); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
 }
 
 // fileGroups is each group's count and first maxFileGroupListed addresses.

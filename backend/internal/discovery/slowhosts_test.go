@@ -65,8 +65,10 @@ func TestSlowHostLines(t *testing.T) {
 	}
 }
 
-// Saved per scan, listed by address with their lines, replaced on a second
-// save, and deleted with the scan.
+// An old scan's slow machines (the old store's read side, until 3.7b) are
+// kept per scan, listed by address with their lines, and deleted with the
+// scan. A second save replacing the first is the tables' now (phase 3.7a a9):
+// store's TestASlowMachineSavedAgainIsReplaced.
 func TestSlowHostsAreSavedPerScan(t *testing.T) {
 	_, store, _ := newLimitsOrchestrator(t)
 	for _, id := range []string{"a", "b"} {
@@ -76,11 +78,10 @@ func TestSlowHostsAreSavedPerScan(t *testing.T) {
 	}
 	for _, h := range []*SlowHost{
 		{ScanID: "a", Host: "192.168.1.13", Hostname: "qnap.lan", OutOfTime: true, StoppedPorts: []int{8080}},
-		{ScanID: "a", Host: "192.168.1.8", StoppedPorts: []int{80}},
 		{ScanID: "b", Host: "192.168.1.2", OutOfTime: true},
-		{ScanID: "a", Host: "192.168.1.8", OutOfTime: true, StoppedPorts: []int{80}}, // replaces
+		{ScanID: "a", Host: "192.168.1.8", OutOfTime: true, StoppedPorts: []int{80}},
 	} {
-		if err := store.SetSlowHost(h); err != nil {
+		if err := store.seedSlowHost(h); err != nil {
 			t.Fatal(err)
 		}
 	}

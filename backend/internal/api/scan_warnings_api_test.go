@@ -32,7 +32,7 @@ func TestScanAnswerWarningFlags(t *testing.T) {
 	if m := get(); m["namesMissing"] != false || m["warningsNotKept"] != "" {
 		t.Errorf("clean scan: %v %v", m["namesMissing"], m["warningsNotKept"])
 	}
-	if err := st.AddScanWarning("f1", discovery.WarningKindNamesMissing, "Any words at all."); err != nil {
+	if err := seedOldScanWarning(db, "f1", discovery.WarningKindNamesMissing, "Any words at all."); err != nil {
 		t.Fatal(err)
 	}
 	if m := get(); m["namesMissing"] != true {
