@@ -365,12 +365,14 @@ func tileStatusTable() Table {
 		col("checked_at", "INTEGER NOT NULL"),
 		atLeast("response_ms", "INTEGER", 0),
 		choice("outcome", "TEXT NOT NULL", StatusOutcomes),
-		between("http_code", "INTEGER", 100, 599),
+		// A code a server sent: any three digits, as the scan tables keep them (a typed up-code range is 100 to 599).
+		between("http_code", "INTEGER", 100, 999),
 		col("failing_since_at", "INTEGER"), // empty while it isn't failing
 	},
 		Checks: []Check{
 			{"failing_since_at only while the check fails", "failing_since_at IS NULL OR outcome <> 'ok'"},
 			{"an HTTP code only when the outcome is ok or code", "http_code IS NULL OR outcome IN ('ok', 'code')"},
+			{"an HTTP code always with the outcome code", "outcome <> 'code' OR http_code IS NOT NULL"},
 		}}
 }
 

@@ -231,6 +231,8 @@ var tableCases = []badCase{
 	{"tile_status: failing_since_at only while the check fails", "tile_status", "", "outcome = 'ok', http_code = NULL"},
 	{"tile_status: an HTTP code only when the outcome is ok or code", "tile_status", "", "outcome = 'timeout'"},
 	{"tile_status: an HTTP code only when the outcome is ok or code", "tile_status", "", "outcome = 'tls'"},
+	// An outcome "code" is a server's answer, so its code is always there (schema batch #2).
+	{"tile_status: an HTTP code always with the outcome code", "tile_status", "", "http_code = NULL"},
 	{"syslog_certificates.pem: a certificate, from -----BEGIN CERTIFICATE-----", "syslog_certificates", "", "pem = 'MIIB'"},
 	{"backups.file_name: hops-backup-<time>.db.gz or .db", "backups", "", "file_name = 'x.db'"},
 	{"backups.file_name: hops-backup-<time>.db.gz or .db", "backups", "", "file_name = 'hops-backup-1.zip'"},
@@ -445,8 +447,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 408: scan's "failure_detail only with a failure" went with the column (Task R3.6c fix round 28: nothing read it).
 	// 411: removed_picture_uses' row_table choice, "at most one thing" and "row_table and row_id set together" (Task
 	// R3.6d, review D6, owner 2026-12-10: Removed pictures keeps Locate).
-	if len(names) != 411 {
-		t.Errorf("the schema has %d named rules, the design 411", len(names))
+	// 412: tile_status, "an HTTP code always with the outcome code" (Task R3.7s, schema batch #2).
+	if len(names) != 412 {
+		t.Errorf("the schema has %d named rules, the design 412", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -669,3 +672,17 @@ func TestTileStatusTakesAnHTTPCodeWithAnOKOutcome(t *testing.T) {
 	}
 }
 
+// A server may answer with any three digits (Go's client takes 600 to 999 too, and the scan tables keep them), so a
+// check's write of what a server sent is never refused for its code (schema batch #2: 100 to 999, a code received).
+func TestTileStatusTakesAnyThreeDigitCode(t *testing.T) {
+	db := seeded(t)
+	for _, code := range []int{100, 599, 600, 999} {
+		err := inRolledBack(t, db, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`UPDATE tile_status SET outcome = 'code', http_code = ? WHERE item_id = 'l1'`, code)
+			return err
+		})
+		if err != nil {
+			t.Errorf("a code %d the server sent is refused: %v", code, err)
+		}
+	}
+}
