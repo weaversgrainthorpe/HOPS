@@ -18,6 +18,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The data folder → the new model (design §2.4, §2.8, §2.13, §5.2 steps 3, 4 and 7; plan phase 2.3). A
@@ -46,8 +47,7 @@ import (
 // dataFolderUnreadable: part of the data folder couldn't be read (which, in HOPS's log). Said on the can't-start page,
 // where Settings isn't open, so it never points at a Settings page (fix round 25).
 const dataFolderUnreadable = "HOPS couldn't read part of the folder it keeps its data in, so it changed nothing and " +
-	"keeps your data as it was. Make sure HOPS is allowed to read every file and folder in its data folder, then start " +
-	"HOPS again"
+	"keeps your data as it was. " + plainerr.DataFolderCheckAtStartSentence + ", then start HOPS again"
 
 // The old data folder's names (released: git show v3.1.0:backend/internal/api/handlers.go,
 // database/attic.go, database/attic_versions.go, database/backup.go).

@@ -189,7 +189,7 @@ func failedOutcome(err error) api.UpgradeOutcome {
 	}
 	slog.Error("the upgrade couldn't run", "component", "upgrade", "error", err)
 	plain := "HOPS couldn't check its data before starting, so it didn't change anything. Start HOPS again to try once " +
-		"more. If it happens again, check that HOPS is allowed to read its data folder and that the disk it is on is working"
+		"more. If it happens again, " + plainerr.DataFolderCheckAtStart
 	var p interface{ Plain() string }
 	if errors.As(err, &p) {
 		plain = p.Plain()

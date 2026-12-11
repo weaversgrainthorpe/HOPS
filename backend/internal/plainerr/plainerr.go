@@ -180,7 +180,10 @@ const (
 const (
 	DiskRoomCheck          = "check the disk HOPS keeps its data on has room"
 	DataFolderCheck        = "check that HOPS can use its data folder " + DataFolderWhere
-	DataFolderCheckAtStart = "check that HOPS is allowed to change its data folder and that the disk it is on is working"
+	DataFolderCheckAtStart = "check that HOPS is allowed to use its data folder and that the disk it is on is working"
+	// DataFolderCheckAtStartSentence is DataFolderCheckAtStart starting a sentence (a constant, for the words other
+	// constants make).
+	DataFolderCheckAtStartSentence = "Check that HOPS is allowed to use its data folder and that the disk it is on is working"
 	// DataFolderCheckSentence is DataFolderCheck starting a sentence (a constant, for the words other constants make).
 	DataFolderCheckSentence = "Check that HOPS can use its data folder " + DataFolderWhere
 )

@@ -167,8 +167,7 @@ const (
 	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't
 	// open, so it never points at a Settings page (fix round 25).
-	upgradeUnreadableToDo = "Start HOPS again to try once more. If it happens again, check that HOPS is allowed to read " +
-		"its data folder and that the disk it is on is working"
+	upgradeUnreadableToDo = "Start HOPS again to try once more. If it happens again, " + plainerr.DataFolderCheckAtStart
 	// upgradeOldUnreadableToDo: HOPS couldn't read part of the old data it was upgrading (review R24-3): nothing changed,
 	// so the HOPS the admin had before still opens it.
 	upgradeOldUnreadableToDo = upgradeUnreadableToDo + ". The HOPS you had before still opens your data"

@@ -26,9 +26,9 @@ func TestAStoreFailureInsideTheUpgradeReadsAsOneSentence(t *testing.T) {
 			lead + "HOPS couldn't save a picture from your old data (check the disk HOPS keeps its data on has room)"},
 		{"a picture HOPS couldn't write, the folder read-only", failure(pictureWriteFailed, "writing the picture's file",
 			&os.PathError{Op: "open", Path: "x", Err: syscall.EROFS}), lead + "HOPS couldn't save a picture from your old data " +
-			"(check that HOPS is allowed to change its data folder and that the disk it is on is working)"},
+			"(check that HOPS is allowed to use its data folder and that the disk it is on is working)"},
 		{"a picture's row HOPS couldn't add", failure(addFailed, "adding the picture's row", errors.New("disk I/O error")),
-			lead + "HOPS couldn't save a picture from your old data (check that HOPS is allowed to change its data folder " +
+			lead + "HOPS couldn't save a picture from your old data (check that HOPS is allowed to use its data folder " +
 				"and that the disk it is on is working)"},
 		{"the list of removed pictures", failure(removalFailed, "adding the list", full),
 			lead + "HOPS couldn't record the list of removed pictures (check the disk HOPS keeps its data on has room)"},
@@ -75,5 +75,19 @@ func TestAFaultInHOPSInsideTheUpgradeIsSaidAsOne(t *testing.T) {
 		if strings.Contains(uf.What, "data folder") || !uf.AsksForReport() {
 			t.Errorf("fault %d: data-folder advice, or no report asked for: %q", i, uf.Plain())
 		}
+	}
+}
+
+// The can't-start page's three data-folder next steps are the one at-start sentence (review M2; tenet 12): a failed
+// upgrade read, and part of the data folder that couldn't be read.
+func TestCantStartPageSaysTheOneDataFolderSentence(t *testing.T) {
+	if want := "Start HOPS again to try once more. If it happens again, check that HOPS is allowed to use its data folder " +
+		"and that the disk it is on is working"; upgradeUnreadableToDo != want {
+		t.Errorf("upgradeUnreadableToDo = %q\nwant %q", upgradeUnreadableToDo, want)
+	}
+	if want := "HOPS couldn't read part of the folder it keeps its data in, so it changed nothing and keeps your data as it " +
+		"was. Check that HOPS is allowed to use its data folder and that the disk it is on is working, then start HOPS " +
+		"again"; dataFolderUnreadable != want {
+		t.Errorf("dataFolderUnreadable = %q\nwant %q", dataFolderUnreadable, want)
 	}
 }

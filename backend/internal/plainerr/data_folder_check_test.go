@@ -41,6 +41,13 @@ func TestTheDiskRoomAdviceIsOnlyForAFullDisk(t *testing.T) {
 	if DataFolderCheckSentence != Capital(DataFolderCheck) {
 		t.Errorf("DataFolderCheckSentence = %q, not DataFolderCheck starting a sentence", DataFolderCheckSentence)
 	}
+	// One at-start sentence, verb "use" (true for a failed read and a failed write alike; review M2).
+	if DataFolderCheckAtStart != "check that HOPS is allowed to use its data folder and that the disk it is on is working" {
+		t.Errorf("DataFolderCheckAtStart = %q", DataFolderCheckAtStart)
+	}
+	if DataFolderCheckAtStartSentence != Capital(DataFolderCheckAtStart) {
+		t.Errorf("DataFolderCheckAtStartSentence = %q, not DataFolderCheckAtStart starting a sentence", DataFolderCheckAtStartSentence)
+	}
 	// The can't-start page has no About HOPS and no Settings to point at.
 	for _, bad := range []string{"About HOPS", "Settings"} {
 		if strings.Contains(DataFolderCheckAtStart, bad) {

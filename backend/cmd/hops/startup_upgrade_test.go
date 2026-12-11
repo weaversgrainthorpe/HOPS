@@ -53,6 +53,12 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); !out.Failed || !strings.Contains(logs.String(), "boom") || out.Plain == "" {
 		t.Fatalf("other: %+v", out)
 	}
+	// The can't-start page's one data-folder sentence (review M2; tenet 12).
+	if out := outcomeOf(nil, errors.New("boom"), "3.2.0"); out.Plain != "HOPS couldn't check its data before starting, so it "+
+		"didn't change anything. Start HOPS again to try once more. If it happens again, check that HOPS is allowed to use "+
+		"its data folder and that the disk it is on is working" {
+		t.Errorf("other's words: %q", out.Plain)
+	}
 }
 
 // The one-time copy's fetch names what it can: not a picture's address, a picture that isn't there, a site's

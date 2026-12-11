@@ -123,11 +123,11 @@ func TestAStoreFailureInsideTheUpgradeIsSaidForTheCantStartPage(t *testing.T) {
 		want string
 	}{
 		{noticeFailed, errors.New("disk I/O error"), "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS " +
-			"couldn't record a notice for the admin (" + "check that HOPS is allowed to change its data folder and that the disk it is on is working)"},
+			"couldn't record a notice for the admin (" + "check that HOPS is allowed to use its data folder and that the disk it is on is working)"},
 		{reportFailed, &os.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}, "The upgrade stopped and changed nothing, so HOPS keeps " +
 			"your data as it was: HOPS couldn't record the report of the upgrade or the restore (check the disk HOPS keeps its data on has room)"},
 		{factsWriteFailed, errors.New("x"), "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS " +
-			"couldn't write its own records (check that HOPS is allowed to change its data folder and that the disk it is on is working)"},
+			"couldn't write its own records (check that HOPS is allowed to use its data folder and that the disk it is on is working)"},
 	} {
 		f := u.fail(UpgradeFailConvert, failure(c.what, "a step", c.err))
 		if f.What != c.want {
