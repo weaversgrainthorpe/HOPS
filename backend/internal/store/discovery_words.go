@@ -44,7 +44,7 @@ func scanFailureWords(kind string, minutes int) string {
 	return unrecognised("The scan failed", kind) + ". Start it again"
 }
 
-// fetchFailureWords: why a page stopped loading (fetchFailWords).
+// fetchFailureWords: why a page stopped loading (discovery's fetchFailure kinds).
 func fetchFailureWords(kind string) string {
 	switch kind {
 	case "too-long":

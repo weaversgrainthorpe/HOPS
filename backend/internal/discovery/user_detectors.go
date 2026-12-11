@@ -472,9 +472,8 @@ func (s *Store) GetDetector(id string) (*UserDetector, error) {
 // ListDetectors returns every readable user detector, ordered by name,
 // plus a problem for each stored row that could not be read. A damaged
 // row never hides the rest of the list and is never dropped silently.
-// Use
-// LoadUserDetectorsForScan when you want them as ready-to-run Detectors
-// (which filters out disabled ones).
+// (A scan reads its detectors from the tables, not from here:
+// detectorsForScan.)
 func (s *Store) ListDetectors() ([]*UserDetector, []DetectorProblem, error) {
 	rows, err := s.db.Query(`
 		SELECT ` + userDetectorColumns + `

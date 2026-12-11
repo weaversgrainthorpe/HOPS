@@ -6,14 +6,15 @@ import (
 	"strings"
 )
 
-// Favicon data: addresses. A scan stashes per result in raw_fingerprint:
-//   - favicon_data_url: the page's own icon (the one favicon rule,
-//     pageicon.go: its declared icon, else /favicon.ico) as a data: address
-//     (at most ~32 KB) so the UI can show it without another request.
+// Favicon data: addresses. A scan holds the picture of a result's own page
+// icon (the one favicon rule, pageicon.go: its declared icon, else
+// /favicon.ico; at most ~32 KB) in memory while it is the latest scan
+// (Orchestrator.FoundIcon), and stores only its address; Look up returns it
+// as a data: address (FoundIcon.DataURL) so the page can show it without
+// another request.
 //
 // No picture is simply no picture: a site with no icon is normal, and the
-// row's placeholder says "This site has no icon" (Task 114). Older scans may
-// still hold favicon_failed; nothing reads it.
+// row's placeholder says "This site has no icon" (Task 114).
 
 // faviconReadCap bounds how many bytes we'll read from a favicon
 // response. The vast majority are <8 KB; we cap higher to catch
@@ -21,8 +22,8 @@ import (
 // servers from sending us 100 MB.
 const faviconReadCap = 32 * 1024
 
-// FaviconDataURL is a favicon as a data: address (how a scan stores it and the
-// lookup returns it).
+// FaviconDataURL is a picture as a data: address (Look up's page icon, and the pictures the icon and
+// background pages fetch from an address).
 func FaviconDataURL(contentType string, body []byte) string {
 	return fmt.Sprintf("data:%s;base64,%s", contentType, base64.StdEncoding.EncodeToString(body))
 }

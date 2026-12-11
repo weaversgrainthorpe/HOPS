@@ -234,7 +234,7 @@ func anyPortHeaders(r *anyPortRule) []string {
 }
 
 // bundledAnyPort is the any-port rule of the built-in detector id, or nil.
-// A customised copy of that built-in keeps it (UserDetector.ToDetector):
+// A changed copy of that built-in keeps it (compileDetector):
 // the copy model has no field for it, and it isn't the admin's to edit.
 func bundledAnyPort(id string) *anyPortRule {
 	for _, d := range bundledDetectors() {
