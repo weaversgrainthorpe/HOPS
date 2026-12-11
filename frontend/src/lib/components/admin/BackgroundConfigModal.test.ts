@@ -428,6 +428,13 @@ describe('BackgroundConfigModal at every level', () => {
 
   // Phase 3.4: backgrounds of yours can be chosen again (an upload, From address), so the words no longer send the
   // admin to the built-in ones only.
+  // Review M1 (owner, 2026-11-21, Task 112): a chosen built-in this HOPS doesn't have is named in the background
+  // screens' word on the Chosen line.
+  it('a chosen background HOPS no longer has is named "a background that is no longer in HOPS"', () => {
+    open('tab', { kind: 'picture', picture: 'preset:no-such-background.jpg' });
+    expect(document.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('a background that is no longer in HOPS');
+  });
+
   it("a stored single background HOPS can't draw blocks Save, said as missing, with where to choose another", async () => {
     const { onSave } = open('tab', { kind: 'picture', picture: 'yours:404' });
     await save();

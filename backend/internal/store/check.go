@@ -306,7 +306,9 @@ func (c *checker) iconRef(where, ref string) {
 	c.add(where, "its icon isn't one HOPS has or one of yours; choose another", "icon "+trunc(ref))
 }
 
-func (c *checker) pictureRef(where, ref string) {
+// pictureRef refuses a background HOPS doesn't have, a picture background's one or one of a slideshow's, in the
+// background screens' word (owner, 2026-11-21, Task 112).
+func (c *checker) pictureRef(where, ref string, inSlideshow bool) {
 	if c.kept.pictures[ref] {
 		return
 	}
@@ -316,7 +318,11 @@ func (c *checker) pictureRef(where, ref string) {
 	if _, ok := parseYours(ref); ok {
 		return
 	}
-	c.add(where, "its picture isn't one of HOPS's backgrounds or one of yours; choose another", "picture "+trunc(ref))
+	if inSlideshow {
+		c.add(where, "one of its backgrounds isn't one of HOPS's or one of yours; choose another", "picture "+trunc(ref))
+		return
+	}
+	c.add(where, "it isn't one of HOPS's backgrounds or one of yours; choose another", "picture "+trunc(ref))
 }
 
 // backgroundWords names a kind of background.
@@ -349,7 +355,7 @@ func (c *checker) background(where string, b *Background) {
 		if b.Picture == "" {
 			c.add(w, "a picture background needs its picture", "")
 		} else {
-			c.pictureRef(w, b.Picture)
+			c.pictureRef(w, b.Picture, false)
 		}
 		hidden("colour", b.Color != "")
 		hidden("slideshow backgrounds", len(b.Images) > 0)
@@ -364,7 +370,7 @@ func (c *checker) background(where string, b *Background) {
 			c.add(w, "a slideshow can hold at most "+counted.Words(MaxSlides, "background", "backgrounds")+"; it has "+counted.Text(len(b.Images)), "")
 		}
 		for _, ref := range b.Images {
-			c.pictureRef(w, ref)
+			c.pictureRef(w, ref, true)
 		}
 	}
 	if b.Kind != BackgroundSlideshow {

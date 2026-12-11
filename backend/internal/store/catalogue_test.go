@@ -117,7 +117,10 @@ func TestSaveRefusesAnUnknownBuiltIn(t *testing.T) {
 		{"unknown set", func(d *Dashboard) { d.Tabs[0].Icon = "logos:box" }, `the "One" tab`, "its icon isn't one HOPS has"},
 		{"unknown app icon", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "app:no-such-app-here" }, `the tile "A"`, "its icon isn't one HOPS has"},
 		{"unknown preset", func(d *Dashboard) { d.Background.Images[0] = "preset:a.jpg" }, "the dashboard \"Home\"'s background",
-			"isn't one of HOPS's backgrounds"},
+			"one of its backgrounds isn't one of HOPS's or one of yours; choose another"},
+		{"unknown single preset", func(d *Dashboard) {
+			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:a.jpg"}
+		}, `the "Two" tab's background`, "it isn't one of HOPS's backgrounds or one of yours; choose another"},
 	})
 	db := created(t)
 	mustSave(t, db, sample(), 0)

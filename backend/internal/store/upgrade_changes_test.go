@@ -340,3 +340,18 @@ func TestNamedReasonsAreTheListsOwn(t *testing.T) {
 		t.Fatal("the address helpers")
 	}
 }
+
+// Review M1 (owner, 2026-11-21, Task 112): on the upgrade list a slideshow's pictures are "backgrounds", as the
+// background screens and the save say them.
+func TestUpgradeLinesSayBackgroundForASlideshow(t *testing.T) {
+	place := Place{Kind: PlaceTab, Dashboard: "Home", Tab: "Main", Part: PartBackground}
+	for field, want := range map[string]string{"images": "its slideshow backgrounds", "interval": "its time per background"} {
+		if got := whatField(field); got != want {
+			t.Errorf("%s: %q, want %q", field, got, want)
+		}
+		w := Change{Kind: ChangeHidden, Place: place, Field: field, Old: 1}.Words()
+		if !strings.Contains(w, want) || strings.Contains(w, "picture") {
+			t.Errorf("%s: %q", field, w)
+		}
+	}
+}

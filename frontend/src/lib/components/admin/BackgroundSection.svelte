@@ -271,7 +271,7 @@
     const n = pictureName(pointer);
     return n === MISSING_NAME ? '' : n;
   }
-  const MISSING_NAME = 'an image that is no longer in HOPS';
+  const MISSING_NAME = 'a background that is no longer in HOPS';
   /** A picture's name for the Chosen line: yours or a built-in one, else its entry's; never its pointer. */
   let pickedNames = $state<Record<string, string>>({});
   function pictureName(pointer: string): string {

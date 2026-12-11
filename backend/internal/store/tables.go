@@ -355,7 +355,7 @@ func backgroundChoicesTable() Table {
 func slideshowPicturesTable() Table {
 	return Table{Name: "slideshow_pictures", Cols: []Col{
 		col("choice_id", "INTEGER NOT NULL REFERENCES background_choices(id) ON DELETE CASCADE"),
-		between("position", "INTEGER NOT NULL", 0, 199), // at most 200 pictures
+		between("position", "INTEGER NOT NULL", 0, 199), // at most 200 backgrounds
 		col("picture_id", "INTEGER NOT NULL REFERENCES backgrounds(id) ON DELETE RESTRICT"),
 	}, Keys: []string{"PRIMARY KEY (choice_id, position)"}}
 }

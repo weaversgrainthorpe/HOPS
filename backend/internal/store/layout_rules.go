@@ -21,7 +21,7 @@ import (
 //     minimum, unless it was stored that size and
 //     is left that size (Task 41)                   ← verify.go checkFolderMinimums, keptSmall;
 //                                                     layout.go FolderMinCellsOf
-//   - at most 200 pictures in a slideshow           ← design §2.5 (slideshow_pictures.position);
+//   - at most 200 backgrounds in a slideshow          ← design §2.5 (slideshow_pictures.position);
 //                                                     checked with the background (check.go)
 //   - a folder can't be inside itself               ← a tree can't hold that; the same item twice
 //                                                     is refused as an id used twice (check.go)
