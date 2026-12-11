@@ -85,7 +85,7 @@ var columnWords = map[string]string{
 	"fit":                         "fit",
 	"overlay_opacity":             "overlay's opacity",
 	"overlay_blur":                "overlay's blur",
-	"slide_seconds":               "time per picture",
+	"slide_seconds":               "time per background",
 	"transition":                  "transition",
 	"transition_seconds":          "transition time",
 	"choice_id":                   "background",

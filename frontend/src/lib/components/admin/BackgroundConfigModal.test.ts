@@ -275,7 +275,7 @@ describe('BackgroundConfigModal at every level', () => {
       const { onSave } = open('tab', { kind: 'slideshow', images: ['preset:network-grid.jpg', 'yours:404'] });
       const alerts = () => screen.getAllByRole('alert').map((a) => a.textContent ?? '');
       // Said as missing, in plain words, never by its pointer (review 3 #4).
-      expect(alerts().some((t) => t.includes('One image in this slideshow is no longer in HOPS. Remove it with × to save.'))).toBe(true);
+      expect(alerts().some((t) => t.includes('1 background in this slideshow is no longer in HOPS. Remove it with × to save.'))).toBe(true);
       expect(alerts().join(' ')).not.toContain('yours:404');
       await save();
       expect(onSave).not.toHaveBeenCalled();
@@ -441,7 +441,15 @@ describe('BackgroundConfigModal at every level', () => {
     const { onSave } = open('folder', { kind: 'slideshow', images: [] });
     await save();
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toMatch(/at least one image/i);
+    expect(screen.getByRole('alert').textContent).toBe('A slideshow needs at least 1 background: add one, or choose another kind.');
+  });
+
+  it('a slideshow says background, the background screens\' word (owner, 2026-11-21), in its list and its limit', async () => {
+    const { onSave } = open('folder', { kind: 'slideshow', images: Array.from({ length: 201 }, () => 'preset:network-grid.jpg') });
+    expect(screen.getByText('Selected backgrounds (201)')).toBeTruthy();
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain('A slideshow can have at most 200 backgrounds.');
   });
 
   it('None saves no background (tab level)', async () => {

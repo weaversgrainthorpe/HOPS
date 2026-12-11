@@ -36,7 +36,7 @@ func TestLayoutRules(t *testing.T) {
 			for range MaxSlides {
 				d.Background.Images = append(d.Background.Images, "preset:switch-panel.jpg")
 			}
-		}, "the dashboard \"Home\"'s background", "at most 200 pictures"},
+		}, "the dashboard \"Home\"'s background", "a slideshow can hold at most 200 backgrounds; it has 202"},
 	}
 	rc := make([]refusalCase, len(cases))
 	for i, c := range cases {

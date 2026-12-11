@@ -343,7 +343,7 @@ func (c *checker) background(where string, b *Background) {
 			c.add(w, "a colour background needs its colour", "")
 		}
 		hidden("picture", b.Picture != "")
-		hidden("slideshow pictures", len(b.Images) > 0)
+		hidden("slideshow backgrounds", len(b.Images) > 0)
 		hidden("fit", b.Fit != "") // its overlay is its own (owner, 2026-11-30: "Allow it, with sliders")
 	case BackgroundPicture:
 		if b.Picture == "" {
@@ -352,22 +352,23 @@ func (c *checker) background(where string, b *Background) {
 			c.pictureRef(w, b.Picture)
 		}
 		hidden("colour", b.Color != "")
-		hidden("slideshow pictures", len(b.Images) > 0)
+		hidden("slideshow backgrounds", len(b.Images) > 0)
 	case BackgroundSlideshow:
 		hidden("colour", b.Color != "")
-		hidden("single picture", b.Picture != "")
+		hidden("single background", b.Picture != "")
+		// A slideshow's pictures are "backgrounds" in every word (owner, 2026-11-21, Task 112), as the editor says them.
 		if len(b.Images) == 0 { // the editor's own words (BackgroundSection); never made by the upgrade (what's behind shows)
-			c.add(w, "a slideshow needs at least one image", "")
+			c.add(w, "a slideshow needs at least "+counted.Words(1, "background", "backgrounds")+": add one, or choose another kind", "")
 		}
 		if len(b.Images) > MaxSlides {
-			c.add(w, "a slideshow can hold at most "+counted.Words(MaxSlides, "picture", "pictures")+"; it has "+counted.Text(len(b.Images)), "")
+			c.add(w, "a slideshow can hold at most "+counted.Words(MaxSlides, "background", "backgrounds")+"; it has "+counted.Text(len(b.Images)), "")
 		}
 		for _, ref := range b.Images {
 			c.pictureRef(w, ref)
 		}
 	}
 	if b.Kind != BackgroundSlideshow {
-		hidden("time per picture", b.Interval != nil)
+		hidden("time per background", b.Interval != nil)
 		hidden("transition", b.Transition != "" || b.TransitionDuration != nil)
 	}
 	c.col(w, "background_choices", "colour", b.Color)

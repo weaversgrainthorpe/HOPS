@@ -83,16 +83,16 @@ func dropBackground(where string, b *Background, drop func(where, what string)) 
 		b.Color = ""
 	}
 	if b.Kind != BackgroundPicture && b.Picture != "" {
-		gone("single picture")
+		gone("single background")
 		b.Picture = ""
 	}
 	if b.Kind != BackgroundSlideshow {
 		if len(b.Images) > 0 {
-			gone("slideshow pictures")
+			gone("slideshow backgrounds")
 			b.Images = nil
 		}
 		if b.Interval != nil {
-			gone("time per picture")
+			gone("time per background")
 			b.Interval = nil
 		}
 		if b.Transition != "" || b.TransitionDuration != nil {

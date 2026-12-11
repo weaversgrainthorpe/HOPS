@@ -2240,7 +2240,7 @@ For backgrounds:
   the tiles so a busy background doesn't distract; None keeps it sharp.
 - **Background opacity**: fades the background itself.
 
-For a slideshow, click backgrounds to add them to **Selected images**, then
+For a slideshow, click backgrounds to add them to **Selected backgrounds**, then
 set:
 
 - **Rotation interval**: how many seconds each background shows, from 5 to

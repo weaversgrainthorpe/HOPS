@@ -395,15 +395,16 @@ func TestCheckRefusals(t *testing.T) {
 		{"tab and tile share", func(d *Dashboard) { d.Tabs[1].ID = "a" }, `the "Two" tab`, "the same as another tab, tile or folder"},
 		{"icon", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "http://x.example.com/i.png" }, `the tile "A"`, "its icon isn't one HOPS has"},
 		{"slideshow colour", func(d *Dashboard) { d.Background.Color = "#fff" }, "the dashboard \"Home\"'s background", "a slideshow has no colour"},
-		{"slideshow with no pictures", func(d *Dashboard) { d.Background.Images = nil }, "the dashboard \"Home\"'s background", "a slideshow needs at least one image"},
-		{"slideshow single picture", func(d *Dashboard) { d.Background.Picture = "preset:network-grid.jpg" }, "the dashboard \"Home\"'s background", "a slideshow has no single picture"},
+		{"slideshow with no pictures", func(d *Dashboard) { d.Background.Images = nil }, "the dashboard \"Home\"'s background", "a slideshow needs at least 1 background: add one, or choose another kind"},
+		{"slideshow single picture", func(d *Dashboard) { d.Background.Picture = "preset:network-grid.jpg" }, "the dashboard \"Home\"'s background", "a slideshow has no single background; remove it"},
 		{"colour fit", func(d *Dashboard) { folder(d).Background.Fit = "cover" }, `the folder "F" on the "One" tab's background`, "a colour background has no fit"},
 		{"picture with slides", func(d *Dashboard) {
 			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Images: []string{"preset:data-center.jpg"}}
-		}, `the "Two" tab's background`, "a picture background has no slideshow pictures"},
+		}, `the "Two" tab's background`, "a picture background has no slideshow backgrounds; remove it"},
 		{"picture time", func(d *Dashboard) {
 			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Interval: iptr(3)}
-		}, `the "Two" tab's background`, "a picture background has no time per picture"},
+		}, `the "Two" tab's background`, "a picture background has no time per background; remove it"},
+		{"slideshow time zero", func(d *Dashboard) { d.Background.Interval = iptr(0) }, "the dashboard \"Home\"'s background", "its time per background is outside what HOPS allows"},
 		{"title text", func(d *Dashboard) { d.Header.Title = "" }, `the dashboard "Home"`, "own title text"},
 		{"own title, no text", func(d *Dashboard) { d.Header.TitleText = "" }, `the dashboard "Home"`,
 			"its header's title is set to show its own text, but there is no text; type the title, or show the dashboard's name"},

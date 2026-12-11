@@ -54,9 +54,9 @@ func TestDropHiddenDropsWhatTheCheckRefuses(t *testing.T) {
 	for _, want := range []string{
 		`the dashboard "Home": its header's own title text (the header is set to show the dashboard's name)`,
 		`the dashboard "Home"'s background: its colour (a slideshow has none)`,
-		`the dashboard "Home"'s background: its single picture (a slideshow has none)`,
-		`the "Two" tab's background: its slideshow pictures (a colour background has none)`,
-		`the "Two" tab's background: its time per picture (a colour background has none)`,
+		`the dashboard "Home"'s background: its single background (a slideshow has none)`,
+		`the "Two" tab's background: its slideshow backgrounds (a colour background has none)`,
+		`the "Two" tab's background: its time per background (a colour background has none)`,
 		`the "Two" tab's background: its transition (a colour background has none)`,
 		`the "Two" tab's background: its fit (a colour background has none)`,
 		`the folder "F" on the "One" tab: its tab position (only a folder shape with a tab has one)`,

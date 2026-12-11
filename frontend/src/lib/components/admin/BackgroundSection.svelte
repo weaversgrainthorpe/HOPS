@@ -340,10 +340,11 @@
       if (!isSafeBackgroundUrl(addr(url))) return { problem: URL_RULE };
       if (owns(singleImageUrl !== initial.image)) out.picture = url;
     } else if (backgroundType === 'slideshow') {
-      if (slideshowImages.length === 0) return { problem: 'A slideshow needs at least one image.' };
-      if (slideshowImages.length > MAX_IMAGES) return { problem: `A slideshow can have at most ${MAX_IMAGES} images.` };
+      // The save's own words (store check.go); a slideshow's pictures are backgrounds (owner, 2026-11-21, Task 112).
+      if (slideshowImages.length === 0) return { problem: `A slideshow needs at least ${countWords(1, 'background')}: add one, or choose another kind.` };
+      if (slideshowImages.length > MAX_IMAGES) return { problem: `A slideshow can have at most ${countWords(MAX_IMAGES, 'background')}.` };
       if (unsafeImages.length > 0) {
-        return { problem: `${unsafeImages.length === 1 ? 'One image in this slideshow is' : `${formatCount(unsafeImages.length)} images in this slideshow are`} no longer in HOPS (marked below): remove ${unsafeImages.length === 1 ? 'it' : 'them'} to save.` };
+        return { problem: `${countWords(unsafeImages.length, 'background')} in this slideshow ${unsafeImages.length === 1 ? 'is' : 'are'} no longer in HOPS (marked below): remove ${unsafeImages.length === 1 ? 'it' : 'them'} to save.` };
       }
       const imagesChanged =
         slideshowImages.length !== initial.images.length || slideshowImages.some((u, i) => u !== initial.images[i]);
@@ -869,7 +870,7 @@
 
   <div class="form-group">
     <!-- svelte-ignore a11y_label_has_associated_control -->
-    <label id="selected-images-label">Selected images ({formatCount(slideshowImages.length)})</label>
+    <label id="selected-images-label">Selected backgrounds ({formatCount(slideshowImages.length)})</label>
     {#if slideshowImages.length > 0}
       <div class="selected-images" aria-labelledby="selected-images-label">
         {#each slideshowImages as imageUrl, index}
@@ -892,7 +893,7 @@
     {#if unsafeImages.length > 0}
       {@const named = unsafeImages.map(knownName).filter((n) => n !== '')}
       <p class="field-error" role="alert">
-        {unsafeImages.length === 1 ? 'One image in this slideshow is' : `${formatCount(unsafeImages.length)} images in this slideshow are`} no longer in HOPS{named.length ? ` (${named.slice(0, 3).join(', ')}${named.length > 3 ? ', …' : ''})` : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} with × to save.
+        {countWords(unsafeImages.length, 'background')} in this slideshow {unsafeImages.length === 1 ? 'is' : 'are'} no longer in HOPS{named.length ? ` (${named.slice(0, 3).join(', ')}${named.length > 3 ? ', …' : ''})` : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} with × to save.
       </p>
     {/if}
   </div>
