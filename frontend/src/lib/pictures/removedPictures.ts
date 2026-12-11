@@ -61,16 +61,7 @@ export function placesOf(row: RemovedPicture): UsagePlace[] {
 	const out: UsagePlace[] = [];
 	(row.iconUses ?? []).forEach((u, i) => {
 		const kind = u.kind as string;
-		if (kind === 'discovery-result') {
-			// A Discovery scan's result: its scan id travels in dashboardId; Locate opens that scan's results.
-			out.push({
-				key: `discovery-result:${u.id ?? i}`,
-				kind: 'discovery-result',
-				name: named(u.name),
-				path: "Its icon in a Discovery scan's results (Edit… on that row)",
-				...(u.dashboardId ? { settingsHref: `/settings/discovery/${encodeURIComponent(u.dashboardId)}` } : {})
-			});
-		} else if (kind === 'icon-library') {
+		if (kind === 'icon-library') {
 			out.push({ key: `icon-library:${u.id ?? i}`, kind: 'icon-library', name: named(u.name), path: 'One of Your icons (removed from Settings › Icons)' });
 		} else {
 			out.push(iconPlace(u, i));
