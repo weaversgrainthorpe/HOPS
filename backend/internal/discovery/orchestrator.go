@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"log/slog"
 	"net"
 	"net/url"
@@ -33,7 +35,9 @@ import (
 // do — every scan is admin-initiated, runs to completion, and exits.
 // Later phases (background recurring scans) might grow a scheduler here.
 type Orchestrator struct {
-	store    *Store
+	store *Store
+	// sink takes what each scan finds, into the latest-scan tables (scan_run.go).
+	sink     scanfacts.Sink
 	settings settings.Reader
 	registry *Registry
 
@@ -42,6 +46,8 @@ type Orchestrator struct {
 	// ends (Task 119: so Cancel also works on a scan still pending).
 	running map[string]runEntry
 	busy    bool // the single scan slot is taken (Reserve/Release)
+	// runs: each running scan's run in the sink, by its old scan id (until phase 3.7b).
+	runs map[string]scanfacts.Run
 	// startProblem: Start couldn't mark the scans a restart interrupted (StartProblem).
 	startProblem string
 
@@ -114,10 +120,12 @@ const recentHostsToTrack = 8
 // NewOrchestrator constructs the orchestrator. Doesn't start any work —
 // call Start() to spawn the recovery pass that cleans up orphaned
 // "running" scans from a previous process.
-func NewOrchestrator(store *Store, settingsSvc settings.Reader) *Orchestrator {
+func NewOrchestrator(store *Store, sink scanfacts.Sink, settingsSvc settings.Reader) *Orchestrator {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Orchestrator{
 		store:          store,
+		sink:           sink,
+		runs:           make(map[string]scanfacts.Run),
 		settings:       settingsSvc,
 		registry:       NewRegistry(store),
 		running:        make(map[string]runEntry),
@@ -398,13 +406,24 @@ func (o *Orchestrator) Start() {
 		slog.Error("discovery: failed to mark the scans a restart interrupted",
 			"component", "discovery", "error", err)
 		o.mu.Lock()
-		o.startProblem = "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped. Click its Cancel, then delete it and start a new one. " + plainerr.LogsHaveReason + "."
+		o.startProblem = restartNotMarkedText
 		o.mu.Unlock()
 	} else if n > 0 {
 		slog.Warn("discovery: scans interrupted by a restart marked failed", "component", "discovery", "scans", n)
 	}
+	if o.sink != nil {
+		if _, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailRestarted, hopstime.NowMillis()); err != nil {
+			slog.Error("discovery: failed to mark the scan a restart interrupted", "component", "discovery", "error", err)
+			o.mu.Lock()
+			o.startProblem = restartNotMarkedText
+			o.mu.Unlock()
+		}
+	}
 	slog.Info("discovery orchestrator started", "component", "discovery")
 }
+
+// restartNotMarkedText: Start couldn't mark the scans a restart interrupted.
+const restartNotMarkedText = "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped. Click its Cancel, then delete it and start a new one. " + plainerr.LogsHaveReason + "."
 
 // StartProblem is why Start couldn't clean up after a restart, or "".
 func (o *Orchestrator) StartProblem() string {
@@ -525,6 +544,12 @@ func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
 	if sc == nil || (sc.State != StatePending && sc.State != StateRunning) || o.Live(sc.ID) {
 		return false, nil
 	}
+	if o.idle() && o.sink != nil {
+		// Nothing works on any scan: the one in the tables, if still running, has stopped too.
+		if _, err := o.sink.FailUnfinished(sinkCtx(), scanfacts.FailStopped, hopstime.NowMillis()); err != nil {
+			return false, err
+		}
+	}
 	changed, err := o.store.FailIfUnfinished(sc.ID, StuckScanReason)
 	if err != nil {
 		return false, err
@@ -578,6 +603,15 @@ func (o *Orchestrator) runScan(scanID string) {
 		}
 		return
 	}
+	var plan *FilePlan
+	if scan.Intensity == IntensityFile {
+		plan = o.peekFilePlan(scanID)
+	}
+	if !o.startRun(scan, plan) {
+		o.takeFilePlan(scanID) // a file check's addresses don't outlive it
+		return
+	}
+	defer o.endRun(scanID)
 
 	if scan.Intensity == IntensityFile {
 		// A "From your file" check: the addresses of one file, never a range.
@@ -590,6 +624,7 @@ func (o *Orchestrator) runScan(scanID string) {
 
 	hosts, err := expandTargets(scan.CIDR)
 	if err != nil {
+		o.finishRun(scanID, scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailInvalidTargets})
 		if serr := o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error()); serr != nil {
 			// The reason isn't saved as its error: said as a warning (L7).
 			slog.Error("discovery: couldn't mark a scan failed", "component", "discovery", "scan_id", scanID, "error", serr)
@@ -633,9 +668,7 @@ func (o *Orchestrator) runScan(scanID string) {
 	defer done()
 
 	total := len(hosts)
-	if err := o.store.UpdateScanProgress(scanID, 0, total); err != nil {
-		o.progressNotSaved(scanID, "scan", err)
-	}
+	o.progress(scanID, "scan", 0, total)
 	if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
 		o.progressNotSaved(scanID, "scan", err)
 	}
@@ -731,18 +764,14 @@ func (o *Orchestrator) runScan(scanID string) {
 				done++
 				persist := done
 				doneMu.Unlock()
-				if err := o.store.UpdateScanProgress(scanID, persist, total); err != nil {
-					o.progressNotSaved(scanID, "scan", err)
-				}
+				o.progress(scanID, "scan", persist, total)
 			}(host)
 		}
 		wg.Wait()
 	} else {
 		// Passive-only: mark progress at 100 % so the UI doesn't sit
 		// at 0 / N forever.
-		if err := o.store.UpdateScanProgress(scanID, total, total); err != nil {
-			o.progressNotSaved(scanID, "scan", err)
-		}
+		o.progress(scanID, "scan", total, total)
 	}
 
 	// Emit mDNS-derived Results for hosts no active detector picked up.
@@ -829,26 +858,29 @@ func (o *Orchestrator) scanContext(scanID string) (ctx context.Context, maxMinut
 }
 
 // scanEnd is how a scan whose context is ctx ended: complete, or failed or
-// cancelled with the reason shown.
-func (o *Orchestrator) scanEnd(ctx context.Context, maxMinutes int) (state, errMsg string) {
+// cancelled, as the tables hold it (end) and as the old scan row says it
+// (errMsg, until phase 3.7b).
+func (o *Orchestrator) scanEnd(ctx context.Context, maxMinutes int) (end scanfacts.ScanEnd, errMsg string) {
 	switch {
 	case errors.Is(o.shutdownCtx.Err(), context.Canceled):
 		// shutdownCtx was cancelled — the server is going down.
-		return StateFailed, "scan was interrupted by a server shutdown"
+		return scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailShutdown}, "scan was interrupted by a server shutdown"
 	case errors.Is(context.Cause(ctx), errScanTimeLimit):
 		// Hit the maximum scan duration: stop, keep what was found, and
 		// say so — a truncated scan must not read as complete.
-		return StateFailed, fmt.Sprintf("scan stopped after reaching the %d-minute limit (Settings → Discovery); results found so far are kept but the scan is incomplete", maxMinutes)
+		return scanfacts.ScanEnd{State: StateFailed, Failure: scanfacts.FailTimeLimit, TimeLimitMinutes: maxMinutes},
+			fmt.Sprintf("scan stopped after reaching the %d-minute limit (Settings → Discovery); results found so far are kept but the scan is incomplete", maxMinutes)
 	case errors.Is(ctx.Err(), context.Canceled):
 		// per-scan ctx cancelled — admin pressed Cancel.
-		return StateCancelled, ""
+		return scanfacts.ScanEnd{State: StateCancelled}, ""
 	}
-	return StateComplete, ""
+	return scanfacts.ScanEnd{State: StateComplete}, ""
 }
 
 // finishScan writes the scan's terminal state (scanEnd).
 func (o *Orchestrator) finishScan(scanID string, ctx context.Context, maxMinutes int) {
-	state, errMsg := o.scanEnd(ctx, maxMinutes)
+	end, errMsg := o.scanEnd(ctx, maxMinutes)
+	state := end.State
 	// Tried twice (a busy database). If both fail, the scan is left pending
 	// or running with no worker: the API marks it failed with why the next
 	// time it is read (SettleStuck), so it is never "running" for ever.
@@ -860,6 +892,7 @@ func (o *Orchestrator) finishScan(scanID string, ctx context.Context, maxMinutes
 		slog.Error("discovery: failed to set terminal scan state",
 			"component", "discovery", "scan_id", scanID, "state", state, "error", err)
 	}
+	o.finishRun(scanID, end)
 	o.clearRecent(scanID)
 	slog.Info("discovery scan finished",
 		"component", "discovery", "scan_id", scanID, "state", state)

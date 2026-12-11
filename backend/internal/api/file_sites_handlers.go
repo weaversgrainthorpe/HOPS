@@ -205,6 +205,7 @@ func (r *Router) startFileCheck(req *http.Request, plan *discovery.FilePlan, upl
 		slog.Error("discovery: couldn't keep an upload's counts with its check", "component", "discovery", "scan_id", id, "error", err)
 		r.discoveryOrch.AddWarning(id, fileUploadNotesNotKept)
 	}
+	plan.Upload = upload
 	r.discoveryOrch.SubmitFileCheck(id, plan)
 	return id, false, nil
 }

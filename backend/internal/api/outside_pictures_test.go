@@ -621,7 +621,7 @@ func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Han
 	}
 	svc := testLiveSettings(t, nil, nil)
 	store := discovery.NewStore(db)
-	return NewRouter(db, auth.NewService(db), &config.Config{DataDir: dir}, svc, time.Now(), store, testOrchestrator(store, svc), migration)
+	return NewRouter(db, auth.NewService(db), &config.Config{DataDir: dir}, svc, time.Now(), store, testOrchestrator(t, store, svc), migration)
 }
 
 // backgroundFileNames lists the files in the data folder's backgrounds folder.

@@ -1,6 +1,9 @@
 package store
 
-import "github.com/weaversgrainthorpe/HOPS/internal/discovery"
+import (
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+)
 
 // Discovery's choice lists (design §2.11; plan phase 1.7). A list Discovery's code already keeps as Go
 // constants is used from there, not copied; the lists that were sentences until now (left-out reasons, scan
@@ -11,14 +14,15 @@ import "github.com/weaversgrainthorpe/HOPS/internal/discovery"
 var (
 	// ScanSources: a network scan or a check of a file (today told twice, by intensity 'file' and cidr
 	// 'from-file').
-	ScanSources = []string{"network", "file"}
+	ScanSources = []string{scanfacts.SourceNetwork, scanfacts.SourceFile}
 	// ScanIntensities: a network scan's intensity (a file check has none).
 	ScanIntensities = []string{discovery.IntensityPassive, discovery.IntensityLight, discovery.IntensityFull}
 	// ScanStates: a scan is written as running from the start, one at a time (controller, 2026-11-28: today's
 	// "pending" goes), and "promoted" goes with the stored Added mark (Added is worked out live).
 	ScanStates = []string{discovery.StateRunning, discovery.StateComplete, discovery.StateCancelled, discovery.StateFailed}
 	// ScanFailures: why a scan failed, one kind for each of today's error_message sentences.
-	ScanFailures = []string{"invalid-targets", "shutdown", "time-limit", "restarted", "stopped"}
+	ScanFailures = []string{scanfacts.FailInvalidTargets, scanfacts.FailShutdown, scanfacts.FailTimeLimit,
+		scanfacts.FailRestarted, scanfacts.FailStopped}
 	// Confidences: how sure a detector is.
 	Confidences = []string{discovery.ConfidenceHigh, discovery.ConfidenceMedium, discovery.ConfidenceLow}
 	// EditIconChoices: an Edit… icon choice: none, an icon, or the page's own icon (kept until Add).

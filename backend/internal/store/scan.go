@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"strconv"
 	"strings"
 )
@@ -23,15 +24,12 @@ import (
 // can never write into the new scan. Results, left-outs and the rest are written only while the scan runs
 // (ErrScanFinished afterwards); warnings may still be added to a finished scan.
 //
-// Unwired: today's discovery store (scans and its tables) stays in use until phase 3.7. The picture of a
-// page's own icon is held in memory and saved at Add (phase 3.7); only its address is stored here.
+// The scan engine writes here through ScanSink (phase 3.7a, part by part); the routes read today's discovery
+// store until phase 3.7b. The picture of a page's own icon is held in memory and saved at Add (phase 3.7b);
+// only its address is stored here.
 
-// Run names one started scan: a random token stored with it, which never repeats (also across Clear, at the
-// same clock value, or with the clock stepped back: review 1, ruling 1), and its start time.
-type Run struct {
-	Token     int64
-	StartedAt int64
-}
+// Run is scanfacts'.
+type Run = scanfacts.Run
 
 // newRunToken is a random token, never 0.
 func newRunToken() (int64, error) {
@@ -47,10 +45,9 @@ func newRunToken() (int64, error) {
 }
 
 var (
-	// ErrScanReplaced: a newer scan started, or the scan was cleared, so this write belongs to no scan.
-	ErrScanReplaced = errors.New("this scan was replaced by a newer one or cleared, so what it found wasn't saved")
-	// ErrScanFinished: the scan has ended, so it takes no more results.
-	ErrScanFinished = errors.New("this scan has already ended, so it takes no more results")
+	// ErrScanReplaced, ErrScanFinished: scanfacts' (the engine tells them apart).
+	ErrScanReplaced = scanfacts.ErrScanReplaced
+	ErrScanFinished = scanfacts.ErrScanFinished
 	// ErrResultGone: the result isn't in the latest scan any more (a new scan or Clear replaced it).
 	ErrResultGone = errors.New("that result isn't in the latest scan any more; reload the page")
 )
@@ -69,29 +66,18 @@ func refusedScan(what, detail string) *Refused {
 const scanBadValue = "it holds a value HOPS doesn't know. This is a fault in HOPS: restart HOPS from Settings › Global " +
 	"settings, and if it keeps happening, please report it" + plainerr.ReportWithLogs
 
-// FileFacts are what a file check's upload read from its file (today's FileUploadNotes).
-type FileFacts struct {
-	Found, NotRead, NmapOther, NmapSkipped                                              int
-	NmapUnreadable, CaddyUnreadable, JSONUnreadable, NPMUnreadable, CaddyNoSites        bool
-	ProxyLocal, ProxyNotPaired, ProxyNoAddress, ProxyTooDeep, ProxySites, ProxyPatterns int
-}
+// FileFacts is scanfacts'.
+type FileFacts = scanfacts.FileFacts
 
-// values are the facts in fileFacts' column order.
-func (f *FileFacts) values() []any {
-	return []any{f.Found, f.NotRead, f.NmapOther, f.NmapSkipped, boolInt(f.NmapUnreadable), boolInt(f.CaddyUnreadable),
-		boolInt(f.JSONUnreadable), boolInt(f.NPMUnreadable), boolInt(f.CaddyNoSites), f.ProxyLocal, f.ProxyNotPaired,
+// fileFactValues are f's facts in fileFacts' column order.
+func fileFactValues(f *FileFacts) []any {
+	return []any{f.Found, f.NotRead, f.NmapOther, f.NmapSkipped, boolInt(f.NmapUnread), boolInt(f.CaddyUnread),
+		boolInt(f.JSONUnread), boolInt(f.NPMUnread), boolInt(f.CaddyNoSites), f.ProxyLocal, f.ProxyNotPaired,
 		f.ProxyNoAddress, f.ProxyTooDeep, f.ProxySites, f.ProxyPatterns}
 }
 
-// NewScan is a scan or file check to start.
-type NewScan struct {
-	Source      string // "network" or "file"
-	Ranges      string // a network scan's addresses, as typed
-	Intensity   string // a network scan's
-	DomainTried string // a network scan's Your domain; "" when it was off
-	File        *FileFacts
-	At          int64 // HOPS's clock
-}
+// NewScan is scanfacts'.
+type NewScan = scanfacts.NewScan
 
 // StartScan deletes the previous scan's rows, then writes the new scan as running, in one transaction: all
 // of it or (an error) nothing, so the old scan is then still there, as old as it was.
@@ -122,7 +108,7 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 			for _, f := range fileFacts {
 				cols = append(cols, f.col)
 			}
-			args = append(args, n.File.values()...)
+			args = append(args, fileFactValues(n.File)...)
 		}
 		marks := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
 		if _, err := q.ExecContext(ctx, `INSERT INTO scan (`+strings.Join(cols, ", ")+`) VALUES (`+marks+`)`, args...); err != nil {
@@ -234,13 +220,8 @@ func SetScanProgress(ctx context.Context, db *sql.DB, run Run, done, total int) 
 	})
 }
 
-// ScanEnd is how a scan ended.
-type ScanEnd struct {
-	State            string // complete, cancelled or failed
-	Failure          string // a failed scan's ScanFailures kind (its technical side goes to HOPS's log where it fails)
-	TimeLimitMinutes int    // a time-limit failure's limit
-	At               int64
-}
+// ScanEnd is scanfacts'.
+type ScanEnd = scanfacts.ScanEnd
 
 // FinishScan writes the scan's end, only while it is still running: a scan that ended meanwhile is never
 // overwritten (it answers false then).
@@ -317,47 +298,14 @@ ON CONFLICT (address) DO UPDATE SET name = coalesce(scan_hosts.name, excluded.na
 	return nil
 }
 
-// DomainCheck is what trying a result's link on Your domain found (ruling F).
-type DomainCheck struct {
-	Outcome    string // one of DomainChecks
-	URL        string // the link tried (its host is the name tried)
-	AddressURL string // the row's link by its address
-	App        string // different: what answered instead ("" = not recognised)
-	Why        string // no-answer: one of DomainWhys ("" = not said)
-	Target     string // redirect: where it sends visitors
-	Port       int    // used-by-port: the port whose row uses the link
-	Name       string // read: the name tried
-	Words      string // read
-}
+// DomainCheck is scanfacts'.
+type DomainCheck = scanfacts.DomainCheck
 
-// ResultPath is another path of a file check's row, and whether it was checked.
-type ResultPath struct {
-	URL     string
-	Checked bool
-}
+// ResultPath is scanfacts'.
+type ResultPath = scanfacts.ResultPath
 
-// NewResult is one result to add.
-type NewResult struct {
-	Host, HostName string
-	Port           int // 0: a passive answer with no port
-	URL            string
-	Detector       string // a built-in key (core/plex, passive/mdns, file/site…) or "yours:<id>"
-	Confidence     string
-	Category       string // a discovery category's key or "yours:<id>"; "" = Other
-	Name           string
-	Description    string
-	Icon           string // the icon its tile gets: "" nothing, a built-in key or "yours:<id>"
-	PageIconURL    string // the page's own icon's address
-	HTTPCode       int
-	Server         string
-	NameSource     string
-	FileAddress    string
-	NoSiteName     string
-	PathWord       bool
-	Paths          []ResultPath
-	Behind         []string
-	Domain         *DomainCheck
-}
+// NewResult is scanfacts'.
+type NewResult = scanfacts.NewResult
 
 func checkDomain(dc *DomainCheck) error {
 	if dc == nil {
@@ -674,18 +622,8 @@ func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
 	})
 }
 
-// LeftOut is an address that answered but isn't listed, with why.
-type LeftOut struct {
-	Host, HostName string
-	Port           int
-	Path           string
-	Reason         string // one of LeftOutReasons
-	HTTPCode       int    // status
-	Target         string // the redirects
-	TargetPort     int    // a redirect to the same machine
-	FetchFailure   string // unfinished, redirect-dead
-	Words          string // read
-}
+// LeftOut is scanfacts'.
+type LeftOut = scanfacts.LeftOut
 
 // AddLeftOut records an address the running scan left out.
 func AddLeftOut(ctx context.Context, db *sql.DB, run Run, l LeftOut) error {
@@ -708,13 +646,8 @@ func AddLeftOut(ctx context.Context, db *sql.DB, run Run, l LeftOut) error {
 	})
 }
 
-// Gateway is what the scan did with this computer's gateway.
-type Gateway struct {
-	Address, Name, Kind, State, Problem string
-	InRange                             *bool // nil where the state doesn't check it
-	Ports                               []int // that answered, in the order tried
-	ProblemWords                        string
-}
+// Gateway is scanfacts'.
+type Gateway = scanfacts.Gateway
 
 // SetGateway records (or replaces) the scan's gateway and its ports.
 func SetGateway(ctx context.Context, db *sql.DB, run Run, g Gateway) error {
@@ -744,12 +677,8 @@ VALUES (1, ?, ?, ?, ?, ?, ?)`, nullText(g.Address), nullText(g.Name), nullText(g
 	})
 }
 
-// SlowHost is a machine the scan ran out of time on, or whose ports stopped answering.
-type SlowHost struct {
-	Host, HostName string
-	Stopped        string // checks, ports, or "" (it didn't run out of time)
-	Ports          []int  // the ports that stopped answering
-}
+// SlowHost is scanfacts'.
+type SlowHost = scanfacts.SlowHost
 
 // SetSlowHost records (or replaces) one slow machine. One that didn't run out of time has at least one
 // port that stopped (ruling E).
@@ -777,20 +706,8 @@ func SetSlowHost(ctx context.Context, db *sql.DB, run Run, h SlowHost) error {
 	})
 }
 
-// FileEntry is an address of a file check that didn't become a row, in its group, with why.
-type FileEntry struct {
-	Group        string // one of FileGroups
-	Address      string // "" only when a backup left it out (read)
-	Reason       string
-	HTTPCode     int
-	Target       string
-	FetchFailure string
-	NoAnswer     string
-	Name         string
-	Link         string
-	NoSiteName   string
-	Words        string // read
-}
+// FileEntry is scanfacts'.
+type FileEntry = scanfacts.FileEntry
 
 func fileEntryOK(e FileEntry) bool {
 	var reasons []string
@@ -833,15 +750,8 @@ func AddFileEntries(ctx context.Context, db *sql.DB, run Run, entries []FileEntr
 	})
 }
 
-// Warning is one of the scan's warnings, as a fact.
-type Warning struct {
-	Kind         string
-	Subject      string
-	Count, Total int
-	Detail       string // a cause its words name, in brackets (warningWordsIn)
-	Known        bool   // read: a kind HOPS names
-	Words        string // read
-}
+// Warning is scanfacts'.
+type Warning = scanfacts.Warning
 
 // AddWarning adds a warning to the scan (also to a finished one), once: the same warning again is not added.
 // It answers whether it was added.

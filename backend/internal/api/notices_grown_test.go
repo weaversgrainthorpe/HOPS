@@ -81,7 +81,7 @@ func restartRouterWith(t *testing.T, db *sql.DB, migration configdoc.MigrationRe
 	svc := testLiveSettings(t, nil, nil)
 	store := discovery.NewStore(db)
 	cfg := &config.Config{DataDir: t.TempDir()}
-	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), store, testOrchestrator(store, svc), migration)
+	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), store, testOrchestrator(t, store, svc), migration)
 	return h
 }
 

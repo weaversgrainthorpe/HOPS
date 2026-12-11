@@ -102,6 +102,8 @@ type FilePlan struct {
 	Proxies      []ProxyPair
 	NotRead      int
 	NotReadHosts map[string][]string
+	// Upload is what the upload read from the file (the check's facts in the tables).
+	Upload FileUploadNotes
 }
 
 // PlanFromExtracted is the check's plan for what a file held.
@@ -119,6 +121,13 @@ func (o *Orchestrator) SubmitFileCheck(scanID string, plan *FilePlan) {
 	o.filePlans[scanID] = plan
 	o.filePlansMu.Unlock()
 	o.Submit(scanID)
+}
+
+// peekFilePlan is scanID's plan, left in place for runFileCheck.
+func (o *Orchestrator) peekFilePlan(scanID string) *FilePlan {
+	o.filePlansMu.Lock()
+	defer o.filePlansMu.Unlock()
+	return o.filePlans[scanID]
 }
 
 func (o *Orchestrator) takeFilePlan(scanID string) *FilePlan {
@@ -469,9 +478,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	}
 	if plan == nil {
 		o.addWarning(scanID, fileCheckNoPlanText)
-		if err := o.store.UpdateScanProgress(scanID, 0, 0); err != nil {
-			o.progressNotSaved(scanID, "check", err)
-		}
+		o.progress(scanID, "check", 0, 0)
 		return
 	}
 	fr := newFileResolver()
@@ -569,9 +576,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 	}
 	r.total = min(len(names), maxFileLookupNames)
 	r.o.setProgressOf(r.scanID, "names")
-	if err := r.o.store.UpdateScanProgress(r.scanID, 0, r.total); err != nil {
-		r.o.progressNotSaved(r.scanID, "check", err)
-	}
+	r.o.progress(r.scanID, "check", 0, r.total)
 	if len(names) > 0 {
 		r.o.setPhase(r.scanID, r.passLead()+lookingUpNames(r.total))
 	}
@@ -637,9 +642,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 
 func (r *fileCheckRun) progress(n int) {
 	done := r.done.Add(int64(n))
-	if err := r.o.store.UpdateScanProgress(r.scanID, int(done), r.total); err != nil {
-		r.o.progressNotSaved(r.scanID, "check", err)
-	}
+	r.o.progress(r.scanID, "check", int(done), r.total)
 }
 
 // schemesFor: the written scheme, else https then http.
@@ -693,9 +696,7 @@ func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
 	r.total = len(kept)
 	r.done.Store(0)
 	r.o.setProgressOf(r.scanID, "addresses")
-	if err := r.o.store.UpdateScanProgress(r.scanID, 0, r.total); err != nil {
-		r.o.progressNotSaved(r.scanID, "check", err)
-	}
+	r.o.progress(r.scanID, "check", 0, r.total)
 	if len(kept) == 0 {
 		return
 	}

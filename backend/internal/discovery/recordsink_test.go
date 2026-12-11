@@ -1,0 +1,214 @@
+package discovery
+
+import (
+	"context"
+	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+)
+
+// recordSink is a test's Sink: it keeps every fact in memory, in order, as the tables would (one scan: Start
+// removes the previous one's facts first), and refuses as they would: a write for a replaced scan
+// (ErrScanReplaced), a finding after the end (ErrScanFinished). failStart / failWrites make it fail.
+type recordSink struct {
+	mu sync.Mutex
+	sinkData
+	failStart  error
+	failWrites error
+}
+
+// sinkData is what the sink holds: the latest scan's facts.
+type sinkData struct {
+	calls    []string // each write's name, in order (across scans)
+	token    int64
+	scan     *scanfacts.NewScan
+	state    string // "", running, complete, cancelled, failed
+	end      scanfacts.ScanEnd
+	progress [2]int
+	results  []scanfacts.NewResult
+	leftOut  []scanfacts.LeftOut
+	gateway  *scanfacts.Gateway
+	slow     map[string]scanfacts.SlowHost
+	entries  []scanfacts.FileEntry
+	warnings []scanfacts.Warning
+	lost     bool
+}
+
+var _ scanfacts.Sink = (*recordSink)(nil)
+
+func newRecordSink() *recordSink {
+	return &recordSink{sinkData: sinkData{slow: map[string]scanfacts.SlowHost{}}}
+}
+
+// in checks run is the current scan and, when finding, that it still runs; it records the call.
+func (s *recordSink) in(name string, run scanfacts.Run, finding bool) error {
+	s.calls = append(s.calls, name)
+	if s.failWrites != nil {
+		return s.failWrites
+	}
+	if s.scan == nil || run.Token != s.token {
+		return scanfacts.ErrScanReplaced
+	}
+	if finding && s.state != "running" {
+		return scanfacts.ErrScanFinished
+	}
+	return nil
+}
+
+func (s *recordSink) Start(_ context.Context, n scanfacts.NewScan) (scanfacts.Run, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "start")
+	if s.failStart != nil {
+		return scanfacts.Run{}, s.failStart
+	}
+	s.sinkData = sinkData{calls: s.calls, token: s.token + 1, scan: &n, state: "running", slow: map[string]scanfacts.SlowHost{}}
+	return scanfacts.Run{Token: s.token, StartedAt: n.At}, nil
+}
+
+func (s *recordSink) Progress(_ context.Context, run scanfacts.Run, done, total int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("progress", run, true); err != nil {
+		return err
+	}
+	s.progress = [2]int{done, total}
+	return nil
+}
+
+func (s *recordSink) Finish(_ context.Context, run scanfacts.Run, e scanfacts.ScanEnd) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("finish", run, false); err != nil {
+		return false, err
+	}
+	if s.state != "running" {
+		return false, nil
+	}
+	s.state, s.end = e.State, e
+	return true, nil
+}
+
+func (s *recordSink) FailUnfinished(_ context.Context, kind string, at int64) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "fail-unfinished")
+	if s.failWrites != nil {
+		return false, s.failWrites
+	}
+	if s.state != "running" {
+		return false, nil
+	}
+	s.state, s.end = "failed", scanfacts.ScanEnd{State: "failed", Failure: kind, At: at}
+	return true, nil
+}
+
+func (s *recordSink) AddResult(_ context.Context, run scanfacts.Run, r scanfacts.NewResult) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("result", run, true); err != nil {
+		return 0, err
+	}
+	s.results = append(s.results, r)
+	return int64(len(s.results)), nil
+}
+
+func (s *recordSink) SetResultDomain(_ context.Context, run scanfacts.Run, id int64, link string, dc scanfacts.DomainCheck) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("result-domain", run, true); err != nil {
+		return false, err
+	}
+	if id < 1 || int(id) > len(s.results) {
+		return false, scanfacts.ErrScanReplaced
+	}
+	r := &s.results[id-1]
+	r.Domain = &dc
+	if link != "" && link != r.URL {
+		r.URL = link
+		return true, nil
+	}
+	return false, nil
+}
+
+func (s *recordSink) AddLeftOut(_ context.Context, run scanfacts.Run, l scanfacts.LeftOut) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("left-out", run, true); err != nil {
+		return err
+	}
+	s.leftOut = append(s.leftOut, l)
+	return nil
+}
+
+func (s *recordSink) SetGateway(_ context.Context, run scanfacts.Run, g scanfacts.Gateway) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("gateway", run, true); err != nil {
+		return err
+	}
+	s.gateway = &g
+	return nil
+}
+
+func (s *recordSink) SetSlowHost(_ context.Context, run scanfacts.Run, h scanfacts.SlowHost) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("slow-host", run, true); err != nil {
+		return err
+	}
+	s.slow[h.Host] = h
+	return nil
+}
+
+func (s *recordSink) AddFileEntries(_ context.Context, run scanfacts.Run, entries []scanfacts.FileEntry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("file-entries", run, true); err != nil {
+		return err
+	}
+	s.entries = append(s.entries, entries...)
+	return nil
+}
+
+func (s *recordSink) AddWarning(_ context.Context, run scanfacts.Run, w scanfacts.Warning) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("warning", run, false); err != nil {
+		return false, err
+	}
+	for _, have := range s.warnings {
+		if have == w {
+			return false, nil
+		}
+	}
+	s.warnings = append(s.warnings, w)
+	return true, nil
+}
+
+func (s *recordSink) MarkWarningsLost(_ context.Context, run scanfacts.Run) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.in("warnings-lost", run, false); err != nil {
+		return err
+	}
+	s.lost = true
+	return nil
+}
+
+// snapshot is a copy of what the sink holds, for a test to read.
+func (s *recordSink) snapshot() sinkData {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.sinkData
+	c.calls = append([]string(nil), s.calls...)
+	c.results = append([]scanfacts.NewResult(nil), s.results...)
+	c.leftOut = append([]scanfacts.LeftOut(nil), s.leftOut...)
+	c.entries = append([]scanfacts.FileEntry(nil), s.entries...)
+	c.warnings = append([]scanfacts.Warning(nil), s.warnings...)
+	c.slow = map[string]scanfacts.SlowHost{}
+	for k, v := range s.slow {
+		c.slow[k] = v
+	}
+	return c
+}

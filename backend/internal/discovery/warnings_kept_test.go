@@ -23,7 +23,7 @@ func TestScanWarningsKeptAfterRestart(t *testing.T) {
 	o.addWarning(sc.ID, "Apple TVs and printers may be missing.") // once
 	o.addWarningKind(sc.ID, WarningKindNamesMissing, "Some names may be missing.")
 
-	restarted := NewOrchestrator(store, svc)
+	restarted := NewOrchestrator(store, newRecordSink(), svc)
 	t.Cleanup(restarted.Stop)
 	sc, _ = store.GetScan(sc.ID)
 	got := restarted.SavedWarnings(sc)
@@ -87,7 +87,7 @@ func TestScanWarningsNotSavedSaid(t *testing.T) {
 	if v := o.SavedWarnings(sc); v.NotKept != "" {
 		t.Errorf("before a restart: %+v", v)
 	}
-	restarted := NewOrchestrator(store, nil)
+	restarted := NewOrchestrator(store, newRecordSink(), nil)
 	t.Cleanup(restarted.Stop)
 	if v := restarted.SavedWarnings(sc); v.NotKept != "some-lost" {
 		t.Errorf("after a restart: %+v", v)

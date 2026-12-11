@@ -125,8 +125,8 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	if s.Source == "file" {
 		n := func(i int) int { return int(f[i].Int64) }
 		b := func(i int) bool { return f[i].Int64 == 1 }
-		s.File = &FileFacts{Found: n(0), NotRead: n(1), NmapOther: n(2), NmapSkipped: n(3), NmapUnreadable: b(4),
-			CaddyUnreadable: b(5), JSONUnreadable: b(6), NPMUnreadable: b(7), CaddyNoSites: b(8), ProxyLocal: n(9),
+		s.File = &FileFacts{Found: n(0), NotRead: n(1), NmapOther: n(2), NmapSkipped: n(3), NmapUnread: b(4),
+			CaddyUnread: b(5), JSONUnread: b(6), NPMUnread: b(7), CaddyNoSites: b(8), ProxyLocal: n(9),
 			ProxyNotPaired: n(10), ProxyNoAddress: n(11), ProxyTooDeep: n(12), ProxySites: n(13), ProxyPatterns: n(14)}
 	}
 	for _, step := range []struct {

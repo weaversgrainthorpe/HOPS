@@ -344,7 +344,7 @@ func run() bool {
 	// Store.MarkOrphanedScans); Stop()
 	// signals every in-flight scan to abort and waits for clean exit.
 	discoveryStore := discovery.NewStore(db)
-	discoveryOrch := discovery.NewOrchestrator(discoveryStore, settingsSvc)
+	discoveryOrch := discovery.NewOrchestrator(discoveryStore, store.ScanSink{DB: storeDB}, settingsSvc)
 	discoveryOrch.Start()
 	defer discoveryOrch.Stop()
 	// Record which built-in each customised detector was copied from. On

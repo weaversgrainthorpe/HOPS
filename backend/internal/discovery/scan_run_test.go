@@ -1,0 +1,204 @@
+package discovery
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+)
+
+func sinkOf(t *testing.T, o *Orchestrator) *recordSink {
+	t.Helper()
+	s, ok := o.sink.(*recordSink)
+	if !ok {
+		t.Fatal("this orchestrator's sink isn't a recordSink")
+	}
+	return s
+}
+
+// olderScan puts a finished scan with one result in the sink, as the latest scan before the test's.
+func olderScan(t *testing.T, s *recordSink) {
+	t.Helper()
+	run, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
+		Intensity: IntensityLight, At: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddResult(context.Background(), run, scanfacts.NewResult{Host: "192.0.2.9", URL: "http://192.0.2.9/",
+		Detector: "core/plex", Confidence: ConfidenceHigh, Name: "Plex"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Finish(context.Background(), run, scanfacts.ScanEnd{State: StateComplete, At: 2}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// R3: a new scan starts in the tables before it looks at anything, and starting removes the previous scan's
+// results first, so even a scan that fails at once leaves nothing older looking current.
+func TestAScanStartsInTheTablesFirstAndTheOldResultsGo(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	olderScan(t, s)
+	if _, err := store.CreateScan("bad", "not-an-address", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	o.runScan("bad")
+	got := s.snapshot()
+	if want := []string{"start", "result", "finish", "start", "finish"}; strings.Join(got.calls, ",") != strings.Join(want, ",") {
+		t.Fatalf("sink calls = %v, want %v", got.calls, want)
+	}
+	if len(got.results) != 0 || got.scan.Ranges != "not-an-address" || got.scan.Source != scanfacts.SourceNetwork {
+		t.Fatalf("latest scan = %+v with %d results, want only the new scan", got.scan, len(got.results))
+	}
+	if got.end.State != StateFailed || got.end.Failure != scanfacts.FailInvalidTargets || got.end.At <= 0 {
+		t.Fatalf("end = %+v, want failed with invalid-targets", got.end)
+	}
+	if sc, _ := store.GetScan("bad"); sc == nil || sc.State != StateFailed {
+		t.Fatalf("old scan row = %+v, want failed (the routes still read it until phase 3.7b)", sc)
+	}
+}
+
+// A scan that can't be started in the tables doesn't run at all, and says why (never a scan that runs with
+// nowhere to put what it finds).
+func TestAScanThatCantStartDoesntRunAndSaysWhy(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	s.failStart = errors.New("couldn't save what the scan found. Try the scan again")
+	if _, err := store.CreateScan("nostart", "127.0.0.1", IntensityPassive, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	o.runScan("nostart")
+	if got := s.snapshot().calls; len(got) != 1 || got[0] != "start" {
+		t.Fatalf("sink calls = %v, want only the start that failed", got)
+	}
+	sc, _ := store.GetScan("nostart")
+	if sc == nil || sc.State != StateFailed || sc.ErrorMessage != startFailedText {
+		t.Fatalf("scan = %+v, want failed saying it couldn't start", sc)
+	}
+}
+
+// Stopped by the admin: written as cancelled, partway, never as complete.
+func TestACancelledScanIsWrittenCancelled(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	old := browseMDNS
+	listening := make(chan struct{})
+	browseMDNS = func(ctx context.Context, _ hostAllowlist) ([]mdnsInstance, error) {
+		close(listening)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	t.Cleanup(func() { browseMDNS = old })
+	if _, err := store.CreateScan("stop", "127.0.0.1", IntensityPassive, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !o.Reserve() {
+		t.Fatal("reserve")
+	}
+	o.Submit("stop")
+	select {
+	case <-listening:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the scan never started listening")
+	}
+	o.Cancel("stop")
+	o.wg.Wait() // the worker has ended
+	if got := sinkOf(t, o).snapshot().end; got.State != StateCancelled || got.Failure != "" {
+		t.Fatalf("end = %+v, want cancelled", got)
+	}
+}
+
+// A restart: the scan the tables still hold as running is marked failed, "restarted".
+func TestARestartMarksTheUnfinishedScanRestarted(t *testing.T) {
+	o, _, svc := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	if _, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
+		Intensity: IntensityLight, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewOrchestrator(o.store, s, svc)
+	t.Cleanup(restarted.Stop)
+	restarted.Start()
+	if got := s.snapshot(); got.state != StateFailed || got.end.Failure != scanfacts.FailRestarted {
+		t.Fatalf("after a restart: %s %+v, want failed, restarted", got.state, got.end)
+	}
+	if p := restarted.StartProblem(); p != "" {
+		t.Fatalf("start problem %q", p)
+	}
+}
+
+// A restart whose mark can't be written says so on the scan list (never quietly "running").
+func TestARestartThatCantMarkTheScanSaysSo(t *testing.T) {
+	o, _, svc := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	s.failWrites = errors.New("disk I/O error")
+	restarted := NewOrchestrator(o.store, s, svc)
+	t.Cleanup(restarted.Stop)
+	restarted.Start()
+	if restarted.StartProblem() != restartNotMarkedText {
+		t.Fatalf("start problem %q", restarted.StartProblem())
+	}
+}
+
+// A scan with no worker left is marked stopped in the tables when it is settled, but never one that runs.
+func TestSettlingAStuckScanStopsItInTheTablesOnlyWhenNothingRuns(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	s := sinkOf(t, o)
+	if _, err := s.Start(context.Background(), scanfacts.NewScan{Source: scanfacts.SourceNetwork, Ranges: "192.0.2.0/24",
+		Intensity: IntensityLight, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateScan("stuck", "192.0.2.0/24", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetScanState("stuck", StateRunning, ""); err != nil {
+		t.Fatal(err)
+	}
+	sc, _ := store.GetScan("stuck")
+	if !o.Reserve() { // a scan is about to start: the tables' running scan is that one's
+		t.Fatal("reserve")
+	}
+	if _, err := o.SettleStuck(sc); err != nil {
+		t.Fatal(err)
+	}
+	if s.snapshot().state != "running" {
+		t.Fatal("a scan was stopped in the tables while one was starting")
+	}
+	o.Release()
+	sc, _ = store.GetScan("stuck")
+	if _, err := o.SettleStuck(sc); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.snapshot(); got.state != StateFailed || got.end.Failure != scanfacts.FailStopped {
+		t.Fatalf("after settling: %s %+v, want failed, stopped", got.state, got.end)
+	}
+}
+
+// The time limit is written as its kind with its minutes, and the progress reached the tables.
+func TestTheTimeLimitIsWrittenWithItsMinutes(t *testing.T) {
+	o, store, svc := newLimitsOrchestrator(t)
+	if err := svc.Set(settings.KeyDiscoveryMaxScanMinutes, "1"); err != nil {
+		t.Fatal(err)
+	}
+	o.minute = 50 * time.Millisecond
+	old := browseMDNS
+	browseMDNS = func(ctx context.Context, _ hostAllowlist) ([]mdnsInstance, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	t.Cleanup(func() { browseMDNS = old })
+	if _, err := store.CreateScan("lim", "127.0.0.1", IntensityPassive, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	o.runScan("lim")
+	got := sinkOf(t, o).snapshot()
+	if got.end.State != StateFailed || got.end.Failure != scanfacts.FailTimeLimit || got.end.TimeLimitMinutes != 1 {
+		t.Fatalf("end = %+v, want failed, time-limit, 1 minute", got.end)
+	}
+	if got.progress != [2]int{1, 1} {
+		t.Fatalf("progress = %v, want 1 of 1", got.progress)
+	}
+}

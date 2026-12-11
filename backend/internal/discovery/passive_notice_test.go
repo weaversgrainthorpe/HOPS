@@ -69,7 +69,7 @@ func TestReadARP_ParsesInScopeEntries(t *testing.T) {
 
 func TestCollectARP_UnavailableBecomesScanNotice(t *testing.T) {
 	withARP(t, false, "/proc/net/arp")
-	o := NewOrchestrator(nil, nil)
+	o := NewOrchestrator(nil, newRecordSink(), nil)
 	o.collectARP("s1", newHostAllowlist([]string{"10.0.0.5"}), newPassiveHints())
 	if ws := o.Warnings("s1"); !hasWarning(ws, "this system doesn't let HOPS see which devices") {
 		t.Fatalf("warnings = %q, want the ARP-unavailable notice", ws)
@@ -78,7 +78,7 @@ func TestCollectARP_UnavailableBecomesScanNotice(t *testing.T) {
 
 func TestCollectARP_UnreadableBecomesScanNotice(t *testing.T) {
 	withARP(t, true, t.TempDir())
-	o := NewOrchestrator(nil, nil)
+	o := NewOrchestrator(nil, newRecordSink(), nil)
 	o.collectARP("s2", newHostAllowlist([]string{"10.0.0.5"}), newPassiveHints())
 	if ws := o.Warnings("s2"); !hasWarning(ws, "HOPS couldn't read which devices this computer has talked to recently") {
 		t.Fatalf("warnings = %q, want the ARP-unreadable notice", ws)
@@ -287,7 +287,7 @@ func TestPassivePartialSaid(t *testing.T) {
 	browseSSDP = func(context.Context, hostAllowlist) ([]ssdpDevice, error) { return nil, &ssdpCapError{} }
 	snmpSweep = func(context.Context, []string) ([]snmpResult, error) { return nil, nil }
 	withARP(t, false, "/proc/net/arp")
-	o := NewOrchestrator(nil, nil)
+	o := NewOrchestrator(nil, newRecordSink(), nil)
 	o.runPassivePrelude(context.Background(), "p1", newHostAllowlist(nil))
 	got := strings.Join(o.Warnings("p1"), "\n")
 	for _, want := range []string{"HOPS couldn't send 3 of its 9 questions for them", "more than 64 devices answered, and HOPS asks only the first 64"} {

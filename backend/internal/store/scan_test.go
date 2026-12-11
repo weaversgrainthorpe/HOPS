@@ -28,7 +28,7 @@ func startNetwork(t *testing.T, db *sql.DB) Run {
 }
 
 func fileFactsForTest() *FileFacts {
-	return &FileFacts{Found: 12, NotRead: 1, NmapOther: 2, NmapSkipped: 0, CaddyUnreadable: true, ProxyLocal: 3,
+	return &FileFacts{Found: 12, NotRead: 1, NmapOther: 2, NmapSkipped: 0, CaddyUnread: true, ProxyLocal: 3,
 		ProxySites: 4, ProxyPatterns: 1}
 }
 

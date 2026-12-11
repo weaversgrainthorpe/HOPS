@@ -27,7 +27,7 @@ func newLimitsOrchestrator(t *testing.T) (*Orchestrator, *Store, *settingstest.R
 	}
 	svc := settingstest.New()
 	store := NewStore(db)
-	o := NewOrchestrator(store, svc)
+	o := NewOrchestrator(store, newRecordSink(), svc)
 	t.Cleanup(o.Stop)
 	return o, store, svc
 }
@@ -134,7 +134,7 @@ func TestOldScanReplacedRecordStillReads(t *testing.T) {
 		VALUES ('direct-1', ?, 'Grafana', 'http://192.0.2.40:3000/', 'fe-1', 'Grafana', 'https://grafana.example.lan/')`, scanID); err != nil {
 		t.Fatal(err)
 	}
-	restarted := NewOrchestrator(store, svc)
+	restarted := NewOrchestrator(store, newRecordSink(), svc)
 	t.Cleanup(restarted.Stop)
 	got := restarted.Replaced(scanID)["direct-1"]
 	if got.ByID != "fe-1" || got.Name != "Grafana" || got.URL != "http://192.0.2.40:3000/" || got.ByURL != "https://grafana.example.lan/" {

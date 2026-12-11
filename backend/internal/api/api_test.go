@@ -210,7 +210,7 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 
 	authService := auth.NewService(db)
 	discoveryStore := discovery.NewStore(db)
-	discoveryOrch := discovery.NewOrchestrator(discoveryStore, settingsSvc)
+	discoveryOrch := discovery.NewOrchestrator(discoveryStore, testScanSink(t, settingsSvc), settingsSvc)
 	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
 	r, router := NewRouter(db, authService, cfg, settingsSvc, time.Now(), discoveryStore, discoveryOrch, migration)
 
@@ -1363,8 +1363,8 @@ func TestMethodNotAllowed(t *testing.T) {
 
 // testOrchestrator is a discovery orchestrator whose scans never contact the
 // real router (Task 116: no gateway found).
-func testOrchestrator(store *discovery.Store, svc settings.Reader) *discovery.Orchestrator {
-	o := discovery.NewOrchestrator(store, svc)
+func testOrchestrator(t *testing.T, store *discovery.Store, svc settings.Reader) *discovery.Orchestrator {
+	o := discovery.NewOrchestrator(store, testScanSink(t, svc), svc)
 	o.LookUpGatewayWith(discovery.NoGateway)
 	return o
 }
@@ -1415,6 +1415,26 @@ func testLiveSettings(t *testing.T, storeDB *sql.DB, rows map[string]string) *st
 	}
 	liveStoreDBs.Store(svc, storeDB)
 	return svc
+}
+
+// testScanSink is where a test's scans write what they find: the latest-scan tables of the store database
+// svc's settings are in (testLiveSettings), or of a new, empty one.
+func testScanSink(t *testing.T, svc settings.Reader) store.ScanSink {
+	t.Helper()
+	if db, ok := liveStoreDBs.Load(svc); ok {
+		return store.ScanSink{DB: db.(*sql.DB)}
+	}
+	return store.ScanSink{DB: testLiveSettingsDB(t)}
+}
+
+// testLiveSettingsDB is a new, empty store database.
+func testLiveSettingsDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, ok := liveStoreDBs.Load(testLiveSettings(t, nil, nil))
+	if !ok {
+		t.Fatal("testLiveSettings kept no database")
+	}
+	return db.(*sql.DB)
 }
 
 // liveStoreDBs: each test settings service's database, for a test that writes the settings row itself.

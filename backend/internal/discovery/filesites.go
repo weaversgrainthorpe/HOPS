@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"strconv"
 	"strings"
@@ -134,36 +135,7 @@ func (s FileCheckSummary) Accounted() int {
 }
 
 // FileUploadNotes is what the upload that started a check read from its file.
-type FileUploadNotes struct {
-	// Found: the addresses in the file (the ones read and the ones not read).
-	Found       int  `json:"found"`
-	NotRead     int  `json:"notRead"`
-	NmapOther   int  `json:"nmapOther"`
-	NmapSkipped int  `json:"nmapSkipped"`
-	NmapUnread  bool `json:"nmapUnreadable"`
-	// CaddyUnread: the file is shaped like Caddy's JSON config but isn't
-	// valid JSON; JSONUnread: shaped like JSON (not Caddy's), not valid JSON.
-	CaddyUnread bool `json:"caddyUnreadable"`
-	JSONUnread  bool `json:"jsonUnreadable"`
-	// ProxyLocal: forwarded-to addresses that are container names or
-	// localhost, which HOPS can't check from here.
-	ProxyLocal int `json:"proxyLocal"`
-	// ProxyNotPaired: names and forwarded-to addresses past the most HOPS matches.
-	ProxyNotPaired int `json:"proxyNotPaired"`
-	// ProxyNoAddress: names in proxy settings forwarded only to addresses HOPS can't use (Task 164).
-	ProxyNoAddress int `json:"proxyNoAddress"`
-	// ProxyTooDeep: Caddy JSON routes and Traefik settings nested deeper than HOPS reads.
-	ProxyTooDeep int `json:"proxyTooDeep"`
-	// NPMUnread: shaped like an Nginx Proxy Manager export, not valid JSON (Task 161).
-	NPMUnread bool `json:"npmUnreadable,omitempty"`
-	// CaddyNoSites: Caddy's JSON config with no site HOPS can read (Task 161).
-	CaddyNoSites bool `json:"caddyNoSites,omitempty"`
-	// ProxySites: site names the proxy settings forward somewhere (Task 161):
-	// above 0, the file is a reverse proxy's settings.
-	ProxySites int `json:"proxySites,omitempty"`
-	// ProxyPatterns: site names that are patterns, not one site's name (fix round).
-	ProxyPatterns int `json:"proxyPatterns,omitempty"`
-}
+type FileUploadNotes = scanfacts.FileFacts
 
 // Said when a file shaped like JSON couldn't be read as JSON: in the upload's
 // answer when no check starts, and on the check's results page (the page
