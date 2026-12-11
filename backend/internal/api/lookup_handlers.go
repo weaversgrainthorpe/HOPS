@@ -77,7 +77,7 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 		dets, warns := r.discoveryOrch.Registry().SpecificForScan()
 		deps.Detectors = dets
 		for _, w := range warns {
-			warnings = append(warnings, "A detector could not be used: "+store.WarningWords(w))
+			warnings = append(warnings, store.WarningWords(w)) // each says which detector, and what to do
 		}
 	} else {
 		warnings = append(warnings, "App detection is not available, so no app could be recognised.")

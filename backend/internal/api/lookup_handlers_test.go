@@ -87,3 +87,29 @@ func TestLookup_RateAndConcurrencyLimits(t *testing.T) {
 		t.Errorf("%d lookups allowed (want %d), last %d (want 429)", ok, lookupPerMinute-1, last)
 	}
 }
+
+// Review 3.7a N2 (R29): when HOPS can't read your detectors, Look up in the tile dialog says so in its own
+// place's words: no scan is named (there is none), and one sentence, not two leads run together.
+func TestLookup_SaysItCouldntReadYourDetectors(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<html><head><title>My NAS</title></head></html>"))
+	}))
+	defer site.Close()
+	r, router, _ := setupTestRouterInDir(t, t.TempDir())
+	db := settingsDBOf(t, r)
+	if _, err := db.Exec(`ALTER TABLE detectors RENAME TO detectors_away`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = db.Exec(`ALTER TABLE detectors_away RENAME TO detectors`) })
+	code, resp := newClient(t, router).do("POST", "/api/lookup", map[string]any{"url": site.URL + "/"})
+	warnings, _ := resp["warnings"].([]any)
+	if code != 200 || len(warnings) != 1 {
+		t.Fatalf("%d, warnings %v; want one", code, resp["warnings"])
+	}
+	w, _ := warnings[0].(string)
+	if !strings.HasPrefix(w, "HOPS couldn't read your detectors") ||
+		!strings.Contains(w, ", so only its built-in detectors were used. Try again;") ||
+		strings.Contains(w, "scan") || strings.Contains(w, "A detector could not be used") {
+		t.Errorf("warning %q", w)
+	}
+}
