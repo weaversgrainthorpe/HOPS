@@ -806,10 +806,7 @@ func (o *Orchestrator) runJob(job scanJob) {
 		// editing the bundled allowlist.
 		ports := effectivePortsForScan(scan.Intensity, dets)
 
-		var (
-			doneMu sync.Mutex
-			done   int
-		)
+		var checked workCount // written in order: the count shown never goes backwards
 
 		var wg sync.WaitGroup
 		for _, host := range hosts {
@@ -837,11 +834,7 @@ func (o *Orchestrator) runJob(job scanJob) {
 					activeHits.Unlock()
 				}
 
-				doneMu.Lock()
-				done++
-				persist := done
-				doneMu.Unlock()
-				o.progress(scanID, "scan", persist, total)
+				checked.add(1, func(n int) { o.progress(scanID, "scan", n, total) })
 			}(host)
 		}
 		wg.Wait()

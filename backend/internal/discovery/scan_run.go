@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -332,6 +333,29 @@ func (o *Orchestrator) replaced(scanID string, err error) bool {
 		o.Cancel(scanID)
 	}
 	return true
+}
+
+// workCount is a run's count of work done, added to by several workers at once. Each new count is worked out
+// and written under one lock, so the writes land in order: a later write never carries a smaller count, and a
+// finished run shows its full count (never "1 of 2" for a check of 2 that is done).
+type workCount struct {
+	mu   sync.Mutex
+	done int
+}
+
+// add adds n to the count and writes the new count with write, both under the lock.
+func (c *workCount) add(n int, write func(done int)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.done += n
+	write(c.done)
+}
+
+// set sets the count, with no worker running (a new pass starting from 0, or a pass ended at its total).
+func (c *workCount) set(n int) {
+	c.mu.Lock()
+	c.done = n
+	c.mu.Unlock()
 }
 
 // progress writes how far the scan has got. If it can't be saved, the scan says so once (progressNotSaved).

@@ -33,7 +33,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
@@ -463,7 +462,7 @@ type fileCheckRun struct {
 	// it lost one (the tables work the counts out from the entries and rows).
 	sum     fileTally
 	entries []scanfacts.FileEntry
-	done    atomic.Int64
+	done    workCount
 	total   int
 }
 
@@ -624,13 +623,13 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 		r.sum.Public++
 		r.entry(scanfacts.FileEntry{Group: FileGroupPublic, Address: a.Host})
 	}
-	r.done.Store(int64(r.total))
+	r.done.set(r.total)
 	return res.Kept
 }
 
+// progress adds n to the addresses (or names) done and writes the new count, in order (workCount).
 func (r *fileCheckRun) progress(n int) {
-	done := r.done.Add(int64(n))
-	r.o.progress(r.scanID, "check", int(done), r.total)
+	r.done.add(n, func(done int) { r.o.progress(r.scanID, "check", done, r.total) })
 }
 
 // schemesFor: the written scheme, else https then http.
@@ -682,7 +681,7 @@ func fileSites(kept []FileAddress) []*fileSite {
 // sites at once. Every address ends in a row or a group.
 func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
 	r.total = len(kept)
-	r.done.Store(0)
+	r.done.set(0)
 	r.o.setProgressOf(r.scanID, "addresses")
 	r.o.progress(r.scanID, "check", 0, r.total)
 	if len(kept) == 0 {
