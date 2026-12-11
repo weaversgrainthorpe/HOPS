@@ -448,8 +448,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 411: removed_picture_uses' row_table choice, "at most one thing" and "row_table and row_id set together" (Task
 	// R3.6d, review D6, owner 2026-12-10: Removed pictures keeps Locate).
 	// 412: tile_status, "an HTTP code always with the outcome code" (Task R3.7s, schema batch #2).
-	if len(names) != 412 {
-		t.Errorf("the schema has %d named rules, the design 412", len(names))
+	// 413: tabs.id, 1 to 100 characters, as dashboards' and items' ids (schema batch #5a).
+	if len(names) != 413 {
+		t.Errorf("the schema has %d named rules, the design 413", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -683,6 +684,21 @@ func TestTileStatusTakesAnyThreeDigitCode(t *testing.T) {
 		})
 		if err != nil {
 			t.Errorf("a code %d the server sent is refused: %v", code, err)
+		}
+	}
+}
+
+// A tab's id is held as a tile's or a folder's is (one id space per dashboard, the save's check refuses an empty id
+// or one over 100 characters for all three): the database refuses both for a tab too (schema batch #5a).
+func TestTabIDIsHeldLikeAnItemID(t *testing.T) {
+	db := seeded(t)
+	for _, id := range []string{"", strings.Repeat("t", 101)} {
+		err := inRolledBack(t, db, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO tabs (id, dashboard_id, position, name) VALUES (?, 'd2', 0, 'Two')`, id)
+			return err
+		})
+		if err == nil || !strings.Contains(err.Error(), "CHECK constraint failed: tabs.id: 1 to 100 characters") {
+			t.Errorf("a tab id of %d characters: got %v, want the tabs.id rule's refusal", len(id), err)
 		}
 	}
 }

@@ -102,7 +102,7 @@ var dashboardOverrides = []struct{ col, key string }{
 // §2.2
 func tabsTable() Table {
 	cols := []Col{
-		col("id", "TEXT PRIMARY KEY"),
+		length("id", "TEXT PRIMARY KEY", 1, 100), // one id space with the dashboard's tiles and folders
 		col("dashboard_id", "TEXT NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE"),
 		atLeast("position", "INTEGER NOT NULL", 0),
 		col("name", "TEXT NOT NULL"),
