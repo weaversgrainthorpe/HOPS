@@ -480,6 +480,15 @@ background picker and message in HOPS look and read the same.
   addresses your file had and where they went, naming only the groups that
   have some; when none became a result, it says so first, and why. Each
   group opens to show its addresses, with why.
+- **Your domain, on New scan.** If you also reach your sites by name
+  through your own domain (through a reverse proxy, for example), type it in
+  **Your domain** on **Settings › Discovery › New scan**, such as
+  `example.com`. For each machine the scan finds that has a name, HOPS tries
+  `https://<its name>.<your domain>/`, and links the machine's row by that
+  name only when it answers with the same app as the machine's address;
+  otherwise the row keeps the address. A short line under the row's address
+  says which, and **Use the address instead** switches it back. The next New
+  scan starts with the domain your last scan used.
 - **Patterns in detectors.** Detectors can match page text, titles and
   headers by pattern, so a renamed page still matches. Pi-hole is the first
   built-in to use this. A pattern that can't work is refused when you save,
