@@ -455,8 +455,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 2026-12-11, Task R3.7a: "a different app (an error page, code 502)").
 	// 414: scan's private_entries_left_out went, its "0 or 1" and "only of a check of a file" with it (Task R3.7c c4,
 	// E2: a backup keeps a file check whole).
-	if len(names) != 414 {
-		t.Errorf("the schema has %d named rules, the design 414", len(names))
+	// 415: scan_results.internet, 0 or 1 (Task R3.7c review S1: an internet site's icon is fetched only from the internet).
+	if len(names) != 415 {
+		t.Errorf("the schema has %d named rules, the design 415", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
