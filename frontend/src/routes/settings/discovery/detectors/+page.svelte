@@ -164,13 +164,17 @@
     }
   }
 
+  // Turn on / Turn off, for a built-in as for one of yours (owner 2026-12-12, "off really means off": a scan runs
+  // neither a built-in that is Off nor HOPS's own definition of it). Turned off, a built-in you hadn't changed becomes
+  // your copy of it, so the list is read again to show it as it now is.
   async function handleToggle(d: ListedDetector) {
-    if (d.builtIn) return;
+    if (d.unknown) return;
     actionError = '';
     try {
       await switchDetector(d.ref, !d.enabled);
       d.enabled = !d.enabled;
       toast.success(`${d.enabled ? 'Turned on' : 'Turned off'} "${d.name}"`);
+      if (d.builtIn) await refresh();
     } catch (e) {
       actionError = `Couldn't turn ${d.enabled ? 'off' : 'on'} "${d.name}": ${errorReason(e)}`;
     }
@@ -424,7 +428,7 @@
            Discovery's results), so the buttons are always inside the table, at any width. -->
       {#each shown as d (d.ref)}
         {@const drawn = drawnIcon(d.icon, [icons])}
-        <tbody class="detector row-group" class:disabled={!d.enabled && !d.builtIn} data-detector-id={d.ref}>
+        <tbody class="detector row-group" class:disabled={!d.enabled} data-detector-id={d.ref}>
           <tr class="fields">
             <td class="icon-cell">
               {#if drawn.address}
@@ -461,7 +465,7 @@
               {#if d.builtIn && d.changed}
                 <span class="badge badge--warning badge--pill" title="You've customised this built-in detector">Customised</span>
               {/if}
-              {#if !d.builtIn && !d.enabled}
+              {#if !d.enabled}
                 <span class="badge badge--neutral badge--pill">Off</span>
               {/if}
             </td>
@@ -477,9 +481,11 @@
                 <!-- A copy of a built-in this HOPS no longer has: nothing to edit it against or reset it to. -->
                 <ActionButton action="delete" small ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
               {:else if d.changed}
+                <ActionButton action={d.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{d.enabled ? 'Turn off' : 'Turn on'} detector {d.name}" onclick={() => handleToggle(d)} />
                 <ActionButton action="edit" small ariaLabel="Edit {d.name}" onclick={() => openEdit(d)} />
                 <ActionButton action="reset" small label="Reset to built-in" ariaLabel="Reset {d.name} to built-in" onclick={() => handleResetOverride(d)} />
               {:else}
+                <ActionButton action={d.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{d.enabled ? 'Turn off' : 'Turn on'} detector {d.name}" onclick={() => handleToggle(d)} />
                 <ActionButton action="edit" small ariaLabel="Edit {d.name}" title="Edit… (saves your own copy of the built-in)" onclick={() => openEdit(d)} />
               {/if}
               </div>

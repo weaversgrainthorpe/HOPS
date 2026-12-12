@@ -840,6 +840,10 @@ background picker and message in HOPS look and read the same.
   *Pending* for ever.
 - **A broken custom detector** shows a warning on the scan instead of
   vanishing from it.
+- **A built-in detector switched off is really off.** Before, scans used
+  HOPS's own version of it instead. Every detector now has **Turn off** and
+  **Turn on** on Settings › Discovery › Detectors, built-in ones too, and one
+  that is Off is dimmed and marked **Off**.
 - **A folder stored smaller than its contents need** no longer stops you
   saving other changes to its dashboard.
 - **A selected tile's outline** shows on every theme, gradient ones too.

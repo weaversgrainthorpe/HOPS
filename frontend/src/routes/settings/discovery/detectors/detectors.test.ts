@@ -177,6 +177,59 @@ describe('Manage detectors', () => {
     await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('yours:4'));
   });
 
+  // Owner 2026-12-12, "off really means off": a built-in that is Off is shown as one of yours is (the Off tag, the
+  // dimmed row, Turn on), and every built-in has Turn off and Turn on, as yours do.
+  it('a built-in that is Off shows the Off tag, a dimmed row and Turn on, as one of yours does', async () => {
+    m.listDetectors.mockResolvedValue(answer([
+      det({ changed: true, enabled: false }),
+      det({ ref: 'yours:4', id: 4, builtIn: false, name: 'Lab app', enabled: false }),
+    ]));
+    render(Page);
+    const turnOn = await screen.findByRole('button', { name: 'Turn on detector Pi-hole' });
+    const builtIn = turnOn.closest('tbody') as HTMLElement;
+    const yours = screen.getByRole('button', { name: 'Turn on detector Lab app' }).closest('tbody') as HTMLElement;
+    for (const row of [builtIn, yours]) {
+      expect(row.classList.contains('disabled')).toBe(true);
+      expect(Array.from(row.querySelectorAll('.badge')).map((b) => b.textContent?.trim())).toContain('Off');
+    }
+    expect(screen.queryByRole('button', { name: 'Turn off detector Pi-hole' })).toBeNull();
+  });
+
+  it('a built-in is turned off and on by its ref, and the list is read again', async () => {
+    m.listDetectors.mockResolvedValue(answer([det()]));
+    m.switchDetector.mockResolvedValue({ ok: true });
+    render(Page);
+    const row = (await screen.findByRole('button', { name: 'Turn off detector Pi-hole' })).closest('tbody') as HTMLElement;
+    expect(row.classList.contains('disabled')).toBe(false);
+    expect(row.textContent).not.toMatch(/\bOff\b/);
+    m.listDetectors.mockResolvedValue(answer([det({ changed: true, enabled: false })]));
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn off detector Pi-hole' }));
+    await waitFor(() => expect(m.switchDetector).toHaveBeenCalledWith('core/pihole', false));
+    // Turned off, an unchanged built-in becomes your copy of it: the list is read again to show it so.
+    await waitFor(() => expect(m.listDetectors).toHaveBeenCalledTimes(2));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Turn on detector Pi-hole' }));
+    await waitFor(() => expect(m.switchDetector).toHaveBeenCalledWith('core/pihole', true));
+  });
+
+  it("a built-in that couldn't be turned off says so on the page, with the reason", async () => {
+    m.listDetectors.mockResolvedValue(answer([det()]));
+    m.switchDetector.mockRejectedValue(new Error('HOPS has no built-in detector of that name any more. Reload the page.'));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Turn off detector Pi-hole' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Couldn\'t turn off "Pi-hole": HOPS has no built-in detector of that name any more. Reload the page.');
+  });
+
+  it("Edit… on a built-in has the On tick box and its hint, as on one of yours", async () => {
+    m.listDetectors.mockResolvedValue(answer([det({ rules: { 'title-contains': ['Pi-hole'] } })]));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Edit Pi-hole' }));
+    const on = (await screen.findByRole('checkbox', { name: 'On' })) as HTMLInputElement;
+    expect(on.checked).toBe(true);
+    expect(on.closest('.enabled-row')?.querySelector('.hint')?.textContent).toBe(
+      "A detector that is Off stays in the list but doesn't match during scans.");
+  });
+
   it('editing a built-in one saves your copy at its ref', async () => {
     m.saveDetector.mockResolvedValue({ ref: 'core/pihole' });
     m.listDetectors.mockResolvedValue(answer([det({ rules: { 'title-contains': ['Pi-hole'] } })]));
