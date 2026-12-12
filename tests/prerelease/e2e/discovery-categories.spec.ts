@@ -137,6 +137,42 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await expect(page.locator('tbody.detector').filter({ hasText: detName })).toContainText('Other');
 });
 
+// A press on the icon editor's Save takes the focus from the name box on the way DOWN. Closing the suggestions
+// then took away the "Loading…" line under the box, so the short dialog's buttons moved up under the pointer, the
+// release landed below Save, and Save did nothing, with no word (the test above failed this way about one run in
+// six, Task R3.7c c13). The suggestions' read is held here, so "Loading…" is still showing when Save is pressed,
+// near its lower edge, as a person may press it.
+test("the icon editor's Save, pressed while the suggestions are still loading, saves: nothing moves under the pointer", async ({ page }) => {
+  const name = `Held ${Date.now().toString(36)}`;
+  const csrf = { 'X-CSRF-Token': await getCsrfToken(page.context()) };
+  const r = await page.request.post('/api/discovery/categories', { headers: csrf, data: { name } });
+  expect(r.ok(), `add the category: ${r.status()} ${await r.text()}`).toBeTruthy();
+  made.categoryName = name;
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  const suggestRead = /\/api\/icons\?.*\bq=/;
+  await page.route(suggestRead, async (route) => { await held; await route.continue(); });
+
+  await page.goto('/settings/discovery/detectors');
+  await openManager(page);
+  await section(page).getByRole('button', { name: `Edit category ${name}` }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit category' });
+  await edit.getByRole('button', { name: /Choose an icon/ }).click();
+  const iconDlg = page.getByRole('dialog', { name: `Icon for detector category "${name}"` });
+  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:test-tube');
+  await expect(iconDlg.locator('#icon-suggest-status')).toHaveText('Loading…');
+  const save = iconDlg.getByRole('button', { name: 'Save', exact: true });
+  const box = await save.boundingBox();
+  expect(box, 'the Save button is drawn').toBeTruthy();
+  await save.click({ position: { x: box!.width / 2, y: box!.height - 4 } });
+  await expect(iconDlg).toHaveCount(0);
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
+  // The held read is let go and answered, so nothing is left waiting when the test ends.
+  const answered = page.waitForResponse((res) => suggestRead.test(res.url()));
+  release();
+  await answered;
+});
+
 // Task 82 and Task 87: icon and background categories can have icons too (optional), added and edited exactly as above. An icon
 // category and a background category may share a name (the lists are independent). An upload made in a
 // category's icon editor lands in Uploads in Settings › Icons, with no question, and becomes its icon. Since rework

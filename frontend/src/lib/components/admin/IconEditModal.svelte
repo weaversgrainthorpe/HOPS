@@ -339,6 +339,43 @@
     onSave();
   }
 
+  // A press anywhere takes the focus from the name box on the way DOWN, before its click. Leaving the box closes the
+  // suggestions, and with them the "Loading…" or "No matching icons." line under it, which moved the dialog's buttons
+  // up under the pointer: the release then landed beside the button pressed (below Save, which did nothing, or outside
+  // the dialog, whose backdrop closed it keeping nothing), with no word (Task R3.7c c13). So while a press is held,
+  // leaving the box waits until the press has ended and its click has run: nothing moves under the pointer.
+  let iconInput = $state<HTMLInputElement>();
+  let pressHeld = false;
+  let leaveWaiting = false;
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  function leaveField() {
+    suggestOpen = false;
+    commitTyped();
+  }
+  function fieldBlurred() {
+    if (pressHeld) leaveWaiting = true;
+    else leaveField();
+  }
+  $effect(() => {
+    const down = () => { pressHeld = true; };
+    const up = () => {
+      pressHeld = false;
+      if (!leaveWaiting) return;
+      leaveWaiting = false;
+      // After this release's click, which runs in the same task; not if the press gave the box its focus back.
+      leaveTimer = setTimeout(() => { if (document.activeElement !== iconInput) leaveField(); }, 0);
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      clearTimeout(leaveTimer);
+    };
+  });
+
   function openSuggestions() {
     suggestOpen = true;
     activeIndex = 0;
@@ -481,6 +518,7 @@
       <div class="icon-input">
         <label for="icon-edit-input" class="sr-only">Iconify icon name</label>
         <input
+          bind:this={iconInput}
           id="icon-edit-input"
           type="text"
           role="combobox"
@@ -494,7 +532,7 @@
           bind:value={iconSearch}
           oninput={() => { deletedNotice = ''; if (iconUrl) onIconUrlChange(undefined); onEntryChange?.(undefined); openSuggestions(); }}
           onkeydown={handleIconKeydown}
-          onblur={() => { suggestOpen = false; commitTyped(); }}
+          onblur={fieldBlurred}
           placeholder="mdi:server"
           aria-label="Iconify icon name (e.g. mdi:server)"
           disabled={isUploadingIcon}
