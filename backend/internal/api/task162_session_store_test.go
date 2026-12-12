@@ -192,7 +192,7 @@ func TestDashboardOverrideNoLongerAllowedIsNoticed(t *testing.T) {
 		}
 	}
 	want := `Dashboard "Home": its "Check every" setting (0 minutes) isn't allowed any more, so HOPS uses the global value (5 minutes). ` +
-		`To fix it: in Settings › Dashboards, click the pencil (Edit dashboard) beside "Home", open its Settings tab and save a new value.`
+		`To fix it: in Settings › Dashboards, click the pencil (Edit dashboard) on its row, open its Settings tab and save a new value.`
 	if found != want {
 		t.Fatalf("notice:\n got %q\nwant %q", found, want)
 	}

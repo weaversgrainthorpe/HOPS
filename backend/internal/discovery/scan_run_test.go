@@ -67,7 +67,7 @@ func TestAScanThatCantStartDoesntRunAndSaysWhy(t *testing.T) {
 	s.failStart = errors.New("couldn't save what the scan found. Try the scan again")
 	_, err := o.StartScan(ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive})
 	var se *StartError
-	if !errors.As(err, &se) || se.Words() != StartFailedText {
+	if !errors.As(err, &se) || se.Words() != StartFailedAnswerText {
 		t.Fatalf("start = %v, want refused saying it couldn't start", err)
 	}
 	o.wg.Wait() // no worker was started
@@ -423,7 +423,7 @@ func TestAStartWhoseClearFailsIsRefusedAndNothingRuns(t *testing.T) {
 	// A start that failed after the clear says the scan didn't run (the tables say so too: store test below).
 	s.failStart = errors.New("writing the new scan: database is locked")
 	if _, err := o.StartScan(ScanParams{Ranges: "127.0.0.1", Intensity: IntensityPassive}); !errors.As(err, &se) ||
-		se.NothingChanged || se.Words() != StartFailedText {
+		se.NothingChanged || se.Words() != StartFailedAnswerText {
 		t.Fatalf("a start that failed after the clear: %v, want refused, not started", err)
 	}
 }

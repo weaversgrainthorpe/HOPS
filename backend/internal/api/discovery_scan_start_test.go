@@ -211,7 +211,7 @@ func TestAScanThatCantStartIsRefusedInItsWords(t *testing.T) {
 		want string
 	}{
 		{fmt.Errorf("the clear failed: %w", scanfacts.ErrNothingChanged), discovery.StartNothingChangedText},
-		{errors.New("the scan row couldn't be written"), discovery.StartFailedText},
+		{errors.New("the scan row couldn't be written"), discovery.StartFailedAnswerText},
 	} {
 		r, c, _ := latestScanRouter(t, func(s store.ScanSink) scanfacts.Sink { return startFailsSink{s, tc.err} })
 		if _, err := r.settings.Set(context.Background(), settings.KeyDiscoveryDomain, "example.org"); err != nil {
@@ -281,7 +281,7 @@ func TestCancelSaysWhatHappenedToTheLatestScan(t *testing.T) {
 	}
 	fileCheckInTables(t, tables)
 	if code, resp := cancelScan(c); code != http.StatusOK || resp["result"] != "stopped" ||
-		resp["message"] != "HOPS had already stopped working on this check, so it is marked as failed. Give HOPS the file again in Settings › Discovery › Sites from a file if you need it checked." {
+		resp["message"] != "HOPS had already stopped working on this check, so it is marked as failed. Give HOPS the file again on Settings › Discovery › Sites from a file if you need it checked." {
 		t.Fatalf("stuck check: %d %v", code, resp)
 	}
 	if code, resp := cancelScan(c); code != http.StatusOK || resp["message"] != "This check had already finished, so there was nothing to cancel." {

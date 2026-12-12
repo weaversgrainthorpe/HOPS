@@ -74,7 +74,7 @@ describe('oversize uploads', () => {
 		expect(await uploadLimitOf('fileSites')).toBe(50 * MB);
 		expect(await checkUploadSize('fileSites', { size: 49 * MB } as File)).toBeNull();
 		expect(await checkUploadSize('fileSites', { size: 60 * MB } as File)).toBe(
-			'This file is 60 MB, but the largest file HOPS reads is 50 MB. Choose a smaller file, paste only the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads.'
+			'This file is 60 MB, but the largest file HOPS reads is 50 MB. Choose a smaller file, paste only the part with the addresses, or raise Largest import file on Settings › Global settings › Uploads.'
 		);
 		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
 		expect(await uploadLimitOf('fileSites')).toBeUndefined();

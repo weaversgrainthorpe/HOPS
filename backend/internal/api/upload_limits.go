@@ -25,12 +25,11 @@ var (
 	uploadBackup     = uploadKind{settings.KeyUploadMaxBytesBackup, "backup you can upload", ""}
 	// Sites from a file reads up to the Largest import file setting (owner 2026-12-12, phase 3.7c c2b).
 	uploadFileSites = uploadKind{settings.KeyUploadMaxBytesImport, "file HOPS reads",
-		"Choose a smaller file, paste only the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads."}
+		"Choose a smaller file, paste only the part with the addresses, or raise Largest import file on Settings › Global settings › Uploads."}
 )
 
 // uploadTooLargeNext is what to do about a file over its limit.
 const uploadTooLargeNext = "Choose a smaller file, or raise the limit in Settings › Global settings › Uploads."
-
 
 // multipartOverhead is the room allowed for the multipart envelope (boundaries,
 // part headers, small form fields) on top of the file limit, so that a file

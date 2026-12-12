@@ -56,7 +56,7 @@ async function paste(text: string) {
 // Task 142 / phase 3.7c c8: the top of the page says HOPS checks every address, internet sites included, that a
 // new check replaces the latest scan or check, and that HOPS never keeps the file.
 const LEAD = 'Already have a list of your sites somewhere? Give HOPS the file and it checks every address in it, the same way a scan does. A new check replaces your latest scan or check; its results show on Settings › Discovery. HOPS never keeps the file itself: to check again later, give it the file again.';
-const ABOUT = "Any text file up to 50 MB (the Largest import file setting, in Settings › Global settings › Uploads). HOPS picks out the web addresses in it and checks every one, on your home network or on the internet: it opens each page to read its name and copies its icon into HOPS. It checks up to 1,000 sites from one file and lists the rest as not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to. A site is already on your dashboards when a tile there has the same web address.";
+const ABOUT = "Any text file up to 50 MB (the Largest import file setting, on Settings › Global settings › Uploads). HOPS picks out the web addresses in it and checks every one, on your home network or on the internet: it opens each page to read its name and copies its icon into HOPS. It checks up to 1,000 sites from one file and lists the rest as not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to. A site is already on your dashboards when a tile there has the same web address.";
 const SOURCES = [
   'Browser bookmarks: Chrome, Edge or Firefox: Bookmarks › Export (an .html file).',
   'Reverse proxy settings: Caddy (a Caddyfile or its JSON config), an nginx .conf, Traefik rules, an Nginx Proxy Manager export.',
@@ -86,7 +86,7 @@ describe('Sites from a file', () => {
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-sites-about')).toBeTruthy());
     await waitFor(() => expect(squash(screen.getByTestId('file-sites-about').textContent)).toMatch(
-      /^Any text file up to the size set in Largest import file, in Settings › Global settings › Uploads\. HOPS picks out/));
+      /^Any text file up to the size set in Largest import file, on Settings › Global settings › Uploads\. HOPS picks out/));
   });
 
   it('keeps no list between checks: no remembered addresses, no Check again, no Forget', async () => {
@@ -180,7 +180,7 @@ describe('Sites from a file', () => {
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [big] } });
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
       'Couldn\'t read "big.html": This file is 1.5 MB, but the largest file HOPS reads is 1 MB. Choose a smaller file, ' +
-      'paste only the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads.'));
+      'paste only the part with the addresses, or raise Largest import file on Settings › Global settings › Uploads.'));
     expect(screen.queryByTestId('chosen-file')).toBeNull();
     expect(m.uploadFileCheck).not.toHaveBeenCalled();
   });
@@ -210,7 +210,7 @@ describe('Sites from a file', () => {
   // Phase 3.7b: a scan or check running refuses the file (409, the server's words): the alert says so, nothing is
   // kept, and the file stays chosen to give again.
   it('busy: a running scan is said, nothing is kept, and the file stays chosen to give again', async () => {
-    m.uploadFileCheck.mockRejectedValue(new Error('A network scan is running. Give HOPS this file again when the scan finishes.'));
+    m.uploadFileCheck.mockRejectedValue(new Error('A network scan is running. Wait for it to finish, or click Cancel scan on Settings › Discovery, then click Check file again.'));
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-sites-input')).toBeTruthy());
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [new File(['http://wiki.lan'], 'bookmarks.html')] } });
@@ -218,7 +218,7 @@ describe('Sites from a file', () => {
     await waitFor(() => expect(screen.getByTestId('chosen-file')).toBeTruthy());
     await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
-      "Couldn't check the addresses in your file: A network scan is running. Give HOPS this file again when the scan finishes."
+      "Couldn't check the addresses in your file: A network scan is running. Wait for it to finish, or click Cancel scan on Settings › Discovery, then click Check file again."
     ));
     expect(gotoMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('upload-report')).toBeNull();

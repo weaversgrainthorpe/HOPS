@@ -217,7 +217,7 @@ func folderWords(c Change) (string, bool) {
 		if c.Field == "scan_results" {
 			// A result of the latest scan a restore brought back whose icon's picture was missing (fix round 30).
 			return "Discovery: the result " + name + " of your latest scan used a picture HOPS couldn't keep, so it now shows the " +
-				"plain icon. To pick another: Settings › Discovery, open the latest scan, click Edit… on " + name + ", choose an " +
+				"plain icon. To pick another: Settings › Discovery, click Edit… on " + name + ", choose an " +
 				"icon, and click Save", true
 		}
 		return listArea(c.Field) + ": your " + categoryListWords[c.Field] + " category " + name + " used a picture HOPS " +

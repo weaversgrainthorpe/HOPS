@@ -177,7 +177,7 @@ func TestAFileCheckThatCantStartSaysSoInItsOwnWords(t *testing.T) {
 		file, scan string
 	}{
 		{fmt.Errorf("removing the previous scan: %w", scanfacts.ErrNothingChanged), StartFileNothingChangedText, StartNothingChangedText},
-		{errors.New("writing the new scan: database is locked"), StartFileFailedText, StartFailedText},
+		{errors.New("writing the new scan: database is locked"), StartFileFailedAnswerText, StartFailedAnswerText},
 	} {
 		s.mu.Lock()
 		s.failStart = tc.err
@@ -186,7 +186,7 @@ func TestAFileCheckThatCantStartSaysSoInItsOwnWords(t *testing.T) {
 		if _, err := o.StartFileCheck(&FilePlan{}); !errors.As(err, &se) || !se.File || se.Words() != tc.file {
 			t.Fatalf("%v: a file check's start: %v, want %q", tc.err, err, tc.file)
 		}
-		if w := strings.ReplaceAll(se.Words(), "last scan or check", ""); strings.Contains(w, "scan") {
+		if w := strings.ReplaceAll(se.Words(), "latest scan or check", ""); strings.Contains(w, "scan") {
 			t.Errorf("a file check's words say scan: %q", se.Words())
 		}
 		if _, err := o.StartScan(ScanParams{Ranges: "192.0.2.0/30", Intensity: IntensityPassive}); !errors.As(err, &se) ||

@@ -60,17 +60,18 @@ type StartError struct {
 func (e *StartError) Error() string { return "discovery: the scan didn't start: " + e.Err.Error() }
 func (e *StartError) Unwrap() error { return e.Err }
 
-// Words says what happened, for the admin.
+// Words says what happened, for the admin: the answer to Start scan, Re-scan or Check file, read on the page whose
+// button was just clicked, with the form or the chosen file still there, so its next step is "Try again" (R3.7c c9).
 func (e *StartError) Words() string {
 	switch {
 	case e.File && e.NothingChanged:
 		return StartFileNothingChangedText
 	case e.File:
-		return StartFileFailedText
+		return StartFileFailedAnswerText
 	case e.NothingChanged:
 		return StartNothingChangedText
 	}
-	return StartFailedText
+	return StartFailedAnswerText
 }
 
 // StartScan starts a network scan, synchronously: it takes the one scan slot, clears the previous scan and
@@ -142,24 +143,34 @@ func NewScanOf(p ScanParams, plan *FilePlan, at int64) scanfacts.NewScan {
 	return n
 }
 
-// StartFailedText: the scan couldn't be started (its cause is in HOPS's log); also the words of a scan the
-// tables hold as failed to start (store, FailNotStarted).
-const StartFailedText = "HOPS couldn't start this scan, so it didn't run. Start it again; " + plainerr.IfItKeepsHappening + "."
+// StartFailedText: the words of a scan the tables hold as failed to start (store, FailNotStarted), read on
+// Settings › Discovery and Diagnostics, so they say where a scan is started again (R3.7c c9).
+const StartFailedText = "HOPS couldn't start this scan, so it didn't run. To scan again, " + NewScanHow + "; " +
+	plainerr.IfItKeepsHappening + "."
 
-// StartNothingChangedText: the scan couldn't be started because the previous scan couldn't be removed first, so
-// the previous scan is still the latest, as it was.
-const StartNothingChangedText = "HOPS couldn't start the new scan, so it didn't run and your last scan is still there, as it was. " +
-	"Start it again; " + plainerr.IfItKeepsHappening + "."
+// StartFailedAnswerText: the answer when a scan couldn't be started (its cause is in HOPS's log), read where Start
+// scan or Re-scan was clicked.
+const StartFailedAnswerText = "HOPS couldn't start this scan, so it didn't run. " + plainerr.TryAgain
 
-// StartFileFailedText: a file check couldn't be started (its cause is in HOPS's log); also the words of a file
-// check the tables hold as failed to start (store, FailNotStarted).
-const StartFileFailedText = "HOPS couldn't start checking the addresses in your file, so none of them were checked. " +
-	"Give HOPS the file again; " + plainerr.IfItKeepsHappening + "."
-
-// StartFileNothingChangedText: a file check couldn't be started because the previous scan or check couldn't be
+// StartNothingChangedText: the answer when a scan couldn't be started because the latest scan or check couldn't be
 // removed first, so it is still the latest, as it was.
+const StartNothingChangedText = "HOPS couldn't start the new scan, so it didn't run, and your latest scan or check is " +
+	"still there, as it was. " + plainerr.TryAgain
+
+// StartFileFailedText: the words of a file check the tables hold as failed to start (store, FailNotStarted), read
+// on Settings › Discovery and Diagnostics, so they say where a file is given again (R3.7c c9).
+const StartFileFailedText = "HOPS couldn't start checking the addresses in your file, so none of them were checked. " +
+	"To check them, give HOPS the file again on Settings › Discovery › Sites from a file; " + plainerr.IfItKeepsHappening + "."
+
+// StartFileFailedAnswerText: the answer when a file check couldn't be started (its cause is in HOPS's log), read on
+// Sites from a file, where the file is still chosen.
+const StartFileFailedAnswerText = "HOPS couldn't start checking the addresses in your file, so none of them were " +
+	"checked. " + plainerr.TryAgain
+
+// StartFileNothingChangedText: the answer when a file check couldn't be started because the latest scan or check
+// couldn't be removed first, so it is still the latest, as it was.
 const StartFileNothingChangedText = "HOPS couldn't start checking the addresses in your file, so none of them were checked, " +
-	"and your last scan or check is still there, as it was. Give HOPS the file again; " + plainerr.IfItKeepsHappening + "."
+	"and your latest scan or check is still there, as it was. " + plainerr.TryAgain
 
 // CancelRun signals the worker of the scan whose run has token to stop, and reports whether it had one. false: no
 // worker works on that scan (it ended, it is just starting, or a restart or a write that failed left it running

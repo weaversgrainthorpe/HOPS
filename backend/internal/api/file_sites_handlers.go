@@ -23,10 +23,12 @@ import (
 // Words the page shows as they are.
 const (
 	fileSitesNoneFoundText = "No addresses found in this file."
-	fileSitesBusyFileCheck = "HOPS is still checking another file. Give it this file again when that check finishes."
-	fileSitesBusyScan      = "A network scan is running. Give HOPS this file again when the scan finishes."
-	fileSitesBusyUnknown   = "Another scan or check is running. Give HOPS this file again when it finishes."
-	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
+	fileSitesBusyFileCheck = "HOPS is still checking another file. Wait for that check to finish, or click Cancel check " +
+		"on Settings › Discovery, then click Check file again."
+	fileSitesBusyScan = "A network scan is running. Wait for it to finish, or click Cancel scan on Settings › Discovery, " +
+		"then click Check file again."
+	fileSitesBusyUnknown = "Another scan or check is running. Wait for it to finish, then click Check file again."
+	fileSitesUploadBusy  = "HOPS is already reading another file. Try again in a moment."
 )
 
 // readUploadedFile reads a file's text sent to a check route and picks out its addresses, within the upload limits:

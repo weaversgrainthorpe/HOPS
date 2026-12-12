@@ -210,12 +210,12 @@ describe('New discovery scan: Your domain', () => {
   });
 
   it("a refused start says the server's words and goes nowhere", async () => {
-    m.startScan.mockRejectedValue(new Error('A scan is already running. Wait for it to finish, or cancel it in Settings › Discovery, then start yours.'));
+    m.startScan.mockRejectedValue(new Error('A scan is already running. Wait for it to finish, or click Cancel scan on Settings › Discovery, then start yours.'));
     render(Page);
     await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
     await fireEvent.click(start());
     await waitFor(() => expect(document.querySelector('.error')?.textContent).toBe(
-      "Couldn't start the scan: A scan is already running. Wait for it to finish, or cancel it in Settings › Discovery, then start yours."
+      "Couldn't start the scan: A scan is already running. Wait for it to finish, or click Cancel scan on Settings › Discovery, then start yours."
     ));
     expect(goto).not.toHaveBeenCalled();
   });

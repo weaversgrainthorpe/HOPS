@@ -87,7 +87,7 @@ func (r *Router) handleStartFileCheck(w http.ResponseWriter, req *http.Request) 
 			writeJSONError(w, startErr.Words(), http.StatusInternalServerError) // the engine logged its cause
 		default:
 			slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
-			writeJSONError(w, discovery.StartFileFailedText, http.StatusInternalServerError)
+			writeJSONError(w, discovery.StartFileFailedAnswerText, http.StatusInternalServerError)
 		}
 		return
 	}
@@ -134,7 +134,7 @@ const (
 // starting, Clear, or a Discovery category being deleted, each over in a moment.
 const (
 	discoveryBusyText     = "HOPS is busy with Discovery for a moment. Try again."
-	discoveryBusyFileText = "HOPS is busy with Discovery for a moment. Give it this file again."
+	discoveryBusyFileText = "HOPS is busy with Discovery for a moment. Click Check file again."
 )
 
 // jobOf is the latest scan's noun.
@@ -171,9 +171,9 @@ type startScanBody struct {
 
 // The words of starting a scan (plain words, R4; what to do and where, R5).
 const (
-	scanBusyScan      = "A scan is already running. Wait for it to finish, or cancel it in Settings › Discovery, then start yours."
-	scanBusyFileCheck = "HOPS is checking the addresses in a file. Wait for that check to finish, or cancel it in Settings › " +
-		"Discovery, then start your scan."
+	scanBusyScan      = "A scan is already running. Wait for it to finish, or click Cancel scan on Settings › Discovery, then start yours."
+	scanBusyFileCheck = "HOPS is checking the addresses in a file. Wait for that check to finish, or click Cancel check on " +
+		"Settings › Discovery, then start your scan."
 	scanBusyUnknown = "Another scan or check is running. Wait for it to finish, then start your scan."
 	// scanNotReadBackText: the scan started, but reading it back for the answer failed.
 	scanNotReadBackText = "HOPS is scanning, but couldn't load the scan to show it here. Open Settings › Discovery to see " +
@@ -244,7 +244,7 @@ func (r *Router) handleStartScan(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, startErr.Words(), http.StatusInternalServerError) // the engine logged its cause
 		default:
 			slog.Error("discovery: couldn't start a scan", "component", "discovery", "error", err)
-			writeJSONError(w, discovery.StartFailedText, http.StatusInternalServerError)
+			writeJSONError(w, discovery.StartFailedAnswerText, http.StatusInternalServerError)
 		}
 		return
 	}
@@ -301,7 +301,7 @@ func cancelFinishedWords(job string) string {
 func cancelStoppedWords(job string) string {
 	next := "If you need it, " + discovery.NewScanHow + " to scan again."
 	if job == jobCheck {
-		next = "Give HOPS the file again in Settings › Discovery › Sites from a file if you need it checked."
+		next = "Give HOPS the file again on Settings › Discovery › Sites from a file if you need it checked."
 	}
 	return "HOPS had already stopped working on this " + job + ", so it is marked as failed. " + next
 }

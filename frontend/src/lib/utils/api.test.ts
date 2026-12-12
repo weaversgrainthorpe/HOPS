@@ -453,8 +453,8 @@ describe('the latest scan: one address, the wire form', () => {
 
 	it("a refusal is the server's words (a scan running)", async () => {
 		const api = await import('./api');
-		answering({ error: 'A network scan is running. Give HOPS this file again when the scan finishes.' }, 409);
-		await expect(api.uploadFileCheck('nas.lan')).rejects.toThrow('A network scan is running. Give HOPS this file again when the scan finishes.');
+		answering({ error: 'A network scan is running. Wait for it to finish, or click Cancel scan on Settings › Discovery, then click Check file again.' }, 409);
+		await expect(api.uploadFileCheck('nas.lan')).rejects.toThrow('A network scan is running. Wait for it to finish, or click Cancel scan on Settings › Discovery, then click Check file again.');
 	});
 
 	// c2c: a big file can take HOPS minutes to read on a small computer. A connection lost meanwhile (no answer, or a

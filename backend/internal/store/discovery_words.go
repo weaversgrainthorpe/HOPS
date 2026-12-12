@@ -65,7 +65,7 @@ func timeLimitWords(minutes int) string {
 // fileCheckFailureWords says why a check of the addresses in a file failed: a check, never a scan, started again
 // only by giving HOPS the file again (Sites from a file).
 func fileCheckFailureWords(kind string, minutes int) string {
-	const again = "Give HOPS the file again in Settings › Discovery › Sites from a file"
+	const again = "Give HOPS the file again on Settings › Discovery › Sites from a file"
 	switch kind {
 	case "shutdown":
 		return "The check of your file's addresses was stopped because HOPS shut down, so it didn't finish. " + again
@@ -492,10 +492,10 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "HOPS couldn't read your detectors" + reasonIn(w.Detail) + ", so it used all its built-in detectors, including any you switched off. " + plainerr.TryAgain
 	},
 	scanfacts.WarnDetectorNothingToMatch: func(w Warning, _ warningContext) string {
-		return "Your detector " + quoted(w.Subject) + " has nothing to match any more (site icons are no longer used), so it was skipped. Add another thing to match, or delete it, in Settings › Discovery › Detectors."
+		return "Your detector " + quoted(w.Subject) + " has nothing to match any more (site icons are no longer used), so it was skipped. On Settings › Discovery › Detectors, click Edit… on " + quoted(w.Subject) + " and add another thing to match, or click Delete for " + quoted(w.Subject) + " to remove it."
 	},
 	scanfacts.WarnDetectorBadPattern: func(w Warning, _ warningContext) string {
-		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors."
+		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. On Settings › Discovery › Detectors, click Edit… on " + quoted(w.Subject) + " and fix the pattern."
 	},
 	scanfacts.WarnDomainUnusable: func(Warning, warningContext) string {
 		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Click New scan on Settings › Discovery and type it again in Your domain. " + plainerr.LogsHaveReason + "."

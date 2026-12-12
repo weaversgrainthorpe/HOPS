@@ -212,7 +212,7 @@ func TestARestoresPlacesOffADashboardSayWhereAndHow(t *testing.T) {
 		UseIconCategory: `Icons: your icon category "Mine" used a picture HOPS couldn't keep, so it now shows the plain icon. To choose another: `,
 		UseDetector:     `Discovery: your detector "Mine" had its own picture, but HOPS couldn't keep it, so the detector now shows the plain icon. To pick another: `,
 		UseScanResult: `Discovery: the result "Mine" of your latest scan used a picture HOPS couldn't keep, so it now shows the plain icon. ` +
-			`To pick another: Settings › Discovery, open the latest scan, click Edit… on "Mine", choose an icon, and click Save`,
+			`To pick another: Settings › Discovery, click Edit… on "Mine", choose an icon, and click Save`,
 	} {
 		c := madePlain(UsePlace{Kind: kind, Name: "Mine"}, false, nil)
 		if w := c.Words(); !strings.HasPrefix(w, want) || !c.LookAt() {

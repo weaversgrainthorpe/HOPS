@@ -62,7 +62,7 @@ func TestAStartThatFailsLeavesTheTablesSayingSo(t *testing.T) {
 	}
 	_, err := o.StartScan(discovery.ScanParams{Ranges: "192.0.2.0/30", Intensity: discovery.IntensityLight})
 	var se *discovery.StartError
-	if !errors.As(err, &se) || se.NothingChanged || se.Words() != discovery.StartFailedText {
+	if !errors.As(err, &se) || se.NothingChanged || se.Words() != discovery.StartFailedAnswerText {
 		t.Fatalf("a start that failed after the clear: %v, want refused, not started", err)
 	}
 	got, err := store.ReadScan(ctx, db)

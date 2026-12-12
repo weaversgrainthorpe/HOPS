@@ -36,7 +36,7 @@ const LIMIT_OF: Record<UploadKind, 'import' | 'background' | 'icon' | 'backup'> 
 /** What to do about a file over its limit, as the server says it (api/upload_limits.go). */
 const NEXT_DEFAULT = 'Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.';
 const NEXT: Partial<Record<UploadKind, string>> = {
-	fileSites: 'Choose a smaller file, paste only the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads.'
+	fileSites: 'Choose a smaller file, paste only the part with the addresses, or raise Largest import file on Settings › Global settings › Uploads.'
 };
 
 /** Bytes (as stored) → the MB text shown in the input: up to 2 decimals, no trailing zeros. */

@@ -12,7 +12,7 @@ import (
 // wording of a length of time; word for word.
 func TestAScansEndSaysWhereToStartItAgain(t *testing.T) {
 	const newScan = "click New scan on Settings › Discovery"
-	const file = "Give HOPS the file again in Settings › Discovery › Sites from a file"
+	const file = "Give HOPS the file again on Settings › Discovery › Sites from a file" // c9: "on", HOPS's one form
 	for _, f := range []struct {
 		kind, source string
 		minutes      int
@@ -38,6 +38,11 @@ func TestAScansEndSaysWhereToStartItAgain(t *testing.T) {
 			"30 minutes, so it is incomplete; the sites found so far are kept, and the rest are under Not checked. To give " +
 			"checks more time: Settings › Global settings › Discovery › Longest scan, change it, and click Save; then " +
 			strings.ToLower(file[:1]) + file[1:]},
+		{"shutdown", scanfacts.SourceFile, 30, "The check of your file's addresses was stopped because HOPS shut down, so " +
+			"it didn't finish. " + file},
+		{"restarted", scanfacts.SourceFile, 30, "HOPS restarted before the check of your file's addresses finished. " + file + "."},
+		{"stopped", scanfacts.SourceFile, 30, "HOPS stopped working on the check of your file's addresses before it " +
+			"finished, so it is marked as failed. " + file + " if you need it checked."},
 	} {
 		if got := scanFailureWords(f.kind, f.source, f.minutes); got != f.want {
 			t.Errorf("%s (%s):\ngot  %s\nwant %s", f.kind, f.source, got, f.want)

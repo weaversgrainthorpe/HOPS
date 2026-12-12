@@ -239,7 +239,7 @@ var Definitions = []Definition{
 	{
 		Key: KeyUploadMaxBytesImport, Type: "bytes", Default: strconv.Itoa(50 * MB),
 		Description: "Files bigger than this are refused when you import dashboards (Settings › Dashboards › Import) or check a " +
-			"file in Settings › Discovery › Sites from a file. HOPS reads the whole file into memory, so keep it modest on a small " +
+			"file on Settings › Discovery › Sites from a file. HOPS reads the whole file into memory, so keep it modest on a small " +
 			"machine. To move a whole HOPS, use a backup instead.",
 		Min: 1 * MB, Max: 200 * MB,
 	},
@@ -316,8 +316,9 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyDiscoveryMaxScanMinutes, Type: "int", Default: "30",
-		Description: "A network scan that runs this long stops, keeps what it found, and is marked as stopped early. A typical home " +
-			"network (up to 254 devices) takes well under a minute; a much larger range can take far longer.",
+		Description: "A network scan, or a check of the sites in a file (Sites from a file), that runs this long stops, keeps " +
+			"what it found, and is marked as stopped early. A typical home network (up to 254 devices) takes well under a " +
+			"minute; a much larger range, or a file with many sites, can take far longer.",
 		Min: 1, Max: 240,
 	},
 	// Your domain (Tasks 138, 140): the domain the last network scan was

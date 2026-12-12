@@ -160,7 +160,7 @@ func TestAFileCheckIsRefusedWhileAScanOrCheckRuns(t *testing.T) {
 		}, fileSitesBusyUnknown},
 		// N9 (review 3.7b): the slot held with nothing running in the tables (a category delete, a start in between).
 		{"nothing running", func(t *testing.T, s store.ScanSink) {},
-			"HOPS is busy with Discovery for a moment. Give it this file again."},
+			"HOPS is busy with Discovery for a moment. Click Check file again."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, c, tables := fileCheckRouterNoOld(t)
@@ -201,17 +201,17 @@ func TestAFileCheckThatCantStartIsRefusedInItsWords(t *testing.T) {
 		want string
 	}{
 		{fmt.Errorf("the clear failed: %w", scanfacts.ErrNothingChanged), discovery.StartFileNothingChangedText},
-		{errors.New("the scan row couldn't be written"), discovery.StartFileFailedText},
+		{errors.New("the scan row couldn't be written"), discovery.StartFileFailedAnswerText},
 	} {
 		r, c, _ := latestScanRouter(t, func(s store.ScanSink) scanfacts.Sink { return startFailsSink{s, tc.err} })
 		code, out := uploadCheck(c, "http://127.0.0.1:9/")
 		if code != http.StatusInternalServerError || out["error"] != tc.want {
 			t.Fatalf("%v: %d %v, want 500 %q", tc.err, code, out, tc.want)
 		}
-		// A file check's own words: about checking the file, never "this scan" (b6's carried note); "your last scan
-		// or check" is the one before it.
-		if w := strings.ReplaceAll(tc.want, "last scan or check", ""); strings.Contains(w, "scan") ||
-			!strings.Contains(w, "checking the addresses in your file") || !strings.Contains(w, "Give HOPS the file again") {
+		// A file check's own words: about checking the file, never "this scan" (b6's carried note); "your latest
+		// scan or check" is the one before it. Read on Sites from a file, with the file still chosen: Try again (c9).
+		if w := strings.ReplaceAll(tc.want, "latest scan or check", ""); strings.Contains(w, "scan") ||
+			!strings.Contains(w, "checking the addresses in your file") || !strings.Contains(w, "Try again; ") {
 			t.Fatalf("a file check's start-failure words: %q", tc.want)
 		}
 		if !r.discoveryOrch.Reserve() {
@@ -232,7 +232,7 @@ func TestAFileCheckKeepsTheUploadLimits(t *testing.T) {
 	limit := int64(settings.MB)
 	big := bytes.Repeat([]byte("127.0.0.1 "), int(limit)/10+1)[:limit+1]
 	const tooBig = "This file is just over 1 MB, but the largest file HOPS reads is 1 MB. Choose a smaller file, paste only the " +
-		"part with the addresses, or raise Largest import file in Settings › Global settings › Uploads."
+		"part with the addresses, or raise Largest import file on Settings › Global settings › Uploads."
 	if code, out := uploadCheck(c, string(big)); code != http.StatusRequestEntityTooLarge || out["error"] != tooBig {
 		t.Errorf("too big: %d %v", code, out)
 	}
@@ -241,7 +241,7 @@ func TestAFileCheckKeepsTheUploadLimits(t *testing.T) {
 	w := httptest.NewRecorder()
 	c.h.ServeHTTP(w, req)
 	const unsized = "This file is larger than 1 MB, but the largest file HOPS reads is 1 MB. Choose a smaller file, paste only " +
-		"the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads."
+		"the part with the addresses, or raise Largest import file on Settings › Global settings › Uploads."
 	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), unsized) {
 		t.Errorf("unsized: %d %s", w.Code, w.Body.String())
 	}
