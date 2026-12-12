@@ -183,3 +183,61 @@ test("a result's Edit… sets its icon and link settings, and Add makes the tile
     await deleteDashboardsNamed(page, [name]);
   }
 });
+
+// Phase 3.7b b26: a built-in app icon (HOPS's own row, app:hops) comes with the address HOPS serves it at, so the
+// row, its Edit…, the Detectors list and a detector's Edit… draw its picture, never "Icon missing".
+test("a built-in app icon shows its picture on the row, the Detectors list and in Edit…", async ({ page }) => {
+  await startScan(page, { leaveRunning: true });
+  await expect
+    .poll(async () => (await (await page.request.get('/api/discovery/scan')).json()).scan?.state, { timeout: 60_000 })
+    .toBe('complete');
+  const scan = (await (await page.request.get('/api/discovery/scan')).json()).scan;
+  type Row = { id: number; icon: string; edits: { icon?: string } };
+  const row = (scan.results as Row[]).find((r) => r.icon === 'app:hops' && !r.edits.icon);
+  expect(row, "this HOPS's own row, with HOPS's own icon").toBeTruthy();
+  const entry = (scan.icons as { ref: string; address?: string }[]).find((e) => e.ref === 'app:hops');
+  expect(entry?.address, "the scan's entry for HOPS's own icon").toBe('/api/icons/dashboard/hops.svg');
+
+  const missing = async (dlg: import('@playwright/test').Locator) => {
+    await expect(dlg.getByTestId('icon-summary-image')).toBeVisible();
+    await expect(dlg.getByTestId('icon-summary-image')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/hops/);
+    await expect(dlg.getByTestId('icon-missing-note')).toHaveCount(0);
+    await expect(dlg.getByTestId('icon-summary-text')).not.toHaveText(/Icon missing/);
+  };
+
+  await page.goto('/settings/discovery/latest');
+  const body = page.locator(`tbody[data-result-id="${row!.id}"]`);
+  await expect(body.getByTestId('row-icon').locator('img')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/hops/);
+  await body.locator('button.edit-row').click();
+  const rowDlg = page.getByRole('dialog', { name: /^Edit the tile to add: / });
+  await expect(rowDlg).toBeVisible();
+  await missing(rowDlg);
+  await rowDlg.getByRole('button', { name: 'Cancel' }).click();
+  await expect(rowDlg).toHaveCount(0);
+
+  // A detector of yours with HOPS's own icon: listed and edited with its picture.
+  const name = `E2E app icon ${Date.now()}`;
+  const made = await page.request.post('/api/discovery/detectors', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' },
+    data: JSON.stringify({ name, icon: 'app:hops', category: 'other', ports: [8123], rules: { 'title-contains': ['b26-app-icon'] },
+      confidence: 'medium', enabled: true }),
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const ref = (await made.json()).ref as string;
+  try {
+    const list = await (await page.request.get('/api/discovery/detectors')).json();
+    expect((list.icons as { ref: string; address?: string }[]).find((e) => e.ref === 'app:hops')?.address).toBe('/api/icons/dashboard/hops.svg');
+    await page.goto('/settings/discovery/detectors');
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Yours / }).click();
+    const det = page.locator('tbody.detector').filter({ hasText: name });
+    await expect(det.locator('td.icon-cell img')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/hops/);
+    await det.getByRole('button', { name: `Edit detector ${name}`, exact: true }).click();
+    const detDlg = page.getByRole('dialog').filter({ has: page.getByLabel(/^Ports/) });
+    await expect(detDlg).toBeVisible();
+    await missing(detDlg);
+    await detDlg.getByRole('button', { name: 'Cancel' }).click();
+  } finally {
+    await page.request.delete(`/api/discovery/detectors/${encodeURIComponent(ref)}?withResults=1`,
+      { headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) } });
+  }
+});
