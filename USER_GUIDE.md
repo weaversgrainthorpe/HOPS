@@ -1027,7 +1027,7 @@ than 25. **Settings › Discovery › Detectors** and **Settings ›
 Backgrounds** page the same way.
 
 **Found n of m.** Every list with a **Search** box (Settings › Icons,
-Backgrounds, Detectors, a scan's results, Check all links,
+Backgrounds, Detectors, the latest scan's results, Check all links,
 the dashboard and tab order lists, and the icon and background pickers)
 says how many are left beside the box while the search, a category or a
 filter narrows it: *Found 12 of 2,309*. With nothing left it says *Found 0
@@ -4983,8 +4983,9 @@ on your network, ready to add as tiles.*
 2. **Addresses to scan** suggests your own network, for example
    `192.168.1.0/24`. Leave **Scan intensity** on **Light (default)**. Click
    **Start scan**.
-3. A home network usually takes a few minutes. The scan results page shows what HOPS is
-   doing while it runs; you can carry on with something else.
+3. HOPS opens **Settings › Discovery**. A home network usually takes a few
+   minutes; the page shows what HOPS is doing while it runs, and the results
+   fill in under the scan's line. You can carry on with something else.
 4. When it's done, click **Tick all likely matches**. Change any name or
    category you don't like.
 5. Click **Add *n* to dashboard**. Under **Where should the tiles go?**
@@ -5137,12 +5138,13 @@ file.*
    tile dialog, and leave edit mode.
 4. Open **Settings › Discovery › Sites from a file**. If you have your
    browser's bookmarks saved as a file (or your reverse proxy's settings
-   file), click **Upload a file**, choose it, then click **Check file**. HOPS checks only the
-   addresses on your home network and opens the check's results: tick the
-   new ones and click **Add *n* to dashboard** to add them as tiles. Sites
-   already on your dashboards are marked **Already a tile** and not ticked.
-   A site is already on your dashboards when a tile there has the same web
-   address.
+   file), click **Upload a file**, choose it, then click **Check file**. HOPS
+   checks every address in it, on your home network or on the internet, and
+   shows what it found on **Settings › Discovery** (in place of your latest
+   scan): tick the new ones and click **Add *n* to dashboard** to add them
+   as tiles. Sites already on your dashboards are marked **Already a tile**
+   (or **Added**) and not ticked. A site is already on your dashboards when
+   a tile there has the same web address.
 
 More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
 a file](#sites-from-a-file).
