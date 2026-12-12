@@ -84,7 +84,7 @@ const (
 	detectorBadConfidence = "its confidence isn't one HOPS knows. Choose High or Medium in Confidence, then save"
 	detectorBuiltInGone   = "HOPS has no built-in detector of that name any more. Reload the page"
 	// detectorNothingToMatch: switching on a detector with no rule to match a site by.
-	detectorNothingToMatch = "it has nothing to match a site by, so it can't be turned on. Click Edit… beside it, " +
+	detectorNothingToMatch = "it has nothing to match a site by, so it can't be turned on. Click Edit… on its row, " +
 		"add something to match, tick On and save"
 )
 

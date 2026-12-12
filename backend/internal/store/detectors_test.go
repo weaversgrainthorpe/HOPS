@@ -520,7 +520,7 @@ func TestADetectorWithNothingToMatchIsNeverSwitchedOn(t *testing.T) {
 	}
 	var r *Refused
 	if err := SetDetectorEnabled(ctx, db, id, true, 2); !errors.As(err, &r) ||
-		!strings.Contains(r.Plain(), "it has nothing to match a site by, so it can't be turned on. Click Edit… beside it") {
+		!strings.Contains(r.Plain(), "it has nothing to match a site by, so it can't be turned on. Click Edit… on its row, add something to match, tick On and save") {
 		t.Fatalf("switched on with nothing to match: %v", err)
 	}
 	if err := SetDetectorEnabled(ctx, db, id, false, 2); err != nil {
