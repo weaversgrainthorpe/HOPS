@@ -728,7 +728,7 @@ func parseNmapXML(text string) (Extracted, error) {
 	raw.Strict = true
 	raw.Entity = nil
 	// Every token, DecodeElement's included, passes the limits first.
-	d := xml.NewTokenDecoder(&xmlLimiter{d: raw})
+	d := xml.NewTokenDecoder(&xmlLimiter{d: raw, max: xmlTokenLimit(len(text))})
 	var ex Extracted
 	var set addrSet
 	sawRun := false
@@ -794,6 +794,9 @@ func parseNmapXML(text string) (Extracted, error) {
 const (
 	maxXMLDepth      = 64
 	maxXMLTokens     = 2_000_000
+	// xmlBytesPerToken: a bigger file may hold 1 token for every 8 bytes
+	// (xmlTokenLimit). Real nmap output holds about 1 for every 12 or more.
+	xmlBytesPerToken = 8
 	maxXMLAttributes = 64 // on one element
 	// maxXMLTagBytes: the longest one tag (from < to >) may be, checked with a
 	// byte scan before parsing, because the decoder reads a whole start tag,
@@ -834,17 +837,24 @@ func longestTag(text string) int {
 	return longest
 }
 
+// xmlTokenLimit is the most tokens a file of size bytes may hold: maxXMLTokens,
+// or more in step with a bigger file (Sites from a file reads up to the
+// Largest import file setting, 200 MB at most; c2b), so a real nmap file of
+// any size HOPS takes is read and the work stays in step with the size.
+func xmlTokenLimit(size int) int { return max(maxXMLTokens, size/xmlBytesPerToken) }
+
 // xmlLimitError: the file went over a limit; text says so in plain words.
 type xmlLimitError struct{ text string }
 
 func (e *xmlLimitError) Error() string { return e.text }
 
 // xmlLimiter passes an XML decoder's tokens on, refusing the file at the
-// first one past maxXMLDepth, maxXMLTokens or maxXMLAttributes, so memory
+// first one past maxXMLDepth, its token limit or maxXMLAttributes, so memory
 // never grows with a hostile file's nesting.
 type xmlLimiter struct {
 	d             *xml.Decoder
 	depth, tokens int
+	max           int // xmlTokenLimit of the file
 }
 
 func (l *xmlLimiter) Token() (xml.Token, error) {
@@ -853,7 +863,7 @@ func (l *xmlLimiter) Token() (xml.Token, error) {
 		return tok, err
 	}
 	l.tokens++
-	if l.tokens > maxXMLTokens {
+	if l.tokens > l.max {
 		return nil, &xmlLimitError{xmlTooLongText}
 	}
 	switch t := tok.(type) {

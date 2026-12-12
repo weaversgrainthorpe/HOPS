@@ -1,0 +1,218 @@
+package discovery
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
+	"strings"
+	"sync"
+	"testing"
+	"testing/iotest"
+	"time"
+)
+
+// Phase 3.7c c2b (owner 2026-12-12): Sites from a file reads up to the Largest import file setting (50 MB by
+// default, 200 MB at most), so reading is lean enough for a Pi Zero: one copy of the text, data: pictures dropped as
+// they are read, nothing held for the whole file beyond the text itself.
+
+// readText is what readFileText keeps of text, sent in pieces of n bytes.
+func readText(t *testing.T, text string, n int) string {
+	t.Helper()
+	got, err := readFileText(iotest.OneByteReader(strings.NewReader(text)), int64(len(text)))
+	if n > 1 {
+		got, err = readFileText(&piecesReader{s: text, n: n}, int64(len(text)))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// piecesReader hands out s n bytes at a time, so a data: address is cut across pieces.
+type piecesReader struct {
+	s string
+	n int
+}
+
+func (p *piecesReader) Read(b []byte) (int, error) {
+	if p.s == "" {
+		return 0, io.EOF
+	}
+	k := copy(b[:min(len(b), p.n)], p.s)
+	p.s = p.s[k:]
+	return k, nil
+}
+
+func TestReadFileTextDropsDataPictures(t *testing.T) {
+	icon := "data:image/png;base64," + strings.Repeat("iVBORw0KGgo+/=", 50)
+	cases := map[string]string{
+		// in: want
+		`<A HREF="https://nas.lan/" ICON="` + icon + `">NAS</A>`:          `<A HREF="https://nas.lan/" ICON="">NAS</A>`,
+		`<A HREF="https://nas.lan/" icon='` + icon + `'>NAS</A>`:          `<A HREF="https://nas.lan/" icon=''>NAS</A>`,
+		`a { background: url(` + icon + `) } http://grafana.lan/`:         `a { background: url() } http://grafana.lan/`,
+		`<img src=` + icon + ` alt=x> 192.168.1.20:8080`:                  `<img src= alt=x> 192.168.1.20:8080`,
+		`ICON="DATA:image/png;base64,AAAA" http://nas.lan/`:               `ICON="" http://nas.lan/`,
+		`"data:,plain text" http://nas.lan/`:                              `"" http://nas.lan/`,
+		`"data:;base64,AAAA" x`:                                           `"" x`,
+		// not a data: address: kept as written
+		`metadata: http://nas.lan/`:                                       `metadata: http://nas.lan/`,
+		`"data: http://nas.lan/"`:                                         `"data: http://nas.lan/"`,
+		`"database.lan" "dat" "d" "da`:                                    `"database.lan" "dat" "d" "da`,
+		`data:image/png;base64,AAAA http://nas.lan/`:                      `data:image/png;base64,AAAA http://nas.lan/`,
+		`"datum:x" ("data") =d`:                                           `"datum:x" ("data") =d`,
+		// a broken one never runs past its line
+		`ICON="data:image/png;base64,AAAA` + "\n" + `http://nas.lan/`: `ICON=` + "\"\n" + `http://nas.lan/`,
+	}
+	for in, want := range cases {
+		for _, n := range []int{1, 3, 7, len(in)} {
+			if got := readText(t, in, n); got != want {
+				t.Errorf("pieces of %d:\n in  %q\n got %q\nwant %q", n, in, got, want)
+			}
+		}
+	}
+}
+
+// A bookmarks export whose pictures are most of it: only its addresses are read, and what is kept is about the
+// size of the file without its pictures.
+func TestReadAddressesBookmarksWithPictures(t *testing.T) {
+	icon := `ICON="data:image/png;base64,` + strings.Repeat("iVBORw0KGgoAAAANSUhEUgAAAB", 120) + `"`
+	var b strings.Builder
+	for i := 0; i < 2000; i++ {
+		fmt.Fprintf(&b, `<DT><A HREF="https://site%d.example.com/" ADD_DATE="1700000000" %s>Site %d</A>`+"\n", i, icon, i)
+	}
+	text, err := readFileText(strings.NewReader(b.String()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(text) > b.Len()/10 {
+		t.Errorf("kept %d of %d bytes: the pictures weren't dropped", len(text), b.Len())
+	}
+	ex, err := ReadAddresses(strings.NewReader(b.String()), int64(b.Len()))
+	if err != nil || len(ex.Addresses) != 2000 || ex.NotRead != 0 {
+		t.Errorf("addresses %d, not read %d, err %v", len(ex.Addresses), ex.NotRead, err)
+	}
+}
+
+// A read that fails (cut off, or over the caller's limit) is returned as it is, and nothing is read.
+func TestReadAddressesReadError(t *testing.T) {
+	cut := errors.New("cut off")
+	ex, err := ReadAddresses(io.MultiReader(strings.NewReader("http://nas.lan/ "), iotest.ErrReader(cut)), 0)
+	if !errors.Is(err, cut) || len(ex.Addresses) != 0 {
+		t.Errorf("%+v, %v", ex, err)
+	}
+}
+
+// ReadAddresses puts the collector's target back as it was.
+func TestReadAddressesRestoresTheCollector(t *testing.T) {
+	old := debug.SetGCPercent(73)
+	defer debug.SetGCPercent(old)
+	if _, err := ReadAddresses(strings.NewReader("http://nas.lan/"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := debug.SetGCPercent(73); got != 73 {
+		t.Errorf("collector target left at %d", got)
+	}
+}
+
+// peakHeapDuring is the most heap in use (Go's own count of live and not yet collected objects) while f runs,
+// sampled every 2 ms, less what was in use before.
+func peakHeapDuring(f func()) uint64 {
+	runtime.GC()
+	sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	read := func() uint64 { metrics.Read(sample); return sample[0].Value.Uint64() }
+	base := read()
+	var peak uint64
+	var mu sync.Mutex
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		tick := time.NewTicker(2 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			v := read()
+			mu.Lock()
+			peak = max(peak, v)
+			mu.Unlock()
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+			}
+		}
+	})
+	f()
+	close(stop)
+	wg.Wait()
+	peak = max(peak, read())
+	if peak < base {
+		return 0
+	}
+	return peak - base
+}
+
+// Realistic big files and files built to be big, read as the upload is (ReadAddresses): the most heap in use stays
+// within the file's text plus a fixed amount (the address and pair limits' own memory), and grows in step with the
+// size, never faster. A Pi Zero has 512 MB in all; at the 200 MB a file may be (Largest import file's most), that
+// is about 200 MB plus maxReadExtra. Measured at 1 MB and 4 MB (bigger only slows the tests; the figures at 50 and
+// 200 MB are in the phase log).
+const maxReadExtra = 64 << 20
+
+func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
+	files := craftedFiles()
+	build := func(size int, line string) string {
+		var b strings.Builder
+		for i := 0; b.Len() < size; i++ {
+			fmt.Fprintf(&b, line, i)
+		}
+		return b.String()
+	}
+	icon := `ICON="data:image/png;base64,` + strings.Repeat("iVBORw0KGgoAAAANSUhEUgAAAB", 120) + `"`
+	files["bookmarks with pictures"] = func(n int) string {
+		return build(n, `<DT><A HREF="https://site%d.example.com/" ADD_DATE="1700000000" `+icon+`>Site</A>`+"\n")
+	}
+	files["bookmarks"] = func(n int) string {
+		return build(n, `<DT><A HREF="https://site%d.example.com/" ADD_DATE="1700000000">Site</A>`+"\n")
+	}
+	files["caddyfile"] = func(n int) string { return build(n, "s%d.example.com {\n\treverse_proxy 192.0.2.1:8080\n}\n") }
+	files["nginx"] = func(n int) string {
+		return build(n, "server {\n listen 443 ssl;\n server_name s%d.example.com;\n location / { proxy_pass http://192.0.2.1:8080; }\n}\n")
+	}
+	files["traefik"] = func(n int) string {
+		return "http:\n  routers:\n" + build(n, "    r%[1]d:\n      rule: Host(`s%[1]d.example.com`)\n      service: s%[1]d\n")
+	}
+	files["nmap xml"] = func(n int) string {
+		return `<?xml version="1.0"?><nmaprun scanner="nmap">` + build(n, `<host><status state="up"/><address addr="10.0.%[1]d.1" addrtype="ipv4"/>`+
+			`<ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host>`+"\n") + "</nmaprun>\n"
+	}
+	files["csv"] = func(n int) string { return "name,ip,url\n" + build(n, "host%[1]d,192.168.1.%[1]d,http://host%[1]d.lan:8080/\n") }
+	files["short lines"] = func(n int) string { return strings.Repeat("a\n", n/2) }
+	const small, big = 1 << 20, 4 << 20
+	for name, mk := range files {
+		extra := func(size int) uint64 {
+			text := mk(size)
+			n := uint64(len(text))
+			var ex Extracted
+			var err error
+			peak := peakHeapDuring(func() { ex, err = ReadAddresses(strings.NewReader(text), int64(len(text))) })
+			if err != nil || ex.Refused != "" && !strings.Contains(name, "nmap") {
+				t.Errorf("%s: %v %q", name, err, ex.Refused)
+			}
+			if peak < n {
+				return 0
+			}
+			return peak - n
+		}
+		s, b := extra(small), extra(big)
+		t.Logf("%s: %d MB over the text at 1 MB, %d MB at 4 MB", name, s>>20, b>>20)
+		if b > maxReadExtra {
+			t.Errorf("%s: %d MB in use beyond the 4 MB file's text, over %d MB", name, b>>20, maxReadExtra>>20)
+		}
+		// In step: 4 times the file never costs more than 4 times as much beyond it (plus a little for timing).
+		if b > 4*s+8<<20 {
+			t.Errorf("%s: %d MB beyond the text at 4 MB, %d MB at 1 MB: faster than the size", name, b>>20, s>>20)
+		}
+	}
+}

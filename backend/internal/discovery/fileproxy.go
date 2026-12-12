@@ -16,11 +16,13 @@ package discovery
 import (
 	"encoding/json"
 	"fmt"
+	"iter"
 	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unsafe"
 )
 
 // ProxyPair is one name a proxy answers for, and one address it forwards to.
@@ -180,6 +182,9 @@ func loopbackHost(h string) bool {
 	return err == nil && ip.WithZone("").Unmap().IsLoopback()
 }
 
+// maxNamesListsKept: the most names lists siteNamesOf keeps worked out (a fixed limit).
+const maxNamesListsKept = 1024
+
 // namesKey is one names list, by where it is in memory and its length.
 type namesKey struct {
 	first *string
@@ -227,7 +232,10 @@ func (c *pairCollector) siteNamesOf(names []string) *siteNameList {
 		}
 		e.names = append(e.names, n)
 	}
-	if c.valid == nil {
+	if c.valid == nil || len(c.valid) >= maxNamesListsKept {
+		// Only the latest lists are kept (c2b): a list is used again only by the site it belongs to, while that
+		// site is read, so the file's thousands of sites never stay in memory. The flags dropped with the old
+		// ones only save work: offeredNames and forwarding count each name once on their own.
 		c.valid = map[namesKey]*siteNameList{}
 	}
 	c.valid[k] = e
@@ -573,25 +581,29 @@ type caddyLine struct {
 	block int
 }
 
-// caddyLines cuts a Caddyfile into lines with their depth and block.
-func caddyLines(text string) []caddyLine {
-	var out []caddyLine
-	depth, block := 0, -1
-	for line := range strings.Lines(text) {
-		l := strings.TrimSpace(stripComment(line))
-		if l == "" {
-			continue
-		}
-		if depth == 0 && strings.HasSuffix(l, "{") {
-			block++
-		}
-		out = append(out, caddyLine{l, depth, block})
-		depth += strings.Count(l, "{") - strings.Count(l, "}")
-		if depth < 0 {
-			depth = 0
+// caddyLines cuts a Caddyfile into lines with their depth and block, one at a
+// time: nothing is held for the whole file (a file of millions of short lines
+// would otherwise hold a list as big as several copies of itself; c2b).
+func caddyLines(text string) iter.Seq[caddyLine] {
+	return func(yield func(caddyLine) bool) {
+		depth, block := 0, -1
+		for line := range strings.Lines(text) {
+			l := strings.TrimSpace(stripComment(line))
+			if l == "" {
+				continue
+			}
+			if depth == 0 && strings.HasSuffix(l, "{") {
+				block++
+			}
+			if !yield(caddyLine{l, depth, block}) {
+				return
+			}
+			depth += strings.Count(l, "{") - strings.Count(l, "}")
+			if depth < 0 {
+				depth = 0
+			}
 		}
 	}
-	return out
 }
 
 // caddyArgsRe: a snippet's argument placeholder, {args[0]} / {args.0} (one)
@@ -657,13 +669,12 @@ func caddyArgs(l string, args []string) (string, bool) {
 // An import of a snippet that isn't in the file, given arguments, is a
 // site whose address HOPS can't read: its names are counted (noAddress).
 func caddyPairs(text string, c *pairCollector) {
-	lines := caddyLines(text)
 	snippets := map[string][]caddyLine{}
 	matchers := map[int]map[string][]string{}
 	// First pass: the snippets, and each site block's host matchers.
 	snippet := ""
 	inMatcher := ""
-	for _, ln := range lines {
+	for ln := range caddyLines(text) {
 		if ln.depth == 0 {
 			snippet, inMatcher = "", ""
 			if head := strings.TrimSpace(strings.TrimSuffix(ln.text, "{")); strings.HasPrefix(head, "(") && strings.HasSuffix(head, ")") {
@@ -744,7 +755,7 @@ func caddyPairs(text string, c *pairCollector) {
 		}
 		c.add(names, ups)
 	}
-	for _, ln := range lines {
+	for ln := range caddyLines(text) {
 		if ln.depth == 0 {
 			scopes, inProxy = nil, -1
 			head := strings.TrimSpace(strings.TrimSuffix(ln.text, "{"))
@@ -1064,7 +1075,12 @@ func traefikPairs(text string, c *pairCollector) {
 				switch strings.ToLower(key) {
 				case "rule":
 					if _, ok := routerHosts[name]; !ok {
+						if len(order) >= maxProxyPairs {
+							c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
+							return
+						}
 						order = append(order, name)
+						routerHosts[name] = nil
 					}
 					for _, m := range traefikHostRe.FindAllStringSubmatch(value, -1) {
 						for _, q := range traefikQuoteRe.FindAllStringSubmatch(m[1], -1) {
@@ -1074,7 +1090,11 @@ func traefikPairs(text string, c *pairCollector) {
 						}
 					}
 				case "service":
-					routerService[name] = value
+					if _, ok := routerService[name]; ok || len(routerService) < maxProxyPairs {
+						routerService[name] = value
+					} else {
+						c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
+					}
 				}
 				return
 			case "services":
@@ -1082,6 +1102,8 @@ func traefikPairs(text string, c *pairCollector) {
 				if strings.EqualFold(key, "url") {
 					if u, ok := parseUpstream(value); !ok {
 						c.unreadable(value)
+					} else if _, ok := serviceURLs[name]; !ok && len(serviceURLs) >= maxProxyPairs {
+						c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
 					} else if len(serviceURLs[name]) < maxProxyPerBlock {
 						serviceURLs[name] = append(serviceURLs[name], u)
 					}
@@ -1267,7 +1289,7 @@ func readJSONDoc(text string) jsonDoc {
 			break
 		}
 	}
-	b := []byte(t)
+	b := readOnlyBytes(t) // never copied (a file may be up to 200 MB) and never written
 	npm := strings.Contains(t, `"forward_host"`) && strings.Contains(t, `"domain_names"`)
 	if !json.Valid(b) {
 		return jsonDoc{unreadable: true, caddy: caddy, npm: npm}
@@ -1283,6 +1305,16 @@ func readJSONDoc(text string) jsonDoc {
 		return jsonDoc{unreadable: true, caddy: caddy, npm: npm}
 	}
 	return jsonDoc{v: v, caddy: caddy}
+}
+
+// readOnlyBytes is t's own bytes, not a copy, for the JSON reader (json.Valid
+// and json.Unmarshal only read their input; Unmarshal copies what it keeps).
+// Nothing may write to them: a Go string never changes.
+func readOnlyBytes(t string) []byte {
+	if t == "" {
+		return nil
+	}
+	return unsafe.Slice(unsafe.StringData(t), len(t)) // #nosec G103 -- a read-only view of a string, never written (see above)
 }
 
 // looksJSON: t (trimmed) starts like a JSON object with a key ({"…) or a

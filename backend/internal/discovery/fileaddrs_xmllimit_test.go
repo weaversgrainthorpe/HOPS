@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"encoding/xml"
 	"runtime"
 	"strconv"
 	"strings"
@@ -80,5 +81,34 @@ func TestNmapXMLHugeTagRefusedBeforeParsing(t *testing.T) {
 	}
 	if got := after.TotalAlloc - before.TotalAlloc; got > 8<<20 {
 		t.Errorf("allocated %d MB, want under 8 MB", got>>20)
+	}
+}
+
+// Phase 3.7c c2b: a file may now be up to 200 MB (Largest import file), so the token limit grows in step with the
+// file: a real nmap file of any size HOPS takes is read, while a file built of nothing but tokens is still refused.
+func TestNmapXMLTokenLimitInStepWithTheFile(t *testing.T) {
+	if got := xmlTokenLimit(1 << 20); got != maxXMLTokens {
+		t.Errorf("1 MB: %d, want %d", got, maxXMLTokens)
+	}
+	if got := xmlTokenLimit(200 << 20); got != 200<<20/xmlBytesPerToken {
+		t.Errorf("200 MB: %d", got)
+	}
+	// The real nmap file holds far fewer tokens for its size than the limit allows.
+	text := readFixture(t, "nmap.xml")
+	d := xml.NewDecoder(strings.NewReader(text))
+	tokens := 0
+	for {
+		if _, err := d.RawToken(); err != nil {
+			break
+		}
+		tokens++
+	}
+	if per := len(text) / tokens; per < 2*xmlBytesPerToken {
+		t.Errorf("the real nmap file has 1 token for every %d bytes: too close to the limit's %d", per, xmlBytesPerToken)
+	}
+	// Flat <a/> pieces (2 tokens in 4 bytes) of 24 MB: past the limit of a file that size.
+	flat := "<nmaprun>" + strings.Repeat("<a/>", 6<<20) + "</nmaprun>"
+	if ex := ExtractAddresses(flat); ex.Refused != xmlTooLongText {
+		t.Errorf("refused %q", ex.Refused)
 	}
 }

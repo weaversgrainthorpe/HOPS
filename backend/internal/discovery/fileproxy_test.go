@@ -183,10 +183,13 @@ func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
 // and Traefik files of 5 MB finish quickly, and the work grows in step with
 // the size, never with its square (a file 4 times bigger takes well under 16
 // times as long; the time limit is loose, as -race slows every step).
-// maxCraftedAlloc: the most reading one crafted 5 MB file may allocate in all.
-const maxCraftedAlloc = 256 << 20
+// maxCraftedAllocPerMB: the most reading pairs may allocate in all for each MB of a crafted file (was 256 MB for
+// a 5 MB file). It is collected as it goes: what is in use at once, for the files up to 200 MB that HOPS now reads
+// (Largest import file, phase 3.7c c2b), is TestReadAddressesMemoryInStepWithTheFile's.
+const maxCraftedAllocPerMB = 52 << 20
 
-func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
+// craftedFiles are proxy files built to make reading slow or big, each made at a given size.
+func craftedFiles() map[string]func(size int) string {
 	build := func(size int, head, line string) string {
 		var b strings.Builder
 		b.WriteString(head)
@@ -196,7 +199,7 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 		return b.String()
 	}
 	names := func(size int) string { return build(size, "", "n%d.example.com ") }
-	files := map[string]func(size int) string{
+	return map[string]func(size int) string{
 		"caddy, many names and upstreams in one block": func(n int) string {
 			return names(n/2) + "{\n" + build(n/2, "", "\treverse_proxy 192.0.2.%d:80\n") + "}\n"
 		},
@@ -266,6 +269,10 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 			return b.String()
 		},
 	}
+}
+
+func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
+	files := craftedFiles()
 	var alloc uint64
 	timeOf := func(text string) (time.Duration, int) {
 		var before, after runtime.MemStats
@@ -287,8 +294,8 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 		}
 		// Memory (fix round): what reading allocates stays in step with the
 		// file, never its square (a Pi Zero has 512 MB in all).
-		if alloc > maxCraftedAlloc {
-			t.Errorf("%s: %d MB allocated reading a 5 MB file, over %d MB", name, alloc>>20, maxCraftedAlloc>>20)
+		if limit := uint64(size>>20) * maxCraftedAllocPerMB; alloc > limit {
+			t.Errorf("%s: %d MB allocated reading a %d MB file, over %d MB", name, alloc>>20, size>>20, limit>>20)
 		}
 		if big > 16*small/2+200*time.Millisecond || big > 10*time.Second { // a few seconds here; a Pi Zero is about 10 times slower
 			t.Errorf("%s: %v for 5 MB, %v for a quarter of it: more than in step with the size", name, big, small)
