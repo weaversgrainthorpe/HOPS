@@ -102,3 +102,37 @@ func TestFileCheckPhaseSaysTheLimit(t *testing.T) {
 		t.Errorf("over the limit: %q, want %q", got, want)
 	}
 }
+
+// Controller decision 2026-12-12 (c2b): the name of a site past the limit is never looked up; the site is listed
+// under Not checked with the limit's reason, as one that would have been opened. The limit counts the file's sites
+// in its order, before any lookup.
+func TestFileCheckSiteLimitNamesNeverLookedUp(t *testing.T) {
+	withSiteLimit(t, 2)
+	p := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "<title>One</title>") }))
+	dns := withFakeFileDNS(t, map[string][]string{"two.example.com": {"127.0.0.1"}, "three.example.com": {"127.0.0.1"},
+		"four.example.com": {"127.0.0.1"}})
+	one := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: p}
+	two := FileAddress{Scheme: "http", Host: "two.example.com", Port: p}
+	three := FileAddress{Scheme: "http", Host: "three.example.com", Port: p}
+	threePath := FileAddress{Scheme: "http", Host: "three.example.com", Port: p, Path: "/admin"}
+	four := FileAddress{Scheme: "https", Host: "four.example.com"}
+	o, _, _, _ := runFileCheckFor(t, []FileAddress{one, two, three, threePath, four}, nil)
+	dns.mu.Lock()
+	asked := append([]string(nil), dns.asked...)
+	dns.mu.Unlock()
+	for _, n := range asked {
+		if n == "three.example.com" || n == "four.example.com" {
+			t.Errorf("%s is past the limit but was looked up (asked: %v)", n, asked)
+		}
+	}
+	for _, a := range []FileAddress{three, threePath, four} {
+		if why, ok := reasonIn(t, o, FileGroupNotChecked, FileAddressText(a)); !ok || why.Reason != scanfacts.FileSiteLimit {
+			t.Errorf("%s: %+v (%v)", FileAddressText(a), why, ok)
+		}
+	}
+	s := notesOf(t, o).Summary
+	if s.NotChecked != 3 {
+		t.Errorf("summary = %+v", s)
+	}
+	addsUp(t, s)
+}

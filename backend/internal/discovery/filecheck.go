@@ -95,15 +95,16 @@ const (
 // FileSiteLimit is the most sites (scheme, name and port) one file check
 // opens, over both its passes (owner 2026-12-12, E4: a Pi Zero re-reads the
 // whole check every 2 seconds while it runs); the rest are listed under Not
-// checked with why (SiteLimitText), counted, never dropped.
+// checked with why (SiteLimitText), counted, never dropped, and their names are
+// never looked up (controller 2026-12-12).
 const FileSiteLimit = 1000
 
 // fileSiteLimit is FileSiteLimit; a var only so tests can lower it.
 var fileSiteLimit = FileSiteLimit
 
 // checkingPhase is the check's phase while it checks addresses: the
-// addresses of the first opened of its sites (all of them, unless the file
-// has more than the limit).
+// addresses of the first sites let through the limit (all of them, unless the
+// file has more sites than the limit).
 func checkingPhase(addresses, opened, sites int) string {
 	w := "Checking " + counted.Words(addresses, "address", "addresses") + " from your file"
 	if opened < sites {
@@ -591,8 +592,9 @@ type fileCheckRun struct {
 	noSiteNameText map[string]string
 	// secondPass: checking the addresses whose names gave no site.
 	secondPass bool
-	// opened: the sites opened so far, over both passes (at most fileSiteLimit).
-	opened int
+	// admitted: the sites let through to be looked up and opened so far, over both passes (at most
+	// fileSiteLimit); sites: every site of both passes, in the file's order (withinSiteLimit).
+	admitted, sites int
 
 	mu sync.Mutex
 	// sum: the check's own count of where every address went, to tell when
@@ -691,7 +693,7 @@ func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
 // Progress counts the names looked up (then check counts the addresses
 // checked, from 0: each count is true on its own).
 func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []FileAddress {
-	addrs = r.testBuildKeeps(addrs)
+	addrs = r.withinSiteLimit(r.testBuildKeeps(addrs))
 	names := map[string]bool{}
 	for _, a := range addrs {
 		if _, err := netip.ParseAddr(a.Host); err != nil && !hasHomeSuffix(a.Host) {
@@ -793,6 +795,37 @@ func (r *fileCheckRun) testBuildKeeps(addrs []FileAddress) []FileAddress {
 	return keep
 }
 
+// withinSiteLimit is addrs of the first sites (scheme, name and port, in the file's order) that fit in what is
+// left of fileSiteLimit, over both passes. Every address of a site past it is listed under Not checked with the
+// limit's reason before any lookup: its name is never looked up (controller 2026-12-12, phase 3.7c c2b).
+func (r *fileCheckRun) withinSiteLimit(addrs []FileAddress) []FileAddress {
+	type key struct {
+		scheme, host string
+		port         int
+	}
+	in := map[key]bool{}
+	seen := map[key]bool{}
+	var keep, past []FileAddress
+	for _, a := range addrs {
+		k := key{a.Scheme, a.Host, a.Port}
+		if !seen[k] {
+			seen[k] = true
+			r.sites++
+			if r.admitted < fileSiteLimit {
+				r.admitted++
+				in[k] = true
+			}
+		}
+		if in[k] {
+			keep = append(keep, a)
+		} else {
+			past = append(past, a)
+		}
+	}
+	r.notChecked(past, scanfacts.FileSiteLimit)
+	return keep
+}
+
 // clientsFor is the clients of host's zone (classify's; home unless it said internet).
 func (r *fileCheckRun) clientsFor(host string) fileClients {
 	r.mu.Lock()
@@ -856,16 +889,7 @@ func fileSites(kept []FileAddress) []*fileSite {
 // check checks the kept addresses, one site at a time, fileCheckWorkers
 // sites at once. Every address ends in a row or a group.
 func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
-	sites := fileSites(kept)
-	all := len(sites)
-	if room := max(fileSiteLimit-r.opened, 0); len(sites) > room {
-		// Past the limit: listed, counted, never opened.
-		for _, s := range sites[room:] {
-			r.notChecked(s.addrs, scanfacts.FileSiteLimit)
-		}
-		sites = sites[:room]
-	}
-	r.opened += len(sites)
+	sites := fileSites(kept) // within the site limit already (classify's withinSiteLimit)
 	addresses := 0
 	for _, s := range sites {
 		addresses += len(s.addrs)
@@ -877,7 +901,7 @@ func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
 	if len(sites) == 0 {
 		return
 	}
-	r.o.setPhase(r.scanID, r.passLead()+checkingPhase(addresses, len(sites), all))
+	r.o.setPhase(r.scanID, r.passLead()+checkingPhase(addresses, r.admitted, r.sites))
 	started := make([]bool, len(sites))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
