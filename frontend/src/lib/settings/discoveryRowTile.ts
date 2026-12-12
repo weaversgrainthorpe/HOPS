@@ -114,6 +114,10 @@ export async function detectorSeedFor(r: ShownResult): Promise<DetectorSeed> {
   return seed;
 }
 
+/** What Create detector's Save says, on a scan's results and on Diagnostics alike (R3.7c c9, tenet 12): a new
+ *  detector is used from the next scan or file check. */
+export const detectorCreatedText = (name: string) => `Created "${name}". Your next scan or file check uses it.`;
+
 // ---- Edit… (the tile dialog for a row) ----
 // A row is edited with the tile dialog itself (EntryEditModal, forRow). Its values are the row's Edits (saved whole,
 // PATCH /api/discovery/scan/results/{id}), and what Add creates; the server checks them with a normal tile save's

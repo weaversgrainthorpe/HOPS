@@ -16,7 +16,7 @@
   import { toast } from '$lib/stores/toast';
   import { getDiagnostics, createDetector, type DiagnosticsAnswer, type ShownResult, type LeftOut } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import { detectorSeedFor, detectorCreatedText } from '$lib/settings/discoveryRowTile';
   import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
   import { LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import type { DetectorSave } from '$lib/generated/wire';
@@ -89,7 +89,7 @@
     try {
       await createDetector(input);
       bootstrapSeed = null;
-      toast.success(`Created "${input.name}". It will be recognised on the next scan`);
+      toast.success(detectorCreatedText(input.name));
       // Don't refresh the diagnostics list — the new detector won't
       // affect already-saved rows. Admin re-scans to see it in action.
     } catch (e) {
@@ -133,7 +133,7 @@
   </header>
 
   <p class="lede">
-    Everything here is from your latest scan, the only one HOPS keeps. <b>Detection summary</b> shows which detectors
+    Everything here is from your latest scan or file check, the only one HOPS keeps. <b>Detection summary</b> shows which detectors
     matched in it — to check HOPS recognises what you expect. <b>Unrecognised services</b> lists web pages no detector
     matched; click <b>Create detector</b> on a row to start a new detector from what HOPS saw.
     <b>This computer's gateway</b> says what the scan found on it (it is usually your router). If the scan ran out of
@@ -175,7 +175,7 @@
             {#if fileCheck}
               Check cancelled before any site answered. To check again, give HOPS the file again on <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>.
             {:else}
-              Scan cancelled before any services were found. To scan again, start a <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).
+              Scan cancelled before any services were found. To scan again, click <b>New scan</b> on <a href="/settings/discovery">Settings › Discovery</a>.
             {/if}
           </EmptyState>
         {:else if scan.state === 'failed'}
@@ -187,7 +187,7 @@
             The {fileCheck ? 'check' : 'scan'} hasn't found any web pages yet. Reload the page in a moment to see what it has found.
           {:else}
             Your latest {fileCheck ? 'check' : 'scan'} found no web pages, so no detector matched anything. If you expected
-            some, open its results (<a href={LATEST_SCAN_PAGE}>Settings › Discovery</a>) to see why.
+            some, see what it found on <a href={LATEST_SCAN_PAGE}>Settings › Discovery</a>.
           {/if}
         </EmptyState>
         {/if}
@@ -271,7 +271,7 @@
           <EmptyState icon="mdi:radar" data-testid="gateway-missing">
             {answer?.gatewayMissing || "HOPS has no record of what this scan did with this computer's gateway."}
             {#if scan.state !== 'running'}
-              Start a <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>) to check it.
+              To check it, click <b>New scan</b> on <a href="/settings/discovery">Settings › Discovery</a>.
             {/if}
           </EmptyState>
         {:else}
@@ -305,7 +305,7 @@
       <section class="section" id="skipped" data-testid="skipped">
         <h3 class="sub-title">Addresses from your file</h3>
         <p class="gateway-line">
-          The <a href={LATEST_SCAN_PAGE}>check's results</a> list every address
+          The check's results on <a href={LATEST_SCAN_PAGE}>Settings › Discovery</a> list every address
           of your file: the ones that became results, and the rest in groups that say why.
         </p>
       </section>

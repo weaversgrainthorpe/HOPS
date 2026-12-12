@@ -43,7 +43,7 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage } from '$lib/settings/discoverySelection';
-  import { rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor } from '$lib/settings/discoveryRowTile';
+  import { rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor, detectorCreatedText } from '$lib/settings/discoveryRowTile';
   import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
   import { provideIconEntries } from '$lib/icons/iconPointer';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
@@ -339,7 +339,7 @@
     try {
       await createDetector(input);
       bootstrapSeed = null;
-      toast.success(`Created "${input.name}". Re-scan to see it identified`);
+      toast.success(detectorCreatedText(input.name));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't create the detector");
     }
@@ -1014,8 +1014,8 @@
               {/if}
               {#if scan.outOfTimeWords}
                 <li data-testid="out-of-time-warning">
-                  {scan.outOfTimeWords} See what HOPS couldn't finish in
-                  <a href="/settings/discovery/diagnostics#out-of-time">Discovery › Diagnostics</a>.
+                  {scan.outOfTimeWords} See what HOPS couldn't finish on
+                  <a href="/settings/discovery/diagnostics#out-of-time">Settings › Discovery › Diagnostics</a>.
                 </li>
               {/if}
             </ul>
@@ -1043,7 +1043,7 @@
         <Icon icon="mdi:information-outline" width="20" />
         <span>
           {formatCount(n)} other answer{n === 1 ? " wasn't a web page, so it isn't" : "s weren't web pages, so they aren't"} listed.
-          See {n === 1 ? 'it' : 'them'} in <a href="/settings/discovery/diagnostics#not-listed">Discovery › Diagnostics</a>.
+          See {n === 1 ? 'it' : 'them'} on <a href="/settings/discovery/diagnostics#not-listed">Settings › Discovery › Diagnostics</a>.
         </span>
       </p>
     {/if}

@@ -7,7 +7,7 @@ vi.mock('$lib/utils/api', async () => ({
 
 import * as api from '$lib/utils/api';
 import {
-  titleWords, rowIcon, rowIconWords, rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor,
+  titleWords, rowIcon, rowIconWords, rowEntry, rowPageIcon, rowHopsPointer, editsFromEntry, rowEdits, detectorSeedFor, detectorCreatedText,
   SITE_NO_ICON, SITE_ICON_NOT_HELD, SITE_ICON_NOT_LOADED, ROW_NO_ICON, CHOOSE_DETECTOR_ICON
 } from './discoveryRowTile';
 import { shownResult, noEdits } from '../../test/latestScanFixture';
@@ -84,6 +84,14 @@ describe('Create detector from a row', () => {
     const gone = await detectorSeedFor(shownResult(4, { name: '', host: '192.0.2.9', category: 'yours:3', categoryNote: 'gone' }));
     expect(gone.category).toBe('');
     expect(gone.name).toBe('Service on 192.0.2.9');
+  });
+});
+
+// R3.7c c9: one wording on the scan's page and on Diagnostics (tenet 12): a new detector is used from the next scan
+// or file check (never "Re-scan", which a file check has none of).
+describe('Create detector: what Save says', () => {
+  it('the same words on both pages', () => {
+    expect(detectorCreatedText('Paperless')).toBe('Created "Paperless". Your next scan or file check uses it.');
   });
 });
 

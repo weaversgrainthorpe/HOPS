@@ -110,7 +110,7 @@ describe('Diagnostics: one read of the latest scan', () => {
     render(Page);
     await screen.findByTestId('not-listed');
     const lede = document.querySelector('.lede')!.textContent!.replace(/\s+/g, ' ');
-    expect(lede).toContain('Everything here is from your latest scan, the only one HOPS keeps.');
+    expect(lede).toContain('Everything here is from your latest scan or file check, the only one HOPS keeps.');
     expect(document.body.textContent).not.toMatch(/all your scans|past scans|across all scans/);
   });
 });
@@ -136,7 +136,10 @@ describe('Diagnostics › Detection summary', () => {
   it('a finished scan with no web pages says so, and where to look; a running one says not yet', async () => {
     m.getDiagnostics.mockResolvedValue(answer());
     const r = render(Page);
-    expect((await screen.findByTestId('no-results')).textContent).toContain('Your latest scan found no web pages');
+    const none = await screen.findByTestId('no-results');
+    expect(none.textContent!.replace(/\s+/g, ' ').trim()).toBe('Your latest scan found no web pages, so no detector matched ' +
+      'anything. If you expected some, see what it found on Settings › Discovery.');
+    expect(within(none).getByRole('link', { name: 'Settings › Discovery' }).getAttribute('href')).toBe('/settings/discovery');
     expect(screen.queryByText(/No scan yet/)).toBeNull();
     r.unmount();
     m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'running' }) }));
@@ -178,7 +181,8 @@ describe("Diagnostics reads the scan's state (review 3.7b M1)", () => {
   it('a cancelled scan: none found says so in the scan page\'s words; found ones are marked as partway', async () => {
     m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'cancelled' }) }));
     const r = render(Page);
-    expect((await screen.findByTestId('no-results')).textContent).toContain('Scan cancelled before any services were found.');
+    expect((await screen.findByTestId('no-results')).textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Scan cancelled before any services were found. To scan again, click New scan on Settings › Discovery.');
     expect(screen.queryByTestId('scan-failed')).toBeNull();
     expect(text()).not.toMatch(/found no web pages|Every web page|Nothing was left out of this scan/);
     r.unmount();
@@ -422,7 +426,7 @@ describe("Diagnostics › This computer's gateway (Task 116)", () => {
     const r = render(Page);
     const box = await screen.findByTestId('gateway-missing');
     expect(box.textContent).toContain(why);
-    expect(box.textContent).toContain('New scan');
+    expect(box.textContent!.replace(/\s+/g, ' ').trim()).toBe(`${why} To check it, click New scan on Settings › Discovery.`);
     expect(box.textContent).not.toContain('older versions');
     r.unmount();
 
@@ -473,9 +477,9 @@ describe('Diagnostics › Addresses from your file (Task 142)', () => {
     const { unmount } = render(Page);
     const sec = await screen.findByTestId('skipped');
     // One name for one idea (review 3.6c list r6, R6-7): what the file's addresses became are "results", as everywhere.
-    expect((sec.textContent ?? '').replace(/\s+/g, ' ')).toContain("The check's results list every address of your file: " +
+    expect((sec.textContent ?? '').replace(/\s+/g, ' ')).toContain("The check's results on Settings › Discovery list every address of your file: " +
       'the ones that became results, and the rest in groups that say why.');
-    expect(within(sec).getByRole('link', { name: "check's results" }).getAttribute('href')).toBe('/settings/discovery');
+    expect(within(sec).getByRole('link', { name: 'Settings › Discovery' }).getAttribute('href')).toBe('/settings/discovery');
     expect(within(screen.getByTestId('not-listed')).getByText(/^From the check of your file of .+\.$/)).toBeInTheDocument();
     unmount();
     m.getDiagnostics.mockResolvedValue(answer());

@@ -435,8 +435,8 @@ describe('discovery results: answers not listed', () => {
     const note = await screen.findByTestId('left-out-note');
     expect(note.classList.contains('tone-info')).toBe(true);
     expect(note.getAttribute('role')).toBe('status');
-    expect(note.textContent).toMatch(/37 other answers weren't web pages, so they aren't listed\.\s*See them in Discovery › Diagnostics\./);
-    expect(within(note).getByRole('link', { name: 'Discovery › Diagnostics' }).getAttribute('href')).toBe('/settings/discovery/diagnostics#not-listed');
+    expect(note.textContent).toMatch(/37 other answers weren't web pages, so they aren't listed\.\s*See them on Settings › Discovery › Diagnostics\./);
+    expect(within(note).getByRole('link', { name: 'Settings › Discovery › Diagnostics' }).getAttribute('href')).toBe('/settings/discovery/diagnostics#not-listed');
   });
   it('says nothing when none were left out', async () => {
     serve(latestScan({ ranges: '192.0.2.0/24' }));
@@ -1299,8 +1299,8 @@ describe('out-of-time warning and Cancel', () => {
     serve(latestScan({ outOfTimeWords: words }));
     render(Page);
     const li = await screen.findByTestId('out-of-time-warning');
-    expect(li).toHaveTextContent(words);
-    expect(within(li).getByRole('link', { name: 'Discovery › Diagnostics' })).toHaveAttribute('href', '/settings/discovery/diagnostics#out-of-time');
+    expect(li.textContent!.replace(/\s+/g, ' ').trim()).toBe(`${words} See what HOPS couldn't finish on Settings › Discovery › Diagnostics.`);
+    expect(within(li).getByRole('link', { name: 'Settings › Discovery › Diagnostics' })).toHaveAttribute('href', '/settings/discovery/diagnostics#out-of-time');
   });
 
   it('no machines ran out of time: no such warning', async () => {

@@ -260,7 +260,7 @@
 </script>
 
 <div class="page">
-  <!-- Not in the sidebar: the way back to the Discovery list, at the top. -->
+  <!-- Not in the sidebar: the way back to Settings › Discovery, at the top. -->
   <BackLink href="/settings/discovery" label="Discovery" />
   <header class="section-header">
     <h2 class="section-title">New discovery scan</h2>
