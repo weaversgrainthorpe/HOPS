@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
@@ -320,27 +321,120 @@ const PrivateEntriesWords = "This check is from a backup you restored. Backups d
 	"addresses not read aren't shown here, and how many there were isn't known. Check the file again on Settings › " +
 	"Discovery › Sites from a file to see them"
 
+// fileGroupWords is how the counts line says each group's addresses, in the results page's order: what they did,
+// agreeing with 1 or more.
+var fileGroupWords = []struct{ group, one, many string }{
+	{discovery.FileGroupOtherPath, "is another path of a result", "are other paths of a result"},
+	{discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy"},
+	{discovery.FileGroupLookup, "had a name HOPS couldn't look up or use", "had a name HOPS couldn't look up or use"},
+	{discovery.FileGroupNoAnswer, "didn't answer", "didn't answer"},
+	{discovery.FileGroupNotPage, "answered without a page", "answered without a page"},
+	{discovery.FileGroupNotChecked, "wasn't checked", "weren't checked"},
+	{discovery.FileGroupNotRead, "wasn't read", "weren't read"},
+}
+
 // fileCountsWords is a file check's counts line: of found addresses, rows became results (the file's own
-// addresses, not a path word's finds) and the rest went to the groups in counts. A group absent from counts (a
-// restored check's left-out group, or every group counted from the saved addresses when they couldn't all be
-// saved) is "an unknown number", never 0 (R2); every count is in the one number style and agrees with its verb
-// (counted, R30).
-func fileCountsWords(found, rows int, counts map[string]int) string {
-	g := func(group, one, many string) string {
-		n, known := counts[group]
-		if !known {
-			return "an unknown number " + many
+// addresses, not a path word's finds) and the rest went to the groups in counts; limited of them were past the
+// most sites HOPS checks from one file (FileSiteLimit). Only the groups that aren't 0 are named (owner feedback
+// 2026-12-12); a group absent from counts (every group counted from the saved addresses when they couldn't all be
+// saved, or a restored check's left-out group) is "an unknown number", never 0 and never left out (R2). When no
+// address became a result, the line leads with that and why, and says what the admin can do. Every count is in the
+// one number style and agrees with its verb (counted, R30).
+func fileCountsWords(found, rows int, counts map[string]int, limited int) string {
+	var parts []string
+	shown := 0
+	for _, g := range fileGroupWords {
+		n, known := counts[g.group]
+		switch {
+		case !known:
+			parts = append(parts, "an unknown number "+g.many)
+		case n > 0:
+			parts = append(parts, counted.Words(n, g.one, g.many))
+		default:
+			continue
 		}
-		return counted.Words(n, one, many)
+		shown++
 	}
-	return "Your file had " + counted.Words(found, "address", "addresses") + ": " + counted.Words(rows, "became a result", "became results") + ", " +
-		g(discovery.FileGroupOtherPath, "is another path of a result", "are other paths of a result") + ", " +
-		g(discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy") + ", " +
-		g(discovery.FileGroupLookup, "had a name HOPS couldn't look up", "had a name HOPS couldn't look up") + ", " +
-		g(discovery.FileGroupNoAnswer, "didn't answer", "didn't answer") + ", " +
-		g(discovery.FileGroupNotPage, "answered without a page", "answered without a page") + ", " +
-		g(discovery.FileGroupNotChecked, "wasn't checked", "weren't checked") + " and " +
-		g(discovery.FileGroupNotRead, "wasn't read", "weren't read") + "."
+	var w string
+	switch {
+	case found == 0:
+		w = "HOPS found no addresses in your file."
+	case rows == 0:
+		w = "None of the " + counted.Words(found, "address", "addresses") + " in your file became a result"
+		if found == 1 && shown == 1 {
+			w = "The address in your file didn't become a result"
+			if g := soleGroup(counts); g >= 0 && counts[fileGroupWords[g].group] == 1 {
+				parts = []string{"it " + fileGroupWords[g].one}
+			}
+		}
+		if len(parts) > 0 {
+			w += ": " + joinAnd(parts)
+		}
+		w += "."
+		if shown == 1 {
+			w += " Open the group below to see why."
+		} else if shown > 1 {
+			w += " Open each group below to see why."
+		}
+		if counts[discovery.FileGroupLookup] > 0 {
+			w += " If a name should work, check it is spelt right in your file."
+		}
+		if counts[discovery.FileGroupNoAnswer] > 0 {
+			w += " If a site should answer, check it is running and that its address in your file is right."
+		}
+	case shown == 0 && rows == found:
+		if found == 1 {
+			w = "Your file had 1 address, and it became a result."
+		} else {
+			w = "Your file had " + counted.Words(found, "address", "addresses") + ", and each one became a result."
+		}
+	default:
+		w = "Your file had " + counted.Words(found, "address", "addresses") + ": " +
+			joinAnd(append([]string{counted.Words(rows, "became a result", "became results")}, parts...)) + "."
+	}
+	return w + siteLimitWords(counts, limited)
+}
+
+// siteLimitWords is the counts line's sentence for the addresses past the most sites HOPS checks from one file, and
+// how to check them; "" for none. Their number is said only when the Not checked group's count is known.
+func siteLimitWords(counts map[string]int, limited int) string {
+	if limited == 0 {
+		return ""
+	}
+	lead := " Your file had more than " + counted.Text(discovery.FileSiteLimit) + " sites, the most HOPS checks from one file, so "
+	const where = " and check it on Settings › Discovery › Sites from a file."
+	if _, known := counts[discovery.FileGroupNotChecked]; !known {
+		return lead + "the addresses of the rest weren't checked: to check them, put them in a file of their own" + where
+	}
+	if limited == 1 {
+		return lead + "1 of its addresses wasn't checked: to check it, put it in a file of its own" + where
+	}
+	return lead + counted.Text(limited) + " of its addresses weren't checked: to check them, put them in a file of their own" + where
+}
+
+// soleGroup is the index in fileGroupWords of the one group counts names (known and not 0), or -1.
+func soleGroup(counts map[string]int) int {
+	at := -1
+	for i, g := range fileGroupWords {
+		if n, known := counts[g.group]; known && n > 0 {
+			if at >= 0 {
+				return -1
+			}
+			at = i
+		}
+	}
+	return at
+}
+
+// joinAnd is parts as a list: "a", "a and b", "a, b and c".
+func joinAnd(parts []string) string {
+	switch len(parts) {
+	case 0:
+		return ""
+	case 1:
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // WarningsLostWords: a warning of this scan couldn't be saved, so some may be missing (warnings_lost).

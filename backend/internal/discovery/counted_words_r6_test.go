@@ -16,10 +16,10 @@ func TestTheScanWordsAreRightAtOneAndInTheNumberStyle(t *testing.T) {
 	if w := NameLinkNotReverted(1500); !strings.HasPrefix(w, "1,500 results still use their link by name") {
 		t.Errorf("1,500 not reverted: %q", w)
 	}
-	if w := lookingUpNames(1); w != "Looking up 1 name to see whether it is on your home network…" {
+	if w := lookingUpNames(1); w != "Looking up 1 name from your file…" {
 		t.Errorf("one name: %q", w)
 	}
-	if w := lookingUpNames(1500); w != "Looking up 1,500 names to see which are on your home network…" {
+	if w := lookingUpNames(1500); w != "Looking up 1,500 names from your file…" {
 		t.Errorf("1,500 names: %q", w)
 	}
 }

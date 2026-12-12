@@ -13,7 +13,7 @@ func TestFileCheckLimitAndRedirectReasonsWorded(t *testing.T) {
 	for _, tc := range []struct {
 		group, reason, want string
 	}{
-		{discovery.FileGroupNotChecked, scanfacts.FileSiteLimit, "Not checked: HOPS checks at most 1,000 sites from one file"},
+		{discovery.FileGroupNotChecked, scanfacts.FileSiteLimit, "Not checked: past the first 1,000 sites in your file, the most HOPS checks from one file"},
 		{discovery.FileGroupNotChecked, scanfacts.FileTestBuildOnly, "This test build of HOPS opens only addresses on this computer"},
 		{discovery.FileGroupNotPage, scanfacts.FileTestBuildOnly, "This test build of HOPS opens only addresses on this computer"},
 		{discovery.FileGroupNotPage, scanfacts.FileIntoHome, "Sends visitors into your home network, which HOPS doesn't follow from an internet site"},

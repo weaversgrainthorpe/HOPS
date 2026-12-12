@@ -64,9 +64,7 @@ func TestTheFileCountsLineIsWordedFromTheTablesOnceTheCheckEnds(t *testing.T) {
 	}
 	_, err = sink.Finish(ctx, run, ScanEnd{State: discovery.StateComplete, At: 200})
 	must(t, err)
-	want := "Your file had 3 addresses: 1 became a result, 0 are other paths of a result, 0 are behind your proxy, " +
-		"2 had a name HOPS couldn't look up, 0 didn't answer, 0 answered without a page, " +
-		"0 weren't checked and 0 weren't read."
+	want := "Your file had 3 addresses: 1 became a result and 2 had a name HOPS couldn't look up or use."
 	got := readLatest(t, sink)
 	if got.File.CountsWords != want {
 		t.Errorf("counts line\n%q\nwant\n%q", got.File.CountsWords, want)
@@ -102,8 +100,8 @@ func TestAFileCheckWhoseAddressesWerentSavedCountsNoGroup(t *testing.T) {
 				t.Errorf("counts line %q says %q", w, bad)
 			}
 		}
-		for _, want := range []string{"Your file had 6 addresses: 0 became results, an unknown number are other paths of a result",
-			"an unknown number had a name HOPS couldn't look up", "an unknown number weren't checked and 4 weren't read."} {
+		for _, want := range []string{"None of the 6 addresses in your file became a result: an unknown number are other paths of a result",
+			"an unknown number had a name HOPS couldn't look up or use", "an unknown number weren't checked and 4 weren't read."} {
 			if !strings.Contains(w, want) {
 				t.Errorf("counts line %q lacks %q", w, want)
 			}

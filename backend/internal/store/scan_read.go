@@ -84,7 +84,8 @@ type LatestScan struct {
 type ScanFile struct {
 	FileFacts
 	// CountsWords: where the file's addresses went, in one sentence, worded from the tables' counts once the check
-	// has ended (fileCountsWords); "" while it runs. A group whose count isn't known is "an unknown number".
+	// has ended (fileCountsWords; only the groups that aren't 0); "" while it runs. A group whose count isn't known is
+	// "an unknown number".
 	CountsWords string `json:"countsWords,omitempty"`
 }
 
@@ -293,7 +294,13 @@ func (s *LatestScan) countFile(ws []Warning) {
 			rows++
 		}
 	}
-	s.File.CountsWords = fileCountsWords(s.File.Found, rows, s.FileGroupCounts)
+	limited := 0
+	for _, e := range s.FileEntries {
+		if e.Reason == scanfacts.FileSiteLimit {
+			limited++
+		}
+	}
+	s.File.CountsWords = fileCountsWords(s.File.Found, rows, s.FileGroupCounts, limited)
 }
 
 // emptyListsAsLists makes every list s sends an empty list rather than none, so the wire never says null for

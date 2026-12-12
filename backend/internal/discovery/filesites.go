@@ -37,7 +37,7 @@ const (
 	FileGroupLookup     = "lookup"      // its name couldn't be looked up (or led nowhere, or wasn't looked up, or leads only to addresses HOPS never opens)
 	FileGroupNoAnswer   = "no-answer"   // didn't answer
 	FileGroupNotPage    = "not-page"    // answered, but not with a page a person can open
-	FileGroupNotChecked = "not-checked" // the check stopped before it was checked
+	FileGroupNotChecked = "not-checked" // not checked: the check stopped first, past the site limit, or a test build
 	FileGroupNotRead    = "not-read"    // past a limit on what HOPS reads from one file (host name only)
 )
 
@@ -60,7 +60,7 @@ const (
 	LookupFailedText = "HOPS couldn't look up its name"
 	NoAddressText    = "Its name doesn't lead to any address"
 	NotLookedUpText  = "Its name wasn't looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)"
-	NameBlockedText  = "Its name leads only to addresses HOPS never opens"
+	NameBlockedText  = "Its name leads only to kinds of address HOPS never connects to, for safety"
 	NotCheckedText   = "Not checked: the check stopped first"
 	// OtherPathText leads an other path's reason, then the row's link: once
 	// one path of a site answered, its other paths weren't checked.
@@ -73,8 +73,9 @@ const (
 	IntoHomeText = "Sends visitors into your home network, which HOPS doesn't follow from an internet site"
 )
 
-// SiteLimitText: an address of a site past the most one file check opens (E4).
-var SiteLimitText = "Not checked: HOPS checks at most " + counted.Text(FileSiteLimit) + " sites from one file"
+// SiteLimitText: an address of a site past the most one file check opens (E4). The counts line says what to do
+// (store's fileCountsWords).
+var SiteLimitText = "Not checked: past the first " + counted.Text(FileSiteLimit) + " sites in your file, the most HOPS checks from one file"
 
 // FileAddressText is how an address is shown: scheme://host[:port]path, or
 // host[:port] when no scheme was written.

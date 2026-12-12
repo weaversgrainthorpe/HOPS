@@ -1196,7 +1196,7 @@ func (r *fileCheckRun) sayLost() {
 // (review 3.6c list r5, R5-5).
 func lookingUpNames(n int) string {
 	if n == 1 {
-		return "Looking up 1 name to see whether it is on your home network…"
+		return "Looking up 1 name from your file…"
 	}
-	return "Looking up " + counted.Text(n) + " names to see which are on your home network…"
+	return "Looking up " + counted.Text(n) + " names from your file…"
 }
