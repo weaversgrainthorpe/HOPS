@@ -138,14 +138,14 @@ func TestFileCheckNameWinsOverForwardedAddress(t *testing.T) {
 }
 
 // Fix round 1 (I3): a forwarded-to address is "behind your proxy" only when
-// its name became a row. When the name gives no row (here it leads to a
-// public address, so it isn't checked), the address is checked as one of its
-// own, saying what happened to its name; it is never dropped.
+// its name became a row. When the name gives no row (here it leads only to an
+// address HOPS never opens), the address is checked as one of its own, saying
+// what happened to its name; it is never dropped.
 func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
 	up := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<title>Sonarr</title>")
 	}))
-	withFakeFileDNS(t, map[string][]string{"sonarr.example.com": {"203.0.113.5"}})
+	withFakeFileDNS(t, map[string][]string{"sonarr.example.com": {"169.254.169.254"}})
 	text := fmt.Sprintf("sonarr.example.com {\n\treverse_proxy 192.0.2.77:%d\n}\n", up)
 	ex := testSitesAt(ExtractAddresses(text))
 	if len(ex.Proxies) != 1 {
@@ -157,7 +157,7 @@ func TestFileCheckForwardedAddressCheckedWhenNameGivesNoRow(t *testing.T) {
 		t.Fatalf("rows = %+v", rows)
 	}
 	n := notesOf(t, o)
-	if s := n.Summary; s.BehindProxy != 0 || s.Public != 1 || s.Rows != 1 || s.Found != 2 {
+	if s := n.Summary; s.BehindProxy != 0 || s.LookupFailed != 1 || s.Rows != 1 || s.Found != 2 {
 		t.Errorf("summary = %+v", s)
 	}
 	addsUp(t, n.Summary)
@@ -296,15 +296,15 @@ func TestProxyPairsBoundedOnCraftedFiles(t *testing.T) {
 	}
 }
 
-// Fix round 2 (r3): two names forwarding to one address. The first leads
-// outside the home network (no row), the second gives a row: the address is
+// Fix round 2 (r3): two names forwarding to one address. The first leads only
+// to an address HOPS never opens (no row), the second gives a row: the address is
 // behind the second, never checked as a duplicate row of its own, and the
 // second name's row says what it forwards to.
 func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 	site := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<title>Sonarr</title>")
 	}))
-	withFakeFileDNS(t, map[string][]string{"old.example.com": {"203.0.113.5"}, "sonarr.home.example": {"127.0.0.1"}})
+	withFakeFileDNS(t, map[string][]string{"old.example.com": {"169.254.169.254"}, "sonarr.home.example": {"127.0.0.1"}})
 	text := fmt.Sprintf("old.example.com {\n\treverse_proxy 192.0.2.77:%[1]d\n}\nhttp://sonarr.home.example:%[1]d {\n\treverse_proxy 192.0.2.77:%[1]d\n}\n", site)
 	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, PlanFromExtracted(testSitesAt(ExtractAddresses(text))))
@@ -318,7 +318,7 @@ func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 		t.Errorf("behind group: %+v", why)
 	}
 	n := notesOf(t, o)
-	if s := n.Summary; s.BehindProxy != 1 || s.Rows != 1 || s.Public != 1 {
+	if s := n.Summary; s.BehindProxy != 1 || s.Rows != 1 || s.LookupFailed != 1 {
 		t.Errorf("summary = %+v", s)
 	}
 	addsUp(t, n.Summary)

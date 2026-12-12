@@ -553,7 +553,6 @@ func readSlowHosts(ctx context.Context, q querier, s *LatestScan) error {
 
 func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 	s.FileGroupCounts = map[string]int{}
-	publicListed := map[string]bool{}
 	for _, g := range FileGroups {
 		if !s.PrivateEntriesLeftOut || !contains(PrivateFileGroups, g) {
 			s.FileGroupCounts[g] = 0 // a group a backup left out has no count: unknown, never 0
@@ -572,13 +571,6 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 			return fmt.Errorf("an entry in group %s, which this restored check left out", e.Group)
 		}
 		s.FileGroupCounts[e.Group]++
-		// A public site is an entry for each address (so it is counted per address), listed once per host.
-		if e.Group == discovery.FileGroupPublic {
-			if publicListed[e.Address] {
-				return nil
-			}
-			publicListed[e.Address] = true
-		}
 		s.FileEntries = append(s.FileEntries, e)
 		return nil
 	}); err != nil {

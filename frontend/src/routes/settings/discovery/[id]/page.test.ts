@@ -899,16 +899,15 @@ describe('a file check: where every address went (Task 142)', () => {
   });
   const entry = (group: string, address: string, words: string) => ({ group, address, words }) as LatestScan['fileEntries'][number];
 
-  it("the server's counts, then each group listing its addresses with why; public sites by name only", async () => {
+  it("the server's counts, then each group listing its addresses with why", async () => {
     setLayout([{ id: 'd1', name: 'Media', path: '/m', position: 0, revision: 1, adminOnly: false, tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
       { id: 'x', kind: 'link', name: 'Jellyfin', placement: { x: 0, y: 0 }, link: { url: 'http://jellyfin.lan/', statusCheck: false }, icon: '', size: 'medium' }] }] }]);
     serve(fileScan({
       results: [fileRow(1, 'http://wiki.lan/', 'http://wiki.lan/'), fileRow(2, 'http://jellyfin.lan/', 'http://jellyfin.lan/'), fileRow(3, '', 'http://proxy.lan/grafana/', { pathWord: true })],
       file: { ...facts({ found: 9, notRead: 1, nmapOther: 2 }), countsWords: 'Your file had 9 addresses: 2 are sites in the list below, and each other one is in a group below.' },
-      fileGroupCounts: { 'other-path': 1, public: 2, lookup: 1, 'no-answer': 1, 'not-page': 1, 'not-read': 1 },
+      fileGroupCounts: { 'other-path': 1, lookup: 1, 'no-answer': 1, 'not-page': 1, 'not-read': 3 },
       fileEntries: [
         entry('other-path', 'http://wiki.lan/old', 'another path of http://wiki.lan/'),
-        entry('public', 'google.com', ''),
         entry('lookup', 'flaky.example.com', "HOPS couldn't look up its name"),
         entry('no-answer', 'http://192.0.2.4:81', 'nothing answered'),
         entry('not-page', 'http://proxy.lan', "Its page wasn't found (404)"),
@@ -922,13 +921,13 @@ describe('a file check: where every address went (Task 142)', () => {
     );
     const lines = [...box.querySelectorAll('ul.lines > li')].map((li) => (li.querySelector('summary')?.textContent ?? li.textContent ?? '').replace(/\s+/g, ' ').trim());
     expect(lines).toEqual([
-      'Other paths of a site in the list (1)', 'Public sites, not checked (2)', "Name couldn't be looked up (1)", "Didn't answer (1)",
-      'Answered, but not with a page you can open (1)', 'Not read (1)',
+      'Other paths of a site in the list (1)', "Name couldn't be looked up (1)", "Didn't answer (1)",
+      'Answered, but not with a page you can open (1)', 'Not read (3)',
     ]);
-    const pub = screen.getByTestId('file-line-public');
-    expect(within(pub).getByRole('columnheader').textContent).toBe('Name');
-    expect(within(pub).getAllByRole('row').map((r) => r.textContent?.trim())).toEqual(['Name', 'google.com']);
-    expect(within(pub).getByTestId('group-listed').textContent).toBe('1 name is listed (2 addresses).');
+    expect(screen.queryByTestId('file-line-public')).toBeNull();
+    const notRead = screen.getByTestId('file-line-not-read');
+    expect(within(notRead).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Address', 'Why']);
+    expect(within(notRead).getByTestId('group-listed').textContent).toBe('1 name is listed (3 addresses).');
     expect(within(screen.getByTestId('file-line-lookup')).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS couldn't look up its name");
     expect(box.textContent).toContain('HOPS also found 1 site by trying the paths your file names (like /grafana).');
     expect(box.textContent).toContain("2 other services in it aren't web pages, so they weren't checked.");
@@ -947,7 +946,7 @@ describe('a file check: where every address went (Task 142)', () => {
     serve(fileScan({
       results: [fileRow(1, 'http://wiki.lan/', 'http://wiki.lan/')],
       file: { ...facts({ found: 3, proxySites: 2 }), countsWords: 'Your file had 3 addresses.' },
-      fileGroupCounts: { behind: 0, public: 2 },
+      fileGroupCounts: { behind: 0 },
       privateEntriesLeftOut: true,
       privateEntriesWords: "This check came back from a backup, which doesn't keep the addresses of its public sites",
     }));
@@ -997,7 +996,7 @@ describe('a file check: where every address went (Task 142)', () => {
   });
 
   it('nothing to add: says the groups above say where each address went', async () => {
-    serve(fileScan({ file: { ...facts({ found: 2 }), countsWords: 'Your file had 2 addresses.' }, fileGroupCounts: { public: 2 }, fileEntries: [entry('public', 'google.com', '')] }));
+    serve(fileScan({ file: { ...facts({ found: 2 }), countsWords: 'Your file had 2 addresses.' }, fileGroupCounts: { 'no-answer': 2 }, fileEntries: [entry('no-answer', 'http://192.0.2.4:81', 'nothing answered'), entry('no-answer', 'http://192.0.2.5:81', 'nothing answered')] }));
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/No address from your file became a site to add\. The groups above say where each one went, and why\./));
   });

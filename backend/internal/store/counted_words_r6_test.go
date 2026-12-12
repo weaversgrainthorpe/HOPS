@@ -11,11 +11,10 @@ import (
 // over 999 (R5-5b, tenet 12).
 func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 	// The file check's counts line (phase 3.7b, b5): right at 1, "results" (the store's words never say "row").
-	counts := map[string]int{discovery.FileGroupOtherPath: 1, discovery.FileGroupBehind: 1, discovery.FileGroupPublic: 1,
-		discovery.FileGroupLookup: 1, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 1,
+	counts := map[string]int{discovery.FileGroupOtherPath: 1, discovery.FileGroupBehind: 1, discovery.FileGroupLookup: 1, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 1,
 		discovery.FileGroupNotChecked: 1, discovery.FileGroupNotRead: 1}
-	w := fileCountsWords(9, 1, counts)
-	for _, want := range []string{"1 became a result", "1 is another path of a result", "1 is behind your proxy", "1 is a public site",
+	w := fileCountsWords(8, 1, counts)
+	for _, want := range []string{"1 became a result", "1 is another path of a result", "1 is behind your proxy",
 		"1 wasn't checked", "1 wasn't read"} {
 		if !strings.Contains(w, want) {
 			t.Errorf("file counts at 1: %q lacks %q", w, want)

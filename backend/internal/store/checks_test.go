@@ -98,7 +98,7 @@ var fixture = []string{
 		(3, 'other-path', 'http://192.168.1.10/b', 'other-path', NULL, NULL, NULL, NULL, NULL, 'http://192.168.1.10/a', NULL),
 		(4, 'not-page', 'http://192.168.1.13/', 'redirect-no-answer', NULL, '192.168.1.14', NULL, 'timeout', NULL, NULL, NULL),
 		(5, 'not-page', 'http://192.168.1.15/', 'unfinished', NULL, NULL, 'closed', NULL, NULL, NULL, NULL),
-		(6, 'public', 'site.example.com', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+		(6, 'lookup', 'http://meta.example.com/', 'name-blocked', NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO scan_warnings VALUES (0, 'names-missing', NULL, 3, 10, NULL)`,
 }
 

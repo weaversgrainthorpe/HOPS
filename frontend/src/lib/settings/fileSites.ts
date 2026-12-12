@@ -144,7 +144,6 @@ export function nameNoSiteNote(r: Pick<ShownResult, 'noSiteName'>): string {
 export const FILE_GROUPS: { id: DiscoveryFileGroup; title: string; why: string }[] = [
 	{ id: 'other-path', title: 'Other paths of a site in the list', why: 'Why' },
 	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
-	{ id: 'public', title: 'Public sites, not checked', why: '' },
 	{ id: 'lookup', title: "Name couldn't be looked up", why: 'Why' },
 	{ id: 'no-answer', title: "Didn't answer", why: 'Why' },
 	{ id: 'not-page', title: 'Answered, but not with a page you can open', why: 'Why' },

@@ -52,7 +52,7 @@ func fileCheckInTables(t *testing.T, sink store.ScanSink) scanfacts.Run {
 		t.Fatal(err)
 	}
 	if err := sink.AddFileEntries(context.Background(), run, []scanfacts.FileEntry{
-		{Group: discovery.FileGroupPublic, Address: "public.example.com"}}); err != nil {
+		{Group: discovery.FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed}}); err != nil {
 		t.Fatal(err)
 	}
 	return run

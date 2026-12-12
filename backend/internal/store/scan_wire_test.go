@@ -70,7 +70,7 @@ func TestTheLatestScanIsSentInTheWireForm(t *testing.T) {
 	if w, _ := s["warnings"].([]any); len(w) != 1 || w[0].(map[string]any)["kind"] != "names-missing" {
 		t.Errorf("warnings: %v", s["warnings"])
 	}
-	if c, _ := s["fileGroupCounts"].(map[string]any); c["public"] != float64(1) {
+	if c, _ := s["fileGroupCounts"].(map[string]any); c["lookup"] != float64(1) {
 		t.Errorf("file group counts: %v", s["fileGroupCounts"])
 	}
 

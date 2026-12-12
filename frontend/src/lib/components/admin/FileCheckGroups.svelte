@@ -48,14 +48,11 @@
                   {#if groupListedText(l.n, l.entries.length)}
                     <p class="muted" data-testid="group-listed">{groupListedText(l.n, l.entries.length)}</p>
                   {/if}
-                  {#if l.id === 'public'}
-                    <p class="muted">Counted, not checked: they aren't on your home network. Listed by name only; HOPS doesn't keep their full links.</p>
-                  {/if}
                   <div class="table-scroll"><table class="data-table" aria-label={l.title}>
-                    <thead><tr><th>{l.id === 'public' ? 'Name' : 'Address'}</th>{#if l.id !== 'public'}<th>{l.why}</th>{/if}</tr></thead>
+                    <thead><tr><th>Address</th><th>{l.why}</th></tr></thead>
                     <tbody>
                       {#each l.entries as e, i (i)}
-                        <tr><td class="address">{e.address}</td>{#if l.id !== 'public'}<td>{e.words}</td>{/if}</tr>
+                        <tr><td class="address">{e.address}</td><td>{e.words}</td></tr>
                       {/each}
                     </tbody>
                   </table></div>

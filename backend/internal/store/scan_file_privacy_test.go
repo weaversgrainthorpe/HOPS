@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // Task 142 on the tables (phase 3.7b, b20): a file check's public names are gone from the disk once the check is
@@ -34,7 +35,7 @@ func TestAClearedFileCheckLeavesNoNamesOnDisk(t *testing.T) {
 			must(t, err)
 			var entries []FileEntry
 			for i := range 2000 {
-				entries = append(entries, FileEntry{Group: discovery.FileGroupPublic, Address: fmt.Sprintf("pub%04d.example.com", i)})
+				entries = append(entries, FileEntry{Group: discovery.FileGroupLookup, Address: fmt.Sprintf("http://pub%04d.example.com", i), Reason: scanfacts.FileLookupFailed})
 			}
 			must(t, sink.AddFileEntries(ctx, run, entries))
 			if in := namesOnDisk(t, path, "pub0001.example.com"); len(in) == 0 {
@@ -91,7 +92,7 @@ func TestNamesAJournalCouldntLetGoAreSaidAndTriedAgain(t *testing.T) {
 	must(t, err)
 	var entries []FileEntry
 	for i := range 200 {
-		entries = append(entries, FileEntry{Group: discovery.FileGroupPublic, Address: fmt.Sprintf("pub%04d.example.com", i)})
+		entries = append(entries, FileEntry{Group: discovery.FileGroupLookup, Address: fmt.Sprintf("http://pub%04d.example.com", i), Reason: scanfacts.FileLookupFailed})
 	}
 	must(t, sink.AddFileEntries(ctx, run, entries))
 	if w := NamesLeftOnDiskWords(db); w != "" {

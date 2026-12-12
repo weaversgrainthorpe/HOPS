@@ -149,14 +149,15 @@ var DomainWhys = append(append([]string(nil), NoAnswerCauses...), DomainWhyNoAdd
 
 // Why an address of a file check isn't a row (FileEntry.Reason; store.FileEntryReasons), beside the left-out
 // reasons a page that answered without a page gives (WebPageProblem's, and LeftOutTwoHops). Each is worded when
-// shown (store's fileEntryWords). The behind, public and no-answer groups have no reason: a behind entry names
-// the name that forwards to it (Name), a no-answer entry its cause (NoAnswer).
+// shown (store's fileEntryWords). The behind and no-answer groups have no reason: a behind entry names the name
+// that forwards to it (Name), a no-answer entry its cause (NoAnswer).
 const (
 	FileNotReadTooMany      = "too-many"               // past the most addresses HOPS reads from one file
 	FileNotReadNmapCap      = "nmap-cap"               // past the most web ports HOPS reads for one machine in an nmap file
 	FileLookupFailed        = "lookup-failed"          // its name couldn't be looked up
 	FileNoAddress           = "no-address"             // its name doesn't lead to any address
 	FileNotLookedUp         = "not-looked-up"          // its name wasn't looked up (the most names, or the check stopped)
+	FileNameBlocked         = "name-blocked"           // its name leads only to addresses HOPS never opens
 	FileNotChecked          = "not-checked"            // the check stopped first
 	FileOtherPath           = "other-path"             // offered in the address box of the row with link Link
 	FileOutside             = "outside"                // sends visitors outside the home network

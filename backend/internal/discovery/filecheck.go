@@ -6,13 +6,17 @@ package discovery
 //
 //  1. A name and the address it forwards to (a reverse proxy's settings)
 //     become one: the address is a note on the name's row (fileproxy.go).
-//  2. Classify every address with KeepHome (names looked up on the home DNS
-//     server, paced): kept, or put in a group with why (public, its name
-//     couldn't be looked up).
+//  2. Sort every address into its zone (names looked up on the home DNS
+//     server, paced, once each): on your home network, on the internet
+//     (owner 2026-12-12: every address of the file is checked), or one HOPS
+//     never opens (link-local, cloud metadata), which is put in a group with
+//     why, as is a name that couldn't be looked up.
 //  3. Check the kept ones, one site (scheme, host and port) at a time, with
-//     the lookup's safety rules, never leaving the home network: every
-//     connection goes to a home IP this check resolved itself (pinned), and a
-//     redirect to anywhere else is not followed. A site's first path that
+//     the lookup's safety rules, each in its own zone: every connection goes
+//     to an IP of the site's zone that this check resolved itself (pinned), so
+//     an internet site never leads HOPS into your home network and a home site
+//     never onto the internet, and a redirect to another name is not followed.
+//     A site's first path that
 //     answers with a page is its row; its other paths are offered in the
 //     row's address box. Every address that isn't a row's link is kept in a
 //     group with why (in the latest-scan tables), so the counts add up.
@@ -91,6 +95,66 @@ const (
 // is not on the home network.
 var errOutsideHome = errors.New("not on your home network")
 
+// errNotInternet: a connection to an internet site's name or address that the
+// file check refused because it leads into your home network (or to an address
+// HOPS never opens).
+var errNotInternet = errors.New("not on the internet")
+
+// FileZone is where an address of a file is: each site of a file check is
+// opened only in its own zone (owner 2026-12-12, phase 3.7c).
+type FileZone uint8
+
+const (
+	// FileZoneNever: an address HOPS never opens (netguard's blocked ones:
+	// link-local, cloud metadata, multicast, unspecified, reserved).
+	FileZoneNever FileZone = iota
+	// FileZoneHome: on your home network (IsHomeIP: private, CGNAT, ULA, this computer).
+	FileZoneHome
+	// FileZoneInternet: any other address.
+	FileZoneInternet
+)
+
+// fileZoneOf is a test seam (tenet 2: nil, and doing nothing, unless a test
+// sets it): given an address and the zone HOPS's rule puts it in, the zone the
+// check uses. The tests mark a server on this computer as an internet site
+// with it, and keep every address outside this computer unopened, so no test
+// sends anything out.
+var fileZoneOf func(a netip.Addr, rule FileZone) FileZone
+
+// zoneOfIP is a's zone.
+func zoneOfIP(a netip.Addr) FileZone {
+	a = netguard.Normalize(a)
+	z := FileZoneInternet
+	switch {
+	case netguard.Blocked(a):
+		z = FileZoneNever
+	case IsHomeIP(net.IP(a.AsSlice())):
+		z = FileZoneHome
+	}
+	if fileZoneOf != nil {
+		return fileZoneOf(a, z)
+	}
+	return z
+}
+
+// zoneOfName is the zone of a name that looked up to ips: home when at least
+// one is a home address (only those are opened, so a NAS with a home IPv4
+// address and a public IPv6 one stays home), else the internet when at least
+// one is an internet address (only those are opened), else never (also for
+// no address at all).
+func zoneOfName(ips []netip.Addr) FileZone {
+	z := FileZoneNever
+	for _, a := range ips {
+		switch zoneOfIP(a) {
+		case FileZoneHome:
+			return FileZoneHome
+		case FileZoneInternet:
+			z = FileZoneInternet
+		}
+	}
+	return z
+}
+
 // FilePlan is what one check looks at: the file's addresses and path words,
 // its proxy pairs and what wasn't read. In memory only, for one check.
 type FilePlan struct {
@@ -112,8 +176,8 @@ func PlanFromExtracted(ex Extracted) *FilePlan {
 // most once per check, and every DNS question first waits its turn on the
 // shared home-DNS pacer (fileDNSPacer, 15 a second), so a check never floods the
 // home DNS server (Pi-hole's default limit is 1,000 a minute). The answer is
-// kept for the check, so every connection to a name goes to the same home
-// IPs (no rebinding between the classify step and the dial).
+// kept for the check, so every connection to a name goes to the same IPs of
+// its zone (no rebinding between the classify step and the dial).
 type fileResolver struct {
 	mu    sync.Mutex
 	names map[string]*fileDNSEntry
@@ -137,6 +201,22 @@ func (fr *fileResolver) put(host string, ips []netip.Addr, err error) {
 	e := &fileDNSEntry{done: make(chan struct{}), ips: ips, err: err}
 	close(e.done)
 	fr.names[host] = e
+}
+
+// kept is the answer kept for host, if it has one (ok false: none yet).
+func (fr *fileResolver) kept(host string) ([]netip.Addr, bool) {
+	fr.mu.Lock()
+	e, ok := fr.names[host]
+	fr.mu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	select {
+	case <-e.done:
+		return e.ips, e.err == nil
+	default:
+		return nil, false
+	}
 }
 
 // resolve is the kept answer for host, or one paced lookup.
@@ -190,64 +270,69 @@ func init() {
 // errBadPort: a port that isn't for web pages (fileBadPorts).
 var errBadPort = errors.New("discovery: a port that isn't for web pages")
 
-// dial dials only home addresses: an IP literal must be one, and a name is
-// resolved here (paced, once per check) and dialled only at its home IPs,
-// pinned. A name with no home IP is refused with errOutsideHome.
-func (fr *fileResolver) dial(ctx context.Context, network, addr string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, err
-	}
-	if fileBadPorts[port] {
-		return nil, errBadPort
-	}
-	var ips []netip.Addr
-	if a, ok := netguard.ParseIP(host); ok {
-		ips = []netip.Addr{a}
-	} else if ips, err = fr.resolve(ctx, host); err != nil {
-		return nil, err
-	}
-	var home []netip.Addr
-	for _, a := range ips {
-		if homeAddrIP(a) {
-			home = append(home, a)
+// dialIn is the dial of zone's sites: it opens only addresses of zone. An IP
+// literal must be one, and a name is resolved here (paced, once per check) and
+// dialled only at its IPs of zone, pinned (netguard's Dialer and Control check
+// each again). Anything else is refused: errOutsideHome for a home site,
+// errNotInternet for an internet one; a site HOPS never opens has no dial.
+func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
 		}
-	}
-	if len(home) == 0 {
-		if len(ips) == 0 {
-			return nil, &net.DNSError{Err: "no address", Name: host, IsNotFound: true}
+		if fileBadPorts[port] {
+			return nil, errBadPort
 		}
-		return nil, errOutsideHome
+		var ips []netip.Addr
+		if a, ok := netguard.ParseIP(host); ok {
+			ips = []netip.Addr{a}
+		} else if ips, err = fr.resolve(ctx, host); err != nil {
+			return nil, err
+		}
+		var in []netip.Addr
+		for _, a := range ips {
+			if zone != FileZoneNever && zoneOfIP(a) == zone {
+				in = append(in, a)
+			}
+		}
+		if len(in) == 0 {
+			switch {
+			case len(ips) == 0:
+				return nil, &net.DNSError{Err: "no address", Name: host, IsNotFound: true}
+			case zone == FileZoneInternet:
+				return nil, errNotInternet
+			}
+			return nil, errOutsideHome
+		}
+		d := &netguard.Dialer{Lookup: func(context.Context, string) ([]netip.Addr, error) { return in, nil }}
+		return d.DialContext(ctx, network, net.JoinHostPort(host, port))
 	}
-	d := &netguard.Dialer{Lookup: func(context.Context, string) ([]netip.Addr, error) { return home, nil }}
-	return d.DialContext(ctx, network, net.JoinHostPort(host, port))
 }
 
-// isHome: an IP on the home network, or a name with at least one home IP.
-func (fr *fileResolver) isHome(ctx context.Context, host string) (bool, error) {
+// zoneOfHost is host's zone: an IP's own, or a name's by its lookup (paced,
+// once per check). A name with no address is never opened.
+func (fr *fileResolver) zoneOfHost(ctx context.Context, host string) (FileZone, error) {
 	if a, ok := netguard.ParseIP(host); ok {
-		return homeAddrIP(a), nil
+		return zoneOfIP(a), nil
 	}
 	ips, err := fr.resolve(ctx, host)
 	if err != nil {
-		return false, err
+		return FileZoneNever, err
 	}
-	for _, a := range ips {
-		if homeAddrIP(a) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return zoneOfName(ips), nil
 }
 
-// fileClients: the lookup's clients over the check's home-only dial.
+// fileClients: the lookup's clients over the dial of one zone's sites.
 type fileClients struct {
 	fr                 *fileResolver
+	zone               FileZone
 	follow, noRedirect *http.Client
 }
 
-func newFileClients(fr *fileResolver) fileClients {
-	return fileClients{fr: fr, follow: fileFollowClient(fr.dial), noRedirect: lookupClientNoRedirectDial(fr.dial)}
+func newFileClients(fr *fileResolver, zone FileZone) fileClients {
+	dial := fr.dialIn(zone)
+	return fileClients{fr: fr, zone: zone, follow: fileFollowClient(dial), noRedirect: lookupClientNoRedirectDial(dial)}
 }
 
 // fileFollowClient is the file check's client for everything it fetches with
@@ -336,22 +421,27 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.LeftOutTwoHops})
 			return ans
 		}
-		home, herr := fc.fr.isHome(tctx, next.Hostname())
-		if herr != nil {
-			if ctx.Err() != nil {
-				return fileAnswer{state: FileCheckNoAnswer, cut: true}
+		if fc.zone == FileZoneHome {
+			// A home site: a redirect outside your home network is said as such.
+			// (An internet site's redirect to the same name stays on the internet:
+			// it dials the same pinned answer.)
+			z, herr := fc.fr.zoneOfHost(tctx, next.Hostname())
+			if herr != nil {
+				if ctx.Err() != nil {
+					return fileAnswer{state: FileCheckNoAnswer, cut: true}
+				}
+				ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileRedirectNotLookedUp,
+					Target: capText(next.Hostname(), maxTargetLen)})
+				return ans
 			}
-			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileRedirectNotLookedUp,
-				Target: capText(next.Hostname(), maxTargetLen)})
-			return ans
-		}
-		if !home {
-			ans.state, ans.why = FileCheckOutside, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOutside})
-			return ans
+			if z != FileZoneHome {
+				ans.state, ans.why = FileCheckOutside, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOutside})
+				return ans
+			}
 		}
 		if !sameHost(final, next) {
-			// Still at home, but another machine: not followed. The address
-			// answered; its answer is the redirect.
+			// Another machine (or name): not followed. The address answered;
+			// its answer is the redirect.
 			ans.why = notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOtherAddress, Target: capText(next.Host, maxTargetLen)})
 			return ans
 		}
@@ -418,12 +508,15 @@ const (
 
 // fileCheckRun is one check's shared state.
 type fileCheckRun struct {
-	o       *Orchestrator
-	scanID  string
-	fr      *fileResolver
-	clients fileClients
-	dets    []Detector
-	paths   []string
+	o      *Orchestrator
+	scanID string
+	fr     *fileResolver
+	// home and internet: the clients of each zone's sites; zones: each kept
+	// host's zone (classify's).
+	home, internet fileClients
+	zones          map[string]FileZone
+	dets           []Detector
+	paths          []string
 	// behindNotes: each name's forwarded-to addresses, said on its row.
 	behindNotes map[string][]string
 	// rowHosts: the hosts that became a row (a name a proxy answers for wins
@@ -449,7 +542,8 @@ type fileCheckRun struct {
 // before expandTargets). The caller sets the terminal state from ctx.
 func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *FilePlan) {
 	fr := newFileResolver()
-	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, clients: newFileClients(fr), paths: plan.Paths,
+	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, home: newFileClients(fr, FileZoneHome),
+		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
 		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{}}
 	run.sum.Found = len(plan.Addresses) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
@@ -513,9 +607,9 @@ func hostPortKey(a FileAddress) string { return a.Host + ":" + strconv.Itoa(a.Po
 
 // entry puts an address in its group, with why (e's group, address, reason
 // and values). An address checked because its name gave no row carries that
-// name, said with it (not for a public site, listed by host name only).
+// name, said with it.
 func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
-	if name, ok := r.noSiteNameText[e.Address]; ok && e.Group != FileGroupPublic {
+	if name, ok := r.noSiteNameText[e.Address]; ok {
 		e.NoSiteName = name
 	}
 	r.mu.Lock()
@@ -523,9 +617,13 @@ func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
 	r.mu.Unlock()
 }
 
-// classify sorts the addresses with KeepHome and puts every one that isn't
-// kept in its group, with why. Progress counts the names looked up (then
-// check counts the addresses checked, from 0: each count is true on its own).
+// classify sorts the addresses into their zones (KeepHome's lookups: names
+// looked up on the home DNS server, paced, once each) and keeps every one it
+// can open, home or internet. Every one it can't is put in its group, with
+// why: a name that couldn't be looked up, led nowhere, wasn't looked up or
+// leads only to addresses HOPS never opens; an address HOPS never opens.
+// Progress counts the names looked up (then check counts the addresses
+// checked, from 0: each count is true on its own).
 func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []FileAddress {
 	names := map[string]bool{}
 	for _, a := range addrs {
@@ -566,34 +664,59 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 		r.progress(1)
 		return ips, err
 	}
-	res := KeepHome(ctx, addrs, lookup)
+	KeepHome(ctx, addrs, lookup) // its lookups: each address's zone is worked out below, from their answers
 
-	for _, a := range res.Ignored {
-		why := ""
-		if names[a.Host] {
+	var kept []FileAddress
+	for _, a := range addrs {
+		zone, why := FileZoneHome, ""
+		switch {
+		case !names[a.Host] && hasHomeSuffix(a.Host):
+			// a home name: looked up when it is opened, and only its home IPs dialled
+		case !names[a.Host]:
+			ip, _ := netguard.ParseIP(a.Host)
+			zone = zoneOfIP(ip)
+		default:
 			switch outcome[a.Host] {
 			case nameFailed:
 				why = scanfacts.FileLookupFailed
 			case nameNoAddress:
 				why = scanfacts.FileNoAddress
 			case nameAnswered:
+				ips, _ := r.fr.kept(a.Host)
+				if zone = zoneOfName(ips); zone == FileZoneNever {
+					why = scanfacts.FileNameBlocked
+				}
 			default:
 				why = scanfacts.FileNotLookedUp
 			}
 		}
-		if why != "" {
+		switch {
+		case why != "":
 			r.sum.LookupFailed++
 			r.entry(scanfacts.FileEntry{Group: FileGroupLookup, Address: FileAddressText(a), Reason: why})
-			continue
+		case zone == FileZoneNever:
+			// Written as an address HOPS never opens (link-local, cloud metadata): refused, never dialled.
+			r.sum.NoAnswer++
+			r.entry(scanfacts.FileEntry{Group: FileGroupNoAnswer, Address: FileAddressText(a), NoAnswer: scanfacts.NoAnswerBlocked})
+		default:
+			r.mu.Lock()
+			r.zones[a.Host] = zone
+			r.mu.Unlock()
+			kept = append(kept, a)
 		}
-		// Not on the home network: kept by host name only (its full link
-		// isn't kept), one entry for each address, so the counts worked out
-		// from the entries add up to what the file held.
-		r.sum.Public++
-		r.entry(scanfacts.FileEntry{Group: FileGroupPublic, Address: a.Host})
 	}
 	r.done.set(r.total)
-	return res.Kept
+	return kept
+}
+
+// clientsFor is the clients of host's zone (classify's; home unless it said internet).
+func (r *fileCheckRun) clientsFor(host string) fileClients {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.zones[host] == FileZoneInternet {
+		return r.internet
+	}
+	return r.home
 }
 
 // progress adds n to the addresses (or names) done and writes the new count, in order (workCount).
@@ -723,6 +846,7 @@ func uselessWhy(ans fileAnswer) *scanfacts.FileEntry {
 // paths are offered in its address box. When the main page is no use and no
 // path of the file gives a page, the file's path words are tried there.
 func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
+	clients := r.clientsFor(s.addrs[0].Host)
 	var chosen, fallback, root *fileTried
 	i := 0
 	for ; i < len(s.addrs); i++ {
@@ -734,7 +858,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 		scheme := ""
 		for _, sc := range schemesFor(a) {
 			scheme = sc
-			if ans = r.clients.fetch(ctx, fileURLWith(a, sc)); ans.state != FileCheckNoAnswer {
+			if ans = clients.fetch(ctx, fileURLWith(a, sc)); ans.state != FileCheckNoAnswer {
 				break
 			}
 		}
@@ -797,7 +921,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 				continue // in the file: checked already
 			}
 			tries++
-			pans := r.clients.fetch(ctx, fileURLWith(pa, root.scheme))
+			pans := clients.fetch(ctx, fileURLWith(pa, root.scheme))
 			if pans.cut || pageProblem(pans) != nil {
 				continue
 			}
@@ -835,7 +959,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 		r.sum.Rows++
 		r.mu.Unlock()
 	}
-	r.emit(ctx, chosen, alts, checkedAlts, pathWord)
+	r.emit(ctx, clients, chosen, alts, checkedAlts, pathWord)
 }
 
 // notPage puts an address that answered without a page a person can open in
@@ -851,8 +975,9 @@ func (r *fileCheckRun) notPage(a FileAddress, why *scanfacts.FileEntry) {
 
 // emit writes the result row for a site: t is its link; alts the other
 // paths offered in its address box (checkedAlts of them were checked);
-// pathWord: found by trying a path word.
-func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts []string, pathWord bool) {
+// pathWord: found by trying a path word. Its page's icon is fetched with
+// clients, its zone's: never from the other zone.
+func (r *fileCheckRun) emit(ctx context.Context, clients fileClients, t *fileTried, alts, checkedAlts []string, pathWord bool) {
 	a, scheme, ans := t.a, t.scheme, t.ans
 	site := fileURLWith(a, scheme)
 	u, err := url.Parse(site)
@@ -880,7 +1005,7 @@ func (r *fileCheckRun) emit(ctx context.Context, t *fileTried, alts, checkedAlts
 	r.mu.Unlock()
 	ictx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	lr := LookupResult{Host: a.Host}
-	icon, hp := identifyPage(ictx, &lr, u, ans.snap, ans.final, r.clients.follow, r.clients.noRedirect, LookupDeps{Detectors: r.dets})
+	icon, hp := identifyPage(ictx, &lr, u, ans.snap, ans.final, clients.follow, clients.noRedirect, LookupDeps{Detectors: r.dets})
 	cancel()
 	res.Name = lr.Name
 	res.NameSource = lr.NameSource // Create detector seeds a title signature only from a real title
@@ -924,12 +1049,12 @@ func (r *fileCheckRun) saveEntries() {
 // fileTally is a check's own count of where every address of the file went: Found == Accounted() unless it lost
 // one (Rows are the file's addresses that are a row's own link; a site found by trying a path word isn't one).
 type fileTally struct {
-	Found, Rows, OtherPaths, BehindProxy, Public, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
+	Found, Rows, OtherPaths, BehindProxy, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
 }
 
 // Accounted is the sum of the groups: equal to Found when nothing is lost.
 func (s fileTally) Accounted() int {
-	return s.Rows + s.OtherPaths + s.BehindProxy + s.Public + s.LookupFailed + s.NoAnswer + s.NotPage + s.NotChecked + s.NotRead
+	return s.Rows + s.OtherPaths + s.BehindProxy + s.LookupFailed + s.NoAnswer + s.NotPage + s.NotChecked + s.NotRead
 }
 
 // sayLost says, in the warnings, any address of the file the check lost count

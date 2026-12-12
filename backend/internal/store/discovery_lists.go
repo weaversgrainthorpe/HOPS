@@ -66,14 +66,15 @@ var (
 
 // fileGroupReasons is each file group's reasons, as the file check writes them (scanfacts' file reasons, and
 // WebPageProblem's left-out reasons for an address that answered without a page). A group not here has no
-// reason: behind (its value is the name that forwards to it), public, and no-answer (its value is a
-// NoAnswerCauses kind).
+// reason: behind (its value is the name that forwards to it) and no-answer (its value is a NoAnswerCauses
+// kind).
 var fileGroupReasons = []struct {
 	group   string
 	reasons []string
 }{
 	{discovery.FileGroupNotRead, []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap}},
-	{discovery.FileGroupLookup, []string{scanfacts.FileLookupFailed, scanfacts.FileNoAddress, scanfacts.FileNotLookedUp}},
+	{discovery.FileGroupLookup, []string{scanfacts.FileLookupFailed, scanfacts.FileNoAddress, scanfacts.FileNotLookedUp,
+		scanfacts.FileNameBlocked}},
 	{discovery.FileGroupNotChecked, []string{scanfacts.FileNotChecked}},
 	{discovery.FileGroupOtherPath, []string{scanfacts.FileOtherPath}},
 	{discovery.FileGroupNotPage, []string{scanfacts.FileOutside, scanfacts.FileRedirectNoAnswer, scanfacts.LeftOutTwoHops,

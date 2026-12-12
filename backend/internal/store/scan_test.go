@@ -59,7 +59,7 @@ func fillScan(t *testing.T, db *sql.DB, run Run) int64 {
 	must(t, SetGateway(ctx, db, run, Gateway{Address: "192.168.1.1", Kind: "router", State: "checked", InRange: yes(true),
 		Ports: []int{443, 80}}))
 	must(t, SetSlowHost(ctx, db, run, SlowHost{Host: "192.168.1.11", Stopped: "ports", Ports: []int{9000}}))
-	must(t, AddFileEntries(ctx, db, run, []FileEntry{{Group: "public", Address: "site.example.com"}}))
+	must(t, AddFileEntries(ctx, db, run, []FileEntry{{Group: "lookup", Address: "http://site.example.com/", Reason: "name-blocked"}}))
 	_, err = AddWarning(ctx, db, run, Warning{Kind: "names-missing", Count: 3, Total: 10})
 	must(t, err)
 	return id
@@ -386,7 +386,8 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 			}
 		}
 	}
-	if len(got.FileEntries) != 5 || got.FileEntries[0].Group != "public" {
+	if len(got.FileEntries) != 5 || got.FileEntries[0].Group != "lookup" ||
+		got.FileEntries[0].Words != "Its name leads only to addresses HOPS never opens" {
 		t.Fatalf("file entries: %+v", got.FileEntries)
 	}
 	want := map[string]string{
@@ -401,7 +402,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 		}
 	}
 	// The counts of the groups are worked out from the rows.
-	if got.FileGroupCounts["public"] != 1 || got.FileGroupCounts["behind"] != 1 || got.FileGroupCounts["not-read"] != 0 {
+	if got.FileGroupCounts["lookup"] != 1 || got.FileGroupCounts["behind"] != 1 || got.FileGroupCounts["not-read"] != 0 {
 		t.Errorf("counts: %v", got.FileGroupCounts)
 	}
 	if len(got.Warnings) != 1 || got.Warnings[0].Words != "Some device names may be missing: 3 of 10 addresses couldn't be looked up." {
@@ -434,7 +435,7 @@ func TestAWriteTheDatabaseWouldRefuseIsRefusedInPlainWords(t *testing.T) {
 		"a 405 with no code":                  func() error { return AddLeftOut(ctx, db, run, LeftOut{Host: "h", Port: 80, Reason: "status"}) },
 		"a slow machine with nothing stopped": func() error { return SetSlowHost(ctx, db, run, SlowHost{Host: "h"}) },
 		"a file entry in the wrong group": func() error {
-			return AddFileEntries(ctx, db, run, []FileEntry{{Group: "public", Address: "a"}, {Group: "lookup", Address: "b", Reason: "status", HTTPCode: 404}})
+			return AddFileEntries(ctx, db, run, []FileEntry{{Group: "lookup", Address: "a", Reason: "lookup-failed"}, {Group: "lookup", Address: "b", Reason: "status", HTTPCode: 404}})
 		},
 		"a warning HOPS doesn't name": func() error { _, err := AddWarning(ctx, db, run, Warning{Kind: "gremlins"}); return err },
 		"a gateway problem on a checked gateway": func() error {
@@ -926,12 +927,12 @@ func TestAFileCheckNeverCountsZeroForAGroupNotKept(t *testing.T) {
 	got, err = ReadScan(ctx, db)
 	must(t, err)
 	w := got.File.CountsWords
-	for _, bad := range []string{"0 are behind your proxy", "0 are public sites", "0 had a name", "0 weren't read"} {
+	for _, bad := range []string{"0 are behind your proxy", "0 had a name", "0 weren't read"} {
 		if strings.Contains(w, bad) {
 			t.Errorf("%q says %q", w, bad)
 		}
 	}
-	for _, want := range []string{"an unknown number are behind your proxy", "an unknown number are public sites",
+	for _, want := range []string{"an unknown number are behind your proxy",
 		"an unknown number had a name HOPS couldn't look up", "an unknown number weren't read", "1 wasn't checked"} {
 		if !strings.Contains(w, want) {
 			t.Errorf("%q doesn't say %q", w, want)

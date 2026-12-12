@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,6 +45,21 @@ var lanResolvConfPath string
 
 //go:linkname lanFindGateway github.com/weaversgrainthorpe/HOPS/internal/discovery.findGateway
 var lanFindGateway func() (string, error)
+
+// Nor do they open the internet (phase 3.7c, c1): a file check opens internet sites, so a file check these
+// tests start never opens an internet address outside this computer: it is one HOPS never opens, here
+// (discovery's own tests do the same, discovery/internet_off_test.go).
+//
+//go:linkname fileZoneOf github.com/weaversgrainthorpe/HOPS/internal/discovery.fileZoneOf
+var fileZoneOf func(netip.Addr, discovery.FileZone) discovery.FileZone
+
+// testsOpenNoInternet is HOPS's rule, but an internet address outside this computer is never opened.
+func testsOpenNoInternet(a netip.Addr, rule discovery.FileZone) discovery.FileZone {
+	if rule == discovery.FileZoneInternet && !a.IsLoopback() {
+		return discovery.FileZoneNever
+	}
+	return rule
+}
 
 // errLANInTest is a LAN send a test scan asked for (refused).
 var errLANInTest = errors.New("tests send nothing onto the LAN (refused)")
@@ -94,6 +110,7 @@ func keepOffTheLAN() {
 	// No name server settings: no zone transfer is tried.
 	lanResolvConfPath = filepath.Join(os.TempDir(), "hops-tests-have-no-resolv.conf", "absent")
 	lanFindGateway = discovery.NoGateway // tests never check the real router
+	fileZoneOf = testsOpenNoInternet
 }
 
 // lanSendsSince is the refused sends after the first n, one per line (for a test's failure message).

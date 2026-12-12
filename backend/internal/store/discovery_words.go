@@ -273,6 +273,8 @@ func fileEntryWords(e FileEntry) string {
 		w = discovery.NoAddressText
 	case scanfacts.FileNotLookedUp:
 		w = discovery.NotLookedUpText
+	case scanfacts.FileNameBlocked:
+		w = discovery.NameBlockedText
 	case scanfacts.FileNotChecked:
 		w = discovery.NotCheckedText
 	case scanfacts.FileOtherPath:
@@ -296,7 +298,7 @@ func fileEntryWords(e FileEntry) string {
 	default:
 		w = unrecognised("HOPS didn't make a row of this address", e.Reason)
 	}
-	if e.NoSiteName != "" && e.Group != discovery.FileGroupPublic {
+	if e.NoSiteName != "" {
 		note := "its name " + e.NoSiteName + " gave no site, so HOPS checked this address instead"
 		if w == "" {
 			return note
@@ -328,7 +330,6 @@ func fileCountsWords(found, rows int, counts map[string]int) string {
 	return "Your file had " + counted.Words(found, "address", "addresses") + ": " + counted.Words(rows, "became a result", "became results") + ", " +
 		g(discovery.FileGroupOtherPath, "is another path of a result", "are other paths of a result") + ", " +
 		g(discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy") + ", " +
-		g(discovery.FileGroupPublic, "is a public site", "are public sites") + ", " +
 		g(discovery.FileGroupLookup, "had a name HOPS couldn't look up", "had a name HOPS couldn't look up") + ", " +
 		g(discovery.FileGroupNoAnswer, "didn't answer", "didn't answer") + ", " +
 		g(discovery.FileGroupNotPage, "answered without a page", "answered without a page") + ", " +

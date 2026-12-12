@@ -256,10 +256,11 @@ func TestAFileCheckKeepsTheUploadLimits(t *testing.T) {
 	waitCheckEnded(t, r, &tables)
 }
 
-// Port of TestUploadChecksOnlyThisFile: a check covers the file just given and nothing else; a public site is kept by
-// its host name only, never its full link.
+// Port of TestUploadChecksOnlyThisFile: a check covers the file just given and nothing else. (Every address is
+// checked since phase 3.7c; these tests open nothing outside this computer, so the documentation address is one
+// HOPS never opens here, lan_off_test.go.)
 func TestAFileCheckOnTheScanRouteChecksOnlyThisFile(t *testing.T) {
-	r, c, tables, old := fileCheckRouter(t)
+	r, c, tables, _ := fileCheckRouter(t)
 	code, out := uploadCheck(c, "http://127.0.0.1:9/ and 127.0.0.1:7 and http://192.0.2.10/private-bookmark")
 	if code != http.StatusCreated || out["upload"].(map[string]any)["found"] != float64(3) {
 		t.Fatalf("first: %d %v", code, out)
@@ -267,19 +268,8 @@ func TestAFileCheckOnTheScanRouteChecksOnlyThisFile(t *testing.T) {
 	waitCheckEnded(t, r, &tables)
 	first := latestRead(t, c)
 	g, _ := first["fileGroupCounts"].(map[string]any)
-	if first["file"].(map[string]any)["found"] != float64(3) || g[discovery.FileGroupPublic] != float64(1) || g[discovery.FileGroupNoAnswer] != float64(2) {
+	if first["file"].(map[string]any)["found"] != float64(3) || g[discovery.FileGroupNoAnswer] != float64(3) {
 		t.Errorf("first check: file %v, groups %v", first["file"], g)
-	}
-	for _, e := range first["fileEntries"].([]any) {
-		e := e.(map[string]any)
-		if e["group"] == discovery.FileGroupPublic && e["address"] != "192.0.2.10" {
-			t.Errorf("public site kept as %v (host name only)", e)
-		}
-	}
-	for _, d := range []*sql.DB{old, tables.DB} {
-		if n := countRows(t, d, `SELECT COUNT(*) FROM scan_file_entries WHERE address LIKE '%private-bookmark%' OR reason LIKE '%private-bookmark%'`); n != 0 {
-			t.Errorf("a public site's full link was kept")
-		}
 	}
 	code, out = uploadCheck(c, "http://127.0.0.1:5/")
 	if code != http.StatusCreated || out["upload"].(map[string]any)["found"] != float64(1) {
@@ -340,8 +330,8 @@ func TestAFileCheckOnTheScanRouteStripsSecrets(t *testing.T) {
 // before it starts; entries that can't be read are the page's can't-load answer, never shown as none.
 func TestAFileChecksGroupsAreOnEveryReadAndUnreadableEntriesAreSaid(t *testing.T) {
 	r, c, tables := fileCheckRouterNoOld(t)
-	// 127.0.0.1 is this computer (home); the two documentation addresses aren't on a home network. Nothing
-	// listens on port 1.
+	// 127.0.0.1 is this computer (home), and nothing listens on its port 1; the two documentation addresses
+	// are internet ones, never opened in these tests (lan_off_test.go).
 	if code, out := uploadCheck(c, "http://127.0.0.1:1/\nhttp://192.0.2.7/\n198.51.100.9\n"); code != http.StatusCreated {
 		t.Fatalf("upload = %d %v", code, out)
 	}
@@ -350,18 +340,17 @@ func TestAFileChecksGroupsAreOnEveryReadAndUnreadableEntriesAreSaid(t *testing.T
 		got := latestRead(t, c)
 		g, _ := got["fileGroupCounts"].(map[string]any)
 		entries, _ := got["fileEntries"].([]any)
-		if got["file"].(map[string]any)["found"] != float64(3) || g[discovery.FileGroupPublic] != float64(2) ||
-			g[discovery.FileGroupNoAnswer] != float64(1) || len(entries) != 3 {
-			t.Fatalf("read %d: file %v, groups %v, entries %v; want 3 found: 2 public, 1 didn't answer", read, got["file"], g, entries)
+		if got["file"].(map[string]any)["found"] != float64(3) || g[discovery.FileGroupNoAnswer] != float64(3) || len(entries) != 3 {
+			t.Fatalf("read %d: file %v, groups %v, entries %v; want 3 found, 3 didn't answer", read, got["file"], g, entries)
 		}
-		// Each says why, but a public site: listed by host name only, its group says it.
+		// Each says why.
 		for _, e := range entries {
 			e := e.(map[string]any)
-			if (e["words"] == nil || e["words"] == "") != (e["group"] == discovery.FileGroupPublic) {
+			if e["words"] == nil || e["words"] == "" {
 				t.Errorf("read %d: an entry's words: %v", read, e)
 			}
 		}
-		if w, _ := got["file"].(map[string]any)["countsWords"].(string); !strings.Contains(w, "2 are public sites") {
+		if w, _ := got["file"].(map[string]any)["countsWords"].(string); !strings.Contains(w, "3 didn't answer") {
 			t.Errorf("read %d: counts line %q", read, w)
 		}
 	}

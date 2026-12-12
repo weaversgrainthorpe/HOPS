@@ -261,7 +261,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 // icon (its address and picture; none when the page has none, or a detector
 // recognised the page) and the detector that recognised the
 // page (nil when none). Shared by the lookup and the file check, which passes
-// clients that never leave the home network.
+// clients that open only the site's own zone (home or internet).
 func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTPSnapshot, final *url.URL, client, noRedirect *http.Client, deps LookupDeps) (FoundIcon, *httpFingerprintDetector) {
 	// The address's reverse-DNS names, asked at most once: for the name
 	// order's step 3, and for an icon the page links on its own host name.

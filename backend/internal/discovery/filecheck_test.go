@@ -19,7 +19,8 @@ import (
 )
 
 // fakeFileDNS answers names from a table; anything else is a failed lookup.
-// Every test site is on 127.0.0.1, and public answers are never dialled.
+// Every test site is on this computer (127.0.0.1, or 127.0.0.2 marked as an
+// internet site), and an answer outside it is never dialled (TestMain's rule).
 type fakeFileDNS struct {
 	mu      sync.Mutex
 	answers map[string][]string
@@ -91,15 +92,15 @@ func closedPort(t *testing.T) int {
 // scan's upload facts, its rows and its entries), as the tables work them out: Rows are the file's own
 // addresses that became a row; PathsFound the sites found by trying a path word, counted apart.
 type checkCounts struct {
-	Found, Rows, OtherPaths, BehindProxy, Public, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
-	PathsFound                                                                                         int
+	Found, Rows, OtherPaths, BehindProxy, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
+	PathsFound                                                                                 int
 	// Stopped: the check didn't end complete. EntriesUnsaved: it said its lists couldn't be saved.
 	Stopped, EntriesUnsaved bool
 }
 
 // Accounted is the sum of the groups: equal to Found when nothing is lost.
 func (c checkCounts) Accounted() int {
-	return c.Rows + c.OtherPaths + c.BehindProxy + c.Public + c.LookupFailed + c.NoAnswer + c.NotPage + c.NotChecked + c.NotRead
+	return c.Rows + c.OtherPaths + c.BehindProxy + c.LookupFailed + c.NoAnswer + c.NotPage + c.NotChecked + c.NotRead
 }
 
 // fileNotes is what a file check wrote: its counts, and each group's entries in order.
@@ -137,8 +138,6 @@ func notesOf(t *testing.T, o *Orchestrator) *fileNotes {
 			c.OtherPaths++
 		case FileGroupBehind:
 			c.BehindProxy++
-		case FileGroupPublic:
-			c.Public++
 		case FileGroupLookup:
 			c.LookupFailed++
 		case FileGroupNoAnswer:
@@ -375,9 +374,9 @@ func TestFileCheckRedirectOutsideRefused(t *testing.T) {
 	}
 }
 
-// The check's dial never connects to a public address, whatever a name says:
+// A home site's dial never connects to a public address, whatever a name says:
 // a public IP or name is refused, and a name with mixed answers is dialled
-// only at its home address.
+// only at its home address (filecheck_zones_test.go: each zone's dial).
 func TestFileDialRefusesOutside(t *testing.T) {
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
 	withFakeFileDNS(t, map[string][]string{
@@ -385,12 +384,13 @@ func TestFileDialRefusesOutside(t *testing.T) {
 		"mixed.example.com":  {"203.0.113.6", "127.0.0.1"},
 	})
 	fr := newFileResolver()
+	dial := fr.dialIn(FileZoneHome)
 	for _, addr := range []string{"203.0.113.6:80", "public.example.com:80", "[::ffff:203.0.113.6]:80", "[64:ff9b::cb00:7106]:80"} {
-		if _, err := fr.dial(context.Background(), "tcp", addr); err == nil {
+		if _, err := dial(context.Background(), "tcp", addr); err == nil {
 			t.Errorf("%s: dialled", addr)
 		}
 	}
-	conn, err := fr.dial(context.Background(), "tcp", net.JoinHostPort("mixed.example.com", fmt.Sprint(port)))
+	conn, err := dial(context.Background(), "tcp", net.JoinHostPort("mixed.example.com", fmt.Sprint(port)))
 	if err != nil {
 		t.Fatalf("mixed name: %v", err)
 	}
@@ -699,42 +699,52 @@ func TestFileCheckDetectorRecognises(t *testing.T) {
 	}
 }
 
+// Every address is sorted into its zone and checked there: a home name, an internet name and an internet
+// address each become a row; a name with no address and one leading only to addresses HOPS never opens are
+// listed with why (phase 3.7c c1: no public group, every address is checked).
 func TestFileCheckClassifiesThenChecks(t *testing.T) {
+	withInternetAt(t, "127.0.0.2")
 	var hits atomic.Int32
-	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/favicon.ico" {
+			http.NotFound(w, r)
+			return
+		}
 		hits.Add(1)
 		fmt.Fprint(w, "<title>Wiki</title>")
-	}))
+	})
+	port := loopSiteAt(t, "127.0.0.1", 0, h)
+	loopSiteAt(t, "127.0.0.2", port, h)
 	withFakeFileDNS(t, map[string][]string{
 		"wiki.home.example":  {"127.0.0.1"},
-		"public.example.com": {"203.0.113.5"},
+		"public.example.com": {"127.0.0.2"},
 		"empty.example.com":  {},
+		"meta.example.com":   {"169.254.169.254"},
 	})
 	home := FileAddress{Scheme: "http", Host: "wiki.home.example", Port: port}
 	public := FileAddress{Scheme: "http", Host: "public.example.com", Port: port}
 	empty := FileAddress{Scheme: "http", Host: "empty.example.com"}
-	pubIP := FileAddress{Scheme: "https", Host: "8.8.8.8"}
-	o, _, _, rows := runFileCheckFor(t, []FileAddress{home, public, empty, pubIP}, nil)
-	if len(rows) != 1 || rows[0].HostName != "wiki.home.example" {
-		t.Fatalf("rows = %+v", rows)
+	meta := FileAddress{Scheme: "http", Host: "meta.example.com"}
+	pubIP := FileAddress{Scheme: "http", Host: "127.0.0.2", Port: port, Path: "/w"}
+	o, _, _, rows := runFileCheckFor(t, []FileAddress{home, public, empty, meta, pubIP}, nil)
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.URL)
+	}
+	slices.Sort(got)
+	want := []string{fileURLWith(pubIP, "http"), fileURLWith(public, "http"), fileURLWith(home, "http")}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rows = %v, want %v", got, want)
 	}
 	if why, _ := reasonIn(t, o, FileGroupLookup, FileAddressText(empty)); why.Reason != scanfacts.FileNoAddress {
 		t.Errorf("empty name: %+v", why)
 	}
-	// Public sites: kept by host name only, never their full links.
+	if why, _ := reasonIn(t, o, FileGroupLookup, FileAddressText(meta)); why.Reason != scanfacts.FileNameBlocked {
+		t.Errorf("a name leading only to addresses HOPS never opens: %+v", why)
+	}
 	n := notesOf(t, o)
-	var hosts []string
-	for _, e := range n.Groups[FileGroupPublic] {
-		hosts = append(hosts, e.Address)
-		if strings.Contains(e.Address, "://") || e.Reason != "" || e.NoSiteName != "" {
-			t.Errorf("a public site kept as more than its host name: %+v", e)
-		}
-	}
-	if strings.Join(hosts, ",") != "public.example.com,8.8.8.8" {
-		t.Errorf("public hosts = %v", hosts)
-	}
-	if c := n.Summary; c.Rows != 1 || c.Public != 2 || c.LookupFailed != 1 {
-		t.Errorf("summary = %+v", c)
+	if c := n.Summary; c.Rows != 3 || c.LookupFailed != 2 || hits.Load() != 3 {
+		t.Errorf("summary = %+v, %d requests", c, hits.Load())
 	}
 	addsUp(t, n.Summary)
 }
@@ -755,20 +765,20 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 			t.Errorf("said as a warning as well: %+v", w)
 		}
 	}
-	if c := notesOf(t, o).Summary; c.LookupFailed != 1 || c.Public != 0 {
+	if c := notesOf(t, o).Summary; c.LookupFailed != 1 || c.Rows != 0 {
 		t.Errorf("summary = %+v", c)
 	}
 }
 
 func TestFileCheckNothingKeptSaid(t *testing.T) {
-	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
-	o, key, d, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	withFakeFileDNS(t, map[string][]string{"meta.example.com": {"169.254.169.254"}})
+	o, key, d, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "meta.example.com"}}, nil)
 	if d.state != StateComplete {
 		t.Errorf("state %s", d.state)
 	}
 	// Task 126: the results page says it from the check's own counts.
-	if c := notesOf(t, o).Summary; c.Rows != 0 || c.Public != 1 {
-		t.Errorf("the check's own counts = %+v, want 0 rows, 1 public", c)
+	if c := notesOf(t, o).Summary; c.Rows != 0 || c.LookupFailed != 1 {
+		t.Errorf("the check's own counts = %+v, want 0 rows, 1 name never opened", c)
 	}
 	if w := o.Warnings(key); len(w) != 0 {
 		t.Errorf("warnings = %v, want none (the note says it)", w)
@@ -777,24 +787,24 @@ func TestFileCheckNothingKeptSaid(t *testing.T) {
 
 // Task 126 (phase 3.7a): what was skipped is never lost. The check's counts are in the tables from its
 // start and its entries, never kept apart (so they can't fail to be kept apart): the file's 2 addresses, no
-// result, 1 public site and 1 name HOPS couldn't look up, which store's file-counts words read
-// (store's TestAFileChecksCountsAreWordedFromTheTables).
+// result, 1 name leading only to addresses HOPS never opens and 1 name HOPS couldn't look up, which store's
+// file-counts words read (store's TestAFileChecksCountsAreWordedFromTheTables).
 func TestFileCheckCountsAreInTheTables(t *testing.T) {
-	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}}, "flaky.example.com")
-	addrs := []FileAddress{{Scheme: "https", Host: "public.example.com"}, {Scheme: "http", Host: "flaky.example.com"}}
+	withFakeFileDNS(t, map[string][]string{"meta.example.com": {"169.254.169.254"}}, "flaky.example.com")
+	addrs := []FileAddress{{Scheme: "https", Host: "meta.example.com"}, {Scheme: "http", Host: "flaky.example.com"}}
 	o, _ := newLimitsOrchestrator(t)
 	_, _, d, rows := runFileCheckOn(t, o, addrs, nil)
 	if d.state != StateComplete || d.scan.File.Found != 2 || len(rows) != 0 {
 		t.Fatalf("check %s, found %d, rows %+v", d.state, d.scan.File.Found, rows)
 	}
 	want := []scanfacts.FileEntry{
-		{Group: FileGroupPublic, Address: "public.example.com"},
+		{Group: FileGroupLookup, Address: "https://meta.example.com", Reason: scanfacts.FileNameBlocked},
 		{Group: FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed},
 	}
 	if !slices.Equal(d.entries, want) {
 		t.Errorf("entries = %+v\nwant      %+v", d.entries, want)
 	}
-	if c := notesOf(t, o).Summary; c.Found != 2 || c.Rows != 0 || c.Public != 1 || c.LookupFailed != 1 {
+	if c := notesOf(t, o).Summary; c.Found != 2 || c.Rows != 0 || c.LookupFailed != 2 {
 		t.Errorf("counts = %+v", c)
 	}
 	if w := savedWarnings(t, o); len(w) != 0 {
@@ -864,8 +874,12 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"ok":true}`)
 	}))
+	withInternetAt(t, "127.0.0.2")
+	cloud := loopSiteAt(t, "127.0.0.2", 0, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<title>Cloud</title>")
+	}))
 	withFakeFileDNS(t, map[string][]string{
-		"wiki.home.example": {"127.0.0.1"}, "proxied.home.example": {"127.0.0.1"}, "public.example.com": {"203.0.113.5"},
+		"wiki.home.example": {"127.0.0.1"}, "proxied.home.example": {"127.0.0.1"}, "public.example.com": {"127.0.0.2"},
 	}, "flaky.example.com")
 	wiki := func(p string) FileAddress {
 		return FileAddress{Scheme: "http", Host: "wiki.home.example", Port: page, Path: p}
@@ -876,7 +890,8 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 		Addresses: []FileAddress{
 			wiki(""), wiki("/a"), wiki("/b"), // one row, two other paths
 			proxied, upstream, // one row, one behind
-			{Scheme: "https", Host: "public.example.com"}, {Scheme: "https", Host: "public.example.com", Path: "/x"}, {Scheme: "https", Host: "203.0.113.9"}, // public
+			{Scheme: "http", Host: "public.example.com", Port: cloud}, {Scheme: "http", Host: "public.example.com", Port: cloud, Path: "/x"}, // an internet site: one row, one other path
+			{Scheme: "https", Host: "169.254.169.254"},               // never opened
 			{Scheme: "http", Host: "flaky.example.com"},              // lookup failed
 			{Scheme: "http", Host: "127.0.0.1", Port: closedPort(t)}, // no answer
 			{Scheme: "http", Host: "127.0.0.1", Port: api},           // not a page
@@ -887,20 +902,19 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 	}
 	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, plan)
-	if len(rows) != 2 {
+	if len(rows) != 3 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	n := notesOf(t, o)
 	s := n.Summary
-	want := checkCounts{Found: 13, Rows: 2, OtherPaths: 2, BehindProxy: 1, Public: 3, LookupFailed: 1, NoAnswer: 1, NotPage: 1, NotRead: 2}
+	want := checkCounts{Found: 13, Rows: 3, OtherPaths: 3, BehindProxy: 1, LookupFailed: 1, NoAnswer: 2, NotPage: 1, NotRead: 2}
 	if *s != want {
 		t.Errorf("summary = %+v\nwant      %+v", *s, want)
 	}
 	addsUp(t, s)
-	// Every group lists what it counts (public by host name, one for each address; not read by host name, once
-	// each).
-	for g, total := range map[string]int{FileGroupOtherPath: 2, FileGroupBehind: 1, FileGroupPublic: 3, FileGroupLookup: 1,
-		FileGroupNoAnswer: 1, FileGroupNotPage: 1, FileGroupNotRead: 1, FileGroupNotChecked: 0} {
+	// Every group lists what it counts (not read by host name, once each).
+	for g, total := range map[string]int{FileGroupOtherPath: 3, FileGroupBehind: 1, FileGroupLookup: 1,
+		FileGroupNoAnswer: 2, FileGroupNotPage: 1, FileGroupNotRead: 1, FileGroupNotChecked: 0} {
 		if got := len(n.Groups[g]); got != total {
 			t.Errorf("%s lists %d, want %d", g, got, total)
 		}
@@ -917,13 +931,13 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 // worked out from them, are missing addresses), so the page never explains the empty lists as a copy restored
 // from a backup, nor counts them as none.
 func TestFileCheckEntriesUnsavedKept(t *testing.T) {
-	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
+	withFakeFileDNS(t, map[string][]string{"meta.example.com": {"169.254.169.254"}})
 	o, _ := newLimitsOrchestrator(t)
 	sink := sinkOf(t, o)
 	sink.mu.Lock()
 	sink.failEntries = errors.New("disk full")
 	sink.mu.Unlock()
-	runFileCheckOn(t, o, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
+	runFileCheckOn(t, o, []FileAddress{{Scheme: "https", Host: "meta.example.com"}}, nil)
 	if d := sink.snapshot(); !hasWarning(d.warnings, scanfacts.WarnFileEntriesNotSaved) || len(d.entries) != 0 || d.state != StateComplete {
 		t.Errorf("check %s, entries %+v, warnings %+v: want the lists said as unsaved", d.state, d.entries, d.warnings)
 	}
@@ -931,8 +945,8 @@ func TestFileCheckEntriesUnsavedKept(t *testing.T) {
 	sink.mu.Lock()
 	sink.failEntries = nil
 	sink.mu.Unlock()
-	runFileCheckOn(t, o, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
-	if s := notesOf(t, o).Summary; s.EntriesUnsaved || s.Public != 1 {
+	runFileCheckOn(t, o, []FileAddress{{Scheme: "https", Host: "meta.example.com"}}, nil)
+	if s := notesOf(t, o).Summary; s.EntriesUnsaved || s.LookupFailed != 1 {
 		t.Errorf("summary = %+v, lists saved but said unsaved", s)
 	}
 }

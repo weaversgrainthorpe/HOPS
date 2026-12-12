@@ -39,13 +39,13 @@ describe('a file check: every address of the file is in one group (Task 142; cou
 	it("each group in the page's order with its count and its addresses; groups with none are left out", () => {
 		const s = latestScan({
 			source: 'file', file: { ...facts({ found: 6 }) },
-			fileGroupCounts: { 'other-path': 0, behind: 0, public: 3, lookup: 1, 'no-answer': 0, 'not-page': 0, 'not-checked': 0, 'not-read': 2 },
-			fileEntries: [entry('lookup', 'nas.lan', 'no such name'), entry('public', 'public.example.com'), entry('public', '203.0.113.9'),
+			fileGroupCounts: { 'other-path': 0, behind: 0, lookup: 1, 'no-answer': 3, 'not-page': 0, 'not-checked': 0, 'not-read': 2 },
+			fileEntries: [entry('lookup', 'nas.lan', 'no such name'), entry('no-answer', 'http://192.0.2.9/', 'nothing answered'), entry('no-answer', 'http://192.0.2.10/', 'nothing answered'),
 				entry('not-read', '198.51.100.1', 'past the most'), entry('not-read', '198.51.100.2', 'past the most')]
 		});
 		const lines = fileGroupLines(s);
-		expect(lines.map((l) => [l.id, l.n, l.entries.length])).toEqual([['public', 3, 2], ['lookup', 1, 1], ['not-read', 2, 2]]);
-		expect(lines[1].entries[0].words).toBe('no such name');
+		expect(lines.map((l) => [l.id, l.n, l.entries.length])).toEqual([['lookup', 1, 1], ['no-answer', 3, 2], ['not-read', 2, 2]]);
+		expect(lines[0].entries[0].words).toBe('no such name');
 	});
 	it('a group whose count is not known is never 0: it is listed when it has addresses, its count left unsaid', () => {
 		const s = latestScan({ source: 'file', file: { ...facts({ found: 2 }) }, fileGroupCounts: {},
@@ -53,7 +53,7 @@ describe('a file check: every address of the file is in one group (Task 142; cou
 		expect(fileGroupLines(s).map((l) => [l.id, l.n])).toEqual([['no-answer', undefined]]);
 	});
 	it('a proxy file keeps "Behind your proxy (0)"; any other file leaves the 0 out (Task 161, H1)', () => {
-		const counts = { 'other-path': 0, behind: 0, public: 0, lookup: 0, 'no-answer': 0, 'not-page': 0, 'not-checked': 0, 'not-read': 0 };
+		const counts = { 'other-path': 0, behind: 0, lookup: 0, 'no-answer': 0, 'not-page': 0, 'not-checked': 0, 'not-read': 0 };
 		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2, proxySites: 2 }) }, fileGroupCounts: counts })).map((l) => l.id)).toEqual(['behind']);
 		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2 }) }, fileGroupCounts: counts }))).toEqual([]);
 	});

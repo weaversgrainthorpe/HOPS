@@ -131,7 +131,7 @@ INSERT INTO scan (id, source, state, started_at, finished_at, run_token, file_fo
   file_proxy_local, file_proxy_not_paired, file_proxy_no_address, file_proxy_too_deep, file_proxy_sites, file_proxy_patterns)
   VALUES (1, 'file', 'complete', 1, 2, 9, 6, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 INSERT INTO scan_file_entries (position, file_group, address, reason, name, no_site_name, link, target, no_answer) VALUES
-  (0, 'public', 'bank-of-someone.example.com', NULL, NULL, NULL, NULL, NULL, NULL),
+  (0, 'lookup', 'http://bank-of-someone.example.com/', 'name-blocked', NULL, NULL, NULL, NULL, NULL),
   (1, 'behind', '192.168.1.10:80', NULL, 'secretbookmark.example.org', 'nosite-private.example.org', NULL, NULL, NULL),
   (2, 'lookup', 'nowhere-site.example.net', 'lookup-failed', NULL, NULL, NULL, NULL, NULL),
   (3, 'not-read', 'too-many.example.info', 'too-many', NULL, NULL, NULL, NULL, NULL),

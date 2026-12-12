@@ -338,11 +338,10 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 		{Group: discovery.FileGroupNotRead, Address: "late.example.com", Reason: scanfacts.FileNotReadTooMany},
 		{Group: discovery.FileGroupNotRead, Address: "nas.lan", Reason: scanfacts.FileNotReadNmapCap},
 		{Group: discovery.FileGroupBehind, Address: "192.168.1.30:8003", Name: "sonarr.home.example"},
-		{Group: discovery.FileGroupPublic, Address: "public.example.com"},
-		{Group: discovery.FileGroupPublic, Address: "public.example.com"}, // one for each address, host only
 		{Group: discovery.FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed},
 		{Group: discovery.FileGroupLookup, Address: "http://empty.example.com", Reason: scanfacts.FileNoAddress},
 		{Group: discovery.FileGroupLookup, Address: "http://later.example.com", Reason: scanfacts.FileNotLookedUp},
+		{Group: discovery.FileGroupLookup, Address: "http://meta.example.com", Reason: scanfacts.FileNameBlocked},
 		{Group: discovery.FileGroupNotChecked, Address: a + "a", Reason: scanfacts.FileNotChecked},
 		{Group: discovery.FileGroupOtherPath, Address: a + "b", Reason: scanfacts.FileOtherPath, Link: a},
 		{Group: discovery.FileGroupNotPage, Address: a + "c", Reason: scanfacts.FileOutside},
@@ -369,9 +368,7 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 	}
 	got, err := ReadScan(ctx, db)
 	must(t, err)
-	// A public site is listed once per host (phase 3.7b, b5): the second entry of public.example.com isn't listed
-	// again, but is counted.
-	listed := slices.Delete(slices.Clone(entries), 4, 5)
+	listed := entries
 	if len(got.FileEntries) != len(listed) {
 		t.Fatalf("%d entries read back, %d written (%d listed)", len(got.FileEntries), len(entries), len(listed))
 	}
@@ -381,7 +378,7 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 		if e != listed[i] {
 			t.Errorf("entry %d read back as %+v, want %+v", i, e, listed[i])
 		}
-		if (w == "") != (e.Group == discovery.FileGroupPublic) || strings.Contains(w, "recognise") {
+		if w == "" || strings.Contains(w, "recognise") {
 			t.Errorf("entry %+v worded %q", e, w)
 		}
 	}
@@ -393,8 +390,8 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 			}
 		}
 	}
-	want := map[string]int{discovery.FileGroupOtherPath: 1, discovery.FileGroupBehind: 1, discovery.FileGroupPublic: 2,
-		discovery.FileGroupLookup: 3, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 15,
+	want := map[string]int{discovery.FileGroupOtherPath: 1, discovery.FileGroupBehind: 1,
+		discovery.FileGroupLookup: 4, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 15,
 		discovery.FileGroupNotChecked: 1, discovery.FileGroupNotRead: 3} // not read: the upload's count, not the hosts listed
 	if !reflect.DeepEqual(got.FileGroupCounts, want) {
 		t.Errorf("counts = %v\nwant     %v", got.FileGroupCounts, want)
@@ -403,8 +400,8 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 
 // Task 126 (phase 3.7a, owed by a3): a file check's counts are in the tables, from its start (the file's
 // addresses) and its entries, as a reader works them out: what discovery's
-// TestFileCheckCountsAreInTheTables has its check write, a file of 2 addresses, no result, 1 public site and 1
-// name HOPS couldn't look up. A site found by trying a path word isn't one of the file's addresses: it isn't
+// TestFileCheckCountsAreInTheTables has its check write, a file of 2 addresses, no result, 1 name leading only to
+// addresses HOPS never opens and 1 name HOPS couldn't look up. A site found by trying a path word isn't one of the file's addresses: it isn't
 // counted as one, so the counts add up.
 func TestAFileChecksCountsAreInTheTables(t *testing.T) {
 	ctx := context.Background()
@@ -414,7 +411,7 @@ func TestAFileChecksCountsAreInTheTables(t *testing.T) {
 	run, err := sink.Start(ctx, discovery.NewScanOf(scan, &discovery.FilePlan{Upload: discovery.FileUploadNotes{Found: 2}}, 100))
 	must(t, err)
 	must(t, sink.AddFileEntries(ctx, run, []FileEntry{
-		{Group: discovery.FileGroupPublic, Address: "public.example.com"},
+		{Group: discovery.FileGroupLookup, Address: "https://meta.example.com", Reason: scanfacts.FileNameBlocked},
 		{Group: discovery.FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed},
 	}))
 	// What the file held, and where its addresses went: the file's own addresses that became results (a path
@@ -434,7 +431,7 @@ func TestAFileChecksCountsAreInTheTables(t *testing.T) {
 	for _, g := range FileGroups {
 		want[g] = 0
 	}
-	want[discovery.FileGroupPublic], want[discovery.FileGroupLookup] = 1, 1
+	want[discovery.FileGroupLookup] = 2
 	if found, rows, groups := counts(); found != 2 || rows != 0 || !reflect.DeepEqual(groups, want) {
 		t.Errorf("counts: found %d, rows %d, groups %v; want 2, 0, %v", found, rows, groups, want)
 	}

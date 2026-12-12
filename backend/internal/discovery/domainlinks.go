@@ -149,7 +149,7 @@ type domainPage struct {
 func newDomainChecker(domain string, dets []Detector, names map[string]string) *domainChecker {
 	fr := newFileResolver()
 	c := &domainChecker{
-		domain: domain, fr: fr, clients: newFileClients(fr),
+		domain: domain, fr: fr, clients: newFileClients(fr, FileZoneHome),
 		dets: map[string]httpFingerprintDetector{}, sem: make(chan struct{}, domainCheckWorkers),
 		pages: map[string]*domainPage{}, owner: map[string]string{}, shared: map[string]bool{},
 		usedBy: map[string]int{}, rows: map[string][]domainRow{}, counts: map[string]int{},

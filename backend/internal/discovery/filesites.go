@@ -4,8 +4,9 @@ package discovery
 // in the file just given, and nothing else: HOPS keeps no list of addresses
 // between checks, and never keeps the file. What one check found is kept with
 // it in the latest-scan tables, like any scan: its rows, its counts and every
-// address that didn't become a row, in a group with why. Public sites are
-// listed by host name only. Deleted with the check.
+// address that didn't become a row, in a group with why. Every address is
+// checked, on your home network or on the internet (owner 2026-12-12).
+// Deleted with the check.
 
 import (
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
@@ -32,8 +33,7 @@ const (
 const (
 	FileGroupOtherPath  = "other-path"  // another path of a row's site, offered in its address box
 	FileGroupBehind     = "behind"      // the address a name of the file forwards to (the name's row says it)
-	FileGroupPublic     = "public"      // not on the home network: counted, listed by host name only
-	FileGroupLookup     = "lookup"      // its name couldn't be looked up (or led nowhere, or wasn't looked up)
+	FileGroupLookup     = "lookup"      // its name couldn't be looked up (or led nowhere, or wasn't looked up, or leads only to addresses HOPS never opens)
 	FileGroupNoAnswer   = "no-answer"   // didn't answer
 	FileGroupNotPage    = "not-page"    // answered, but not with a page a person can open
 	FileGroupNotChecked = "not-checked" // the check stopped before it was checked
@@ -41,13 +41,15 @@ const (
 )
 
 // FileGroups is every group, in the order the results page shows them.
-var FileGroups = []string{FileGroupOtherPath, FileGroupBehind, FileGroupPublic, FileGroupLookup,
-	FileGroupNoAnswer, FileGroupNotPage, FileGroupNotChecked, FileGroupNotRead}
+var FileGroups = []string{FileGroupOtherPath, FileGroupBehind, FileGroupLookup, FileGroupNoAnswer, FileGroupNotPage, FileGroupNotChecked, FileGroupNotRead}
 
 // privateFileGroups hold names or addresses that may be public sites
 // (someone's bookmarks, or a public address a proxy forwards to, never
 // checked): a backup copy never holds them (database/scrub.go uses the same list).
-var privateFileGroups = []string{FileGroupBehind, FileGroupPublic, FileGroupLookup, FileGroupNotRead}
+// "public" is the group a check put public sites in before every address was
+// checked: still left out of a copy of a database that holds it (the list as a
+// whole is phase 3.7c step c4's).
+var privateFileGroups = []string{FileGroupBehind, "public", FileGroupLookup, FileGroupNotRead}
 
 // PrivateFileGroups is privateFileGroups for the backup scrub.
 func PrivateFileGroups() []string { return append([]string(nil), privateFileGroups...) }
@@ -57,6 +59,7 @@ const (
 	LookupFailedText = "HOPS couldn't look up its name"
 	NoAddressText    = "Its name doesn't lead to any address"
 	NotLookedUpText  = "Its name wasn't looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)"
+	NameBlockedText  = "Its name leads only to addresses HOPS never opens"
 	NotCheckedText   = "Not checked: the check stopped first"
 	// OtherPathText leads an other path's reason, then the row's link: once
 	// one path of a site answered, its other paths weren't checked.
