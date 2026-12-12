@@ -133,7 +133,7 @@ func scanResultsTable() Table {
 	cols = append(cols, iconCols()...) // the icon its tile gets: the detector's, or an icon that is already HOPS's
 	cols = append(cols,
 		// The page's own icon: its address only. Its picture is kept in memory while the scan is the latest
-		// and saved through the one door only at Add (owner, 2026-11-28; the memory and Add are phase 3.7).
+		// and saved through the one door only at Add (owner, 2026-11-28).
 		notEmpty("page_icon_url", "TEXT"),
 		// What the screens read of today's raw_fingerprint (ruling C).
 		between("http_code", "INTEGER", 100, 999),

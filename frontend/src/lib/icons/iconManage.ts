@@ -231,8 +231,8 @@ export function uploadTypeProblem(file: Pick<File, 'type' | 'name'>): string | n
 }
 
 /**
- * The editor's one-line description of an image icon (iconUrl) it holds by address (Discovery's detectors and
- * categories, until phase 3.7; a dashboard's icons are pointers, named from their entries): what the address is.
+ * The one-line description of an image icon shown by its address (iconUrl: the icon field's picture, the Add to HOPS
+ * page's; a dashboard's icons are pointers, named from their entries): what the address is.
  * `name`: the picture's name, when the caller knows it.
  */
 export function iconUrlSummary(iconUrl: string, name = ''): string {

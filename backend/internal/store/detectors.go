@@ -22,8 +22,8 @@ import (
 // the built-in it came from and that built-in's fingerprint (decision 9: "Stored whole, marked"), and yours.
 // Their ports and their nine rule lists are rows (today eleven JSON columns).
 //
-// Unwired: today's user_detectors table and discovery's store stay in use until phase 3.7. Checking a
-// detector's patterns and signatures (discovery's ValidateDetector) stays the caller's job; this file keeps
+// Wired since phase 3.7b (b12): Settings › Discovery › Detectors and every scan read and write detectors here; the
+// old user_detectors table is read only when old data is upgraded (oldtables). Checking a detector's patterns and signatures (discovery's ValidateDetector) stays the caller's job; this file keeps
 // what the database holds right.
 //
 // Keep rule: yours are capped at maxDetectorsOfYours; changed built-ins are bounded by HOPS's own list; a

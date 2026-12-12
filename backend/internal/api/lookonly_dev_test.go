@@ -108,9 +108,9 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		t.Fatal("a refused change changed the data")
 	}
 	// Phase 3.2 lifts the refusal for saving dashboards: Save, create, duplicate, delete (one or several), reorder
-	// and the edit lease reach their handlers; phase 3.3 for Move to, Copy to and their Undo (POST only). Removing
-	// unrecognised fields, Discovery's Add (phase 3.7) and every other change stay refused (above). Exactly these,
-	// no more.
+	// and the edit lease reach their handlers; phase 3.3 for Move to, Copy to and their Undo (POST only); the later
+	// phases each open what is listed under their name below (Discovery's Add since phase 3.7b). Removing
+	// unrecognised fields and every other change stay refused (above). Exactly these, no more.
 	want := map[string]bool{
 		"POST /api/dashboards": true, "PUT /api/dashboards/{id}": true, "DELETE /api/dashboards/{id}": true,
 		"POST /api/dashboards/{id}/duplicate": true, "POST /api/dashboards/delete": true, "PUT /api/dashboards/order": true,

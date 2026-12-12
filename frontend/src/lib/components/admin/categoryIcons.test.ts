@@ -289,7 +289,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			await fireEvent.click(within(editor).getByRole('button', { name: /^Save$/ }));
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: `Icon for ${kind} category "Pets"` })).toBeNull());
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-			// Its pointer (Discovery's category: the picture's address, as it stores icons until phase 3.7).
+			// Its pointer (Discovery's categories are on the tables since phase 3.7b b13: an icon is a pointer there too).
 			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: beach.ref }));
 		});
 	});

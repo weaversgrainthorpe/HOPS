@@ -106,7 +106,7 @@ describe('uploads', () => {
 	});
 });
 
-describe('iconUrlSummary (the editor names an image icon it holds by address: Discovery until 3.7)', () => {
+describe('iconUrlSummary (an image icon shown by its address is named from it)', () => {
 	it('names one of yours by its name when it is known, never a guess when not', () => {
 		expect(iconUrlSummary('/icons/abc.png', 'Plex')).toBe('Your icon: Plex');
 		expect(iconUrlSummary('/pictures/abc.png', 'Plex')).toBe('Your icon: Plex');

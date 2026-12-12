@@ -23,9 +23,9 @@ import (
 // can never write into the new scan. Results, left-outs and the rest are written only while the scan runs
 // (ErrScanFinished afterwards); warnings may still be added to a finished scan.
 //
-// The scan engine writes here through ScanSink (phase 3.7a, part by part); the routes read today's discovery
-// store until phase 3.7b. The picture of a page's own icon is held in memory and saved at Add (phase 3.7b);
-// only its address is stored here.
+// The scan engine writes here through ScanSink (since phase 3.7a), and the routes read the latest scan from here
+// (since phase 3.7b). The picture of a page's own icon is held in memory and saved at Add; only its address is
+// stored here.
 
 // Run is scanfacts'.
 type Run = scanfacts.Run
@@ -560,7 +560,7 @@ type Edits struct {
 }
 
 // PageIcon is the Edit… icon choice "the page's own icon": the result keeps it as a candidate until Add, which
-// saves it through the one door (owner, 2026-11-28; phase 3.7).
+// saves it through the one door (owner, 2026-11-28).
 const PageIcon = "page"
 
 // ResultAdded: the result is already a tile (a tile has its address), so it is read-only, as today's promoted rows:
