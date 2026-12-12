@@ -121,6 +121,9 @@ type ShownResult struct {
 	// HOPS for it (GET /api/discovery/scan/results/{id}/page-icon); never the page icon address itself (R1). Not
 	// stored: the routes fill it from the engine's memory (false after a restart, or past what HOPS holds).
 	PageIconHeld bool `json:"pageIconHeld"`
+	// Internet: a file check's row of an internet site: Add fetches its page icon again only from the internet
+	// (never sent to the browser).
+	Internet bool `json:"-"`
 }
 
 // ReadScan reads the latest scan, whole; nil when there is none (never scanned, or cleared).
@@ -342,7 +345,7 @@ func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) er
   d.id, r.confidence, coalesce(c.builtin_key, ''), r.category_id, r.name, coalesce(r.description, ''),
   coalesce(r.icon_choice, ''), coalesce(ic.builtin_key, ''), r.icon_id, coalesce(r.page_icon_url, ''),
   coalesce(r.http_code, 0), coalesce(r.server, ''), coalesce(r.name_source, ''), coalesce(r.file_address, ''),
-  coalesce(r.no_site_name, ''), r.path_word, r.choice,
+  coalesce(r.no_site_name, ''), r.path_word, r.internet, r.choice,
   coalesce(r.edit_name, ''), coalesce(r.edit_url, ''), coalesce(r.edit_description, ''), coalesce(r.edit_icon_choice, ''),
   coalesce(ei.builtin_key, ''), r.edit_icon_id, coalesce(r.edit_colour, ''), r.edit_opacity, r.edit_text_opacity,
   r.edit_icon_opacity, coalesce(r.edit_text_colour, ''), coalesce(r.edit_icon_backing, ''), coalesce(r.edit_open_mode, ''),
@@ -359,12 +362,12 @@ FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON 
 		var detKey, catKey, iconChoice, iconKey, editChoice, editKey string
 		var detID int64
 		var catID, iconID, editIconID, status sql.NullInt64
-		var pathWord, added, edited, gone int
+		var pathWord, internet, added, edited, gone int
 		var dc DomainCheck
 		e := &r.Edits
 		if err := sc.Scan(&r.ID, &r.Host, &r.HostName, &r.Port, &r.URL, &detKey, &detID, &r.Confidence, &catKey, &catID,
 			&r.Name, &r.Description, &iconChoice, &iconKey, &iconID, &r.PageIconURL, &r.HTTPCode, &r.Server, &r.NameSource,
-			&r.FileAddress, &r.NoSiteName, &pathWord, &r.Choice,
+			&r.FileAddress, &r.NoSiteName, &pathWord, &internet, &r.Choice,
 			&e.Name, &e.URL, &e.Description, &editChoice, &editKey, &editIconID, &e.Colour, &e.Opacity, &e.TextOpacity,
 			&e.IconOpacity, &e.TextColour, &e.IconBacking, &e.OpenMode, &e.Size, &e.AwayURL, &status, &e.CheckTimeoutSeconds,
 			&e.CheckMustContain,
@@ -387,7 +390,7 @@ FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON 
 			on := status.Int64 == 1
 			e.StatusCheck = &on
 		}
-		r.PathWord, r.Added, e.Edited = pathWord == 1, added == 1, edited == 1
+		r.PathWord, r.Added, e.Edited, r.Internet = pathWord == 1, added == 1, edited == 1, internet == 1
 		if gone == 1 {
 			r.CategoryNote = discovery.CategoryNote("")
 		}

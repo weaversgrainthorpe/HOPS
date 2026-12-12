@@ -141,6 +141,9 @@ func scanResultsTable() Table {
 		choice("name_source", "TEXT", NameSources),
 		notEmpty("file_address", "TEXT"), // a file check's row: the file's address as written
 		notEmpty("no_site_name", "TEXT"), // a file check's row: the name that gave no site
+		// A file check's row of an internet site: its page icon is fetched again at Add only from the internet,
+		// never from your home network (3.7c review S1).
+		yesNo("internet", "INTEGER NOT NULL DEFAULT 0"),
 		yesNo("path_word", "INTEGER NOT NULL DEFAULT 0"),
 		choice("choice", "TEXT NOT NULL DEFAULT 'none'", ResultChoices),
 		// The admin's Edit… changes (today curate_overrides JSON): empty = HOPS's suggestion.

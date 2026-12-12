@@ -134,7 +134,7 @@ What protects the network HOPS sits on:
   home network (such as 192.168.1.20), or to any network that computer is
   connected to, including the public IPv6 addresses your internet provider
   gives it: HOPS doesn't follow its redirects there, or fetch its icon from
-  there, while checking. HOPS can't recognise
+  there, while checking or when you click **Add**. HOPS can't recognise
   your home's public IPv4 address (only the internet could tell it, and
   HOPS never asks), or a public IPv6 network of your home that its computer
   isn't connected to: a redirect there goes through your router like any

@@ -1201,7 +1201,7 @@ func (r *fileCheckRun) emit(ctx context.Context, clients fileClients, t *fileTri
 		Host: a.Host, HostName: hostname, Port: effectivePort(a, scheme), URL: site,
 		Detector: FileSiteDetectorID, Confidence: ConfidenceMedium, Category: CategoryOther,
 		HTTPCode: ans.status, FileAddress: FileAddressText(a), NoSiteName: r.noSiteName[hostPortKey(a)],
-		PathWord: pathWord, Behind: r.behindNotes[a.Host],
+		PathWord: pathWord, Behind: r.behindNotes[a.Host], Internet: clients.zone == FileZoneInternet,
 	}
 	for _, p := range alts {
 		res.Paths = append(res.Paths, scanfacts.ResultPath{URL: p, Checked: slices.Contains(checkedAlts, p)})

@@ -128,6 +128,48 @@ func TestFileCheckInternetSiteNeverLeadsToHOPSOwnNetworks(t *testing.T) {
 	}
 }
 
+// Add fetches an internet site's page icon that HOPS no longer holds only from the internet, as the check did
+// (3.7c review S1): never from your home network, by its address or by a name that now leads there, and not when
+// HOPS can't read its own computer's networks.
+func TestFetchInternetImageNeverFromHome(t *testing.T) {
+	var hits atomic.Int32
+	icon := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(pngIcon)
+	})
+	home := loopSiteAt(t, "127.0.0.1", 0, icon)
+	withInternetAt(t, "127.0.0.2")
+	cloud := loopSiteAt(t, "127.0.0.2", 0, icon)
+	withFakeFileDNS(t, map[string][]string{"icons.example.com": {"127.0.0.1"}, "cdn.example.com": {"127.0.0.2"}})
+	fetch := func(raw string) (*FetchedImage, error) {
+		u, err := ParseLookupURL(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return FetchInternetImage(context.Background(), u, 1<<20)
+	}
+	for _, raw := range []string{fmt.Sprintf("http://127.0.0.1:%d/i.png", home), fmt.Sprintf("http://icons.example.com:%d/i.png", home)} {
+		img, err := fetch(raw)
+		if fe, ok := IsImageFetchError(err); img != nil || !ok || fe.Reason != NotInternetIconReason {
+			t.Errorf("%s: %v, %v", raw, img, err)
+		}
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("your home network got %d requests for an internet site's icon", n)
+	}
+	if img, err := fetch(fmt.Sprintf("http://cdn.example.com:%d/i.png", cloud)); err != nil || img == nil || hits.Load() != 1 {
+		t.Errorf("the internet site's icon: %v, %v (%d requests)", img, err, hits.Load())
+	}
+	old := ownNetworksOf
+	ownNetworksOf = func() ([]net.Addr, error) { return nil, errors.New("netlink refused") }
+	t.Cleanup(func() { ownNetworksOf = old })
+	img, err := fetch(fmt.Sprintf("http://cdn.example.com:%d/i.png", cloud))
+	if fe, ok := IsImageFetchError(err); img != nil || !ok || fe.Reason != OwnNetworksIconReason || hits.Load() != 1 {
+		t.Errorf("own networks unreadable: %v, %v", img, err)
+	}
+}
+
 // An internet site in the file is checked like a home one: its row has its page's name and its own icon, held
 // for Add, whether it is written as a name or as its address.
 func TestFileCheckOpensAnInternetSite(t *testing.T) {
@@ -150,7 +192,7 @@ func TestFileCheckOpensAnInternetSite(t *testing.T) {
 			if len(rows) != 1 {
 				t.Fatalf("rows = %+v, entries = %+v", rows, d.entries)
 			}
-			if r := rows[0]; r.Name != "Example Cloud" || r.URL != fileURLWith(a, "http") || !strings.HasSuffix(r.PageIconURL, "/i.png") {
+			if r := rows[0]; r.Name != "Example Cloud" || r.URL != fileURLWith(a, "http") || !strings.HasSuffix(r.PageIconURL, "/i.png") || !r.Internet {
 				t.Errorf("row = %+v", r)
 			}
 			if icon, ok := o.FoundIcon(1); !ok || !strings.HasPrefix(icon.DataURL(), "data:image/png") {
@@ -181,7 +223,7 @@ func TestFileCheckNameWithAHomeAddressStaysHome(t *testing.T) {
 	// The internet address first: a dial that tried every address would open it.
 	withFakeFileDNS(t, map[string][]string{"nas.example.com": {"127.0.0.2", "127.0.0.1"}})
 	_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "nas.example.com", Port: port}}, nil)
-	if len(rows) != 1 || rows[0].Name != "NAS" {
+	if len(rows) != 1 || rows[0].Name != "NAS" || rows[0].Internet {
 		t.Fatalf("rows = %+v", rows)
 	}
 	if home.Load() == 0 || internet.Load() != 0 {

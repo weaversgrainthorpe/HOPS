@@ -333,7 +333,9 @@ type fetchedIcon struct {
 }
 
 // fetchPageIcons fetches the page icon address of each row at idx (each address once), bgCopyWorkers at a time,
-// within copyReplyBudget: one the time runs out on is said as out of time, never left out.
+// within copyReplyBudget: one the time runs out on is said as out of time, never left out. An internet site's
+// (a file check's row of one) is fetched only from the internet, as the check fetched it
+// (discovery.FetchInternetImage; an address an internet row shares with a home row too).
 func (r *Router) fetchPageIcons(ctx context.Context, rows []store.ShownResult, idx []int) map[string]fetchedIcon {
 	ctx, cancel := context.WithTimeout(ctx, r.copyReplyBudget())
 	defer cancel()
@@ -341,9 +343,13 @@ func (r *Router) fetchPageIcons(ctx context.Context, rows []store.ShownResult, i
 	var mu sync.Mutex
 	pictures := map[string][]byte{}
 	var addrs []string
+	internetOnly := map[string]bool{}
 	for _, i := range idx {
 		if a := rows[i].PageIconURL; a != "" {
 			addrs = append(addrs, a)
+			if rows[i].Internet {
+				internetOnly[a] = true
+			}
 		}
 	}
 	batch := copyEach(ctx, addrs, func(ctx context.Context, raw string) copyOutcome {
@@ -351,7 +357,12 @@ func (r *Router) fetchPageIcons(ctx context.Context, rows []store.ShownResult, i
 		if err != nil {
 			return copyOutcome{Kind: whyNotPicture, Reason: whyNotAddress}
 		}
-		img, err := discovery.FetchImage(ctx, u, limit, pictureCopyLookup)
+		var img *discovery.FetchedImage
+		if internetOnly[raw] {
+			img, err = discovery.FetchInternetImage(ctx, u, limit)
+		} else {
+			img, err = discovery.FetchImage(ctx, u, limit, pictureCopyLookup)
+		}
 		if err != nil {
 			return fetchFailure(err, uploadIcon.largest, limit)
 		}

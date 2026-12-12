@@ -639,6 +639,41 @@ func TestAddFromTheLatestScanPageIcons(t *testing.T) {
 	}
 }
 
+// An internet site's page icon (a file check's row of one) that HOPS no longer holds is fetched again only from
+// the internet (3.7c review S1): one whose address is on your home network isn't fetched, and its tile is added
+// without it, said; a home row's is fetched as before.
+func TestAddFetchesAnInternetSitesPageIconOnlyFromTheInternet(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	seedTransfer(t, r)
+	site := newIconSite(t) // on this computer: your home network
+	ids := latestRows(t, r,
+		store.NewResult{Name: "Cloud", URL: "http://cloud.example.com/", PageIconURL: site.URL + "/favicon.ico?cloud", Internet: true},
+		store.NewResult{Name: "Home", URL: "http://192.0.2.6/", PageIconURL: site.URL + "/favicon.ico"})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := assembled(t, r, "lab")
+	code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf)
+	if code != http.StatusOK || body["promoted"] != float64(2) {
+		t.Fatalf("add: %d %v", code, body)
+	}
+	icons := map[string]string{}
+	for _, it := range newTiles(assembled(t, r, "lab"), before) {
+		icons[it.Name] = it.Icon
+	}
+	if icons["Cloud"] != "" || !strings.HasPrefix(icons["Home"], "yours:") {
+		t.Errorf("icons: %v", icons)
+	}
+	if n := site.count("/favicon.ico"); n != 1 {
+		t.Errorf("your home network was asked %d times, want once (the home row's icon only)", n)
+	}
+	want := `Added "Cloud" without its icon: HOPS couldn't get the picture from its page again (its address leads into ` +
+		`your home network, and HOPS gets an internet site's icon only from the internet). To give it one, edit the ` +
+		`tile on its dashboard and choose an icon in its Edit….`
+	if w := fmt.Sprint(body["warning"]); !strings.Contains(w, want) || strings.Contains(w, `"Home"`) {
+		t.Errorf("the warning %q, want %q", w, want)
+	}
+}
+
 // More tiles without their icons than the answer lists: the first ten are named, then how many more (R2: a capped
 // list says so).
 func TestAddFromTheLatestScanCountsTheIconsItCouldntGetPastTen(t *testing.T) {

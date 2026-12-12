@@ -61,9 +61,42 @@ const copyImageAddress = "Copy the image's own address: right-click the picture 
 // FetchImage fetches u (an http(s) address from ParseLookupURL) and returns the
 // picture, or an *ImageFetchError.
 func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.LookupFunc) (*FetchedImage, error) {
+	return fetchImageWith(ctx, lookupClient(lookup), u, max)
+}
+
+// NotInternetIconReason: why FetchInternetImage didn't fetch a picture whose address leads into your home network.
+const NotInternetIconReason = "its address leads into your home network, and HOPS gets an internet site's icon only from the internet"
+
+// OwnNetworksIconReason: why FetchInternetImage didn't fetch a picture when HOPS couldn't read its own computer's
+// network addresses (it can't tell your home network from the internet).
+const OwnNetworksIconReason = "HOPS couldn't read the network addresses of the computer it runs on, so it can't tell " +
+	"your home network from the internet"
+
+// FetchInternetImage fetches u as FetchImage does, but only from the internet, as a file check fetches an internet
+// site's icon (3.7c review S1): u's name is looked up once and dialled only at its internet addresses, pinned
+// (never your home network, HOPS's own computer or the networks it is connected to: ownNetworks, read now), and
+// followed through one redirect at most, to the same name. Add uses it for an internet site's page icon HOPS no
+// longer holds. Refused: an *ImageFetchError whose Reason is NotInternetIconReason or OwnNetworksIconReason.
+func FetchInternetImage(ctx context.Context, u *url.URL, max int64) (*FetchedImage, error) {
+	own, err := ownNetworks()
+	if err != nil {
+		slog.Error("icon from an internet site: couldn't read this computer's network addresses", "component", "icons", "error", err)
+		return nil, &ImageFetchError{Reason: OwnNetworksIconReason, Words: OwnNetworksIconReason}
+	}
+	fr := newFileResolver()
+	fr.own = own
+	return fetchImageWith(ctx, fileFollowClient(fr.dialIn(FileZoneInternet)), u, max)
+}
+
+// fetchImageWith is FetchImage over client.
+func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max int64) (*FetchedImage, error) {
 	ctx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	defer cancel()
-	snap, _, err := lookupFetchAccept(ctx, lookupClient(lookup), u.String(), max+1, acceptPicture)
+	snap, _, err := lookupFetchAccept(ctx, client, u.String(), max+1, acceptPicture)
+	if errors.Is(err, errNotInternet) {
+		slog.Info("icon from an internet site: not fetched, its address leads into the home network", "component", "icons", "host", u.Hostname())
+		return nil, &ImageFetchError{Reason: NotInternetIconReason, Words: NotInternetIconReason}
+	}
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
 		reason, unreached := fetchErrorReason(err)
