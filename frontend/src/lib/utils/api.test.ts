@@ -387,8 +387,9 @@ describe('the latest scan: one address, the wire form', () => {
 		vi.stubGlobal('fetch', f);
 		return f;
 	};
+	// The call's own request: the last one (the file check asks for the upload limits first).
 	const sent = (f: ReturnType<typeof vi.fn>) => {
-		const [url, init] = f.mock.calls[0] as [string, RequestInit | undefined];
+		const [url, init] = f.mock.calls.at(-1) as [string, RequestInit | undefined];
 		return { url: String(url), method: init?.method ?? 'GET', body: init?.body };
 	};
 
@@ -454,6 +455,23 @@ describe('the latest scan: one address, the wire form', () => {
 		const api = await import('./api');
 		answering({ error: 'A network scan is running. Give HOPS this file again when the scan finishes.' }, 409);
 		await expect(api.uploadFileCheck('nas.lan')).rejects.toThrow('A network scan is running. Give HOPS this file again when the scan finishes.');
+	});
+
+	// c2c: a big file can take HOPS minutes to read on a small computer. A connection lost meanwhile (no answer, or a
+	// proxy's 502/504 page) leaves it unknown whether the check started: said in words, with where to look.
+	it('a lost connection says the check may have started, and where to see it', async () => {
+		const api = await import('./api');
+		expect(api.FILE_CHECK_OUTCOME_UNKNOWN).toMatch(/Settings › Discovery/);
+		const failing = (fail: () => Promise<Response>) =>
+			vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/discovery/scan/file') ? fail() : new Response('{}'))));
+		failing(async () => { throw new TypeError('Failed to fetch'); });
+		await expect(api.uploadFileCheck('nas.lan')).rejects.toThrow(api.FILE_CHECK_OUTCOME_UNKNOWN);
+		failing(async () => new Response('<html>Gateway Time-out</html>', { status: 504 }));
+		await expect(api.uploadFileCheck('nas.lan')).rejects.toThrow(api.FILE_CHECK_OUTCOME_UNKNOWN);
+		// HOPS's own refusal is its words, never "may have started".
+		failing(async () => new Response(JSON.stringify({ error: 'HOPS is already reading another file. Try again in a moment.' }), { status: 503 }));
+		await expect(api.uploadFileCheck('nas.lan')).rejects.toThrow('HOPS is already reading another file. Try again in a moment.');
+		expect(api.FILE_CHECK_OUTCOME_UNKNOWN).not.toMatch(/fetch|TypeError|504|gateway/i);
 	});
 
 	it("a row's held page icon comes from HOPS itself, as a picture inside the page", async () => {

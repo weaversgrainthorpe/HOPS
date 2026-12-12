@@ -2021,6 +2021,12 @@ export async function getHeldPageIcon(id: number): Promise<string> {
   return `data:${kind};base64,${btoa(text)}`;
 }
 
+/** A file check whose answer never came: HOPS may have started the check, so where to look, and what then. */
+export const FILE_CHECK_OUTCOME_UNKNOWN =
+  "The connection to HOPS was lost before it answered, so this page can't tell whether the check started (a big " +
+  'file can take HOPS several minutes to read on a small computer). Open Settings › Discovery in a few minutes: if ' +
+  "the check isn't there, give HOPS the file again.";
+
 /**
  * POST /api/discovery/scan/file: Sites from a file's Find sites. A file with addresses starts a check of them (it
  * replaces the latest scan; `scan` is the check, absent only when it couldn't be read back, which `messages` says);
@@ -2030,11 +2036,19 @@ export async function uploadFileCheck(text: string): Promise<FileCheckAnswer> {
   // The server reads at most the Largest import file setting: a bigger text is refused here, before it is sent.
   const tooBig = await checkUploadSize('fileSites', new Blob([text]));
   if (tooBig) throw new Error(tooBig);
-  const r = (await fetchAPI('/discovery/scan/file', {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-    body: text,
-  })) as FileCheckAnswer | null;
+  let r: FileCheckAnswer | null;
+  try {
+    r = (await fetchAPI('/discovery/scan/file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: text,
+    })) as FileCheckAnswer | null;
+  } catch (e) {
+    // HOPS reads the file inside this request (minutes for a big one on a small computer): with no answer, or a
+    // proxy's page instead of HOPS's, the check may have started anyway (c2c).
+    if (e instanceof Error && e.message !== 'SESSION_EXPIRED' && outcomeUnknown(e)) throw new Error(FILE_CHECK_OUTCOME_UNKNOWN);
+    throw e;
+  }
   if (!r?.upload || typeof r.upload.found !== 'number') throw new Error("HOPS didn't say what it found in the file. Give it the file again.");
   return { ...r, messages: Array.isArray(r.messages) ? r.messages : [] };
 }
