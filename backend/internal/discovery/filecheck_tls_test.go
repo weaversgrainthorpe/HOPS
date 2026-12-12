@@ -172,6 +172,34 @@ func TestFileCheckVerifiesAnInternetSitesCertificate(t *testing.T) {
 	addsUp(t, notesOf(t, o).Summary)
 }
 
+// A site whose certificate isn't valid gets no icon at all (owner ruling N1; 3.7c re-check R1): not even the
+// built-in icon named after its address, which a row with no icon of its own otherwise gets (siteIcon). github.com
+// (looked up as 127.0.0.2, here the internet) has a built-in icon.
+func TestFileCheckGivesASiteWhoseCertificateIsntValidNoBuiltInIcon(t *testing.T) {
+	withInternetAt(t, "127.0.0.2")
+	ca := newTestCA(t)
+	withInternetRoots(t, ca)
+	if siteIcon("https://github.com/") == "" {
+		t.Fatal("github.com has no built-in icon, so this test would prove nothing")
+	}
+	var hits atomic.Int32
+	port := tlsSiteAt(t, "127.0.0.2", leaf(t, nil, "github.com"), appPage("GitHub", &hits))
+	withFakeFileDNS(t, map[string][]string{"github.com": {"127.0.0.2"}})
+	o, _, d, rows := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "github.com", Port: port}}, nil)
+	if len(rows) != 1 {
+		t.Fatalf("rows = %+v, entries = %+v", rows, d.entries)
+	}
+	if r := rows[0]; !r.CertNotValid || !r.Internet || r.Icon != "" || r.PageIconURL != "" {
+		t.Errorf("a certificate that isn't valid: row = %+v, want no icon at all", r)
+	}
+	if _, held := o.FoundIcon(1); held {
+		t.Error("an icon is held")
+	}
+	if hits.Load() != 0 {
+		t.Error("the icon was fetched from a site whose certificate isn't valid")
+	}
+}
+
 // A redirect from an internet site is checked the same way: where it leads must have a valid certificate too, or
 // HOPS uses nothing from the page it reaches.
 func TestFileCheckVerifiesAnInternetSitesRedirects(t *testing.T) {
