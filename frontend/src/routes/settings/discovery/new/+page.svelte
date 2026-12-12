@@ -266,8 +266,8 @@
     <h2 class="section-title">New discovery scan</h2>
   </header>
   <p class="lede">
-    Choose the addresses to scan and how thoroughly. HOPS runs the scan itself, so you can leave this page: the results
-    are kept in Discovery.
+    Choose the addresses to scan and how thoroughly. HOPS runs the scan itself, so you can leave this page. A new scan
+    replaces your latest scan or check; its results show on Settings › Discovery.
   </p>
 
 

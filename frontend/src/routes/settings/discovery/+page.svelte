@@ -1061,7 +1061,7 @@
         <EmptyState icon="mdi:magnify-close" data-testid={fromFile ? 'file-empty' : undefined}>
           {#if fromFile}
             {#if scan.file?.countsWords}
-              No address from your file became a site to add. The groups above say where each one went, and why.
+              The groups above say where each address went.
             {:else}
               The check finished with no sites to add, and HOPS can't say why: the note above says what went wrong.
             {/if}

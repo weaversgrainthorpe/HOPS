@@ -1121,7 +1121,8 @@ describe('a file check: where every address went (Task 142)', () => {
   it('nothing to add: says the groups above say where each address went', async () => {
     serve(fileScan({ file: { ...facts({ found: 2 }), countsWords: 'Your file had 2 addresses.' }, fileGroupCounts: { 'no-answer': 2 }, fileEntries: [entry('no-answer', 'http://192.0.2.4:81', 'nothing answered'), entry('no-answer', 'http://192.0.2.5:81', 'nothing answered')] }));
     render(Page);
-    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/No address from your file became a site to add\. The groups above say where each one went, and why\./));
+    // Phase 3.7c c8: the counts line above already leads with why nothing became a result; this never repeats it.
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent?.trim()).toBe('The groups above say where each address went.'));
   });
 
   it("what the file held can't be said: neutral words that claim no reason", async () => {

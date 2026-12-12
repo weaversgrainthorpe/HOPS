@@ -49,6 +49,17 @@ beforeEach(() => {
   state.url = new URL('http://localhost/settings/discovery/new');
 });
 
+// Phase 3.7c c8: the lede says a new scan replaces the latest scan or check, and where its results show.
+describe('New discovery scan: the lede', () => {
+  it('says a new scan replaces the latest scan or check, and that its results show on Settings › Discovery', async () => {
+    render(Page);
+    await waitFor(() => expect(document.querySelector('.lede')).toBeTruthy());
+    expect((document.querySelector('.lede')?.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe(
+      'Choose the addresses to scan and how thoroughly. HOPS runs the scan itself, so you can leave this page. A new ' +
+      'scan replaces your latest scan or check; its results show on Settings › Discovery.');
+  });
+});
+
 describe('New discovery scan: no home domain', () => {
   it('has no home domain field and no guessing text; an empty Your domain is sent as none', async () => {
     render(Page);
