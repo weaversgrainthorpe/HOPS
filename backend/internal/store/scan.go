@@ -9,10 +9,8 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
-	"log/slog"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 // Discovery's latest scan as rows (design §2.11; plan phase 1.7; Task 197, owner: "Latest only, until next").
@@ -105,10 +103,8 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 		return Run{}, nothingChanged(failure(scanWriteFailed, "making the scan's run token", err))
 	}
 	run := Run{Token: token, StartedAt: n.At}
-	var hadNames bool
 	err = inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
-		var err error
-		if hadNames, err = clearScan(ctx, q); err != nil {
+		if err := clearScan(ctx, q); err != nil {
 			return err
 		}
 		cols := []string{"id", "source", "ranges", "intensity", "domain_tried", "state", "started_at", "finished_at",
@@ -132,7 +128,6 @@ func StartScan(ctx context.Context, db *sql.DB, n NewScan) (Run, error) {
 	if err != nil {
 		return Run{}, nothingChanged(err)
 	}
-	emptyJournalOfNames(ctx, db, hadNames)
 	err = inTxAs(ctx, db, scanWriteFailed, func(q querier) error {
 		sets := "state = 'running', finished_at = NULL, failure = NULL"
 		var args []any
@@ -168,70 +163,22 @@ func (e startNothingChanged) Unwrap() []error { return []error{e.err, scanfacts.
 
 // ClearScan empties the latest scan (Clear on Settings › Discovery).
 func ClearScan(ctx context.Context, db *sql.DB) error {
-	var hadNames bool
-	err := inTxAs(ctx, db, changeFailed, func(q querier) error {
-		var err error
-		hadNames, err = clearScan(ctx, q)
-		return err
-	})
-	if err == nil {
-		emptyJournalOfNames(ctx, db, hadNames)
-	}
-	return err
+	return inTxAs(ctx, db, changeFailed, func(q querier) error { return clearScan(ctx, q) })
 }
 
 // clearScan deletes every row of the scan tables inside q, then the thin rows of built-ins only the
-// results used (decision 2). It answers whether a file check's addresses were among them (emptyJournalOfNames).
-func clearScan(ctx context.Context, q querier) (bool, error) {
+// results used (decision 2).
+func clearScan(ctx context.Context, q querier) error {
 	if _, err := deleteResults(ctx, q, `1`); err != nil {
-		return false, err
+		return err
 	}
-	hadNames := false
 	for _, t := range []string{"scan_slow_host_ports", "scan_slow_hosts", "scan_left_out", "scan_hosts",
 		"scan_gateway_ports", "scan_gateway", "scan_file_entries", "scan_warnings", "scan"} {
-		r, err := q.ExecContext(ctx, `DELETE FROM `+t)
-		if err != nil {
-			return false, failure(scanWriteFailed, "removing the previous scan's "+t, err)
-		}
-		if t == "scan_file_entries" {
-			n, _ := r.RowsAffected()
-			hadNames = n > 0
+		if _, err := q.ExecContext(ctx, `DELETE FROM `+t); err != nil {
+			return failure(scanWriteFailed, "removing the previous scan's "+t, err)
 		}
 	}
-	return hadNames, nil
-}
-
-// emptyJournalOfNames empties the write-ahead log once a file check's addresses (public sites' names among
-// them) were deleted (Task 142): secure_delete overwrites them in the database, and the checkpoint moves that
-// into the database and truncates the log, so no copy of them stays readable on disk. A checkpoint that can't
-// (something still reading the database) is never left at that: db is marked (namesLeftOnDisk), Settings ›
-// Discovery says so (NamesLeftOnDiskWords), and the next clear or start tries again, names of its own or not.
-// A restart empties the log too (closing the database checkpoints it), which is why the mark is kept in memory.
-func emptyJournalOfNames(ctx context.Context, db *sql.DB, hadNames bool) {
-	if _, left := namesLeftOnDisk.Load(db); !hadNames && !left {
-		return
-	}
-	var busy, logPages, done int
-	if err := db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &done); err != nil || busy != 0 {
-		slog.Warn("discovery: couldn't empty the journal after deleting a file check's addresses",
-			"component", "discovery", "busy", busy, "error", err)
-		namesLeftOnDisk.Store(db, true)
-		return
-	}
-	namesLeftOnDisk.Delete(db)
-}
-
-// namesLeftOnDisk holds each database whose write-ahead log may still hold a deleted file check's addresses
-// (emptyJournalOfNames).
-var namesLeftOnDisk sync.Map // *sql.DB -> true
-
-// NamesLeftOnDiskWords says, for Settings › Discovery, that a deleted file check's addresses may still be readable
-// in HOPS's database files on this computer and what to do, or "" when they are not.
-func NamesLeftOnDiskWords(db *sql.DB) string {
-	if _, left := namesLeftOnDisk.Load(db); !left {
-		return ""
-	}
-	return namesLeftOnDiskText
+	return nil
 }
 
 // deleteResults deletes the results where (with args), with their lists, and the thin rows of the built-ins

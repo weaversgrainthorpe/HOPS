@@ -527,10 +527,10 @@ func TestSmokeLatestScanRoutesNoFiveHundred(t *testing.T) {
 	waitIdle(t, r)
 }
 
-// A cleared file check whose addresses HOPS couldn't yet wipe from its database files (something was still
-// reading the database) is said on Settings › Discovery, in the latest scan's problems, never only logged; the
-// next clear tries again and the words go once it worked.
-func TestNamesStillOnDiskAfterAClearAreSaidOnSettingsDiscovery(t *testing.T) {
+// Phase 3.7c E2 (a): Clear no longer wipes a file check's addresses from the database files on disk, so Settings ›
+// Discovery has nothing to say about addresses left there, even when something was still reading the database as
+// the check was cleared.
+func TestAClearedFileCheckLeavesNoNoticeAboutItsAddresses(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "hops.db")
 	db, err := database.Open(path)
@@ -564,30 +564,14 @@ func TestNamesStillOnDiskAfterAClearAreSaidOnSettingsDiscovery(t *testing.T) {
 	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusOK || resp["cleared"] != true {
 		t.Fatalf("clear: %d %v", code, resp)
 	}
-	said := func() string {
-		t.Helper()
-		code, resp := c.do(http.MethodGet, "/api/discovery/scan", nil)
-		if code != http.StatusOK {
-			t.Fatalf("latest scan: %d %v", code, resp)
-		}
-		problems, _ := resp["problems"].([]any)
-		for _, p := range problems {
-			if s, _ := p.(string); strings.Contains(s, "your last file check") {
-				return s
-			}
-		}
-		return ""
+	code, resp := c.do(http.MethodGet, "/api/discovery/scan", nil)
+	if code != http.StatusOK || resp["scan"] != nil {
+		t.Fatalf("latest scan after Clear: %d %v", code, resp)
 	}
-	if w := said(); !strings.Contains(w, "couldn't yet wipe") || !strings.Contains(w, "Settings › Global settings") {
-		t.Fatalf("the addresses are still on disk; Settings › Discovery says %q", w)
+	if p, has := resp["problems"]; has {
+		t.Errorf("Settings › Discovery says %v after a clear, want nothing", p)
 	}
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
-	}
-	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusOK || resp["cleared"] != true {
-		t.Fatalf("second clear: %d %v", code, resp)
-	}
-	if w := said(); w != "" {
-		t.Errorf("the next clear wiped them, but Settings › Discovery still says %q", w)
 	}
 }
