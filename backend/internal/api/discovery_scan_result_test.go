@@ -186,26 +186,25 @@ func TestAResultNoLongerThereIsSaidAsGone(t *testing.T) {
 	}
 }
 
-// A row already a tile is read-only: refused (409), named as its tile is (the name typed in Edit… before Add), at
-// the address the tile has, saying what to do instead.
+// A row already a tile (a tile has the address HOPS found for it) is read-only: refused (409), named as its tile is
+// (the name typed in Edit… before Add), at the address the tile has, saying what to do instead.
 func TestAnAddedResultIsRefusedNamingItsTile(t *testing.T) {
 	r, c, tables := latestScanRouter(t, nil)
 	t.Cleanup(r.discoveryOrch.Stop)
 	_, id := finishedInTables(t, tables)
-	if code, resp := c.do(http.MethodPatch, resultPath(id), map[string]any{"edits": map[string]any{"name": "Films",
-		"url": "http://192.0.2.10/web/"}}); code != http.StatusOK {
+	if code, resp := c.do(http.MethodPatch, resultPath(id), map[string]any{"edits": map[string]any{"name": "Films"}}); code != http.StatusOK {
 		t.Fatalf("edit: %d %v", code, resp)
 	}
 	if _, err := tables.DB.Exec(`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1);
 INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
 INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Films');
-INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.0.2.10/web/');`); err != nil {
+INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.0.2.10/');`); err != nil {
 		t.Fatal(err)
 	}
 	for _, body := range []map[string]any{{"choice": "ticked"}, {"edits": map[string]any{"name": "Twice"}}, {"category": "media"}} {
 		code, resp := c.do(http.MethodPatch, resultPath(id), body)
 		msg, _ := resp["error"].(string)
-		if code != http.StatusConflict || !strings.HasPrefix(msg, `"Films" at http://192.0.2.10/web/ is already a tile on a dashboard`) ||
+		if code != http.StatusConflict || !strings.HasPrefix(msg, `"Films" at http://192.0.2.10/ is already a tile on a dashboard`) ||
 			!strings.Contains(msg, "nothing was changed") || !strings.Contains(msg, "edit the tile on its dashboard") {
 			t.Errorf("%v: %d %v", body, code, resp)
 		}
