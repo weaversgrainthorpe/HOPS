@@ -139,4 +139,19 @@ describe('HelpModal', () => {
     expect(bullets(entry(body, 'Bring in dashboards from elsewhere'))).toEqual(['Replace', 'Keep both', 'Skip']);
     expect(textOf(entry(body, 'Your own icons'))).toMatch(/choose from the about [\d,]+ built-in ones or your own/);
   });
+
+  // Task R3.7c c12: Discovery keeps only the latest scan or file check, on Settings › Discovery, with Clear; a file
+  // check opens every address, internet sites too; Added is a tile with exactly the row's address.
+  it('says Discovery keeps the latest scan on Settings › Discovery, and a file check checks internet sites too', async () => {
+    const body = await features();
+    const again = bullets(entry(body, 'Scan again later'));
+    expect(again[0]).toBe('Settings › Discovery keeps your latest scan or file check, so you can pick from it later. A new scan or check replaces it, and Clear at the top of the page empties it.');
+    expect(again[1]).toBe('Click Re-scan, beside the scan\'s line on Settings › Discovery, to run the same scan again, or Edit & re-scan to change it first.');
+    expect(again[2]).toMatch(/^A result whose address is exactly a tile's is marked Added and can't be added again\./);
+    expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('checks every address in a file you already have');
+    expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('sites on your home network and on the internet');
+    const text = textOf(body);
+    expect(text).not.toMatch(/Open a scan|what's new or changed|backgrounds and scans stay/);
+    expect(text).toContain('backgrounds and latest Discovery scan stay');
+  });
 });

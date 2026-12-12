@@ -369,7 +369,7 @@
                 <p>Let HOPS find the web apps, NAS drives, printers and other devices already on your network, so you don't type them in one by one:</p>
                 <ul>
                   <li>On Settings › Discovery, click <strong>New scan</strong>.</li>
-                  <li>Type the addresses to look at (for example 192.168.1.1-254) and choose how thorough.</li>
+                  <li>Type the addresses to look at (for example 192.168.1.1-254), choose how thorough, and click <strong>Start scan</strong>. The results fill in on Settings › Discovery, and you can leave the page while it runs.</li>
                   <li>Tick what you want in the results and click <strong>Add … to dashboard</strong>; each kind of thing gets its own folder.</li>
                 </ul>
                 <p>Nothing is added until you tick it. It's a head start, not a full list: expect a few misses and a few wrong guesses.</p>
@@ -392,7 +392,7 @@
               <div>
                 <strong>Already have a list of your sites?</strong>
                 <ul>
-                  <li>Settings › Discovery › <strong>Sites from a file</strong> checks the addresses in a file you already have, such as exported browser bookmarks or your reverse proxy's settings, the same way a scan does.</li>
+                  <li>Settings › Discovery › <strong>Sites from a file</strong> checks every address in a file you already have, such as exported browser bookmarks or your reverse proxy's settings, the same way a scan does: sites on your home network and on the internet. HOPS reads each page's name and copies its icon into HOPS. Choose the file, then click <strong>Check file</strong>; the results show on Settings › Discovery.</li>
                   <li>If you also open your sites by name through your own domain, type it in <strong>Your domain</strong> on the New scan page, so tiles get those names instead of bare addresses.</li>
                 </ul>
               </div>
@@ -402,8 +402,9 @@
               <div>
                 <strong>Scan again later</strong>
                 <ul>
-                  <li>Open a scan on Settings › Discovery and click <strong>Re-scan</strong> to see what's new or changed.</li>
-                  <li>Anything you already have as a tile stays in the list, unticked, marked <strong>Already a tile</strong>.</li>
+                  <li>Settings › Discovery keeps your latest scan or file check, so you can pick from it later. A new scan or check replaces it, and <strong>Clear</strong> at the top of the page empties it.</li>
+                  <li>Click <strong>Re-scan</strong>, beside the scan's line on Settings › Discovery, to run the same scan again, or <strong>Edit &amp; re-scan</strong> to change it first.</li>
+                  <li>A result whose address is exactly a tile's is marked <strong>Added</strong> and can't be added again. One already on your dashboards in another way, such as another page of the site or a tile's away link, stays in the list, unticked, marked <strong>Already a tile</strong>.</li>
                   <li>If HOPS doesn't recognise something of yours, Settings › Discovery › <strong>Diagnostics</strong> lists what it couldn't name, and <strong>Create detector</strong> teaches it.</li>
                 </ul>
               </div>
@@ -682,7 +683,7 @@
               <Icon icon="mdi:refresh" width="24" />
               <div>
                 <strong>Start again</strong>
-                <p>Settings › <strong>Factory reset</strong> deletes every dashboard, tab, folder and tile and puts back HOPS's starting dashboards. Your settings, icons, backgrounds and scans stay, and HOPS takes a safety backup first, so you can restore it from Settings › Backups. Which to choose:</p>
+                <p>Settings › <strong>Factory reset</strong> deletes every dashboard, tab, folder and tile and puts back HOPS's starting dashboards. Your settings, icons, backgrounds and latest Discovery scan stay, and HOPS takes a safety backup first, so you can restore it from Settings › Backups. Which to choose:</p>
                 <ul>
                   <li><strong>Factory reset</strong> to clear out your dashboards.</li>
                   <li><strong>Restore</strong> a backup to go back to how things were on a given day.</li>
