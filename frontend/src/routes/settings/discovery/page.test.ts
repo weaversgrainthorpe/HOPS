@@ -900,8 +900,11 @@ describe('already on your dashboards', () => {
     expect(tickOf(container, 1).checked).toBe(false);
     expect(tickOf(container, 3).checked).toBe(false);
     expect(tickOf(container, 4).checked).toBe(false);
+    // Its Tile address (typed) is a tile's, but not the address HOPS found: Already a tile, still changeable.
+    expect((screen.getByLabelText('Tile address for Radarr') as HTMLInputElement).disabled).toBe(false);
+    expect(tickOf(container, 4).disabled).toBe(false);
     expect(screen.getByTestId('already-count').textContent).toBe('3 are already on your dashboards (left unticked).');
-    expect(screen.getByTestId('already-rule').textContent).toBe('A site is already on your dashboards when a tile there has the same web address (its row is marked Added), or has another page of the site or the same address as its away link (its row is marked Already a tile).');
+    expect(screen.getByTestId('already-rule').textContent).toBe('A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or has the address you typed as its Tile address, another page of the site or the same address as its away link (its row is marked Already a tile).');
   });
 
   it("Task 164: a row's Tile address switched to its address re-evaluates the mark: a tile there marks it, and its default tick goes", async () => {

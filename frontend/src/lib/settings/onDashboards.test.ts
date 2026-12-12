@@ -127,7 +127,7 @@ describe('already on your dashboards', () => {
 		});
 		it('the one rule, in plain words', () => {
 			expect(ALREADY_RULE).toBe(
-				'A site is already on your dashboards when a tile there has the same web address (its row is marked Added), or has another page of the site or the same address as its away link (its row is marked Already a tile).'
+				'A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or has the address you typed as its Tile address, another page of the site or the same address as its away link (its row is marked Already a tile).'
 			);
 		});
 	});

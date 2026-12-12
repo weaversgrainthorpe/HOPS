@@ -115,8 +115,9 @@ type ShownResult struct {
 	// GatewayNote: this row is on this computer's gateway and the scan checked it: the gateway's words ("Your
 	// router (this computer's gateway)"); "" otherwise (labelGatewayRows).
 	GatewayNote string `json:"gatewayNote,omitempty"`
-	// Added: a tile has this result's address (its edited one when it has one), worked out now by the one "same
-	// address" rule (LinkKey; R15).
+	// Added: a tile has this result's own address (the one HOPS found, never one typed in Edit…), worked out now by
+	// the one "same address" rule (LinkKey; R15). A row whose typed address is a tile's isn't Added: the browser
+	// marks it Already a tile, and it can still be changed (controller, 2026-12-12).
 	Added bool `json:"added"`
 	// PageIconHeld: HOPS holds the picture of this row's page icon in memory from the scan, so the browser may ask
 	// HOPS for it (GET /api/discovery/scan/results/{id}/page-icon); never the page icon address itself (R1). Not
@@ -341,7 +342,7 @@ func readResults(ctx context.Context, q querier, s *LatestScan) error {
 // change to one row reads that row, not the whole scan; review 3.7b N7).
 func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) error {
 	at := map[int64]int{}
-	// Added: a tile has the row's own address (its edited one when it has one), by the one rule (LinkKey).
+	// Added: a tile has the row's own address (never one typed in Edit…), by the one rule (LinkKey).
 	tiles, err := tileLinkKeys(ctx, q)
 	if err != nil {
 		return err
@@ -383,11 +384,7 @@ FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON 
 			&dc.Outcome, &dc.URL, &dc.AddressURL, &dc.App, &dc.ErrorCode, &dc.Why, &dc.Target, &dc.Port, &edited, &gone); err != nil {
 			return err
 		}
-		address := r.URL
-		if e.URL != "" {
-			address = e.URL
-		}
-		if isTileAddress(tiles, address) {
+		if isTileAddress(tiles, r.URL) {
 			added = 1
 		}
 		r.Detector = detKey

@@ -1,8 +1,9 @@
 /**
  * Already on your dashboards (Task 142, shown on the row since Task 146; one rule since Task 164: a tile
- * there has the same web address). A row whose own address (its saved Tile address) a tile has is Added: HOPS
- * works that out (store.LinkKey, the same rule) and the row is read-only. Any other row that a tile matches
- * by the row's Tile address as typed, one of its other paths, or a tile's away link stays in the list, marked
+ * there has the same web address). A row whose own address (the one HOPS found, never one typed in Edit… or the
+ * Tile address box) a tile has is Added: HOPS works that out (store.LinkKey, the same rule) and the row is
+ * read-only. Any other row that a tile matches by the row's Tile address as typed (saved or not; controller
+ * 2026-12-12: never a read-only dead end), one of its other paths, or a tile's away link stays in the list, marked
  * "Already a tile (n)", and is never ticked for you (it would be a duplicate, not a discovery). Its mark opens
  * to each tile that uses it, with the shared Locate (PlacesList). Both kinds of job use it: a network scan and
  * a check of a file (3.7c review S3: one "same address" rule for Added and Already a tile).
@@ -22,7 +23,7 @@ import { named } from '$lib/utils/untitled';
  * a file and on the results page.
  */
 export const ALREADY_RULE =
-	'A site is already on your dashboards when a tile there has the same web address (its row is marked Added), or has another page of the site or the same address as its away link (its row is marked Already a tile).';
+	'A site is already on your dashboards when a tile there has the address HOPS found for it (its row is marked Added), or has the address you typed as its Tile address, another page of the site or the same address as its away link (its row is marked Already a tile).';
 
 const USUAL_PORT: Record<string, string> = { 'http:': '80', 'https:': '443' };
 

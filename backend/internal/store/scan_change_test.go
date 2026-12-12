@@ -129,19 +129,19 @@ func TestAnAddedResultIsNamedAsItsTile(t *testing.T) {
 		return id
 	}
 	typed, named, bare := add("pi", "Pi-hole"), add("nas", "NAS"), add("cam", "Camera")
-	must(t, SetResultEdits(ctx, db, typed, Edits{Name: "Shelf Pi", URL: "https://pi.example.lan/admin/"}))
+	must(t, SetResultEdits(ctx, db, typed, Edits{Name: "Shelf Pi"}))
 	mustExec(t, db, `UPDATE scan_results SET name = '' WHERE id = ?`, bare)
 	mustExec(t, db, `INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1);
 INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
 INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'a'), ('l2', 'link', 't1', 1, 6, 0, 'b'),
   ('l3', 'link', 't1', 2, 12, 0, 'c');
-INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://pi.example.lan/admin/'), ('l2', 'https://nas.example.lan/'),
+INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://pi.example.lan/'), ('l2', 'https://nas.example.lan/'),
   ('l3', 'https://cam.example.lan/');`)
 	for _, c := range []struct {
 		id         int64
 		host, want string
 		address    string
-	}{{typed, "pi", "Shelf Pi", "https://pi.example.lan/admin/"}, {named, "nas", "NAS", "https://nas.example.lan/"},
+	}{{typed, "pi", "Shelf Pi", "https://pi.example.lan/"}, {named, "nas", "NAS", "https://nas.example.lan/"},
 		{bare, "cam", "cam", "https://cam.example.lan/"}} {
 		ticked := "ticked"
 		_, err := ChangeResult(ctx, db, c.id, ResultChange{Choice: &ticked}, nil)

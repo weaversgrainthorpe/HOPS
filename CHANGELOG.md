@@ -462,8 +462,8 @@ background picker and message in HOPS look and read the same.
   is kept until you start another or click **Clear** (beside **New scan**;
   it asks first), so you can start a scan now and pick from it later.
   **Re-scan** and **Edit & re-scan** sit beside the scan's line. A result
-  whose address is exactly a tile's is marked **Added** and isn't added
-  twice. A bookmark to an older scan's page opens Settings › Discovery.
+  whose address, as HOPS found it, is a tile's is marked **Added** and isn't
+  added twice. A bookmark to an older scan's page opens Settings › Discovery.
 - **Sites from a file.** Already have a list of your sites? Upload or paste
   your bookmarks, your reverse proxy's or DNS server's settings, nmap
   results or any text with addresses on the new **Settings › Discovery ›

@@ -174,8 +174,8 @@ func (r *Router) addInto(w http.ResponseWriter, req *http.Request, place *addPla
 		}
 		if errors.As(err, &already) {
 			it := byItem[already.ItemID]
-			writeJSONError(w, fmt.Sprintf("%q at %s has already been added (it is a tile on a dashboard). Untick it and try again.",
-				it.Name, it.Link.URL), http.StatusConflict)
+			writeJSONError(w, fmt.Sprintf("%q at %s is already a tile on a dashboard, so nothing was added. Untick it, or give it "+
+				"another address in its Edit…, then click Add again.", it.Name, it.Link.URL), http.StatusConflict)
 			return
 		}
 		writeAPIError(w, tablesRefusal(err, d.ID, promoteDashboardGone))

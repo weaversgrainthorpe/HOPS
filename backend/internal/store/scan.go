@@ -480,9 +480,9 @@ func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link st
 		n := int64(0)
 		added := false
 		if link != "" {
-			// Not an Added row (a tile has its address, by the one rule: LinkKey).
+			// Not an Added row (a tile has its own address, by the one rule: LinkKey).
 			var address string
-			err := q.QueryRowContext(ctx, `SELECT coalesce(edit_url, url) FROM scan_results WHERE id = ?`, id).Scan(&address)
+			err := q.QueryRowContext(ctx, `SELECT url FROM scan_results WHERE id = ?`, id).Scan(&address)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return failure(scanWriteFailed, "finding the result", err)
 			}
@@ -592,10 +592,11 @@ func (e *ResultAdded) Plain() string {
 func (e *ResultAdded) Detail() string { return "result is Added: " + trunc(e.URL) }
 func (e *ResultAdded) Error() string  { return e.Plain() }
 
-// notAdded refuses a result that isn't there (ErrResultGone) or is already a tile (*ResultAdded).
+// notAdded refuses a result that isn't there (ErrResultGone) or is already a tile (*ResultAdded): a tile has its
+// own address. One whose address typed in Edit… is a tile's can still be changed (it is Already a tile, not Added).
 func notAdded(ctx context.Context, q querier, id int64) error {
 	var name, address string
-	err := q.QueryRowContext(ctx, `SELECT `+tileNameSQL+`, coalesce(edit_url, url) FROM scan_results r WHERE r.id = ?`,
+	err := q.QueryRowContext(ctx, `SELECT `+tileNameSQL+`, url FROM scan_results r WHERE r.id = ?`,
 		id).Scan(&name, &address)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrResultGone

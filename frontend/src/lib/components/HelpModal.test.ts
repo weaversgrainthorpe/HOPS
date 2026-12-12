@@ -141,13 +141,17 @@ describe('HelpModal', () => {
   });
 
   // Task R3.7c c12: Discovery keeps only the latest scan or file check, on Settings › Discovery, with Clear; a file
-  // check opens every address, internet sites too; Added is a tile with exactly the row's address.
+  // check opens every address, internet sites too; Added is a tile with the address HOPS found for the row.
   it('says Discovery keeps the latest scan on Settings › Discovery, and a file check checks internet sites too', async () => {
     const body = await features();
     const again = bullets(entry(body, 'Scan again later'));
     expect(again[0]).toBe('Settings › Discovery keeps your latest scan or file check, so you can pick from it later. A new scan or check replaces it, and Clear at the top of the page empties it.');
     expect(again[1]).toBe('Click Re-scan, beside the scan\'s line on Settings › Discovery, to run the same scan again, or Edit & re-scan to change it first.');
-    expect(again[2]).toMatch(/^A result whose address a tile already has \(capitals, the usual port, a final \/ and the part after \? don't count\) is marked Added and can't be added again\./);
+    expect(again[2]).toMatch(/^A result whose address, as HOPS found it, a tile already has \(capitals, the usual port, a final \/ and the part after \? don't count\) is marked Added and can't be added again\./);
+    // An address typed as its Tile address that a tile has is Already a tile, never a read-only Added (controller, 2026-12-12).
+    expect(again[2]).toContain('such as the address you typed as its Tile address, another page of the site or a tile\'s away link, stays in the list, unticked, marked Already a tile, and can still be changed.');
+    // An internet site whose certificate isn't valid gives nothing from its page (owner ruling N1).
+    expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain("except from an internet site whose security certificate isn't valid");
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('checks every address in a file you already have');
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('sites on your home network and on the internet');
     const text = textOf(body);

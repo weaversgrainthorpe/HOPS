@@ -404,7 +404,7 @@
                 <ul>
                   <li>Settings › Discovery keeps your latest scan or file check, so you can pick from it later. A new scan or check replaces it, and <strong>Clear</strong> at the top of the page empties it.</li>
                   <li>Click <strong>Re-scan</strong>, beside the scan's line on Settings › Discovery, to run the same scan again, or <strong>Edit &amp; re-scan</strong> to change it first.</li>
-                  <li>A result whose address a tile already has (capitals, the usual port, a final / and the part after ? don't count) is marked <strong>Added</strong> and can't be added again. One already on your dashboards in another way, such as another page of the site or a tile's away link, stays in the list, unticked, marked <strong>Already a tile</strong>.</li>
+                  <li>A result whose address, as HOPS found it, a tile already has (capitals, the usual port, a final / and the part after ? don't count) is marked <strong>Added</strong> and can't be added again. One already on your dashboards in another way, such as the address you typed as its Tile address, another page of the site or a tile's away link, stays in the list, unticked, marked <strong>Already a tile</strong>, and can still be changed.</li>
                   <li>If HOPS doesn't recognise something of yours, Settings › Discovery › <strong>Diagnostics</strong> lists what it couldn't name, and <strong>Create detector</strong> teaches it.</li>
                 </ul>
               </div>

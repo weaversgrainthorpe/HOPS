@@ -176,7 +176,8 @@ func TestAddFromTheLatestScanRefusals(t *testing.T) {
 		// The same addresses written differently (the one rule, store.LinkKey; 3.7c review S3).
 		store.NewResult{Name: "Thing again", URL: "HTTP://192.0.2.5:80"},
 		store.NewResult{Name: "Deep shouted", URL: "HTTPS://DEEP.example.com/?from=scan"})
-	// Renamed and readdressed in Edit… to an address already a tile: the refusal names what was checked.
+	// Renamed and readdressed in Edit… to an address already a tile: the row stays changeable (Already a tile, not
+	// Added), and Add's refusal names what was checked.
 	editRow(t, r, ids[3], store.Edits{Name: "Edited name", URL: "https://deep.example.com"})
 	// Readdressed in Edit… to the first row's address.
 	editRow(t, r, ids[4], store.Edits{URL: "http://192.0.2.5/"})
@@ -189,16 +190,16 @@ func TestAddFromTheLatestScanRefusals(t *testing.T) {
 		want   string
 	}{
 		{"a site already a tile", scanAddBody(labTab, ids[0], ids[1]), http.StatusConflict,
-			`"Deep again" at https://deep.example.com has already been added (it is a tile on a dashboard). Untick it and try again.`},
+			`"Deep again" at https://deep.example.com is already a tile on a dashboard, so nothing was added. Untick it, or give it another address in its Edit…, then click Add again.`},
 		{"an edited row already a tile", scanAddBody(labTab, ids[3]), http.StatusConflict,
-			`"Edited name" at https://deep.example.com has already been added (it is a tile on a dashboard). Untick it and try again.`},
+			`"Edited name" at https://deep.example.com is already a tile on a dashboard, so nothing was added. Untick it, or give it another address in its Edit…, then click Add again.`},
 		{"an address a tile can't have", scanAddBody(labTab, ids[0], ids[2]), http.StatusBadRequest,
 			`The settings for "Bad" at data:text/html,x were refused: its address must start with`},
 		{"two rows at one address", scanAddBody(labTab, ids[0], ids[4]), http.StatusBadRequest,
 			`"Thing" and "Twin "B"" are both at http://192.0.2.5/, so nothing was added: Add makes one tile for each ` +
 				`address. Untick one of them, or give it another address in its Edit…, then click Add again.`},
 		{"a site already a tile, its address written differently", scanAddBody(labTab, ids[6]), http.StatusConflict,
-			`"Deep shouted" at HTTPS://DEEP.example.com/?from=scan has already been added (it is a tile on a dashboard).`},
+			`"Deep shouted" at HTTPS://DEEP.example.com/?from=scan is already a tile on a dashboard, so nothing was added.`},
 		{"two rows at one address, written differently", scanAddBody(labTab, ids[0], ids[5]), http.StatusBadRequest,
 			`"Thing" and "Thing again" are both at HTTP://192.0.2.5:80, so nothing was added`},
 		{"the dashboard gone", scanAddBody(map[string]any{"dashboardId": "gone", "tabId": "lab-main"}, ids[0]), http.StatusBadRequest,

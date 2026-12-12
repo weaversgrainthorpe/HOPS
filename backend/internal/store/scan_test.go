@@ -310,10 +310,27 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.168.1.10/');`)
 	if added() {
 		t.Error("still Added after the tile's address changed")
 	}
-	// The address the admin typed in Edit… is the one a tile made from it has.
+	// An address the admin typed in Edit… that a tile has doesn't make the row Added (a read-only dead end): only the
+	// row's own address does. The browser marks it Already a tile, and it can still be changed (controller,
+	// 2026-12-12).
 	must(t, SetResultEdits(ctx, db, id, Edits{URL: "http://192.168.1.10:8080/"}))
+	if added() {
+		t.Error("Added though only its edited address is a tile's")
+	}
+	must(t, SetResultChoice(ctx, db, id, "ticked"))
+	must(t, SetResultEdits(ctx, db, id, Edits{URL: "http://192.168.1.10:8080/", Name: "Plex at work"}))
+	ticked := "none"
+	if _, err := ChangeResult(ctx, db, id, ResultChange{Choice: &ticked}, nil); err != nil {
+		t.Errorf("a row whose edited address is a tile's can't be changed: %v", err)
+	}
+	dc := DomainCheck{Outcome: "same", URL: "https://plex.example.lan/", AddressURL: "http://192.168.1.10/"}
+	if changed, _, err := SetResultDomain(ctx, db, run, id, "https://plex.example.lan/", dc); err != nil || !changed {
+		t.Errorf("a row whose edited address is a tile's: its domain link wasn't changed (%v, %v)", changed, err)
+	}
+	mustExec(t, db, `UPDATE scan_results SET url = 'http://192.168.1.10/' WHERE id = ?`, id)
+	mustExec(t, db, `UPDATE link_tiles SET url = 'http://192.168.1.10/' WHERE item_id = 'l1'`)
 	if !added() {
-		t.Error("not Added though a tile has its edited address")
+		t.Error("not Added though a tile has its own address (an edited address beside it)")
 	}
 	mustExec(t, db, `DELETE FROM items WHERE id = 'l1'`)
 	if added() {

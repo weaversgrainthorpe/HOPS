@@ -3025,26 +3025,30 @@ name, Tile address or category before adding it.
   don't count. The address a proxy forwards to, or the one behind a name,
   doesn't count either: a tile cares only about the address in its own
   address field. Such a row is marked **Added** or **Already a tile**:
-- **Added**: a tile on one of your dashboards has the row's own address
-  (its **Tile address** as saved; a row you have just added, for example).
-  The row has a tick mark instead of a tick box and the mark **Added**, its
-  fields can't be changed, and it won't be added again. Pointing at
-  **Added** says so. The count of them shows beside the ticked count (*1
-  already added*).
-- **Already a tile (n)**: a tile matches the row in another way: one of
-  the site's other paths is a tile's address (another page of the site),
-  or a tile's away address is the row's address. HOPS compares the row's
-  **Tile address** as it shows it, so if you type another one, or switch
-  it to the address or the name, the mark follows (a tile with the address
-  you typed marks the row **Added** once HOPS has saved it). Such a row
+- **Added**: a tile on one of your dashboards has the address HOPS found
+  for the row (a row you have just added without changing its **Tile
+  address**, for example). The row has a tick mark instead of a tick box
+  and the mark **Added**, its fields can't be changed, and it won't be
+  added again. Pointing at **Added** says so. The count of them shows
+  beside the ticked count (*1 already added*).
+- **Already a tile (n)**: a tile matches the row in another way: the
+  address you typed as its **Tile address** (in the list or in its
+  **Edit…**) is a tile's address, one of the site's other paths is a
+  tile's address (another page of the site), or a tile's away address is
+  the row's address. A row you added after changing its **Tile address**
+  is marked this way too. HOPS compares the row's **Tile address** as it
+  shows it, so if you type another one, or switch it to the address or the
+  name, the mark follows. Such a row can still be changed, and
   stays in its place in the list, with this mark under its address. The
   number is how many tiles use it. Click the mark to open the list of
   those tiles: each shows its dashboard, tab and folders, how it matched
   (*another page of the site (/admin)*, *its away link*, or *same address*
-  while the address you typed isn't saved yet), and **Locate**, which opens that dashboard and
+  for the address you typed), and **Locate**, which opens that dashboard and
   highlights the tile, as Locate does in Dead links and Duplicates. These
   rows aren't ticked, and **Tick all** and **Tick all likely matches** leave
-  them out; tick one by hand only if you want a second tile. A line above
+  them out; tick one by hand only if you want a second tile (one whose
+  **Tile address** is a tile's own address can't be added: **Add** says
+  so, and you can give it another address first). A line above
   the list says how many there are. If HOPS can't read your dashboards, it
   says so, and no row is marked or ticked for you.
 - Each row can copy its address or open it in a new tab.
@@ -3123,7 +3127,7 @@ address it forwards to.
    with that, and why. The places add up to that number:
    - sites in the list. The note also says how many of them are already
      on your dashboards: those are left unticked and marked **Already a
-     tile**, or **Added** when a tile has that same address (see
+     tile**, or **Added** when a tile has the address HOPS found (see
      [Reviewing a scan's results](#reviewing-a-scans-results));
    - **Other paths of a site in the list**: one site with several paths
      (your bookmarks of one Grafana, say) is one row; its other paths are
@@ -5169,8 +5173,9 @@ file.*
    scan): tick the new ones and click **Add *n* to dashboard** to add them
    as tiles. Sites already on your dashboards are marked **Already a tile**
    (or **Added**) and not ticked. A site is already on your dashboards when
-   a tile there has the same web address (its row is marked **Added**), or
-   has another page of the site or the same address as its away address
+   a tile there has the address HOPS found for it (its row is marked
+   **Added**), or has the address you typed as its **Tile address**,
+   another page of the site or the same address as its away address
    (marked **Already a tile**).
 
 More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
