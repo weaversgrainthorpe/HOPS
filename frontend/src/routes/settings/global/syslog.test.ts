@@ -93,11 +93,21 @@ describe('/settings/global: Send logs to a syslog server', () => {
 			const control = r.querySelector(`[id="setting-${key}"]`) as HTMLElement;
 			expect(why.id).toBe(`setting-${key}-why`);
 			expect((control.getAttribute('aria-describedby') ?? '').split(' ')).toContain(why.id);
-			// The row is marked as one that can't be changed (SettingRow dims its name and control), and its control
-			// refuses a change.
+			// The row is marked as one that can't be changed, and its control is truly disabled (never only read-only),
+			// still showing the stored value.
 			expect(r.classList.contains('unavailable')).toBe(true);
-			expect((control as HTMLInputElement).disabled || (control as HTMLInputElement).readOnly).toBe(true);
+			expect((control as HTMLInputElement).disabled).toBe(true);
+			// Its name says why, straight after the name and before its tags, in full colour (owner, 2026-12-12).
+			const name = r.querySelector('.label-text') as HTMLElement;
+			const reason = name.querySelector('.unavailable-why') as HTMLElement;
+			expect(reason.textContent?.trim()).toBe('— only used while sending is On');
+			expect(reason.previousElementSibling?.tagName).toBe('LABEL');
+			expect(reason.parentElement!.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+				`${(reason.previousElementSibling as HTMLElement).textContent} — only used while sending is On`
+			);
+			expect(reason.parentElement!.nextElementSibling?.classList.contains('badge')).toBe(true);
 		}
+		expect((screen.getByLabelText('Port') as HTMLInputElement).readOnly).toBe(false);
 		// The Server row is how to turn it on, so it is never marked.
 		expect((group.querySelector('[data-setting="syslog.server"]') as HTMLElement).classList.contains('unavailable')).toBe(false);
 		// Send a test line is unavailable in the same look, with the same kind of reason, tied to its button.
@@ -105,6 +115,7 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		const send = within(test).getByRole('button', { name: 'Send a test line' }) as HTMLButtonElement;
 		expect(send.disabled).toBe(true);
 		expect(test.querySelector('.row')!.classList.contains('unavailable')).toBe(true);
+		expect(test.querySelector('.label-text .unavailable-why')!.textContent?.trim()).toBe('— only while sending is On');
 		const testWhy = within(test).getByTestId('syslog-test-why');
 		expect(testWhy.textContent?.trim()).toBe("Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can send a test line.");
 		expect(testWhy.classList.contains('setting-note')).toBe(true);
@@ -352,6 +363,7 @@ describe('/settings/global: Send logs to a syslog server', () => {
 		expect(btn.disabled).toBe(true);
 		expect(screen.getByTestId('syslog-test-why').textContent?.trim()).toBe('Save your changes to the syslog settings first: the test line goes to what is saved.');
 		expect(screen.getByTestId('syslog-test').querySelector('.row')!.classList.contains('unavailable')).toBe(true);
+		expect(screen.getByTestId('syslog-test').querySelector('.label-text .unavailable-why')!.textContent?.trim()).toBe('— save your syslog changes first');
 		expect((btn.getAttribute('aria-describedby') ?? '').split(' ')).toContain('syslog-test-why');
 		expect(sendTest).not.toHaveBeenCalled();
 	});

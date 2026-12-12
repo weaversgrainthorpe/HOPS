@@ -354,6 +354,7 @@
     `HOPS is running in a Docker or Podman container, so the port you open it on is set by the container's port mapping, not here (inside the container HOPS always uses 8080). To use another port, change the ports: line in docker-compose.yml, for example "3000:8080" for port 3000, ${COMPOSE_STEP}.`;
   const CONTAINER_LISTEN_NOTE =
     `HOPS is running in a Docker or Podman container, so who can reach it is set by the container's port mapping, not here. To let only this computer reach it (a reverse proxy on the host), change the ports: line in docker-compose.yml to "127.0.0.1:8080:8080", ${COMPOSE_STEP}.`;
+  const CONTAINER_WHY = 'set by your container';
   const REDUCED_MOTION_NOTE = 'Your device asks for reduced motion — animations are off on this device';
   let reducedMotion = $state(false);
   onMount(() => {
@@ -365,15 +366,23 @@
     return () => mq.removeEventListener?.('change', onChange);
   });
 
-  /** A row HOPS doesn't let you change here, and why (shown on the row); '' when it can be changed. */
-  function readOnlyWhy(s: Setting): string {
-    if (s.key === 'server.port' && inContainer) return CONTAINER_PORT_NOTE;
-    if (s.key === 'server.listen' && inContainer) return CONTAINER_LISTEN_NOTE;
+  /**
+   * A row HOPS doesn't let you change here: why, in a few words said after its name ("Port — only used while sending
+   * is On"), and the note on the row that says what to do; null when it can be changed.
+   */
+  function unavailableFor(s: Setting): { why: string; note: string } | null {
+    if (s.key === 'server.port' && inContainer) return { why: CONTAINER_WHY, note: CONTAINER_PORT_NOTE };
+    if (s.key === 'server.listen' && inContainer) return { why: CONTAINER_WHY, note: CONTAINER_LISTEN_NOTE };
     if (s.key === 'server.listen' && runtime.hostOverride)
-      return `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then restart HOPS (Settings › Global settings › Restart HOPS).`;
-    if (SYSLOG_NEEDS_SERVER.has(s.key) && !syslogOn) return SYSLOG_OFF_NOTE;
-    return '';
+      return {
+        why: 'set by --host when HOPS starts',
+        note: `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then restart HOPS (Settings › Global settings › Restart HOPS).`
+      };
+    if (SYSLOG_NEEDS_SERVER.has(s.key) && !syslogOn) return { why: SYSLOG_OFF_WHY, note: SYSLOG_OFF_NOTE };
+    return null;
   }
+  /** The note that says why the row can't be changed and what to do; '' when it can be changed. */
+  const readOnlyWhy = (s: Setting) => unavailableFor(s)?.note ?? '';
 
   /** The id of the row's "why you can't change this" note, for the control's aria-describedby; none when it can be changed. */
   const whyId = (s: Setting) => (readOnlyWhy(s) ? `setting-${s.key}-why` : undefined);
@@ -762,6 +771,7 @@
     'Passwords and other secrets are never sent. ' +
     "Each line's time is sent in UTC, as syslog servers expect, not in the HOPS time zone. " +
     'Settings › Logs shows whether sending works.';
+  const SYSLOG_OFF_WHY = 'only used while sending is On';
   const SYSLOG_OFF_NOTE =
     "Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can change this.";
   // After the server is saved or cleared: "On" doesn't mean lines arrive, and clearing it cleared more than its row.
@@ -776,8 +786,10 @@
   const SYSLOG_TEST_OFF_NOTE =
     "Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can send a test line.";
   const SYSLOG_TEST_UNSAVED_NOTE = 'Save your changes to the syslog settings first: the test line goes to what is saved.';
-  /** Why a test line can't be sent for now (shown on its row, which is dimmed); '' when it can. */
+  /** Why a test line can't be sent for now (shown on its row, whose button is disabled); '' when it can. */
   let syslogTestWhy = $derived(!syslogOn ? SYSLOG_TEST_OFF_NOTE : syslogEdited ? SYSLOG_TEST_UNSAVED_NOTE : '');
+  /** The same, in a few words after its name. */
+  let syslogTestShortWhy = $derived(!syslogOn ? 'only while sending is On' : syslogEdited ? 'save your syslog changes first' : '');
   async function sendTestLine() {
     testing = true;
     testResult = null;
@@ -1076,12 +1088,12 @@
      saving a server is what makes it available). It is not a setting: no Default tag, and no Reset to default,
      Discard or Save, so its buttons column is empty and its button lines up with the group's other controls. -->
 {#snippet syslogTestRow()}
-  <SettingRow unavailable={syslogTestWhy !== ''} testid="syslog-test" descId="syslog-test-about" groupLabelledby="syslog-test-name">
+  <SettingRow unavailable={syslogTestShortWhy} testid="syslog-test" descId="syslog-test-about" groupLabelledby="syslog-test-name">
     {#snippet name()}<span id="syslog-test-name">Send a test line</span>{/snippet}
     {#snippet desc()}{SYSLOG_TEST_ABOUT}{/snippet}
     {#snippet notes()}
       {#if syslogTestWhy}
-        <!-- Tied to the dimmed button (aria-describedby), as every row that can't be used says why. -->
+        <!-- Tied to the disabled button (aria-describedby), as every row that can't be used says what to do. -->
         <p class="setting-note" role="note" id="syslog-test-why" data-testid="syslog-test-why">
           <Icon icon="mdi:information-outline" width="16" /> {syslogTestWhy}
         </p>
@@ -1251,7 +1263,7 @@
         {#each g.items as s (s.key)}
           <!-- The one layout of a setting (SettingRow, rulebook "One setting's layout"). -->
           <!-- The time zone's value is a label, not a box (Task 182): the row is the group its name names. -->
-          <SettingRow dirty={isDirty(s)} unavailable={!!readOnlyWhy(s)} setting={s.key} groupLabelledby={s.type === 'time_zone' ? `setting-${s.key}-name` : undefined}>
+          <SettingRow dirty={isDirty(s)} unavailable={unavailableFor(s)?.why ?? ''} setting={s.key} groupLabelledby={s.type === 'time_zone' ? `setting-${s.key}-name` : undefined}>
             {#snippet name()}
                 <!-- The badges sit beside the label, not in it: the control's name is the label alone. -->
                 {#if s.type === 'time_zone' && zoneNarrow[s.key] && $loadedZoneMap}
@@ -1263,6 +1275,8 @@
                 {:else}
                   <label for={`setting-${s.key}`}>{labelFor(s.key)}</label>
                 {/if}
+            {/snippet}
+            {#snippet tags()}
                 {#if s.restartRequired}
                   <span class="badge badge--warning badge--pill" title={RESTART_TOOLTIP}>
                     <Icon icon="mdi:restart" width="12" /> {RESTART_BADGE}
@@ -1285,7 +1299,7 @@
             {#snippet desc()}{s.description}{/snippet}
             {#snippet notes()}
               {#if readOnlyWhy(s)}
-                <!-- Tied to the dimmed control (aria-describedby), so a screen reader that lands on it is told why.
+                <!-- Tied to the disabled control (aria-describedby), so a screen reader that lands on it is told why.
                      The Docker icon only where the container is the reason. -->
                 <p class="setting-note" role="note" id={`setting-${s.key}-why`} data-testid={s.key === 'server.port' ? 'container-port-note' : `read-only-${s.key}`}>
                   <Icon icon={inContainer && (s.key === 'server.port' || s.key === 'server.listen') ? 'mdi:docker' : 'mdi:information-outline'} width="16" /> {readOnlyWhy(s)}
@@ -1514,7 +1528,7 @@
                 <AmountField
                   id={`setting-${s.key}`}
                   width={numberWidth(s)}
-                  readonly={!!readOnlyWhy(s)}
+                  disabled={!!readOnlyWhy(s)}
                   describedby={whyId(s)}
                   bind:value={drafts[s.key]}
                 />

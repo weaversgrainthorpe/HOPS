@@ -182,9 +182,11 @@ describe('/settings/global', () => {
 		const note = await screen.findByTestId('container-port-note');
 		expect(note.textContent).toMatch(/change the ports: line in docker-compose\.yml/);
 		expect(note.textContent).toContain("in the folder that holds docker-compose.yml, run docker compose up -d");
-		// Read-only there: no Save, and the box can't be typed in.
+		// Unavailable there: no Save, and the box is disabled (not only read-only), its name saying why.
 		const port = screen.getByLabelText(/Port/) as HTMLInputElement;
-		expect(port.readOnly).toBe(true);
+		expect(port.disabled).toBe(true);
+		expect(port.value).toBe('8080');
+		expect(port.closest('.row')!.querySelector('.label-text .unavailable-why')!.textContent?.trim()).toBe('— set by your container');
 		expect(port.closest('.row')!.querySelector('.row-actions button')).toBeNull();
 	});
 
@@ -993,7 +995,18 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect((await screen.findByTestId('read-only-server.listen')).textContent).toContain('--host 127.0.0.1');
 		// One look for a row that can't be changed, whatever the reason; a row that can is not marked.
 		expect(rowOf2(sel).classList.contains('unavailable')).toBe(true);
+		expect(rowOf2(sel).querySelector('.label-text .unavailable-why')!.textContent?.trim()).toBe('— set by --host when HOPS starts');
 		expect(rowOf2(screen.getByLabelText(/Port HOPS answers on/)).classList.contains('unavailable')).toBe(false);
+		expect(rowOf2(screen.getByLabelText(/Port HOPS answers on/)).querySelector('.unavailable-why')).toBeNull();
+	});
+
+	it('in a container Listen on is unavailable too, its name saying why', async () => {
+		const LISTEN = { key: 'server.listen', value: 'all', default: 'all', type: 'enum', enum: ['all', 'local'], description: 'Listen', restartRequired: true, inUse: 'all' };
+		listSettings.mockResolvedValue({ settings: [PORT, LISTEN], runtime: { container: true } });
+		render(Page);
+		const sel = (await screen.findByLabelText(/Listen on/)) as HTMLSelectElement;
+		expect(sel.disabled).toBe(true);
+		expect(rowOf2(sel).querySelector('.label-text .unavailable-why')!.textContent?.trim()).toBe('— set by your container');
 	});
 });
 

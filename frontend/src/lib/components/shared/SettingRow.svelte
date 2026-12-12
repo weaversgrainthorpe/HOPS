@@ -16,6 +16,8 @@
   interface Props {
     /** The setting's name: a <label for> its control, or an element whose id the control names. */
     name: Snippet;
+    /** The tags beside the name (Default (…), Applies after restart…), after the reason the row can't be changed. */
+    tags?: Snippet;
     /** The explanation under the name. */
     desc?: Snippet;
     descId?: string;
@@ -29,11 +31,12 @@
     /** Changed and not saved yet: the row's edge is the accent colour. */
     dirty?: boolean;
     /**
-     * The setting can't be changed for now: its name and its control are dimmed, as every disabled control is
-     * (app.css --disabled-opacity). The row's note says why, and that note, the explanation and any message
-     * under the control keep their full colour. The caller still disables the control itself.
+     * The setting can't be changed for now, and why, in a few words from the reader's side ("only used while sending
+     * is On"): said straight after the name, "Port — only used while sending is On" (owner, 2026-12-12). The row's
+     * words and tags keep their full colour; only the control is disabled (the caller sets `disabled` on it, never
+     * only read-only) and drawn in the one disabled-control look. The row's note says what to do.
      */
-    unavailable?: boolean;
+    unavailable?: string;
     /** data-setting on the row. */
     setting?: string;
     /** The row is a group named by this element id (a set of radios). */
@@ -41,13 +44,21 @@
     testid?: string;
   }
 
-  let { name, desc, descId, notes, meta, control, actions, dirty = false, unavailable = false, setting, groupLabelledby, testid }: Props = $props();
+  let { name, tags, desc, descId, notes, meta, control, actions, dirty = false, unavailable = '', setting, groupLabelledby, testid }: Props = $props();
 </script>
 
 <div class="setting-row" data-setting-row role={groupLabelledby ? 'group' : undefined} aria-labelledby={groupLabelledby} data-testid={testid}>
-  <div class="row" class:dirty class:unavailable data-setting={setting}>
+  <div class="row" class:dirty class:unavailable={!!unavailable} data-setting={setting}>
     <div class="row-label">
-      <div class="label-text">{@render name()}</div>
+      <div class="label-text">
+        {#if unavailable}
+          <!-- The name and why it can't be changed read as one line of text, wrapping word by word. -->
+          <span class="name-why">{@render name()} <span class="unavailable-why">— {unavailable}</span></span>
+        {:else}
+          {@render name()}
+        {/if}
+        {@render tags?.()}
+      </div>
       {#if desc}<div class="desc" id={descId}>{@render desc()}</div>{/if}
       {@render notes?.()}
       {#if meta}<div class="meta">{@render meta()}</div>{/if}
@@ -80,15 +91,18 @@
     box-shadow: inset 3px 0 0 var(--accent);
   }
 
-  /* Can't be changed for now: the name (with its tags) and the control are dimmed, the one look of a disabled
-     control. The note that says why, the explanation, and a message under the control (a status or an alert) are
-     not. A disabled button is dimmed by that amount already (app.css), so it isn't dimmed a second time. */
-  .row.unavailable .label-text,
-  .row.unavailable .row-control > :global(:not([role='status'], [role='alert'], button:disabled)) {
+  /* Can't be changed for now (owner, 2026-12-12): the name, its reason, its tags, the explanation and the notes keep
+     their full colour. Only the control is disabled, in the one look of a disabled field (as the sign-in and password
+     fields have it): dimmed by --disabled-opacity, with the not-allowed pointer. A disabled button has that look from
+     app.css already. */
+  .row.unavailable .row-control :global(:is(input, select, textarea):disabled) {
     opacity: var(--disabled-opacity);
-  }
-  .row.unavailable .row-control :global(:is(input, select, textarea)) {
     cursor: not-allowed;
+  }
+  /* Why it can't be changed, beside the name: plain words, not bold, in the explanation's colour. */
+  .unavailable-why {
+    font-weight: 400;
+    color: var(--text-secondary);
   }
 
   .label-text {
