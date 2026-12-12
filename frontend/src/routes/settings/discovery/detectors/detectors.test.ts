@@ -231,17 +231,16 @@ describe('Manage detectors', () => {
     expect(m.listDetectors).toHaveBeenCalledTimes(1);
   });
 
-  // Review F2: Reset to built-in, and Reset all, switch a built-in you changed and switched off back on: the
-  // question says so, with how many (formatCount).
-  it('Reset to built-in of a changed built-in that is Off says it is switched on again', async () => {
+  // Controller's decision on the re-check (2026-12-12): Reset to built-in, and Reset all, keep a built-in you changed
+  // and switched off Off: the question says so, with how many (formatCount), naming them "the customised ones" (G2).
+  it('Reset to built-in of a changed built-in that is Off says it stays Off', async () => {
     const ask = (await import('$lib/stores/confirmModal')).confirm as unknown as ReturnType<typeof vi.fn>;
     m.listDetectors.mockResolvedValue(answer([det({ changed: true, enabled: false, builtInNow: det() })]));
     m.resetDetector.mockResolvedValue({ ok: true });
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: 'Reset Pi-hole to built-in' }));
     await waitFor(() => expect(m.resetDetector).toHaveBeenCalledWith('core/pihole'));
-    expect(ask.mock.lastCall?.[0].message).toBe('Your changes to this detector will be discarded. It is Off now and ' +
-      'will be switched on again, so scans use it. To keep it off, click Turn off beside it afterwards.');
+    expect(ask.mock.lastCall?.[0].message).toBe('Your changes to this detector will be discarded. It stays Off.');
   });
 
   it('Reset to built-in of a changed built-in that is On says only that your changes go', async () => {
@@ -254,15 +253,15 @@ describe('Manage detectors', () => {
     expect(ask.mock.lastCall?.[0].message).toBe('Your changes to this detector will be discarded.');
   });
 
-  it('Reset all says how many of the changed built-ins are Off and are switched on again', async () => {
+  it('Reset all says how many of the customised built-ins are Off and stay Off', async () => {
     const ask = (await import('$lib/stores/confirmModal')).confirm as unknown as ReturnType<typeof vi.fn>;
     m.resetAllDetectors.mockResolvedValue({ reset: 3 });
     const list = (offs: boolean[]) => answer(offs.map((off, i) =>
       det({ ref: `core/app${i}`, name: `App ${i}`, changed: true, enabled: !off, builtInNow: det() })));
     const base = 'Every built-in detector you have customised goes back to its built-in version. Your own detectors are untouched.';
     for (const [offs, extra] of [
-      [[true, false, false], ' 1 of them is Off and will be switched on again, so scans use it. To keep it off, click Turn off beside it afterwards.'],
-      [[true, true, false], ' 2 of them are Off and will be switched on again, so scans use them. To keep one off, click Turn off beside it afterwards.'],
+      [[true, false, false], ' 1 of the customised ones is Off and stays Off.'],
+      [[true, true, false], ' 2 of the customised ones are Off and stay Off.'],
       [[false, false, false], ''],
     ] as [boolean[], string][]) {
       m.listDetectors.mockResolvedValue(list(offs));

@@ -483,7 +483,8 @@ func TestABuiltInDetectorIsSwitchedOffAndOn(t *testing.T) {
 	if n := tableCount(t, r.storeDB, `SELECT count(*) FROM detectors WHERE builtin_key = 'core/pihole'`); n != 0 {
 		t.Errorf("Turn off then Turn on left %d rows for the built-in", n)
 	}
-	// One you changed, then switched off: Reset to built-in puts HOPS's own back, on.
+	// One you changed, then switched off: Reset to built-in puts HOPS's own back, still Off (controller, re-check
+	// 2026-12-12: Reset discards your changes but keeps On or Off).
 	if code, out := c.do(http.MethodPut, detectorPath("core/pihole"), detectorBody("My Pi-hole")); code != http.StatusOK {
 		t.Fatalf("your copy: %d %v", code, out)
 	}
@@ -496,8 +497,9 @@ func TestABuiltInDetectorIsSwitchedOffAndOn(t *testing.T) {
 	if code, out := c.do(http.MethodDelete, detectorPath("core/pihole"), nil); code != http.StatusOK {
 		t.Fatalf("Reset to built-in: %d %v", code, out)
 	}
-	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != true || d["changed"] != false || !scanRuns("core/pihole") {
-		t.Fatalf("listed after Reset to built-in: %v", d)
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["changed"] != false || d["name"] != "Pi-hole" ||
+		d["builtInNow"] != nil || scanRuns("core/pihole") {
+		t.Fatalf("listed after Reset to built-in of one that was Off: %v; want HOPS's own, still Off", d)
 	}
 	// 6 changes went ahead (off, Reset all, on, copy, off, Reset), each backed up first; the refused Reset kept none.
 	if n := backupsMade(t, r) - before; n != 6 {
@@ -567,7 +569,7 @@ func builtInAsEdited(d map[string]any, on bool) map[string]any {
 }
 
 // Re-check G1 (2026-12-12): Edit… on a built-in where only On is ticked or unticked switches it as Turn off and Turn
-// on do, never a Customised copy; a real change still saves a copy that keeps its On or Off.
+// on do, never a Customised copy; a real change still saves a copy that keeps its On or Off. Reset all keeps Off.
 func TestEditOfABuiltInThatOnlyChangesOnSwitchesIt(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
@@ -602,7 +604,7 @@ func TestEditOfABuiltInThatOnlyChangesOnSwitchesIt(t *testing.T) {
 	if n := tableCount(t, r.storeDB, `SELECT count(*) FROM detectors WHERE builtin_key = 'core/pihole'`); n != 0 {
 		t.Errorf("unticking then ticking On left %d rows", n)
 	}
-	// A real change, Off: a copy, Off.
+	// A real change, Off: a copy, Off. Reset all puts HOPS's own back and it stays Off.
 	changed := builtInAsEdited(own, false)
 	changed["name"] = "My Pi-hole"
 	if code, out := c.do(http.MethodPut, detectorPath("core/pihole"), changed); code != http.StatusOK {
@@ -611,8 +613,15 @@ func TestEditOfABuiltInThatOnlyChangesOnSwitchesIt(t *testing.T) {
 	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["changed"] != true || d["name"] != "My Pi-hole" {
 		t.Fatalf("a real change, Off: %v", d)
 	}
-	// 3 saves went ahead, each backed up first.
-	if n := backupsMade(t, r) - before; n != 3 {
-		t.Errorf("%d backups made by 3 changes, want 3", n)
+	if code, out := c.do(http.MethodPost, detectorPath("reset-bundled"), nil); code != http.StatusOK || out["reset"] != float64(1) {
+		t.Fatalf("Reset all: %d %v", code, out)
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["changed"] != false || d["name"] != "Pi-hole" ||
+		scanRuns("core/pihole") {
+		t.Fatalf("after Reset all, a changed built-in that was Off: %v; want HOPS's own, still Off", d)
+	}
+	// 4 saves and Reset all went ahead, each backed up first.
+	if n := backupsMade(t, r) - before; n != 4 {
+		t.Errorf("%d backups made by 4 changes, want 4", n)
 	}
 }

@@ -287,13 +287,15 @@ func replaceDetectorLists(ctx context.Context, q querier, id int64, ports []int,
 const unusedThinDetector = `id = ?1 AND builtin_key IS NOT NULL AND changed = 0 AND enabled = 1 AND
   NOT EXISTS (SELECT 1 FROM scan_results WHERE detector_id = ?1)`
 
-// ResetBuiltIn throws away your copy of the built-in detector key: the built-in is used again. Its row stays
-// as a thin row while a result points at it, and goes otherwise.
+// ResetBuiltIn throws away your copy of the built-in detector key: the built-in is used again, On or Off as your
+// copy was (controller, re-check 2026-12-12: "off really means off"). Its row stays as a thin row while it is Off or
+// a result points at it, and goes otherwise.
 func ResetBuiltIn(ctx context.Context, db *sql.DB, key string) error {
 	return inTx(ctx, db, func(q querier) error { return resetBuiltIn(ctx, q, key) })
 }
 
-// ResetAllBuiltIns throws away every built-in you changed (Reset all), in one transaction, and answers how many.
+// ResetAllBuiltIns throws away every built-in you changed (Reset all), each kept On or Off as it was, in one
+// transaction, and answers how many.
 func ResetAllBuiltIns(ctx context.Context, db *sql.DB) (int, error) {
 	n := 0
 	err := inTx(ctx, db, func(q querier) error {
@@ -358,7 +360,7 @@ func resetBuiltIn(ctx context.Context, q querier, key string) error {
 			return err
 		}
 		if _, err := q.ExecContext(ctx, `UPDATE detectors SET changed = 0, name = NULL, description = NULL, icon_choice = NULL,
-  icon_id = NULL, category_id = NULL, url_path = NULL, confidence = NULL, enabled = 1, based_on_fingerprint = NULL WHERE id = ?`, id); err != nil {
+  icon_id = NULL, category_id = NULL, url_path = NULL, confidence = NULL, based_on_fingerprint = NULL WHERE id = ?`, id); err != nil {
 			return failure(changeFailed, "throwing away your copy of the built-in detector", err)
 		}
 		if _, err := q.ExecContext(ctx, `DELETE FROM detectors WHERE `+unusedThinDetector, id); err != nil {

@@ -119,7 +119,8 @@
   });
 
   const overrideCount = $derived(detectors.filter((d) => d.changed && d.builtIn).length);
-  // Of those, the ones that are Off: Reset to built-in switches them on again, and the question says so (review F2).
+  // Of those, the ones that are Off: Reset to built-in keeps them Off (controller, re-check 2026-12-12), and the
+  // question says so.
   const overrideOffCount = $derived(detectors.filter((d) => d.changed && d.builtIn && !d.enabled).length);
 
   // THE Manage categories dialog (Task 96): the button beside Add detector, or ?manage=categories
@@ -221,15 +222,14 @@
   }
 
   // Reset one built-in detector to HOPS's version: your copy of it is thrown away, and the built-in takes over on
-  // the next scan. The list is read again so it shows the built-in's fields.
+  // the next scan, On or Off as your copy was (an Off one stays Off). The list is read again so it shows the built-in's fields.
   async function handleResetOverride(d: ListedDetector) {
     if (!d.builtIn || !d.changed) return;
     const ok = await confirm({
       title: `Reset "${d.name}" to built-in?`,
       message: d.enabled
         ? 'Your changes to this detector will be discarded.'
-        : 'Your changes to this detector will be discarded. It is Off now and will be switched on again, so scans use ' +
-          'it. To keep it off, click Turn off beside it afterwards.',
+        : 'Your changes to this detector will be discarded. It stays Off.',
       confirmText: 'Reset to built-in',
       confirmStyle: 'warning',
     });
@@ -245,7 +245,7 @@
     }
   }
 
-  // Reset every built-in you changed. Leaves your own detectors alone.
+  // Reset every built-in you changed, each kept On or Off. Leaves your own detectors alone.
   async function handleResetAll() {
     if (overrideCount === 0) return;
     const ok = await confirm({
@@ -253,9 +253,8 @@
       message: 'Every built-in detector you have customised goes back to its built-in version. Your own detectors are untouched.' +
         (overrideOffCount === 0 ? ''
           : overrideOffCount === 1
-            ? ' 1 of them is Off and will be switched on again, so scans use it. To keep it off, click Turn off beside it afterwards.'
-            : ` ${formatCount(overrideOffCount)} of them are Off and will be switched on again, so scans use them. To keep one ` +
-              'off, click Turn off beside it afterwards.'),
+            ? ' 1 of the customised ones is Off and stays Off.'
+            : ` ${formatCount(overrideOffCount)} of the customised ones are Off and stay Off.`),
       confirmText: 'Reset all to built-in',
       confirmStyle: 'warning',
     });

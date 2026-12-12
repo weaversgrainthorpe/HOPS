@@ -3194,7 +3194,8 @@ other long lists, with **Rows per page**.
   built-in detector. Saving a change (anything but **On**) creates your own
   version, which replaces the shipped one from the next scan, and the row is
   marked **Customised**. **Reset to built-in** drops your version and puts
-  HOPS's own back, switched on. **Reset all to built-in** resets every one.
+  HOPS's own back, On or Off as yours was. **Reset all to built-in** resets
+  every one.
 - **Any detector can be switched off,** built-in or yours: click **Turn off**
   on its row (or untick **On** in its **Edit…**). A detector that is Off is
   dimmed and marked **Off**; it stays in the list, but scans don't use it, and
@@ -3202,8 +3203,8 @@ other long lists, with **Rows per page**.
   **Turn on** (or tick **On** in its **Edit…**) to use it again. Switching a
   built-in off or on changes nothing else: one you haven't changed stays
   HOPS's own (never marked **Customised**) and keeps getting HOPS's updates.
-  **Reset to built-in** on one you changed and switched off also switches it
-  back on, and its question tells you so first.
+  **Reset to built-in** and **Reset all to built-in** leave a detector you
+  changed and switched off still Off; their questions say so.
 - **Add detector** makes your own. A detector has a **Name**, an optional
   **Description**, a **Category**, an **Icon**, its **Ports**, a **Page
   to open**, optional **Extra pages to check (one per line)**, a **Confidence** (*High*

@@ -480,7 +480,8 @@ func TestABuiltInIsSwitchedOffAndOn(t *testing.T) {
 	if c := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ? AND changed = 1 AND enabled = 0`, used); c != 1 {
 		t.Errorf("an Off built-in saved from Edit…: %d copies Off, want 1", c)
 	}
-	// A changed copy keeps its copy: switched on and off as it is; Reset puts HOPS's own back, on.
+	// A changed copy keeps its copy: switched on and off as it is; Reset puts HOPS's own back, still Off (the thin
+	// Off row: controller, re-check 2026-12-12).
 	if err := SwitchBuiltIn(ctx, db, used, true, 8); err != nil {
 		t.Fatal(err)
 	}
@@ -494,8 +495,9 @@ func TestABuiltInIsSwitchedOffAndOn(t *testing.T) {
 	if err := ResetBuiltIn(ctx, db, used); err != nil {
 		t.Fatal(err)
 	}
-	if c := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ?`, used); c != 0 {
-		t.Errorf("reset left %d rows", c)
+	if c := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ? AND changed = 0 AND enabled = 0 AND name IS NULL`,
+		used); c != 1 || count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ?`, used) != 1 {
+		t.Errorf("reset of a changed built-in that is Off: %d thin Off rows, want it alone", c)
 	}
 	var r *Refused
 	if err := SwitchBuiltIn(ctx, db, "core/not-a-built-in", false, 10); !errors.As(err, &r) ||
@@ -627,5 +629,59 @@ func TestEditingOnlyOnOfABuiltInSwitchesIt(t *testing.T) {
 	}
 	if n := count(t, db, `SELECT count(*) FROM detectors`); n != 0 {
 		t.Errorf("a copy put back to HOPS's own, On: %d rows left", n)
+	}
+}
+
+// Controller's decision on the re-check (2026-12-12, "off really means off"): Reset to built-in and Reset all throw
+// away your changes but keep On or Off. A changed built-in that is Off becomes the thin Off row; one that is On, untouched.
+func TestResetKeepsABuiltInOnOrOff(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	keys := builtInDetectorKeys()
+	off, on, third := keys[0], keys[1], keys[2]
+	for _, k := range []string{off, on, third} {
+		if _, err := SaveChangedBuiltIn(ctx, db, k, fullDetector(), 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, k := range []string{off, third} {
+		if err := SwitchBuiltIn(ctx, db, k, false, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ResetBuiltIn(ctx, db, off); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ? AND changed = 0 AND enabled = 0 AND name IS NULL`, off); n != 1 {
+		t.Errorf("Reset of a changed built-in that is Off: %d thin Off rows, want 1 (it stays Off)", n)
+	}
+	if err := ResetBuiltIn(ctx, db, on); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ?`, on); n != 0 {
+		t.Errorf("Reset of a changed built-in that is On left %d rows", n)
+	}
+	// Reset all: the Off one stays Off, and isn't counted again afterwards.
+	if _, err := SaveChangedBuiltIn(ctx, db, on, fullDetector(), 3); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ResetAllBuiltIns(ctx, db); err != nil || n != 2 {
+		t.Fatalf("Reset all: %d, %v; want 2", n, err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ? AND changed = 0 AND enabled = 0`, third); n != 1 {
+		t.Errorf("Reset all switched a changed built-in that was Off back on (%d thin Off rows)", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ?`, on); n != 0 {
+		t.Errorf("Reset all left %d rows for a changed built-in that was On", n)
+	}
+	list, err := ReadDetectorList(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range list.Detectors {
+		wantOff := l.Ref == off || l.Ref == third
+		if l.Changed || l.Enabled == wantOff {
+			t.Errorf("%s after Reset: changed %v, on %v", l.Ref, l.Changed, l.Enabled)
+		}
 	}
 }
