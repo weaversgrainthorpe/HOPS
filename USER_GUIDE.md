@@ -3969,8 +3969,9 @@ Each setting has its description on the left, then the control, then
 **Reset to default**, **Discard** and **Save** beside it. To change one:
 type the new value, click **Save**. **Discard** drops an unsaved change.
 An invalid value is refused with a reason and the saved value stays as it
-was. A setting you can't change for now is dimmed, and a note on its row
-says why and what to do.
+was. A setting you can't change for now has its box or choice dimmed, its
+name says why (for example *Port — only used while sending is On*), and a
+note on its row says what to do.
 
 Every setting says its default in a tag beside its name. A setting you
 have never changed says **Default (…)**, for example
@@ -4132,7 +4133,8 @@ while a server is saved, and the **Server** row says which.
 2. **Server:** type the syslog server's address, for example `192.168.1.5`,
    or its name. Press **Save** on the row. This turns sending **On** (to
    port 514 over UDP until you choose otherwise), and the rows below can
-   now be used; until a server is saved they are dimmed and say why.
+   now be used; until a server is saved their boxes are dimmed and each
+   name says why (*only used while sending is On*).
 3. **Port** and **Protocol:** choose what your server listens on and press
    **Save** on each row:
    - **UDP** (usually port 514) is what most servers take, but UDP can't

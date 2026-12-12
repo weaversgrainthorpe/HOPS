@@ -556,7 +556,8 @@ background picker and message in HOPS look and read the same.
   UDP, TCP or TLS, checking a TLS server's certificate (add your own
   server's certificate to the list to trust it). It is Off until you save
   a server and On while one is saved; clearing the server turns it Off.
-  Until a server is saved, the other rows are dimmed and say why.
+  Until a server is saved, the other rows can't be changed, and their
+  names say why.
   **Send a test line** is a row of its own, just under **Server**: it says
   whether it worked, and Settings › Logs says how sending is going. Secrets are never sent or saved, including a password
   or token inside a web address.
