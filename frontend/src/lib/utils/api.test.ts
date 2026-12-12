@@ -431,6 +431,25 @@ describe('the latest scan: one address, the wire form', () => {
 		expect(sent(f)).toMatchObject({ url: '/api/discovery/scan/file', method: 'POST', body: 'just words' });
 	});
 
+	// 3.7c review S2: a chosen file is sent as itself (the File is the body: no text copy, the file's exact bytes,
+	// one that isn't UTF-8 included), and a refusal before it is sent gives the File's own size, as its chip does.
+	it('a file is sent as itself, its exact bytes; its refusal says its own size', async () => {
+		const api = await import('./api');
+		const latin1 = new File([new Uint8Array([0x68, 0x74, 0x74, 0x70, 0x3a, 0x2f, 0x2f, 0xe9, 0x2e, 0x6c, 0x61, 0x6e])], 'latin1.txt');
+		const read = vi.spyOn(latin1, 'text');
+		const f = answering({ upload: { found: 1 }, messages: [] });
+		await api.uploadFileCheck(latin1);
+		expect(sent(f).body).toBe(latin1);
+		expect(read).not.toHaveBeenCalled();
+		const big = new File(['x'], 'big.txt');
+		Object.defineProperty(big, 'size', { value: 1.5 * 1024 * 1024 }); // what its chip shows: 1.5 MB
+		const g = vi.fn(async (url: string) =>
+			new Response(JSON.stringify(String(url).includes('upload-limits') ? { import: 1024 * 1024 } : { upload: { found: 1 } })));
+		vi.stubGlobal('fetch', g);
+		await expect(api.uploadFileCheck(big)).rejects.toThrow('This file is 1.5 MB, but the largest file HOPS reads is 1 MB.');
+		expect(g.mock.calls.some(([url]) => String(url).includes('/discovery/scan/file'))).toBe(false);
+	});
+
 	it('an answer HOPS does not send is a failure in words', async () => {
 		const api = await import('./api');
 		const calls: [() => Promise<unknown>, unknown][] = [

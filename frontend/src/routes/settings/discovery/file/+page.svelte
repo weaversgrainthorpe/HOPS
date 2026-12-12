@@ -61,7 +61,7 @@
     fileLimit = await uploadLimitOf('fileSites');
   });
 
-  async function send(text: string) {
+  async function send(text: File | string) {
     actionError = '';
     sending = true;
     announce = '';
@@ -96,7 +96,7 @@
   }
 
   /** Upload a file: the file fills the input area (its name and size, with × to remove it, and its start in the
-   *  box); only Check file reads all of it and sends it. A file over the limit, or one the browser can't read, is
+   *  box); only Check file sends it (as itself). A file over the limit, or one the browser can't read, is
    *  refused here, and not kept. */
   async function onFileChosen(files: File[]) {
     const f = files[0];
@@ -123,7 +123,8 @@
     preview = start;
   }
 
-  /** Check file: the chosen file when there is one (the paste box is off meanwhile), else the text. */
+  /** Check file: the chosen file when there is one (the paste box is off meanwhile), sent as itself (its exact
+   *  bytes, never read into text here: 3.7c review S2), else the text. */
   async function checkFile() {
     if (sending) return;
     const f = chosen;
@@ -132,15 +133,16 @@
       return;
     }
     actionError = '';
-    let text: string;
     try {
-      text = await f.text();
+      // A file moved, changed or deleted since it was chosen can't be read: said here, as itself, never as a lost
+      // connection (one byte read, not the file).
+      await f.slice(0, 1).arrayBuffer();
     } catch (e) {
       actionError = `Couldn't read "${f.name}": ${errorReason(e)}`;
       await showOutcome();
       return;
     }
-    await send(text);
+    await send(f);
   }
 </script>
 

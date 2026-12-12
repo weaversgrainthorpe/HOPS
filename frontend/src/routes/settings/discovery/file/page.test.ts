@@ -129,6 +129,8 @@ describe('Sites from a file', () => {
     const find = screen.getByRole('button', { name: 'Check file' }) as HTMLButtonElement;
     expect(find.disabled).toBe(true);
     const f = new File(['http://wiki.lan'], 'bookmarks.html');
+    // The file is sent as itself (3.7c review S2): never read into text here.
+    const read = vi.spyOn(f, 'text');
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [f] } });
     // Choosing starts nothing: the file is shown, and the paste box is off (the file is what is read).
     await waitFor(() => expect(squash(screen.getByTestId('chosen-file').textContent)).toBe('bookmarks.html (15 bytes)'));
@@ -137,8 +139,22 @@ describe('Sites from a file', () => {
     expect(screen.getByTestId('chosen-hint').textContent).toBe(SHOWN_HINT);
     expect(find.disabled).toBe(false);
     await fireEvent.click(find);
-    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('http://wiki.lan'));
+    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith(f));
+    expect(read).not.toHaveBeenCalled();
     await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery'));
+  });
+
+  it('a file that can no longer be read when Check file is clicked is said as itself, and nothing is sent', async () => {
+    render(Page);
+    await waitFor(() => expect(screen.getByTestId('file-sites-input')).toBeTruthy());
+    const f = new File(['http://wiki.lan'], 'bookmarks.html');
+    await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [f] } });
+    await waitFor(() => expect(screen.getByTestId('chosen-file')).toBeTruthy());
+    // Deleted since it was chosen: the browser can't read it any more.
+    vi.spyOn(f, 'slice').mockReturnValue({ arrayBuffer: () => Promise.reject(new Error('The file could not be read.')) } as unknown as Blob);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Couldn\'t read "bookmarks.html": The file could not be read.'));
+    expect(m.uploadFileCheck).not.toHaveBeenCalled();
   });
 
   it('a chosen file can be removed; the pasted text is then what Check file sends', async () => {
@@ -262,7 +278,7 @@ describe('Sites from a file', () => {
     expect(slice).toHaveBeenCalledWith(0, 8192);
     expect(text).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
-    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith(whole));
+    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith(f)); // the file itself, all of it
   });
 
   it("a file that isn't text: the box stays empty, the hint says why, and Check file still sends it", async () => {
@@ -275,7 +291,7 @@ describe('Sites from a file', () => {
     expect(box.value).toBe('');
     expect(box.disabled).toBe(true);
     await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
-    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('PK\u0003\u0004\u0000\u0000http://wiki.lan'));
+    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith(f));
   });
 
   it("the browser can't read the chosen file: said in the page's alert, and the file isn't kept", async () => {

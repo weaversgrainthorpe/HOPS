@@ -2031,17 +2031,20 @@ export const FILE_CHECK_OUTCOME_UNKNOWN =
  * POST /api/discovery/scan/file: Sites from a file's Check file. A file with addresses starts a check of them (it
  * replaces the latest scan; `scan` is the check, absent only when it couldn't be read back, which `messages` says);
  * a file with none starts nothing (`messages` says why). Refused while a scan or check runs, in the server's words.
+ * A chosen file is sent as itself (the File is the body: the browser streams its exact bytes, with no copy of its
+ * text in the tab, 3.7c review S2); pasted text is sent as text.
  */
-export async function uploadFileCheck(text: string): Promise<FileCheckAnswer> {
-  // The server reads at most the Largest import file setting: a bigger text is refused here, before it is sent.
-  const tooBig = await checkUploadSize('fileSites', new Blob([text]));
+export async function uploadFileCheck(file: File | string): Promise<FileCheckAnswer> {
+  // The server reads at most the Largest import file setting: a bigger one is refused here, before it is sent, with
+  // the File's own size (the size its chip shows).
+  const tooBig = await checkUploadSize('fileSites', typeof file === 'string' ? new Blob([file]) : file);
   if (tooBig) throw new Error(tooBig);
   let r: FileCheckAnswer | null;
   try {
     r = (await fetchAPI('/discovery/scan/file', {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      body: text,
+      headers: { 'Content-Type': typeof file === 'string' ? 'text/plain; charset=utf-8' : 'text/plain' },
+      body: file,
     })) as FileCheckAnswer | null;
   } catch (e) {
     // HOPS reads the file inside this request (minutes for a big one on a small computer): with no answer, or a
