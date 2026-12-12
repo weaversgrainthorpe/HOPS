@@ -2800,8 +2800,8 @@ set to *On*), it is a thick, still outline for 3 seconds instead.
 
 HOPS can scan your network for services with a web page and add the ones
 you pick as tiles. Open **Settings › Discovery**. It has 4 pages:
-**Discovery** (your scans), **Sites from a file**, **Detectors** and
-**Diagnostics**.
+**Discovery** (your latest scan or file check, and its results), **Sites
+from a file**, **Detectors** and **Diagnostics**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
@@ -2869,8 +2869,8 @@ Docker works, not something HOPS can change.
 | **UPnP / SSDP** (smart TVs, Sonos, Roku, routers) | No | Same broadcast limit. |
 | **Neighbour-table sweep** | No (empty) | The container's address book is its own private network. |
 
-When a passive source comes back empty, the scan's results show a warning so you
-can see what fell short.
+When a passive source comes back empty, **Settings › Discovery** shows a
+warning above the scan's results, so you can see what fell short.
 
 In a default container, the gateway HOPS sees is the computer Docker runs on,
 not your router: its rows say *This computer (Docker host)*, and
@@ -2906,8 +2906,11 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
     when probed. You need at least one target that isn't an exclusion.
 
   HOPS suggests your own network. The **Start scan** button shows how many
-  hosts the scan will check, after exclusions.
-- **Label (optional)**: a note to tell scans apart later.
+  addresses the scan will check, after exclusions.
+- **Your domain (optional)**: the domain your sites are also reached by,
+  for example `example.com` (see [Your domain](#your-domain) below). It
+  starts filled with the domain your last scan used; leave it empty for no
+  links by name.
 - **Scan intensity**:
   - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
     query. No web-port probes. Finds things that announce themselves.
@@ -2917,18 +2920,19 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   - **Thorough**: a wider sweep of about 115 ports. Slower and noisier,
     and it can upset some IoT devices. Use it when you suspect something is
     on an unusual port.
-- **Your domain (optional)**: the domain your sites are also reached by,
-  for example `example.com` (see [Your domain](#your-domain) below). It
-  starts filled with the domain your last scan used; leave it empty for no
-  links by name.
 
-Click **Start scan**.
+Click **Start scan**. HOPS opens **Settings › Discovery**, where the scan's
+results fill in while it runs. HOPS runs the scan itself, so you can leave
+the page and come back. A new scan replaces your latest scan or file check:
+HOPS keeps only one. While a scan or a check runs, another can't start: wait
+for it to finish, or click **Cancel scan** (or **Cancel check**) on
+Settings › Discovery first.
 
 Scan speed and limits are under **Settings › Global settings › Discovery**:
 **Devices scanned at once** (default 128), **Time per port** (default 1 second;
 try 2 or 3 on slow Wi-Fi) and **Longest scan** (default 30 minutes). A
-scan that reaches the longest time stops, keeps what it found, and is
-marked as stopped early.
+scan, or a check of a file, that reaches the longest time stops, keeps what
+it found, and is marked as stopped early.
 
 #### Your domain
 
@@ -2939,7 +2943,8 @@ through a reverse proxy with a proper certificate), type that domain in
 it isn't one HOPS can use, the box says what is wrong and the scan doesn't
 start. Leave it empty for no links by name in that scan. The next New scan
 starts filled with the domain your last scan used (empty if it had none),
-and the scan's results show it at the top as *Your domain: example.com*.
+and the scan's line on **Settings › Discovery** ends with *Your domain:
+example.com*.
 
 A scan then tries `https://<machine name>.<your domain>/` for each machine it
 found that has a name: a machine named `proxmox.internal` gets
@@ -2959,44 +2964,65 @@ the link, and only one row per machine does. When the row uses
 the name, **Use the address instead** switches
 it back (and **Use *name* instead** switches it again).
 
-### The scan list
+### Your latest scan
 
-**Settings › Discovery** lists your scans with **Created**, **Addresses**,
-**State** (*Running*, *Pending*, *Complete*, *Added*, *Cancelled*,
-*Failed*), **Progress**, **Since previous** (new, gone and changed
-counts), **Label** and buttons to open the results, cancel or delete each scan.
-You can't delete a scan while it runs: cancel it first, then delete it (its
-**Delete** says so when you point at it). The list keeps itself up to date
-while a scan runs. A scan HOPS stopped working on before it finished (after
-a restart, for example) is marked as failed, with why, and you can delete it.
+**Settings › Discovery** shows your latest scan or file check, and its
+results, on the page itself. HOPS keeps only that one: it stays until you
+start another scan or check, or click **Clear**, so you can start one now
+and pick from it later.
+
+At the top are **Sites from a file**, **Detectors**, **Diagnostics**,
+**Clear** and **New scan**. Under the page's introduction, a line says what
+the latest one was: the addresses scanned, the kind of scan and when it
+started (for example *192.168.1.0/24 · Light scan · 12 Dec 2026, 10:02*), or
+*From your file* and when it started for a check of a file. Beside it:
+
+- while it runs, **Cancel scan** (or **Cancel check**) stops it, and keeps
+  what it found so far;
+- once a network scan has finished, **Re-scan** runs the same scan again,
+  and **Edit & re-scan** opens **New scan** filled in with its addresses,
+  intensity and Your domain, so you can add an exclusion or change the
+  intensity first. A check of a file has neither: to check a file again,
+  click **Sites from a file** at the top.
+
+The page keeps itself up to date while a scan runs. A scan HOPS stopped
+working on before it finished (after a restart, for example) says so
+above its results, with why and what to do.
+
+**Clear** empties the latest scan or check: click it, then **Clear** in
+the question (*Clear the latest scan?*). Its results go, and nothing else
+changes: your tiles stay as they are. This can't be undone. The page then
+says *No scan yet, or you cleared the last one*, and **Diagnostics** is off
+until there is a scan again. While a scan or check runs, **Clear** is off:
+pointing at it says *Cancel the scan first, then clear it.*
 
 <a id="reviewing-a-draft"></a>
 ### Reviewing a scan's results
 
-While a scan runs, its **Scan results** page shows what HOPS is doing and which addresses
-it is checking. If a passive source failed (mDNS blocked by a managed
-switch, or SSDP filtered by a Wi-Fi access point), the page lists the
-warnings. The active part still ran.
+The results are on **Settings › Discovery**, under the latest scan's line.
+While a scan runs, the page shows what HOPS is doing and which addresses it
+is checking. If a passive source failed (mDNS blocked by a managed switch,
+or SSDP filtered by a Wi-Fi access point), the page lists the warnings. The
+active part still ran.
 
-Each row shows the **Host**, **Port**, **Since last scan**,
-**Confidence** (high or medium), **Category** and **Name**, with the
-service's own icon where it has one. You can change any name, address or
-category before adding it.
+Each row shows its **Address** (with the machine's name under it), **Port**,
+**How sure** (*High* or *Medium*), **Category**, **Name** and **Tile
+address**, with the service's own icon where it has one. You can change any
+name, Tile address or category before adding it.
 
 - **Search** (above the list): name, address or category. Beside the box,
   **Found n of m** says how many rows are left.
 - **Tick all** (a tick box) ticks or unticks every row shown; while the
-  search or a filter hides rows it reads **Tick all shown**. **Tick all
-  likely matches** is a good start.
-- Compare with the previous scan of the same range: **New or changed**,
-  **All** or **Gone**. Each name is compared with itself, so names that
-  share one proxy's address aren't called "changed" when they aren't. A
-  gone service that was a tile on a dashboard is marked **Tile's service
-  gone**: check it in **Settings › Dashboards › Dead links**. Results already offered in the last scan aren't ticked for you.
+  search hides rows it reads **Tick all shown**. **Tick all likely
+  matches** is a good start.
 - The ticked count and **Add** only take in the rows you can see. Ticks on
-  rows the search or a filter hides are kept, and a line beside **Tick all**
-  says how many there are and that they won't be added, with **Show all**.
-- A row added from this scan is marked **Added** and won't be added again.
+  rows the search hides are kept, and a line beside **Tick all** says how
+  many there are and that they won't be added, with **Show all**.
+- **Added**: a row whose address is exactly the address of a tile on one of
+  your dashboards (a row you have just added, for example) has a tick mark
+  instead of a tick box and the mark **Added**, its fields can't be changed,
+  and it won't be added again. Pointing at **Added** says so. The count of
+  them shows beside the ticked count (*1 already added*).
 - **Already a tile (n)**: A site is already on your dashboards when a tile
   there has the same web address. HOPS compares the row's **Tile address**
   as it shows it (so if you type another one, or switch it to the address
@@ -3016,9 +3042,15 @@ category before adding it.
   the list says how many there are. If HOPS can't read your dashboards, it
   says so, and no row is marked or ticked for you.
 - Each row can copy its address or open it in a new tab.
-- **Edit…** on a row opens the tile dialog, so you can set its icon,
-  description and how it opens before adding it; the row is then marked
-  **Edited**.
+- **Edit…** on a row opens **Edit the tile to add**: the same dialog as
+  editing a tile on a dashboard, with all its settings (away address,
+  description, icon, colours, size, how it opens, status check and the
+  rest), so the tile is made just as you want it. The row is then marked
+  **Edited**. When the site has its own icon and you choose another, **Use
+  the page's own icon** (beside **No icon**, under **Icon**) puts the site's
+  icon back.
+- **Create detector**, on a row HOPS didn't recognise, starts a detector
+  from what HOPS saw there (see [Detectors](#detectors)).
 
 Click **Add *n* to dashboard**. **Where should the tiles go?**
 
@@ -3034,14 +3066,6 @@ with the same name is reused). Into a folder, all the tiles go into it.
 Click **Add**. A dashboard being edited, here or in another browser, is
 refused, and HOPS says so: save or discard those changes first, or pick
 another place (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
-
-At the top of the results: **Re-scan** runs the same scan again; **Edit &
-re-scan** opens **New scan** filled in with this scan's addresses,
-intensity, label and Your domain, so you can add an exclusion or change the
-intensity first. A scan from before HOPS 3.2 may have had a home domain:
-the new scan uses it as Your domain (each machine's name is tried there),
-and says so. **Cancel scan** stops a running scan; **Delete** removes
-the scan once it has finished (while it runs, cancel it first).
 
 ### Sites from a file
 
