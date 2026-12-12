@@ -17,6 +17,7 @@ import (
 	"net/http"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Words the page shows as they are.
@@ -34,7 +35,7 @@ const (
 // refused. ok false: the refusal is written. Otherwise the caller holds the upload slot until it calls done.
 // POST /api/discovery/scan/file uses it.
 func (r *Router) readUploadedFile(w http.ResponseWriter, req *http.Request) (ex discovery.Extracted, done func(), ok bool) {
-	limit := int64(r.settings.Int(uploadFileSites.key))
+	limit := int64(r.settings.Int(settings.KeyUploadMaxBytesImport)) // uploadFileSites.key
 	if req.ContentLength > limit {
 		writeJSONError(w, uploadTooLargeMessage(uploadFileSites, req.ContentLength, limit), http.StatusRequestEntityTooLarge)
 		return ex, nil, false
