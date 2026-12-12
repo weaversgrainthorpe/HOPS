@@ -114,7 +114,7 @@ func ReadDetectorList(ctx context.Context, db *sql.DB) (*DetectorsAnswer, error)
 }
 
 // readDetectorIconEntries is the entry of every icon a detector points at, by its pointer (as readIconEntries reads a
-// dashboard's).
+// dashboard's), a built-in app icon's with its address (FillBuiltInAddresses, as the dashboards' read gives it).
 func readDetectorIconEntries(ctx context.Context, q querier) ([]PictureEntry, error) {
 	rows, err := q.QueryContext(ctx, `SELECT ic.id, ic.builtin_key, ic.name, ic.colour, pf.sha256, pf.media_type
 FROM icons ic LEFT JOIN picture_files pf ON pf.sha256 = ic.picture_sha256
@@ -138,6 +138,9 @@ WHERE ic.id IN (SELECT icon_id FROM detectors WHERE icon_id IS NOT NULL) ORDER B
 	}
 	if err := rows.Err(); err != nil {
 		return nil, failure(detectorReadFailed, "reading the detectors' icons", err)
+	}
+	if err := FillBuiltInAddresses(out, nil); err != nil {
+		return nil, failure(detectorReadFailed, "reading HOPS's built-in icons", err)
 	}
 	return out, nil
 }

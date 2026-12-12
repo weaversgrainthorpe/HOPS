@@ -201,9 +201,10 @@ func (s *LatestScan) nameOutOfTime() {
 }
 
 // readResultIconEntries is the entry of every icon a result points at, found or chosen in Edit… (as
-// readDetectorIconEntries reads the detectors').
+// readDetectorIconEntries reads the detectors'), a built-in app icon's with its address (FillBuiltInAddresses, as
+// the dashboards' read gives it).
 func readResultIconEntries(ctx context.Context, q querier, s *LatestScan) error {
-	return eachRow(ctx, q, `SELECT ic.id, ic.builtin_key, ic.name, ic.colour, pf.sha256, pf.media_type
+	err := eachRow(ctx, q, `SELECT ic.id, ic.builtin_key, ic.name, ic.colour, pf.sha256, pf.media_type
 FROM icons ic LEFT JOIN picture_files pf ON pf.sha256 = ic.picture_sha256
 WHERE ic.id IN (SELECT icon_id FROM scan_results WHERE icon_id IS NOT NULL
   UNION SELECT edit_icon_id FROM scan_results WHERE edit_icon_id IS NOT NULL) ORDER BY ic.id`, func(sc scanner) error {
@@ -219,6 +220,10 @@ WHERE ic.id IN (SELECT icon_id FROM scan_results WHERE icon_id IS NOT NULL
 		s.Icons = append(s.Icons, e)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	return FillBuiltInAddresses(s.Icons, nil)
 }
 
 // gatewayChecked are the gateway's states in which the scan checked it (or was to, and stopped first): only then

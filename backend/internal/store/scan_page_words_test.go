@@ -108,3 +108,44 @@ func TestTheLineUnderARowsLinkSaysWhatYourDomainGave(t *testing.T) {
 		}
 	}
 }
+
+// 3.7b b26: a result's built-in app icon (HOPS's own row, app:hops) carries the address HOPS serves it at, as the
+// dashboards' read gives it (FillBuiltInAddresses), found or chosen in Edit…; without it the page called it missing.
+func TestTheLatestScanGivesABuiltInAppIconItsAddress(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	id, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.20", Port: 8080, URL: "http://192.168.1.20:8080/",
+		Detector: "core/hops", Confidence: "high", Category: "other", Name: "HOPS", Icon: "app:hops", HTTPCode: 200,
+		NameSource: "title"})
+	must(t, err)
+	want, ok, err := BuiltInIcon("app:hops")
+	must(t, err)
+	if !ok || want.Address == "" {
+		t.Fatalf("HOPS has no built-in app:hops to test with (%+v)", want)
+	}
+	entryOf := func(ref string) PictureEntry {
+		t.Helper()
+		got, err := ReadScan(ctx, db)
+		must(t, err)
+		for _, e := range got.Icons {
+			if e.Ref == ref {
+				return e
+			}
+		}
+		t.Fatalf("%s has no entry: %+v", ref, got.Icons)
+		return PictureEntry{}
+	}
+	if e := entryOf("app:hops"); e.Address != want.Address {
+		t.Errorf("found app icon's entry = %+v, want address %q", e, want.Address)
+	}
+	other, ok, err := BuiltInIcon("app:plex")
+	must(t, err)
+	if !ok {
+		t.Fatal("HOPS has no built-in app:plex to test with")
+	}
+	must(t, SetResultEdits(ctx, db, id, Edits{Icon: "app:plex"}))
+	if e := entryOf("app:plex"); e.Address != other.Address {
+		t.Errorf("Edit…'s app icon's entry = %+v, want address %q", e, other.Address)
+	}
+}

@@ -410,3 +410,32 @@ func TestTheDetectorsListCarriesTheEntriesOfTheirIcons(t *testing.T) {
 		t.Errorf("the set icon's entry: %+v %v", e, ok)
 	}
 }
+
+// 3.7b b26: a detector's built-in app icon carries the address HOPS serves it at, as the dashboards' read gives it
+// (FillBuiltInAddresses); without it the Detectors page called it missing.
+func TestTheDetectorsListGivesABuiltInAppIconItsAddress(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	d := fullDetector()
+	d.Icon = "app:hops"
+	if _, err := SaveDetector(ctx, db, d, 6); err != nil {
+		t.Fatalf("%v (%s)", err, detailOf(err))
+	}
+	want, ok, err := BuiltInIcon("app:hops")
+	if err != nil || !ok || want.Address == "" {
+		t.Fatalf("HOPS has no built-in app:hops to test with (%+v, %v)", want, err)
+	}
+	got, err := ReadDetectorList(ctx, db)
+	if err != nil {
+		t.Fatalf("%v (%s)", err, detailOf(err))
+	}
+	for _, e := range got.Icons {
+		if e.Ref == "app:hops" {
+			if e.Address != want.Address {
+				t.Errorf("app icon's entry = %+v, want address %q", e, want.Address)
+			}
+			return
+		}
+	}
+	t.Fatalf("app:hops has no entry: %+v", got.Icons)
+}
