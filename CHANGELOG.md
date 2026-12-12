@@ -24,6 +24,10 @@ background picker and message in HOPS look and read the same.
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
   be used.
+- **Your earlier Discovery scans are cleared,** because HOPS 3.2 keeps only
+  your latest scan or file check. Your detectors, and the tiles you added
+  from scans, are unchanged, and the upgrade's report says so. To see
+  what's on your network again, click **New scan** on Settings › Discovery.
 - **Everything the upgrade did is in one report,** one notice dismissed
   once. It says how many things you may want to look at (*HOPS upgraded
   your data to 3.2.0 (…): 4 things to look at.*), or that there is nothing
@@ -127,8 +131,8 @@ background picker and message in HOPS look and read the same.
   you chose in an older HOPS (which fetched it from the internet) is kept when
   you upgrade, and now comes from HOPS itself.
 - **Discovery recognises more,** by patterns and certificate names, can
-  check the sites listed in a file (your bookmarks, for example), and you
-  can edit a result before adding it.
+  check every site listed in a file (your bookmarks, for example, internet
+  sites included), and you can edit a result before adding it.
 - **Admin only dashboards,** seen only by you, signed in, and **phones that
   show your dashboards only.**
 - **Only one browser edits a dashboard at a time,** so nobody overwrites
@@ -453,22 +457,40 @@ background picker and message in HOPS look and read the same.
 
 ### Discovery
 
+- **Your latest scan, on Settings › Discovery.** The page shows your latest
+  scan or file check itself, with its results, while it runs and after. It
+  is kept until you start another or click **Clear** (beside **New scan**;
+  it asks first), so you can start a scan now and pick from it later.
+  **Re-scan** and **Edit & re-scan** sit beside the scan's line. A result
+  whose address is exactly a tile's is marked **Added** and isn't added
+  twice. A bookmark to an older scan's page opens Settings › Discovery.
 - **Sites from a file.** Already have a list of your sites? Upload or paste
   your bookmarks, your reverse proxy's or DNS server's settings, nmap
   results or any text with addresses on the new **Settings › Discovery ›
-  Sites from a file** page, which lists what you can use. HOPS keeps only the
-  addresses (never the file), checks only the ones on your home network, and
-  opens the check's results like a scan's, with notes saying what your file
-  held and what was skipped (Diagnostics lists them), ready to add as tiles.
+  Sites from a file** page, which lists what you can use. A file you choose
+  shows its start, greyed out, so you can see it is the right one; then
+  click **Check file**. HOPS checks every address in it, on your home
+  network or on the internet: it opens each page to read its name and
+  copies its icon into HOPS, and the results show on Settings › Discovery,
+  ready to add as tiles. It checks up to 1,000 sites from one file, and
+  lists the rest as not checked. A file can be as big as **Largest import
+  file** (Settings › Global settings › Uploads, 50 MB unless you changed
+  it). An internet site is followed through up to 3 redirects, never into
+  your home network. HOPS never keeps the file. A note says how many
+  addresses your file had and where they went, naming only the groups that
+  have some; when none became a result, it says so first, and why. Each
+  group opens to show its addresses, with why.
 - **Patterns in detectors.** Detectors can match page text, titles and
   headers by pattern, so a renamed page still matches. Pi-hole is the first
   built-in to use this. A pattern that can't work is refused when you save,
   with the reason.
 - **Certificate names.** A detector can match the name on a service's
   certificate.
-- **Edit… on a result** opens the tile dialog before you add it, and
-  **Add *n* to dashboard** replaces *Promote*. Each category's tiles go in a
-  folder named after it.
+- **Edit… on a result** opens the tile dialog, with all of a tile's
+  settings, before you add it, and **Add *n* to dashboard** replaces
+  *Promote*. When the site has its own icon and you choose another, **Use
+  the page's own icon** puts it back. Each category's tiles go in a folder
+  named after it.
 - **Your own Discovery categories,** with **Manage categories** on Settings ›
   Discovery › Detectors. Deleting one that is in use first asks where its detectors
   and results go.
@@ -504,9 +526,9 @@ background picker and message in HOPS look and read the same.
   runs out of time. It no longer waits for the rest of a "page not found"
   answer it doesn't need, which some NAS boxes keep open for seconds. If one
   still does, the scan's results name it, with a
-  link to that scan's Diagnostics › **Ran out of time or stopped answering**.
-  A scan can't be deleted while it runs: cancel it first, then delete it.
-  **Cancel** now works on a scan that is still starting, and a scan HOPS
+  link to Diagnostics › **Ran out of time or stopped answering**.
+  **Clear** is off while a scan runs: cancel it first, then clear it.
+  **Cancel scan** now works on a scan that is still starting, and a scan HOPS
   had stopped working on is marked as failed, so it never shows as running
   for ever.
 - **Discovery recognises HOPS and PiGallery2,** on any port, and
@@ -795,7 +817,8 @@ background picker and message in HOPS look and read the same.
 - **Settings pages** share one layout, and the browser tab names the page.
   Every setting, on Global settings and in Edit dashboard › Settings, has
   the same row: its name and what it does on the left, its control on the
-  right.
+  right. A setting you can't change for now stays readable: its box is
+  dimmed, and its name says why (*Port — only used while sending is On*).
 - **Sliders** are compact, with a word at each end and a hint close to the
   track, and every background option says what it does.
 - **Editing and Settings need a window at least 720 px wide.** In a
@@ -844,7 +867,8 @@ background picker and message in HOPS look and read the same.
 - **A built-in detector switched off is really off.** Before, scans used
   HOPS's own version of it instead. Every detector now has **Turn off** and
   **Turn on** on Settings › Discovery › Detectors, built-in ones too, and one
-  that is Off is dimmed and marked **Off**.
+  that is Off is dimmed and marked **Off**. **Reset to built-in** and
+  **Reset all to built-in** keep a detector you switched off Off.
 - **A folder stored smaller than its contents need** no longer stops you
   saving other changes to its dashboard.
 - **A selected tile's outline** shows on every theme, gradient ones too.
@@ -863,6 +887,11 @@ background picker and message in HOPS look and read the same.
 - Detectors no longer recognise a service by its site icon (the favicon
   hash). A detector of yours that matched only that says so on Settings ›
   Discovery › Detectors, and scans skip it until you add another rule.
+- The list of past scans on Settings › Discovery, with each scan's
+  **Label**, **Delete** (now **Clear**) and a re-scan's comparison with the
+  scan before (*Since previous*, and **New or changed**, **All** and
+  **Gone**). HOPS keeps your latest scan or file check, on Settings ›
+  Discovery itself, and **Re-scan** shows what is on your network now.
 - Scans no longer guess app names under your home domain: it made scans
   much slower and added almost nothing an address scan doesn't find. If your
   apps sit behind a reverse proxy, use Sites from a file.
