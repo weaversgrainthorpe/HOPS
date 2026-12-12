@@ -534,3 +534,85 @@ func TestSmokeDetectorRoutesNoFiveHundred(t *testing.T) {
 		}
 	}
 }
+
+// builtInAsEdited is the save Edit… sends for the listed built-in row d with nothing changed but On: each line
+// trimmed, blank ones left out, header names in small letters (DetectorEditModal's rulesNow).
+func builtInAsEdited(d map[string]any, on bool) map[string]any {
+	rules := map[string][]string{}
+	listed, _ := d["rules"].(map[string]any)
+	for kind, v := range listed {
+		lines := []string{}
+		list, _ := v.([]any)
+		for _, l := range list {
+			s := strings.TrimSpace(fmt.Sprint(l))
+			if s == "" {
+				continue
+			}
+			if kind == scanfacts.RuleHeaderKey {
+				s = strings.ToLower(s)
+			}
+			lines = append(lines, s)
+		}
+		rules[kind] = lines
+	}
+	ports := []int{}
+	list, _ := d["ports"].([]any)
+	for _, p := range list {
+		f, _ := p.(float64)
+		ports = append(ports, int(f))
+	}
+	return map[string]any{"name": strings.TrimSpace(fmt.Sprint(d["name"])), "description": strings.TrimSpace(fmt.Sprint(d["description"])),
+		"icon": d["icon"], "category": d["category"], "urlPath": d["urlPath"], "confidence": d["confidence"], "enabled": on,
+		"ports": ports, "rules": rules}
+}
+
+// Re-check G1 (2026-12-12): Edit… on a built-in where only On is ticked or unticked switches it as Turn off and Turn
+// on do, never a Customised copy; a real change still saves a copy that keeps its On or Off.
+func TestEditOfABuiltInThatOnlyChangesOnSwitchesIt(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	before := backupsMade(t, r)
+	scanRuns := func(key string) bool {
+		t.Helper()
+		dets, _ := r.discoveryOrch.Registry().SpecificForScan()
+		for _, d := range dets {
+			if d.ID() == key {
+				return true
+			}
+		}
+		return false
+	}
+	own := listedDetector(t, c, "core/pihole")
+	if code, out := c.do(http.MethodPut, detectorPath("core/pihole"), builtInAsEdited(own, false)); code != http.StatusOK {
+		t.Fatalf("Edit… with On unticked: %d %v", code, out)
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["changed"] != false || d["builtInNow"] != nil ||
+		scanRuns("core/pihole") {
+		t.Fatalf("Edit… with only On unticked: %v; want HOPS's own, Off, not Customised", d)
+	}
+	if n := tableCount(t, r.storeDB, `SELECT count(*) FROM detectors WHERE changed = 1`); n != 0 {
+		t.Errorf("unticking On made %d copies", n)
+	}
+	if code, out := c.do(http.MethodPut, detectorPath("core/pihole"), builtInAsEdited(own, true)); code != http.StatusOK {
+		t.Fatalf("Edit… with On ticked: %d %v", code, out)
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != true || d["changed"] != false || !scanRuns("core/pihole") {
+		t.Fatalf("Edit… with only On ticked again: %v", d)
+	}
+	if n := tableCount(t, r.storeDB, `SELECT count(*) FROM detectors WHERE builtin_key = 'core/pihole'`); n != 0 {
+		t.Errorf("unticking then ticking On left %d rows", n)
+	}
+	// A real change, Off: a copy, Off.
+	changed := builtInAsEdited(own, false)
+	changed["name"] = "My Pi-hole"
+	if code, out := c.do(http.MethodPut, detectorPath("core/pihole"), changed); code != http.StatusOK {
+		t.Fatalf("a real change: %d %v", code, out)
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["changed"] != true || d["name"] != "My Pi-hole" {
+		t.Fatalf("a real change, Off: %v", d)
+	}
+	// 3 saves went ahead, each backed up first.
+	if n := backupsMade(t, r) - before; n != 3 {
+		t.Errorf("%d backups made by 3 changes, want 3", n)
+	}
+}

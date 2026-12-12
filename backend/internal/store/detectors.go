@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,6 +170,10 @@ VALUES (1, ?, ?, ?, ?)`, at, at, d.Name, d.Confidence)
 // out of date stays out of date (editing an unrelated field is not a review of the built-in's change: today's
 // rule, review 1 finding 3) until Keep mine (KeepChangedBuiltIn) or Reset. A thin row the built-in already has (a
 // result points at it) becomes the copy, so the results keep pointing at it. It answers the row's id.
+//
+// A definition that is HOPS's own apart from On (Edit… with only On ticked or unticked, or your copy put back as
+// HOPS has it) is no copy (re-check G1): any copy goes and the built-in is switched as Turn on / Turn off does, a
+// thin Off row or none; it answers the thin row's id, or 0 when there is no row.
 func SaveChangedBuiltIn(ctx context.Context, db *sql.DB, key string, d Detector, at int64) (int64, error) {
 	fp, ok := builtInDetectorFingerprint(key)
 	if !ok {
@@ -178,6 +184,9 @@ func SaveChangedBuiltIn(ctx context.Context, db *sql.DB, key string, d Detector,
 	}
 	var id int64
 	err := inTx(ctx, db, func(q querier) error {
+		if sameAsBuiltIn(key, d) {
+			return switchOnlyBuiltIn(ctx, q, key, d.Enabled, at, &id)
+		}
 		var stamped sql.NullString
 		var changed bool
 		err := q.QueryRowContext(ctx, `SELECT id, based_on_fingerprint, changed FROM detectors WHERE builtin_key = ?`, key).Scan(&id, &stamped, &changed)
@@ -459,7 +468,11 @@ func setDetectorEnabled(ctx context.Context, q querier, id int64, on bool, at in
 // isn't "Customised", Reset all doesn't count it, and it keeps following HOPS's own definition. Switched on again it
 // is left exactly as a built-in nobody touched: its thin row goes, or stays on while a result points at it.
 func SwitchBuiltIn(ctx context.Context, db *sql.DB, key string, on bool, at int64) error {
-	return inTx(ctx, db, func(q querier) error {
+	return inTx(ctx, db, func(q querier) error { return switchBuiltIn(ctx, q, key, on, at) })
+}
+
+func switchBuiltIn(ctx context.Context, q querier, key string, on bool, at int64) error {
+	{
 		var id int64
 		var changed bool
 		err := q.QueryRowContext(ctx, `SELECT id, changed FROM detectors WHERE builtin_key = ?`, key).Scan(&id, &changed)
@@ -489,7 +502,73 @@ func SwitchBuiltIn(ctx context.Context, db *sql.DB, key string, on bool, at int6
 			return failure(changeFailed, "removing a built-in detector's row nothing uses", err)
 		}
 		return nil
-	})
+	}
+}
+
+// switchOnlyBuiltIn is a save of the built-in key that changes nothing but On (sameAsBuiltIn): your copy of it, if
+// any, goes, then it is switched on or off as Turn on / Turn off does. *id is its thin
+// row's id, or 0 when it has none.
+func switchOnlyBuiltIn(ctx context.Context, q querier, key string, on bool, at int64, id *int64) error {
+	var changed bool
+	err := q.QueryRowContext(ctx, `SELECT changed FROM detectors WHERE builtin_key = ?`, key).Scan(&changed)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return failure(changeFailed, "finding the built-in detector's row", err)
+	}
+	if err == nil && changed {
+		if err := resetBuiltIn(ctx, q, key); err != nil {
+			return err
+		}
+	}
+	if err := switchBuiltIn(ctx, q, key, on, at); err != nil {
+		return err
+	}
+	*id = 0
+	err = q.QueryRowContext(ctx, `SELECT id FROM detectors WHERE builtin_key = ?`, key).Scan(id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return failure(changeFailed, "finding the built-in detector's row", err)
+	}
+	return nil
+}
+
+// sameAsBuiltIn: d is HOPS's own definition of the built-in key apart from On, compared as Edit… sends a definition
+// (definitionShape).
+func sameAsBuiltIn(key string, d Detector) bool {
+	for _, b := range discovery.BuiltInDefinitions() {
+		if b.BuiltinKey == key {
+			return reflect.DeepEqual(definitionShape(b), definitionShape(d))
+		}
+	}
+	return false
+}
+
+// definitionShape is d's definition without On, as Edit… sends it and the server keeps it: text trimmed, each rule
+// line trimmed and blank ones left out, header names in small letters (DetectorEditModal's rulesNow), the confidence
+// medium when none is given (DetectorSave.Definition), the ports in order (they are stored in order).
+func definitionShape(d Detector) Detector {
+	conf := strings.TrimSpace(d.Confidence)
+	if conf == "" {
+		conf = "medium"
+	}
+	ports := append([]int{}, d.Ports...)
+	sort.Ints(ports)
+	rules := map[string][]string{}
+	for _, kind := range DetectorRuleKinds {
+		var lines []string
+		for _, l := range d.Rules[kind] {
+			if l = strings.TrimSpace(l); l != "" {
+				if kind == scanfacts.RuleHeaderKey {
+					l = strings.ToLower(l)
+				}
+				lines = append(lines, l)
+			}
+		}
+		if len(lines) > 0 {
+			rules[kind] = lines
+		}
+	}
+	return Detector{Name: strings.TrimSpace(d.Name), Description: strings.TrimSpace(d.Description),
+		Icon: strings.TrimSpace(d.Icon), Category: strings.TrimSpace(d.Category), URLPath: strings.TrimSpace(d.URLPath),
+		Confidence: conf, Ports: ports, Rules: rules}
 }
 
 // ReadDetectors is every definition: yours and the built-ins you changed, oldest first, each with its lists and,

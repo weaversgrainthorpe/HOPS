@@ -73,7 +73,8 @@
   //   - no detector (Add detector, or made from a result) → "New detector" (POST: one of yours)
   //   - one of yours                                      → "Edit detector: <name>" (PUT)
   //   - a built-in you changed                            → "Edit detector: <name>" (PUT), a line says you changed it
-  //   - a built-in as HOPS has it                         → "Edit detector: <name>" (PUT makes your copy), a line says so
+  //   - a built-in as HOPS has it                         → "Edit detector: <name>" (PUT makes your copy, unless only On
+  //                                                         changed: then it is only switched), a line says so
   const mode = $derived.by(() => {
     if (!detector) return 'new' as const;
     if (!detector.builtIn) return 'edit-user' as const;
@@ -85,7 +86,7 @@
   // is the line at the top of the body (builtInNote).
   const heading = $derived(mode === 'new' ? editTitle('detector', '', true) : editTitle('detector', detector?.name));
   const builtInNote = $derived(
-    mode === 'customize' ? 'This is a built-in detector. Saving keeps your changes as your own copy of it.'
+    mode === 'customize' ? 'This is a built-in detector. Saving keeps your changes as your own copy of it. Ticking or unticking On alone only switches it on or off.'
     : mode === 'edit-override' ? "You've changed this built-in detector. Reset to built-in, on the Detectors list, puts back HOPS's version."
     : ''
   );

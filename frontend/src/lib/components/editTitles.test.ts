@@ -140,7 +140,7 @@ describe('the other edit dialogs name what they edit too', () => {
     const cases: [Record<string, unknown> | null, string, string | null][] = [
       [{}, 'Edit detector: Lab app', null],
       [{ ref: 'core/proxmox', name: 'Proxmox', builtIn: true }, 'Edit detector: Proxmox',
-        'This is a built-in detector. Saving keeps your changes as your own copy of it.'],
+        'This is a built-in detector. Saving keeps your changes as your own copy of it. Ticking or unticking On alone only switches it on or off.'],
       [{ ref: 'core/proxmox', name: 'Proxmox', builtIn: true, changed: true }, 'Edit detector: Proxmox',
         "You've changed this built-in detector. Reset to built-in, on the Detectors list, puts back HOPS's version."],
       [null, 'New detector', null]

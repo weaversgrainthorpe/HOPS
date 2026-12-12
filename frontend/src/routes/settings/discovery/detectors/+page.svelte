@@ -286,7 +286,7 @@
   }
 
   // Save: Edit… saves the detector it opened by its ref (yours; or a built-in, kept as your copy of it, the first save
-  // making the copy); Add detector adds one of yours. A refused save throws: the form shows the server's reason
+  // making the copy, unless only On changed: then the server only switches it, re-check G1); Add detector adds one of yours. A refused save throws: the form shows the server's reason
   // inline and stays open. The list is read again, so the row shows what was saved (and its icon's entry).
   async function handleSave(input: DetectorSave) {
     let ref: string;

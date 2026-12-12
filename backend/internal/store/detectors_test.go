@@ -545,3 +545,87 @@ func TestTheDetectorsOfYoursHaveALimit(t *testing.T) {
 		t.Fatalf("got %v, want a refusal naming the limit", err)
 	}
 }
+
+// asTheDialogSendsIt is the built-in b as Edit… sends it back when nothing is changed but On: each line trimmed,
+// blank ones left out, header names in small letters (DetectorEditModal's rulesNow), then read as the server reads
+// a save (DetectorSave.Definition, discovery.CheckDefinition).
+func asTheDialogSendsIt(t *testing.T, b Detector, on bool) Detector {
+	t.Helper()
+	rules := map[string][]string{}
+	for _, kind := range DetectorRuleKinds {
+		var lines []string
+		for _, l := range b.Rules[kind] {
+			if l = strings.TrimSpace(l); l != "" {
+				if kind == scanfacts.RuleHeaderKey {
+					l = strings.ToLower(l)
+				}
+				lines = append(lines, l)
+			}
+		}
+		rules[kind] = lines
+	}
+	d := DetectorSave{Name: strings.TrimSpace(b.Name), Description: strings.TrimSpace(b.Description), Icon: b.Icon,
+		Category: b.Category, URLPath: b.URLPath, Confidence: b.Confidence, Enabled: on, Ports: b.Ports, Rules: rules}.Definition(0)
+	if err := discovery.CheckDefinition(&d, true); err != nil {
+		t.Fatalf("%s as Edit… sends it is refused: %v", b.BuiltinKey, err)
+	}
+	return d
+}
+
+// Re-check G1 (2026-12-12): Edit… on a built-in where only On is ticked or unticked switches it as Turn off and Turn
+// on do (a thin Off row, or no row), never a Customised copy; a real change still saves a copy, keeping its On/Off.
+func TestEditingOnlyOnOfABuiltInSwitchesIt(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	defs := discovery.BuiltInDefinitions()
+	for _, b := range defs {
+		if _, err := SaveChangedBuiltIn(ctx, db, b.BuiltinKey, asTheDialogSendsIt(t, b, false), 2); err != nil {
+			t.Fatalf("%s unticked On: %v", b.BuiltinKey, err)
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE changed = 0 AND enabled = 0 AND name IS NULL`); n != len(defs) {
+		t.Fatalf("%d thin Off rows for %d built-ins whose On was unticked in Edit…", n, len(defs))
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE changed = 1`); n != 0 {
+		t.Errorf("%d Customised copies made by unticking On", n)
+	}
+	if n, err := ResetAllBuiltIns(ctx, db); err != nil || n != 0 {
+		t.Errorf("Reset all after only unticking On: %d, %v", n, err)
+	}
+	for _, b := range defs {
+		if _, err := SaveChangedBuiltIn(ctx, db, b.BuiltinKey, asTheDialogSendsIt(t, b, true), 3); err != nil {
+			t.Fatalf("%s ticked On: %v", b.BuiltinKey, err)
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors`); n != 0 {
+		t.Errorf("ticking On again in Edit… left %d rows; want none, as a built-in nobody touched", n)
+	}
+	// A real change saves a copy and keeps it Off; put back to HOPS's own in Edit…, the copy goes and it stays Off.
+	b := defs[0]
+	changed := asTheDialogSendsIt(t, b, false)
+	changed.Name = "My " + changed.Name
+	if _, err := SaveChangedBuiltIn(ctx, db, b.BuiltinKey, changed, 4); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ? AND changed = 1 AND enabled = 0`, b.BuiltinKey); n != 1 {
+		t.Fatalf("a real change, Off: %d copies Off, want 1", n)
+	}
+	if _, err := SaveChangedBuiltIn(ctx, db, b.BuiltinKey, asTheDialogSendsIt(t, b, false), 5); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors WHERE builtin_key = ? AND changed = 0 AND enabled = 0 AND name IS NULL`,
+		b.BuiltinKey); n != 1 || count(t, db, `SELECT count(*) FROM detector_rules`)+count(t, db, `SELECT count(*) FROM detector_ports`) != 0 {
+		t.Errorf("a copy put back to HOPS's own, Off: %d thin Off rows, want 1 and no rules or ports", n)
+	}
+	// The same On: a copy put back to HOPS's own leaves no row.
+	changed.Enabled = true
+	if _, err := SaveChangedBuiltIn(ctx, db, b.BuiltinKey, changed, 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveChangedBuiltIn(ctx, db, b.BuiltinKey, asTheDialogSendsIt(t, b, true), 7); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM detectors`); n != 0 {
+		t.Errorf("a copy put back to HOPS's own, On: %d rows left", n)
+	}
+}

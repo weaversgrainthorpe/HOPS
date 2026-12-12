@@ -3191,14 +3191,15 @@ by **All**, **Built-in** (comes with HOPS) or **Yours**, and sorted by
 other long lists, with **Rows per page**.
 
 - **Built-in detectors can be changed.** Click **Edit…** (the pencil) on a
-  built-in detector. Saving creates your own version, which replaces the
-  shipped one from the next scan, and the row is marked **Customised**.
-  **Reset to built-in** drops your version and puts HOPS's own back, switched
-  on. **Reset all to built-in** resets every one.
+  built-in detector. Saving a change (anything but **On**) creates your own
+  version, which replaces the shipped one from the next scan, and the row is
+  marked **Customised**. **Reset to built-in** drops your version and puts
+  HOPS's own back, switched on. **Reset all to built-in** resets every one.
 - **Any detector can be switched off,** built-in or yours: click **Turn off**
-  on its row. A detector that is Off is dimmed and marked **Off**; it stays in
-  the list, but scans don't use it, and for a built-in HOPS doesn't use its own
-  version instead either. Click **Turn on** to use it again. Switching a
+  on its row (or untick **On** in its **Edit…**). A detector that is Off is
+  dimmed and marked **Off**; it stays in the list, but scans don't use it, and
+  for a built-in HOPS doesn't use its own version instead either. Click
+  **Turn on** (or tick **On** in its **Edit…**) to use it again. Switching a
   built-in off or on changes nothing else: one you haven't changed stays
   HOPS's own (never marked **Customised**) and keeps getting HOPS's updates.
   **Reset to built-in** on one you changed and switched off also switches it
