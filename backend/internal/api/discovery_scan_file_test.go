@@ -11,12 +11,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -219,20 +221,28 @@ func TestAFileCheckThatCantStartIsRefusedInItsWords(t *testing.T) {
 	}
 }
 
-// The upload limits the old route has: at most 5 MiB (said, also for a body of no declared length), one upload read
-// at a time, a file built to use up memory refused in plain words; nothing starts for a refused file.
+// The upload limits: at most the Largest import file setting (owner 2026-12-12, phase 3.7c c2b; was a fixed 5 MiB),
+// said with the setting's value and where to change it, also for a body of no declared length; one upload read at a
+// time; a file built to use up memory refused in plain words; nothing starts for a refused file.
 func TestAFileCheckKeepsTheUploadLimits(t *testing.T) {
 	r, c, tables := fileCheckRouterNoOld(t)
-	big := bytes.Repeat([]byte("127.0.0.1 "), int(FileSitesMaxBytes)/10+1)[:FileSitesMaxBytes+1]
-	if w := c.rawReq(http.MethodPost, "/api/discovery/scan/file", big, "text/plain"); w.Code != http.StatusRequestEntityTooLarge ||
-		!strings.Contains(w.Body.String(), "bigger than 5 MB") {
-		t.Errorf("too big: %d %s", w.Code, w.Body.String())
+	if _, err := r.settings.Set(context.Background(), settings.KeyUploadMaxBytesImport, strconv.Itoa(settings.MB)); err != nil {
+		t.Fatal(err)
+	}
+	limit := int64(settings.MB)
+	big := bytes.Repeat([]byte("127.0.0.1 "), int(limit)/10+1)[:limit+1]
+	const tooBig = "This file is just over 1 MB, but the largest file HOPS reads is 1 MB. Choose a smaller file, paste only the " +
+		"part with the addresses, or raise Largest import file in Settings › Global settings › Uploads."
+	if code, out := uploadCheck(c, string(big)); code != http.StatusRequestEntityTooLarge || out["error"] != tooBig {
+		t.Errorf("too big: %d %v", code, out)
 	}
 	req := authedRequest(http.MethodPost, "/api/discovery/scan/file", io.MultiReader(bytes.NewReader(big)), c.token, c.csrf)
 	req.ContentLength = -1
 	w := httptest.NewRecorder()
 	c.h.ServeHTTP(w, req)
-	if w.Code != http.StatusRequestEntityTooLarge {
+	const unsized = "This file is larger than 1 MB, but the largest file HOPS reads is 1 MB. Choose a smaller file, paste only " +
+		"the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads."
+	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), unsized) {
 		t.Errorf("unsized: %d %s", w.Code, w.Body.String())
 	}
 	if code, out := uploadCheck(c, "<nmaprun>"+strings.Repeat("<a>", 100_000)+" http://192.0.2.5/"); code != http.StatusBadRequest ||
@@ -247,11 +257,31 @@ func TestAFileCheckKeepsTheUploadLimits(t *testing.T) {
 	if s, err := store.ReadScan(context.Background(), tables.DB); err != nil || s != nil {
 		t.Errorf("a check started for a refused file: %+v, %v", s, err)
 	}
-	// Exactly 5 MiB is read.
-	ok := bytes.Repeat([]byte(" "), int(FileSitesMaxBytes))
+	// Exactly the limit is read.
+	ok := bytes.Repeat([]byte(" "), int(limit))
 	copy(ok, "http://127.0.0.1:9/")
 	if w := c.rawReq(http.MethodPost, "/api/discovery/scan/file", ok, "text/plain"); w.Code != http.StatusCreated {
-		t.Errorf("5 MiB: %d %s", w.Code, w.Body.String())
+		t.Errorf("at the limit: %d %s", w.Code, w.Body.String())
+	}
+	waitCheckEnded(t, r, &tables)
+}
+
+// At the setting's default (50 MB) a file bigger than the old fixed 5 MiB is read, and a bookmark's picture
+// (ICON="data:…") is never read as an address.
+func TestAFileCheckReadsUpToTheImportSetting(t *testing.T) {
+	r, c, tables := fileCheckRouterNoOld(t)
+	icon := `ICON="data:image/png;base64,` + strings.Repeat("iVBORw0KGgoAAAANSUhEUgAAAB", 4000) + `"`
+	var b strings.Builder
+	b.WriteString(`<DT><A HREF="http://127.0.0.1:9/" ` + icon + `>Site</A>` + "\n")
+	for b.Len() < 6<<20 {
+		b.WriteString(`<DT><A HREF="http://127.0.0.1:9/" ` + icon + `>Site</A>` + "\n")
+	}
+	code, out := uploadCheck(c, b.String())
+	if code != http.StatusCreated {
+		t.Fatalf("6 MB at the default limit: %d %v", code, out)
+	}
+	if found := out["upload"].(map[string]any)["found"]; found != float64(1) {
+		t.Errorf("found %v addresses, want 1 (the pictures are not read)", found)
 	}
 	waitCheckEnded(t, r, &tables)
 }

@@ -129,7 +129,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     type: "bytes",
     default: "52428800",
     restartRequired: false,
-    description: "Files bigger than this are refused when you import dashboards (Settings › Dashboards › Import). HOPS reads the whole file into memory, so keep it modest on a small machine. To move a whole HOPS, use a backup instead.",
+    description: "Files bigger than this are refused when you import dashboards (Settings › Dashboards › Import) or check a file in Settings › Discovery › Sites from a file. HOPS reads the whole file into memory, so keep it modest on a small machine. To move a whole HOPS, use a backup instead.",
     min: 1048576,
     max: 209715200,
   },

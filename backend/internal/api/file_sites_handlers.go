@@ -2,7 +2,7 @@ package api
 
 // Sites from a file (Part 3; Task 142: only this file), Settings › Discovery:
 //
-//	POST /api/discovery/scan/file   the file's text (raw, ≤ 5 MiB) → a check of its addresses started as the latest
+//	POST /api/discovery/scan/file   the file's text (raw, at most the Largest import file setting) → a check of its addresses started as the latest
 //	                                scan (discovery_scan.go, handleStartFileCheck)
 //
 // A check covers the addresses in the file just given, and nothing else.
@@ -14,16 +14,10 @@ package api
 
 import (
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
-
-// FileSitesMaxBytes is the most of a file HOPS reads: a fixed internal limit
-// (not a setting), enough for a large bookmarks export.
-const FileSitesMaxBytes int64 = 5 << 20
 
 // Words the page shows as they are.
 const (
@@ -34,16 +28,15 @@ const (
 	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
 )
 
-// fileSitesTooBigText: the limit is said from FileSitesMaxBytes, never written twice.
-var fileSitesTooBigText = fmt.Sprintf("That file is bigger than %d MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.", FileSitesMaxBytes>>20)
-
 // readUploadedFile reads a file's text sent to a check route and picks out its addresses, within the upload limits:
-// at most FileSitesMaxBytes (also for a body of no declared length), one upload read at a time, and a file built to
-// use up memory refused. ok false: the refusal is written. Otherwise the caller holds the upload slot until it calls
-// done. POST /api/discovery/scan/file uses it.
+// at most the Largest import file setting (owner 2026-12-12; also for a body of no declared length), one upload read
+// at a time, read lean (discovery.ReadAddresses: one copy, pictures dropped), and a file built to use up memory
+// refused. ok false: the refusal is written. Otherwise the caller holds the upload slot until it calls done.
+// POST /api/discovery/scan/file uses it.
 func (r *Router) readUploadedFile(w http.ResponseWriter, req *http.Request) (ex discovery.Extracted, done func(), ok bool) {
-	if req.ContentLength > FileSitesMaxBytes {
-		writeJSONError(w, fileSitesTooBigText, http.StatusRequestEntityTooLarge)
+	limit := int64(r.settings.Int(uploadFileSites.key))
+	if req.ContentLength > limit {
+		writeJSONError(w, uploadTooLargeMessage(uploadFileSites, req.ContentLength, limit), http.StatusRequestEntityTooLarge)
 		return ex, nil, false
 	}
 	select {
@@ -53,18 +46,23 @@ func (r *Router) readUploadedFile(w http.ResponseWriter, req *http.Request) (ex 
 		return ex, nil, false
 	}
 	done = func() { <-r.fileUploadSlot }
-	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, FileSitesMaxBytes))
+	// A big file over a slow link takes longer than the server's global timeouts allow (as an import).
+	expect := limit
+	if req.ContentLength > 0 {
+		expect = req.ContentLength
+	}
+	allowLongTransfer(w, expect)
+	ex, err := discovery.ReadAddresses(http.MaxBytesReader(w, req.Body, limit), req.ContentLength)
 	if err != nil {
 		done()
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			writeJSONError(w, fileSitesTooBigText, http.StatusRequestEntityTooLarge)
+			writeJSONError(w, uploadTooLargeMessage(uploadFileSites, 0, limit), http.StatusRequestEntityTooLarge)
 			return ex, nil, false
 		}
 		writeJSONError(w, "HOPS couldn't read the file you sent. Try again.", http.StatusBadRequest)
 		return ex, nil, false
 	}
-	ex = discovery.ExtractAddresses(string(body))
 	if ex.Refused != "" {
 		// A file built to use up memory (nmap XML nested too deep, JSON
 		// with far more pieces than a real proxy file): refused
