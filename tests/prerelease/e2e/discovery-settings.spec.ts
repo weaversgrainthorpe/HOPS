@@ -150,7 +150,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
 		await expect(page.getByTestId('scan-line')).toBeVisible();
 		await expect(clear).toBeEnabled();
-		await expect(clear).toHaveAttribute('data-icon', 'mdi:broom');
+		await expect(clear).toHaveAttribute('data-icon', 'mdi:eraser');
 
 		// No keeps the scan.
 		await clear.click();
