@@ -800,6 +800,7 @@ export interface ShownResult {
   gatewayNote?: string;
   added: boolean;
   pageIconHeld: boolean;
+  certNotValid: boolean;
 }
 
 /** Go: store.Edits */

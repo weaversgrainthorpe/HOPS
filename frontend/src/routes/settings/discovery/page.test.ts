@@ -807,6 +807,21 @@ describe('a check of the addresses in your file', () => {
     expect(hosts).toEqual(['http://wiki.lan/grafana', 'sonarr.example.com']);
   });
 
+  it("an internet site whose certificate isn't valid says so under its address (owner ruling N1)", async () => {
+    serve(fileScan({
+      results: [
+        fileRow(2, 'bank.example.com', 'https://bank.example.com/', { certNotValid: true, name: 'bank (port 443)' }),
+        fileRow(3, 'cloud.example.com', 'https://cloud.example.com/'),
+      ],
+    }));
+    const { container } = render(Page);
+    const notes = await screen.findAllByTestId('cert-note');
+    expect(notes.map((n) => n.textContent?.trim())).toEqual([
+      "Its security certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding it.",
+    ]);
+    expect(container.querySelector('tbody[data-result-id="2"] [data-testid="cert-note"]')).not.toBeNull();
+  });
+
   it('a name behind your proxy says the address it forwards to', async () => {
     render(Page);
     const notes = await screen.findAllByTestId('behind-note');

@@ -147,7 +147,7 @@ var wantTables = map[string]string{
 	"scan_hosts": "address TEXT, name TEXT",
 	"scan_results": "id INTEGER, host TEXT, port INTEGER, url TEXT, detector_id INTEGER, confidence TEXT, " +
 		"category_id INTEGER, name TEXT, description TEXT, icon_choice TEXT, icon_id INTEGER, page_icon_url TEXT, " +
-		"http_code INTEGER, server TEXT, name_source TEXT, file_address TEXT, no_site_name TEXT, internet INTEGER, path_word INTEGER, " +
+		"http_code INTEGER, server TEXT, name_source TEXT, file_address TEXT, no_site_name TEXT, internet INTEGER, cert_not_valid INTEGER, path_word INTEGER, " +
 		"choice TEXT, edit_name TEXT, edit_url TEXT, edit_description TEXT, edit_icon_choice TEXT, edit_icon_id INTEGER, " +
 		"edit_colour TEXT, edit_opacity REAL, edit_text_opacity REAL, edit_icon_opacity REAL, edit_text_colour TEXT, " +
 		"edit_icon_backing TEXT, edit_open_mode TEXT, edit_size TEXT, edit_away_url TEXT, edit_status_check INTEGER, " +

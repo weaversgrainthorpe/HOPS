@@ -417,12 +417,12 @@ func AddResult(ctx context.Context, db *sql.DB, run Run, r NewResult) (int64, er
 		}
 		res, err := q.ExecContext(ctx, `INSERT INTO scan_results (host, port, url, detector_id, confidence, category_id, name,
   description, icon_choice, icon_id, page_icon_url, http_code, server, name_source, file_address, no_site_name, path_word,
-  internet, domain_check, domain_url, domain_address_url, domain_app, domain_error_code, domain_why, domain_target,
-  domain_port, category_gone)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  internet, cert_not_valid, domain_check, domain_url, domain_address_url, domain_app, domain_error_code, domain_why,
+  domain_target, domain_port, category_gone)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.Host, nullCount(r.Port), r.URL, det, r.Confidence, cat, r.Name, nullText(r.Description), choice, icon,
 			nullText(r.PageIconURL), nullCount(r.HTTPCode), nullText(r.Server), nullText(r.NameSource), nullText(r.FileAddress),
-			nullText(r.NoSiteName), boolInt(r.PathWord), boolInt(r.Internet), nullText(dc.Outcome), nullText(dc.URL), nullText(dc.AddressURL),
+			nullText(r.NoSiteName), boolInt(r.PathWord), boolInt(r.Internet), boolInt(r.CertNotValid), nullText(dc.Outcome), nullText(dc.URL), nullText(dc.AddressURL),
 			nullText(dc.App), nullCount(dc.ErrorCode), nullText(dc.Why), nullText(dc.Target), nullCount(dc.Port), gone)
 		if err != nil {
 			return failure(scanWriteFailed, "writing the result "+trunc(r.URL), err)

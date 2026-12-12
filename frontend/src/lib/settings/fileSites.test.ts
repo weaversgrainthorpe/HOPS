@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, rowPathsChecked, nameNoSiteNote, clearScanQuestion, clearWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText, FILE_GROUPS } from './fileSites';
+import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, rowPathsChecked, nameNoSiteNote, certNote, clearScanQuestion, clearWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText, FILE_GROUPS } from './fileSites';
 import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
 import { latestScan, shownResult } from '../../test/latestScanFixture';
 import type { FileFacts } from '$lib/generated/wire';
@@ -95,6 +95,12 @@ describe("a file check's rows", () => {
 	it('an address checked because its name gave no site says so', () => {
 		expect(nameNoSiteNote(shownResult(1, { noSiteName: 'jellyfin.example.com' }))).toBe('its name jellyfin.example.com gave no site, so this address is used');
 		expect(nameNoSiteNote(shownResult(1))).toBe('');
+	});
+	it("an internet site whose certificate isn't valid says HOPS used nothing of its page, and what to do (owner ruling N1)", () => {
+		expect(certNote(shownResult(1, { certNotValid: true }))).toBe(
+			"Its security certificate isn't valid, so HOPS didn't use its name or icon. Check the site before adding it."
+		);
+		expect(certNote(shownResult(1))).toBe('');
 	});
 	it('Clear asks about the latest scan or check, says its results go and your tiles stay, and answers Clear', () => {
 		expect(clearScanQuestion({ source: 'network' })).toEqual({

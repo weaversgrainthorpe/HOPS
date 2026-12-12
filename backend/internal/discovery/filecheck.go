@@ -26,6 +26,7 @@ package discovery
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -455,17 +456,32 @@ type fileClients struct {
 	follow, noRedirect *http.Client
 }
 
+// newFileClients is the clients of zone's sites. An internet site's certificate is verified (owner ruling N1,
+// 2026-12-12: verifiedTLS), redirects and icons included; a home site's isn't (home-made certificates are the
+// homelab norm).
 func newFileClients(fr *fileResolver, zone FileZone) fileClients {
 	dial := fr.dialIn(zone)
-	return fileClients{fr: fr, zone: zone, follow: fileFollowClient(dial), noRedirect: lookupClientNoRedirectDial(dial)}
+	cfg := fileTLS(zone)
+	return fileClients{fr: fr, zone: zone, follow: fileFollowClient(dial, cfg), noRedirect: lookupClientNoRedirectTLS(dial, cfg)}
+}
+
+// fileTLS is zone's certificate rule: verified for the internet, not for your home network.
+func fileTLS(zone FileZone) *tls.Config {
+	if zone == FileZoneInternet {
+		return verifiedTLS()
+	}
+	return &tls.Config{
+		InsecureSkipVerify: true, // #nosec G402 -- a home site: homelab self-signed certs are the norm; the check only reads and sends no credentials
+	}
 }
 
 // fileFollowClient is the file check's client for everything it fetches with
 // redirects followed by the client (a page's declared icon): at most
 // fileMaxRedirects redirect, only to the same host (any port or scheme),
-// http(s) only, never with credentials.
-func fileFollowClient(dial dialFunc) *http.Client {
-	c := lookupClientNoRedirectDial(dial)
+// http(s) only, never with credentials; cfg is its zone's certificate rule
+// (fileTLS).
+func fileFollowClient(dial dialFunc, cfg *tls.Config) *http.Client {
+	c := lookupClientNoRedirectTLS(dial, cfg)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > fileMaxRedirects {
 			return lookupSaid("more than one redirect")
@@ -498,6 +514,11 @@ type fileAnswer struct {
 	// cut: the check was stopped before this address had an answer (it is
 	// "not checked", never "didn't answer").
 	cut bool
+	// certNotValid: an internet site (or where it sent visitors) answered
+	// with a security certificate that isn't valid: the site is offered,
+	// named by its address, and nothing of its page is used (owner ruling
+	// N1, 2026-12-12).
+	certNotValid bool
 }
 
 // fileMaxRedirects: a home site is followed through one redirect at most,
@@ -531,6 +552,11 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 		if err != nil {
 			if ctx.Err() != nil {
 				return fileAnswer{state: FileCheckNoAnswer, cut: true}
+			}
+			if fc.zone == FileZoneInternet && certNotValid(err) {
+				// It answered, but HOPS can't tell it is the site its
+				// address names: offered, with nothing of its page used.
+				return fileAnswer{state: FileCheckAnswered, certNotValid: true}
 			}
 			if prev != nil {
 				// The address answered (a redirect); where it sends
@@ -617,6 +643,9 @@ func notPageWhy(e scanfacts.FileEntry) *scanfacts.FileEntry {
 // fallback uses (WebPageProblem). A redirect the check didn't follow gives its
 // own reason (why).
 func pageProblem(a fileAnswer) *scanfacts.FileEntry {
+	if a.certNotValid {
+		return nil // offered by its address (emit); its page isn't judged
+	}
 	if a.state == FileCheckNoAnswer {
 		return &scanfacts.FileEntry{Group: FileGroupNoAnswer, NoAnswer: a.cause}
 	}
@@ -1208,6 +1237,14 @@ func (r *fileCheckRun) emit(ctx context.Context, clients fileClients, t *fileTri
 	r.mu.Lock()
 	r.rowHosts[a.Host] = true
 	r.mu.Unlock()
+	if ans.certNotValid {
+		// Its certificate isn't valid (owner ruling N1): named by its address
+		// (the name order with nothing from a page), no icon, no app.
+		res.Name, res.NameSource, _ = TileName(NameInputs{Host: a.Host, Port: res.Port})
+		res.CertNotValid = true
+		r.o.saveResult(r.scanID, res, FoundIcon{})
+		return
+	}
 	ictx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	lr := LookupResult{Host: a.Host}
 	icon, hp := identifyPage(ictx, &lr, u, ans.snap, ans.final, clients.follow, clients.noRedirect, LookupDeps{Detectors: r.dets})

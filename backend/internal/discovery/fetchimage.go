@@ -67,6 +67,10 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 // NotInternetIconReason: why FetchInternetImage didn't fetch a picture whose address leads into your home network.
 const NotInternetIconReason = "its address leads into your home network, and HOPS gets an internet site's icon only from the internet"
 
+// CertNotValidIconReason: why FetchInternetImage didn't fetch a picture from a site whose security certificate isn't
+// valid (owner ruling N1, 2026-12-12).
+const CertNotValidIconReason = "its site's security certificate isn't valid"
+
 // OwnNetworksIconReason: why FetchInternetImage didn't fetch a picture when HOPS couldn't read its own computer's
 // network addresses (it can't tell your home network from the internet).
 const OwnNetworksIconReason = "HOPS couldn't read the network addresses of the computer it runs on, so it can't tell " +
@@ -75,8 +79,9 @@ const OwnNetworksIconReason = "HOPS couldn't read the network addresses of the c
 // FetchInternetImage fetches u as FetchImage does, but only from the internet, as a file check fetches an internet
 // site's icon (3.7c review S1): u's name is looked up once and dialled only at its internet addresses, pinned
 // (never your home network, HOPS's own computer or the networks it is connected to: ownNetworks, read now), and
-// followed through one redirect at most, to the same name. Add uses it for an internet site's page icon HOPS no
-// longer holds. Refused: an *ImageFetchError whose Reason is NotInternetIconReason or OwnNetworksIconReason.
+// followed through one redirect at most, to the same name, its certificate verified (owner ruling N1). Add uses it
+// for an internet site's page icon HOPS no longer holds. Refused: an *ImageFetchError whose Reason is
+// NotInternetIconReason, OwnNetworksIconReason or CertNotValidIconReason.
 func FetchInternetImage(ctx context.Context, u *url.URL, max int64) (*FetchedImage, error) {
 	own, err := ownNetworks()
 	if err != nil {
@@ -85,7 +90,7 @@ func FetchInternetImage(ctx context.Context, u *url.URL, max int64) (*FetchedIma
 	}
 	fr := newFileResolver()
 	fr.own = own
-	return fetchImageWith(ctx, fileFollowClient(fr.dialIn(FileZoneInternet)), u, max)
+	return fetchImageWith(ctx, fileFollowClient(fr.dialIn(FileZoneInternet), fileTLS(FileZoneInternet)), u, max)
 }
 
 // fetchImageWith is FetchImage over client.
@@ -96,6 +101,11 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 	if errors.Is(err, errNotInternet) {
 		slog.Info("icon from an internet site: not fetched, its address leads into the home network", "component", "icons", "host", u.Hostname())
 		return nil, &ImageFetchError{Reason: NotInternetIconReason, Words: NotInternetIconReason}
+	}
+	if certNotValid(err) {
+		// Only a verified fetch (FetchInternetImage's) says this.
+		slog.Info("icon from an internet site: not fetched, its certificate isn't valid", "component", "icons", "host", u.Hostname())
+		return nil, &ImageFetchError{Reason: CertNotValidIconReason, Words: CertNotValidIconReason}
 	}
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)

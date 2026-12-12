@@ -47,7 +47,7 @@
   import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
   import { provideIconEntries } from '$lib/icons/iconPointer';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, clearScanQuestion, clearWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote } from '$lib/settings/fileSites';
+  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, clearScanQuestion, clearWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, certNote } from '$lib/settings/fileSites';
   import { domainSwitch, domainSummary } from '$lib/settings/domainLinks';
   import type { TileItem } from '$lib/types';
   import type { DetectorSave, PictureEntry } from '$lib/generated/wire';
@@ -707,6 +707,7 @@
                 {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
                 {#if behindNote(r)}<div class="muted small" data-testid="behind-note">{behindNote(r)}</div>{/if}
                 {#if nameNoSiteNote(r)}<div class="muted small" data-testid="name-no-site-note">{nameNoSiteNote(r)}</div>{/if}
+                {#if certNote(r)}<div class="muted small" data-testid="cert-note">{certNote(r)}</div>{/if}
                 {#if placesOf[r.id]}
                   <!-- Already on your dashboards (Task 146): the mark, under the row's other notes. It opens
                        the list of tiles on the full-width line under the row (too cramped in this cell at

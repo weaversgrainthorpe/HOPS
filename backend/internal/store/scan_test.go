@@ -364,7 +364,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 	mine, err := SaveDetector(ctx, db, fullDetector(), 1)
 	must(t, err)
 	id2, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.11", URL: "http://192.168.1.11", Detector: YoursDetectorRef(mine),
-		Confidence: "medium", Name: "Printer", Domain: &DomainCheck{Outcome: "used-by-port", URL: "https://printer.example.lan/",
+		Confidence: "medium", Name: "Printer", CertNotValid: true, Domain: &DomainCheck{Outcome: "used-by-port", URL: "https://printer.example.lan/",
 			AddressURL: "http://192.168.1.11", Port: 631}})
 	must(t, err)
 	must(t, SetResultChoice(ctx, db, id2, "ignored"))
@@ -389,11 +389,11 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 		!reflect.DeepEqual(r.Paths, []ResultPath{{URL: "http://192.168.1.10:32400/web", Checked: true}}) ||
 		!reflect.DeepEqual(r.Behind, []string{"192.168.1.10:32400"}) ||
 		r.Edits.Name != "My Plex" || r.Edits.Icon != "mdi:server" || !reflect.DeepEqual(r.Edits.UpCodes, []CodeRange{{200, 299}}) ||
-		r.Domain == nil || r.Domain.Outcome != "same" || r.Domain.Name != "nas.example.lan" {
+		r.Domain == nil || r.Domain.Outcome != "same" || r.Domain.Name != "nas.example.lan" || r.CertNotValid {
 		t.Errorf("result 1 read back: %+v %+v", r, r.Domain)
 	}
 	r2 := got.Results[1]
-	if r2.Port != 0 || r2.Detector != YoursDetectorRef(mine) || r2.Choice != "ignored" || r2.Domain.Port != 631 ||
+	if r2.Port != 0 || r2.Detector != YoursDetectorRef(mine) || r2.Choice != "ignored" || r2.Domain.Port != 631 || !r2.CertNotValid ||
 		!strings.Contains(r2.Domain.Words, "631") {
 		t.Errorf("result 2 read back: %+v %+v", r2, r2.Domain)
 	}

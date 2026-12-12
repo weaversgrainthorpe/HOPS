@@ -144,6 +144,9 @@ func scanResultsTable() Table {
 		// A file check's row of an internet site: its page icon is fetched again at Add only from the internet,
 		// never from your home network (3.7c review S1).
 		yesNo("internet", "INTEGER NOT NULL DEFAULT 0"),
+		// A file check's row of an internet site whose security certificate isn't valid: named by its address, with
+		// nothing taken from its page (owner ruling N1, 2026-12-12).
+		yesNo("cert_not_valid", "INTEGER NOT NULL DEFAULT 0"),
 		yesNo("path_word", "INTEGER NOT NULL DEFAULT 0"),
 		choice("choice", "TEXT NOT NULL DEFAULT 'none'", ResultChoices),
 		// The admin's Edit… changes (today curate_overrides JSON): empty = HOPS's suggestion.

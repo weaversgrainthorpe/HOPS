@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	htmlpkg "html"
@@ -366,7 +367,8 @@ func (r *LookupResult) setApp(name, icon string) {
 // credentials), at most LookupMaxRedirects http(s) redirects, each hop's host
 // re-checked (a literal here; a name at dial time). TLS verification off, as
 // for discovery and status checks: self-signed certificates are the homelab
-// norm and the lookup only reads.
+// norm and the lookup only reads. (A file check's internet sites are verified:
+// verifiedTLS.)
 func lookupClient(lookup netguard.LookupFunc) *http.Client {
 	return lookupClientDial(netguardDial(lookup))
 }
@@ -404,18 +406,41 @@ func lookupClientNoRedirect(lookup netguard.LookupFunc) *http.Client {
 }
 
 func lookupClientNoRedirectDial(dial dialFunc) *http.Client {
+	return lookupClientNoRedirectTLS(dial, &tls.Config{
+		InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; the lookup only reads and sends no credentials
+	})
+}
+
+// lookupClientNoRedirectTLS is lookupClientNoRedirectDial with its certificate rule (a file check's internet
+// sites: verifiedTLS).
+func lookupClientNoRedirectTLS(dial dialFunc, cfg *tls.Config) *http.Client {
 	return &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
-			Proxy:       nil,
-			DialContext: dial,
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; the lookup only reads and sends no credentials
-			},
+			Proxy:             nil,
+			DialContext:       dial,
+			TLSClientConfig:   cfg,
 			DisableKeepAlives: true,
 		},
 	}
 }
+
+// verifiedTLS is the certificate rule of an internet site (owner ruling N1, 2026-12-12): its certificate must be
+// valid for its name, by this computer's certificate authorities (internetRoots in tests).
+func verifiedTLS() *tls.Config {
+	return &tls.Config{RootCAs: internetRoots, MinVersion: tls.VersionTLS12}
+}
+
+// certNotValid: err is a site's security certificate that isn't valid (not trusted, expired, or for another
+// name), as a verified fetch says it.
+func certNotValid(err error) bool {
+	var certErr *tls.CertificateVerificationError
+	return errors.As(err, &certErr)
+}
+
+// internetRoots: the certificate authorities an internet site's certificate is checked against (owner ruling N1,
+// 2026-12-12); nil is this computer's own. Only tests set it, to an authority made on this computer.
+var internetRoots *x509.CertPool
 
 // lookupFetch GETs raw and returns the final response's snapshot (body capped
 // at max) and its URL.

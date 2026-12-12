@@ -114,9 +114,12 @@ type NewResult struct {
 	// Internet: a file check's row of an internet site (its page icon is fetched again at Add only from the
 	// internet, never from your home network).
 	Internet bool
-	Paths    []ResultPath
-	Behind   []string
-	Domain   *DomainCheck
+	// CertNotValid: a file check's row of an internet site whose security certificate isn't valid (owner ruling
+	// N1, 2026-12-12): named by its address, with nothing taken from its page.
+	CertNotValid bool
+	Paths        []ResultPath
+	Behind       []string
+	Domain       *DomainCheck
 }
 
 // LeftOut is an address that answered but isn't listed, with why.

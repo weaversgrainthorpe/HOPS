@@ -75,12 +75,12 @@ var fixture = []string{
 		30, 0, 77, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO scan_hosts VALUES ('192.168.1.10', 'nas'), ('192.168.1.11', NULL)`,
 	`INSERT INTO scan_results VALUES (1, '192.168.1.10', 32400, 'http://192.168.1.10:32400/', 2, 'high', 1, 'Plex', 'Films',
-		'icon', 1, 'http://192.168.1.10:32400/favicon.ico', 200, 'nginx', 'title', 'http://nas.example.lan/', 'nas.example.lan', 0, 0,
+		'icon', 1, 'http://192.168.1.10:32400/favicon.ico', 200, 'nginx', 'title', 'http://nas.example.lan/', 'nas.example.lan', 0, 0, 0,
 		'ticked', 'My Plex', 'http://plex.example.lan/', 'Mine', 'icon', 1, '#abc', 0.5, 0.5, 0.5, 'light', '#123', 'newtab',
 		'medium', 'http://plex.example.com/', 1, 5, 'Plex',
 		'same', 'https://nas.example.lan/', 'http://192.168.1.10:32400/', NULL, NULL, NULL, NULL, NULL, 1, 0),
 		(2, '192.168.1.11', NULL, 'http://192.168.1.11', 1, 'medium', NULL, 'Printer', NULL, NULL, NULL, NULL, NULL, NULL,
-		NULL, NULL, NULL, 0, 0, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+		NULL, NULL, NULL, 0, 0, 0, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
 		NULL, NULL, 'used-by-port', 'https://printer.example.lan/', 'http://192.168.1.11', NULL, NULL, NULL, NULL, 80, 0, 1)`,
 	`INSERT INTO scan_result_paths VALUES (1, 0, 'http://192.168.1.10:32400/web', 1)`,
 	`INSERT INTO scan_result_behind VALUES (1, 0, '192.168.1.10:32400')`,
@@ -456,8 +456,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 414: scan's private_entries_left_out went, its "0 or 1" and "only of a check of a file" with it (Task R3.7c c4,
 	// E2: a backup keeps a file check whole).
 	// 415: scan_results.internet, 0 or 1 (Task R3.7c review S1: an internet site's icon is fetched only from the internet).
-	if len(names) != 415 {
-		t.Errorf("the schema has %d named rules, the design 415", len(names))
+	// 416: scan_results.cert_not_valid, 0 or 1 (Task R3.7c review N1: an internet site whose certificate isn't valid).
+	if len(names) != 416 {
+		t.Errorf("the schema has %d named rules, the design 416", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
