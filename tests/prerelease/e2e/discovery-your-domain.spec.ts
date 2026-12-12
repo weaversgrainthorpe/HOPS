@@ -67,7 +67,8 @@ test('Your domain: typed on New scan, refused with how to fix it, kept by the sc
   await box(page).fill('Lab.Example.COM');
   await expect(page.getByTestId('domain-error')).toHaveCount(0);
   await start(page).click();
-  await expect(page).toHaveURL(/\/settings\/discovery\/(?!new)[^/]+$/);
+  // Start scan goes to Settings › Discovery, which shows the latest scan itself (phase 3.7c).
+  await expect(page).toHaveURL(/\/settings\/discovery$/);
   const cancel = await page.request.post('/api/discovery/scan/cancel', {
     headers: { 'X-CSRF-Token': await getCsrfToken(context) }
   });
