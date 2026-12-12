@@ -3184,46 +3184,51 @@ What HOPS keeps and checks:
 
 ### Diagnostics
 
-**Settings › Discovery › Diagnostics** has these parts:
+**Settings › Discovery › Diagnostics** shows what your latest scan or file
+check found, the only one HOPS keeps. With no scan (none run yet, or you
+cleared the last one), the **Diagnostics** button at the top of Settings ›
+Discovery is off, and pointing at it says why. It has these parts:
 
-- **Detection summary**: for each detector, how many times it matched,
-  on how many hosts, and when it last did.
-- **Unrecognised services**: every web service from your past scans that
-  no detector recognised, one row per host and port, with its title,
-  server header, HTTP status and site icon (the small picture a site shows
+- **Detection summary**: for each detector that matched in the latest
+  scan or check, how many times it matched (**Detections**) and on how many devices
+  (**Devices**).
+- **Unrecognised services**: every web service in the latest scan or
+  check that no detector recognised, one row per host and port, with its title,
+  web server, answer code and site icon (the small picture a site shows
   in the browser tab). Many sites have no icon: their row shows a plain
   placeholder, which says "This site has no icon" when you point at it.
-- **This computer's gateway**: for one scan, the gateway HOPS found
+- **This computer's gateway**: for a network scan, the gateway HOPS found
   (usually your router), the ports it tried and which answered, or why it
   found none: for example *HOPS couldn't find this computer's gateway.*
-- **Ran out of time or stopped answering**: shown only when that scan had
+- **Ran out of time or stopped answering**: shown only when the scan had
   any. For each machine HOPS ran out of time on, or whose ports stopped
   answering, what HOPS couldn't finish: for example *192.168.1.13
   (qnap.lan): HOPS ran out of time before every app check had run, so an
   app here may be listed under a general name.* and *Port 8080 stopped
   answering, so HOPS stopped asking it for more pages, and an app on it may
-  be listed under a general name.* The scan's results name the same
-  machines, with a link to this part for that scan.
-- **Addresses from your file**: for a check of your file, a link to the
-  check's results, which list every address of the file and where it went.
-- **Not listed (n)**: for one scan, every address that answered but not
-  with a web page you can open, one row per address, port and path, with
-  why: for example "Answered, but not with a web page (405 Method Not
-  Allowed)" or "Answered with data, not a web page". It starts folded:
-  click it to open it. It shows your newest scan; a scan's results page
-  says how many answers weren't web pages, and its **Discovery ›
-  Diagnostics** link opens this list for that scan. The list goes when you
-  delete its scan.
+  be listed under a general name.* The warnings on Settings › Discovery
+  name the same machines, with a link to this part.
+- **Addresses from your file**: for a check of your file, a link to its
+  results on Settings › Discovery, which list every address of the file and
+  where it went.
+- **Not listed (n)**: every address that answered but not with a web page
+  you can open, one row per address, port and path, with why: for example
+  "Answered, but not with a web page (405 Method Not Allowed)" or
+  "Answered with data, not a web page". It starts folded: click it to open
+  it. Settings › Discovery says how many answers weren't web pages, with a
+  link to this list. The list goes when you click **Clear** or start
+  another scan or check.
 
 Click **Create detector** on a row: the detector form opens filled in with
 the port, title (when the page has one) and server, and the site icon as
 the detector's icon.
-Adjust the things to match, save, and scan again: the next scan recognises it.
+Adjust the things to match and click **Create**: your next scan or file check
+uses it.
 
 ### Detectors
 
-**Settings › Discovery › Detectors** (or **Manage detectors** on the
-Discovery page) lists every detector, with a **Search** (name, category or port), filtered
+**Settings › Discovery › Detectors** (or **Detectors** at the top of
+Settings › Discovery) lists every detector, with a **Search** (name, category or port), filtered
 by **All**, **Built-in** (comes with HOPS) or **Yours**, and sorted by
 **Sort by** (*Name*, *Category*, *Ports* or *Source*). It pages like the
 other long lists, with **Rows per page**.
@@ -3287,11 +3292,13 @@ text, a title, a header, a pattern or a certificate name), or **Delete**
 to delete it. You can also turn it off with **Turn off**. **Turn on** is
 refused until it has something to match.
 
-A detector whose stored record is damaged and can't be read is listed
-separately, with **Delete**, rather than disappearing. If a custom detector
-is broken, scans show a warning instead of quietly skipping it.
+If HOPS can't read a detector, the page says it couldn't load the
+detectors, with **Retry**, rather than showing only some of them. A scan
+then uses all of HOPS's built-in detectors, including any you switched off,
+and its warnings say so. If a custom detector is broken, scans show a
+warning instead of quietly skipping it.
 
-Changes apply to the next scan you start.
+Changes apply to the next scan or file check you start.
 
 #### Discovery categories
 
@@ -3316,10 +3323,9 @@ category lists are separate from them.
   search, **Browse**, or **Upload** your own, which goes in **Uploads**)
   and click **Save**, or click **Cancel** to leave it with no
   icon. **No icon** (beside **Icon**) in **Edit…** removes an icon.
-- Each row says how many **detectors** and **scan results**
-  use it. The scan results are counted from every scan; when only some are in
-  the latest scan, the row says how many in brackets. Its buttons are
-  **Edit…** and **Delete**.
+- Each row says how many **detectors** and **scan results** (in your
+  latest scan or file check) use it. Its buttons are **Edit…** and
+  **Delete**.
 - **Edit…** opens one dialog with its **Name** and **Icon**. Change either
   and click **Save**, or **Cancel** to leave it as it was.
 - **Delete** asks first. If anything uses the category, choose where those
