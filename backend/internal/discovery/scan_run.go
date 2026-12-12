@@ -82,8 +82,16 @@ func (o *Orchestrator) StartScan(p ScanParams) (scanfacts.Run, error) {
 }
 
 // StartFileCheck starts a "From your file" check of plan, as StartScan starts a scan. The plan's addresses
-// are kept in memory for this check only.
+// are kept in memory for this check only. It first reads this computer's own networks (ownNetworks, all home for
+// the check); if it can't, the error is ErrOwnNetworks and nothing is started.
 func (o *Orchestrator) StartFileCheck(plan *FilePlan) (scanfacts.Run, error) {
+	own, err := ownNetworks()
+	if err != nil {
+		// Nothing is started: the latest scan stays as it was (OwnNetworksText).
+		slog.Error("discovery: a file check wasn't started: couldn't read this computer's network addresses", "component", "discovery", "error", err)
+		return scanfacts.Run{}, err
+	}
+	plan.own = own
 	return o.start(scanJob{params: ScanParams{Intensity: IntensityFile}, plan: plan})
 }
 

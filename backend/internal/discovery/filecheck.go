@@ -27,7 +27,7 @@ package discovery
 import (
 	"context"
 	"errors"
-	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -41,6 +41,8 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 )
 
 // fileResolve resolves a host name for the file check: KeepHome's lookups,
@@ -135,7 +137,8 @@ const (
 	// FileZoneNever: an address HOPS never opens (netguard's blocked ones:
 	// link-local, cloud metadata, multicast, unspecified, reserved).
 	FileZoneNever FileZone = iota
-	// FileZoneHome: on your home network (IsHomeIP: private, CGNAT, ULA, this computer).
+	// FileZoneHome: on your home network (IsHomeIP: private, CGNAT, ULA, this computer), or on a
+	// network HOPS's own computer is connected to (ownNetworks).
 	FileZoneHome
 	// FileZoneInternet: any other address.
 	FileZoneInternet
@@ -148,14 +151,18 @@ const (
 // sends anything out.
 var fileZoneOf func(a netip.Addr, rule FileZone) FileZone
 
-// zoneOfIP is a's zone.
-func zoneOfIP(a netip.Addr) FileZone {
+// zoneOfIP is a's zone. HOPS's own computer and the networks it sits on are
+// home, whatever their addresses (fr.own: its interfaces' addresses and their
+// on-link prefixes, such as a global IPv6 /64 from the internet provider or a
+// public IPv4 address bound on this computer), so an internet site can never
+// lead HOPS to its own computer or to a device on its own networks.
+func (fr *fileResolver) zoneOfIP(a netip.Addr) FileZone {
 	a = netguard.Normalize(a)
 	z := FileZoneInternet
 	switch {
 	case netguard.Blocked(a):
 		z = FileZoneNever
-	case IsHomeIP(net.IP(a.AsSlice())):
+	case IsHomeIP(net.IP(a.AsSlice())), fr.onOwnNetwork(a):
 		z = FileZoneHome
 	}
 	if fileZoneOf != nil {
@@ -164,15 +171,26 @@ func zoneOfIP(a netip.Addr) FileZone {
 	return z
 }
 
+// onOwnNetwork reports whether a is one of HOPS's own computer's addresses or
+// on a network one of them sits on (fr.own).
+func (fr *fileResolver) onOwnNetwork(a netip.Addr) bool {
+	for _, p := range fr.own {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
 // zoneOfName is the zone of a name that looked up to ips: home when at least
 // one is a home address (only those are opened, so a NAS with a home IPv4
 // address and a public IPv6 one stays home), else the internet when at least
 // one is an internet address (only those are opened), else never (also for
 // no address at all).
-func zoneOfName(ips []netip.Addr) FileZone {
+func (fr *fileResolver) zoneOfName(ips []netip.Addr) FileZone {
 	z := FileZoneNever
 	for _, a := range ips {
-		switch zoneOfIP(a) {
+		switch fr.zoneOfIP(a) {
 		case FileZoneHome:
 			return FileZoneHome
 		case FileZoneInternet:
@@ -180,6 +198,66 @@ func zoneOfName(ips []netip.Addr) FileZone {
 		}
 	}
 	return z
+}
+
+// ownNetworksOf is a test seam (tenet 2: nil, and doing nothing, unless a test
+// sets it): the interface addresses ownNetworks reads in place of this
+// computer's own, so a test's zones never depend on the machine it runs on.
+var ownNetworksOf func() ([]net.Addr, error)
+
+// ErrOwnNetworks: HOPS couldn't read the network addresses of the computer it
+// runs on (or read none), so a file check can't tell your home network from
+// the internet; the check isn't started (OwnNetworksText).
+var ErrOwnNetworks = errors.New("discovery: couldn't read this computer's network addresses")
+
+// OwnNetworksText: the answer to Check file when ErrOwnNetworks refused it.
+const OwnNetworksText = "HOPS couldn't read the network addresses of the computer it runs on, so it can't tell which " +
+	"sites in your file are on your home network. None of them were checked, and your latest scan or check is still " +
+	"there, as it was. " + plainerr.TryAgain
+
+// ownNetworks is every address of HOPS's own computer's network interfaces,
+// as the network it sits on (its on-link prefix; the address itself when its
+// prefix isn't known), read when a file check starts. An error (or no address
+// at all: every computer has at least its loopback one) is ErrOwnNetworks.
+func ownNetworks() ([]netip.Prefix, error) {
+	read := net.InterfaceAddrs
+	if ownNetworksOf != nil {
+		read = ownNetworksOf
+	}
+	addrs, err := read()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrOwnNetworks, err)
+	}
+	var own []netip.Prefix
+	for _, ad := range addrs {
+		var ip net.IP
+		ones := -1
+		switch n := ad.(type) {
+		case *net.IPNet:
+			ip = n.IP
+			if o, bits := n.Mask.Size(); bits > 0 {
+				ones = o
+				if bits == 128 && n.IP.To4() != nil {
+					ones = o - 96 // an IPv4 address with an IPv6-length mask
+				}
+			}
+		case *net.IPAddr:
+			ip = n.IP
+		}
+		a, ok := netip.AddrFromSlice(ip)
+		if !ok {
+			continue
+		}
+		a = netguard.Normalize(a)
+		if ones < 0 || ones > a.BitLen() {
+			ones = a.BitLen()
+		}
+		own = append(own, netip.PrefixFrom(a, ones).Masked())
+	}
+	if len(own) == 0 {
+		return nil, fmt.Errorf("%w: none found", ErrOwnNetworks)
+	}
+	return own, nil
 }
 
 // FilePlan is what one check looks at: the file's addresses and path words,
@@ -192,6 +270,8 @@ type FilePlan struct {
 	NotReadHosts map[string][]string
 	// Upload is what the upload read from the file (the check's facts in the tables).
 	Upload FileUploadNotes
+	// own: HOPS's own computer's networks, read by StartFileCheck as the check starts (ownNetworks).
+	own []netip.Prefix
 }
 
 // PlanFromExtracted is the check's plan for what a file held.
@@ -211,6 +291,10 @@ type fileResolver struct {
 	// fileCheck: a file check's (not Your domain's): a dev test build's
 	// rule (testBuildRefuses) applies to it.
 	fileCheck bool
+	// own: HOPS's own computer's addresses as the networks they sit on
+	// (ownNetworks, read when a file check starts), all home; nil for Your
+	// domain's links (home there is the private ranges only).
+	own []netip.Prefix
 }
 
 type fileDNSEntry struct {
@@ -333,7 +417,7 @@ func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 		}
 		var in []netip.Addr
 		for _, a := range ips {
-			if zone != FileZoneNever && zoneOfIP(a) == zone {
+			if zone != FileZoneNever && fr.zoneOfIP(a) == zone {
 				in = append(in, a)
 			}
 		}
@@ -355,13 +439,13 @@ func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 // once per check). A name with no address is never opened.
 func (fr *fileResolver) zoneOfHost(ctx context.Context, host string) (FileZone, error) {
 	if a, ok := netguard.ParseIP(host); ok {
-		return zoneOfIP(a), nil
+		return fr.zoneOfIP(a), nil
 	}
 	ips, err := fr.resolve(ctx, host)
 	if err != nil {
 		return FileZoneNever, err
 	}
-	return zoneOfName(ips), nil
+	return fr.zoneOfName(ips), nil
 }
 
 // fileClients: the lookup's clients over the dial of one zone's sites.
@@ -609,7 +693,7 @@ type fileCheckRun struct {
 // before expandTargets). The caller sets the terminal state from ctx.
 func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *FilePlan) {
 	fr := newFileResolver()
-	fr.fileCheck = true
+	fr.fileCheck, fr.own = true, plan.own
 	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, home: newFileClients(fr, FileZoneHome),
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
 		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{}}
@@ -743,7 +827,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 			// a home name: looked up when it is opened, and only its home IPs dialled
 		case !names[a.Host]:
 			ip, _ := netguard.ParseIP(a.Host)
-			zone = zoneOfIP(ip)
+			zone = r.fr.zoneOfIP(ip)
 		default:
 			switch outcome[a.Host] {
 			case nameFailed:
@@ -752,7 +836,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 				why = scanfacts.FileNoAddress
 			case nameAnswered:
 				ips, _ := r.fr.kept(a.Host)
-				if zone = zoneOfName(ips); zone == FileZoneNever {
+				if zone = r.fr.zoneOfName(ips); zone == FileZoneNever {
 					why = scanfacts.FileNameBlocked
 				}
 			default:

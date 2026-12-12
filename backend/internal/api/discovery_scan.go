@@ -83,6 +83,8 @@ func (r *Router) handleStartFileCheck(w http.ResponseWriter, req *http.Request) 
 		case errors.Is(err, discovery.ErrScanBusy):
 			// Nothing is kept: the file is checked only when given again.
 			writeJSONError(w, r.fileCheckBusyWords(req), http.StatusConflict)
+		case errors.Is(err, discovery.ErrOwnNetworks):
+			writeJSONError(w, discovery.OwnNetworksText, http.StatusInternalServerError) // the engine logged its cause
 		case errors.As(err, &startErr):
 			writeJSONError(w, startErr.Words(), http.StatusInternalServerError) // the engine logged its cause
 		default:

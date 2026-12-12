@@ -3162,10 +3162,18 @@ What HOPS keeps and checks:
   each site's page to read its name, and copies its icon into HOPS, so a
   tile can be made for it. It never connects to the kinds of address that
   are never a site (such as link-local or cloud-metadata addresses).
-- **An internet site never leads HOPS into your home network.** HOPS
+- **An internet site isn't followed into your home network.** HOPS
   follows up to 3 redirects from an internet site, each to another internet
-  address; one into your home network isn't followed, and the site is
-  listed under **Answered, but not with a page you can open** with why. A
+  address. One to the computer HOPS runs on, to a private address (such as
+  192.168.1.20), or to any network that computer is connected to
+  (including the public IPv6 addresses your internet provider gives it)
+  isn't followed, and the site is listed under **Answered, but not with a
+  page you can open** with why. HOPS can't recognise your home's public
+  IPv4 address (only the internet could tell it, and HOPS never asks), or
+  a public IPv6 network of your home that its computer isn't connected to:
+  a redirect there goes through your router like any internet address, and
+  reaches whatever your router lets HOPS's computer reach there, such as
+  the services you've opened to the internet or the router's own pages. A
   site on your home network is followed through 1 redirect, on the same
   name only.
 - **Backups.** A backup keeps the latest check whole, like a scan: its

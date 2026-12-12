@@ -53,6 +53,17 @@ var lanFindGateway func() (string, error)
 //go:linkname fileZoneOf github.com/weaversgrainthorpe/HOPS/internal/discovery.fileZoneOf
 var fileZoneOf func(netip.Addr, discovery.FileZone) discovery.FileZone
 
+// A file check's zones never depend on the machine the tests run on: HOPS's computer has only its loopback
+// addresses (discovery's own tests do the same).
+//
+//go:linkname ownNetworksOf github.com/weaversgrainthorpe/HOPS/internal/discovery.ownNetworksOf
+var ownNetworksOf func() ([]net.Addr, error)
+
+func testsOwnNetworks() ([]net.Addr, error) {
+	return []net.Addr{&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)},
+		&net.IPNet{IP: net.ParseIP("::1"), Mask: net.CIDRMask(128, 128)}}, nil
+}
+
 // testsOpenNoInternet is HOPS's rule, but an internet address outside this computer is never opened.
 func testsOpenNoInternet(a netip.Addr, rule discovery.FileZone) discovery.FileZone {
 	if rule == discovery.FileZoneInternet && !a.IsLoopback() {
@@ -111,6 +122,7 @@ func keepOffTheLAN() {
 	lanResolvConfPath = filepath.Join(os.TempDir(), "hops-tests-have-no-resolv.conf", "absent")
 	lanFindGateway = discovery.NoGateway // tests never check the real router
 	fileZoneOf = testsOpenNoInternet
+	ownNetworksOf = testsOwnNetworks
 }
 
 // lanSendsSince is the refused sends after the first n, one per line (for a test's failure message).

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -181,6 +182,30 @@ func TestAFileCheckIsRefusedWhileAScanOrCheckRuns(t *testing.T) {
 			}
 		})
 	}
+}
+
+// When HOPS can't read its own computer's network addresses, Check file is refused in words that say so (3.7c
+// review M1): nothing is checked, the latest scan is left as it was, and the slot is free again.
+func TestAFileCheckIsRefusedWhenHOPSCantReadItsOwnNetworks(t *testing.T) {
+	r, c, tables := fileCheckRouterNoOld(t)
+	run := startedInTables(t, tables)
+	if _, err := tables.Finish(context.Background(), run, scanfacts.ScanEnd{State: discovery.StateComplete, At: 2}); err != nil {
+		t.Fatal(err)
+	}
+	old := ownNetworksOf
+	ownNetworksOf = func() ([]net.Addr, error) { return nil, errors.New("netlink refused") }
+	t.Cleanup(func() { ownNetworksOf = old })
+	code, out := uploadCheck(c, "http://192.0.2.10:8080/")
+	if code != http.StatusInternalServerError || out["error"] != discovery.OwnNetworksText {
+		t.Fatalf("%d %v", code, out)
+	}
+	if latestRead(t, c)["source"] != "network" {
+		t.Error("the latest scan was touched")
+	}
+	if !r.discoveryOrch.Reserve() {
+		t.Fatal("the scan slot wasn't freed")
+	}
+	r.discoveryOrch.Release()
 }
 
 // startFailsSink fails every start: before its clear (nothing changed) or after it.

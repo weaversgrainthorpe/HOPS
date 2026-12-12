@@ -130,8 +130,17 @@ What protects the network HOPS sits on:
   internet: the file you chose is the list of places to contact. It opens
   each page to read its name and copies its icon into HOPS, at most 1,000
   sites from one file, all through the guard above. An internet site never
-  leads HOPS into your home network: HOPS doesn't follow its redirects
-  there, or fetch its icon from there. The results are kept like a scan's,
+  leads HOPS to the computer HOPS runs on, to a private address of your
+  home network (such as 192.168.1.20), or to any network that computer is
+  connected to, including the public IPv6 addresses your internet provider
+  gives it: HOPS doesn't follow its redirects there, or fetch its icon from
+  there, while checking. HOPS can't recognise
+  your home's public IPv4 address (only the internet could tell it, and
+  HOPS never asks), or a public IPv6 network of your home that its computer
+  isn't connected to: a redirect there goes through your router like any
+  internet address, and reaches whatever your router lets HOPS's computer
+  reach there, such as the services you've opened to the internet or the
+  router's own pages. The results are kept like a scan's,
   until the next scan or check, or **Clear**. See
   [Sites from a file](USER_GUIDE.md#sites-from-a-file).
 - **No telemetry.** HOPS never contacts its author or any other service on

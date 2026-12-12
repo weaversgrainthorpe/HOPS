@@ -17,6 +17,30 @@ import (
 // keepFileChecksOnThisComputer installs the tests' zone rule (TestMain).
 func keepFileChecksOnThisComputer() {
 	fileZoneOf = testsOpenNoInternet
+	ownNetworksOf = testsOwnNetworks // a check's zones never depend on the machine the tests run on
+}
+
+// testsOwnNetworks: in tests, HOPS's computer has only its loopback addresses (unless a test says otherwise:
+// withOwnNetworks).
+func testsOwnNetworks() ([]net.Addr, error) {
+	return []net.Addr{&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)},
+		&net.IPNet{IP: net.ParseIP("::1"), Mask: net.CIDRMask(128, 128)}}, nil
+}
+
+// withOwnNetworks makes HOPS's computer have the given interface addresses ("2001:db8:1:2::5/64") for the test.
+func withOwnNetworks(t *testing.T, cidrs ...string) {
+	t.Helper()
+	var addrs []net.Addr
+	for _, c := range cidrs {
+		ip, n, err := net.ParseCIDR(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		addrs = append(addrs, &net.IPNet{IP: ip, Mask: n.Mask})
+	}
+	old := ownNetworksOf
+	ownNetworksOf = func() ([]net.Addr, error) { return addrs, nil }
+	t.Cleanup(func() { ownNetworksOf = old })
 }
 
 // testsOpenNoInternet is HOPS's rule, but an internet address outside this computer is never opened.

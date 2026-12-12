@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -32,8 +33,97 @@ func TestFileZoneRule(t *testing.T) {
 		"fd00:ec2::254": FileZoneNever, "0.0.0.0": FileZoneNever, "224.0.0.251": FileZoneNever,
 		"255.255.255.255": FileZoneNever, "::ffff:169.254.169.254": FileZoneNever,
 	} {
-		if got := zoneOfIP(netip.MustParseAddr(s)); got != want {
+		if got := newFileResolver().zoneOfIP(netip.MustParseAddr(s)); got != want {
 			t.Errorf("%s: zone %d, want %d", s, got, want)
+		}
+	}
+}
+
+// HOPS's own computer and the networks it sits on are home, whatever their addresses (3.7c review M1): a global
+// IPv6 /64 the internet provider gave the home, a public IPv4 address bound on this computer. Others stay internet.
+func TestFileZoneOwnNetworksAreHome(t *testing.T) {
+	old := fileZoneOf
+	fileZoneOf = nil
+	t.Cleanup(func() { fileZoneOf = old })
+	withOwnNetworks(t, "2001:db8:1:2::5/64", "203.0.113.7/24", "127.0.0.1/8", "fe80::1/64", "::ffff:198.51.100.9/120")
+	own, err := ownNetworks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fr := newFileResolver()
+	fr.own = own
+	for s, want := range map[string]FileZone{
+		"2001:db8:1:2::5": FileZoneHome, "2001:db8:1:2::10": FileZoneHome, "203.0.113.7": FileZoneHome,
+		"203.0.113.200": FileZoneHome, "::ffff:203.0.113.9": FileZoneHome, "198.51.100.20": FileZoneHome,
+		"2001:db8:1:3::10": FileZoneInternet, "203.0.114.1": FileZoneInternet, "198.51.101.1": FileZoneInternet,
+		"fe80::2": FileZoneNever, "169.254.169.254": FileZoneNever,
+	} {
+		if got := fr.zoneOfIP(netip.MustParseAddr(s)); got != want {
+			t.Errorf("%s: zone %d, want %d", s, got, want)
+		}
+	}
+}
+
+// When HOPS can't read its own computer's network addresses (or reads none), it can't tell which sites are on
+// your home network: the check isn't started, said in words, and the latest scan stays as it was.
+func TestStartFileCheckNeedsOwnNetworks(t *testing.T) {
+	for name, read := range map[string]func() ([]net.Addr, error){
+		"error": func() ([]net.Addr, error) { return nil, fmt.Errorf("netlink refused") },
+		"none":  func() ([]net.Addr, error) { return nil, nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			old := ownNetworksOf
+			ownNetworksOf = read
+			t.Cleanup(func() { ownNetworksOf = old })
+			o, _ := newLimitsOrchestrator(t)
+			_, err := o.StartFileCheck(&FilePlan{Addresses: []FileAddress{{Scheme: "http", Host: "192.0.2.10"}}})
+			if !errors.Is(err, ErrOwnNetworks) {
+				t.Fatalf("err = %v, want ErrOwnNetworks", err)
+			}
+			if d := sinkOf(t, o).snapshot(); d.scan != nil {
+				t.Errorf("a scan was started: %+v", d.scan)
+			}
+			if !o.Reserve() {
+				t.Fatal("the scan slot was taken")
+			}
+			o.Release()
+		})
+	}
+	if !strings.Contains(OwnNetworksText, "None of them were checked") {
+		t.Errorf("words = %q", OwnNetworksText)
+	}
+}
+
+// An internet site never leads HOPS to its own computer or to a device on its own networks, whatever their
+// addresses (3.7c review M1): a redirect to the home's global IPv6 /64 or to this computer's public IPv4 network is
+// into your home network, refused, never opened.
+func TestFileCheckInternetSiteNeverLeadsToHOPSOwnNetworks(t *testing.T) {
+	withInternetAt(t, "127.0.0.2")
+	withOwnNetworks(t, "127.0.0.1/8", "2001:db8:1:2::5/64", "203.0.113.7/24")
+	page := loopSiteAt(t, "127.0.0.2", 0, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/nas":
+			http.Redirect(w, r, "http://[2001:db8:1:2::10]:8080/", http.StatusFound)
+		case "/box":
+			http.Redirect(w, r, "http://203.0.113.7:8006/", http.StatusFound)
+		case "/named":
+			http.Redirect(w, r, "http://nas.example.net:8080/", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	withFakeFileDNS(t, map[string][]string{"nas.example.net": {"2001:db8:1:2::10"}})
+	var addrs []FileAddress
+	for _, p := range []string{"/nas", "/box", "/named"} {
+		addrs = append(addrs, FileAddress{Scheme: "http", Host: "127.0.0.2", Port: page, Path: p})
+	}
+	o, _, _, rows := runFileCheckFor(t, addrs, nil)
+	if len(rows) != 0 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	for _, a := range addrs {
+		if why, _ := reasonIn(t, o, FileGroupNotPage, FileAddressText(a)); why.Reason != scanfacts.FileIntoHome {
+			t.Errorf("%s: the redirect to HOPS's own network: %+v", a.Path, why)
 		}
 	}
 }
