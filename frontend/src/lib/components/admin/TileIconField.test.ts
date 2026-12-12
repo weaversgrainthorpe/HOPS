@@ -239,6 +239,30 @@ describe("TileIconField: a Discovery result's page icon", () => {
 		}
 	});
 
+	// Owner ruling N5 (2026-12-12): Use the page's own icon is a shortcut of the same kind as No icon, so it sits in the
+	// icon row beside No icon with exactly No icon's look (one shared shortcut button), never a second look under it.
+	it("Use the page's own icon sits in the icon row beside No icon, with No icon's look", () => {
+		render(TileIconField, { props: props('mdi:server', held) });
+		const pageBtn = screen.getByRole('button', { name: "Use the page's own icon" });
+		const noIcon = screen.getByRole('button', { name: 'No icon' });
+		expect(pageBtn.parentElement).toBe(noIcon.parentElement);
+		expect(pageBtn.parentElement?.classList.contains('icon-shortcuts')).toBe(true);
+		expect(pageBtn.parentElement?.parentElement?.classList.contains('icon-row')).toBe(true);
+		expect(pageBtn.previousElementSibling).toBe(noIcon);
+		expect(pageBtn.className).toBe(noIcon.className);
+		expect(pageBtn.classList.contains('icon-shortcut')).toBe(true);
+		expect(pageBtn.classList.contains('page-icon-btn')).toBe(false);
+	});
+
+	it("a page icon HOPS no longer holds can still be chosen again (Add fetches it again), from the icon row", async () => {
+		render(TileIconField, { props: props('mdi:server', notHeld) });
+		const pageBtn = screen.getByRole('button', { name: "Use the page's own icon" });
+		expect(pageBtn.closest('.icon-row')).toBeTruthy();
+		await fireEvent.click(pageBtn);
+		expect(screen.getByTestId('icon-summary-text').textContent?.trim()).toBe("The page's own icon");
+		expect(screen.getByTestId('page-icon-note').textContent).toBe('Not held.');
+	});
+
 	it('a field with no page icon offers none, and "page" means nothing special there', () => {
 		render(TileIconField, { props: { holdsPointer: true, pointer: 'mdi:server', pointerFor: 'this tile' } });
 		expect(screen.queryByRole('button', { name: "Use the page's own icon" })).toBeNull();

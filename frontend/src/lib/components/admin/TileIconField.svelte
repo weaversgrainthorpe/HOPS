@@ -2,9 +2,10 @@
   /**
    * THE icon field: a preview with the icon's name, which opens the one icon editor (IconEditModal:
    * the icon library, an Iconify name, an upload, From address, the icon background), and No icon
-   * beside it. Every place that sets an icon draws it, so an icon is chosen the same way everywhere:
-   * the tile dialog, Add to HOPS, the folder and tab dialogs, detectors and the
-   * categories of every kind (ruled by a grep guard, oneIconWay.test.ts). No icon is always a choice.
+   * beside it (in a Discovery result's Edit…, Use the page's own icon too, with the same shortcut look).
+   * Every place that sets an icon draws it, so an icon is chosen the same way everywhere: the tile dialog,
+   * Add to HOPS, the folder and tab dialogs, detectors and the categories of every kind (ruled by a grep
+   * guard, oneIconWay.test.ts). No icon is always a choice.
    */
   import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
@@ -13,7 +14,7 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconEditModal from './IconEditModal.svelte';
   import NoIconButton from '../editor/NoIconButton.svelte';
-  import Button from '../shared/Button.svelte';
+  import IconShortcutButton from '../editor/IconShortcutButton.svelte';
   import { iconUrlSummary, DISCOVERED_PLACE } from '$lib/icons/iconManage';
   import { isOutsidePicture } from '$lib/utils/hopsPicture';
   import { iconSetIncluded } from '$lib/icons/iconSets';
@@ -206,6 +207,10 @@
     pageNotLoaded = false;
   }
 
+  const noIconOffered = $derived(!textOnlyChosen && (!emptyIsNoIcon || !!curIcon || !!curUrl || !!drawnPointer.missing) && !disabled);
+  /** A Discovery result's Edit… with another icon chosen: the site's own page icon can be chosen again. */
+  const pageOffered = $derived(!!page && !pageChosen && !disabled);
+
   function chooseNoIcon() {
     if (holdsPointer) {
       pointer = emptyIsNoIcon ? undefined : NO_ICON;
@@ -217,7 +222,7 @@
   }
 </script>
 
-<div class="icon-row">
+<div class="icon-row" class:page-shortcut={pageOffered}>
   <button type="button" class="icon-summary" onclick={() => (open = true)} {disabled}>
     <span class="icon-preview-tile"
           class:has-bg={iconBgColor && !nothingChosen}
@@ -262,15 +267,19 @@
       {nothingChosen ? 'Choose an icon' : 'Edit icon'}
     </span>
   </button>
-  {#if !textOnlyChosen && (!emptyIsNoIcon || curIcon || curUrl || drawnPointer.missing) && !disabled}
-    <NoIconButton onclick={chooseNoIcon} />
+  {#if noIconOffered || pageOffered}
+    <!-- The shortcuts, side by side: beside the summary, or together under it when the row has no room for them. -->
+    <span class="icon-shortcuts">
+      {#if noIconOffered}
+        <NoIconButton onclick={chooseNoIcon} />
+      {/if}
+      {#if pageOffered}
+        <!-- A Discovery result's Edit…: back to the site's own page icon after another was chosen. -->
+        <IconShortcutButton icon="mdi:web" onclick={choosePageIcon}>Use the page's own icon</IconShortcutButton>
+      {/if}
+    </span>
   {/if}
 </div>
-
-{#if page && !pageChosen && !disabled}
-  <!-- A Discovery result's Edit…: back to the site's own page icon after another was chosen. -->
-  <Button variant="secondary" size="small" icon="mdi:web" class="page-icon-btn" onclick={choosePageIcon}>Use the page's own icon</Button>
-{/if}
 
 {#if pageChosen && !deletedPicture && (!curUrl || pageNotLoaded)}
   <small class="found-note" data-testid="page-icon-note">{curUrl ? page?.notLoaded : page?.notShown}</small>
@@ -334,12 +343,6 @@
     display: block;
     margin-top: 0.35rem;
   }
-  /* Under the icon row, at its start (never stretched across a dialog's column). */
-  :global(.page-icon-btn) {
-    align-self: flex-start;
-    margin-top: 0.5rem;
-  }
-
   /* Compact "Edit icon" summary row — clickable button that opens the
      icon sub-modal. Shows a preview + the current icon name / "Custom
      uploaded" / "No icon". */
@@ -351,6 +354,23 @@
   .icon-row .icon-summary {
     flex: 1 1 auto;
     min-width: 0;
+  }
+  .icon-shortcuts {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: stretch;
+    max-width: 100%;
+  }
+  /* With Use the page's own icon too, the summary keeps room for its picture, name and "Edit icon" (16rem); the
+     shortcuts go under it, together, when the row can't fit them beside it, so they never cover it. */
+  .icon-row.page-shortcut {
+    flex-wrap: wrap;
+  }
+  .icon-row.page-shortcut .icon-summary {
+    flex: 1 1 0;
+    min-width: min(100%, 16rem);
   }
   .icon-preview-tile.no-icon {
     border: 1px dashed var(--border);

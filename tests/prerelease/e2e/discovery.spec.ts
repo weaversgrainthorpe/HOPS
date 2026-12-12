@@ -100,6 +100,33 @@ test("a result's Edit… sets its icon and link settings, and Add makes the tile
   await page.locator(`tbody[data-result-id="${id}"] button.edit-row`).click();
   const dlg = page.getByRole('dialog', { name: /^Edit the tile to add: / });
   await expect(dlg).toBeVisible();
+  // Owner ruling N5 (2026-12-12): Use the page's own icon is a shortcut like No icon, with No icon's look, beside it
+  // in the icon row.
+  const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!;
+  const summary = dlg.locator('.icon-summary');
+  // Another icon chosen: both shortcuts, side by side, same height; neither covers the summary's "Edit icon" (when
+  // the row can't fit them beside the summary, they go under it together), and none leaves the row.
+  await dlg.getByRole('button', { name: /Edit icon/ }).click();
+  const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
+  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:server');
+  await iconDlg.getByRole('button', { name: 'Save' }).click();
+  await expect(iconDlg).toHaveCount(0);
+  await expect(dlg.getByTestId('icon-summary-text')).toHaveText('mdi:server');
+  const noIconBox = await box(dlg.getByRole('button', { name: 'No icon' }));
+  const usePageBox = await box(dlg.getByRole('button', { name: "Use the page's own icon" }));
+  const summaryBox = await box(summary);
+  const ctaBox = await box(summary.locator('.edit-cta'));
+  const rowBox = await box(dlg.locator('.icon-row'));
+  expect(usePageBox.height).toBe(noIconBox.height);
+  expect(usePageBox.y).toBe(noIconBox.y);
+  expect(usePageBox.x).toBeGreaterThan(noIconBox.x + noIconBox.width);
+  expect(ctaBox.x + ctaBox.width, '"Edit icon" inside the summary').toBeLessThanOrEqual(summaryBox.x + summaryBox.width);
+  const besideSummary = noIconBox.x >= summaryBox.x + summaryBox.width;
+  const underSummary = noIconBox.y >= summaryBox.y + summaryBox.height && Math.abs(noIconBox.x - rowBox.x) < 1;
+  expect(besideSummary || underSummary, 'the shortcuts are beside the summary or together under it').toBe(true);
+  expect(usePageBox.x + usePageBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+  await dlg.getByRole('button', { name: "Use the page's own icon" }).scrollIntoViewIfNeeded();
+  await dlg.screenshot({ path: test.info().outputPath('row-edit-shortcuts.png') });
   // No icon, then back to the page's own icon with its own button.
   await dlg.getByRole('button', { name: 'No icon' }).click();
   await expect(dlg.getByTestId('icon-summary-text')).toHaveText('No icon (name and description only)');
@@ -108,6 +135,11 @@ test("a result's Edit… sets its icon and link settings, and Add makes the tile
   await dlg.screenshot({ path: test.info().outputPath('row-edit-no-icon.png') });
   await usePage.click();
   await expect(dlg.getByTestId('icon-summary-text')).toHaveText("The page's own icon");
+  // The page's own icon chosen: No icon alone, beside the summary on its line, as in every tile dialog.
+  const aloneBox = await box(dlg.getByRole('button', { name: 'No icon' }));
+  const pageSummaryBox = await box(summary);
+  expect(aloneBox.y).toBe(pageSummaryBox.y);
+  expect(aloneBox.x).toBeGreaterThan(pageSummaryBox.x + pageSummaryBox.width);
   const img = dlg.getByTestId('icon-summary-image');
   await expect(img).toHaveAttribute('src', `/api/discovery/scan/results/${id}/page-icon`);
   await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth), { message: 'the held picture drew' }).toBeGreaterThan(0);
