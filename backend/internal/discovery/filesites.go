@@ -9,6 +9,7 @@ package discovery
 // Deleted with the check.
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"net"
 	"strconv"
@@ -64,7 +65,16 @@ const (
 	// OtherPathText leads an other path's reason, then the row's link: once
 	// one path of a site answered, its other paths weren't checked.
 	OtherPathText = "Not checked: offered in the address box of "
+	// TestBuildOnlyText: a dev test build (--status-loopback-only) didn't
+	// open the address, or where it sends visitors (filecheck_testbuild_dev.go).
+	TestBuildOnlyText = "This test build of HOPS opens only addresses on this computer"
+	// IntoHomeText: an internet site that sends visitors into your home
+	// network (E3, owner 2026-12-12).
+	IntoHomeText = "Sends visitors into your home network, which HOPS doesn't follow from an internet site"
 )
+
+// SiteLimitText: an address of a site past the most one file check opens (E4).
+var SiteLimitText = "Not checked: HOPS checks at most " + counted.Text(FileSiteLimit) + " sites from one file"
 
 // FileAddressText is how an address is shown: scheme://host[:port]path, or
 // host[:port] when no scheme was written.

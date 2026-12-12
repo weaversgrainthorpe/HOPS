@@ -170,7 +170,7 @@ func TestFileCheckInternetPageNeverReachesHome(t *testing.T) {
 	if _, held := o.FoundIcon(1); held || rows[0].PageIconURL != "" {
 		t.Errorf("an icon from your home network was kept for an internet page: %+v (held %v)", rows[0], held)
 	}
-	if why, _ := reasonIn(t, o, FileGroupNotPage, FileAddressText(sends)); why.Reason != scanfacts.FileOtherAddress {
+	if why, _ := reasonIn(t, o, FileGroupNotPage, FileAddressText(sends)); why.Reason != scanfacts.FileIntoHome {
 		t.Errorf("the redirect into your home network: %+v", why)
 	}
 	if n := homeHits.Load(); n != 0 {

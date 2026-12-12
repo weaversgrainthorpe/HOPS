@@ -277,6 +277,12 @@ func fileEntryWords(e FileEntry) string {
 		w = discovery.NameBlockedText
 	case scanfacts.FileNotChecked:
 		w = discovery.NotCheckedText
+	case scanfacts.FileSiteLimit:
+		w = discovery.SiteLimitText
+	case scanfacts.FileTestBuildOnly:
+		w = discovery.TestBuildOnlyText
+	case scanfacts.FileIntoHome:
+		w = discovery.IntoHomeText
 	case scanfacts.FileOtherPath:
 		w = discovery.OtherPathText + e.Link
 	case scanfacts.FileOutside:

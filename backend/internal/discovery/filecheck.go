@@ -15,8 +15,9 @@ package discovery
 //     the lookup's safety rules, each in its own zone: every connection goes
 //     to an IP of the site's zone that this check resolved itself (pinned), so
 //     an internet site never leads HOPS into your home network and a home site
-//     never onto the internet, and a redirect to another name is not followed.
-//     A site's first path that
+//     never onto the internet. A home site's redirect is followed only to the
+//     same name, once; an internet site's up to 3 times, each to an internet
+//     address. At most FileSiteLimit sites are opened. A site's first path that
 //     answers with a page is its row; its other paths are offered in the
 //     row's address box. Every address that isn't a row's link is kept in a
 //     group with why (in the latest-scan tables), so the counts add up.
@@ -91,6 +92,27 @@ const (
 	maxFilePathTries = 10 // path words tried on one address whose main page is no use
 )
 
+// FileSiteLimit is the most sites (scheme, name and port) one file check
+// opens, over both its passes (owner 2026-12-12, E4: a Pi Zero re-reads the
+// whole check every 2 seconds while it runs); the rest are listed under Not
+// checked with why (SiteLimitText), counted, never dropped.
+const FileSiteLimit = 1000
+
+// fileSiteLimit is FileSiteLimit; a var only so tests can lower it.
+var fileSiteLimit = FileSiteLimit
+
+// checkingPhase is the check's phase while it checks addresses: the
+// addresses of the first opened of its sites (all of them, unless the file
+// has more than the limit).
+func checkingPhase(addresses, opened, sites int) string {
+	w := "Checking " + counted.Words(addresses, "address", "addresses") + " from your file"
+	if opened < sites {
+		w += ": the first " + counted.Text(opened) + " of its " + counted.Text(sites) + " sites. HOPS checks at most " +
+			counted.Text(fileSiteLimit) + " sites from one file"
+	}
+	return w + "…"
+}
+
 // errOutsideHome: a connection the file check refused because the address
 // is not on the home network.
 var errOutsideHome = errors.New("not on your home network")
@@ -99,6 +121,10 @@ var errOutsideHome = errors.New("not on your home network")
 // file check refused because it leads into your home network (or to an address
 // HOPS never opens).
 var errNotInternet = errors.New("not on the internet")
+
+// errTestBuildOnly: a dev test build (--status-loopback-only) refused an
+// address that isn't on this computer (testBuildRefuses).
+var errTestBuildOnly = errors.New("this test build of HOPS opens only addresses on this computer")
 
 // FileZone is where an address of a file is: each site of a file check is
 // opened only in its own zone (owner 2026-12-12, phase 3.7c).
@@ -181,6 +207,9 @@ func PlanFromExtracted(ex Extracted) *FilePlan {
 type fileResolver struct {
 	mu    sync.Mutex
 	names map[string]*fileDNSEntry
+	// fileCheck: a file check's (not Your domain's): a dev test build's
+	// rule (testBuildRefuses) applies to it.
+	fileCheck bool
 }
 
 type fileDNSEntry struct {
@@ -249,6 +278,14 @@ func (fr *fileResolver) resolve(ctx context.Context, host string) ([]netip.Addr,
 }
 
 func (fr *fileResolver) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	if fr.fileCheck {
+		if testBuildRefuses(host) {
+			return nil, errTestBuildOnly
+		}
+		if ips, ok := testBuildAnswer(host); ok {
+			return ips, nil
+		}
+	}
 	return fileResolve(ctx, host) // paced and timed per question
 }
 
@@ -283,6 +320,9 @@ func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 		}
 		if fileBadPorts[port] {
 			return nil, errBadPort
+		}
+		if fr.fileCheck && testBuildRefuses(host) {
+			return nil, errTestBuildOnly
 		}
 		var ips []netip.Addr
 		if a, ok := netguard.ParseIP(host); ok {
@@ -336,9 +376,9 @@ func newFileClients(fr *fileResolver, zone FileZone) fileClients {
 }
 
 // fileFollowClient is the file check's client for everything it fetches with
-// redirects followed by the client (a page's declared icon): the same rule
-// as fetch, at most fileMaxRedirects redirect, only to the same host (any
-// port or scheme), http(s) only, never with credentials.
+// redirects followed by the client (a page's declared icon): at most
+// fileMaxRedirects redirect, only to the same host (any port or scheme),
+// http(s) only, never with credentials.
 func fileFollowClient(dial dialFunc) *http.Client {
 	c := lookupClientNoRedirectDial(dial)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -375,18 +415,30 @@ type fileAnswer struct {
 	cut bool
 }
 
-// fileMaxRedirects: the check follows one redirect at most, and only to the
-// same host (any port or scheme, so http to https works), so a LAN server
-// can't send it on to another machine, such as the HOPS machine's own
-// loopback. Every fetch of the check keeps this rule: the page (fetch) and
-// its declared icon (fileFollowClient).
+// fileMaxRedirects: a home site is followed through one redirect at most,
+// and only to the same host (any port or scheme, so http to https works), so
+// a LAN server can't send it on to another machine, such as the HOPS
+// machine's own loopback. A page's declared icon keeps this rule in every
+// zone (fileFollowClient).
 const fileMaxRedirects = 1
 
-// fetch GETs raw within LookupTimeout, following at most fileMaxRedirects
-// redirect by hand, only to the same host. ctx is the check's.
+// fileMaxInternetRedirects: an internet site's page is followed through up to
+// 3 redirects, each to an internet address (owner 2026-12-12, E3: many sites
+// send visitors on, example.com to www.example.com, or to a sign-in page).
+const fileMaxInternetRedirects = 3
+
+// fetch GETs raw within LookupTimeout, following redirects by hand: a home
+// site's at most fileMaxRedirects, only to the same host; an internet site's
+// at most fileMaxInternetRedirects, each to an internet address (its zone's
+// dial opens nothing else, pinned to the check's own lookup), never into your
+// home network. ctx is the check's.
 func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 	tctx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	defer cancel()
+	maxHops := fileMaxRedirects
+	if fc.zone == FileZoneInternet {
+		maxHops = fileMaxInternetRedirects
+	}
 	cur := raw
 	var prev *fileAnswer
 	for hop := 0; ; hop++ {
@@ -417,29 +469,40 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 		if err != nil || (next.Scheme != "http" && next.Scheme != "https") || next.Hostname() == "" {
 			return ans // a redirect HOPS won't follow: the answer is the redirect itself
 		}
-		if hop >= fileMaxRedirects {
+		if hop >= maxHops {
 			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.LeftOutTwoHops})
 			return ans
 		}
-		if fc.zone == FileZoneHome {
-			// A home site: a redirect outside your home network is said as such.
-			// (An internet site's redirect to the same name stays on the internet:
-			// it dials the same pinned answer.)
-			z, herr := fc.fr.zoneOfHost(tctx, next.Hostname())
-			if herr != nil {
-				if ctx.Err() != nil {
-					return fileAnswer{state: FileCheckNoAnswer, cut: true}
-				}
-				ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileRedirectNotLookedUp,
-					Target: capText(next.Hostname(), maxTargetLen)})
-				return ans
-			}
-			if z != FileZoneHome {
-				ans.state, ans.why = FileCheckOutside, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOutside})
-				return ans
-			}
+		if fc.fr.fileCheck && testBuildRefuses(next.Hostname()) {
+			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileTestBuildOnly})
+			return ans
 		}
-		if !sameHost(final, next) {
+		// Where it sends visitors, by the check's own lookup (the dial opens
+		// only that zone's addresses of it, pinned).
+		z, herr := fc.fr.zoneOfHost(tctx, next.Hostname())
+		if herr != nil {
+			if ctx.Err() != nil {
+				return fileAnswer{state: FileCheckNoAnswer, cut: true}
+			}
+			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileRedirectNotLookedUp,
+				Target: capText(next.Hostname(), maxTargetLen)})
+			return ans
+		}
+		switch {
+		case fc.zone == FileZoneHome && z != FileZoneHome:
+			// A home site: a redirect outside your home network is said as such.
+			ans.state, ans.why = FileCheckOutside, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOutside})
+			return ans
+		case fc.zone == FileZoneInternet && z == FileZoneHome:
+			// An internet site never leads HOPS into your home network.
+			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileIntoHome})
+			return ans
+		case fc.zone == FileZoneInternet && z == FileZoneNever:
+			ans.state, ans.why = FileCheckError, notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileRedirectNoAnswer,
+				Target: capText(next.Host, maxTargetLen), NoAnswer: scanfacts.NoAnswerBlocked})
+			return ans
+		}
+		if fc.zone == FileZoneHome && !sameHost(final, next) {
 			// Another machine (or name): not followed. The address answered;
 			// its answer is the redirect.
 			ans.why = notPageWhy(scanfacts.FileEntry{Reason: scanfacts.FileOtherAddress, Target: capText(next.Host, maxTargetLen)})
@@ -528,6 +591,8 @@ type fileCheckRun struct {
 	noSiteNameText map[string]string
 	// secondPass: checking the addresses whose names gave no site.
 	secondPass bool
+	// opened: the sites opened so far, over both passes (at most fileSiteLimit).
+	opened int
 
 	mu sync.Mutex
 	// sum: the check's own count of where every address went, to tell when
@@ -542,6 +607,7 @@ type fileCheckRun struct {
 // before expandTargets). The caller sets the terminal state from ctx.
 func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *FilePlan) {
 	fr := newFileResolver()
+	fr.fileCheck = true
 	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, home: newFileClients(fr, FileZoneHome),
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
 		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{}}
@@ -625,6 +691,7 @@ func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
 // Progress counts the names looked up (then check counts the addresses
 // checked, from 0: each count is true on its own).
 func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []FileAddress {
+	addrs = r.testBuildKeeps(addrs)
 	names := map[string]bool{}
 	for _, a := range addrs {
 		if _, err := netip.ParseAddr(a.Host); err != nil && !hasHomeSuffix(a.Host) {
@@ -641,7 +708,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 	var mu sync.Mutex
 	outcome := map[string]fileNameOutcome{}
 	lookup := func(lctx context.Context, name string) ([]net.IP, error) {
-		got, err := fileResolve(lctx, name)
+		got, err := r.fr.lookup(lctx, name)
 		if err == nil || ctx.Err() == nil {
 			r.fr.put(name, got, err) // the check's connections use this answer
 		}
@@ -709,6 +776,23 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 	return kept
 }
 
+// testBuildKeeps is addrs without those a dev test build doesn't open
+// (testBuildRefuses), each listed as not checked with why. All of them in HOPS.
+func (r *fileCheckRun) testBuildKeeps(addrs []FileAddress) []FileAddress {
+	var keep []FileAddress
+	for _, a := range addrs {
+		if !testBuildRefuses(a.Host) {
+			keep = append(keep, a)
+			continue
+		}
+		r.mu.Lock()
+		r.sum.NotChecked++
+		r.mu.Unlock()
+		r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: scanfacts.FileTestBuildOnly})
+	}
+	return keep
+}
+
 // clientsFor is the clients of host's zone (classify's; home unless it said internet).
 func (r *fileCheckRun) clientsFor(host string) fileClients {
 	r.mu.Lock()
@@ -772,15 +856,28 @@ func fileSites(kept []FileAddress) []*fileSite {
 // check checks the kept addresses, one site at a time, fileCheckWorkers
 // sites at once. Every address ends in a row or a group.
 func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
-	r.total = len(kept)
+	sites := fileSites(kept)
+	all := len(sites)
+	if room := max(fileSiteLimit-r.opened, 0); len(sites) > room {
+		// Past the limit: listed, counted, never opened.
+		for _, s := range sites[room:] {
+			r.notChecked(s.addrs, scanfacts.FileSiteLimit)
+		}
+		sites = sites[:room]
+	}
+	r.opened += len(sites)
+	addresses := 0
+	for _, s := range sites {
+		addresses += len(s.addrs)
+	}
+	r.total = addresses
 	r.done.set(0)
 	r.o.setProgressOf(r.scanID, "addresses")
 	r.o.progress(r.scanID, "check", 0, r.total)
-	if len(kept) == 0 {
+	if len(sites) == 0 {
 		return
 	}
-	r.o.setPhase(r.scanID, r.passLead()+"Checking "+counted.Words(len(kept), "address", "addresses")+" from your file…")
-	sites := fileSites(kept)
+	r.o.setPhase(r.scanID, r.passLead()+checkingPhase(addresses, len(sites), all))
 	started := make([]bool, len(sites))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
@@ -808,18 +905,19 @@ feed:
 	wg.Wait()
 	for i, s := range sites {
 		if !started[i] {
-			r.notChecked(s.addrs)
+			r.notChecked(s.addrs, scanfacts.FileNotChecked)
 		}
 	}
 }
 
-// notChecked puts addresses the check stopped before in their group.
-func (r *fileCheckRun) notChecked(addrs []FileAddress) {
+// notChecked puts addresses the check didn't open in their group, with why:
+// it stopped first (FileNotChecked), or they are past the limit (FileSiteLimit).
+func (r *fileCheckRun) notChecked(addrs []FileAddress, why string) {
 	for _, a := range addrs {
 		r.mu.Lock()
 		r.sum.NotChecked++
 		r.mu.Unlock()
-		r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: scanfacts.FileNotChecked})
+		r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: why})
 	}
 }
 
@@ -896,7 +994,7 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 	rest := s.addrs[i:]
 	if chosen == nil {
 		// Unchecked: the check stopped first.
-		r.notChecked(rest)
+		r.notChecked(rest, scanfacts.FileNotChecked)
 		rest = nil
 	}
 

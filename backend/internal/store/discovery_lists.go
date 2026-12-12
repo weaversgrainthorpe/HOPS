@@ -75,10 +75,11 @@ var fileGroupReasons = []struct {
 	{discovery.FileGroupNotRead, []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap}},
 	{discovery.FileGroupLookup, []string{scanfacts.FileLookupFailed, scanfacts.FileNoAddress, scanfacts.FileNotLookedUp,
 		scanfacts.FileNameBlocked}},
-	{discovery.FileGroupNotChecked, []string{scanfacts.FileNotChecked}},
+	{discovery.FileGroupNotChecked, []string{scanfacts.FileNotChecked, scanfacts.FileSiteLimit, scanfacts.FileTestBuildOnly}},
 	{discovery.FileGroupOtherPath, []string{scanfacts.FileOtherPath}},
 	{discovery.FileGroupNotPage, []string{scanfacts.FileOutside, scanfacts.FileRedirectNoAnswer, scanfacts.LeftOutTwoHops,
 		scanfacts.FileRedirectNotLookedUp, scanfacts.FileOtherAddress, scanfacts.FileNotFound404, scanfacts.FileGone410,
+		scanfacts.FileIntoHome, scanfacts.FileTestBuildOnly,
 		// WebPageProblem's reasons, the same rule a scan's fallback uses
 		scanfacts.LeftOutNotHTTP, scanfacts.LeftOutData, scanfacts.LeftOutEmpty, scanfacts.LeftOutDefaultPage,
 		scanfacts.LeftOutUnfinished, scanfacts.LeftOutStatus, scanfacts.LeftOutRedirect, scanfacts.LeftOutRedirectOdd}},
