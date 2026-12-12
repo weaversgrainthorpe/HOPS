@@ -73,8 +73,6 @@ describe('plain words on the server (batch L)', () => {
   });
 });
 
-// weakened-test: allow Discovery's own row check and its fieldLabels list are gone; a result's tile is checked by the same code as every tile save (owner 2026-12-11)
-
 describe('coverage (GUARDS G2)', () => {
   it('says how many files it scanned, and fails over none', () => guardCoverage('plainWordsGuard', shippedFiles(SRC), 300));
 });
