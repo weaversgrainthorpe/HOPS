@@ -98,8 +98,8 @@ func detectorsForScan(defs []scanfacts.Detector, err error) (dets []Detector, wa
 	return dets, warnings
 }
 
-// builtInsOff are the keys of the built-ins the admin switched off (a changed copy, Off): a scan runs neither
-// the copy nor HOPS's own definition of them.
+// builtInsOff are the keys of the built-ins the admin switched off (a changed copy, Off, or a built-in never
+// changed, its key alone, Off): a scan runs neither the copy nor HOPS's own definition of them.
 func builtInsOff(defs []scanfacts.Detector) map[string]bool {
 	off := map[string]bool{}
 	for _, d := range defs {

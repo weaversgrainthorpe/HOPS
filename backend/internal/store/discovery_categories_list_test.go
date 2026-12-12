@@ -77,6 +77,15 @@ func TestTheDiscoveryCategoriesListEveryCategoryWithItsIconAndUses(t *testing.T)
 	if _, err := SaveChangedBuiltIn(ctx, db, "core/plex", plex, 1); err != nil {
 		t.Fatal(err)
 	}
+	// A built-in only switched off (a thin row, review F1 (a)) is still counted in its own category, not Other.
+	for _, b := range discovery.BuiltInDefinitions() {
+		if b.Category == "ai" {
+			if err := SwitchBuiltIn(ctx, db, b.BuiltinKey, false, 1); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
 	// The latest scan: 3 results in Lab, 1 in Rack, 2 with no category (Other).
 	run := startNetwork(t, db)
 	for i, cat := range []string{lab.Ref, lab.Ref, lab.Ref, rack.Ref, "", ""} {

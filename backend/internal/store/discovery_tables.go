@@ -351,8 +351,9 @@ func scanWarningsTable() Table {
 	}}
 }
 
-// detectorsTable: a built-in that is used (a thin row) or changed (your copy, stored whole, with the
-// fingerprint of the built-in it was changed from: decision 9), and yours.
+// detectorsTable: a built-in that is used or switched off (a thin row: its key, and Off when you switched it off,
+// never a copy of HOPS's definition), or changed (your copy, stored whole, with the fingerprint of the built-in it
+// was changed from: decision 9), and yours.
 func detectorsTable() Table {
 	cols := []Col{
 		col("id", "INTEGER PRIMARY KEY"),
@@ -381,7 +382,7 @@ func detectorsTable() Table {
 			"based_on_fingerprint IS NULL OR (changed = 1 AND builtin_key IS NOT NULL)"},
 		{"a built-in's definition only when it is changed",
 			"builtin_key IS NULL OR changed = 1 OR (name IS NULL AND description IS NULL AND icon_choice IS NULL AND " +
-				"category_id IS NULL AND url_path IS NULL AND confidence IS NULL AND enabled = 1)"},
+				"category_id IS NULL AND url_path IS NULL AND confidence IS NULL)"},
 		{"a definition has its confidence", "changed = 0 OR confidence IS NOT NULL"},
 		{"a changed built-in has its name", "changed = 0 OR name IS NOT NULL"},
 	}}

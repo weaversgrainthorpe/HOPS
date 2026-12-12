@@ -106,7 +106,7 @@ var keepRules = map[string]string{
 	"picture_removals":      "one row per pass that removed something, until the admin deletes it; bounded by what the old data held",
 	"removed_pictures":      keepWithParent,
 	"removed_picture_uses":  keepWithParent,
-	"detectors":             "yours capped at maxDetectorsOfYours; changed built-ins bounded by HOPS's own list; a thin row only while something uses it",
+	"detectors":             "yours capped at maxDetectorsOfYours; changed built-ins bounded by HOPS's own list; a thin row only while something uses it or it is switched off (bounded by HOPS's own list)",
 	"detector_ports":        keepWithParent,
 	"detector_rules":        keepWithParent,
 	"scan":                  keepLatestScan,

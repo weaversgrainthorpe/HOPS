@@ -430,8 +430,10 @@ func TestADamagedDetectorFailsTheWholeList(t *testing.T) {
 }
 
 // Owner 2026-12-12, "off really means off": Turn off and Turn on take a built-in as they take one of yours. Off,
-// the scan runs neither your copy nor HOPS's own definition; the list shows it Off; Reset to built-in puts HOPS's
-// own definition back, on. Each change makes its backup first, as every detector change does.
+// the scan runs neither your copy nor HOPS's own definition; the list shows it Off. A built-in you never changed is
+// not made "Customised" by Turn off (review F1 (a)): it has nothing to reset and Reset all doesn't count it; Turn on
+// leaves it as HOPS has it. Reset to built-in of one you changed and switched off puts HOPS's own back, on. Each
+// change makes its backup first, as every detector change does.
 func TestABuiltInDetectorIsSwitchedOffAndOn(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
@@ -455,20 +457,41 @@ func TestABuiltInDetectorIsSwitchedOffAndOn(t *testing.T) {
 	if code, out := c.do(http.MethodPatch, detectorPath("core/pihole"), map[string]any{"enabled": false}); code != http.StatusOK || out["ok"] != true {
 		t.Fatalf("Turn off a built-in: %d %v", code, out)
 	}
-	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["builtIn"] != true || d["name"] != "Pi-hole" {
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["builtIn"] != true || d["name"] != "Pi-hole" ||
+		d["changed"] != false || d["builtInNow"] != nil {
 		t.Fatalf("listed after Turn off: %v", d)
 	}
 	if scanRuns("core/pihole") {
 		t.Error("a scan still runs a built-in that is Off")
 	}
+	// Only switched off: nothing of yours to reset, and Reset all finds none.
+	if code, out := c.do(http.MethodDelete, detectorPath("core/pihole"), nil); code != http.StatusNotFound {
+		t.Errorf("Reset to built-in of a built-in only switched off: %d %v", code, out)
+	}
+	if code, out := c.do(http.MethodPost, detectorPath("reset-bundled"), nil); code != http.StatusOK || out["reset"] != float64(0) {
+		t.Fatalf("Reset all with a built-in only switched off: %d %v", code, out)
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false {
+		t.Fatalf("Reset all switched on a built-in only switched off: %v", d)
+	}
 	if code, out := c.do(http.MethodPatch, detectorPath("core/pihole"), map[string]any{"enabled": true}); code != http.StatusOK {
 		t.Fatalf("Turn on: %d %v", code, out)
 	}
-	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != true || !scanRuns("core/pihole") {
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != true || d["changed"] != false || !scanRuns("core/pihole") {
 		t.Fatalf("listed after Turn on: %v", d)
+	}
+	if n := tableCount(t, r.storeDB, `SELECT count(*) FROM detectors WHERE builtin_key = 'core/pihole'`); n != 0 {
+		t.Errorf("Turn off then Turn on left %d rows for the built-in", n)
+	}
+	// One you changed, then switched off: Reset to built-in puts HOPS's own back, on.
+	if code, out := c.do(http.MethodPut, detectorPath("core/pihole"), detectorBody("My Pi-hole")); code != http.StatusOK {
+		t.Fatalf("your copy: %d %v", code, out)
 	}
 	if code, _ := c.do(http.MethodPatch, detectorPath("core/pihole"), map[string]any{"enabled": false}); code != http.StatusOK {
 		t.Fatal("off again")
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["changed"] != true || d["name"] != "My Pi-hole" {
+		t.Fatalf("your copy switched off: %v", d)
 	}
 	if code, out := c.do(http.MethodDelete, detectorPath("core/pihole"), nil); code != http.StatusOK {
 		t.Fatalf("Reset to built-in: %d %v", code, out)
@@ -476,8 +499,9 @@ func TestABuiltInDetectorIsSwitchedOffAndOn(t *testing.T) {
 	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != true || d["changed"] != false || !scanRuns("core/pihole") {
 		t.Fatalf("listed after Reset to built-in: %v", d)
 	}
-	if n := backupsMade(t, r) - before; n != 4 {
-		t.Errorf("%d backups made by 4 changes, want 4", n)
+	// 6 changes went ahead (off, Reset all, on, copy, off, Reset), each backed up first; the refused Reset kept none.
+	if n := backupsMade(t, r) - before; n != 6 {
+		t.Errorf("%d backups made by 6 changes, want 6", n)
 	}
 	code, out := c.do(http.MethodPatch, detectorPath("core/not-a-built-in"), map[string]any{"enabled": false})
 	if code != http.StatusBadRequest || !strings.Contains(errText(out), "HOPS has no built-in detector of that name any more. Reload the page") {

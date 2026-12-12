@@ -77,7 +77,8 @@ func TestScanSurfacesBrokenDetectorWarning(t *testing.T) {
 
 // The scan runs the tables' detectors: a changed built-in replaces the bundled one under its key, a built-in
 // switched off isn't run at all (never HOPS's own definition in its place: owner 2026-12-12, "off really means
-// off"), yours (switched on) are added as "yours:<id>", and none read is said.
+// off"), whether it is your copy switched off or a built-in you never changed switched off (its key alone, Off: review
+// F1 (a)), yours (switched on) are added as "yours:<id>", and none read is said.
 func TestTheScanRunsTheTablesDetectors(t *testing.T) {
 	o, _ := newLimitsOrchestrator(t)
 	sonarr := defOf(1, "My Sonarr", []int{8989}, scanfacts.RuleTitleContains, "Mine")
@@ -87,7 +88,8 @@ func TestTheScanRunsTheTablesDetectors(t *testing.T) {
 	mine := defOf(5, "Mine", []int{9000}, scanfacts.RuleTitleContains, "Mine")
 	off := defOf(6, "Off", []int{9001}, scanfacts.RuleTitleContains, "Off")
 	off.Enabled = false
-	sinkOf(t, o).defs = []scanfacts.Detector{sonarr, radarr, mine, off}
+	thinOff := scanfacts.Detector{ID: 7, BuiltinKey: "core/lidarr"} // switched off, never changed: no definition
+	sinkOf(t, o).defs = []scanfacts.Detector{sonarr, radarr, mine, off, thinOff}
 	dets, warns := o.registry.SpecificForScan()
 	if len(warns) != 0 {
 		t.Fatalf("warnings %+v", warns)
@@ -96,8 +98,8 @@ func TestTheScanRunsTheTablesDetectors(t *testing.T) {
 	for _, d := range dets {
 		names[d.ID()] = d.Name()
 	}
-	if len(dets) != len(o.registry.BundledSpecific()) || names["core/sonarr"] != "My Sonarr" ||
-		names["core/radarr"] != "" || names["yours:5"] != "Mine" || names["yours:6"] != "" {
+	if len(dets) != len(o.registry.BundledSpecific())-1 || names["core/sonarr"] != "My Sonarr" ||
+		names["core/radarr"] != "" || names["core/lidarr"] != "" || names["yours:5"] != "Mine" || names["yours:6"] != "" {
 		t.Fatalf("%d detectors: %v", len(dets), names)
 	}
 	sinkOf(t, o).failDetectors = errors.New("database is locked")

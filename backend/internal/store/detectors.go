@@ -15,7 +15,8 @@ import (
 )
 
 // Detectors as rows (design §2.11; plan phase 1.7). A built-in detector is read from the running HOPS; the
-// database holds a thin row for one that a result points at (decision 2), the whole of one you changed with
+// database holds a thin row for one that a result points at (decision 2) or that you switched off without
+// changing it (its key, Off: review F1 (a), owner 2026-12-12 "off really means off"), the whole of one you changed with
 // the built-in it came from and that built-in's fingerprint (decision 9: "Stored whole, marked"), and yours.
 // Their ports and their nine rule lists are rows (today eleven JSON columns).
 //
@@ -24,7 +25,7 @@ import (
 // what the database holds right.
 //
 // Keep rule: yours are capped at maxDetectorsOfYours; changed built-ins are bounded by HOPS's own list; a
-// thin row goes when nothing uses it.
+// thin row goes when nothing uses it and it is on.
 
 // maxDetectorsOfYours: the most detectors of yours an install holds: today's cap, written once.
 const maxDetectorsOfYours = discovery.MaxUserDetectors
@@ -80,7 +81,6 @@ const (
 	detectorBadRule       = "one of the things to match a site by is empty, or of a kind this HOPS doesn't know. Reload the page, make your changes again, then save"
 	detectorBadConfidence = "its confidence isn't one HOPS knows. Choose High or Medium in Confidence, then save"
 	detectorBuiltInGone   = "HOPS has no built-in detector of that name any more. Reload the page"
-	detectorThinOff       = "only a detector of yours, or a built-in you changed, can be switched off"
 	// detectorNothingToMatch: switching on a detector with no rule to match a site by.
 	detectorNothingToMatch = "it has nothing to match a site by, so it can't be turned on. Click Edit… beside it, " +
 		"add something to match, tick On and save"
@@ -273,8 +273,10 @@ func replaceDetectorLists(ctx context.Context, q querier, id int64, ports []int,
 	return nil
 }
 
-// thinDetector is the condition "row id is an unchanged built-in's thin row nothing points at".
-const unusedThinDetector = `id = ?1 AND builtin_key IS NOT NULL AND changed = 0 AND NOT EXISTS (SELECT 1 FROM scan_results WHERE detector_id = ?1)`
+// unusedThinDetector is the condition "row id is an unchanged built-in's thin row that is on and nothing points
+// at": one switched off stays, since it is what keeps it off.
+const unusedThinDetector = `id = ?1 AND builtin_key IS NOT NULL AND changed = 0 AND enabled = 1 AND
+  NOT EXISTS (SELECT 1 FROM scan_results WHERE detector_id = ?1)`
 
 // ResetBuiltIn throws away your copy of the built-in detector key: the built-in is used again. Its row stays
 // as a thin row while a result points at it, and goes otherwise.
@@ -418,84 +420,104 @@ func DeleteDetector(ctx context.Context, db *sql.DB, id int64, alsoResults bool)
 }
 
 // SetDetectorEnabled switches a definition (yours, or a built-in you changed) on or off. A changed built-in
-// that is off isn't run at all, nor is HOPS's own definition of it (owner 2026-12-12, "off really means off").
+// that is off isn't run at all, nor is HOPS's own definition of it (owner 2026-12-12, "off really means off"). A
+// built-in you never changed has no definition of yours to switch by its number (ErrNoDetector): it is switched
+// by its key (SwitchBuiltIn).
 func SetDetectorEnabled(ctx context.Context, db *sql.DB, id int64, on bool, at int64) error {
+	return inTx(ctx, db, func(q querier) error { return setDetectorEnabled(ctx, q, id, on, at) })
+}
+
+func setDetectorEnabled(ctx context.Context, q querier, id int64, on bool, at int64) error {
+	var one int
+	err := q.QueryRowContext(ctx, `SELECT 1 FROM detectors WHERE id = ? AND changed = 1`, id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNoDetector
+	}
+	if err != nil {
+		return failure(changeFailed, "finding the detector", err)
+	}
+	if on {
+		// One with no rule left to match a site by (its only rule was its site icons) stays off until it has one.
+		var rules int
+		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM detector_rules WHERE detector_id = ? AND kind <> ?`, id,
+			scanfacts.RulePath).Scan(&rules); err != nil {
+			return failure(changeFailed, "reading the detector's signatures", err)
+		}
+		if rules == 0 {
+			return refusedChange(detectorNothingToMatch, "no rule")
+		}
+	}
+	if _, err := q.ExecContext(ctx, `UPDATE detectors SET enabled = ?, updated_at = ? WHERE id = ?`, boolInt(on), at, id); err != nil {
+		return failure(changeFailed, "switching the detector", err)
+	}
+	return nil
+}
+
+// SwitchBuiltIn switches the built-in detector key on or off, as Turn on and Turn off do for one of yours (owner
+// 2026-12-12, "off really means off"). Your copy of it, if you changed it, is switched as it is. One you haven't
+// changed is switched off as a thin row, its key and Off, never a copy of HOPS's definition (review F1 (a)): it
+// isn't "Customised", Reset all doesn't count it, and it keeps following HOPS's own definition. Switched on again it
+// is left exactly as a built-in nobody touched: its thin row goes, or stays on while a result points at it.
+func SwitchBuiltIn(ctx context.Context, db *sql.DB, key string, on bool, at int64) error {
 	return inTx(ctx, db, func(q querier) error {
-		var changed int
-		err := q.QueryRowContext(ctx, `SELECT changed FROM detectors WHERE id = ?`, id).Scan(&changed)
+		var id int64
+		var changed bool
+		err := q.QueryRowContext(ctx, `SELECT id, changed FROM detectors WHERE builtin_key = ?`, key).Scan(&id, &changed)
+		switch {
+		case err == nil && changed:
+			return setDetectorEnabled(ctx, q, id, on, at)
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return failure(changeFailed, "finding the built-in detector's row", err)
+		}
+		if _, ok := builtInDetectorFingerprint(key); !ok {
+			return refusedDetector(detectorBuiltInGone, "no built-in "+trunc(key))
+		}
 		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNoDetector
-		}
-		if err != nil {
-			return failure(changeFailed, "finding the detector", err)
-		}
-		if changed == 0 {
-			return refusedChange(detectorThinOff, "a thin row")
-		}
-		if on {
-			// One with no rule left to match a site by (its only rule was its site icons) stays off until it has one.
-			var rules int
-			if err := q.QueryRowContext(ctx, `SELECT count(*) FROM detector_rules WHERE detector_id = ? AND kind <> ?`, id,
-				scanfacts.RulePath).Scan(&rules); err != nil {
-				return failure(changeFailed, "reading the detector's signatures", err)
+			if on {
+				return nil // on already, as HOPS has it
 			}
-			if rules == 0 {
-				return refusedChange(detectorNothingToMatch, "no rule")
+			if _, err := q.ExecContext(ctx, `INSERT INTO detectors (builtin_key, enabled, created_at, updated_at) VALUES (?, 0, ?, ?)`,
+				key, at, at); err != nil {
+				return failure(changeFailed, "switching the built-in detector off", err)
 			}
+			return nil
 		}
 		if _, err := q.ExecContext(ctx, `UPDATE detectors SET enabled = ?, updated_at = ? WHERE id = ?`, boolInt(on), at, id); err != nil {
-			return failure(changeFailed, "switching the detector", err)
+			return failure(changeFailed, "switching the built-in detector", err)
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM detectors WHERE `+unusedThinDetector, id); err != nil {
+			return failure(changeFailed, "removing a built-in detector's row nothing uses", err)
 		}
 		return nil
 	})
 }
 
-// SwitchBuiltIn switches the built-in detector key on or off, as Turn on and Turn off do for one of yours (owner
-// 2026-12-12, "off really means off"). Your copy of it, if you changed it, is switched as it is. One you haven't
-// changed is on: switching it on changes nothing, and switching it off makes your copy of it, HOPS's own
-// definition switched off, so a scan runs neither; Reset to built-in puts HOPS's own definition back, on.
-func SwitchBuiltIn(ctx context.Context, db *sql.DB, key string, on bool, at int64) error {
-	var id int64
-	err := db.QueryRowContext(ctx, `SELECT id FROM detectors WHERE builtin_key = ? AND changed = 1`, key).Scan(&id)
-	switch {
-	case err == nil:
-		return SetDetectorEnabled(ctx, db, id, on, at)
-	case !errors.Is(err, sql.ErrNoRows):
-		return failure(changeFailed, "finding your copy of the built-in detector", err)
-	}
-	for _, d := range discovery.BuiltInDefinitions() {
-		if d.BuiltinKey != key {
-			continue
-		}
-		if on {
-			return nil
-		}
-		d.Enabled = false
-		_, err := SaveChangedBuiltIn(ctx, db, key, d, at)
-		return err
-	}
-	return refusedDetector(detectorBuiltInGone, "no built-in "+trunc(key))
-}
-
-// ReadDetectors is every definition: yours and the built-ins you changed (thin rows are HOPS's own and
-// aren't listed), oldest first, each with its lists and, for a changed built-in, whether it is out of date.
+// ReadDetectors is every definition: yours and the built-ins you changed, oldest first, each with its lists and,
+// for a changed built-in, whether it is out of date; and each built-in you switched off without changing it (a
+// thin row: its key, Off, Changed false, no definition: HOPS's own is used). A thin row that is on is HOPS's own
+// and isn't read.
 func ReadDetectors(ctx context.Context, q querier) ([]Detector, error) {
 	var out []Detector
 	at := map[int64]int{}
-	err := eachRow(ctx, q, `SELECT d.id, coalesce(d.builtin_key, ''), d.name, coalesce(d.description, ''),
+	err := eachRow(ctx, q, `SELECT d.id, coalesce(d.builtin_key, ''), coalesce(d.name, ''), coalesce(d.description, ''),
   coalesce(d.icon_choice, ''), coalesce(ic.builtin_key, ''), d.icon_id, coalesce(c.builtin_key, ''), d.category_id,
-  coalesce(d.url_path, ''), d.confidence, d.enabled, coalesce(d.based_on_fingerprint, ''), d.created_at, d.updated_at
+  coalesce(d.url_path, ''), coalesce(d.confidence, ''), d.enabled, d.changed, coalesce(d.based_on_fingerprint, ''),
+  d.created_at, d.updated_at
 FROM detectors d LEFT JOIN icons ic ON ic.id = d.icon_id LEFT JOIN discovery_categories c ON c.id = d.category_id
-WHERE d.changed = 1 ORDER BY d.created_at, d.id`, func(s scanner) error {
+WHERE d.changed = 1 OR d.enabled = 0 ORDER BY d.created_at, d.id`, func(s scanner) error {
 		var d Detector
 		var iconChoice, iconKey, catKey string
 		var iconID, catID sql.NullInt64
-		var enabled int
+		var enabled, changed int
 		if err := s.Scan(&d.ID, &d.BuiltinKey, &d.Name, &d.Description, &iconChoice, &iconKey, &iconID, &catKey, &catID,
-			&d.URLPath, &d.Confidence, &enabled, &d.BasedOn, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			&d.URLPath, &d.Confidence, &enabled, &changed, &d.BasedOn, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return err
 		}
-		d.Changed, d.Enabled = true, enabled == 1
+		d.Changed, d.Enabled = changed == 1, enabled == 1
+		if !d.Changed { // a built-in switched off, never changed: its key alone, Off (the schema keeps it so)
+			out = append(out, d)
+			return nil
+		}
 		d.Icon = pointerOf(iconChoice, iconKey, iconID)
 		if catID.Valid {
 			d.Category = pointerOf("icon", catKey, catID)

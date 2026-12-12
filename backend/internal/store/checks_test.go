@@ -334,7 +334,6 @@ var tableCases = []badCase{
 	{"detectors: a fingerprint only on a changed built-in (empty: its origin isn't known)", "detectors", "id = 3", "based_on_fingerprint = '0123456789abcdef'"},
 	{"detectors: a built-in's definition only when it is changed", "detectors", "id = 1", "name = 'Plex'"},
 	{"detectors: a built-in's definition only when it is changed", "detectors", "id = 1", "confidence = 'high'"},
-	{"detectors: a built-in's definition only when it is changed", "detectors", "id = 1", "enabled = 0"},
 	{"detectors: a definition has its confidence", "detectors", "id = 2", "confidence = NULL"},
 	{"detectors: icon_id set exactly when icon_choice is icon", "detectors", "id = 2", "icon_id = NULL"},
 }

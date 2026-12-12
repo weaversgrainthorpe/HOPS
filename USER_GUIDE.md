@@ -3196,12 +3196,13 @@ other long lists, with **Rows per page**.
   **Reset to built-in** drops your version and puts HOPS's own back, switched
   on. **Reset all to built-in** resets every one.
 - **Any detector can be switched off,** built-in or yours: click **Turn off**
-  on its row (or untick **On** in its **Edit…**). A detector that is Off is
-  dimmed and marked **Off**; it stays in the list, but scans don't use it, and
-  for a built-in HOPS doesn't use its own version instead either. Click
-  **Turn on** to use it again. Switching off a built-in you haven't changed
-  makes it your version (marked **Customised**), so **Reset to built-in** also
-  switches it back on.
+  on its row. A detector that is Off is dimmed and marked **Off**; it stays in
+  the list, but scans don't use it, and for a built-in HOPS doesn't use its own
+  version instead either. Click **Turn on** to use it again. Switching a
+  built-in off or on changes nothing else: one you haven't changed stays
+  HOPS's own (never marked **Customised**) and keeps getting HOPS's updates.
+  **Reset to built-in** on one you changed and switched off also switches it
+  back on, and its question tells you so first.
 - **Add detector** makes your own. A detector has a **Name**, an optional
   **Description**, a **Category**, an **Icon**, its **Ports**, a **Page
   to open**, optional **Extra pages to check (one per line)**, a **Confidence** (*High*

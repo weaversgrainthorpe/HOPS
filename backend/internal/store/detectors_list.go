@@ -12,8 +12,9 @@ import (
 
 // The Detectors page's list (3.7b step b11): one read of every detector, so the route is a thin handler. HOPS's
 // built-ins are read from HOPS (each shown as your copy when you changed it, with the built-in as it is now
-// beside it for Compare), then the built-ins you changed that this HOPS doesn't have, then yours by name. A read
-// that fails is an error, never a shorter list: a list of the built-ins alone would read as "no detectors of yours".
+// beside it for Compare, or Off when you switched it off without changing it), then the built-ins you changed that
+// this HOPS doesn't have, then yours by name. A read that fails is an error, never a shorter list: a list of the
+// built-ins alone would read as "no detectors of yours".
 
 // DetectorsAnswer is the Detectors page's list.
 type DetectorsAnswer struct {
@@ -72,9 +73,12 @@ func ReadDetectorList(ctx context.Context, db *sql.DB) (*DetectorsAnswer, error)
 		return nil, err
 	}
 	copies := map[string]Detector{}
+	off := map[string]bool{} // built-ins switched off without being changed: HOPS's own, shown Off
 	var yours, unknown []Detector
 	for _, d := range stored {
 		switch {
+		case d.BuiltinKey != "" && !d.Changed:
+			off[d.BuiltinKey] = true
 		case d.BuiltinKey == "":
 			yours = append(yours, d)
 		case d.Unknown:
@@ -90,6 +94,7 @@ func ReadDetectorList(ctx context.Context, db *sql.DB) (*DetectorsAnswer, error)
 	out := &DetectorsAnswer{Detectors: []ListedDetector{}, Icons: icons}
 	for _, b := range discovery.BuiltInDefinitions() {
 		row := listedOf(b)
+		row.Enabled = !off[b.BuiltinKey]
 		if c, ok := copies[b.BuiltinKey]; ok {
 			now := row
 			row = listedOf(c)
