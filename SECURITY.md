@@ -67,7 +67,7 @@ What protects the admin side:
   HOPS stores a session only as a SHA-256 hash of the cookie's random
   token, so the database holds nothing a browser could sign in with.
 - **Backups.** A backup holds your dashboards, settings, a scrambled copy
-  of the password, and Discovery scans and detectors.
+  of the password, and Discovery's detectors and latest scan or file check.
   It never holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
   Every backup, download, upload and restore leaves out the sessions and
   HOPS's own secret keys (they are made again on first use), and a backup
@@ -126,8 +126,13 @@ What protects the network HOPS sits on:
 - **Sites from a file reads addresses only.** In **Settings › Discovery ›
   Sites from a file**, HOPS keeps only the addresses it finds, never the
   file, and drops any user name, password or `?…` part of an address. It
-  contacts only addresses on your home network or home domain; public sites
-  in the file are counted and forgotten. See
+  checks every address in the file, on your home network or on the
+  internet: the file you chose is the list of places to contact. It opens
+  each page to read its name and copies its icon into HOPS, at most 1,000
+  sites from one file, all through the guard above. An internet site never
+  leads HOPS into your home network: HOPS doesn't follow its redirects
+  there, or fetch its icon from there. The results are kept like a scan's,
+  until the next scan or check, or **Clear**. See
   [Sites from a file](USER_GUIDE.md#sites-from-a-file).
 - **No telemetry.** HOPS never contacts its author or any other service on
   its own, with one exception: when old data arrives (the first start after an

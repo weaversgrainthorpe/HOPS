@@ -3070,11 +3070,11 @@ another place (see [While a dashboard is being edited](#while-a-dashboard-is-bei
 ### Sites from a file
 
 **Already have a list of your sites somewhere?** Give HOPS the file and it
-checks the addresses in it, the same way a scan does. It looks only at this
-file: what it finds becomes this check's results, in Discovery like any
-scan. HOPS never keeps the file itself. To check again later, give it the
-file again. A file can hold sites a scan can't find, such as `/grafana`
-behind your proxy.
+checks every address in it, the same way a scan does. A new check replaces
+your latest scan or check; its results show on **Settings › Discovery**.
+HOPS never keeps the file itself: to check again later, give it the file
+again. A file can hold sites a scan can't find, such as `/grafana` behind
+your proxy, or the internet sites you have bookmarked.
 
 What you can use:
 
@@ -3089,26 +3089,35 @@ What you can use:
 - **Anything else:** any text with addresses in it, e.g. a notes file or a
   spreadsheet saved as CSV.
 
-Any text file up to 5 MB. HOPS picks out the web addresses in it and checks
-only the ones inside your own network, such as `nas.lan` or
-`192.168.1.20:8080`; internet sites like google.com are counted, not
-checked. Behind a reverse proxy, a site's name is used, not the address it
-forwards to.
+Any text file up to the size set in **Largest import file** (50 MB unless
+you change it, on **Settings › Global settings › Uploads**). HOPS picks out
+the web addresses in it and checks every one, on your home network (such as
+`nas.lan` or `192.168.1.20:8080`) or on the internet (such as
+`https://example.com`): it opens each page to read its name and copies its
+icon into HOPS. It checks up to 1,000 sites from one file and lists the rest
+as not checked. Behind a reverse proxy, a site's name is used, not the
+address it forwards to.
 
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show
-   beside the button (click its **×** to remove it). Or paste the text into
-   the box below. Then click **Check file**. While a file is chosen, the box
-   is off and **Check file** reads the file; remove the file to paste text
-   instead.
-3. HOPS opens the check's results page, as a scan does (**Check results**,
-   *From your file*). While the check runs, it shows its progress: first the
+   beside the button (click its **×** to remove it), and the box below shows
+   the start of the file, greyed out, so you can see it is the right one.
+   **Check file** reads all of it. Or, with no file chosen, paste the text
+   into the box. Then click **Check file**. A big file can take a few
+   minutes to read on a small computer, such as a Raspberry Pi: keep the
+   page open until it's done.
+3. HOPS opens **Settings › Discovery**, where the latest scan's line says
+   *From your file*. While the check runs, it shows its progress: first the
    names it looks up, then the addresses it checks.
 4. When the check ends, a note says how many addresses your file had, and
-   where each one went. The places add up to that number:
+   where they went, naming only the places that have some (for example
+   *Your file had 3 addresses: 1 became a result and 2 had a name HOPS
+   couldn't look up or use.*). When none became a result, the note starts
+   with that, and why. The places add up to that number:
    - sites in the list. The note also says how many of them are already
      on your dashboards: those are left unticked and marked **Already a
-     tile** (see [Reviewing a scan's results](#reviewing-a-scans-results));
+     tile**, or **Added** when a tile has exactly that address (see
+     [Reviewing a scan's results](#reviewing-a-scans-results));
    - **Other paths of a site in the list**: one site with several paths
      (your bookmarks of one Grafana, say) is one row; its other paths are
      offered under its **Tile address** (**Other paths**). HOPS checks only
@@ -3116,19 +3125,21 @@ forwards to.
    - **Behind your proxy**: the address a name forwards to (from a
      Caddy, nginx, Traefik or Nginx Proxy Manager file). The name's row
      is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
-     gives no site (say it leads outside your home network), HOPS checks the
-     address itself instead, and says so. An address your proxy forwards to
+     gives no site (say it doesn't answer), HOPS checks the address itself
+     instead, and says so. An address your proxy forwards to
      that is a container name (like `sonarr:8989`) or the proxy's own
      machine (`localhost`, `127.0.0.1` or `::1`) means something only to
      the proxy, so HOPS doesn't check it: the check's warnings say how many
      there were, and how many names HOPS couldn't match to an address they
      forward to (those are checked by name only). If no address is found at
      all, the answer on the Sites from a file page says the same;
-   - **Public sites, not checked**: listed by name only;
-   - **Name couldn't be looked up**, **Didn't answer**, and **Answered, but
-     not with a page you can open**, each with why;
-   - **Not checked: the check stopped**, and **Not read** (past the most
-     HOPS reads from one file), with why.
+   - **Name couldn't be looked up or used** (including a name that leads
+     only to kinds of address HOPS never connects to, for safety),
+     **Didn't answer**, and **Answered, but not with a page you can open**,
+     each with why;
+   - **Not checked** (the check stopped first, or the address is past the
+     first 1,000 sites in your file), and **Not read** (past the most HOPS
+     reads from one file, such as 10,000 addresses), with why.
 
    Click a group to open it. Anything that went wrong is in the warnings,
    as on a scan.
@@ -3136,37 +3147,40 @@ forwards to.
 
 If HOPS can't start the check (nothing found in the file, or a network scan
 or another check is running), it stays on **Sites from a file** and says
-why there. Nothing is kept: give it the file again when the scan finishes.
+why there. Nothing is kept: wait for the other scan or check to finish (or
+click **Cancel scan** or **Cancel check** on Settings › Discovery), then
+click **Check file** again.
 
 What HOPS keeps and checks:
 
-- **Never the file.** HOPS keeps no list of addresses between checks: each
-  check keeps only its own results and groups, like any scan, and they go
-  when you delete the check. A user name, password or the part after `?` in
-  an address is dropped and never kept.
-- **Only your own sites are checked.** Addresses on your home network, names
-  ending in `.lan`, `.local`, `.home.arpa` and the like, and names your DNS
-  server says are on your home network. Public sites are only counted, and
-  listed by name.
-- **Backups.** A backup never holds the names of public sites, names that
-  couldn't be looked up, or addresses that weren't read: any of them might
-  be someone's bookmark of a public site.
+- **Never the file.** HOPS keeps no list of addresses between checks: the
+  latest check keeps only its own results and groups, like any scan, until
+  you start another scan or check, or click **Clear** on Settings ›
+  Discovery. A user name, password or the part after `?` in an address is
+  dropped and never kept.
+- **Every address is checked, at home or on the internet.** HOPS opens
+  each site's page to read its name, and copies its icon into HOPS, so a
+  tile can be made for it. It never connects to the kinds of address that
+  are never a site (such as link-local or cloud-metadata addresses).
+- **An internet site never leads HOPS into your home network.** HOPS
+  follows up to 3 redirects from an internet site, each to another internet
+  address; one into your home network isn't followed, and the site is
+  listed under **Answered, but not with a page you can open** with why. A
+  site on your home network is followed through 1 redirect, on the same
+  name only.
+- **Backups.** A backup keeps the latest check whole, like a scan: its
+  results and every group.
 - **Big files take a while.** HOPS asks your DNS server at most 15
   questions a second (2 per name), so it doesn't trip Pi-hole's limit:
-  about 7 names a second, so 10,000 names take about 22 minutes. The page
-  counts the names looked up so far. Names not reached before **Longest
-  scan** (Settings › Global settings › Discovery, 30 minutes unless you
-  change it) are listed with why.
+  about 7 names a second, so the names of 1,000 sites take about 2
+  minutes. The page counts the names looked up so far. Names not reached
+  before **Longest scan** (Settings › Global settings › Discovery, 30
+  minutes unless you change it) are listed with why.
 - **Paths from the file are tried.** When a site's main page isn't found,
   HOPS tries the paths the file names (like `/grafana`) on it; the note
   says how many it found that way.
 - **For nmap results**, only web ports are checked; the note says how many
   other open ports there were.
-
-On the Discovery list and a check's own page, these checks are named **From
-your file**. A check is never compared with an earlier check (each is about
-its own file), and its page offers **Check a file** instead of
-**Re-scan**.
 
 ### Diagnostics
 
@@ -4045,7 +4059,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | **Time zone** | **Time zone** | The time zone of the computer HOPS runs on (UTC if it can't be read) | Click your time zone on the map under the row (or its hour along the bottom; in a narrow window, choose it in the drop-down there), set **Change the clock for summer time** under the map if it is offered, then click **Save**. Every date and time HOPS shows is in it, for everyone. See [Dates and times](#dates-and-times). |
 | **Uploads** | **Largest background** | 25 MB | Up to 100 MB. Backgrounds inside an import or a backup aren't limited by this. |
 | | **Largest icon** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
-| | **Largest import file** | 50 MB | Up to 200 MB. |
+| | **Largest import file** | 50 MB | Up to 200 MB. Also the largest file **Sites from a file** reads (Settings › Discovery › Sites from a file). |
 | | **Largest backup you can upload** | 500 MB | Up to 1,024 MB. Backups with icons and backgrounds are often over 50 MB; if one of yours is refused as too big, raise this. |
 | **Editing** | **Leave edit mode after** | 15 minutes | A tick box; untick it to stay in edit mode until you leave it. Unsaved changes are never thrown away: HOPS asks whether to save them, discard them or keep editing. A dashboard can choose differently in its settings. |
 | **Status checks** | **Check whether tiles are up** | On | Off: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
