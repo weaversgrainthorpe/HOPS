@@ -119,6 +119,8 @@
   });
 
   const overrideCount = $derived(detectors.filter((d) => d.changed && d.builtIn).length);
+  // Of those, the ones that are Off: Reset to built-in switches them on again, and the question says so (review F2).
+  const overrideOffCount = $derived(detectors.filter((d) => d.changed && d.builtIn && !d.enabled).length);
 
   // THE Manage categories dialog (Task 96): the button beside Add detector, or ?manage=categories
   // (&category= marks one). Closing it reads the detectors and categories again, so every detector's
@@ -165,8 +167,8 @@
   }
 
   // Turn on / Turn off, for a built-in as for one of yours (owner 2026-12-12, "off really means off": a scan runs
-  // neither a built-in that is Off nor HOPS's own definition of it). Turned off, a built-in you hadn't changed becomes
-  // your copy of it, so the list is read again to show it as it now is.
+  // neither a built-in that is Off nor HOPS's own definition of it). Only On or Off changes (a built-in you never
+  // changed stays HOPS's own, review F1 (a)), so the row changes in place and the button keeps the focus.
   async function handleToggle(d: ListedDetector) {
     if (d.unknown) return;
     actionError = '';
@@ -174,7 +176,6 @@
       await switchDetector(d.ref, !d.enabled);
       d.enabled = !d.enabled;
       toast.success(`${d.enabled ? 'Turned on' : 'Turned off'} "${d.name}"`);
-      if (d.builtIn) await refresh();
     } catch (e) {
       actionError = `Couldn't turn ${d.enabled ? 'off' : 'on'} "${d.name}": ${errorReason(e)}`;
     }
@@ -225,7 +226,10 @@
     if (!d.builtIn || !d.changed) return;
     const ok = await confirm({
       title: `Reset "${d.name}" to built-in?`,
-      message: 'Your changes to this detector will be discarded.',
+      message: d.enabled
+        ? 'Your changes to this detector will be discarded.'
+        : 'Your changes to this detector will be discarded. It is Off now and will be switched on again, so scans use ' +
+          'it. To keep it off, click Turn off beside it afterwards.',
       confirmText: 'Reset to built-in',
       confirmStyle: 'warning',
     });
@@ -246,7 +250,12 @@
     if (overrideCount === 0) return;
     const ok = await confirm({
       title: `Reset all ${countWords(overrideCount, 'customised detector')} to built-in?`,
-      message: 'Every built-in detector you have customised goes back to its built-in version. Your own detectors are untouched.',
+      message: 'Every built-in detector you have customised goes back to its built-in version. Your own detectors are untouched.' +
+        (overrideOffCount === 0 ? ''
+          : overrideOffCount === 1
+            ? ' 1 of them is Off and will be switched on again, so scans use it. To keep it off, click Turn off beside it afterwards.'
+            : ` ${formatCount(overrideOffCount)} of them are Off and will be switched on again, so scans use them. To keep one ` +
+              'off, click Turn off beside it afterwards.'),
       confirmText: 'Reset all to built-in',
       confirmStyle: 'warning',
     });

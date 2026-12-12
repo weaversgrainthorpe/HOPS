@@ -195,20 +195,82 @@ describe('Manage detectors', () => {
     expect(screen.queryByRole('button', { name: 'Turn off detector Pi-hole' })).toBeNull();
   });
 
-  it('a built-in is turned off and on by its ref, and the list is read again', async () => {
+  // Review F1 (a): a built-in you never changed, switched off, is HOPS's own, Off: never "Customised", nothing to
+  // reset, not counted by Reset all.
+  it('a built-in only switched off shows Off, never Customised, with no Reset to built-in', async () => {
+    m.listDetectors.mockResolvedValue(answer([det({ enabled: false })]));
+    render(Page);
+    const row = (await screen.findByRole('button', { name: 'Turn on detector Pi-hole' })).closest('tbody') as HTMLElement;
+    const tags = Array.from(row.querySelectorAll('.badge')).map((b) => b.textContent?.trim());
+    expect(tags).toContain('Off');
+    expect(tags).not.toContain('Customised');
+    expect(screen.queryByRole('button', { name: /Reset/ })).toBeNull();
+  });
+
+  // Review F5: a built-in is switched as one of yours is: the row changes in place, the list isn't read again (no
+  // "Loading…" in its place), and the button pressed keeps the keyboard focus.
+  it('a built-in is turned off and on by its ref, in place, keeping the focus', async () => {
     m.listDetectors.mockResolvedValue(answer([det()]));
     m.switchDetector.mockResolvedValue({ ok: true });
     render(Page);
-    const row = (await screen.findByRole('button', { name: 'Turn off detector Pi-hole' })).closest('tbody') as HTMLElement;
+    const off = await screen.findByRole('button', { name: 'Turn off detector Pi-hole' });
+    const row = off.closest('tbody') as HTMLElement;
     expect(row.classList.contains('disabled')).toBe(false);
     expect(row.textContent).not.toMatch(/\bOff\b/);
-    m.listDetectors.mockResolvedValue(answer([det({ changed: true, enabled: false })]));
-    await fireEvent.click(screen.getByRole('button', { name: 'Turn off detector Pi-hole' }));
+    off.focus();
+    await fireEvent.click(off);
     await waitFor(() => expect(m.switchDetector).toHaveBeenCalledWith('core/pihole', false));
-    // Turned off, an unchanged built-in becomes your copy of it: the list is read again to show it so.
-    await waitFor(() => expect(m.listDetectors).toHaveBeenCalledTimes(2));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Turn on detector Pi-hole' }));
+    const on = await screen.findByRole('button', { name: 'Turn on detector Pi-hole' });
+    expect(on.closest('tbody')).toBe(row);
+    expect(row.classList.contains('disabled')).toBe(true);
+    expect(document.activeElement).toBe(on);
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(m.listDetectors).toHaveBeenCalledTimes(1);
+    await fireEvent.click(on);
     await waitFor(() => expect(m.switchDetector).toHaveBeenCalledWith('core/pihole', true));
+    expect(m.listDetectors).toHaveBeenCalledTimes(1);
+  });
+
+  // Review F2: Reset to built-in, and Reset all, switch a built-in you changed and switched off back on: the
+  // question says so, with how many (formatCount).
+  it('Reset to built-in of a changed built-in that is Off says it is switched on again', async () => {
+    const ask = (await import('$lib/stores/confirmModal')).confirm as unknown as ReturnType<typeof vi.fn>;
+    m.listDetectors.mockResolvedValue(answer([det({ changed: true, enabled: false, builtInNow: det() })]));
+    m.resetDetector.mockResolvedValue({ ok: true });
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Reset Pi-hole to built-in' }));
+    await waitFor(() => expect(m.resetDetector).toHaveBeenCalledWith('core/pihole'));
+    expect(ask.mock.lastCall?.[0].message).toBe('Your changes to this detector will be discarded. It is Off now and ' +
+      'will be switched on again, so scans use it. To keep it off, click Turn off beside it afterwards.');
+  });
+
+  it('Reset to built-in of a changed built-in that is On says only that your changes go', async () => {
+    const ask = (await import('$lib/stores/confirmModal')).confirm as unknown as ReturnType<typeof vi.fn>;
+    m.listDetectors.mockResolvedValue(answer([det({ changed: true, builtInNow: det() })]));
+    m.resetDetector.mockResolvedValue({ ok: true });
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Reset Pi-hole to built-in' }));
+    await waitFor(() => expect(m.resetDetector).toHaveBeenCalled());
+    expect(ask.mock.lastCall?.[0].message).toBe('Your changes to this detector will be discarded.');
+  });
+
+  it('Reset all says how many of the changed built-ins are Off and are switched on again', async () => {
+    const ask = (await import('$lib/stores/confirmModal')).confirm as unknown as ReturnType<typeof vi.fn>;
+    m.resetAllDetectors.mockResolvedValue({ reset: 3 });
+    const list = (offs: boolean[]) => answer(offs.map((off, i) =>
+      det({ ref: `core/app${i}`, name: `App ${i}`, changed: true, enabled: !off, builtInNow: det() })));
+    const base = 'Every built-in detector you have customised goes back to its built-in version. Your own detectors are untouched.';
+    for (const [offs, extra] of [
+      [[true, false, false], ' 1 of them is Off and will be switched on again, so scans use it. To keep it off, click Turn off beside it afterwards.'],
+      [[true, true, false], ' 2 of them are Off and will be switched on again, so scans use them. To keep one off, click Turn off beside it afterwards.'],
+      [[false, false, false], ''],
+    ] as [boolean[], string][]) {
+      m.listDetectors.mockResolvedValue(list(offs));
+      const { unmount } = render(Page);
+      await fireEvent.click(await screen.findByRole('button', { name: /Reset all to built-in/ }));
+      await waitFor(() => expect(ask.mock.lastCall?.[0].message).toBe(base + extra));
+      unmount();
+    }
   });
 
   it("a built-in that couldn't be turned off says so on the page, with the reason", async () => {
