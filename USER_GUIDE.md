@@ -3074,8 +3074,8 @@ forwards to.
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show
    beside the button (click its **×** to remove it). Or paste the text into
-   the box below. Then click **Find sites**. While a file is chosen, the box
-   is off and **Find sites** reads the file; remove the file to paste text
+   the box below. Then click **Check file**. While a file is chosen, the box
+   is off and **Check file** reads the file; remove the file to paste text
    instead.
 3. HOPS opens the check's results page, as a scan does (**Check results**,
    *From your file*). While the check runs, it shows its progress: first the
@@ -5093,7 +5093,7 @@ file.*
    tile dialog, and leave edit mode.
 4. Open **Settings › Discovery › Sites from a file**. If you have your
    browser's bookmarks saved as a file (or your reverse proxy's settings
-   file), click **Upload a file**, choose it, then click **Find sites**. HOPS checks only the
+   file), click **Upload a file**, choose it, then click **Check file**. HOPS checks only the
    addresses on your home network and opens the check's results: tick the
    new ones and click **Add *n* to dashboard** to add them as tiles. Sites
    already on your dashboards are marked **Already a tile** and not ticked.

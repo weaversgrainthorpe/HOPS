@@ -81,7 +81,7 @@ test.describe('Sites from a file', () => {
 			await expect(area.getByTestId('chosen-file')).toContainText('Caddyfile');
 			await expect(area.getByLabel('or paste the text here:')).toBeDisabled();
 			await expect(page).toHaveURL(/\/settings\/discovery\/file$/);
-			await area.getByRole('button', { name: 'Find sites' }).click();
+			await area.getByRole('button', { name: 'Check file' }).click();
 			await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
 		};
 		await giveFile();
@@ -183,12 +183,12 @@ test.describe('Sites from a file', () => {
 			await expect(page.locator('table.scans tbody tr td:nth-child(2)').filter({ hasText: 'From your file' })).toHaveCount(1);
 			await expect(page.locator('table.scans')).not.toContainText('from-file');
 
-			// Paste the text and click Find sites: the same way, straight to the check's results, about
+			// Paste the text and click Check file: the same way, straight to the check's results, about
 			// that text only.
 			await page.goto('/settings/discovery/file');
 			const area = page.getByTestId('file-input-area');
 			await area.getByLabel('or paste the text here:').fill(`My notes\n${notes}\n`);
-			await area.getByRole('button', { name: 'Find sites' }).click();
+			await area.getByRole('button', { name: 'Check file' }).click();
 			await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
 			await expect(page.getByTestId('file-found')).toHaveText('Your file had 1 address. Each one is in one place below.', { timeout: 60_000 });
 			await expect(page.getByTestId('file-line-rows')).toHaveText('1 is a site in the list below');
@@ -203,7 +203,7 @@ test.describe('Sites from a file', () => {
 		await page.setViewportSize({ width: 720, height: 800 });
 		await page.goto('/settings/discovery/file');
 		await expect(page.getByRole('heading', { name: 'Sites from a file', level: 2 })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Find sites' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Check file' })).toBeVisible();
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 	});
 });

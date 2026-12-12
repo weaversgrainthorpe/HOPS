@@ -50,13 +50,13 @@ async function paste(text: string) {
   render(Page);
   await waitFor(() => expect(screen.getByLabelText('or paste the text here:')).toBeTruthy());
   await fireEvent.input(screen.getByLabelText('or paste the text here:'), { target: { value: text } });
-  await fireEvent.click(screen.getByRole('button', { name: 'Find sites' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
 }
 
-// Task 142: the top of the page says plainly that HOPS looks only at this file, keeps what it finds as
-// this check's results and never keeps the file.
-const LEAD = 'Already have a list of your sites somewhere? Give HOPS the file and it checks the addresses in it, the same way a scan does. It looks only at this file: what it finds becomes this check\'s results, in Discovery like any scan. HOPS never keeps the file itself. To check again later, give it the file again.';
-const ABOUT = "Any text file up to 50 MB (the Largest import file setting, in Settings › Global settings › Uploads). HOPS picks out the web addresses in it and checks only the ones inside your own network, such as nas.lan or 192.168.1.20:8080; internet sites like google.com are counted, not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to. A site is already on your dashboards when a tile there has the same web address.";
+// Task 142 / phase 3.7c c8: the top of the page says HOPS checks every address, internet sites included, that a
+// new check replaces the latest scan or check, and that HOPS never keeps the file.
+const LEAD = 'Already have a list of your sites somewhere? Give HOPS the file and it checks every address in it, the same way a scan does. A new check replaces your latest scan or check; its results show on Settings › Discovery. HOPS never keeps the file itself: to check again later, give it the file again.';
+const ABOUT = "Any text file up to 50 MB (the Largest import file setting, in Settings › Global settings › Uploads). HOPS picks out the web addresses in it and checks every one, on your home network or on the internet: it opens each page to read its name and copies its icon into HOPS. It checks up to 1,000 sites from one file and lists the rest as not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to. A site is already on your dashboards when a tile there has the same web address.";
 const SOURCES = [
   'Browser bookmarks: Chrome, Edge or Firefox: Bookmarks › Export (an .html file).',
   'Reverse proxy settings: Caddy (a Caddyfile or its JSON config), an nginx .conf, Traefik rules, an Nginx Proxy Manager export.',
@@ -64,6 +64,10 @@ const SOURCES = [
   'nmap results: the file from -oX or -oG.',
   'Anything else: any text with addresses in it, e.g. a notes file or a spreadsheet saved as CSV.',
 ];
+// Phase 3.7c c8 (owner 2026-12-12): after Upload a file, the box shows the start of the file, read-only.
+const SHOWN_HINT = 'This is the start of the file you chose. Check file reads all of it. To paste text instead, remove the file (×).';
+const NOT_TEXT = "HOPS can't show the start of this file: it doesn't look like text. Check file still sends it, and HOPS says what it found in it. To paste text instead, remove the file (×).";
+const READING = "HOPS is reading your file. A big file can take a few minutes on a small computer, such as a Raspberry Pi: keep this page open until it's done.";
 const squash = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 
 describe('Sites from a file', () => {
@@ -93,24 +97,24 @@ describe('Sites from a file', () => {
     expect(screen.queryByRole('button', { name: /Check (now|again)|Forget/ })).toBeNull();
   });
 
-  it('one input area: Upload a file or paste the text, then one primary Find sites; no page buttons', async () => {
+  it('one input area: Upload a file or paste the text, then one primary Check file; no page buttons', async () => {
     render(Page);
     const area = await waitFor(() => screen.getByTestId('file-input-area'));
     expect(area.querySelectorAll('textarea')).toHaveLength(1);
     expect(document.querySelectorAll('textarea')).toHaveLength(1);
     const buttons = [...area.querySelectorAll('button')].map((b) => squash(b.textContent));
-    expect(buttons).toEqual(['Upload a file', 'Find sites']);
+    expect(buttons).toEqual(['Upload a file', 'Check file']);
     expect(area.querySelector('[data-testid="file-sites-input"]')).toBeTruthy();
     // The "or" follows its first half (Upload a file), on the same row.
     expect(squash(area.querySelector('.choose-row')?.textContent)).toBe('Upload a file or paste the text here:');
-    const find = screen.getByRole('button', { name: 'Find sites' });
+    const find = screen.getByRole('button', { name: 'Check file' });
     expect(find.className).toMatch(/primary/);
     expect(document.querySelector('.section-actions')).toBeNull();
     expect(screen.queryByRole('button', { name: /Check (now|again)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Forget these' })).toBeNull();
   });
 
-  it('paste: Find sites sends the pasted text and goes to the check\'s results page', async () => {
+  it('paste: Check file sends the pasted text and goes to the check\'s results page', async () => {
     m.uploadFileCheck.mockResolvedValue(upload());
     await paste('http://wiki.lan\nnas.lan:5001');
     await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('http://wiki.lan\nnas.lan:5001'));
@@ -118,11 +122,11 @@ describe('Sites from a file', () => {
     expect(screen.queryByTestId('upload-report')).toBeNull();
   });
 
-  it('Upload a file only fills the input area (name and size, ×); Find sites sends it and goes to the results', async () => {
+  it('Upload a file only fills the input area (name and size, ×); Check file sends it and goes to the results', async () => {
     m.uploadFileCheck.mockResolvedValue(upload());
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-sites-input')).toBeTruthy());
-    const find = screen.getByRole('button', { name: 'Find sites' }) as HTMLButtonElement;
+    const find = screen.getByRole('button', { name: 'Check file' }) as HTMLButtonElement;
     expect(find.disabled).toBe(true);
     const f = new File(['http://wiki.lan'], 'bookmarks.html');
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [f] } });
@@ -130,14 +134,14 @@ describe('Sites from a file', () => {
     await waitFor(() => expect(squash(screen.getByTestId('chosen-file').textContent)).toBe('bookmarks.html (15 bytes)'));
     expect(m.uploadFileCheck).not.toHaveBeenCalled();
     expect((screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement).disabled).toBe(true);
-    expect(screen.getByTestId('chosen-hint').textContent).toBe('Find sites reads the file you chose. To paste text instead, remove the file (×).');
+    expect(screen.getByTestId('chosen-hint').textContent).toBe(SHOWN_HINT);
     expect(find.disabled).toBe(false);
     await fireEvent.click(find);
     await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('http://wiki.lan'));
     await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery'));
   });
 
-  it('a chosen file can be removed; the pasted text is then what Find sites sends', async () => {
+  it('a chosen file can be removed; the pasted text is then what Check file sends', async () => {
     m.uploadFileCheck.mockResolvedValue(upload());
     render(Page);
     const box = await waitFor(() => screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement);
@@ -147,7 +151,7 @@ describe('Sites from a file', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Remove notes.txt' }));
     await waitFor(() => expect(screen.queryByTestId('chosen-file')).toBeNull());
     expect(box.disabled).toBe(false);
-    await fireEvent.click(screen.getByRole('button', { name: 'Find sites' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
     await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('nas.lan'));
   });
 
@@ -212,13 +216,89 @@ describe('Sites from a file', () => {
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [new File(['http://wiki.lan'], 'bookmarks.html')] } });
     // The file is taken once its size is checked against the limit (GET /api/upload-limits).
     await waitFor(() => expect(screen.getByTestId('chosen-file')).toBeTruthy());
-    await fireEvent.click(screen.getByRole('button', { name: 'Find sites' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
       "Couldn't check the addresses in your file: A network scan is running. Give HOPS this file again when the scan finishes."
     ));
     expect(gotoMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('upload-report')).toBeNull();
     expect(screen.getByTestId('chosen-file')).toBeTruthy();
+  });
+
+  it('a chosen file: the box shows its first 20 lines, read-only, with a "…" line when there is more; × brings the pasted text back', async () => {
+    render(Page);
+    const box = await waitFor(() => screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement);
+    await fireEvent.input(box, { target: { value: 'nas.lan' } });
+    const lines = Array.from({ length: 25 }, (_, i) => `http://site${i + 1}.lan`);
+    await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [new File([lines.join('\r\n')], 'notes.txt')] } });
+    await waitFor(() => expect(box.value).toBe([...lines.slice(0, 20), '…'].join('\n')));
+    expect(box.disabled).toBe(true);
+    expect(screen.getByTestId('chosen-hint').textContent).toBe(SHOWN_HINT);
+    expect(box.getAttribute('aria-describedby')).toBe('file-sites-chosen-hint');
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove notes.txt' }));
+    await waitFor(() => expect(box.value).toBe('nas.lan'));
+    expect(box.disabled).toBe(false);
+    expect(screen.queryByTestId('chosen-hint')).toBeNull();
+  });
+
+  it('a short file shows whole, with no "…" line', async () => {
+    render(Page);
+    const box = await waitFor(() => screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement);
+    await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [new File(['grafana.lan\nnas.lan\n'], 'notes.txt')] } });
+    await waitFor(() => expect(box.value).toBe('grafana.lan\nnas.lan\n'));
+  });
+
+  it('only the first 8 KB is read to show it, never the whole file; Check file then sends all of it', async () => {
+    m.uploadFileCheck.mockResolvedValue(upload());
+    render(Page);
+    const box = await waitFor(() => screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement);
+    // One long line past 8 KB: the box shows its first 8 KB and a "…" line.
+    const whole = 'http://wiki.lan/' + 'a'.repeat(20000);
+    const f = new File([whole], 'one-line.txt');
+    const slice = vi.spyOn(f, 'slice');
+    const text = vi.spyOn(f, 'text');
+    await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [f] } });
+    await waitFor(() => expect(box.value).toBe(whole.slice(0, 8192) + '\n…'));
+    expect(slice).toHaveBeenCalledWith(0, 8192);
+    expect(text).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
+    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith(whole));
+  });
+
+  it("a file that isn't text: the box stays empty, the hint says why, and Check file still sends it", async () => {
+    m.uploadFileCheck.mockResolvedValue(upload());
+    render(Page);
+    const box = await waitFor(() => screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement);
+    const f = new File(['PK\u0003\u0004\u0000\u0000http://wiki.lan'], 'export.zip');
+    await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [f] } });
+    await waitFor(() => expect(screen.getByTestId('chosen-hint').textContent).toBe(NOT_TEXT));
+    expect(box.value).toBe('');
+    expect(box.disabled).toBe(true);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check file' }));
+    await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('PK\u0003\u0004\u0000\u0000http://wiki.lan'));
+  });
+
+  it("the browser can't read the chosen file: said in the page's alert, and the file isn't kept", async () => {
+    render(Page);
+    const box = await waitFor(() => screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement);
+    const f = new File(['x'], 'gone.txt');
+    vi.spyOn(f, 'slice').mockImplementation(() => { throw new Error('The file could not be read'); });
+    await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [f] } });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Couldn\'t read "gone.txt": The file could not be read'));
+    expect(screen.queryByTestId('chosen-file')).toBeNull();
+    expect(box.value).toBe('');
+    expect(box.disabled).toBe(false);
+  });
+
+  it('while HOPS reads the file, the button says Checking… and a line says a big file can take minutes', async () => {
+    let answer: (a: FileCheckAnswer) => void = () => {};
+    m.uploadFileCheck.mockReturnValue(new Promise<FileCheckAnswer>((r) => { answer = r; }));
+    await paste('http://wiki.lan');
+    await waitFor(() => expect(squash(screen.getByTestId('file-reading').textContent)).toBe(READING));
+    expect(screen.getByTestId('file-reading').getAttribute('role')).toBe('status');
+    expect(screen.getByRole('button', { name: 'Checking…' })).toBeTruthy();
+    answer(upload());
+    await waitFor(() => expect(screen.queryByTestId('file-reading')).toBeNull());
   });
 
   it('the page text uses HOPS words', async () => {

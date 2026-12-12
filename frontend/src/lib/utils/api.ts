@@ -2028,7 +2028,7 @@ export const FILE_CHECK_OUTCOME_UNKNOWN =
   "the check isn't there, give HOPS the file again.";
 
 /**
- * POST /api/discovery/scan/file: Sites from a file's Find sites. A file with addresses starts a check of them (it
+ * POST /api/discovery/scan/file: Sites from a file's Check file. A file with addresses starts a check of them (it
  * replaces the latest scan; `scan` is the check, absent only when it couldn't be read back, which `messages` says);
  * a file with none starts nothing (`messages` says why). Refused while a scan or check runs, in the server's words.
  */

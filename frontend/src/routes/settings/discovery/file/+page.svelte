@@ -2,9 +2,10 @@
   // Settings › Discovery › Sites from a file (Task 126, owner-approved design; Task 142: only this file).
   // Pattern (tenet 12): the lede, then "What you can use" (ImportModal's Supported formats box), then ONE
   // input area copied from New scan's form (.form, .field, .actions: Upload a file or paste the text, one
-  // primary Find sites). Find sites goes straight to the check's results page, as Start scan does: the
-  // results are the normal scan results page, with every address of the file accounted for. The check is the
-  // latest scan (phase 3.7b: HOPS keeps one, so a check replaces it). An upload that starts no check (nothing
+  // primary Check file). Check file goes straight to Settings › Discovery, as Start scan does: the results show
+  // there like a scan's, with every address of the file accounted for. The check is the latest scan (phase 3.7b:
+  // HOPS keeps one, so a check replaces it). A chosen file's start is shown in the box, read-only (owner
+  // 2026-12-12, phase 3.7c c8): only its first PREVIEW_BYTES are read for that, never the whole file. An upload that starts no check (nothing
   // found), or whose check HOPS couldn't show, says why here, in UploadResults (as Settings › Icons); one HOPS
   // refused (a scan or check running) says so in the page's alert. HOPS keeps no list of addresses between
   // checks: to check again, give it the file again.
@@ -22,17 +23,23 @@
     uploadFileCheck, type FileCheckAnswer,
   } from '$lib/utils/api';
   import { checkUploadSize, uploadLimitOf, formatMB } from '$lib/utils/uploadLimits';
-  import { uploadLines, uploadNeedsCare, LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
+  import { formatCount } from '$lib/utils/formatCount';
+  import { FILE_SITE_LIMIT } from '$lib/generated/limits';
+  import { uploadLines, uploadNeedsCare, fileStart, LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import { ALREADY_RULE } from '$lib/settings/onDashboards';
 
   let actionError = $state('');
   let pasted = $state('');
-  // The file chosen with Upload a file, waiting for Find sites (null: none). While one is chosen, the
-  // paste box is off: HOPS reads the file (one rule, said under the box).
+  // The file chosen with Upload a file, waiting for Check file (null: none). While one is chosen, the
+  // paste box is off and shows the file's start (one rule, said under the box).
   let chosen = $state<File | null>(null);
+  // The chosen file's start, as the box shows it; null: it doesn't look like text (the hint says so).
+  let preview = $state<string | null>('');
+  // Counts the files chosen, so a slow read of an earlier one never replaces a later choice.
+  let picks = 0;
   let sending = $state(false);
   let report = $state<FileCheckAnswer | null>(null);
-  // After Find sites: the report takes the focus, and a live region says what it holds (a status
+  // After Check file: the report takes the focus, and a live region says what it holds (a status
   // inserted already holding its words is often not read out).
   let reportHeading = $state<HTMLElement | null>(null);
   const reportLines = $derived(report ? uploadLines(report) : []);
@@ -88,11 +95,13 @@
     }
   }
 
-  /** Upload a file: the file fills the input area (its name and size, with × to remove it); only
-   *  Find sites reads and sends it. A file over the limit is refused here, and not kept. */
+  /** Upload a file: the file fills the input area (its name and size, with × to remove it, and its start in the
+   *  box); only Check file reads all of it and sends it. A file over the limit, or one the browser can't read, is
+   *  refused here, and not kept. */
   async function onFileChosen(files: File[]) {
     const f = files[0];
     if (!f) return;
+    const pick = ++picks;
     actionError = '';
     const tooBig = await checkUploadSize('fileSites', f);
     if (tooBig) {
@@ -100,11 +109,22 @@
       await showOutcome();
       return;
     }
+    let start: string | null;
+    try {
+      start = await fileStart(f);
+    } catch (e) {
+      if (pick !== picks) return;
+      actionError = `Couldn't read "${f.name}": ${errorReason(e)}`;
+      await showOutcome();
+      return;
+    }
+    if (pick !== picks) return;
     chosen = f;
+    preview = start;
   }
 
-  /** Find sites: the chosen file when there is one (the paste box is off meanwhile), else the text. */
-  async function findSites() {
+  /** Check file: the chosen file when there is one (the paste box is off meanwhile), else the text. */
+  async function checkFile() {
     if (sending) return;
     const f = chosen;
     if (!f) {
@@ -130,9 +150,9 @@
   </header>
 
   <p class="lede" data-testid="file-sites-lede">
-    <b>Already have a list of your sites somewhere?</b> Give HOPS the file and it checks the addresses in it, the same
-    way a scan does. It looks only at this file: what it finds becomes this check's results, in Discovery like any
-    scan. HOPS never keeps the file itself. To check again later, give it the file again.
+    <b>Already have a list of your sites somewhere?</b> Give HOPS the file and it checks every address in it, the same
+    way a scan does. A new check replaces your latest scan or check; its results show on Settings › Discovery. HOPS
+    never keeps the file itself: to check again later, give it the file again.
   </p>
 
   <!-- What you can use: ImportModal's Supported formats box (tenet 12). Each row is read by
@@ -151,9 +171,9 @@
   <p class="about" data-testid="file-sites-about">
     {#if fileLimit !== undefined}Any text file up to {formatMB(fileLimit)} (the Largest import file setting, in Settings ›
     Global settings › Uploads).{:else}Any text file up to the size set in Largest import file, in Settings › Global
-    settings › Uploads.{/if} HOPS picks out the web addresses in it and checks only the ones
-    inside your own network, such as <code>nas.lan</code> or <code>192.168.1.20:8080</code>; internet sites like
-    google.com are counted, not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to.
+    settings › Uploads.{/if} HOPS picks out the web addresses in it and checks every one, on your
+    home network or on the internet: it opens each page to read its name and copies its icon into HOPS. It checks up to
+    {formatCount(FILE_SITE_LIMIT)} sites from one file and lists the rest as not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to.
     {ALREADY_RULE}
   </p>
 
@@ -165,8 +185,8 @@
   {/if}
 
   <!-- ONE input area, New scan's form (.form, .field, .actions): Upload a file, or paste the text into
-       the box, then the one primary Find sites. -->
-  <form class="form" data-testid="file-input-area" onsubmit={(e) => { e.preventDefault(); void findSites(); }}>
+       the box, then the one primary Check file. A chosen file's start shows in the box, read-only. -->
+  <form class="form" data-testid="file-input-area" onsubmit={(e) => { e.preventDefault(); void checkFile(); }}>
     <div class="field">
       <div class="choose-row">
         <UploadButton what="a file" label="Upload a file" variant="secondary" multiple={false} inputLabel="Choose a file that lists your sites" accept={[]}
@@ -175,24 +195,35 @@
           <!-- The chosen file: New scan's chip, with its × to remove it. -->
           <span class="chip" data-testid="chosen-file">
             <span class="chip-name">{chosen.name}</span> <span class="chip-size">({sizeText(chosen.size)})</span>
-            <button type="button" class="chip-remove" onclick={() => (chosen = null)} title="Remove" aria-label="Remove {chosen.name}">
+            <button type="button" class="chip-remove" onclick={() => { chosen = null; preview = ''; }} title="Remove" aria-label="Remove {chosen.name}">
               <Icon icon="mdi:close" width="14" />
             </button>
           </span>
         {/if}
         <label for="file-sites-text">or paste the text here:</label>
       </div>
-      <textarea id="file-sites-text" bind:value={pasted} rows="6" disabled={!!chosen} aria-describedby={chosen ? 'file-sites-chosen-hint' : undefined}
+      <!-- One box: the pasted text, or (while a file is chosen) the file's start, read-only. -->
+      <textarea id="file-sites-text" value={chosen ? (preview ?? '') : pasted} oninput={(e) => { if (!chosen) pasted = e.currentTarget.value; }}
+        rows="6" disabled={!!chosen} aria-describedby={chosen ? 'file-sites-chosen-hint' : undefined}
         placeholder={chosen ? "" : "https://nas.lan:5001\ngrafana.lan\n192.168.1.20:8080"}></textarea>
       {#if chosen}
-        <div class="hint" id="file-sites-chosen-hint" data-testid="chosen-hint">Find sites reads the file you chose. To paste text instead, remove the file (×).</div>
+        <div class="hint" id="file-sites-chosen-hint" data-testid="chosen-hint">{#if preview === null}HOPS can't show the start of this file: it doesn't look like text. Check file still sends it, and HOPS says what it found in it.{:else}This is the start of the file you chose. Check file reads all of it.{/if} To paste text instead, remove the file (×).</div>
       {/if}
     </div>
     <div class="actions">
       <Button type="submit" variant="primary" icon="mdi:magnify" loading={sending} disabled={(!chosen && !pasted.trim()) || sending}>
-        {sending ? 'Reading…' : 'Find sites'}
+        {sending ? 'Checking…' : 'Check file'}
       </Button>
     </div>
+    {#if sending}
+      <!-- While HOPS reads the file (inside the upload, which may take minutes): the restore status's info line
+           (Settings › Backups), saying how long it can take and what to do meanwhile. -->
+      <p class="status-banner boxed tone-info" role="status" data-testid="file-reading">
+        <Icon icon="mdi:information-outline" width="18" />
+        <span>HOPS is reading your file. A big file can take a few minutes on a small computer, such as a Raspberry Pi:
+          keep this page open until it's done.</span>
+      </p>
+    {/if}
   </form>
 
   {#if report}

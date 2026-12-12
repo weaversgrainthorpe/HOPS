@@ -11,8 +11,29 @@ export function addresses(n: number): string {
 	return `${formatCount(n)} ${n === 1 ? 'address' : 'addresses'}`;
 }
 
-/** Settings › Discovery, which shows the latest scan (HOPS keeps one): where Start scan and Find sites go once it has started. */
+/** Settings › Discovery, which shows the latest scan (HOPS keeps one): where Start scan and Check file go once it has started. */
 export const LATEST_SCAN_PAGE = '/settings/discovery';
+
+/** How much of a chosen file is read to show its start (owner 2026-12-12, phase 3.7c c8): a file may be 50 to 200 MB,
+ *  and only this much of it is ever read for the box, never the whole file. */
+export const PREVIEW_BYTES = 8192;
+/** The most lines of that start the box shows. */
+export const PREVIEW_LINES = 20;
+
+/** The start of a chosen file as the paste box shows it: its first PREVIEW_LINES lines from its first PREVIEW_BYTES,
+ *  with a "…" line when the file holds more; null when that start doesn't look like text (it holds a NUL byte).
+ *  Reads only the first PREVIEW_BYTES. Throws when the browser can't read the file. */
+export async function fileStart(f: Blob): Promise<string | null> {
+	const head = new Uint8Array(await f.slice(0, PREVIEW_BYTES).arrayBuffer());
+	if (head.includes(0)) return null;
+	// A letter cut at the end of the bytes read decodes as U+FFFD: drop it (the "…" line says there is more).
+	let text = new TextDecoder('utf-8').decode(head);
+	if (f.size > PREVIEW_BYTES) text = text.replace(/\uFFFD+$/, '');
+	const lines = text.split(/\r?\n/);
+	const more = f.size > PREVIEW_BYTES || lines.length > PREVIEW_LINES + (lines[lines.length - 1] === '' ? 1 : 0);
+	const shown = lines.slice(0, PREVIEW_LINES).join('\n');
+	return more ? shown + '\n…' : text.replace(/\r\n/g, '\n');
+}
 
 /** The lines said after an upload that started no check (or one HOPS couldn't show), in order: what was found, then why. */
 export function uploadLines(u: FileCheckAnswer): string[] {
