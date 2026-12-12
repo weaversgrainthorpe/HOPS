@@ -72,10 +72,13 @@ import your existing setup, so trying it doesn't mean starting over.
   deleting one in use names them all first, each with **Locate**.
 - **Discovery knows more.** It recognises services by patterns and
   certificate names too, and you can **Edit…** a result before adding it.
+  **Settings › Discovery** shows your latest scan itself, kept until you
+  start another or click **Clear**, so you can pick from it when you like.
 - **Sites from a file.** Give HOPS your browser's bookmarks, your reverse
   proxy's settings or an nmap file (**Settings › Discovery › Sites from a
-  file**): it checks the addresses on your home network and offers the
-  ones that answer as tiles.
+  file**): it checks every address in it, on your home network or on the
+  internet, and offers the sites that answer as tiles, with their names and
+  their icons copied into HOPS.
 - **Admin only dashboards.** Tick **Admin only** in a dashboard's settings
   and only you, signed in, can see it.
 - **Phones show your dashboards only.** A phone gets a **☰** menu for text
@@ -147,8 +150,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
   been failing for a while; another finds tiles that point at the same
   address and merges them on your say-so.
 - **Network Discovery** finds 90+ common homelab services, now including
-  AI tools, and a re-scan shows what's new, changed and gone since the last
-  one.
+  AI tools, and keeps your latest scan for you to pick from.
 - **Backgrounds everywhere.** A background image, colour or slideshow behind the
   dashboard, behind each tab, or inside a folder.
 - **SSH tiles.** Give a host, port and user. Clicking opens your computer's
@@ -418,13 +420,14 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   default) also knocks on about 65 common ports. *Thorough* knocks on about
   115
 - **Sites from a file**: give it your browser's bookmarks, your reverse
-  proxy's settings or an nmap results file, and it checks the addresses on
-  your home network for you, so services behind a reverse proxy aren't
-  missed
+  proxy's settings or an nmap results file, and it checks every address in
+  it, on your home network or on the internet, so services behind a reverse
+  proxy and the sites you have bookmarked aren't missed
 - **Review before adding**: every scan is a draft. Tick what you want, edit
   names, addresses and icons, and HOPS files them into sensible folders
-- **Re-scans show the difference**: what's new, changed and gone since last
-  time
+- **Your latest scan, kept**: **Settings › Discovery** shows your latest
+  scan or file check until you start another or click **Clear**.
+  **Re-scan** runs the same scan again
 - **Add or tweak the recognisers yourself**, in the GUI. **Diagnostics**
   lists what HOPS saw but couldn't name, and turns one into a new detector
 
