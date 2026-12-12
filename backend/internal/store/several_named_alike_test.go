@@ -7,7 +7,7 @@ import (
 
 // Review 3.6c list r3, P5: a line for several things named alike counts them in its step too: "each of your 2 icons
 // named "router" … To add them again", never "To add it again" after a count; a tile's click path says "each tile's
-// pencil", and a list's "beside each".
+// pencil", and a list's "on each one's row".
 func TestAStepForSeveralNamedAlikeCountsThem(t *testing.T) {
 	two := func(c Change) string {
 		d := c
@@ -37,8 +37,8 @@ func TestAStepForSeveralNamedAlikeCountsThem(t *testing.T) {
 			[]string{`each of the 2 tiles named "Media server"`, "To change them: open the dashboard, click the pencil in the top bar, then each tile's pencil"},
 			[]string{"To change it:", "the tile's pencil"}},
 		{"2 icons named alike, colour unreadable", Change{Kind: ChangeEntryFixed, Field: "icons", Old: "router", Reason: reasonColourUnreadable, ID: "i1"},
-			[]string{`each of your 2 icons named "router"`, "To colour them: Settings › Icons, click Edit… beside each"},
-			[]string{"To colour it", "beside it"}},
+			[]string{`each of your 2 icons named "router"`, "To colour them: Settings › Icons, click Edit… on each one's row"},
+			[]string{"To colour it", "beside", "on its row"}},
 	} {
 		w := two(f.c)
 		for _, s := range f.want {

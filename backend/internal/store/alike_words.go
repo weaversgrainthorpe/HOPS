@@ -108,15 +108,15 @@ var severalSteps = map[string][]string{
 	ChangeListPictureUnusable: {"To add it again: ", "To add them again: "},
 	ChangeListOutsideRemoved:  {"To add it again: ", "To add them again: "},
 	ChangePictureUseLost: {"To pick another: ", "To pick others: ", "To choose another: ", "To choose others: ",
-		"click Edit… on \"", "click Edit… on each \"", "click Edit… beside it", "click Edit… beside each"},
-	ChangeCategoryRenamed: {"To rename it: ", "To rename them: ", "click Edit… beside it", "click Edit… beside each"},
+		"click Edit… on \"", "click Edit… on each \"", "click Edit… on its row", "click Edit… on each one's row"},
+	ChangeCategoryRenamed: {"To rename it: ", "To rename them: ", "click Edit… on its row", "click Edit… on each one's row"},
 	ChangeEntryDropped: {"To make it again: ", "To make them again: ",
 		"To add it again after deleting another: ", "To add them again after deleting as many others: "},
 	ChangeEntryFixed: {"To pick another: ", "To pick others: ", "To change it: ", "To change them: ",
 		"To choose another: ", "To choose others: ", "To check its ports: ", "To check their ports: ",
 		"To check it: ", "To check them: ", "To rename it: ", "To rename them: ", "To colour it: ", "To colour them: ",
 		"To move it: ", "To move them: ", "click Edit… on \"", "click Edit… on each \"",
-		"click Edit… beside it", "click Edit… beside each"},
+		"click Edit… on its row", "click Edit… on each one's row"},
 }
 
 // eachPlaceSteps are the words of editWords (where to click) for one thing, then for each of several named alike: a

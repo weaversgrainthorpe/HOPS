@@ -221,7 +221,7 @@ func folderWords(c Change) (string, bool) {
 				"icon, and click Save", true
 		}
 		return listArea(c.Field) + ": your " + categoryListWords[c.Field] + " category " + name + " used a picture HOPS " +
-			"couldn't keep, so it now shows the plain icon. To choose another: " + manageCategories(c.Field) + ", then click Edit… beside it", true
+			"couldn't keep, so it now shows the plain icon. To choose another: " + manageCategories(c.Field) + ", then click Edit… on its row", true
 	case ChangeListPictureFromData:
 		// Owner, 2026-12-05 (line 3, "ok"): the upgrade keeps a detector's own picture.
 		return "Discovery: your detector " + name + " had its own picture. It is now in your uploaded icons (Settings › " +
@@ -239,7 +239,7 @@ func folderWords(c Change) (string, bool) {
 	case ChangeBackgroundsListDamaged:
 		return "Backgrounds: your backgrounds list was damaged, so HOPS kept each picture in your backgrounds folder as " +
 			"\"Uploaded Image 1\", \"Uploaded Image 2\" and so on, in Uploads. Their own names, and the background " +
-			"categories you had made, were lost. To rename them: Settings › Backgrounds, click Edit… beside each one", true
+			"categories you had made, were lost. To rename them: Settings › Backgrounds, click Edit… on each one's row", true
 	case ChangeCategoryMerged:
 		return "Backgrounds: the background category " + name + " was a second copy of " + quotedText(textOf(c.New)) + ", so all its backgrounds are now in " +
 			quotedText(textOf(c.New)) + ". " + nothingToDo, true

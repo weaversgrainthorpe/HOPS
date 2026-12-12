@@ -365,7 +365,7 @@ func oldWords(c Change) (string, bool) {
 				"capitals (HOPS counts those as one name)"
 		}
 		return listArea(c.Field) + ": your " + what + " " + name + " is now called " + quotedText(textOf(c.New)) + ", because " +
-			why + ". Everything in it stays in it. To rename it: " + manageCategories(c.Field) + ", then click Edit… beside it", true
+			why + ". Everything in it stays in it. To rename it: " + manageCategories(c.Field) + ", then click Edit… on its row", true
 	case ChangeEntryMerged:
 		return area + ": your icon " + name + " was a second copy of the built-in icon " + quotedText(textOf(c.New)) +
 			", so HOPS keeps one, " + quotedText(textOf(c.New)) + ". " + nothingToDo, true
@@ -512,16 +512,16 @@ func entryFixedWords(c Change, area, name string, named func() string) string {
 	switch c.Reason {
 	case reasonNameShortened:
 		return area + ": " + named() + " had a name longer than HOPS takes, so it was shortened. To rename it: " +
-			manageCategories(list) + ", then click Edit… beside it"
+			manageCategories(list) + ", then click Edit… on its row"
 	case reasonIconUnknown:
 		return area + ": your " + strings.TrimPrefix(named(), "the ") + " had an icon HOPS 3.2 doesn't have, so it now shows " +
-			"none. To choose another: " + manageCategories(list) + ", then click Edit… beside it"
+			"none. To choose another: " + manageCategories(list) + ", then click Edit… on its row"
 	case reasonBuiltInNowYours:
 		return area + ": " + named() + " was a built-in one HOPS 3.2 no longer has, so it is now one of yours, with " +
 			"everything in it. " + nothingToDo
 	case reasonColourUnreadable:
 		return area + ": your icon " + name + " had a colour HOPS couldn't read, so it now shows in its own colours. To " +
-			"colour it: Settings › Icons, click Edit… beside it"
+			"colour it: Settings › Icons, click Edit… on its row"
 	case reasonPictureColour:
 		return area + ": your icon " + name + " is a picture, and a colour applies only to HOPS's built-in icons, so its " +
 			"colour wasn't kept. It looks the same. " + nothingToDo
@@ -531,7 +531,7 @@ func entryFixedWords(c Change, area, name string, named func() string) string {
 			page = "Settings › Backgrounds"
 		}
 		return area + ": your " + strings.TrimPrefix(entryOf(c.Field), "the ") + " " + name + " was in a category that " +
-			"isn't there any more, so it is now in Uploads. To move it: " + page + ", click Edit… beside it"
+			"isn't there any more, so it is now in Uploads. To move it: " + page + ", click Edit… on its row"
 	}
 	return area + ": " + named() + " held a value HOPS couldn't read, so it was left out. " + nothingToDo
 }

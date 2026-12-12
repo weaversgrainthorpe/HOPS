@@ -213,11 +213,10 @@ func (ck *docCheck) dashboard(doc, d configdoc.Obj) {
 	if ck.r.settings != nil {
 		for _, b := range configdoc.InvalidOverrides(ck.r.settings, d) {
 			if b.Key == "" {
-				ck.emit(dataFinding("Its settings can't be read, so HOPS uses the global settings for it. Save new ones in Settings › Dashboards (the pencil beside it, Settings tab).", &place))
+				ck.emit(dataFinding(dashboardSettingsUnreadableText, &place))
 				continue
 			}
-			ck.emit(dataFinding(fmt.Sprintf("Its \"%s\" setting (%s) isn't allowed any more, so HOPS uses the global value (%s). Save a new one in Settings › Dashboards (the pencil beside it, Settings tab).",
-				b.Label, b.Stored, b.Global), &place))
+			ck.emit(dataFinding(dashboardSettingNotAllowedWords(b.Label, b.Stored, b.Global), &place))
 		}
 	}
 	ck.pictureFields(d, &place)
@@ -360,15 +359,37 @@ func (ck *docCheck) pictureFields(o configdoc.Obj, place *iconUse) {
 	}
 }
 
-// howToChange says where a place's icon or background is changed.
+// howToChange says where a place's icon or background is changed: the buttons on the place's row under the problem
+// (UsagePlaces), or the Dashboards list's pencil on a dashboard's row (R3.7c c5: "on its row", never "beside it").
 func howToChange(kind string) string {
 	switch kind {
 	case "tile":
-		return "click Edit… beside it below"
+		return "click Edit… on its row below"
 	case "dashboard":
-		return "in Settings › Dashboards, click the pencil beside it"
+		return "in Settings › Dashboards, " + dashboardPencilOnItsRow
 	}
-	return "click Locate beside it below, then click the pencil in the top bar and the " + kind + "'s own pencil"
+	return "click Locate on its row below, then click the pencil in the top bar and the " + kind + "'s own pencil"
+}
+
+// dashboardPencilOnItsRow is the Dashboards list's Edit dashboard button, named as the notice about a dashboard's
+// settings names it ("the pencil (Edit dashboard)"), on the dashboard's row.
+const dashboardPencilOnItsRow = "click the pencil (Edit dashboard) on its row"
+
+// dashboardSettingsUnreadableText: a dashboard's own settings can't be read.
+const dashboardSettingsUnreadableText = "Its settings can't be read, so HOPS uses the global settings for it. To save " +
+	"new ones: in Settings › Dashboards, " + dashboardPencilOnItsRow + ", open its Settings tab and save new values."
+
+// dashboardSettingNotAllowedWords: one of a dashboard's own settings holds a value that isn't allowed any more.
+func dashboardSettingNotAllowedWords(label, stored, global string) string {
+	return fmt.Sprintf("Its \"%s\" setting (%s) isn't allowed any more, so HOPS uses the global value (%s). To save a "+
+		"new one: in Settings › Dashboards, %s, open its Settings tab and save a new value.", label, stored, global,
+		dashboardPencilOnItsRow)
+}
+
+// dashboardSameAddressWords: a dashboard has the address another (other, in placeWords) already has.
+func dashboardSameAddressWords(path, other string) string {
+	return fmt.Sprintf("It has the same address (%s) as %s, so only one of them can be opened. To change one's "+
+		"address: in Settings › Dashboards, click the pencil (Edit dashboard) on that dashboard's row.", path, other)
 }
 
 // collectStrings adds every string in v (objects and lists, any depth).
@@ -472,8 +493,7 @@ func (ck *docCheck) duplicates(doc configdoc.Obj) {
 		if p, _ := d["path"].(string); p != "" {
 			key := normPath(p)
 			if f, dup := firstPath[key]; dup {
-				ck.emit(dataFinding(fmt.Sprintf("It has the same address (%s) as %s, so only one of them can be opened. Change one's address in Settings › Dashboards (the pencil beside it).",
-					trunc(p, 80), placeWords(f)), &du))
+				ck.emit(dataFinding(dashboardSameAddressWords(trunc(p, 80), placeWords(f)), &du))
 			} else {
 				firstPath[key] = du
 			}
