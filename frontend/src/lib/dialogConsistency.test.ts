@@ -93,8 +93,8 @@ describe('dialogs are the shared Modal', () => {
 describe('confirm questions', () => {
   // Every title a question could carry: `title: …` / `title = …` in code (a .ts file, or a .svelte
   // file's <script>), and a Modal's `title=…`. Literal or computed (ternaries, template strings): every
-  // string in the expression that starts with Delete, Restore, Remove or Reset is checked.
-  const QUESTION = /^(Delete|Restore|Remove|Reset)\b/;
+  // string in the expression that starts with Delete, Restore, Remove, Reset or Clear is checked.
+  const QUESTION = /^(Delete|Restore|Remove|Reset|Clear)\b/;
   const titles = files.flatMap((f) => {
     const code = f.path.endsWith('.svelte')
       ? [...f.text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n')
@@ -109,7 +109,7 @@ describe('confirm questions', () => {
     return exprs.flatMap((e) => literals(e)).filter((l) => QUESTION.test(l)).map((title) => ({ path: f.path, title }));
   });
 
-  it('a delete, restore or reset question is a question ("Delete "Name"?"), never a bare noun phrase', () => {
+  it('a delete, restore, reset or clear question is a question ("Delete "Name"?"), never a bare noun phrase', () => {
     expect(titles.length).toBeGreaterThan(5);
     // Computed titles are seen too: a ternary, a `title = …` assignment and a Modal's title={…}.
     const seen = new Set(titles.map((t) => t.path));

@@ -83,12 +83,20 @@ export function progressText(
 	return phase ? `${count} ${phase}` : count;
 }
 
-/** Why Delete is off for a scan or a check that hasn't finished (Task 119: HOPS refuses to delete it,
- *  since it is still writing its results); '' once it has finished. The list and the results page say
- *  the same. */
-export function deleteWhyNot(s: { source?: string; state: string } | null | undefined): string {
-	if (!s || s.state !== 'running') return '';
-	return `Cancel the ${jobNoun(s)} first, then delete it.`;
+/** Why Clear is off on Settings › Discovery; '' when it is on. While a scan or a check runs HOPS refuses to clear it
+ *  (Task 119: it is still writing its results; the server's refusal says the same words). With no scan it is off too:
+ *  `read` says whether HOPS read the latest scan and found none, couldn't read it, or is still reading it. */
+export function clearWhyNot(
+	s: { source?: string; state: string } | null | undefined,
+	read: 'read' | 'failed' | 'loading'
+): string {
+	if (!s) {
+		if (read === 'failed') return "HOPS couldn't load the latest scan. Click Retry, then clear it.";
+		if (read === 'loading') return 'Wait for the latest scan to load.';
+		return 'There is no scan or check to clear.';
+	}
+	if (s.state !== 'running') return '';
+	return `Cancel the ${jobNoun(s)} first, then clear it.`;
 }
 
 /** The toast after Cancel (Task 119): "Cancelled" only when a running job was stopped; otherwise the
@@ -102,16 +110,12 @@ export function cancelToast(
 	return { kind: 'success', text: `Cancelled the ${noun}` };
 }
 
-/** The question before deleting a scan or a check (Discovery's list and the results page ask the same).
- *  `when`: its start, as the page shows times; `range`: the addresses a network scan scanned. */
-export function deleteScanQuestion(s: { source?: string }, when: string, range: string) {
-	const file = isFileScan(s);
+/** The question before Clear (held decision 2 "a"): the latest scan's or check's results go; nothing else does. */
+export function clearScanQuestion(s: { source?: string }) {
 	return {
-		title: file ? `Delete the check from ${when}?` : `Delete the scan of ${range}?`,
-		message: file
-			? "Its results, and the list of where each address of your file went, go with it. This can't be undone."
-			: "Its results go with it. This can't be undone.",
-		confirmText: 'Delete',
+		title: isFileScan(s) ? 'Clear the latest check?' : 'Clear the latest scan?',
+		message: "Its results go, and nothing else changes: your tiles stay as they are. This can't be undone.",
+		confirmText: 'Clear',
 		confirmStyle: 'danger' as const
 	};
 }

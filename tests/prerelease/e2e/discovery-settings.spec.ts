@@ -112,7 +112,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		// Diagnostics works from scan results: with none it is off (and says why); with some it opens.
 		const diag = page.locator('.section-header').getByRole('button', { name: 'Diagnostics', exact: true });
 		if (await diag.isDisabled()) {
-			await expect(page.locator('.section-header [title*="until you have run a scan"]')).toHaveCount(1);
+			await expect(page.locator('.section-header [title="Not available until there is a scan: Diagnostics shows what your latest scan or file check found."]')).toHaveCount(1);
 			await sidebar(page).getByRole('link', { name: 'Diagnostics', exact: true }).click();
 		} else {
 			await diag.click();
@@ -125,11 +125,12 @@ test.describe('Discovery is a normal Settings section', () => {
 		await expectDiscoveryPage(page, /\/settings\/discovery\/detectors$/, 'Detectors');
 		await expect(page.locator('.section-header').getByRole('button', { name: 'Add detector' })).toBeVisible();
 
-		// With a scan, Settings › Discovery shows it, with its Delete in the header (Clear from c7).
+		// With a scan, Settings › Discovery shows it, with Clear in the header beside New scan.
 		await scanId(page);
 		await page.goto('/settings/discovery');
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
-		await expect(page.locator('.section-header').getByRole('button', { name: 'Delete' })).toBeVisible();
+		await expect(page.locator('.section-header').getByRole('button', { name: 'Clear', exact: true })).toBeVisible();
+		await expect(page.locator('.section-header').getByRole('button', { name: 'Delete' })).toHaveCount(0);
 
 		// Another section from it: the sidebar moves the highlight.
 		await sidebar(page).getByRole('link', { name: 'Backups', exact: true }).click();
@@ -138,6 +139,44 @@ test.describe('Discovery is a normal Settings section', () => {
 		await page.goBack();
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
 		await expect(page.getByTestId('scan-line')).toBeVisible();
+	});
+
+	test('Clear asks first; No keeps the scan; Clear empties it, and the page and Diagnostics say there is no scan', async ({ page }) => {
+		const header = page.locator('.section-header');
+		const clear = header.getByRole('button', { name: 'Clear', exact: true });
+		// (Off while one runs, with why: page.test.ts, where the running state can be held.)
+		await startScan(page);
+		await page.goto('/settings/discovery');
+		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
+		await expect(page.getByTestId('scan-line')).toBeVisible();
+		await expect(clear).toBeEnabled();
+		await expect(clear).toHaveAttribute('data-icon', 'mdi:broom');
+
+		// No keeps the scan.
+		await clear.click();
+		const ask = page.getByRole('dialog', { name: 'Clear the latest scan?' });
+		await expect(ask).toContainText("Its results go, and nothing else changes: your tiles stay as they are. This can't be undone.");
+		await ask.getByRole('button', { name: 'Cancel' }).click();
+		await expect(ask).toHaveCount(0);
+		await expect(page.getByTestId('scan-line')).toBeVisible();
+
+		// Clear clears it, and the page says so.
+		await clear.click();
+		await page.getByRole('dialog', { name: 'Clear the latest scan?' }).getByRole('button', { name: 'Clear', exact: true }).click();
+		await expect(page.getByText('Cleared the scan')).toBeVisible();
+		await expect(page.getByTestId('no-scan')).toHaveText(
+			"No scan yet, or you cleared the last one. Click New scan to find what's running on your home network, or Sites from a file to check a list you already have."
+		);
+		await expect(page.getByTestId('scan-line')).toHaveCount(0);
+		await expect(clear).toBeDisabled();
+		await expect(clear).toHaveAttribute('title', 'There is no scan or check to clear.');
+		await expect(header.getByRole('button', { name: 'Diagnostics', exact: true })).toBeDisabled();
+
+		// Diagnostics says the same, with where the buttons are.
+		await page.goto('/settings/discovery/diagnostics');
+		await expect(page.getByTestId('no-scan')).toHaveText(
+			"No scan yet, or you cleared the last one. On Settings › Discovery, click New scan to find what's running on your home network, or Sites from a file to check a list you already have."
+		);
 	});
 
 	test('old /admin/discovery… addresses redirect to the matching new ones (bookmarks keep working)', async ({ page }) => {

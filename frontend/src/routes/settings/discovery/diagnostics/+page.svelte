@@ -10,6 +10,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import NoScanYet from '$lib/components/settings/NoScanYet.svelte';
   import { errorReason, withLead, endSentence } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
@@ -154,7 +155,7 @@
   {:else if loadError}
     <LoadError what="the diagnostics" error={loadError} onretry={refresh} />
   {:else if !scan}
-    <EmptyState icon="mdi:radar" data-testid="no-scan">No scan yet. Start one with <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).</EmptyState>
+    <NoScanYet elsewhere />
   {:else}
     {#each answer?.problems ?? [] as problem, i (i)}
       <div class="alert-error notice" role="alert" data-testid="diagnostics-problem">{problem}</div>

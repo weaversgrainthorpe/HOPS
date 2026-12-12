@@ -27,7 +27,7 @@ function svelteFiles(dir: string): string[] {
   return out;
 }
 
-const WORDS = 'Save|Cancel|Close|Delete|Edit…?|Retry|Try again|Reload|Done|OK|Copy|Add|Dismiss|Restore|Rename…?|Export|Locate|Open address';
+const WORDS = 'Save|Cancel|Close|Delete|Clear|Edit…?|Retry|Try again|Reload|Done|OK|Copy|Add|Dismiss|Restore|Rename…?|Export|Locate|Open address';
 // Attributes: anything but > and {, or a {…} value (which may hold => and >).
 const ATTRS = '(?:[^>{]|\\{[^}]*\\})*';
 const RAW_BUTTON = new RegExp(`<(button|Button)\\b${ATTRS}>\\s*(?:<Icon${ATTRS}/>\\s*)?(${WORDS})\\s*</(button|Button)>`, 'g');

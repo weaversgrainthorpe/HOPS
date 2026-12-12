@@ -28,6 +28,7 @@
   import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import FileCheckGroups from '$lib/components/admin/FileCheckGroups.svelte';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
+  import NoScanYet from '$lib/components/settings/NoScanYet.svelte';
   import {
     getLatestScan, cancelLatestScan, clearScan, setResult, addResults, startScan, httpStatusOf,
     createDetector, EditLeaseError, FieldError,
@@ -46,7 +47,7 @@
   import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
   import { provideIconEntries } from '$lib/icons/iconPointer';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote } from '$lib/settings/fileSites';
+  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, clearScanQuestion, clearWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote } from '$lib/settings/fileSites';
   import { domainSwitch, domainSummary } from '$lib/settings/domainLinks';
   import type { TileItem } from '$lib/types';
   import type { DetectorSave, PictureEntry } from '$lib/generated/wire';
@@ -76,7 +77,7 @@
   // Diagnostics works from the latest scan: off only when a read worked and there is none (a failed read is no
   // reason to say there is no scan), saying why on hover and to screen readers.
   const diagnosticsOff = $derived(noScan && !loadError);
-  const diagnosticsOffReason = 'Not available until you have run a scan: Diagnostics shows what your scans found.';
+  const diagnosticsOffReason = 'Not available until there is a scan: Diagnostics shows what your latest scan or file check found.';
   // Which scan the ticks and typed values belong to (its start): a new scan's rows start afresh.
   let heldScan = '';
 
@@ -180,8 +181,8 @@
   // A "From your file" scan is a check of the addresses in one file: it is called a check.
   const fromFile = $derived(isFileScan(scan));
   const scanWord = $derived(fromFile ? 'check' : 'scan');
-  // Why Delete is off while the job runs (Task 119); '' once it has finished.
-  const whyNoDelete = $derived(deleteWhyNot(scan));
+  // Why Clear is off: while the job runs (Task 119), or with no scan to clear; '' when it is on.
+  const whyNoClear = $derived(clearWhyNot(scan, answer ? 'read' : loadError ? 'failed' : 'loading'));
   const running = $derived(scan?.state === 'running');
   // The warnings box: the scan's own, those HOPS couldn't save (held in memory), and what a file held that HOPS
   // couldn't use; each in the server's words.
@@ -405,18 +406,23 @@
     await refresh();
   }
 
-  async function handleDelete() {
+  // Clear (held decision 2 "a"): asks first; the page then shows the no-scan words.
+  let clearing = $state(false);
+  async function handleClear() {
     if (!scan) return;
-    const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.startedAt), scan.ranges ?? ''));
+    const ok = await confirm(clearScanQuestion(scan));
     if (!ok) return;
     const noun = scanWord;
+    clearing = true;
     try {
       await clearScan();
       stopReading();
-      toast.success(`Deleted the ${noun}`);
+      toast.success(`Cleared the ${noun}`);
     } catch (e) {
-      toast.error(`Couldn't delete the ${noun}: ${errorReason(e)}`);
+      toast.error(`Couldn't clear the ${noun}: ${errorReason(e)}`);
       return;
+    } finally {
+      clearing = false;
     }
     // This page: it now shows what HOPS holds (no scan).
     await refresh();
@@ -862,7 +868,7 @@
   <header class="section-header">
     <h2 class="section-title">Discovery</h2>
     <div class="section-actions">
-      <!-- E1 (a): the pages under Discovery, named as the sidebar names them; then the latest scan's Delete (the
+      <!-- E1 (a): the pages under Discovery, named as the sidebar names them; then Clear, for the latest scan (the
            destructive action left of the main one); then New scan, the main action, last on the right (rulebook 15). -->
       <Button variant="secondary" icon="mdi:file-search-outline" onclick={() => goto('/settings/discovery/file')}>
         Sites from a file
@@ -882,12 +888,11 @@
         </Button>
         {#if diagnosticsOff}<span class="sr-only">({diagnosticsOffReason})</span>{/if}
       </span>
-      {#if scan}
-        <!-- Off while the job runs, with why (Task 119: HOPS won't delete it until it has finished). -->
-        <ActionButton action="delete" onclick={handleDelete} disabled={!!whyNoDelete} title={whyNoDelete || undefined}
-          aria-describedby={whyNoDelete ? 'delete-why' : undefined} />
-        {#if whyNoDelete}<span class="sr-only" id="delete-why">{whyNoDelete}</span>{/if}
-      {/if}
+      <!-- Clear (E1): off while the job runs (Task 119: HOPS won't clear it until it has finished) and with no scan,
+           saying why on hover and to screen readers. -->
+      <ActionButton action="clear" onclick={handleClear} busy={clearing} disabled={!!whyNoClear} title={whyNoClear || undefined}
+        aria-describedby={whyNoClear ? 'clear-why' : undefined} />
+      {#if whyNoClear}<span class="sr-only" id="clear-why">{whyNoClear}</span>{/if}
       <Button variant="primary" icon="mdi:radar" onclick={() => goto('/settings/discovery/new')}>
         New scan
       </Button>
@@ -898,7 +903,8 @@
     Scan your home network for devices and services — web apps, NAS drives,
     smart-home devices, printers, UPSes — or check the sites listed in a file you
     already have (Sites from a file), then add the ones you want as tiles.
-    Results are kept, so you can start a scan now and pick from it later.
+    HOPS keeps your latest scan or file check until you start another or click Clear, so you can start one now and
+    pick from it later.
   </p>
   <p class="lede-aside">
     It's a head start, not magic: what it finds depends on your network and any
@@ -962,10 +968,8 @@
     {#if loadError}
       <LoadError what="the latest scan" error={loadError} stale staleNote="This was loaded earlier and may be out of date." onretry={retryLoad} />
     {/if}
-    <!-- Read, and there is no scan: never run, or it was deleted (never said for a read that failed). -->
-    <EmptyState icon="mdi:radar" data-testid="no-scan">
-      No scan yet. Click <b>New scan</b> to find what's running on your home network.
-    </EmptyState>
+    <!-- Read, and there is no scan: never run, or it was cleared (never said for a read that failed). -->
+    <NoScanYet />
   {:else if scan}
 
     {#if loadError}

@@ -7,12 +7,12 @@
 export type ActionKind =
   | 'save' | 'create' | 'add' | 'edit' | 'discard' | 'undo' | 'redo' | 'cancel' | 'delete' | 'duplicate'
   | 'reset' | 'retry' | 'copy' | 'turn-off' | 'turn-on' | 'dismiss' | 'restore' | 'rename' | 'export'
-  | 'locate' | 'open';
+  | 'locate' | 'open' | 'clear';
 
 export interface ActionLook {
   icon: string;
   label: string;
-  /** Primary for Save, Create and Add, danger for Delete, secondary for the rest. */
+  /** Primary for Save, Create and Add, danger for Delete and Clear, secondary for the rest. */
   style: 'primary' | 'secondary' | 'danger';
   /** Shown while the action runs. */
   busyLabel?: string;
@@ -49,7 +49,10 @@ export const ACTIONS: Record<ActionKind, ActionLook> = {
   /** Shows where a tile or picture is: its dashboard, tab and folder, with the tile marked (showOnDashboard). */
   locate: { icon: 'mdi:crosshairs-gps', label: 'Locate', style: 'secondary' },
   /** Opens a tile's address in a new browser tab ("Open …" for other destinations). */
-  open: { icon: 'mdi:open-in-new', label: 'Open address', style: 'secondary' }
+  open: { icon: 'mdi:open-in-new', label: 'Open address', style: 'secondary' },
+  /** Empties Discovery's latest scan or file check (Settings › Discovery, 3.7c E1): its results go for good, hence
+   *  Delete's danger look; its own icon, the eraser (the broom is Backups' Clean up now). */
+  clear: { icon: 'mdi:eraser', label: 'Clear', style: 'danger', busyLabel: 'Clearing…' }
 };
 
 /** The shared button class for an action (app.css). */

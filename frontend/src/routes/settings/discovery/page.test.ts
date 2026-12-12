@@ -161,18 +161,20 @@ describe('discovery results', () => {
 });
 
 describe('no scan, and reads that fail', () => {
-  it('no scan yet: said, with the New scan button above to start one (never an empty list)', async () => {
+  it('no scan (never run, or cleared): said, naming the New scan and Sites from a file buttons above (never an empty list)', async () => {
     m.getLatestScan.mockResolvedValue(scanAnswer(null));
     const { container } = render(Page);
     const empty = await screen.findByTestId('no-scan');
-    expect(empty.textContent?.replace(/\s+/g, ' ').trim()).toBe("No scan yet. Click New scan to find what's running on your home network.");
+    expect(empty.textContent?.replace(/\s+/g, ' ').trim()).toBe("No scan yet, or you cleared the last one. Click New scan to find what's running on your home network, or Sites from a file to check a list you already have.");
     expect(within(empty).getByText('New scan').tagName).toBe('B');
+    expect(within(empty).getByText('Sites from a file').tagName).toBe('B');
+    expect(within(empty).queryByRole('link')).toBeNull(); // the buttons are on this page
     expect(container.querySelectorAll('tbody.result')).toHaveLength(0);
     expect(container.querySelector('[data-testid="scan-line"]')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
-  it('a problem HOPS met while reading is said with no scan too, beside "No scan yet."', async () => {
+  it('a problem HOPS met while reading is said with no scan too, beside the no-scan words', async () => {
     m.getLatestScan.mockResolvedValue(scanAnswer(null, { problems: ["HOPS couldn't check the scan a restart interrupted."] }));
     render(Page);
     expect((await screen.findByText("HOPS couldn't check the scan a restart interrupted.")).getAttribute('role')).toBe('alert');
@@ -190,6 +192,9 @@ describe('no scan, and reads that fail', () => {
     expect(container.querySelectorAll('tr')).toHaveLength(0);
     expect(screen.queryByTestId('no-scan')).toBeNull(); // a failed read is never "no scan"
     expect(diagnosticsButton().disabled).toBe(false); // nor a reason to say there is no scan
+    const clear = screen.getByRole('button', { name: 'Clear' }) as HTMLButtonElement;
+    expect(clear.disabled).toBe(true); // nothing known to clear, and it says why
+    expect(clear).toHaveAttribute('title', "HOPS couldn't load the latest scan. Click Retry, then clear it.");
     await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(container.querySelectorAll('tbody.result')).toHaveLength(1));
     expect(container.querySelector('[data-load-error]')).toBeNull();
@@ -207,7 +212,7 @@ const headerButtons = () =>
 const diagnosticsButton = () => screen.getByRole('button', { name: 'Diagnostics' }) as HTMLButtonElement;
 const scanLine = () => document.querySelector<HTMLElement>('[data-testid="scan-line"]');
 
-// E1 (a), 3.7c: the header holds the pages under Discovery, then the scan's Delete (Clear from c7), then New scan; the
+// E1 (a), 3.7c: the header holds the pages under Discovery, then Clear (the latest scan), then New scan; the
 // latest scan's own line, with its own buttons, sits under the intro, above its results. No list of scans, no back link.
 describe('Settings › Discovery is the latest scan', () => {
   it('the title is Discovery, with the intro and the honesty note on top, no back link and no list of scans', async () => {
@@ -228,10 +233,10 @@ describe('Settings › Discovery is the latest scan', () => {
     expect(line.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("the header's buttons in E1's order: Sites from a file, Detectors, Diagnostics, Delete, New scan; each goes to its page", async () => {
+  it("the header's buttons in E1's order: Sites from a file, Detectors, Diagnostics, Clear, New scan; each goes to its page", async () => {
     serve(latestScan({ ranges: '192.0.2.0/24' }));
     render(Page);
-    await waitFor(() => expect(headerButtons()).toEqual(['Sites from a file', 'Detectors', 'Diagnostics', 'Delete', 'New scan']));
+    await waitFor(() => expect(headerButtons()).toEqual(['Sites from a file', 'Detectors', 'Diagnostics', 'Clear', 'New scan']));
     for (const [name, to] of [['Sites from a file', '/settings/discovery/file'], ['Detectors', '/settings/discovery/detectors'],
       ['Diagnostics', '/settings/discovery/diagnostics'], ['New scan', '/settings/discovery/new']]) {
       await fireEvent.click(screen.getByRole('button', { name }));
@@ -248,22 +253,35 @@ describe('Settings › Discovery is the latest scan', () => {
     expect(own).toEqual(['Re-scan', 'Edit & re-scan']);
   });
 
-  it('a running scan: Cancel scan on its line, Delete off in the header', async () => {
+  it('a running scan: Cancel scan on its line, Clear off in the header', async () => {
     serve(latestScan({ state: 'running', progressTotal: 2, progressDone: 1, finishedAt: undefined }));
     render(Page);
     await waitFor(() => expect(scanLine()).not.toBeNull());
     expect(Array.from(scanLine()!.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual(['Cancel scan']);
-    expect(headerButtons()).toEqual(['Sites from a file', 'Detectors', 'Diagnostics', 'Delete', 'New scan']);
+    expect(headerButtons()).toEqual(['Sites from a file', 'Detectors', 'Diagnostics', 'Clear', 'New scan']);
   });
 
-  it('with no scan: no Delete, and Diagnostics is off and says why (hover and screen readers)', async () => {
+  it('with no scan: Clear and Diagnostics are off, each saying why (hover and screen readers)', async () => {
     m.getLatestScan.mockResolvedValue(scanAnswer(null));
     render(Page);
     await screen.findByTestId('no-scan');
-    expect(headerButtons()).toEqual(['Sites from a file', 'Detectors', 'Diagnostics', 'New scan']);
+    expect(headerButtons()).toEqual(['Sites from a file', 'Detectors', 'Diagnostics', 'Clear', 'New scan']);
+    const why = 'Not available until there is a scan: Diagnostics shows what your latest scan or file check found.';
     expect(diagnosticsButton().disabled).toBe(true);
-    expect(diagnosticsButton().closest('[title]')?.getAttribute('title')).toMatch(/until you have run a scan/);
-    expect(diagnosticsButton().parentElement?.textContent).toMatch(/until you have run a scan/);
+    expect(diagnosticsButton().closest('[title]')?.getAttribute('title')).toBe(why);
+    expect(diagnosticsButton().parentElement?.textContent).toContain(`(${why})`);
+    const clear = screen.getByRole('button', { name: 'Clear' }) as HTMLButtonElement;
+    expect(clear.disabled).toBe(true);
+    expect(clear).toHaveAttribute('title', 'There is no scan or check to clear.');
+    expect(clear).toHaveAccessibleDescription('There is no scan or check to clear.');
+  });
+
+  it('the intro says HOPS keeps the latest scan or check until another starts or Clear is clicked', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(scanLine()).not.toBeNull());
+    const lede = container.querySelector('p.lede')!.textContent!.replace(/\s+/g, ' ');
+    expect(lede).toContain('HOPS keeps your latest scan or file check until you start another or click Clear, so you can start one now and pick from it later.');
+    expect(lede).not.toContain('Results are kept');
   });
 
   it('with a scan, Diagnostics is on', async () => {
@@ -1167,67 +1185,109 @@ describe('discovery results from the gateway', () => {
   });
 });
 
-// Delete (it clears the latest scan) is off while the scan or check runs, with why; it comes back when the job ends,
-// without a reload.
-describe('Delete', () => {
-  const del = () => screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement;
+// Clear (held decision 2 "a"; E1): the latest scan's results go. It is off while the scan or check runs, with why; it
+// comes back when the job ends, without a reload. It asks first, in HOPS's one confirm dialog.
+describe('Clear', () => {
+  const clr = () => screen.getByRole('button', { name: 'Clear' }) as HTMLButtonElement;
+
+  it('is the shared Clear: danger look, the eraser', async () => {
+    serve(latestScan());
+    render(Page);
+    await waitFor(() => expect(clr().disabled).toBe(false));
+    expect(clr()).toHaveClass('btn-danger');
+    expect(clr()).toHaveAttribute('data-icon', 'mdi:eraser');
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
 
   it('a running scan: off with its reason, then on when it has finished', async () => {
     m.getLatestScan
       .mockResolvedValueOnce(scanAnswer(latestScan({ state: 'running', progressTotal: 2, progressDone: 1 })))
       .mockResolvedValue(scanAnswer(latestScan({ progressTotal: 2, progressDone: 2 })));
     render(Page);
-    await waitFor(() => expect(del().disabled).toBe(true));
-    expect(del()).toHaveAttribute('title', 'Cancel the scan first, then delete it.');
-    expect(del()).toHaveAccessibleDescription('Cancel the scan first, then delete it.');
+    await waitFor(() => expect(clr()).toHaveAttribute('title', 'Cancel the scan first, then clear it.'));
+    expect(clr().disabled).toBe(true);
+    expect(clr()).toHaveAccessibleDescription('Cancel the scan first, then clear it.');
     expect(screen.getByRole('button', { name: 'Cancel scan' })).toBeEnabled();
-    await waitFor(() => expect(del().disabled).toBe(false), { timeout: 4000 });
-    expect(del()).not.toHaveAttribute('title');
-    expect(del()).not.toHaveAccessibleDescription();
+    await waitFor(() => expect(clr().disabled).toBe(false), { timeout: 4000 });
+    expect(clr()).not.toHaveAttribute('title');
+    expect(clr()).not.toHaveAccessibleDescription();
   });
 
   it('a running check says "check"', async () => {
     serve(fileScan({ state: 'running' }));
     render(Page);
-    await waitFor(() => expect(del().disabled).toBe(true));
-    expect(del()).toHaveAttribute('title', 'Cancel the check first, then delete it.');
+    await waitFor(() => expect(clr()).toHaveAttribute('title', 'Cancel the check first, then clear it.'));
+    expect(clr().disabled).toBe(true);
   });
 
-  it('asks first, then clears the latest scan, and the page then says there is no scan', async () => {
+  it('asks first, then clears the latest scan, says so, and the page then says there is no scan', async () => {
     serve(latestScan({ ranges: '192.0.2.0/24' }));
     m.clearScan.mockResolvedValue({ cleared: true });
     const success = vi.spyOn(toast, 'success');
     render(Page);
-    const del = await screen.findByRole('button', { name: 'Delete' });
+    await waitFor(() => expect(clr().disabled).toBe(false));
     m.getLatestScan.mockResolvedValue(scanAnswer(null)); // HOPS's answer once it is cleared
-    await fireEvent.click(del);
-    expect(vi.mocked(confirm).mock.calls.at(-1)![0]).toMatchObject({ title: 'Delete the scan of 192.0.2.0/24?', confirmText: 'Delete' });
+    await fireEvent.click(clr());
+    expect(vi.mocked(confirm).mock.calls.at(-1)![0]).toEqual({
+      title: 'Clear the latest scan?',
+      message: "Its results go, and nothing else changes: your tiles stay as they are. This can't be undone.",
+      confirmText: 'Clear',
+      confirmStyle: 'danger',
+    });
     await waitFor(() => expect(m.clearScan).toHaveBeenCalledTimes(1));
-    expect(success).toHaveBeenCalledWith('Deleted the scan');
-    await screen.findByTestId('no-scan');
+    expect(success).toHaveBeenCalledWith('Cleared the scan');
+    const empty = await screen.findByTestId('no-scan');
+    expect(empty.textContent?.replace(/\s+/g, ' ').trim()).toBe("No scan yet, or you cleared the last one. Click New scan to find what's running on your home network, or Sites from a file to check a list you already have.");
     expect(document.querySelectorAll('tbody.result')).toHaveLength(0);
+    expect(clr().disabled).toBe(true);
+    expect(diagnosticsButton().disabled).toBe(true);
     expect(goto).not.toHaveBeenCalled(); // it is this page
     success.mockRestore();
   });
 
-  it('answered No: nothing is cleared', async () => {
-    vi.mocked(confirm).mockResolvedValueOnce(false);
-    serve(latestScan());
+  it('a check: asks about the latest check, and says "Cleared the check"', async () => {
+    serve(fileScan());
+    m.clearScan.mockResolvedValue({ cleared: true });
+    const success = vi.spyOn(toast, 'success');
     render(Page);
-    await fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(confirm).toHaveBeenCalled());
-    expect(m.clearScan).not.toHaveBeenCalled();
+    await waitFor(() => expect(clr().disabled).toBe(false));
+    m.getLatestScan.mockResolvedValue(scanAnswer(null));
+    await fireEvent.click(clr());
+    expect(vi.mocked(confirm).mock.calls.at(-1)![0]).toMatchObject({ title: 'Clear the latest check?', confirmText: 'Clear' });
+    await waitFor(() => expect(success).toHaveBeenCalledWith('Cleared the check'));
+    success.mockRestore();
   });
 
-  it("a Delete HOPS refuses is said, and the page stays", async () => {
+  it('answered No: nothing is cleared, and the results stay', async () => {
+    vi.mocked(confirm).mockResolvedValueOnce(false);
     serve(latestScan());
-    m.clearScan.mockRejectedValue(new Error('This scan is still running. Cancel the scan first, then clear it.'));
-    const error = vi.spyOn(toast, 'error');
-    render(Page);
-    await fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't delete the scan: This scan is still running. Cancel the scan first, then clear it."));
-    expect(goto).not.toHaveBeenCalledWith('/settings/discovery');
-    error.mockRestore();
+    const { container } = render(Page);
+    await waitFor(() => expect(clr().disabled).toBe(false));
+    const rows = container.querySelectorAll('tbody.result').length;
+    await fireEvent.click(clr());
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(m.clearScan).not.toHaveBeenCalled();
+    expect(container.querySelectorAll('tbody.result')).toHaveLength(rows);
+    expect(screen.queryByTestId('no-scan')).toBeNull();
+  });
+
+  it("a Clear HOPS refuses (still running, or it failed) is said, and the results stay", async () => {
+    for (const why of ['This scan is still running. Cancel the scan first, then clear it.', "HOPS couldn't clear the scan."]) {
+      serve(latestScan({ results: [result(1, 'http://10.0.0.5/')] }));
+      m.clearScan.mockReset();
+      m.clearScan.mockRejectedValue(new Error(why));
+      const error = vi.spyOn(toast, 'error');
+      const r = render(Page);
+      await waitFor(() => expect(clr().disabled).toBe(false));
+      await fireEvent.click(clr());
+      await waitFor(() => expect(error).toHaveBeenCalledWith(`Couldn't clear the scan: ${why}`));
+      expect(scanLine()).not.toBeNull(); // the scan is still shown
+      expect(r.container.querySelectorAll('tbody.result')).toHaveLength(1);
+      expect(screen.queryByTestId('no-scan')).toBeNull();
+      expect(goto).not.toHaveBeenCalledWith('/settings/discovery');
+      error.mockRestore();
+      r.unmount();
+    }
   });
 });
 
@@ -1245,7 +1305,7 @@ describe('out-of-time warning and Cancel', () => {
   it('no machines ran out of time: no such warning', async () => {
     serve(latestScan());
     render(Page);
-    await screen.findByRole('button', { name: 'Delete' });
+    await screen.findByRole('button', { name: 'Clear' });
     expect(screen.queryByTestId('out-of-time-warning')).toBeNull();
   });
 
@@ -1253,10 +1313,10 @@ describe('out-of-time warning and Cancel', () => {
     const info = vi.spyOn(toast, 'info');
     const success = vi.spyOn(toast, 'success');
     serve(latestScan({ state: 'running', progressTotal: 2, progressDone: 1 }));
-    m.cancelLatestScan.mockResolvedValue({ result: 'stopped', message: 'HOPS had already stopped working on this scan, so it is marked as failed. You can delete it now.' });
+    m.cancelLatestScan.mockResolvedValue({ result: 'stopped', message: 'HOPS had already stopped working on this scan, so it is marked as failed. If you need it, click New scan on Settings › Discovery to scan again.' });
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: 'Cancel scan' }));
-    await waitFor(() => expect(info).toHaveBeenCalledWith('HOPS had already stopped working on this scan, so it is marked as failed. You can delete it now.'));
+    await waitFor(() => expect(info).toHaveBeenCalledWith('HOPS had already stopped working on this scan, so it is marked as failed. If you need it, click New scan on Settings › Discovery to scan again.'));
     expect(m.cancelLatestScan).toHaveBeenCalledTimes(1);
     expect(success).not.toHaveBeenCalledWith(expect.stringMatching(/Cancelled/));
     info.mockRestore();

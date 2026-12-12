@@ -86,7 +86,13 @@ describe('Diagnostics: one read of the latest scan', () => {
     m.getDiagnostics.mockResolvedValue(answer({ scan: undefined }));
     render(Page);
     const none = await screen.findByTestId('no-scan');
-    expect(none.textContent).toContain('No scan yet. Start one with New scan');
+    // The words Settings › Discovery says (one wording), with where its buttons are: they aren't on this page.
+    expect(none.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      "No scan yet, or you cleared the last one. On Settings › Discovery, click New scan to find what's running on your home network, or Sites from a file to check a list you already have."
+    );
+    expect(within(none).getByRole('link', { name: 'Settings › Discovery' })).toHaveAttribute('href', '/settings/discovery');
+    expect(within(none).getByText('New scan').tagName).toBe('B');
+    expect(within(none).getByText('Sites from a file').tagName).toBe('B');
     expect(screen.queryByText(/Every web page/)).toBeNull();
     expect(screen.queryByText(/Nothing was left out/)).toBeNull();
     expect(screen.queryByTestId('gateway')).toBeNull();

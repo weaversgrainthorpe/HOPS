@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, rowPathsChecked, nameNoSiteNote, deleteScanQuestion, deleteWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText, FILE_GROUPS } from './fileSites';
+import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, rowPathsChecked, nameNoSiteNote, clearScanQuestion, clearWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText, FILE_GROUPS } from './fileSites';
 import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
 import { latestScan, shownResult } from '../../test/latestScanFixture';
 import type { FileFacts } from '$lib/generated/wire';
@@ -96,19 +96,24 @@ describe("a file check's rows", () => {
 		expect(nameNoSiteNote(shownResult(1, { noSiteName: 'jellyfin.example.com' }))).toBe('its name jellyfin.example.com gave no site, so this address is used');
 		expect(nameNoSiteNote(shownResult(1))).toBe('');
 	});
-	it('deleting a check says what goes with it, and nothing about remembered addresses', () => {
-		const q = deleteScanQuestion({ source: 'file' }, '20 Nov 2026', '');
-		expect(q.message).not.toMatch(/remember/i);
-		expect(q.message).toContain("where each address of your file went");
+	it('Clear asks about the latest scan or check, says its results go and your tiles stay, and answers Clear', () => {
+		expect(clearScanQuestion({ source: 'network' })).toEqual({
+			title: 'Clear the latest scan?',
+			message: "Its results go, and nothing else changes: your tiles stay as they are. This can't be undone.",
+			confirmText: 'Clear',
+			confirmStyle: 'danger'
+		});
+		expect(clearScanQuestion({ source: 'file' }).title).toBe('Clear the latest check?');
+		expect(clearScanQuestion({ source: 'file' }).message).not.toMatch(/remember/i);
 	});
-	it('Delete is off only while it runs, saying to cancel first', () => {
-		expect(deleteWhyNot({ source: 'file', state: 'running' })).toBe('Cancel the check first, then delete it.');
-		expect(deleteWhyNot({ source: 'network', state: 'running' })).toBe('Cancel the scan first, then delete it.');
-		expect(deleteWhyNot({ source: 'network', state: 'failed' })).toBe('');
-	});
-	it('the latest scan asks the same question, a check or a scan by its source', () => {
-		expect(deleteScanQuestion({ source: 'file' }, '20 Nov 2026', '').title).toBe('Delete the check from 20 Nov 2026?');
-		expect(deleteScanQuestion({ source: 'network' }, '20 Nov 2026', '192.0.2.0/24').title).toBe('Delete the scan of 192.0.2.0/24?');
+	it('Clear is off while the job runs (saying to cancel first, as HOPS refuses it), and with no scan (saying why)', () => {
+		expect(clearWhyNot({ source: 'file', state: 'running' }, 'read')).toBe('Cancel the check first, then clear it.');
+		expect(clearWhyNot({ source: 'network', state: 'running' }, 'read')).toBe('Cancel the scan first, then clear it.');
+		expect(clearWhyNot({ source: 'network', state: 'failed' }, 'read')).toBe('');
+		expect(clearWhyNot({ source: 'network', state: 'done' }, 'read')).toBe('');
+		expect(clearWhyNot(null, 'read')).toBe('There is no scan or check to clear.');
+		expect(clearWhyNot(null, 'failed')).toBe("HOPS couldn't load the latest scan. Click Retry, then clear it.");
+		expect(clearWhyNot(null, 'loading')).toBe('Wait for the latest scan to load.');
 	});
 	it('an upload whose check HOPS could not show says what it found, then why', () => {
 		const why = "HOPS is checking the addresses in your file, but couldn't load the check to show it here.";
