@@ -299,9 +299,9 @@ func cancelFinishedWords(job string) string {
 
 // cancelStoppedWords: nothing was working on the scan (or check), so it is now marked as failed.
 func cancelStoppedWords(job string) string {
-	next := "Start it again if you need it."
+	next := "If you need it, " + discovery.NewScanHow + " to scan again."
 	if job == jobCheck {
-		next = "Give HOPS the file again if you need it checked."
+		next = "Give HOPS the file again in Settings › Discovery › Sites from a file if you need it checked."
 	}
 	return "HOPS had already stopped working on this " + job + ", so it is marked as failed. " + next
 }
@@ -391,7 +391,8 @@ func clearBusyWords(job string) string {
 	case jobUnknown:
 		return clearBusyUnknown
 	}
-	return "This " + job + " is still running. Cancel it first, then clear it."
+	// One wording with Clear's own reason for being off (R3.7c c5, c7's clearWhyNot).
+	return "This " + job + " is still running. Cancel the " + job + " first, then clear it."
 }
 
 // handleClearScan: DELETE /api/discovery/scan (Clear, owner 2026-12-11: "Delete scan" becomes Clear), answers

@@ -12,6 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Discovery's latest scan (design §2.11; plan phase 1.7; Task 197): one scan at a time, no JSON, "Added"
@@ -211,7 +212,7 @@ func TestAFailedScanSaysWhyAndItsResultsDontLookCurrent(t *testing.T) {
 	got, err := ReadScan(ctx, db)
 	must(t, err)
 	if got.State != "failed" || got.Failure != "time-limit" || got.FinishedAt != 500 ||
-		!strings.Contains(got.FailureWords, "30-minute limit") || !strings.Contains(got.FailureWords, "incomplete") {
+		!strings.Contains(got.FailureWords, "time limit of 30 minutes") || !strings.Contains(got.FailureWords, "incomplete") {
 		t.Errorf("read %+v", got)
 	}
 	plainWords(t, got.FailureWords)
@@ -260,17 +261,18 @@ func TestAFailedScanSaysWhyAndItsResultsDontLookCurrent(t *testing.T) {
 	}
 	// Every way a file check can fail is said as a check of your file, never as a scan, and says to give HOPS the
 	// file again (a check is started only by giving the file). Only a network scan can have addresses HOPS can't
-	// scan.
+	// scan. The time limit's setting is named as its row shows it, Longest scan (R3.7c c5), the one "scan" allowed.
 	for _, f := range ScanFailures {
 		if f == scanfacts.FailInvalidTargets {
 			continue
 		}
 		w := scanFailureWords(f, scanfacts.SourceFile, 30)
-		if strings.Contains(strings.ToLower(w), "scan") || !strings.Contains(w, "file") {
+		said := strings.ReplaceAll(w, SettingLabel(settings.KeyDiscoveryMaxScanMinutes), "")
+		if strings.Contains(strings.ToLower(said), "scan") || !strings.Contains(w, "file") {
 			t.Errorf("a file check that failed (%s) is said as %q", f, w)
 		}
 	}
-	if w := scanFailureWords(scanfacts.FailTimeLimit, scanfacts.SourceFile, 30); !strings.Contains(w, "30-minute limit") {
+	if w := scanFailureWords(scanfacts.FailTimeLimit, scanfacts.SourceFile, 30); !strings.Contains(w, "time limit of 30 minutes") {
 		t.Errorf("a file check's time limit: %q", w)
 	}
 }

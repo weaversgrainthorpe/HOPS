@@ -112,9 +112,9 @@ describe('Discovery lists the latest scan as its one row', () => {
   });
 
   it('shows why a scan failed under its badge, in the server\'s words', async () => {
-    getLatestScan.mockResolvedValue(answer(latest({ state: 'failed', progressTotal: 0, progressDone: 0, failure: 'restarted', failureWords: 'HOPS restarted before this scan finished. Start it again.' })));
+    getLatestScan.mockResolvedValue(answer(latest({ state: 'failed', progressTotal: 0, progressDone: 0, failure: 'restarted', failureWords: 'HOPS restarted before this scan finished. To scan again, click New scan on Settings › Discovery.' })));
     render(Page);
-    await waitFor(() => expect(screen.getByText('HOPS restarted before this scan finished. Start it again.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('HOPS restarted before this scan finished. To scan again, click New scan on Settings › Discovery.')).toBeTruthy());
     expect(screen.getByText('Failed')).toBeTruthy();
   });
 
@@ -223,11 +223,11 @@ describe('Discovery list: Delete clears the latest scan', () => {
   it('a clear HOPS refuses says why, and the row stays', async () => {
     const error = vi.spyOn(toast, 'error');
     getLatestScan.mockResolvedValue(answer(latest({ source: 'file', ranges: undefined, intensity: undefined })));
-    mocked.clearScan.mockRejectedValue(new Error('A scan is running. Cancel it first, then clear it.'));
+    mocked.clearScan.mockRejectedValue(new Error('This check is still running. Cancel the check first, then clear it.'));
     render(Page);
     await waitFor(() => expect(button('delete')).toBeTruthy());
     button('delete')!.click();
-    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't delete the check: A scan is running. Cancel it first, then clear it."));
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't delete the check: This check is still running. Cancel the check first, then clear it."));
     expect(rows()).toHaveLength(1);
     error.mockRestore();
   });

@@ -7,11 +7,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
 // Discovery's words (owner, item 5: "Store the fact, word it when shown"; words.go's pattern): every kind is
@@ -32,13 +35,13 @@ func scanFailureWords(kind, source string, minutes int) string {
 	}
 	switch kind {
 	case "invalid-targets":
-		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan. Click New scan in Settings › " +
+		return "HOPS couldn't start this scan: its addresses aren't ones HOPS can scan. Click New scan on Settings › " +
 			"Discovery and type the addresses again"
 	case "shutdown":
-		return "The scan was stopped because HOPS shut down, so it didn't finish. Start it again"
+		return "The scan was stopped because HOPS shut down, so it didn't finish. To scan again, " + discovery.NewScanHow
 	case "time-limit":
-		return fmt.Sprintf("The scan stopped after reaching the %d-minute limit (Settings › Discovery); results found so "+
-			"far are kept but the scan is incomplete", minutes)
+		return "The scan stopped after reaching its time limit of " + timeLimitWords(minutes) + ", so it is incomplete; " +
+			"the results found so far are kept. To give scans more time: " + longestScanHow + "; then " + discovery.NewScanHow
 	case "restarted":
 		return discovery.RestartedScanReason
 	case "stopped":
@@ -46,7 +49,17 @@ func scanFailureWords(kind, source string, minutes int) string {
 	case "not-started":
 		return discovery.StartFailedText
 	}
-	return unrecognised("The scan failed", kind) + ". Start it again"
+	return unrecognised("The scan failed", kind) + ". To scan again, " + discovery.NewScanHow
+}
+
+// longestScanHow is how to change Longest scan, the time limit of a scan and of a file check (R3.7c c5: the real
+// place, as backupNumberHow says Number of backups kept's).
+var longestScanHow = "Settings › Global settings › Discovery › " + SettingLabel(settings.KeyDiscoveryMaxScanMinutes) +
+	", change it, and click Save"
+
+// timeLimitWords is a scan's time limit in the one wording of a length of time ("30 minutes", "1 hour 30 minutes").
+func timeLimitWords(minutes int) string {
+	return hopstime.DurationWords(time.Duration(minutes) * time.Minute)
 }
 
 // fileCheckFailureWords says why a check of the addresses in a file failed: a check, never a scan, started again
@@ -57,8 +70,9 @@ func fileCheckFailureWords(kind string, minutes int) string {
 	case "shutdown":
 		return "The check of your file's addresses was stopped because HOPS shut down, so it didn't finish. " + again
 	case "time-limit":
-		return fmt.Sprintf("The check of your file's addresses stopped after reaching the %d-minute limit (Settings › "+
-			"Discovery); the sites found so far are kept, but the check is incomplete", minutes)
+		return "The check of your file's addresses stopped after reaching its time limit of " + timeLimitWords(minutes) +
+			", so it is incomplete; the sites found so far are kept, and the rest are under Not checked. To give checks " +
+			"more time: " + longestScanHow + "; then " + strings.ToLower(again[:1]) + again[1:]
 	case "restarted":
 		return "HOPS restarted before the check of your file's addresses finished. " + again + "."
 	case "stopped":
@@ -484,7 +498,7 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 		return "Your detector " + quoted(w.Subject) + " was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors."
 	},
 	scanfacts.WarnDomainUnusable: func(Warning, warningContext) string {
-		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Start a new scan and type it again in Your domain. " + plainerr.LogsHaveReason + "."
+		return "HOPS didn't try links on your domain: this scan's domain isn't one HOPS can use. Click New scan on Settings › Discovery and type it again in Your domain. " + plainerr.LogsHaveReason + "."
 	},
 	scanfacts.WarnNameLinkNotReverted: func(w Warning, _ warningContext) string {
 		return discovery.NameLinkNotReverted(w.Count)

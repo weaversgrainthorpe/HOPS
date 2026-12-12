@@ -272,7 +272,7 @@ func TestCancelSaysWhatHappenedToTheLatestScan(t *testing.T) {
 
 	// Left running with nothing working on it: marked failed, with why.
 	if code, resp := cancelScan(c); code != http.StatusOK || resp["result"] != "stopped" ||
-		resp["message"] != "HOPS had already stopped working on this scan, so it is marked as failed. Start it again if you need it." {
+		resp["message"] != "HOPS had already stopped working on this scan, so it is marked as failed. If you need it, click New scan on Settings › Discovery to scan again." {
 		t.Fatalf("stuck: %d %v", code, resp)
 	}
 	if s := latestScanOrNil(t, c); s["state"] != discovery.StateFailed || s["failure"] != scanfacts.FailStopped ||
@@ -281,7 +281,7 @@ func TestCancelSaysWhatHappenedToTheLatestScan(t *testing.T) {
 	}
 	fileCheckInTables(t, tables)
 	if code, resp := cancelScan(c); code != http.StatusOK || resp["result"] != "stopped" ||
-		resp["message"] != "HOPS had already stopped working on this check, so it is marked as failed. Give HOPS the file again if you need it checked." {
+		resp["message"] != "HOPS had already stopped working on this check, so it is marked as failed. Give HOPS the file again in Settings › Discovery › Sites from a file if you need it checked." {
 		t.Fatalf("stuck check: %d %v", code, resp)
 	}
 	if code, resp := cancelScan(c); code != http.StatusOK || resp["message"] != "This check had already finished, so there was nothing to cancel." {
@@ -384,12 +384,12 @@ func TestClearEmptiesTheLatestScan(t *testing.T) {
 	}
 	fileCheckInTables(t, tables)
 	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusConflict ||
-		resp["error"] != "This check is still running. Cancel it first, then clear it." {
+		resp["error"] != "This check is still running. Cancel the check first, then clear it." {
 		t.Fatalf("busy check: %d %v", code, resp)
 	}
 	run := startedInTables(t, tables)
 	if code, resp := c.do(http.MethodDelete, "/api/discovery/scan", nil); code != http.StatusConflict ||
-		resp["error"] != "This scan is still running. Cancel it first, then clear it." {
+		resp["error"] != "This scan is still running. Cancel the scan first, then clear it." {
 		t.Fatalf("busy scan: %d %v", code, resp)
 	}
 	r.discoveryOrch.Release()

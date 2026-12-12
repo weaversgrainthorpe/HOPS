@@ -1100,11 +1100,11 @@ describe('Delete', () => {
 
   it("a Delete HOPS refuses is said, and the page stays", async () => {
     serve(latestScan());
-    m.clearScan.mockRejectedValue(new Error('HOPS is still working on the scan. Cancel it first.'));
+    m.clearScan.mockRejectedValue(new Error('This scan is still running. Cancel the scan first, then clear it.'));
     const error = vi.spyOn(toast, 'error');
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't delete the scan: HOPS is still working on the scan. Cancel it first."));
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't delete the scan: This scan is still running. Cancel the scan first, then clear it."));
     expect(goto).not.toHaveBeenCalledWith('/settings/discovery');
     error.mockRestore();
   });

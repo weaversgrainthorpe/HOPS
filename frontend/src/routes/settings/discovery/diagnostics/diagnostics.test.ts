@@ -144,7 +144,7 @@ describe("Diagnostics reads the scan's state (review 3.7b M1)", () => {
   const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
   it('a failed scan with nothing found says why it stopped, never "found no web pages" or "every web page matched"', async () => {
-    const why = 'The scan stopped because HOPS shut down, so it didn\'t finish. Start it again';
+    const why = 'The scan stopped because HOPS shut down, so it didn\'t finish. To scan again, click New scan on Settings › Discovery';
     m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'failed', failure: 'shutdown', failureWords: why }),
       gatewayMissing: "This scan stopped before HOPS saved what it found on this computer's gateway." }));
     render(Page);
@@ -157,7 +157,7 @@ describe("Diagnostics reads the scan's state (review 3.7b M1)", () => {
   });
 
   it("a scan that ran out of time marks its counts as partway, under the scan's own words", async () => {
-    const why = 'The scan stopped after reaching the 60-minute limit (Settings › Discovery); results found so far are kept but the scan is incomplete';
+    const why = 'The scan stopped after reaching its time limit of 1 hour, so it is incomplete; the results found so far are kept. To give scans more time: Settings › Global settings › Discovery › Longest scan, change it, and click Save; then click New scan on Settings › Discovery';
     m.getDiagnostics.mockResolvedValue(answer({ scan: latest({ state: 'failed', failure: 'time-limit', failureWords: why }),
       summary: [immich] }));
     render(Page);

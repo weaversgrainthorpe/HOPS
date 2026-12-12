@@ -473,11 +473,15 @@ func (o *Orchestrator) SettleTables() (stuck bool, err error) {
 }
 
 // RestartedScanReason is what the latest scan, left unfinished by a restart, says on its page (Start).
-const RestartedScanReason = "HOPS restarted before this scan finished. Start it again."
+const RestartedScanReason = "HOPS restarted before this scan finished. To scan again, " + NewScanHow + "."
 
 // StuckScanReason is why the latest scan, left running with no worker, was marked failed (SettleTables;
 // Task 119).
-const StuckScanReason = "HOPS stopped working on this scan before it finished, so it is marked as failed. Start it again if you need it."
+const StuckScanReason = "HOPS stopped working on this scan before it finished, so it is marked as failed. If you need it, " +
+	NewScanHow + " to scan again."
+
+// NewScanHow is where a scan is started again (R3.7c c5: every "start it again" says where and how).
+const NewScanHow = "click New scan on Settings › Discovery"
 
 // scanDomain is the Your domain a network scan tries links on: the one the
 // scan was started with (ScanParams.Domain), never the remembered value in
