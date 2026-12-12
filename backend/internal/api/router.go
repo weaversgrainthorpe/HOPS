@@ -81,8 +81,10 @@ type Router struct {
 	rateLimiter     *RateLimiter
 	lookupLimiter   *RateLimiter  // POST /api/lookup per client (lookup_handlers.go)
 	lookupSlots     chan struct{} // POST /api/lookup: at most this many at once
-	// fileUploadSlot: one file upload read at a time (each holds up to 5 MiB
-	// of text, twice, while its addresses are picked out).
+	// fileUploadSlot: one file upload read at a time (each holds up to the
+	// Largest import file setting's size of text, once, while its addresses
+	// are picked out; a body sent without its length, up to about twice that
+	// while it is read: discovery.ReadAddresses).
 	fileUploadSlot chan struct{}
 	backupManager  *database.BackupManager
 	startTime      time.Time

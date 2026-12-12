@@ -5,7 +5,10 @@ package discovery
 // once, in pieces, into one copy of its text, never a second; a data: address (a bookmark's ICON="data:image/png;
 // base64,…", a picture inside a page) is dropped as it is read, because it is a picture, never a site, and in a
 // bookmarks export it is most of the file. While the text is read for addresses, the collector runs more often,
-// so the work's leftovers never pile up to another copy of the file.
+// so the work's leftovers never pile up to another copy of the file. One copy needs the upload's length up front
+// (the browser always sends it); a body sent without one (a hand-made chunked request) grows its copy as it is
+// read, so for a moment, as it grows, up to about twice its text is held (still within the size limit: the
+// caller's http.MaxBytesReader).
 
 import (
 	"io"
@@ -34,7 +37,8 @@ func ReadAddresses(r io.Reader, size int64) (Extracted, error) {
 	return ExtractAddresses(text), nil
 }
 
-// readFileText reads r into one string, data: addresses dropped (dataURIDropper).
+// readFileText reads r into one string, data: addresses dropped (dataURIDropper): made once at size when size is
+// known, else grown as it is read (up to about twice the text while it grows).
 func readFileText(r io.Reader, size int64) (string, error) {
 	var out strings.Builder
 	if size > 0 {
