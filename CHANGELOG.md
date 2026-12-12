@@ -476,7 +476,9 @@ background picker and message in HOPS look and read the same.
   lists the rest as not checked. A file can be as big as **Largest import
   file** (Settings › Global settings › Uploads, 50 MB unless you changed
   it). An internet site is followed through up to 3 redirects, never into
-  your home network. HOPS never keeps the file. A note says how many
+  your home network, and its security certificate is checked: one that
+  isn't valid is listed by its address, with nothing used from its page,
+  and says so. HOPS never keeps the file. A note says how many
   addresses your file had and where they went, naming only the groups that
   have some; when none became a result, it says so first, and why. Each
   group opens to show its addresses, with why.

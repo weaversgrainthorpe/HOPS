@@ -174,7 +174,7 @@
     {#if fileLimit !== undefined}Any text file up to {formatMB(fileLimit)} (the Largest import file setting, on Settings ›
     Global settings › Uploads).{:else}Any text file up to the size set in Largest import file, on Settings › Global
     settings › Uploads.{/if} HOPS picks out the web addresses in it and checks every one, on your
-    home network or on the internet: it opens each page to read its name and copies its icon into HOPS. It checks up to
+    home network or on the internet: it opens each page to read its name and copies its icon into HOPS. An internet site's security certificate is checked: if it isn't valid, its row is named by its address and HOPS uses nothing from its page. It checks up to
     {formatCount(FILE_SITE_LIMIT)} sites from one file and lists the rest as not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to.
     {ALREADY_RULE}
   </p>

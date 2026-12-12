@@ -3100,7 +3100,8 @@ you change it, on **Settings › Global settings › Uploads**). HOPS picks out
 the web addresses in it and checks every one, on your home network (such as
 `nas.lan` or `192.168.1.20:8080`) or on the internet (such as
 `https://example.com`): it opens each page to read its name and copies its
-icon into HOPS. It checks up to 1,000 sites from one file and lists the rest
+icon into HOPS (not from an internet site whose security certificate isn't
+valid: see below). It checks up to 1,000 sites from one file and lists the rest
 as not checked. Behind a reverse proxy, a site's name is used, not the
 address it forwards to.
 
@@ -3182,6 +3183,16 @@ What HOPS keeps and checks:
   the services you've opened to the internet or the router's own pages. A
   site on your home network is followed through 1 redirect, on the same
   name only.
+- **An internet site's security certificate is checked.** HOPS checks the
+  certificate of every internet site, as your browser does, and of every
+  site it redirects to. If one isn't valid, the site is still listed, but
+  HOPS uses nothing from its page: the row is named by its address, gets
+  no icon from the site, and says *Its security certificate isn't valid,
+  so HOPS didn't use its name or icon. Check the site before adding it.*
+  Open its address in your browser to see what is wrong before you tick
+  it; if you add it, give it a name and an icon in its **Edit…**. A site
+  on your home network's certificate isn't checked: home sites often use
+  certificates they made themselves.
 - **Backups.** A backup keeps the latest check whole, like a scan: its
   results and every group.
 - **Big files take a while.** HOPS asks your DNS server at most 15

@@ -141,7 +141,13 @@ What protects the network HOPS sits on:
   isn't connected to: a redirect there goes through your router like any
   internet address, and reaches whatever your router lets HOPS's computer
   reach there, such as the services you've opened to the internet or the
-  router's own pages. The results are kept like a scan's,
+  router's own pages. An internet site's security certificate is checked,
+  as your browser checks it: its page's, every redirect's and its icon's,
+  while checking and when you click **Add**. When one isn't valid, the
+  site is listed by its address with nothing used from its page (no name,
+  no icon), and its row says so. A
+  site on your home network's certificate isn't checked, because home-made
+  certificates are the norm there. The results are kept like a scan's,
   until the next scan or check, or **Clear**. See
   [Sites from a file](USER_GUIDE.md#sites-from-a-file).
 - **No telemetry.** HOPS never contacts its author or any other service on
