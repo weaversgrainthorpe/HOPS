@@ -182,7 +182,20 @@ test.describe('Default (…) and Reset to default', () => {
       // With the name, above the explanation: on the name's own line where both fit, else straight under it.
       const [nameBox, tagBox, descBox] = [await top.locator('label, span[id]').first().boundingBox(), await tags.boundingBox(), await row.locator('.desc').boundingBox()];
       expect(tagBox!.y + tagBox!.height, `${key}: the tag is above the explanation`).toBeLessThanOrEqual(descBox!.y + 1);
-      expect(tagBox!.y - (nameBox!.y + nameBox!.height), `${key}: the tag is with the name`).toBeLessThan(16);
+      if ((await top.locator('.name-why').count()) === 0) {
+        expect(tagBox!.y - (nameBox!.y + nameBox!.height), `${key}: the tag is with the name`).toBeLessThan(16);
+      } else {
+        // A row that can't be changed for now says why after its name (owner, 2026-12-12), and its tags follow the
+        // two as one run: each straight after (or under) what comes before it, the first after the name and why.
+        const gaps = await top.evaluate((el) =>
+          Array.from(el.querySelectorAll(':scope > .badge')).map((b) => {
+            const prev = b.previousElementSibling!.getBoundingClientRect();
+            return b.getBoundingClientRect().top - prev.bottom;
+          })
+        );
+        expect(gaps.length, `${key}: has its tags`).toBeGreaterThan(0);
+        for (const g of gaps) expect(g, `${key}: the tags follow the name and why as one run`).toBeLessThan(16);
+      }
       const wrapped = tagBox!.y >= nameBox!.y + nameBox!.height - 1;
       // "Default" is said nowhere else in the row's own text: not in the small print, not in a note.
       const small = (await row.locator('.meta').innerText()).trim();

@@ -99,9 +99,10 @@ test.describe('Send logs to a syslog server', () => {
 			await listener.close();
 		}
 	});
-	// While sending is Off, Port, Protocol, Lowest level and Server certificate can't be changed, and they look it:
-	// the name and the control are dimmed as every disabled control in HOPS is, the reason is at full strength,
-	// and so does the Send a test line row, straight under Server. Looked at on the dark and the light theme.
+	// While sending is Off, Port, Protocol, Lowest level and Server certificate can't be changed, and they look it
+	// (owner, 2026-12-12, option a): only the control is disabled, dimmed as every disabled control in HOPS is; the
+	// name, the reason said after it, the tags, the note and the explanation are at full strength and easy to read.
+	// So does the Send a test line row, straight under Server. Looked at on the dark and the light theme.
 	for (const theme of ['dark', 'light'] as const) {
 		test(`${theme}: while sending is Off, the rows that can't be changed look unavailable, and the reason stays easy to read`, async ({ page }, testInfo) => {
 			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
@@ -162,14 +163,27 @@ test.describe('Send logs to a syslog server', () => {
 				const row = page.locator(`[data-setting="${key}"]`);
 				const name = row.locator('.label-text label');
 				const control = row.locator(`[id="setting-${key}"]`);
-				// Dimmed: the name and the control, by the one amount; the control refuses the pointer.
-				expect(await strength(name), `${key}: the name is dimmed`).toBeCloseTo(dim, 2);
+				// Only the control is dimmed, by the one amount; it is disabled (never only read-only) and refuses the
+				// pointer. Dimmed, and still readable (a disabled thing keeps 3:1).
 				expect(await strength(control), `${key}: the control is dimmed`).toBeCloseTo(dim, 2);
 				expect(await control.evaluate((el) => getComputedStyle(el).cursor), `${key}: the pointer says no`).toBe('not-allowed');
-				expect(await control.evaluate((el) => (el as HTMLInputElement).disabled || (el as HTMLInputElement).readOnly)).toBe(true);
-				// Dimmed, and still readable (a disabled thing keeps 3:1).
+				expect(await control.evaluate((el) => (el as HTMLInputElement).disabled)).toBe(true);
+				expect(await contrast(control), `${key}: the dimmed control can still be read`).toBeGreaterThanOrEqual(3);
+				// The name is at full strength and easy to read (4.5:1), and says why straight after it.
+				expect(await strength(name), `${key}: the name is at full strength`).toBe(1);
 				const nameContrast = await contrast(name);
-				expect(nameContrast, `${key}: the dimmed name can still be read`).toBeGreaterThanOrEqual(3);
+				expect(nameContrast, `${key}: the name is easy to read`).toBeGreaterThanOrEqual(4.5);
+				const because = row.locator('.label-text .unavailable-why');
+				await expect(because).toHaveText('— only used while sending is On');
+				expect(await strength(because), `${key}: why, beside the name, is at full strength`).toBe(1);
+				expect(await contrast(because), `${key}: why, beside the name, is easy to read`).toBeGreaterThanOrEqual(4.5);
+				// Its tags too ("Default (…)", "Changed (default …)").
+				const tags = row.locator('.label-text .badge');
+				expect(await tags.count(), `${key}: has its tag`).toBeGreaterThan(0);
+				for (const tag of await tags.all()) {
+					expect(await strength(tag), `${key}: a tag is at full strength`).toBe(1);
+					expect(await contrast(tag), `${key}: a tag is easy to read`).toBeGreaterThanOrEqual(4.5);
+				}
 				// The reason is not dimmed, and is easy to read (4.5:1); so is the explanation.
 				const why = page.getByTestId(`read-only-${key}`);
 				await expect(why).toHaveText("Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can change this.");
@@ -189,7 +203,7 @@ test.describe('Send logs to a syslog server', () => {
 			// name where theirs is, its button where their controls are. No tag and no buttons of a setting.
 			const test = page.getByTestId('syslog-test');
 			const testName = test.locator('.label-text');
-			await expect(testName).toHaveText('Send a test line');
+			await expect(testName.locator('#syslog-test-name')).toHaveText('Send a test line');
 			await expect(test.locator('.desc')).toHaveText(
 				'Sends one line to the saved server now. With UDP, HOPS can\'t tell whether it arrived: look for "HOPS test line" on your syslog server. Settings › Logs shows how sending is going.'
 			);
@@ -206,12 +220,14 @@ test.describe('Send logs to a syslog server', () => {
 			await expect(test.locator('.badge')).toHaveCount(0);
 			await expect(test.getByRole('button')).toHaveCount(1);
 			await expect(group.locator('.setting-rows ~ *')).toHaveCount(0);
-			// Unavailable in the same look: the name and the button dimmed by the one amount (the button once, not
-			// twice), the reason and the explanation at full strength.
+			// Unavailable in the same look: the button dimmed by the one amount (once, not twice); its name, why beside
+			// it, the note and the explanation at full strength.
 			await expect(send).toBeDisabled();
 			expect(await strength(send), 'the button is dimmed once').toBeCloseTo(dim, 2);
-			expect(await strength(testName.locator('span')), 'the test row\'s name is dimmed').toBeCloseTo(dim, 2);
-			expect(await contrast(testName.locator('span')), 'the dimmed name can still be read').toBeGreaterThanOrEqual(3);
+			expect(await strength(testName.locator('#syslog-test-name')), 'the test row\'s name is at full strength').toBe(1);
+			expect(await contrast(testName.locator('#syslog-test-name')), 'the test row\'s name is easy to read').toBeGreaterThanOrEqual(4.5);
+			await expect(testName.locator('.unavailable-why')).toHaveText('— only while sending is On');
+			expect(await contrast(testName.locator('.unavailable-why')), 'why, beside the name, is easy to read').toBeGreaterThanOrEqual(4.5);
 			const hint = page.getByTestId('syslog-test-why');
 			await expect(hint).toHaveText("Sending is Off. To turn it on, type your syslog server's name or address in Server above and click Save. Then you can send a test line.");
 			expect(await strength(hint)).toBe(1);
@@ -232,10 +248,12 @@ test.describe('Send logs to a syslog server', () => {
 				expect(await strength(row.locator('.label-text label')), `${key}: On, the name is at full strength`).toBe(1);
 				expect(await strength(row.locator(`[id="setting-${key}"]`)), `${key}: On, the control is at full strength`).toBe(1);
 				await expect(page.getByTestId(`read-only-${key}`)).toHaveCount(0);
+				await expect(row.locator('.unavailable-why')).toHaveCount(0);
 			}
 			await expect(send).toBeEnabled();
 			expect(await strength(send), 'On: the button is at full strength').toBe(1);
-			expect(await strength(testName.locator('span')), 'On: the test row\'s name is at full strength').toBe(1);
+			expect(await strength(testName.locator('#syslog-test-name')), 'On: the test row\'s name is at full strength').toBe(1);
+			await expect(testName.locator('.unavailable-why')).toHaveCount(0);
 			await expect(page.getByTestId('syslog-test-why')).toHaveCount(0);
 			await group.screenshot({ path: testInfo.outputPath(`syslog-on-${theme}.png`) });
 		});
