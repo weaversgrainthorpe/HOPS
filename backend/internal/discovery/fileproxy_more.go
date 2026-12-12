@@ -196,11 +196,14 @@ func haproxyPairs(text string, c *pairCollector) {
 var (
 	apacheVHostRe = regexp.MustCompile(`(?is)<VirtualHost\b[^>]*>(.*?)</VirtualHost\s*>`)
 	apacheLineRe  = regexp.MustCompile(`(?im)^\s*(ServerName|ServerAlias|ProxyPass)\s+(.+?)\s*$`)
+	// apacheVHostOpenRe: "<VirtualHost" in any case.
+	apacheVHostOpenRe = regexp.MustCompile(`(?i)<virtualhost`)
 )
 
 // apachePairs reads Apache's settings (see the top of this file).
 func apachePairs(text string, c *pairCollector) {
-	if !strings.Contains(text, "ProxyPass") || !strings.Contains(strings.ToLower(text), "<virtualhost") {
+	// Looked for in place (c2c): a lower-case copy of the text was a second copy of the file.
+	if !strings.Contains(text, "ProxyPass") || !apacheVHostOpenRe.MatchString(text) {
 		return
 	}
 	// One <VirtualHost> and one line at a time (c2c): no list of them all; at most maxProxyPerBlock names and

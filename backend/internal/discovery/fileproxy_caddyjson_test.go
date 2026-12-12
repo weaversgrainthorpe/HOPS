@@ -165,12 +165,20 @@ func TestCaddyJSONBounded(t *testing.T) {
 		return b.String()
 	}
 	manyPieces := `{"apps":{"http":{"servers":{"s":{"routes":[` + strings.Repeat(`{},`, size/3) + `{}]}}}}}`
+	// oneValue: Caddy's JSON config with one route, and one more value n bytes long.
+	oneValue := func(n int) string {
+		return `{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["a.example.com"]}],` +
+			`"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"192.0.2.1:80"}]}]}]}}}},"x":"` + strings.Repeat("a", n) + `"}`
+	}
 	cases := map[string]string{
 		"routes nested 40 deep":          nested(40),
 		"JSON nested 70 routes deep":     nested(70),
 		"5 MB of empty routes":           manyPieces,
 		"JSON nested 5 MB deep, cut off": strings.Repeat(`{"apps":{"servers":`, size/19+1)[:size],
 		"one route, very many names":     wide(),
+		// c2c: decoding copies a value, so one as big as the file is refused; one just under the limit is read.
+		"one value of 5 MB":              oneValue(size),
+		"one value just under the limit": oneValue(maxJSONValueBytes - 2),
 	}
 	for name, text := range cases {
 		var before, after runtime.MemStats
@@ -191,6 +199,14 @@ func TestCaddyJSONBounded(t *testing.T) {
 			// Past maxCaddyJSONDepth the upstream isn't reached (counted); the name still is.
 			if len(ex.Proxies) != 0 || ex.ProxyTooDeep != 1 || !slices.Contains(hostPorts(ex), "|deep.example.com|0|") {
 				t.Errorf("%s: %q %q, too deep %d", name, hostPorts(ex), pairTexts(ex.Proxies), ex.ProxyTooDeep)
+			}
+		case "one value of 5 MB":
+			if ex.Refused != jsonTooLongText || !strings.Contains(jsonTooLongText, "longer than 1 MB") {
+				t.Errorf("%s: refused = %q", name, ex.Refused)
+			}
+		case "one value just under the limit":
+			if ex.Refused != "" || !slices.Contains(pairTexts(ex.Proxies), "a.example.com -> http://192.0.2.1:80") {
+				t.Errorf("%s: refused = %q, pairs %q", name, ex.Refused, pairTexts(ex.Proxies))
 			}
 		case "JSON nested 70 routes deep":
 			if ex.Refused != jsonTooDeepText {
@@ -306,5 +322,36 @@ func TestJSONUnreadableWordsMatchThePage(t *testing.T) {
 		if !strings.Contains(string(b), w) {
 			t.Errorf("fileSites.ts doesn't say, word for word: %q", w)
 		}
+	}
+}
+
+// readOnlyBytes (c2b) lets the JSON reader look at the text's own bytes, never a copy (a file may be 200 MB). c2c:
+// that is safe only while nothing writes to them. Here the text is a constant, which Go keeps in memory the process
+// may not write: a write by json.Valid, json.Unmarshal or jsonTooBig would stop the test binary, not pass. The
+// escapes make the decoder unquote strings, the one place it might have worked in place. A text built at run time is
+// compared before and after.
+const readOnlyCaddyJSON = `{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["café.example.com","a\"b.example.com"]}],` +
+	`"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"192.0.2.1:80"}]}],"note":"tab\there\nline \\ slash \/ 😀"}]}}}}}`
+
+const readOnlyNPMJSON = `[{"domain_names":["nas.example.com","xé.example.com"],"forward_host":"192.0.2.5","forward_port":5000,` +
+	`"advanced_config":"location / {\n\tproxy_set_header \"X\" 1;\n}"}]`
+
+func TestReadJSONDocNeverWritesTheText(t *testing.T) {
+	for _, text := range []string{readOnlyCaddyJSON, readOnlyNPMJSON, `{"apps":{"http":{"servers":{"a":"é" broken`} {
+		doc := readJSONDoc(text)
+		if doc.refused != "" {
+			t.Fatalf("refused: %s", doc.refused)
+		}
+		built := strings.Clone(text)
+		readJSONDoc(built)
+		if built != text {
+			t.Errorf("the text changed while it was read as JSON:\n%q\n%q", built, text)
+		}
+	}
+	if doc := readJSONDoc(readOnlyCaddyJSON); doc.v == nil || !doc.caddy {
+		t.Errorf("Caddy's JSON wasn't decoded: %+v", doc)
+	}
+	if doc := readJSONDoc(readOnlyNPMJSON); doc.v == nil {
+		t.Errorf("the Nginx Proxy Manager export wasn't decoded: %+v", doc)
 	}
 }

@@ -277,6 +277,10 @@ func craftedFiles() map[string]func(size int) string {
 		"caddy, many blocks with a matcher": func(n int) string {
 			return build(n, "", "s%[1]d.example.com {\n\t@m host n%[1]d.example.com\n\treverse_proxy @m 192.0.2.1:80\n}\n")
 		},
+		"caddy json, one value as big as the file": func(n int) string {
+			return `{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["a.example.com"]}],` +
+				`"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"192.0.2.1:80"}]}]}]}}}},"x":"` + strings.Repeat("a", n) + `"}`
+		},
 		"traefik, keys nested deeper and deeper": func(n int) string {
 			var b strings.Builder
 			b.WriteString("rule: Host(`a.example.com`)\n")

@@ -1399,16 +1399,20 @@ const maxCaddyJSONDepth = 32
 // Fixed limits on decoding a JSON file (not settings). Decoding builds a
 // value for every piece of the file, so a file built to use up memory is
 // refused before it is decoded: more than maxJSONPieces pieces (values,
-// objects and lists), or parts nested more than maxJSONDepth deep. A real
-// Caddy config or Nginx Proxy Manager export uses a small part of each.
+// objects and lists), parts nested more than maxJSONDepth deep, or one value
+// longer than maxJSONValueBytes (c2c: decoding copies it, so one value as big
+// as the file would hold the file twice). A real Caddy config or Nginx Proxy
+// Manager export uses a small part of each.
 const (
-	maxJSONPieces = 250_000
-	maxJSONDepth  = 256
+	maxJSONPieces     = 250_000
+	maxJSONDepth      = 256
+	maxJSONValueBytes = 1 << 20
 )
 
 var (
 	jsonTooManyText = "HOPS didn't read this file: it holds far more pieces than a real Caddy or Nginx Proxy Manager file. Save it from your proxy again, or paste only the addresses."
 	jsonTooDeepText = fmt.Sprintf("HOPS didn't read this file: its parts are nested more than %d deep, which a real Caddy or Nginx Proxy Manager file never is. Save it from your proxy again, or paste only the addresses.", maxJSONDepth)
+	jsonTooLongText = fmt.Sprintf("HOPS didn't read this file: one of its values is longer than %d MB, which a real Caddy or Nginx Proxy Manager file never holds. Save it from your proxy again, or paste only the addresses.", maxJSONValueBytes>>20)
 )
 
 // Caddy's JSON config's markers in their places: "apps": {, "http": { and
@@ -1466,9 +1470,20 @@ func readJSONDoc(text string) jsonDoc {
 	return jsonDoc{v: v, caddy: caddy}
 }
 
-// readOnlyBytes is t's own bytes, not a copy, for the JSON reader (json.Valid
-// and json.Unmarshal only read their input; Unmarshal copies what it keeps).
-// Nothing may write to them: a Go string never changes.
+// readOnlyBytes is t's own bytes, not a copy, for the JSON reader: a copy of a
+// 200 MB file would hold it twice. Safe because (checked for c2c):
+//   - the text outlives the view: the view points into the text's own memory,
+//     so the collector keeps the text while the view is in use, and the view
+//     never leaves readJSONDoc;
+//   - nothing writes to it: readJSONDoc gives it only to jsonTooBig (reads),
+//     json.Valid and json.Unmarshal. encoding/json only reads its input
+//     (Unmarshal unquotes a string into a new buffer and copies what it
+//     keeps); its v2 form, in Go behind GOEXPERIMENT=jsonv2, never writes a
+//     buffer the caller gave it (jsontext's decodeBuffer, d.rd == nil).
+//
+// TestReadJSONDocNeverWritesTheText reads a constant, held where the process
+// may not write: a write would stop the test binary, so a Go update that wrote
+// to its input would be caught there.
 func readOnlyBytes(t string) []byte {
 	if t == "" {
 		return nil
@@ -1498,7 +1513,8 @@ func looksJSON(t string) bool {
 func jsonTooBig(b []byte) string {
 	depth, pieces := 0, 0
 	inStr, esc := false, false
-	for _, c := range b {
+	strAt := 0 // where the string being read started
+	for i, c := range b {
 		if inStr {
 			switch {
 			case esc:
@@ -1508,11 +1524,14 @@ func jsonTooBig(b []byte) string {
 			case c == '"':
 				inStr = false
 			}
+			if i-strAt > maxJSONValueBytes {
+				return jsonTooLongText
+			}
 			continue
 		}
 		switch c {
 		case '"':
-			inStr = true
+			inStr, strAt = true, i
 		case '{', '[':
 			pieces++
 			if depth++; depth > maxJSONDepth {

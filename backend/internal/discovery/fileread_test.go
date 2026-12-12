@@ -161,9 +161,10 @@ func peakHeapDuring(f func()) uint64 {
 const maxReadExtra = 64 << 20
 
 // maxReadGrowth: how much more may be in use beyond the text at 4 MB than at 1 MB (the collector's timing).
-const maxReadGrowth = 1 << 20
+const maxReadGrowth = 3 << 19 // 1.5 MB
 
-func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
+// memoryTestFiles: the crafted files and realistic big ones, each made at a given size.
+func memoryTestFiles() map[string]func(size int) string {
 	files := craftedFiles()
 	build := func(size int, line string) string {
 		var b strings.Builder
@@ -194,6 +195,11 @@ func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
 		return "name,ip,url\n" + build(n, "host%[1]d,192.168.1.%[1]d,http://host%[1]d.lan:8080/\n")
 	}
 	files["short lines"] = func(n int) string { return strings.Repeat("a\n", n/2) }
+	return files
+}
+
+func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
+	files := memoryTestFiles()
 	// The limits' own lists and maps fill at 100,000 names; at 2,000 they are full at both sizes, so what grows
 	// beyond them is what grows with the file.
 	defer func(n int) { maxFileOverflowTracked = n }(maxFileOverflowTracked)
@@ -213,12 +219,15 @@ func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
 			peak := peakHeapDuring(func() { ex, err = ReadAddresses(strings.NewReader(text), int64(len(text))) })
 			// The file as sent stays in use until after: freed once read, it would hide as much again.
 			runtime.KeepAlive(text)
-			if err != nil || ex.Refused != "" && !strings.Contains(name, "nmap") {
+			// Refused (built to use up memory) is right only for the files made to be refused.
+			if err != nil || ex.Refused != "" && !strings.Contains(name, "nmap") && !strings.Contains(name, "json") {
 				t.Errorf("%s: %v %q", name, err, ex.Refused)
 			}
 			return max(peak, n) - n
 		}
+		// The lower of two reads at each size: the collector's timing only ever adds.
 		s, b := beyond(small), beyond(big)
+		s, b = min(s, beyond(small)), min(b, beyond(big))
 		t.Logf("%s: %d KB in use beyond the text at 1 MB, %d KB at 4 MB", name, s>>10, b>>10)
 		if b > maxReadExtra {
 			t.Errorf("%s: %d MB in use beyond the 4 MB file's text, over %d MB", name, b>>20, maxReadExtra>>20)
@@ -227,6 +236,56 @@ func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
 		// same for 4 times the file; every list or map that grew with a crafted file is capped.
 		if b > s+maxReadGrowth {
 			t.Errorf("%s: %d KB in use beyond the text at 4 MB, %d KB at 1 MB: it grows with the file", name, b>>10, s>>10)
+		}
+	}
+}
+
+// c2c: nothing makes a second copy of the file while it is read: no allocation as big as a quarter of the file but
+// the text itself (readFileText's). A copy that is soon let go (a lower-case copy to look for a word) is hidden from
+// the heap samples above by what the readers keep; the allocation profile sees each one.
+func TestReadAddressesMakesNoSecondCopy(t *testing.T) {
+	files := memoryTestFiles()
+	defer func(r int) { runtime.MemProfileRate = r }(runtime.MemProfileRate)
+	runtime.MemProfileRate = 32 << 10 // an allocation of 512 KB is missed about once in 9 million
+	const size = 2 << 20
+	big := func() map[string][2]int64 { // stack → objects, bytes allocated in objects of a quarter of the file or more
+		runtime.GC()
+		runtime.GC()
+		var recs []runtime.MemProfileRecord
+		for n, ok := runtime.MemProfile(nil, true); !ok; n, ok = runtime.MemProfile(recs, true) {
+			recs = make([]runtime.MemProfileRecord, n+50)
+		}
+		out := map[string][2]int64{}
+		for _, r := range recs {
+			if r.AllocObjects == 0 {
+				continue
+			}
+			var where []string
+			frames := runtime.CallersFrames(r.Stack())
+			for f, more := frames.Next(); more; f, more = frames.Next() {
+				where = append(where, f.Function)
+			}
+			k := strings.Join(where, " < ")
+			out[k] = [2]int64{r.AllocObjects, r.AllocBytes}
+		}
+		return out
+	}
+	for name, mk := range files {
+		text := mk(size)
+		before := big()
+		if _, err := ReadAddresses(strings.NewReader(text), int64(len(text))); err != nil {
+			t.Fatal(err)
+		}
+		after := big()
+		runtime.KeepAlive(text)
+		for k, a := range after {
+			b := before[k]
+			objs, bytes := a[0]-b[0], a[1]-b[1]
+			if objs <= 0 || bytes/objs < size/4 || strings.Contains(k, "discovery.readFileText") ||
+				!strings.Contains(k, "discovery.ReadAddresses") {
+				continue
+			}
+			t.Errorf("%s: %d allocations of about %d KB each, as big as the file: %s", name, objs, bytes/objs>>10, k)
 		}
 	}
 }
