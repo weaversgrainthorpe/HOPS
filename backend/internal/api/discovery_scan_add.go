@@ -215,11 +215,16 @@ func (r *Router) handleScanAdd(w http.ResponseWriter, req *http.Request) {
 			writeAPIError(w, rowTileRefusal(it.Name, it.Link.URL, problem))
 			return
 		}
-		if other, twice := atAddress[it.Link.URL]; twice {
+		// The same address by the one rule (store.LinkKey), as Added and Already a tile compare.
+		same := store.LinkKey(it.Link.URL)
+		if same == "" {
+			same = it.Link.URL
+		}
+		if other, twice := atAddress[same]; twice {
 			writeJSONError(w, addSameAddressWords(other, it.Name, it.Link.URL), http.StatusBadRequest)
 			return
 		}
-		atAddress[it.Link.URL] = it.Name
+		atAddress[same] = it.Name
 		if pageIcon {
 			pageIcons = append(pageIcons, i)
 		}

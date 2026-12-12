@@ -1,11 +1,13 @@
 /**
  * Already on your dashboards (Task 142, shown on the row since Task 146; one rule since Task 164: a tile
- * there has the same web address as the row's Tile address or one of its other paths): a found link that
- * matches a tile's link on any dashboard stays in the list, marked "Already a tile (n)", and is never ticked for
- * you (it would be a duplicate, not a discovery). Its mark opens to each tile that uses it, with the
- * shared Locate (PlacesList). Both kinds of job use it: a network scan and a check of a file.
+ * there has the same web address). A row whose own address (its saved Tile address) a tile has is Added: HOPS
+ * works that out (store.LinkKey, the same rule) and the row is read-only. Any other row that a tile matches
+ * by the row's Tile address as typed, one of its other paths, or a tile's away link stays in the list, marked
+ * "Already a tile (n)", and is never ticked for you (it would be a duplicate, not a discovery). Its mark opens
+ * to each tile that uses it, with the shared Locate (PlacesList). Both kinds of job use it: a network scan and
+ * a check of a file (3.7c review S3: one "same address" rule for Added and Already a tile).
  *
- * Links are compared normalised: the scheme and the host in lower case, the usual port dropped, a
+ * Links are compared normalised (linkKey): the scheme and the host in lower case, the usual port dropped, a
  * final slash ignored, the path compared as written. The query and the fragment are ignored.
  */
 import type { TreeConfig } from '$lib/types/layout';
@@ -15,12 +17,20 @@ import type { Place } from '$lib/components/shared/PlacesList.svelte';
 import { formatCount } from '$lib/utils/formatCount';
 import { named } from '$lib/utils/untitled';
 
-/** The one rule, in the owner's words (Task 164): said in Help, on Sites from a file and on the results page. */
-export const ALREADY_RULE = 'A site is already on your dashboards when a tile there has the same web address.';
+/**
+ * The one rule, in the owner's words (Task 164), with which mark a row gets (3.7c review S3): said on Sites from
+ * a file and on the results page.
+ */
+export const ALREADY_RULE =
+	'A site is already on your dashboards when a tile there has the same web address (its row is marked Added), or has another page of the site or the same address as its away link (its row is marked Already a tile).';
 
 const USUAL_PORT: Record<string, string> = { 'http:': '80', 'https:': '443' };
 
-/** The comparison key of a link, or null when it isn't a web address. */
+/**
+ * The comparison key of a link, or null when it isn't a web address: THE "same address" rule. Twin of the
+ * server's store.LinkKey (backend/internal/store/linkkey.go); shared cases:
+ * backend/internal/store/testdata/link_key_cases.json.
+ */
 export function linkKey(raw: string | null | undefined): string | null {
 	const s = typeof raw === 'string' ? raw.trim() : '';
 	if (!s) return null;

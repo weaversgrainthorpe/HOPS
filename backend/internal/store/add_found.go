@@ -58,24 +58,23 @@ func (p *Pictures) SaveDashboardAdding(ctx context.Context, db *sql.DB, d *Dashb
 			}
 			it.Icon = a.Ref
 		}
+		// A tile with the same address (the one rule: LinkKey) refuses the Add.
+		keys, err := tileLinkKeys(ctx, tx)
+		if err != nil {
+			return failure(saveFailed, "looking for a tile with the same address", err)
+		}
 		var refused error
 		d.Walk(func(_ *Tab, _ []*Item, it *Item) {
 			if refused != nil || !added[it.ID] || it.Link == nil {
 				return
 			}
-			var n int
-			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM link_tiles WHERE url = ?`, it.Link.URL).Scan(&n); err != nil {
-				refused = failure(saveFailed, "looking for a tile with the same address", err)
-				return
-			}
-			if n > 0 {
+			if isTileAddress(keys, it.Link.URL) {
 				refused = &AlreadyATile{ItemID: it.ID, URL: it.Link.URL}
 			}
 		})
 		if refused != nil {
 			return refused
 		}
-		var err error
 		tree, err = saveIn(ctx, tx, d, base, keptChoices{}, false)
 		return err
 	})

@@ -3018,24 +3018,30 @@ name, Tile address or category before adding it.
 - The ticked count and **Add** only take in the rows you can see. Ticks on
   rows the search hides are kept, and a line beside **Tick all** says how
   many there are and that they won't be added, with **Show all**.
-- **Added**: a row whose address is exactly the address of a tile on one of
-  your dashboards (a row you have just added, for example) has a tick mark
-  instead of a tick box and the mark **Added**, its fields can't be changed,
-  and it won't be added again. Pointing at **Added** says so. The count of
-  them shows beside the ticked count (*1 already added*).
-- **Already a tile (n)**: A site is already on your dashboards when a tile
-  there has the same web address. HOPS compares the row's **Tile address**
-  as it shows it (so if you type another one, or switch it to the address
-  or the name, the mark follows) and, for a site with several paths, its
-  other paths, with each tile's address and away address on any dashboard
-  (the same scheme, name and port, and the same path; the part after `?`
-  doesn't count). The address a proxy forwards to, or the one behind a
-  name, doesn't count: a tile cares only about the address in its own
-  address field. Such a row stays in its place in the list, with this mark
-  under its address. The number is how many tiles use it. Click the mark to
-  open the list of those tiles: each shows its dashboard, tab and folders,
-  how it matched (*same address*, *its away link*, or *another page of the
-  site (/admin)*), and **Locate**, which opens that dashboard and
+- A site is already on your dashboards when a tile there has the same web
+  address. Web addresses are the same when they have the same scheme,
+  name, port and path: capitals in the scheme and name, the usual port (80
+  for `http://`, 443 for `https://`), a final `/` and the part after `?`
+  don't count. The address a proxy forwards to, or the one behind a name,
+  doesn't count either: a tile cares only about the address in its own
+  address field. Such a row is marked **Added** or **Already a tile**:
+- **Added**: a tile on one of your dashboards has the row's own address
+  (its **Tile address** as saved; a row you have just added, for example).
+  The row has a tick mark instead of a tick box and the mark **Added**, its
+  fields can't be changed, and it won't be added again. Pointing at
+  **Added** says so. The count of them shows beside the ticked count (*1
+  already added*).
+- **Already a tile (n)**: a tile matches the row in another way: one of
+  the site's other paths is a tile's address (another page of the site),
+  or a tile's away address is the row's address. HOPS compares the row's
+  **Tile address** as it shows it, so if you type another one, or switch
+  it to the address or the name, the mark follows (a tile with the address
+  you typed marks the row **Added** once HOPS has saved it). Such a row
+  stays in its place in the list, with this mark under its address. The
+  number is how many tiles use it. Click the mark to open the list of
+  those tiles: each shows its dashboard, tab and folders, how it matched
+  (*another page of the site (/admin)*, *its away link*, or *same address*
+  while the address you typed isn't saved yet), and **Locate**, which opens that dashboard and
   highlights the tile, as Locate does in Dead links and Duplicates. These
   rows aren't ticked, and **Tick all** and **Tick all likely matches** leave
   them out; tick one by hand only if you want a second tile. A line above
@@ -3116,7 +3122,7 @@ address it forwards to.
    with that, and why. The places add up to that number:
    - sites in the list. The note also says how many of them are already
      on your dashboards: those are left unticked and marked **Already a
-     tile**, or **Added** when a tile has exactly that address (see
+     tile**, or **Added** when a tile has that same address (see
      [Reviewing a scan's results](#reviewing-a-scans-results));
    - **Other paths of a site in the list**: one site with several paths
      (your bookmarks of one Grafana, say) is one row; its other paths are
@@ -5152,7 +5158,9 @@ file.*
    scan): tick the new ones and click **Add *n* to dashboard** to add them
    as tiles. Sites already on your dashboards are marked **Already a tile**
    (or **Added**) and not ticked. A site is already on your dashboards when
-   a tile there has the same web address.
+   a tile there has the same web address (its row is marked **Added**), or
+   has another page of the site or the same address as its away address
+   (marked **Already a tile**).
 
 More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
 a file](#sites-from-a-file).

@@ -868,7 +868,7 @@ describe('already on your dashboards', () => {
     expect(tickOf(container, 3).checked).toBe(false);
     expect(tickOf(container, 4).checked).toBe(false);
     expect(screen.getByTestId('already-count').textContent).toBe('3 are already on your dashboards (left unticked).');
-    expect(screen.getByTestId('already-rule').textContent).toBe('A site is already on your dashboards when a tile there has the same web address.');
+    expect(screen.getByTestId('already-rule').textContent).toBe('A site is already on your dashboards when a tile there has the same web address (its row is marked Added), or has another page of the site or the same address as its away link (its row is marked Already a tile).');
   });
 
   it("Task 164: a row's Tile address switched to its address re-evaluates the mark: a tile there marks it, and its default tick goes", async () => {

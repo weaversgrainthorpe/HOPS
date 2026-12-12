@@ -115,7 +115,8 @@ type ShownResult struct {
 	// GatewayNote: this row is on this computer's gateway and the scan checked it: the gateway's words ("Your
 	// router (this computer's gateway)"); "" otherwise (labelGatewayRows).
 	GatewayNote string `json:"gatewayNote,omitempty"`
-	// Added: a tile has this result's address (its edited one when it has one), worked out now (R15).
+	// Added: a tile has this result's address (its edited one when it has one), worked out now by the one "same
+	// address" rule (LinkKey; R15).
 	Added bool `json:"added"`
 	// PageIconHeld: HOPS holds the picture of this row's page icon in memory from the scan, so the browser may ask
 	// HOPS for it (GET /api/discovery/scan/results/{id}/page-icon); never the page icon address itself (R1). Not
@@ -337,11 +338,16 @@ func readResults(ctx context.Context, q querier, s *LatestScan) error {
 // change to one row reads that row, not the whole scan; review 3.7b N7).
 func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) error {
 	at := map[int64]int{}
+	// Added: a tile has the row's own address (its edited one when it has one), by the one rule (LinkKey).
+	tiles, err := tileLinkKeys(ctx, q)
+	if err != nil {
+		return err
+	}
 	where, child, args := "", "", []any{}
 	if only > 0 {
 		where, child, args = "WHERE r.id = ?\n", "WHERE result_id = ? ", []any{only}
 	}
-	err := eachRow(ctx, q, `SELECT r.id, r.host, coalesce(h.name, ''), coalesce(r.port, 0), r.url, coalesce(d.builtin_key, ''),
+	err = eachRow(ctx, q, `SELECT r.id, r.host, coalesce(h.name, ''), coalesce(r.port, 0), r.url, coalesce(d.builtin_key, ''),
   d.id, r.confidence, coalesce(c.builtin_key, ''), r.category_id, r.name, coalesce(r.description, ''),
   coalesce(r.icon_choice, ''), coalesce(ic.builtin_key, ''), r.icon_id, coalesce(r.page_icon_url, ''),
   coalesce(r.http_code, 0), coalesce(r.server, ''), coalesce(r.name_source, ''), coalesce(r.file_address, ''),
@@ -353,7 +359,7 @@ func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) er
   coalesce(r.edit_check_must_contain, ''),
   coalesce(r.domain_check, ''), coalesce(r.domain_url, ''), coalesce(r.domain_address_url, ''), coalesce(r.domain_app, ''),
   coalesce(r.domain_error_code, 0), coalesce(r.domain_why, ''), coalesce(r.domain_target, ''), coalesce(r.domain_port, 0),
-  EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url)), r.edited, r.category_gone
+  r.edited, r.category_gone
 FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON d.id = r.detector_id
   LEFT JOIN discovery_categories c ON c.id = r.category_id LEFT JOIN icons ic ON ic.id = r.icon_id
   LEFT JOIN icons ei ON ei.id = r.edit_icon_id
@@ -371,8 +377,15 @@ FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON 
 			&e.Name, &e.URL, &e.Description, &editChoice, &editKey, &editIconID, &e.Colour, &e.Opacity, &e.TextOpacity,
 			&e.IconOpacity, &e.TextColour, &e.IconBacking, &e.OpenMode, &e.Size, &e.AwayURL, &status, &e.CheckTimeoutSeconds,
 			&e.CheckMustContain,
-			&dc.Outcome, &dc.URL, &dc.AddressURL, &dc.App, &dc.ErrorCode, &dc.Why, &dc.Target, &dc.Port, &added, &edited, &gone); err != nil {
+			&dc.Outcome, &dc.URL, &dc.AddressURL, &dc.App, &dc.ErrorCode, &dc.Why, &dc.Target, &dc.Port, &edited, &gone); err != nil {
 			return err
+		}
+		address := r.URL
+		if e.URL != "" {
+			address = e.URL
+		}
+		if isTileAddress(tiles, address) {
+			added = 1
 		}
 		r.Detector = detKey
 		if detKey == "" {

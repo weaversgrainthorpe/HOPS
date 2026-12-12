@@ -147,7 +147,7 @@ describe('HelpModal', () => {
     const again = bullets(entry(body, 'Scan again later'));
     expect(again[0]).toBe('Settings › Discovery keeps your latest scan or file check, so you can pick from it later. A new scan or check replaces it, and Clear at the top of the page empties it.');
     expect(again[1]).toBe('Click Re-scan, beside the scan\'s line on Settings › Discovery, to run the same scan again, or Edit & re-scan to change it first.');
-    expect(again[2]).toMatch(/^A result whose address is exactly a tile's is marked Added and can't be added again\./);
+    expect(again[2]).toMatch(/^A result whose address a tile already has \(capitals, the usual port, a final \/ and the part after \? don't count\) is marked Added and can't be added again\./);
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('checks every address in a file you already have');
     expect(bullets(entry(body, 'Already have a list of your sites?'))[0]).toContain('sites on your home network and on the internet');
     const text = textOf(body);

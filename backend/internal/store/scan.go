@@ -473,25 +473,41 @@ func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link st
   domain_why = ?, domain_target = ?, domain_port = ?`
 		args := []any{dc.Outcome, dc.URL, dc.AddressURL, nullText(dc.App), nullCount(dc.ErrorCode), nullText(dc.Why),
 			nullText(dc.Target), nullCount(dc.Port)}
-		where := `id = ?`
 		if link != "" {
 			sets = `url = ?, ` + sets
 			args = append([]any{link}, args...)
-			where += ` AND NOT EXISTS (SELECT 1 FROM link_tiles WHERE url = coalesce(scan_results.edit_url, scan_results.url))`
 		}
-		r, err := q.ExecContext(ctx, `UPDATE scan_results SET `+sets+` WHERE `+where, append(args, id)...)
-		if err != nil {
-			return failure(scanWriteFailed, "writing the result's domain check", err)
+		n := int64(0)
+		added := false
+		if link != "" {
+			// Not an Added row (a tile has its address, by the one rule: LinkKey).
+			var address string
+			err := q.QueryRowContext(ctx, `SELECT coalesce(edit_url, url) FROM scan_results WHERE id = ?`, id).Scan(&address)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return failure(scanWriteFailed, "finding the result", err)
+			}
+			if err == nil {
+				keys, err := tileLinkKeys(ctx, q)
+				if err != nil {
+					return failure(scanWriteFailed, "reading the tiles' addresses", err)
+				}
+				added = isTileAddress(keys, address)
+			}
 		}
-		n, err := r.RowsAffected()
-		if err != nil {
-			return failure(scanWriteFailed, "writing the result's domain check", err)
+		if !added {
+			r, err := q.ExecContext(ctx, `UPDATE scan_results SET `+sets+` WHERE id = ?`, append(args, id)...)
+			if err != nil {
+				return failure(scanWriteFailed, "writing the result's domain check", err)
+			}
+			if n, err = r.RowsAffected(); err != nil {
+				return failure(scanWriteFailed, "writing the result's domain check", err)
+			}
 		}
 		if n == 1 {
 			changed = link != ""
 			return nil
 		}
-		err = q.QueryRowContext(ctx, `SELECT `+tileNameSQL+` FROM scan_results WHERE id = ?`, id).Scan(&tile)
+		err := q.QueryRowContext(ctx, `SELECT `+tileNameSQL+` FROM scan_results WHERE id = ?`, id).Scan(&tile)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && link == "" {
 			return ErrResultGone
 		}
@@ -578,17 +594,20 @@ func (e *ResultAdded) Error() string  { return e.Plain() }
 
 // notAdded refuses a result that isn't there (ErrResultGone) or is already a tile (*ResultAdded).
 func notAdded(ctx context.Context, q querier, id int64) error {
-	var added int
 	var name, address string
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM link_tiles t WHERE t.url = coalesce(r.edit_url, r.url)),
-  `+tileNameSQL+`, coalesce(edit_url, url) FROM scan_results r WHERE r.id = ?`, id).Scan(&added, &name, &address)
+	err := q.QueryRowContext(ctx, `SELECT `+tileNameSQL+`, coalesce(edit_url, url) FROM scan_results r WHERE r.id = ?`,
+		id).Scan(&name, &address)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrResultGone
 	}
 	if err != nil {
 		return failure(changeFailed, "finding the result", err)
 	}
-	if added == 1 {
+	keys, err := tileLinkKeys(ctx, q)
+	if err != nil {
+		return failure(changeFailed, "reading the tiles' addresses", err)
+	}
+	if isTileAddress(keys, address) {
 		return &ResultAdded{Name: name, URL: address}
 	}
 	return nil

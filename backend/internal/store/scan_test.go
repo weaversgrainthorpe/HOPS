@@ -321,6 +321,41 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.168.1.10/');`)
 	}
 }
 
+// Added follows the one "same address" rule (LinkKey; 3.7c review S3), as Already a tile does: a tile whose address
+// differs only in capitals, the usual port, a final slash or the part after "?" has the row's address, so the row is
+// Added (read-only: a change is refused), never Already a tile with "same address". Another path or port isn't.
+func TestAddedUsesTheOneSameAddressRule(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	run := startNetwork(t, db)
+	id, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.10", Port: 443, URL: "HTTPS://NAS.lan:443/",
+		Detector: "core/plex", Confidence: "high", Name: "NAS"})
+	must(t, err)
+	mustExec(t, db, `INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1);
+INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
+INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'NAS');
+INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'https://nas.lan?x=1');`)
+	added := func() bool {
+		t.Helper()
+		got, err := ReadScan(ctx, db)
+		must(t, err)
+		return len(got.Results) == 1 && got.Results[0].Added
+	}
+	if !added() {
+		t.Fatal("not Added though a tile has its address (by the same-address rule)")
+	}
+	var ra *ResultAdded
+	if err := SetResultChoice(ctx, db, id, "ticked"); !errors.As(err, &ra) {
+		t.Errorf("a change to an Added row: %v, want refused as Added", err)
+	}
+	for _, other := range []string{"https://nas.lan/admin", "https://nas.lan:8443/", "http://nas.lan/"} {
+		mustExec(t, db, `UPDATE link_tiles SET url = ? WHERE item_id = 'l1'`, other)
+		if added() {
+			t.Errorf("Added with a tile at %s", other)
+		}
+	}
+}
+
 func TestTheScansListsRoundTripAsRows(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)

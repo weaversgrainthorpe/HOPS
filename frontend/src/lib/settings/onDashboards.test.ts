@@ -1,12 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import { linkKey, tilePlaces, rowPlaces, alreadyPlaces, alreadyMark, alreadyCountText, ALREADY_RULE } from './onDashboards';
 import type { TreeConfig } from '$lib/types/layout';
+import linkKeyCases from '../../../../backend/internal/store/testdata/link_key_cases.json';
 
 // Two links are the same site when their linkKeys match (and they are web addresses).
 const sameLink = (a: string, b: string) => {
 	const ka = linkKey(a);
 	return ka !== null && ka === linkKey(b);
 };
+
+// backend/internal/store/testdata/link_key_cases.json: THE "same address" rule, the server's store.LinkKey's too
+// (3.7c review S3: Added and Already a tile use one rule).
+describe('linkKey: the shared cases (link_key_cases.json)', () => {
+	it("gives the server's key for every case", () => {
+		expect(linkKeyCases.cases.length).toBeGreaterThan(0);
+		for (const c of linkKeyCases.cases) expect(linkKey(c.address), c.address).toBe(c.key);
+	});
+});
 
 describe('linkKey: normalised links (Task 142)', () => {
 	it('scheme and host in any case, the usual port, a final slash: the same link', () => {
@@ -116,7 +126,9 @@ describe('already on your dashboards', () => {
 			expect(alreadyCountText(n)).toBe('2 are already on your dashboards (left unticked)');
 		});
 		it('the one rule, in plain words', () => {
-			expect(ALREADY_RULE).toBe('A site is already on your dashboards when a tile there has the same web address.');
+			expect(ALREADY_RULE).toBe(
+				'A site is already on your dashboards when a tile there has the same web address (its row is marked Added), or has another page of the site or the same address as its away link (its row is marked Already a tile).'
+			);
 		});
 	});
 	it("a match on one of the row's other paths says which path", () => {

@@ -1,0 +1,27 @@
+{
+  "about": "THE 'same address' rule (3.7c review S3): the server's store.LinkKey (backend/internal/store/linkkey.go) and the browser's linkKey (frontend/src/lib/settings/onDashboards.ts) both give each address its key; null: not a web address.",
+  "cases": [
+    { "address": "https://jellyfin.example.com/", "key": "https://jellyfin.example.com" },
+    { "address": "HTTPS://Jellyfin.Example.com:443/", "key": "https://jellyfin.example.com" },
+    { "address": "http://nas.lan:80/app/", "key": "http://nas.lan/app" },
+    { "address": "http://nas.lan/app", "key": "http://nas.lan/app" },
+    { "address": "http://nas.lan./", "key": "http://nas.lan" },
+    { "address": "  http://nas.lan/  ", "key": "http://nas.lan" },
+    { "address": "https://grafana.lan/d/x?orgId=1#panel", "key": "https://grafana.lan/d/x" },
+    { "address": "http://nas.lan:8080/", "key": "http://nas.lan:8080" },
+    { "address": "https://nas.lan:80/", "key": "https://nas.lan:80" },
+    { "address": "http://nas.lan:443/", "key": "http://nas.lan:443" },
+    { "address": "http://nas.lan/App", "key": "http://nas.lan/App" },
+    { "address": "http://nas.lan/a//", "key": "http://nas.lan/a" },
+    { "address": "http://nas.lan/a/./b/../c", "key": "http://nas.lan/a/c" },
+    { "address": "http://192.0.2.4:80/", "key": "http://192.0.2.4" },
+    { "address": "http://192.0.2.4:8006", "key": "http://192.0.2.4:8006" },
+    { "address": "http://[2001:DB8:0:0::5]:8080/x/", "key": "http://[2001:db8::5]:8080/x" },
+    { "address": "http://user:secret@nas.lan/", "key": "http://nas.lan" },
+    { "address": "", "key": null },
+    { "address": "nas.lan", "key": null },
+    { "address": "ssh://nas.lan", "key": null },
+    { "address": "ftp://nas.lan/", "key": null },
+    { "address": "http://", "key": null }
+  ]
+}
