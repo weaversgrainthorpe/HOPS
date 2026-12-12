@@ -921,7 +921,7 @@ describe('a file check: where every address went (Task 142)', () => {
     );
     const lines = [...box.querySelectorAll('ul.lines > li')].map((li) => (li.querySelector('summary')?.textContent ?? li.textContent ?? '').replace(/\s+/g, ' ').trim());
     expect(lines).toEqual([
-      'Other paths of a site in the list (1)', "Name couldn't be looked up (1)", "Didn't answer (1)",
+      'Other paths of a site in the list (1)', "Name couldn't be looked up or used (1)", "Didn't answer (1)",
       'Answered, but not with a page you can open (1)', 'Not read (3)',
     ]);
     expect(screen.queryByTestId('file-line-public')).toBeNull();

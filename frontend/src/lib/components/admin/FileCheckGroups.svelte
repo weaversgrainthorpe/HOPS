@@ -4,7 +4,7 @@
    * went to each place; a count HOPS doesn't know is said as unknown, never 0), then each group folded here
    * (Diagnostics' Not listed look: the heading and its count as the summary), listing its addresses with why. The
    * rows are the results list itself (those already on your dashboards are in it, unticked: Task 146, said here).
-   * Public sites are listed by host name only. Shown once the check has ended (the counts are final then).
+   * Shown once the check has ended (the counts are final then).
    */
   import Icon from '@iconify/svelte';
   import { formatCount } from '$lib/utils/formatCount';

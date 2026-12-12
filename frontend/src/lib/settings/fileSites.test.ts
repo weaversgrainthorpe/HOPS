@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, rowPathsChecked, nameNoSiteNote, deleteScanQuestion, deleteWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText } from './fileSites';
+import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, rowPathsChecked, nameNoSiteNote, deleteScanQuestion, deleteWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText, FILE_GROUPS } from './fileSites';
 import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
 import { latestScan, shownResult } from '../../test/latestScanFixture';
 import type { FileFacts } from '$lib/generated/wire';
@@ -18,9 +18,20 @@ const answer = (over: Partial<FileFacts>, rest: { started?: boolean; messages?: 
 const check = (done: number, total: number) => ({ source: 'file', progressDone: done, progressTotal: total });
 const scan = (done: number, total: number) => ({ source: 'network', ranges: '10.0.0.0/24', progressDone: done, progressTotal: total });
 
+// Phase 3.7c c3: each group's heading fits every reason in it (c1/c2 added names HOPS never connects to, the site
+// limit and the test build), in the page's order.
+describe('FILE_GROUPS: one heading for each group', () => {
+  it('names each group for every reason it holds', () => {
+    expect(FILE_GROUPS.map((g) => g.title)).toEqual([
+      'Other paths of a site in the list', 'Behind your proxy', "Name couldn't be looked up or used", "Didn't answer",
+      'Answered, but not with a page you can open', 'Not checked', 'Not read'
+    ]);
+  });
+});
+
 describe('progressText: every count is true (Task 106 fix round 1, I3)', () => {
   it('a file check says what it counts, one thing at a time', () => {
-    expect(progressText(check(8, 20), 'Looking up 20 names…', 'names')).toBe('Looking up names to see which are yours: 8 of 20.');
+    expect(progressText(check(8, 20), 'Looking up 20 names…', 'names')).toBe('Looking up the names in your file: 8 of 20.');
     expect(progressText(check(3, 12), 'Checking 12 addresses from your file…', 'addresses')).toBe('Checked 3 of 12 addresses.');
     expect(progressText(check(1, 1), '', 'addresses')).toBe('Checked 1 of 1 address.');
   });

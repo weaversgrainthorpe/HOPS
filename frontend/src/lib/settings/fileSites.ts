@@ -73,7 +73,7 @@ export function progressText(
 ): string {
 	if (isFileScan(s)) {
 		if (progressOf === 'names' && s.progressTotal > 0)
-			return `Looking up names to see which are yours: ${formatCount(s.progressDone)} of ${formatCount(s.progressTotal)}.`;
+			return `Looking up the names in your file: ${formatCount(s.progressDone)} of ${formatCount(s.progressTotal)}.`;
 		if (progressOf === 'addresses' && s.progressTotal > 0)
 			return `Checked ${formatCount(s.progressDone)} of ${addresses(s.progressTotal)}.`;
 		return phase || 'Starting the check…';
@@ -144,10 +144,10 @@ export function nameNoSiteNote(r: Pick<ShownResult, 'noSiteName'>): string {
 export const FILE_GROUPS: { id: DiscoveryFileGroup; title: string; why: string }[] = [
 	{ id: 'other-path', title: 'Other paths of a site in the list', why: 'Why' },
 	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
-	{ id: 'lookup', title: "Name couldn't be looked up", why: 'Why' },
+	{ id: 'lookup', title: "Name couldn't be looked up or used", why: 'Why' },
 	{ id: 'no-answer', title: "Didn't answer", why: 'Why' },
 	{ id: 'not-page', title: 'Answered, but not with a page you can open', why: 'Why' },
-	{ id: 'not-checked', title: "Not checked: the check stopped", why: 'Why' },
+	{ id: 'not-checked', title: 'Not checked', why: 'Why' },
 	{ id: 'not-read', title: 'Not read', why: 'Why' }
 ];
 
@@ -178,8 +178,8 @@ export function fileGroupLines(s: Pick<LatestScan, 'file' | 'fileEntries' | 'fil
 }
 
 /**
- * How a group is listed ('' when one line stands for each address). Public sites are listed once per name, and
- * one name can stand for several addresses, so that says both counts: "2 names are listed (3 addresses)."
+ * How a group is listed ('' when one line stands for each address). The addresses not read are listed once per name,
+ * and one name can stand for several addresses, so that says both counts: "2 names are listed (3 addresses)."
  */
 export function groupListedText(n: number | undefined, listed: number): string {
 	if (n === undefined || listed === n) return '';
