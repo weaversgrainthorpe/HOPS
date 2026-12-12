@@ -98,6 +98,18 @@ func detectorsForScan(defs []scanfacts.Detector, err error) (dets []Detector, wa
 	return dets, warnings
 }
 
+// builtInsOff are the keys of the built-ins the admin switched off (a changed copy, Off): a scan runs neither
+// the copy nor HOPS's own definition of them.
+func builtInsOff(defs []scanfacts.Detector) map[string]bool {
+	off := map[string]bool{}
+	for _, d := range defs {
+		if d.BuiltinKey != "" && !d.Enabled {
+			off[d.BuiltinKey] = true
+		}
+	}
+	return off
+}
+
 // NothingToMatch says a detector has no rule left to match a site by: no
 // body, title or header text, no pattern and no certificate name. That is a
 // detector whose only rule was its favicon hashes (released before 3.2; apps

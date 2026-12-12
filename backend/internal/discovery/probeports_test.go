@@ -27,9 +27,9 @@ func restrictProbes(t *testing.T, o *Orchestrator) {
 	r := o.registry
 	r.bundled = withPortsOnly(r.bundled, nil)
 	if load := r.loadUser; load != nil {
-		r.loadUser = func() ([]Detector, []scanfacts.Warning) {
-			dets, warnings := load()
-			return withPortsOnly(dets, testProbePorts), warnings
+		r.loadUser = func() ([]Detector, map[string]bool, []scanfacts.Warning) {
+			dets, off, warnings := load()
+			return withPortsOnly(dets, testProbePorts), off, warnings
 		}
 	}
 }

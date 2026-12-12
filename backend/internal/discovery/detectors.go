@@ -72,10 +72,10 @@ type EmittedHit struct {
 type Registry struct {
 	bundled  []Detector
 	fallback []Detector
-	// loadUser fetches the enabled detectors of yours and changed built-ins,
-	// compiled, plus load warnings; nil: the bundled ones only. A field so
-	// tests can count calls.
-	loadUser func() ([]Detector, []scanfacts.Warning)
+	// loadUser fetches the switched-on detectors of yours and changed built-ins,
+	// compiled, the keys of the built-ins switched off, and load warnings; nil:
+	// the bundled ones only. A field so tests can count calls.
+	loadUser func() (dets []Detector, off map[string]bool, warnings []scanfacts.Warning)
 }
 
 // NewRegistry returns the registry of bundled detectors. Pass defs (the
@@ -88,7 +88,11 @@ func NewRegistry(defs func(context.Context) ([]scanfacts.Detector, error)) *Regi
 		},
 	}
 	if defs != nil {
-		r.loadUser = func() ([]Detector, []scanfacts.Warning) { return detectorsForScan(defs(sinkCtx())) }
+		r.loadUser = func() ([]Detector, map[string]bool, []scanfacts.Warning) {
+			stored, err := defs(sinkCtx())
+			dets, warnings := detectorsForScan(stored, err)
+			return dets, builtInsOff(stored), warnings
+		}
 	}
 	for _, d := range coreDetectors() {
 		r.bundled = append(r.bundled, d)
@@ -108,15 +112,16 @@ func NewRegistry(defs func(context.Context) ([]scanfacts.Detector, error)) *Regi
 //     `core/sonarr`) replaces the bundled one. The copy carries the admin's
 //     edited fields; the bundled definition is suppressed for that scan.
 //   - Detectors of yours (`yours:<id>`) are appended at the end.
-//   - A switched-off definition is skipped by detectorsForScan, so a
-//     switched-off copy falls back to the bundled definition.
+//   - A switched-off definition is skipped by detectorsForScan, and a
+//     built-in switched off isn't run at all: HOPS's own definition never
+//     stands in for it (owner 2026-12-12, "off really means off").
 func (r *Registry) SpecificForScan() (dets []Detector, warnings []scanfacts.Warning) {
 	out := make([]Detector, 0, len(r.bundled)+8)
 	if r.loadUser == nil {
 		out = append(out, r.bundled...)
 		return out, nil
 	}
-	stored, warnings := r.loadUser()
+	stored, off, warnings := r.loadUser()
 	overrides := make(map[string]Detector, len(stored))
 	customs := make([]Detector, 0, len(stored))
 	for _, ud := range stored {
@@ -127,6 +132,9 @@ func (r *Registry) SpecificForScan() (dets []Detector, warnings []scanfacts.Warn
 		}
 	}
 	for _, b := range r.bundled {
+		if off[b.ID()] {
+			continue
+		}
 		if o, ok := overrides[b.ID()]; ok {
 			out = append(out, o)
 		} else {
