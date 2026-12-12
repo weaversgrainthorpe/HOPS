@@ -1135,8 +1135,6 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			found = append(found, &fileTried{a: pa, scheme: root.scheme, ans: pans})
 		}
 		if len(found) > 0 {
-			r.mu.Lock()
-			r.mu.Unlock()
 			chosen, pathWord = found[0], true
 			for _, f := range found[1:] {
 				alts = append(alts, fileURLWith(f.a, f.scheme))
