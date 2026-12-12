@@ -238,9 +238,8 @@ var Definitions = []Definition{
 	// ceilings (Max), not by these settings (api.archivedPictureLimit).
 	{
 		Key: KeyUploadMaxBytesImport, Type: "bytes", Default: strconv.Itoa(50 * MB),
-		Description: "Files bigger than this are refused when you import dashboards (Settings › Dashboards › Import) or check a " +
-			"file in Settings › Discovery › Sites from a file. HOPS reads the whole file into memory, so keep it modest on a small " +
-			"machine. To move a whole HOPS, use a backup instead.",
+		Description: "Files bigger than this are refused when you import dashboards (Settings › Dashboards › Import). HOPS reads the " +
+			"whole file into memory, so keep it modest on a small machine. To move a whole HOPS, use a backup instead.",
 		Min: 1 * MB, Max: 200 * MB,
 	},
 	{

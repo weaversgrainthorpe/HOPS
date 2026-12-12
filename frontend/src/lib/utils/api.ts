@@ -12,7 +12,7 @@ import type { TreeConfig, TreeDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
 import type { BackupReason } from '$lib/generated/lists';
 import { LINE_GROUPS, type LineGroup } from '$lib/generated/lists';
-import { STATUS_BATCH_MAX } from '$lib/generated/limits';
+import { FILE_SITES_MAX_BYTES, STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { toast } from '$lib/stores/toast';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
@@ -2027,9 +2027,8 @@ export async function getHeldPageIcon(id: number): Promise<string> {
  * a file with none starts nothing (`messages` says why). Refused while a scan or check runs, in the server's words.
  */
 export async function uploadFileCheck(text: string): Promise<FileCheckAnswer> {
-  // The server reads at most the Largest import file setting: a bigger text is refused here, before it is sent.
-  const tooBig = await checkUploadSize('fileSites', new Blob([text]));
-  if (tooBig) throw new Error(tooBig);
+  // The server reads at most 5 MB: a bigger text is refused here, before it is sent.
+  if (new Blob([text]).size > FILE_SITES_MAX_BYTES) throw new Error(FILE_SITES_TOO_BIG);
   const r = (await fetchAPI('/discovery/scan/file', {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -2042,8 +2041,13 @@ export async function uploadFileCheck(text: string): Promise<FileCheckAnswer> {
 // ---- Sites from a file (Settings › Discovery › Sites from a file) ----
 // Each check looks only at the file given, as a scan of its own kind ("From your file", intensity
 // 'file'). No list of addresses is kept between checks, and the file itself is never kept.
-// The most a file (or pasted text) may be is the Largest import file setting (owner 2026-12-12): uploadLimits.ts'
-// 'fileSites' kind reads it and words its refusal as the server does.
+
+/** The most a file (or pasted text) may be: a fixed limit, the server's (api.FileSitesMaxBytes, generated). */
+export { FILE_SITES_MAX_BYTES };
+/** FILE_SITES_MAX_BYTES in words ("5 MB"): every sentence that names the limit says this. */
+export const FILE_SITES_MAX_WORDS = `${FILE_SITES_MAX_BYTES / (1024 * 1024)} MB`;
+/** Said when a file is over FILE_SITES_MAX_BYTES (the server's own words). */
+export const FILE_SITES_TOO_BIG = `That file is bigger than ${FILE_SITES_MAX_WORDS}, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.`;
 
 /**
  * gateway: the gateway a Light or Thorough scan also checks (Task 116), when one is found, and

@@ -19,9 +19,8 @@
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import {
-    uploadFileCheck, type FileCheckAnswer,
+    uploadFileCheck, FILE_SITES_MAX_BYTES, FILE_SITES_TOO_BIG, FILE_SITES_MAX_WORDS, type FileCheckAnswer,
   } from '$lib/utils/api';
-  import { checkUploadSize, uploadLimitOf, formatMB } from '$lib/utils/uploadLimits';
   import { uploadLines, uploadNeedsCare, LATEST_SCAN_PAGE } from '$lib/settings/fileSites';
   import { ALREADY_RULE } from '$lib/settings/onDashboards';
 
@@ -41,17 +40,9 @@
   // The words said when a check starts.
   const CHECK_STARTED = 'Started checking the addresses in your file';
 
-  // The most HOPS reads: the Largest import file setting (owner 2026-12-12); undefined until read, or when it
-  // can't be read (the about line then names the setting without its size).
-  let fileLimit = $state<number | undefined>(undefined);
-
   onMount(async () => {
     await waitForAuthChecked();
-    if (!$isAuthenticated) {
-      goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
-      return;
-    }
-    fileLimit = await uploadLimitOf('fileSites');
+    if (!$isAuthenticated) goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
   });
 
   async function send(text: string) {
@@ -94,9 +85,8 @@
     const f = files[0];
     if (!f) return;
     actionError = '';
-    const tooBig = await checkUploadSize('fileSites', f);
-    if (tooBig) {
-      actionError = `Couldn't read "${f.name}": ${tooBig}`;
+    if (f.size > FILE_SITES_MAX_BYTES) {
+      actionError = `Couldn't read "${f.name}": ${FILE_SITES_TOO_BIG}`;
       await showOutcome();
       return;
     }
@@ -149,9 +139,7 @@
   </div>
 
   <p class="about" data-testid="file-sites-about">
-    {#if fileLimit !== undefined}Any text file up to {formatMB(fileLimit)} (the Largest import file setting, in Settings ›
-    Global settings › Uploads).{:else}Any text file up to the size set in Largest import file, in Settings › Global
-    settings › Uploads.{/if} HOPS picks out the web addresses in it and checks only the ones
+    Any text file up to {FILE_SITES_MAX_WORDS}. HOPS picks out the web addresses in it and checks only the ones
     inside your own network, such as <code>nas.lan</code> or <code>192.168.1.20:8080</code>; internet sites like
     google.com are counted, not checked. Behind a reverse proxy, a site's name is used, not the address it forwards to.
     {ALREADY_RULE}

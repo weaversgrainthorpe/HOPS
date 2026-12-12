@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { bytesToMBText, formatMB, parseMBInput, uploadTooLargeMessage, checkUploadSize, uploadLimitOf, uploadErrorMessage, sendUpload, MB } from './uploadLimits';
+import { bytesToMBText, formatMB, parseMBInput, uploadTooLargeMessage, checkUploadSize, uploadErrorMessage, sendUpload, MB } from './uploadLimits';
 
 // Upload limits are shown and typed in MB, and an oversize file is refused with a
 // message naming the limit and the file's size.
@@ -65,19 +65,6 @@ describe('oversize uploads', () => {
 		expect(await checkUploadSize('backup', { size: 600 * MB } as File)).toBe(
 			'This file is 600 MB, but the largest backup you can upload is 500 MB. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.'
 		);
-	});
-
-	// Phase 3.7c c2b (owner 2026-12-12): Sites from a file reads up to Largest import file, said in the server's words
-	// (api/upload_limits.go uploadFileSites).
-	it('Sites from a file is checked against Largest import file and says what to do', async () => {
-		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ import: 50 * MB, background: 25 * MB, icon: 2 * MB, backup: 500 * MB }), { status: 200 })));
-		expect(await uploadLimitOf('fileSites')).toBe(50 * MB);
-		expect(await checkUploadSize('fileSites', { size: 49 * MB } as File)).toBeNull();
-		expect(await checkUploadSize('fileSites', { size: 60 * MB } as File)).toBe(
-			'This file is 60 MB, but the largest file HOPS reads is 50 MB. Choose a smaller file, paste only the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads.'
-		);
-		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-		expect(await uploadLimitOf('fileSites')).toBeUndefined();
 	});
 
 	it('checkUploadSize lets the server decide when the limits cannot be read', async () => {

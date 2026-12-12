@@ -28,3 +28,6 @@ export const PASSWORD_MAX_BYTES = 72;
 
 /** At most this many tiles in one batch status read. (Go: api.MaxStatusBatch) */
 export const STATUS_BATCH_MAX = 200;
+
+/** The most of a file (or pasted text) Discovery's From your file reads, in bytes. (Go: api.FileSitesMaxBytes) */
+export const FILE_SITES_MAX_BYTES = 5242880;

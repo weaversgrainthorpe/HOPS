@@ -13,30 +13,13 @@ const API_BASE = '/api';
 export { MB } from '$lib/generated/settings';
 import { MB } from '$lib/generated/settings';
 
-export type UploadKind = 'import' | 'background' | 'icon' | 'backup' | 'fileSites';
+export type UploadKind = 'import' | 'background' | 'icon' | 'backup';
 
 const LARGEST: Record<UploadKind, string> = {
 	import: 'file you can import',
 	background: 'background image allowed',
 	icon: 'icon file allowed',
-	backup: 'backup you can upload',
-	fileSites: 'file HOPS reads'
-};
-
-/** The setting each kind's limit is (GET /api/upload-limits' field): Sites from a file reads up to Largest import
- *  file (owner 2026-12-12, phase 3.7c c2b). */
-const LIMIT_OF: Record<UploadKind, 'import' | 'background' | 'icon' | 'backup'> = {
-	import: 'import',
-	background: 'background',
-	icon: 'icon',
-	backup: 'backup',
-	fileSites: 'import'
-};
-
-/** What to do about a file over its limit, as the server says it (api/upload_limits.go). */
-const NEXT_DEFAULT = 'Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.';
-const NEXT: Partial<Record<UploadKind, string>> = {
-	fileSites: 'Choose a smaller file, paste only the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads.'
+	backup: 'backup you can upload'
 };
 
 /** Bytes (as stored) → the MB text shown in the input: up to 2 decimals, no trailing zeros. */
@@ -69,24 +52,7 @@ export function parseMBInput(text: string | number | null | undefined, bounds: {
 export function uploadTooLargeMessage(kind: UploadKind, size: number, limit: number): string {
 	let sizeText = formatMB(size);
 	if (sizeText === formatMB(limit)) sizeText = `just over ${formatMB(limit)}`;
-	return `This file is ${sizeText}, but the largest ${LARGEST[kind]} is ${formatMB(limit)}. ${NEXT[kind] ?? NEXT_DEFAULT}`;
-}
-
-/** The current limit of kind in bytes (GET /api/upload-limits), or undefined when it can't be read: the server,
- *  which enforces the same limits and says so in the same words, then decides. */
-export async function uploadLimitOf(kind: UploadKind): Promise<number | undefined> {
-	let limit: number | undefined;
-	try {
-		const res = await fetch(`${API_BASE}/upload-limits`, { credentials: 'same-origin' });
-		if (res.ok) {
-			const body = (await res.json()) as Partial<Record<string, number>>;
-			const value = body[LIMIT_OF[kind]];
-			limit = typeof value === 'number' ? value : undefined;
-		}
-	} catch {
-		limit = undefined;
-	}
-	return limit;
+	return `This file is ${sizeText}, but the largest ${LARGEST[kind]} is ${formatMB(limit)}. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.`;
 }
 
 /**
@@ -95,7 +61,16 @@ export async function uploadLimitOf(kind: UploadKind): Promise<number | undefine
  * which enforces the same limits and says so in the same words, decides.
  */
 export async function checkUploadSize(kind: UploadKind, file: Pick<File, 'size'>): Promise<string | null> {
-	const limit = await uploadLimitOf(kind);
+	let limit: number | undefined;
+	try {
+		const res = await fetch(`${API_BASE}/upload-limits`, { credentials: 'same-origin' });
+		if (res.ok) {
+			const body = (await res.json()) as Partial<Record<UploadKind, number>>;
+			limit = typeof body[kind] === 'number' ? body[kind] : undefined;
+		}
+	} catch {
+		limit = undefined;
+	}
 	if (limit === undefined) return null;
 	return file.size > limit ? uploadTooLargeMessage(kind, file.size, limit) : null;
 }

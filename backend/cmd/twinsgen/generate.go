@@ -456,6 +456,7 @@ func limits(f *file) error {
 	f.number("auth.MinPasswordLength", "The fewest characters a new password may have (an emoji counts as one).", "PASSWORD_MIN_CHARACTERS", auth.MinPasswordLength)
 	f.number("auth.MaxPasswordBytes", "The most bytes a new password may have, as bcrypt counts them: a plain letter is one, an accented letter two, an emoji four.", "PASSWORD_MAX_BYTES", auth.MaxPasswordBytes)
 	f.number("api.MaxStatusBatch", "At most this many tiles in one batch status read.", "STATUS_BATCH_MAX", api.MaxStatusBatch)
+	f.number("api.FileSitesMaxBytes", "The most of a file (or pasted text) Discovery's From your file reads, in bytes.", "FILE_SITES_MAX_BYTES", int(api.FileSitesMaxBytes))
 	return nil
 }
 

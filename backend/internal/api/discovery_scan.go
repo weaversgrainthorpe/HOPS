@@ -52,7 +52,7 @@ func (r *Router) handleScanFile(w http.ResponseWriter, req *http.Request) {
 const fileCheckNotReadBackText = "HOPS is checking the addresses in your file, but couldn't load the check to show it " +
 	"here. Open Settings › Discovery to see it; " + plainerr.IfItKeepsHappening + "."
 
-// handleStartFileCheck: POST /api/discovery/scan/file, the file's text (raw, at most the Largest import file setting), answers
+// handleStartFileCheck: POST /api/discovery/scan/file, the file's text (raw, at most FileSitesMaxBytes), answers
 // store.FileCheckAnswer. A file with addresses starts a check of them, and only them, by its run (StartFileCheck,
 // synchronously: the previous scan is gone before the answer, 201). A file with none starts nothing (200, the words
 // saying why). Refused while a scan or check runs (the one slot; 409, saying which); a start that fails is

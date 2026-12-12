@@ -15,22 +15,14 @@ import (
 type uploadKind struct {
 	key     string // the settings key holding the limit in bytes
 	largest string // completes "the largest … is N MB"
-	next    string // what to do, when not uploadTooLargeNext
 }
 
 var (
-	uploadImport     = uploadKind{settings.KeyUploadMaxBytesImport, "file you can import", ""}
-	uploadBackground = uploadKind{settings.KeyUploadMaxBytesBackground, "background image allowed", ""}
-	uploadIcon       = uploadKind{settings.KeyUploadMaxBytesIcon, "icon file allowed", ""}
-	uploadBackup     = uploadKind{settings.KeyUploadMaxBytesBackup, "backup you can upload", ""}
-	// Sites from a file reads up to the Largest import file setting (owner 2026-12-12, phase 3.7c c2b).
-	uploadFileSites = uploadKind{settings.KeyUploadMaxBytesImport, "file HOPS reads",
-		"Choose a smaller file, paste only the part with the addresses, or raise Largest import file in Settings › Global settings › Uploads."}
+	uploadImport     = uploadKind{settings.KeyUploadMaxBytesImport, "file you can import"}
+	uploadBackground = uploadKind{settings.KeyUploadMaxBytesBackground, "background image allowed"}
+	uploadIcon       = uploadKind{settings.KeyUploadMaxBytesIcon, "icon file allowed"}
+	uploadBackup     = uploadKind{settings.KeyUploadMaxBytesBackup, "backup you can upload"}
 )
-
-// uploadTooLargeNext is what to do about a file over its limit.
-const uploadTooLargeNext = "Choose a smaller file, or raise the limit in Settings › Global settings › Uploads."
-
 
 // multipartOverhead is the room allowed for the multipart envelope (boundaries,
 // part headers, small form fields) on top of the file limit, so that a file
@@ -55,11 +47,8 @@ func uploadTooLargeMessage(kind uploadKind, size, limit int64) string {
 			sizeText = "just over " + formatMB(limit)
 		}
 	}
-	next := kind.next
-	if next == "" {
-		next = uploadTooLargeNext
-	}
-	return fmt.Sprintf("This file is %s, but the largest %s is %s. %s", sizeText, kind.largest, formatMB(limit), next)
+	return fmt.Sprintf("This file is %s, but the largest %s is %s. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.",
+		sizeText, kind.largest, formatMB(limit))
 }
 
 // uploadMaxMemory is how much of a multipart form ParseMultipartForm keeps in
