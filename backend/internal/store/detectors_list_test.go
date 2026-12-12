@@ -320,7 +320,7 @@ VALUES (9, 'Mine', 'high', 1, 40, 1, 1)`)
 	}
 }
 
-// A switched-off changed built-in is listed switched off (HOPS's built-in runs meanwhile).
+// A switched-off changed built-in is listed switched off (and a scan runs neither it nor HOPS's own definition).
 func TestTheDetectorsListShowsASwitchedOffCopy(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)

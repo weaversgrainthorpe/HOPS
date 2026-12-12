@@ -418,7 +418,7 @@ func DeleteDetector(ctx context.Context, db *sql.DB, id int64, alsoResults bool)
 }
 
 // SetDetectorEnabled switches a definition (yours, or a built-in you changed) on or off. A changed built-in
-// that is off leaves HOPS's built-in to run, as today.
+// that is off isn't run at all, nor is HOPS's own definition of it (owner 2026-12-12, "off really means off").
 func SetDetectorEnabled(ctx context.Context, db *sql.DB, id int64, on bool, at int64) error {
 	return inTx(ctx, db, func(q querier) error {
 		var changed int
@@ -448,6 +448,33 @@ func SetDetectorEnabled(ctx context.Context, db *sql.DB, id int64, on bool, at i
 		}
 		return nil
 	})
+}
+
+// SwitchBuiltIn switches the built-in detector key on or off, as Turn on and Turn off do for one of yours (owner
+// 2026-12-12, "off really means off"). Your copy of it, if you changed it, is switched as it is. One you haven't
+// changed is on: switching it on changes nothing, and switching it off makes your copy of it, HOPS's own
+// definition switched off, so a scan runs neither; Reset to built-in puts HOPS's own definition back, on.
+func SwitchBuiltIn(ctx context.Context, db *sql.DB, key string, on bool, at int64) error {
+	var id int64
+	err := db.QueryRowContext(ctx, `SELECT id FROM detectors WHERE builtin_key = ? AND changed = 1`, key).Scan(&id)
+	switch {
+	case err == nil:
+		return SetDetectorEnabled(ctx, db, id, on, at)
+	case !errors.Is(err, sql.ErrNoRows):
+		return failure(changeFailed, "finding your copy of the built-in detector", err)
+	}
+	for _, d := range discovery.BuiltInDefinitions() {
+		if d.BuiltinKey != key {
+			continue
+		}
+		if on {
+			return nil
+		}
+		d.Enabled = false
+		_, err := SaveChangedBuiltIn(ctx, db, key, d, at)
+		return err
+	}
+	return refusedDetector(detectorBuiltInGone, "no built-in "+trunc(key))
 }
 
 // ReadDetectors is every definition: yours and the built-ins you changed (thin rows are HOPS's own and

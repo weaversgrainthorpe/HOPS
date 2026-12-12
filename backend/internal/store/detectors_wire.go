@@ -38,7 +38,7 @@ func (s DetectorSave) Definition(id int64) Detector {
 		Ports: append([]int(nil), s.Ports...), Rules: rules}
 }
 
-// DetectorSwitch is a detector of yours switched on or off.
+// DetectorSwitch is a detector switched on or off: yours, or a built-in (store.SwitchBuiltIn).
 type DetectorSwitch struct {
 	Enabled *bool `json:"enabled"`
 }

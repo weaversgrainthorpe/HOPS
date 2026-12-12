@@ -429,6 +429,65 @@ func TestADamagedDetectorFailsTheWholeList(t *testing.T) {
 	}
 }
 
+// Owner 2026-12-12, "off really means off": Turn off and Turn on take a built-in as they take one of yours. Off,
+// the scan runs neither your copy nor HOPS's own definition; the list shows it Off; Reset to built-in puts HOPS's
+// own definition back, on. Each change makes its backup first, as every detector change does.
+func TestABuiltInDetectorIsSwitchedOffAndOn(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	before := backupsMade(t, r)
+	scanRuns := func(key string) bool {
+		t.Helper()
+		dets, warns := r.discoveryOrch.Registry().SpecificForScan()
+		if len(warns) != 0 {
+			t.Fatalf("warnings %v", warns)
+		}
+		for _, d := range dets {
+			if d.ID() == key {
+				return true
+			}
+		}
+		return false
+	}
+	if !scanRuns("core/pihole") {
+		t.Fatal("the built-in isn't run to begin with")
+	}
+	if code, out := c.do(http.MethodPatch, detectorPath("core/pihole"), map[string]any{"enabled": false}); code != http.StatusOK || out["ok"] != true {
+		t.Fatalf("Turn off a built-in: %d %v", code, out)
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != false || d["builtIn"] != true || d["name"] != "Pi-hole" {
+		t.Fatalf("listed after Turn off: %v", d)
+	}
+	if scanRuns("core/pihole") {
+		t.Error("a scan still runs a built-in that is Off")
+	}
+	if code, out := c.do(http.MethodPatch, detectorPath("core/pihole"), map[string]any{"enabled": true}); code != http.StatusOK {
+		t.Fatalf("Turn on: %d %v", code, out)
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != true || !scanRuns("core/pihole") {
+		t.Fatalf("listed after Turn on: %v", d)
+	}
+	if code, _ := c.do(http.MethodPatch, detectorPath("core/pihole"), map[string]any{"enabled": false}); code != http.StatusOK {
+		t.Fatal("off again")
+	}
+	if code, out := c.do(http.MethodDelete, detectorPath("core/pihole"), nil); code != http.StatusOK {
+		t.Fatalf("Reset to built-in: %d %v", code, out)
+	}
+	if d := listedDetector(t, c, "core/pihole"); d["enabled"] != true || d["changed"] != false || !scanRuns("core/pihole") {
+		t.Fatalf("listed after Reset to built-in: %v", d)
+	}
+	if n := backupsMade(t, r) - before; n != 4 {
+		t.Errorf("%d backups made by 4 changes, want 4", n)
+	}
+	code, out := c.do(http.MethodPatch, detectorPath("core/not-a-built-in"), map[string]any{"enabled": false})
+	if code != http.StatusBadRequest || !strings.Contains(errText(out), "HOPS has no built-in detector of that name any more. Reload the page") {
+		t.Errorf("Turn off a built-in HOPS doesn't have: %d %v", code, out)
+	}
+	if code, out := c.do(http.MethodPatch, detectorPath("core/pihole"), map[string]any{}); code != http.StatusBadRequest {
+		t.Errorf("on or off without saying which: %d %v", code, out)
+	}
+}
+
 func TestSmokeDetectorRoutesNoFiveHundred(t *testing.T) {
 	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)

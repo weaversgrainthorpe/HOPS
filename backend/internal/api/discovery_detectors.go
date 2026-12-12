@@ -21,7 +21,7 @@ import (
 //	GET    /api/discovery/detectors                 the list (store.DetectorsAnswer)
 //	POST   /api/discovery/detectors                 Add detector (store.DetectorSave) → 201 store.DetectorSaved
 //	PUT    /api/discovery/detectors/{ref}           Edit…: yours, or your copy of a built-in (made on its first save)
-//	PATCH  /api/discovery/detectors/{ref}           a detector of yours switched on or off (store.DetectorSwitch)
+//	PATCH  /api/discovery/detectors/{ref}           a detector switched on or off: yours, or a built-in (store.DetectorSwitch)
 //	DELETE /api/discovery/detectors/{ref}           yours: Delete (?withResults=1: with its results in the latest
 //	                                                scan); a built-in: Reset to built-in
 //	POST   /api/discovery/detectors/{ref}/keep      Keep mine: your copy of a built-in that changed since
@@ -205,11 +205,19 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 		writeJSON(w, store.DetectorSaved{Ref: ref, Warning: backupWarning(req)})
 	case http.MethodPatch:
 		var body store.DetectorSwitch
-		if err := decodeJSONBody(req, &body); err != nil || body.Enabled == nil || !yours {
-			writeDevRefusal(w, `Switching a detector of yours on or off needs a JSON body: {"enabled": true|false}`, http.StatusBadRequest)
+		if err := decodeJSONBody(req, &body); err != nil || body.Enabled == nil {
+			writeDevRefusal(w, `Switching a detector on or off needs a JSON body: {"enabled": true|false}`, http.StatusBadRequest)
 			return
 		}
-		if err := store.SetDetectorEnabled(ctx, r.storeDB, id, *body.Enabled, hopstime.NowMillis()); err != nil {
+		// A built-in is switched as one of yours is: Off, a scan runs neither your copy of it nor HOPS's own
+		// definition (owner 2026-12-12, "off really means off").
+		var err error
+		if yours {
+			err = store.SetDetectorEnabled(ctx, r.storeDB, id, *body.Enabled, hopstime.NowMillis())
+		} else {
+			err = store.SwitchBuiltIn(ctx, r.storeDB, ref, *body.Enabled, hopstime.NowMillis())
+		}
+		if err != nil {
 			detectorError(w, err, "switch the detector")
 			return
 		}

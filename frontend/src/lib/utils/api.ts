@@ -2173,7 +2173,7 @@ export async function saveDetector(ref: string, input: DetectorSave): Promise<De
   return sayPictureWarning((await fetchAPI(detectorAddress(ref), { method: 'PUT', body: JSON.stringify(input) })) as DetectorSaved);
 }
 
-/** PATCH …/{ref}: a detector of yours switched on or off. */
+/** PATCH …/{ref}: a detector switched on or off: yours, or a built-in (Off, a scan runs neither your copy nor HOPS's own). */
 export async function switchDetector(ref: string, enabled: boolean): Promise<DetectorChanged> {
   return sayPictureWarning((await fetchAPI(detectorAddress(ref), { method: 'PATCH', body: JSON.stringify({ enabled }) })) as DetectorChanged);
 }

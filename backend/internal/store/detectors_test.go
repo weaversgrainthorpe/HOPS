@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -355,7 +357,7 @@ func TestOnlyADefinitionCanBeSwitchedOff(t *testing.T) {
 	if got[0].Enabled {
 		t.Error("still on")
 	}
-	// A built-in's thin row can't be off: switching a built-in off isn't something HOPS does today.
+	// A built-in's thin row can't be off by its number: a built-in is switched off as your copy of it (SwitchBuiltIn).
 	mustExec(t, db, `INSERT INTO detectors (builtin_key, created_at, updated_at) VALUES ('core/x', 1, 1)`)
 	var thin int64
 	if err := db.QueryRow(`SELECT id FROM detectors WHERE builtin_key = 'core/x'`).Scan(&thin); err != nil {
@@ -364,6 +366,77 @@ func TestOnlyADefinitionCanBeSwitchedOff(t *testing.T) {
 	var r *Refused
 	if err := SetDetectorEnabled(ctx, db, thin, false, 2); !errors.As(err, &r) {
 		t.Errorf("a thin row switched off: %v", err)
+	}
+}
+
+// Owner 2026-12-12, "off really means off": a built-in is switched off from the list as one of yours is. One you
+// haven't changed becomes your copy of it, HOPS's own definition, switched off (the scan then runs neither); one
+// you changed is switched as it is. Every built-in can be; switching one on that is on changes nothing; Reset to
+// built-in puts HOPS's own definition back, switched on.
+func TestABuiltInIsSwitchedOffAndOn(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	keys := builtInDetectorKeys()
+	builtIn := map[string]Detector{}
+	for _, d := range discovery.BuiltInDefinitions() {
+		builtIn[d.BuiltinKey] = d
+	}
+	for _, key := range keys {
+		if err := SwitchBuiltIn(ctx, db, key, false, 2); err != nil {
+			t.Fatalf("%s off: %v", key, err)
+		}
+	}
+	got, err := ReadDetectors(ctx, db)
+	if err != nil || len(got) != len(keys) {
+		t.Fatalf("%d copies for %d built-ins, %v", len(got), len(keys), err)
+	}
+	for _, d := range got {
+		b := builtIn[d.BuiltinKey]
+		if d.Enabled || !d.Changed || d.OutOfDate || d.Name != b.Name || d.Confidence != b.Confidence ||
+			d.URLPath != b.URLPath || fmt.Sprint(slices.Sorted(slices.Values(d.Ports))) != fmt.Sprint(slices.Sorted(slices.Values(b.Ports))) || fmt.Sprint(d.Rules) != fmt.Sprint(b.Rules) {
+			t.Fatalf("%s switched off = %+v, built-in %+v", d.BuiltinKey, d, b)
+		}
+	}
+	key := keys[0]
+	if err := SwitchBuiltIn(ctx, db, key, true, 3); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := ReadDetectors(ctx, db); !got[0].Enabled || got[0].BuiltinKey != key {
+		t.Errorf("switched on again = %+v", got[0])
+	}
+	if n, err := ResetAllBuiltIns(ctx, db); err != nil || n != len(keys) {
+		t.Fatalf("reset all: %d, %v", n, err)
+	}
+	if c := count(t, db, `SELECT count(*) FROM detectors`); c != 0 {
+		t.Errorf("%d rows left after Reset all", c)
+	}
+	// On already (no copy): nothing to do, nothing written.
+	if err := SwitchBuiltIn(ctx, db, key, true, 4); err != nil {
+		t.Fatal(err)
+	}
+	if c := count(t, db, `SELECT count(*) FROM detectors`); c != 0 {
+		t.Errorf("switching on a built-in that is on wrote %d rows", c)
+	}
+	// A changed copy that is switched off and reset: HOPS's own definition, on.
+	if _, err := SaveChangedBuiltIn(ctx, db, key, fullDetector(), 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := SwitchBuiltIn(ctx, db, key, false, 6); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := ReadDetectors(ctx, db); got[0].Enabled || got[0].Name != "My app" {
+		t.Errorf("changed copy switched off = %+v", got[0])
+	}
+	if err := ResetBuiltIn(ctx, db, key); err != nil {
+		t.Fatal(err)
+	}
+	if c := count(t, db, `SELECT count(*) FROM detectors`); c != 0 {
+		t.Errorf("reset left %d rows", c)
+	}
+	var r *Refused
+	if err := SwitchBuiltIn(ctx, db, "core/not-a-built-in", false, 7); !errors.As(err, &r) ||
+		!strings.Contains(r.Plain(), "HOPS has no built-in detector of that name any more") {
+		t.Errorf("a built-in HOPS doesn't have: %v", err)
 	}
 }
 
