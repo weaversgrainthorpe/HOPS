@@ -17,12 +17,17 @@ import { guardCoverage } from '../../../test-support/guardCoverage';
 
 const SRC = resolve(process.cwd(), 'src');
 
-/** A page's source with the admin components its route renders (one level), comments removed. */
-function pageSource(routeDir: string): string {
+/**
+ * A page's source with the admin components its route renders (one level), comments removed. `dialogs: false` leaves
+ * out the dialogs it opens (an admin component named …Modal or …Dialog): their headings are the dialog's own parts
+ * (the tile dialog's Look, Display, Move or copy), not the page's sub-headings.
+ */
+function pageSource(routeDir: string, dialogs = true): string {
   const file = resolve(SRC, 'routes', routeDir.replace(/^\//, ''), '+page.svelte');
   expect(existsSync(file), `${file} exists`).toBe(true);
   let text = readFileSync(file, 'utf8');
   for (const m of text.matchAll(/from '\$lib\/components\/admin\/(\w+)\.svelte'/g)) {
+    if (!dialogs && /(Modal|Dialog)$/.test(m[1])) continue;
     text += '\n' + readFileSync(resolve(SRC, 'lib/components/admin', `${m[1]}.svelte`), 'utf8');
   }
   return text.replace(/<!--[\s\S]*?-->/g, '');
@@ -33,8 +38,7 @@ const normalPart = (src: string) => src.replace(/\{#if \$migrationFailure\}[\s\S
 
 const LISTED = [...SECTIONS, ...DASHBOARD_PAGES.slice(1), ...DISCOVERY_PAGES.slice(1), ...DATABASE_PAGES.slice(1)];
 const UNLISTED = [
-  { dir: '/settings/discovery/new', title: 'New discovery scan', back: '/settings/discovery' },
-  { dir: '/settings/discovery/[id]', title: 'Scan results', back: '/settings/discovery' }
+  { dir: '/settings/discovery/new', title: 'New discovery scan', back: '/settings/discovery' }
 ];
 
 describe('settings pages: one title, the sidebar label', () => {
@@ -42,10 +46,7 @@ describe('settings pages: one title, the sidebar label', () => {
     it(`${p.href}: h2.section-title "${p.label}"`, () => {
       const src = normalPart(pageSource(p.href));
       const esc = p.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      // A page whose title depends on what it shows (Scan results / Check results) names it in pageTitle.
-      const viaPageTitle = /<h2[^>]*class="[^"]*\bsection-title\b[^"]*"[^>]*>\{pageTitle\}/.test(src) &&
-        new RegExp(`const pageTitle = \\$derived\\([^)]*'${esc}'`).test(src);
-      if (!viaPageTitle) expect(src).toMatch(new RegExp(`<h2[^>]*class="[^"]*\\bsection-title\\b[^"]*"[^>]*>${esc}\\b`));
+      expect(src).toMatch(new RegExp(`<h2[^>]*class="[^"]*\\bsection-title\\b[^"]*"[^>]*>${esc}\\b`));
       // No other title look: every h2 carries the section-title class.
       for (const m of src.matchAll(/<h2\b[^>]*>/g)) expect(m[0], m[0]).toMatch(/class="[^"]*\bsection-title\b/);
     });
@@ -63,7 +64,7 @@ describe('settings pages: a lede intro under the title', () => {
 describe('settings pages: sub-headings are h3.sub-title', () => {
   for (const p of LISTED) {
     it(`${p.href}: every h3 is a .sub-title (or screen-reader only)`, () => {
-      const h3s = [...normalPart(pageSource(p.href)).matchAll(/<h3\b[^>]*>/g)].map((m) => m[0]);
+      const h3s = [...normalPart(pageSource(p.href, false)).matchAll(/<h3\b[^>]*>/g)].map((m) => m[0]);
       for (const h of h3s) expect(h, h).toMatch(/class="[^"]*\b(sub-title|sr-only)\b/);
       // Only one h2 on the page: the title.
       expect([...normalPart(pageSource(p.href)).matchAll(/<h2\b/g)].length, p.href).toBeLessThanOrEqual(1);
@@ -95,7 +96,8 @@ describe('settings browser-tab titles', () => {
     ['/settings/discovery', 'Discovery — HOPS'],
     ['/settings/discovery/detectors', 'Detectors — HOPS'],
     ['/settings/discovery/new', 'New discovery scan — HOPS'],
-    ['/settings/discovery/abc123', 'Scan results — HOPS'],
+    // Settings › Discovery shows the latest scan itself (3.7c): an old scan's address goes there.
+    ['/settings/discovery/abc123', 'Discovery — HOPS'],
     ['/settings/global/', 'Global settings — HOPS'],
     ['/settings', 'Settings — HOPS']
   ])('%s → %s', (path, title) => {
@@ -114,7 +116,7 @@ describe('settings browser-tab titles', () => {
 });
 
 describe('every settings route is checked', () => {
-  // Every +page.svelte under routes/settings, as its address ("/settings/discovery/[id]").
+  // Every +page.svelte under routes/settings, as its address ("/settings/discovery/new").
   function routes(dir: string): string[] {
     const out: string[] = [];
     for (const name of readdirSync(dir)) {

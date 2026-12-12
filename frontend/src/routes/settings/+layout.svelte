@@ -18,7 +18,7 @@
   import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
   import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
   import { globalNav, onGroupLinkClick } from '$lib/settings/globalNav';
-  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, DATABASE_PAGES, APP_TITLE, settingsDocumentTitle, pageTitleOverride } from '$lib/settings/settingsPages';
+  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, DATABASE_PAGES, APP_TITLE, settingsDocumentTitle } from '$lib/settings/settingsPages';
 
   // Settings is the one admin home, one page per section: this shell is shared
   // by all of them. It holds what every settings page needs: the sidebar, the MigrationFailed and
@@ -45,7 +45,7 @@
   let discoveryCurrent = $derived(currentOf(discoveryPages, pathname));
   // Every settings page names itself in the browser tab ("Icons — HOPS"), from the same list as the
   // sidebar. Svelte doesn't put the title back when Settings is left, so leaving does.
-  let documentTitle = $derived($pageTitleOverride ? `${$pageTitleOverride} — HOPS` : settingsDocumentTitle(pathname));
+  let documentTitle = $derived(settingsDocumentTitle(pathname));
   // Only a title Settings itself set: a page opened next may already have set its own.
   onDestroy(() => {
     if (typeof document !== 'undefined' && document.title === documentTitle) document.title = APP_TITLE;

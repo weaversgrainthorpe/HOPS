@@ -469,7 +469,7 @@ describe('Diagnostics › Addresses from your file (Task 142)', () => {
     // One name for one idea (review 3.6c list r6, R6-7): what the file's addresses became are "results", as everywhere.
     expect((sec.textContent ?? '').replace(/\s+/g, ' ')).toContain("The check's results list every address of your file: " +
       'the ones that became results, and the rest in groups that say why.');
-    expect(within(sec).getByRole('link', { name: "check's results" }).getAttribute('href')).toBe('/settings/discovery/latest');
+    expect(within(sec).getByRole('link', { name: "check's results" }).getAttribute('href')).toBe('/settings/discovery');
     expect(within(screen.getByTestId('not-listed')).getByText(/^From the check of your file of .+\.$/)).toBeInTheDocument();
     unmount();
     m.getDiagnostics.mockResolvedValue(answer());

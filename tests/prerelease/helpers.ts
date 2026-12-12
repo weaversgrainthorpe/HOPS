@@ -345,7 +345,8 @@ export async function flourishesDone(page: Page): Promise<void> {
 
 /**
  * Start a light loopback discovery scan (phase 3.7b: on /api/discovery/scan, which replaces the latest scan, the only
- * one HOPS keeps) and return the word its page is at ('latest': /settings/discovery/latest). HOPS allows ONE scan at
+ * one HOPS keeps) and return the word an old scan address uses ('latest': /settings/discovery/latest, which opens
+ * Settings › Discovery, where the latest scan is shown since phase 3.7c). HOPS allows ONE scan at
  * a time (a second gets 409), so a scan an earlier spec left running is cancelled first, waiting until it has
  * actually stopped. With `leaveRunning: false` (the default) the new scan is cancelled too, so it never blocks a later
  * spec; pages that only need a scan to exist work the same.

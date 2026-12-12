@@ -29,7 +29,7 @@ const rel = (f: string) => f.slice(SRC.length + 1);
 const OUTSIDE_HREFS: Record<string, string[]> = {
   'lib/components/PopupModal.svelte': ['{safeHref}'], // the tile's own address (its "open in new tab")
   'lib/components/AboutModal.svelte': ['{latest.link.href}', '{offline.link.href}'], // the release notes on GitHub; the https guide
-  'routes/settings/discovery/[id]/+page.svelte': ['{addr}'] // a found site's own address
+  'routes/settings/discovery/+page.svelte': ['{addr}'] // a found site's own address
 };
 
 describe('HOPS never opens itself in a new tab', () => {

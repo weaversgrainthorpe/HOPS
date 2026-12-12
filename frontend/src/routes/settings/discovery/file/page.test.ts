@@ -114,7 +114,7 @@ describe('Sites from a file', () => {
     m.uploadFileCheck.mockResolvedValue(upload());
     await paste('http://wiki.lan\nnas.lan:5001');
     await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('http://wiki.lan\nnas.lan:5001'));
-    await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery/latest'));
+    await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery'));
     expect(screen.queryByTestId('upload-report')).toBeNull();
   });
 
@@ -134,7 +134,7 @@ describe('Sites from a file', () => {
     expect(find.disabled).toBe(false);
     await fireEvent.click(find);
     await waitFor(() => expect(m.uploadFileCheck).toHaveBeenCalledWith('http://wiki.lan'));
-    await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery/latest'));
+    await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery'));
   });
 
   it('a chosen file can be removed; the pasted text is then what Find sites sends', async () => {

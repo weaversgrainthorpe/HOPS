@@ -51,7 +51,7 @@ describe('plain words (batch L)', () => {
     }
   });
   it('7.1: the scan pages never name scan tools (ARP, mDNS, UPnP, SNMP…) in what they say', () => {
-    for (const rel of ['routes/settings/discovery/[id]/+page.svelte', 'routes/settings/discovery/+page.svelte']) {
+    for (const rel of ['routes/settings/discovery/+page.svelte']) {
       const { code } = shipped.find((f) => f.p === rel)!;
       const markup = code.slice(code.indexOf('</script>'));
       expect(markup, rel).not.toMatch(/\b(ARP|mDNS|SSDP|UPnP|SNMP|AXFR)\b/);

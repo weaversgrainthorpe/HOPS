@@ -17,7 +17,7 @@ vi.mock('$lib/utils/api', async () => ({
 import * as api from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 import Page from './+page.svelte';
-import { latestScan, scanAnswer, shownResult } from '../../../../test/latestScanFixture';
+import { latestScan, scanAnswer, shownResult } from '../../../test/latestScanFixture';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 function toasts() {

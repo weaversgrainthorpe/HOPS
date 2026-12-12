@@ -26,7 +26,8 @@ const PAGES = [
 	{ path: '/settings/discovery/detectors', heading: 'Detectors' },
 	{ path: '/settings/discovery/diagnostics', heading: 'Diagnostics' },
 	{ path: '/settings/discovery/new', heading: 'New discovery scan' },
-	{ path: '/settings/discovery/SCAN', heading: 'Scan results' },
+	// An old scan's address opens Settings › Discovery, which shows the latest scan itself (phase 3.7c).
+	{ path: '/settings/discovery/SCAN', heading: 'Discovery' },
 	{ path: '/settings/backups', heading: 'Backups' },
 	{ path: '/settings/logs', heading: 'Logs' },
 	{ path: '/settings/helpers', heading: 'HOPS helpers' },
@@ -235,13 +236,12 @@ test.describe('discovery pages keep the sidebar in place', () => {
 	}
 });
 
-// A page that isn't in the sidebar (a scan's results, New discovery scan) has "‹ <where it
-// belongs>" above its title; a page that is in the sidebar or its sub-list has none (the sidebar is
-// the way there).
+// A page that isn't in the sidebar (New discovery scan) has "‹ <where it belongs>" above its title; a page that is in
+// the sidebar or its sub-list has none (the sidebar is the way there).
 test.describe('‹ back links', () => {
 	const OFF_SIDEBAR = [
-		{ path: '/settings/discovery/new', heading: 'New discovery scan', back: 'Discovery', to: /\/settings\/discovery$/ },
-		{ path: '/settings/discovery/SCAN', heading: 'Scan results', back: 'Discovery', to: /\/settings\/discovery$/ }
+		{ path: '/settings/discovery/new', heading: 'New discovery scan', back: 'Discovery', to: /\/settings\/discovery$/ }
+		// A scan's results are on Settings › Discovery itself (phase 3.7c): an old scan's address opens it (below).
 		// Tab order is a dialog on Settings › Dashboards now (Task 147), not a page: tab-order.spec.
 	];
 	for (const pg of OFF_SIDEBAR) {
@@ -257,6 +257,13 @@ test.describe('‹ back links', () => {
 			await expect(page.getByRole('heading', { level: 2, name: pg.back, exact: true })).toBeVisible();
 		});
 	}
+
+	test("an old scan's address opens Discovery, with no back link", async ({ page }) => {
+		await open(page, '/settings/discovery/SCAN', 'Discovery');
+		await expect(page).toHaveURL(/\/settings\/discovery$/);
+		await expect(page.locator('.page-body a.back-link')).toHaveCount(0);
+		await expect(page.getByTestId('scan-line')).toBeVisible();
+	});
 
 	test('pages in the sidebar have no back link', async ({ page }) => {
 		for (const pg of PAGES.filter((p) => !p.path.endsWith('/new') && !p.path.includes('SCAN'))) {

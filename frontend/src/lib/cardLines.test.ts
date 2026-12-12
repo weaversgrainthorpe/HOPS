@@ -11,7 +11,7 @@ const styleOf = (src: string) => src.slice(src.indexOf('<style'));
 describe('a card of lines has one look', () => {
 	const files = {
 		import: './components/admin/ImportModal.svelte',
-		discovery: '../routes/settings/discovery/[id]/+page.svelte',
+		discovery: '../routes/settings/discovery/+page.svelte',
 		notices: './components/NoticesBanner.svelte'
 	};
 	it('is one rule in app.css', () => {

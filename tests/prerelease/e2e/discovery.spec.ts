@@ -5,7 +5,7 @@ import { deleteDashboardsNamed, getCsrfToken, openDiscovery, readDashboard, star
 // Network discovery — the 2.0 headline feature. We don't run an actual
 // scan against the LAN (slow, and the test instance has no LAN
 // peers). Instead we exercise the surfaces that don't need real hosts:
-//   - the scan-list page loads
+//   - Settings › Discovery loads (it shows the latest scan itself)
 //   - creating a scan against 127.0.0.1/32 returns a scan id
 //   - the detector list loads and the bundled detector count is sane
 
@@ -14,9 +14,9 @@ import { deleteDashboardsNamed, getCsrfToken, openDiscovery, readDashboard, star
 
 test('discovery index page loads', async ({ page }) => {
   await openDiscovery(page);
-  // Either the empty-state message or the latest scan's row
+  // Either the empty-state message or the latest scan's own line, on the page itself
   await expect(
-    page.getByText(/No scan yet/).or(page.locator('table.scans')),
+    page.getByText(/No scan yet/).or(page.getByTestId('scan-line')),
   ).toBeVisible({ timeout: 10_000 });
 });
 
@@ -51,10 +51,11 @@ test('create a discovery scan against loopback and confirm it lands', async ({ p
   const created = { id: await startScan(page) };
   expect(created.id).toBeTruthy();
 
-  // The detail page should be reachable
+  // Phase 3.7c: Settings › Discovery shows the latest scan itself; an old scan's address opens it there.
   await page.goto(`/settings/discovery/${created.id}`);
-  await expect(page.getByRole('heading', { name: 'Scan results', level: 2 })).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText(/scan results|scanning/i).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page).toHaveURL(/\/settings\/discovery$/);
+  await expect(page.getByRole('heading', { name: 'Discovery', level: 2, exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('scan-line')).toContainText('127.0.0.1/32 · Light scan ·', { timeout: 10_000 });
 });
 
 // Task 116: every scan records what it did with this computer's gateway, and Diagnostics says it.
@@ -96,7 +97,7 @@ test("a result's Edit… sets its icon and link settings, and Add makes the tile
   expect(row, 'a result whose page icon HOPS holds').toBeTruthy();
   const id = row!.id;
 
-  await page.goto('/settings/discovery/latest');
+  await page.goto('/settings/discovery');
   await page.locator(`tbody[data-result-id="${id}"] button.edit-row`).click();
   const dlg = page.getByRole('dialog', { name: /^Edit the tile to add: / });
   await expect(dlg).toBeVisible();
@@ -205,7 +206,7 @@ test("a built-in app icon shows its picture on the row, the Detectors list and i
     await expect(dlg.getByTestId('icon-summary-text')).not.toHaveText(/Icon missing/);
   };
 
-  await page.goto('/settings/discovery/latest');
+  await page.goto('/settings/discovery');
   const body = page.locator(`tbody[data-result-id="${row!.id}"]`);
   await expect(body.getByTestId('row-icon').locator('img')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/hops/);
   await body.locator('button.edit-row').click();

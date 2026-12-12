@@ -11,8 +11,8 @@ export function addresses(n: number): string {
 	return `${formatCount(n)} ${n === 1 ? 'address' : 'addresses'}`;
 }
 
-/** The latest scan's page (HOPS keeps one scan, the latest): where Start scan and Find sites go once it has started. */
-export const LATEST_SCAN_PAGE = '/settings/discovery/latest';
+/** Settings › Discovery, which shows the latest scan (HOPS keeps one): where Start scan and Find sites go once it has started. */
+export const LATEST_SCAN_PAGE = '/settings/discovery';
 
 /** The lines said after an upload that started no check (or one HOPS couldn't show), in order: what was found, then why. */
 export function uploadLines(u: FileCheckAnswer): string[] {

@@ -5,7 +5,7 @@ import { writable } from 'svelte/store';
 // Task 87 fix round 1 (M4): an added (promoted) row shows its category's icon beside the name, and a
 // category with no icon shows just the name: no Icon drawn for an empty icon. Iconify draws nothing in
 // jsdom, so a stub shows every Icon drawn.
-vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../../test/mocks/IconStub.svelte')).default }));
+vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('$lib/stores/auth', () => ({
   isAuthenticated: writable(true),
@@ -21,9 +21,9 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { categoryList } from '../../../../test/discoveryCategoryFixture';
+import { categoryList } from '../../../test/discoveryCategoryFixture';
 import Page from './+page.svelte';
-import { latestScan, scanAnswer, shownResult } from '../../../../test/latestScanFixture';
+import { latestScan, scanAnswer, shownResult } from '../../../test/latestScanFixture';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 

@@ -50,6 +50,8 @@ test.describe('Discovery is a normal Settings section', () => {
 		for (const name of ['Sites from a file', 'Detectors', 'Diagnostics', 'New scan']) {
 			await expect(header.getByRole('button', { name, exact: true })).toBeVisible();
 		}
+		// Phase 3.7c: the page shows the latest scan itself; there is no list of scans to open one from.
+		await expect(page.locator('table.scans')).toHaveCount(0);
 		const title = (await header.locator('h2').boundingBox())!;
 		const newScan = (await header.getByRole('button', { name: 'New scan' }).boundingBox())!;
 		expect(Math.abs(title.y + title.height / 2 - (newScan.y + newScan.height / 2)), 'actions on the title row').toBeLessThan(20);
@@ -79,14 +81,14 @@ test.describe('Discovery is a normal Settings section', () => {
 		}
 	});
 
-	// The draft page lost its own 1180 px width; at 1280 beside the sidebar nothing
+	// The latest scan's results (on Settings › Discovery itself since phase 3.7c) at 1280 beside the sidebar: nothing
 	// in it may spill sideways (the page, the content, or any table inside it).
-	test('the draft page at 1280: nothing overflows sideways beside the sidebar', async ({ page }) => {
-		const id = await scanId(page);
+	test("the latest scan's results at 1280: nothing overflows sideways beside the sidebar", async ({ page }) => {
+		await scanId(page);
 		await page.setViewportSize({ width: 1280, height: 900 });
-		await page.goto(`/settings/discovery/${id}`);
-		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Scan results');
-		await expect(page.getByText(/scan results|scanning/i).first()).toBeVisible({ timeout: 10_000 });
+		await page.goto('/settings/discovery');
+		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
+		await expect(page.getByTestId('scan-line')).toContainText('127.0.0.1/32', { timeout: 10_000 });
 		const m = await page.evaluate(() => {
 			const content = document.querySelector('.settings-content') as HTMLElement;
 			const c = content.getBoundingClientRect();
@@ -123,17 +125,19 @@ test.describe('Discovery is a normal Settings section', () => {
 		await expectDiscoveryPage(page, /\/settings\/discovery\/detectors$/, 'Detectors');
 		await expect(page.locator('.section-header').getByRole('button', { name: 'Add detector' })).toBeVisible();
 
-		const id = await scanId(page);
-		await page.goto(`/settings/discovery/${id}`);
-		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Scan results');
+		// With a scan, Settings › Discovery shows it, with its Delete in the header (Clear from c7).
+		await scanId(page);
+		await page.goto('/settings/discovery');
+		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
 		await expect(page.locator('.section-header').getByRole('button', { name: 'Delete' })).toBeVisible();
 
-		// Another section from a sub-page: the sidebar moves the highlight.
+		// Another section from it: the sidebar moves the highlight.
 		await sidebar(page).getByRole('link', { name: 'Backups', exact: true }).click();
 		await expect(page).toHaveURL(/\/settings\/backups$/);
 		await expect(sidebar(page).getByRole('link', { name: 'Backups', exact: true })).toHaveAttribute('aria-current', 'page');
 		await page.goBack();
-		await expectDiscoveryPage(page, new RegExp(`/settings/discovery/${id}$`), 'Scan results');
+		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
+		await expect(page.getByTestId('scan-line')).toBeVisible();
 	});
 
 	test('old /admin/discovery… addresses redirect to the matching new ones (bookmarks keep working)', async ({ page }) => {
@@ -143,7 +147,10 @@ test.describe('Discovery is a normal Settings section', () => {
 			['/admin/discovery/new', /\/settings\/discovery\/new$/, 'New discovery scan'],
 			['/admin/discovery/diagnostics', /\/settings\/discovery\/diagnostics$/, 'Diagnostics'],
 			['/admin/discovery/detectors', /\/settings\/discovery\/detectors$/, 'Detectors'],
-			[`/admin/discovery/${id}`, new RegExp(`/settings/discovery/${id}$`), 'Scan results']
+			// An old scan's address (phase 3.7c): Settings › Discovery, which shows the latest scan itself.
+			[`/admin/discovery/${id}`, /\/settings\/discovery$/, 'Discovery'],
+			[`/settings/discovery/${id}`, /\/settings\/discovery$/, 'Discovery'],
+			['/settings/discovery/42', /\/settings\/discovery$/, 'Discovery']
 		];
 		for (const [from, to, heading] of cases) {
 			await page.goto(from);
@@ -157,6 +164,11 @@ test.describe('Discovery is a normal Settings section', () => {
 		await page.goto('/settings/global');
 		await page.goto('/admin/discovery/diagnostics');
 		await expect(page).toHaveURL(/\/settings\/discovery\/diagnostics$/);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/settings\/global$/);
+		// The same for an old scan's address.
+		await page.goto(`/settings/discovery/${id}`);
+		await expect(page).toHaveURL(/\/settings\/discovery$/);
 		await page.goBack();
 		await expect(page).toHaveURL(/\/settings\/global$/);
 	});

@@ -64,7 +64,7 @@ describe('New discovery scan: no home domain', () => {
     expect(sent).toEqual({ ranges: '192.0.2.0/24', intensity: 'light', domain: '' });
     expect('internalDomain' in sent).toBe(false);
     // HOPS keeps one scan, the latest: its page is where a started scan is shown.
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/settings/discovery/latest'));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/settings/discovery'));
   });
 
   // Phase 3.7b: HOPS keeps one scan, so there is no label to tell scans apart (the scan has nowhere to keep one,
@@ -194,7 +194,7 @@ describe('New discovery scan: Your domain', () => {
     await waitFor(() => expect(m.listSettings).toHaveBeenCalled());
     await fireEvent.click(start());
     await waitFor(() => expect(warn).toHaveBeenCalledWith(why));
-    expect(goto).toHaveBeenCalledWith('/settings/discovery/latest');
+    expect(goto).toHaveBeenCalledWith('/settings/discovery');
     warn.mockRestore();
   });
 

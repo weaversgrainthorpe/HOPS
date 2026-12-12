@@ -417,11 +417,12 @@ export const STATES: CensusState[] = [
     id: 'set-global-advanced', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Global settings, advanced settings shown', path: '/settings/global',
     setup: async (p) => { await settingsReady(p); for (const b of await p.getByRole('button', { name: /^Show the \d+ advanced/ }).all()) await b.click(); await settled(p); }
   },
-  { id: 'set-discovery', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery (no scans yet)', path: '/settings/discovery', setup: settingsReady },
+  { id: 'set-discovery', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery (no scan yet)', path: '/settings/discovery', setup: settingsReady },
   { id: 'set-discovery-new', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › New discovery scan', path: '/settings/discovery/new', setup: settingsReady },
   {
-    id: 'set-discovery-results', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › Scan results (a stopped loopback scan)', path: '/settings/discovery',
-    setup: async (p) => { const id = await startScan(p); await p.goto(`/settings/discovery/${id}`); await settingsReady(p); await settled(p, 600); }
+    // Settings › Discovery shows the latest scan itself (phase 3.7c).
+    id: 'set-discovery-results', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery (a stopped loopback scan)', path: '/settings/discovery',
+    setup: async (p) => { await startScan(p); await p.goto('/settings/discovery'); await settingsReady(p); await settled(p, 600); }
   },
   { id: 'set-detectors', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › Detectors', path: '/settings/discovery/detectors', setup: settingsReady },
   { id: 'set-diagnostics', sizes: EDIT_SIZES, kind: 'settings page', title: 'Settings › Discovery › Diagnostics', path: '/settings/discovery/diagnostics', setup: settingsReady },
@@ -546,7 +547,7 @@ export const STATES: CensusState[] = [
   { id: 'err-icons', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Icons, couldn't load", path: '/settings/icons', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/icons(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-backgrounds', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Backgrounds, couldn't load", path: '/settings/backgrounds', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/backgrounds(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-global', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Global settings, couldn't load", path: '/settings/global', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/settings(\?|$)/); await p.reload(); await settingsReady(p); } },
-  { id: 'err-discovery', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Discovery, couldn't load", path: '/settings/discovery', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/discovery\/scans(\?|$)/); await p.reload(); await settingsReady(p); } },
+  { id: 'err-discovery', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Discovery, couldn't load", path: '/settings/discovery', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/discovery\/scan(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-detectors', sizes: EDIT_SIZES, kind: 'load error', title: "Detectors, couldn't load", path: '/settings/discovery/detectors', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/discovery\/detectors(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-helpers', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › HOPS helpers, couldn't load", path: '/settings/helpers', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/helpers(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-backups', sizes: EDIT_SIZES, kind: 'load error', title: "Settings › Backups, couldn't load", path: '/settings/backups', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/backups(\?|$)/); await p.reload(); await settingsReady(p); } },
