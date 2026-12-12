@@ -3345,8 +3345,8 @@ category lists are separate from them.
 - **Delete** asks first. If anything uses the category, choose where those
   detectors and scan results go (**Other** is offered
   first). HOPS moves them all at once, then deletes the category. While a
-  scan is running, Delete is refused: delete the category when the scan
-  finishes.
+  scan or a file check is running, Delete is refused: delete the category
+  when it finishes.
 - **Built-in categories** can't be changed or deleted, but you can use them.
 
 Your categories appear in every Category list: a detector's and each scan
