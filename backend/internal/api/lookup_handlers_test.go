@@ -108,7 +108,7 @@ func TestLookup_SaysItCouldntReadYourDetectors(t *testing.T) {
 	}
 	w, _ := warnings[0].(string)
 	if !strings.HasPrefix(w, "HOPS couldn't read your detectors") ||
-		!strings.Contains(w, ", so only its built-in detectors were used. Try again;") ||
+		!strings.Contains(w, ", so it used all its built-in detectors, including any you switched off. Try again;") ||
 		strings.Contains(w, "scan") || strings.Contains(w, "A detector could not be used") {
 		t.Errorf("warning %q", w)
 	}

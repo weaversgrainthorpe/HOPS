@@ -892,7 +892,7 @@ func TestLeftOutAndSlowMachinesInAddressOrder(t *testing.T) {
 func TestTheDetectorWarningsAreAllThere(t *testing.T) {
 	for _, c := range []struct{ kind, want string }{
 		{"detector-nothing-to-match", `Your detector "Old app" has nothing to match any more (site icons are no longer used), so it was skipped. Add another thing to match, or delete it, in Settings › Discovery › Detectors.`},
-		{"detectors-unreadable", "HOPS couldn't read your detectors (disk error), so only its built-in detectors were used. " + plainerr.TryAgain},
+		{"detectors-unreadable", "HOPS couldn't read your detectors (disk error), so it used all its built-in detectors, including any you switched off. " + plainerr.TryAgain},
 	} {
 		w, known := warningWords(Warning{Kind: c.kind, Subject: "Old app", Detail: "disk error"})
 		if !known || w != c.want {

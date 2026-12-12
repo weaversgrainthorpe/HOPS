@@ -386,7 +386,7 @@ var warningKinds = map[string]func(w Warning, c warningContext) string{
 	},
 	scanfacts.WarnDetectorsUnreadable: func(w Warning, _ warningContext) string {
 		// Shown for a scan and for the tile dialog's Look up alike, so it names neither (R29).
-		return "HOPS couldn't read your detectors" + reasonIn(w.Detail) + ", so only its built-in detectors were used. " + plainerr.TryAgain
+		return "HOPS couldn't read your detectors" + reasonIn(w.Detail) + ", so it used all its built-in detectors, including any you switched off. " + plainerr.TryAgain
 	},
 	scanfacts.WarnDetectorNothingToMatch: func(w Warning, _ warningContext) string {
 		return "Your detector " + quoted(w.Subject) + " has nothing to match any more (site icons are no longer used), so it was skipped. Add another thing to match, or delete it, in Settings › Discovery › Detectors."
