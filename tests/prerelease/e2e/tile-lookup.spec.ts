@@ -6,7 +6,12 @@ import { uniqueName, createDashboardViaUI, deleteDashboardsNamed } from '../help
 
 // Batch T parts 1 and 2 in a REAL browser: the tile dialog's field order (Tab follows it) and
 // "fill in Name and Icon from the Address". The addresses are a fixture server this spec starts on
-// loopback only (netguard allows loopback), never a real internet site.
+// loopback only (netguard allows loopback), never a real internet site. The look-only preview (every dev
+// build on this branch) refuses the lookup, as it contacts none of the sites in its copy of the owner's data,
+// so that refusal is checked once and the lookup's answers are then mocked here, as in inside-hops.spec.ts
+// and dead-links.spec.ts, each exactly as the real lookup gives it for this fixture server; the server's side
+// is proved by internal/api/lookup_handlers_test.go. The real lookup runs again here when phase 3.12 lifts the
+// look-only preview. Nothing leaves this machine.
 
 let server: http.Server;
 let base: string;
@@ -37,6 +42,23 @@ test.afterEach(async ({ page }) => {
 
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Editing' });
 
+/** The lookup's answer for each fixture address, as the real server gives it (discovery.LookupResult). */
+async function mockLookup(page: Page) {
+  await page.route('**/api/lookup', (r) => {
+    const u = new URL((r.request().postDataJSON() as { url: string }).url);
+    const host = u.hostname;
+    const body =
+      u.port === String(closedPort)
+        ? { host, reached: false, error: 'nothing is listening at that address' }
+        : u.pathname.startsWith('/app')
+          ? { host, reached: true, name: 'Pi-hole', nameSource: 'app', app: 'Pi-hole', iconUrl: '/api/icons/dashboard/pi-hole.svg', iconSource: 'app', iconRef: 'app:pi-hole' }
+          : u.pathname.startsWith('/titled')
+            ? { host, reached: true, name: 'Fixture NAS', nameSource: 'title' }
+            : { host, reached: true, name: `${host} (port ${u.port})`, nameSource: 'address' };
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+}
+
 test('a new link tile: Tab follows the field order, and leaving the Address fills in Name and Icon', async ({ page }) => {
   await createDashboardViaUI(page, uniqueName('Lookup'), undefined, made);
   await toolbar(page).getByRole('button', { name: 'Add tile' }).click();
@@ -52,8 +74,15 @@ test('a new link tile: Tab follows the field order, and leaving the Address fill
   expect(order.slice(0, 4)).toEqual(['url', 'away-url', 'name', 'description']);
   expect(order[4]).toContain('icon-summary');
 
-  // A recognised app: name and icon, said under the Address.
+  // The look-only preview refuses the lookup: said under the Address, and nothing is filled in.
   const status = dlg.getByTestId('url-lookup');
+  await dlg.locator('#url').fill(`${base}/preview`);
+  await dlg.locator('#url').press('Tab');
+  await expect(status).toHaveText("Couldn't look up 127.0.0.1: This preview is look-only: nothing was changed.");
+  await expect(dlg.locator('#name')).toHaveValue('');
+  await mockLookup(page);
+
+  // A recognised app: name and icon, said under the Address.
   await dlg.locator('#url').fill(`${base}/app`);
   await dlg.locator('#url').press('Tab');
   await expect(status).toHaveText(/Name and icon filled in from 127\.0\.0\.1/);
