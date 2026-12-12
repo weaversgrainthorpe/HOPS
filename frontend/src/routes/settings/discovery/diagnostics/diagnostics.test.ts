@@ -31,7 +31,7 @@ function latest(over: Partial<LatestScan> = {}): LatestScan {
   return {
     source: 'network', ranges: '192.168.1.0/24', intensity: 'light', state: 'complete', startedAt: '2026-11-21T09:00:00Z',
     finishedAt: '2026-11-21T09:05:00Z', progressTotal: 1, progressDone: 1, warningsLost: false, results: [], leftOut: [],
-    slowHosts: [], fileEntries: [], fileGroupCounts: {}, warnings: [], privateEntriesLeftOut: false, icons: [], ...over,
+    slowHosts: [], fileEntries: [], fileGroupCounts: {}, warnings: [], icons: [], ...over,
   } as LatestScan;
 }
 

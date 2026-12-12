@@ -360,9 +360,11 @@ func scrubAnyForm(ctx context.Context, path string) (string, error) {
 	return form, scrubOldForm(ctx, path)
 }
 
-// oldPrivateEntries is privateEntries in the old form's own table, whose group column is grp (the new one's is
-// file_group).
-var oldPrivateEntries = `grp IN (` + sqlList(PrivateFileGroups) + `)`
+// oldPrivateEntries picks the old form's file-check entries a backup of it never holds (Task 142): the groups that
+// may name a public site, in the old form's own table (its group column is grp). The same list as
+// database/scrub.go's privateFileEntriesWhere; both are the old tables' rule and go with them in phase 3.12. The
+// new form keeps a check whole (Scrub; phase 3.7c, E2).
+const oldPrivateEntries = `grp IN ('behind', 'public', 'lookup', 'not-read')`
 
 // scrubOldForm removes from an OLD-form database copy what a backup never holds (R17), as releases 3.0 and
 // 3.1 did and more: the sign-ins, the server's secrets, the admin's password, and the addresses from a file

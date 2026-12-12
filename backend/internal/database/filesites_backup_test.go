@@ -3,15 +3,15 @@ package database
 import (
 	"bytes"
 	"os"
-	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// Tasks 113 and 142: a file check's names that may be public sites (addresses
+// Tasks 113 and 142, on the OLD discovery tables only (they and this rule go in
+// phase 3.12): a file check's names that may be public sites (addresses
 // behind a proxy, public sites, names that couldn't be looked up, addresses
-// not read) are never in a backup. The other groups (addresses on the home network) are.
+// not read) are never in a backup. The other groups (addresses on the home
+// network) are. The new tables' backups keep a check whole (phase 3.7c, E2;
+// store's TestTheScrubKeepsAFileCheckWhole).
 func TestBackupHoldsNoPrivateFileNames(t *testing.T) {
 	dbPath, db := initDB(t)
 	if _, err := db.Exec(`INSERT INTO scans (id, cidr, intensity, state) VALUES ('fc', 'from-file', 'file', 'complete')`); err != nil {
@@ -49,13 +49,5 @@ func TestBackupHoldsNoPrivateFileNames(t *testing.T) {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM scan_file_entries`).Scan(&n); err != nil || n != 5 {
 		t.Errorf("live entries = %d (%v), want 5", n, err)
-	}
-}
-
-// The backup scrub's list of private groups is discovery's.
-func TestPrivateFileGroupsMatchDiscovery(t *testing.T) {
-	want := "grp IN ('" + strings.Join(discovery.PrivateFileGroups(), "', '") + "')"
-	if privateFileEntriesWhere != want {
-		t.Errorf("scrub picks %s, discovery says %s", privateFileEntriesWhere, want)
 	}
 }

@@ -103,23 +103,25 @@ func TestAnEmptyLatestScanSendsEmptyListsAndNoScanSendsNull(t *testing.T) {
 	}
 }
 
-func TestAGroupARestoredCheckLeftOutIsNotSentAsZero(t *testing.T) {
+// Phase 3.7c E2 (a): a file check's every group is counted and sent (0 when empty), and nothing on the wire says a
+// backup left a group out: a backup keeps a check whole.
+func TestAFileCheckSendsEveryGroupCounted(t *testing.T) {
 	ctx := context.Background()
 	db := created(t)
 	_, err := StartScan(ctx, db, NewScan{Source: "file", File: fileFactsForTest(), At: 100})
 	must(t, err)
-	mustExec(t, db, `UPDATE scan SET private_entries_left_out = 1`)
 	got, err := ReadScan(ctx, db)
 	must(t, err)
-	c, _ := wireOf(t, got)["fileGroupCounts"].(map[string]any)
-	for _, g := range PrivateFileGroups {
-		if v, has := c[g]; has {
-			t.Errorf("group %s left out by the backup sent as %v", g, v)
+	s := wireOf(t, got)
+	c, _ := s["fileGroupCounts"].(map[string]any)
+	for _, g := range FileGroups {
+		if v, has := c[g]; !has || (g != "not-read" && v != float64(0)) {
+			t.Errorf("group %s sent as %v (has %v), want counted", g, v, has)
 		}
 	}
-	for _, g := range FileGroups {
-		if v, has := c[g]; !contains(PrivateFileGroups, g) && v != float64(0) {
-			t.Errorf("group %s, which the backup kept, sent as %v (has %v), not 0", g, v, has)
+	for _, k := range []string{"privateEntriesLeftOut", "privateEntriesWords"} {
+		if v, has := s[k]; has {
+			t.Errorf("%s sent (%v): a backup no longer leaves a check's addresses out", k, v)
 		}
 	}
 }

@@ -119,10 +119,10 @@ func TestTheScrubWorksInAFolderWhoseNameLooksLikeAnAddress(t *testing.T) {
 	wantRows(t, db, `SELECT count(*) FROM sessions`, "0")
 }
 
-// Task 142, kept as today (review 1, ruling 2): a file check's entries in the groups that may name a public
-// site are deleted from every backup, and none of what they held is left in the file's bytes. The check is
-// marked, so its page says those groups' addresses and counts aren't in it.
-func TestTheScrubRemovesAddressesThatMayBePublicSites(t *testing.T) {
+// Phase 3.7c E2 (a) (controller 2026-12-12, following the owner's ruling that a file's internet sites are ordinary
+// results): a backup keeps a file check whole, like a scan: every group's addresses, so the restored check shows
+// every list and every count. (Until then, Task 142 deleted the groups that might name a public site.)
+func TestTheScrubKeepsAFileCheckWhole(t *testing.T) {
 	f := newCarryFiles(t)
 	db := openFile(t, f.live, "_pragma=foreign_keys(1)")
 	mustExec(t, db, `
@@ -132,7 +132,7 @@ INSERT INTO scan (id, source, state, started_at, finished_at, run_token, file_fo
   VALUES (1, 'file', 'complete', 1, 2, 9, 6, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 INSERT INTO scan_file_entries (position, file_group, address, reason, name, no_site_name, link, target, no_answer) VALUES
   (0, 'lookup', 'http://bank-of-someone.example.com/', 'name-blocked', NULL, NULL, NULL, NULL, NULL),
-  (1, 'behind', '192.168.1.10:80', NULL, 'secretbookmark.example.org', 'nosite-private.example.org', NULL, NULL, NULL),
+  (1, 'behind', '192.168.1.10:80', NULL, 'bookmark.example.org', 'nosite.example.org', NULL, NULL, NULL),
   (2, 'lookup', 'nowhere-site.example.net', 'lookup-failed', NULL, NULL, NULL, NULL, NULL),
   (3, 'not-read', 'too-many.example.info', 'too-many', NULL, NULL, NULL, NULL, NULL),
   (4, 'not-checked', 'http://192.168.1.20/', 'not-checked', NULL, NULL, NULL, NULL, NULL),
@@ -142,34 +142,25 @@ INSERT INTO scan_file_entries (position, file_group, address, reason, name, no_s
 		t.Fatal(err)
 	}
 	db = openFile(t, f.live, "")
-	wantRows(t, db, `SELECT position || ' ' || file_group FROM scan_file_entries ORDER BY position`, "4 not-checked", "5 other-path")
-	wantRows(t, db, `SELECT private_entries_left_out FROM scan`, "1")
+	wantRows(t, db, `SELECT position || ' ' || file_group FROM scan_file_entries ORDER BY position`,
+		"0 lookup", "1 behind", "2 lookup", "3 not-read", "4 not-checked", "5 other-path")
 	got, err := ReadScan(context.Background(), db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.PrivateEntriesLeftOut || got.PrivateEntriesWords == "" {
-		t.Errorf("the restored check doesn't say its private groups are left out: %+v", got)
-	}
-	plainWords(t, got.PrivateEntriesWords)
-	for _, g := range PrivateFileGroups {
-		if _, known := got.FileGroupCounts[g]; known {
-			t.Errorf("group %s has a count (%d) in a backup that doesn't keep it", g, got.FileGroupCounts[g])
+	want := map[string]int{"other-path": 1, "behind": 1, "lookup": 2, "no-answer": 0, "not-page": 0, "not-checked": 1, "not-read": 1}
+	for _, g := range FileGroups {
+		if n, known := got.FileGroupCounts[g]; !known || n != want[g] {
+			t.Errorf("group %s counted %d (known %v) after a backup, want %d", g, n, known, want[g])
 		}
 	}
-	if got.FileGroupCounts["not-checked"] != 1 {
-		t.Errorf("counts %v", got.FileGroupCounts)
+	if w := wireOf(t, got); w["privateEntriesLeftOut"] != nil || w["privateEntriesWords"] != nil {
+		t.Errorf("the restored check still says a backup left addresses out: %v / %v", w["privateEntriesLeftOut"], w["privateEntriesWords"])
+	}
+	if strings.Contains(got.File.CountsWords, "unknown") {
+		t.Errorf("the restored check's counts line says a count is unknown: %q", got.File.CountsWords)
 	}
 	closeDB(t, db)
-	b, err := os.ReadFile(f.live)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []string{"bank-of-someone", "secretbookmark", "nosite-private", "nowhere-site", "too-many.example"} {
-		if strings.Contains(string(b), s) {
-			t.Errorf("%q is still in the scrubbed file's bytes", s)
-		}
-	}
 }
 
 // Direction item 5b ("every table that grows has a stated rule for what is kept"): every table has its keep

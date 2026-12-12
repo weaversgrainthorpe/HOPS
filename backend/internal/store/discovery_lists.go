@@ -58,8 +58,6 @@ var (
 	SlowHostStops = scanfacts.SlowHostStops
 	// FileGroups: as discovery names them, in the order the results page shows them.
 	FileGroups = discovery.FileGroups
-	// PrivateFileGroups hold names or addresses that may be public sites: a backup never holds them (Task 142).
-	PrivateFileGroups = discovery.PrivateFileGroups()
 	// DetectorRuleKinds: the nine lists a detector matches with (today nine JSON columns).
 	DetectorRuleKinds = scanfacts.DetectorRuleKinds
 )

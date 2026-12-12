@@ -62,14 +62,10 @@ type LatestScan struct {
 	Gateway               *Gateway      `json:"gateway,omitempty"`
 	SlowHosts             []SlowHost    `json:"slowHosts"`
 	FileEntries           []FileEntry   `json:"fileEntries"`
-	// FileGroupCounts is worked out from FileEntries: 0 when none; a group a restored check left out is absent
-	// (unknown, never 0).
+	// FileGroupCounts is worked out from FileEntries: 0 when none; a group whose addresses couldn't all be saved
+	// is absent (unknown, never 0; countFile).
 	FileGroupCounts map[string]int `json:"fileGroupCounts"`
 	Warnings        []Warning      `json:"warnings"`
-	// PrivateEntriesLeftOut: this check came back with a restored backup, which doesn't keep the groups that may
-	// name a public site (Task 142): those groups have no count in FileGroupCounts (unknown, not 0).
-	PrivateEntriesLeftOut bool   `json:"privateEntriesLeftOut"`
-	PrivateEntriesWords   string `json:"privateEntriesWords,omitempty"`
 	// OutOfTimeWords names the machines the scan ran out of time on (SlowHosts with a Stopped), in the words
 	// Diagnostics uses; "" for none. The scan's page shows it with its warnings (phase 3.7b b16).
 	OutOfTimeWords string `json:"outOfTimeWords,omitempty"`
@@ -132,17 +128,17 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	s := &LatestScan{}
 	var ranges, intensity, domain, failure sql.NullString
 	var finished, limit, token sql.NullInt64
-	var lost, private int
+	var lost int
 	f := make([]sql.NullInt64, len(fileFacts))
 	targets := []any{&s.Source, &ranges, &intensity, &domain, &s.State, &s.StartedAt, &finished, &s.ProgressTotal,
-		&s.ProgressDone, &failure, &limit, &lost, &private, &token}
+		&s.ProgressDone, &failure, &limit, &lost, &token}
 	var cols []string
 	for i, ff := range fileFacts {
 		targets = append(targets, &f[i])
 		cols = append(cols, ff.col)
 	}
 	err := q.QueryRowContext(ctx, `SELECT source, ranges, intensity, domain_tried, state, started_at, finished_at,
-  progress_total, progress_done, failure, time_limit_minutes, warnings_lost, private_entries_left_out, run_token, `+strings.Join(cols, ", ")+
+  progress_total, progress_done, failure, time_limit_minutes, warnings_lost, run_token, `+strings.Join(cols, ", ")+
 		` FROM scan WHERE id = 1`).Scan(targets...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -158,9 +154,6 @@ func ReadScan(ctx context.Context, q querier) (*LatestScan, error) {
 	}
 	if s.Failure != "" {
 		s.FailureWords = scanFailureWords(s.Failure, s.Source, s.TimeLimitMinutes)
-	}
-	if s.PrivateEntriesLeftOut = private == 1; s.PrivateEntriesLeftOut {
-		s.PrivateEntriesWords = PrivateEntriesWords
 	}
 	if s.WarningsLost = lost == 1; s.WarningsLost {
 		s.WarningsLostWords = WarningsLostWords
@@ -271,8 +264,7 @@ func (s *LatestScan) TakeUnsaved(ws []Warning) []Warning {
 }
 
 // countFile words a file check's counts line, once it has ended. If ws says some of the file's addresses couldn't
-// be saved, no group counted from them is known (each absent, "an unknown number"), as for a restored check's
-// left-out groups. The addresses not read keep their count: it is the upload's own (readFileEntries), not the saved
+// be saved, no group counted from them is known (each absent, "an unknown number"). The addresses not read keep their count: it is the upload's own (readFileEntries), not the saved
 // addresses'.
 func (s *LatestScan) countFile(ws []Warning) {
 	if s.File == nil {
@@ -561,9 +553,7 @@ func readSlowHosts(ctx context.Context, q querier, s *LatestScan) error {
 func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 	s.FileGroupCounts = map[string]int{}
 	for _, g := range FileGroups {
-		if !s.PrivateEntriesLeftOut || !contains(PrivateFileGroups, g) {
-			s.FileGroupCounts[g] = 0 // a group a backup left out has no count: unknown, never 0
-		}
+		s.FileGroupCounts[g] = 0
 	}
 	if err := eachRow(ctx, q, `SELECT file_group, coalesce(address, ''), coalesce(reason, ''), coalesce(http_code, 0),
   coalesce(target, ''), coalesce(fetch_failure, ''), coalesce(no_answer, ''), coalesce(name, ''), coalesce(link, ''),
@@ -574,9 +564,6 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 			return err
 		}
 		e.Words = fileEntryWords(e)
-		if _, counted := s.FileGroupCounts[e.Group]; !counted {
-			return fmt.Errorf("an entry in group %s, which this restored check left out", e.Group)
-		}
 		s.FileGroupCounts[e.Group]++
 		s.FileEntries = append(s.FileEntries, e)
 		return nil
@@ -585,7 +572,7 @@ func readFileEntries(ctx context.Context, q querier, s *LatestScan) error {
 	}
 	// The addresses not read are listed by host name, once each and at most 1,000 of them; how many there were
 	// is the upload's own count.
-	if _, known := s.FileGroupCounts[discovery.FileGroupNotRead]; known && s.File != nil {
+	if s.File != nil {
 		s.FileGroupCounts[discovery.FileGroupNotRead] = s.File.NotRead
 	}
 	return nil

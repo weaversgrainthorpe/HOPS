@@ -31,10 +31,6 @@
     <Icon icon="mdi:information-outline" width="20" />
     <div class="body">
       <p class="lead" data-testid="file-found">{counts}{#if dashboardsKnown && alreadyRows > 0}{' '}<span data-testid="file-already">{alreadyCountText(alreadyRows)}.</span>{/if}</p>
-      {#if scan.privateEntriesWords}
-        <!-- A check restored from a backup: the groups that may name a public site aren't kept (Task 142). -->
-        <p class="muted" data-testid="private-entries">{scan.privateEntriesWords}.</p>
-      {/if}
       {#if lines.length > 0}
         <ul class="lines">
           {#each lines as l (l.id)}

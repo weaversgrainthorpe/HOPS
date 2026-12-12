@@ -79,9 +79,6 @@ func scanTable() (Table, error) {
 		yesNo("warnings_lost", "INTEGER NOT NULL DEFAULT 0"), // a warning couldn't be saved (ruling G)
 		// The run a worker writes for: a random number that never repeats, also across Clear (review 1, ruling 1).
 		col("run_token", "INTEGER NOT NULL"),
-		// A backup left out this check's entries that may name a public site (Task 142): their groups' addresses
-		// and counts aren't here, and the page says so (review 1, ruling 2).
-		yesNo("private_entries_left_out", "INTEGER NOT NULL DEFAULT 0"),
 	}
 	var facts []string
 	for _, f := range fileFacts {
@@ -100,7 +97,6 @@ func scanTable() (Table, error) {
 		{"failure set exactly for a failed scan", "(state = 'failed') = (failure IS NOT NULL)"},
 		{"time_limit_minutes set exactly for a scan that reached its time limit", exactlyFor("time_limit_minutes", "failure IS 'time-limit'")},
 		{"progress_done no more than progress_total", "progress_done <= progress_total"},
-		{"private entries left out only of a check of a file", "private_entries_left_out = 0 OR source = 'file'"},
 	}}, nil
 }
 
@@ -309,9 +305,8 @@ func fileReasonRule() string {
 }
 
 // scanFileEntriesTable: every address of a file check that didn't become a row, in its group with why. The
-// counts of the groups are worked out from these rows, so they can't disagree. A backup never holds the rows of
-// the groups that may name a public site (the scrub, as today; Task 142): the scan says so then
-// (private_entries_left_out), and those groups' counts are unknown.
+// counts of the groups are worked out from these rows, so they can't disagree. A backup keeps them all, like a
+// scan's results (phase 3.7c, E2).
 func scanFileEntriesTable() Table {
 	return Table{Name: "scan_file_entries", Cols: []Col{
 		atLeast("position", "INTEGER PRIMARY KEY", 0),

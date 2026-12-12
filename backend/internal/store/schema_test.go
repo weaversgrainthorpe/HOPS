@@ -139,7 +139,7 @@ var wantTables = map[string]string{
 	// §2.11 (phase 1.7, with the controller's rulings of 2026-11-28: A–H)
 	"scan": "id INTEGER, source TEXT, ranges TEXT, intensity TEXT, domain_tried TEXT, state TEXT, started_at INTEGER, " +
 		"finished_at INTEGER, progress_total INTEGER, progress_done INTEGER, failure TEXT, " +
-		"time_limit_minutes INTEGER, warnings_lost INTEGER, run_token INTEGER, private_entries_left_out INTEGER, file_found INTEGER, file_not_read INTEGER, " +
+		"time_limit_minutes INTEGER, warnings_lost INTEGER, run_token INTEGER, file_found INTEGER, file_not_read INTEGER, " +
 		"file_nmap_other INTEGER, file_nmap_skipped INTEGER, file_nmap_unreadable INTEGER, file_caddy_unreadable INTEGER, " +
 		"file_json_unreadable INTEGER, file_npm_unreadable INTEGER, file_caddy_no_sites INTEGER, file_proxy_local INTEGER, " +
 		"file_proxy_not_paired INTEGER, file_proxy_no_address INTEGER, file_proxy_too_deep INTEGER, " +

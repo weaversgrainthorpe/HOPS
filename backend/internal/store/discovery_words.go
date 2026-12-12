@@ -309,12 +309,6 @@ func fileEntryWords(e FileEntry) string {
 	return w
 }
 
-// PrivateEntriesWords: a check restored from a backup, which doesn't keep the addresses that may be public sites.
-const PrivateEntriesWords = "This check is from a backup you restored. Backups don't keep the addresses from your file " +
-	"that may be public sites, so the lists of addresses behind your proxy, public sites, names HOPS couldn't look up and " +
-	"addresses not read aren't shown here, and how many there were isn't known. Check the file again on Settings › " +
-	"Discovery › Sites from a file to see them"
-
 // fileGroupWords is how the counts line says each group's addresses, in the results page's order: what they did,
 // agreeing with 1 or more.
 var fileGroupWords = []struct{ group, one, many string }{
@@ -331,7 +325,7 @@ var fileGroupWords = []struct{ group, one, many string }{
 // addresses, not a path word's finds) and the rest went to the groups in counts; limited of them were past the
 // most sites HOPS checks from one file (FileSiteLimit). Only the groups that aren't 0 are named (owner feedback
 // 2026-12-12); a group absent from counts (every group counted from the saved addresses when they couldn't all be
-// saved, or a restored check's left-out group) is "an unknown number", never 0 and never left out (R2). When no
+// saved) is "an unknown number", never 0 and never left out (R2). When no
 // address became a result, the line leads with that and why, and says what the admin can do. Every count is in the
 // one number style and agrees with its verb (counted, R30).
 func fileCountsWords(found, rows int, counts map[string]int, limited int) string {

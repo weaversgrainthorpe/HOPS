@@ -136,8 +136,9 @@ func countPasswords(db *sql.DB) (int, error) {
 // bookmarks): addresses behind a proxy (never checked), public sites, names
 // that couldn't be looked up, and addresses not read. HOPS can't tell they
 // aren't public, so they aren't backed up; the live check keeps them until it
-// is deleted. The same list as discovery.PrivateFileGroups
-// (filesites_backup_test.go checks they match).
+// is deleted. This is the OLD discovery tables' rule (the same list as
+// store's oldPrivateEntries); it goes with those tables in phase 3.12. The
+// new tables' backups keep a check whole (phase 3.7c, E2).
 const privateFileEntriesWhere = `grp IN ('behind', 'public', 'lookup', 'not-read')`
 
 // dropUncheckedFileNames deletes from a copy every file address it never

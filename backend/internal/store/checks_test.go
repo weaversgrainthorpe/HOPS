@@ -72,7 +72,7 @@ var fixture = []string{
 	`INSERT INTO detector_ports VALUES (2, 8989), (3, 8080)`,
 	`INSERT INTO detector_rules VALUES (2, 'path', 0, '/api'), (3, 'body-contains', 0, 'My app')`,
 	`INSERT INTO scan VALUES (1, 'network', '192.168.1.0/24', 'light', 'example.lan', 'failed', 1, 2, 10, 5, 'time-limit',
-		30, 0, 77, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+		30, 0, 77, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO scan_hosts VALUES ('192.168.1.10', 'nas'), ('192.168.1.11', NULL)`,
 	`INSERT INTO scan_results VALUES (1, '192.168.1.10', 32400, 'http://192.168.1.10:32400/', 2, 'high', 1, 'Plex', 'Films',
 		'icon', 1, 'http://192.168.1.10:32400/favicon.ico', 200, 'nginx', 'title', 'http://nas.example.lan/', 'nas.example.lan', 0,
@@ -275,7 +275,6 @@ var tableCases = []badCase{
 	{"scan: failure set exactly for a failed scan", "scan", "", "failure = NULL, time_limit_minutes = NULL"},
 	{"scan: time_limit_minutes set exactly for a scan that reached its time limit", "scan", "", "failure = 'shutdown'"},
 	{"scan: progress_done no more than progress_total", "scan", "", "progress_done = 11"},
-	{"scan: private entries left out only of a check of a file", "scan", "", "private_entries_left_out = 1"},
 	{"scan_results: a page icon chosen only where the page has one", "scan_results", "id = 2", "edit_icon_choice = 'page'"},
 	{"scan_results: category_gone only on a result in Other", "scan_results", "id = 1", "category_gone = 1"},
 	{"detectors: a changed built-in has its name", "detectors", "id = 2", "name = NULL"},
@@ -454,8 +453,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 414: dashboards.header_title_text not empty, as header_left_text (schema batch #5c).
 	// 416: scan_results.domain_error_code, 400 to 999, and only on a different app nothing named (owner,
 	// 2026-12-11, Task R3.7a: "a different app (an error page, code 502)").
-	if len(names) != 416 {
-		t.Errorf("the schema has %d named rules, the design 416", len(names))
+	// 414: scan's private_entries_left_out went, its "0 or 1" and "only of a check of a file" with it (Task R3.7c c4,
+	// E2: a backup keeps a file check whole).
+	if len(names) != 414 {
+		t.Errorf("the schema has %d named rules, the design 414", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

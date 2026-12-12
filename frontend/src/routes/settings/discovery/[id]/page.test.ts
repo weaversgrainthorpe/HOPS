@@ -942,18 +942,15 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(screen.queryByTestId('already-count')).toBeNull();
   });
 
-  it('a proxy file keeps "Behind your proxy (0)"; a check restored from a backup says which lists it has not kept', async () => {
+  it('a proxy file keeps "Behind your proxy (0)"', async () => {
     serve(fileScan({
       results: [fileRow(1, 'http://wiki.lan/', 'http://wiki.lan/')],
       file: { ...facts({ found: 3, proxySites: 2 }), countsWords: 'Your file had 3 addresses.' },
       fileGroupCounts: { behind: 0 },
-      privateEntriesLeftOut: true,
-      privateEntriesWords: "This check came back from a backup, which doesn't keep the addresses of its public sites",
     }));
     render(Page);
     await screen.findByTestId('file-groups');
     expect(screen.getByTestId('file-line-behind').textContent?.replace(/\s+/g, ' ').trim()).toBe('Behind your proxy (0)');
-    expect(screen.getByTestId('private-entries').textContent).toBe("This check came back from a backup, which doesn't keep the addresses of its public sites.");
   });
 
   it("warnings that couldn't all be saved are a failure: said in the warnings box", async () => {

@@ -44,17 +44,6 @@ const (
 // FileGroups is every group, in the order the results page shows them.
 var FileGroups = []string{FileGroupOtherPath, FileGroupBehind, FileGroupLookup, FileGroupNoAnswer, FileGroupNotPage, FileGroupNotChecked, FileGroupNotRead}
 
-// privateFileGroups hold names or addresses that may be public sites
-// (someone's bookmarks, or a public address a proxy forwards to, never
-// checked): a backup copy never holds them (database/scrub.go uses the same list).
-// "public" is the group a check put public sites in before every address was
-// checked: still left out of a copy of a database that holds it (the list as a
-// whole is phase 3.7c step c4's).
-var privateFileGroups = []string{FileGroupBehind, "public", FileGroupLookup, FileGroupNotRead}
-
-// PrivateFileGroups is privateFileGroups for the backup scrub.
-func PrivateFileGroups() []string { return append([]string(nil), privateFileGroups...) }
-
 // Why an address's name wasn't judged (FileGroupLookup's reasons).
 const (
 	LookupFailedText = "HOPS couldn't look up its name"
