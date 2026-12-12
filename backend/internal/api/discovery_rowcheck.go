@@ -30,22 +30,3 @@ const (
 	rowAddHint  = " Click Edit… on that row and change it."
 	rowSaveHint = " Change it and click Save."
 )
-
-// fieldLabels maps a tile's JSON key to the tile dialog's label, longest first. Nothing in HOPS reads it since the
-// old scan routes went (phase 3.7b b18: a row's tile is now refused in store.CheckDashboard's words, as every tile
-// save); it is kept only because the plainWordsGuard test reads it, until that guard's change (guards-3.7-b18.patch)
-// is approved, when it goes.
-var fieldLabels = []struct{ key, label string }{
-	{"statusCheck.timeoutSeconds", "Status check › Wait for an answer for"},
-	{"statusCheck.upCodes", "Status check › Only these answer codes"},
-	{"statusCheck.mustContain", "Status check › Page must contain"},
-	{"statusCheck.enabled", "Status check"},
-	{"statusCheck", "Status check"},
-	{"awayUrl", "Away address"},
-	{"textColor", "Text colour"},
-	{"iconUrl", "Icon"},
-	{"openMode", "When clicked, open"},
-	{"description", "Description"},
-	{"size", "Size"},
-	{"url", "Address"},
-}

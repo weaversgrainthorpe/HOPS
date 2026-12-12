@@ -73,17 +73,7 @@ describe('plain words on the server (batch L)', () => {
   });
 });
 
-describe('Discovery names a tile field as the tile dialog labels it (fix round 1, I-3)', () => {
-  it('every label in discovery_rowcheck.go fieldLabels appears in the tile dialog', () => {
-    const go = readFileSync(resolve(process.cwd(), '../backend/internal/api/discovery_rowcheck.go'), 'utf8');
-    const labels = [...go.matchAll(/\{"[\w.]+", "([^"]+)"\}/g)].map((m) => m[1].split(' › ').pop()!);
-    expect(labels.length).toBeGreaterThan(8);
-    const dialog = ['lib/components/admin/EntryEditModal.svelte', 'lib/components/editor/StatusCheckRules.svelte',
-      'lib/components/editor/StatusCheckSetting.svelte', 'lib/components/editor/TextColourSetting.svelte']
-      .map((rel) => readFileSync(join(SRC, rel), 'utf8')).join('\n');
-    for (const l of labels) expect(dialog, l).toContain(l);
-  });
-});
+// weakened-test: allow Discovery's own row check and its fieldLabels list are gone; a result's tile is checked by the same code as every tile save (owner 2026-12-11)
 
 describe('coverage (GUARDS G2)', () => {
   it('says how many files it scanned, and fails over none', () => guardCoverage('plainWordsGuard', shippedFiles(SRC), 300));
