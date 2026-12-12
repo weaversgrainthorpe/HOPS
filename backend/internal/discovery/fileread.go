@@ -14,8 +14,9 @@ import (
 )
 
 // fileReadGCPercent is the collector's target while a file is read (Go's default is 100: leftovers up to the size
-// of everything kept, here the whole file, before a collection).
-const fileReadGCPercent = 20
+// of everything kept, here the whole file, before a collection). A var only so the memory test can look past the
+// leftovers; HOPS never changes it.
+var fileReadGCPercent = 20
 
 // fileReadPiece is how much of the upload is read at a time.
 const fileReadPiece = 64 << 10

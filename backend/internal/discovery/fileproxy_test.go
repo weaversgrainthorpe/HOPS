@@ -3,7 +3,10 @@ package discovery
 import (
 	"fmt"
 	"net/http"
+	"reflect"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -260,6 +263,20 @@ func craftedFiles() map[string]func(size int) string {
 		"nginx, many targets with values": func(n int) string {
 			return "server { server_name a.example.com;\n set $w " + strings.Repeat("b", 250) + ";\n" + build(n, "", " proxy_pass http://$w$w$w$w$w$w$w$w:80/%d;\n") + "}\n"
 		},
+		// c2c: each list or map a reader keeps is capped, the rest counted.
+		"traefik, one rule with many names": func(n int) string {
+			return "http:\n  routers:\n    r:\n      rule: Host(" + build(n, "", "`n%d.example.com`, ") + "`a.example.com`)\n      service: s\n" +
+				"  services:\n    s:\n      loadBalancer:\n        servers:\n          - url: http://192.0.2.1:80\n"
+		},
+		"traefik, one label with many dots": func(n int) string {
+			return "traefik.http.routers.r.rule=Host(`a.example.com`)\ntraefik" + strings.Repeat(".a", n/2) + "=1\n"
+		},
+		"haproxy, many backends": func(n int) string {
+			return build(n, "frontend f\n acl h hdr(host) -i a.example.com\n use_backend b0 if h\n", "backend b%d\n server s 192.0.2.1:80\n")
+		},
+		"caddy, many blocks with a matcher": func(n int) string {
+			return build(n, "", "s%[1]d.example.com {\n\t@m host n%[1]d.example.com\n\treverse_proxy @m 192.0.2.1:80\n}\n")
+		},
 		"traefik, keys nested deeper and deeper": func(n int) string {
 			var b strings.Builder
 			b.WriteString("rule: Host(`a.example.com`)\n")
@@ -450,4 +467,68 @@ func TestFileCheckProxyOwnMachineGroupsAddUp(t *testing.T) {
 // check reads them (readProxies over the text and its JSON).
 func proxyPairs(text string) []ProxyPair {
 	return readProxies(text, readJSONDoc(text).v).pairs
+}
+
+// c2c: what a proxy reader leaves out past its limits (1,000 names or addresses for one site, 10,000 in all) is
+// counted in ProxyNotPaired, never dropped quietly, so the page says so.
+func TestProxyReadersCountWhatTheirLimitsLeaveOut(t *testing.T) {
+	list := func(n int, format, sep string) string {
+		parts := make([]string, n)
+		for i := range parts {
+			parts[i] = fmt.Sprintf(format, i+1)
+		}
+		return strings.Join(parts, sep)
+	}
+	const over = maxProxyPerBlock + 7
+	cases := map[string]string{
+		"caddy names":     list(over, "n%d.example.com", ", ") + " {\n\treverse_proxy 192.0.2.1:80\n}\n",
+		"caddy matcher":   "*.example.com {\n\t@m host " + list(over, "n%d.example.com", " ") + "\n\treverse_proxy @m 192.0.2.1:80\n}\n",
+		"caddy upstreams": "a.example.com {\n\treverse_proxy " + list(over, "192.0.2.1:%d", " ") + "\n}\n",
+		"nginx names":     "server {\n server_name " + list(over, "n%d.example.com", " ") + ";\n proxy_pass http://192.0.2.1:80;\n}\n",
+		"nginx targets":   "server {\n server_name a.example.com;\n" + list(over, " location /%[1]d { proxy_pass http://192.0.2.1:%[1]d; }", "\n") + "\n}\n",
+		"nginx upstream":  "upstream big {\n" + list(over, " server 192.0.2.1:%d;", "\n") + "\n}\nserver {\n server_name a.example.com;\n proxy_pass http://big;\n}\n",
+		"haproxy acl":     "frontend f\n acl h hdr(host) -i " + list(over, "n%d.example.com", " ") + "\n use_backend b if h\nbackend b\n server s 192.0.2.1:80\n",
+		"haproxy servers": "frontend f\n acl h hdr(host) -i a.example.com\n use_backend b if h\nbackend b\n" + list(over, " server s%[1]d 192.0.2.1:%[1]d", "\n") + "\n",
+		"apache names":    "<VirtualHost *:80>\n ServerName a.example.com\n ServerAlias " + list(over, "n%d.example.com", " ") + "\n ProxyPass / http://192.0.2.1:80/\n</VirtualHost>\n",
+		"traefik names":   "http:\n  routers:\n    r:\n      rule: Host(" + list(over, "`n%d.example.com`", ", ") + ")\n      service: s\n  services:\n    s:\n      loadBalancer:\n        servers:\n          - url: http://192.0.2.1:80\n",
+	}
+	for name, text := range cases {
+		ex := ExtractAddresses(text)
+		if ex.ProxyNotPaired < over-maxProxyPerBlock {
+			t.Errorf("%s: %d counted past the limits, want at least %d", name, ex.ProxyNotPaired, over-maxProxyPerBlock)
+		}
+		if len(ex.Proxies) == 0 {
+			t.Errorf("%s: nothing paired", name)
+		}
+	}
+}
+
+// eachMatch finds what FindAllStringSubmatchIndex lists, one at a time, also where a pattern's ^ would match at
+// the point the search resumed.
+func TestEachMatchListsWhatFindAllDoes(t *testing.T) {
+	texts := []string{
+		"server { server_name a.example.com; set $a 1;set $b 2; set $c 3;\nproxy_pass http://$a:80;proxy_pass x;\n}",
+		"set $a 1; set $b 2;",
+		"upstream a { server 192.0.2.1; }upstream b {\nupstream c {\n  upstream d { upstream e {",
+		"<VirtualHost *:80>\n ServerName a.example.com\n ServerAlias b.example.com\nProxyPass / http://192.0.2.1/\n</VirtualHost><VirtualHost *:80>\nServerName c\n</VirtualHost >",
+		"Host(`a`, `b`) || HostSNI(`c`)Host(`d`)",
+		"", "server_name", ";server_name a;server_name b;",
+	}
+	pats := []struct {
+		re *regexp.Regexp
+		at func(string, int) bool
+	}{
+		{nginxServerNameRe, atNginxWordStart}, {nginxProxyPassRe, atNginxWordStart}, {nginxSetRe, atNginxWordStart},
+		{nginxUpstreamRe, atLineStart}, {apacheVHostRe, nil}, {apacheLineRe, atLineStart},
+		{traefikHostRe, nil}, {traefikQuoteRe, nil},
+	}
+	for _, p := range pats {
+		for _, text := range texts {
+			var got [][]int
+			eachMatch(p.re, text, p.at, func(m []int) bool { got = append(got, slices.Clone(m)); return true })
+			if want := p.re.FindAllStringSubmatchIndex(text, -1); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s in %q:\n got %v\nwant %v", p.re, text, got, want)
+			}
+		}
+	}
 }

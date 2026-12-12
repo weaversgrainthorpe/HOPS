@@ -69,14 +69,23 @@ func haproxyPairs(text string, c *pairCollector) {
 		names   []string
 		backend string
 	}
+	// What is kept is bounded (c2c): at most maxProxyPairs routes, backends, acls and conditions of one section,
+	// maxProxyPerBlock names in one acl and servers in one backend; the rest is counted.
 	var routes []route
+	addRoute := func(names []string, backend string) {
+		if len(routes) >= maxProxyPairs {
+			c.offeredOver += len(names) // past the most HOPS reads: counted, said with the other limits
+			return
+		}
+		routes = append(routes, route{names, backend})
+	}
 	servers := map[string][]FileAddress{}
 	section, name := "", ""
 	acls := map[string][]string{}
 	combined := map[string][]string{} // a use_backend condition of several acls → its names
 	built := 0
 	for line := range strings.Lines(text) {
-		fields := strings.Fields(stripComment(line))
+		fields, more := fieldsUpTo(stripComment(line), maxLineFields)
 		if len(fields) == 0 {
 			continue
 		}
@@ -93,17 +102,29 @@ func haproxyPairs(text string, c *pairCollector) {
 		switch {
 		case kw == "acl" && (section == "frontend" || section == "listen") && len(fields) >= 3:
 			if hs := haproxyHostValues(fields[2:]); hs != nil {
-				acls[fields[1]] = append(acls[fields[1]], hs...)
+				c.offeredOver += more // names past the most HOPS reads for one site: counted
+				room := maxProxyPerBlock - len(acls[fields[1]])
+				if _, ok := acls[fields[1]]; !ok && len(acls) >= maxProxyPairs {
+					room = 0
+				}
+				if len(hs) > room {
+					c.offeredOver += len(hs) - room // past the most HOPS reads: counted, said with the other limits
+					hs = hs[:room]
+				}
+				if len(hs) > 0 {
+					acls[fields[1]] = append(acls[fields[1]], hs...)
+				}
 			}
 		case kw == "use_backend" && (section == "frontend" || section == "listen") && len(fields) >= 3:
 			if strings.ToLower(fields[2]) != "if" || strings.Contains(fields[1], "%[") {
 				continue // "unless", or a backend picked from a map HOPS doesn't have
 			}
 			cond := fields[3:]
+			c.offeredOver += more // a condition past the most HOPS reads: counted
 			if len(cond) == 1 {
 				// One acl: its own list, so its names are worked out once however many use it.
 				if hs := acls[cond[0]]; len(hs) > 0 {
-					routes = append(routes, route{hs, fields[1]})
+					addRoute(hs, fields[1])
 				}
 				continue
 			}
@@ -113,10 +134,10 @@ func haproxyPairs(text string, c *pairCollector) {
 			// names are put together in all.
 			key := strings.Join(cond, " ")
 			if hs, ok := combined[key]; ok {
-				routes = append(routes, route{hs, fields[1]})
+				addRoute(hs, fields[1])
 				continue
 			}
-			if built >= maxProxyWork {
+			if built >= maxProxyWork || len(combined) >= maxProxyPairs {
 				c.offeredOver++ // past the most HOPS reads: counted
 				continue
 			}
@@ -145,7 +166,7 @@ func haproxyPairs(text string, c *pairCollector) {
 			built += len(names)
 			combined[key] = names
 			if len(names) > 0 {
-				routes = append(routes, route{names, fields[1]})
+				addRoute(names, fields[1])
 			}
 		case kw == "server" && (section == "backend" || section == "listen") && len(fields) >= 3:
 			u, ok := parseUpstream(fields[2])
@@ -158,9 +179,12 @@ func haproxyPairs(text string, c *pairCollector) {
 					u.Scheme = "https"
 				}
 			}
-			if len(servers[name]) < maxProxyPerBlock {
-				servers[name] = append(servers[name], u)
+			_, known := servers[name]
+			if len(servers[name]) >= maxProxyPerBlock || !known && len(servers) >= maxProxyPairs {
+				c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
+				continue
 			}
+			servers[name] = append(servers[name], u)
 		}
 	}
 	for _, r := range routes {
@@ -179,16 +203,26 @@ func apachePairs(text string, c *pairCollector) {
 	if !strings.Contains(text, "ProxyPass") || !strings.Contains(strings.ToLower(text), "<virtualhost") {
 		return
 	}
-	for _, vh := range apacheVHostRe.FindAllStringSubmatch(text, -1) {
+	// One <VirtualHost> and one line at a time (c2c): no list of them all; at most maxProxyPerBlock names and
+	// addresses in one, the rest counted.
+	eachMatch(apacheVHostRe, text, nil, func(vm []int) bool {
+		vh := text[vm[2]:vm[3]]
 		var names []string
 		var ups []FileAddress
 		forwards := false
-		for _, m := range apacheLineRe.FindAllStringSubmatch(vh[1], -1) {
-			args := strings.Fields(stripComment(m[2]))
-			switch strings.ToLower(m[1]) {
+		eachMatch(apacheLineRe, vh, atLineStart, func(m []int) bool {
+			args, more := fieldsUpTo(stripComment(vh[m[4]:m[5]]), maxLineFields)
+			switch strings.ToLower(vh[m[2]:m[3]]) {
 			case "servername", "serveralias":
+				c.offeredOver += more // past the most HOPS reads for one site: counted
 				for _, a := range args {
-					names = append(names, siteNames(strings.Trim(a, `"'`))...)
+					for _, n := range siteNames(strings.Trim(a, `"'`), c) {
+						if len(names) >= maxProxyPerBlock {
+							c.offeredOver++ // past the most HOPS reads for one site: counted
+							continue
+						}
+						names = append(names, n)
+					}
 				}
 			case "proxypass":
 				// "ProxyPass /path http://…" or, inside <Location>, "ProxyPass http://…"; "!" forwards nothing.
@@ -204,6 +238,8 @@ func apachePairs(text string, c *pairCollector) {
 					if u, ok := parseUpstream(a); ok {
 						if len(ups) < maxProxyPerBlock {
 							ups = append(ups, u)
+						} else {
+							c.offeredOver++ // past the most HOPS reads for one site: counted
 						}
 					} else {
 						c.unreadable(a)
@@ -211,9 +247,11 @@ func apachePairs(text string, c *pairCollector) {
 					break
 				}
 			}
-		}
+			return true
+		})
 		if forwards {
 			c.add(names, ups)
 		}
-	}
+		return true
+	})
 }

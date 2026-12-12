@@ -138,13 +138,15 @@ const (
 	// maxNmapAddrsPerHost: nmap writes one ipv4 and one ipv6 per host; more
 	// are not read.
 	maxNmapAddrsPerHost = 4
-	// maxFileOverflowTracked: how many distinct cut addresses are remembered
-	// so a repeat is not counted twice (bounded memory).
-	maxFileOverflowTracked = 100000
 	// fileScanChunk: the text is scanned in pieces of about this size, cut
 	// at white space, so no match list ever grows with the file.
 	fileScanChunk = 64 << 10
 )
+
+// maxFileOverflowTracked: how many distinct cut addresses (and offered names, forwarded-to addresses, …) are
+// remembered so a repeat is not counted twice (bounded memory). A var only so the memory test can fill it with a
+// small file; HOPS never changes it.
+var maxFileOverflowTracked = 100000
 
 // fileDNSPacer is the pacer every DNS question of the file check waits on
 // (fileQuery, one per address family): the shared HomeDNSPacer, so every file
@@ -792,8 +794,8 @@ func parseNmapXML(text string) (Extracted, error) {
 // to nest millions deep would otherwise hold every open element in memory
 // (hundreds of MB on a Pi Zero) before the parse fails.
 const (
-	maxXMLDepth      = 64
-	maxXMLTokens     = 2_000_000
+	maxXMLDepth  = 64
+	maxXMLTokens = 2_000_000
 	// xmlBytesPerToken: a bigger file may hold 1 token for every 8 bytes
 	// (xmlTokenLimit). Real nmap output holds about 1 for every 12 or more.
 	xmlBytesPerToken = 8

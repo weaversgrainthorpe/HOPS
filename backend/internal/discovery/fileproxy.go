@@ -547,10 +547,15 @@ func parseUpstream(tok string) (FileAddress, bool) {
 	return FileAddress{Host: host, Port: port}, true
 }
 
-// siteNames reads the names of a site address list ("a.example.com, http://b.example.com:443").
-func siteNames(s string) []string {
+// siteNames reads the names of a site address list ("a.example.com, http://b.example.com:443"): at most
+// maxProxyPerBlock, the rest counted in c (c2c: a list built to be big never grows with the file).
+func siteNames(s string, c *pairCollector) []string {
 	var out []string
-	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+	for f := range strings.FieldsFuncSeq(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+		if len(out) >= maxProxyPerBlock {
+			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
+			continue
+		}
 		if strings.Contains(f, "://") {
 			if a, ok := parseFileURL(f); ok {
 				out = append(out, a.Host)
@@ -563,6 +568,58 @@ func siteNames(s string) []string {
 		out = append(out, f)
 	}
 	return out
+}
+
+// maxLineFields: the most words of one line a proxy reader keeps (a site's names or addresses, at most
+// maxProxyPerBlock, and the words before them); fieldsUpTo counts the rest.
+const maxLineFields = maxProxyPerBlock + 4
+
+// fieldsUpTo is strings.Fields(s), but at most n words are kept; more is how many there were past them (c2c: one
+// line built to be big never makes a list as big as itself).
+func fieldsUpTo(s string, n int) (fields []string, more int) {
+	for f := range strings.FieldsSeq(s) {
+		if len(fields) < n {
+			fields = append(fields, f)
+		} else {
+			more++
+		}
+	}
+	return fields, more
+}
+
+// eachMatch calls f with each match of re in s (its submatch indexes in s), in order, as
+// FindAllStringSubmatchIndex lists them, but one at a time: a file built to hold millions of matches never holds a
+// list of them (c2c). at says whether a match may start at i where the search resumed; it is for a pattern that
+// starts with ^ (the start of s, or with (?m) of a line), which the resumed search would otherwise take as the start
+// of s. nil: any match. f returns false to stop.
+func eachMatch(re *regexp.Regexp, s string, at func(s string, i int) bool, f func(m []int) bool) {
+	for pos := 0; pos <= len(s); {
+		m := re.FindStringSubmatchIndex(s[pos:])
+		if m == nil {
+			return
+		}
+		if m[0] == 0 && pos > 0 && at != nil && !at(s, pos) {
+			pos++ // its ^ matched only because the search resumed here
+			continue
+		}
+		for i := range m {
+			if m[i] >= 0 {
+				m[i] += pos
+			}
+		}
+		if !f(m) {
+			return
+		}
+		pos = max(m[1], m[0]+1)
+	}
+}
+
+// atLineStart: a (?m)^ pattern may match at i only at a line's start.
+func atLineStart(s string, i int) bool { return i == 0 || s[i-1] == '\n' }
+
+// atNginxWordStart: an nginx pattern "(?:^|[\s{;])word" may match at i, past the start, only on its \s, "{" or ";".
+func atNginxWordStart(s string, i int) bool {
+	return i == 0 || strings.IndexByte(" \t\n\r\f{;", s[i]) >= 0
 }
 
 // stripComment cuts a "#" comment off a line.
@@ -671,6 +728,24 @@ func caddyArgs(l string, args []string) (string, bool) {
 func caddyPairs(text string, c *pairCollector) {
 	snippets := map[string][]caddyLine{}
 	matchers := map[int]map[string][]string{}
+	// What the first pass keeps for the second is bounded (c2c): at most maxProxyPerBlock snippet lines, and
+	// maxProxyPairs matcher names in all (maxProxyPerBlock for one matcher); the rest is counted.
+	snippetLines, matcherNamesN := 0, 0
+	addMatcherNames := func(m map[string][]string, name string, hs []string) {
+		room := min(maxProxyPerBlock-len(m[name]), maxProxyPairs-matcherNamesN)
+		if _, ok := m[name]; !ok && len(m) >= maxProxyPerBlock {
+			room = 0 // a block of more matchers than one site may have names
+		}
+		room = max(room, 0)
+		if len(hs) > room {
+			c.offeredOver += len(hs) - room // past the most HOPS reads: counted, said with the other limits
+			hs = hs[:room]
+		}
+		if len(hs) > 0 {
+			m[name] = append(m[name], hs...)
+			matcherNamesN += len(hs)
+		}
+	}
 	// First pass: the snippets, and each site block's host matchers.
 	snippet := ""
 	inMatcher := ""
@@ -684,36 +759,50 @@ func caddyPairs(text string, c *pairCollector) {
 		}
 		if snippet != "" {
 			// Only what an import uses: its reverse_proxy and "to" lines (and the braces around them).
-			if f := strings.Fields(ln.text); f[0] == "reverse_proxy" || f[0] == "to" {
+			if f := firstWord(ln.text); f == "reverse_proxy" || f == "to" {
 				if strings.Count(ln.text, "{args") > maxSnippetPlaceholders {
 					c.offeredOver++ // built to be slow: counted, said with the other limits
 					continue
 				}
+				if snippetLines >= maxProxyPerBlock {
+					c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
+					continue
+				}
+				snippetLines++
 				snippets[snippet] = append(snippets[snippet], ln)
 			}
 			continue
 		}
-		fields := strings.Fields(ln.text)
 		if inMatcher != "" {
 			if ln.depth == 1 {
 				inMatcher = ""
 			} else {
-				if fields[0] == "host" {
-					m := matchers[ln.block]
-					m[inMatcher] = append(m[inMatcher], fields[1:]...)
+				if firstWord(ln.text) == "host" {
+					fields, more := fieldsUpTo(ln.text, maxLineFields)
+					c.offeredOver += more
+					addMatcherNames(matchers[ln.block], inMatcher, fields[1:])
 				}
 				continue
 			}
 		}
-		if ln.depth == 1 && strings.HasPrefix(fields[0], "@") && len(fields) >= 2 {
+		if ln.depth == 1 && strings.HasPrefix(ln.text, "@") {
+			fields, more := fieldsUpTo(ln.text, maxLineFields)
+			if len(fields) < 2 {
+				continue
+			}
 			if matchers[ln.block] == nil {
+				if len(matchers) >= maxProxyPairs {
+					c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
+					continue
+				}
 				matchers[ln.block] = map[string][]string{}
 			}
 			switch {
 			case fields[1] == "{":
 				inMatcher = fields[0]
 			case fields[1] == "host":
-				matchers[ln.block][fields[0]] = append(matchers[ln.block][fields[0]], fields[2:]...)
+				c.offeredOver += more
+				addMatcherNames(matchers[ln.block], fields[0], fields[2:])
 			}
 		}
 	}
@@ -760,7 +849,7 @@ func caddyPairs(text string, c *pairCollector) {
 			scopes, inProxy = nil, -1
 			head := strings.TrimSpace(strings.TrimSuffix(ln.text, "{"))
 			if strings.HasSuffix(ln.text, "{") && strings.Count(ln.text, "{") == 1 && head != "" && !strings.HasPrefix(head, "(") {
-				scopes = []scope{{1, siteNames(head)}}
+				scopes = []scope{{1, siteNames(head, c)}}
 			}
 			continue
 		}
@@ -774,7 +863,10 @@ func caddyPairs(text string, c *pairCollector) {
 			inProxy = -1
 		}
 		names := scopes[len(scopes)-1].names
-		fields := strings.Fields(ln.text)
+		fields, more := fieldsUpTo(ln.text, maxLineFields)
+		if w := fields[0]; w == "reverse_proxy" || w == "to" && inProxy == ln.depth || w == "import" {
+			c.offeredOver += more // addresses past the most HOPS reads for one site: counted
+		}
 		switch {
 		case fields[0] == "reverse_proxy":
 			proxyLine(fields, names, ln.depth, ln.block)
@@ -811,7 +903,8 @@ func caddyPairs(text string, c *pairCollector) {
 					c.offeredOver++ // grew past the most HOPS reads: counted, said with the other limits
 					break
 				}
-				f := strings.Fields(line)
+				f, more := fieldsUpTo(line, maxLineFields)
+				c.offeredOver += more
 				switch {
 				case f[0] == "reverse_proxy":
 					inProxy = -1
@@ -830,6 +923,14 @@ func caddyPairs(text string, c *pairCollector) {
 			}
 		}
 	}
+}
+
+// firstWord is the first word of a trimmed line.
+func firstWord(l string) string {
+	if k := strings.IndexAny(l, " \t"); k >= 0 {
+		return l[:k]
+	}
+	return l
 }
 
 // upstreamInto adds the forwarded-to address f to ups, at most
@@ -874,23 +975,40 @@ func nginxPairs(text string, c *pairCollector) {
 		return
 	}
 	// upstream name { server a; server b; }
+	// At most maxProxyPairs upstream blocks are kept, each with at most maxProxyPerBlock servers (c2c); the rest
+	// are counted.
 	upstreams := map[string][]FileAddress{}
-	for _, m := range nginxUpstreamRe.FindAllStringSubmatchIndex(text, -1) {
+	nextClose := -1 // where the next "}" is, so many open blocks don't each look 64 KB ahead
+	eachMatch(nginxUpstreamRe, text, atLineStart, func(m []int) bool {
 		name := text[m[2]:m[3]]
-		window := text[m[1]:min(len(text), m[1]+maxNginxUpstreamBytes)]
-		end := strings.IndexByte(window, '}')
-		if end < 0 {
-			c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
-			continue
+		if nextClose < m[1] {
+			if k := strings.IndexByte(text[m[1]:], '}'); k >= 0 {
+				nextClose = m[1] + k
+			} else {
+				nextClose = len(text)
+			}
 		}
-		for line := range strings.Lines(text[m[1] : m[1]+end]) {
+		if nextClose-m[1] >= maxNginxUpstreamBytes || nextClose == len(text) {
+			c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
+			return true
+		}
+		if _, ok := upstreams[name]; !ok && len(upstreams) >= maxProxyPairs {
+			c.offeredOver++ // past the most HOPS reads: counted, said with the other limits
+			return true
+		}
+		for line := range strings.Lines(text[m[1]:nextClose]) {
 			if s := nginxUpServerRe.FindStringSubmatch(stripComment(line)); s != nil {
-				if u, ok := parseUpstream(s[1]); ok && len(upstreams[name]) < maxProxyPerBlock {
+				if u, ok := parseUpstream(s[1]); ok {
+					if len(upstreams[name]) >= maxProxyPerBlock {
+						c.offeredOver++ // past the most HOPS reads for one site: counted
+						continue
+					}
 					upstreams[name] = append(upstreams[name], u)
 				}
 			}
 		}
-	}
+		return true
+	})
 	// Each "server {" block, cut by brace depth.
 	depth, start := 0, -1
 	serverAt := -1
@@ -979,16 +1097,27 @@ func nginxTarget(target string, vars map[string]string) (string, bool) {
 }
 
 func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairCollector) {
+	// At most maxProxyPerBlock targets, "set" values and names in one block (c2c): more targets and names are
+	// counted; a "set" past them stays unread, as a long one does (a target using it can't be read).
 	var targets []string
-	for _, m := range nginxProxyPassRe.FindAllStringSubmatch(block, -1) {
-		targets = append(targets, m[1])
-	}
-	vars := map[string]string{}
-	for _, m := range nginxSetRe.FindAllStringSubmatch(block, -1) {
-		if v := strings.Trim(m[2], `"'`); len(v) <= maxNginxSetBytes {
-			vars[m[1]] = v // a longer one stays unread: a target using it can't be read (I2)
+	eachMatch(nginxProxyPassRe, block, atNginxWordStart, func(m []int) bool {
+		if len(targets) >= maxProxyPerBlock {
+			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
+		} else {
+			targets = append(targets, block[m[2]:m[3]])
 		}
-	}
+		return true
+	})
+	vars := map[string]string{}
+	eachMatch(nginxSetRe, block, atNginxWordStart, func(m []int) bool {
+		if v := strings.Trim(block[m[4]:m[5]], `"'`); len(v) <= maxNginxSetBytes {
+			name := block[m[2]:m[3]]
+			if _, ok := vars[name]; ok || len(vars) < maxProxyPerBlock {
+				vars[name] = v // a longer one stays unread: a target using it can't be read (I2)
+			}
+		}
+		return true
+	})
 	// Nginx Proxy Manager: its "location /" always forwards to the three
 	// "set"s (from an included file), also when the host has custom
 	// locations of its own (fix round, M-c).
@@ -1002,9 +1131,16 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		return // a block that forwards nowhere has nothing to pair
 	}
 	var names []string
-	for _, m := range nginxServerNameRe.FindAllStringSubmatch(block, -1) {
-		names = append(names, strings.Fields(m[1])...)
-	}
+	eachMatch(nginxServerNameRe, block, atNginxWordStart, func(m []int) bool {
+		for n := range strings.FieldsSeq(block[m[2]:m[3]]) {
+			if len(names) >= maxProxyPerBlock {
+				c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
+			} else {
+				names = append(names, n)
+			}
+		}
+		return true
+	})
 	var ups []FileAddress
 	for _, raw := range targets {
 		if strings.Contains(raw, "$") {
@@ -1025,7 +1161,9 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 				name = name[:k]
 			}
 			if us, ok := upstreams[name]; ok {
-				ups = append(ups, us[:min(len(us), max(0, maxProxyPerBlock-len(ups)))]...)
+				k := min(len(us), max(0, maxProxyPerBlock-len(ups)))
+				c.offeredOver += len(us) - k // past the most HOPS reads for one site: counted
+				ups = append(ups, us[:k]...)
 				continue
 			}
 		}
@@ -1043,6 +1181,8 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		}
 		if len(ups) < maxProxyPerBlock {
 			ups = append(ups, u)
+		} else {
+			c.offeredOver++ // past the most HOPS reads for one site: counted, said with the other limits
 		}
 	}
 	c.add(names, ups)
@@ -1065,6 +1205,10 @@ func traefikPairs(text string, c *pairCollector) {
 	serviceURLs := map[string][]FileAddress{}
 	var order []string
 	handle := func(path []string, key, value string) {
+		if strings.Count(key, ".") >= maxTraefikDepth {
+			c.tooDeep++ // a label nested past the most HOPS follows: not read, counted and said (c2c: never split)
+			return
+		}
 		full := append(append([]string{}, path...), strings.Split(key, ".")...)
 		key = full[len(full)-1]
 		value = strings.Trim(strings.TrimSpace(value), `"'`)
@@ -1082,13 +1226,19 @@ func traefikPairs(text string, c *pairCollector) {
 						order = append(order, name)
 						routerHosts[name] = nil
 					}
-					for _, m := range traefikHostRe.FindAllStringSubmatch(value, -1) {
-						for _, q := range traefikQuoteRe.FindAllStringSubmatch(m[1], -1) {
+					// One match at a time (c2c): a rule built to be big never makes a list as big as itself.
+					eachMatch(traefikHostRe, value, nil, func(m []int) bool {
+						hosts := value[m[2]:m[3]]
+						eachMatch(traefikQuoteRe, hosts, nil, func(q []int) bool {
 							if len(routerHosts[name]) < maxProxyPerBlock {
-								routerHosts[name] = append(routerHosts[name], q[1])
+								routerHosts[name] = append(routerHosts[name], hosts[q[2]:q[3]])
+							} else {
+								c.offeredOver++ // past the most HOPS reads for one site: counted
 							}
-						}
-					}
+							return true
+						})
+						return true
+					})
 				case "service":
 					if _, ok := routerService[name]; ok || len(routerService) < maxProxyPairs {
 						routerService[name] = value
@@ -1118,14 +1268,23 @@ func traefikPairs(text string, c *pairCollector) {
 	}
 	var stack []level
 	var tomlPath []string
+	tooDeepTable := false
 	for line := range strings.Lines(text) {
 		raw := strings.TrimRight(stripComment(line), " \t\r\n")
 		if strings.TrimSpace(raw) == "" {
 			continue
 		}
 		if m := tomlTableRe.FindStringSubmatch(raw); m != nil {
-			tomlPath = strings.Split(strings.ReplaceAll(m[1], `"`, ""), ".")
 			stack = nil
+			// A table nested past the most HOPS follows: it and its keys are not read, counted and said (c2c).
+			if tooDeepTable = strings.Count(m[1], ".") >= maxTraefikDepth; tooDeepTable {
+				c.tooDeep++
+				continue
+			}
+			tomlPath = strings.Split(strings.ReplaceAll(m[1], `"`, ""), ".")
+			continue
+		}
+		if tooDeepTable {
 			continue
 		}
 		trim := strings.TrimLeft(raw, " \t")

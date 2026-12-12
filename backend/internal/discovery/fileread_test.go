@@ -50,19 +50,19 @@ func TestReadFileTextDropsDataPictures(t *testing.T) {
 	icon := "data:image/png;base64," + strings.Repeat("iVBORw0KGgo+/=", 50)
 	cases := map[string]string{
 		// in: want
-		`<A HREF="https://nas.lan/" ICON="` + icon + `">NAS</A>`:          `<A HREF="https://nas.lan/" ICON="">NAS</A>`,
-		`<A HREF="https://nas.lan/" icon='` + icon + `'>NAS</A>`:          `<A HREF="https://nas.lan/" icon=''>NAS</A>`,
-		`a { background: url(` + icon + `) } http://grafana.lan/`:         `a { background: url() } http://grafana.lan/`,
-		`<img src=` + icon + ` alt=x> 192.168.1.20:8080`:                  `<img src= alt=x> 192.168.1.20:8080`,
-		`ICON="DATA:image/png;base64,AAAA" http://nas.lan/`:               `ICON="" http://nas.lan/`,
-		`"data:,plain text" http://nas.lan/`:                              `"" http://nas.lan/`,
-		`"data:;base64,AAAA" x`:                                           `"" x`,
+		`<A HREF="https://nas.lan/" ICON="` + icon + `">NAS</A>`:  `<A HREF="https://nas.lan/" ICON="">NAS</A>`,
+		`<A HREF="https://nas.lan/" icon='` + icon + `'>NAS</A>`:  `<A HREF="https://nas.lan/" icon=''>NAS</A>`,
+		`a { background: url(` + icon + `) } http://grafana.lan/`: `a { background: url() } http://grafana.lan/`,
+		`<img src=` + icon + ` alt=x> 192.168.1.20:8080`:          `<img src= alt=x> 192.168.1.20:8080`,
+		`ICON="DATA:image/png;base64,AAAA" http://nas.lan/`:       `ICON="" http://nas.lan/`,
+		`"data:,plain text" http://nas.lan/`:                      `"" http://nas.lan/`,
+		`"data:;base64,AAAA" x`:                                   `"" x`,
 		// not a data: address: kept as written
-		`metadata: http://nas.lan/`:                                       `metadata: http://nas.lan/`,
-		`"data: http://nas.lan/"`:                                         `"data: http://nas.lan/"`,
-		`"database.lan" "dat" "d" "da`:                                    `"database.lan" "dat" "d" "da`,
-		`data:image/png;base64,AAAA http://nas.lan/`:                      `data:image/png;base64,AAAA http://nas.lan/`,
-		`"datum:x" ("data") =d`:                                           `"datum:x" ("data") =d`,
+		`metadata: http://nas.lan/`:                  `metadata: http://nas.lan/`,
+		`"data: http://nas.lan/"`:                    `"data: http://nas.lan/"`,
+		`"database.lan" "dat" "d" "da`:               `"database.lan" "dat" "d" "da`,
+		`data:image/png;base64,AAAA http://nas.lan/`: `data:image/png;base64,AAAA http://nas.lan/`,
+		`"datum:x" ("data") =d`:                      `"datum:x" ("data") =d`,
 		// a broken one never runs past its line
 		`ICON="data:image/png;base64,AAAA` + "\n" + `http://nas.lan/`: `ICON=` + "\"\n" + `http://nas.lan/`,
 	}
@@ -160,6 +160,9 @@ func peakHeapDuring(f func()) uint64 {
 // 200 MB are in the phase log).
 const maxReadExtra = 64 << 20
 
+// maxReadGrowth: how much more may be in use beyond the text at 4 MB than at 1 MB (the collector's timing).
+const maxReadGrowth = 1 << 20
+
 func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
 	files := craftedFiles()
 	build := func(size int, line string) string {
@@ -187,32 +190,43 @@ func TestReadAddressesMemoryInStepWithTheFile(t *testing.T) {
 		return `<?xml version="1.0"?><nmaprun scanner="nmap">` + build(n, `<host><status state="up"/><address addr="10.0.%[1]d.1" addrtype="ipv4"/>`+
 			`<ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host>`+"\n") + "</nmaprun>\n"
 	}
-	files["csv"] = func(n int) string { return "name,ip,url\n" + build(n, "host%[1]d,192.168.1.%[1]d,http://host%[1]d.lan:8080/\n") }
+	files["csv"] = func(n int) string {
+		return "name,ip,url\n" + build(n, "host%[1]d,192.168.1.%[1]d,http://host%[1]d.lan:8080/\n")
+	}
 	files["short lines"] = func(n int) string { return strings.Repeat("a\n", n/2) }
+	// The limits' own lists and maps fill at 100,000 names; at 2,000 they are full at both sizes, so what grows
+	// beyond them is what grows with the file.
+	defer func(n int) { maxFileOverflowTracked = n }(maxFileOverflowTracked)
+	maxFileOverflowTracked = 2000
+	// The collector's leftovers grow with what is kept (20% of it while a file is read, the text included); at 2%
+	// they are under maxReadGrowth, so what still grows is what the readers hold.
+	defer func(n int) { fileReadGCPercent = n }(fileReadGCPercent)
+	fileReadGCPercent = 2
 	const small, big = 1 << 20, 4 << 20
 	for name, mk := range files {
-		extra := func(size int) uint64 {
+		// beyond: the most heap in use beyond the file's text, read as the upload is.
+		beyond := func(size int) uint64 {
 			text := mk(size)
 			n := uint64(len(text))
 			var ex Extracted
 			var err error
 			peak := peakHeapDuring(func() { ex, err = ReadAddresses(strings.NewReader(text), int64(len(text))) })
+			// The file as sent stays in use until after: freed once read, it would hide as much again.
+			runtime.KeepAlive(text)
 			if err != nil || ex.Refused != "" && !strings.Contains(name, "nmap") {
 				t.Errorf("%s: %v %q", name, err, ex.Refused)
 			}
-			if peak < n {
-				return 0
-			}
-			return peak - n
+			return max(peak, n) - n
 		}
-		s, b := extra(small), extra(big)
-		t.Logf("%s: %d MB over the text at 1 MB, %d MB at 4 MB", name, s>>20, b>>20)
+		s, b := beyond(small), beyond(big)
+		t.Logf("%s: %d KB in use beyond the text at 1 MB, %d KB at 4 MB", name, s>>10, b>>10)
 		if b > maxReadExtra {
 			t.Errorf("%s: %d MB in use beyond the 4 MB file's text, over %d MB", name, b>>20, maxReadExtra>>20)
 		}
-		// In step: 4 times the file never costs more than 4 times as much beyond it (plus a little for timing).
-		if b > 4*s+8<<20 {
-			t.Errorf("%s: %d MB beyond the text at 4 MB, %d MB at 1 MB: faster than the size", name, b>>20, s>>20)
+		// Not in step with the file (c2c): what is in use beyond the text (the limits' own lists and maps) is the
+		// same for 4 times the file; every list or map that grew with a crafted file is capped.
+		if b > s+maxReadGrowth {
+			t.Errorf("%s: %d KB in use beyond the text at 4 MB, %d KB at 1 MB: it grows with the file", name, b>>10, s>>10)
 		}
 	}
 }
