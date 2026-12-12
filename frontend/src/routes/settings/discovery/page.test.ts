@@ -253,6 +253,24 @@ describe('Settings › Discovery is the latest scan', () => {
     expect(own).toEqual(['Re-scan', 'Edit & re-scan']);
   });
 
+  // Restored from the old list page's tests (3.7c review S5): its behaviour is on this page now.
+  it('counts over 999 use the one number style', async () => {
+    serve(latestScan({ ranges: '10.0.0.0/16', state: 'running', progressTotal: 65534, progressDone: 1200, finishedAt: undefined }));
+    render(Page);
+    const bar = await screen.findByTestId('scan-progress');
+    await waitFor(() => expect(bar.textContent).toContain('Scanned 1,200 of 65,534 addresses in 10.0.0.0/16.'));
+  });
+
+  it('a Cancel HOPS refuses says why', async () => {
+    const error = vi.spyOn(toast, 'error');
+    serve(latestScan({ state: 'running', progressTotal: 2, progressDone: 1, finishedAt: undefined }));
+    m.cancelLatestScan.mockRejectedValue(new Error('No scan is running.'));
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Cancel scan' }));
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't cancel the scan: No scan is running."));
+    error.mockRestore();
+  });
+
   it('a running scan: Cancel scan on its line, Clear off in the header', async () => {
     serve(latestScan({ state: 'running', progressTotal: 2, progressDone: 1, finishedAt: undefined }));
     render(Page);
