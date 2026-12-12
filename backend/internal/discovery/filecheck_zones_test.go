@@ -170,6 +170,22 @@ func TestFetchInternetImageNeverFromHome(t *testing.T) {
 	}
 }
 
+// An address written in an old spelling (2130706433, 0x7f.1: 127.0.0.1) is an address, as zoning and the dial
+// read it (netguard.ParseIP): never sent to the DNS server as a name (3.7c review N2).
+func TestFileCheckOldAddressSpellingsAreNotNames(t *testing.T) {
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "<title>Wiki</title>") }))
+	dns := withFakeFileDNS(t, map[string][]string{})
+	addrs := []FileAddress{{Scheme: "http", Host: "2130706433", Port: port}, {Scheme: "http", Host: "0x7f.1", Port: port}}
+	o, _, d, rows := runFileCheckFor(t, addrs, nil)
+	if len(dns.asked) != 0 {
+		t.Errorf("asked the DNS server about %v", dns.asked)
+	}
+	if len(rows) != 2 || rows[0].HostName != "" || rows[1].HostName != "" {
+		t.Errorf("rows = %+v, entries = %+v", rows, d.entries)
+	}
+	addsUp(t, notesOf(t, o).Summary)
+}
+
 // An internet site in the file is checked like a home one: its row has its page's name and its own icon, held
 // for Add, whether it is written as a name or as its address.
 func TestFileCheckOpensAnInternetSite(t *testing.T) {

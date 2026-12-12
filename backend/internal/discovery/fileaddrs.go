@@ -1021,7 +1021,7 @@ func KeepHome(ctx context.Context, in []FileAddress, lookup func(context.Context
 	verdict := map[string]nameVerdict{}
 	var names []string
 	for _, a := range in {
-		if _, err := netip.ParseAddr(a.Host); err == nil || hasHomeSuffix(a.Host) {
+		if _, isIP := netguard.ParseIP(a.Host); isIP || hasHomeSuffix(a.Host) {
 			continue
 		}
 		if _, ok := verdict[a.Host]; !ok {
@@ -1078,7 +1078,7 @@ feed:
 }
 
 func keepFileAddress(a FileAddress, verdict map[string]nameVerdict) bool {
-	if ip, err := netip.ParseAddr(a.Host); err == nil {
+	if ip, ok := netguard.ParseIP(a.Host); ok {
 		return homeAddrIP(ip)
 	}
 	if netguard.CheckHost(a.Host) != nil {

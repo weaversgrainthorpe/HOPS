@@ -780,7 +780,8 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 	addrs = r.withinSiteLimit(r.testBuildKeeps(addrs))
 	names := map[string]bool{}
 	for _, a := range addrs {
-		if _, err := netip.ParseAddr(a.Host); err != nil && !hasHomeSuffix(a.Host) {
+		// An address is never a name, in any spelling HOPS reads as one (netguard.ParseIP, as zoning and the dial).
+		if _, isIP := netguard.ParseIP(a.Host); !isIP && !hasHomeSuffix(a.Host) {
 			names[a.Host] = true
 		}
 	}
@@ -1194,7 +1195,7 @@ func (r *fileCheckRun) emit(ctx context.Context, clients fileClients, t *fileTri
 		return
 	}
 	hostname := ""
-	if _, err := netip.ParseAddr(a.Host); err != nil {
+	if _, isIP := netguard.ParseIP(a.Host); !isIP {
 		hostname = a.Host
 	}
 	res := scanfacts.NewResult{
