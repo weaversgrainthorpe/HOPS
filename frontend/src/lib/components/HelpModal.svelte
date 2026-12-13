@@ -392,7 +392,7 @@
               <div>
                 <strong>Already have a list of your sites?</strong>
                 <ul>
-                  <li>Settings › Discovery › <strong>Sites from a file</strong> checks every address in a file you already have, such as exported browser bookmarks or your reverse proxy's settings, the same way a scan does: sites on your home network and on the internet. HOPS reads each page's name and copies its icon into HOPS, except from an internet site whose security certificate isn't valid: its row is named by its address and says so. Choose the file, then click <strong>Check file</strong>; the results show on Settings › Discovery.</li>
+                  <li>Settings › Discovery › <strong>Sites from a file</strong> checks every address in a file you already have, such as exported browser bookmarks or your reverse proxy's settings, the same way a scan does: sites on your home network and on the internet. HOPS reads each page's name and copies its icon into HOPS, except from an internet site whose security certificate isn't valid: its row is named by its address and says so. Each address that answers with a page is a result of its own; addresses that open the same page share one. Choose the file, then click <strong>Check file</strong>; the results show on Settings › Discovery.</li>
                   <li>If you also open your sites by name through your own domain, type it in <strong>Your domain</strong> on the New scan page, so tiles get those names instead of bare addresses.</li>
                 </ul>
               </div>

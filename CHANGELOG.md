@@ -472,8 +472,11 @@ background picker and message in HOPS look and read the same.
   click **Check file**. HOPS checks every address in it, on your home
   network or on the internet: it opens each page to read its name and
   copies its icon into HOPS, and the results show on Settings › Discovery,
-  ready to add as tiles. It checks up to 1,000 sites from one file, and
-  lists the rest as not checked. A file can be as big as **Largest import
+  ready to add as tiles. Each address that answers with a page is a result
+  of its own, even several on one site; addresses that open the same page
+  (one sends visitors to the other, or both to the same place) share one
+  result, and the others are listed as the same page. It checks up to 1,000
+  addresses from one file, and lists the rest as not checked. A file can be as big as **Largest import
   file** (Settings › Global settings › Uploads, 50 MB unless you changed
   it). An internet site is followed through up to 3 redirects, never into
   your home network, and its security certificate is checked: one that

@@ -3033,8 +3033,8 @@ name, Tile address or category before adding it.
   beside the ticked count (*1 already added*).
 - **Already a tile (n)**: a tile matches the row in another way: the
   address you typed as its **Tile address** (in the list or in its
-  **Edit…**) is a tile's address, one of the site's other paths is a
-  tile's address (another page of the site), or a tile's away address is
+  **Edit…**) is a tile's address, one of the row's **Other addresses**
+  (other pages HOPS found on the site) is a tile's address, or a tile's away address is
   the row's address. A row you added after changing its **Tile address**
   is marked this way too. HOPS compares the row's **Tile address** as it
   shows it, so if you type another one, or switch it to the address or the
@@ -3105,8 +3105,12 @@ the web addresses in it and checks every one, on your home network (such as
 `nas.lan` or `192.168.1.20:8080`) or on the internet (such as
 `https://example.com`): it opens each page to read its name and copies its
 icon into HOPS (not from an internet site whose security certificate isn't
-valid: see below). It checks up to 1,000 sites from one file and lists the rest
-as not checked. Behind a reverse proxy, a site's name is used, not the
+valid: see below). It checks up to 1,000 addresses from one file and lists
+the rest as not checked. Each address that answers with a page is a result
+of its own, even when several are on one site (your bookmarks of 2 Grafana
+dashboards are 2 results). Addresses share one result only when HOPS sees
+they open the same page: one sends visitors to the other, or both send them
+to the same place. Behind a reverse proxy, a site's name is used, not the
 address it forwards to.
 
 1. Open **Settings › Discovery › Sites from a file**.
@@ -3129,10 +3133,14 @@ address it forwards to.
      on your dashboards: those are left unticked and marked **Already a
      tile**, or **Added** when a tile has the address HOPS found (see
      [Reviewing a scan's results](#reviewing-a-scans-results));
-   - **Other paths of a site in the list**: one site with several paths
-     (your bookmarks of one Grafana, say) is one row; its other paths are
-     offered under its **Tile address** (**Other paths**). HOPS checks only
-     the first one that answers; the others are marked *not checked*;
+   - **Same page as another address in your file**: an address that opens
+     the same page as another one (it sends visitors there, or both send
+     them to the same place) shares that one's result, and says which. The
+     result uses the address that is the page itself when your file has it,
+     else the first of them in your file. An address your file names twice
+     is checked once and listed here too. Addresses HOPS couldn't follow to
+     their page (no answer, or a certificate that isn't valid) are never
+     put together;
    - **Behind your proxy**: the address a name forwards to (from a
      Caddy, nginx, Traefik or Nginx Proxy Manager file). The name's row
      is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
@@ -3149,7 +3157,7 @@ address it forwards to.
      **Didn't answer**, and **Answered, but not with a page you can open**,
      each with why;
    - **Not checked** (the check stopped first, or the address is past the
-     first 1,000 sites in your file), and **Not read** (past the most HOPS
+     first 1,000 addresses in your file), and **Not read** (past the most HOPS
      reads from one file, such as 10,000 addresses), with why.
 
    Click a group to open it. Anything that went wrong is in the warnings,
@@ -3201,13 +3209,15 @@ What HOPS keeps and checks:
   results and every group.
 - **Big files take a while.** HOPS asks your DNS server at most 15
   questions a second (2 per name), so it doesn't trip Pi-hole's limit:
-  about 7 names a second, so the names of 1,000 sites take about 2
+  about 7 names a second, so the names of 1,000 addresses take about 2
   minutes. The page counts the names looked up so far. Names not reached
   before **Longest scan** (Settings › Global settings › Discovery, 30
   minutes unless you change it) are listed with why.
-- **Paths from the file are tried.** When a site's main page isn't found,
-  HOPS tries the paths the file names (like `/grafana`) on it; the note
-  says how many it found that way.
+- **Paths from the file are tried.** When a site's main page isn't found
+  and no other address of that site in your file gives a page, HOPS tries
+  the paths the file names (like `/grafana`) on it; the note says how many
+  it found that way. When it finds more than one, the result offers the
+  others under its **Tile address** (**Other addresses**).
 - **For nmap results**, only web ports are checked; the note says how many
   other open ports there were.
 

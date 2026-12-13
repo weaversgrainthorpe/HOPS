@@ -130,7 +130,7 @@ What protects the network HOPS sits on:
   checks every address in the file, on your home network or on the
   internet: the file you chose is the list of places to contact. It opens
   each page to read its name and copies its icon into HOPS, at most 1,000
-  sites from one file, all through the guard above. An internet site never
+  addresses from one file, all through the guard above. An internet site never
   leads HOPS to the computer HOPS runs on, to a private address of your
   home network (such as 192.168.1.20), or to any network that computer is
   connected to, including the public IPv6 addresses your internet provider
