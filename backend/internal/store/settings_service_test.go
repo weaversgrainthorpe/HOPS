@@ -464,13 +464,13 @@ func TestSyslogCertificatesOneRowEach(t *testing.T) {
 
 func TestHelpersAddressThroughTheService(t *testing.T) {
 	db := created(t)
-	if err := SetHelpersAddress(bg, db, "http://hops.example.lan:8080"); err != nil {
+	if _, err := SetHelpersAddress(bg, db, "http://hops.example.lan:8080"); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := HelpersAddress(bg, db); err != nil || a != "http://hops.example.lan:8080" {
 		t.Fatalf("%q %v", a, err)
 	}
-	if err := SetHelpersAddress(bg, db, ""); err != nil {
+	if _, err := SetHelpersAddress(bg, db, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storedSetting(t, db, "helpers_address"); got != nil {
@@ -479,6 +479,63 @@ func TestHelpersAddressThroughTheService(t *testing.T) {
 	// The helpers address isn't one of the definitions' settings, so the settings list never holds it.
 	if _, ok := readAll(t, db).Get("helpers.address"); ok {
 		t.Error("the helpers address is listed as a setting")
+	}
+}
+
+// The address check is the service's own (phase 3.8 a1): empty or blank is none; spaces around it and a
+// trailing slash go; anything but http(s)://host[:port][/path] is refused with the helpers page's words, and a
+// refusal stores nothing.
+func TestHelpersAddressIsCheckedByTheService(t *testing.T) {
+	db := created(t)
+	for in, want := range map[string]string{
+		"  https://hops.example.lan/hops/  ": "https://hops.example.lan/hops",
+		"http://hops.example.lan:8080/":      "http://hops.example.lan:8080",
+		"http://192.0.2.5:8080":              "http://192.0.2.5:8080",
+	} {
+		got, err := SetHelpersAddress(bg, db, in)
+		if err != nil || got != want {
+			t.Errorf("%q: %q %v, want %q", in, got, err, want)
+		}
+		if a, err := HelpersAddress(bg, db); err != nil || a != want {
+			t.Errorf("%q read back as %q %v", in, a, err)
+		}
+	}
+	for _, blank := range []string{"", "   "} {
+		if got, err := SetHelpersAddress(bg, db, blank); err != nil || got != "" {
+			t.Errorf("%q: %q %v", blank, got, err)
+		}
+		if v := storedSetting(t, db, "helpers_address"); v != nil {
+			t.Errorf("%q stored as %#v, want empty", blank, v)
+		}
+	}
+	const kept = "http://hops.example.lan:8080"
+	if _, err := SetHelpersAddress(bg, db, kept); err != nil {
+		t.Fatal(err)
+	}
+	long := "http://hops.example.lan/"
+	long += strings.Repeat("a", 513-len(long))
+	for name, bad := range map[string]string{
+		"no scheme": "hops.example.lan", "ftp": "ftp://hops.example.lan", "no host": "http://", "port only": "http://:8080",
+		"user info": "http://jo:pw@hops.example.lan", "query": "http://hops.example.lan/?a=1", "empty query": "http://hops.example.lan/?",
+		"fragment": "http://hops.example.lan/#x", "empty fragment": "http://hops.example.lan/#", "space": "http://hops.example.lan/a b",
+		"tab": "http://hops.example.lan/a\tb", "javascript": "javascript:alert(1)", "over 512": long,
+	} {
+		got, err := SetHelpersAddress(bg, db, bad)
+		var r *Refused
+		if !errors.As(err, &r) || r.Plain() != HelpersAddressBadWords || got != "" {
+			t.Errorf("%s (%q): %q %v", name, bad, got, err)
+		}
+		if a, err := HelpersAddress(bg, db); err != nil || a != kept {
+			t.Errorf("%s: a refusal changed the address to %q %v", name, a, err)
+		}
+	}
+	if HelpersAddressBadWords != "The HOPS address for helpers must be a full http:// or https:// address, like "+
+		"http://hops.example.lan:8080, with nothing after the address but an optional path." {
+		t.Errorf("the words changed: %q", HelpersAddressBadWords)
+	}
+	// 512 characters is still allowed.
+	if got, err := SetHelpersAddress(bg, db, long[:512]); err != nil || got != long[:512] {
+		t.Errorf("512 characters: %q %v", got, err)
 	}
 }
 

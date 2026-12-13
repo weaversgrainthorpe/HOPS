@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -499,15 +500,56 @@ func HelpersAddress(ctx context.Context, db *sql.DB) (string, error) {
 	return v.String, nil
 }
 
-// SetHelpersAddress stores the address for helpers ("" or blank: none, stored empty). The address
-// is as the helpers page's own check left it (today api.normalizeHelperAddress, which stays with its
-// handler until that page switches over).
-func SetHelpersAddress(ctx context.Context, db *sql.DB, addr string) error {
+// HelpersAddressBadWords is the refusal of an address for helpers that isn't one (Settings › HOPS helpers shows
+// it under the address typed).
+const HelpersAddressBadWords = "The HOPS address for helpers must be a full http:// or https:// address, like " +
+	"http://hops.example.lan:8080, with nothing after the address but an optional path."
+
+// helpersAddressLimit is the longest address for helpers, in bytes.
+const helpersAddressLimit = 512
+
+// SetHelpersAddress checks and stores the address for helpers, and answers it as stored. Empty or blank is
+// none (stored empty). Otherwise it must be http(s)://host[:port][/path], at most 512 characters, with no user,
+// query, fragment, space or control character; spaces around it and a trailing slash go. Anything else is
+// refused (*Refused, HelpersAddressBadWords) and nothing is stored.
+func SetHelpersAddress(ctx context.Context, db *sql.DB, addr string) (string, error) {
+	a, err := checkHelpersAddress(addr)
+	if err != nil {
+		return "", err
+	}
 	var arg any
-	if a := strings.TrimSpace(addr); a != "" {
+	if a != "" {
 		arg = a
 	}
-	return inTx(ctx, db, func(q querier) error { return writeSetting(ctx, q, "helpers_address", arg) })
+	if err := inTx(ctx, db, func(q querier) error { return writeSetting(ctx, q, "helpers_address", arg) }); err != nil {
+		return "", err
+	}
+	return a, nil
+}
+
+// checkHelpersAddress is SetHelpersAddress's check: the address as it is stored, or the refusal.
+func checkHelpersAddress(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	refused := func(why string) error {
+		return &Refused{What: HelpersAddressBadWords, Technical: "settings.helpers_address: " + why}
+	}
+	if len(s) > helpersAddressLimit {
+		return "", refused(fmt.Sprintf("%d bytes, over %d", len(s), helpersAddressLimit))
+	}
+	for _, r := range s {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return "", refused("a space or control character")
+		}
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Opaque != "" || u.Hostname() == "" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#") {
+		return "", refused("not http(s)://host[:port][/path]")
+	}
+	return strings.TrimRight(s, "/"), nil
 }
 
 // WriteSafeModeCopy writes the named exception beside the database (design §2.7): the port and

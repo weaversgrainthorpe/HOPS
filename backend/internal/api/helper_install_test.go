@@ -19,6 +19,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle/bundletest"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // These tests render the install scripts and parse them (sh -n, shellcheck
@@ -30,9 +31,12 @@ import (
 
 const testBundleVersion = "9.9.9"
 
-// withBundle gives the rig's HOPS a synthetic helper bundle and an address.
+// withBundle gives the rig's HOPS a synthetic helper bundle, the new tables
+// (where the settings row holds the address, as start-up hands them over)
+// and an address.
 func withBundle(g *helperRig, addr string) {
 	g.t.Helper()
+	g.rt.storeDB = settingsDBOf(g.t, g.rt)
 	g.rt.helperBundle = helperbundle.Load(bundletest.MapFS(testBundleVersion, nil), testBundleVersion)
 	if g.rt.helperBundle.State != helperbundle.Ready {
 		g.t.Fatalf("bundle: %s", g.rt.helperBundle.Problem)
@@ -44,6 +48,9 @@ func withBundle(g *helperRig, addr string) {
 
 func setAddress(g *helperRig, addr string, want int) *httptest.ResponseRecorder {
 	g.t.Helper()
+	if g.rt.storeDB == nil {
+		g.rt.storeDB = settingsDBOf(g.t, g.rt) // the settings row is in the new tables
+	}
 	b, _ := json.Marshal(map[string]string{"helperAddress": addr})
 	w := g.admin("PUT", "/api/helpers/address", string(b))
 	if w.Code != want {
@@ -589,7 +596,7 @@ func TestHelperAddressSetting(t *testing.T) {
 		"http://hops.example.lan/?a=1", "http://hops.example.lan/#x", "http://hops.example.lan/a b", "javascript:alert(1)",
 		"http://hops.example.lan/" + strings.Repeat("a", 600)} {
 		w := setAddress(g, bad, http.StatusBadRequest)
-		if !strings.Contains(w.Body.String(), "bad-address") {
+		if !strings.Contains(w.Body.String(), "bad-address") || !strings.Contains(w.Body.String(), store.HelpersAddressBadWords) {
 			t.Errorf("%q: %s", bad, w.Body)
 		}
 	}
@@ -603,8 +610,8 @@ func TestHelperAddressSetting(t *testing.T) {
 		t.Errorf("read back %q", info.HelperAddress)
 	}
 	// Not a global setting: the Global settings list doesn't show it.
-	if body := g.admin("GET", "/api/settings", "").Body.String(); strings.Contains(body, helperAddressKey) {
-		t.Errorf("/api/settings lists %s", helperAddressKey)
+	if body := g.admin("GET", "/api/settings", "").Body.String(); strings.Contains(body, "hops.example.lan/hops") {
+		t.Errorf("/api/settings lists the HOPS address for helpers: %s", body)
 	}
 	// Empty clears it.
 	setAddress(g, "", http.StatusOK)
@@ -620,6 +627,59 @@ func TestHelperAddressSetting(t *testing.T) {
 	req.Header.Set("Cookie", "hops_session="+g.session+"; hops_csrf="+g.csrf)
 	if w := g.do(req); w.Code != http.StatusForbidden {
 		t.Errorf("PUT without the CSRF token: %d", w.Code)
+	}
+}
+
+// The HOPS address for helpers is the settings row's (phase 3.8 a1): PUT /api/helpers/address writes it there and
+// nowhere else, install-info and the install scripts read it from there, and a row that can't be read is said,
+// never taken as "no address".
+func TestHelperAddressIsTheSettingsRows(t *testing.T) {
+	g := newHelperRig(t)
+	withBundle(g, "")
+	tables := settingsDBOf(t, g.rt)
+	setAddress(g, "http://hops.example.lan:8080/", http.StatusOK)
+	if a, err := store.HelpersAddress(t.Context(), tables); err != nil || a != "http://hops.example.lan:8080" {
+		t.Fatalf("the settings row holds %q %v", a, err)
+	}
+	var old int
+	if err := g.db.QueryRow(`SELECT count(*) FROM app_settings WHERE key = 'helpers.address'`).Scan(&old); err != nil || old != 0 {
+		t.Errorf("the old copy holds the address too: %d %v", old, err)
+	}
+	// What the row holds is what the scripts carry.
+	if _, err := store.SetHelpersAddress(t.Context(), tables, "https://hops.example.lan/hops"); err != nil {
+		t.Fatal(err)
+	}
+	sh := g.anon("GET", "/api/helpers/install.sh?code="+g.mintCode(), "")
+	if sh.Code != http.StatusOK || shValue(t, sh.Body.String(), "hops") != "https://hops.example.lan/hops" {
+		t.Fatalf("install.sh: %d\n%s", sh.Code, sh.Body)
+	}
+	ps := g.anon("GET", "/api/helpers/install.ps1?code="+g.mintCode(), "")
+	if ps.Code != http.StatusOK || psValue(t, ps.Body.String(), "$hops = ") != "https://hops.example.lan/hops" {
+		t.Fatalf("install.ps1: %d\n%s", ps.Code, ps.Body)
+	}
+	var info helperInstallInfo
+	if w := g.admin("GET", "/api/helpers/install-info", ""); w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &info) != nil ||
+		info.HelperAddress != "https://hops.example.lan/hops" {
+		t.Fatalf("install-info: %d %s", w.Code, w.Body)
+	}
+	// A row that can't be read: 500 with the words, never "no address yet".
+	code := g.mintCode()
+	if _, err := tables.Exec(`DELETE FROM settings WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	w := g.admin("GET", "/api/helpers/install-info", "")
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "HOPS couldn't read the HOPS address for helpers.") ||
+		strings.Contains(w.Body.String(), "helperAddress") {
+		t.Errorf("install-info, unreadable: %d %s", w.Code, w.Body)
+	}
+	for _, p := range []string{"/api/helpers/install.sh?code=", "/api/helpers/install.ps1?code="} {
+		w := g.anon("GET", p+code, "")
+		if w.Code != http.StatusInternalServerError || !says(w.Body.String(), helperCheckFailText) || says(w.Body.String(), helperNoAddressText) {
+			t.Errorf("%s, unreadable: %d %s", p, w.Code, w.Body)
+		}
+	}
+	if w := setAddress(g, "http://hops.example.lan", http.StatusInternalServerError); !strings.Contains(w.Body.String(), "HOPS couldn't save the address.") {
+		t.Errorf("PUT, no row: %s", w.Body)
 	}
 }
 

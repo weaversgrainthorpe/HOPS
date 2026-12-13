@@ -2,9 +2,9 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"database/sql"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
@@ -18,11 +18,10 @@ import (
 	"strings"
 	"text/template"
 	"time"
-	"unicode"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -50,10 +49,6 @@ import (
 
 const (
 	helperDownloadPrefix = "/api/helpers/download/"
-	// helperAddressKey is the app_settings row holding the HOPS address for
-	// helpers (set in Settings › HOPS helpers).
-	helperAddressKey   = "helpers.address"
-	helperAddressLimit = 512
 	// installScriptsPerMinute bounds install-script fetches per client, so
 	// guessing pairing codes through the script URL is not free.
 	installScriptsPerMinute = 30
@@ -66,14 +61,13 @@ const (
 
 // What the scripts and the download say when they can't go on.
 const (
-	helperCodeUsedText   = "This line has been used or is over an hour old. Get a new one in HOPS: Settings › HOPS helpers › Add a computer."
-	helperNoCodeText     = "This line has no pairing code. Get a line in HOPS: Settings › HOPS helpers › Add a computer."
-	helperUpdateOldText  = "This update line is over an hour old, or isn't from this HOPS. Get a new one in HOPS: Settings › HOPS helpers."
-	helperBothText       = "This line has both a pairing code and an update key. Copy the line again from HOPS: Settings › HOPS helpers."
-	helperNoAddressText  = "HOPS has no address for helpers yet. Set it in HOPS: Settings › HOPS helpers › Add a computer."
-	helperCheckFailText  = "HOPS couldn't check this line. " + plainerr.TryAgain
-	helperDownloadNeeds  = "This download needs a line from HOPS that is under an hour old: Settings › HOPS helpers › Add a computer."
-	helperAddressBadText = "The HOPS address for helpers must be a full http:// or https:// address, like http://hops.example.lan:8080, with nothing after the address but an optional path."
+	helperCodeUsedText  = "This line has been used or is over an hour old. Get a new one in HOPS: Settings › HOPS helpers › Add a computer."
+	helperNoCodeText    = "This line has no pairing code. Get a line in HOPS: Settings › HOPS helpers › Add a computer."
+	helperUpdateOldText = "This update line is over an hour old, or isn't from this HOPS. Get a new one in HOPS: Settings › HOPS helpers."
+	helperBothText      = "This line has both a pairing code and an update key. Copy the line again from HOPS: Settings › HOPS helpers."
+	helperNoAddressText = "HOPS has no address for helpers yet. Set it in HOPS: Settings › HOPS helpers › Add a computer."
+	helperCheckFailText = "HOPS couldn't check this line. " + plainerr.TryAgain
+	helperDownloadNeeds = "This download needs a line from HOPS that is under an hour old: Settings › HOPS helpers › Add a computer."
 )
 
 //go:embed helper_install.sh.tmpl
@@ -117,50 +111,14 @@ func psQuote(s string) string {
 	return b.String()
 }
 
-// normalizeHelperAddress checks an address for helpers: empty (none set),
-// or http(s)://host[:port][/path] with no user, query or fragment. It
-// comes back without a trailing slash.
-func normalizeHelperAddress(s string) (string, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return "", nil
+// helperAddress is the HOPS address for helpers, "" when none is set: the
+// settings row's (Settings › HOPS helpers sets it; store.SetHelpersAddress).
+// A row that can't be read is an error, never "none".
+func (r *Router) helperAddress(ctx context.Context) (string, error) {
+	if r.storeDB == nil {
+		return "", errors.New("reading the HOPS address for helpers: HOPS has no tables open")
 	}
-	if len(s) > helperAddressLimit {
-		return "", errors.New(helperAddressBadText)
-	}
-	for _, r := range s {
-		if unicode.IsSpace(r) || unicode.IsControl(r) {
-			return "", errors.New(helperAddressBadText)
-		}
-	}
-	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Opaque != "" || u.Hostname() == "" ||
-		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#") {
-		return "", errors.New(helperAddressBadText)
-	}
-	return strings.TrimRight(s, "/"), nil
-}
-
-// helperAddress is the HOPS address for helpers, "" when none is set.
-func (r *Router) helperAddress() (string, error) {
-	var v string
-	err := r.db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, helperAddressKey).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("reading the HOPS address for helpers: %w", err)
-	}
-	return v, nil
-}
-
-func (r *Router) setHelperAddress(v string) error {
-	_, err := r.db.Exec(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, `+hopstime.SQLNow+`)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, helperAddressKey, v)
-	if err != nil {
-		return fmt.Errorf("saving the HOPS address for helpers: %w", err)
-	}
-	return nil
+	return store.HelpersAddress(ctx, r.storeDB)
 }
 
 // ---- update keys ----
@@ -318,7 +276,7 @@ func (r *Router) handleHelperInstallScript(w http.ResponseWriter, req *http.Requ
 		refuse(http.StatusNotFound, p)
 		return
 	}
-	addr, err := r.helperAddress()
+	addr, err := r.helperAddress(req.Context())
 	if err != nil {
 		slog.Error("couldn't read the HOPS address for helpers", "component", "helpers", "error", err)
 		refuse(http.StatusInternalServerError, helperCheckFailText)
@@ -486,11 +444,11 @@ type helperInstallInfo struct {
 }
 
 // handleHelperInstallInfo: GET /api/helpers/install-info.
-func (r *Router) handleHelperInstallInfo(w http.ResponseWriter) {
+func (r *Router) handleHelperInstallInfo(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var out helperInstallInfo
 	out.HOPSVersion = version.String()
-	addr, err := r.helperAddress()
+	addr, err := r.helperAddress(req.Context())
 	if err != nil {
 		slog.Error("couldn't read the HOPS address for helpers", "component", "helpers", "error", err)
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read the HOPS address for helpers. "+plainerr.ReloadAgain)
@@ -527,12 +485,19 @@ func (r *Router) handleHelperAddress(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusBadRequest, "bad-request", `Send {"helperAddress": "…"}.`)
 		return
 	}
-	addr, err := normalizeHelperAddress(*body.HelperAddress)
-	if err != nil {
-		writeCode(w, http.StatusBadRequest, "bad-address", err.Error())
+	// The check is the settings service's (one rule): a refusal comes back in its words, and nothing is stored.
+	var addr string
+	err := errors.New("saving the HOPS address for helpers: HOPS has no tables open")
+	if r.storeDB != nil {
+		addr, err = store.SetHelpersAddress(req.Context(), r.storeDB, *body.HelperAddress)
+	}
+	var refused *store.Refused
+	if errors.As(err, &refused) {
+		slog.Info("an address for helpers was refused", "component", "helpers", "detail", refused.Detail())
+		writeCode(w, http.StatusBadRequest, "bad-address", refused.Plain())
 		return
 	}
-	if err := r.setHelperAddress(addr); err != nil {
+	if err != nil {
 		slog.Error("couldn't save the HOPS address for helpers", "component", "helpers", "error", err)
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't save the address. "+plainerr.TryAgain)
 		return

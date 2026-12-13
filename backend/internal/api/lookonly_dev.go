@@ -114,10 +114,14 @@ func lookOnlyOpenDatabase(method, path string) bool {
 // lookOnlyOpenSettings: method and path are one of the settings' changes phase 3.5 moved to the one settings row
 // (settings_handlers.go), and only those: saving one setting (PUT) and its Reset (DELETE). Also syslog's Send a
 // test line: it changes nothing, and goes to the server those settings name. Discovery's remembered domain is
-// saved by starting a scan (lookOnlyOpenDiscovery, phase 3.7b).
+// saved by starting a scan (lookOnlyOpenDiscovery, phase 3.7b). And the HOPS address for helpers (Settings › HOPS
+// helpers), on the settings row since phase 3.8 a1.
 func lookOnlyOpenSettings(method, path string) bool {
 	if path == "/api/syslog/test" {
 		return method == http.MethodPost
+	}
+	if path == "/api/helpers/address" {
+		return method == http.MethodPut
 	}
 	key, ok := strings.CutPrefix(path, "/api/settings/")
 	return ok && key != "" && !strings.Contains(key, "/") && (method == http.MethodPut || method == http.MethodDelete)

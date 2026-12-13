@@ -401,7 +401,7 @@ func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 	case rest == "codes":
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	case rest == "install-info" && req.Method == http.MethodGet:
-		r.handleHelperInstallInfo(w)
+		r.handleHelperInstallInfo(w, req)
 	case rest == "address" && req.Method == http.MethodPut:
 		r.handleHelperAddress(w, req)
 	case rest == "install-info" || rest == "address":

@@ -57,7 +57,7 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"/api/backups/hops-backup-2026-11-30_06-00-00Z_manual.db.gz",
 		"/api/backups/upload", "/api/backups/check", "/api/backups/cleanup", "/api/backups/leftover", "/api/backups/pending-restore",
 		"/api/backups/damaged-copy", "/api/backups/attic-unknown", "/api/pictures/outside/remove",
-		"/api/discovery/detectors/reset-bundled", "/api/discovery/detectors/core/plex/keep")
+		"/api/discovery/detectors/reset-bundled", "/api/discovery/detectors/core/plex/keep", "/api/helpers/address")
 	if len(paths) < 60 {
 		t.Fatalf("only %d routes looked at", len(paths))
 	}
@@ -125,7 +125,9 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"POST /api/backgrounds/categories": true, "PUT /api/backgrounds/categories/{ref}": true,
 		"DELETE /api/backgrounds/categories/{ref}": true,
 		// Phase 3.5: settings (save and Reset of one setting), and syslog's Send a test line (it changes nothing).
+		// Phase 3.8 a1: the HOPS address for helpers (Settings › HOPS helpers), on the settings row since then.
 		"PUT /api/settings/{key}": true, "DELETE /api/settings/{key}": true, "POST /api/syslog/test": true,
+		"PUT /api/helpers/address": true,
 		// Phase 3.6a: backups (Create backup, Add from a file, Clean up now, a leftover's Delete, pin, unpin and
 		// Delete). Phase 3.6b: restoring one (POST /api/backups/{name}), cancelling the waiting restore, and a
 		// damaged copy's Delete.
@@ -167,6 +169,14 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	}
 	if after := storedDocJSON(t, r.db); after != before {
 		t.Fatal("a save in the preview changed the old code's copy")
+	}
+	// The HOPS address for helpers is saved in the preview, to the settings row (phase 3.8 a1).
+	if code, body := send(t, h, http.MethodPut, "/api/helpers/address", map[string]any{"helperAddress": "http://hops.example.lan:8080"},
+		session, csrf); code != http.StatusOK || body["helperAddress"] != "http://hops.example.lan:8080" {
+		t.Fatalf("the address for helpers in the preview: %d %v", code, body)
+	}
+	if a, err := store.HelpersAddress(t.Context(), db); err != nil || a != "http://hops.example.lan:8080" {
+		t.Fatalf("the settings row holds %q %v", a, err)
 	}
 	// Dismiss on a notice goes ahead (owner, 2026-11-30); it answers as it always does, never the look-only words.
 	w0 := httptest.NewRecorder()
