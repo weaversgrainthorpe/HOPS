@@ -15,8 +15,6 @@ const (
 		"again; if it keeps happening, restart HOPS from Settings › Global settings"
 	credentialFailed = "couldn't check the computer's pairing. It tries again by itself; if it keeps happening, restart " +
 		"HOPS from Settings › Global settings"
-	moveKeyFailed = "couldn't store the key that lets this computer move to a new HOPS address. It tries again the " +
-		"next time it connects"
 	helpersReadFailed = "couldn't read the computers. Reload the page; if it keeps happening, restart HOPS from " +
 		"Settings › Global settings"
 	helloFailed = "couldn't take the computer's hello, nothing was changed. It tries again by itself; if it keeps " +

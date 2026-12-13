@@ -635,26 +635,33 @@ func TestHelperCredential(t *testing.T) {
 			t.Errorf("%q: %v", c, err)
 		}
 	}
-	// A helper whose Move key HOPS doesn't have (paired before HOPS kept them) gets it on a good credential.
-	mustExec(t, db, `DELETE FROM helper_move_keys`)
-	if err := AddHelperMoveKey(bg, db, p.ID, "wrong"); !errors.Is(err, ErrHelperCredential) {
-		t.Errorf("a wrong secret added a Move key: %v", err)
-	}
-	if err := AddHelperMoveKey(bg, db, p.ID, p.Secret); err != nil {
-		t.Fatal(err)
-	}
-	if err := AddHelperMoveKey(bg, db, p.ID, p.Secret); err != nil {
-		t.Fatalf("adding it again: %v", err)
-	}
-	if n := count(t, db, `SELECT count(*) FROM helper_move_keys`); n != 1 {
-		t.Errorf("%d move keys", n)
-	}
-	// A removed computer is told its pairing isn't one HOPS knows, never "tries again".
+	// A removed computer's credential isn't one HOPS knows.
 	if err := RemoveHelper(bg, db, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := AddHelperMoveKey(bg, db, p.ID, p.Secret); !errors.Is(err, ErrHelperCredential) {
+	if _, err := HelperAuth(bg, db, p.ID, p.Secret); !errors.Is(err, ErrHelperCredential) {
 		t.Errorf("a removed computer: %v", err)
+	}
+}
+
+// One code, used by several pairings at once: exactly one pairs; the others are refused as a used code.
+func TestHelperCodeUsedByPairingsAtOnce(t *testing.T) {
+	db := created(t)
+	code := mintAt(t, db, t0)
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		go func() { _, err := PairHelper(bg, db, code, HelperPairing{Name: "nas"}, t0); errs <- err }()
+	}
+	won := 0
+	for i := 0; i < 8; i++ {
+		if err := <-errs; err == nil {
+			won++
+		} else if !errors.Is(err, ErrHelperCode) {
+			t.Errorf("pair: %v", err)
+		}
+	}
+	if won != 1 || count(t, db, `SELECT count(*) FROM helpers`) != 1 {
+		t.Errorf("%d pairings won, want 1", won)
 	}
 }
 

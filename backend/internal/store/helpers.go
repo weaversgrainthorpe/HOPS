@@ -23,7 +23,8 @@ import (
 // *HelperRefusal (plain words apart from the detail, R4); anything else that goes wrong is a *Failure. Every
 // change is one transaction: a failure partway changes nothing (a refused move leaves its code unused).
 //
-// Unwired: today's helpers.Store stays in use until phase 3.8, and its tables until the upgrade (phase 2.4).
+// Since phase 3.8 a2 HOPS's helper routes run on these (api/helpers_link.go); the old helpers.Store keeps only the
+// stored scripts list until step a4.
 
 // The longest of each thing HOPS keeps, in characters. A longer name or fact is shortened to it (and a fact's
 // unreadable bytes replaced, one spelling: "\uFFFD"), flagged, and the flag STORED with it (name_shortened,
@@ -133,8 +134,7 @@ type Helper struct {
 	FactsShortened ShortenedFacts
 }
 
-// The code maker, the code's stored form, the secret and the ids are the helpers package's (one way, shared
-// with today's helpers.Store until phase 3.12 removes it).
+// The code maker, the code's stored form, the secret and the ids are the helpers package's (one way).
 var (
 	hashOf    = helpers.HashOf
 	canonCode = helpers.CanonCode
@@ -387,22 +387,6 @@ func helperAuth(ctx context.Context, q querier, id, secret string) (Helper, erro
 		return Helper{}, ErrHelperCredential
 	}
 	return h, nil
-}
-
-// AddHelperMoveKey stores the Move key's public half of a helper paired before HOPS kept them, on a good
-// credential; a helper that has one keeps it. The check and the write are one transaction, so a computer
-// removed meanwhile is ErrHelperCredential, never "tries again".
-func AddHelperMoveKey(ctx context.Context, db *sql.DB, id, secret string) error {
-	return inTxAs(ctx, db, moveKeyFailed, func(q querier) error {
-		if _, err := helperAuth(ctx, q, id, secret); err != nil {
-			return err
-		}
-		if _, err := q.ExecContext(ctx, `INSERT INTO helper_move_keys (helper_id, public_key) VALUES (?, ?)
-  ON CONFLICT (helper_id) DO NOTHING`, id, helpers.MovePublic(secret)); err != nil {
-			return failure(moveKeyFailed, "storing the Move key", err)
-		}
-		return nil
-	})
 }
 
 // GetHelper reads one helper; ErrNoHelper (a *HelperRefusal) when none has that id.
