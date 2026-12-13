@@ -931,11 +931,13 @@
             <div class="scripts-block" data-testid="scripts">
               {#if a?.error}
                 <p class="field-error" role="alert">Couldn't get its scripts: {a.error}</p>
+                <div><ActionButton action="retry" small busy={a.loading} onclick={() => void fetchActions(c.id)} /></div>
               {:else if a?.view}
                 {@const v = a.view}
                 {#if !v.listing}
                   <!-- Couldn't reach it: why, and no list (nothing old is shown as current). -->
                   <p class="notice">{v.problem}</p>
+                  <div><ActionButton action="retry" small busy={a.loading} onclick={() => void fetchActions(c.id)} /></div>
                 {:else}
                   {@const l = v.listing}
                   {#if l.folderError}

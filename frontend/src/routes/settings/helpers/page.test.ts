@@ -609,6 +609,35 @@ describe('/settings/helpers: your computers', () => {
 		expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'a1')).toHaveLength(1);
 	});
 
+	// Review 3.8 S1: a computer that stays connected but missed the 10 s answer changes nothing on the list, so
+	// the page has a Retry under the problem (like "Couldn't get a command"), and under a failed request.
+	it('can\'t reach a computer\'s scripts: Retry asks again and shows the list', async () => {
+		const problem = 'Couldn\'t reach "pgdev" — it didn\'t answer within 10 seconds. Check it is switched on and the HOPS helper is running.';
+		api.getHelperActions.mockResolvedValue({ listing: null, at: null, problem });
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		const pg = within(row('pgdev'));
+		await pg.findByText(problem);
+		const calls = () => api.getHelperActions.mock.calls.filter(([id]) => id === 'a1').length;
+		const before = calls();
+		api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: iso(Date.now()) });
+		await fireEvent.click(within(row('pgdev').querySelector<HTMLElement>('[data-testid="scripts"]')!).getByRole('button', { name: 'Retry' }));
+		await waitFor(() => expect(pg.getByText('backup')).toBeTruthy());
+		expect(calls()).toBe(before + 1);
+		expect(pg.queryByText(problem)).toBeNull();
+	});
+
+	it('a failed script request has Retry too', async () => {
+		api.getHelperActions.mockRejectedValue(new Error('HOPS is busy'));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await within(row('pgdev')).findByText(/Couldn't get its scripts: HOPS is busy/);
+		api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: iso(Date.now()) });
+		await fireEvent.click(within(row('pgdev').querySelector<HTMLElement>('[data-testid="scripts"]')!).getByRole('button', { name: 'Retry' }));
+		await waitFor(() => expect(within(row('pgdev')).getByText('backup')).toBeTruthy());
+		expect(within(row('pgdev')).queryByText(/Couldn't get its scripts/)).toBeNull();
+	});
+
 	it('asked again when the computer connects or disconnects', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		try {

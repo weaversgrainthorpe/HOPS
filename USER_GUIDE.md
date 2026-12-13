@@ -1165,8 +1165,9 @@ itself up to date (there's nothing to refresh):
   in ~/HOPS actions yet, as of …*. Files it doesn't use are listed with the
   reason. When HOPS can't reach the computer, it says so instead, with what
   to do (*Couldn't reach "…" — it isn't connected to HOPS. Check it is
-  switched on and the HOPS helper is running.*), and shows no list. When
-  the helper can't read the folder, it says why and what to do.
+  switched on and the HOPS helper is running.*), and shows no list;
+  **Retry** under it asks again. When the helper can't read the folder, it
+  says why and what to do.
 - When its helper is older (or newer) than HOPS, a banner says so, with
   **Show how**. A helper too old for this HOPS gets no runs.
 
