@@ -3166,11 +3166,11 @@ printing port (jetdirect, 9100) isn't checked; its CUPS page (631) is.
      gives no site (say it doesn't answer), HOPS checks the address itself
      instead, and says so. An address your proxy forwards to
      that is a container name (like `sonarr:8989`) or the proxy's own
-     machine (`localhost`, `127.0.0.1` or `::1`) means something only to
+     computer (`localhost`, `127.0.0.1` or `::1`) means something only to
      the proxy, so HOPS doesn't check it: the check's warnings say how many
-     there were, and how many names HOPS couldn't match to an address they
-     forward to (those are checked by name only). If no address is found at
-     all, the answer on the Sites from a file page says the same;
+     sites forward only somewhere HOPS can't open from here, which HOPS
+     checked by their names only. If no address is found at all, the
+     answer on the Sites from a file page says the same;
    - **Names HOPS couldn't open**, each with why and what to do: no site
      has the name, so check it's spelt right if it's one of your sites (if
      it's just a word in your file, such as a setting, there's nothing to
