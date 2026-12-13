@@ -338,7 +338,7 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.168.1.10/');`)
 	}
 }
 
-// Added follows the one "same address" rule (LinkKey; 3.7c review S3), as Already a tile does: a tile whose address
+// Added follows the one "same address" rule (linkkey.Key; 3.7c review S3), as Already a tile does: a tile whose address
 // differs only in capitals, the usual port, a final slash or the part after "?" has the row's address, so the row is
 // Added (read-only: a change is refused), never Already a tile with "same address". Another path or port isn't.
 func TestAddedUsesTheOneSameAddressRule(t *testing.T) {

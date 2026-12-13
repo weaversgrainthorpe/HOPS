@@ -12,6 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/linkkey"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -215,8 +216,8 @@ func (r *Router) handleScanAdd(w http.ResponseWriter, req *http.Request) {
 			writeAPIError(w, rowTileRefusal(it.Name, it.Link.URL, problem))
 			return
 		}
-		// The same address by the one rule (store.LinkKey), as Added and Already a tile compare.
-		same := store.LinkKey(it.Link.URL)
+		// The same address by the one rule (linkkey.Key), as Added and Already a tile compare.
+		same := linkkey.Key(it.Link.URL)
 		if same == "" {
 			same = it.Link.URL
 		}

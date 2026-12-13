@@ -1,7 +1,7 @@
 /**
  * Already on your dashboards (Task 142, shown on the row since Task 146; one rule since Task 164: a tile
  * there has the same web address). A row whose own address (the one HOPS found, never one typed in Edit… or the
- * Tile address box) a tile has is Added: HOPS works that out (store.LinkKey, the same rule) and the row is
+ * Tile address box) a tile has is Added: HOPS works that out (linkkey.Key, the same rule) and the row is
  * read-only. Any other row that a tile matches by the row's Tile address as typed (saved or not; controller
  * 2026-12-12: never a read-only dead end), one of its other paths, or a tile's away link stays in the list, marked
  * "Already a tile (n)", and is never ticked for you (it would be a duplicate, not a discovery). Its mark opens
@@ -29,8 +29,8 @@ const USUAL_PORT: Record<string, string> = { 'http:': '80', 'https:': '443' };
 
 /**
  * The comparison key of a link, or null when it isn't a web address: THE "same address" rule. Twin of the
- * server's store.LinkKey (backend/internal/store/linkkey.go); shared cases:
- * backend/internal/store/testdata/link_key_cases.json.
+ * server's linkkey.Key (backend/internal/linkkey/linkkey.go); shared cases:
+ * backend/internal/linkkey/testdata/link_key_cases.json.
  */
 export function linkKey(raw: string | null | undefined): string | null {
 	const s = typeof raw === 'string' ? raw.trim() : '';

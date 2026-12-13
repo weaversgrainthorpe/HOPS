@@ -116,7 +116,7 @@ type ShownResult struct {
 	// router (this computer's gateway)"); "" otherwise (labelGatewayRows).
 	GatewayNote string `json:"gatewayNote,omitempty"`
 	// Added: a tile has this result's own address (the one HOPS found, never one typed in Edit…), worked out now by
-	// the one "same address" rule (LinkKey; R15). A row whose typed address is a tile's isn't Added: the browser
+	// the one "same address" rule (linkkey.Key; R15). A row whose typed address is a tile's isn't Added: the browser
 	// marks it Already a tile, and it can still be changed (controller, 2026-12-12).
 	Added bool `json:"added"`
 	// PageIconHeld: HOPS holds the picture of this row's page icon in memory from the scan, so the browser may ask
@@ -342,7 +342,7 @@ func readResults(ctx context.Context, q querier, s *LatestScan) error {
 // change to one row reads that row, not the whole scan; review 3.7b N7).
 func readResultsOf(ctx context.Context, q querier, s *LatestScan, only int64) error {
 	at := map[int64]int{}
-	// Added: a tile has the row's own address (never one typed in Edit…), by the one rule (LinkKey).
+	// Added: a tile has the row's own address (never one typed in Edit…), by the one rule (linkkey.Key).
 	tiles, err := tileLinkKeys(ctx, q)
 	if err != nil {
 		return err

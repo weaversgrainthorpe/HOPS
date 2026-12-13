@@ -173,7 +173,7 @@ func TestAddFromTheLatestScanRefusals(t *testing.T) {
 		store.NewResult{Name: "Bad", URL: "data:text/html,x"},
 		store.NewResult{Name: "Found name", URL: "http://192.0.2.8/"},
 		store.NewResult{Name: `Twin "B"`, URL: "http://192.0.2.9/"},
-		// The same addresses written differently (the one rule, store.LinkKey; 3.7c review S3).
+		// The same addresses written differently (the one rule, linkkey.Key; 3.7c review S3).
 		store.NewResult{Name: "Thing again", URL: "HTTP://192.0.2.5:80"},
 		store.NewResult{Name: "Deep shouted", URL: "HTTPS://DEEP.example.com/?from=scan"})
 	// Renamed and readdressed in Edit… to an address already a tile: the row stays changeable (Already a tile, not

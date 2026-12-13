@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { linkKey, tilePlaces, rowPlaces, alreadyPlaces, alreadyMark, alreadyCountText, ALREADY_RULE } from './onDashboards';
 import type { TreeConfig } from '$lib/types/layout';
-import linkKeyCases from '../../../../backend/internal/store/testdata/link_key_cases.json';
+import linkKeyCases from '../../../../backend/internal/linkkey/testdata/link_key_cases.json';
 
 // Two links are the same site when their linkKeys match (and they are web addresses).
 const sameLink = (a: string, b: string) => {
@@ -9,7 +9,7 @@ const sameLink = (a: string, b: string) => {
 	return ka !== null && ka === linkKey(b);
 };
 
-// backend/internal/store/testdata/link_key_cases.json: THE "same address" rule, the server's store.LinkKey's too
+// backend/internal/linkkey/testdata/link_key_cases.json: THE "same address" rule, the server's linkkey.Key's too
 // (3.7c review S3: Added and Already a tile use one rule).
 describe('linkKey: the shared cases (link_key_cases.json)', () => {
 	it("gives the server's key for every case", () => {

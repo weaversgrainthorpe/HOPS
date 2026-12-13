@@ -1,4 +1,4 @@
-package store
+package linkkey
 
 import (
 	"encoding/json"
@@ -8,7 +8,7 @@ import (
 
 // testdata/link_key_cases.json is THE "same address" rule: the browser's linkKey
 // (frontend/src/lib/settings/onDashboards.ts) runs the same file (decision 16; 3.7c review S3).
-func TestLinkKey_SharedCases(t *testing.T) {
+func TestKey_SharedCases(t *testing.T) {
 	raw, err := os.ReadFile("testdata/link_key_cases.json")
 	if err != nil {
 		t.Fatal(err)
@@ -30,7 +30,7 @@ func TestLinkKey_SharedCases(t *testing.T) {
 		if c.Key != nil {
 			want = *c.Key
 		}
-		if got := LinkKey(c.Address); got != want {
+		if got := Key(c.Address); got != want {
 			t.Errorf("%q: %q, want %q", c.Address, got, want)
 		}
 	}

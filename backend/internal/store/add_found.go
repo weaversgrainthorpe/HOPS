@@ -58,7 +58,7 @@ func (p *Pictures) SaveDashboardAdding(ctx context.Context, db *sql.DB, d *Dashb
 			}
 			it.Icon = a.Ref
 		}
-		// A tile with the same address (the one rule: LinkKey) refuses the Add.
+		// A tile with the same address (the one rule: linkkey.Key) refuses the Add.
 		keys, err := tileLinkKeys(ctx, tx)
 		if err != nil {
 			return failure(saveFailed, "looking for a tile with the same address", err)

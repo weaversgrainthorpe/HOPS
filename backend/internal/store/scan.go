@@ -480,7 +480,7 @@ func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link st
 		n := int64(0)
 		added := false
 		if link != "" {
-			// Not an Added row (a tile has its own address, by the one rule: LinkKey).
+			// Not an Added row (a tile has its own address, by the one rule: linkkey.Key).
 			var address string
 			err := q.QueryRowContext(ctx, `SELECT url FROM scan_results WHERE id = ?`, id).Scan(&address)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
