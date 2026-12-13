@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"io"
@@ -11,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The signed-out view of the dashboards: a signed-in-only script tile's
@@ -20,42 +21,47 @@ import (
 // contain" text and up codes, are an admin's alone.
 
 const (
-	secretComputer = "c0ffee00c0ffee00c0ffee00c0ffee00"
-	secretAction   = "restart.sh"
-	secretText     = "hunter2"
-	secretCodes    = "200-299"
+	secretAction = "restart.sh"
+	secretText   = "hunter2"
+	// secretCodes are the link tile's up codes as the tables' wire sends them ([{from, to}]).
+	secretCodes = `"upCodes":[{"from":203,"to":206}]`
 )
 
-// seedSecrets stores dashboard "home" (revision 1) with a signed-in-only
-// script tile, a public script tile and a link tile whose check has rules.
-func seedSecrets(t *testing.T, g *helperRig, publicComputer string) {
+// seedSecrets stores, in the tables through the store's own save, dashboard "home" with a signed-in-only
+// script tile "sio" (on computer secret, with a time limit), a public script tile "pub" (on computer public) and
+// a link tile "lnk" whose check has rules; then "nofield", a script tile written without saying who may run
+// it, so it is what the table's own default makes it (signed in only, safe by default; as putTableTile
+// writes one). secret and public are computers paired for the test.
+func seedSecrets(t *testing.T, g *helperRig) (secret, public string) {
 	t.Helper()
-	children := []any{
-		configdoc.Obj{"kind": "tile", "id": "sio", "type": "sshScript", "name": "Restart",
-			"computer": secretComputer, "action": secretAction, "stopAfterMinutes": float64(5), "signedInOnly": true},
-		configdoc.Obj{"kind": "tile", "id": "pub", "type": "sshScript", "name": "Say hello",
-			"computer": publicComputer, "action": "say-hello", "signedInOnly": false},
-		// No signedInOnly field: signed-in only (safe by default), so redacted too.
-		configdoc.Obj{"kind": "tile", "id": "nofield", "type": "sshScript", "name": "Reboot",
-			"computer": secretComputer, "action": secretAction},
-		configdoc.Obj{"kind": "tile", "id": "lnk", "name": "Plex", "url": "http://plex.example.lan",
-			"statusCheck": configdoc.Obj{"enabled": true, "mustContain": secretText, "upCodes": secretCodes}},
-	}
-	doc := configdoc.Obj{
-		"layoutVersion": configdoc.LayoutVersion,
-		"dashboards": []any{configdoc.Obj{
-			"id": "home", "name": "Home", "path": "/home", "revision": float64(1),
-			"tabs": []any{configdoc.Obj{"id": "main", "name": "Main", "root": configdoc.Obj{"columns": 48, "children": children}}},
-		}},
-	}
-	if err := configdoc.Save(g.db, doc); err != nil {
+	secret, public = g.newHelper().id, g.newHelper().id
+	stop := 5
+	home := &store.Dashboard{ID: "home", Name: "Home", Path: "/home", Tabs: []*store.Tab{{ID: "main", Name: "Main", Items: []*store.Item{
+		{ID: "sio", Kind: store.KindScript, Name: "Restart", Placement: &store.Placement{X: 0, Y: 0},
+			Script: &store.Script{Computer: secret, Action: secretAction, ShowOutput: true, WhenClicked: "run", StopAfterMinutes: &stop, SignedInOnly: true}},
+		{ID: "pub", Kind: store.KindScript, Name: "Say hello", Placement: &store.Placement{X: 4, Y: 0},
+			Script: &store.Script{Computer: public, Action: "say-hello", ShowOutput: true, WhenClicked: "run", SignedInOnly: false}},
+		{ID: "lnk", Kind: store.KindLink, Name: "Plex", Placement: &store.Placement{X: 8, Y: 0},
+			Link: &store.Link{URL: "http://plex.example.lan", StatusCheck: true, MustContain: secretText, UpCodes: []store.CodeRange{{From: 203, To: 206}}}},
+	}}}}
+	if _, err := store.SaveDashboard(context.Background(), g.sdb, home, 0); err != nil {
 		t.Fatal(err)
 	}
+	for _, q := range []string{
+		`INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('nofield', 'script', 'main', 3, 12, 0, 'Reboot')`,
+		`INSERT INTO script_tiles (item_id, helper_id, script_name) VALUES ('nofield', '` + secret + `', '` + secretAction + `')`,
+	} {
+		if _, err := g.sdb.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	return secret, public
 }
 
 var configReads = []string{"/api/config", "/api/config?dashboard=home", "/api/config/dashboard/home"}
 
-// tileIn finds a tile by id anywhere in a decoded config answer.
+// tileIn finds a tile by id anywhere in a decoded config answer (the tables' wire: each dashboard's tabs' items,
+// and the items inside folders).
 func tileIn(t *testing.T, body []byte, id string) map[string]any {
 	t.Helper()
 	var v map[string]any
@@ -68,18 +74,25 @@ func tileIn(t *testing.T, body []byte, id string) map[string]any {
 	} else {
 		dashes, _ = v["dashboards"].([]any)
 	}
-	var found map[string]any
-	configdoc.Walk(configdoc.Obj{"dashboards": dashes}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["id"] == id {
-			found = n
-			return false
+	for _, d := range dashes {
+		if dm, ok := d.(map[string]any); ok {
+			if found := itemByID(dm, id); found != nil {
+				return found
+			}
 		}
-		return true
-	})
-	if found == nil {
-		t.Fatalf("tile %s not in %s", id, body)
 	}
-	return found
+	t.Fatalf("tile %s not in %s", id, body)
+	return nil
+}
+
+// part is a tile's own part of the wire (script, link): fails when it has none.
+func part(t *testing.T, tile map[string]any, name string) map[string]any {
+	t.Helper()
+	p, ok := tile[name].(map[string]any)
+	if !ok {
+		t.Fatalf("tile %v has no %s part", tile["id"], name)
+	}
+	return p
 }
 
 func topLevel(t *testing.T, body []byte) map[string]any {
@@ -93,35 +106,46 @@ func topLevel(t *testing.T, body []byte) map[string]any {
 
 func TestSignedOutConfigHidesScriptAndCheckSecrets(t *testing.T) {
 	g := newHelperRig(t)
-	seedSecrets(t, g, "beef00beef00beef00beef00beef00be")
+	secretComputer, publicComputer := seedSecrets(t, g)
 	for _, path := range configReads {
 		w := g.anon("GET", path, "")
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 		}
 		body := w.Body.String()
-		for _, s := range []string{secretAction, "c0ffee", secretText, secretCodes} {
+		for _, s := range []string{secretAction, secretComputer, secretText, `"upCodes"`, "203", "206"} {
 			if strings.Contains(body, s) {
 				t.Errorf("%s: signed-out answer carries %q: %s", path, s, body)
 			}
 		}
 		sio := tileIn(t, w.Body.Bytes(), "sio")
-		if sio["id"] != "sio" || sio["name"] != "Restart" || sio["type"] != "sshScript" || sio["signedInOnly"] != true {
+		ss := part(t, sio, "script")
+		if sio["id"] != "sio" || sio["name"] != "Restart" || sio["kind"] != "script" || ss["signedInOnly"] != true {
 			t.Errorf("%s: signed-in-only tile %v", path, sio)
 		}
-		if nf := tileIn(t, w.Body.Bytes(), "nofield"); nf["name"] != "Reboot" || nf["computer"] != nil || nf["action"] != nil {
-			t.Errorf("%s: a script tile without signedInOnly isn't hidden: %v", path, nf)
+		if ss["computer"] != "" || ss["action"] != "" {
+			t.Errorf("%s: signed-in-only tile keeps its computer or script: %v", path, ss)
 		}
-		if _, has := sio["stopAfterMinutes"]; has {
-			t.Errorf("%s: stopAfterMinutes kept: %v", path, sio)
+		if nf := tileIn(t, w.Body.Bytes(), "nofield"); nf["name"] != "Reboot" || part(t, nf, "script")["signedInOnly"] != true ||
+			part(t, nf, "script")["computer"] != "" || part(t, nf, "script")["action"] != "" {
+			t.Errorf("%s: a script tile saved without saying who may run it isn't hidden: %v", path, nf)
 		}
-		pub := tileIn(t, w.Body.Bytes(), "pub")
-		if pub["computer"] == nil || pub["action"] != "say-hello" {
-			t.Errorf("%s: public script tile %v", path, pub)
+		if _, has := ss["stopAfterMinutes"]; has {
+			t.Errorf("%s: stopAfterMinutes kept: %v", path, ss)
 		}
-		sc, _ := tileIn(t, w.Body.Bytes(), "lnk")["statusCheck"].(map[string]any)
-		if sc["enabled"] != true {
-			t.Errorf("%s: statusCheck %v", path, sc)
+		ps := part(t, tileIn(t, w.Body.Bytes(), "pub"), "script")
+		if ps["computer"] != publicComputer || ps["action"] != "say-hello" {
+			t.Errorf("%s: public script tile %v", path, ps)
+		}
+		lk := part(t, tileIn(t, w.Body.Bytes(), "lnk"), "link")
+		if lk["statusCheck"] != true {
+			t.Errorf("%s: status check %v", path, lk)
+		}
+		if _, has := lk["mustContain"]; has {
+			t.Errorf("%s: mustContain kept: %v", path, lk)
+		}
+		if _, has := lk["upCodes"]; has {
+			t.Errorf("%s: upCodes kept: %v", path, lk)
 		}
 		if topLevel(t, w.Body.Bytes())["signedOutView"] != true {
 			t.Errorf("%s: no signedOutView: %s", path, body)
@@ -134,7 +158,7 @@ func TestSignedOutConfigHidesScriptAndCheckSecrets(t *testing.T) {
 
 func TestSignedOutConfigLeavesAdminViewWhole(t *testing.T) {
 	g := newHelperRig(t)
-	seedSecrets(t, g, "beef00beef00beef00beef00beef00be")
+	secretComputer, _ := seedSecrets(t, g)
 	for _, path := range configReads {
 		if w := g.anon("GET", path, ""); w.Code != 200 {
 			t.Fatalf("anon %s: %d", path, w.Code)
@@ -149,8 +173,11 @@ func TestSignedOutConfigLeavesAdminViewWhole(t *testing.T) {
 				t.Errorf("admin %s: %q missing after a signed-out read: %s", path, s, body)
 			}
 		}
-		if sio := tileIn(t, w.Body.Bytes(), "sio"); sio["stopAfterMinutes"] != float64(5) {
-			t.Errorf("admin %s: %v", path, sio)
+		if ss := part(t, tileIn(t, w.Body.Bytes(), "sio"), "script"); ss["stopAfterMinutes"] != float64(5) || ss["computer"] != secretComputer {
+			t.Errorf("admin %s: %v", path, ss)
+		}
+		if ns := part(t, tileIn(t, w.Body.Bytes(), "nofield"), "script"); ns["computer"] != secretComputer || ns["action"] != secretAction {
+			t.Errorf("admin %s: %v", path, ns)
 		}
 		if _, has := topLevel(t, w.Body.Bytes())["signedOutView"]; has {
 			t.Errorf("admin %s: signedOutView set", path)
@@ -162,16 +189,24 @@ func TestSignedOutConfigLeavesAdminViewWhole(t *testing.T) {
 			t.Errorf("admin %s: Vary %q", path, w.Header().Get("Vary"))
 		}
 	}
-	// The stored document is untouched.
-	stored, err := configdoc.Load(g.db)
+	// What the tables hold is untouched.
+	stored, err := store.Assemble(context.Background(), g.sdb, "home")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, tile, _ := configdoc.FindTile(stored, "sio")
-	_, link, _ := configdoc.FindTile(stored, "lnk")
-	if tile["computer"] != secretComputer || tile["action"] != secretAction ||
-		link["statusCheck"].(configdoc.Obj)["mustContain"] != secretText {
-		t.Errorf("stored doc changed: %v %v", tile, link)
+	var tile *store.Script
+	var link *store.Link
+	stored.Dashboard.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+		switch it.ID {
+		case "sio":
+			tile = it.Script
+		case "lnk":
+			link = it.Link
+		}
+	})
+	if tile == nil || link == nil || tile.Computer != secretComputer || tile.Action != secretAction || tile.StopAfterMinutes == nil ||
+		*tile.StopAfterMinutes != 5 || link.MustContain != secretText || len(link.UpCodes) != 1 || link.UpCodes[0] != (store.CodeRange{From: 203, To: 206}) {
+		t.Errorf("stored tiles changed: %+v %+v", tile, link)
 	}
 }
 
@@ -296,8 +331,9 @@ func TestHiddenOutputNotStreamedToSignedOut(t *testing.T) {
 
 func TestPublicErrorsCarryNoInternalText(t *testing.T) {
 	g := newHelperRig(t)
-	seedSecrets(t, g, "beef")
-	if _, err := g.db.Exec("ALTER TABLE config RENAME TO config_gone"); err != nil {
+	seedSecrets(t, g)
+	// The dashboards are read from the tables: one of them gone is a read that fails.
+	if _, err := g.sdb.Exec("ALTER TABLE items RENAME TO items_gone"); err != nil {
 		t.Fatal(err)
 	}
 	const plain = "HOPS couldn't read its dashboards. The details are in HOPS's log."
@@ -354,7 +390,7 @@ func TestStatusPrivateAndPlainDownForSignedOut(t *testing.T) {
 // refused: it would erase the settings the view leaves out.
 func TestSignedOutDashboardIsNeverSaved(t *testing.T) {
 	g := newHelperRig(t)
-	seedSecrets(t, g, "beef00beef00beef00beef00beef00be")
+	seedSecrets(t, g)
 	w := g.anon("GET", "/api/config/dashboard/home", "")
 	var got struct {
 		Dashboard map[string]any `json:"dashboard"`
@@ -365,16 +401,22 @@ func TestSignedOutDashboardIsNeverSaved(t *testing.T) {
 	if a := g.admin("GET", "/api/config/dashboard/home", ""); strings.Contains(a.Body.String(), "signedOutView") {
 		t.Errorf("admin view marked: %s", a.Body)
 	}
-	body, _ := json.Marshal(map[string]any{"schema": 3, "dashboard": got.Dashboard, "revision": 1, "layoutVersion": configdoc.LayoutVersion})
+	before := tablesDump(t, g.sdb)
+	body, _ := json.Marshal(saveBody(got.Dashboard, got.Dashboard["revision"]))
 	put := g.admin("PUT", "/api/dashboards/home", string(body))
 	if put.Code != 400 || !strings.Contains(put.Body.String(), "signed-out view") {
 		t.Fatalf("PUT of a signed-out dashboard: %d %s", put.Code, put.Body)
 	}
-	stored, err := configdoc.Load(g.db)
+	if tablesDump(t, g.sdb) != before {
+		t.Error("the refused save changed the tables")
+	}
+	stored, err := store.Assemble(context.Background(), g.sdb, "home")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, tile, _ := configdoc.FindTile(stored, "sio"); tile["action"] != secretAction {
-		t.Errorf("stored tile changed: %v", tile)
-	}
+	stored.Dashboard.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+		if it.ID == "sio" && (it.Script == nil || it.Script.Action != secretAction) {
+			t.Errorf("stored tile changed: %+v", it.Script)
+		}
+	})
 }
