@@ -368,11 +368,6 @@ func testSitesAt(ex Extracted) Extracted {
 			ex.Addresses[i].Host = "127.0.0.1"
 		}
 	}
-	for i := range ex.Repeats {
-		if ex.Repeats[i].Host == testUpstreamHost {
-			ex.Repeats[i].Host = "127.0.0.1"
-		}
-	}
 	for i := range ex.Proxies {
 		if ex.Proxies[i].Upstream.Host == testUpstreamHost {
 			ex.Proxies[i].Upstream.Host = "127.0.0.1"

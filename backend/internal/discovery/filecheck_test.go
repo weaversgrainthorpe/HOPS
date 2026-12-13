@@ -93,7 +93,7 @@ func closedPort(t *testing.T) int {
 // addresses that became a row; PathsFound the sites found by trying a path word, counted apart.
 type checkCounts struct {
 	Found, Rows, SamePage, BehindProxy, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
-	PathsFound                                                                                 int
+	PathsFound                                                                               int
 	// Stopped: the check didn't end complete. EntriesUnsaved: it said its lists couldn't be saved.
 	Stopped, EntriesUnsaved bool
 }
@@ -214,7 +214,7 @@ func submitPlanAndWait(t *testing.T, o *Orchestrator, plan *FilePlan) (*Orchestr
 // unless set.
 func countUpload(plan *FilePlan) {
 	if plan != nil && plan.Upload.Found == 0 {
-		plan.Upload.Found, plan.Upload.NotRead = len(plan.Addresses)+len(plan.Repeats)+plan.NotRead, plan.NotRead
+		plan.Upload.Found, plan.Upload.NotRead = len(plan.Addresses)+copiesOf(plan.Copies)+plan.NotRead, plan.NotRead
 	}
 }
 

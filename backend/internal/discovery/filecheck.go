@@ -274,8 +274,8 @@ func ownNetworks() ([]netip.Prefix, error) {
 // its proxy pairs and what wasn't read. In memory only, for one check.
 type FilePlan struct {
 	Addresses []FileAddress
-	// Repeats: each further time the file has an address of Addresses (Extracted.Repeats).
-	Repeats      []FileAddress
+	// Copies: how many further times the file has each address of Addresses (Extracted.Copies).
+	Copies       []int
 	Paths        []string
 	Proxies      []ProxyPair
 	NotRead      int
@@ -288,7 +288,7 @@ type FilePlan struct {
 
 // PlanFromExtracted is the check's plan for what a file held.
 func PlanFromExtracted(ex Extracted) *FilePlan {
-	return &FilePlan{Addresses: ex.Addresses, Repeats: ex.Repeats, Paths: ex.Paths, Proxies: ex.Proxies, NotRead: ex.NotRead, NotReadHosts: ex.NotReadHosts}
+	return &FilePlan{Addresses: ex.Addresses, Copies: ex.Copies, Paths: ex.Paths, Proxies: ex.Proxies, NotRead: ex.NotRead, NotReadHosts: ex.NotReadHosts}
 }
 
 // fileResolver resolves host names for one check. Each name is looked up at
@@ -748,7 +748,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
 		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
 		order: map[FileAddress]int{}, owners: map[string]int{}, claims: map[string]string{}}
-	run.sum.Found = len(plan.Addresses) + len(plan.Repeats) + plan.NotRead
+	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
 	for _, why := range []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap} {
 		for _, h := range plan.NotReadHosts[why] {
@@ -759,8 +759,10 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 
 	// A copy of an address the file already has (written the same, or the same address by the one rule) is
 	// checked once: the copy opens the same page.
-	for _, a := range plan.Repeats {
-		run.samePage(a, FileAddressText(a))
+	for i, n := range plan.Copies {
+		for range n {
+			run.samePage(plan.Addresses[i], FileAddressText(plan.Addresses[i]))
+		}
 	}
 	unique := run.withoutCopies(plan.Addresses)
 	for i, a := range unique {

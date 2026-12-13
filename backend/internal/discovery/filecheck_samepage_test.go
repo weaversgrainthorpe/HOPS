@@ -138,7 +138,9 @@ func TestFileCheckAddressesOfASiteWhoseCertificateIsntValidAreNeverMerged(t *tes
 	var hits atomic.Int32
 	port := tlsSiteAt(t, "127.0.0.2", leaf(t, nil, "bank.example.com"), appPage("Your Bank", &hits))
 	withFakeFileDNS(t, map[string][]string{"bank.example.com": {"127.0.0.2"}})
-	at := func(p string) FileAddress { return FileAddress{Scheme: "https", Host: "bank.example.com", Port: port, Path: p} }
+	at := func(p string) FileAddress {
+		return FileAddress{Scheme: "https", Host: "bank.example.com", Port: port, Path: p}
+	}
 	o, _, d, rows := runFileCheckFor(t, []FileAddress{at(""), at("/login")}, nil)
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v, entries = %+v: want a result for each address", rows, d.entries)

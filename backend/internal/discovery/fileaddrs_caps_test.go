@@ -239,8 +239,8 @@ func TestKeepHome_NoAddressCounted(t *testing.T) {
 // counts toward the most addresses HOPS reads from one file.
 func TestExtract_RepeatsKeptWithinTheCap(t *testing.T) {
 	ex := ExtractAddresses("http://nas.lan/\nhttp://nas.lan/\nhttp://wiki.lan/\nhttp://nas.lan/\n")
-	if len(ex.Addresses) != 2 || len(ex.Repeats) != 2 || ex.Repeats[0] != ex.Addresses[0] || FileAddressCount(ex) != 4 {
-		t.Errorf("addresses %+v, repeats %+v, count %d", ex.Addresses, ex.Repeats, FileAddressCount(ex))
+	if len(ex.Addresses) != 2 || len(ex.Copies) != 2 || ex.Copies[0] != 2 || ex.Copies[1] != 0 || FileAddressCount(ex) != 4 {
+		t.Errorf("addresses %+v, copies %v, count %d", ex.Addresses, ex.Copies, FileAddressCount(ex))
 	}
 	var b strings.Builder
 	for i := range maxFileAddresses - 1 {
@@ -248,7 +248,7 @@ func TestExtract_RepeatsKeptWithinTheCap(t *testing.T) {
 	}
 	b.WriteString("h0.lan\nh0.lan\nlate.lan\n")
 	ex = ExtractAddresses(b.String())
-	if len(ex.Addresses) != maxFileAddresses-1 || len(ex.Repeats) != 1 || ex.NotRead != 2 {
-		t.Errorf("addresses %d, repeats %d, not read %d; want %d, 1 and 2", len(ex.Addresses), len(ex.Repeats), ex.NotRead, maxFileAddresses-1)
+	if len(ex.Addresses) != maxFileAddresses-1 || copiesOf(ex.Copies) != 1 || ex.NotRead != 2 {
+		t.Errorf("addresses %d, copies %d, not read %d; want %d, 1 and 2", len(ex.Addresses), copiesOf(ex.Copies), ex.NotRead, maxFileAddresses-1)
 	}
 }
