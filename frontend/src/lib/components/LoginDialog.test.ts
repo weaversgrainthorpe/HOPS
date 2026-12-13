@@ -23,8 +23,7 @@ function open() {
 	return { onSuccess, onCancel, dialog: screen.getByRole('dialog', { name: 'Sign in' }) };
 }
 
-async function fill(user: string, pass: string) {
-	await fireEvent.input(screen.getByLabelText('Username'), { target: { value: user } });
+async function fill(pass: string) {
 	await fireEvent.input(screen.getByLabelText('Password'), { target: { value: pass } });
 }
 
@@ -45,21 +44,29 @@ describe('LoginDialog', () => {
 		expect(screen.queryByText(/signed everyone out/)).toBeNull();
 	});
 
-	it('is a labelled dialog with labelled fields; the username field gets focus', async () => {
+	it('asks only for the password, which gets focus; a hidden name is there for password managers', async () => {
 		const { dialog } = open();
 		expect(dialog.getAttribute('aria-modal')).toBe('true');
-		const user = screen.getByLabelText('Username');
-		expect(screen.getByLabelText('Password').getAttribute('type')).toBe('password');
-		await waitFor(() => expect(document.activeElement).toBe(user));
+		expect(screen.queryByLabelText(/user ?name/i)).toBeNull();
+		expect(dialog.textContent).not.toMatch(/user ?name/i);
+		const password = screen.getByLabelText('Password');
+		expect(password.getAttribute('type')).toBe('password');
+		await waitFor(() => expect(document.activeElement).toBe(password));
+		// HOPS has one admin: the name is only for the browser to save the password against, never typed or shown.
+		const name = dialog.querySelector<HTMLInputElement>('input[autocomplete="username"]');
+		expect(name).not.toBeNull();
+		expect(name!.hidden).toBe(true);
+		expect(name!.value).toBe('admin');
+		expect(name!.closest('form')).toBe(password.closest('form'));
 	});
 
 	it('a wrong password shows the error in the dialog and stays open', async () => {
-		apiLogin.mockRejectedValue(new LoginError('unauthorized', 'Sign-in failed — check your username and password.'));
+		apiLogin.mockRejectedValue(new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again."));
 		const { onSuccess, onCancel, dialog } = open();
-		await fill('admin', 'wrong');
+		await fill('wrong');
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 		const alert = await screen.findByRole('alert');
-		expect(alert.textContent).toContain('check your username and password');
+		expect(alert.textContent).toContain('That password is wrong');
 		expect(dialog.contains(alert)).toBe(true);
 		expect(screen.getByRole('dialog', { name: 'Sign in' })).toBeTruthy();
 		expect(onSuccess).not.toHaveBeenCalled();
@@ -70,18 +77,18 @@ describe('LoginDialog', () => {
 	it('an unreachable server is shown as such, not as a wrong password', async () => {
 		apiLogin.mockRejectedValue(new LoginError('network', "Couldn't reach the HOPS server. Check that it's running and your network is up."));
 		open();
-		await fill('admin', 'x');
+		await fill('x');
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 		expect((await screen.findByRole('alert')).textContent).toContain("Couldn't reach the HOPS server");
 	});
 
-	it('Enter (form submit) signs in; success calls onSuccess with the typed credentials', async () => {
+	it('Enter (form submit) signs in with only the password; success calls onSuccess', async () => {
 		apiLogin.mockResolvedValue({ mustChangePassword: false });
 		const { onSuccess, onCancel } = open();
-		await fill('admin', SECRET);
+		await fill(SECRET);
 		await fireEvent.submit(screen.getByLabelText('Password').closest('form')!);
 		await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
-		expect(apiLogin).toHaveBeenCalledWith('admin', SECRET);
+		expect(apiLogin).toHaveBeenCalledWith(SECRET);
 		expect(onCancel).not.toHaveBeenCalled();
 		expect(get(isAuthenticated)).toBe(true);
 	});
@@ -100,9 +107,9 @@ describe('LoginDialog', () => {
 		const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
 			vi.spyOn(console, m).mockImplementation(() => {})
 		);
-		apiLogin.mockRejectedValue(new LoginError('unauthorized', 'Sign-in failed — check your username and password.'));
+		apiLogin.mockRejectedValue(new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again."));
 		open();
-		await fill('admin', SECRET);
+		await fill(SECRET);
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 		await screen.findByRole('alert');
 		for (const s of spies) {
@@ -111,11 +118,11 @@ describe('LoginDialog', () => {
 	});
 
 	it('a failure is shown once, in the dialog: no duplicate error toast', async () => {
-		apiLogin.mockRejectedValue(new LoginError('unauthorized', 'Sign-in failed — check your username and password.'));
+		apiLogin.mockRejectedValue(new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again."));
 		const seen: string[] = [];
 		const unsub = toast.subscribe((list) => list.forEach((t) => seen.push(`${t.type}:${t.message}`)));
 		open();
-		await fill('admin', 'wrong');
+		await fill('wrong');
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 		await screen.findByRole('alert');
 		unsub();
@@ -123,9 +130,9 @@ describe('LoginDialog', () => {
 	});
 
 	it('after a failed sign-in the password field has the focus again', async () => {
-		apiLogin.mockRejectedValue(new LoginError('unauthorized', 'Sign-in failed — check your username and password.'));
+		apiLogin.mockRejectedValue(new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again."));
 		open();
-		await fill('admin', 'wrong');
+		await fill('wrong');
 		screen.getByLabelText('Password').focus();
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 		await screen.findByRole('alert');
@@ -137,10 +144,10 @@ describe('LoginDialog', () => {
 		loginError.set('an old failure from before');
 		open();
 		expect(screen.queryByRole('alert')).toBeNull();
-		apiLogin.mockRejectedValue(new LoginError('unauthorized', 'Sign-in failed — check your username and password.'));
-		await fill('admin', 'wrong');
+		apiLogin.mockRejectedValue(new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again."));
+		await fill('wrong');
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-		expect((await screen.findByRole('alert')).textContent).toContain('check your username and password');
+		expect((await screen.findByRole('alert')).textContent).toContain('That password is wrong');
 		loginError.set('Too many sign-in attempts. Wait a minute.');
 		await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Too many sign-in attempts'));
 	});
@@ -168,6 +175,6 @@ describe('LoginDialog', () => {
 		expect(new Set(ids).size).toBe(ids.length);
 		const submits = screen.getAllByRole('button', { name: 'Sign in' });
 		expect(submits.map((b) => b.getAttribute('form')).sort()).toEqual(forms.map((f) => f.id).sort());
-		for (const label of screen.getAllByLabelText('Username')) expect(label.tagName).toBe('INPUT');
+		for (const label of screen.getAllByLabelText('Password')) expect(label.tagName).toBe('INPUT');
 	});
 });

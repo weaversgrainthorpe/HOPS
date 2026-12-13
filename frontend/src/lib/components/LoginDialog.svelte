@@ -7,8 +7,10 @@
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
   import { login, loginError, isLoggingIn, signInNotice } from '$lib/stores/auth';
 
-  // Sign in without leaving the page: the dashboard pencil, and Settings (the gear). Credentials
-  // go through the auth store's login(), so the session cookie + CSRF flow is the same everywhere.
+  // Sign in without leaving the page: the dashboard pencil, and Settings (the gear). The password
+  // goes through the auth store's login(), so the session cookie + CSRF flow is the same everywhere.
+  // HOPS has one admin and no way to add or rename one, so the box asks only for the password
+  // (owner, 2026-12-13).
   interface Props {
     onSuccess: () => void;
     onCancel: () => void;
@@ -23,10 +25,14 @@
   const uid = $props.id();
   const dialogId = `login-dialog-${uid}`;
   const formId = `login-dialog-form-${uid}`;
-  const usernameId = `login-username-${uid}`;
   const passwordId = `login-password-${uid}`;
 
-  let username = $state('');
+  // For password managers only: a password-only form carries a hidden name so the browser can save
+  // and fill the password against it. The sign-in never reads it. It is the name a new HOPS gives
+  // its admin; the server isn't asked for the real one, so nothing new is shown to someone who
+  // isn't signed in.
+  const passwordManagerName = 'admin';
+
   let password = $state('');
   let passwordEl = $state<HTMLInputElement | null>(null);
 
@@ -37,7 +43,7 @@
     e.preventDefault();
     if ($isLoggingIn) return;
     // The dialog shows the reason itself ($loginError), so login() sends no second copy to a toast.
-    const ok = await login(username, password, { quietErrors: true });
+    const ok = await login(password, { quietErrors: true });
     if (ok) {
       password = '';
       onSuccess();
@@ -64,7 +70,7 @@
   onClose={cancel}
   size="small"
   zIndex="var(--z-modal-overlay)"
-  initialFocus={`#${usernameId}`}
+  initialFocus={`#${passwordId}`}
 >
   <p class="intro">{intro}</p>
   {#if $signInNotice}
@@ -74,19 +80,7 @@
     </p>
   {/if}
   <form id={formId} onsubmit={handleSubmit}>
-    <div class="form-group">
-      <label for={usernameId}>Username</label>
-      <input
-        id={usernameId}
-        type="text"
-        bind:value={username}
-        required
-        autocomplete="username"
-        autocapitalize="none"
-        spellcheck="false"
-        disabled={$isLoggingIn}
-      />
-    </div>
+    <input type="text" name="username" value={passwordManagerName} autocomplete="username" hidden />
 
     <div class="form-group">
       <label for={passwordId}>Password</label>
@@ -153,15 +147,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-  }
-
-  input {
-    width: 100%;
-  }
-
-  input:disabled {
-    opacity: var(--disabled-opacity);
-    cursor: not-allowed;
   }
 
   .error-message {

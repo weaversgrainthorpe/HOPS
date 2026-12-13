@@ -90,7 +90,7 @@ describe('auth store', () => {
 			await initAuth();
 			expect(get(signInNotice)).toBe('Why you were signed out.');
 			mockApi.login.mockResolvedValue({ mustChangePassword: false });
-			expect(await login('admin', 'pw')).toBe(true);
+			expect(await login('pw')).toBe(true);
 			expect(get(signInNotice)).toBe('');
 			mockApi.checkAuth.mockResolvedValue({ authenticated: false, mustChangePassword: false });
 			await initAuth();
@@ -117,7 +117,7 @@ describe('auth store', () => {
 			authUnknown.set(true);
 			authFailure.set('broken');
 			mockApi.login.mockResolvedValue({ mustChangePassword: false });
-			await login('admin', 'pw');
+			await login('pw');
 			expect(get(authUnknown)).toBe(false);
 			expect(get(authFailure)).toBeNull();
 		});
@@ -161,17 +161,17 @@ describe('auth store', () => {
 		it('returns true and sets authenticated on success', async () => {
 			mockApi.login.mockResolvedValue({ mustChangePassword: false });
 
-			const result = await login('admin', 'password');
+			const result = await login('password');
 
 			expect(result).toBe(true);
 			expect(get(isAuthenticated)).toBe(true);
-			expect(mockApi.login).toHaveBeenCalledWith('admin', 'password');
+			expect(mockApi.login).toHaveBeenCalledWith('password');
 		});
 
 		it('returns false and stays unauthenticated on error', async () => {
 			mockApi.login.mockRejectedValue(new Error('Invalid credentials'));
 
-			const result = await login('admin', 'wrong');
+			const result = await login('wrong');
 
 			expect(result).toBe(false);
 			expect(get(isAuthenticated)).toBe(false);
@@ -180,7 +180,7 @@ describe('auth store', () => {
 		it('shows error toast on failure', async () => {
 			mockApi.login.mockRejectedValue(new Error('Invalid credentials'));
 
-			await login('admin', 'wrong');
+			await login('wrong');
 
 			const toasts = get(toast);
 			expect(toasts.some((t) => t.type === 'error')).toBe(true);
@@ -189,7 +189,7 @@ describe('auth store', () => {
 		it('shows success toast on success', async () => {
 			mockApi.login.mockResolvedValue({ mustChangePassword: false });
 
-			await login('admin', 'password');
+			await login('password');
 
 			const toasts = get(toast);
 			expect(toasts.some((t) => t.type === 'success')).toBe(true);
@@ -198,7 +198,7 @@ describe('auth store', () => {
 		it('shows warning toast when must change password', async () => {
 			mockApi.login.mockResolvedValue({ mustChangePassword: true });
 
-			await login('admin', 'admin');
+			await login('admin');
 
 			const toasts = get(toast);
 			expect(toasts.some((t) => t.type === 'warning')).toBe(true);
@@ -213,7 +213,7 @@ describe('auth store', () => {
 			});
 
 			expect(get(isLoggingIn)).toBe(false);
-			await login('admin', 'password');
+			await login('password');
 
 			expect(inFlight).toBe(true);
 			expect(get(isLoggingIn)).toBe(false);
@@ -222,7 +222,7 @@ describe('auth store', () => {
 		it('resets isLoggingIn even on failure', async () => {
 			mockApi.login.mockRejectedValue(new Error('boom'));
 
-			await login('admin', 'wrong');
+			await login('wrong');
 
 			expect(get(isLoggingIn)).toBe(false);
 		});

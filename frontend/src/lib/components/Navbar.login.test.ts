@@ -62,7 +62,6 @@ function doc(): Config {
 }
 
 async function signInWith(pass: string) {
-	await fireEvent.input(screen.getByLabelText('Username'), { target: { value: 'admin' } });
 	await fireEvent.input(screen.getByLabelText('Password'), { target: { value: pass } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 }
@@ -93,12 +92,12 @@ describe('Navbar pencil when logged out', () => {
 	});
 
 	it('opens the sign-in dialog in place; a wrong password shows the error and stays open', async () => {
-		apiLogin.mockRejectedValue(new LoginError('unauthorized', 'Sign-in failed — check your username and password.'));
+		apiLogin.mockRejectedValue(new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again."));
 		render(Navbar, {});
 		await fireEvent.click(screen.getByRole('button', { name: 'Enter edit mode' }));
 		expect(screen.getByRole('dialog', { name: 'Sign in' })).toBeTruthy();
 		await signInWith('wrong');
-		expect((await screen.findByRole('alert')).textContent).toContain('check your username and password');
+		expect((await screen.findByRole('alert')).textContent).toContain('That password is wrong');
 		expect(screen.getByRole('dialog', { name: 'Sign in' })).toBeTruthy();
 		expect(get(editMode)).toBe(false);
 		expect(get(session)).toBeNull();

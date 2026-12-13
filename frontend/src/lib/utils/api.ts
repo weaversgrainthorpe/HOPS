@@ -812,7 +812,8 @@ export class LoginError extends Error {
   }
 }
 
-export async function login(username: string, password: string): Promise<{ mustChangePassword: boolean }> {
+/** Signs in HOPS's one admin: the sign-in takes only the password (HOPS has one admin, and no way to add one). */
+export async function login(password: string): Promise<{ mustChangePassword: boolean }> {
   // Don't go through fetchAPI — a 401 here means "wrong password", not
   // "session expired", and we don't want the global session-expired
   // handler to fire on every failed login attempt.
@@ -821,14 +822,14 @@ export async function login(username: string, password: string): Promise<{ mustC
     response = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ password }),
       credentials: 'same-origin',
     });
   } catch {
     throw new LoginError('network', "Couldn't reach the HOPS server. Check that it's running and your network is up.");
   }
   if (response.status === 401) {
-    throw new LoginError('unauthorized', 'Sign-in failed — check your username and password.');
+    throw new LoginError('unauthorized', "That password is wrong, so you aren't signed in. Check it and try again.");
   }
   if (response.status === 429) {
     throw new LoginError('rate-limited', 'Too many sign-in attempts. Wait a minute and try again.');

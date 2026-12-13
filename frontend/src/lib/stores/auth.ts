@@ -216,12 +216,12 @@ derived([isAuthenticated, mustChangePassword], ([$a, $m]) => $a && !$m).subscrib
 
 // Login. `quietErrors`: the caller shows the failure itself (the sign-in dialog shows
 // $loginError inline), so no second copy goes to a toast.
-export async function login(username: string, password: string, opts: { quietErrors?: boolean } = {}) {
+export async function login(password: string, opts: { quietErrors?: boolean } = {}) {
   isLoggingIn.set(true);
   loginError.set('');
 
   try {
-    const result = await apiLogin(username, password);
+    const result = await apiLogin(password);
     authUnknown.set(false);
     authFailure.set(null);
     isAuthenticated.set(true);

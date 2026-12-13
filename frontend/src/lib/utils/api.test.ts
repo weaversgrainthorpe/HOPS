@@ -371,7 +371,7 @@ describe('login: HOPS hit a problem', () => {
 		const { login } = await import('./api');
 		const { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } = await import('./reportWhere');
 		vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
-		const err = await login('admin', 'pw').catch((e: Error) => e);
+		const err = await login('pw').catch((e: Error) => e);
 		expect((err as Error).message).toBe(`Sign-in failed: HOPS hit a problem. Try again; ${IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE}.`);
 		expect((err as Error).message).toContain('About HOPS');
 		expect((err as Error).message).not.toMatch(/journalctl|docker logs|see the log/);
@@ -507,5 +507,26 @@ describe('the latest scan: one address, the wire form', () => {
 		// Not a picture: never offered as one.
 		vi.stubGlobal('fetch', vi.fn(async () => new Response('<html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } })));
 		await expect(api.getHeldPageIcon(7)).rejects.toThrow("HOPS sent something that isn't a picture for this site's icon.");
+	});
+});
+
+// HOPS has one admin, so the sign-in sends only the password (owner, 2026-12-13); a wrong one is said in words
+// that say nothing about names.
+describe('login: only the password', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it('sends just the password', async () => {
+		const { login } = await import('./api');
+		const fetchMock = vi.fn(async () => new Response('{"mustChangePassword":false}', { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		await login('pw');
+		const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+		expect(JSON.parse(String(init.body))).toEqual({ password: 'pw' });
+	});
+	it('a wrong password says so, with nothing about names', async () => {
+		const { login } = await import('./api');
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+		const err = (await login('wrong').catch((e: Error) => e)) as Error;
+		expect(err.message).toBe("That password is wrong, so you aren't signed in. Check it and try again.");
+		expect(err.message).not.toMatch(/user ?name/i);
 	});
 });

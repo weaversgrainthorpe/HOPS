@@ -73,7 +73,6 @@ function doc(extra: Partial<Config> = {}): Config {
 
 async function signIn() {
 	const dlg = screen.getByRole('dialog', { name: 'Sign in' });
-	await fireEvent.input(within(dlg).getByLabelText('Username'), { target: { value: 'admin' } });
 	await fireEvent.input(within(dlg).getByLabelText('Password'), { target: { value: 'pw' } });
 	await fireEvent.click(within(dlg).getByRole('button', { name: 'Sign in' }));
 }
