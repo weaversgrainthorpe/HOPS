@@ -23,8 +23,8 @@ const script: TileItem = {
   size: 'medium'
 };
 const pc = (over: Partial<Computer>): Computer => ({
-  id: 'h-pg', name: 'pgdev', account: 'sam', os: 'linux', arch: 'amd64', version: '3.2.0', folder: '/home/sam/HOPS actions',
-  link: 1, lastSeen: null, actionsAt: null, createdAt: '2026-11-09T10:00:00Z', pairedAt: '2026-11-09T10:00:00Z', online: true, ...over
+  id: 'h-pg', name: 'pgdev', account: 'sam', os: 'linux', arch: 'amd64', version: '3.2.0',
+  link: 1, lastSeen: null, factsAt: null, nameShortened: false, factsShortened: { os: false, arch: false, version: false, account: false }, createdAt: '2026-11-09T10:00:00Z', pairedAt: '2026-11-09T10:00:00Z', online: true, ...over
 });
 const computers = [pc({}), pc({ id: 'h-nas', name: 'nas.example.lan', online: false })];
 const listing = {
@@ -45,7 +45,7 @@ const typeSelect = () => document.getElementById('entry-type') as HTMLSelectElem
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^(Save|Create)/ }));
 const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
-const live = { listing, stale: false, at: '2026-11-09T12:00:00Z' };
+const live = { listing, at: '2026-11-09T12:00:00Z' };
 beforeEach(() => {
   editMode.set(true);
   h.getHelperComputers.mockReset();
@@ -259,23 +259,23 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(screen.getByTestId('script-computer-note').querySelector('a')).toBeNull();
   });
 
-  it('an offline computer: its last known list, marked with its time and why', async () => {
+  // Phase 3.8 a5: the list is asked live; an offline computer has no list, so none is shown as if current (a6 words it).
+  it('an offline computer: no last known list, only why', async () => {
     h.getHelperActions.mockResolvedValue({
-      listing, stale: true, at: '2026-11-08T21:05:00Z', problem: "\"nas.example.lan\" isn't connected to HOPS right now. This is the last list HOPS saw."
+      listing: null, at: null, problem: "Couldn't reach \"nas.example.lan\" — it isn't connected to HOPS. Check it is switched on and the HOPS helper is running."
     });
     open({ ...script, script: { ...script.script!, computer: 'h-nas' } });
-    const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
-    expect([...action.options].map((o) => o.value)).toEqual(['', 'backup', 'restart-plex']);
-    const stale = screen.getByTestId('script-action-stale');
-    expect(stale.textContent).toContain('Last known list, from 8 Nov 2026');
-    expect(stale.textContent).toContain("\"nas.example.lan\" isn't connected to HOPS right now. This is the last list HOPS saw.");
+    await screen.findByRole('textbox', { name: 'Script *' });
+    expect(screen.queryByTestId('script-action-stale')).toBeNull();
+    expect(text()).not.toContain('Last known');
+    expect(text()).toContain("Couldn't reach \"nas.example.lan\" — it isn't connected to HOPS.");
     expect(text()).toContain("\"nas.example.lan\" is offline: the tile can't run until it's connected again.");
   });
 
   it('choosing another computer lists its actions', async () => {
     open(script);
     await screen.findByRole('combobox', { name: 'Script *' });
-    h.getHelperActions.mockResolvedValue({ listing: { ...listing, actions: [{ name: 'scrub', file: 'scrub.sh' }] }, stale: false, at: null });
+    h.getHelperActions.mockResolvedValue({ listing: { ...listing, actions: [{ name: 'scrub', file: 'scrub.sh' }] }, at: '2026-11-09T12:00:00Z' });
     await chooseComputer('h-nas');
     await waitFor(() => expect(h.getHelperActions).toHaveBeenLastCalledWith('h-nas'));
     const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
@@ -305,7 +305,7 @@ describe('EntryEditModal: SSH script tiles', () => {
   });
 
   it.each([
-    [{ listing: null, stale: true, at: null, problem: "\"pgdev\" isn't connected to HOPS right now. HOPS hasn't seen its actions yet." },
+    [{ listing: null, at: null, problem: "\"pgdev\" isn't connected to HOPS right now. HOPS hasn't seen its actions yet." },
       "HOPS has no list of the scripts on 'pgdev' yet.", "HOPS hasn't seen its actions yet."],
   ])('no list: a text box saying why (%#)', async (view, why, reason) => {
     h.getHelperActions.mockResolvedValue(view);
@@ -329,7 +329,7 @@ describe('EntryEditModal: SSH script tiles', () => {
   });
 
   it('the HOPS actions folder can\'t be read: its error, and a text box (never an empty list read as fine)', async () => {
-    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [], folderError: 'open /x: no such file or directory' }, stale: false, at: null });
+    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [], folderError: 'open /x: no such file or directory' }, at: '2026-11-09T12:00:00Z' });
     open(script);
     await screen.findByRole('textbox', { name: 'Script *' });
     expect(text()).toContain("The HOPS actions folder on 'pgdev' can't be read, so HOPS can't list its scripts.");
@@ -337,7 +337,7 @@ describe('EntryEditModal: SSH script tiles', () => {
   });
 
   it('an empty HOPS actions folder says so, with a text box', async () => {
-    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [] }, stale: false, at: null });
+    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [] }, at: '2026-11-09T12:00:00Z' });
     open(script);
     await screen.findByRole('textbox', { name: 'Script *' });
     expect(text()).toContain("No scripts in the HOPS actions folder on 'pgdev' yet.");

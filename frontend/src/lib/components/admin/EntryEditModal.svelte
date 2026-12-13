@@ -322,7 +322,7 @@
       } else if (l.folderError) {
         next = { kind: 'none', why: `The HOPS actions folder on '${name}' can't be read, so HOPS can't list its scripts.`, reason: l.folderError };
       } else if (l.actions.length === 0) {
-        next = { kind: 'none', why: `No scripts in the HOPS actions folder on '${name}' yet.`, reason: [l.folder, v.stale ? v.problem : ''].filter(Boolean).join(' ') || undefined };
+        next = { kind: 'none', why: `No scripts in the HOPS actions folder on '${name}' yet.`, reason: l.folder || undefined };
       } else {
         next = { kind: 'listed', view: v, listing: l };
       }
@@ -1012,9 +1012,6 @@
           {/if}
           {#if actionList.kind === 'listed'}
             <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
-              {#if actionList.view.stale}
-                <span class="stale-list" data-testid="script-action-stale">Last known list, from {listedAt(actionList.view.at)}.{#if actionList.view.problem}{' '}{actionList.view.problem}{/if}</span>
-              {/if}
               Scripts in <span class="path">{actionList.listing.folder}</span> on {chosenComputer?.name}.
             </small>
           {:else if !(actionList.kind === 'loading' || (actionList.kind === 'idle' && chosenComputer)) && computerList.kind !== 'idle' && computerList.kind !== 'loading'}
@@ -1472,10 +1469,6 @@
   }
   .stop-row :global(.field-error) {
     flex-basis: 100%;
-  }
-  .script-list-note .stale-list {
-    display: block;
-    font-weight: 600;
   }
   .script-list-note .reason {
     display: block;

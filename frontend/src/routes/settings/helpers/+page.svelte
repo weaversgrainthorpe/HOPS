@@ -16,6 +16,7 @@
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { type Place } from '$lib/components/shared/PlacesList.svelte';
   import InUseDeleteDialog from '$lib/components/admin/InUseDeleteDialog.svelte';
+  import { countWords } from '$lib/utils/formatCount';
   import { confirm } from '$lib/stores/confirmModal';
   import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '$lib/utils/deleteQuestions';
   import { config, configError, loadConfig, needsWholeConfig } from '$lib/stores/config';
@@ -50,6 +51,8 @@
     whereToRun,
     takeOffText,
     lastSeenTitle,
+    factsWhen,
+    shortenedNotes,
     type ActionsView,
     type Computer,
     type InstallInfo,
@@ -70,8 +73,9 @@
 
   // Removed on this page: kept in view with the uninstall command until dismissed.
   let removed = $state<Record<string, true>>({});
-  // Remove from HOPS with tiles that run on it: the one in-use question (InUseDeleteDialog), as an icon's.
-  let removing = $state<{ computer: Computer; places: Place[]; note: string; error: string; busy: boolean } | null>(null);
+  // Remove from HOPS with tiles that run on it: refused (owner ruling 1.8: no Remove anyway), in the one in-use
+  // question (InUseDeleteDialog), as an icon's: the tiles, each with Locate where HOPS can show it.
+  let removing = $state<{ computer: Computer; places: Place[]; more: number; note: string } | null>(null);
   // A remove that failed after a plain confirm: said on the computer's entry until the next try.
   let removeError = $state<Record<string, string>>({});
   let renameError = $state<Record<string, string>>({});
@@ -79,7 +83,7 @@
   // renamed have one; the list's own refresh never overwrites it.
   let nameDraft = $state<Record<string, string>>({});
   let renaming = $state<Record<string, true>>({});
-  // Each computer's scripts, asked for by themselves (again when HOPS's list of them changes).
+  // Each computer's scripts, asked live by themselves (again when it connects, disconnects or says hello again).
   let actions = $state<Record<string, { loading: boolean; view?: ActionsView; error?: string }>>({});
   const actionsAskedFor: Record<string, string> = {};
 
@@ -244,9 +248,10 @@
     return !Number.isNaN(minted) && !Number.isNaN(paired) && paired >= minted;
   }
 
-  // Asked for once, and again when HOPS saw a new list or the computer came or went.
+  // Asked for once, and again when the computer connects or disconnects, or says hello again (a reconnect
+  // between two looks at the list, an update).
   function loadActions(c: Computer) {
-    const key = `${c.actionsAt ?? ''}|${c.online}`;
+    const key = `${c.online}|${c.factsAt ?? ''}`;
     if (actionsAskedFor[c.id] === key) return;
     actionsAskedFor[c.id] = key;
     void fetchActions(c.id);
@@ -501,6 +506,10 @@
     renameError = errors;
   }
 
+  /** What to do when tiles run on it (they stop it being removed). */
+  const REMOVE_REFUSED =
+    "To remove it, first choose another computer for each of these tiles (in edit mode: the tile's Edit… › Computer), or delete them.";
+
   /** What removing does, said in every Remove question. */
   const REMOVE_EFFECT = 'Its helper can no longer reach HOPS, and tiles that run its scripts stop working.';
 
@@ -514,7 +523,7 @@
     panel = null;
     const users = tilesUsing(c.id);
     if (users && users.length > 0) {
-      removing = { computer: c, places: users, note: '', error: '', busy: false };
+      removing = { computer: c, places: users, more: 0, note: '' };
       return;
     }
     const why = users === null ? `the dashboards haven't loaded${$configError ? `: ${$configError}` : ''}` : '';
@@ -524,29 +533,32 @@
       confirmText: 'Remove',
       confirmStyle: 'danger'
     });
-    if (ok) await remove(c, false);
+    if (ok) await remove(c);
   }
 
-  /** Remove it (force: the admin saw the tiles that use it). Every failure is shown. */
-  async function remove(c: Computer, force: boolean) {
-    if (removing) removing = { ...removing, busy: true, error: '' };
+  /** Remove it. The server refuses while tiles run on it: then the refusal lists them. Every failure is shown. */
+  async function remove(c: Computer) {
     const { [c.id]: _, ...rest } = removeError;
     removeError = rest;
     try {
-      await removeHelperComputer(c.id, { force });
+      await removeHelperComputer(c.id);
     } catch (e) {
-      if (e instanceof ComputerInUseError && !force) {
-        // Put to use since the list was read: read the dashboards again and ask with the places.
+      if (e instanceof ComputerInUseError) {
+        // Put to use since the list was read: read the dashboards again for each tile's Locate. When they don't
+        // show the tiles (not loaded, or behind), the tiles the server named are listed as it named them.
         await loadConfig();
         const users = tilesUsing(c.id);
         if (users && users.length > 0) {
-          removing = { computer: c, places: users, note: PUT_TO_USE_SINCE, error: '', busy: false };
+          removing = { computer: c, places: users, more: 0, note: PUT_TO_USE_SINCE };
+          return;
+        }
+        if (e.uses.length > 0) {
+          const places = e.uses.map((u, i) => ({ key: `server:${i}`, label: u.dashboard ? `${u.place} on the dashboard "${u.dashboard}"` : u.place }));
+          removing = { computer: c, places, more: e.moreUses, note: PUT_TO_USE_SINCE };
           return;
         }
       }
-      const text = `Couldn't remove "${c.name}": ${errText(e)}`;
-      if (removing) removing = { ...removing, busy: false, error: text };
-      else removeError = { ...removeError, [c.id]: text };
+      removeError = { ...removeError, [c.id]: `Couldn't remove "${c.name}": ${errText(e)}` };
       return;
     }
     removing = null;
@@ -612,7 +624,8 @@
   // time doesn't matter, in the Date and time style.
   const when = (iso: string) => formatDate(iso, 'dateTime', $dateStyle);
   const day = (iso: string) => formatDate(iso, 'date', $dateStyle);
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  // Counts in the one number style ("1,500 scripts").
+  const plural = (n: number, w: string) => countWords(n, w);
 </script>
 
 <svelte:window onkeydown={onWindowKey} onclick={onWindowClick} />
@@ -815,9 +828,13 @@
             {/if}
             <div><ActionButton action="dismiss" small class="dismiss" onclick={() => dismiss(c)} /></div>
           {:else}
+            {@const asOf = factsWhen(c, when)}
             <p class="facts">
-              {systemText(c)} · scripts run as <b>{c.account || 'not known yet'}</b> · helper {c.version || 'not known yet'}{c.createdAt ? ` · added ${day(c.createdAt)}` : ''}
+              {systemText(c)} · scripts run as <b>{c.account || 'not known yet'}</b> · helper {c.version || 'not known yet'}{c.createdAt ? ` · added ${day(c.createdAt)}` : ''}{asOf ? ` · ${asOf}` : ''}
             </p>
+            {#each shortenedNotes(c) as words (words)}
+              <p class="notice">{words}</p>
+            {/each}
 
             {#if connectedNow?.id === c.id}
               <!-- Add a computer's confirmation, on the computer it added (the stepper folds back). -->
@@ -827,7 +844,7 @@
                   <b>{c.name} is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
                 </p>
                 <p class="small">
-                  <b>Next:</b> put your scripts in <span class="path">{c.folder || 'its HOPS actions folder'}</span> on {c.name}.
+                  <b>Next:</b> put your scripts in {#if a?.view?.listing?.folder}<span class="path">{a.view.listing.folder}</span>{:else}its HOPS actions folder{/if} on {c.name}.
                   Then add an SSH script tile to a dashboard to run one.
                 </p>
                 <div class="buttons">
@@ -916,34 +933,33 @@
                 <p class="field-error" role="alert">Couldn't get its scripts: {a.error}</p>
               {:else if a?.view}
                 {@const v = a.view}
-                {#if v.stale && v.problem}
-                  <p class="notice">{v.problem}{#if v.at}{' '}(from {when(v.at)}){/if}</p>
-                {/if}
-                {#if v.listing}
-                  {#if v.listing.folderError}
-                    <p class="field-error">{v.listing.folderError}</p>
+                {#if !v.listing}
+                  <!-- Couldn't reach it: why, and no list (nothing old is shown as current). -->
+                  <p class="notice">{v.problem}</p>
+                {:else}
+                  {@const l = v.listing}
+                  {#if l.folderError}
+                    <p class="field-error">{l.folderError}</p>
+                  {:else if l.actions.length}
+                    <p class="small muted">{plural(l.actions.length, 'script')} in <span class="path">{l.folder}</span>, as of {when(v.at)}</p>
                   {:else}
-                    <p class="small muted">
-                      {v.stale ? 'Last known: ' : ''}{v.listing.actions.length ? plural(v.listing.actions.length, 'script') : 'No scripts yet'} in <span class="path">{v.listing.folder || c.folder}</span>
-                    </p>
+                    <p class="small muted">No scripts in <span class="path">{l.folder}</span> yet, as of {when(v.at)}</p>
                   {/if}
-                  {#if v.listing.actions.length}
+                  {#if l.actions.length}
                     <ul class="chips" aria-label="Scripts on {c.name}">
-                      {#each v.listing.actions as s (s.file)}
+                      {#each l.actions as s (s.file)}
                         <li class="chip" title={s.file}>{s.name}</li>
                       {/each}
                     </ul>
                   {/if}
-                  {#if v.listing.ignored.length}
+                  {#if l.ignored.length}
                     <p class="small muted">Not used as scripts:</p>
                     <ul class="ignored" aria-label="Files not used on {c.name}">
-                      {#each v.listing.ignored as f (f.file)}
+                      {#each l.ignored as f (f.file)}
                         <li><span class="path">{f.file}</span>: {f.reason}</li>
                       {/each}
                     </ul>
                   {/if}
-                {:else if !v.problem}
-                  <p class="small muted">HOPS has no list of its scripts yet.</p>
                 {/if}
               {:else}
                 <p class="small muted">Getting its scripts…</p>
@@ -1059,18 +1075,18 @@
 
 {#if removing}
   {@const r = removing}
-  <!-- The one in-use question (icons and pictures ask it the same way): the tiles, each with Locate. -->
+  <!-- The one in-use question (icons and pictures ask it the same way): the tiles, each with Locate. Refused: a
+       computer a tile uses can't be removed (owner ruling 1.8), so it says what to do, with no Remove anyway. -->
   <InUseDeleteDialog
     id="computer-in-use"
-    title={`Remove "${r.computer.name}" from HOPS?`}
+    title={`Can't remove "${r.computer.name}" from HOPS yet`}
     places={r.places.map((p) => ({ label: p.label, usage: { key: p.key, kind: 'tile', name: p.label, path: '', locate: p.locate } }))}
-    afterText={`${REMOVE_EFFECT[0].toLowerCase()}${REMOVE_EFFECT.slice(1)} Its uninstall command is shown here afterwards.`}
-    verb="remove"
+    afterText=""
+    refused={REMOVE_REFUSED}
+    more={r.more}
+    moreWhat="tile"
     note={r.note}
-    error={r.error}
-    busy={r.busy}
     oncancel={() => (removing = null)}
-    ondelete={() => void remove(r.computer, true)}
   />
 {/if}
 

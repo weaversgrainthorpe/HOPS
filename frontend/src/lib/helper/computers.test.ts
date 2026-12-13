@@ -34,10 +34,11 @@ const base: Computer = {
 	os: 'linux',
 	arch: 'amd64',
 	version: '3.2.0',
-	folder: '/home/jo/HOPS actions',
 	link: LINK_VERSION,
 	lastSeen: '2026-11-09T10:00:00Z',
-	actionsAt: null,
+	factsAt: '2026-11-09T09:00:00Z',
+	nameShortened: false,
+	factsShortened: { os: false, arch: false, version: false, account: false },
 	createdAt: '2026-11-09T09:00:00Z',
 	pairedAt: '2026-11-09T09:00:00Z',
 	online: true
@@ -270,6 +271,21 @@ describe('a computer', () => {
 			['x2', false, 'offline'],
 			['x3', true, 'online']
 		]);
+	});
+	// Phase 3.8 a5: the list sends when the facts were said and what HOPS shortened; no folder, no actions time.
+	it('reads factsAt and the shortened flags, and no folder or actions time', () => {
+		const [a, b] = parseComputers([
+			{ id: 'f1', factsAt: '2026-12-13T09:00:00Z', nameShortened: true, factsShortened: { os: false, arch: true, version: false, account: true }, folder: '/x', actionsAt: '2026-12-13T09:00:00Z' },
+			{ id: 'f2' }
+		]);
+		expect(a.factsAt).toBe('2026-12-13T09:00:00Z');
+		expect(a.nameShortened).toBe(true);
+		expect(a.factsShortened).toEqual({ os: false, arch: true, version: false, account: true });
+		expect('folder' in a).toBe(false);
+		expect('actionsAt' in a).toBe(false);
+		expect(b.factsAt).toBeNull();
+		expect(b.nameShortened).toBe(false);
+		expect(b.factsShortened).toEqual({ os: false, arch: false, version: false, account: false });
 	});
 	it('pairedAt is read, and is createdAt when HOPS sent none', () => {
 		const [a, b] = parseComputers([

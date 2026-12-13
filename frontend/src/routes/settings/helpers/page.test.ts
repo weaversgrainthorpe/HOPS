@@ -53,6 +53,8 @@ import { ComputerInUseError } from '$lib/utils/api';
 
 const hour = 3600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
+// When the computers said hello: one moment, so a list looked at again is the same hello (not a new one).
+const HELLO = iso(Date.now() - 5 * 60_000);
 
 function computer(over: Partial<Computer>): Computer {
 	const createdAt = over.createdAt ?? iso(Date.now() - hour);
@@ -64,10 +66,11 @@ function computer(over: Partial<Computer>): Computer {
 		os: 'linux',
 		arch: 'amd64',
 		version: '3.2.0',
-		folder: '/home/jo/HOPS actions',
 		link: 1,
 		lastSeen: iso(Date.now() - 5 * 60_000),
-		actionsAt: null,
+		factsAt: HELLO,
+		nameShortened: false,
+		factsShortened: { os: false, arch: false, version: false, account: false },
 		createdAt: iso(Date.now() - hour),
 		online: true,
 		...over
@@ -134,7 +137,7 @@ beforeEach(() => {
 	globalAnimations.set(null);
 	api.setHelperAddress.mockImplementation(async (a: string) => a.trim().replace(/\/+$/, ''));
 	api.mintHelperCode.mockResolvedValue({ code: 'K7Q1-ABCD-EFGH-JKMN', expiresAt: iso(Date.now() + hour) });
-	api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, stale: false, at: null });
+	api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, at: iso(Date.now()) });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -163,7 +166,7 @@ describe('/settings/helpers: your computers', () => {
 		expect(within(row('pgdev')).getByText('Online')).toBeTruthy();
 		expect(within(row('pgdev')).queryByTestId('update-banner')).toBeNull();
 		expect(row('pgdev').querySelector('.facts')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-			`Linux · amd64 · scripts run as jo · helper 3.2.0 · added ${addedDay(computer({}).createdAt)}`
+			`Linux · amd64 · scripts run as jo · helper 3.2.0 · added ${addedDay(computer({}).createdAt)} · as of its last hello, ${formatDate(HELLO, 'dateTime')}`
 		);
 
 		expect(row('winbox').dataset.state).toBe('offline');
@@ -331,7 +334,7 @@ describe('/settings/helpers: your computers', () => {
 
 		await removeIt('pgdev');
 		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
-		expect(api.removeHelperComputer).toHaveBeenCalledWith('a1', { force: false });
+		expect(api.removeHelperComputer).toHaveBeenCalledWith('a1');
 		expect(within(row('pgdev')).getByText(/Removed from HOPS/)).toBeTruthy();
 		// One sentence that says where and how (no "…is kept): In a terminal…").
 		expect(within(row('pgdev')).getByText(
@@ -563,7 +566,7 @@ describe('/settings/helpers: your computers', () => {
 		expect(get(confirmModalState).options?.title).toBe('Remove "DESKTOP-MJ2ENDD" from HOPS?');
 		api.removeHelperComputer.mockResolvedValue(undefined);
 		closeConfirmModal(true);
-		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenCalledWith('w1', { force: false }));
+		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenCalledWith('w1'));
 	});
 
 	it('a failed remove says so and keeps the computer', async () => {
@@ -575,35 +578,70 @@ describe('/settings/helpers: your computers', () => {
 		expect(row('pgdev').dataset.state).toBe('online');
 	});
 
-	it('lists each computer\'s scripts by itself, with the folder, ignored files and why, or the last list with why', async () => {
+	// Phase 3.8 a5: the scripts are asked live; each state is said its own way, and nothing old is shown as current.
+	it('lists each computer\'s scripts live: "N scripts in <folder>, as of <time>", ignored files and why; can\'t reach: the words, no list', async () => {
+		const at = iso(Date.now() - 60_000);
 		api.getHelperActions.mockImplementation(async (id: string) =>
 			id === 'b2'
-				? {
-						listing: { folder: 'C:\\Users\\jo\\Documents\\HOPS actions', actions: [{ name: 'Restart Plex', file: 'Restart Plex.ps1' }], ignored: [{ file: 'notes.txt', reason: 'not a script this system runs' }] },
-						stale: true,
-						at: iso(Date.now() - hour),
-						problem: "'winbox' is offline. This is the last list HOPS saw."
-					}
-				: { listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }, { name: 'scrub', file: 'scrub.sh' }], ignored: [] }, stale: false, at: null }
+				? { listing: null, at: null, problem: 'Couldn\'t reach "winbox" — it isn\'t connected to HOPS. Check it is switched on and the HOPS helper is running.' }
+				: id === 'c3'
+					? { listing: { folder: '/home/pi/HOPS actions', actions: [{ name: 'only', file: 'only.sh' }], ignored: [{ file: 'notes.txt', reason: 'not a script this system runs' }] }, at }
+					: { listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }, { name: 'scrub', file: 'scrub.sh' }], ignored: [] }, at }
 		);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		expect(screen.queryByRole('button', { name: /Show its actions/ })).toBeNull();
 		const pg = within(row('pgdev'));
 		await waitFor(() => expect(pg.getByRole('list', { name: 'Scripts on pgdev' })).toBeTruthy());
 		expect(pg.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['backup', 'scrub']);
-		expect(row('pgdev').querySelector('[data-testid="scripts"]')?.textContent).toContain('2 scripts in /home/jo/HOPS actions');
-		const win = within(row('winbox'));
-		await waitFor(() => expect(win.getByText('Restart Plex')).toBeTruthy());
-		expect(row('winbox').querySelector('[data-testid="scripts"]')?.textContent).toContain('Last known: 1 script in C:\\Users\\jo\\Documents\\HOPS actions');
-		expect(win.getByText(/not a script this system runs/)).toBeTruthy();
-		expect(win.getByText(/This is the last list HOPS saw/)).toBeTruthy();
+		const scripts = (name: string) => row(name).querySelector('[data-testid="scripts"]')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 		// The one date style of the page: "13 Nov 2026, 06:08", no seconds.
-		const from = win.getByText(/This is the last list HOPS saw/).textContent ?? '';
-		const day = formatDate(iso(Date.now() - hour), 'date');
-		expect(from).toMatch(new RegExp(`\\(from ${day}, \\d{2}:\\d{2}\\)`));
+		expect(scripts('pgdev')).toContain(`2 scripts in /home/jo/HOPS actions, as of ${formatDate(at, 'dateTime')}`);
+		await waitFor(() => expect(scripts('oldpi')).toContain(`1 script in /home/pi/HOPS actions, as of ${formatDate(at, 'dateTime')}`));
+		expect(within(row('oldpi')).getByText(/not a script this system runs/)).toBeTruthy();
+		// Can't reach: the server's words, and no list at all.
+		await waitFor(() => expect(scripts('winbox')).toContain('Couldn\'t reach "winbox" — it isn\'t connected to HOPS. Check it is switched on and the HOPS helper is running.'));
+		expect(within(row('winbox')).queryByRole('list', { name: 'Scripts on winbox' })).toBeNull();
+		expect(scripts('winbox')).not.toContain('scripts in');
+		// Nothing old passes as current: no "Last known", no "(from …)".
+		expect(document.body.textContent).not.toContain('Last known');
+		expect(document.body.textContent).not.toContain('(from ');
 		// Asked once each, not on every refresh.
 		expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'a1')).toHaveLength(1);
+	});
+
+	it('asked again when the computer connects or disconnects', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await waitFor(() => expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'b2')).toHaveLength(1));
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'b2')).toHaveLength(1);
+			// winbox connects: asked again.
+			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'b2', name: 'winbox', os: 'windows', online: true })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'b2')).toHaveLength(2));
+			// pgdev disconnects: asked again.
+			api.getHelperComputers.mockResolvedValue([computer({ online: false }), computer({ id: 'b2', name: 'winbox', os: 'windows', online: true })]);
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'a1')).toHaveLength(2));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('the facts say when they were said ("as of its last hello"), and a shortened name or fact is said', async () => {
+		const hello = iso(Date.now() - 2 * hour);
+		api.getHelperComputers.mockResolvedValue([
+			computer({ factsAt: hello }),
+			computer({ id: 'b2', name: 'winbox', os: 'windows', factsAt: hello, nameShortened: true, factsShortened: { os: false, arch: false, version: true, account: true } })
+		]);
+		render(Page);
+		const facts = await within(await screen.findByRole('listitem', { name: 'pgdev' })).findByText(/as of its last hello/);
+		expect(facts.textContent?.replace(/\s+/g, ' ')).toContain(`as of its last hello, ${formatDate(hello, 'dateTime')}`);
+		expect(row('pgdev').textContent).not.toMatch(/shortened/);
+		expect(within(row('winbox')).getByText('The name it sent was too long or partly unreadable, so HOPS shortened it. You can change it in the box above.')).toBeTruthy();
+		expect(within(row('winbox')).getByText('What it said about its account and helper version was too long or partly unreadable, so HOPS shortened it to keep it. Its scripts aren\'t affected.')).toBeTruthy();
 	});
 
 	it('a failed script list is asked for again at the next refresh, the error shown meanwhile', async () => {
@@ -613,7 +651,7 @@ describe('/settings/helpers: your computers', () => {
 			render(Page);
 			await screen.findByText('Offline · last seen 3 hours ago');
 			await within(row('pgdev')).findByText(/Couldn't get its scripts: HOPS is busy/);
-			api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, stale: false, at: null });
+			api.getHelperActions.mockResolvedValue({ listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: iso(Date.now()) });
 			await vi.advanceTimersByTimeAsync(5_000);
 			await waitFor(() => expect(within(row('pgdev')).getByText('backup')).toBeTruthy());
 			expect(within(row('pgdev')).queryByText(/Couldn't get its scripts/)).toBeNull();
@@ -690,7 +728,7 @@ describe('/settings/helpers: your computers', () => {
 		await waitFor(() => expect(document.activeElement).toBe(within(row('pgdev')).getByRole('button', { name: 'Dismiss' })));
 	});
 
-	it('its scripts can\'t be had: said on its entry', async () => {
+	it('its scripts can\'t be had (the request itself failed): said on its entry, with no list', async () => {
 		api.getHelperActions.mockRejectedValue(new Error("'pgdev' didn't send its actions within 10 seconds."));
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
@@ -698,15 +736,18 @@ describe('/settings/helpers: your computers', () => {
 	});
 
 	it('an empty or unreadable folder says so (never an empty list read as fine)', async () => {
+		const at = iso(Date.now() - 60_000);
 		api.getHelperActions.mockImplementation(async (id: string) =>
 			id === 'a1'
-				? { listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, stale: false, at: null }
-				: { listing: { folder: '/x', actions: [], ignored: [], folderError: 'open /x: permission denied' }, stale: false, at: null }
+				? { listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, at }
+				: { listing: { folder: '/x', actions: [], ignored: [], folderError: 'open /x: permission denied' }, at }
 		);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
-		await waitFor(() => expect(row('pgdev').querySelector('[data-testid="scripts"]')?.textContent).toContain('No scripts yet in /home/jo/HOPS actions'));
+		const text = (name: string) => row(name).querySelector('[data-testid="scripts"]')?.textContent?.replace(/\s+/g, ' ') ?? '';
+		await waitFor(() => expect(text('pgdev')).toContain(`No scripts in /home/jo/HOPS actions yet, as of ${formatDate(at, 'dateTime')}`));
 		expect(within(row('winbox')).getByText('open /x: permission denied')).toBeTruthy();
+		expect(text('winbox')).not.toContain('No scripts');
 	});
 });
 
@@ -752,8 +793,10 @@ describe('/settings/helpers: Add a computer', () => {
 			api.getHelperComputers.mockResolvedValue([
 				computer({}),
 				computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) }),
-				computer({ id: 'e5', name: 'newbox', account: 'sam', folder: '/home/sam/HOPS actions' })
+				computer({ id: 'e5', name: 'newbox', account: 'sam' })
 			]);
+			api.getHelperActions.mockImplementation(async (id: string) =>
+				({ listing: { folder: id === 'e5' ? '/home/sam/HOPS actions' : '/home/jo/HOPS actions', actions: [], ignored: [] }, at: iso(Date.now()) }));
 			await vi.advanceTimersByTimeAsync(5_000);
 			const ok = await screen.findByText('newbox is connected.');
 			expect(ok.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('newbox is connected. Scripts run there as sam.');
@@ -1317,7 +1360,8 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		configError.set(null);
 	});
 
-	it('two tiles use it: the shared in-use question, both listed with their path and a Locate each; Remove anyway forces', async () => {
+	// Owner ruling 1.8: no Remove anyway. The in-use question names the tiles, each with Locate, and only says what to do.
+	it('two tiles use it: refused, both listed with their path and a Locate each, what to do, and no Remove anyway', async () => {
 		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [
 			dash('d1', 'Home', [ssh('t1', 'Backup', 'a1'), ssh('t2', 'Other', 'b2'), { kind: 'folder', id: 'f', name: 'Admin', folder: { items: [ssh('t3', 'Reboot', 'a1')], open: false, showTitle: true, stopsStatusChecks: false } }])
 		] } as unknown as Config);
@@ -1325,20 +1369,20 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Remove from HOPS');
-		const dialog = await screen.findByRole('dialog', { name: 'Remove "pgdev" from HOPS?' });
+		const dialog = await screen.findByRole('dialog', { name: 'Can\'t remove "pgdev" from HOPS yet' });
 		expect(within(dialog).getByText('It is used by these 2 places:')).toBeTruthy();
-		expect(dialog.textContent).toContain('If you remove it: its helper can no longer reach HOPS');
+		expect(dialog.textContent).toContain("To remove it, first choose another computer for each of these tiles (in edit mode: the tile's Edit… › Computer), or delete them.");
+		expect(dialog.textContent).not.toContain('If you remove it');
 		const items = within(dialog).getAllByRole('listitem');
 		expect(items.map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Main › Backup', 'Home › Main › Admin › Reboot']);
+		expect(within(dialog).queryByRole('button', { name: /anyway/ })).toBeNull();
+		expect(within(dialog).queryByRole('button', { name: /^Remove/ })).toBeNull();
 		await fireEvent.click(within(items[1]).getByRole('button', { name: 'Locate' }));
 		expect(showOnDashboard).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', id: 't3', dashboardId: 'd1', tabId: 'd1-t', folderIds: ['f'] }));
-		// Locate closes the question (Task 87 fix round 1); asked again to remove it.
-		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove "pgdev" from HOPS?' })).toBeNull());
-		await manage('pgdev', 'Remove from HOPS');
-		const again = await screen.findByRole('dialog', { name: 'Remove "pgdev" from HOPS?' });
-		await fireEvent.click(within(again).getByRole('button', { name: 'Remove anyway' }));
-		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenCalledWith('a1', { force: true }));
-		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
+		// Locate closes the question (Task 87 fix round 1); nothing was removed.
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Can\'t remove "pgdev" from HOPS yet' })).toBeNull());
+		expect(api.removeHelperComputer).not.toHaveBeenCalled();
+		expect(row('pgdev').dataset.state).toBe('online');
 	});
 
 	it('none use it: the plain question says so', async () => {
@@ -1364,28 +1408,39 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		closeConfirmModal(false);
 	});
 
-	it('the server refuses and the dashboards, read again, have a tile on it: the in-use question, "put to use since"', async () => {
+	it('the server refuses and the dashboards, read again, have a tile on it: refused, "put to use since", with Locate and no Remove anyway', async () => {
 		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
-		api.removeHelperComputer.mockRejectedValueOnce(new ComputerInUseError('1 tile runs scripts on this computer; removing it would stop that tile working.', 1));
+		api.removeHelperComputer.mockRejectedValueOnce(new ComputerInUseError('Couldn\'t remove the computer "pgdev", nothing was changed.', 1, [{ dashboard: 'Home', place: 'the script tile "Backup" in the "Main" tab' }], 0));
 		api.getConfig.mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [ssh('t1', 'Backup', 'a1')])] });
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await removeIt('pgdev');
-		const dialog = await screen.findByRole('dialog', { name: 'Remove "pgdev" from HOPS?' });
+		const dialog = await screen.findByRole('dialog', { name: 'Can\'t remove "pgdev" from HOPS yet' });
 		expect(dialog.textContent).toContain('It has been put to use since this list was read.');
-		expect(within(dialog).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Main › Backup']);
-		api.removeHelperComputer.mockResolvedValueOnce(undefined);
-		await fireEvent.click(within(dialog).getByRole('button', { name: 'Remove anyway' }));
-		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenLastCalledWith('a1', { force: true }));
+		const items = within(dialog).getAllByRole('listitem');
+		expect(items.map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Main › Backup']);
+		expect(within(items[0]).getByRole('button', { name: 'Locate' })).toBeTruthy();
+		expect(within(dialog).queryByRole('button', { name: /anyway/ })).toBeNull();
+		expect(api.removeHelperComputer).toHaveBeenCalledTimes(1);
+		expect(row('pgdev').dataset.state).not.toBe('removed');
 	});
 
-	it('the server refuses (a tile was added since): the error is shown, never a silent remove', async () => {
+	it('the server refuses and the dashboards don\'t show the tiles: the server\'s tiles are listed, with how many more, never a silent remove', async () => {
 		config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
-		api.removeHelperComputer.mockRejectedValue(new ComputerInUseError('1 tile runs scripts on this computer; removing it would stop that tile working.', 1));
+		api.getConfig.mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [dash('d1', 'Home', [])] });
+		api.removeHelperComputer.mockRejectedValue(new ComputerInUseError('Couldn\'t remove the computer "pgdev", nothing was changed.', 12,
+			[{ dashboard: 'Lab', place: 'the script tile "Back up" in the "Main" tab' }, { dashboard: 'Lab', place: 'the script tile "Scrub" in the folder "Admin" in the "Main" tab' }], 10));
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await removeIt('pgdev');
-		expect(await within(row('pgdev')).findByText(/1 tile runs scripts on this computer/)).toBeTruthy();
+		const dialog = await screen.findByRole('dialog', { name: 'Can\'t remove "pgdev" from HOPS yet' });
+		expect(within(dialog).getByText(/It is used by these 12 places:/)).toBeTruthy();
+		expect(within(dialog).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual([
+			'the script tile "Back up" in the "Main" tab on the dashboard "Lab"',
+			'the script tile "Scrub" in the folder "Admin" in the "Main" tab on the dashboard "Lab"'
+		]);
+		expect(dialog.textContent).toContain('…and 10 more tiles.');
+		expect(within(dialog).queryByRole('button', { name: /anyway/ })).toBeNull();
 		expect(row('pgdev').dataset.state).not.toBe('removed');
 	});
 });

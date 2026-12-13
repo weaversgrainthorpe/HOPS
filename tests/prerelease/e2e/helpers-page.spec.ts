@@ -5,20 +5,26 @@ import { test, expect } from './fixtures';
 // Cancel). The computers are this page's own (route mocks); the pairing code is a mock too, so
 // nothing is ever paired or installed.
 const pc = (id: string, name: string, online: boolean) => ({
-	id, name, online, account: 'jo', os: 'linux', arch: 'amd64', version: '0.0.0-e2e', folder: '/home/jo/HOPS actions', link: 1,
-	actionsAt: null, createdAt: new Date().toISOString(), lastSeen: new Date().toISOString(),
+	id, name, online, account: 'jo', os: 'linux', arch: 'amd64', version: '0.0.0-e2e', link: 1,
+	factsAt: new Date().toISOString(), factsShortened: { os: false, arch: false, version: false, account: false },
+	createdAt: new Date().toISOString(), lastSeen: new Date().toISOString(),
 });
 
 test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by step', async ({ page }) => {
 	// The listed computers; one more once the command has been "run" (below).
 	const listed = [pc('e2e01', 'menu-pc', true), pc('e2e02', 'other-pc', false)];
 	await page.route('**/api/helpers', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: listed }) : r.continue()));
-	await page.route('**/api/helpers/*/actions', (r) =>
-		r.fulfill({ json: { listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: new Date().toISOString() } }));
+	// Each computer's scripts, asked live: its own folder (new-pc's account is sam).
+	await page.route('**/api/helpers/*/actions', (r) => {
+		const folder = r.request().url().includes('/e2e03/') ? '/home/sam/HOPS actions' : '/home/jo/HOPS actions';
+		return r.fulfill({ json: { listing: { folder, actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: new Date().toISOString() } });
+	});
 	await page.route('**/api/helpers/codes', (r) => r.fulfill({ json: { code: 'E2E0-E2E0-E2E0-E2E0', expiresAt: new Date(Date.now() + 3600_000).toISOString() } }));
 	await page.goto('/settings/helpers');
 	const menuPc = page.getByRole('listitem', { name: 'menu-pc' });
 	await expect(menuPc.getByText('backup')).toBeVisible();
+	await expect(menuPc.getByTestId('scripts')).toContainText(/1 script in \/home\/jo\/HOPS actions, as of /);
+	await expect(menuPc.locator('.facts')).toContainText('as of its last hello, ');
 	await expect(page.getByRole('button', { name: /Refresh/ })).toHaveCount(0);
 
 	const manage = menuPc.getByRole('button', { name: /^Manage/ });
@@ -50,7 +56,7 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	// Next and the buttons), and Add a computer folds back to its button.
 	await page.getByRole('button', { name: 'Add a computer' }).click();
 	await expect(page.getByText('Waiting for the computer to connect…')).toBeVisible();
-	listed.push({ ...pc('e2e03', 'new-pc', true), account: 'sam', folder: '/home/sam/HOPS actions' });
+	listed.push({ ...pc('e2e03', 'new-pc', true), account: 'sam' });
 	const newPc = page.getByRole('listitem', { name: 'new-pc' });
 	const note = newPc.getByTestId('just-connected');
 	await expect(note).toContainText('new-pc is connected. Scripts run there as sam.', { timeout: 15_000 });

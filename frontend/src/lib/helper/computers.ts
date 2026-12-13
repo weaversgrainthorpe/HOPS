@@ -29,13 +29,17 @@ export interface Computer {
 	os: string;
 	arch: string;
 	version: string;
-	folder: string;
 	/** The link protocol its last hello named; 0 before its first hello. */
 	link: number;
 	lastSeen: string | null;
 	/** lastSeen is a later time HOPS couldn't save (kept only until HOPS restarts). */
 	lastSeenUnsaved?: boolean;
-	actionsAt: string | null;
+	/** When it said its facts (its system, account and helper version): its last hello, else when it was added. */
+	factsAt: string | null;
+	/** HOPS shortened the name it sent (too long, or bytes it couldn't read) to keep it. */
+	nameShortened: boolean;
+	/** Which facts HOPS shortened to keep them. */
+	factsShortened: { os: boolean; arch: boolean; version: boolean; account: boolean };
 	createdAt: string;
 	/** When a pairing code was last used for it: when it was added, and again when it pairs again under the same id. */
 	pairedAt: string;
@@ -59,17 +63,29 @@ export interface IgnoredFile {
 	file: string;
 	reason: string;
 }
-/** GET /api/helpers/{id}/actions as the screens read it: the live list, or (stale) only why there is none. */
-export interface ActionsView {
-	listing: { folder: string; actions: ActionItem[]; ignored: IgnoredFile[]; folderError?: string } | null;
-	stale: boolean;
-	at: string | null;
-	problem?: string;
+/** A computer's scripts folder as it sent it: its scripts, the files it ignored, and folderError when it couldn't read it. */
+export interface ActionsListing {
+	folder: string;
+	actions: ActionItem[];
+	ignored: IgnoredFile[];
+	folderError?: string;
 }
+/**
+ * GET /api/helpers/{id}/actions, asked live and never stored: the listing it sent with when HOPS got it, or only
+ * why there is none (it couldn't be reached), never both.
+ */
+export type ActionsView =
+	| { listing: ActionsListing; at: string; problem?: undefined }
+	| { listing: null; at: null; problem: string };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
+function shortenedOf(v: unknown): Computer['factsShortened'] {
+	const f = isRecord(v) ? v : {};
+	return { os: f.os === true, arch: f.arch === true, version: f.version === true, account: f.account === true };
+}
 
 /**
  * The computers from GET /api/helpers. Anything that isn't a list is an error (never an empty
@@ -85,15 +101,35 @@ export function parseComputers(v: unknown): Computer[] {
 		os: str(r.os),
 		arch: str(r.arch),
 		version: str(r.version),
-		folder: str(r.folder),
 		link: typeof r.link === 'number' ? r.link : 0,
 		lastSeen: strOrNull(r.lastSeen),
 		lastSeenUnsaved: r.lastSeenUnsaved === true,
-		actionsAt: strOrNull(r.actionsAt),
+		factsAt: strOrNull(r.factsAt),
+		nameShortened: r.nameShortened === true,
+		factsShortened: shortenedOf(r.factsShortened),
 		createdAt: str(r.createdAt),
 		pairedAt: str(r.pairedAt) || str(r.createdAt),
 		online: r.online === true
 	}));
+}
+
+/** When its facts were said: "as of its last hello, <time>" (before any hello, as it said when it was added). */
+export function factsWhen(c: Pick<Computer, 'factsAt' | 'link'>, when: (iso: string) => string): string {
+	if (!c.factsAt) return '';
+	return c.link !== 0 ? `as of its last hello, ${when(c.factsAt)}` : `as of when it was added, ${when(c.factsAt)}`;
+}
+
+/** What HOPS shortened of what a computer sent, in plain words (none: none). */
+export function shortenedNotes(c: Pick<Computer, 'nameShortened' | 'factsShortened'>): string[] {
+	const out: string[] = [];
+	if (c.nameShortened) out.push('The name it sent was too long or partly unreadable, so HOPS shortened it. You can change it in the box above.');
+	const f = c.factsShortened;
+	const what = [f.os || f.arch ? 'system' : '', f.account ? 'account' : '', f.version ? 'helper version' : ''].filter(Boolean);
+	if (what.length) {
+		const list = what.length === 1 ? what[0] : `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}`;
+		out.push(`What it said about its ${list} was too long or partly unreadable, so HOPS shortened it to keep it. Its scripts aren't affected.`);
+	}
+	return out;
 }
 
 /** The status pill's hover words: when it was last seen, and if HOPS couldn't save that time, says so (Task 162, L9). */

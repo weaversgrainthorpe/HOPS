@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '$lib/generated/wire';
-import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions } from './api';
+import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions, removeHelperComputer, ComputerInUseError } from './api';
 import { KEPT_HEADER, isKept } from './swCache';
 
 describe('getCSRFToken', () => {
@@ -540,7 +540,7 @@ describe('getHelperActions', () => {
 	it('a live list comes with when HOPS got it', async () => {
 		const listing = { folder: '/home/jo/HOPS actions', actions: [], ignored: [] };
 		answer({ listing, at: '2026-12-13T10:00:00Z' });
-		expect(await getHelperActions('h1')).toEqual({ listing, stale: false, at: '2026-12-13T10:00:00Z' });
+		expect(await getHelperActions('h1')).toEqual({ listing, at: '2026-12-13T10:00:00Z' });
 	});
 
 	it('a problem comes with no list', async () => {
@@ -548,7 +548,7 @@ describe('getHelperActions', () => {
 		const v = await getHelperActions('h1');
 		expect(v.listing).toBeNull();
 		expect(v.at).toBeNull();
-		expect(v.stale).toBe(true);
+		expect('stale' in v).toBe(false);
 		expect(v.problem).toContain("Couldn't reach");
 	});
 
@@ -557,5 +557,30 @@ describe('getHelperActions', () => {
 			answer(body);
 			await expect(getHelperActions('h1')).rejects.toThrow("HOPS's answer isn't readable.");
 		}
+	});
+});
+
+// Phase 3.8 a5: Remove from HOPS has no Remove anyway (owner ruling 1.8). The refusal names the tiles.
+describe('removeHelperComputer', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('never asks to force it', async () => {
+		const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+		vi.stubGlobal('fetch', fetchMock);
+		await removeHelperComputer('h1');
+		expect(String((fetchMock.mock.calls[0] as unknown[])[0])).not.toContain('force');
+	});
+
+	it('the in-use refusal carries the tiles it names and how many more', async () => {
+		const body = {
+			error: 'in-use', message: 'Couldn\'t remove the computer "NAS", nothing was changed: script tiles run on it.', tiles: 12,
+			uses: [{ dashboard: 'Home', place: 'the script tile "Back up" in the "Main" tab' }], moreUses: 11
+		};
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 409, headers: { 'Content-Type': 'application/json' } })));
+		const err = await removeHelperComputer('h1').catch((e) => e);
+		expect(err).toBeInstanceOf(ComputerInUseError);
+		expect(err.tiles).toBe(12);
+		expect(err.uses).toEqual([{ dashboard: 'Home', place: 'the script tile "Back up" in the "Main" tab' }]);
+		expect(err.moreUses).toBe(11);
 	});
 });

@@ -19,7 +19,7 @@ import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } f
 import { isIconUse, ICON_UPLOAD_TYPES, type IconUse } from '$lib/icons/iconManage';
 import type { BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
-import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
+import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
@@ -1466,8 +1466,14 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
     body = null;
   }
   if (!response.ok) {
-    const b = body as { message?: unknown; error?: unknown; tiles?: unknown } | null;
-    if (b && b.error === 'in-use' && typeof b.message === 'string') throw new ComputerInUseError(b.message, typeof b.tiles === 'number' ? b.tiles : 0);
+    const b = body as { message?: unknown; error?: unknown; tiles?: unknown; uses?: unknown; moreUses?: unknown } | null;
+    if (b && b.error === 'in-use' && typeof b.message === 'string') {
+      const uses = Array.isArray(b.uses)
+        ? b.uses.filter((u): u is { dashboard: string; place: string } => typeof u?.place === 'string' && u.place !== '' && typeof u?.dashboard === 'string')
+          .map((u) => ({ dashboard: u.dashboard, place: u.place }))
+        : [];
+      throw new ComputerInUseError(b.message, typeof b.tiles === 'number' ? b.tiles : 0, uses, typeof b.moreUses === 'number' ? b.moreUses : 0);
+    }
     if (b && typeof b.message === 'string' && b.message) throw new Error(b.message);
     if (b && typeof b.error === 'string' && b.error) throw new Error(b.error);
     if (isBackendDownStatus(response.status)) throw new Error("HOPS isn't answering right now.");
@@ -1508,38 +1514,40 @@ export async function renameHelperComputer(id: string, name: string): Promise<Co
   return c;
 }
 
-/** Remove from HOPS refused: SSH script tiles run on that computer (the server's sentence, and how many). */
+/**
+ * Remove from HOPS refused: SSH script tiles run on that computer. The server's sentence, how many tiles, each one
+ * it names (its dashboard, and its place there in words), and how many more it didn't name.
+ */
 export class ComputerInUseError extends Error {
-  constructor(message: string, readonly tiles: number) {
+  constructor(message: string, readonly tiles: number, readonly uses: Array<{ dashboard: string; place: string }> = [], readonly moreUses = 0) {
     super(message);
     this.name = 'ComputerInUseError';
   }
 }
 
 /**
- * DELETE /api/helpers/{id}: forgets a computer (its credential stops working). As a picture in use,
- * the server checks which tiles run on it first and refuses (ComputerInUseError) while any do, unless `force` (the admin saw them and chose Remove anyway).
+ * DELETE /api/helpers/{id}: forgets a computer (its credential stops working). The server checks which tiles run
+ * on it first and refuses (ComputerInUseError, naming them) while any do. There is no Remove anyway (owner ruling 1.8).
  */
-export async function removeHelperComputer(id: string, opts: { force?: boolean } = {}): Promise<void> {
-  await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}${opts.force ? '?force=1' : ''}`, { method: 'DELETE' });
+export async function removeHelperComputer(id: string): Promise<void> {
+  await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 /**
  * GET /api/helpers/{id}/actions: its scripts list, asked live and never stored. HOPS answers either the listing
- * with when it got it, or only a problem (no list). Anything else is unreadable. Until phase 3.8 a5/a6 rework the
- * screens, `stale` is true for a problem-only answer, so they show the problem and no list.
+ * with when it got it, or only a problem (no list). Anything else is unreadable.
  */
 export async function getHelperActions(id: string): Promise<ActionsView> {
   const b = (await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}/actions`)) as {
-    listing?: ActionsView['listing'];
+    listing?: ActionsListing;
     at?: unknown;
     problem?: unknown;
   };
   if (b && typeof b === 'object' && typeof b.problem === 'string' && b.problem && b.listing === undefined) {
-    return { listing: null, stale: true, at: null, problem: b.problem };
+    return { listing: null, at: null, problem: b.problem };
   }
   if (b && typeof b === 'object' && b.listing && typeof b.listing === 'object' && typeof b.at === 'string') {
-    return { listing: b.listing, stale: false, at: b.at };
+    return { listing: b.listing, at: b.at };
   }
   throw new Error("HOPS's answer isn't readable.");
 }
