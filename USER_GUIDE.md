@@ -58,8 +58,9 @@ change things. That makes it easy to pin a dashboard on a wall tablet or
 share a link with the household.
 
 **Signing in.** Click the **pencil** in the top bar (*Sign in to edit this
-dashboard*) or the **gear** (**Settings**). The first sign-in is `admin` /
-`admin`, and HOPS makes you **Set a new password** straight away (see
+dashboard*) or the **gear** (**Settings**). HOPS has one admin, so the
+sign-in asks only for the password. The first one is `admin`, and HOPS
+makes you **Set a new password** straight away (see
 [Password and sessions](#password-and-sessions)). Every password box has an
 eye button (*Show password* / *Hide password*) to show what you typed; it
 goes back to dots when you submit. Once signed in, a **Sign out** button
@@ -4369,8 +4370,9 @@ the reset refuses and says so (see [While a dashboard is being edited](#while-a-
 
 ## Password and sessions
 
-**First sign-in.** The username is `admin` and the first password is
-`admin`. HOPS asks you to **Set a new password** straight away, and you
+**First sign-in.** The sign-in asks only for the password: HOPS has one
+admin, so there is no user name to type. The first password is `admin`.
+HOPS asks you to **Set a new password** straight away, and you
 can't do anything else until you do: type `admin` as the **Current
 password**, then your new one twice, and click **Set password**.
 
@@ -4395,8 +4397,7 @@ program with `reset-password`:
 
 It finds the data folder itself (next to the program, a running HOPS, a
 service, or where the installer puts it), prints `Data folder:` and the
-folder, then the username and a temporary password, and signs out every
-browser. Run as root, it does the change as the user that owns the
+folder, then a temporary password, and signs out every browser. Run as root, it does the change as the user that owns the
 database. Sign in with the temporary password and HOPS asks you to **Set a
 new password**, as on first sign-in. HOPS can keep running while you do
 this.

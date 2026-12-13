@@ -210,7 +210,7 @@ mkdir data
 
 HOPS prints a line like
 `msg="server starting" version="HOPS v3.2.0" addr=:8080 data_dir=...` when
-it is ready. Open **http://localhost:8080**, sign in with `admin` / `admin`,
+it is ready. Open **http://localhost:8080**, sign in with the password `admin`,
 and set a new password when asked.
 
 > On macOS, a file downloaded with a web browser may be blocked as "from an
@@ -289,7 +289,7 @@ docker compose up -d
 
 ### 3. Open HOPS
 
-Open **http://localhost:8080**, sign in with `admin` / `admin`, and set a
+Open **http://localhost:8080**, sign in with the password `admin`, and set a
 new password when asked.
 
 ### Customising the port
@@ -1033,7 +1033,7 @@ Restore a backup from **Settings › Backups**. If HOPS can't start at all:
 6. Start HOPS and sign in with it; HOPS asks you to choose a new one.
 
 With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
-`admin` / `admin`, so keep the files you moved aside until you're sure.
+the password `admin`, so keep the files you moved aside until you're sure.
 
 ### Logs
 

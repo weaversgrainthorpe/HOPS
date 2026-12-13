@@ -27,7 +27,7 @@ to install.
 This builds a `dev` backend, starts it on port 8080 with its data in `./data`
 (not checked in), and starts the Vite dev server on port 5173, which proxies
 the API to the backend. Open http://localhost:5173 and sign in with
-`admin` / `admin` (you'll be asked to set a new password). Ctrl+C stops both.
+the password `admin` (you'll be asked to set a new password). Ctrl+C stops both.
 
 To run the two halves yourself:
 

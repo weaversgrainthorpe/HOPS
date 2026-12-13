@@ -1047,6 +1047,11 @@ for a reason:
 - **See what you typed in a password box.** Every password box has an eye
   that shows or hides what you typed, in every browser. It goes back to dots
   when you submit.
+- **Signing in asks only for the password.** HOPS has one admin, so the
+  **Sign in** window, and the page HOPS shows when it can't start, ask only
+  for the admin password: there is no user name to type, whatever your admin
+  was called before. Your browser can still save and fill the password.
+  `reset-password` prints just the temporary password.
 - **Find out whether this browser can open HOPS when it's unreachable.**
   About now shows **Offline copy**: whether this browser holds a copy of HOPS
   for when the server can't be reached, and if not, why not. If the copy

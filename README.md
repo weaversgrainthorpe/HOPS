@@ -282,7 +282,7 @@ HOPS says so if you do. A data folder on a network share
 its normal mode, which is slower, the log warns and Settings shows a notice.
 On any system, a `?` or `#` in the data folder's path is fine.
 
-Then open `http://<your-server>:8080` and sign in with `admin` / `admin`.
+Then open `http://<your-server>:8080` and sign in with the password `admin`.
 HOPS makes you choose a new password straight away.
 
 ### Platforms

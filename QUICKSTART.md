@@ -33,7 +33,7 @@ You'll build a real one beside it.
 sign in to change things.
 
 1. Click the **gear** (Settings) at the top right. HOPS asks you to **Sign
-   in**: type username `admin` and password `admin`.
+   in**: type the password `admin`.
 2. The first time, HOPS asks you to **Set a new password** straight away.
    Type `admin` as the current password, then your new one twice (8 to 72
    characters, fewer if it has accents or emoji), and click **Set password**. You land on **Settings ›
