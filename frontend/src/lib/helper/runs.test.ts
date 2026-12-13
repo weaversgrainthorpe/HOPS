@@ -208,7 +208,7 @@ describe('running a tile', () => {
 		expect(f.deps.startRun).not.toHaveBeenCalled();
 		expect(get(r.runs)[KEY]).toMatchObject({
 			phase: 'failed-to-start',
-			error: { message: "\"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run." }
+			error: { message: "\"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run. Check it is switched on and the HOPS helper is running." }
 		});
 		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
 	});
@@ -283,7 +283,7 @@ describe('running a tile', () => {
 			[
 				'offline',
 				new RunError('computer-offline', { computer: 'pgdev' }),
-				"\"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run."
+				"\"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run. Check it is switched on and the HOPS helper is running."
 			],
 			['unknown', new RunError('computer-unknown'), "This tile's computer isn't set up on this HOPS."],
 			['sign-in-needed', new RunError('sign-in-needed'), "\"Restart Plex\" runs only for people signed in to HOPS. Sign in to run it."],

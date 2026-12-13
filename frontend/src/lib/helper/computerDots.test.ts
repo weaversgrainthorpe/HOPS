@@ -169,14 +169,14 @@ describe('dotFor: what a tile shows', () => {
 	};
 
 	it('green, red, red for a computer not set up here, red for a helper too old', () => {
-		expect(dotFor({ id: 'on', script: { signedInOnly: false } }, dash, false)).toEqual({ look: 'online', text: "'pgdev' is connected." });
+		expect(dotFor({ id: 'on', script: { signedInOnly: false } }, dash, false)).toEqual({ look: 'online', text: "\"pgdev\" is connected." });
 		expect(dotFor({ id: 'off', script: { signedInOnly: false } }, dash, false)).toEqual({
 			look: 'offline',
-			text: "'pgdev' is offline: this tile can't run until it connects."
+			text: "\"pgdev\" is offline: this tile can't run until it connects."
 		});
 		expect(dotFor({ id: 'ghost', script: { signedInOnly: false } }, dash, false)).toEqual({ look: 'offline', text: "This tile's computer isn't set up on this HOPS." });
 		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).look).toBe('offline');
-		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).text).toContain("'nas' is too old");
+		expect(dotFor({ id: 'old', script: { signedInOnly: false } }, dash, false).text).toContain("\"nas\" is too old");
 	});
 
 	it('signed out, a tile without signedInOnly is signed-in only (safe by default): no dot', () => {
@@ -196,17 +196,17 @@ describe('dotFor: what a tile shows', () => {
 
 		it('another computer chosen, unsaved: grey, "Save the dashboard…" naming the new one, never the old green or name', () => {
 			const dot = dotFor({ id: 't1', script: { computer: 'h2' } }, saved, true, { inEditor: true, computerName: 'nas' });
-			expect(dot).toEqual({ look: 'unsure', text: "Save the dashboard to see whether 'nas' is connected." });
+			expect(dot).toEqual({ look: 'unsure', text: "Save the dashboard to see whether \"nas\" is connected." });
 			expect(dot.text).not.toContain('pgdev');
 			// The page doesn't know the name: the id, still never the old computer.
 			expect(dotFor({ id: 't1', script: { computer: 'h2' } }, saved, true, { inEditor: true }).text).toBe(
-				"Save the dashboard to see whether 'h2' is connected."
+				"Save the dashboard to see whether \"h2\" is connected."
 			);
 		});
 
 		it('a new tile HOPS has no answer for: grey, "Save the dashboard…", never "Reload the page"', () => {
 			const dot = dotFor({ id: 'new', script: { computer: 'h2' } }, saved, true, { inEditor: true, computerName: 'nas' });
-			expect(dot).toEqual({ look: 'unsure', text: "Save the dashboard to see whether 'nas' is connected." });
+			expect(dot).toEqual({ look: 'unsure', text: "Save the dashboard to see whether \"nas\" is connected." });
 			expect(dotFor({ id: 'new' }, saved, true, { inEditor: true }).text).toBe(
 				"Choose this tile's computer, then save the dashboard to see whether it is connected."
 			);
@@ -216,7 +216,7 @@ describe('dotFor: what a tile shows', () => {
 			const none = { tiles: { t1: { state: 'unknown', computer: '' } } as Record<string, ComputerState> };
 			expect(dotFor({ id: 't1', script: { computer: 'h2' } }, none, true, { inEditor: true, computerName: 'nas' })).toEqual({
 				look: 'unsure',
-				text: "Save the dashboard to see whether 'nas' is connected."
+				text: "Save the dashboard to see whether \"nas\" is connected."
 			});
 			// An older answer without the field counts as "no computer" too.
 			const old = { tiles: { t1: { state: 'unknown' } } as Record<string, ComputerState> };

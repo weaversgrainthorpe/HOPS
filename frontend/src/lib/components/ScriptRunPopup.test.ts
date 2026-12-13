@@ -169,7 +169,7 @@ describe('ScriptRunPopup: a run', () => {
 		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('computer-offline', { computer: 'pgdev' }))) });
 		await runs.run(tileInfo(tile(), 'd1'));
 		await screen.findByRole('dialog', { name: 'Restart Plex' });
-		expect(screen.getByTestId('run-state').textContent).toBe("Couldn't run. \"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run.");
+		expect(screen.getByTestId('run-state').textContent).toBe("Couldn't run. \"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run. Check it is switched on and the HOPS helper is running.");
 		expect(screen.getByTestId('run-where').textContent).toBe('on pgdev');
 	});
 

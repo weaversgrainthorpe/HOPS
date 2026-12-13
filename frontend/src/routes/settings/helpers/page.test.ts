@@ -552,7 +552,7 @@ describe('/settings/helpers: your computers', () => {
 		const pc = (id: string) => pcs.find((li) => li.dataset.computerId === id)!;
 		const note = within(pc('w1')).getByTestId('same-name');
 		expect(note.textContent?.replace(/\s+/g, ' ').trim()).toContain(
-			`Another computer named 'DESKTOP-MJ2ENDD' was added after this one (on ${formatDate(newer.createdAt, 'dateTime')}). If it's the same computer, this one is out of date: remove it.`
+			`Another computer named "DESKTOP-MJ2ENDD" was added after this one (on ${formatDate(newer.createdAt, 'dateTime')}). If it's the same computer, this one is out of date: remove it.`
 		);
 		expect(within(pc('w2')).queryByTestId('same-name')).toBeNull();
 		expect(within(pc('w3')).queryByTestId('same-name')).toBeNull();

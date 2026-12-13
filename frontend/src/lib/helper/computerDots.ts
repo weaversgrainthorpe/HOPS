@@ -194,7 +194,7 @@ export function dotFor(
 		return {
 			look: 'unsure',
 			text: which
-				? `Save the dashboard to see whether '${which}' is connected.`
+				? `Save the dashboard to see whether "${which}" is connected.`
 				: "Choose this tile's computer, then save the dashboard to see whether it is connected."
 		};
 	}
@@ -210,13 +210,13 @@ export function dotFor(
 	const name = s.computerName ?? '';
 	switch (s.state) {
 		case 'online':
-			return { look: 'online', text: `'${name}' is connected.` };
+			return { look: 'online', text: `"${name}" is connected.` };
 		case 'offline':
-			return { look: 'offline', text: `'${name}' is offline: this tile can't run until it connects.` };
+			return { look: 'offline', text: `"${name}" is offline: this tile can't run until it connects.` };
 		case 'outdated':
 			return {
 				look: 'offline',
-				text: `The HOPS helper on '${name}' is too old for this HOPS: this tile can't run until it is updated (Settings › HOPS helpers).`
+				text: `The HOPS helper on "${name}" is too old for this HOPS: this tile can't run until it is updated (Settings › HOPS helpers).`
 			};
 		case 'unknown':
 		default:

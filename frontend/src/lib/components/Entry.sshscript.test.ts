@@ -81,11 +81,11 @@ describe('Entry: SSH script tile computer dot', () => {
     dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('online');
-    expect(imgOf(container).getAttribute('title')).toBe("'pgdev' is connected.");
+    expect(imgOf(container).getAttribute('title')).toBe("\"pgdev\" is connected.");
     dots.store.set({ d1: { tiles: { t1: { state: 'offline', computer: 'h1', computerName: 'pgdev' } } } });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('offline');
-    expect(imgOf(container).getAttribute('title')).toBe("'pgdev' is offline: this tile can't run until it connects.");
+    expect(imgOf(container).getAttribute('title')).toBe("\"pgdev\" is offline: this tile can't run until it connects.");
     dots.store.set({ d1: { tiles: { t1: { state: 'unknown', computer: 'h1' } } } });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('offline');
@@ -122,7 +122,7 @@ describe('Entry: SSH script tile computer dot', () => {
     await tick();
     expect(container.querySelectorAll('.status-badge')).toHaveLength(1);
     expect(dotOf(container)?.dataset.look).toBe('offline');
-    expect(imgOf(container).getAttribute('title')).toBe("'pgdev' is offline: this tile can't run until it connects.");
+    expect(imgOf(container).getAttribute('title')).toBe("\"pgdev\" is offline: this tile can't run until it connects.");
     const view = render(Entry, { entry: { ...tile, link: { url: 'http://x.test', statusCheck: true } } as EntryType, dashboardId: 'd1' });
     await tick();
     expect(view.container.querySelectorAll('.status-badge')).toHaveLength(1);
@@ -135,7 +135,7 @@ describe('Entry: SSH script tile computer dot', () => {
     const { container } = render(Entry, { entry: { ...tile, script: { ...tile.script!, computer: 'h2' } }, dashboardId: 'd1', editorSelected: false });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('unsure');
-    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'nas' is connected.");
+    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether \"nas\" is connected.");
     expect(container.innerHTML).not.toContain('pgdev');
   });
 
@@ -143,10 +143,10 @@ describe('Entry: SSH script tile computer dot', () => {
     dots.store.set({ d1: { tiles: { t1: { state: 'online', computer: 'h1', computerName: 'pgdev' } } } });
     const { container } = render(Entry, { entry: { ...tile, script: { ...tile.script!, computer: 'h7' } }, dashboardId: 'd1', editorSelected: false });
     await tick();
-    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'h7' is connected.");
+    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether \"h7\" is connected.");
     rememberComputerNames([{ id: 'h7', name: 'garage-pi' }]); // the tile dialog's computer list
     await tick();
-    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'garage-pi' is connected.");
+    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether \"garage-pi\" is connected.");
   });
 
   it('in the editor, a new tile not saved yet: grey "Save the dashboard…", not "Reload the page"', async () => {
@@ -155,7 +155,7 @@ describe('Entry: SSH script tile computer dot', () => {
     const { container } = render(Entry, { entry: { ...tile, id: 'fresh', script: { ...tile.script!, computer: 'h2' } }, dashboardId: 'd1', editorSelected: false });
     await tick();
     expect(dotOf(container)?.dataset.look).toBe('unsure');
-    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether 'nas' is connected.");
+    expect(imgOf(container).getAttribute('title')).toBe("Save the dashboard to see whether \"nas\" is connected.");
   });
 
   it('a signed-in-only tile edited (a new tile object each time) keeps one watch', async () => {

@@ -219,7 +219,7 @@ func TestRunsRefusalWording(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	start := time.Now()
-	g.wantCode(g.startRun(false, "t1"), 409, "computer-offline", "\"pgdev\" isn't connected to HOPS right now.")
+	g.wantCode(g.startRun(false, "t1"), 409, "computer-offline", "\"pgdev\" isn't connected to HOPS right now. Check it is switched on and the HOPS helper is running.")
 	if time.Since(start) > 2*time.Second {
 		t.Error("an offline start waited")
 	}
@@ -504,7 +504,7 @@ func TestRunsRepairWithoutReconnectEndsOffline(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	// The tile isn't held by a run that will never end.
-	g.wantCode(g.startRun(false, "t1"), 409, "computer-offline", "\"pgdev\" isn't connected to HOPS right now.")
+	g.wantCode(g.startRun(false, "t1"), 409, "computer-offline", "\"pgdev\" isn't connected to HOPS right now. Check it is switched on and the HOPS helper is running.")
 }
 
 // I1: a graceful shutdown with a linked helper and a browser following a

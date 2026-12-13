@@ -80,7 +80,7 @@ func (r *Router) dropStream(ip string) {
 func runErrorText(code, computer string) string {
 	switch code {
 	case helpers.CodeOffline:
-		return fmt.Sprintf("\"%s\" isn't connected to HOPS right now.", computer)
+		return fmt.Sprintf("\"%s\" isn't connected to HOPS right now. Check it is switched on and the HOPS helper is running.", computer)
 	case helpers.CodeUnknown:
 		return "This tile's computer isn't set up on this HOPS."
 	case helpers.CodeSignIn:

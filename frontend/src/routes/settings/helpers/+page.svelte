@@ -856,7 +856,7 @@
             {#if newerSameName[c.id]}
               <div class="banner warn" data-testid="same-name">
                 <span>
-                  Another computer named '{c.name}' was added after this one (on {when(newerSameName[c.id].createdAt)}). If it's the same
+                  Another computer named "{c.name}" was added after this one (on {when(newerSameName[c.id].createdAt)}). If it's the same
                   computer, this one is out of date: remove it.
                 </span>
                 <Button variant="secondary" size="small" onclick={() => void askRemove(c)}>Remove this one</Button>

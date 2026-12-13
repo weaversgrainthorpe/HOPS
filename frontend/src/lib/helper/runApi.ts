@@ -134,7 +134,7 @@ const SERVER_CODES = new Set<string>([
  * 'sign-in-needed', a vanished run) are worded with the tile in runs.ts; these are the plain ones.
  */
 export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
-	'computer-offline': "This tile's computer isn't connected to HOPS right now.",
+	'computer-offline': "This tile's computer isn't connected to HOPS right now. Check it is switched on and the HOPS helper is running.",
 	'computer-unknown': "This tile's computer isn't set up on this HOPS.",
 	'helper-outdated': "The HOPS helper on this tile's computer is too old for this HOPS. Update it (Settings › HOPS helpers).",
 	'sign-in-needed': 'Sign in to run this.',

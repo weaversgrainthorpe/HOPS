@@ -299,8 +299,8 @@ export function shownFor(e: unknown, tile: { name: string }, signedIn: boolean, 
 		case 'computer-offline':
 			return {
 				message: e.computer
-					? `"${e.computer}" isn't connected to HOPS right now, so ${q} can't run.`
-					: `This tile's computer isn't connected to HOPS right now, so ${q} can't run.`
+					? `"${e.computer}" isn't connected to HOPS right now, so ${q} can't run. Check it is switched on and the HOPS helper is running.`
+					: `This tile's computer isn't connected to HOPS right now, so ${q} can't run. Check it is switched on and the HOPS helper is running.`
 			};
 		case 'computer-unknown':
 			return signedIn ? { message: e.message, link: SETUP_LINK } : { message: e.message };

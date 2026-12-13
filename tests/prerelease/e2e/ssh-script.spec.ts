@@ -193,10 +193,10 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		try {
 			await page.goto(dash.path);
 			await expect(dot(page, 't-open')).toHaveAttribute('data-look', 'online');
-			await expect(dot(page, 't-open').getByRole('img')).toHaveAttribute('title', `'${COMPUTER}' is connected.`);
+			await expect(dot(page, 't-open').getByRole('img')).toHaveAttribute('title', `"${COMPUTER}" is connected.`);
 			await expect(dot(page, 't-private')).toHaveAttribute('data-look', 'online');
 			await expect(dot(page, 't-ghost')).toHaveAttribute('data-look', 'offline');
-			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', `'${AWAY}' is offline: this tile can't run until it connects.`);
+			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', `"${AWAY}" is offline: this tile can't run until it connects.`);
 			// Same place and look as a link tile's status dot.
 			await expect(page.locator('[data-node-id="t-open"] .status-badge')).toHaveCount(1);
 			// Asks for the whole dashboard, never one per tile (eleven script tiles here): at load, and again
@@ -304,7 +304,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 
 		await tileButton(page, 't-ghost').click();
 		const ghost = popup(page, 'Ghost');
-		await expect(ghost.getByTestId('run-state')).toHaveText(`Couldn't run. "${AWAY}" isn't connected to HOPS right now, so "Ghost" can't run.`);
+		await expect(ghost.getByTestId('run-state')).toHaveText(`Couldn't run. "${AWAY}" isn't connected to HOPS right now, so "Ghost" can't run. Check it is switched on and the HOPS helper is running.`);
 		await closePopup(page, 'Ghost');
 	});
 
@@ -443,7 +443,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		// Within ~30 s of the computer going (the page asks every 15 s), no reload.
 		await expect(dot(page, 't-fail')).toHaveAttribute('data-look', 'offline', { timeout: 35_000 });
 		await expect(dot(page, 't-fail').getByRole('img')).toHaveAttribute(
-			'title', `'${COMPUTER}' is offline: this tile can't run until it connects.`,
+			'title', `"${COMPUTER}" is offline: this tile can't run until it connects.`,
 		);
 		await expect
 			.poll(async () => {
@@ -454,10 +454,10 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await page.goto(dash.path);
 		await tileButton(page, 't-fail').click();
 		await expect(popup(page, 'Fail').getByTestId('run-state')).toHaveText(
-			`Couldn't run. "${COMPUTER}" isn't connected to HOPS right now, so "Fail" can't run.`,
+			`Couldn't run. "${COMPUTER}" isn't connected to HOPS right now, so "Fail" can't run. Check it is switched on and the HOPS helper is running.`,
 		);
 		await closePopup(page, 'Fail');
 		await tileButton(page, 't-quiet').click();
-		await expect(toastWith(page, `"${COMPUTER}" isn't connected to HOPS right now, so "Quiet" can't run.`)).toBeVisible();
+		await expect(toastWith(page, `"${COMPUTER}" isn't connected to HOPS right now, so "Quiet" can't run. Check it is switched on and the HOPS helper is running.`)).toBeVisible();
 	});
 });
