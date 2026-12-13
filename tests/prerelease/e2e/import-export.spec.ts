@@ -52,17 +52,23 @@ test('GET /api/config → PUT /api/dashboards/{id} round-trip preserves the dash
   expect({ ...after, revision: 0 }).toEqual({ ...dash, revision: 0 });
 });
 
-test('admin export endpoint returns a self-contained bundle', async ({ request }) => {
-  test.skip(true, 'export is refused in the look-only preview until import and export move over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
-  const r = await request.get('/api/config/export');
+test('admin export endpoint returns a self-contained file of every dashboard', async ({ request }) => {
+  const r = await request.get('/api/config/export?scope=dashboards');
   expect(r.status()).toBe(200);
+  expect(r.headers()['content-type']).toBe('application/json');
+  expect(r.headers()['content-disposition']).toMatch(/^attachment; filename="hops-all-dashboards-.*\.json"$/);
   const body = await r.json();
-  // The v3 export envelope nests the config (dashboards) inside it
-  expect(body.format).toBe('hops-export');
-  expect(body.schemaVersion).toBe(3);
-  expect(body).toHaveProperty('config.dashboards');
-  expect(Array.isArray(body.config.dashboards)).toBe(true);
+  // The export file (made from the tables): its two markers, a UTC moment with a Z, and the dashboards' trees.
+  expect(body.format).toBe('hops');
+  expect(body.version).toBe(1);
+  expect(body.exportedAt).toMatch(/Z$/);
+  expect(Array.isArray(body.dashboards)).toBe(true);
   const live = await (await request.get('/api/config')).json();
-  expect(body.config.dashboards.map((d: { id: string }) => d.id).sort())
+  expect(body.dashboards.map((d: { id: string }) => d.id).sort())
     .toEqual(live.dashboards.map((d: { id: string }) => d.id).sort());
+  // Self-contained: nothing said missing, and every picture of yours an entry names has its bytes in the file.
+  expect(r.headers()['x-hops-missing-assets']).toBeUndefined();
+  for (const e of [...body.icons, ...body.backgrounds] as { ref: string; picture?: string }[]) {
+    if (e.picture) expect(body.pictures[e.picture], e.ref).toBeTruthy();
+  }
 });

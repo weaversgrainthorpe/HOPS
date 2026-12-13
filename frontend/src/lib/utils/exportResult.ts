@@ -1,10 +1,11 @@
 import { formatCount } from '$lib/utils/formatCount';
-// What an export left out. The server lists any uploaded picture it couldn't read in the file
-// (config.missingAssets) and in the X-HOPS-Missing-Assets response header, which the page reads
-// because a download can't show a warning of its own.
+// What an export left out. The server names each picture of yours the file uses but couldn't carry in the
+// X-HOPS-Missing-Assets response header, which the page reads because a download can't show a warning of its own.
 
+/** A picture of yours an export couldn't carry: its list, its name (null when HOPS couldn't name it) and why. */
 export interface MissingAsset {
-  path: string;
+  list: 'icons' | 'backgrounds' | null;
+  name: string | null;
   reason: string;
 }
 
@@ -20,23 +21,31 @@ export function missingAssetsFromHeader(header: string | null): MissingAsset[] {
     const list: unknown = JSON.parse(decodeURIComponent(header));
     if (Array.isArray(list)) {
       return list.map((m) => ({
-        path: typeof m?.path === 'string' ? m.path : "a picture HOPS couldn't name",
+        list: m?.list === 'icons' || m?.list === 'backgrounds' ? m.list : null,
+        name: typeof m?.name === 'string' && m.name.trim() !== '' ? m.name : null,
         reason: typeof m?.reason === 'string' ? m.reason : 'could not be read'
       }));
     }
   } catch {
     // nsf: allow An answer that can't be read is reported below.
   }
-  return [{ path: '(unknown)', reason: "the server's list of left-out pictures couldn't be read" }];
+  return [{ list: null, name: null, reason: "the server's list of left-out pictures couldn't be read" }];
+}
+
+/** One missing picture as the warning names it: the kind of picture and its name in double quotes. */
+export function missingAssetLabel(m: MissingAsset): string {
+  if (m.name === null) return "a picture HOPS couldn't name";
+  const kind = m.list === 'icons' ? 'icon' : m.list === 'backgrounds' ? 'background' : 'picture';
+  return `the ${kind} "${m.name}"`;
 }
 
 /** The warning for an export that left pictures out, or null when nothing is missing. */
 export function missingAssetsWarning(missing: MissingAsset[]): string | null {
   if (missing.length === 0) return null;
   const n = missing.length;
-  const names = missing.slice(0, 5).map((m) => `${m.path} (${m.reason})`).join('; ');
+  const names = missing.slice(0, 5).map((m) => `${missingAssetLabel(m)} (${m.reason})`).join('; ');
   const more = n > 5 ? `; and ${formatCount(n - 5)} more` : '';
-  return `Exported, but ${formatCount(n)} ${n === 1 ? "picture couldn't be read and is" : "pictures couldn't be read and are"} not in the file: ${names}${more}.`;
+  return `Exported, but ${formatCount(n)} ${n === 1 ? "picture couldn't be read and is" : "pictures couldn't be read and are"} not in the file: ${names}${more}. Everything else is in the file.`;
 }
 
 export const IMPORT_WARNING_HEADER = 'X-HOPS-Import-Warning';

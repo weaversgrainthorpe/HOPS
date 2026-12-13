@@ -156,7 +156,7 @@ func TestExportEnvelope_RejectedByV2Detector(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	for _, q := range []string{"", "?format=yaml", "?dashboardId=d1", "?dashboardId=d1&format=yaml"} {
+	for _, q := range []string{"", "?dashboardId=d1"} {
 		data := c.export(q)
 		got, err := legacyDetect(data)
 		if err == nil && got == "hops" {
@@ -223,7 +223,7 @@ func TestExportImport_MigrationFailed503(t *testing.T) {
 }
 
 func TestImport_V3RoundTrip(t *testing.T) {
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)

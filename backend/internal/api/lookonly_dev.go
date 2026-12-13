@@ -166,17 +166,9 @@ func lookOnlyOpenPath(path string) bool {
 	return false
 }
 
-// lookOnlyReadsRefused are the reads the preview refuses too, each with its words: an export leaves HOPS as
-// a file and would hold the old data, not the dashboards shown (review 1, finding 17).
-var lookOnlyReadsRefused = map[string]string{
-	"/api/config/export": lookOnlyExportText,
-}
-
 // The preview's words (plain words, R4).
 const (
 	lookOnlyText       = "This preview is look-only: nothing was changed."
-	lookOnlyExportText = "This preview is look-only, so exports are switched off: an export would hold your data from " +
-		"before the move to the new storage, not the dashboards shown."
 	// lookOnlyActionsOff ends a notice whose actions the preview refuses (review 2, N5).
 	lookOnlyActionsOff = "Changes are switched off in this look-only preview."
 	// lookOnlyStatusText is a status-checked tile's badge in the preview: its status checks don't run there.
@@ -191,9 +183,7 @@ func (r *Router) lookOnlyRefusal(req *http.Request) *apiError {
 	path := req.URL.Path
 	switch req.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
-		if words, refused := lookOnlyReadsRefused[path]; refused {
-			return lookOnlyAnswer(words)
-		}
+		// Every read goes ahead, an export too: it is made from the tables, the dashboards shown (phase 3.9 b2).
 		return nil
 	}
 	if lookOnlyOpenPath(path) || lookOnlyAreaOpen(req.Method, path) {

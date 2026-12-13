@@ -34,7 +34,7 @@ describe('more counts over 999', () => {
     expect(domainSummary(rows, 'example.lan', 'complete')).toMatch(/^Your domain: 1,500 rows have a machine name\. HOPS can't say what happened for 1,500\./);
   });
   it('the export warning: "1,500 pictures couldn\'t be read", "and 1,495 more"', () => {
-    const w = missingAssetsWarning(Array.from({ length: 1500 }, (_, i) => ({ path: `/icons/p${i}.png`, reason: 'gone' })) as never)!;
+    const w = missingAssetsWarning(Array.from({ length: 1500 }, (_, i) => ({ list: 'icons', name: `P${i}`, reason: 'gone' })) as never)!;
     expect(w).toMatch(/^Exported, but 1,500 pictures couldn't be read/);
     expect(w).toContain('; and 1,495 more.');
   });

@@ -232,12 +232,12 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 	if wait := r.backupManager.CleanupWait(); wait.Before(time.Now().AddDate(50, 0, 0)) {
 		t.Fatalf("clean-ups wait only until %v", wait)
 	}
-	// Reads go on; an export is refused, saying why.
+	// Reads go on, an export too: it is made from the tables, the dashboards shown (phase 3.9 b2).
 	if code, _, _ := getJSON(t, h, "/api/config?dashboard=", session); code != http.StatusOK {
 		t.Fatalf("a read was refused: %d", code)
 	}
-	if code, body, _ := getJSON(t, h, "/api/config/export", session); code != http.StatusConflict || body["detail"] != lookOnlyExportText ||
-		body["error"] != lookOnlyExportText {
+	if code, body, hdr := getJSON(t, h, "/api/config/export?scope=dashboards", session); code != http.StatusOK ||
+		body["format"] != store.ExportFormat || !strings.HasPrefix(hdr.Get("Content-Disposition"), "attachment;") {
 		t.Fatalf("export: %d %v", code, body)
 	}
 	// Signing out, signing in, and changing the password go ahead.

@@ -1185,24 +1185,16 @@ export async function getDashboardSettings(id: string): Promise<DashboardSetting
 }
 
 /**
- * GET /api/config/export as a file, with the uploaded pictures the server couldn't read and so
- * left out (missingAssetsWarning says so to the user), and why HOPS couldn't import the file back
- * as it is, if it couldn't (too big).
- */
-/**
- * Export one dashboard (dashboardId), every dashboard and nothing else
- * ('all-dashboards': Export all), or with neither, the older full export.
+ * GET /api/config/export as a file (JSON): one dashboard (its id) or every dashboard ('all-dashboards':
+ * Export all), with the pictures of yours the server couldn't put in it (missingAssetsWarning says so to
+ * the user), and why HOPS couldn't import the file back as it is, if it couldn't (too big).
  */
 export async function exportConfig(
-  format: 'json' | 'yaml' = 'json',
-  dashboardId?: string | 'all-dashboards'
+  dashboardId: string | 'all-dashboards'
 ): Promise<{ blob: Blob; missing: MissingAsset[]; importWarning: string | null }> {
-  let url = `${API_BASE}/config/export?format=${format}`;
-  if (dashboardId === 'all-dashboards') {
-    url += '&scope=dashboards';
-  } else if (dashboardId) {
-    url += `&dashboardId=${encodeURIComponent(dashboardId)}`;
-  }
+  const url = dashboardId === 'all-dashboards'
+    ? `${API_BASE}/config/export?scope=dashboards`
+    : `${API_BASE}/config/export?dashboardId=${encodeURIComponent(dashboardId)}`;
 
   const response = await fetch(url, {
     credentials: 'same-origin',
@@ -1214,7 +1206,7 @@ export async function exportConfig(
   }
   if (!response.ok) {
     // HOPS's own reason (its JSON `error`), never the bare HTTP status text. The caller leads
-    // with "Export failed: ".
+    // with "Couldn't export", unless the reason already does.
     throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
   }
 

@@ -13,7 +13,7 @@ import (
 // survives export/import in JSON and YAML, and a value outside 1..12 (or not
 // whole) is refused with a 400 naming the folder and the field, never clamped.
 func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)

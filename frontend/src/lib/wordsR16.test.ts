@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { importProblems, importNothingToDo, type ImportResult } from './utils/importResult';
 import { parseComputers } from './helper/computers';
-import { missingAssetsFromHeader } from './utils/exportResult';
+import { missingAssetsFromHeader, missingAssetLabel } from './utils/exportResult';
 import { grownCopyText } from './editor/grownCopies';
 import { alreadyPlaces, type TilePlace } from './settings/onDashboards';
 import { tilesUsingComputer } from './helper/computerTiles';
@@ -29,7 +29,7 @@ describe('a nameless thing is "Untitled" everywhere', () => {
   });
   it('a picture the export couldn\'t name is said so, never "(unnamed)"', () => {
     const header = encodeURIComponent(JSON.stringify([{ reason: 'could not be read' }]));
-    expect(missingAssetsFromHeader(header)[0].path).toBe("a picture HOPS couldn't name");
+    expect(missingAssetLabel(missingAssetsFromHeader(header)[0])).toBe("a picture HOPS couldn't name");
   });
   it('a tile\'s place on a nameless dashboard, tab, folder and tile', () => {
     const p: TilePlace = {

@@ -24,7 +24,7 @@ func textNode(doc configdoc.Obj, dashIdx int, kind string) configdoc.Obj {
 }
 
 func TestExportImport_KeepsTextColourAndFolderDescription(t *testing.T) {
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)

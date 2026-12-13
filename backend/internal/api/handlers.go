@@ -1477,10 +1477,10 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, das
 	return restored, lines
 }
 
-// handleExportConfig exports configuration as YAML/JSON inside the v3 export
-// envelope. The envelope has no top-level "dashboards" key on purpose, so an
-// older (v2.x) HOPS rejects the file instead of misreading v3 data as v2.
-// Supports optional dashboardId query parameter to export a single dashboard.
+// handleExportConfig is GET /api/config/export: one dashboard (dashboardId=<id>) or every dashboard
+// (scope=dashboards) as the export file, JSON only. Once the tables hold the dashboards (always, after start-up)
+// the file is made from them (exportFromTables, phase 3.9 b2); exportFromOldCopy serves a router with no tables,
+// which only the old code's tests build (it goes with them, phase 3.9 b12).
 func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1489,7 +1489,94 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	if !r.migrationGuard(w, req) {
 		return
 	}
+	if f := req.URL.Query().Get("format"); f != "" && f != "json" {
+		writeDevRefusal(w, "HOPS exports JSON only: leave out format, or use format=json", http.StatusBadRequest)
+		return
+	}
+	if r.storeDB != nil {
+		r.exportFromTables(w, req)
+		return
+	}
+	r.exportFromOldCopy(w, req)
+}
 
+// exportNoDashboardsText refuses Export all when there are no dashboards: a file with nothing in it would pass for
+// a good export (R2: success with zero is suspect).
+const exportNoDashboardsText = "Couldn't export: there are no dashboards yet, so there is nothing to export. " +
+	"To make one, click New dashboard on Settings › Dashboards."
+
+// exportMissing is one picture of yours an export from the tables uses but couldn't carry, as MissingAssetsHeader
+// sends it: its list ("icons" or "backgrounds"), its name, and why (plain words).
+type exportMissing struct {
+	List   string `json:"list"`
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+// exportFromTables answers the export from the tables (store.ExportFile, design §4.4).
+func (r *Router) exportFromTables(w http.ResponseWriter, req *http.Request) {
+	q := req.URL.Query()
+	dashboardID, scope := q.Get("dashboardId"), q.Get("scope")
+	all := scope == "dashboards" && dashboardID == ""
+	if !all && (scope != "" || dashboardID == "") {
+		writeDevRefusal(w, "Export one dashboard (dashboardId=<id>) or every dashboard (scope=dashboards)", http.StatusBadRequest)
+		return
+	}
+	exported, err := store.ExportFile(req.Context(), r.storeDB, r.pictureStore(), store.ExportScope{DashboardID: dashboardID}, time.Now())
+	if err != nil {
+		var failure *store.Failure
+		switch {
+		case errors.Is(err, store.ErrNoDashboard) && errors.As(err, &failure):
+			writeJSONError(w, sentence(failure.Plain()), http.StatusNotFound)
+		case errors.As(err, &failure):
+			slog.Error("export: the file couldn't be made", "component", "export", "detail", failure.Detail())
+			writeJSONError(w, sentence(failure.Plain()), http.StatusInternalServerError)
+		default:
+			writeJSONError(w, plainFailure("Couldn't export the dashboards", err), http.StatusInternalServerError)
+		}
+		return
+	}
+	if len(exported.File.Dashboards) == 0 {
+		writeJSONError(w, exportNoDashboardsText, http.StatusConflict)
+		return
+	}
+	what, fallback := "all dashboards", "" // the file's name: the one namer, hopstime.DownloadName (owner 2026-12-05)
+	if !all {
+		what, fallback = exported.File.Dashboards[0].Name, "dashboard"
+	}
+	if len(exported.Missing) > 0 {
+		// The download itself can't show a warning: the page reads this header.
+		list := make([]exportMissing, len(exported.Missing))
+		for i, m := range exported.Missing {
+			slog.Warn("export: a picture of yours couldn't be put in the file", "component", "export", "list", m.List,
+				"name", m.Name, "picture", m.Picture, "reason", m.Reason)
+			list[i] = exportMissing{List: m.List, Name: m.Name, Reason: m.Reason}
+		}
+		if b, err := json.Marshal(list); err == nil {
+			w.Header().Set(MissingAssetsHeader, url.PathEscape(string(b)))
+		}
+	}
+	data, err := json.MarshalIndent(exported.File, "", "  ")
+	if err != nil {
+		writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't write the export file", plainerr.TryAgain, err)
+		return
+	}
+	r.writeExport(w, data, what, fallback)
+}
+
+// writeExport sends data as the export file's download, saying first when HOPS couldn't import it back as it is.
+func (r *Router) writeExport(w http.ResponseWriter, data []byte, what, fallback string) {
+	w.Header().Set("Content-Type", "application/json")
+	r.setImportWarning(w, data)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName(what, "json", time.Now(), false, fallback)+`"`)
+	allowLongTransfer(w, int64(len(data)))
+	w.Write(data) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
+}
+
+// exportFromOldCopy exports the old copy inside the v3 export envelope, for a router with no tables (the old
+// code's tests). The envelope has no top-level "dashboards" key on purpose, so an older (v2.x) HOPS rejects the
+// file instead of misreading v3 data as v2. With neither dashboardId nor scope it is the whole document.
+func (r *Router) exportFromOldCopy(w http.ResponseWriter, req *http.Request) {
 	cfg, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("export: stored config unreadable", "component", "export", "error", err)
@@ -1499,7 +1586,6 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	stored := cfg // the whole document; cfg may be narrowed to one dashboard below
 
 	dashboardId := req.URL.Query().Get("dashboardId")
-	format := req.URL.Query().Get("format")
 	what, fallback := "config", "" // the file's name: the one namer, hopstime.DownloadName (owner 2026-12-05)
 	exportType := "full"
 
@@ -1562,37 +1648,12 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		"exportType":    exportType,
 		"config":        cfg,
 	}
-
-	// Serialize the final config
 	exportData, err := json.MarshalIndent(envelope, "", "  ")
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't write the export file", plainerr.TryAgain, err)
 		return
 	}
-
-	if format == "yaml" {
-		var jsonObj interface{}
-		if err := json.Unmarshal(exportData, &jsonObj); err != nil {
-			writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't write the export file", plainerr.TryAgain, err)
-			return
-		}
-		yamlBytes, err := yaml.Marshal(jsonObj)
-		if err != nil {
-			writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't write the export file", plainerr.TryAgain, err)
-			return
-		}
-		r.setImportWarning(w, yamlBytes)
-		w.Header().Set("Content-Type", "application/x-yaml")
-		w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName(what, "yaml", time.Now(), false, fallback)+`"`)
-		allowLongTransfer(w, int64(len(yamlBytes)))
-		w.Write(yamlBytes) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
-	} else {
-		w.Header().Set("Content-Type", "application/json")
-		r.setImportWarning(w, exportData)
-		w.Header().Set("Content-Disposition", `attachment; filename="`+hopstime.DownloadName(what, "json", time.Now(), false, fallback)+`"`)
-		allowLongTransfer(w, int64(len(exportData)))
-		w.Write(exportData) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
-	}
+	r.writeExport(w, exportData, what, fallback)
 }
 
 // handleResetConfig resets the configuration to factory defaults

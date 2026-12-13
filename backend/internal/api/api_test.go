@@ -626,7 +626,7 @@ func TestExportConfig(t *testing.T) {
 	if cd := w.Header().Get("Content-Disposition"); cd != want {
 		t.Fatalf("Content-Disposition %q, want %q", cd, want)
 	}
-	for scope, name := range map[string]string{"?scope=dashboards": "hops-all-dashboards-", "?scope=dashboards&format=yaml": "hops-all-dashboards-"} {
+	for scope, name := range map[string]string{"?scope=dashboards": "hops-all-dashboards-", "?scope=dashboards&format=json": "hops-all-dashboards-"} {
 		req := httptest.NewRequest("GET", "/api/config/export"+scope, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()

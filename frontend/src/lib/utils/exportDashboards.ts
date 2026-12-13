@@ -6,7 +6,7 @@ import { exportConfig } from '$lib/utils/api';
 import { ensureFullConfig } from '$lib/stores/config';
 import { toast } from '$lib/stores/toast';
 import { missingAssetsWarning } from '$lib/utils/exportResult';
-import { errorReasonInline } from '$lib/utils/errors';
+import { errorReasonInline, withLead } from '$lib/utils/errors';
 import { downloadBlob as download, downloadName } from '$lib/utils/download';
 
 /** Every dashboard, or one. */
@@ -24,7 +24,8 @@ export function exportFileName(target: ExportTarget, now = new Date()): string {
 
 /**
  * Export and download. Resolves to null when the file was made (warnings, if any, stay on screen
- * until dismissed), or to the failure in words ("Export failed: <reason>"), which is also toasted.
+ * until dismissed), or to the failure in words ("Couldn't export: <reason>", or HOPS's own words when they
+ * already say so), which is also toasted.
  * Like Settings, it works from the whole config: loaded first if only the index is held.
  */
 export async function exportDashboards(target: ExportTarget): Promise<string | null> {
@@ -36,7 +37,7 @@ export async function exportDashboards(target: ExportTarget): Promise<string | n
     return msg;
   }
   try {
-    const { blob, missing, importWarning } = await exportConfig('json', target === 'all' ? 'all-dashboards' : target.id);
+    const { blob, missing, importWarning } = await exportConfig(target === 'all' ? 'all-dashboards' : target.id);
     download(blob, exportFileName(target));
     const warning = missingAssetsWarning(missing);
     if (warning) toast.warning(warning, 0);
@@ -44,7 +45,7 @@ export async function exportDashboards(target: ExportTarget): Promise<string | n
     if (!warning && !importWarning) toast.success(target === 'all' ? 'All dashboards exported' : `Exported "${target.name}"`);
     return null;
   } catch (e) {
-    const msg = `Couldn't export: ${reasonOf(e)}`;
+    const msg = withLead("Couldn't export", reasonOf(e));
     toast.error(msg);
     return msg;
   }

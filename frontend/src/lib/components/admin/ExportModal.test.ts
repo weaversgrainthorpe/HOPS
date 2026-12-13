@@ -78,6 +78,18 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('HOPS\'s refusal that already says "Couldn\'t export" is said once, not "Couldn\'t export: Couldn\'t export"', async () => {
+    const api = await import('$lib/utils/api');
+    const { toast } = await import('$lib/stores/toast');
+    const { fireEvent, waitFor } = await import('@testing-library/svelte');
+    const err = vi.spyOn(toast, 'error');
+    config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home()] } as never);
+    vi.mocked(api.exportConfig).mockRejectedValue(new Error("Couldn't export: there are no dashboards yet, so there is nothing to export. To make one, click New dashboard on Settings › Dashboards."));
+    render(ExportModal, { onClose: vi.fn() });
+    await fireEvent.click(screen.getByRole('button', { name: /Export all/ }));
+    await waitFor(() => expect(err).toHaveBeenCalledWith("Couldn't export: there are no dashboards yet, so there is nothing to export. To make one, click New dashboard on Settings › Dashboards"));
+  });
+
   it('the unsaved-changes note shows only while the edit session has changes, and its Save saves the draft', async () => {
     const api = await import('$lib/utils/api');
     const { fireEvent, waitFor } = await import('@testing-library/svelte');

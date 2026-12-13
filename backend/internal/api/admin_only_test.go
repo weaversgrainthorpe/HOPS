@@ -430,7 +430,7 @@ func TestAdminOnlyKeptByExportImportAndDuplicate(t *testing.T) {
 	if got := storedDashboards(storedDoc(t, db))[copyID]; got["adminOnly"] != true {
 		t.Errorf("duplicate in the old copy lost adminOnly: %v", got)
 	}
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		all := dashList(storedDoc(t, db))
 		before, want := len(all), 0
 		for _, d := range all {

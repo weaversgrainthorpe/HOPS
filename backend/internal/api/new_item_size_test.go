@@ -16,7 +16,7 @@ func putNewItemSize(c *apiClient, d map[string]interface{}, v interface{}) (int,
 // New item size (2026-11-08): a dashboard field, one of the known sizes; saves and survives export/import
 // in JSON and YAML; anything else is refused by name.
 func TestDashboard_NewItemSizeSavesAndRoundTrips(t *testing.T) {
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)

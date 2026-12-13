@@ -9,7 +9,7 @@ import (
 // Batch T part 3: a note tile may carry an icon (the tile's own icon fields).
 // The save accepts it, and export/import keeps it, in JSON and YAML.
 func TestNoteTile_IconSavesAndRoundTrips(t *testing.T) {
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)

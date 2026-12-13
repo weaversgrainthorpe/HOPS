@@ -10,13 +10,13 @@ describe('an export that left pictures out says so', () => {
     expect(missingAssetsWarning([])).toBeNull();
   });
 
-  it('names each picture and why', () => {
+  it('names each picture by its kind and name, in double quotes, and why; never a path', () => {
     const missing = missingAssetsFromHeader(header([
-      { path: '/icons/a b.png', reason: 'the file is missing from the data folder' },
-      { path: '/backgrounds/x.jpg', reason: 'could not be read' }
+      { list: 'icons', name: 'Plex', reason: 'the file is missing from the data folder' },
+      { list: 'backgrounds', name: 'Sea', reason: 'could not be read' }
     ]));
     expect(missingAssetsWarning(missing)).toBe(
-      "Exported, but 2 pictures couldn't be read and are not in the file: /icons/a b.png (the file is missing from the data folder); /backgrounds/x.jpg (could not be read)."
+      "Exported, but 2 pictures couldn't be read and are not in the file: the icon \"Plex\" (the file is missing from the data folder); the background \"Sea\" (could not be read). Everything else is in the file."
     );
     expect(missingAssetsWarning(missing.slice(0, 1))).toMatch(/^Exported, but 1 picture couldn't be read and is not in the file/);
   });
@@ -32,19 +32,27 @@ describe('exportConfig reads the missing-pictures header', () => {
   it('returns the file and what it left out', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', {
       status: 200,
-      headers: { [MISSING_ASSETS_HEADER]: header([{ path: '/icons/gone.png', reason: 'could not be read' }]) }
+      headers: { [MISSING_ASSETS_HEADER]: header([{ list: 'icons', name: 'Gone', reason: 'could not be read' }]) }
     })));
-    const { blob, missing } = await exportConfig('json');
+    const { blob, missing } = await exportConfig('d1');
     expect(await blob.text()).toBe('{}');
-    expect(missing).toEqual([{ path: '/icons/gone.png', reason: 'could not be read' }]);
+    expect(missing).toEqual([{ list: 'icons', name: 'Gone', reason: 'could not be read' }]);
   });
 
   it('returns why the file could not be imported back, or null when it can', async () => {
     const why = 'This export is 60 MB, bigger than the largest file HOPS imports (50 MB). Use Settings › Backups.';
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200, headers: { [IMPORT_WARNING_HEADER]: encodeURIComponent(why) } })));
-    expect((await exportConfig('json')).importWarning).toBe(why);
+    expect((await exportConfig('all-dashboards')).importWarning).toBe(why);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
-    expect((await exportConfig('json')).importWarning).toBeNull();
+    expect((await exportConfig('all-dashboards')).importWarning).toBeNull();
+  });
+
+  it('asks for JSON only: one dashboard by its id, or every dashboard', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    await exportConfig('a b');
+    await exportConfig('all-dashboards');
+    expect(fetch.mock.calls.map((c) => String((c as unknown[])[0]))).toEqual(['/api/config/export?dashboardId=a%20b', '/api/config/export?scope=dashboards']);
   });
 
   it('a garbled import warning still warns', () => {

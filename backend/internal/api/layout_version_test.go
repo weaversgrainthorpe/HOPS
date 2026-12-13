@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"gopkg.in/yaml.v3"
 )
 
 // One layoutVersion marks the stored layout form. Every write
@@ -120,16 +119,10 @@ func TestExport_CarriesLayoutVersion(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	for _, q := range []string{"", "?dashboardId=d1", "?format=yaml", "?dashboardId=d1&format=yaml"} {
+	for _, q := range []string{"", "?dashboardId=d1"} {
 		var env map[string]any
 		raw := c.export(q)
-		var err error
-		if strings.Contains(q, "yaml") {
-			err = yaml.Unmarshal(raw, &env)
-		} else {
-			err = json.Unmarshal(raw, &env)
-		}
-		if err != nil {
+		if err := json.Unmarshal(raw, &env); err != nil {
 			t.Fatalf("export%s: %v", q, err)
 		}
 		cfg, _ := env["config"].(map[string]any)
@@ -143,7 +136,7 @@ func TestExport_CarriesLayoutVersion(t *testing.T) {
 }
 
 func TestImport_CurrentV3ExportRoundTrips(t *testing.T) {
-	for _, q := range []string{"", "?dashboardId=d1", "?format=yaml"} {
+	for _, q := range []string{"", "?dashboardId=d1"} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)

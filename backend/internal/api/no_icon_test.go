@@ -9,7 +9,7 @@ import (
 // No icon (2026-11-08): a link tile's noIcon is a known field; it saves and survives
 // export/import in JSON and YAML, and is never reported as an unknown field.
 func TestTile_NoIconSavesAndRoundTrips(t *testing.T) {
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)

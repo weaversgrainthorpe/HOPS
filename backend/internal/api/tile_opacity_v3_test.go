@@ -15,7 +15,7 @@ func TestTileOpacityFields_SaveExportImportRoundTrip(t *testing.T) {
 		{"opacity": 2.0, "textOpacity": -1.0, "iconOpacity": 7.0},
 	}
 	for _, want := range cases {
-		for _, q := range []string{"", "?format=yaml"} {
+		for _, q := range []string{""} {
 			t.Run("q"+q, func(t *testing.T) {
 				router, db := setupTestRouter(t)
 				c := newClient(t, router)
@@ -82,7 +82,7 @@ func TestTileOpacityFields_SaveExportImportRoundTrip(t *testing.T) {
 // A folder's minimisedIcon survives save, export (JSON and YAML) and import,
 // on a tab-level folder and on a folder nested inside it.
 func TestFolderMinimisedIcon_SaveExportImportRoundTrip(t *testing.T) {
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)

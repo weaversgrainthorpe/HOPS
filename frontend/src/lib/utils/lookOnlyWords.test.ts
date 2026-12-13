@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createDashboard, exportConfig, importConfig, mintHelperCode, saveDashboardV3, uploadBackup } from './api';
+import { createDashboard, importConfig, mintHelperCode, saveDashboardV3, uploadBackup } from './api';
 
 // The look-only preview's refusal (data rework, batch 3; dev builds only) reaches the page through every way the
-// page reads a refusal: fetchAPI, an upload (import, a backup file), an export, and the HOPS helpers' calls. Each
+// page reads a refusal: fetchAPI, an upload (import, a backup file) and the HOPS helpers' calls (an export is made in
+// the preview too, from the tables, since phase 3.9 b2). Each
 // shows the server's words, never its code (R4). The server sends them in error, message and detail alike
 // (backend/internal/api/dashboard_handlers.go, lookOnlyAnswer).
 const WORDS = 'This preview is look-only: nothing was changed.';
@@ -30,7 +31,6 @@ describe('the look-only refusal shows its words on every path', () => {
     ['fetchAPI (a save)', () => saveDashboardV3('a', { id: 'a', name: 'a', path: '/a', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }, 1)],
     ['an import (Save as a new dashboard)', () => importConfig(file)],
     ['an upload of a backup file', () => uploadBackup(file)],
-    ['an export', () => exportConfig('json')],
     ['the HOPS helpers\' calls', () => mintHelperCode()]
   ] as [string, () => Promise<unknown>][])('%s', async (_what, call) => {
     refuseEverything();

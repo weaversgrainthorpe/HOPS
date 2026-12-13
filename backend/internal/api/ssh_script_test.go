@@ -102,7 +102,7 @@ func TestSshScriptValidValuesSave(t *testing.T) {
 }
 
 func TestSshScriptRoundTripJSONAndYAML(t *testing.T) {
-	for _, q := range []string{"", "?format=yaml"} {
+	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupTestRouter(t)
 			c := newClient(t, router)
