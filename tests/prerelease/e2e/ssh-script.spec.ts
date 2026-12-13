@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Request } from './fi
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCsrfToken, closeContext, readDashboard, seedDashboard } from '../helpers';
+import { getCsrfToken, closeContext, readDashboard, seedDashboard, pairComputer, removeComputer } from '../helpers';
 import type { Item as WireItem, Script } from '../../../frontend/src/lib/generated/wire';
 
 // SSH script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
@@ -13,11 +13,14 @@ import type { Item as WireItem, Script } from '../../../frontend/src/lib/generat
 // Confirm-then-run; the pop-up (where it runs, lines, red errors, timer, Stop, each end in its status bar, Run again); toasts with the output
 // off; one run per tile; a reload reattaching with one stream; a second browser seeing the same run;
 // a signed-out viewer (an open tile runs, a signed-in-only one shows nothing); 5 MiB of output; the
-// tiles' computer dots (green / red / none signed out); and the helper gone (dots red, "isn't connected").
+// tiles' computer dots (green; red for a second computer, paired through HOPS's routes, that never connects; none
+// signed out); and the helper gone (dots red, "isn't connected").
 
 const PORT = process.env.HOPS_TEST_PORT || '18080';
 const INFO_FILE = path.join(process.env.TMPDIR || os.tmpdir(), `hops-prerelease-helper-${PORT}.json`);
 const COMPUTER = 'e2e-box.example.lan';
+// Paired through POST /api/helpers/codes + /api/helpers/pair (no helper runs for it): it never connects.
+const AWAY = 'e2e-off.example.lan';
 
 const SCRIPTS: Record<string, string> = {
 	'say-hello.sh': '#!/bin/sh\necho one\necho two\necho three\n',
@@ -72,8 +75,8 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 	let page: Page;
 	let dash: { id: string; path: string };
 	let computerId = '';
+	let awayId = '';
 
-	test.skip(true, 'the helpers area still runs on the old storage: the helper never shows as connected and renaming it is refused in the look-only preview until helpers move over (phase 3.8)'); // weakened-test: allow refused by the look-only preview until phase 3.8
 	test.beforeAll(async ({ browser }) => {
 		info = JSON.parse(fs.readFileSync(INFO_FILE, 'utf8'));
 		if (info.skipped) return;
@@ -97,6 +100,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			data: { name: COMPUTER },
 		});
 		expect(renamed.status(), await renamed.text()).toBe(200);
+		awayId = await pairComputer(page, ctx, AWAY);
 		dash = await importDash(page, ctx, [
 			scriptTile('t-fail', 'Fail', computerId, 'fail', 0),
 			scriptTile('t-slow', 'Slow', computerId, 'slow', 1),
@@ -108,7 +112,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			scriptTile('t-blob', 'Blob', computerId, 'blob', 7),
 			scriptTile('t-open', 'Open', computerId, 'say-hello', 8),
 			scriptTile('t-private', 'Private', computerId, 'wait', 9, { signedInOnly: true }),
-			scriptTile('t-ghost', 'Ghost', 'h-not-on-this-hops', 'say-hello', 10),
+			scriptTile('t-ghost', 'Ghost', awayId, 'say-hello', 10),
 		]);
 	});
 
@@ -118,6 +122,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 
 	test.afterAll(async () => {
 		if (dash) await deleteDash(page, ctx, dash.id).catch(() => {});
+		if (awayId) await removeComputer(page, ctx, awayId); // a failed clean-up shows, never quietly leaves it paired
 		await ctx?.close();
 	});
 
@@ -130,7 +135,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await dlg.locator('#entry-type').selectOption('script');
 		await expect(dlg.locator('input#url')).toHaveCount(0);
 		const computer = dlg.getByRole('combobox', { name: 'Computer *' });
-		await expect(computer.locator('option')).toHaveText(['Choose a computer…', COMPUTER]);
+		await expect(computer.locator('option')).toHaveText(['Choose a computer…', COMPUTER, `${AWAY} (offline)`]);
 		await computer.selectOption(computerId);
 		const action = dlg.getByRole('combobox', { name: 'Script *' });
 		await expect(action.locator('option')).toHaveText(['Choose a script…', 'blob', 'fail', 'say-hello', 'slow', 'wait']);
@@ -181,7 +186,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await expect(page.locator('[data-testid="script-ring"]')).toHaveCount(0);
 	});
 
-	test('each tile shows whether its computer is connected before a click: green, red when not set up here; one ask for the dashboard; signed out, a signed-in-only tile shows no dot', async ({ browser }) => {
+	test('each tile shows whether its computer is connected before a click: green, red when it isn\'t connected; one ask for the dashboard; signed out, a signed-in-only tile shows no dot', async ({ browser }) => {
 		let asks = 0;
 		const count = (r: Request) => { if (isDotsAsk(r)) asks++; };
 		page.on('request', count);
@@ -191,7 +196,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await expect(dot(page, 't-open').getByRole('img')).toHaveAttribute('title', `'${COMPUTER}' is connected.`);
 			await expect(dot(page, 't-private')).toHaveAttribute('data-look', 'online');
 			await expect(dot(page, 't-ghost')).toHaveAttribute('data-look', 'offline');
-			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', "This tile's computer isn't set up on this HOPS.");
+			await expect(dot(page, 't-ghost').getByRole('img')).toHaveAttribute('title', `'${AWAY}' is offline: this tile can't run until it connects.`);
 			// Same place and look as a link tile's status dot.
 			await expect(page.locator('[data-node-id="t-open"] .status-badge')).toHaveCount(1);
 			// Asks for the whole dashboard, never one per tile (eleven script tiles here): at load, and again
@@ -284,7 +289,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await closePopup(page, 'Limited');
 	});
 
-	test('output off: toasts only; a script the folder lacks says so; a computer HOPS doesn\'t know says so', async () => {
+	test('output off: toasts only; a script the folder lacks says so; a computer that isn\'t connected says so', async () => {
 		await page.goto(dash.path);
 		await tileButton(page, 't-quiet').click();
 		await expect(toastWith(page, '"Quiet" is running…')).toBeVisible();
@@ -299,8 +304,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 
 		await tileButton(page, 't-ghost').click();
 		const ghost = popup(page, 'Ghost');
-		await expect(ghost.getByTestId('run-state')).toContainText("Couldn't run. This tile's computer isn't set up on this HOPS.");
-		await expect(ghost.getByRole('link', { name: 'Set it up in Settings › HOPS helpers' })).toHaveAttribute('href', '/settings/helpers');
+		await expect(ghost.getByTestId('run-state')).toHaveText(`Couldn't run. "${AWAY}" isn't connected to HOPS right now, so "Ghost" can't run.`);
 		await closePopup(page, 'Ghost');
 	});
 

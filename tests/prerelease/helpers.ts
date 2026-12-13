@@ -587,3 +587,26 @@ export async function seedShowcase(page: Page, context: BrowserContext, name: st
   });
   return { dash: d.id, path: d.path, id };
 }
+
+/**
+ * A computer paired with HOPS through its own routes, as a helper pairs (POST /api/helpers/codes as the admin, then
+ * POST /api/helpers/pair with that code and the hello a helper sends), never by a database write. No helper runs for
+ * it, so it never connects: HOPS lists it as not connected and its tiles' dots are red. Synthetic facts only.
+ * Returns its id; removeComputer takes it away again. Either request failing fails the test, saying why.
+ */
+export async function pairComputer(page: Page, context: BrowserContext, name: string): Promise<string> {
+  const minted = await page.request.post('/api/helpers/codes', { headers: { 'X-CSRF-Token': await getCsrfToken(context) } });
+  expect(minted.status(), `make a pairing code for ${name}: ${await minted.text()}`).toBe(200);
+  const { code } = (await minted.json()) as { code: string };
+  const paired = await page.request.post('/api/helpers/pair', {
+    data: { code, name, version: '0.0.0-e2e', os: 'linux', arch: 'amd64', account: 'e2e' }
+  });
+  expect(paired.status(), `pair ${name}: ${await paired.text()}`).toBe(200);
+  return ((await paired.json()) as { helperId: string }).helperId;
+}
+
+/** Removes a computer pairComputer added (DELETE /api/helpers/{id}); its tiles must be gone first. */
+export async function removeComputer(page: Page, context: BrowserContext, id: string): Promise<void> {
+  const r = await page.request.delete(`/api/helpers/${encodeURIComponent(id)}`, { headers: { 'X-CSRF-Token': await getCsrfToken(context) } });
+  expect(r.status(), `remove computer ${id}: ${await r.text()}`).toBe(204);
+}
