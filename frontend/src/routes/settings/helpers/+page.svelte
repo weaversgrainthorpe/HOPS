@@ -511,7 +511,7 @@
     "To remove it, first choose another computer for each of these tiles (in edit mode: the tile's Edit… › Computer), or delete them.";
 
   /** What removing does, said in every Remove question. */
-  const REMOVE_EFFECT = 'Its helper can no longer reach HOPS, and tiles that run its scripts stop working.';
+  const REMOVE_EFFECT = 'Its helper can no longer reach HOPS. To use it again, add it again.';
 
   /**
    * Manage › Remove from HOPS: the delete question icons and pictures use. Tiles run on it: the in-use
@@ -811,7 +811,7 @@
                       <button type="button" role="menuitem" onclick={() => choose(c, 'move')}><span class="t">HOPS has a new address</span><span class="d">Points this computer at it. Keeps its tiles.</span></button>
                       <button type="button" role="menuitem" onclick={() => choose(c, 'uninstall')}><span class="t">Uninstall the helper from {c.name}</span><span class="d">Takes the helper off. Your scripts stay.</span></button>
                     {/if}
-                    <button type="button" role="menuitem" class="danger" onclick={() => void askRemove(c)}><span class="t">Remove from HOPS</span><span class="d">Its tiles stop working.</span></button>
+                    <button type="button" role="menuitem" class="danger" onclick={() => void askRemove(c)}><span class="t">Remove from HOPS</span><span class="d">Only when no tile uses it.</span></button>
                   </div>
                 {/if}
               </div>

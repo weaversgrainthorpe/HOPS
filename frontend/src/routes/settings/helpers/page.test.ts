@@ -253,7 +253,7 @@ describe('/settings/helpers: your computers', () => {
 			'Update the helperAfter you update HOPS. Keeps everything.',
 			'HOPS has a new addressPoints this computer at it. Keeps its tiles.',
 			'Uninstall the helper from pgdevTakes the helper off. Your scripts stay.',
-			'Remove from HOPSIts tiles stop working.'
+			'Remove from HOPSOnly when no tile uses it.'
 		]);
 		await waitFor(() => expect(document.activeElement).toBe(menu.querySelector('button')));
 		await fireEvent.keyDown(window, { key: 'Escape' });
