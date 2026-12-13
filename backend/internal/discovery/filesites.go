@@ -34,7 +34,7 @@ const (
 const (
 	FileGroupSamePage   = "same-page"   // opens the same page as another address of the file, so they share one result
 	FileGroupBehind     = "behind"      // the address a name of the file forwards to (the name's row says it)
-	FileGroupLookup     = "lookup"      // its name couldn't be looked up (or led nowhere, or wasn't looked up, or leads only to addresses HOPS never opens)
+	FileGroupLookup     = "lookup"      // its name didn't lead to an address HOPS can open: no such name, no answer, no address, not looked up, or only addresses HOPS never opens
 	FileGroupNoAnswer   = "no-answer"   // didn't answer
 	FileGroupNotPage    = "not-page"    // answered, but not with a page a person can open
 	FileGroupNotChecked = "not-checked" // not checked: the check stopped first, past the site limit, or a test build
@@ -44,13 +44,23 @@ const (
 // FileGroups is every group, in the order the results page shows them.
 var FileGroups = []string{FileGroupSamePage, FileGroupBehind, FileGroupLookup, FileGroupNoAnswer, FileGroupNotPage, FileGroupNotChecked, FileGroupNotRead}
 
-// Why an address's name wasn't judged (FileGroupLookup's reasons).
+// Why an address's name wasn't judged (FileGroupLookup's reasons; phase 3.7c d2): "no such name" and "no answer"
+// are different news, said differently, each with what to do.
 const (
-	LookupFailedText = "HOPS couldn't look up its name"
-	NoAddressText    = "Its name doesn't lead to any address"
-	NotLookedUpText  = "Its name wasn't looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)"
-	NameBlockedText  = "Its name leads only to kinds of address HOPS never connects to, for safety"
-	NotCheckedText   = "Not checked: the check stopped first"
+	// NameNotFoundText: the name server says there is no such name (pacedLookup's rule).
+	NameNotFoundText = "No site has this name (any more). If you still use it, check it is spelt right in your file."
+	// LookupFailedText: HOPS asked for the name and got no answer (timed out, refused, a server failure).
+	LookupFailedText = "HOPS asked for this name's address but got no answer. Check the network settings of the " +
+		"computer HOPS runs on, then check your file again on Settings › Discovery › Sites from a file."
+	NoAddressText = "Its name doesn't lead to any address, so there was nothing to open. If you still use it, check " +
+		"it is spelt right in your file."
+	// NotLookedUpText: the check ended (cancelled, or past Longest scan) before the name's turn. (More names than
+	// maxFileLookupNames can't come: a check takes at most FileAddressLimit addresses.)
+	NotLookedUpText = "Its name wasn't looked up: the check stopped first. To check it, check your file again on " +
+		"Settings › Discovery › Sites from a file."
+	NameBlockedText = "Its name leads only to kinds of address HOPS never connects to, for safety. If it is one of " +
+		"your own sites, give it an address on your home network."
+	NotCheckedText = "Not checked: the check stopped first"
 	// TestBuildOnlyText: a dev test build (--status-loopback-only) didn't
 	// open the address, or where it sends visitors (filecheck_testbuild_dev.go).
 	TestBuildOnlyText = "This test build of HOPS opens only addresses on this computer"

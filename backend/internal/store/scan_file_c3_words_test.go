@@ -36,7 +36,7 @@ func TestTheCountsLineNamesOnlyTheGroupsThatArentZero(t *testing.T) {
 			"The address in your file didn't become a result: it didn't answer. Open the group below to see why. " +
 				"If a site should answer, check it is running and that its address in your file is right."},
 		{"one address with a name HOPS couldn't use", 1, 0, 0, groups(map[string]int{discovery.FileGroupLookup: 1}),
-			"The address in your file didn't become a result: it had a name HOPS couldn't look up or use. Open the group " +
+			"The address in your file didn't become a result: it had a name that didn't lead to an address HOPS can open. Open the group " +
 				"below to see why. If a name should work, check it is spelt right in your file."},
 		{"one address that answered without a page", 1, 0, 0, groups(map[string]int{discovery.FileGroupNotPage: 1}),
 			"The address in your file didn't become a result: it answered without a page. Open the group below to see why."},
@@ -45,7 +45,7 @@ func TestTheCountsLineNamesOnlyTheGroupsThatArentZero(t *testing.T) {
 				"each group below to see why. If a site should answer, check it is running and that its address in your " +
 				"file is right."},
 		{"nothing became a result, three groups", 6, 0, 0, groups(map[string]int{discovery.FileGroupLookup: 1, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotChecked: 4}),
-			"None of the 6 addresses in your file became a result: 1 had a name HOPS couldn't look up or use, 1 didn't " +
+			"None of the 6 addresses in your file became a result: 1 had a name that didn't lead to an address HOPS can open, 1 didn't " +
 				"answer and 4 weren't checked. Open each group below to see why. If a name should work, check it is spelt " +
 				"right in your file. If a site should answer, check it is running and that its address in your file is right."},
 		{"some results", 12, 3, 0, groups(map[string]int{discovery.FileGroupSamePage: 2, discovery.FileGroupNoAnswer: 7}),
@@ -88,7 +88,7 @@ func TestTheCountsLineStillSaysAGroupWhoseCountIsntKnown(t *testing.T) {
 	counts := map[string]int{discovery.FileGroupNotRead: 4} // only the upload's own count is known
 	got := fileCountsWords(6, 0, counts, 0)
 	want := "None of the 6 addresses in your file became a result: an unknown number opened the same page as another address, an " +
-		"unknown number are behind your proxy, an unknown number had a name HOPS couldn't look up or use, an unknown " +
+		"unknown number are behind your proxy, an unknown number had a name that didn't lead to an address HOPS can open, an unknown " +
 		"number didn't answer, an unknown number answered without a page, an unknown number weren't checked and 4 " +
 		"weren't read. Open each group below to see why."
 	if got != want {
@@ -96,7 +96,7 @@ func TestTheCountsLineStillSaysAGroupWhoseCountIsntKnown(t *testing.T) {
 	}
 	got = fileCountsWords(1010, 1000, map[string]int{}, 3)
 	want = "Your file had 1,010 addresses: 1,000 became results, an unknown number opened the same page as another address, an " +
-		"unknown number are behind your proxy, an unknown number had a name HOPS couldn't look up or use, an unknown " +
+		"unknown number are behind your proxy, an unknown number had a name that didn't lead to an address HOPS can open, an unknown " +
 		"number didn't answer, an unknown number answered without a page, an unknown number weren't checked and an " +
 		"unknown number weren't read. HOPS checks at most 1,000 addresses from one file, so the " +
 		"rest weren't checked: to check them, put them in a file of their own and check it on " +

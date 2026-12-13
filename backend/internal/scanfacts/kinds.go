@@ -154,9 +154,10 @@ var DomainWhys = append(append([]string(nil), NoAnswerCauses...), DomainWhyNoAdd
 const (
 	FileNotReadTooMany      = "too-many"               // past the most addresses HOPS reads from one file
 	FileNotReadNmapCap      = "nmap-cap"               // past the most web ports HOPS reads for one machine in an nmap file
-	FileLookupFailed        = "lookup-failed"          // its name couldn't be looked up
+	FileLookupFailed        = "lookup-failed"          // HOPS asked for its name and got no answer (timed out, refused, a server failure)
+	FileNameNotFound        = "name-not-found"         // the name server says there is no such name
 	FileNoAddress           = "no-address"             // its name doesn't lead to any address
-	FileNotLookedUp         = "not-looked-up"          // its name wasn't looked up (the most names, or the check stopped)
+	FileNotLookedUp         = "not-looked-up"          // its name wasn't looked up (the check stopped first)
 	FileNameBlocked         = "name-blocked"           // its name leads only to addresses HOPS never opens
 	FileNotChecked          = "not-checked"            // the check stopped first
 	FileAddressLimit        = "address-limit"          // past the most addresses HOPS checks from one file
@@ -169,4 +170,13 @@ const (
 	FileIntoHome            = "into-home"              // an internet site that sends visitors into the home network
 	FileNotFound404         = "not-found-404"          // a path whose page wasn't found
 	FileGone410             = "gone-410"               // a path whose page is gone
+	// A favourite of a favourites file that isn't a website (phase 3.7c d2): listed once, by its title, never read
+	// inside (Not checked).
+	FileFavouriteScript     = "favourite-script"     // a script (a bookmarklet, javascript:)
+	FileFavouriteList       = "favourite-list"       // one of the browser's own lists (Firefox's place:)
+	FileFavouriteBrowser    = "favourite-browser"    // one of the browser's own pages (about:, chrome:, …)
+	FileFavouriteFile       = "favourite-file"       // a file on a computer (file:)
+	FileFavouriteOther      = "favourite-other"      // another kind of address, not a website (Target: how it starts, "mailto:")
+	FileFavouriteEmpty      = "favourite-empty"      // no address in it
+	FileFavouriteUnreadable = "favourite-unreadable" // a web address HOPS couldn't read
 )

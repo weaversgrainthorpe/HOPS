@@ -64,7 +64,7 @@ func TestTheFileCountsLineIsWordedFromTheTablesOnceTheCheckEnds(t *testing.T) {
 	}
 	_, err = sink.Finish(ctx, run, ScanEnd{State: discovery.StateComplete, At: 200})
 	must(t, err)
-	want := "Your file had 3 addresses: 1 became a result and 2 had a name HOPS couldn't look up or use."
+	want := "Your file had 3 addresses: 1 became a result and 2 had a name that didn't lead to an address HOPS can open."
 	got := readLatest(t, sink)
 	if got.File.CountsWords != want {
 		t.Errorf("counts line\n%q\nwant\n%q", got.File.CountsWords, want)
@@ -101,7 +101,7 @@ func TestAFileCheckWhoseAddressesWerentSavedCountsNoGroup(t *testing.T) {
 			}
 		}
 		for _, want := range []string{"None of the 6 addresses in your file became a result: an unknown number opened the same page as another address",
-			"an unknown number had a name HOPS couldn't look up or use", "an unknown number weren't checked and 4 weren't read."} {
+			"an unknown number had a name that didn't lead to an address HOPS can open", "an unknown number weren't checked and 4 weren't read."} {
 			if !strings.Contains(w, want) {
 				t.Errorf("counts line %q lacks %q", w, want)
 			}
@@ -129,7 +129,7 @@ func TestAFileCheckWhoseAddressesWerentSavedCountsNoGroup(t *testing.T) {
 		_, err := sink.Finish(ctx, run, ScanEnd{State: discovery.StateComplete, At: 200})
 		must(t, err)
 		got := readLatest(t, sink)
-		if !strings.Contains(got.File.CountsWords, "1 had a name HOPS couldn't look up") {
+		if !strings.Contains(got.File.CountsWords, "1 had a name that didn't lead to an address HOPS can open") {
 			t.Fatalf("before: %q", got.File.CountsWords)
 		}
 		held := got.TakeUnsaved([]Warning{{Kind: scanfacts.WarnFileEntriesNotSaved}})

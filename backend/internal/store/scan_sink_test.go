@@ -339,6 +339,7 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 		{Group: discovery.FileGroupNotRead, Address: "nas.lan", Reason: scanfacts.FileNotReadNmapCap},
 		{Group: discovery.FileGroupBehind, Address: "192.168.1.30:8003", Name: "sonarr.home.example"},
 		{Group: discovery.FileGroupLookup, Address: "http://flaky.example.com", Reason: scanfacts.FileLookupFailed},
+		{Group: discovery.FileGroupLookup, Address: "http://gone.example.com", Reason: scanfacts.FileNameNotFound},
 		{Group: discovery.FileGroupLookup, Address: "http://empty.example.com", Reason: scanfacts.FileNoAddress},
 		{Group: discovery.FileGroupLookup, Address: "http://later.example.com", Reason: scanfacts.FileNotLookedUp},
 		{Group: discovery.FileGroupLookup, Address: "http://meta.example.com", Reason: scanfacts.FileNameBlocked},
@@ -395,7 +396,7 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 		}
 	}
 	want := map[string]int{discovery.FileGroupSamePage: 1, discovery.FileGroupBehind: 1,
-		discovery.FileGroupLookup: 4, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 17,
+		discovery.FileGroupLookup: 5, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 17,
 		discovery.FileGroupNotChecked: 3, discovery.FileGroupNotRead: 3} // not read: the upload's count, not the hosts listed
 	if !reflect.DeepEqual(got.FileGroupCounts, want) {
 		t.Errorf("counts = %v\nwant     %v", got.FileGroupCounts, want)

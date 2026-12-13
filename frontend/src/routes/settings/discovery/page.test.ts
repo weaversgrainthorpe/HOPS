@@ -1071,7 +1071,7 @@ describe('a file check: where every address went (Task 142)', () => {
       fileGroupCounts: { 'same-page': 1, lookup: 1, 'no-answer': 1, 'not-page': 1, 'not-read': 3 },
       fileEntries: [
         entry('same-page', 'http://wiki.lan/old', 'Opens the same page as http://wiki.lan/, so they share one result.'),
-        entry('lookup', 'flaky.example.com', "HOPS couldn't look up its name"),
+        entry('lookup', 'flaky.example.com', "HOPS asked for this name's address but got no answer."),
         entry('no-answer', 'http://192.0.2.4:81', 'nothing answered'),
         entry('not-page', 'http://proxy.lan', "Its page wasn't found (404)"),
         entry('not-read', 'late.example.org', 'HOPS reads at most 10,000 addresses from one file'),
@@ -1084,14 +1084,14 @@ describe('a file check: where every address went (Task 142)', () => {
     );
     const lines = [...box.querySelectorAll('ul.lines > li')].map((li) => (li.querySelector('summary')?.textContent ?? li.textContent ?? '').replace(/\s+/g, ' ').trim());
     expect(lines).toEqual([
-      'Same page as another address in your file (1)', "Name couldn't be looked up or used (1)", "Didn't answer (1)",
+      'Same page as another address in your file (1)', "Name didn't lead to an address HOPS can open (1)", "Didn't answer (1)",
       'Answered, but not with a page you can open (1)', 'Not read (3)',
     ]);
     expect(screen.queryByTestId('file-line-public')).toBeNull();
     const notRead = screen.getByTestId('file-line-not-read');
     expect(within(notRead).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Address', 'Why']);
     expect(within(notRead).getByTestId('group-listed').textContent).toBe('1 name is listed (3 addresses).');
-    expect(within(screen.getByTestId('file-line-lookup')).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS couldn't look up its name");
+    expect(within(screen.getByTestId('file-line-lookup')).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS asked for this name's address but got no answer.");
     expect(box.textContent).toContain('HOPS also found 1 site by trying the paths your file names (like /grafana).');
     expect(box.textContent).toContain("2 other services in it aren't web pages, so they weren't checked.");
     // The row on a dashboard stays in the list, unticked, marked with where it is (Task 146).

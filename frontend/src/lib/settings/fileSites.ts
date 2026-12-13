@@ -175,7 +175,7 @@ export function certNote(r: Pick<ShownResult, 'certNotValid'>): string {
 export const FILE_GROUPS: { id: DiscoveryFileGroup; title: string; why: string }[] = [
 	{ id: 'same-page', title: 'Same page as another address in your file', why: 'Why' },
 	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
-	{ id: 'lookup', title: "Name couldn't be looked up or used", why: 'Why' },
+	{ id: 'lookup', title: "Name didn't lead to an address HOPS can open", why: 'Why' },
 	{ id: 'no-answer', title: "Didn't answer", why: 'Why' },
 	{ id: 'not-page', title: 'Answered, but not with a page you can open', why: 'Why' },
 	{ id: 'not-checked', title: 'Not checked', why: 'Why' },

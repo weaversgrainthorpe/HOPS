@@ -23,7 +23,7 @@ const scan = (done: number, total: number) => ({ source: 'network', ranges: '10.
 describe('FILE_GROUPS: one heading for each group', () => {
   it('names each group for every reason it holds', () => {
     expect(FILE_GROUPS.map((g) => g.title)).toEqual([
-      'Same page as another address in your file', 'Behind your proxy', "Name couldn't be looked up or used", "Didn't answer",
+      'Same page as another address in your file', 'Behind your proxy', "Name didn't lead to an address HOPS can open", "Didn't answer",
       'Answered, but not with a page you can open', 'Not checked', 'Not read'
     ]);
   });

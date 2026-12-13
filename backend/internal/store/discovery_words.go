@@ -276,6 +276,8 @@ func fileEntryWords(e FileEntry) string {
 		w = discovery.NotReadTooMany
 	case scanfacts.FileNotReadNmapCap:
 		w = discovery.NotReadNmapCap
+	case scanfacts.FileNameNotFound:
+		w = discovery.NameNotFoundText
 	case scanfacts.FileLookupFailed:
 		w = discovery.LookupFailedText
 	case scanfacts.FileNoAddress:
@@ -328,7 +330,7 @@ func fileEntryWords(e FileEntry) string {
 var fileGroupWords = []struct{ group, one, many string }{
 	{discovery.FileGroupSamePage, "opened the same page as another address", "opened the same page as another address"},
 	{discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy"},
-	{discovery.FileGroupLookup, "had a name HOPS couldn't look up or use", "had a name HOPS couldn't look up or use"},
+	{discovery.FileGroupLookup, "had a name that didn't lead to an address HOPS can open", "had a name that didn't lead to an address HOPS can open"},
 	{discovery.FileGroupNoAnswer, "didn't answer", "didn't answer"},
 	{discovery.FileGroupNotPage, "answered without a page", "answered without a page"},
 	{discovery.FileGroupNotChecked, "wasn't checked", "weren't checked"},

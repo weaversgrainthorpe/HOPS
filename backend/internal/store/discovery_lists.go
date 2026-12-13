@@ -71,7 +71,7 @@ var fileGroupReasons = []struct {
 	reasons []string
 }{
 	{discovery.FileGroupNotRead, []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap}},
-	{discovery.FileGroupLookup, []string{scanfacts.FileLookupFailed, scanfacts.FileNoAddress, scanfacts.FileNotLookedUp,
+	{discovery.FileGroupLookup, []string{scanfacts.FileLookupFailed, scanfacts.FileNameNotFound, scanfacts.FileNoAddress, scanfacts.FileNotLookedUp,
 		scanfacts.FileNameBlocked}},
 	{discovery.FileGroupNotChecked, []string{scanfacts.FileNotChecked, scanfacts.FileAddressLimit, scanfacts.FileTestBuildOnly}},
 	{discovery.FileGroupSamePage, []string{scanfacts.FileSamePage}},

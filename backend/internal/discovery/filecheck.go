@@ -32,6 +32,7 @@ package discovery
 // Nothing here writes or logs the file's text, only addresses and counts.
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -69,12 +70,24 @@ var fileQuery = func(ctx context.Context, network, host string) ([]netip.Addr, e
 // question first waits its own turn on the shared pacer (fileDNSPacer), so
 // HOPS stays under DNSQueriesPerSecond counted in questions, not names, and
 // each has its own fileLookupTimeout. It answers every address either
-// question gave. With none, it gives the error that says most: a failure
-// ("couldn't look it up") rather than "no such name". A nil error with no
-// address means the server answered with nothing.
+// question gave, whatever the other gave.
+//
+// With no address, the error says which of the three it was (phase 3.7c d2:
+// "can't reach" is never "there is nothing there"):
+//   - "no such name" (a net.DNSError with IsNotFound) when the name server said
+//     so for at least one of the two questions: a name that doesn't exist has
+//     no address of either kind, so the other question failing (no answer in
+//     time, a server failure) doesn't change that. Go's resolver also says
+//     IsNotFound when the name exists but has no address of the kind asked, so
+//     an IPv6-only name whose IPv6 question failed is said as no such name: rare,
+//     and the reason still tells the admin to check the name;
+//   - "no answer" (the failed question's error) when a question failed and
+//     neither said there is no such name (including when the other answered
+//     with nothing: that question's silence isn't the name server's word);
+//   - a nil error, and no address, when both answered with nothing.
 func pacedLookup(ctx context.Context, host string) ([]netip.Addr, error) {
 	var out []netip.Addr
-	var said error
+	var notFound, failed error
 	for _, network := range [...]string{"ip4", "ip6"} {
 		if err := fileDNSPacer.Wait(ctx); err != nil {
 			return nil, err
@@ -82,19 +95,28 @@ func pacedLookup(ctx context.Context, host string) ([]netip.Addr, error) {
 		qctx, cancel := context.WithTimeout(ctx, fileLookupTimeout)
 		ips, err := fileQuery(qctx, network, host)
 		cancel()
-		if err != nil {
-			var de *net.DNSError
-			if said == nil || (errors.As(said, &de) && de.IsNotFound) {
-				said = err
-			}
-			continue
+		switch {
+		case err == nil:
+			out = append(out, ips...)
+		case isNameNotFound(err):
+			notFound = cmp.Or(notFound, err)
+		default:
+			failed = cmp.Or(failed, err)
 		}
-		out = append(out, ips...)
 	}
-	if len(out) > 0 {
+	switch {
+	case len(out) > 0:
 		return out, nil
+	case notFound != nil:
+		return nil, notFound
 	}
-	return nil, said
+	return nil, failed
+}
+
+// isNameNotFound: err is the name server saying there is no such name (pacedLookup's "no such name").
+func isNameNotFound(err error) bool {
+	var de *net.DNSError
+	return errors.As(err, &de) && de.IsNotFound
 }
 
 // Fixed internal limits of the file check (not settings).
@@ -280,6 +302,8 @@ type FilePlan struct {
 	Proxies      []ProxyPair
 	NotRead      int
 	NotReadHosts map[string][]string
+	// Favourites: the file's favourites that aren't a website (Extracted.Favourites), each listed under Not checked.
+	Favourites []Favourite
 	// Upload is what the upload read from the file (the check's facts in the tables).
 	Upload FileUploadNotes
 	// own: HOPS's own computer's networks, read by StartFileCheck as the check starts (ownNetworks).
@@ -691,7 +715,8 @@ type fileNameOutcome int
 const (
 	nameAnswered fileNameOutcome = iota + 1
 	nameNoAddress
-	nameFailed
+	nameNotFound // the name server says there is no such name (pacedLookup)
+	nameFailed   // HOPS asked and got no answer
 )
 
 // fileCheckRun is one check's shared state.
@@ -911,6 +936,8 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 		}
 		mu.Lock()
 		switch {
+		case err != nil && ctx.Err() == nil && isNameNotFound(err):
+			outcome[name] = nameNotFound
 		case err != nil && ctx.Err() == nil:
 			outcome[name] = nameFailed
 		case err != nil:
@@ -937,6 +964,8 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 			zone = r.fr.zoneOfIP(ip)
 		default:
 			switch outcome[a.Host] {
+			case nameNotFound:
+				why = scanfacts.FileNameNotFound
 			case nameFailed:
 				why = scanfacts.FileLookupFailed
 			case nameNoAddress:
