@@ -3115,7 +3115,13 @@ of its own, even when several are on one site (your bookmarks of 2 Grafana
 dashboards are 2 results). Addresses share one result only when HOPS sees
 they open the same page: one sends visitors to the other, or both send them
 to the same place. Behind a reverse proxy, a site's name is used, not the
-address it forwards to.
+address it forwards to. Words that only look like a site's name aren't
+read: a setting's name (such as `server.port` or `light.kitchen`), a name
+a hosts file or an ad-block list blocks (`0.0.0.0 ads.example.net`), a
+file's name, or a container image's registry. An address on a port that is
+never a web page (such as `nas.lan:22` for SSH or `1.1.1.1:53` for DNS)
+isn't checked: the note counts it with the other services that aren't web
+pages. To have it checked, write it with `http://` in front.
 
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show

@@ -486,6 +486,11 @@ background picker and message in HOPS look and read the same.
   bookmark that isn't a website, such as one that runs a script, is listed
   once under **Not checked**, with why. A name that doesn't exist and a
   name HOPS got no answer about are told apart, each with what to do.
+  Words that only look like a site's name aren't read: a setting's name
+  (such as `server.port`), a name a hosts file or an ad-block list blocks,
+  a file's name, or a container image's registry. An address on a port
+  that is never a web page (such as `nas.lan:22`) isn't checked: the note
+  counts it with the other services that aren't web pages.
   HOPS never keeps the file. A note says how many
   addresses your file had and where they went, naming only the groups that
   have some; when none became a result, it says so first, and why. Each
