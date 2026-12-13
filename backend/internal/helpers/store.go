@@ -173,8 +173,7 @@ func NewPairingCode() (string, error) {
 // HMAC-SHA256 keyed by the helper's secret over "hops-helper-move-key-v2".
 // The helper derives it from its secret to sign a Move (link.MoveProof);
 // HOPS derives it only to keep its public half (helper_move_keys), at
-// pairing and on the helper's first connect after HOPS was updated. So
-// what HOPS stores (the secret's hash and this public key) can check a
+// pairing. So what HOPS stores (the secret's hash and this public key) can check a
 // Move but can never make one. The helper's link.MoveKey pins the same
 // derivation (TestMoveKeyVector, both sides).
 func MoveKey(secret string) ed25519.PrivateKey {
