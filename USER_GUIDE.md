@@ -3095,17 +3095,19 @@ What you can use:
   browser's own such as *Most visited*, a file, or an e-mail address) is
   listed once under **Not checked**, by its name, with why.
 - **Reverse proxy settings:** Caddy (a Caddyfile or its JSON config), an
-  nginx .conf, Traefik rules, an Nginx Proxy Manager export.
-- **Local DNS or DHCP lists:** Pi-hole or AdGuard local DNS records, an
-  Unbound or dnsmasq config, your router's DHCP list (only its IP addresses
+  nginx .conf, Traefik rules or Traefik labels in a Docker Compose file, an
+  HAProxy or Apache config, an Nginx Proxy Manager export.
+- **Local DNS or DHCP lists:** a hosts file, Pi-hole or AdGuard local DNS
+  records, Pi-hole's settings file (`pihole.toml`), an Unbound or dnsmasq
+  config, your router's DHCP list (only its IP addresses
   are read, each tried on ports 80 and 443).
 - **nmap results:** the file from `-oX` or `-oG`.
 - **Anything else:** any text with addresses in it, e.g. a notes file or a
   spreadsheet saved as CSV.
 
 Any text file up to the size set in **Largest import file** (50 MB unless
-you change it, on **Settings › Global settings › Uploads**). HOPS picks out
-the web addresses in it and checks every one, on your home network (such as
+you change it, on **Settings › Global settings › Uploads**). HOPS checks
+every web address in it, on your home network (such as
 `nas.lan` or `192.168.1.20:8080`) or on the internet (such as
 `https://example.com`): it opens each page to read its name and copies its
 icon into HOPS (not from an internet site whose security certificate isn't
@@ -3120,8 +3122,8 @@ read: a setting's name (such as `server.port` or `light.kitchen`), a name
 a hosts file or an ad-block list blocks (`0.0.0.0 ads.example.net`), a
 file's name, or a container image's registry. An address on a port that is
 never a web page (such as `nas.lan:22` for SSH or `1.1.1.1:53` for DNS)
-isn't checked: the note counts it with the other services that aren't web
-pages. To have it checked, write it with `http://` in front. The DNS
+isn't checked: the note counts it, and says to write it with `http://` in
+front if it is a web page, then check the file again. The DNS
 servers a DNS server asks (such as AdGuard Home's `upstream_dns` or
 `bootstrap_dns`) and a DHCP pool's first and last address aren't read, and
 from Pi-hole's settings file (`pihole.toml`) only its local DNS records and
@@ -3142,8 +3144,8 @@ printing port (jetdirect, 9100) isn't checked; its CUPS page (631) is.
    names it looks up, then the addresses it checks.
 4. When the check ends, a note says how many addresses your file had, and
    where they went, naming only the places that have some (for example
-   *Your file had 3 addresses: 1 became a result and 2 had a name that
-   didn't lead to an address HOPS can open.*). When none became a result, the note starts
+   *Your file had 3 addresses: 1 became a result and 2 had a name HOPS
+   couldn't open.*). When none became a result, the note starts
    with that, and why. The places add up to that number:
    - sites in the list. The note also says how many of them are already
      on your dashboards: those are left unticked and marked **Already a
@@ -3155,7 +3157,7 @@ printing port (jetdirect, 9100) isn't checked; its CUPS page (631) is.
      result uses the address that is the page itself when your file has it,
      else the first of them in your file. Addresses HOPS couldn't follow to
      their page (no answer, or a certificate that isn't valid) are never
-     put together. An address your file has more than once is checked once,
+     put together. An address your file has more than once is treated as one,
      and each copy is listed in the same place as the first, saying so
      (here, when the first became a result);
    - **Behind your proxy**: the address a name forwards to (from a
@@ -3169,9 +3171,10 @@ printing port (jetdirect, 9100) isn't checked; its CUPS page (631) is.
      there were, and how many names HOPS couldn't match to an address they
      forward to (those are checked by name only). If no address is found at
      all, the answer on the Sites from a file page says the same;
-   - **Name didn't lead to an address HOPS can open**, each with why and
-     what to do: no site has the name (any more), so check it is spelt
-     right; HOPS asked for the name's address but got no answer, so check
+   - **Names HOPS couldn't open**, each with why and what to do: no site
+     has the name, so check it's spelt right if it's one of your sites (if
+     it's just a word in your file, such as a setting, there's nothing to
+     do); HOPS asked for the name's address but got no answer, so check
      the network settings of the computer HOPS runs on and check the file
      again; the name leads to no address; the check stopped before the name
      was looked up; or the name leads only to kinds of address HOPS never
