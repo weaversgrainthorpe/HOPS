@@ -1045,7 +1045,7 @@ func TestLinkRunCapEndsCouldNotStart(t *testing.T) {
 	f.send(`{"type":"run","runId":"cap-x","action":"extra"}`)
 	waitFor(t, "the end", 5*time.Second, func() bool { return f.ended("cap-x") != nil })
 	end := f.ended("cap-x")
-	if end.Status != runner.StatusCouldNotStart || !strings.Contains(end.Reason, "The HOPS helper couldn't start it: ") || !strings.Contains(end.Reason, "already running 16 scripts") {
+	if end.Status != runner.StatusCouldNotStart || end.Reason != "This computer is already running 16 scripts for HOPS, so this one didn't start. Wait for one to finish, then try again." {
 		t.Errorf("end = %+v", end)
 	}
 }

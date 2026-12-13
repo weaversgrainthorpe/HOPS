@@ -342,7 +342,12 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		return fail(StatusCouldNotStart, err.Error())
 	}
 	if cmd.Err != nil {
-		return fail(StatusCouldNotStart, cmd.Err.Error())
+		ru.startDetail = cmd.Err.Error()
+		var ee *exec.Error
+		if errors.As(cmd.Err, &ee) {
+			return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS helper couldn't find the program %s on that computer, which it needs to run %s. Check that %s is installed there.", ee.Name, a.File, ee.Name))
+		}
+		return fail(StatusCouldNotStart, cantStartWords(a.File))
 	}
 	outW = newLineWriter(func(s string) { r.emit(ru, "out", s) })
 	errW = newLineWriter(func(s string) { r.emit(ru, "err", s) })
@@ -351,23 +356,40 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	prepare(cmd)
 	tree, err = startTree(cmd)
 	if err != nil {
-		return fail(StatusCouldNotStart, err.Error())
+		ru.startDetail = err.Error()
+		return fail(StatusCouldNotStart, cantStartWords(a.File))
 	}
 	if r.ledger != nil {
 		if err := r.record(ru, cmd.Process.Pid); err != nil {
 			// Fail closed: a run with no record could outlive a helper
-			// that is killed, with nothing left to stop it.
-			why := "The HOPS helper couldn't record the run, so it stopped it at once: " + err.Error()
-			if serr := tree.stop(killGrace); serr != nil {
-				why += "; and stopping it failed: " + serr.Error()
-			}
-			cmd.Wait()
+			// that is killed, with nothing left to stop it. The script is
+			// reaped while it is stopped, as wait does for any stop: an
+			// unreaped script still counts as its group's member, so the
+			// stop would wrongly say it is still running.
+			reaped := make(chan struct{})
+			go func() { cmd.Wait(); close(reaped) }()
+			serr := tree.stop(killGrace)
+			<-reaped
 			outW.Flush()
 			errW.Flush()
-			return fail(StatusCouldNotStart, why)
+			ru.startDetail = "couldn't record it: " + err.Error()
+			if serr != nil {
+				ru.startDetail += "; couldn't stop it: " + serr.Error()
+				return fail(StatusCouldNotStart, "The HOPS helper couldn't record this run, and couldn't stop the script either, so it may still be running on that computer. Check that computer and stop it there; "+logWords+" says why.")
+			}
+			return fail(StatusCouldNotStart, "The HOPS helper couldn't record this run, so it stopped the script at once. Try again; if it keeps happening, "+logWords+" says why.")
 		}
 	}
 	return cmd, outW, errW, tree, "", ""
+}
+
+// logWords is where the admin finds the OS's own error the run's reason
+// leaves out.
+const logWords = "the HOPS helper's log (helper.log) on that computer"
+
+// cantStartWords is the reason for a script the OS wouldn't start.
+func cantStartWords(file string) string {
+	return fmt.Sprintf("The HOPS helper couldn't start %s. Check that it runs when you start it by hand on that computer; %s says why.", file, logWords)
 }
 
 // readable reports why folder's list of files can't be read, nil if it can.
@@ -417,10 +439,12 @@ func (r *Runner) wait(ru *run, cmd *exec.Cmd, outW, errW *lineWriter) {
 	case stopReason != "":
 		end.Status = stopReason
 		if killErr != nil {
-			end.Reason = fmt.Sprintf("Some processes could not be stopped: %v", killErr)
+			r.logf("Couldn't stop all of run %s's processes (%q): %v", ru.id, ru.action, killErr)
+			end.Reason = "Some of the script's processes couldn't be stopped, so they may still be running on that computer. Check that computer and stop them there; " + logWords + " says why."
 		}
 	case cmd.ProcessState == nil:
-		end.Status, end.Reason = StatusFailed, fmt.Sprintf("The script's end couldn't be read: %v", werr)
+		r.logf("Couldn't read how run %s (%q) ended: %v", ru.id, ru.action, werr)
+		end.Status, end.Reason = StatusFailed, "The HOPS helper couldn't tell how the script ended, so HOPS can't say whether it worked. Check on that computer whether it did its job; "+logWords+" says why."
 	case code == 0:
 		end.Status, end.ExitCode = StatusFinished, &code
 	case code < 0:

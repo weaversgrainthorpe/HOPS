@@ -634,6 +634,13 @@ func TestSlowSubscriberIsCutNotBlocking(t *testing.T) {
 
 func TestStopFailureIsReported(t *testing.T) {
 	r := New(testCap)
+	var logs []string
+	var logMu sync.Mutex
+	r.Logf = func(format string, args ...any) {
+		logMu.Lock()
+		logs = append(logs, fmt.Sprintf(format, args...))
+		logMu.Unlock()
+	}
 	a, dir := script(t, "stuck", "#!/bin/sh\nsleep 30\n")
 	id, _, _ := r.Start("d/1", a, dir, 0)
 	r.mu.Lock()
@@ -660,9 +667,14 @@ func TestStopFailureIsReported(t *testing.T) {
 	}
 	syscall.Kill(-pgid, syscall.SIGKILL) // clean up for real
 	end := endOf(t, collect(t, r, id, 5*time.Second))
-	if end.Status != "stopped" || !strings.Contains(end.Reason, "Some processes could not be stopped") ||
-		!strings.Contains(end.Reason, "operation not permitted") {
-		t.Errorf("end = %+v", end)
+	want := "Some of the script's processes couldn't be stopped, so they may still be running on that computer. Check that computer and stop them there; the HOPS helper's log (helper.log) on that computer says why."
+	if end.Status != "stopped" || end.Reason != want {
+		t.Errorf("end = %+v, want reason %q", end, want)
+	}
+	logMu.Lock()
+	defer logMu.Unlock()
+	if len(logs) != 1 || !strings.Contains(logs[0], "operation not permitted") || !strings.Contains(logs[0], id) {
+		t.Errorf("log = %q, want one line with the run and the OS error", logs)
 	}
 }
 
@@ -797,6 +809,52 @@ func TestUnreadableScriptSaysWhatToDo(t *testing.T) {
 	}
 }
 
+// A script whose first line names a program that isn't there can't start:
+// the run says so in plain words, the OS error goes to the helper's log.
+func TestScriptThatCantStartSaysWhatToDo(t *testing.T) {
+	a, dir := script(t, "backup", "#!/nonexistent/interpreter\necho hi\n")
+	r := New(testCap)
+	var logs []string
+	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	id, _, err := r.Start("d/1", a, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	want := "The HOPS helper couldn't start backup.sh. Check that it runs when you start it by hand on that computer; the HOPS helper's log (helper.log) on that computer says why."
+	if end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("end = %+v, want reason %q", end, want)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "no such file or directory") || !strings.Contains(logs[0], "backup") {
+		t.Errorf("log = %q, want one line with the script and the OS error", logs)
+	}
+}
+
+// A .sh that isn't executable runs with sh; with no sh to be found the run
+// says which program is missing, and the OS error goes to the helper's log.
+func TestMissingShellSaysWhatToDo(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "backup.sh"), []byte("echo hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	r := New(testCap)
+	var logs []string
+	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	id, _, err := r.Start("d/1", actions.Action{Name: "backup", File: "backup.sh"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	want := "The HOPS helper couldn't find the program sh on that computer, which it needs to run backup.sh. Check that sh is installed there."
+	if end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("end = %+v, want reason %q", end, want)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "executable file not found") {
+		t.Errorf("log = %q, want one line with the OS error", logs)
+	}
+}
+
 // anyProcs answers for any pid, as a live script.
 type anyProcs struct{ fakeProcs }
 
@@ -875,6 +933,8 @@ func TestUnrecordedRunIsStopped(t *testing.T) {
 	writeLedger = func(string, []byte) error { return errors.New("disk full") }
 	defer func() { writeLedger = old }()
 	r := New(testCap)
+	var logs []string
+	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
 	r.UseLedger(l, &anyProcs{})
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
@@ -886,8 +946,12 @@ func TestUnrecordedRunIsStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	end := endOf(t, collect(t, r, id, 10*time.Second))
-	if end.Status != StatusCouldNotStart || !strings.Contains(end.Reason, "couldn't record the run") || !strings.Contains(end.Reason, "disk full") {
-		t.Errorf("end %+v", end)
+	want := "The HOPS helper couldn't record this run, so it stopped the script at once. Try again; if it keeps happening, the HOPS helper's log (helper.log) on that computer says why."
+	if end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("end %+v, want reason %q", end, want)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "disk full") {
+		t.Errorf("log = %q, want one line with the OS error", logs)
 	}
 	if time.Since(t0) > 8*time.Second {
 		t.Errorf("took %s", time.Since(t0))
