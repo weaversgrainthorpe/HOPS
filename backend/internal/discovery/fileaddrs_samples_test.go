@@ -18,6 +18,7 @@ type sampleWant struct {
 	file  string
 	addrs []string // scheme|host|port|path, in the order found
 	pairs []string // name>scheme|host|port, in order; nil: none
+	paths []string // the path words tried on an address whose main page is no use; nil: none
 	favs  int      // favourites that aren't a website
 	// The counts the check says (Extracted's fields of the same names).
 	nmapOther, proxySites, patterns, noAddress, local int
@@ -29,6 +30,7 @@ func sampleGot(ex Extracted) sampleWant {
 	for _, p := range ex.Proxies {
 		got.pairs = append(got.pairs, fmt.Sprintf("%s>%s|%s|%d", p.Name, p.Upstream.Scheme, p.Upstream.Host, p.Upstream.Port))
 	}
+	got.paths = ex.Paths
 	got.favs = len(ex.Favourites)
 	got.nmapOther, got.proxySites, got.patterns, got.noAddress, got.local = ex.NmapOther, ex.ProxySites, ex.ProxyPatterns, ex.ProxyNoAddress, ex.ProxyLocal
 	return got
@@ -42,6 +44,9 @@ func checkSample(t *testing.T, want sampleWant) {
 	}
 	if !slices.Equal(got.pairs, want.pairs) {
 		t.Errorf("%s: pairs\n got %q\nwant %q", want.file, got.pairs, want.pairs)
+	}
+	if !slices.Equal(got.paths, want.paths) {
+		t.Errorf("%s: path words got %q, want %q", want.file, got.paths, want.paths)
 	}
 	if got.favs != want.favs || got.nmapOther != want.nmapOther || got.proxySites != want.proxySites ||
 		got.patterns != want.patterns || got.noAddress != want.noAddress || got.local != want.local {
@@ -86,7 +91,7 @@ func TestSampleProxies(t *testing.T) {
 		"hops.home.example.com>|192.168.50.2|8080", "jellyfin.home.example.com>|192.168.50.20|8096",
 		"nas.home.example.com>https|192.168.50.10|5001", "grafana.lan>|192.168.50.21|3000",
 		"grafana.home.arpa>|192.168.50.21|3000", "printer.lan>|192.168.50.50|631",
-	}, proxySites: 7, noAddress: 1, local: 1})
+	}, paths: []string{"/api/health"}, proxySites: 7, noAddress: 1, local: 1})
 	checkSample(t, sampleWant{file: "caddy.json", addrs: []string{
 		"|home.example.com|0|", "|grafana.home.example.com|0|", "http|192.168.50.21|3000|", "|nas.home.example.com|0|",
 		"https|192.168.50.10|5001|", "|ha.home.example.com|0|",
@@ -100,21 +105,21 @@ func TestSampleProxies(t *testing.T) {
 	}, pairs: []string{
 		"jellyfin.home.example.com>|192.168.50.20|8096", "grafana.home.example.com>http|192.168.50.21|3000",
 		"grafana.lan>http|192.168.50.21|3000", "portainer.home.example.com>https|10.0.0.21|9443",
-	}, proxySites: 5, patterns: 1, local: 1})
+	}, paths: []string{"/api/live"}, proxySites: 5, patterns: 1, local: 1})
 	checkSample(t, sampleWant{file: "traefik-dynamic.yml", addrs: []string{
 		"http|192.168.50.21|3000|", "https|192.168.50.10|5001|", "|traefik.home.example.com|0|",
 		"|grafana.home.example.com|0|", "|grafana.lan|0|", "|nas.home.example.com|0|",
 	}, pairs: []string{
 		"grafana.home.example.com>http|192.168.50.21|3000", "grafana.lan>http|192.168.50.21|3000",
 		"nas.home.example.com>https|192.168.50.10|5001",
-	}, proxySites: 4, noAddress: 1})
+	}, paths: []string{"/api/health"}, proxySites: 4, noAddress: 1})
 	checkSample(t, sampleWant{file: "haproxy.cfg", addrs: []string{
 		"|fd00:50::21|3000|", "|nas.home.example.com|0|", "|grafana.home.example.com|0|", "|grafana.lan|0|",
 		"|192.168.50.10|5001|", "|192.168.50.21|3000|", "|homeassistant.lan|8123|", "|127.0.0.1|8080|",
 	}, pairs: []string{
 		"nas.home.example.com>https|192.168.50.10|5001", "grafana.home.example.com>|192.168.50.21|3000",
 		"grafana.home.example.com>|fd00:50::21|3000", "grafana.lan>|192.168.50.21|3000", "grafana.lan>|fd00:50::21|3000",
-	}, proxySites: 3})
+	}, paths: []string{"/stats", "/api", "/webman/index.cgi"}, proxySites: 3})
 	checkSample(t, sampleWant{file: "apache-sites.conf", addrs: []string{
 		"https|wiki.home.example.com|0|", "http|192.168.50.30|3000|", "http|192.168.50.10|5000|",
 		"|wiki.home.example.com|0|", "|wiki.lan|0|", "|files.home.example.com|0|",
@@ -148,7 +153,7 @@ func TestSampleLists(t *testing.T) {
 	checkSample(t, sampleWant{file: "services-inventory.csv", addrs: []string{
 		"https|grafana.home.arpa|0|", "http|192.168.50.20|8096|", "http|pihole.lan|0|/admin", "|192.168.50.21|0|",
 		"|192.168.50.20|0|", "|192.168.50.2|0|", "|192.168.50.40|0|", "|10.0.0.25|0|",
-	}})
+	}, paths: []string{"/status/home"}})
 	// A dashboard's settings: its links (the footer's and the docs' links are web addresses in the file too).
 	checkSample(t, sampleWant{file: "homer-config.yml", addrs: []string{
 		"https|github.com|0|/bastienwirtz/homer/blob/main/docs/configuration.md", "https|bulma.io|0|",
@@ -313,7 +318,7 @@ func TestSampleNPMExport(t *testing.T) {
 	}, pairs: []string{
 		"nas.home.example.com>http|192.168.50.10|5000", "grafana.home.example.com>http|192.168.50.21|3000",
 		"grafana.lan>http|192.168.50.21|3000",
-	}, proxySites: 4, noAddress: 1, local: 1})
+	}, paths: []string{"/photo"}, proxySites: 4, noAddress: 1, local: 1})
 }
 
 func TestNPMForwardAddressIsCheckedOnItsPort(t *testing.T) {
@@ -324,5 +329,46 @@ func TestNPMForwardAddressIsCheckedOnItsPort(t *testing.T) {
 	}
 	if ex.ProxySites != 1 || ex.ProxyPatterns != 0 || ex.ProxyNoAddress != 0 {
 		t.Errorf("proxy sites %d, patterns %d, no address %d: want 1 0 0", ex.ProxySites, ex.ProxyPatterns, ex.ProxyNoAddress)
+	}
+}
+
+// An address written without http:// on a port that is never a web page (SSH's 22, DNS's 53, PostgreSQL's 5432…)
+// isn't checked: it is counted with the other services that aren't web pages, as an nmap file's are. A path word
+// that names a file of settings or data (/letsencrypt/acme.json) isn't tried as a page.
+func TestSampleNonWebPortsArentSites(t *testing.T) {
+	// nas.lan:22 and db01.lan:5432 are counted, not checked. Still read: the code words window.location.hostname
+	// and http.server, a label's app.kubernetes.io, the time servers, and the DNS servers 1.1.1.1 and 9.9.9.9
+	// (left to the owner, d5's report).
+	checkSample(t, sampleWant{file: "notes.txt", addrs: []string{
+		"https|pve01.home.arpa|8006|", "http|192.168.50.12|32400|/web", "http|wiki.lan|0|", "https|wiki.home.arpa|0|",
+		"|fd00:50::20|5000|", "|192.168.50.10|5000|", "|nas.lan|0|", "|grafana.home.arpa|3000|",
+		"|homeassistant.local|8123|", "|printer.lan|0|", "|192.168.50.1|0|", "|pool.ntp.org|0|", "|time.cloudflare.com|0|",
+		"|1.1.1.1|0|", "|9.9.9.9|0|", "|172.18.0.1|0|", "|window.location.hostname|0|", "|app.kubernetes.io|0|",
+		"|http.server|0|",
+	}, nmapOther: 2})
+	// The DNS resolvers 1.1.1.1:53 and 9.9.9.9:53 are counted, not checked; the ACME server is a web address.
+	checkSample(t, sampleWant{file: "traefik.yml", addrs: []string{
+		"https|acme-staging-v02.api.letsencrypt.org|0|/directory",
+	}, nmapOther: 2})
+}
+
+func TestExtractNonWebPortsCountedNotRead(t *testing.T) {
+	for _, c := range []struct {
+		text, want string
+		other      int
+	}{
+		{"nas.lan:22 192.168.50.5:53 [fd00::5]:5432\n", "", 3},
+		{"nas.lan:22 and again nas.lan:22\n", "", 1},
+		// Still read: a web address on that port, written so, and a web port.
+		{"http://nas.lan:22/ nas.lan:5000\n", "http|nas.lan|22| |nas.lan|5000|", 0},
+	} {
+		ex := ExtractAddresses(c.text)
+		got := fmt.Sprint(hostPorts(ex))
+		if want := "[" + c.want + "]"; got != want || ex.NmapOther != c.other {
+			t.Errorf("%q: got %s and %d other, want %s and %d", c.text, got, ex.NmapOther, want, c.other)
+		}
+	}
+	if got := ExtractAddresses("/letsencrypt/acme.json /config/settings.yml /admin/index.php /grafana\n").Paths; !slices.Equal(got, []string{"/admin/index.php", "/grafana"}) {
+		t.Errorf("path words %q", got)
 	}
 }

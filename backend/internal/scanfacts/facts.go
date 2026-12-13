@@ -26,8 +26,10 @@ type Run struct {
 // FileFacts are what a file check's upload read from its file (until 3.7a, discovery's FileUploadNotes).
 type FileFacts struct {
 	// Found: the addresses in the file (the ones read and the ones not read).
-	Found       int  `json:"found"`
-	NotRead     int  `json:"notRead"`
+	Found   int `json:"found"`
+	NotRead int `json:"notRead"`
+	// NmapOther: the services in the file that aren't web pages, so weren't checked: nmap's other open ports,
+	// and addresses written without http:// on a port that is never a web page (phase 3.7c d5).
 	NmapOther   int  `json:"nmapOther"`
 	NmapSkipped int  `json:"nmapSkipped"`
 	NmapUnread  bool `json:"nmapUnreadable"`

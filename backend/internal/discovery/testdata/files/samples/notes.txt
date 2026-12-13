@@ -1,0 +1,39 @@
+Homelab notes - last updated 2026-11-30
+========================================
+
+TODO: move grafana to the new box, see docker-compose.yml and config.yaml
+Upgrade Proxmox to 8.3.1 (currently 8.2.4). Kernel 6.8.12-4-pve.
+
+Services
+--------
+- Proxmox:      https://pve01.home.arpa:8006  (root@pam)
+- NAS:          192.168.50.10:5000 / nas.lan
+- Grafana:      grafana.home.arpa:3000   (server.http_port = 3000 in grafana.ini)
+- Plex:         http://192.168.50.12:32400/web
+- Home Assistant  homeassistant.local:8123
+- Printer:      printer.lan (CUPS on :631)
+- Router:       192.168.50.1
+- Backup NAS (IPv6): [fd00:50::20]:5000
+- Old wiki redirected: http://wiki.lan -> https://wiki.home.arpa
+- Mail me: admin@example.com
+- NTP: pool.ntp.org / time.cloudflare.com
+- DNS upstreams 1.1.1.1 and 9.9.9.9
+- SSH to the pi: ssh pi@192.168.50.5 -p 22
+- SSH:          nas.lan:22
+- Postgres:     db01.lan:5432
+- MQTT broker: mqtt://192.168.50.15:1883
+- Docker subnet 172.18.0.0/16, gateway 172.18.0.1
+- Netmask 255.255.255.0
+
+Snippets
+--------
+  server.port: 8080
+  spring.datasource.url=jdbc:postgresql://db.lan:5432/app
+  document.getElementById('x').value
+  console.log(window.location.hostname)
+  app.kubernetes.io/name: grafana
+  python3 -m http.server 8000
+  pip install requests==2.32.3
+  version: "3.8"
+
+Files: /etc/nginx/sites-enabled/default, ~/homelab/notes.txt, backup.tar.gz

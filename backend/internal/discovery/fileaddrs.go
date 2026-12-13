@@ -40,9 +40,11 @@ type Extracted struct {
 	// Copies: how many further times the file has each address of Addresses (Copies[i] for Addresses[i]; nil when
 	// none): checked once, each copy listed as opening the same page. Addresses and their copies together are at
 	// most maxFileAddresses. A count, not a list, so memory doesn't grow with how often a file repeats itself.
-	Copies    []int
-	Paths     []string // unique path-like words ("/pgadmin4"), at most 50
-	NmapOther int      // nmap open ports that are not web services (TCP and UDP)
+	Copies []int
+	Paths  []string // unique path-like words ("/pgadmin4"), at most 50
+	// NmapOther: nmap open ports that are not web services (TCP and UDP), and addresses written without http:// on
+	// a port that is never a web page (nonWebPorts; each once): counted, never checked.
+	NmapOther int
 	// NotRead counts the addresses past the caps that were not read: past
 	// maxFileAddresses in all, or past maxNmapWebPortsPerHost on one nmap
 	// host. The caller must say so ("n more addresses in the file weren't
@@ -215,6 +217,17 @@ var fileWordEndings = map[string]bool{
 	"docx": true, "mp3": true, "mp4": true, "mkv": true, "avi": true, "mov": true, "deb": true, "rpm": true,
 }
 
+// nonWebPorts are ports that are never a web page (phase 3.7c d5): an address written without http:// on one of
+// them ("nas.lan:22", "1.1.1.1:53") is a service of another kind, counted with nmap's (NmapOther), never checked.
+var nonWebPorts = map[int]bool{
+	21: true, 22: true, 23: true, 25: true, 53: true, 110: true, 123: true, 139: true, 143: true, 161: true,
+	389: true, 445: true, 465: true, 587: true, 636: true, 853: true, 993: true, 995: true, 1883: true,
+	3306: true, 3389: true, 5432: true, 5900: true, 6379: true, 8883: true, 27017: true,
+}
+
+// pageEndings are file endings of a path that is a page, so a path word with one is tried ("/admin/index.php").
+var pageEndings = map[string]bool{"html": true, "htm": true, "php": true}
+
 // fileSystemDirs are top folders of file paths ("/etc/caddy"), not site paths.
 var fileSystemDirs = map[string]bool{
 	"etc": true, "var": true, "usr": true, "srv": true, "opt": true, "home": true, "tmp": true,
@@ -298,6 +311,10 @@ type addrSet struct {
 	others   int
 	overflow map[FileAddress]bool
 	notRead  int
+	// nonWeb: the addresses on a port that is never a web page, each once (at most maxFileOverflowTracked
+	// remembered; past that each is counted); nonWebN counts them.
+	nonWeb  map[FileAddress]bool
+	nonWebN int
 	// cutHosts: the host names not read, by why (at most maxNotReadHosts).
 	cutHosts map[string][]string
 	cutSeen  map[string]bool
@@ -322,6 +339,30 @@ func (s *addrSet) add(a FileAddress) {
 	}
 	s.seen[a] = true
 	s.list = append(s.list, a)
+}
+
+// other counts an address on a port that is never a web page (nonWebPorts), once.
+func (s *addrSet) other(a FileAddress) {
+	if s.nonWeb[a] {
+		return
+	}
+	if s.nonWeb == nil {
+		s.nonWeb = map[FileAddress]bool{}
+	}
+	if len(s.nonWeb) < maxFileOverflowTracked {
+		s.nonWeb[a] = true
+	}
+	s.nonWebN++
+}
+
+// addText adds an address read from the text (no http:// written), or counts it when its port is never a web
+// page.
+func (s *addrSet) addText(a FileAddress) {
+	if nonWebPorts[a.Port] {
+		s.other(a)
+		return
+	}
+	s.add(a)
 }
 
 // full: the file has given as much as HOPS reads from one file (maxFileAddresses: addresses, their copies and
@@ -398,7 +439,7 @@ func scanText(text string, doc any) Extracted {
 	pr := readProxies(text, doc)
 	list := pr.fix(set.list)
 	return Extracted{Addresses: list, Copies: set.copiesIn(list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep,
+		NmapOther: set.nonWebN, Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep,
 		ProxySites: pr.sites, ProxyPatterns: pr.patterns}
 }
 
@@ -492,7 +533,7 @@ func scanChunk(text string, set *addrSet) {
 					continue
 				}
 			}
-			set.add(FileAddress{Host: ip.String(), Port: port})
+			set.addText(FileAddress{Host: ip.String(), Port: port})
 		}
 		for i := m[0]; i < m[1]; i++ {
 			rest[i] = ' '
@@ -500,7 +541,7 @@ func scanChunk(text string, set *addrSet) {
 	}
 	for _, loc := range fileHostRe.FindAllIndex(rest, -1) {
 		if a, ok := hostToken(rest, loc[0], loc[1]); ok {
-			set.add(a)
+			set.addText(a)
 		}
 	}
 }
@@ -803,6 +844,11 @@ func (c *pathCollector) collect(text string) {
 		segs := strings.Split(p[1:], "/")
 		if len(segs) > 2 || (len(segs) == 2 && fileSystemDirs[segs[0]]) || p == "" || c.seen[p] {
 			continue
+		}
+		if last := segs[len(segs)-1]; strings.Contains(last, ".") {
+			if end := last[strings.LastIndexByte(last, '.')+1:]; fileWordEndings[end] && !pageEndings[end] {
+				continue // a file of settings or data (/letsencrypt/acme.json), not a page
+			}
 		}
 		c.seen[p] = true
 		c.out = append(c.out, p)
