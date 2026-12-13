@@ -28,8 +28,9 @@ func TestExtract_SourcesListed(t *testing.T) {
 		{"nginx .conf", "sources/nginx.conf", []string{
 			"http|192.168.1.30|3000|", "http|192.168.1.31|8096|", "|grafana.lan|0|", "|jellyfin.lan|0|", "|192.168.1.32|8123|"}},
 		{"Traefik rules", "sources/traefik-dynamic.yml", []string{"http|192.168.1.30|3000|", "|grafana.lan|0|"}},
+		// Its forwarded-to addresses are checked on their ports (forward_host and forward_port, phase 3.7c d5).
 		{"Nginx Proxy Manager export", "sources/npm-export.json", []string{
-			"|nas.lan|0|", "|files.lan|0|", "|192.168.1.20|0|", "|photos.lan|0|", "|192.168.1.21|0|"}},
+			"|nas.lan|0|", "|files.lan|0|", "http|192.168.1.20|5000|", "|photos.lan|0|", "http|192.168.1.21|2283|"}},
 		// Local DNS or DHCP lists.
 		{"Pi-hole local DNS records", "sources/pihole-custom.list", []string{
 			"|192.168.1.20|0|", "|nas.lan|0|", "|192.168.1.30|0|", "|grafana.lan|0|"}},

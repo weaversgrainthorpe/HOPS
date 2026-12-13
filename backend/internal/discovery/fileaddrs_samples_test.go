@@ -300,3 +300,29 @@ func TestExtractComposeWords(t *testing.T) {
 		}
 	}
 }
+
+// An Nginx Proxy Manager export (its proxy hosts, as its API gives them): each host's names, and the address it
+// forwards to on its port (forward_host and forward_port are written apart, as for nginx's set $upstream_…), so
+// the name and that address are one result; a location's address too. A certificate's names (home.example.com,
+// *.home.example.com) are neither sites nor names the proxy forwards.
+func TestSampleNPMExport(t *testing.T) {
+	// ha.home.example.com forwards to a container (homeassistant:8123): its name is used alone.
+	checkSample(t, sampleWant{file: "npm-proxy-hosts.json", addrs: []string{
+		"|nas.home.example.com|0|", "http|192.168.50.10|5000|", "http|192.168.50.10|5080|",
+		"|grafana.home.example.com|0|", "|grafana.lan|0|", "http|192.168.50.21|3000|", "|ha.home.example.com|0|",
+	}, pairs: []string{
+		"nas.home.example.com>http|192.168.50.10|5000", "grafana.home.example.com>http|192.168.50.21|3000",
+		"grafana.lan>http|192.168.50.21|3000",
+	}, proxySites: 4, noAddress: 1, local: 1})
+}
+
+func TestNPMForwardAddressIsCheckedOnItsPort(t *testing.T) {
+	ex := ExtractAddresses(`[{"domain_names":["nas.example.com"],"forward_scheme":"http","forward_host":"192.0.2.5","forward_port":5000},` +
+		`{"id":3,"provider":"letsencrypt","nice_name":"cert.example.com","domain_names":["cert.example.com","*.example.com"]}]`)
+	if got := fmt.Sprint(hostPorts(ex)); got != "[|nas.example.com|0| http|192.0.2.5|5000|]" {
+		t.Errorf("addresses %s", got)
+	}
+	if ex.ProxySites != 1 || ex.ProxyPatterns != 0 || ex.ProxyNoAddress != 0 {
+		t.Errorf("proxy sites %d, patterns %d, no address %d: want 1 0 0", ex.ProxySites, ex.ProxyPatterns, ex.ProxyNoAddress)
+	}
+}

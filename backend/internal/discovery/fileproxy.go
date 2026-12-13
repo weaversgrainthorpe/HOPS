@@ -115,6 +115,36 @@ type pairCollector struct {
 	// patterns: site names that are patterns, not one site's name (fix round, M-b).
 	patterns    int
 	patternSeen map[string]bool
+	// notSites: names the proxy's settings say aren't a site (an Nginx Proxy Manager certificate's names; at most
+	// maxFileOverflowTracked), taken out of the addresses unless the proxy forwards them somewhere too.
+	notSites map[string]bool
+}
+
+// notSite records n, a name the proxy's settings say isn't a site.
+func (c *pairCollector) notSite(n string) {
+	n = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(n)), ".")
+	if c.notSites == nil {
+		c.notSites = map[string]bool{}
+	}
+	if len(c.notSites) < maxFileOverflowTracked {
+		c.notSites[n] = true
+	}
+}
+
+// dropNotSites takes out of addrs every bare name (no scheme, port or path) that isn't a site (notSites) and that
+// no proxy setting forwards somewhere.
+func (c *pairCollector) dropNotSites(addrs []FileAddress) []FileAddress {
+	if len(c.notSites) == 0 {
+		return addrs
+	}
+	out := addrs[:0:0]
+	for _, a := range addrs {
+		if c.notSites[a.Host] && !c.forwarding[a.Host] && a.Scheme == "" && a.Port == 0 && a.Path == "" {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // assemble records u, put together from settings, as the address its bare host stands for.
@@ -497,7 +527,9 @@ func readProxies(text string, doc any) proxyRead {
 	npmPairs(doc, &c)
 	haproxyPairs(text, &c)
 	apachePairs(text, &c)
-	fix := func(addrs []FileAddress) []FileAddress { return c.useAssembled(c.dropLoopbackUps(addrs)) }
+	fix := func(addrs []FileAddress) []FileAddress {
+		return c.useAssembled(c.dropNotSites(c.dropLoopbackUps(addrs)))
+	}
 	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), local: c.local, tooDeep: deep + c.tooDeep, sites: c.sites(), patterns: c.patterns, fix: fix}
 }
 
@@ -1357,23 +1389,29 @@ func npmPairs(doc any, c *pairCollector) {
 				walk(e, depth+1)
 			}
 		case map[string]any:
-			if dn, ok := t["domain_names"].([]any); ok {
-				host, _ := t["forward_host"].(string)
-				port := 0
-				switch p := t["forward_port"].(type) {
-				case float64:
-					port = int(p)
-				case string:
-					port, _ = strconv.Atoi(p)
+			dn, named := t["domain_names"].([]any)
+			host, forwards := t["forward_host"].(string)
+			switch {
+			case named && !forwards:
+				// Not a proxy host: a certificate's names (or a redirection host's) are no names the proxy
+				// forwards; a certificate's aren't a site either (phase 3.7c d5).
+				if _, cert := t["provider"]; cert {
+					for _, n := range dn {
+						if s, ok := n.(string); ok {
+							c.notSite(s)
+						}
+					}
+					if s, ok := t["nice_name"].(string); ok {
+						c.notSite(s)
+					}
 				}
-				scheme, _ := t["forward_scheme"].(string)
-				tok := host
-				if port > 0 {
-					tok = host + ":" + strconv.Itoa(port)
+			case forwards && !named:
+				// A location of a proxy host: the address it forwards to is checked on its port.
+				if u, ok := npmUpstream(t, host); ok && !loopbackHost(u.Host) {
+					c.assemble(u)
 				}
-				if scheme == "http" || scheme == "https" {
-					tok = scheme + "://" + tok
-				}
+			}
+			if named && forwards {
 				var names []string
 				for _, n := range dn {
 					if s, ok := n.(string); ok {
@@ -1381,10 +1419,15 @@ func npmPairs(doc any, c *pairCollector) {
 					}
 				}
 				var ups []FileAddress
-				if u, ok := parseUpstream(tok); ok {
+				if u, ok := npmUpstream(t, host); ok {
 					ups = []FileAddress{u}
+					// forward_host and forward_port are written apart: the address checked is the one put
+					// together (phase 3.7c d5), as for nginx's set $upstream_….
+					if !loopbackHost(u.Host) {
+						c.assemble(u)
+					}
 				} else {
-					c.unreadable(tok)
+					c.unreadable(npmUpstreamText(t, host))
 				}
 				// With no address HOPS can use, its names are still counted (noAddress).
 				c.add(names, ups)
@@ -1395,6 +1438,32 @@ func npmPairs(doc any, c *pairCollector) {
 		}
 	}
 	walk(doc, 0)
+}
+
+// npmUpstreamText is the address an Nginx Proxy Manager proxy host (or location) t forwards to, as written:
+// forward_scheme://forward_host:forward_port, each part when it is there.
+func npmUpstreamText(t map[string]any, host string) string {
+	port := 0
+	switch p := t["forward_port"].(type) {
+	case float64:
+		port = int(p)
+	case string:
+		port, _ = strconv.Atoi(p)
+	}
+	scheme, _ := t["forward_scheme"].(string)
+	tok := host
+	if port > 0 {
+		tok = host + ":" + strconv.Itoa(port)
+	}
+	if scheme == "http" || scheme == "https" {
+		tok = scheme + "://" + tok
+	}
+	return tok
+}
+
+// npmUpstream is the address t forwards to, when HOPS can read it.
+func npmUpstream(t map[string]any, host string) (FileAddress, bool) {
+	return parseUpstream(npmUpstreamText(t, host))
 }
 
 // maxCaddyJSONDepth: the deepest Caddy JSON routes are followed (a route's
