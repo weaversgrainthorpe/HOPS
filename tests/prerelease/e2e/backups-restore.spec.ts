@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { seedDashboard } from '../helpers';
 
 // A restore in a REAL browser and server (3.6b browser review S10): a working restore through the dialog, with its
@@ -90,7 +90,7 @@ test.describe('restoring a backup', () => {
 				return false;
 			}
 		}, { timeout: 30_000 }).toBe(true);
-		const login = await page.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+		const login = await page.request.post('/api/auth/login', { data: { password: ADMIN_TEST_PASSWORD } });
 		expect(login.ok(), await login.text()).toBe(true);
 		await expect.poll(async () => (await list()).startupPending, { timeout: 20_000 }).toBe(false);
 	}
@@ -114,7 +114,6 @@ c.commit()
 		page = await ctx.newPage();
 		await page.goto('/settings');
 		const signIn = page.getByRole('dialog', { name: 'Sign in' });
-		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
 		await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
 		await signIn.getByLabel('Password', { exact: true }).press('Enter');
 		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });
@@ -191,7 +190,7 @@ c.commit()
 		}, { timeout: 30_000 }).toBe(true);
 		const check = await (await page.request.get('/api/auth/check')).json();
 		if (!check.authenticated) {
-			const login = await page.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+			const login = await page.request.post('/api/auth/login', { data: { password: ADMIN_TEST_PASSWORD } });
 			expect(login.ok(), await login.text()).toBe(true);
 		}
 		expect(await dashboardNames(), 'HOPS goes on with the data it had').toContain('Still here after a failed restore');

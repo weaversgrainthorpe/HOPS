@@ -3,7 +3,7 @@
 // sign-in dialog never opens. This phone has its own session (never the suite's shared one).
 import { test, expect } from './fixtures';
 import { closeContext } from '../helpers';
-import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_TEST_PASSWORD } from '../constants';
 
 const SIGNED_OUT = "You've been signed out. On a phone, HOPS shows your dashboards. To change things, use a tablet or computer.";
 const PANEL = 'Settings needs a bigger screen. Open HOPS on a tablet or computer to change things.';
@@ -21,7 +21,7 @@ test('a touch phone at 375 x 812 with a session: signed out with the message; /s
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    const login = await ctx.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+    const login = await ctx.request.post('/api/auth/login', { data: { password: ADMIN_TEST_PASSWORD } });
     expect(login.ok(), await login.text()).toBe(true);
     expect((await (await ctx.request.get('/api/auth/check')).json()).authenticated, 'this phone has a session').toBe(true);
 
@@ -73,7 +73,7 @@ test('a touch phone with a session opening /settings straight away: one message,
   });
   try {
     const page = await ctx.newPage();
-    const login = await ctx.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+    const login = await ctx.request.post('/api/auth/login', { data: { password: ADMIN_TEST_PASSWORD } });
     expect(login.ok(), await login.text()).toBe(true);
     await page.goto('/settings/backups');
     await expect(page.getByText(PANEL)).toBeVisible();

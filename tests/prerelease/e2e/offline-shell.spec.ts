@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type BrowserContext } from './fixtures';
 import { hopsCommand } from '../hops-bin';
 import { getCsrfToken, closeContext } from '../helpers';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -59,7 +59,7 @@ test.afterEach(() => {
 
 async function signIn(context: BrowserContext) {
   const post = (url: string, data: object, headers = {}) => context.request.post(url, { data, headers });
-  expect((await post('/api/auth/login', { username: ADMIN_USERNAME, password: ADMIN_INITIAL_PASSWORD })).ok()).toBeTruthy();
+  expect((await post('/api/auth/login', { password: ADMIN_INITIAL_PASSWORD })).ok()).toBeTruthy();
   const changed = await post('/api/auth/change-password',
     { oldPassword: ADMIN_INITIAL_PASSWORD, newPassword: ADMIN_TEST_PASSWORD },
     { 'X-CSRF-Token': await getCsrfToken(context) });
@@ -180,7 +180,6 @@ test("the sign-in check fails with the server reached: its words, and a way to s
 
     await notice.getByRole('button', { name: 'Sign in' }).click();
     const dialog = page.getByRole('dialog', { name: 'Sign in' });
-    await dialog.getByLabel('Username').fill(ADMIN_USERNAME);
     await dialog.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
     await dialog.getByLabel('Password', { exact: true }).press('Enter');
     await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible();

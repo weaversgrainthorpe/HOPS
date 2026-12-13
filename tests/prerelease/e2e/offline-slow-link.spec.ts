@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext } from './fixtures';
 import { hopsCommand } from '../hops-bin';
 import { getCsrfToken, closeContext } from '../helpers';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
@@ -77,7 +77,7 @@ test.afterEach(async () => {
 
 async function signIn(context: BrowserContext) {
   const post = (url: string, data: object, headers = {}) => context.request.post(url, { data, headers });
-  expect((await post('/api/auth/login', { username: ADMIN_USERNAME, password: ADMIN_INITIAL_PASSWORD })).ok()).toBeTruthy();
+  expect((await post('/api/auth/login', { password: ADMIN_INITIAL_PASSWORD })).ok()).toBeTruthy();
   const changed = await post('/api/auth/change-password',
     { oldPassword: ADMIN_INITIAL_PASSWORD, newPassword: ADMIN_TEST_PASSWORD },
     { 'X-CSRF-Token': await getCsrfToken(context) });

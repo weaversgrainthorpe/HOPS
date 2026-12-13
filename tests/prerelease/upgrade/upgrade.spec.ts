@@ -1872,7 +1872,7 @@ test('a 3.1.0 backup restores in the candidate through the Restore dialog, with 
 	const ctx = await browser.newContext();
 	try {
 		const page = await ctx.newPage();
-		const login = await page.request.post(`${BASE}/api/auth/login`, { data: { username: 'admin', password: PASSWORD } });
+		const login = await page.request.post(`${BASE}/api/auth/login`, { data: { password: PASSWORD } });
 		expect(login.ok(), await login.text()).toBe(true);
 		const bootBefore = (await (await fetch(`${BASE}/api/health`)).json()).bootId as string;
 		expect(bootBefore, 'the candidate says which start it is').toMatch(/^[0-9a-f]{16}$/);
@@ -1898,10 +1898,10 @@ test('a 3.1.0 backup restores in the candidate through the Restore dialog, with 
 	}
 
 	// The new password signs in; the one before the restore, and the one in 3.1.0's backup, don't.
-	const old = await new Api().call('POST', '/api/auth/login', JSON.stringify({ username: 'admin', password: PASSWORD }), true);
+	const old = await new Api().call('POST', '/api/auth/login', JSON.stringify({ password: PASSWORD }), true);
 	expect(old.status, 'the password from before the restore no longer signs in').toBe(401);
 	api = new Api();
-	const res = await api.call('POST', '/api/auth/login', JSON.stringify({ username: 'admin', password: RESTORE_PASSWORD }), true);
+	const res = await api.call('POST', '/api/auth/login', JSON.stringify({ password: RESTORE_PASSWORD }), true);
 	expect(res.ok, `the new admin password signs in: ${res.status} ${await res.text()}`).toBe(true);
 	// The dashboards are the backup's: the deleted one is back, and all are as the upgrade made them.
 	expect(await comparedTrees(), "the restored dashboards are 3.1.0's backup, upgraded").toEqual(upgraded);

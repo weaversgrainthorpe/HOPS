@@ -7,7 +7,7 @@ import { getCsrfToken, closeContext, seedDashboard } from '../helpers';
 import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { refuseOutsideHops } from './outsideHops';
 import { hopsCommand } from '../hops-bin';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // Every uploaded icon is in the library (Batch I, 2026-11-08), in a REAL browser and server at
 // 1280 px: an icon uploaded from a tile's editor is in Settings › Icons and the picker's
@@ -233,7 +233,6 @@ c.commit()
 		const page = await ctx.newPage();
 		await page.goto('/settings/icons');
 		const dlg = page.getByRole('dialog', { name: 'Sign in' });
-		await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
 		await dlg.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
 		await dlg.getByLabel('Password', { exact: true }).press('Enter');
 		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });

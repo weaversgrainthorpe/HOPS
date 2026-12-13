@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getCsrfToken, setSetting, closeContext, seedDashboard } from '../helpers';
 import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // The upload limits read plainly,
 // in MB, with no "min"; a value under 1 MB (or empty/invalid) is refused and not saved; a stored
@@ -254,7 +254,6 @@ c.commit()
 		try {
 			await page.goto('/settings/global');
 			const signIn = page.getByRole('dialog', { name: 'Sign in' });
-			await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
 			await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
 			await signIn.getByLabel('Password', { exact: true }).press('Enter');
 			await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });

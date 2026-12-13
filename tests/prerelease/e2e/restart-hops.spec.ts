@@ -4,7 +4,7 @@ import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // Settings › Global settings: saved against in use, Restart HOPS, and the port lock-out care, in a
 // REAL browser and server. This starts its own HOPS on its own data directory (a restart would
@@ -84,7 +84,6 @@ test.describe('Restart HOPS and the port', () => {
 		page = await ctx.newPage();
 		await page.goto('/settings');
 		const signIn = page.getByRole('dialog', { name: 'Sign in' });
-		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
 		await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
 		await signIn.getByLabel('Password', { exact: true }).press('Enter');
 		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });
@@ -131,7 +130,7 @@ test.describe('Restart HOPS and the port', () => {
 		// Another browser signs in: the question says so, with how recently it was active ("the admin", never "you").
 		const other = await page.context().browser()!.newContext({ baseURL: BASE, storageState: { cookies: [], origins: [] } });
 		try {
-			const login = await other.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+			const login = await other.request.post('/api/auth/login', { data: { password: ADMIN_TEST_PASSWORD } });
 			expect(login.ok()).toBe(true);
 			await restartPanel().getByRole('button', { name: 'Restart HOPS' }).click();
 			await expect(ask).toContainText('Also affected: the admin is signed in on 1 other browser (active just now). Anyone viewing a dashboard will see it reload.');

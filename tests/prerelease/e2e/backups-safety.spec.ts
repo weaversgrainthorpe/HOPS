@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDashboardViaUI } from '../helpers';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // Backups never fail silently in a REAL browser and server. This starts its
 // own HOPS on its own data directory whose backups folder is made read-only after the first
@@ -105,7 +105,6 @@ c.commit()
 		page = await ctx.newPage();
 		await page.goto('/settings');
 		const signIn = page.getByRole('dialog', { name: 'Sign in' });
-		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
 		await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
 		await signIn.getByLabel('Password', { exact: true }).press('Enter');
 		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });
@@ -279,7 +278,6 @@ c.commit()
 		// signing in it shows the restored state, with no "a restore is waiting" (Task 62).
 		const signIn = page.getByRole('dialog', { name: 'Sign in' });
 		await expect(signIn).toBeVisible({ timeout: 15_000 });
-		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
 		// The backup's own password is never used: the one given in the Restore dialog signs in.
 		await signIn.getByLabel('Password', { exact: true }).fill(RESTORED_PASSWORD);
 		await signIn.getByLabel('Password', { exact: true }).press('Enter');

@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Browser } from './fi
 import { getCsrfToken, flourishesDone, login, longPress, readDashboard, seedDashboard, signInDialog, setSetting, closeContext } from '../helpers';
 import readCases from '../../../backend/internal/api/testdata/read_cases.generated.json' with { type: 'json' };
 import type { Background, Dashboard as WireDashboard, Folder, Item as WireItem, Placement, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
-import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_TEST_PASSWORD } from '../constants';
 
 // Editing changes, in a REAL browser: selection rendering, compositing (pixels) and layout need Chromium.
 
@@ -303,8 +303,7 @@ test.describe('editing changes in a real browser', () => {
     await pencil.click();
     const dlg = page.getByRole('dialog', { name: 'Sign in' });
     await expect(dlg).toBeVisible();
-    await expect(dlg.getByLabel('Username')).toBeFocused();
-    await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
+    await expect(dlg.getByLabel('Password', { exact: true })).toBeFocused();
     await dlg.getByLabel('Password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
     await dlg.getByLabel('Password', { exact: true }).press('Enter');
     await expect(dlg).toHaveCount(0);
@@ -321,10 +320,9 @@ test.describe('editing changes in a real browser', () => {
       // A wrong password: the error is in the dialog, which stays open; nothing else changes.
       await anon.getByRole('button', { name: 'Enter edit mode' }).click();
       const dlg = anon.getByRole('dialog', { name: 'Sign in' });
-      await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
       await dlg.getByLabel('Password', { exact: true }).fill('definitely-wrong');
       await dlg.getByRole('button', { name: 'Sign in' }).click();
-      await expect(dlg.getByRole('alert')).toContainText('check your username and password');
+      await expect(dlg.getByRole('alert')).toContainText('That password is wrong');
       await expect(dlg).toBeVisible();
       await dlg.getByRole('button', { name: 'Cancel' }).click();
       await expect(dlg).toHaveCount(0);
@@ -850,17 +848,16 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       const dlg = anon.getByRole('dialog', { name: 'Sign in' });
       await expect(dlg).toBeVisible();
       await expect(dlg).toContainText('Sign in to open Settings.');
-      await expect(dlg.getByLabel('Username')).toBeFocused();
+      await expect(dlg.getByLabel('Password', { exact: true })).toBeFocused();
       // Nothing admin shows behind the dialog: no sidebar, no dashboard list.
       await expect(anon.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0);
       await expect(anon.getByRole('button', { name: 'New dashboard' })).toHaveCount(0);
 
       // A wrong password: the reason shows once, in the dialog (no second copy in a toast), and
       // the cursor is back in the password field.
-      await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
       await dlg.getByLabel('Password', { exact: true }).fill('definitely-wrong');
       await dlg.getByLabel('Password', { exact: true }).press('Enter');
-      await expect(dlg.getByRole('alert')).toContainText('check your username and password');
+      await expect(dlg.getByRole('alert')).toContainText('That password is wrong');
       await expect(anon.locator('.toast-error')).toHaveCount(0);
       await expect(dlg.getByLabel('Password', { exact: true })).toBeFocused();
       await expect(dlg).toBeVisible();
@@ -1171,7 +1168,6 @@ test.describe('one sign-in dialog at a time: navigating closes the pencil\'s', (
       expect(await anon.locator('form').count(), 'one sign-in form in the page').toBe(1);
 
       // The footer's Sign in button (not Enter) submits this dialog's own form.
-      await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
       await dlg.getByLabel('Password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
       await dlg.getByRole('button', { name: 'Sign in' }).click();
       await expect(dlg).toHaveCount(0);
@@ -1214,7 +1210,6 @@ test.describe('one sign-in dialog at a time: navigating closes the pencil\'s', (
       await anon.getByRole('button', { name: 'Enter edit mode' }).click();
       const dlg = anon.getByRole('dialog', { name: 'Sign in' });
       await expect(dlg).toHaveCount(1);
-      await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
       await dlg.getByLabel('Password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
       await dlg.getByRole('button', { name: 'Sign in' }).click();
       await expect(dlg).toHaveCount(0);

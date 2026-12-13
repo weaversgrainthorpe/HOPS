@@ -37,7 +37,7 @@ test('protected endpoints reject unauthenticated GET with 401', async ({ request
 test('protected mutation without CSRF token fails', async ({ request }) => {
   // Login to get a session cookie but skip the X-CSRF-Token header
   const login = await request.post('/api/auth/login', {
-    data: { username: 'admin', password: 'TestPass123!' },
+    data: { password: 'TestPass123!' },
   });
   expect(login.ok()).toBeTruthy();
 
@@ -100,7 +100,7 @@ test('login rate limit fires after burst of bad passwords', async ({ request, pl
   let sawRateLimit = false;
   for (let i = 0; i < 6; i++) {
     const r = await request.post('/api/auth/login', {
-      data: { username: 'admin', password: 'definitely-wrong' },
+      data: { password: 'definitely-wrong' },
     });
     if (r.status() === 429) {
       sawRateLimit = true;

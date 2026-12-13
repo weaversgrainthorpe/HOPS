@@ -13,7 +13,6 @@ export async function signIn(base, args = []) {
   await page.goto(base + '/settings');
   const dlg = page.getByRole('dialog', { name: 'Sign in' });
   await dlg.waitFor({ timeout: 15_000 });
-  await dlg.getByLabel('Username').fill('admin');
   const first = !(await signInWith(page, dlg, DEMO));
   if (first) {
     await signInWith(page, dlg, INITIAL, true);

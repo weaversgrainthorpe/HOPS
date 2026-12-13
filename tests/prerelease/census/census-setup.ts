@@ -16,7 +16,7 @@
 
 import * as fs from 'node:fs';
 import { test as setup, expect, type Page } from '@playwright/test';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { AUTH_FILE, SEED_FILE, type Seed } from './paths';
 import { seedDashboard, uniquePng } from '../helpers';
 import type { CategoryAddedAnswer, Item as WireItem, Link, PictureAdded } from '../../../frontend/src/lib/generated/wire';
@@ -40,7 +40,6 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
   await page.goto('/settings');
   const dlg = page.getByRole('dialog', { name: 'Sign in' });
   await expect(dlg).toBeVisible({ timeout: 10_000 });
-  await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
   await dlg.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
   await dlg.getByLabel('Password', { exact: true }).press('Enter');
   await expect(dlg).toHaveCount(0);

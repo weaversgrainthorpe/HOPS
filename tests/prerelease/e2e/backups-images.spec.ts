@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { seedDashboard } from '../helpers';
 import type { PictureList, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
@@ -117,7 +117,7 @@ test.describe('backups keep their images', () => {
 		// A backup never holds a sign-in, so a restore signs everyone out: sign in again.
 		const check = await (await page.request.get('/api/auth/check')).json();
 		expect(check.authenticated, 'the restore signed this browser out').toBe(false);
-		const login = await page.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+		const login = await page.request.post('/api/auth/login', { data: { password: ADMIN_TEST_PASSWORD } });
 		expect(login.ok(), await login.text()).toBe(true);
 		// The new start makes its start-up backup in the background (Task 199, B1): wait until the list says it is
 		// made, so a count read next is the settled one, not one the start-up backup then joins.
@@ -185,7 +185,6 @@ c.commit()
 		page = await ctx.newPage();
 		await page.goto('/settings');
 		const signIn = page.getByRole('dialog', { name: 'Sign in' });
-		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
 		await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
 		await signIn.getByLabel('Password', { exact: true }).press('Enter');
 		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });

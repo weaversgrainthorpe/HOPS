@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import jsQR from 'jsqr';
 import { openSettings, closeContext } from '../helpers';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // A dashboard's QR code has the HOPS
 // bunny in its centre, in the modal and in the downloaded SVG, and it still decodes.
@@ -180,7 +180,6 @@ c.commit()
 		const page = await ctx.newPage();
 		await page.goto('/settings/global');
 		const dlg = page.getByRole('dialog', { name: 'Sign in' });
-		await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
 		await dlg.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
 		await dlg.getByLabel('Password', { exact: true }).press('Enter');
 		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });

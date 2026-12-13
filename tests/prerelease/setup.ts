@@ -1,5 +1,5 @@
 import { test as setup, expect } from '@playwright/test';
-import { ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from './constants';
+import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from './constants';
 
 // Test fixtures. The fresh hops process starts with the default admin/admin
 // credentials and the forced-password-change modal pinned. This setup walks
@@ -14,7 +14,6 @@ setup('authenticate and save state', async ({ page }) => {
   await page.goto('/settings');
   const dlg = page.getByRole('dialog', { name: 'Sign in' });
   await expect(dlg).toBeVisible({ timeout: 10_000 });
-  await dlg.getByLabel('Username').fill(ADMIN_USERNAME);
   await dlg.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
   await dlg.getByLabel('Password', { exact: true }).press('Enter');
   await expect(dlg).toHaveCount(0);

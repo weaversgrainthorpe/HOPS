@@ -1,6 +1,6 @@
 import type { Page, APIRequestContext, BrowserContext, Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from './constants';
+import { ADMIN_TEST_PASSWORD } from './constants';
 // The editing width's media query, the product's own (Task 109: 719 px and narrower can't edit), so a change to
 // the 720 px rule is followed here too.
 import { EDIT_QUERY } from '../../frontend/src/lib/stores/phoneScreen';
@@ -87,12 +87,14 @@ export async function apiRequest(
 
 /**
  * Sign in through the in-place sign-in dialog (the same one the dashboard pencil and Settings
- * open), which must already be showing. Resolves once the dialog has closed.
+ * open), which must already be showing. Resolves once the dialog has closed. HOPS has one admin,
+ * so the dialog asks only for the password: every spec that signs in here checks there is no user
+ * name to type.
  */
-export async function signInDialog(page: Page, username = ADMIN_USERNAME, password = ADMIN_TEST_PASSWORD) {
+export async function signInDialog(page: Page, password = ADMIN_TEST_PASSWORD) {
   const dlg = page.getByRole('dialog', { name: 'Sign in' });
   await expect(dlg).toBeVisible();
-  await dlg.getByLabel('Username').fill(username);
+  await expect(dlg.getByLabel(/user ?name/i)).toHaveCount(0);
   await dlg.getByLabel('Password', { exact: true }).fill(password);
   await dlg.getByLabel('Password', { exact: true }).press('Enter');
   await expect(dlg).toHaveCount(0);
@@ -284,9 +286,9 @@ export async function deleteDashboardsNamed(page: Page, names: string[]) {
  * that need to start unauthenticated). Settings is the admin home: logged out, it asks for the
  * password in place.
  */
-export async function login(page: Page, username = ADMIN_USERNAME, password = ADMIN_TEST_PASSWORD) {
+export async function login(page: Page, password = ADMIN_TEST_PASSWORD) {
   await page.goto('/settings');
-  await signInDialog(page, username, password);
+  await signInDialog(page, password);
   // /settings opens its first page, Dashboards, signed in.
   await expect(page).toHaveURL(/\/settings\/dashboards$/);
   await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
