@@ -866,7 +866,6 @@ export interface DomainCheck {
 /** Go: store.ResultPath */
 export interface ResultPath {
   url: string;
-  checked: boolean;
 }
 
 /** Go: store.LeftOut */

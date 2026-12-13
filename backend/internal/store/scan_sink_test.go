@@ -343,9 +343,9 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 		{Group: discovery.FileGroupLookup, Address: "http://later.example.com", Reason: scanfacts.FileNotLookedUp},
 		{Group: discovery.FileGroupLookup, Address: "http://meta.example.com", Reason: scanfacts.FileNameBlocked},
 		{Group: discovery.FileGroupNotChecked, Address: a + "a", Reason: scanfacts.FileNotChecked},
-		{Group: discovery.FileGroupNotChecked, Address: "https://late.example.com", Reason: scanfacts.FileSiteLimit},
+		{Group: discovery.FileGroupNotChecked, Address: "https://late.example.com", Reason: scanfacts.FileAddressLimit},
 		{Group: discovery.FileGroupNotChecked, Address: "http://192.0.2.10", Reason: scanfacts.FileTestBuildOnly},
-		{Group: discovery.FileGroupOtherPath, Address: a + "b", Reason: scanfacts.FileOtherPath, Link: a},
+		{Group: discovery.FileGroupSamePage, Address: a + "b", Reason: scanfacts.FileSamePage, Link: a},
 		{Group: discovery.FileGroupNotPage, Address: a + "c", Reason: scanfacts.FileOutside},
 		{Group: discovery.FileGroupNotPage, Address: a + "d", Reason: scanfacts.FileRedirectNoAnswer, Target: "192.168.1.20:9",
 			NoAnswer: scanfacts.NoAnswerRefused},
@@ -394,7 +394,7 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 			}
 		}
 	}
-	want := map[string]int{discovery.FileGroupOtherPath: 1, discovery.FileGroupBehind: 1,
+	want := map[string]int{discovery.FileGroupSamePage: 1, discovery.FileGroupBehind: 1,
 		discovery.FileGroupLookup: 4, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 17,
 		discovery.FileGroupNotChecked: 3, discovery.FileGroupNotRead: 3} // not read: the upload's count, not the hosts listed
 	if !reflect.DeepEqual(got.FileGroupCounts, want) {

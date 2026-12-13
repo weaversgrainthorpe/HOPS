@@ -11,10 +11,10 @@ import (
 // over 999 (R5-5b, tenet 12).
 func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 	// The file check's counts line (phase 3.7b, b5): right at 1, "results" (the store's words never say "row").
-	counts := map[string]int{discovery.FileGroupOtherPath: 1, discovery.FileGroupBehind: 1, discovery.FileGroupLookup: 1, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 1,
+	counts := map[string]int{discovery.FileGroupSamePage: 1, discovery.FileGroupBehind: 1, discovery.FileGroupLookup: 1, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 1,
 		discovery.FileGroupNotChecked: 1, discovery.FileGroupNotRead: 1}
 	w := fileCountsWords(8, 1, counts, 0)
-	for _, want := range []string{"1 became a result", "1 is another path of a result", "1 is behind your proxy",
+	for _, want := range []string{"1 became a result", "1 opened the same page as another address", "1 is behind your proxy",
 		"1 wasn't checked", "1 wasn't read"} {
 		if !strings.Contains(w, want) {
 			t.Errorf("file counts at 1: %q lacks %q", w, want)
@@ -27,7 +27,7 @@ func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 		counts[k] = 1500
 	}
 	w = fileCountsWords(15000, 1500, counts, 0)
-	if strings.Contains(w, "1500") || !strings.Contains(w, "15,000 addresses: 1,500 became results, 1,500 are other paths of a result") {
+	if strings.Contains(w, "1500") || !strings.Contains(w, "15,000 addresses: 1,500 became results, 1,500 opened the same page as another address") {
 		t.Errorf("file counts over 999: %q", w)
 	}
 

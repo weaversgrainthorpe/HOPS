@@ -37,8 +37,11 @@ type FileAddress struct {
 // Extracted is what ExtractAddresses found in a text.
 type Extracted struct {
 	Addresses []FileAddress // unique, in first-seen order, credentials/query/fragment already dropped; at most maxFileAddresses
-	Paths     []string      // unique path-like words ("/pgadmin4"), at most 50
-	NmapOther int           // nmap open ports that are not web services (TCP and UDP)
+	// Repeats: each further time the file has an address of Addresses, in the order seen (checked once; listed as
+	// opening the same page). Addresses and Repeats together are at most maxFileAddresses.
+	Repeats   []FileAddress
+	Paths     []string // unique path-like words ("/pgadmin4"), at most 50
+	NmapOther int      // nmap open ports that are not web services (TCP and UDP)
 	// NotRead counts the addresses past the caps that were not read: past
 	// maxFileAddresses in all, or past maxNmapWebPortsPerHost on one nmap
 	// host. The caller must say so ("n more addresses in the file weren't
@@ -256,11 +259,13 @@ func ExtractAddresses(text string) Extracted {
 	return scanText(text, nil)
 }
 
-// addrSet collects unique addresses in first-seen order, at most
-// maxFileAddresses; a new address past that is counted in notRead.
+// addrSet collects unique addresses in first-seen order, and each further time
+// one comes again (repeats), at most maxFileAddresses in all; an address past
+// that is counted in notRead.
 type addrSet struct {
 	seen     map[FileAddress]bool
 	list     []FileAddress
+	repeats  []FileAddress
 	overflow map[FileAddress]bool
 	notRead  int
 	// cutHosts: the host names not read, by why (at most maxNotReadHosts).
@@ -273,15 +278,35 @@ func (s *addrSet) add(a FileAddress) {
 	if s.seen == nil {
 		s.seen = map[FileAddress]bool{}
 	}
-	if s.seen[a] {
+	if len(s.list)+len(s.repeats) >= maxFileAddresses {
+		s.cut(a, scanfacts.FileNotReadTooMany)
 		return
 	}
-	if len(s.list) >= maxFileAddresses {
-		s.cut(a, scanfacts.FileNotReadTooMany)
+	if s.seen[a] {
+		s.repeats = append(s.repeats, a)
 		return
 	}
 	s.seen[a] = true
 	s.list = append(s.list, a)
+}
+
+// repeatsIn is the repeats of the addresses in list (the set's own list after a proxy reader changed it: a repeat
+// of an address it took out goes with it).
+func (s *addrSet) repeatsIn(list []FileAddress) []FileAddress {
+	if len(s.repeats) == 0 {
+		return nil
+	}
+	in := make(map[FileAddress]bool, len(list))
+	for _, a := range list {
+		in[a] = true
+	}
+	var out []FileAddress
+	for _, a := range s.repeats {
+		if in[a] {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // cut counts an address that was not read (once, while the overflow memory
@@ -335,7 +360,8 @@ func scanText(text string, doc any) Extracted {
 		paths.collect(chunk)
 	})
 	pr := readProxies(text, doc)
-	return Extracted{Addresses: pr.fix(set.list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
+	list := pr.fix(set.list)
+	return Extracted{Addresses: list, Repeats: set.repeatsIn(list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
 		Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep,
 		ProxySites: pr.sites, ProxyPatterns: pr.patterns}
 }
@@ -374,7 +400,7 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 		local: pairs.unreadable,
 		deep:  func(n int) { deep += n },
 	})
-	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
+	return Extracted{Addresses: set.list, Repeats: set.repeats, Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
 		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyLocal: pairs.local, ProxyTooDeep: deep,
 		ProxySites: pairs.sites(), ProxyPatterns: pairs.patterns}
 }
@@ -785,7 +811,7 @@ func parseNmapXML(text string) (Extracted, error) {
 	if !sawRun {
 		return Extracted{}, errors.New("no <nmaprun> element")
 	}
-	ex.Addresses, ex.NotRead, ex.NotReadHosts = set.list, set.notRead, set.cutHosts
+	ex.Addresses, ex.Repeats, ex.NotRead, ex.NotReadHosts = set.list, set.repeats, set.notRead, set.cutHosts
 	return ex, nil
 }
 
@@ -941,7 +967,7 @@ func parseNmapGrepable(text string) Extracted {
 		}
 		webPorts[hp.hosts[0]] = hp.webPorts
 	}
-	ex.Addresses, ex.NotRead, ex.NotReadHosts = set.list, set.notRead, set.cutHosts
+	ex.Addresses, ex.Repeats, ex.NotRead, ex.NotReadHosts = set.list, set.repeats, set.notRead, set.cutHosts
 	return ex
 }
 
@@ -1114,3 +1140,7 @@ func lookupVerdict(ctx context.Context, name string, lookup func(context.Context
 	}
 	return verdictNotHome
 }
+
+// FileAddressCount is how many addresses ex read from its file, and how many it didn't (NotRead): what the
+// upload's answer and the check's counts call the file's addresses.
+func FileAddressCount(ex Extracted) int { return len(ex.Addresses) + len(ex.Repeats) + ex.NotRead }

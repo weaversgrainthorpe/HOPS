@@ -286,14 +286,14 @@ func fileEntryWords(e FileEntry) string {
 		w = discovery.NameBlockedText
 	case scanfacts.FileNotChecked:
 		w = discovery.NotCheckedText
-	case scanfacts.FileSiteLimit:
-		w = discovery.SiteLimitText
+	case scanfacts.FileAddressLimit:
+		w = discovery.AddressLimitText
 	case scanfacts.FileTestBuildOnly:
 		w = discovery.TestBuildOnlyText
 	case scanfacts.FileIntoHome:
 		w = discovery.IntoHomeText
-	case scanfacts.FileOtherPath:
-		w = discovery.OtherPathText + e.Link
+	case scanfacts.FileSamePage:
+		w = discovery.SamePageText(e.Link)
 	case scanfacts.FileOutside:
 		w = discovery.OutsideHomeText
 	case scanfacts.FileRedirectNoAnswer:
@@ -326,7 +326,7 @@ func fileEntryWords(e FileEntry) string {
 // fileGroupWords is how the counts line says each group's addresses, in the results page's order: what they did,
 // agreeing with 1 or more.
 var fileGroupWords = []struct{ group, one, many string }{
-	{discovery.FileGroupOtherPath, "is another path of a result", "are other paths of a result"},
+	{discovery.FileGroupSamePage, "opened the same page as another address", "opened the same page as another address"},
 	{discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy"},
 	{discovery.FileGroupLookup, "had a name HOPS couldn't look up or use", "had a name HOPS couldn't look up or use"},
 	{discovery.FileGroupNoAnswer, "didn't answer", "didn't answer"},
@@ -337,7 +337,7 @@ var fileGroupWords = []struct{ group, one, many string }{
 
 // fileCountsWords is a file check's counts line: of found addresses, rows became results (the file's own
 // addresses, not a path word's finds) and the rest went to the groups in counts; limited of them were past the
-// most sites HOPS checks from one file (FileSiteLimit). Only the groups that aren't 0 are named (owner feedback
+// most addresses HOPS checks from one file (FileAddressLimit). Only the groups that aren't 0 are named (owner feedback
 // 2026-12-12); a group absent from counts (every group counted from the saved addresses when they couldn't all be
 // saved) is "an unknown number", never 0 and never left out (R2). When no
 // address became a result, the line leads with that and why, and says what the admin can do. Every count is in the
@@ -394,24 +394,24 @@ func fileCountsWords(found, rows int, counts map[string]int, limited int) string
 		w = "Your file had " + counted.Words(found, "address", "addresses") + ": " +
 			joinAnd(append([]string{counted.Words(rows, "became a result", "became results")}, parts...)) + "."
 	}
-	return w + siteLimitWords(counts, limited)
+	return w + addressLimitWords(counts, limited)
 }
 
-// siteLimitWords is the counts line's sentence for the addresses past the most sites HOPS checks from one file, and
+// addressLimitWords is the counts line's sentence for the addresses past the most HOPS checks from one file, and
 // how to check them; "" for none. Their number is said only when the Not checked group's count is known.
-func siteLimitWords(counts map[string]int, limited int) string {
+func addressLimitWords(counts map[string]int, limited int) string {
 	if limited == 0 {
 		return ""
 	}
-	lead := " Your file had more than " + counted.Text(discovery.FileSiteLimit) + " sites, the most HOPS checks from one file, so "
+	lead := " HOPS checks at most " + counted.Text(discovery.FileAddressLimit) + " addresses from one file, so "
 	const where = " and check it on Settings › Discovery › Sites from a file."
 	if _, known := counts[discovery.FileGroupNotChecked]; !known {
-		return lead + "the addresses of the rest weren't checked: to check them, put them in a file of their own" + where
+		return lead + "the rest weren't checked: to check them, put them in a file of their own" + where
 	}
 	if limited == 1 {
-		return lead + "1 of its addresses wasn't checked: to check it, put it in a file of its own" + where
+		return lead + "1 of them wasn't checked: to check it, put it in a file of its own" + where
 	}
-	return lead + counted.Text(limited) + " of its addresses weren't checked: to check them, put them in a file of their own" + where
+	return lead + counted.Text(limited) + " of them weren't checked: to check them, put them in a file of their own" + where
 }
 
 // soleGroup is the index in fileGroupWords of the one group counts names (known and not 0), or -1.

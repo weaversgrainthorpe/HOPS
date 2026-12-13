@@ -785,7 +785,7 @@ describe('a check of the addresses in your file', () => {
     serve(fileScan({
       progressTotal: 2, progressDone: 2,
       results: [
-        fileRow(1, 'http://wiki.lan/grafana', 'http://wiki.lan/grafana/', { paths: [{ url: 'http://wiki.lan/grafana/d/long', checked: false }] }),
+        fileRow(1, 'http://wiki.lan/grafana', 'http://wiki.lan/grafana/', { pathWord: true, paths: [{ url: 'http://wiki.lan/grafana/d/long' }] }),
         fileRow(2, 'sonarr.example.com', 'https://sonarr.example.com/', { behind: ['192.0.2.10:8003'] }),
       ],
     }));
@@ -844,12 +844,13 @@ describe('a check of the addresses in your file', () => {
     expect((await screen.findByTestId('name-no-site-note')).textContent).toBe('its name radarr.example.com gave no site, so this address is used');
   });
 
-  it("a site's other paths are offered in its address box, and choosing one saves it as the row's link", async () => {
+  it("a row found by trying the file's path words offers the other pages found there, and choosing one saves it as the row's link", async () => {
     const { container } = render(Page);
-    const pick = (await screen.findByLabelText('Path for svc-1')) as HTMLSelectElement;
+    const pick = (await screen.findByLabelText('Other addresses for svc-1')) as HTMLSelectElement;
+    expect(pick.closest('label')?.textContent).toMatch(/^Other addresses:/);
     expect([...pick.options].map((o) => o.value)).toEqual(['http://wiki.lan/grafana/', 'http://wiki.lan/grafana/d/long']);
-    expect([...pick.options].map((o) => o.textContent)).toEqual(['http://wiki.lan/grafana/', 'http://wiki.lan/grafana/d/long (not checked)']);
-    expect(screen.getByTestId('paths-unchecked').textContent).toContain('marked "not checked" weren\'t checked');
+    expect([...pick.options].map((o) => o.textContent)).toEqual(['http://wiki.lan/grafana/', 'http://wiki.lan/grafana/d/long']);
+    expect(screen.queryByTestId('paths-unchecked')).toBeNull();
     await fireEvent.change(pick, { target: { value: 'http://wiki.lan/grafana/d/long' } });
     await waitFor(() => expect(m.setResult).toHaveBeenCalledWith(1, { edits: expect.objectContaining({ url: 'http://wiki.lan/grafana/d/long' }) }));
     const box = container.querySelector('tbody[data-result-id="1"] .input-with-icon input') as HTMLInputElement;
@@ -1067,9 +1068,9 @@ describe('a file check: where every address went (Task 142)', () => {
     serve(fileScan({
       results: [fileRow(1, 'http://wiki.lan/', 'http://wiki.lan/'), fileRow(2, 'http://jellyfin.lan/', 'http://jellyfin.lan/'), fileRow(3, '', 'http://proxy.lan/grafana/', { pathWord: true })],
       file: { ...facts({ found: 9, notRead: 1, nmapOther: 2 }), countsWords: 'Your file had 9 addresses: 2 are sites in the list below, and each other one is in a group below.' },
-      fileGroupCounts: { 'other-path': 1, lookup: 1, 'no-answer': 1, 'not-page': 1, 'not-read': 3 },
+      fileGroupCounts: { 'same-page': 1, lookup: 1, 'no-answer': 1, 'not-page': 1, 'not-read': 3 },
       fileEntries: [
-        entry('other-path', 'http://wiki.lan/old', 'another path of http://wiki.lan/'),
+        entry('same-page', 'http://wiki.lan/old', 'Opens the same page as http://wiki.lan/, so they share one result.'),
         entry('lookup', 'flaky.example.com', "HOPS couldn't look up its name"),
         entry('no-answer', 'http://192.0.2.4:81', 'nothing answered'),
         entry('not-page', 'http://proxy.lan', "Its page wasn't found (404)"),
@@ -1083,7 +1084,7 @@ describe('a file check: where every address went (Task 142)', () => {
     );
     const lines = [...box.querySelectorAll('ul.lines > li')].map((li) => (li.querySelector('summary')?.textContent ?? li.textContent ?? '').replace(/\s+/g, ' ').trim());
     expect(lines).toEqual([
-      'Other paths of a site in the list (1)', "Name couldn't be looked up or used (1)", "Didn't answer (1)",
+      'Same page as another address in your file (1)', "Name couldn't be looked up or used (1)", "Didn't answer (1)",
       'Answered, but not with a page you can open (1)', 'Not read (3)',
     ]);
     expect(screen.queryByTestId('file-line-public')).toBeNull();

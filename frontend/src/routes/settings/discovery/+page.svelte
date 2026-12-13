@@ -47,7 +47,7 @@
   import DiscoveryRowIcon from '$lib/components/admin/DiscoveryRowIcon.svelte';
   import { provideIconEntries } from '$lib/icons/iconPointer';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, clearScanQuestion, clearWhyNot, cancelToast, fileWarningLines, rowPaths, rowPathsChecked, behindNote, nameNoSiteNote, certNote } from '$lib/settings/fileSites';
+  import { isFileScan, fileRowAddress, SCAN_KIND, progressText, clearScanQuestion, clearWhyNot, cancelToast, fileWarningLines, rowPaths, behindNote, nameNoSiteNote, certNote } from '$lib/settings/fileSites';
   import { domainSwitch, domainSummary } from '$lib/settings/domainLinks';
   import type { TileItem } from '$lib/types';
   import type { DetectorSave, PictureEntry } from '$lib/generated/wire';
@@ -122,7 +122,7 @@
   });
   const resultsFiltered = $derived(visibleResults.length < results.length);
   // Already on your dashboards (Task 142; on the row since Task 146): a row whose Tile address (as shown)
-  // or one of its other paths is a tile's web address on any dashboard (Task 164) stays in its place in the list, marked "Already a tile (n)" with a closed list
+  // or one of its other addresses is a tile's web address on any dashboard (Task 164) stays in its place in the list, marked "Already a tile (n)" with a closed list
   // of those tiles (each with Locate), unticked and never ticked by Select all (it would be a duplicate).
   // It can still be ticked by hand. Read from the dashboards HOPS holds; when they can't be read, that
   // is said and no row is marked. (A row whose own address is a tile's is Added: HOPS says so, and it is read-only.)
@@ -799,23 +799,17 @@
                   {/if}
                 </InputWithIcon>
                 {#if rowPaths(r).length > 0 && !isAdded}
-                  <!-- One row per site (Task 142): its other paths from the file, one click away (Your
-                       domain's switch, below, does the same for the link by name). -->
+                  <!-- A row found by trying the file's path words: the other pages found on that site (each checked),
+                       one click away (Your domain's switch, below, does the same for the link by name). -->
                   {@const choices = [r.url, ...rowPaths(r)]}
-                  {@const checkedPaths = rowPathsChecked(r)}
-                  {@const unchecked = rowPaths(r).filter((c) => !checkedPaths.has(c)).length}
-                  <!-- Never unverified as verified (fix round 1, I5): a path HOPS didn't check says so. -->
                   <div class="muted small path-choice" data-testid="path-choice">
-                    <label>Other paths:
-                      <select class="path-select" aria-label={`Path for ${rowName}`} value={choices.includes(addr) ? addr : ''}
+                    <label>Other addresses:
+                      <select class="path-select" aria-label={`Other addresses for ${rowName}`} value={choices.includes(addr) ? addr : ''}
                         onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) useLink(r, v); }}>
                         {#if !choices.includes(addr)}<option value="">(typed)</option>{/if}
-                        {#each choices as c (c)}<option value={c}>{c === r.url || checkedPaths.has(c) ? c : `${c} (not checked)`}</option>{/each}
+                        {#each choices as c (c)}<option value={c}>{c}</option>{/each}
                       </select>
                     </label>
-                    {#if unchecked > 0}
-                      <div data-testid="paths-unchecked">HOPS stopped at the first path that answered, so the ones marked "not checked" weren't checked.</div>
-                    {/if}
                   </div>
                 {/if}
                 {#if r.domain}

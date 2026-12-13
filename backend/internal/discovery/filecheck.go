@@ -17,10 +17,17 @@ package discovery
 //     an internet site never leads HOPS into your home network and a home site
 //     never onto the internet. A home site's redirect is followed only to the
 //     same name, once; an internet site's up to 3 times, each to an internet
-//     address. At most FileSiteLimit sites are opened. A site's first path that
-//     answers with a page is its row; its other paths are offered in the
-//     row's address box. Every address that isn't a row's link is kept in a
-//     group with why (in the latest-scan tables), so the counts add up.
+//     address. At most FileAddressLimit addresses are checked; a site's
+//     addresses are checked one after another, never at once.
+//  4. Every address that answers with a page is a result of its own (owner
+//     2026-12-13). Addresses share one result only when HOPS sees them end at
+//     the same page (after redirects, the same address by the one rule,
+//     linkkey.Key): the result is the file's address that is that page, else
+//     the first of them in the file, and the others are listed as opening the
+//     same page. An address HOPS can't follow to its end is never merged. A
+//     copy of an address the file already has is checked once. Every address
+//     that isn't a row's link is kept in a group with why (in the latest-scan
+//     tables), so the counts add up.
 //
 // Nothing here writes or logs the file's text, only addresses and counts.
 
@@ -41,6 +48,7 @@ import (
 	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/linkkey"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
@@ -95,24 +103,25 @@ const (
 	maxFilePathTries = 10 // path words tried on one address whose main page is no use
 )
 
-// FileSiteLimit is the most sites (scheme, name and port) one file check
-// opens, over both its passes (owner 2026-12-12, E4: a Pi Zero re-reads the
-// whole check every 2 seconds while it runs); the rest are listed under Not
-// checked with why (SiteLimitText), counted, never dropped, and their names are
-// never looked up (controller 2026-12-12).
-const FileSiteLimit = 1000
+// FileAddressLimit is the most addresses one file check checks, over both its
+// passes (owner 2026-12-12, E4: a Pi Zero re-reads the whole check every 2
+// seconds while it runs; counted in addresses since 2026-12-13, as each one is
+// its own result); the rest are listed under Not checked with why
+// (AddressLimitText), counted, never dropped, and their names are never looked
+// up (controller 2026-12-12).
+const FileAddressLimit = 1000
 
-// fileSiteLimit is FileSiteLimit; a var only so tests can lower it.
-var fileSiteLimit = FileSiteLimit
+// fileAddressLimit is FileAddressLimit; a var only so tests can lower it.
+var fileAddressLimit = FileAddressLimit
 
-// checkingPhase is the check's phase while it checks addresses: the
-// addresses of the first sites let through the limit (all of them, unless the
-// file has more sites than the limit).
-func checkingPhase(addresses, opened, sites int) string {
+// checkingPhase is the check's phase while it checks addresses: this pass's,
+// of the first admitted let through the limit out of all the file's (all of
+// them, unless the file has more than the limit).
+func checkingPhase(addresses, admitted, all int) string {
 	w := "Checking " + counted.Words(addresses, "address", "addresses") + " from your file"
-	if opened < sites {
-		w += ": the first " + counted.Text(opened) + " of its " + counted.Text(sites) + " sites. HOPS checks at most " +
-			counted.Text(fileSiteLimit) + " sites from one file"
+	if admitted < all {
+		w += ": the first " + counted.Text(admitted) + " of its " + counted.Text(all) + ". HOPS checks at most " +
+			counted.Text(fileAddressLimit) + " addresses from one file"
 	}
 	return w + "…"
 }
@@ -264,7 +273,9 @@ func ownNetworks() ([]netip.Prefix, error) {
 // FilePlan is what one check looks at: the file's addresses and path words,
 // its proxy pairs and what wasn't read. In memory only, for one check.
 type FilePlan struct {
-	Addresses    []FileAddress
+	Addresses []FileAddress
+	// Repeats: each further time the file has an address of Addresses (Extracted.Repeats).
+	Repeats      []FileAddress
 	Paths        []string
 	Proxies      []ProxyPair
 	NotRead      int
@@ -277,7 +288,7 @@ type FilePlan struct {
 
 // PlanFromExtracted is the check's plan for what a file held.
 func PlanFromExtracted(ex Extracted) *FilePlan {
-	return &FilePlan{Addresses: ex.Addresses, Paths: ex.Paths, Proxies: ex.Proxies, NotRead: ex.NotRead, NotReadHosts: ex.NotReadHosts}
+	return &FilePlan{Addresses: ex.Addresses, Repeats: ex.Repeats, Paths: ex.Paths, Proxies: ex.Proxies, NotRead: ex.NotRead, NotReadHosts: ex.NotReadHosts}
 }
 
 // fileResolver resolves host names for one check. Each name is looked up at
@@ -705,9 +716,19 @@ type fileCheckRun struct {
 	noSiteNameText map[string]string
 	// secondPass: checking the addresses whose names gave no site.
 	secondPass bool
-	// admitted: the sites let through to be looked up and opened so far, over both passes (at most
-	// fileSiteLimit); sites: every site of both passes, in the file's order (withinSiteLimit).
-	admitted, sites int
+	// admitted: the addresses let through to be looked up and checked so far, over both passes (at most
+	// fileAddressLimit); all: every address of both passes, in the file's order (withinAddressLimit).
+	admitted, all int
+	// order: each address's place in the file (after copies are taken out), for "the first of them in the file".
+	order map[FileAddress]int
+	// owners: how many of the addresses being checked could be each page themselves (its linkkey.Key, for each
+	// scheme an address is tried with); claims: each page that is a result already, by its key: that result's
+	// address; pending: results that may share a page with another address, settled when a pass ends
+	// (settlePending); pendingIconBytes: the pictures pending holds.
+	owners           map[string]int
+	claims           map[string]string
+	pending          []pendingRow
+	pendingIconBytes int
 
 	mu sync.Mutex
 	// sum: the check's own count of where every address went, to tell when
@@ -725,8 +746,9 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	fr.fileCheck, fr.own = true, plan.own
 	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, home: newFileClients(fr, FileZoneHome),
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
-		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{}}
-	run.sum.Found = len(plan.Addresses) + plan.NotRead
+		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
+		order: map[FileAddress]int{}, owners: map[string]int{}, claims: map[string]string{}}
+	run.sum.Found = len(plan.Addresses) + len(plan.Repeats) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
 	for _, why := range []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap} {
 		for _, h := range plan.NotReadHosts[why] {
@@ -735,7 +757,17 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	}
 	slog.Info("discovery file check started", "component", "discovery", "scan_id", scanID, "addresses", len(plan.Addresses))
 
-	addrs, behind, notes := splitBehind(plan.Addresses, plan.Proxies)
+	// A copy of an address the file already has (written the same, or the same address by the one rule) is
+	// checked once: the copy opens the same page.
+	for _, a := range plan.Repeats {
+		run.samePage(a, FileAddressText(a))
+	}
+	unique := run.withoutCopies(plan.Addresses)
+	for i, a := range unique {
+		run.order[a] = i
+	}
+
+	addrs, behind, notes := splitBehind(unique, plan.Proxies)
 	run.behindNotes = notes
 	kept := run.classify(ctx, addrs)
 	if ctx.Err() == nil {
@@ -750,7 +782,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	// name became a row. Otherwise it is checked as an address of its own,
 	// saying what happened to its name: never dropped for a row that isn't there.
 	var retry []FileAddress
-	for _, a := range plan.Addresses {
+	for _, a := range unique {
 		names, ok := behind[a]
 		if !ok {
 			continue
@@ -773,6 +805,49 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	}
 	run.saveEntries()
 	run.sayLost()
+}
+
+// openKey is what a is before anything is opened: the key (linkkey.Key) of each address it is tried at, in order
+// (its scheme's, else https then http). Two addresses with one openKey are opened the same way. "" when a can't be
+// keyed (never merged).
+func openKey(a FileAddress) string {
+	var ks []string
+	for _, sc := range schemesFor(a) {
+		k := linkkey.Key(fileURLWith(a, sc))
+		if k == "" {
+			return ""
+		}
+		ks = append(ks, k)
+	}
+	return strings.Join(ks, " ")
+}
+
+// withoutCopies is addrs with each address that is the same as an earlier one before anything is opened (openKey)
+// taken out and listed as opening the same page as that one.
+func (r *fileCheckRun) withoutCopies(addrs []FileAddress) []FileAddress {
+	first := map[string]FileAddress{}
+	out := make([]FileAddress, 0, len(addrs))
+	for _, a := range addrs {
+		k := openKey(a)
+		if f, ok := first[k]; ok && k != "" {
+			r.samePage(a, FileAddressText(f))
+			continue
+		}
+		if k != "" {
+			first[k] = a
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// samePage lists a as opening the same page as link (a result's address, or the address a is a copy of), so they
+// share one result.
+func (r *fileCheckRun) samePage(a FileAddress, link string) {
+	r.mu.Lock()
+	r.sum.SamePage++
+	r.mu.Unlock()
+	r.entry(scanfacts.FileEntry{Group: FileGroupSamePage, Address: FileAddressText(a), Reason: scanfacts.FileSamePage, Link: link})
 }
 
 // passLead leads the second pass's phase words.
@@ -806,7 +881,7 @@ func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
 // Progress counts the names looked up (then check counts the addresses
 // checked, from 0: each count is true on its own).
 func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []FileAddress {
-	addrs = r.withinSiteLimit(r.testBuildKeeps(addrs))
+	addrs = r.withinAddressLimit(r.testBuildKeeps(addrs))
 	names := map[string]bool{}
 	for _, a := range addrs {
 		// An address is never a name, in any spelling HOPS reads as one (netguard.ParseIP, as zoning and the dial).
@@ -909,34 +984,21 @@ func (r *fileCheckRun) testBuildKeeps(addrs []FileAddress) []FileAddress {
 	return keep
 }
 
-// withinSiteLimit is addrs of the first sites (scheme, name and port, in the file's order) that fit in what is
-// left of fileSiteLimit, over both passes. Every address of a site past it is listed under Not checked with the
-// limit's reason before any lookup: its name is never looked up (controller 2026-12-12, phase 3.7c c2b).
-func (r *fileCheckRun) withinSiteLimit(addrs []FileAddress) []FileAddress {
-	type key struct {
-		scheme, host string
-		port         int
-	}
-	in := map[key]bool{}
-	seen := map[key]bool{}
+// withinAddressLimit is the first addrs (in the file's order) that fit in what is left of fileAddressLimit, over
+// both passes. Every address past it is listed under Not checked with the limit's reason before any lookup: its
+// name is never looked up (controller 2026-12-12, phase 3.7c c2b).
+func (r *fileCheckRun) withinAddressLimit(addrs []FileAddress) []FileAddress {
 	var keep, past []FileAddress
 	for _, a := range addrs {
-		k := key{a.Scheme, a.Host, a.Port}
-		if !seen[k] {
-			seen[k] = true
-			r.sites++
-			if r.admitted < fileSiteLimit {
-				r.admitted++
-				in[k] = true
-			}
-		}
-		if in[k] {
+		r.all++
+		if r.admitted < fileAddressLimit {
+			r.admitted++
 			keep = append(keep, a)
 		} else {
 			past = append(past, a)
 		}
 	}
-	r.notChecked(past, scanfacts.FileSiteLimit)
+	r.notChecked(past, scanfacts.FileAddressLimit)
 	return keep
 }
 
@@ -1000,14 +1062,25 @@ func fileSites(kept []FileAddress) []*fileSite {
 	return out
 }
 
-// check checks the kept addresses, one site at a time, fileCheckWorkers
-// sites at once. Every address ends in a row or a group.
+// check checks the kept addresses, one site at a time (its addresses one
+// after another, so a site never gets several requests at once),
+// fileCheckWorkers sites at once. Every address ends in a row or a group:
+// the results that may share a page with another address are settled when
+// every site is done (settlePending).
 func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
-	sites := fileSites(kept) // within the site limit already (classify's withinSiteLimit)
+	sites := fileSites(kept) // within the limit already (classify's withinAddressLimit)
 	addresses := 0
 	for _, s := range sites {
 		addresses += len(s.addrs)
+		for _, a := range s.addrs {
+			for _, sc := range schemesFor(a) {
+				if k := linkkey.Key(fileURLWith(a, sc)); k != "" {
+					r.owners[k]++
+				}
+			}
+		}
 	}
+	defer r.settlePending()
 	r.total = addresses
 	r.done.set(0)
 	r.o.setProgressOf(r.scanID, "addresses")
@@ -1015,7 +1088,7 @@ func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
 	if len(sites) == 0 {
 		return
 	}
-	r.o.setPhase(r.scanID, r.passLead()+checkingPhase(addresses, r.admitted, r.sites))
+	r.o.setPhase(r.scanID, r.passLead()+checkingPhase(addresses, r.admitted, r.all))
 	started := make([]bool, len(sites))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
@@ -1078,12 +1151,14 @@ func uselessWhy(ans fileAnswer) *scanfacts.FileEntry {
 }
 
 // checkSite checks one site's addresses, main page first then shortest path
-// first, until one answers with a page: that is the row, and the site's other
-// paths are offered in its address box. When the main page is no use and no
-// path of the file gives a page, the file's path words are tried there.
+// first, one after another: each one that answers with a page is offered as a
+// result of its own (offer). When none gives a page and the main page is no
+// use, the file's path words are tried there; when nothing better answers, a
+// page that wasn't found is the site's result.
 func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 	clients := r.clientsFor(s.addrs[0].Host)
-	var chosen, fallback, root *fileTried
+	var pages, useless []*fileTried
+	var root *fileTried
 	i := 0
 	for ; i < len(s.addrs); i++ {
 		if ctx.Err() != nil {
@@ -1109,44 +1184,30 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			r.entry(scanfacts.FileEntry{Group: FileGroupNoAnswer, Address: FileAddressText(a), NoAnswer: ans.cause})
 			continue
 		}
-		useless := ans.state == FileCheckOutside || ans.status == http.StatusNotFound || ans.status == http.StatusGone
-		if a.Path == "" && useless {
+		isUseless := ans.state == FileCheckOutside || ans.status == http.StatusNotFound || ans.status == http.StatusGone
+		if a.Path == "" && isUseless {
 			root = t
 		}
 		if why := pageProblem(ans); why != nil {
 			r.notPage(a, why)
 			continue
 		}
-		if useless {
-			if fallback == nil {
-				fallback = t // a page, but not found: the row only if nothing better answers
-			} else {
-				r.notPage(a, uselessWhy(ans))
-			}
+		if isUseless {
+			useless = append(useless, t) // a page, but not found: the result only if nothing better answers
 			continue
 		}
-		chosen = t
-		i++
-		break
+		pages = append(pages, t)
 	}
-	rest := s.addrs[i:]
-	if chosen == nil {
-		// Unchecked: the check stopped first.
-		r.notChecked(rest, scanfacts.FileNotChecked)
-		rest = nil
-	}
+	// Unchecked: the check stopped first.
+	r.notChecked(s.addrs[i:], scanfacts.FileNotChecked)
 
-	// alts: the other paths offered in the row's address box; checkedAlts:
-	// those that were checked and answered with a page (the rest weren't
-	// checked, and the page says so).
-	var alts, checkedAlts []string
-	pathWord := false
-	if chosen == nil && root != nil && ctx.Err() == nil {
+	// A path word's finds: the first is the result, the others offered in its "Other addresses" list (each checked).
+	var found []*fileTried
+	if len(pages) == 0 && root != nil && ctx.Err() == nil {
 		inFile := map[string]bool{}
 		for _, a := range s.addrs {
 			inFile[a.Path] = true
 		}
-		var found []*fileTried
 		tries := 0
 		for _, p := range r.paths {
 			if tries >= maxFilePathTries || ctx.Err() != nil {
@@ -1163,37 +1224,120 @@ func (r *fileCheckRun) checkSite(ctx context.Context, s *fileSite) {
 			}
 			found = append(found, &fileTried{a: pa, scheme: root.scheme, ans: pans})
 		}
-		if len(found) > 0 {
-			chosen, pathWord = found[0], true
-			for _, f := range found[1:] {
-				alts = append(alts, fileURLWith(f.a, f.scheme))
-				checkedAlts = append(checkedAlts, fileURLWith(f.a, f.scheme))
-			}
+	}
+	if len(pages) == 0 && len(found) == 0 && len(useless) > 0 {
+		pages, useless = useless[:1], useless[1:]
+	}
+	for _, u := range useless {
+		r.notPage(u.a, uselessWhy(u.ans))
+	}
+	for _, t := range pages {
+		r.offer(ctx, clients, t, nil, false)
+	}
+	if len(found) > 0 {
+		var alts []string
+		for _, f := range found[1:] {
+			alts = append(alts, fileURLWith(f.a, f.scheme))
+		}
+		r.offer(ctx, clients, found[0], alts, true)
+	}
+}
+
+// pendingRow is a result that may share its page with another address of the file, held until its pass ends
+// (settlePending): built already (its page read, its icon fetched), not yet saved.
+type pendingRow struct {
+	a        FileAddress
+	key      string // the page it ends at (linkkey.Key)
+	pathWord bool
+	// schemed: the file's address, as written with its scheme, is that page itself.
+	schemed bool
+	res     scanfacts.NewResult
+	icon    FoundIcon
+}
+
+// offer makes t a result, unless it shares its page with another address of the file. Where t ends (its final
+// address, after redirects) is its page's key; an address whose end HOPS can't tell (a certificate that isn't
+// valid, so its page wasn't read) is a result of its own. When t's file address is that page itself, and no other
+// address being checked could be, it is the page's result at once. Otherwise it is built and held until its pass
+// ends (settlePending). alts: a path word's other finds; pathWord: t was found by trying a path word.
+func (r *fileCheckRun) offer(ctx context.Context, clients fileClients, t *fileTried, alts []string, pathWord bool) {
+	key := ""
+	if !t.ans.certNotValid && t.ans.final != nil {
+		key = linkkey.Key(t.ans.final.String())
+	}
+	own := key != "" && !pathWord && key == linkkey.Key(fileURLWith(t.a, t.scheme))
+	r.mu.Lock()
+	now := key == "" || (own && r.owners[key] == 1 && r.claims[key] == "")
+	if now {
+		if key != "" {
+			r.claims[key] = fileURLWith(t.a, t.scheme)
+		}
+		if !pathWord {
+			r.sum.Rows++
 		}
 	}
-	if chosen == nil && fallback != nil {
-		chosen, fallback = fallback, nil
-	}
-	if fallback != nil {
-		r.notPage(fallback.a, uselessWhy(fallback.ans))
-	}
-	if chosen == nil {
+	r.mu.Unlock()
+	res, icon, ok := r.build(ctx, clients, t, alts, pathWord)
+	if now {
+		if ok {
+			r.save(res, icon)
+		}
 		return
 	}
-	link := fileURLWith(chosen.a, chosen.scheme)
-	for _, a := range rest {
-		alts = append(alts, fileURLWith(a, chosen.scheme))
-		r.mu.Lock()
-		r.sum.OtherPaths++
-		r.mu.Unlock()
-		r.entry(scanfacts.FileEntry{Group: FileGroupOtherPath, Address: FileAddressText(a), Reason: scanfacts.FileOtherPath, Link: link})
+	if !ok {
+		// Said like any row that couldn't be saved (build's warning), and counted as one: never missing quietly.
+		if !pathWord {
+			r.mu.Lock()
+			r.sum.Rows++
+			r.mu.Unlock()
+		}
+		return
 	}
-	if !pathWord {
-		r.mu.Lock()
-		r.sum.Rows++
-		r.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.pendingIconBytes+len(icon.Body) > maxHeldIconBytes {
+		icon.Body = nil // past what HOPS holds: Add fetches the picture again from its address (res.PageIconURL)
 	}
-	r.emit(ctx, clients, chosen, alts, checkedAlts, pathWord)
+	r.pendingIconBytes += len(icon.Body)
+	r.pending = append(r.pending, pendingRow{a: t.a, key: key, pathWord: pathWord, schemed: own && t.a.Scheme != "", res: res, icon: icon})
+}
+
+// settlePending saves the held results: of the addresses that end at one page, the one that is that page as the
+// file writes it, else the first in the file, is its result, and each of the others is listed as opening the same
+// page (a path word's find that is another result's page is left out: it isn't one of the file's addresses). A
+// page that is a result already (a file address that is that page) keeps it.
+func (r *fileCheckRun) settlePending() {
+	r.mu.Lock()
+	pending := r.pending
+	r.pending, r.pendingIconBytes = nil, 0
+	r.mu.Unlock()
+	sort.SliceStable(pending, func(i, j int) bool {
+		pi, pj := pending[i], pending[j]
+		if pi.pathWord != pj.pathWord {
+			return !pi.pathWord
+		}
+		if pi.schemed != pj.schemed {
+			return pi.schemed
+		}
+		return r.order[pi.a] < r.order[pj.a]
+	})
+	for _, p := range pending {
+		r.mu.Lock()
+		link, taken := r.claims[p.key]
+		if !taken {
+			r.claims[p.key] = p.res.URL
+			if !p.pathWord {
+				r.sum.Rows++
+			}
+		}
+		r.mu.Unlock()
+		switch {
+		case !taken:
+			r.save(p.res, p.icon)
+		case !p.pathWord:
+			r.samePage(p.a, link)
+		}
+	}
 }
 
 // notPage puts an address that answered without a page a person can open in
@@ -1207,19 +1351,18 @@ func (r *fileCheckRun) notPage(a FileAddress, why *scanfacts.FileEntry) {
 	r.entry(e)
 }
 
-// emit writes the result row for a site: t is its link; alts the other
-// paths offered in its address box (checkedAlts of them were checked);
-// pathWord: found by trying a path word. Its page's icon is fetched with
-// clients, its zone's: never from the other zone.
-func (r *fileCheckRun) emit(ctx context.Context, clients fileClients, t *fileTried, alts, checkedAlts []string, pathWord bool) {
+// build is the result for t: its link; alts: a path word's other finds, offered in its "Other addresses" list
+// (each checked); pathWord: found by trying a path word. Its page's icon is fetched with clients, its zone's:
+// never from the other zone. ok false: it couldn't be built (said in the warnings).
+func (r *fileCheckRun) build(ctx context.Context, clients fileClients, t *fileTried, alts []string, pathWord bool) (scanfacts.NewResult, FoundIcon, bool) {
 	a, scheme, ans := t.a, t.scheme, t.ans
 	site := fileURLWith(a, scheme)
 	u, err := url.Parse(site)
 	if err != nil {
-		// Counted as a row already: said like any row that couldn't be saved, never missing quietly.
+		// Counted as a row: said like any row that couldn't be saved, never missing quietly.
 		slog.Error("discovery: file check couldn't build a row", "component", "discovery", "scan_id", r.scanID, "address", site, "error", err)
 		r.o.addWarning(r.scanID, scanfacts.Warning{Kind: scanfacts.WarnResultNotSaved})
-		return
+		return scanfacts.NewResult{}, FoundIcon{}, false
 	}
 	hostname := ""
 	if _, isIP := netguard.ParseIP(a.Host); !isIP {
@@ -1232,18 +1375,14 @@ func (r *fileCheckRun) emit(ctx context.Context, clients fileClients, t *fileTri
 		PathWord: pathWord, Behind: r.behindNotes[a.Host], Internet: clients.zone == FileZoneInternet,
 	}
 	for _, p := range alts {
-		res.Paths = append(res.Paths, scanfacts.ResultPath{URL: p, Checked: slices.Contains(checkedAlts, p)})
+		res.Paths = append(res.Paths, scanfacts.ResultPath{URL: p})
 	}
-	r.mu.Lock()
-	r.rowHosts[a.Host] = true
-	r.mu.Unlock()
 	if ans.certNotValid {
 		// Its certificate isn't valid (owner ruling N1): named by its address
 		// (the name order with nothing from a page), no icon, no app.
 		res.Name, res.NameSource, _ = TileName(NameInputs{Host: a.Host, Port: res.Port})
 		res.CertNotValid = true
-		r.o.saveResult(r.scanID, res, FoundIcon{})
-		return
+		return res, FoundIcon{}, true
 	}
 	ictx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	lr := LookupResult{Host: a.Host}
@@ -1262,6 +1401,14 @@ func (r *fileCheckRun) emit(ctx context.Context, clients fileClients, t *fileTri
 	}
 	// The page's own icon: its address in the tables, its picture held for Add (saveResult).
 	res.PageIconURL = icon.URL
+	return res, icon, true
+}
+
+// save writes res as a row of the check, its page's picture held for Add.
+func (r *fileCheckRun) save(res scanfacts.NewResult, icon FoundIcon) {
+	r.mu.Lock()
+	r.rowHosts[res.Host] = true
+	r.mu.Unlock()
 	r.o.saveResult(r.scanID, res, icon)
 }
 
@@ -1289,14 +1436,15 @@ func (r *fileCheckRun) saveEntries() {
 }
 
 // fileTally is a check's own count of where every address of the file went: Found == Accounted() unless it lost
-// one (Rows are the file's addresses that are a row's own link; a site found by trying a path word isn't one).
+// one (Rows are the file's addresses that are a row's own link; a site found by trying a path word isn't one;
+// SamePage the addresses that share another one's result, copies included).
 type fileTally struct {
-	Found, Rows, OtherPaths, BehindProxy, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
+	Found, Rows, SamePage, BehindProxy, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
 }
 
 // Accounted is the sum of the groups: equal to Found when nothing is lost.
 func (s fileTally) Accounted() int {
-	return s.Rows + s.OtherPaths + s.BehindProxy + s.LookupFailed + s.NoAnswer + s.NotPage + s.NotChecked + s.NotRead
+	return s.Rows + s.SamePage + s.BehindProxy + s.LookupFailed + s.NoAnswer + s.NotPage + s.NotChecked + s.NotRead
 }
 
 // sayLost says, in the warnings, any address of the file the check lost count

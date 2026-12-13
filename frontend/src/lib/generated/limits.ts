@@ -29,5 +29,5 @@ export const PASSWORD_MAX_BYTES = 72;
 /** At most this many tiles in one batch status read. (Go: api.MaxStatusBatch) */
 export const STATUS_BATCH_MAX = 200;
 
-/** The most sites (scheme, name and port) one check of a file opens; the rest are listed as not checked. (Go: discovery.FileSiteLimit) */
-export const FILE_SITE_LIMIT = 1000;
+/** The most addresses one check of a file checks; the rest are listed as not checked. (Go: discovery.FileAddressLimit) */
+export const FILE_ADDRESS_LIMIT = 1000;

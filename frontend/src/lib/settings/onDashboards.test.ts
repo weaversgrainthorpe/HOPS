@@ -68,7 +68,7 @@ describe('already on your dashboards', () => {
 		expect(where(row('https://jellyfin.example.com/'))).toEqual(['Media › Main › Jellyfin – same address', 'Media › Main › Boxes › Jellyfin copy – same address']);
 		expect(where(row('http://192.0.2.5:5000'))).toEqual(['Home › Main › NAS – same address']);
 		expect(rowPlaces(row('http://192.0.2.6:5000'), places)).toEqual([]);
-		expect(where(row('http://192.0.2.5:5000/x', { paths: [{ url: 'http://192.0.2.5:5000/', checked: true }] }))).toEqual(['Home › Main › NAS – another page of the site (/)']);
+		expect(where(row('http://192.0.2.5:5000/x', { paths: [{ url: 'http://192.0.2.5:5000/' }] }))).toEqual(['Home › Main › NAS – another page of the site (/)']);
 		expect(where(row('https://wiki.example.com/'))).toEqual(["Media › Main › Wiki – its away link"]);
 	});
 
@@ -102,7 +102,7 @@ describe('already on your dashboards', () => {
 			expect(ids({ url: 'https://jellyfin.example.com/', paths: [] }, 'http://192.0.2.9/')).toEqual([]);
 		});
 		it("a row with other paths still counts its first path when another is the Tile address", () => {
-			const r = { url: 'https://jellyfin.example.com/', paths: [{ url: 'https://jellyfin.example.com/web', checked: true }] };
+			const r = { url: 'https://jellyfin.example.com/', paths: [{ url: 'https://jellyfin.example.com/web' }] };
 			expect(ids(r, 'https://jellyfin.example.com/web')).toEqual(['j']);
 		});
 		it('the address a proxy forwards to and the address behind a name never mark a row (removed matches)', () => {
@@ -132,7 +132,7 @@ describe('already on your dashboards', () => {
 		});
 	});
 	it("a match on one of the row's other paths says which path", () => {
-		const r = { url: 'http://192.0.2.30/', paths: [{ url: 'http://192.0.2.30/admin', checked: true }] };
+		const r = { url: 'http://192.0.2.30/', paths: [{ url: 'http://192.0.2.30/admin' }] };
 		expect(where(r)).toEqual(['Media › Main › NAS admin – another page of the site (/admin)']);
 	});
 	it('two tiles of one name on one dashboard are two places', () => {

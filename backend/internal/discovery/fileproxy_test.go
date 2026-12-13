@@ -346,8 +346,12 @@ func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 		t.Errorf("behind group: %+v", why)
 	}
 	n := notesOf(t, o)
-	if s := n.Summary; s.BehindProxy != 1 || s.Rows != 1 || s.LookupFailed != 1 {
+	if s := n.Summary; s.BehindProxy != 1 || s.Rows != 1 || s.LookupFailed != 1 || s.SamePage != 1 {
 		t.Errorf("summary = %+v", s)
+	}
+	// The file names the forwarded-to address twice: the second time is listed as the same page (owner 2026-12-13).
+	if g := n.Groups[FileGroupSamePage]; len(g) != 1 || g[0].Address != fmt.Sprintf("127.0.0.1:%d", site) {
+		t.Errorf("same-page group = %+v", g)
 	}
 	addsUp(t, n.Summary)
 }
@@ -362,6 +366,11 @@ func testSitesAt(ex Extracted) Extracted {
 	for i := range ex.Addresses {
 		if ex.Addresses[i].Host == testUpstreamHost {
 			ex.Addresses[i].Host = "127.0.0.1"
+		}
+	}
+	for i := range ex.Repeats {
+		if ex.Repeats[i].Host == testUpstreamHost {
+			ex.Repeats[i].Host = "127.0.0.1"
 		}
 	}
 	for i := range ex.Proxies {

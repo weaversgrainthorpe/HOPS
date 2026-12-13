@@ -296,7 +296,7 @@ func (s *LatestScan) countFile(ws []Warning) {
 	}
 	limited := 0
 	for _, e := range s.FileEntries {
-		if e.Reason == scanfacts.FileSiteLimit {
+		if e.Reason == scanfacts.FileAddressLimit {
 			limited++
 		}
 	}
@@ -424,14 +424,12 @@ FROM scan_results r JOIN scan_hosts h ON h.address = r.host JOIN detectors d ON 
 	if err != nil {
 		return err
 	}
-	if err := eachRow(ctx, q, `SELECT result_id, url, checked FROM scan_result_paths `+child+`ORDER BY result_id, position`, func(sc scanner) error {
+	if err := eachRow(ctx, q, `SELECT result_id, url FROM scan_result_paths `+child+`ORDER BY result_id, position`, func(sc scanner) error {
 		var id int64
 		var p ResultPath
-		var checked int
-		if err := sc.Scan(&id, &p.URL, &checked); err != nil {
+		if err := sc.Scan(&id, &p.URL); err != nil {
 			return err
 		}
-		p.Checked = checked == 1
 		return appendTo(at, id, "path", func(i int) { s.Results[i].Paths = append(s.Results[i].Paths, p) })
 	}, args...); err != nil {
 		return err

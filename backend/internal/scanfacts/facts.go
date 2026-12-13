@@ -87,10 +87,10 @@ type DomainCheck struct {
 	Words      string `json:"words"`                           // read
 }
 
-// ResultPath is another path of a file check's row, and whether it was checked.
+// ResultPath is another address of a file check's row: a page HOPS found by trying a path word on the same site,
+// checked like the row's own.
 type ResultPath struct {
-	URL     string `json:"url"`
-	Checked bool   `json:"checked"`
+	URL string `json:"url"`
 }
 
 // NewResult is one result to add.

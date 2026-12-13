@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, rowPathsChecked, nameNoSiteNote, certNote, clearScanQuestion, clearWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText, FILE_GROUPS } from './fileSites';
+import { proxyCountLines, progressText, fileGroupLines, behindNote, rowPaths, nameNoSiteNote, certNote, clearScanQuestion, clearWhyNot, uploadLines, uploadNeedsCare, fileWarningLines, FILE_CADDY_UNREADABLE, FILE_JSON_UNREADABLE, FILE_NPM_UNREADABLE, FILE_CADDY_NO_SITES, NMAP_UNREADABLE, groupListedText, pathsFoundText, FILE_GROUPS } from './fileSites';
 import type { FileCheckAnswer, LatestScan } from '$lib/utils/api';
 import { latestScan, shownResult } from '../../test/latestScanFixture';
 import type { FileFacts } from '$lib/generated/wire';
@@ -23,7 +23,7 @@ const scan = (done: number, total: number) => ({ source: 'network', ranges: '10.
 describe('FILE_GROUPS: one heading for each group', () => {
   it('names each group for every reason it holds', () => {
     expect(FILE_GROUPS.map((g) => g.title)).toEqual([
-      'Other paths of a site in the list', 'Behind your proxy', "Name couldn't be looked up or used", "Didn't answer",
+      'Same page as another address in your file', 'Behind your proxy', "Name couldn't be looked up or used", "Didn't answer",
       'Answered, but not with a page you can open', 'Not checked', 'Not read'
     ]);
   });
@@ -50,7 +50,7 @@ describe('a file check: every address of the file is in one group (Task 142; cou
 	it("each group in the page's order with its count and its addresses; groups with none are left out", () => {
 		const s = latestScan({
 			source: 'file', file: { ...facts({ found: 6 }) },
-			fileGroupCounts: { 'other-path': 0, behind: 0, lookup: 1, 'no-answer': 3, 'not-page': 0, 'not-checked': 0, 'not-read': 2 },
+			fileGroupCounts: { 'same-page': 0, behind: 0, lookup: 1, 'no-answer': 3, 'not-page': 0, 'not-checked': 0, 'not-read': 2 },
 			fileEntries: [entry('lookup', 'nas.lan', 'no such name'), entry('no-answer', 'http://192.0.2.9/', 'nothing answered'), entry('no-answer', 'http://192.0.2.10/', 'nothing answered'),
 				entry('not-read', '198.51.100.1', 'past the most'), entry('not-read', '198.51.100.2', 'past the most')]
 		});
@@ -64,7 +64,7 @@ describe('a file check: every address of the file is in one group (Task 142; cou
 		expect(fileGroupLines(s).map((l) => [l.id, l.n])).toEqual([['no-answer', undefined]]);
 	});
 	it('a proxy file keeps "Behind your proxy (0)"; any other file leaves the 0 out (Task 161, H1)', () => {
-		const counts = { 'other-path': 0, behind: 0, lookup: 0, 'no-answer': 0, 'not-page': 0, 'not-checked': 0, 'not-read': 0 };
+		const counts = { 'same-page': 0, behind: 0, lookup: 0, 'no-answer': 0, 'not-page': 0, 'not-checked': 0, 'not-read': 0 };
 		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2, proxySites: 2 }) }, fileGroupCounts: counts })).map((l) => l.id)).toEqual(['behind']);
 		expect(fileGroupLines(latestScan({ source: 'file', file: { ...facts({ found: 2 }) }, fileGroupCounts: counts }))).toEqual([]);
 	});
@@ -86,10 +86,9 @@ describe("a file check's rows", () => {
 		expect(behindNote(shownResult(1, { behind: ['192.0.2.10:8003'] }))).toBe('behind your proxy: 192.0.2.10:8003');
 		expect(behindNote(shownResult(1))).toBe('');
 	});
-	it("a site's other paths are offered, each said checked or not", () => {
-		const r = shownResult(1, { paths: [{ url: 'https://grafana.lan/d/a', checked: true }, { url: 'https://grafana.lan/x', checked: false }] });
+	it("a row found by trying the file's path words offers the other pages found on its site", () => {
+		const r = shownResult(1, { paths: [{ url: 'https://grafana.lan/d/a' }, { url: 'https://grafana.lan/x' }] });
 		expect(rowPaths(r)).toEqual(['https://grafana.lan/d/a', 'https://grafana.lan/x']);
-		expect([...rowPathsChecked(r)]).toEqual(['https://grafana.lan/d/a']);
 		expect(rowPaths(shownResult(1))).toEqual([]);
 	});
 	it('an address checked because its name gave no site says so', () => {

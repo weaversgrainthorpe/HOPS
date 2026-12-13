@@ -145,14 +145,12 @@ export function clearScanQuestion(s: { source?: string }) {
 // ---- A file check's results page (Tasks 126 and 142): what the file held, and where every address of
 // it went, in groups (the server counts them and words the counts line, LatestScan.file.countsWords).
 
-/** The rows of a file check offer their site's other paths in the address box. */
+/**
+ * A file check's row found by trying the file's path words offers the other pages it found on that site (each
+ * checked) in its Other addresses list.
+ */
 export function rowPaths(r: Pick<ShownResult, 'paths'>): string[] {
 	return r.paths.map((p) => p.url);
-}
-
-/** The other paths of a row that were checked (found by trying the file's path words); the rest weren't. */
-export function rowPathsChecked(r: Pick<ShownResult, 'paths'>): Set<string> {
-	return new Set(r.paths.filter((p) => p.checked).map((p) => p.url));
 }
 
 /** "behind your proxy: 192.0.2.10:8003" for a name whose proxy forwards to an address, else ''. */
@@ -175,7 +173,7 @@ export function certNote(r: Pick<ShownResult, 'certNotValid'>): string {
 
 /** Each group's heading and what its "why" column says, in the order the page shows them. */
 export const FILE_GROUPS: { id: DiscoveryFileGroup; title: string; why: string }[] = [
-	{ id: 'other-path', title: 'Other paths of a site in the list', why: 'Why' },
+	{ id: 'same-page', title: 'Same page as another address in your file', why: 'Why' },
 	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
 	{ id: 'lookup', title: "Name couldn't be looked up or used", why: 'Why' },
 	{ id: 'no-answer', title: "Didn't answer", why: 'Why' },

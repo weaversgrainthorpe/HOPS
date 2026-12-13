@@ -431,9 +431,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 
 			return failure(scanWriteFailed, "reading the new result's number", err)
 		}
 		for i, p := range r.Paths {
-			if _, err := q.ExecContext(ctx, `INSERT INTO scan_result_paths (result_id, position, url, checked) VALUES (?, ?, ?, ?)`,
-				id, i, p.URL, boolInt(p.Checked)); err != nil {
-				return failure(scanWriteFailed, "writing the result's other paths", err)
+			if _, err := q.ExecContext(ctx, `INSERT INTO scan_result_paths (result_id, position, url) VALUES (?, ?, ?)`,
+				id, i, p.URL); err != nil {
+				return failure(scanWriteFailed, "writing the result's other addresses", err)
 			}
 		}
 		for i, b := range r.Behind {

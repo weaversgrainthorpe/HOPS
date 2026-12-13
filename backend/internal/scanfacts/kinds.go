@@ -159,9 +159,9 @@ const (
 	FileNotLookedUp         = "not-looked-up"          // its name wasn't looked up (the most names, or the check stopped)
 	FileNameBlocked         = "name-blocked"           // its name leads only to addresses HOPS never opens
 	FileNotChecked          = "not-checked"            // the check stopped first
-	FileSiteLimit           = "site-limit"             // past the most sites HOPS opens from one file
+	FileAddressLimit        = "address-limit"          // past the most addresses HOPS checks from one file
 	FileTestBuildOnly       = "test-build"             // a dev test build opens only addresses on this computer
-	FileOtherPath           = "other-path"             // offered in the address box of the row with link Link
+	FileSamePage            = "same-page"              // opens the same page as the row with link Link (or a copy of the address Link)
 	FileOutside             = "outside"                // sends visitors outside the home network
 	FileRedirectNoAnswer    = "redirect-no-answer"     // sends visitors to Target, which didn't answer (NoAnswer)
 	FileRedirectNotLookedUp = "redirect-not-looked-up" // sends visitors to Target, which couldn't be looked up

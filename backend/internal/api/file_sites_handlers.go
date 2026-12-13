@@ -79,7 +79,7 @@ func (r *Router) readUploadedFile(w http.ResponseWriter, req *http.Request) (ex 
 
 // uploadFacts is what an upload read from its file, as a check keeps it.
 func uploadFacts(ex discovery.Extracted) discovery.FileUploadNotes {
-	return discovery.FileUploadNotes{Found: len(ex.Addresses) + ex.NotRead, NotRead: ex.NotRead, NmapOther: ex.NmapOther,
+	return discovery.FileUploadNotes{Found: discovery.FileAddressCount(ex), NotRead: ex.NotRead, NmapOther: ex.NmapOther,
 		NmapSkipped: ex.NmapSkipped, NmapUnread: ex.NmapUnreadable, CaddyUnread: ex.CaddyUnreadable,
 		JSONUnread: ex.JSONUnreadable, ProxyLocal: ex.ProxyLocal, ProxyNotPaired: ex.ProxyNotPaired,
 		ProxyNoAddress: ex.ProxyNoAddress, ProxyTooDeep: ex.ProxyTooDeep, NPMUnread: ex.NPMUnreadable,

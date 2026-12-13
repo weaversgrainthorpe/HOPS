@@ -103,7 +103,7 @@ export type RowForLinks = Pick<ShownResult, 'url'> & { paths?: ShownResult['path
  * The links a row stands for (Task 164, the owner's one rule for a network scan and a file check alike):
  * "A site is already on your dashboards when a tile there has the same web address." So a row's links
  * are only its own web addresses: the Tile address as shown (`shown`: the one the user typed or picked,
- * else the row's link) and its other paths from the file (Task 142). Never the address a proxy forwards
+ * else the row's link) and its other addresses (the other pages a path word found on its site). Never the address a proxy forwards
  * to, the address behind a name, or a page that looks like the same app: a tile cares only about the
  * address typed in its own address field.
  */

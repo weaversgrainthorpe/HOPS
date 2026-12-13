@@ -154,7 +154,7 @@ var wantTables = map[string]string{
 		"edit_check_timeout_seconds INTEGER, edit_check_must_contain TEXT, domain_check TEXT, domain_url TEXT, " +
 		"domain_address_url TEXT, domain_app TEXT, domain_error_code INTEGER, domain_why TEXT, domain_target TEXT, domain_port INTEGER, edited INTEGER, " +
 		"category_gone INTEGER",
-	"scan_result_paths":    "result_id INTEGER, position INTEGER, url TEXT, checked INTEGER",
+	"scan_result_paths":    "result_id INTEGER, position INTEGER, url TEXT",
 	"scan_result_behind":   "result_id INTEGER, position INTEGER, address TEXT",
 	"scan_result_up_codes": "result_id INTEGER, from_code INTEGER, to_code INTEGER",
 	"scan_left_out": "host TEXT, port INTEGER, path TEXT, reason TEXT, http_code INTEGER, target TEXT, " +

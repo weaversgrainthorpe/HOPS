@@ -201,14 +201,13 @@ func scanResultsTable() Table {
 		Indexes: []string{"CREATE UNIQUE INDEX scan_results_one_each ON scan_results(host, ifnull(port, 0), url, detector_id)"}}
 }
 
-// scanResultPathsTable: a file check's row's other paths, offered in its address box, each marked whether it
-// was checked (today raw_fingerprint's paths and pathsChecked).
+// scanResultPathsTable: a file check's row's other addresses (the other pages a path word found on its site),
+// offered in its Other addresses list.
 func scanResultPathsTable() Table {
 	return Table{Name: "scan_result_paths", Cols: []Col{
 		col("result_id", "INTEGER NOT NULL REFERENCES scan_results(id) ON DELETE CASCADE"),
 		atLeast("position", "INTEGER NOT NULL", 0),
 		notEmpty("url", "TEXT NOT NULL"),
-		yesNo("checked", "INTEGER NOT NULL"),
 	}, Keys: []string{"PRIMARY KEY (result_id, position)", "UNIQUE (result_id, url)"}}
 }
 
@@ -324,7 +323,7 @@ func scanFileEntriesTable() Table {
 		choice("fetch_failure", "TEXT", FetchFailures),
 		choice("no_answer", "TEXT", NoAnswerCauses),
 		notEmpty("name", "TEXT"),         // behind your proxy: the name that forwards to it
-		notEmpty("link", "TEXT"),         // another path of a row: that row's link
+		notEmpty("link", "TEXT"),         // shares a result: that result's address (or the address it is a copy of)
 		notEmpty("no_site_name", "TEXT"), // its name gave no site, so HOPS checked this address instead
 	},
 		Checks: []Check{
@@ -335,7 +334,7 @@ func scanFileEntriesTable() Table {
 			{"no_answer set exactly for an address, or a redirect's page, that gave no answer",
 				exactlyFor("no_answer", "file_group = 'no-answer' OR reason IS 'redirect-no-answer'")},
 			{"name set exactly for an address behind your proxy", exactlyFor("name", "file_group = 'behind'")},
-			{"link set exactly for another path of a row", exactlyFor("link", "reason IS 'other-path'")},
+			{"link set exactly for an address that shares a result", exactlyFor("link", "reason IS 'same-page'")},
 		}}
 }
 

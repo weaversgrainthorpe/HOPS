@@ -51,7 +51,7 @@ func fillScan(t *testing.T, db *sql.DB, run Run) int64 {
 	id, err := AddResult(ctx, db, run, NewResult{Host: "192.168.1.10", HostName: "nas", Port: 32400,
 		URL: "http://192.168.1.10:32400/", Detector: "core/plex", Confidence: "high", Category: "media", Name: "Plex",
 		Description: "Films", Icon: "mdi:home", PageIconURL: "http://192.168.1.10:32400/favicon.ico", HTTPCode: 200,
-		Server: "nginx", NameSource: "title", Paths: []ResultPath{{URL: "http://192.168.1.10:32400/web", Checked: true}},
+		Server: "nginx", NameSource: "title", Paths: []ResultPath{{URL: "http://192.168.1.10:32400/web"}},
 		Behind: []string{"192.168.1.10:32400"},
 		Domain: &DomainCheck{Outcome: "same", URL: "https://nas.example.lan/", AddressURL: "http://192.168.1.10:32400/"}})
 	must(t, err)
@@ -392,7 +392,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 		{Group: "behind", Address: "192.168.1.10:80", Name: "films.example.lan"},
 		{Group: "no-answer", Address: "http://192.168.1.12/", NoAnswer: "refused", NoSiteName: "old.example.lan"},
 		{Group: "not-page", Address: "http://192.168.1.13/", Reason: "redirect-no-answer", Target: "192.168.1.14", NoAnswer: "timeout"},
-		{Group: "other-path", Address: "http://192.168.1.10/b", Reason: "other-path", Link: "http://192.168.1.10/a"},
+		{Group: "same-page", Address: "http://192.168.1.10/b", Reason: "same-page", Link: "http://192.168.1.10/a"},
 	}))
 	got, err := ReadScan(ctx, db)
 	must(t, err)
@@ -403,7 +403,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 	if r.ID != id || r.HostName != "nas" || r.Port != 32400 || r.Detector != "core/plex" || r.Category != "media" ||
 		r.Icon != "mdi:home" || r.PageIconURL != "http://192.168.1.10:32400/favicon.ico" || r.HTTPCode != 200 ||
 		r.Server != "nginx" || r.NameSource != "title" || r.Choice != "none" ||
-		!reflect.DeepEqual(r.Paths, []ResultPath{{URL: "http://192.168.1.10:32400/web", Checked: true}}) ||
+		!reflect.DeepEqual(r.Paths, []ResultPath{{URL: "http://192.168.1.10:32400/web"}}) ||
 		!reflect.DeepEqual(r.Behind, []string{"192.168.1.10:32400"}) ||
 		r.Edits.Name != "My Plex" || r.Edits.Icon != "mdi:server" || !reflect.DeepEqual(r.Edits.UpCodes, []CodeRange{{200, 299}}) ||
 		r.Domain == nil || r.Domain.Outcome != "same" || r.Domain.Name != "nas.example.lan" || r.CertNotValid {

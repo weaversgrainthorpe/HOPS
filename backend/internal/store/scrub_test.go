@@ -136,19 +136,19 @@ INSERT INTO scan_file_entries (position, file_group, address, reason, name, no_s
   (2, 'lookup', 'nowhere-site.example.net', 'lookup-failed', NULL, NULL, NULL, NULL, NULL),
   (3, 'not-read', 'too-many.example.info', 'too-many', NULL, NULL, NULL, NULL, NULL),
   (4, 'not-checked', 'http://192.168.1.20/', 'not-checked', NULL, NULL, NULL, NULL, NULL),
-  (5, 'other-path', 'http://192.168.1.21/b', 'other-path', NULL, NULL, 'http://192.168.1.21/a', NULL, NULL);`)
+  (5, 'same-page', 'http://192.168.1.21/b', 'same-page', NULL, NULL, 'http://192.168.1.21/a', NULL, NULL);`)
 	closeDB(t, db)
 	if err := Scrub(context.Background(), f.live); err != nil {
 		t.Fatal(err)
 	}
 	db = openFile(t, f.live, "")
 	wantRows(t, db, `SELECT position || ' ' || file_group FROM scan_file_entries ORDER BY position`,
-		"0 lookup", "1 behind", "2 lookup", "3 not-read", "4 not-checked", "5 other-path")
+		"0 lookup", "1 behind", "2 lookup", "3 not-read", "4 not-checked", "5 same-page")
 	got, err := ReadScan(context.Background(), db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"other-path": 1, "behind": 1, "lookup": 2, "no-answer": 0, "not-page": 0, "not-checked": 1, "not-read": 1}
+	want := map[string]int{"same-page": 1, "behind": 1, "lookup": 2, "no-answer": 0, "not-page": 0, "not-checked": 1, "not-read": 1}
 	for _, g := range FileGroups {
 		if n, known := got.FileGroupCounts[g]; !known || n != want[g] {
 			t.Errorf("group %s counted %d (known %v) after a backup, want %d", g, n, known, want[g])
@@ -202,11 +202,11 @@ func TestOldFormScrubLeavesOutThePrivateFileEntries(t *testing.T) {
   ('fc', 'lookup', 2, 'nowhere-site.example.net', 'lookup-failed'),
   ('fc', 'not-read', 3, 'too-many.example.info', 'too-many'),
   ('fc', 'not-checked', 4, 'http://192.168.1.20/', 'not-checked'),
-  ('fc', 'other-path', 5, 'http://192.168.1.21/b', 'other-path')`)
+  ('fc', 'same-page', 5, 'http://192.168.1.21/b', 'same-page')`)
 	closeDB(t, db)
 	if err := scrubOldForm(context.Background(), path); err != nil {
 		t.Fatal(err)
 	}
 	db = openFile(t, path, "")
-	wantRows(t, db, `SELECT seq || ' ' || grp FROM scan_file_entries ORDER BY seq`, "4 not-checked", "5 other-path")
+	wantRows(t, db, `SELECT seq || ' ' || grp FROM scan_file_entries ORDER BY seq`, "4 not-checked", "5 same-page")
 }

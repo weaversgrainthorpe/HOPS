@@ -100,7 +100,7 @@ func TestAFileCheckWhoseAddressesWerentSavedCountsNoGroup(t *testing.T) {
 				t.Errorf("counts line %q says %q", w, bad)
 			}
 		}
-		for _, want := range []string{"None of the 6 addresses in your file became a result: an unknown number are other paths of a result",
+		for _, want := range []string{"None of the 6 addresses in your file became a result: an unknown number opened the same page as another address",
 			"an unknown number had a name HOPS couldn't look up or use", "an unknown number weren't checked and 4 weren't read."} {
 			if !strings.Contains(w, want) {
 				t.Errorf("counts line %q lacks %q", w, want)

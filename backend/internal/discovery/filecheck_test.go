@@ -92,7 +92,7 @@ func closedPort(t *testing.T) int {
 // scan's upload facts, its rows and its entries), as the tables work them out: Rows are the file's own
 // addresses that became a row; PathsFound the sites found by trying a path word, counted apart.
 type checkCounts struct {
-	Found, Rows, OtherPaths, BehindProxy, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
+	Found, Rows, SamePage, BehindProxy, LookupFailed, NoAnswer, NotPage, NotChecked, NotRead int
 	PathsFound                                                                                 int
 	// Stopped: the check didn't end complete. EntriesUnsaved: it said its lists couldn't be saved.
 	Stopped, EntriesUnsaved bool
@@ -100,7 +100,7 @@ type checkCounts struct {
 
 // Accounted is the sum of the groups: equal to Found when nothing is lost.
 func (c checkCounts) Accounted() int {
-	return c.Rows + c.OtherPaths + c.BehindProxy + c.LookupFailed + c.NoAnswer + c.NotPage + c.NotChecked + c.NotRead
+	return c.Rows + c.SamePage + c.BehindProxy + c.LookupFailed + c.NoAnswer + c.NotPage + c.NotChecked + c.NotRead
 }
 
 // fileNotes is what a file check wrote: its counts, and each group's entries in order.
@@ -123,19 +123,14 @@ func notesOf(t *testing.T, o *Orchestrator) *fileNotes {
 			c.Rows++
 			continue
 		}
-		c.PathsFound++
-		for _, p := range r.Paths {
-			if p.Checked {
-				c.PathsFound++
-			}
-		}
+		c.PathsFound += 1 + len(r.Paths) // a path word's finds: each one checked
 	}
 	n := &fileNotes{Summary: c, Groups: map[string][]scanfacts.FileEntry{}}
 	for _, e := range d.entries {
 		n.Groups[e.Group] = append(n.Groups[e.Group], e)
 		switch e.Group {
-		case FileGroupOtherPath:
-			c.OtherPaths++
+		case FileGroupSamePage:
+			c.SamePage++
 		case FileGroupBehind:
 			c.BehindProxy++
 		case FileGroupLookup:
@@ -215,10 +210,11 @@ func submitPlanAndWait(t *testing.T, o *Orchestrator, plan *FilePlan) (*Orchestr
 	return o, key, d, d.results
 }
 
-// countUpload fills plan's upload facts (Found and NotRead) as the upload's handler counts them, unless set.
+// countUpload fills plan's upload facts (Found and NotRead) as the upload's handler counts them (FileAddressCount),
+// unless set.
 func countUpload(plan *FilePlan) {
 	if plan != nil && plan.Upload.Found == 0 {
-		plan.Upload.Found, plan.Upload.NotRead = len(plan.Addresses)+plan.NotRead, plan.NotRead
+		plan.Upload.Found, plan.Upload.NotRead = len(plan.Addresses)+len(plan.Repeats)+plan.NotRead, plan.NotRead
 	}
 }
 
@@ -825,9 +821,10 @@ func TestFileCheckNameSaysPort(t *testing.T) {
 	}
 }
 
-// Task 142: a site's paths make one row, its shortest path that answers
-// with a page the link and the others offered in its address box.
-func TestFileCheckOneRowPerSite(t *testing.T) {
+// Owner 2026-12-13 (was Task 142's one row per site): each address of a site that answers with a page is a result
+// of its own, with no other addresses from the file; a main page that isn't found isn't one when another address of
+// the site is.
+func TestFileCheckEachPathOfASiteIsItsOwnResult(t *testing.T) {
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			http.NotFound(w, r)
@@ -840,27 +837,27 @@ func TestFileCheckOneRowPerSite(t *testing.T) {
 		return FileAddress{Scheme: "http", Host: "grafana.home.example", Port: port, Path: p}
 	}
 	o, _, _, rows := runFileCheckFor(t, []FileAddress{at("/d/long-dashboard"), at(""), at("/d/a")}, nil)
-	if len(rows) != 1 {
+	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	base := fmt.Sprintf("http://grafana.home.example:%d", port)
-	if rows[0].URL != base+"/d/a" {
-		t.Errorf("link = %q, want the shortest path with a page", rows[0].URL)
+	urls := map[string]bool{}
+	for _, r := range rows {
+		urls[r.URL] = true
+		if len(r.Paths) != 0 {
+			t.Errorf("%s offers other addresses: %+v", r.URL, r.Paths)
+		}
 	}
-	// Fix round 1 (I5): the other path wasn't checked, and says so.
-	if p := rows[0].Paths; len(p) != 1 || p[0] != (scanfacts.ResultPath{URL: base + "/d/long-dashboard", Checked: false}) {
-		t.Errorf("other paths = %+v", p)
+	if !urls[base+"/d/a"] || !urls[base+"/d/long-dashboard"] {
+		t.Errorf("rows = %v, want one for each path with a page", urls)
 	}
 	n := notesOf(t, o)
-	if s := n.Summary; s.Rows != 1 || s.OtherPaths != 1 || s.NotPage != 1 || s.Found != 3 {
+	if s := n.Summary; s.Rows != 2 || s.SamePage != 0 || s.NotPage != 1 || s.Found != 3 {
 		t.Errorf("summary = %+v", s)
 	}
 	addsUp(t, n.Summary)
 	if why, _ := reasonIn(t, o, FileGroupNotPage, base); why.Reason != scanfacts.LeftOutStatus || why.HTTPCode != 404 {
 		t.Errorf("main page: %+v", why)
-	}
-	if why, _ := reasonIn(t, o, FileGroupOtherPath, base+"/d/long-dashboard"); why.Reason != scanfacts.FileOtherPath || why.Link != base+"/d/a" {
-		t.Errorf("other path: %+v", why)
 	}
 }
 
@@ -888,9 +885,9 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 	upstream := FileAddress{Host: "127.0.0.1", Port: 8003}
 	plan := &FilePlan{
 		Addresses: []FileAddress{
-			wiki(""), wiki("/a"), wiki("/b"), // one row, two other paths
+			wiki(""), wiki("/a"), wiki("/b"), // three rows: three pages (the same title, different addresses)
 			proxied, upstream, // one row, one behind
-			{Scheme: "http", Host: "public.example.com", Port: cloud}, {Scheme: "http", Host: "public.example.com", Port: cloud, Path: "/x"}, // an internet site: one row, one other path
+			{Scheme: "http", Host: "public.example.com", Port: cloud}, {Scheme: "http", Host: "public.example.com", Port: cloud, Path: "/x"}, // an internet site: two rows
 			{Scheme: "https", Host: "169.254.169.254"},               // never opened
 			{Scheme: "http", Host: "flaky.example.com"},              // lookup failed
 			{Scheme: "http", Host: "127.0.0.1", Port: closedPort(t)}, // no answer
@@ -902,18 +899,18 @@ func TestFileCheckMixedFileAddsUp(t *testing.T) {
 	}
 	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, plan)
-	if len(rows) != 3 {
+	if len(rows) != 6 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	n := notesOf(t, o)
 	s := n.Summary
-	want := checkCounts{Found: 13, Rows: 3, OtherPaths: 3, BehindProxy: 1, LookupFailed: 1, NoAnswer: 2, NotPage: 1, NotRead: 2}
+	want := checkCounts{Found: 13, Rows: 6, SamePage: 0, BehindProxy: 1, LookupFailed: 1, NoAnswer: 2, NotPage: 1, NotRead: 2}
 	if *s != want {
 		t.Errorf("summary = %+v\nwant      %+v", *s, want)
 	}
 	addsUp(t, s)
 	// Every group lists what it counts (not read by host name, once each).
-	for g, total := range map[string]int{FileGroupOtherPath: 3, FileGroupBehind: 1, FileGroupLookup: 1,
+	for g, total := range map[string]int{FileGroupSamePage: 0, FileGroupBehind: 1, FileGroupLookup: 1,
 		FileGroupNoAnswer: 2, FileGroupNotPage: 1, FileGroupNotRead: 1, FileGroupNotChecked: 0} {
 		if got := len(n.Groups[g]); got != total {
 			t.Errorf("%s lists %d, want %d", g, got, total)

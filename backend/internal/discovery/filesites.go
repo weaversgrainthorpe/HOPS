@@ -32,7 +32,7 @@ const (
 // (a file entry's group). Every address of the file is in exactly one group
 // or is a row's own link: the check's tally adds them up (fileTally).
 const (
-	FileGroupOtherPath  = "other-path"  // another path of a row's site, offered in its address box
+	FileGroupSamePage   = "same-page"   // opens the same page as another address of the file, so they share one result
 	FileGroupBehind     = "behind"      // the address a name of the file forwards to (the name's row says it)
 	FileGroupLookup     = "lookup"      // its name couldn't be looked up (or led nowhere, or wasn't looked up, or leads only to addresses HOPS never opens)
 	FileGroupNoAnswer   = "no-answer"   // didn't answer
@@ -42,7 +42,7 @@ const (
 )
 
 // FileGroups is every group, in the order the results page shows them.
-var FileGroups = []string{FileGroupOtherPath, FileGroupBehind, FileGroupLookup, FileGroupNoAnswer, FileGroupNotPage, FileGroupNotChecked, FileGroupNotRead}
+var FileGroups = []string{FileGroupSamePage, FileGroupBehind, FileGroupLookup, FileGroupNoAnswer, FileGroupNotPage, FileGroupNotChecked, FileGroupNotRead}
 
 // Why an address's name wasn't judged (FileGroupLookup's reasons).
 const (
@@ -51,9 +51,6 @@ const (
 	NotLookedUpText  = "Its name wasn't looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)"
 	NameBlockedText  = "Its name leads only to kinds of address HOPS never connects to, for safety"
 	NotCheckedText   = "Not checked: the check stopped first"
-	// OtherPathText leads an other path's reason, then the row's link: once
-	// one path of a site answered, its other paths weren't checked.
-	OtherPathText = "Not checked: offered in the address box of "
 	// TestBuildOnlyText: a dev test build (--status-loopback-only) didn't
 	// open the address, or where it sends visitors (filecheck_testbuild_dev.go).
 	TestBuildOnlyText = "This test build of HOPS opens only addresses on this computer"
@@ -62,9 +59,15 @@ const (
 	IntoHomeText = "Sends visitors into your home network, which HOPS doesn't follow from an internet site"
 )
 
-// SiteLimitText: an address of a site past the most one file check opens (E4). The counts line says what to do
+// SamePageText is why an address shares a result with another address of the file: link is that result's address (or,
+// for a copy of an address the file has twice, that address).
+func SamePageText(link string) string {
+	return "Opens the same page as " + link + ", so they share one result."
+}
+
+// AddressLimitText: an address past the most one file check checks (E4; counted in addresses since 2026-12-13). The counts line says what to do
 // (store's fileCountsWords).
-var SiteLimitText = "Not checked: past the first " + counted.Text(FileSiteLimit) + " sites in your file, the most HOPS checks from one file"
+var AddressLimitText = "Not checked: past the first " + counted.Text(FileAddressLimit) + " addresses in your file, the most HOPS checks from one file"
 
 // FileAddressText is how an address is shown: scheme://host[:port]path, or
 // host[:port] when no scheme was written.

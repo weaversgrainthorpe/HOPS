@@ -121,8 +121,8 @@ export type DiscoveryResultChoice = "none" | "ticked" | "ignored";
 export const RESULT_CHOICES: readonly DiscoveryResultChoice[] = ["none", "ticked", "ignored"];
 
 /** The groups of a file's addresses that aren't results, in the order the page shows them. (Go: store.FileGroups (discovery.FileGroups)) */
-export type DiscoveryFileGroup = "other-path" | "behind" | "lookup" | "no-answer" | "not-page" | "not-checked" | "not-read";
-export const FILE_GROUPS: readonly DiscoveryFileGroup[] = ["other-path", "behind", "lookup", "no-answer", "not-page", "not-checked", "not-read"];
+export type DiscoveryFileGroup = "same-page" | "behind" | "lookup" | "no-answer" | "not-page" | "not-checked" | "not-read";
+export const FILE_GROUPS: readonly DiscoveryFileGroup[] = ["same-page", "behind", "lookup", "no-answer", "not-page", "not-checked", "not-read"];
 
 /** What trying a result's link on Your domain found. (Go: store.DomainChecks) */
 export type DomainCheckOutcome = "same" | "no-answer" | "different" | "redirect" | "outside" | "out-of-time" | "stopped" | "shared" | "used-by-port" | "shared-after-added" | "not-tried";

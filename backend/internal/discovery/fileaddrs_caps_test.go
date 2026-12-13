@@ -234,3 +234,21 @@ func TestKeepHome_NoAddressCounted(t *testing.T) {
 		t.Errorf("got %+v, want NoAddress 1 of 2 ignored", res)
 	}
 }
+
+// Owner 2026-12-13: each further time a file names an address is kept (checked once, listed as the same page), and
+// counts toward the most addresses HOPS reads from one file.
+func TestExtract_RepeatsKeptWithinTheCap(t *testing.T) {
+	ex := ExtractAddresses("http://nas.lan/\nhttp://nas.lan/\nhttp://wiki.lan/\nhttp://nas.lan/\n")
+	if len(ex.Addresses) != 2 || len(ex.Repeats) != 2 || ex.Repeats[0] != ex.Addresses[0] || FileAddressCount(ex) != 4 {
+		t.Errorf("addresses %+v, repeats %+v, count %d", ex.Addresses, ex.Repeats, FileAddressCount(ex))
+	}
+	var b strings.Builder
+	for i := range maxFileAddresses - 1 {
+		fmt.Fprintf(&b, "h%d.lan\n", i)
+	}
+	b.WriteString("h0.lan\nh0.lan\nlate.lan\n")
+	ex = ExtractAddresses(b.String())
+	if len(ex.Addresses) != maxFileAddresses-1 || len(ex.Repeats) != 1 || ex.NotRead != 2 {
+		t.Errorf("addresses %d, repeats %d, not read %d; want %d, 1 and 2", len(ex.Addresses), len(ex.Repeats), ex.NotRead, maxFileAddresses-1)
+	}
+}
