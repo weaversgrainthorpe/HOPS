@@ -490,7 +490,16 @@ background picker and message in HOPS look and read the same.
   (such as `server.port`), a name a hosts file or an ad-block list blocks,
   a file's name, or a container image's registry. An address on a port
   that is never a web page (such as `nas.lan:22`) isn't checked: the note
-  counts it with the other services that aren't web pages.
+  counts it with the other services that aren't web pages. Nor are the DNS
+  servers a DNS server asks, or a DHCP pool's first and last address; from
+  Pi-hole's settings file only its local DNS records and DHCP hosts are
+  read. A site nginx serves itself on a port of its own is checked at that
+  port. An address that means the computer the file was written on (such
+  as `127.0.0.1`, `localhost` or `host.docker.internal`) is never opened,
+  and a site turned off in your proxy's settings isn't checked: each is
+  listed under **Not checked**, with why. An address your file has more
+  than once is checked once, and each copy is listed with what happened to
+  the first.
   HOPS never keeps the file. A note says how many
   addresses your file had and where they went, naming only the groups that
   have some; when none became a result, it says so first, and why. Each

@@ -3121,7 +3121,13 @@ a hosts file or an ad-block list blocks (`0.0.0.0 ads.example.net`), a
 file's name, or a container image's registry. An address on a port that is
 never a web page (such as `nas.lan:22` for SSH or `1.1.1.1:53` for DNS)
 isn't checked: the note counts it with the other services that aren't web
-pages. To have it checked, write it with `http://` in front.
+pages. To have it checked, write it with `http://` in front. The DNS
+servers a DNS server asks (such as AdGuard Home's `upstream_dns` or
+`bootstrap_dns`) and a DHCP pool's first and last address aren't read, and
+from Pi-hole's settings file (`pihole.toml`) only its local DNS records and
+DHCP hosts are. A site nginx serves itself on a port of its own
+(`listen 8080`) is checked at that port. From an nmap file, a printer's
+printing port (jetdirect, 9100) isn't checked; its CUPS page (631) is.
 
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show
@@ -3147,10 +3153,11 @@ pages. To have it checked, write it with `http://` in front.
      the same page as another one (it sends visitors there, or both send
      them to the same place) shares that one's result, and says which. The
      result uses the address that is the page itself when your file has it,
-     else the first of them in your file. An address your file names twice
-     is checked once and listed here too. Addresses HOPS couldn't follow to
+     else the first of them in your file. Addresses HOPS couldn't follow to
      their page (no answer, or a certificate that isn't valid) are never
-     put together;
+     put together. An address your file has more than once is checked once,
+     and each copy is listed in the same place as the first, saying so
+     (here, when the first became a result);
    - **Behind your proxy**: the address a name forwards to (from a
      Caddy, nginx, Traefik or Nginx Proxy Manager file). The name's row
      is used, and says *behind your proxy: 192.0.2.10:8003*. If the name
@@ -3172,7 +3179,12 @@ pages. To have it checked, write it with `http://` in front.
    - **Didn't answer**, and **Answered, but not with a page you can open**,
      each with why;
    - **Not checked** (the check stopped first, the address is past the
-     first 1,000 addresses in your file, or a bookmark isn't a website), and
+     first 1,000 addresses in your file, a bookmark isn't a website, a site
+     is turned off in your proxy's settings, or the address means the
+     computer the file was written on, such as `127.0.0.1`, `localhost` or
+     `host.docker.internal`: a tile for it wouldn't open the same thing for
+     everyone, so use that computer's network address in your file
+     instead), and
      **Not read** (past the most HOPS reads from one file, such as 10,000
      addresses), with why.
 
@@ -3196,7 +3208,10 @@ What HOPS keeps and checks:
 - **Every address is checked, at home or on the internet.** HOPS opens
   each site's page to read its name, and copies its icon into HOPS, so a
   tile can be made for it. It never connects to the kinds of address that
-  are never a site (such as link-local or cloud-metadata addresses).
+  are never a site (such as link-local or cloud-metadata addresses), or to
+  an address that means the computer the file was written on (such as
+  `127.0.0.1`, `localhost` or `host.docker.internal`), and lists each of
+  those with why.
 - **An internet site isn't followed into your home network.** HOPS
   follows up to 3 redirects from an internet site, each to another internet
   address. One to the computer HOPS runs on, to a private address (such as
