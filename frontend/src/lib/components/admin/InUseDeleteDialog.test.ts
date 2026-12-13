@@ -81,3 +81,28 @@ describe('InUseDeleteDialog: Locate closes the question after revealing the plac
 		expect(ondelete).not.toHaveBeenCalled();
 	});
 });
+
+// Phase 3.8 a5 (owner ruling 1.8): a helper computer a tile uses can't be removed. The question names the places, says
+// what to do instead of what removing does, and has no delete button.
+describe('InUseDeleteDialog: refused (no delete)', () => {
+	it('lists the places, says what to do and how many more, and has only Cancel', async () => {
+		const oncancel = vi.fn();
+		render(InUseDeleteDialog, {
+			props: {
+				id: 'in-use', title: 'Can\'t remove "NAS" from HOPS yet',
+				places: [{ label: 'Home › Main › Backup', usage: place({ key: 'tile:t1' }) }],
+				more: 3, moreWhat: 'tile',
+				refused: 'To remove it, first choose another computer for each of these tiles.',
+				afterText: 'unused', oncancel
+			}
+		});
+		const dialog = screen.getByRole('dialog');
+		expect(within(dialog).getByText('It is used by these 4 places:')).toBeTruthy();
+		expect(dialog.textContent).toContain('…and 3 more tiles.');
+		expect(dialog.textContent).toContain('To remove it, first choose another computer for each of these tiles.');
+		expect(dialog.textContent).not.toContain('If you');
+		expect(within(dialog).queryByRole('button', { name: /anyway|Delete/ })).toBeNull();
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+		expect(oncancel).toHaveBeenCalled();
+	});
+});

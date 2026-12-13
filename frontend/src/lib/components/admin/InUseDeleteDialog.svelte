@@ -3,10 +3,12 @@
   /**
    * THE "delete something that is in use" question, shared by icons (IconManageDialogs), background
    * pictures (BackgroundDeleteDialogs) and helper computers (Settings › HOPS helpers' Remove from HOPS,
-   * with verb "remove"), so all ask it the same way:
+   * refused: see below), so all ask it the same way:
    *   - every place that uses it, each with Locate where it can be shown;
    *   - "If you delete it: …", what those places show afterwards;
    *   - Cancel, or "Delete anyway".
+   * Refused (`refused`, a helper computer a tile uses: owner ruling 1.8, no Remove anyway): the same places, then
+   * what to do instead of what deleting does, and Cancel only. `more` counts the places HOPS named but didn't list.
    * Locate reveals the place, then closes the question (as Search's Locate does), so the place is never
    * left under the dialog, even when it is on this same page (an icon category on Settings › Icons).
    * Nothing is deleted: it is the same as Cancel.
@@ -32,7 +34,7 @@
     places: Array<{ label: string; usage: UsagePlace }>;
     /** What the places show once it is gone (after "If you delete it: "). */
     afterText: string;
-    /** The verb, where it isn't a delete (a helper computer is removed): "remove" → "If you remove it", "Remove anyway". */
+    /** The verb, where it isn't a delete: "If you <verb> it", "<Verb> anyway". */
     verb?: string;
     /** Said first, when it matters ("It has been put on a dashboard since this list was read."). */
     note?: string;
@@ -42,11 +44,17 @@
     zIndex?: string;
     /** Locate on each place (default). False inside anything opened while editing: Locate would leave the edit. */
     locate?: boolean;
+    /** It can't be deleted while in use: what to do instead (shown in place of afterText), and no delete button. */
+    refused?: string;
+    /** Places in use beyond `places` (named by count only), and what each is ("tile"). */
+    more?: number;
+    moreWhat?: string;
     oncancel: () => void;
-    ondelete: () => void;
+    ondelete?: () => void;
   }
 
-  let { id, title, places, afterText, verb = 'delete', note = '', error = '', busy = false, zIndex, locate = true, oncancel, ondelete }: Props = $props();
+  let { id, title, places, afterText, verb = 'delete', note = '', error = '', busy = false, zIndex, locate = true, refused = '', more = 0, moreWhat = 'place', oncancel, ondelete }: Props = $props();
+  let total = $derived(places.length + more);
 
   // Locate: a tab or folder is shown on its dashboard, a tile is found there, a dashboard is opened.
   function listed(label: string, u: UsagePlace, at: number): Place {
@@ -75,13 +83,16 @@
 
 <Modal {id} {title} titleIcon="mdi:alert-circle-outline" onClose={oncancel} size="medium" {zIndex}>
   <div class="dialog-form">
-    <p>{#if note}{note}{' '}{/if}It is used by {places.length === 1 ? 'this place' : `these ${countWords(places.length, 'place')}`}:</p>
+    <p>{#if note}{note}{' '}{/if}It is used by {total === 1 ? 'this place' : `these ${countWords(total, 'place')}`}:</p>
     <PlacesList label="Where it is used" places={shown} onlocate={oncancel} />
-    <p>If you {verb} it: {afterText}</p>
+    {#if more > 0}<p>…and {countWords(more, `more ${moreWhat}`)}.</p>{/if}
+    {#if refused}<p>{refused}</p>{:else}<p>If you {verb} it: {afterText}</p>{/if}
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   </div>
   {#snippet footer()}
     <ActionButton action="cancel" onclick={oncancel} />
-    <ActionButton action="delete" label={`${verb[0].toUpperCase()}${verb.slice(1)} anyway`} {busy} onclick={ondelete} />
+    {#if !refused && ondelete}
+      <ActionButton action="delete" label={`${verb[0].toUpperCase()}${verb.slice(1)} anyway`} {busy} onclick={ondelete} />
+    {/if}
   {/snippet}
 </Modal>
