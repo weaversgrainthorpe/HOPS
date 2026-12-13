@@ -798,14 +798,15 @@ describe('/settings/helpers: Add a computer', () => {
 			api.getHelperActions.mockImplementation(async (id: string) =>
 				({ listing: { folder: id === 'e5' ? '/home/sam/HOPS actions' : '/home/jo/HOPS actions', actions: [], ignored: [] }, at: iso(Date.now()) }));
 			await vi.advanceTimersByTimeAsync(5_000);
-			const ok = await screen.findByText('newbox is connected.');
-			expect(ok.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('newbox is connected. Scripts run there as sam.');
+			const ok = await screen.findByText('"newbox" is connected.');
+			expect(ok.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('"newbox" is connected. Scripts run there as sam.');
 			// The confirmation is on newbox's own entry in Your computers, highlighted, with Next and the buttons.
 			const note = within(row('newbox')).getByTestId('just-connected');
 			expect(note.contains(ok)).toBe(true);
 			expect(row('newbox').classList.contains('just-connected')).toBe(true);
 			expect(row('pgdev').classList.contains('just-connected')).toBe(false);
 			expect(within(note).getByText(/Then add an SSH script tile to a dashboard to run one\./).textContent).toContain('/home/sam/HOPS actions');
+			expect(within(note).getByText(/Then add an SSH script tile/).textContent).toContain('on "newbox".');
 			expect(within(note).getByRole('button', { name: 'Add another computer' })).toBeTruthy();
 			expect(within(note).getByRole('button', { name: 'Close' })).toBeTruthy();
 			// Add a computer folds back to its button: no stepper, no used command.
@@ -816,7 +817,7 @@ describe('/settings/helpers: Add a computer', () => {
 			api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
 			await fireEvent.click(screen.getByRole('button', { name: 'Add another computer' }));
 			await waitFor(() => expect(lineOf('linux')).toContain('code=ZZZZ-ZZZZ-ZZZZ-ZZZZ'));
-			expect(screen.queryByText('newbox is connected.')).toBeNull();
+			expect(screen.queryByText('"newbox" is connected.')).toBeNull();
 			await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 			expect(lineOf('linux')).toBeNull();
 		} finally {
@@ -843,7 +844,7 @@ describe('/settings/helpers: Add a computer', () => {
 			// A computer that appears after that is the new one.
 			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox' })]);
 			await vi.advanceTimersByTimeAsync(5_000);
-			expect(await screen.findByText('newbox is connected.')).toBeTruthy();
+			expect(await screen.findByText('"newbox" is connected.')).toBeTruthy();
 		} finally {
 			vi.useRealTimers();
 		}
@@ -860,13 +861,13 @@ describe('/settings/helpers: Add a computer', () => {
 			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
 			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now()) })]);
 			await vi.advanceTimersByTimeAsync(5_000);
-			await screen.findByText('newbox is connected.');
+			await screen.findByText('"newbox" is connected.');
 			// Removed in another tab (or by an uninstall HOPS took): it drops out of the list.
 			api.getHelperComputers.mockResolvedValue([computer({})]);
 			await vi.advanceTimersByTimeAsync(5_000);
 			await waitFor(() => expect(screen.queryByRole('listitem', { name: 'newbox' })).toBeNull());
-			expect(screen.getByText('newbox is connected.')).toBeTruthy();
-			expect(screen.getByText(/newbox has since been removed from HOPS\./)).toBeTruthy();
+			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
+			expect(screen.getByText(/"newbox" has since been removed from HOPS\./)).toBeTruthy();
 			expect(screen.getByText('Command used.')).toBeTruthy();
 			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
 			expect(lineOf('linux')).toBeNull();
@@ -887,14 +888,14 @@ describe('/settings/helpers: Add a computer', () => {
 			const withNew = [computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now()) })];
 			api.getHelperComputers.mockResolvedValue(withNew);
 			await vi.advanceTimersByTimeAsync(5_000);
-			await screen.findByText('newbox is connected.');
+			await screen.findByText('"newbox" is connected.');
 			await removeIt('newbox');
 			await waitFor(() => expect(row('newbox').dataset.state).toBe('removed'));
 			api.getHelperComputers.mockResolvedValue([computer({})]);
 			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Dismiss' }));
 			await vi.advanceTimersByTimeAsync(5_000);
-			expect(screen.getByText('newbox is connected.')).toBeTruthy();
-			expect(screen.getByText(/newbox has since been removed from HOPS\./)).toBeTruthy();
+			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
+			expect(screen.getByText(/"newbox" has since been removed from HOPS\./)).toBeTruthy();
 			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
 			expect(lineOf('linux')).toBeNull();
 		} finally {
@@ -911,14 +912,14 @@ describe('/settings/helpers: Add a computer', () => {
 			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
 			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now()) })]);
 			await vi.advanceTimersByTimeAsync(5_000);
-			await screen.findByText('newbox is connected.');
+			await screen.findByText('"newbox" is connected.');
 			api.getHelperComputers.mockRejectedValue(new Error('HOPS is restarting'));
 			await vi.advanceTimersByTimeAsync(5_000);
 			await screen.findByText(/Couldn't load the computers: HOPS is restarting/);
 			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', online: false, createdAt: iso(Date.now()) })]);
 			await vi.advanceTimersByTimeAsync(5_000);
 			await waitFor(() => expect(screen.queryByText(/Couldn't load the computers/)).toBeNull());
-			expect(screen.getByText('newbox is connected.')).toBeTruthy();
+			expect(screen.getByText('"newbox" is connected.')).toBeTruthy();
 			expect(screen.queryByText('Waiting for the computer to connect…')).toBeNull();
 			expect(lineOf('linux')).toBeNull();
 		} finally {
@@ -937,7 +938,7 @@ describe('/settings/helpers: Add a computer', () => {
 			// The first good list already has it: made after the command was (HOPS's own times), so it is new.
 			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox', createdAt: iso(Date.now() + 1000), pairedAt: iso(Date.now() + 1000) })]);
 			await vi.advanceTimersByTimeAsync(5_000);
-			expect(await screen.findByText('newbox is connected.')).toBeTruthy();
+			expect(await screen.findByText('"newbox" is connected.')).toBeTruthy();
 			expect(lineOf('linux')).toBeNull();
 		} finally {
 			vi.useRealTimers();
@@ -961,7 +962,7 @@ describe('/settings/helpers: Add a computer', () => {
 				computer({ id: 'b2', name: 'winbox', os: 'windows', online: false, lastSeen: iso(Date.now() - 3 * hour) })
 			]);
 			await vi.advanceTimersByTimeAsync(5_000);
-			expect(await screen.findByText('pgdev is connected.')).toBeTruthy();
+			expect(await screen.findByText('"pgdev" is connected.')).toBeTruthy();
 			expect(within(row('pgdev')).getByTestId('just-connected')).toBeTruthy();
 			expect(lineOf('linux')).toBeNull();
 			expect(screen.queryByText(/Works once, for 1 hour/)).toBeNull();
@@ -1009,7 +1010,7 @@ describe('/settings/helpers: Add a computer', () => {
 			await waitFor(() => expect(lineOf('linux')).not.toBeNull());
 			api.getHelperComputers.mockResolvedValue([computer({}), computer({ id: 'e5', name: 'newbox' })]);
 			await vi.advanceTimersByTimeAsync(5_000);
-			await screen.findByText('newbox is connected.');
+			await screen.findByText('"newbox" is connected.');
 			await waitFor(() => expect(scrolled).toContain(row('newbox')));
 			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Close' }));
 			expect(screen.queryByTestId('just-connected')).toBeNull();
@@ -1036,13 +1037,13 @@ describe('/settings/helpers: Add a computer', () => {
 			];
 			api.getHelperComputers.mockResolvedValue(withNew);
 			await vi.advanceTimersByTimeAsync(5_000);
-			await screen.findByText('newbox is connected.');
+			await screen.findByText('"newbox" is connected.');
 			api.mintHelperCode.mockRejectedValue(new Error("HOPS couldn't make a pairing code."));
 			await fireEvent.click(screen.getByRole('button', { name: 'Add another computer' }));
 			expect(await screen.findByText(/Couldn't get a command: HOPS couldn't make a pairing code/)).toBeTruthy();
 			await vi.advanceTimersByTimeAsync(5_000);
 			await vi.advanceTimersByTimeAsync(5_000);
-			expect(screen.queryByText('newbox is connected.')).toBeNull();
+			expect(screen.queryByText('"newbox" is connected.')).toBeNull();
 			expect(screen.getByText(/Couldn't get a command: HOPS couldn't make a pairing code/)).toBeTruthy();
 		} finally {
 			vi.useRealTimers();

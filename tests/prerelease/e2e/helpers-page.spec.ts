@@ -59,8 +59,8 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	listed.push({ ...pc('e2e03', 'new-pc', true), account: 'sam' });
 	const newPc = page.getByRole('listitem', { name: 'new-pc' });
 	const note = newPc.getByTestId('just-connected');
-	await expect(note).toContainText('new-pc is connected. Scripts run there as sam.', { timeout: 15_000 });
-	await expect(note).toContainText('Next: put your scripts in /home/sam/HOPS actions on new-pc.');
+	await expect(note).toContainText('"new-pc" is connected. Scripts run there as sam.', { timeout: 15_000 });
+	await expect(note).toContainText('Next: put your scripts in /home/sam/HOPS actions on "new-pc".');
 	await expect(newPc).toHaveClass(/just-connected/);
 	await expect(note).toBeInViewport();
 	await expect(page.locator('code[data-platform]')).toHaveCount(0);

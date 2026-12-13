@@ -841,10 +841,10 @@
               <div class="connected-note" data-testid="just-connected">
                 <PanelClose onclick={stopAdding} />
                 <p class="okmsg" role="status">
-                  <b>{c.name} is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
+                  <b>"{c.name}" is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
                 </p>
                 <p class="small">
-                  <b>Next:</b> put your scripts in {#if a?.view?.listing?.folder}<span class="path">{a.view.listing.folder}</span>{:else}its HOPS actions folder{/if} on {c.name}.
+                  <b>Next:</b> put your scripts in {#if a?.view?.listing?.folder}<span class="path">{a.view.listing.folder}</span>{:else}its HOPS actions folder{/if} on "{c.name}".
                   Then add an SSH script tile to a dashboard to run one.
                 </p>
                 <div class="buttons">
@@ -1052,9 +1052,9 @@
             <!-- Shown here only once the computer has gone (removed): otherwise on its own entry above. -->
             <PanelClose onclick={stopAdding} />
             <p class="okmsg" role="status">
-              <b>{connected.name} is connected.</b> Scripts run there as <b>{connected.account || 'its account'}</b>.
+              <b>"{connected.name}" is connected.</b> Scripts run there as <b>{connected.account || 'its account'}</b>.
             </p>
-            <p class="small muted">{connected.name} has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
+            <p class="small muted">"{connected.name}" has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
             <div class="buttons">
               <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
             </div>

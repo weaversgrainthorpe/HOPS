@@ -1086,7 +1086,7 @@ Click **Add a computer**. It goes step by step:
 3. **Waiting.** HOPS waits for the computer to connect. When it does, the
    steps fold back to the **Add a computer** button, and the new computer's
    entry in **Your computers** is highlighted (and scrolled into view) with
-   *… is connected*, who the scripts run as, **Next:** where to put them,
+   *"…" is connected*, who the scripts run as, **Next:** where to put them,
    and **Add another computer**, with the **×** at its top right to close it. If the
    computer is removed before you close it, the steps come back, done, and say so; the
    command that was used is never offered again. **Cancel** closes the
