@@ -481,7 +481,12 @@ background picker and message in HOPS look and read the same.
   it). An internet site is followed through up to 3 redirects, never into
   your home network, and its security certificate is checked: one that
   isn't valid is listed by its address, with nothing used from its page,
-  and says so. HOPS never keeps the file. A note says how many
+  and says so. From a bookmarks file (or a Windows .url favourite) HOPS
+  reads only each bookmark's address, never its name, folder or notes; a
+  bookmark that isn't a website, such as one that runs a script, is listed
+  once under **Not checked**, with why. A name that doesn't exist and a
+  name HOPS got no answer about are told apart, each with what to do.
+  HOPS never keeps the file. A note says how many
   addresses your file had and where they went, naming only the groups that
   have some; when none became a result, it says so first, and why. Each
   group opens to show its addresses, with why.

@@ -3089,7 +3089,11 @@ your proxy, or the internet sites you have bookmarked.
 What you can use:
 
 - **Browser bookmarks:** Chrome, Edge or Firefox: Bookmarks › Export (an
-  .html file).
+  .html file), or a Windows favourite (a .url file). HOPS reads only each
+  bookmark's address, never its name, its folder or its notes. A bookmark
+  that isn't a website (one that runs a script, a page or list of the
+  browser's own such as *Most visited*, a file, or an e-mail address) is
+  listed once under **Not checked**, by its name, with why.
 - **Reverse proxy settings:** Caddy (a Caddyfile or its JSON config), an
   nginx .conf, Traefik rules, an Nginx Proxy Manager export.
 - **Local DNS or DHCP lists:** Pi-hole or AdGuard local DNS records, an
@@ -3126,8 +3130,8 @@ address it forwards to.
    names it looks up, then the addresses it checks.
 4. When the check ends, a note says how many addresses your file had, and
    where they went, naming only the places that have some (for example
-   *Your file had 3 addresses: 1 became a result and 2 had a name HOPS
-   couldn't look up or use.*). When none became a result, the note starts
+   *Your file had 3 addresses: 1 became a result and 2 had a name that
+   didn't lead to an address HOPS can open.*). When none became a result, the note starts
    with that, and why. The places add up to that number:
    - sites in the list. The note also says how many of them are already
      on your dashboards: those are left unticked and marked **Already a
@@ -3152,13 +3156,19 @@ address it forwards to.
      there were, and how many names HOPS couldn't match to an address they
      forward to (those are checked by name only). If no address is found at
      all, the answer on the Sites from a file page says the same;
-   - **Name couldn't be looked up or used** (including a name that leads
-     only to kinds of address HOPS never connects to, for safety),
-     **Didn't answer**, and **Answered, but not with a page you can open**,
+   - **Name didn't lead to an address HOPS can open**, each with why and
+     what to do: no site has the name (any more), so check it is spelt
+     right; HOPS asked for the name's address but got no answer, so check
+     the network settings of the computer HOPS runs on and check the file
+     again; the name leads to no address; the check stopped before the name
+     was looked up; or the name leads only to kinds of address HOPS never
+     connects to, for safety;
+   - **Didn't answer**, and **Answered, but not with a page you can open**,
      each with why;
-   - **Not checked** (the check stopped first, or the address is past the
-     first 1,000 addresses in your file), and **Not read** (past the most HOPS
-     reads from one file, such as 10,000 addresses), with why.
+   - **Not checked** (the check stopped first, the address is past the
+     first 1,000 addresses in your file, or a bookmark isn't a website), and
+     **Not read** (past the most HOPS reads from one file, such as 10,000
+     addresses), with why.
 
    Click a group to open it. Anything that went wrong is in the warnings,
    as on a scan.
