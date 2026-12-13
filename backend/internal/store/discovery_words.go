@@ -298,6 +298,10 @@ func fileEntryWords(e FileEntry) string {
 		w = discovery.TurnedOffText
 	case scanfacts.FileCopy:
 		w = discovery.FileCopyText
+		if e.Group == discovery.FileGroupBehind && e.Name != "" {
+			// Behind your proxy's column is the name its row uses: the copy says that name, as its first time does.
+			w = e.Name + " (" + w + ")"
+		}
 	case scanfacts.FileIntoHome:
 		w = discovery.IntoHomeText
 	case scanfacts.FileSamePage:
@@ -352,7 +356,7 @@ func fileEntryWords(e FileEntry) string {
 var fileGroupWords = []struct{ group, one, many string }{
 	{discovery.FileGroupSamePage, "opened the same page as another address", "opened the same page as another address"},
 	{discovery.FileGroupBehind, "is behind your proxy", "are behind your proxy"},
-	{discovery.FileGroupLookup, "had a name that didn't lead to an address HOPS can open", "had a name that didn't lead to an address HOPS can open"},
+	{discovery.FileGroupLookup, "had a name HOPS couldn't open", "had a name HOPS couldn't open"},
 	{discovery.FileGroupNoAnswer, "didn't answer", "didn't answer"},
 	{discovery.FileGroupNotPage, "answered without a page", "answered without a page"},
 	{discovery.FileGroupNotChecked, "wasn't checked", "weren't checked"},
@@ -401,9 +405,6 @@ func fileCountsWords(found, rows int, counts map[string]int, limited int) string
 			w += " Open the group below to see why."
 		} else if shown > 1 {
 			w += " Open each group below to see why."
-		}
-		if counts[discovery.FileGroupLookup] > 0 {
-			w += " If a name should work, check it is spelt right in your file."
 		}
 		if counts[discovery.FileGroupNoAnswer] > 0 {
 			w += " If a site should answer, check it is running and that its address in your file is right."

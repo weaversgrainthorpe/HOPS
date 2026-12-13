@@ -34,7 +34,7 @@ const (
 const (
 	FileGroupSamePage   = "same-page"   // opens the same page as another address of the file, so they share one result
 	FileGroupBehind     = "behind"      // the address a name of the file forwards to (the name's row says it)
-	FileGroupLookup     = "lookup"      // its name didn't lead to an address HOPS can open: no such name, no answer, no address, not looked up, or only addresses HOPS never opens
+	FileGroupLookup     = "lookup"      // a name HOPS couldn't open: no such name, no answer, no address, not looked up, or only addresses HOPS never opens
 	FileGroupNoAnswer   = "no-answer"   // didn't answer
 	FileGroupNotPage    = "not-page"    // answered, but not with a page a person can open
 	FileGroupNotChecked = "not-checked" // not checked: the check stopped first, past the site limit, or a test build
@@ -48,7 +48,8 @@ var FileGroups = []string{FileGroupSamePage, FileGroupBehind, FileGroupLookup, F
 // are different news, said differently, each with what to do.
 const (
 	// NameNotFoundText: the name server says there is no such name (pacedLookup's rule).
-	NameNotFoundText = "No site has this name (any more). If you still use it, check it is spelt right in your file."
+	NameNotFoundText = "No site has this name. If it's one of your sites, check it's spelt right in your file. If it's just a word in " +
+		"your file, such as a setting, there's nothing to do."
 	// LookupFailedText: HOPS asked for the name and got no answer (timed out, refused, a server failure).
 	LookupFailedText = "HOPS asked for this name's address but got no answer. Check the network settings of the " +
 		"computer HOPS runs on, then check your file again on Settings › Discovery › Sites from a file."
@@ -74,7 +75,7 @@ const (
 	// TurnedOffText: a site the proxy's settings turn off (an Nginx Proxy Manager host with "enabled": false; D9).
 	TurnedOffText = "Turned off in your proxy settings, so HOPS didn't check it."
 	// FileCopyText: the same address again in the file (D11): listed with what happened to its first time.
-	FileCopyText = "Your file has this address more than once. HOPS checked it once."
+	FileCopyText = "Your file has this address more than once. HOPS treated them as one."
 )
 
 // SamePageText is why an address shares a result with another address of the file: link is that result's address (or,
