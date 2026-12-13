@@ -132,7 +132,7 @@ func TestTheNewReasonsAreWordedForTheAdmin(t *testing.T) {
 		want string
 	}{
 		{FileEntry{Group: discovery.FileGroupLookup, Reason: scanfacts.FileNameBlocked},
-			"Its name leads only to kinds of address HOPS never connects to, for safety"},
+			"Its name leads only to kinds of address HOPS never connects to, for safety. If it is one of your own sites, give it an address on your home network."},
 		{FileEntry{Group: discovery.FileGroupNotPage, Reason: scanfacts.FileIntoHome},
 			"Sends visitors into your home network, which HOPS doesn't follow from an internet site"},
 		{FileEntry{Group: discovery.FileGroupNotChecked, Reason: scanfacts.FileAddressLimit},

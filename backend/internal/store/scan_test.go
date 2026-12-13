@@ -441,7 +441,7 @@ func TestTheScansListsRoundTripAsRows(t *testing.T) {
 		}
 	}
 	if len(got.FileEntries) != 5 || got.FileEntries[0].Group != "lookup" ||
-		got.FileEntries[0].Words != "Its name leads only to kinds of address HOPS never connects to, for safety" {
+		got.FileEntries[0].Words != "Its name leads only to kinds of address HOPS never connects to, for safety. If it is one of your own sites, give it an address on your home network." {
 		t.Fatalf("file entries: %+v", got.FileEntries)
 	}
 	want := map[string]string{
