@@ -3,8 +3,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
 // The tile editor's SSH script type: the Computer (from Settings › HOPS helpers; offline ones marked,
-// an unknown one shown as such), the Action list from that computer through HOPS (a last-known list
-// marked with its time; a text box saying why when there is none), Show the output, When clicked,
+// an unknown one shown as such), the Action list asked live from that computer through HOPS (said "as of"
+// when it came; a text box saying why when there is none, never an old list), Show the output, When clicked,
 // Stop it after, Only when signed in; no address, no status check; the server's rules checked before
 // Save; switching type never leaves the other type's fields.
 const h = vi.hoisted(() => ({ getHelperComputers: vi.fn(), getHelperActions: vi.fn() }));
@@ -14,6 +14,7 @@ import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 import type { Computer } from '$lib/helper/computers';
 import type { TileItem } from '$lib/types';
+import { formatDate } from '$lib/utils/dateTime';
 
 const link: TileItem = {
   id: 'e1', kind: 'link', name: 'Plain', link: { url: 'http://x.test', statusCheck: true }, icon: 'mdi:lan', size: 'medium'
@@ -101,7 +102,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(screen.getByTestId('script-in-short').textContent).toBe(
       'In short: clicking this tile runs backup on pgdev as sam and shows what it prints. Only people signed in to HOPS can run it.'
     );
-    expect(text()).toContain('Scripts in /home/sam/HOPS actions on pgdev.');
+    expect(text()).toContain(`Scripts in /home/sam/HOPS actions on "pgdev", as of ${formatDate(live.at, 'dateTime')}.`);
     await save();
     expect(onSave).toHaveBeenCalledTimes(1);
     const out = onSave.mock.calls[0][0] as Record<string, unknown>;
@@ -282,7 +283,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await waitFor(() => expect([...action.options].map((o) => o.value)).toEqual(['', 'scrub']));
     // The tile's script isn't on the newly chosen computer: cleared, and the page says why.
     expect(action.value).toBe('');
-    expect(screen.getByTestId('script-carry-note').textContent).toBe("'restart-plex' isn't in the HOPS actions folder on 'nas.example.lan'. Choose one of its scripts.");
+    expect(screen.getByTestId('script-carry-note').textContent).toBe('"restart-plex" isn\'t in the HOPS actions folder on "nas.example.lan". Choose one of its scripts.');
     await fireEvent.change(action, { target: { value: 'scrub' } });
     expect(screen.queryByTestId('script-carry-note')).toBeNull();
   });
@@ -304,43 +305,86 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect([...action.options].find((o) => o.value === 'gone')?.textContent).toBe("gone (not in that computer's HOPS actions folder)");
   });
 
-  it.each([
-    [{ listing: null, at: null, problem: "\"pgdev\" isn't connected to HOPS right now. HOPS hasn't seen its actions yet." },
-      "HOPS has no list of the scripts on 'pgdev' yet.", "HOPS hasn't seen its actions yet."],
-  ])('no list: a text box saying why (%#)', async (view, why, reason) => {
-    h.getHelperActions.mockResolvedValue(view);
+  // Phase 3.8 a6: the four states of the live answer, each said its own way, none showing an old list.
+  const neverOld = () => {
+    for (const old of ['Last known', 'last list', 'HOPS has no list', "hasn't seen its actions", '(from ']) expect(text()).not.toContain(old);
+    expect(screen.queryByTestId('script-action-stale')).toBeNull();
+  };
+  it("can't reach the computer: a text box keeping the tile's script, with the server's words as the reason", async () => {
+    const problem = "Couldn't reach \"pgdev\" — it didn't answer within 10 seconds. Check it is switched on and the HOPS helper is running.";
+    h.getHelperActions.mockResolvedValue({ listing: null, at: null, problem });
     const { onSave } = open(script);
     const box = (await screen.findByRole('textbox', { name: 'Script *' })) as HTMLInputElement;
     expect(box.value).toBe('restart-plex');
-    expect(text()).toContain(why);
-    expect(text()).toContain(reason);
+    expect(screen.getByTestId('script-action-note').textContent?.replace(/\s+/g, ' ').trim()).toBe(problem);
+    expect(text()).not.toContain('as of');
+    neverOld();
     await fireEvent.input(box, { target: { value: 'a/b' } });
     await save();
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toContain("A script name can't contain a slash or backslash");
+    await fireEvent.input(box, { target: { value: 'restart-plex' } });
+    await save();
+    expect((onSave.mock.calls[0][0] as TileItem).script?.action).toBe('restart-plex');
   });
 
-  it('the actions can\'t be asked for: a text box with HOPS\'s reason', async () => {
-    h.getHelperActions.mockRejectedValue(new Error("\"pgdev\" didn't send its actions within 10 seconds."));
+  it("the scripts can't be asked for: a text box, saying so with HOPS's reason", async () => {
+    h.getHelperActions.mockRejectedValue(new Error("HOPS isn't answering right now."));
     open(script);
-    await screen.findByRole('textbox', { name: 'Script *' });
-    expect(text()).toContain("HOPS couldn't get the scripts on 'pgdev'.");
-    expect(text()).toContain("\"pgdev\" didn't send its actions within 10 seconds.");
+    const box = (await screen.findByRole('textbox', { name: 'Script *' })) as HTMLInputElement;
+    expect(box.value).toBe('restart-plex');
+    expect(text()).toContain('Couldn\'t get the scripts on "pgdev": HOPS isn\'t answering right now.');
+    neverOld();
   });
 
-  it('the HOPS actions folder can\'t be read: its error, and a text box (never an empty list read as fine)', async () => {
-    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [], folderError: 'open /x: no such file or directory' }, at: '2026-11-09T12:00:00Z' });
+  it("the HOPS actions folder can't be read: its words, and a text box (never an empty list read as fine)", async () => {
+    const folderError = "The HOPS actions folder /x doesn't exist: no such file or directory";
+    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [], folderError }, at: '2026-11-09T12:00:00Z' });
     open(script);
-    await screen.findByRole('textbox', { name: 'Script *' });
-    expect(text()).toContain("The HOPS actions folder on 'pgdev' can't be read, so HOPS can't list its scripts.");
-    expect(text()).toContain('open /x: no such file or directory');
+    const box = (await screen.findByRole('textbox', { name: 'Script *' })) as HTMLInputElement;
+    expect(box.value).toBe('restart-plex');
+    expect(screen.getByTestId('script-action-note').textContent?.replace(/\s+/g, ' ').trim()).toBe(folderError);
+    expect(text()).not.toContain('No scripts in');
+    neverOld();
   });
 
-  it('an empty HOPS actions folder says so, with a text box', async () => {
-    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [] }, at: '2026-11-09T12:00:00Z' });
+  it('reached, and the HOPS actions folder is empty: says so "as of", with a text box', async () => {
+    const at = '2026-11-09T12:00:00Z';
+    h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [] }, at });
     open(script);
-    await screen.findByRole('textbox', { name: 'Script *' });
-    expect(text()).toContain("No scripts in the HOPS actions folder on 'pgdev' yet.");
+    const box = (await screen.findByRole('textbox', { name: 'Script *' })) as HTMLInputElement;
+    expect(box.value).toBe('restart-plex');
+    expect(text()).toContain(`No scripts in /x on "pgdev" yet, as of ${formatDate(at, 'dateTime')}.`);
+    neverOld();
+  });
+
+  it('a live list says when it was read, and no old words', async () => {
+    open(script);
+    await screen.findByRole('combobox', { name: 'Script *' });
+    expect(screen.getByTestId('script-action-note').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      `Scripts in /home/sam/HOPS actions on "pgdev", as of ${formatDate(live.at, 'dateTime')}.`
+    );
+    neverOld();
+  });
+
+  it('a later choice of computer wins over an earlier answer that comes after it', async () => {
+    let answerFirst!: (v: unknown) => void;
+    h.getHelperActions.mockImplementation((id: string) =>
+      id === 'h-pg'
+        ? new Promise((r) => (answerFirst = r))
+        : Promise.resolve({ listing: { ...listing, actions: [{ name: 'scrub', file: 'scrub.sh' }] }, at: '2026-11-09T12:05:00Z' })
+    );
+    open(script);
+    await waitFor(() => expect(h.getHelperActions).toHaveBeenCalledWith('h-pg'));
+    expect(text()).toContain('Asking "pgdev" for its scripts…');
+    await chooseComputer('h-nas');
+    const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
+    await waitFor(() => expect([...action.options].map((o) => o.value)).toContain('scrub'));
+    answerFirst(live);
+    await tick();
+    await tick();
+    expect([...(screen.getByRole('combobox', { name: 'Script *' }) as HTMLSelectElement).options].map((o) => o.value)).not.toContain('backup');
+    expect(text()).toContain(`Scripts in /home/sam/HOPS actions on "nas.example.lan", as of ${formatDate('2026-11-09T12:05:00Z', 'dateTime')}.`);
   });
 
   it('switching an SSH script tile to a link drops its script part', async () => {

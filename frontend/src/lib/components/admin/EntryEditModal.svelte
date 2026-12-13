@@ -292,13 +292,15 @@
   /** The stored computer isn't one HOPS has (only known once the list came). */
   const computerUnknown = $derived(computerList.kind === 'listed' && scriptComputer !== '' && !chosenComputer);
 
-  // The Action list comes from the chosen computer, through HOPS: live when it is connected, else the
-  // last list HOPS saw, marked with when it was from. No list: a text box, saying why.
+  // The Action list is asked live from the chosen computer, through HOPS, and says when it came ("as of").
+  // No list (couldn't reach it, its folder can't be read, it's empty, or HOPS couldn't ask): a text box,
+  // saying why. Nothing old is ever shown as current.
   type ActionList =
     | { kind: 'idle' }
     | { kind: 'loading' }
-    | { kind: 'listed'; view: ActionsView; listing: NonNullable<ActionsView['listing']> }
-    | { kind: 'none'; why: string; reason?: string };
+    | { kind: 'listed'; at: string; listing: NonNullable<ActionsView['listing']> }
+    | { kind: 'empty'; at: string; folder: string; name: string }
+    | { kind: 'none'; why: string };
   let actionList = $state<ActionList>({ kind: 'idle' });
   let actionsFor = '';
   // Choosing another computer carries the chosen script over only if that computer has it; otherwise the
@@ -318,16 +320,16 @@
       const v = await getHelperActions(id);
       const l = v.listing;
       if (!l) {
-        next = { kind: 'none', why: `HOPS has no list of the scripts on '${name}' yet.`, ...(v.problem ? { reason: v.problem } : {}) };
+        next = { kind: 'none', why: v.problem }; // couldn't reach it: the server's words
       } else if (l.folderError) {
-        next = { kind: 'none', why: `The HOPS actions folder on '${name}' can't be read, so HOPS can't list its scripts.`, reason: l.folderError };
+        next = { kind: 'none', why: l.folderError }; // the helper's words, naming the folder
       } else if (l.actions.length === 0) {
-        next = { kind: 'none', why: `No scripts in the HOPS actions folder on '${name}' yet.`, reason: l.folder || undefined };
+        next = { kind: 'empty', at: v.at, folder: l.folder, name };
       } else {
-        next = { kind: 'listed', view: v, listing: l };
+        next = { kind: 'listed', at: v.at, listing: l };
       }
     } catch (e) {
-      next = { kind: 'none', why: `HOPS couldn't get the scripts on '${name}'.`, reason: e instanceof Error ? e.message : String(e) };
+      next = { kind: 'none', why: `Couldn't get the scripts on "${name}": ${e instanceof Error ? e.message : String(e)}` };
     }
     if (actionsFor !== id) return; // a later choice of computer wins
     actionList = next;
@@ -336,7 +338,7 @@
       carry = null;
       if (next.kind === 'listed' && !next.listing.actions.some((a) => a.name === had)) {
         scriptAction = '';
-        carryNote = `'${had}' isn't in the HOPS actions folder on '${name}'. Choose one of its scripts.`;
+        carryNote = `"${had}" isn't in the HOPS actions folder on "${name}". Choose one of its scripts.`;
       }
     }
   }
@@ -355,7 +357,7 @@
       }
     });
   });
-  /** "9 Nov 2026, 14:03" for a stale list's time. */
+  /** "9 Nov 2026, 14:03": when the live list came. */
   function listedAt(iso: string | null): string {
     return formatDate(iso, 'dateTime', $dateStyle); // "an unknown time" when it can't be read
   }
@@ -980,7 +982,7 @@
             </select>
             {#if carryNote}<p class="field-error" role="status" data-testid="script-carry-note">{carryNote}</p>{/if}
           {:else if actionList.kind === 'loading' || (actionList.kind === 'idle' && chosenComputer)}
-            <p class="lookup-status busy" role="status">Asking '{chosenComputer?.name}' for its scripts…</p>
+            <p class="lookup-status busy" role="status">Asking "{chosenComputer?.name}" for its scripts…</p>
           {:else if computerList.kind === 'idle' || computerList.kind === 'loading'}
             <p class="lookup-status busy" role="status">Waiting for the computers…</p>
           {:else}
@@ -1012,13 +1014,14 @@
           {/if}
           {#if actionList.kind === 'listed'}
             <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
-              Scripts in <span class="path">{actionList.listing.folder}</span> on {chosenComputer?.name}.
+              Scripts in <span class="path">{actionList.listing.folder}</span> on "{chosenComputer?.name}", as of {listedAt(actionList.at)}.
             </small>
           {:else if !(actionList.kind === 'loading' || (actionList.kind === 'idle' && chosenComputer)) && computerList.kind !== 'idle' && computerList.kind !== 'loading'}
             <small id="script-action-hint" class="script-list-note" data-testid="script-action-note">
-              {#if actionList.kind === 'none'}
+              {#if actionList.kind === 'empty'}
+                No scripts in <span class="path">{actionList.folder}</span> on "{actionList.name}" yet, as of {listedAt(actionList.at)}.
+              {:else if actionList.kind === 'none'}
                 {actionList.why}
-                {#if actionList.reason}<span class="reason">{actionList.reason}</span>{/if}
               {:else if computerUnknown}
                 There's no list of scripts for a computer HOPS doesn't know.
               {:else if computerList.kind === 'failed'}
@@ -1469,10 +1472,6 @@
   }
   .stop-row :global(.field-error) {
     flex-basis: 100%;
-  }
-  .script-list-note .reason {
-    display: block;
-    font-family: var(--font-mono);
   }
   .responsibility {
     color: var(--text-secondary);
