@@ -1,7 +1,7 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getCsrfToken, flourishesDone, folderButtonName, seedDashboard } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName, seedDashboard, pairComputer, removeComputer } from '../helpers';
 import type { Item as WireItem, Folder, Link } from '../../../frontend/src/lib/generated/wire';
 
 // Tiles and minimised folders use their space by ONE rule (name at the top, one description line
@@ -13,6 +13,7 @@ const SHOT_TAG = process.env.HOPS_SHOTS_TAG || 'after';
 
 let seq = 0;
 const made: string[] = [];
+const computers: string[] = []; // paired by a test, removed after its dashboards (a computer a tile uses can't be removed)
 // The wire form (data rework §4.1), seeded through seedDashboard. A place is given in 3.1's 24-column cells and
 // doubled onto the 48-column grid; a tile is placed by its corner (its Size is its span).
 const tile = (id: string, name: string, size: WireItem['size'], box: { x: number; y: number } | null, extra: Partial<WireItem> = {}, link: Partial<Link> = {}): WireItem => ({
@@ -48,6 +49,7 @@ test.afterEach(async ({ page, context }) => {
     });
     expect(r.ok(), `cleanup: delete dashboard ${id}: ${r.status()} ${await r.text()}`).toBeTruthy();
   }
+  while (computers.length) await removeComputer(page, context, computers.pop()!);
 });
 
 /** Every size beside each other: tiles with and without a description, minimised folders (Icons inside, Its own icon, a tab shape). */
@@ -330,12 +332,14 @@ test.describe('tile content uses the tile', () => {
   });
 
   test('a script tile\'s computer dot never covers its name, at Small, 1½× and Medium', async ({ page, context }) => {
-    test.skip(true, 'a script tile can only name a computer HOPS has paired, and pairing goes through the helpers area (phase 3.8)'); // weakened-test: allow the helpers area moves over in phase 3.8
-    // A computer HOPS doesn't reach: its dot is red, no helper needed.
+    // A computer paired through HOPS's own routes that never connects: its dot is red, no helper needed.
+    const computer = await pairComputer(page, context, 'e2e-dots.example.lan');
+    computers.push(computer);
     const f = await importOk(page, context, (id) => sizes.map((sz, i): WireItem => ({
       id: id(`sc-${sz}`), kind: 'script', name: NAME, icon: 'mdi:script-text-play-outline', size: sz, placement: { x: i * 5, y: 0 },
-      script: { computer: 'f'.repeat(32), action: 'say-hello', showOutput: true, whenClicked: 'run', signedInOnly: true }
+      script: { computer, action: 'say-hello', showOutput: true, whenClicked: 'run', signedInOnly: true }
     })));
     await dotsClearTheName(page, f, 'sc');
+    for (const sz of sizes) await expect(node(page, f.id(`sc-${sz}`)).getByTestId('script-dot')).toHaveAttribute('data-look', 'offline');
   });
 });
