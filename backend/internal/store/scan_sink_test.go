@@ -346,6 +346,13 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 		{Group: discovery.FileGroupNotChecked, Address: a + "a", Reason: scanfacts.FileNotChecked},
 		{Group: discovery.FileGroupNotChecked, Address: "https://late.example.com", Reason: scanfacts.FileAddressLimit},
 		{Group: discovery.FileGroupNotChecked, Address: "http://192.0.2.10", Reason: scanfacts.FileTestBuildOnly},
+		{Group: discovery.FileGroupNotChecked, Address: `"Send to Share"`, Reason: scanfacts.FileFavouriteScript},
+		{Group: discovery.FileGroupNotChecked, Address: `"Most visited"`, Reason: scanfacts.FileFavouriteList},
+		{Group: discovery.FileGroupNotChecked, Address: `"Flags"`, Reason: scanfacts.FileFavouriteBrowser},
+		{Group: discovery.FileGroupNotChecked, Address: `"Notes"`, Reason: scanfacts.FileFavouriteFile},
+		{Group: discovery.FileGroupNotChecked, Address: `"Write to me"`, Reason: scanfacts.FileFavouriteOther, Target: "mailto:"},
+		{Group: discovery.FileGroupNotChecked, Address: "a favourite", Reason: scanfacts.FileFavouriteEmpty},
+		{Group: discovery.FileGroupNotChecked, Address: "a favourite", Reason: scanfacts.FileFavouriteUnreadable},
 		{Group: discovery.FileGroupSamePage, Address: a + "b", Reason: scanfacts.FileSamePage, Link: a},
 		{Group: discovery.FileGroupNotPage, Address: a + "c", Reason: scanfacts.FileOutside},
 		{Group: discovery.FileGroupNotPage, Address: a + "d", Reason: scanfacts.FileRedirectNoAnswer, Target: "192.168.1.20:9",
@@ -397,7 +404,7 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 	}
 	want := map[string]int{discovery.FileGroupSamePage: 1, discovery.FileGroupBehind: 1,
 		discovery.FileGroupLookup: 5, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 17,
-		discovery.FileGroupNotChecked: 3, discovery.FileGroupNotRead: 3} // not read: the upload's count, not the hosts listed
+		discovery.FileGroupNotChecked: 10, discovery.FileGroupNotRead: 3} // not read: the upload's count, not the hosts listed
 	if !reflect.DeepEqual(got.FileGroupCounts, want) {
 		t.Errorf("counts = %v\nwant     %v", got.FileGroupCounts, want)
 	}

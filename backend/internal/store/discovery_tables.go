@@ -113,7 +113,7 @@ var (
 	redirectReasons     = []string{"redirect", "redirect-same-host", "redirect-same-host-closed"}
 	sameHostReasons     = []string{"redirect-same-host", "redirect-same-host-closed"}
 	fetchFailureReasons = []string{"unfinished", "redirect-dead"}
-	fileTargetReasons   = []string{"redirect", "redirect-no-answer", "redirect-not-looked-up", "other-address"}
+	fileTargetReasons   = []string{"redirect", "redirect-no-answer", "redirect-not-looked-up", "other-address", "favourite-other"}
 )
 
 func scanResultsTable() Table {

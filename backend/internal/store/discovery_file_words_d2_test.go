@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
@@ -14,5 +15,29 @@ func TestFileNameNotFoundAndNoAnswerAreWordedApart(t *testing.T) {
 	na := fileEntryWords(FileEntry{Group: discovery.FileGroupLookup, Address: "http://slow.example.com", Reason: scanfacts.FileLookupFailed})
 	if nf != discovery.NameNotFoundText || na != discovery.LookupFailedText || nf == na {
 		t.Errorf("no such name %q, no answer %q", nf, na)
+	}
+}
+
+// A favourite that isn't a website says what it is, from the reader's side, and that there's nothing to make a tile
+// of (or how to make one); a favourite of another kind names how its address starts. Every one is a sentence.
+func TestFavouritesThatArentWebsitesAreWorded(t *testing.T) {
+	seen := map[string]bool{}
+	for _, why := range []string{scanfacts.FileFavouriteScript, scanfacts.FileFavouriteList, scanfacts.FileFavouriteBrowser,
+		scanfacts.FileFavouriteFile, scanfacts.FileFavouriteOther, scanfacts.FileFavouriteEmpty, scanfacts.FileFavouriteUnreadable} {
+		e := FileEntry{Group: discovery.FileGroupNotChecked, Address: "a favourite", Reason: why}
+		if why == scanfacts.FileFavouriteOther {
+			e.Target = "mailto:"
+		}
+		w := fileEntryWords(e)
+		if !fileEntryOK(e) || seen[w] || !strings.HasSuffix(w, ".") || strings.Contains(w, "recognise") || strings.Contains(w, "javascript") {
+			t.Errorf("%s: %q (ok %v)", why, w, fileEntryOK(e))
+		}
+		seen[w] = true
+	}
+	if w := fileEntryWords(FileEntry{Group: discovery.FileGroupNotChecked, Address: "a favourite", Reason: scanfacts.FileFavouriteOther, Target: "ssh:"}); !strings.Contains(w, `"ssh:"`) {
+		t.Errorf("other: %q", w)
+	}
+	if w := fileEntryWords(FileEntry{Reason: scanfacts.FileFavouriteScript}); w != "A favourite that runs a script, not a website, so there's nothing to make a tile of." {
+		t.Errorf("script: %q", w)
 	}
 }

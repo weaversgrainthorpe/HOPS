@@ -304,6 +304,22 @@ func fileEntryWords(e FileEntry) string {
 		w = "Sends visitors to " + e.Target + ", which couldn't be looked up"
 	case scanfacts.FileOtherAddress:
 		w = "Sends visitors to " + e.Target + ". HOPS follows a redirect only when it stays on the same name, so it didn't open that one."
+	case scanfacts.FileFavouriteScript:
+		w = "A favourite that runs a script, not a website, so there's nothing to make a tile of."
+	case scanfacts.FileFavouriteList:
+		w = "A favourite that is one of your browser's own lists (such as Most visited), not a website, so there's nothing to make a tile of."
+	case scanfacts.FileFavouriteBrowser:
+		w = "A favourite that opens one of your browser's own pages, not a website, so there's nothing to make a tile of."
+	case scanfacts.FileFavouriteFile:
+		w = "A favourite that opens a file, not a website, so there's nothing to make a tile of."
+	case scanfacts.FileFavouriteOther:
+		w = "A favourite that isn't a website (its address starts with " + quoted(e.Target) + "), so HOPS didn't check it. " +
+			"To have a tile for it, add one yourself while editing a dashboard."
+	case scanfacts.FileFavouriteEmpty:
+		w = "A favourite with no web address in it, so there's nothing to make a tile of."
+	case scanfacts.FileFavouriteUnreadable:
+		w = "HOPS couldn't read this favourite's address. If it is one of your sites, open it in your browser and check " +
+			"its address there, then add its tile yourself while editing a dashboard."
 	case scanfacts.FileNotFound404:
 		w = "Its page wasn't found (404)"
 	case scanfacts.FileGone410:

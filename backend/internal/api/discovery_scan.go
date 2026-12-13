@@ -70,7 +70,9 @@ func (r *Router) handleStartFileCheck(w http.ResponseWriter, req *http.Request) 
 	}
 	defer done()
 	answer := store.FileCheckAnswer{Upload: uploadFacts(ex)}
-	if len(ex.Addresses) == 0 {
+	// A favourites file whose favourites are none of them websites (only bookmarklets, say) has nothing to open,
+	// but a check still lists each one with why (phase 3.7c d2).
+	if len(ex.Addresses) == 0 && len(ex.Favourites) == 0 {
 		answer.Messages = append([]string{fileSitesNoneFoundText}, jsonUnreadWords(ex)...)
 		writeJSON(w, answer)
 		return

@@ -180,6 +180,14 @@ func memoryTestFiles() map[string]func(size int) string {
 	files["bookmarks"] = func(n int) string {
 		return build(n, `<DT><A HREF="https://site%d.example.com/" ADD_DATE="1700000000">Site</A>`+"\n")
 	}
+	// Phase 3.7c d2: a real export's shape, read for its links only: folders, notes, titles with names in them, and
+	// bookmarklets whose code is never read (each listed once, by title, within the file's limit). Short lines, so
+	// the 10,000 a file is read for are full at 1 MB too, and what grows beyond them is what grows with the file.
+	files["bookmarks export with bookmarklets"] = func(n int) string {
+		return "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n" + build(n, `<DT><H3>F%[1]d f.example.net</H3>`+"\n"+
+			`<DT><A HREF="https://s%[1]d.example.com/a?x=1">S%[1]d.example.co.uk</A>`+"\n"+`<DD>n%[1]d.example.lan`+"\n"+
+			`<DT><A HREF="javascript:l.href=location.origin+location.href">T%[1]d</A>`+"\n")
+	}
 	files["caddyfile"] = func(n int) string { return build(n, "s%d.example.com {\n\treverse_proxy 192.0.2.1:8080\n}\n") }
 	files["nginx"] = func(n int) string {
 		return build(n, "server {\n listen 443 ssl;\n server_name s%d.example.com;\n location / { proxy_pass http://192.0.2.1:8080; }\n}\n")

@@ -312,7 +312,8 @@ type FilePlan struct {
 
 // PlanFromExtracted is the check's plan for what a file held.
 func PlanFromExtracted(ex Extracted) *FilePlan {
-	return &FilePlan{Addresses: ex.Addresses, Copies: ex.Copies, Paths: ex.Paths, Proxies: ex.Proxies, NotRead: ex.NotRead, NotReadHosts: ex.NotReadHosts}
+	return &FilePlan{Addresses: ex.Addresses, Copies: ex.Copies, Paths: ex.Paths, Proxies: ex.Proxies, NotRead: ex.NotRead,
+		NotReadHosts: ex.NotReadHosts, Favourites: ex.Favourites}
 }
 
 // fileResolver resolves host names for one check. Each name is looked up at
@@ -773,8 +774,13 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
 		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
 		order: map[FileAddress]int{}, owners: map[string]int{}, claims: map[string]string{}}
-	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + plan.NotRead
+	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + len(plan.Favourites) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
+	// A favourite that isn't a website (a bookmarklet, one of the browser's own pages): listed, never opened.
+	for _, f := range plan.Favourites {
+		run.sum.NotChecked++
+		run.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: f.Name, Reason: f.Why, Target: f.Scheme})
+	}
 	for _, why := range []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap} {
 		for _, h := range plan.NotReadHosts[why] {
 			run.entry(scanfacts.FileEntry{Group: FileGroupNotRead, Address: h, Reason: why})

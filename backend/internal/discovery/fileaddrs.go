@@ -103,6 +103,10 @@ type Extracted struct {
 	// scanfacts.FileNotReadTooMany or FileNotReadNmapCap; at most
 	// maxNotReadHosts in all), so they are listed, not only counted.
 	NotReadHosts map[string][]string
+	// Favourites: the favourites of a favourites file (a browser's bookmarks export, a .url) that aren't a
+	// website, each once, in the file's order (bookmarkAddresses; phase 3.7c d2). They share maxFileAddresses
+	// with Addresses and their copies; past it each is cut (NotRead). The check lists each under Not checked.
+	Favourites []Favourite
 }
 
 // Why an address in a file wasn't read, in words (store's fileEntryWords says
@@ -206,7 +210,9 @@ var fileSystemDirs = map[string]bool{
 	"sys": true, "mnt": true, "media": true, "root": true, "boot": true,
 }
 
-// ExtractAddresses finds the web addresses in text. nmap results (-oX or
+// ExtractAddresses finds the web addresses in text. A favourites file (a
+// browser's bookmarks export, a .url) is read for its favourites' addresses
+// only (fileaddrs_favourites.go); nmap results (-oX or
 // -oG) are read as host and open-port pairs; Caddy's JSON config as its
 // routes' names and the addresses they forward to (Task 159); anything else,
 // including nmap XML or Caddy JSON that does not parse, gets the generic
@@ -216,6 +222,14 @@ var fileSystemDirs = map[string]bool{
 // are counted in NotRead), and the text is scanned in pieces, so memory does
 // not grow with the number of addresses in the file.
 func ExtractAddresses(text string) Extracted {
+	// A favourites file (phase 3.7c d2): only its favourites' addresses, never its titles, notes or code. First,
+	// as a .url may start with a "[…]" line, which looks like JSON.
+	if isBookmarksExport(text) {
+		return bookmarkAddresses(text)
+	}
+	if isInternetShortcut(text) {
+		return shortcutAddresses(text)
+	}
 	doc := readJSONDoc(text)
 	if doc.refused != "" {
 		return Extracted{Refused: doc.refused}
@@ -264,10 +278,12 @@ func ExtractAddresses(text string) Extracted {
 // one comes again (repeats), at most maxFileAddresses in all; an address past
 // that is counted in notRead.
 type addrSet struct {
-	seen     map[FileAddress]bool
-	list     []FileAddress
-	copies   map[FileAddress]int // how many further times an address of list came
-	copyN    int                 // all of them
+	seen   map[FileAddress]bool
+	list   []FileAddress
+	copies map[FileAddress]int // how many further times an address of list came
+	copyN  int                 // all of them
+	// others: what else of the file shares the limit (a favourites file's favourites that aren't a website).
+	others   int
 	overflow map[FileAddress]bool
 	notRead  int
 	// cutHosts: the host names not read, by why (at most maxNotReadHosts).
@@ -280,7 +296,7 @@ func (s *addrSet) add(a FileAddress) {
 	if s.seen == nil {
 		s.seen = map[FileAddress]bool{}
 	}
-	if len(s.list)+s.copyN >= maxFileAddresses {
+	if s.full() {
 		s.cut(a, scanfacts.FileNotReadTooMany)
 		return
 	}
@@ -295,6 +311,10 @@ func (s *addrSet) add(a FileAddress) {
 	s.seen[a] = true
 	s.list = append(s.list, a)
 }
+
+// full: the file has given as much as HOPS reads from one file (maxFileAddresses: addresses, their copies and
+// others).
+func (s *addrSet) full() bool { return len(s.list)+s.copyN+s.others >= maxFileAddresses }
 
 // copiesIn is how many further times the file had each address of list (Extracted.Copies; list is the set's own
 // list, or what a proxy reader made of it: the copies of an address it took out go with it). nil when none.
@@ -473,7 +493,14 @@ func dnsmasqLocalRecord(line string) bool {
 
 // parseFileURL turns one matched URL into an address, dropping the
 // user:password@ part, the query and the fragment.
-func parseFileURL(raw string) (FileAddress, bool) {
+func parseFileURL(raw string) (FileAddress, bool) { return parseFileURLIn(raw, false) }
+
+// parseFileURLIn is parseFileURL; oneLabel also takes a name of one label
+// ("http://nas:5000/"), for a favourite's own address, where a scheme says it
+// is a site (in loose text a name needs a dot, so a word isn't read as one).
+// Its host and path are strings of their own, so an address kept for the
+// check never holds on to the whole file's text.
+func parseFileURLIn(raw string, oneLabel bool) (FileAddress, bool) {
 	raw = strings.TrimRight(raw, ".,;:!?*")
 	raw = strings.ReplaceAll(raw, "&amp;", "&") // HTML-escaped query separators
 	u, err := url.Parse(raw)
@@ -481,7 +508,7 @@ func parseFileURL(raw string) (FileAddress, bool) {
 		return FileAddress{}, false
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	if !validFileHost(host) {
+	if !validFileHost(host) && !(oneLabel && validOneLabel(host)) {
 		return FileAddress{}, false
 	}
 	port := 0
@@ -507,7 +534,27 @@ func parseFileURL(raw string) (FileAddress, bool) {
 	if a, err := netip.ParseAddr(host); err == nil {
 		host = a.WithZone("").Unmap().String()
 	}
-	return FileAddress{Scheme: strings.ToLower(u.Scheme), Host: host, Port: port, Path: path}, true
+	return FileAddress{Scheme: strings.ToLower(u.Scheme), Host: strings.Clone(host), Port: port, Path: strings.Clone(path)}, true
+}
+
+// validOneLabel: a name of one label (letters, digits and "-", not starting or
+// ending with "-", not all digits).
+func validOneLabel(h string) bool {
+	if h == "" || len(h) > 63 || h[0] == '-' || h[len(h)-1] == '-' {
+		return false
+	}
+	letter := false
+	for k := 0; k < len(h); k++ {
+		c := h[k]
+		switch {
+		case c >= 'a' && c <= 'z':
+			letter = true
+		case c >= '0' && c <= '9', c == '-':
+		default:
+			return false
+		}
+	}
+	return letter
 }
 
 // safeFilePath: an escaped path with no raw "?", "#" or ";" and no control
@@ -1141,9 +1188,11 @@ func lookupVerdict(ctx context.Context, name string, lookup func(context.Context
 	return verdictNotHome
 }
 
-// FileAddressCount is how many addresses ex read from its file, and how many it didn't (NotRead): what the
-// upload's answer and the check's counts call the file's addresses.
-func FileAddressCount(ex Extracted) int { return len(ex.Addresses) + copiesOf(ex.Copies) + ex.NotRead }
+// FileAddressCount is how many addresses ex read from its file (a favourite that isn't a website is one), and how
+// many it didn't (NotRead): what the upload's answer and the check's counts call the file's addresses.
+func FileAddressCount(ex Extracted) int {
+	return len(ex.Addresses) + copiesOf(ex.Copies) + len(ex.Favourites) + ex.NotRead
+}
 
 // copiesOf is how many copies counts holds in all.
 func copiesOf(counts []int) int {

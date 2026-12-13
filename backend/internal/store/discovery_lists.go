@@ -73,7 +73,10 @@ var fileGroupReasons = []struct {
 	{discovery.FileGroupNotRead, []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap}},
 	{discovery.FileGroupLookup, []string{scanfacts.FileLookupFailed, scanfacts.FileNameNotFound, scanfacts.FileNoAddress, scanfacts.FileNotLookedUp,
 		scanfacts.FileNameBlocked}},
-	{discovery.FileGroupNotChecked, []string{scanfacts.FileNotChecked, scanfacts.FileAddressLimit, scanfacts.FileTestBuildOnly}},
+	{discovery.FileGroupNotChecked, []string{scanfacts.FileNotChecked, scanfacts.FileAddressLimit, scanfacts.FileTestBuildOnly,
+		// a favourite that isn't a website (phase 3.7c d2)
+		scanfacts.FileFavouriteScript, scanfacts.FileFavouriteList, scanfacts.FileFavouriteBrowser, scanfacts.FileFavouriteFile,
+		scanfacts.FileFavouriteOther, scanfacts.FileFavouriteEmpty, scanfacts.FileFavouriteUnreadable}},
 	{discovery.FileGroupSamePage, []string{scanfacts.FileSamePage}},
 	{discovery.FileGroupNotPage, []string{scanfacts.FileOutside, scanfacts.FileRedirectNoAnswer, scanfacts.LeftOutTwoHops,
 		scanfacts.FileRedirectNotLookedUp, scanfacts.FileOtherAddress, scanfacts.FileNotFound404, scanfacts.FileGone410,
