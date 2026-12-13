@@ -44,5 +44,10 @@ func testBuildAnswer(host string) ([]netip.Addr, bool) {
 	return nil, false
 }
 
+// testBuildOpensThisComputer: with the switch on, a file check opens this computer (127.x, ::1, localhost), the
+// only computer it opens then: the e2e's sites listen there. Off (HOPS, and every test build without the flag), it
+// never does (phase 3.7c d6, D6).
+func testBuildOpensThisComputer() bool { return fileOnlyThisComputer.Load() }
+
 // FileChecksAreOnlyOnThisComputer reports whether the switch is on.
 func FileChecksAreOnlyOnThisComputer() bool { return fileOnlyThisComputer.Load() }

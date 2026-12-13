@@ -43,12 +43,31 @@ func withOwnNetworks(t *testing.T, cidrs ...string) {
 	t.Cleanup(func() { ownNetworksOf = old })
 }
 
-// testsOpenNoInternet is HOPS's rule, but an internet address outside this computer is never opened.
+// testsOpenNoInternet is HOPS's rule, but an internet address outside this computer is never opened, and this
+// computer's own addresses (which a file check never opens: phase 3.7c d6, D6) stand for home sites, so the tests'
+// servers can listen there. A test of HOPS's own rule for them uses withHOPSRuleForThisComputer.
 func testsOpenNoInternet(a netip.Addr, rule FileZone) FileZone {
-	if rule == FileZoneInternet && !a.IsLoopback() {
+	switch {
+	case rule == FileZoneInternet && !a.IsLoopback():
 		return FileZoneNever
+	case rule == FileZoneNever && a.IsLoopback():
+		return FileZoneHome
 	}
 	return rule
+}
+
+// withHOPSRuleForThisComputer: for the test, this computer's addresses are in HOPS's own zone for them (a file check
+// never opens them), and still nothing outside this computer is opened.
+func withHOPSRuleForThisComputer(t *testing.T) {
+	t.Helper()
+	old := fileZoneOf
+	fileZoneOf = func(a netip.Addr, rule FileZone) FileZone {
+		if a.IsLoopback() {
+			return rule
+		}
+		return old(a, rule)
+	}
+	t.Cleanup(func() { fileZoneOf = old })
 }
 
 // withInternetAt marks the given addresses of this computer as internet ones for the test.

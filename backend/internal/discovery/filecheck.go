@@ -194,6 +194,10 @@ func (fr *fileResolver) zoneOfIP(a netip.Addr) FileZone {
 	switch {
 	case netguard.Blocked(a):
 		z = FileZoneNever
+	case fr.fileCheck && a.IsLoopback() && !testBuildOpensThisComputer():
+		// The computer the file was written on (phase 3.7c d6, D6): never opened by a file check, so a file can't
+		// lead HOPS to what listens on its own computer.
+		z = FileZoneNever
 	case IsHomeIP(net.IP(a.AsSlice())), fr.onOwnNetwork(a):
 		z = FileZoneHome
 	}
@@ -304,6 +308,8 @@ type FilePlan struct {
 	NotReadHosts map[string][]string
 	// Favourites: the file's favourites that aren't a website (Extracted.Favourites), each listed under Not checked.
 	Favourites []Favourite
+	// TurnedOff: the sites the file's proxy settings turn off (Extracted.TurnedOff), each listed under Not checked.
+	TurnedOff []string
 	// Upload is what the upload read from the file (the check's facts in the tables).
 	Upload FileUploadNotes
 	// own: HOPS's own computer's networks, read by StartFileCheck as the check starts (ownNetworks).
@@ -313,7 +319,7 @@ type FilePlan struct {
 // PlanFromExtracted is the check's plan for what a file held.
 func PlanFromExtracted(ex Extracted) *FilePlan {
 	return &FilePlan{Addresses: ex.Addresses, Copies: ex.Copies, Paths: ex.Paths, Proxies: ex.Proxies, NotRead: ex.NotRead,
-		NotReadHosts: ex.NotReadHosts, Favourites: ex.Favourites}
+		NotReadHosts: ex.NotReadHosts, Favourites: ex.Favourites, TurnedOff: ex.TurnedOff}
 }
 
 // fileResolver resolves host names for one check. Each name is looked up at
@@ -411,6 +417,23 @@ func (fr *fileResolver) lookup(ctx context.Context, host string) ([]netip.Addr, 
 	return fileResolve(ctx, host) // paced and timed per question
 }
 
+// thisComputerName: a name that means the computer it is written on (phase 3.7c d6, D6 and D8): localhost, a name
+// under .localhost, and Docker's host.docker.internal. A file check never opens one (testBuildOpensThisComputer: a
+// dev test build's switch opens localhost).
+func thisComputerName(host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	return h == "localhost" || strings.HasSuffix(h, ".localhost") || h == "host.docker.internal"
+}
+
+// thisComputerAddress: host is written as an address of the computer it is written on (127.x, ::1) or one of its
+// names (thisComputerName).
+func thisComputerAddress(host string) bool {
+	if a, ok := netguard.ParseIP(host); ok {
+		return a.IsLoopback()
+	}
+	return thisComputerName(host)
+}
+
 // fileBadPorts are ports a browser never opens (the WHATWG "bad ports" list):
 // they belong to mail, databases, caches and the like, not web pages, so the
 // file check doesn't send them a request either.
@@ -446,6 +469,9 @@ func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 		if fr.fileCheck && testBuildRefuses(host) {
 			return nil, errTestBuildOnly
 		}
+		if fr.fileCheck && thisComputerName(host) && !testBuildOpensThisComputer() {
+			return nil, errOutsideHome // the computer the file was written on: never opened (D6)
+		}
 		var ips []netip.Addr
 		if a, ok := netguard.ParseIP(host); ok {
 			ips = []netip.Addr{a}
@@ -473,10 +499,14 @@ func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 }
 
 // zoneOfHost is host's zone: an IP's own, or a name's by its lookup (paced,
-// once per check). A name with no address is never opened.
+// once per check). A name with no address is never opened, nor one that means
+// the computer it is written on (thisComputerName).
 func (fr *fileResolver) zoneOfHost(ctx context.Context, host string) (FileZone, error) {
 	if a, ok := netguard.ParseIP(host); ok {
 		return fr.zoneOfIP(a), nil
+	}
+	if fr.fileCheck && thisComputerName(host) && !testBuildOpensThisComputer() {
+		return FileZoneNever, nil
 	}
 	ips, err := fr.resolve(ctx, host)
 	if err != nil {
@@ -755,6 +785,14 @@ type fileCheckRun struct {
 	claims           map[string]string
 	pending          []pendingRow
 	pendingIconBytes int
+	// copies: the addresses that are the same as one before them in the file (before anything is opened), each
+	// listed when the check ends with what happened to that one (settleCopies); rowAddrs: the file's addresses
+	// that are a result's own (counted in Rows).
+	copies   []fileCopy
+	rowAddrs map[string]bool
+	// addressEntries: where the entries of the file's addresses start (after its favourites, turned-off sites and
+	// what wasn't read, listed by name or host only).
+	addressEntries int
 
 	mu sync.Mutex
 	// sum: the check's own count of where every address went, to tell when
@@ -773,26 +811,33 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, home: newFileClients(fr, FileZoneHome),
 		internet: newFileClients(fr, FileZoneInternet), zones: map[string]FileZone{}, paths: plan.Paths,
 		rowHosts: map[string]bool{}, noSiteName: map[string]string{}, noSiteNameText: map[string]string{},
-		order: map[FileAddress]int{}, owners: map[string]int{}, claims: map[string]string{}}
-	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + len(plan.Favourites) + plan.NotRead
+		order: map[FileAddress]int{}, owners: map[string]int{}, claims: map[string]string{}, rowAddrs: map[string]bool{}}
+	run.sum.Found = len(plan.Addresses) + copiesOf(plan.Copies) + len(plan.Favourites) + len(plan.TurnedOff) + plan.NotRead
 	run.sum.NotRead = plan.NotRead
 	// A favourite that isn't a website (a bookmarklet, one of the browser's own pages): listed, never opened.
 	for _, f := range plan.Favourites {
 		run.sum.NotChecked++
 		run.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: f.Name, Reason: f.Why, Target: f.Scheme})
 	}
+	// A site the proxy's settings turn off (phase 3.7c d6, D9): listed once, by its names, never opened.
+	for _, n := range plan.TurnedOff {
+		run.sum.NotChecked++
+		run.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: n, Reason: scanfacts.FileTurnedOff})
+	}
 	for _, why := range []string{scanfacts.FileNotReadTooMany, scanfacts.FileNotReadNmapCap} {
 		for _, h := range plan.NotReadHosts[why] {
 			run.entry(scanfacts.FileEntry{Group: FileGroupNotRead, Address: h, Reason: why})
 		}
 	}
+	run.addressEntries = len(run.entries)
 	slog.Info("discovery file check started", "component", "discovery", "scan_id", scanID, "addresses", len(plan.Addresses))
 
 	// A copy of an address the file already has (written the same, or the same address by the one rule) is
-	// checked once: the copy opens the same page.
+	// checked once, and listed when the check ends with what happened to the first (settleCopies; phase 3.7c d6,
+	// D11).
 	for i, n := range plan.Copies {
 		for range n {
-			run.samePage(plan.Addresses[i], FileAddressText(plan.Addresses[i]))
+			run.copies = append(run.copies, fileCopy{a: plan.Addresses[i], of: FileAddressText(plan.Addresses[i])})
 		}
 	}
 	unique := run.withoutCopies(plan.Addresses)
@@ -836,6 +881,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 		run.secondPass = true
 		run.check(ctx, run.classify(ctx, retry))
 	}
+	run.settleCopies()
 	run.saveEntries()
 	run.sayLost()
 }
@@ -856,14 +902,14 @@ func openKey(a FileAddress) string {
 }
 
 // withoutCopies is addrs with each address that is the same as an earlier one before anything is opened (openKey)
-// taken out and listed as opening the same page as that one.
+// taken out, to be listed with what happened to that one (settleCopies).
 func (r *fileCheckRun) withoutCopies(addrs []FileAddress) []FileAddress {
 	first := map[string]FileAddress{}
 	out := make([]FileAddress, 0, len(addrs))
 	for _, a := range addrs {
 		k := openKey(a)
 		if f, ok := first[k]; ok && k != "" {
-			r.samePage(a, FileAddressText(f))
+			r.copies = append(r.copies, fileCopy{a: a, of: FileAddressText(f)})
 			continue
 		}
 		if k != "" {
@@ -874,8 +920,69 @@ func (r *fileCheckRun) withoutCopies(addrs []FileAddress) []FileAddress {
 	return out
 }
 
-// samePage lists a as opening the same page as link (a result's address, or the address a is a copy of), so they
-// share one result.
+// fileCopy is an address that is the same as one before it in the file (of: that one's address), before anything
+// is opened.
+type fileCopy struct {
+	a  FileAddress
+	of string
+}
+
+// settleCopies lists each copy of an address in the group its first time ended in, saying the file has it more than
+// once (phase 3.7c d6, D11): with the result's same-page addresses when the first is a result, else beside the first
+// in its group (an address behind your proxy keeps its name, one that didn't answer its cause). So every copy is
+// counted where its first time is, and the counts still add up.
+func (r *fileCheckRun) settleCopies() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.copies) == 0 {
+		return
+	}
+	first := make(map[string]int, len(r.copies))
+	for _, c := range r.copies {
+		first[c.of] = -1
+	}
+	for i := r.addressEntries; i < len(r.entries); i++ {
+		e := r.entries[i]
+		if k, ok := first[e.Address]; ok && k < 0 {
+			first[e.Address] = i
+		}
+	}
+	for _, c := range r.copies {
+		e := scanfacts.FileEntry{Group: FileGroupSamePage, Address: FileAddressText(c.a), Reason: scanfacts.FileCopy}
+		if i := first[c.of]; !r.rowAddrs[c.of] && i >= 0 {
+			was := r.entries[i]
+			e.Group, e.NoSiteName = was.Group, was.NoSiteName
+			switch was.Group {
+			case FileGroupBehind:
+				e.Name = was.Name
+			case FileGroupNoAnswer:
+				e.NoAnswer = was.NoAnswer
+			}
+		} else if !r.rowAddrs[c.of] {
+			// Its first time is in no group and no result (it can't be: every address ends in one): counted with
+			// the addresses not checked, never lost.
+			e.Group = FileGroupNotChecked
+		}
+		switch e.Group {
+		case FileGroupSamePage:
+			r.sum.SamePage++
+		case FileGroupBehind:
+			r.sum.BehindProxy++
+		case FileGroupLookup:
+			r.sum.LookupFailed++
+		case FileGroupNoAnswer:
+			r.sum.NoAnswer++
+		case FileGroupNotPage:
+			r.sum.NotPage++
+		default:
+			e.Group = FileGroupNotChecked
+			r.sum.NotChecked++
+		}
+		r.entries = append(r.entries, e)
+	}
+}
+
+// samePage lists a as opening the same page as link (a result's address), so they share one result.
 func (r *fileCheckRun) samePage(a FileAddress, link string) {
 	r.mu.Lock()
 	r.sum.SamePage++
@@ -914,7 +1021,7 @@ func (r *fileCheckRun) entry(e scanfacts.FileEntry) {
 // Progress counts the names looked up (then check counts the addresses
 // checked, from 0: each count is true on its own).
 func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []FileAddress {
-	addrs = r.withinAddressLimit(r.testBuildKeeps(addrs))
+	addrs = r.withinAddressLimit(r.openable(addrs))
 	names := map[string]bool{}
 	for _, a := range addrs {
 		// An address is never a name, in any spelling HOPS reads as one (netguard.ParseIP, as zoning and the dial).
@@ -989,6 +1096,10 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 		case why != "":
 			r.sum.LookupFailed++
 			r.entry(scanfacts.FileEntry{Group: FileGroupLookup, Address: FileAddressText(a), Reason: why})
+		case zone == FileZoneNever && thisComputerAddress(a.Host):
+			// The computer the file was written on (127.x, ::1): never opened (D6).
+			r.sum.NotChecked++
+			r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: scanfacts.FileThisComputer})
 		case zone == FileZoneNever:
 			// Written as an address HOPS never opens (link-local, cloud metadata): refused, never dialled.
 			r.sum.NoAnswer++
@@ -1004,19 +1115,27 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 	return kept
 }
 
-// testBuildKeeps is addrs without those a dev test build doesn't open
-// (testBuildRefuses), each listed as not checked with why. All of them in HOPS.
-func (r *fileCheckRun) testBuildKeeps(addrs []FileAddress) []FileAddress {
+// openable is addrs without those the check never looks up or opens, each listed as not checked with why: a name
+// that means the computer the file was written on (thisComputerName: localhost, host.docker.internal; phase 3.7c
+// d6, D6 and D8), and in a dev test build everything off this computer (testBuildRefuses). An address of that
+// computer (127.x, ::1) is its zone's (classify).
+func (r *fileCheckRun) openable(addrs []FileAddress) []FileAddress {
 	var keep []FileAddress
 	for _, a := range addrs {
-		if !testBuildRefuses(a.Host) {
+		why := ""
+		switch {
+		case testBuildRefuses(a.Host):
+			why = scanfacts.FileTestBuildOnly
+		case thisComputerName(a.Host) && !testBuildOpensThisComputer():
+			why = scanfacts.FileThisComputer
+		default:
 			keep = append(keep, a)
 			continue
 		}
 		r.mu.Lock()
 		r.sum.NotChecked++
 		r.mu.Unlock()
-		r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: scanfacts.FileTestBuildOnly})
+		r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: why})
 	}
 	return keep
 }
@@ -1311,6 +1430,7 @@ func (r *fileCheckRun) offer(ctx context.Context, clients fileClients, t *fileTr
 		}
 		if !pathWord {
 			r.sum.Rows++
+			r.rowAddrs[FileAddressText(t.a)] = true
 		}
 	}
 	r.mu.Unlock()
@@ -1326,6 +1446,7 @@ func (r *fileCheckRun) offer(ctx context.Context, clients fileClients, t *fileTr
 		if !pathWord {
 			r.mu.Lock()
 			r.sum.Rows++
+			r.rowAddrs[FileAddressText(t.a)] = true
 			r.mu.Unlock()
 		}
 		return
@@ -1365,6 +1486,7 @@ func (r *fileCheckRun) settlePending() {
 			r.claims[p.key] = p.res.URL
 			if !p.pathWord {
 				r.sum.Rows++
+				r.rowAddrs[FileAddressText(p.a)] = true
 			}
 		}
 		r.mu.Unlock()

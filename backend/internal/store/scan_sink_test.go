@@ -353,6 +353,14 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 		{Group: discovery.FileGroupNotChecked, Address: `"Write to me"`, Reason: scanfacts.FileFavouriteOther, Target: "mailto:"},
 		{Group: discovery.FileGroupNotChecked, Address: "a favourite", Reason: scanfacts.FileFavouriteEmpty},
 		{Group: discovery.FileGroupNotChecked, Address: "a favourite", Reason: scanfacts.FileFavouriteUnreadable},
+		// phase 3.7c d6: the computer the file was written on, a site the proxy turns off, and copies of an address
+		// in the group of its first time (in the groups without reasons too, keeping their values)
+		{Group: discovery.FileGroupNotChecked, Address: "http://127.0.0.1:8080", Reason: scanfacts.FileThisComputer},
+		{Group: discovery.FileGroupNotChecked, Address: "ha.example.com, ha.lan", Reason: scanfacts.FileTurnedOff},
+		{Group: discovery.FileGroupNotChecked, Address: "http://127.0.0.1:8080", Reason: scanfacts.FileCopy},
+		{Group: discovery.FileGroupSamePage, Address: a, Reason: scanfacts.FileCopy},
+		{Group: discovery.FileGroupBehind, Address: "192.168.1.30:8003", Name: "sonarr.home.example", Reason: scanfacts.FileCopy},
+		{Group: discovery.FileGroupNoAnswer, Address: "192.168.1.22:6379", NoAnswer: scanfacts.NoAnswerBadPort, Reason: scanfacts.FileCopy},
 		{Group: discovery.FileGroupSamePage, Address: a + "b", Reason: scanfacts.FileSamePage, Link: a},
 		{Group: discovery.FileGroupNotPage, Address: a + "c", Reason: scanfacts.FileOutside},
 		{Group: discovery.FileGroupNotPage, Address: a + "d", Reason: scanfacts.FileRedirectNoAnswer, Target: "192.168.1.20:9",
@@ -402,9 +410,9 @@ func TestTheTablesTakeEveryFileEntryTheEngineWrites(t *testing.T) {
 			}
 		}
 	}
-	want := map[string]int{discovery.FileGroupSamePage: 1, discovery.FileGroupBehind: 1,
-		discovery.FileGroupLookup: 5, discovery.FileGroupNoAnswer: 1, discovery.FileGroupNotPage: 17,
-		discovery.FileGroupNotChecked: 10, discovery.FileGroupNotRead: 3} // not read: the upload's count, not the hosts listed
+	want := map[string]int{discovery.FileGroupSamePage: 2, discovery.FileGroupBehind: 2,
+		discovery.FileGroupLookup: 5, discovery.FileGroupNoAnswer: 2, discovery.FileGroupNotPage: 17,
+		discovery.FileGroupNotChecked: 13, discovery.FileGroupNotRead: 3} // not read: the upload's count, not the hosts listed
 	if !reflect.DeepEqual(got.FileGroupCounts, want) {
 		t.Errorf("counts = %v\nwant     %v", got.FileGroupCounts, want)
 	}

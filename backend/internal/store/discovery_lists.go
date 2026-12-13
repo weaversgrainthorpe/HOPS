@@ -74,6 +74,8 @@ var fileGroupReasons = []struct {
 	{discovery.FileGroupLookup, []string{scanfacts.FileLookupFailed, scanfacts.FileNameNotFound, scanfacts.FileNoAddress, scanfacts.FileNotLookedUp,
 		scanfacts.FileNameBlocked}},
 	{discovery.FileGroupNotChecked, []string{scanfacts.FileNotChecked, scanfacts.FileAddressLimit, scanfacts.FileTestBuildOnly,
+		// the computer the file was written on, a site the proxy turns off (phase 3.7c d6)
+		scanfacts.FileThisComputer, scanfacts.FileTurnedOff,
 		// a favourite that isn't a website (phase 3.7c d2)
 		scanfacts.FileFavouriteScript, scanfacts.FileFavouriteList, scanfacts.FileFavouriteBrowser, scanfacts.FileFavouriteFile,
 		scanfacts.FileFavouriteOther, scanfacts.FileFavouriteEmpty, scanfacts.FileFavouriteUnreadable}},
@@ -86,10 +88,11 @@ var fileGroupReasons = []struct {
 		scanfacts.LeftOutUnfinished, scanfacts.LeftOutStatus, scanfacts.LeftOutRedirect, scanfacts.LeftOutRedirectOdd}},
 }
 
-// FileEntryReasons is every file-entry reason, once.
+// FileEntryReasons is every file-entry reason, once: each group's, and the one every group may have, a copy of an
+// address the file already has (scanfacts.FileCopy; phase 3.7c d6, D11), listed with what happened to the first.
 var FileEntryReasons = func() []string {
-	var out []string
-	seen := map[string]bool{}
+	out := []string{scanfacts.FileCopy}
+	seen := map[string]bool{scanfacts.FileCopy: true}
 	for _, g := range fileGroupReasons {
 		for _, r := range g.reasons {
 			if !seen[r] {

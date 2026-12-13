@@ -346,12 +346,19 @@ func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 		t.Errorf("behind group: %+v", why)
 	}
 	n := notesOf(t, o)
-	if s := n.Summary; s.BehindProxy != 1 || s.Rows != 1 || s.LookupFailed != 1 || s.SamePage != 1 {
+	if s := n.Summary; s.BehindProxy != 2 || s.Rows != 1 || s.LookupFailed != 1 || s.SamePage != 0 {
 		t.Errorf("summary = %+v", s)
 	}
-	// The file names the forwarded-to address twice: the second time is listed as the same page (owner 2026-12-13).
-	if g := n.Groups[FileGroupSamePage]; len(g) != 1 || g[0].Address != fmt.Sprintf("127.0.0.1:%d", site) {
-		t.Errorf("same-page group = %+v", g)
+	// The file names the forwarded-to address twice: the second time is listed with the first, behind your proxy,
+	// saying the file has it more than once (phase 3.7c d6, D11).
+	var copies int
+	for _, e := range n.Groups[FileGroupBehind] {
+		if e.Reason == scanfacts.FileCopy && e.Address == fmt.Sprintf("127.0.0.1:%d", site) && e.Name == "sonarr.home.example" {
+			copies++
+		}
+	}
+	if copies != 1 {
+		t.Errorf("behind group = %+v, want the copy there once", n.Groups[FileGroupBehind])
 	}
 	addsUp(t, n.Summary)
 }

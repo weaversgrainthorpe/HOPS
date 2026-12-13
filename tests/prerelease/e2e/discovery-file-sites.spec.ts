@@ -3,7 +3,7 @@ import { getCsrfToken, deleteDashboardsNamed, seedDashboard } from '../helpers';
 import { startSites, type FixtureSites } from './fileSitesSite';
 
 // Settings › Discovery › Sites from a file (Tasks 104, 126, 142 and 146; phase 3.7c): upload a Caddyfile naming two
-// fake sites on loopback (the wiki twice: checked once, the copy listed as the same page) and one internet address (a documentation range). HOPS checks every address in a file,
+// fake sites on loopback (the wiki twice: checked once, the copy listed with its result's same-page addresses, saying the file has it more than once) and one internet address (a documentation range). HOPS checks every address in a file,
 // internet sites too (owner 2026-12-12); this test build (--status-loopback-only, the e2e server's flag) opens nothing
 // but this computer, so the internet address is listed under Not checked with the test build's words, and nothing
 // leaves the machine. The chosen file's start shows in the box, read-only. Check file goes straight to Settings ›
@@ -123,11 +123,12 @@ test.describe('Sites from a file', () => {
 		// The internet address is checked like any other (owner 2026-12-12): this test build opens only this computer,
 		// so it is under Not checked, with its full address from the file and the test build's words; never opened.
 		await expect(groups.locator('li[data-testid^="file-line-"]')).toHaveCount(2);
-		// The file names the wiki twice (owner 2026-12-13): checked once, the second time listed as the same page.
+		// The file names the wiki twice (owner 2026-12-13): checked once, the second time listed with the result's
+		// same-page addresses, saying the file has it more than once (phase 3.7c d6, D11).
 		const samePage = groups.getByTestId('file-line-same-page');
 		await expect(samePage.locator('summary')).toHaveText('Same page as another address in your file (1)');
 		await samePage.locator('summary').click();
-		await expect(samePage.locator('tbody tr td')).toHaveText([wiki, `Opens the same page as ${wiki}, so they share one result.`]);
+		await expect(samePage.locator('tbody tr td')).toHaveText([wiki, 'Your file has this address more than once. HOPS checked it once.']);
 		await expect(page.locator('body')).not.toContainText('Other paths');
 		const notChecked = groups.getByTestId('file-line-not-checked');
 		await expect(notChecked.locator('summary')).toHaveText('Not checked (1)');

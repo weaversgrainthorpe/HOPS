@@ -214,7 +214,7 @@ func submitPlanAndWait(t *testing.T, o *Orchestrator, plan *FilePlan) (*Orchestr
 // unless set.
 func countUpload(plan *FilePlan) {
 	if plan != nil && plan.Upload.Found == 0 {
-		plan.Upload.Found, plan.Upload.NotRead = len(plan.Addresses)+copiesOf(plan.Copies)+len(plan.Favourites)+plan.NotRead, plan.NotRead
+		plan.Upload.Found, plan.Upload.NotRead = len(plan.Addresses)+copiesOf(plan.Copies)+len(plan.Favourites)+len(plan.TurnedOff)+plan.NotRead, plan.NotRead
 	}
 }
 

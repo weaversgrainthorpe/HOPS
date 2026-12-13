@@ -292,6 +292,12 @@ func fileEntryWords(e FileEntry) string {
 		w = discovery.AddressLimitText
 	case scanfacts.FileTestBuildOnly:
 		w = discovery.TestBuildOnlyText
+	case scanfacts.FileThisComputer:
+		w = discovery.ThisComputerText
+	case scanfacts.FileTurnedOff:
+		w = discovery.TurnedOffText
+	case scanfacts.FileCopy:
+		w = discovery.FileCopyText
 	case scanfacts.FileIntoHome:
 		w = discovery.IntoHomeText
 	case scanfacts.FileSamePage:

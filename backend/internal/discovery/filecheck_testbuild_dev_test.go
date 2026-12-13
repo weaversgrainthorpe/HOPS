@@ -111,3 +111,17 @@ func TestFileDialTestBuildRefuses(t *testing.T) {
 }
 
 // Off (every test build without the flag, and HOPS), nothing changes: tested by every other file check test.
+
+// With the switch on, HOPS's own rule opens this computer (phase 3.7c d6): the e2e's sites listen there. Off, the
+// same addresses are never opened (TestFileCheckNeverOpensTheComputerTheFileWasWrittenOn).
+func TestFileCheckTestBuildOpensThisComputerByHOPSRule(t *testing.T) {
+	withOnlyThisComputer(t)
+	withHOPSRuleForThisComputer(t)
+	page := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "<title>Here</title>") }))
+	here := []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: page}, {Scheme: "http", Host: "localhost", Port: page, Path: "/x"}}
+	o, _, _, rows := runFileCheckFor(t, here, nil)
+	if len(rows) != len(here) {
+		t.Fatalf("rows = %+v, entries %+v", rows, notesOf(t, o).Groups)
+	}
+	addsUp(t, notesOf(t, o).Summary)
+}

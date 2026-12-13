@@ -64,10 +64,15 @@ func testsOwnNetworks() ([]net.Addr, error) {
 		&net.IPNet{IP: net.ParseIP("::1"), Mask: net.CIDRMask(128, 128)}}, nil
 }
 
-// testsOpenNoInternet is HOPS's rule, but an internet address outside this computer is never opened.
+// testsOpenNoInternet is HOPS's rule, but an internet address outside this computer is never opened, and this
+// computer's own addresses (which a file check never opens: phase 3.7c d6) stand for home sites, so the tests'
+// servers can listen there (discovery's own tests do the same).
 func testsOpenNoInternet(a netip.Addr, rule discovery.FileZone) discovery.FileZone {
-	if rule == discovery.FileZoneInternet && !a.IsLoopback() {
+	switch {
+	case rule == discovery.FileZoneInternet && !a.IsLoopback():
 		return discovery.FileZoneNever
+	case rule == discovery.FileZoneNever && a.IsLoopback():
+		return discovery.FileZoneHome
 	}
 	return rule
 }

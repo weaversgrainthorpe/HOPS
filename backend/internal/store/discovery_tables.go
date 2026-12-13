@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -298,14 +299,15 @@ func scanSlowHostPortsTable() Table {
 	}, Keys: []string{"PRIMARY KEY (host, port)"}}
 }
 
-// fileReasonRule: each group's reasons, and no reason in a group without any.
+// fileReasonRule: each group's reasons, and no reason in a group without any; in every group, a copy of an address
+// the file already has (scanfacts.FileCopy).
 func fileReasonRule() string {
 	var b strings.Builder
 	b.WriteString("CASE file_group")
 	for _, g := range fileGroupReasons {
-		b.WriteString(" WHEN '" + g.group + "' THEN " + isIn("reason", g.reasons))
+		b.WriteString(" WHEN '" + g.group + "' THEN (reason IS '" + scanfacts.FileCopy + "' OR " + isIn("reason", g.reasons) + ")")
 	}
-	b.WriteString(" ELSE reason IS NULL END")
+	b.WriteString(" ELSE (reason IS NULL OR reason IS '" + scanfacts.FileCopy + "') END")
 	return b.String()
 }
 

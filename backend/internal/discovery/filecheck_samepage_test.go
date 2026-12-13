@@ -157,7 +157,8 @@ func TestFileCheckAddressesOfASiteWhoseCertificateIsntValidAreNeverMerged(t *tes
 	addsUp(t, s)
 }
 
-// A line the file has twice is checked once; the copy is listed with why.
+// A line the file has twice is checked once; the copy is listed with why: with the result's same-page addresses,
+// saying the file has it more than once (phase 3.7c d6, D11).
 func TestFileCheckAnAddressTwiceInTheFileIsCheckedOnce(t *testing.T) {
 	var hits atomic.Int32
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -181,8 +182,8 @@ func TestFileCheckAnAddressTwiceInTheFileIsCheckedOnce(t *testing.T) {
 		t.Errorf("the page was asked for %d times, want once", n)
 	}
 	n := notesOf(t, o)
-	if g := n.Groups[FileGroupSamePage]; len(g) != 1 || g[0].Reason != scanfacts.FileSamePage || g[0].Link != rows[0].FileAddress {
-		t.Errorf("same-page group = %+v, want the copy, pointing at %q", g, rows[0].FileAddress)
+	if g := n.Groups[FileGroupSamePage]; len(g) != 1 || g[0].Reason != scanfacts.FileCopy || g[0].Address != rows[0].FileAddress {
+		t.Errorf("same-page group = %+v, want the copy of %q", g, rows[0].FileAddress)
 	}
 	if s := n.Summary; s.Found != 2 || s.Rows != 1 || s.SamePage != 1 {
 		t.Errorf("summary = %+v", s)
@@ -210,7 +211,7 @@ func TestFileCheckTheSameAddressWrittenTwoWaysIsCheckedOnce(t *testing.T) {
 	if n := hits.Load(); n != 1 {
 		t.Errorf("asked %d times, want once", n)
 	}
-	if why, ok := reasonIn(t, o, FileGroupSamePage, FileAddressText(second)); !ok || why.Link != FileAddressText(first) {
+	if why, ok := reasonIn(t, o, FileGroupSamePage, FileAddressText(second)); !ok || why.Reason != scanfacts.FileCopy {
 		t.Errorf("the second spelling: %+v (listed %v)", why, ok)
 	}
 	addsUp(t, notesOf(t, o).Summary)

@@ -925,7 +925,7 @@ func fileEntryOK(e FileEntry) bool {
 		}
 	}
 	return contains(FileGroups, e.Group) && e.Address != "" &&
-		(grouped && contains(reasons, e.Reason) || !grouped && e.Reason == "") &&
+		(e.Reason == scanfacts.FileCopy || grouped && contains(reasons, e.Reason) || !grouped && e.Reason == "") &&
 		(e.Reason == "status") == (e.HTTPCode != 0) && contains(fileTargetReasons, e.Reason) == (e.Target != "") &&
 		(e.Reason == "unfinished") == (e.FetchFailure != "") && (e.FetchFailure == "" || contains(FetchFailures, e.FetchFailure)) &&
 		(e.Group == "no-answer" || e.Reason == "redirect-no-answer") == contains(NoAnswerCauses, e.NoAnswer) &&
