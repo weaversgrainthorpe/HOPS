@@ -113,13 +113,13 @@ func TestReaderLineMissingPictures(t *testing.T) {
 
 // L8: the reader reads the list signed in, so the sign-in lines say what HOPS did and how to sign in from now on.
 func TestReaderLineSigningIn(t *testing.T) {
-	const made = "so HOPS made a new one, named admin, and asked you to choose its password when you first signed in. " +
-		"To sign in from now on: use the user name admin, with the password you chose."
+	const made = "so HOPS made a new one and asked you to choose its password when you first signed in. " +
+		"To sign in from now on: use the password you chose."
 	wantLine(t, Change{Kind: ChangeNoAdmin}, "Signing in: your old data had no admin account HOPS could keep, "+made)
 	wantLine(t, Change{Kind: ChangeOldTableMissing, Field: "users"}, "Signing in: your old data had no admin account, "+made)
 	wantLine(t, Change{Kind: ChangeEntryDropped, Field: "users", Old: "helper", New: "jon", Reason: reasonSecondAdmin},
-		`Signing in: your old data had a second user name, "helper", but HOPS has one admin, "jon", so "helper" wasn't `+
-			`kept. To sign in: use the user name "jon", with its password.`)
+		`Signing in: your old data had a second user name, "helper", but HOPS has one admin, "jon", so "helper" and its `+
+			`password weren't kept. To sign in: use the password of "jon".`)
 }
 
 // L8: the second user's line names the admin that was kept (the first user, or the admin HOPS made).

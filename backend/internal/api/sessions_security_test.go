@@ -18,7 +18,7 @@ import (
 const trustedProxyNet = `["10.9.0.0/16"]`
 
 func loginReq(remote string, hdr map[string]string, cookies ...*http.Cookie) *http.Request {
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if remote != "" {
@@ -249,7 +249,7 @@ func TestLoginRateLimitNotSpoofable(t *testing.T) {
 	attempt := func(h http.Handler, remote string, hdr map[string]string) int {
 		w := httptest.NewRecorder()
 		req := loginReq(remote, hdr)
-		body, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
+		body, _ := json.Marshal(map[string]string{"password": "wrong"})
 		req.Body = io.NopCloser(bytes.NewReader(body))
 		req.ContentLength = int64(len(body))
 		h.ServeHTTP(w, req)

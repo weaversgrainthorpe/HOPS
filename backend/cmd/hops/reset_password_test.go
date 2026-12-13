@@ -55,7 +55,7 @@ func TestResetPasswordNoUser(t *testing.T) {
 	dir := t.TempDir()
 	makeResetDB(t, dir, false)
 	var out, errb bytes.Buffer
-	if code := runResetPassword(dir, nil, &out, &errb); code == 0 || !strings.Contains(errb.String(), "no user") {
+	if code := runResetPassword(dir, nil, &out, &errb); code == 0 || !strings.Contains(errb.String(), "no admin") {
 		t.Fatalf("code/err: %q", errb.String())
 	}
 }
@@ -80,7 +80,8 @@ func TestResetPasswordFlagBeforeAndAfter(t *testing.T) {
 			if code := runResetPassword(before, tc.args(dir), &out, &errb); code != 0 {
 				t.Fatalf("exit %d: %s", code, errb.String())
 			}
-			if !strings.Contains(out.String(), "Username:           admin") || !strings.Contains(out.String(), "Sign in with this, then choose a new password.") {
+			if strings.Contains(strings.ToLower(out.String()), "user") || !strings.Contains(out.String(), "Temporary password: ") ||
+				!strings.Contains(out.String(), "Sign in with this password, then choose a new one.") {
 				t.Errorf("output: %q", out.String())
 			}
 			var must int

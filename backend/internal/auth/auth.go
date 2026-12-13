@@ -69,6 +69,10 @@ const (
 	passwordHashingCost = bcrypt.DefaultCost // 10; checked by TestPasswordHashCost
 )
 
+// WrongPasswordText is what the admin is told when the password given at a sign-in is wrong: HOPS's sign-in
+// box and the safe-mode page's sign-in alike. HOPS has one admin, so it says nothing about names.
+const WrongPasswordText = "That password is wrong, so you aren't signed in. Check it and try again."
+
 // Errors a caller may show the user as-is; any other error is internal.
 var (
 	ErrInvalidCredentials     = errors.New("invalid credentials")
@@ -106,30 +110,35 @@ func HashNewPassword(newPassword string) (string, error) {
 	return string(h), nil
 }
 
-// Login authenticates a user and creates a session. See LoginReplacing.
-func (s *Service) Login(username, password string, lifetimeHours int) (LoginResult, error) {
-	return s.LoginReplacing(username, password, lifetimeHours, "")
+// TheAdmin picks HOPS's one admin from the users table (R13: one admin, no way to add or rename one): the one
+// named "admin", else the oldest. The sign-in, the safe-mode page's sign-in and the forgotten-password reset
+// all use it, so they always agree on who the admin is.
+const TheAdmin = "FROM users ORDER BY (username = 'admin') DESC, id LIMIT 1"
+
+// Login signs in the one admin with its password and creates a session. See LoginReplacing.
+func (s *Service) Login(password string, lifetimeHours int) (LoginResult, error) {
+	return s.LoginReplacing(password, lifetimeHours, "")
 }
 
-// LoginReplacing authenticates a user and creates a session with a fresh
-// random id. The id is always new (never one the client supplied), and
-// priorSessionID, the session the client presented with the login request if
-// any, is deleted in the same transaction, so no pre-login session id survives
-// a login (no session fixation).
+// LoginReplacing signs in HOPS's one admin (TheAdmin, whatever its name: an
+// upgrader may have kept another name than "admin") with its password and
+// creates a session with a fresh random id. The id is always new (never one
+// the client supplied), and priorSessionID, the session the client presented
+// with the login request if any, is deleted in the same transaction, so no
+// pre-login session id survives a login (no session fixation).
 //
 // lifetimeHours controls how long the session row stays valid in the DB —
 // it must match the cookie MaxAge the caller sets, otherwise a long-lived
 // cookie can outlive its DB row (or vice versa) and the user gets kicked
 // out at the shorter of the two. The caller derives this from the
 // auth.session_lifetime_hours admin setting.
-func (s *Service) LoginReplacing(username, password string, lifetimeHours int, priorSessionID string) (LoginResult, error) {
+func (s *Service) LoginReplacing(password string, lifetimeHours int, priorSessionID string) (LoginResult, error) {
 	var userID int
 	var passwordHash string
 	var mustChange int
 
 	err := s.db.QueryRow(
-		"SELECT id, password_hash, must_change_password FROM users WHERE username = ?",
-		username,
+		"SELECT id, password_hash, must_change_password "+TheAdmin,
 	).Scan(&userID, &passwordHash, &mustChange)
 
 	if err == sql.ErrNoRows {
@@ -495,7 +504,7 @@ func (s *Service) StartCleanupRoutine(interval time.Duration, stop <-chan struct
 	return func() { <-done }
 }
 
-// ErrNoUser means the users table has no user to reset.
+// ErrNoUser means the database has no admin to reset.
 var ErrNoUser = errors.New("there is no user in the database")
 
 // tempPasswordAlphabet leaves out characters that are easy to misread
@@ -528,54 +537,47 @@ func generateTempPassword() (string, error) {
 	return string(out), nil
 }
 
-// ResetPassword is the forgotten-password recovery: it gives the admin user a
-// new random temporary password (hashed like any password), requires a new
-// one at the next sign-in, and ends every session. The admin user is the one
-// named "admin", else the oldest; users is how many user rows there are
-// (more than one is unexpected). It touches only the database, so it also
-// works while the server runs: sessions are checked against the database on
-// every request, so none survives the delete.
-func ResetPassword(db *sql.DB) (username, temp string, users int, err error) {
+// ResetPassword is the forgotten-password recovery: it gives the admin (TheAdmin, the one the sign-in signs in)
+// a new random temporary password (hashed like any password), requires a new one at the next sign-in, and
+// ends every session. It touches only the database, so it also works while the server runs: sessions are
+// checked against the database on every request, so none survives the delete.
+func ResetPassword(db *sql.DB) (temp string, err error) {
 	tx, err := db.Begin()
 	if err != nil {
-		return "", "", 0, fmt.Errorf("failed to start the reset: %w", err)
+		return "", fmt.Errorf("failed to start the reset: %w", err)
 	}
 	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
 
-	if err := tx.QueryRow("SELECT COUNT(*) FROM users").Scan(&users); err != nil {
-		return "", "", 0, fmt.Errorf("failed to read the users: %w", err)
-	}
-	if users == 0 {
-		return "", "", 0, ErrNoUser
-	}
 	var id int
-	if err := tx.QueryRow(
-		"SELECT id, username FROM users ORDER BY (username = 'admin') DESC, id LIMIT 1",
-	).Scan(&id, &username); err != nil {
-		return "", "", 0, fmt.Errorf("failed to read the user: %w", err)
+	err = tx.QueryRow("SELECT id " + TheAdmin).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoUser
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to read the admin: %w", err)
 	}
 
 	temp, err = generateTempPassword()
 	if err != nil {
-		return "", "", 0, err
+		return "", err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(temp), passwordHashingCost)
 	if err != nil {
-		return "", "", 0, fmt.Errorf("failed to hash the password: %w", err)
+		return "", fmt.Errorf("failed to hash the password: %w", err)
 	}
 	if _, err := tx.Exec(
 		"UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?",
 		string(hash), id,
 	); err != nil {
-		return "", "", 0, fmt.Errorf("failed to set the password: %w", err)
+		return "", fmt.Errorf("failed to set the password: %w", err)
 	}
 	if _, err := tx.Exec("DELETE FROM sessions"); err != nil {
-		return "", "", 0, fmt.Errorf("failed to end the sessions: %w", err)
+		return "", fmt.Errorf("failed to end the sessions: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return "", "", 0, fmt.Errorf("failed to save the reset: %w", err)
+		return "", fmt.Errorf("failed to save the reset: %w", err)
 	}
-	return username, temp, users, nil
+	return temp, nil
 }
 
 // OtherSignIns returns when each other live sign-in (not sessionID's) was

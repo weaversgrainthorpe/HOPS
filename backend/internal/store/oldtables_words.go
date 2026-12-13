@@ -172,8 +172,8 @@ func settingValueWords(key string, v any) string {
 // today (database.go's runMigrations: admin/admin, a new password asked for at the first sign-in; controller,
 // 2026-11-29, F7(d)). Phase 2.2 only says so; 2.4 makes the row in the same transaction. The reader sees the list
 // only once signed in, so it says what HOPS did and how to sign in from now on (review L8).
-const newAdminWords = "so HOPS made a new one, named admin, and asked you to choose its password when you first signed " +
-	"in. To sign in from now on: use the user name admin, with the password you chose"
+const newAdminWords = "so HOPS made a new one and asked you to choose its password when you first signed in. To sign " +
+	"in from now on: use the password you chose"
 
 // missingTableWords: what a missing table that its release always has means now, for the reader (F1; R29).
 var missingTableWords = map[string]string{
@@ -429,14 +429,13 @@ func entryDroppedWords(c Change, area, name string, named func() string) string 
 	switch {
 	case c.Reason == reasonSecondAdmin:
 		// Review L8: names the admin that was kept (New); an older stored line without it says "the first user name".
-		admin := "the first user name"
+		// The sign-in asks only for the password (owner, 2026-12-13), so the line says whose password signs in.
 		if a := textOf(c.New); a != "" {
-			admin = "the user name " + quotedText(a)
 			return "Signing in: your old data had a second user name, " + name + ", but HOPS has one admin, " + quotedText(a) +
-				", so " + name + " wasn't kept. To sign in: use " + admin + ", with its password"
+				", so " + name + " and its password weren't kept. To sign in: use the password of " + quotedText(a)
 		}
-		return "Signing in: your old data had a second user name, " + name + ", but HOPS has one admin, so it wasn't kept. " +
-			"To sign in: use " + admin + ", with its password"
+		return "Signing in: your old data had a second user name, " + name + ", but HOPS has one admin, so it and its " +
+			"password weren't kept. To sign in: use the password of the first user name"
 	case c.Field == "user_detectors" && c.Reason == reasonTooMany:
 		return fmt.Sprintf("Discovery: your detector %s wasn't kept, because HOPS keeps at most %d detectors of your own. "+
 			"To add it again after deleting another: Settings › Discovery › Detectors, click Add detector", name, maxDetectorsOfYours)

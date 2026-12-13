@@ -538,8 +538,8 @@ func TestOldMissingTables(t *testing.T) {
 	// F7(d), controller 2026-11-29: phase 2.4 makes the admin "admin"/"admin" as a fresh install does; the words
 	// say so and what to do. The reader sees the list only once signed in, so it says how to sign in from now on
 	// (review 3.6c list, L8).
-	newAdmin := "so HOPS made a new one, named admin, and asked you to choose its password when you first signed in. " +
-		"To sign in from now on: use the user name admin, with the password you chose"
+	newAdmin := "so HOPS made a new one and asked you to choose its password when you first signed in. " +
+		"To sign in from now on: use the password you chose"
 	if c := changesOf(out, ChangeNoAdmin); len(c) != 1 || c[0].Words() != "Signing in: your old data had no admin account HOPS could keep, "+newAdmin {
 		t.Fatalf("%+v", c)
 	}
@@ -797,8 +797,8 @@ func TestOldAdminSecretsAndDates(t *testing.T) {
 		`UPDATE app_settings SET value = '24' WHERE key = 'auth.session_lifetime_hours'`)
 	out := mustUpgradeOld(t, db, OldHOPS3)
 	wantRows(t, db, `SELECT username || ' ' || must_change_password FROM admin`, "admin 1")
-	if c := changeFor(t, out, ChangeEntryDropped, "users"); c.Words() != `Signing in: your old data had a second user name, "bob", but HOPS has one admin, "admin", so "bob" wasn't kept. `+
-		`To sign in: use the user name "admin", with its password` {
+	if c := changeFor(t, out, ChangeEntryDropped, "users"); c.Words() != `Signing in: your old data had a second user name, "bob", but HOPS has one admin, "admin", so "bob" and its password `+
+		`weren't kept. To sign in: use the password of "admin"` {
 		t.Fatalf("%q", c.Words())
 	}
 	wantRows(t, db, `SELECT name || ' ' || hex(value) || ' ' || created_at FROM server_secrets ORDER BY name`,

@@ -301,7 +301,7 @@ func TestSetRateLimitUpdatesLimiterLive(t *testing.T) {
 	}
 
 	hitLogin := func() int {
-		body, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
+		body, _ := json.Marshal(map[string]string{"password": "wrong"})
 		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.RemoteAddr = "203.0.113.42:55555"

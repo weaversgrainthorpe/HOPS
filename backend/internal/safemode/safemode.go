@@ -32,6 +32,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -132,7 +133,7 @@ var page = template.Must(template.New("safe").Parse(`<!doctype html>
 {{if .CanSignIn}}
 {{if .Problem}}<p class="bad" role="alert">{{.Problem}}</p>{{end}}
 <form method="post" action="/safe-mode/sign-in"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<label for="u">Username</label><input id="u" name="username" autocomplete="username" required>
+<input type="text" name="username" value="{{.AdminName}}" autocomplete="username" hidden>
 <label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
 <div><button type="submit">Sign in</button></div>
 </form>
@@ -168,7 +169,7 @@ type Options struct {
 
 // Words of the sign-in (the normal sign-in's).
 const (
-	wrongSignInText   = "The username or password is wrong. Try again."
+	wrongSignInText   = auth.WrongPasswordText
 	tooManySignInText = "Too many sign-in attempts. Wait a minute, then try again."
 	unreadableText    = "HOPS couldn't read its saved sign-in, so you can't sign in here. If you run this HOPS, its log says why."
 	staleFormText     = "This page was out of date, so you weren't signed in. Try again."
@@ -224,7 +225,8 @@ func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "", "Problem": problem, "CSRF": token,
-			"Lead": e.Lead, "What": e.What, "Files": e.Files, "Steps": steps}); err != nil {
+			"AdminName": database.FreshAdminName, // for password managers only: the sign-in reads just the password
+			"Lead":      e.Lead, "What": e.What, "Files": e.Files, "Steps": steps}); err != nil {
 			slog.Warn("safe-mode: cannot render the help page", "component", "safemode", "error", err)
 		}
 	}
@@ -254,7 +256,7 @@ func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
 				render(w, r, false, tooManySignInText)
 				return
 			}
-			ok, err := CheckAdmin(e.DB, r.PostFormValue("username"), r.PostFormValue("password"))
+			ok, err := CheckAdmin(e.DB, r.PostFormValue("password"))
 			if err != nil {
 				slog.Error("safe-mode: couldn't read the saved sign-in", "component", "safemode", "error", err)
 				render(w, r, false, unreadableText)
@@ -340,20 +342,20 @@ func remoteIP(r *http.Request) string {
 	return host
 }
 
-// noAdminHash is compared with when no admin has the username given, so the answer takes as long either way
-// and never tells whether a username exists.
+// noAdminHash is compared with when there is no admin, so the answer takes as long either way.
 const noAdminHash = "$2a$10$j8ZTg9kuofy9xJNEYL48XeIhXnPNvR45XEGQHJoJlsVWa5i0nPwb6"
 
-// CheckAdmin reports whether username and password are the admin's, as saved in the database at path: the old
-// form's users table, or the new form's admin row. It reads a private copy (withPrivateCopy), so the data
-// folder is never touched.
-func CheckAdmin(path, username, password string) (bool, error) {
+// CheckAdmin reports whether password is the admin's, as saved in the database at path: the old form's users
+// table (auth.TheAdmin, the admin HOPS's sign-in signs in), or the new form's one admin
+// row. HOPS has one admin, so the sign-in asks only for the password (owner, 2026-12-13). It reads a private
+// copy (withPrivateCopy), so the data folder is never touched.
+func CheckAdmin(path, password string) (bool, error) {
 	var hash string
 	err := withPrivateCopy(path, func(db *sql.DB) error {
-		err := db.QueryRow(`SELECT password_hash FROM users WHERE username = ?`, username).Scan(&hash)
+		err := db.QueryRow("SELECT password_hash " + auth.TheAdmin).Scan(&hash)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			// No users table: the new form keeps one admin row.
-			err = db.QueryRow(`SELECT password_hash FROM admin WHERE id = 1 AND username = ?`, username).Scan(&hash)
+			err = db.QueryRow(`SELECT password_hash FROM admin WHERE id = 1`).Scan(&hash)
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			hash = ""

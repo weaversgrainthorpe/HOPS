@@ -323,7 +323,7 @@ func (r *Router) handleConfigDashboard(w http.ResponseWriter, req *http.Request)
 	writeJSON(w, resp)
 }
 
-// handleLogin authenticates a user with rate limiting
+// handleLogin signs in HOPS's one admin with its password (the only thing the sign-in asks for), with rate limiting
 func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -339,7 +339,6 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 	}
 
 	var credentials struct {
-		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 
@@ -356,9 +355,9 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 	lifetimeHours := r.settings.Int(settings.KeyAuthSessionLifetimeHours)
 	// The session the client presented (if any) is ended by the login, so a
 	// pre-login session id never survives it (no session fixation).
-	result, err := r.authService.LoginReplacing(credentials.Username, credentials.Password, lifetimeHours, extractSessionID(req))
+	result, err := r.authService.LoginReplacing(credentials.Password, lifetimeHours, extractSessionID(req))
 	if errors.Is(err, auth.ErrInvalidCredentials) {
-		writeJSONError(w, "Invalid credentials", http.StatusUnauthorized)
+		writeJSONError(w, auth.WrongPasswordText, http.StatusUnauthorized)
 		return
 	}
 	if err != nil {

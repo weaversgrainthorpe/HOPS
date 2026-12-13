@@ -21,8 +21,8 @@ func TestSettingsUnreadableAtStart_TheStepsAreTheSafeRestore(t *testing.T) {
 		"2. If this page comes back, put back a backup by hand. First stop HOPS, and copy " + db + " somewhere safe: your dashboards and pictures are still in it.",
 		"3. On the computer that runs HOPS, open a terminal (on Windows: PowerShell) and unpack the newest backup, the newest file ending in .db.gz in " + backups + ": run " + hops + " unpack-backup followed by that file's full name. It writes a file beside it with the same name, starting unpacked- and ending in .db, and changes nothing else.",
 		"4. In " + dir + ", move hops.db somewhere else, with hops.db-wal and hops.db-shm if they are there. Then move the unpacked file into " + dir + " and rename it hops.db.",
-		"5. A backup holds no admin password. In the same terminal, run " + hops + " reset-password and note the user name and the temporary password it prints.",
-		"6. Start HOPS and sign in with them. HOPS asks you to choose a new password.",
+		"5. A backup holds no admin password. In the same terminal, run " + hops + " reset-password and note the temporary password it prints.",
+		"6. Start HOPS and sign in with it. HOPS asks you to choose a new password.",
 	}
 	if len(u.Steps) != len(want) {
 		t.Fatalf("steps: %q", u.Steps)

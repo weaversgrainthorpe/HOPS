@@ -56,7 +56,7 @@ func TestLoginSuccess(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
 
-	result, err := svc.Login("admin", "testpass", 24)
+	result, err := svc.Login("testpass", 24)
 	if err != nil {
 		t.Fatalf("expected successful login, got: %v", err)
 	}
@@ -72,19 +72,20 @@ func TestLoginWrongPassword(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
 
-	_, err := svc.Login("admin", "wrong", 24)
+	_, err := svc.Login("wrong", 24)
 	if err == nil {
 		t.Fatal("expected error for wrong password")
 	}
 }
 
-func TestLoginUnknownUser(t *testing.T) {
+// With no admin in the database, a sign-in is refused like a wrong password.
+func TestLoginNoAdmin(t *testing.T) {
 	db := setupTestDB(t)
-	svc := NewService(db)
-
-	_, err := svc.Login("nobody", "testpass", 24)
-	if err == nil {
-		t.Fatal("expected error for unknown user")
+	if _, err := db.Exec("DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewService(db).Login("testpass", 24); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("err = %v, want ErrInvalidCredentials", err)
 	}
 }
 
@@ -92,7 +93,7 @@ func TestValidateSession(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
 
-	result, _ := svc.Login("admin", "testpass", 24)
+	result, _ := svc.Login("testpass", 24)
 
 	userID, err := svc.ValidateSession(result.SessionID)
 	if err != nil {
@@ -118,7 +119,7 @@ func TestValidateInvalidSession(t *testing.T) {
 func TestValidateSessionStoreErrorIsDistinct(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	result, _ := svc.Login("admin", "testpass", 24)
+	result, _ := svc.Login("testpass", 24)
 
 	if _, err := svc.ValidateSession("nonexistent"); errors.Is(err, ErrSessionStore) {
 		t.Fatalf("an unknown session must not read as a database failure: %v", err)
@@ -146,7 +147,7 @@ func TestValidateSessionStoreErrorIsDistinct(t *testing.T) {
 func TestValidateDamagedSessionRowIsInvalid(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	result, _ := svc.Login("admin", "testpass", 24)
+	result, _ := svc.Login("testpass", 24)
 	if _, err := db.Exec("UPDATE sessions SET expires_at = 'not a time'"); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestLogout(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
 
-	result, _ := svc.Login("admin", "testpass", 24)
+	result, _ := svc.Login("testpass", 24)
 
 	if err := svc.Logout(result.SessionID); err != nil {
 		t.Fatalf("logout failed: %v", err)
@@ -201,13 +202,13 @@ func TestChangePassword(t *testing.T) {
 	}
 
 	// Old password should fail
-	_, err := svc.Login("admin", "testpass", 24)
+	_, err := svc.Login("testpass", 24)
 	if err == nil {
 		t.Fatal("expected old password to fail")
 	}
 
 	// New password should work
-	_, err = svc.Login("admin", "newpass1", 24)
+	_, err = svc.Login("newpass1", 24)
 	if err != nil {
 		t.Fatalf("expected new password to work, got: %v", err)
 	}
@@ -232,7 +233,7 @@ func TestLoginReturnsMustChangePasswordFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := svc.Login("admin", "testpass", 24)
+	result, err := svc.Login("testpass", 24)
 	if err != nil {
 		t.Fatalf("login failed: %v", err)
 	}
@@ -263,7 +264,7 @@ func TestChangePasswordClearsMustChangeFlag(t *testing.T) {
 	}
 
 	// Subsequent login should not require password change
-	result, _ := svc.Login("admin", "newpass1", 24)
+	result, _ := svc.Login("newpass1", 24)
 	if result.MustChangePassword {
 		t.Fatal("expected fresh login to not require password change")
 	}
@@ -288,7 +289,7 @@ func TestCleanupExpiredSessions(t *testing.T) {
 	svc := NewService(db)
 
 	// Create a valid session
-	valid, _ := svc.Login("admin", "testpass", 24)
+	valid, _ := svc.Login("testpass", 24)
 
 	// Insert an expired session
 	expired := time.Now().Add(-1 * time.Hour)
@@ -318,8 +319,8 @@ func TestCleanupExpiredSessions(t *testing.T) {
 func TestChangePasswordEndsAllSessionsAndRotates(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	a, _ := svc.Login("admin", "testpass", 24)
-	b, _ := svc.Login("admin", "testpass", 24)
+	a, _ := svc.Login("testpass", 24)
+	b, _ := svc.Login("testpass", 24)
 
 	fresh, err := svc.ChangePassword(1, "testpass", "newpass1", 24)
 	if err != nil {
@@ -342,7 +343,7 @@ func TestChangePasswordEndsAllSessionsAndRotates(t *testing.T) {
 func TestChangePasswordPolicy(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	a, _ := svc.Login("admin", "testpass", 24)
+	a, _ := svc.Login("testpass", 24)
 	cases := []struct {
 		old, new string
 		want     error
@@ -362,7 +363,7 @@ func TestChangePasswordPolicy(t *testing.T) {
 	if _, err := svc.ValidateSession(a.SessionID); err != nil {
 		t.Error("a refused password change ended the session")
 	}
-	if _, err := svc.Login("admin", "testpass", 24); err != nil {
+	if _, err := svc.Login("testpass", 24); err != nil {
 		t.Error("a refused password change altered the password")
 	}
 }
@@ -387,8 +388,8 @@ func TestPasswordHashCost(t *testing.T) {
 func TestLoginReplacingEndsPriorSession(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	prior, _ := svc.Login("admin", "testpass", 24)
-	next, err := svc.LoginReplacing("admin", "testpass", 24, prior.SessionID)
+	prior, _ := svc.Login("testpass", 24)
+	next, err := svc.LoginReplacing("testpass", 24, prior.SessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +400,7 @@ func TestLoginReplacingEndsPriorSession(t *testing.T) {
 		t.Error("the session presented at login survived it")
 	}
 	// A failed login leaves the presented session alone.
-	if _, err := svc.LoginReplacing("admin", "wrong", 24, next.SessionID); err == nil {
+	if _, err := svc.LoginReplacing("wrong", 24, next.SessionID); err == nil {
 		t.Fatal("wrong password accepted")
 	}
 	if _, err := svc.ValidateSession(next.SessionID); err != nil {
@@ -412,7 +413,7 @@ func TestLoginReplacingEndsPriorSession(t *testing.T) {
 func TestAbsoluteExpiry(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	r, _ := svc.Login("admin", "testpass", 3)
+	r, _ := svc.Login("testpass", 3)
 	var exp time.Time
 	db.QueryRow("SELECT expires_at FROM sessions WHERE id = ?", HashSessionToken(r.SessionID)).Scan(&exp)
 	if d := time.Until(exp); d < 3*time.Hour-time.Minute || d > 3*time.Hour+time.Minute {
@@ -448,7 +449,7 @@ func idleService(t *testing.T, idle time.Duration) (*Service, *fakeClock, *sql.D
 // the limit is refused and deleted.
 func TestIdleExpiry(t *testing.T) {
 	svc, clk, db := idleService(t, 2*time.Hour)
-	r, _ := svc.Login("admin", "testpass", 24)
+	r, _ := svc.Login("testpass", 24)
 	clk.advance(2*time.Hour - time.Minute)
 	if _, err := svc.ValidateSession(r.SessionID); err != nil {
 		t.Fatalf("session refused before the idle limit: %v", err)
@@ -467,7 +468,7 @@ func TestIdleExpiry(t *testing.T) {
 // Activity resets the idle clock; non-activity (polling) reads do not.
 func TestIdleActivityVersusPolling(t *testing.T) {
 	svc, clk, _ := idleService(t, time.Hour)
-	r, _ := svc.Login("admin", "testpass", 24)
+	r, _ := svc.Login("testpass", 24)
 	// Polling every 30s for 59 minutes does not count...
 	for i := 0; i < 118; i++ {
 		clk.advance(30 * time.Second)
@@ -497,7 +498,7 @@ func TestIdleActivityVersusPolling(t *testing.T) {
 // last_used_at is written at most once a minute per session.
 func TestIdleTouchThrottled(t *testing.T) {
 	svc, clk, db := idleService(t, time.Hour)
-	r, _ := svc.Login("admin", "testpass", 24)
+	r, _ := svc.Login("testpass", 24)
 	read := func() time.Time {
 		var tm time.Time
 		db.QueryRow("SELECT last_used_at FROM sessions WHERE id = ?", HashSessionToken(r.SessionID)).Scan(&tm)
@@ -519,7 +520,7 @@ func TestIdleTouchThrottled(t *testing.T) {
 // Off (0, the default) means only the absolute expiry applies.
 func TestIdleOff(t *testing.T) {
 	svc, clk, _ := idleService(t, 0)
-	r, _ := svc.Login("admin", "testpass", 24)
+	r, _ := svc.Login("testpass", 24)
 	clk.advance(23 * time.Hour)
 	if _, err := svc.ValidateSession(r.SessionID); err != nil {
 		t.Fatalf("idle off: session refused: %v", err)
@@ -546,17 +547,17 @@ func TestIdleLegacyRow(t *testing.T) {
 func TestResetPassword(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	old, err := svc.Login("admin", "testpass", 24)
+	old, err := svc.Login("testpass", 24)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	user, temp, n, err := ResetPassword(db)
+	temp, err := ResetPassword(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if user != "admin" || n != 1 || len(temp) != tempPasswordLength {
-		t.Fatalf("got user=%q users=%d temp=%q", user, n, temp)
+	if len(temp) != tempPasswordLength {
+		t.Fatalf("temp=%q", temp)
 	}
 	for _, c := range temp {
 		if !strings.ContainsRune(tempPasswordAlphabet, c) {
@@ -580,11 +581,11 @@ func TestResetPassword(t *testing.T) {
 	if _, err := svc.ValidateSession(old.SessionID); err == nil {
 		t.Error("old session still valid")
 	}
-	res, err := svc.Login("admin", temp, 24)
+	res, err := svc.Login(temp, 24)
 	if err != nil || !res.MustChangePassword {
 		t.Errorf("login with temp password: %+v, %v", res, err)
 	}
-	if _, err := svc.Login("admin", "testpass", 24); err == nil {
+	if _, err := svc.Login("testpass", 24); err == nil {
 		t.Error("old password still works")
 	}
 }
@@ -599,9 +600,12 @@ func TestResetPasswordPicksAdminAmongSeveral(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	user, _, n, err := ResetPassword(db)
-	if err != nil || user != "admin" || n != 3 {
-		t.Fatalf("user=%q users=%d err=%v", user, n, err)
+	if _, err := ResetPassword(db); err != nil {
+		t.Fatal(err)
+	}
+	var must int
+	if err := db.QueryRow("SELECT must_change_password FROM users WHERE username = 'admin'").Scan(&must); err != nil || must != 1 {
+		t.Fatalf("the user named admin wasn't the one reset: must=%d err=%v", must, err)
 	}
 }
 
@@ -610,7 +614,7 @@ func TestResetPasswordNoUser(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM users"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := ResetPassword(db); !errors.Is(err, ErrNoUser) {
+	if _, err := ResetPassword(db); !errors.Is(err, ErrNoUser) {
 		t.Fatalf("err = %v, want ErrNoUser", err)
 	}
 }
@@ -621,7 +625,7 @@ func TestResetPasswordNoUser(t *testing.T) {
 func TestSessionTokenHashedAtRest(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	r, err := svc.Login("admin", "testpass", 24)
+	r, err := svc.Login("testpass", 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -700,8 +704,8 @@ func TestOtherSignIns(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			svc, _, db := idleService(t, c.idle)
-			me, _ := svc.Login("admin", "testpass", 24)
-			other, _ := svc.Login("admin", "testpass", 24)
+			me, _ := svc.Login("testpass", 24)
+			other, _ := svc.Login("testpass", 24)
 			c.set(db, other.SessionID)
 			got, err := svc.OtherSignIns(me.SessionID)
 			if err != nil || len(got) != c.want {
@@ -711,9 +715,9 @@ func TestOtherSignIns(t *testing.T) {
 	}
 	t.Run("most recently used first, the caller left out", func(t *testing.T) {
 		svc, _, db := idleService(t, 0)
-		me, _ := svc.Login("admin", "testpass", 24)
-		a, _ := svc.Login("admin", "testpass", 24)
-		b, _ := svc.Login("admin", "testpass", 24)
+		me, _ := svc.Login("testpass", 24)
+		a, _ := svc.Login("testpass", 24)
+		b, _ := svc.Login("testpass", 24)
 		db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", time.Now().Add(-time.Hour), HashSessionToken(a.SessionID))
 		db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", time.Now().Add(-time.Minute), HashSessionToken(b.SessionID))
 		got, err := svc.OtherSignIns(me.SessionID)
@@ -733,7 +737,7 @@ func (f failingRow) Scan(...any) error { return f.err }
 func TestValidateTransientReadFailureKeepsTheSession(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	result, _ := svc.Login("admin", "testpass", 24)
+	result, _ := svc.Login("testpass", 24)
 	failOnce := true
 	svc.rowHook = func(query string, args ...any) rowScanner {
 		if failOnce {
@@ -758,7 +762,7 @@ func TestValidateTransientReadFailureKeepsTheSession(t *testing.T) {
 func TestValidateDamagedLastUsedIsInvalid(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
-	result, _ := svc.Login("admin", "testpass", 24)
+	result, _ := svc.Login("testpass", 24)
 	if _, err := svc.ValidateSession(result.SessionID); err != nil {
 		t.Fatal(err)
 	}

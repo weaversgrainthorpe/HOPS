@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"image/png"
 	"io"
 	"net"
@@ -156,7 +157,7 @@ func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 		DB:    db,
 	}
 	h := Handler(u, Options{})
-	page := get(t, h, "/", signIn(t, h, "admin", "the-admin-password")).Body.String()
+	page := get(t, h, "/", signIn(t, h, "the-admin-password")).Body.String()
 	if !strings.Contains(page, "HOPS found its data somewhere else.") ||
 		strings.Contains(page, "A restore was interrupted") || !strings.Contains(page, "--data /srv/old/data") {
 		t.Errorf("page:\n%s", page)
@@ -210,7 +211,7 @@ func get(t *testing.T, h http.Handler, path string, cookie *http.Cookie) *httpte
 
 // postSignIn sends the page's sign-in form, as a browser does: the page first (its form token cookie), then the
 // form with that token.
-func postSignIn(h http.Handler, user, password string) *httptest.ResponseRecorder {
+func postSignIn(h http.Handler, password string) *httptest.ResponseRecorder {
 	page := httptest.NewRecorder()
 	h.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
 	token := ""
@@ -219,7 +220,7 @@ func postSignIn(h http.Handler, user, password string) *httptest.ResponseRecorde
 			token = c.Value
 		}
 	}
-	return postForm(h, "/safe-mode/sign-in", token, token, url.Values{"username": {user}, "password": {password}})
+	return postForm(h, "/safe-mode/sign-in", token, token, url.Values{"password": {password}})
 }
 
 func postForm(h http.Handler, path, cookieToken, formToken string, v url.Values) *httptest.ResponseRecorder {
@@ -235,9 +236,9 @@ func postForm(h http.Handler, path, cookieToken, formToken string, v url.Values)
 }
 
 // signIn signs in and returns the sign-in's cookie.
-func signIn(t *testing.T, h http.Handler, user, password string) *http.Cookie {
+func signIn(t *testing.T, h http.Handler, password string) *http.Cookie {
 	t.Helper()
-	rec := postSignIn(h, user, password)
+	rec := postSignIn(h, password)
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == sessionCookie && c.Value != "" {
 			if rec.Code != http.StatusSeeOther || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
@@ -297,10 +298,10 @@ func TestSafeModeReadOnlySignIn(t *testing.T) {
 		if api := get(t, h, "/api/health", nil).Body.String(); strings.Contains(api, "srv") || !strings.Contains(api, `"unavailable"`) {
 			t.Fatalf("%s visitor JSON: %s", form.name, api)
 		}
-		if rec := postSignIn(h, "admin", "wrong"); !strings.Contains(rec.Body.String(), wrongSignInText) || len(rec.Result().Cookies()) != 0 {
+		if rec := postSignIn(h, "wrong"); !shows(rec, wrongSignInText) || len(rec.Result().Cookies()) != 0 {
 			t.Fatalf("%s wrong password: %s", form.name, rec.Body.String())
 		}
-		cookie := signIn(t, h, "admin", "the-admin-password")
+		cookie := signIn(t, h, "the-admin-password")
 		admin := get(t, h, "/settings", cookie).Body.String()
 		for _, want := range []string{"HOPS can't start safely", u.Lead, "/srv/data/hops.db.pre-apply", "Move hops.db.pre-apply back.", "Sign out"} {
 			if !strings.Contains(admin, want) {
@@ -332,9 +333,9 @@ func TestSafeModeReadOnlySignIn(t *testing.T) {
 func TestSafeModeSignInIsLimited(t *testing.T) {
 	db := oldFormDB(t)
 	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: db}, Options{Limiter: &countLimiter{left: 2}})
-	postSignIn(h, "admin", "wrong")
-	postSignIn(h, "admin", "wrong")
-	if rec := postSignIn(h, "admin", "the-admin-password"); !strings.Contains(rec.Body.String(), tooManySignInText) || len(rec.Result().Cookies()) != 0 {
+	postSignIn(h, "wrong")
+	postSignIn(h, "wrong")
+	if rec := postSignIn(h, "the-admin-password"); !strings.Contains(rec.Body.String(), tooManySignInText) || len(rec.Result().Cookies()) != 0 {
 		t.Fatalf("%s", rec.Body.String())
 	}
 }
@@ -343,7 +344,7 @@ func TestSafeModeSignInIsLimited(t *testing.T) {
 // another, nothing is signed in.
 func TestSafeModeSignInNeedsThePagesToken(t *testing.T) {
 	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: oldFormDB(t)}, Options{})
-	v := func() url.Values { return url.Values{"username": {"admin"}, "password": {"the-admin-password"}} }
+	v := func() url.Values { return url.Values{"password": {"the-admin-password"}} }
 	for _, c := range []struct{ cookie, form string }{{"", ""}, {strings.Repeat("a", 64), ""}, {strings.Repeat("a", 64), strings.Repeat("b", 64)}} {
 		rec := postForm(h, "/safe-mode/sign-in", c.cookie, c.form, v())
 		for _, k := range rec.Result().Cookies() {
@@ -358,12 +359,12 @@ func TestSafeModeSignInNeedsThePagesToken(t *testing.T) {
 }
 
 // Tries are counted by the client address the normal sign-in uses (Options.ClientIP: behind a trusted proxy,
-// the caller's own), and an unknown username is refused like a wrong password.
+// the caller's own), and a wrong password is refused.
 func TestSafeModeSignInCountsByTheClientAddress(t *testing.T) {
 	lim := &recordLimiter{}
 	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: oldFormDB(t)}, Options{Limiter: lim,
 		ClientIP: func(*http.Request) string { return "192.0.2.7" }})
-	if rec := postSignIn(h, "nobody", "the-admin-password"); !strings.Contains(rec.Body.String(), wrongSignInText) {
+	if rec := postSignIn(h, "wrong"); !shows(rec, wrongSignInText) {
 		t.Fatalf("%s", rec.Body.String())
 	}
 	if len(lim.clients) != 1 || lim.clients[0] != "192.0.2.7" {
@@ -394,12 +395,12 @@ func TestSafeModeSignInLeavesTheDataFolderAsItWas(t *testing.T) {
 		}
 		h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: path}, Options{})
 		if !c.wal {
-			signIn(t, h, "admin", "the-admin-password")
+			signIn(t, h, "the-admin-password")
 		} else {
-			if rec := postSignIn(h, "admin", "the-admin-password"); !strings.Contains(rec.Body.String(), wrongSignInText) {
+			if rec := postSignIn(h, "the-admin-password"); !shows(rec, wrongSignInText) {
 				t.Fatalf("%s: the older password worked", c.name)
 			}
-			signIn(t, h, "admin", "the-newest-password")
+			signIn(t, h, "the-newest-password")
 		}
 		after := folderState(t, dir)
 		if len(after) != len(before) {
@@ -532,7 +533,7 @@ func TestThePageAddsNoStopOfItsOwn(t *testing.T) {
 		DB:    oldFormDB(t),
 	}
 	h := Handler(u, Options{})
-	page := get(t, h, "/", signIn(t, h, "admin", "the-admin-password")).Body.String()
+	page := get(t, h, "/", signIn(t, h, "the-admin-password")).Body.String()
 	if n := len(regexp.MustCompile(`(?i)\bstop\b`).FindAllString(page, -1)); n != 1 {
 		t.Errorf("the page says stop %d times, want once (the step's own):\n%s", n, page)
 	}
@@ -588,4 +589,9 @@ func TestTheCantStartPagesProbeSaysHOPSCouldntStart(t *testing.T) {
 	if err := json.Unmarshal(raw, &w); err != nil || w.CantStartProbeWidth != CantStartProbeWidth {
 		t.Fatalf("the shared cases say %d (%v); the page is %d wide", w.CantStartProbeWidth, err, CantStartProbeWidth)
 	}
+}
+
+// shows says whether the page shows words as the page writes them (escaped as HTML: "aren't" is "aren&#39;t").
+func shows(rec *httptest.ResponseRecorder, words string) bool {
+	return strings.Contains(rec.Body.String(), template.HTMLEscapeString(words))
 }

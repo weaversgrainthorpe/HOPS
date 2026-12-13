@@ -228,7 +228,7 @@ func loginTestUser(t *testing.T, router http.Handler) string {
 // Both must be sent on protected mutation requests.
 func loginTestUserWithCSRF(t *testing.T, router http.Handler) (string, string) {
 	t.Helper()
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -333,7 +333,7 @@ func TestGetConfig(t *testing.T) {
 func TestLoginSuccess(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -356,7 +356,7 @@ func TestLoginSuccess(t *testing.T) {
 func TestLoginSetsCookie(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -385,7 +385,7 @@ func TestProtectedRouteWithCookie(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
 	// Login and get cookies (session + csrf)
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	loginReq := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	loginReq.Header.Set("Content-Type", "application/json")
 	loginW := httptest.NewRecorder()
@@ -417,7 +417,7 @@ func TestAuthCheckAuthenticated(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
 	// Login and get cookie
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	loginReq := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	loginReq.Header.Set("Content-Type", "application/json")
 	loginW := httptest.NewRecorder()
@@ -466,7 +466,7 @@ func TestLogoutClearsCookie(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
 	// Login and get cookies (session + csrf)
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	loginReq := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	loginReq.Header.Set("Content-Type", "application/json")
 	loginW := httptest.NewRecorder()
@@ -506,7 +506,7 @@ func TestLogoutClearsCookie(t *testing.T) {
 func TestLoginWrongPassword(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
+	body, _ := json.Marshal(map[string]string{"password": "wrong"})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -546,7 +546,7 @@ func TestProtectedRouteWithAuth(t *testing.T) {
 func TestLoginRateLimit(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
+	body, _ := json.Marshal(map[string]string{"password": "wrong"})
 
 	// Exhaust rate limit (20 attempts)
 	for i := 0; i < 20; i++ {
@@ -572,7 +572,7 @@ func TestLoginRateLimit(t *testing.T) {
 func TestLoginRateLimitCountsOnlyFailures(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	login := func(password string) int {
-		body, _ := json.Marshal(map[string]string{"username": "admin", "password": password})
+		body, _ := json.Marshal(map[string]string{"password": password})
 		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -694,7 +694,7 @@ func TestChangePassword(t *testing.T) {
 	}
 
 	// Verify new password works
-	loginBody, _ := json.Marshal(map[string]string{"username": "admin", "password": "newpassword123"})
+	loginBody, _ := json.Marshal(map[string]string{"password": "newpassword123"})
 	loginReq := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(loginBody))
 	loginReq.Header.Set("Content-Type", "application/json")
 	loginW := httptest.NewRecorder()
@@ -729,7 +729,7 @@ func TestLoginReturnsMustChangePasswordFlag(t *testing.T) {
 	// Mark user as needing password change
 	db.Exec("UPDATE users SET must_change_password = 1 WHERE id = 1")
 
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -1136,7 +1136,7 @@ func TestDashboardWritesRequireAuth(t *testing.T) {
 func TestLoginIssuesCSRFCookie(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -1254,7 +1254,7 @@ func TestAuthCheckIssuesCSRFIfMissing(t *testing.T) {
 	router, _ := setupTestRouter(t)
 
 	// Login to establish a session
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "admin"})
+	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	loginReq := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	loginReq.Header.Set("Content-Type", "application/json")
 	loginW := httptest.NewRecorder()

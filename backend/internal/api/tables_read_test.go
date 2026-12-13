@@ -366,7 +366,7 @@ func TestTablesUpgradeFailureAfterAPasswordReset(t *testing.T) {
 	}
 	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The upgrade stopped and changed nothing"})
 	login := func(password string) (string, string) {
-		body, _ := json.Marshal(map[string]string{"username": "admin", "password": password})
+		body, _ := json.Marshal(map[string]string{"password": password})
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(body)))
 		if w.Code != http.StatusOK {

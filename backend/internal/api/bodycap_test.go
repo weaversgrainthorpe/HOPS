@@ -15,7 +15,7 @@ import (
 func TestLoginBodyOver4KiBRefused(t *testing.T) {
 	_, h, _ := setupTestRouterInDir(t, t.TempDir())
 	post := func(pw string) *httptest.ResponseRecorder {
-		b, _ := json.Marshal(map[string]string{"username": "admin", "password": pw})
+		b, _ := json.Marshal(map[string]string{"password": pw})
 		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -29,7 +29,7 @@ func TestLoginBodyOver4KiBRefused(t *testing.T) {
 		t.Errorf("300-byte wrong password: %d, want 401", w.Code)
 	}
 	// Declared length unknown (chunked): the reader's cap still answers 413.
-	req := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader(`{"username":"admin","password":"`+strings.Repeat("x", 5000)+`"}`))
+	req := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader(`{"password":"`+strings.Repeat("x", 5000)+`"}`))
 	req.ContentLength = -1
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -163,7 +163,7 @@ func TestClientBucketIPv6Slash64(t *testing.T) {
 func TestLoginLimitSharedAcrossOneSlash64(t *testing.T) {
 	_, h, _ := setupTestRouterInDir(t, t.TempDir())
 	try := func(i int) int {
-		b, _ := json.Marshal(map[string]string{"username": "admin", "password": "wrong"})
+		b, _ := json.Marshal(map[string]string{"password": "wrong"})
 		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
 		req.RemoteAddr = fmt.Sprintf("[2001:db8:1:2::%x]:5555", i+1)

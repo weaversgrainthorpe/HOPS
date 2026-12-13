@@ -676,7 +676,7 @@ func TestUpgradeMakesTheFreshAdmin(t *testing.T) {
 	if err != nil || a.Username != "admin" || !a.MustChangePassword || a.PasswordHash == "" {
 		t.Fatalf("%+v %v", a, err)
 	}
-	if !listed(t, in.db, "To sign in from now on: use the user name admin, with the password you chose") || listed(t, in.db, "admin account was empty") ||
+	if !listed(t, in.db, "To sign in from now on: use the password you chose") || listed(t, in.db, "admin account was empty") ||
 		listed(t, in.db, "of the admin account") {
 		t.Fatalf("one fact, one line: %q", listing(t, in.db))
 	}

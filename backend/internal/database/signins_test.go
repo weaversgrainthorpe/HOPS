@@ -27,7 +27,7 @@ const rawToken = "feedfacecafebeef0123456789abcdeffeedfacecafebeef0123456789abcd
 // cookie value), a raw (pre-hashing) row and a server secret.
 func seedSignIns(t *testing.T, db *sql.DB) string {
 	t.Helper()
-	r, err := auth.NewService(db).Login("admin", "admin", 24)
+	r, err := auth.NewService(db).Login("admin", 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestUpgradeSignsEveryoneOutOnce(t *testing.T) {
 		t.Fatalf("the sign-in notice is not armed: %v %v", p, err)
 	}
 	// After the upgrade: a new (hashed) sign-in and a new secret.
-	r, err := auth.NewService(db).Login("admin", "admin", 24)
+	r, err := auth.NewService(db).Login("admin", 24)
 	if err != nil {
 		t.Fatal(err)
 	}

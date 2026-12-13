@@ -195,21 +195,18 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		return 1
 	}
 
-	username, temp, users, err := auth.ResetPassword(db)
+	temp, err := auth.ResetPassword(db)
 	if err != nil {
 		if errors.Is(err, auth.ErrNoUser) {
-			fmt.Fprintf(stderr, "the database in %s has no user, so nothing was changed.\n", dataDir)
+			fmt.Fprintf(stderr, "the database in %s has no admin, so nothing was changed.\n", dataDir)
 		} else {
 			fmt.Fprintf(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
 		}
 		return 1
 	}
 
-	if users > 1 {
-		fmt.Fprintf(stdout, "Note: there are %d users in this database; the password of %q (the admin user) was reset.\n", users, username)
-	}
-	fmt.Fprintf(stdout, "Username:           %s\nTemporary password: %s\n\nSign in with this, then choose a new password.\nEvery browser has been signed out.\n", username, temp)
-	slog.Info("admin password reset from the command line; every session ended", "component", "auth", "username", username, "data_dir", dataDir)
+	fmt.Fprintf(stdout, "Temporary password: %s\n\nSign in with this password, then choose a new one.\nEvery browser has been signed out.\n", temp)
+	slog.Info("admin password reset from the command line; every session ended", "component", "auth", "data_dir", dataDir)
 	return 0
 }
 
