@@ -1084,7 +1084,7 @@ describe('a file check: where every address went (Task 142)', () => {
     );
     const lines = [...box.querySelectorAll('ul.lines > li')].map((li) => (li.querySelector('summary')?.textContent ?? li.textContent ?? '').replace(/\s+/g, ' ').trim());
     expect(lines).toEqual([
-      'Same page as another address in your file (1)', "Name didn't lead to an address HOPS can open (1)", "Didn't answer (1)",
+      'Same page as another address in your file (1)', "Names HOPS couldn't open (1)", "Didn't answer (1)",
       'Answered, but not with a page you can open (1)', 'Not read (3)',
     ]);
     expect(screen.queryByTestId('file-line-public')).toBeNull();
@@ -1093,7 +1093,7 @@ describe('a file check: where every address went (Task 142)', () => {
     expect(within(notRead).getByTestId('group-listed').textContent).toBe('1 name is listed (3 addresses).');
     expect(within(screen.getByTestId('file-line-lookup')).getAllByRole('row')[1].textContent).toContain("flaky.example.comHOPS asked for this name's address but got no answer.");
     expect(box.textContent).toContain('HOPS also found 1 site by trying the paths your file names (like /grafana).');
-    expect(box.textContent).toContain("2 other services in it aren't web pages, so they weren't checked.");
+    expect(box.textContent).toContain("2 addresses in your file are for something other than a web page (such as SSH on port 22), so HOPS didn't check them. If one is a web page, write it with http:// in front and check the file again.");
     // The row on a dashboard stays in the list, unticked, marked with where it is (Task 146).
     const mark = await screen.findByTestId('already-tile');
     expect(mark.closest('tbody')?.getAttribute('data-result-id')).toBe('2');

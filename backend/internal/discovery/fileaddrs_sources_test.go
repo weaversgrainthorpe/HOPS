@@ -7,7 +7,11 @@ import (
 
 // Task 126: Settings › Discovery › Sites from a file lists the sources HOPS
 // reads ("What you can use"). One small file per row gives exactly the
-// addresses it should, so the list never promises what HOPS can't read.
+// addresses it should, so the list never promises what HOPS can't read. The rows
+// for HAProxy, Apache, Traefik labels in a Docker Compose file, a hosts file and
+// Pi-hole's settings file (pihole.toml) are pinned by their samples
+// (fileaddrs_samples_test.go: TestSampleProxies, TestSampleComposeFile,
+// TestSampleBlockedNamesArentSites, TestSampleSettingNamesArentSites).
 func TestExtract_SourcesListed(t *testing.T) {
 	cases := []struct {
 		row, file string

@@ -23,7 +23,7 @@ const scan = (done: number, total: number) => ({ source: 'network', ranges: '10.
 describe('FILE_GROUPS: one heading for each group', () => {
   it('names each group for every reason it holds', () => {
     expect(FILE_GROUPS.map((g) => g.title)).toEqual([
-      'Same page as another address in your file', 'Behind your proxy', "Name didn't lead to an address HOPS can open", "Didn't answer",
+      'Same page as another address in your file', 'Behind your proxy', "Names HOPS couldn't open", "Didn't answer",
       'Answered, but not with a page you can open', 'Not checked', 'Not read'
     ]);
   });
@@ -172,13 +172,13 @@ describe('Task 161: nothing a file held is left unsaid', () => {
 		const u = answer({ nmapOther: 40, nmapSkipped: 3 }, { messages: ['No addresses found in this file.'] });
 		expect(uploadLines(u)).toEqual([
 			'No addresses found in this file.',
-			"40 other services in it aren't web pages, so they weren't checked.",
+			"40 addresses in your file are for something other than a web page (such as SSH on port 22), so HOPS didn't check them. If one is a web page, write it with http:// in front and check the file again.",
 			"3 machines in the nmap file have no address HOPS can use, so they weren't checked."
 		]);
 		expect(uploadLines(answer({ nmapUnreadable: true }, { messages: ['No addresses found in this file.'] }))).toEqual(['No addresses found in this file.', NMAP_UNREADABLE]);
 		// The same when a check started but couldn't be shown here.
 		expect(uploadLines(answer({ found: 1, nmapOther: 1 }, { messages: ['not shown'] }))).toEqual([
-			'Found 1 address in the file.', 'not shown', "1 other service in it isn't a web page, so it wasn't checked."
+			'Found 1 address in the file.', 'not shown', "1 address in your file is for something other than a web page (such as SSH on port 22), so HOPS didn't check it. If it is a web page, write it with http:// in front and check the file again."
 		]);
 		// A started check says them on its results page instead.
 		expect(uploadLines(answer({ found: 1, nmapOther: 40 }, { started: true }))).toEqual(['Found 1 address in the file.']);
@@ -193,9 +193,9 @@ describe('Task 161: nothing a file held is left unsaid', () => {
 describe('Task 161 fix round: pattern site names are said (M-b)', () => {
 	it('one wording, counted', () => {
 		expect(proxyCountLines({ proxyPatterns: 1 })).toEqual([
-			"1 site name in your proxy settings is a pattern (like sonarr.* or *.example.com), not one site's name, so HOPS lists that site by the address it forwards to instead."
+			"1 site name in your proxy settings (such as sonarr.* or *.example.com) stands for many names, so HOPS can't check it by name. Where it forwards to an address HOPS can open, that address is checked instead. For a tile for one of its sites, add it while editing a dashboard."
 		]);
-		expect(proxyCountLines({ proxyPatterns: 3 })[0]).toContain('3 site names in your proxy settings are patterns');
+		expect(proxyCountLines({ proxyPatterns: 3 })[0]).toEqual("3 site names in your proxy settings (such as sonarr.* or *.example.com) stand for many names, so HOPS can't check them by name. Where one forwards to an address HOPS can open, that address is checked instead. For a tile for one of their sites, add it while editing a dashboard.");
 	});
 });
 

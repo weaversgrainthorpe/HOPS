@@ -163,8 +163,8 @@
     <p class="formats-title">What you can use:</p>
     <ul>
       <li><strong>Browser bookmarks:</strong> Chrome, Edge or Firefox: Bookmarks › Export (an .html file), or a Windows favourite (a .url file). Only each bookmark's address is read.</li>
-      <li><strong>Reverse proxy settings:</strong> Caddy (a Caddyfile or its JSON config), an nginx .conf, Traefik rules, an Nginx Proxy Manager export.</li>
-      <li><strong>Local DNS or DHCP lists:</strong> Pi-hole or AdGuard local DNS records, an Unbound or dnsmasq config, your router's DHCP list (only its IP addresses are read, each tried on ports 80 and 443).</li>
+      <li><strong>Reverse proxy settings:</strong> Caddy (a Caddyfile or its JSON config), an nginx .conf, Traefik rules or Traefik labels in a Docker Compose file, an HAProxy or Apache config, an Nginx Proxy Manager export.</li>
+      <li><strong>Local DNS or DHCP lists:</strong> a hosts file, Pi-hole or AdGuard local DNS records, Pi-hole's settings file (pihole.toml), an Unbound or dnsmasq config, your router's DHCP list (only its IP addresses are read, each tried on ports 80 and 443).</li>
       <li><strong>nmap results:</strong> the file from <code>-oX</code> or <code>-oG</code>.</li>
       <li><strong>Anything else:</strong> any text with addresses in it, e.g. a notes file or a spreadsheet saved as CSV.</li>
     </ul>
@@ -173,7 +173,7 @@
   <p class="about" data-testid="file-sites-about">
     {#if fileLimit !== undefined}Any text file up to {formatMB(fileLimit)} (the Largest import file setting, on Settings ›
     Global settings › Uploads).{:else}Any text file up to the size set in Largest import file, on Settings › Global
-    settings › Uploads.{/if} HOPS picks out the web addresses in it and checks every one, on your
+    settings › Uploads.{/if} HOPS checks every web address in it, on your
     home network or on the internet: it opens each page to read its name and copies its icon into HOPS. An internet site's security certificate is checked: if it isn't valid, its row is named by its address and HOPS uses nothing from its page. It checks up to
     {formatCount(FILE_ADDRESS_LIMIT)} addresses from one file and lists the rest as not checked. Each address that answers with a page is a result of its own; addresses that open the same page share one. Behind a reverse proxy, a site's name is used, not the address it forwards to.
     {ALREADY_RULE}

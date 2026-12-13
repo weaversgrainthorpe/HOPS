@@ -175,7 +175,7 @@ export function certNote(r: Pick<ShownResult, 'certNotValid'>): string {
 export const FILE_GROUPS: { id: DiscoveryFileGroup; title: string; why: string }[] = [
 	{ id: 'same-page', title: 'Same page as another address in your file', why: 'Why' },
 	{ id: 'behind', title: 'Behind your proxy', why: 'The name its row uses' },
-	{ id: 'lookup', title: "Name didn't lead to an address HOPS can open", why: 'Why' },
+	{ id: 'lookup', title: "Names HOPS couldn't open", why: 'Why' },
 	{ id: 'no-answer', title: "Didn't answer", why: 'Why' },
 	{ id: 'not-page', title: 'Answered, but not with a page you can open', why: 'Why' },
 	{ id: 'not-checked', title: 'Not checked', why: 'Why' },
@@ -217,7 +217,7 @@ export function groupListedText(n: number | undefined, listed: number): string {
 	return `${formatCount(listed)} ${listed === 1 ? 'name is' : 'names are'} listed (${addresses(n)}).`;
 }
 
-/** The info lines about what an nmap file held besides addresses (not checked, so not in the count). */
+/** The info lines about what a file held besides web addresses (not checked, so not in the count). */
 export function nmapLines(f: FileFacts | null | undefined): string[] {
 	return nmapCountLines(f ?? undefined);
 }
@@ -233,7 +233,9 @@ export function nmapUploadLines(u: { nmapOther?: number; nmapSkipped?: number; n
 function nmapCountLines(u: { nmapOther?: number; nmapSkipped?: number } | undefined): string[] {
 	const out: string[] = [];
 	if (u?.nmapOther)
-		out.push(`${formatCount(u.nmapOther)} other ${u.nmapOther === 1 ? "service in it isn't a web page" : "services in it aren't web pages"}, so ${u.nmapOther === 1 ? "it wasn't" : "they weren't"} checked.`);
+		out.push(u.nmapOther === 1
+			? "1 address in your file is for something other than a web page (such as SSH on port 22), so HOPS didn't check it. If it is a web page, write it with http:// in front and check the file again."
+			: `${formatCount(u.nmapOther)} addresses in your file are for something other than a web page (such as SSH on port 22), so HOPS didn't check them. If one is a web page, write it with http:// in front and check the file again.`);
 	if (u?.nmapSkipped)
 		out.push(`${formatCount(u.nmapSkipped)} ${u.nmapSkipped === 1 ? 'machine in the nmap file has' : 'machines in the nmap file have'} no address HOPS can use, so ${u.nmapSkipped === 1 ? "it wasn't" : "they weren't"} checked.`);
 	return out;
@@ -273,7 +275,9 @@ export function proxyCountLines(u: ProxyCounts): string[] {
 	if (u.proxyNoAddress)
 		out.push(`HOPS couldn't match ${formatCount(u.proxyNoAddress)} ${u.proxyNoAddress === 1 ? 'name' : 'names'} in your proxy settings to an address ${u.proxyNoAddress === 1 ? 'it forwards' : 'they forward'} to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses ${u.proxyNoAddress === 1 ? 'its name' : 'their names'} only.`);
 	if (u.proxyPatterns)
-		out.push(`${formatCount(u.proxyPatterns)} ${u.proxyPatterns === 1 ? 'site name in your proxy settings is a pattern' : 'site names in your proxy settings are patterns'} (like sonarr.* or *.example.com), not one site's name, so HOPS lists ${u.proxyPatterns === 1 ? 'that site' : 'those sites'} by the address ${u.proxyPatterns === 1 ? 'it forwards' : 'they forward'} to instead.`);
+		out.push(u.proxyPatterns === 1
+			? "1 site name in your proxy settings (such as sonarr.* or *.example.com) stands for many names, so HOPS can't check it by name. Where it forwards to an address HOPS can open, that address is checked instead. For a tile for one of its sites, add it while editing a dashboard."
+			: `${formatCount(u.proxyPatterns)} site names in your proxy settings (such as sonarr.* or *.example.com) stand for many names, so HOPS can't check them by name. Where one forwards to an address HOPS can open, that address is checked instead. For a tile for one of their sites, add it while editing a dashboard.`);
 	if (u.proxyLocal)
 		out.push(`${formatCount(u.proxyLocal)} of the addresses your proxy forwards to ${u.proxyLocal === 1 ? 'is a container name' : 'are container names'} or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.`);
 	if (u.proxyNotPaired)
