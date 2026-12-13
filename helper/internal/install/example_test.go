@@ -252,22 +252,22 @@ func TestPrepareFolderAndPending(t *testing.T) {
 			t.Errorf("warning %q lacks %q", w, s)
 		}
 	}
-	if f, names, ok, _ := x.pendingExample(); !ok || f != folder || !reflect.DeepEqual(names, []string{all[1], all[3]}) {
-		t.Errorf("pending = %q %q %v", f, names, ok)
+	// The note keeps only the names: the folder is settings.json's.
+	if b, _ := os.ReadFile(x.record()); string(b) != `{"names":["`+all[1]+`","`+all[3]+`"]}` {
+		t.Errorf("note %s", b)
+	}
+	if names, ok, _ := x.pendingExample(); !ok || !reflect.DeepEqual(names, []string{all[1], all[3]}) {
+		t.Errorf("pending = %q %v", names, ok)
 	}
 	x.dropPending()
-	if _, _, ok, err := x.pendingExample(); ok || err != nil {
+	if _, ok, err := x.pendingExample(); ok || err != nil {
 		t.Errorf("still pending, or %v", err)
 	}
-	// A note naming no files means all of them.
-	os.WriteFile(x.record(), []byte(`{"folder":"/f"}`), 0o600)
-	if _, names, ok, err := x.pendingExample(); !ok || err != nil || !reflect.DeepEqual(names, all) {
-		t.Errorf("pending = %q %v %v", names, ok, err)
-	}
-	// A note that can't be read is told, not taken for none, and removed.
-	for _, bad := range []string{"{not json", `{"names":["a.sh"]}`} {
+	// A note that can't be read, or names no example, is told, not taken
+	// for none, and removed.
+	for _, bad := range []string{"{not json", `{}`, `{"names":[]}`} {
 		os.WriteFile(x.record(), []byte(bad), 0o600)
-		_, _, ok, err := x.pendingExample()
+		_, ok, err := x.pendingExample()
 		if ok || err == nil || !strings.Contains(err.Error(), x.record()) || !strings.Contains(err.Error(), "none is retried") {
 			t.Errorf("%s: %v %v", bad, ok, err)
 		}

@@ -740,7 +740,7 @@ func install(o Options, sys Sys) (Result, error) {
 	}
 
 	in := &installer{goos: goos, sys: sys, acct: acct, lay: lay, fresh: !hadBinary && !linked,
-		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir}
+		rec: rec, recRaw: recRaw, groupExists: groupExists, hadState: hadState, hadBinDir: hadBinDir, prevFolder: prev.Folder}
 	if err := in.write(self, folder, id, secret, res.HOPS, svc, &res); err != nil {
 		msg := sentence(installFailedText + err.Error())
 		if in.fresh {
@@ -923,6 +923,7 @@ type installer struct {
 	madeGroup       bool
 	madeState       bool
 	settingsRaw     []byte // the settings file as it was before this install
+	prevFolder      string // the HOPS actions folder that file held ("": none)
 	hadSettingsFile bool
 	wroteSettings   bool
 	wroteRecord     bool
@@ -1022,12 +1023,12 @@ func (in *installer) write(self, folder, id, secret, hops string, svc Service, r
 	// those an earlier install failed to write there (the pending note,
 	// kept in the settings folder where only the administrator writes).
 	ex := examples{goos: in.goos, local: in.local, configDir: in.lay.SettingsDir}
-	pf, names, pending, perr := ex.pendingExample()
+	names, pending, perr := ex.pendingExample()
 	if perr != nil {
 		res.Warning = joinLines(res.Warning, perr.Error())
 	}
 	var retry []string
-	if pending && pf == folder {
+	if pending && in.prevFolder != "" && in.prevFolder == folder {
 		retry = names
 	}
 	protect := in.goos == "windows" && !settings.PathWithin(in.goos, folder, in.acct.Home)

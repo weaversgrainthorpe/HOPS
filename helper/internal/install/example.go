@@ -177,14 +177,17 @@ var writeExample = func(dir string, ex example) (string, error) {
 
 // pendingExampleFile, in the helper's own settings folder, records the
 // examples whose write failed, so the next install (the update line) tries
-// those again (only those: one the person deleted stays deleted). It goes
-// with the helper's other files on uninstall, so after that a kept folder
-// is the person's and gets no example.
+// those again (only those: one the person deleted stays deleted), and only
+// when it keeps the HOPS actions folder settings.json held (an install
+// naming another folder drops it: a new folder gets every starter). It
+// goes with the helper's other files on uninstall, so after that a kept
+// folder is the person's and gets no example.
 const pendingExampleFile = "example.pending"
 
+// pendingRecord is the note: the file names only. The folder is the one
+// in settings.json, never a second copy here.
 type pendingRecord struct {
-	Folder string   `json:"folder"`
-	Names  []string `json:"names,omitempty"` // file names; none: all the starters
+	Names []string `json:"names"`
 }
 
 // examples keeps the pending-example note, in the helper's settings
@@ -199,31 +202,26 @@ type examples struct {
 
 func (x examples) record() string { return x.local(joinPath(x.goos, x.configDir, pendingExampleFile)) }
 
-// pendingExample is the folder of examples still to be written, and their
-// file names. A note that is there but can't be read is an error (the
-// retry is lost, and the person is told); it is removed so it doesn't
-// warn on every update.
-func (x examples) pendingExample() (string, []string, bool, error) {
+// pendingExample is the file names of the examples still to be written. A
+// note that is there but can't be read, or names none, is an error (the
+// retry is lost, and the person is told); it is removed so it doesn't warn
+// on every update.
+func (x examples) pendingExample() ([]string, bool, error) {
 	b, err := os.ReadFile(x.record())
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil, false, nil
+		return nil, false, nil
 	}
 	var r pendingRecord
 	if err == nil {
-		if err = json.Unmarshal(b, &r); err == nil && r.Folder == "" {
-			err = errors.New("it names no folder")
+		if err = json.Unmarshal(b, &r); err == nil && len(r.Names) == 0 {
+			err = errors.New("it names no example script")
 		}
 	}
 	if err != nil {
 		x.dropPending()
-		return "", nil, false, fmt.Errorf("The note of example scripts still to write, %s, can't be read (%v), so none is retried.", x.record(), err)
+		return nil, false, fmt.Errorf("The note of example scripts still to write, %s, can't be read (%v), so none is retried.", x.record(), err)
 	}
-	if len(r.Names) == 0 {
-		for _, ex := range starterScripts(x.goos) {
-			r.Names = append(r.Names, ex.Name)
-		}
-	}
-	return r.Folder, r.Names, true, nil
+	return r.Names, true, nil
 }
 
 // dropPending forgets a pending example.
@@ -249,7 +247,7 @@ func (x examples) failed(folder string, errs []ExampleErr) string {
 		names = append(names, e.Name)
 	}
 	w := strings.Join(lines, "\n") + " Run the install line again to try again."
-	b, _ := json.Marshal(pendingRecord{Folder: folder, Names: names})
+	b, _ := json.Marshal(pendingRecord{Names: names})
 	if err := writeFileAtomic(x.record(), b, 0o600); err != nil {
 		w += fmt.Sprintf(" (The retry couldn't be recorded either: %v.)", err)
 	}

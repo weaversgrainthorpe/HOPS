@@ -900,9 +900,64 @@ func TestExampleRetryThatFailsAgain(t *testing.T) {
 		t.Errorf("retry: %+v", res)
 	}
 	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
-	if folder, names, ok, err := ex.pendingExample(); !ok || err != nil || folder != "/home/jo/HOPS actions" ||
-		!reflect.DeepEqual(names, []string{"example-fails.sh"}) {
-		t.Errorf("pending %q %q %v %v", folder, names, ok, err)
+	if names, ok, err := ex.pendingExample(); !ok || err != nil || !reflect.DeepEqual(names, []string{"example-fails.sh"}) {
+		t.Errorf("pending %q %v %v", names, ok, err)
+	}
+}
+
+// The note holds only names; the next install that keeps the folder
+// settings.json held retries just those, and says nothing more.
+func TestPendingNamesRetriedInTheKeptFolder(t *testing.T) {
+	f := linuxBox(t)
+	dir := "/home/jo/HOPS actions/"
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
+	os.Remove(f.Local(dir + "example-say-hello.sh"))
+	os.Remove(f.Local(dir + "example-fails.sh"))
+	os.WriteFile(ex.record(), []byte(`{"names":["example-say-hello.sh"]}`), 0o600)
+	res, err := Install(Options{Version: "3.2.0"}, f)
+	if err != nil || res.Warning != "" || !reflect.DeepEqual(res.Examples, []string{dir + "example-say-hello.sh"}) ||
+		f.exists(dir+"example-fails.sh") {
+		t.Errorf("%+v %v", res, err)
+	}
+	if _, err := os.Stat(ex.record()); err == nil {
+		t.Error("the note is kept after the retry")
+	}
+}
+
+// An install that names another folder drops the note: the new folder
+// gets every starter, the old one nothing more.
+func TestPendingNoteDroppedForAnotherFolder(t *testing.T) {
+	f := linuxBox(t)
+	old := writeExample
+	writeExample = func(d string, ex example) (string, error) {
+		if ex.Name == "example-slow-count.sh" {
+			return "", errors.New("disk full")
+		}
+		return old(d, ex)
+	}
+	t.Cleanup(func() { writeExample = old })
+	if _, err := Install(firstLine(), f); err != nil {
+		t.Fatal(err)
+	}
+	writeExample = old
+	ex := examples{goos: "linux", local: f.Local, configDir: "/etc/hops-helper"}
+	if _, ok, _ := ex.pendingExample(); !ok {
+		t.Fatal("no note after the failed write")
+	}
+	res, err := Install(Options{Folder: "/home/jo/elsewhere", Version: "3.2.0"}, f)
+	if err != nil || res.Warning != "" || len(res.Examples) != 4 || f.exists("/home/jo/HOPS actions/example-slow-count.sh") {
+		t.Errorf("%+v %v", res, err)
+	}
+	if _, err := os.Stat(ex.record()); err == nil {
+		t.Error("the note is kept for another folder")
+	}
+	// Back to the first folder later: nothing is retried there.
+	res, err = Install(Options{Folder: "/home/jo/HOPS actions", Version: "3.2.0"}, f)
+	if err != nil || res.Examples != nil || f.exists("/home/jo/HOPS actions/example-slow-count.sh") {
+		t.Errorf("back: %+v %v", res, err)
 	}
 }
 
