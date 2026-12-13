@@ -1,0 +1,42 @@
+---
+# Homepage configuration (Homer v24.11.4)
+# See https://github.com/bastienwirtz/homer/blob/main/docs/configuration.md
+title: "Home dashboard"
+subtitle: "Homer"
+logo: "assets/logo.png"
+header: true
+footer: '<p>Created with <span class="has-text-danger">love</span> with <a href="https://bulma.io/">bulma</a>, <a href="https://vuejs.org/">vuejs</a></p>'
+columns: "3"
+connectivityCheck: true
+theme: default
+stylesheet:
+  - "assets/custom.css"
+links:
+  - name: "Docs"
+    icon: "fab fa-github"
+    url: "https://github.com/example/homelab"
+    target: "_blank"
+services:
+  - name: "Media"
+    icon: "fas fa-photo-video"
+    items:
+      - name: "Jellyfin"
+        logo: "assets/tools/jellyfin.png"
+        subtitle: "Movies and TV"
+        tag: "app"
+        url: "https://jellyfin.home.arpa"
+        target: "_blank"
+      - name: "Sonarr"
+        type: "Sonarr"
+        logo: "assets/tools/sonarr.svg"
+        url: "http://192.168.50.30:8989"
+        apikey: "0123456789abcdef"
+  - name: "Infra"
+    items:
+      - name: "Proxmox"
+        logo: "assets/tools/proxmox.png"
+        url: "https://pve01.home.arpa:8006"
+      - name: "Pi-hole"
+        type: "PiHole"
+        url: "http://pihole.lan/admin"
+        endpoint: "http://192.168.50.2"

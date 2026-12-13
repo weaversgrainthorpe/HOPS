@@ -1,0 +1,7 @@
+"Service","URL","Host","IP","Port","Version","Config file","Owner","Notes"
+"Grafana","https://grafana.home.arpa","pve01","192.168.50.21","3000","11.3.1","/etc/grafana/grafana.ini","admin@example.com","server.http_port=3000; root_url=%(protocol)s://%(domain)s/"
+"Jellyfin","http://192.168.50.20:8096","media01","192.168.50.20","8096","10.10.3","network.xml","",""
+"Pi-hole","http://pihole.lan/admin","pihole","192.168.50.2","80","v6.0.4","pihole.toml","","web on 80 and 443"
+"Postgres","","db01","192.168.50.40","5432","16.4","postgresql.conf","","not a web UI; listen_addresses='*'"
+"Uptime Kuma","","","10.0.0.25","3001","1.23.15","kuma.db","","status page at /status/home"
+"Grafana","https://grafana.home.arpa","pve01","192.168.50.21","3000","11.3.1","","","duplicate row"

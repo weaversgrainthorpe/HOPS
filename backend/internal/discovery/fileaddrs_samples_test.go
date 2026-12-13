@@ -1,0 +1,158 @@
+package discovery
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+)
+
+// Phase 3.7c d5: a made-up, homelab-like sample of every kind of file Sites from a file reads (testdata/files/
+// samples: comments, setting names that look like names, upstreams, wildcards, IPv6, e-mails, versions, file
+// names, code, copies, a redirect-only root), each pinned to exactly what HOPS reads from it: every address,
+// every name paired with the address it forwards to, and the counts the check says. A setting name, file name,
+// version, piece of code or non-web port read as a site, or a web address missed, fails here.
+//
+// What is still read on purpose though it may not be one of your sites is named in a comment on its row.
+
+type sampleWant struct {
+	file  string
+	addrs []string // scheme|host|port|path, in the order found
+	pairs []string // name>scheme|host|port, in order; nil: none
+	favs  int      // favourites that aren't a website
+	// The counts the check says (Extracted's fields of the same names).
+	nmapOther, proxySites, patterns, noAddress, local int
+}
+
+func sampleGot(ex Extracted) sampleWant {
+	var got sampleWant
+	got.addrs = hostPorts(ex)
+	for _, p := range ex.Proxies {
+		got.pairs = append(got.pairs, fmt.Sprintf("%s>%s|%s|%d", p.Name, p.Upstream.Scheme, p.Upstream.Host, p.Upstream.Port))
+	}
+	got.favs = len(ex.Favourites)
+	got.nmapOther, got.proxySites, got.patterns, got.noAddress, got.local = ex.NmapOther, ex.ProxySites, ex.ProxyPatterns, ex.ProxyNoAddress, ex.ProxyLocal
+	return got
+}
+
+func checkSample(t *testing.T, want sampleWant) {
+	t.Helper()
+	got := sampleGot(ExtractAddresses(readFixture(t, "samples/"+want.file)))
+	if !slices.Equal(got.addrs, want.addrs) {
+		t.Errorf("%s: addresses\n got %q\nwant %q", want.file, got.addrs, want.addrs)
+	}
+	if !slices.Equal(got.pairs, want.pairs) {
+		t.Errorf("%s: pairs\n got %q\nwant %q", want.file, got.pairs, want.pairs)
+	}
+	if got.favs != want.favs || got.nmapOther != want.nmapOther || got.proxySites != want.proxySites ||
+		got.patterns != want.patterns || got.noAddress != want.noAddress || got.local != want.local {
+		t.Errorf("%s: counts got favs=%d other services=%d proxy sites=%d patterns=%d no address=%d local=%d, want %d %d %d %d %d %d",
+			want.file, got.favs, got.nmapOther, got.proxySites, got.patterns, got.noAddress, got.local,
+			want.favs, want.nmapOther, want.proxySites, want.patterns, want.noAddress, want.local)
+	}
+}
+
+// Favourites files: only each favourite's own address (d2), whatever its title, folder, note or code says.
+func TestSampleBookmarks(t *testing.T) {
+	checkSample(t, sampleWant{file: "bookmarks-chrome.html", addrs: []string{
+		"https|proxmox.home.arpa|8006|", "http|192.168.50.10|5000|", "https|192.168.50.10|5001|",
+		"http|pihole.lan|0|/admin/index.php", "http|homeassistant.lan|8123|/lovelace/0",
+		"https|grafana.home.example.com|0|/d/abc123/node-exporter", "https|grafana.home.example.com|0|",
+		"http|fd00:50::10|5000|", "http|router.lan|0|", "http|nas|5000|",
+		"https|unifi.home.arpa|8443|/manage/site/default/dashboard",
+		"https|www.example.com|0|/docs/v1.2.3/install.html",
+		"https|github.com|0|/example/homelab/blob/main/docker-compose.yml", "https|shop.example.co.uk|0|",
+	}, favs: 9})
+	checkSample(t, sampleWant{file: "bookmarks-firefox.html", addrs: []string{
+		"https|jellyfin.home.arpa|0|/web/index.html", "http|10.0.0.21|9000|", "https|vaultwarden.home.arpa|0|",
+		"http|octopi.local|0|", "https|192.168.50.1|0|/cgi-bin/luci/",
+	}, favs: 3})
+	checkSample(t, sampleWant{file: "bookmarks-safari.html", addrs: []string{
+		"http|nextcloud.home.arpa|0|/apps/files/", "https|paperless.home.arpa|8000|/dashboard",
+		"http|192.168.50.40|8080|", "https|blog.example.org|0|/2026/11/caddy-vs-traefik.html",
+	}})
+	checkSample(t, sampleWant{file: "immich.url", addrs: []string{"https|immich.home.arpa|0|/photos"}})
+}
+
+// Reverse proxy settings.
+func TestSampleProxies(t *testing.T) {
+	// The ACME server (acme_ca) is a web address in the file, so it is checked like any other.
+	checkSample(t, sampleWant{file: "Caddyfile", addrs: []string{
+		"https|acme-staging-v02.api.letsencrypt.org|0|/directory", "https|hops.home.example.com|0|",
+		"https|192.168.50.10|5001|", "http|printer.lan|0|", "|home.example.com|0|", "|hops.home.example.com|0|",
+		"|192.168.50.2|8080|", "|jellyfin.home.example.com|0|", "|192.168.50.20|8096|", "|nas.home.example.com|0|",
+		"|ha.home.example.com|0|", "|grafana.lan|80|", "|grafana.home.arpa|0|", "|192.168.50.21|3000|", "|wiki.lan|0|",
+		"|192.168.50.50|631|",
+	}, pairs: []string{
+		"hops.home.example.com>|192.168.50.2|8080", "jellyfin.home.example.com>|192.168.50.20|8096",
+		"nas.home.example.com>https|192.168.50.10|5001", "grafana.lan>|192.168.50.21|3000",
+		"grafana.home.arpa>|192.168.50.21|3000", "printer.lan>|192.168.50.50|631",
+	}, proxySites: 7, noAddress: 1, local: 1})
+	checkSample(t, sampleWant{file: "caddy.json", addrs: []string{
+		"|home.example.com|0|", "|grafana.home.example.com|0|", "http|192.168.50.21|3000|", "|nas.home.example.com|0|",
+		"https|192.168.50.10|5001|", "|ha.home.example.com|0|",
+	}, pairs: []string{"grafana.home.example.com>http|192.168.50.21|3000", "nas.home.example.com>https|192.168.50.10|5001"},
+		proxySites: 3, noAddress: 1, local: 1})
+	// The font address in the security policy header is a web address in the file, so it is checked.
+	checkSample(t, sampleWant{file: "nginx.conf", addrs: []string{
+		"https|fonts.example.com|0|", "http|192.168.50.21|3000|", "https|10.0.0.21|9443|", "|127.0.0.11|0|",
+		"|192.168.50.20|8096|", "|jellyfin.home.example.com|0|", "|grafana.home.example.com|0|", "|grafana.lan|0|",
+		"|wiki.lan|0|", "|portainer.home.example.com|0|",
+	}, pairs: []string{
+		"jellyfin.home.example.com>|192.168.50.20|8096", "grafana.home.example.com>http|192.168.50.21|3000",
+		"grafana.lan>http|192.168.50.21|3000", "portainer.home.example.com>https|10.0.0.21|9443",
+	}, proxySites: 5, patterns: 1, local: 1})
+	checkSample(t, sampleWant{file: "traefik-dynamic.yml", addrs: []string{
+		"http|192.168.50.21|3000|", "https|192.168.50.10|5001|", "|traefik.home.example.com|0|",
+		"|grafana.home.example.com|0|", "|grafana.lan|0|", "|nas.home.example.com|0|",
+	}, pairs: []string{
+		"grafana.home.example.com>http|192.168.50.21|3000", "grafana.lan>http|192.168.50.21|3000",
+		"nas.home.example.com>https|192.168.50.10|5001",
+	}, proxySites: 4, noAddress: 1})
+	checkSample(t, sampleWant{file: "haproxy.cfg", addrs: []string{
+		"|fd00:50::21|3000|", "|nas.home.example.com|0|", "|grafana.home.example.com|0|", "|grafana.lan|0|",
+		"|192.168.50.10|5001|", "|192.168.50.21|3000|", "|homeassistant.lan|8123|", "|127.0.0.1|8080|",
+	}, pairs: []string{
+		"nas.home.example.com>https|192.168.50.10|5001", "grafana.home.example.com>|192.168.50.21|3000",
+		"grafana.home.example.com>|fd00:50::21|3000", "grafana.lan>|192.168.50.21|3000", "grafana.lan>|fd00:50::21|3000",
+	}, proxySites: 3})
+	checkSample(t, sampleWant{file: "apache-sites.conf", addrs: []string{
+		"https|wiki.home.example.com|0|", "http|192.168.50.30|3000|", "http|192.168.50.10|5000|",
+		"|wiki.home.example.com|0|", "|wiki.lan|0|", "|files.home.example.com|0|",
+	}, pairs: []string{"wiki.home.example.com>http|192.168.50.30|3000", "files.home.example.com>http|192.168.50.10|5000"},
+		proxySites: 2})
+}
+
+// nmap results: the web ports of each machine; the other open ports are counted.
+func TestSampleNmap(t *testing.T) {
+	checkSample(t, sampleWant{file: "nmap-scan.xml", addrs: []string{
+		"http|192.168.50.10|5000|", "https|192.168.50.10|5001|", "|192.168.50.21|3000|", "http|192.168.50.21|9090|",
+		"|192.168.50.21|9100|", "|192.168.50.50|9100|",
+	}, nmapOther: 6})
+	checkSample(t, sampleWant{file: "nmap-scan.gnmap", addrs: []string{
+		"http|192.168.50.10|5000|", "https|192.168.50.10|5001|", "|192.168.50.21|3000|", "http|192.168.50.21|9090|",
+		"|192.168.50.50|9100|",
+	}, nmapOther: 4})
+}
+
+// Local DNS or DHCP lists, and anything else: every address and name in the text.
+func TestSampleLists(t *testing.T) {
+	checkSample(t, sampleWant{file: "pihole-custom.list", addrs: []string{
+		"|192.168.50.10|0|", "|nas.lan|0|", "|192.168.50.11|0|", "|pve01.lan|0|", "|192.168.50.21|0|", "|grafana.lan|0|",
+		"|nas6.lan|0|",
+	}})
+	// A DHCP list: names without a dot (Johns-iPhone) aren't read; the addresses are.
+	checkSample(t, sampleWant{file: "router-dhcp-leases.csv", addrs: []string{
+		"|192.168.50.10|0|", "|pve01.lan|0|", "|192.168.50.11|0|", "|192.168.50.123|0|", "|192.168.50.124|0|",
+		"|hp-laserjet-m110w.lan|0|", "|192.168.50.50|0|", "|192.168.50.125|0|",
+	}})
+	checkSample(t, sampleWant{file: "services-inventory.csv", addrs: []string{
+		"https|grafana.home.arpa|0|", "http|192.168.50.20|8096|", "http|pihole.lan|0|/admin", "|192.168.50.21|0|",
+		"|192.168.50.20|0|", "|192.168.50.2|0|", "|192.168.50.40|0|", "|10.0.0.25|0|",
+	}})
+	// A dashboard's settings: its links (the footer's and the docs' links are web addresses in the file too).
+	checkSample(t, sampleWant{file: "homer-config.yml", addrs: []string{
+		"https|github.com|0|/bastienwirtz/homer/blob/main/docs/configuration.md", "https|bulma.io|0|",
+		"https|vuejs.org|0|", "https|github.com|0|/example/homelab", "https|jellyfin.home.arpa|0|",
+		"http|192.168.50.30|8989|", "https|pve01.home.arpa|8006|", "http|pihole.lan|0|/admin", "http|192.168.50.2|0|",
+	}})
+}

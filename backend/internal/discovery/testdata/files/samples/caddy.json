@@ -1,0 +1,61 @@
+{
+  "admin": {"listen": "localhost:2019"},
+  "logging": {
+    "logs": {
+      "default": {"writer": {"output": "file", "filename": "/var/log/caddy/caddy.log"}, "encoder": {"format": "json"}, "level": "INFO"},
+      "http.log.access.log0": {"writer": {"output": "net", "address": "udp/192.168.50.60:514"}, "include": ["http.log.access.log0"]}
+    }
+  },
+  "apps": {
+    "tls": {
+      "automation": {
+        "policies": [{
+          "subjects": ["home.example.com", "*.home.example.com"],
+          "issuers": [{"module": "acme", "ca": "https://acme-v02.api.letsencrypt.org/directory", "email": "admin@example.com",
+            "challenges": {"dns": {"provider": {"name": "cloudflare", "api_token": "{env.CF_API_TOKEN}"}}}}]
+        }]
+      },
+      "certificates": {"load_files": [{"certificate": "/etc/caddy/certs/nas.crt", "key": "/etc/caddy/certs/nas.key"}]}
+    },
+    "http": {
+      "servers": {
+        "srv0": {
+          "listen": [":443"],
+          "logs": {"logger_names": {"grafana.home.example.com": "log0"}},
+          "routes": [
+            {
+              "match": [{"host": ["home.example.com"]}],
+              "handle": [{"handler": "static_response", "headers": {"Location": ["https://hops.home.example.com{http.request.uri}"]}, "status_code": 301}],
+              "terminal": true
+            },
+            {
+              "match": [{"host": ["grafana.home.example.com"]}],
+              "handle": [{"handler": "subroute", "routes": [{"handle": [
+                {"handler": "headers", "response": {"set": {"Server": ["caddy/2.8.4"]}}},
+                {"handler": "reverse_proxy", "upstreams": [{"dial": "192.168.50.21:3000"}], "health_checks": {"active": {"uri": "/api/health"}}}
+              ]}]}],
+              "terminal": true
+            },
+            {
+              "match": [{"host": ["nas.home.example.com"]}],
+              "handle": [{"handler": "reverse_proxy", "transport": {"protocol": "http", "tls": {"insecure_skip_verify": true}},
+                "upstreams": [{"dial": "192.168.50.10:5001"}]}]
+            },
+            {
+              "match": [{"host": ["ha.home.example.com"]}],
+              "handle": [{"handler": "reverse_proxy", "upstreams": [{"dial": "homeassistant:8123"}]}]
+            },
+            {
+              "match": [{"host": ["*.home.example.com"]}],
+              "handle": [{"handler": "static_response", "status_code": 404}]
+            }
+          ]
+        },
+        "srv1": {
+          "listen": [":80"],
+          "routes": [{"handle": [{"handler": "static_response", "headers": {"Location": ["https://{http.request.host}{http.request.uri}"]}, "status_code": 308}]}]
+        }
+      }
+    }
+  }
+}

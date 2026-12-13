@@ -1,0 +1,81 @@
+# Caddyfile - Caddy v2.8.4
+{
+	email admin@example.com
+	acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+	admin localhost:2019
+	servers {
+		trusted_proxies static 192.168.50.0/24
+	}
+	log {
+		output file /var/log/caddy/caddy.log
+		format json
+	}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000;"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	log {
+		output file /var/log/caddy/{args[0]}.log
+	}
+}
+
+# Redirect the bare domain to the dashboard
+home.example.com {
+	redir https://hops.home.example.com{uri} permanent
+}
+
+hops.home.example.com {
+	import common hops
+	reverse_proxy 192.168.50.2:8080
+}
+
+*.home.example.com {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+	}
+
+	@jellyfin host jellyfin.home.example.com
+	handle @jellyfin {
+		reverse_proxy 192.168.50.20:8096
+	}
+
+	@nas host nas.home.example.com
+	handle @nas {
+		reverse_proxy https://192.168.50.10:5001 {
+			transport http {
+				tls_insecure_skip_verify
+			}
+		}
+	}
+
+	@ha host ha.home.example.com
+	handle @ha {
+		reverse_proxy homeassistant:8123
+	}
+
+	handle {
+		abort
+	}
+}
+
+grafana.lan:80, grafana.home.arpa {
+	reverse_proxy 192.168.50.21:3000 {
+		header_up Host {upstream_hostport}
+		health_uri /api/health
+	}
+}
+
+wiki.lan {
+	root * /srv/wiki
+	php_fastcgi unix//run/php/php-fpm.sock
+	file_server
+}
+
+http://printer.lan {
+	reverse_proxy 192.168.50.50:631
+}

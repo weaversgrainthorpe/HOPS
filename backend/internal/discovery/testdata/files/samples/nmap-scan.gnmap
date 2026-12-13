@@ -1,0 +1,8 @@
+# Nmap 7.95 scan initiated Sat Dec 13 09:00:00 2026 as: nmap -sV -oG nmap-scan.gnmap 192.168.50.0/24
+Host: 192.168.50.10 (nas.home.arpa)	Status: Up
+Host: 192.168.50.10 (nas.home.arpa)	Ports: 22/open/tcp//ssh//OpenSSH 8.2p1/, 139/open/tcp//netbios-ssn//Samba smbd 4.6.2/, 5000/open/tcp//http//nginx/, 5001/open/tcp//ssl|http//nginx/, 8443/filtered/tcp//https-alt///	Ignored State: closed (993)
+Host: 192.168.50.21 (grafana.home.arpa)	Status: Up
+Host: 192.168.50.21 (grafana.home.arpa)	Ports: 3000/open/tcp//ppp///, 9090/open/tcp//http//Golang net\/http server/, 5432/open/tcp//postgresql//PostgreSQL DB 16.4/	Ignored State: closed (997)
+Host: 192.168.50.50 ()	Status: Up
+Host: 192.168.50.50 ()	Ports: 631/open/tcp//ipp//CUPS 2.4/, 9100/open/tcp//jetdirect///	Ignored State: closed (998)
+# Nmap done at Sat Dec 13 09:03:20 2026 -- 256 IP addresses (3 hosts up) scanned in 200.00 seconds

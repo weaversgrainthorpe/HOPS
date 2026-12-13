@@ -1,0 +1,52 @@
+# /etc/traefik/dynamic/homelab.yml
+http:
+  routers:
+    traefik-dashboard:
+      rule: "Host(`traefik.home.example.com`)"
+      entryPoints: [websecure]
+      service: api@internal
+      middlewares: [lan-only@file]
+      tls:
+        certResolver: letsencrypt
+    grafana:
+      rule: "Host(`grafana.home.example.com`) || Host(`grafana.lan`)"
+      entryPoints: [websecure]
+      service: grafana
+      tls: {}
+    nas:
+      rule: "Host(`nas.home.example.com`) && PathPrefix(`/`)"
+      service: nas
+    catch-all:
+      rule: "HostRegexp(`^.+\\.home\\.example\\.com$`)"
+      priority: 1
+      service: noop@internal
+
+  middlewares:
+    lan-only:
+      ipAllowList:
+        sourceRange:
+          - "192.168.50.0/24"
+          - "fd00:50::/64"
+    secure-headers:
+      headers:
+        stsSeconds: 31536000
+        customResponseHeaders:
+          X-Robots-Tag: "none"
+
+  services:
+    grafana:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.21:3000"
+        healthCheck:
+          path: /api/health
+          interval: 30s
+    nas:
+      loadBalancer:
+        servers:
+          - url: "https://192.168.50.10:5001"
+        serversTransport: insecure
+
+  serversTransports:
+    insecure:
+      insecureSkipVerify: true
