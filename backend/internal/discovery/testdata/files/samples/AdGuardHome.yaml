@@ -22,6 +22,8 @@ dns:
   bootstrap_dns:
     - 9.9.9.10
     - 2620:fe::10
+  fallback_dns:
+    - 1.0.0.1
   cache_size: 4194304
   private_networks: []
   use_private_ptr_resolvers: true

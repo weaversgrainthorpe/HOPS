@@ -199,6 +199,13 @@ func memoryTestFiles() map[string]func(size int) string {
 		return `<?xml version="1.0"?><nmaprun scanner="nmap">` + build(n, `<host><status state="up"/><address addr="10.0.%[1]d.1" addrtype="ipv4"/>`+
 			`<ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host>`+"\n") + "</nmaprun>\n"
 	}
+	// Phase 3.7c d6: Pi-hole's settings, read value by value; AdGuard Home's, with long lists of DNS servers skipped.
+	files["pihole toml"] = func(n int) string {
+		return "# Pi-hole configuration file\n[dns]\n  hosts = [\n" + build(n, "    \"192.168.%[1]d.10 host%[1]d.lan\",\n") + "  ]\n"
+	}
+	files["adguard yaml"] = func(n int) string {
+		return "dns:\n  upstream_dns:\n" + build(n, "    - 192.0.2.%[1]d\n")
+	}
 	files["csv"] = func(n int) string {
 		return "name,ip,url\n" + build(n, "host%[1]d,192.168.1.%[1]d,http://host%[1]d.lan:8080/\n")
 	}

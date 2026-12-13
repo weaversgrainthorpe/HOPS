@@ -31,6 +31,10 @@
   start = "192.168.50.100"
   end = "192.168.50.200"
   router = "192.168.50.1"
+  # Static DHCP leases: "MAC,IP,name"
+  hosts = [
+    "12:34:56:78:9a:bc,192.168.50.40,octopi.lan"
+  ] ### CHANGED, default = []
 
 [webserver]
   # Ports to be used by the webserver, see https://docs.pi-hole.net/ftldns/webserver/

@@ -109,6 +109,11 @@ type Extracted struct {
 	// website, each once, in the file's order (bookmarkAddresses; phase 3.7c d2). They share maxFileAddresses
 	// with Addresses and their copies; past it each is cut (NotRead). The check lists each under Not checked.
 	Favourites []Favourite
+	// TurnedOff: a proxy's sites that its settings turn off (an Nginx Proxy Manager proxy host with "enabled":
+	// false; phase 3.7c d6, D9), each once by its names (", " between them), in the file's order. Nothing of theirs
+	// is read; they share maxFileAddresses with Addresses (past it each is cut, NotRead). The check lists each
+	// under Not checked.
+	TurnedOff []string
 }
 
 // Why an address in a file wasn't read, in words (store's fileEntryWords says
@@ -182,6 +187,12 @@ var (
 	// dnsmasq lines that never name a site: upstream servers, local domains,
 	// firewall sets and the DHCP pool's bounds. Skipped whole.
 	fileDnsmasqSkipRe = regexp.MustCompile(`(?m)^[ \t]*(?:server|rev-server|local|ipset|nftset|dhcp-range)=[^\n]*`)
+	// The same kinds of setting in other DNS servers' files (phase 3.7c d6, D3 and D5): the DNS servers AdGuard
+	// Home asks (upstream_dns, bootstrap_dns, fallback_dns, local_ptr_upstreams) and its DHCP pool's bounds
+	// (range_start, range_end), each skipped with its list (skipSettingLists); Pi-hole's older setupVars.conf
+	// lines for the same (PIHOLE_DNS_1=, DHCP_START=, DHCP_END=), skipped whole.
+	fileSkipListKeyRe   = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]+)?(upstream_dns|bootstrap_dns|fallback_dns|local_ptr_upstreams|range_start|range_end)[ \t]*:`)
+	fileSetupVarsSkipRe = regexp.MustCompile(`(?m)^[ \t]*(?:PIHOLE_DNS_\d+|DHCP_START|DHCP_END)=[^\n]*`)
 	// A hosts-file line: an address, then names. One that answers with no
 	// address (0.0.0.0, ::) or with the machine the file is on (127.x, ::1) is a
 	// blocked name or that machine's own, never a site (hostsBlockLine), as for
@@ -296,7 +307,80 @@ func ExtractAddresses(text string) Extracted {
 	if isNmapGrepable(text) {
 		return parseNmapGrepable(text)
 	}
+	if isPiholeTOML(text) {
+		return piholeAddresses(text)
+	}
 	return scanText(text, nil)
+}
+
+var (
+	// piholeDNSSectionRe: Pi-hole's settings file (pihole.toml, Pi-hole 6) has a [dns] section of its own.
+	piholeDNSSectionRe = regexp.MustCompile(`(?m)^[ \t]*\[dns\][ \t]*(?:#[^\n]*)?\r?$`)
+	// piholeMarkRe: and says it is Pi-hole's, or has a setting only Pi-hole's [dns] has.
+	piholeMarkRe = regexp.MustCompile(`Pi-hole|pihole-FTL|(?m)^[ \t]*(?:cnameRecords|upstreams)[ \t]*=`)
+	// tomlSectionRe: a TOML section's own line ([dns], [dhcp], [webserver.api]).
+	tomlSectionRe = regexp.MustCompile(`^[ \t]*\[([A-Za-z0-9_.-]+)\][ \t]*(?:#.*)?$`)
+	// tomlArrayKeyRe: a setting that is an array, "hosts = [".
+	tomlArrayKeyRe = regexp.MustCompile(`^[ \t]*([A-Za-z0-9_]+)[ \t]*=[ \t]*\[`)
+)
+
+// isPiholeTOML: text is Pi-hole's settings file (pihole.toml).
+func isPiholeTOML(text string) bool {
+	return piholeDNSSectionRe.MatchString(text) && piholeMarkRe.MatchString(text)
+}
+
+// piholeLists are the settings of Pi-hole's file that name your sites (phase 3.7c d6, D4): its local DNS records
+// ("address name") and CNAME records ("name,target"), and its DHCP hosts ("MAC,address,name").
+var piholeLists = map[string]bool{"dns.hosts": true, "dns.cnameRecords": true, "dhcp.hosts": true}
+
+// piholeAddresses reads Pi-hole's settings file only for its local DNS records and DHCP hosts (piholeLists): never
+// its comments (an example's addresses, the docs' address), its upstream DNS servers, its DHCP pool's bounds, its
+// router or its own name. Each of their values is read like any other text, one after another, so nothing is
+// copied but the value itself.
+func piholeAddresses(text string) Extracted {
+	var set addrSet
+	var skip listSkip
+	section, key := "", ""
+	for line := range strings.Lines(text) {
+		if key == "" {
+			if m := tomlSectionRe.FindStringSubmatch(strings.TrimRight(line, "\r\n")); m != nil {
+				section = m[1]
+				continue
+			}
+			m := tomlArrayKeyRe.FindStringSubmatchIndex(line)
+			if m == nil {
+				continue
+			}
+			key = section + "." + line[m[2]:m[3]]
+			line = line[m[1]:]
+		}
+		// Inside an array: its quoted values, up to its closing "]" (a "#" outside quotes starts a comment).
+		for len(line) > 0 {
+			c := line[0]
+			switch {
+			case c == '"' || c == '\'':
+				end := strings.IndexByte(line[1:], c)
+				if end < 0 {
+					end = len(line) - 1
+				}
+				if piholeLists[key] {
+					scanChunk(line[1:1+end]+"\n", &set, &skip)
+				}
+				line = line[min(len(line), end+2):]
+				continue
+			case c == '#':
+				line = ""
+				continue
+			case c == ']':
+				key = ""
+				line = ""
+				continue
+			}
+			line = line[1:]
+		}
+	}
+	return Extracted{Addresses: set.list, Copies: set.copiesIn(set.list), NotRead: set.notRead, NotReadHosts: set.cutHosts,
+		NmapOther: set.nonWebN}
 }
 
 // addrSet collects unique addresses in first-seen order, and each further time
@@ -431,16 +515,26 @@ func fileChunks(text string, yield func(chunk string)) {
 // it is a JSON file a proxy reader needs (readJSONDoc), else nil.
 func scanText(text string, doc any) Extracted {
 	var set addrSet
+	var skip listSkip
 	paths := pathCollector{seen: map[string]bool{}}
 	fileChunks(text, func(chunk string) {
-		scanChunk(chunk, &set)
+		scanChunk(chunk, &set, &skip)
 		paths.collect(chunk)
 	})
 	pr := readProxies(text, doc)
 	list := pr.fix(set.list)
+	// The sites the proxy turns off share what HOPS reads from one file with the addresses; past it each is cut.
+	room := maxFileAddresses - len(list) - set.copyN - set.others
+	off := pr.turnedOff
+	if len(off) > max(room, 0) {
+		for _, n := range off[max(room, 0):] {
+			set.cut(FileAddress{Host: n}, scanfacts.FileNotReadTooMany)
+		}
+		off = off[:max(room, 0)]
+	}
 	return Extracted{Addresses: list, Copies: set.copiesIn(list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
 		NmapOther: set.nonWebN, Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep,
-		ProxySites: pr.sites, ProxyPatterns: pr.patterns}
+		ProxySites: pr.sites, ProxyPatterns: pr.patterns, TurnedOff: off}
 }
 
 // caddyJSONAddresses reads Caddy's JSON config (Task 159): the addresses are
@@ -482,13 +576,75 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 		ProxySites: pairs.sites(), ProxyPatterns: pairs.patterns}
 }
 
-func scanChunk(text string, set *addrSet) {
+// listSkip is a setting list skipSettingLists is skipping, carried from one piece of the text to the next.
+type listSkip struct {
+	open bool
+	col  int // the column its setting's name starts at
+}
+
+// skipSettingLists blanks in b each setting that never names a site and its list (fileSkipListKeyRe): its own
+// line, then every line under it that is further in, or as far in and starts with "-" (YAML's list items), and the
+// blank or comment lines among them. A list that runs on past b is carried in st to the next piece.
+func skipSettingLists(b []byte, st *listSkip) {
+	blankUntilListEnds := func(i int) int {
+		for i < len(b) {
+			end := i
+			for end < len(b) && b[end] != '\n' {
+				end++
+			}
+			ind := i
+			for ind < end && (b[ind] == ' ' || b[ind] == '\t') {
+				ind++
+			}
+			empty := ind == end || b[ind] == '#' || b[ind] == '\r'
+			if !empty && ind-i < st.col || !empty && ind-i == st.col && b[ind] != '-' {
+				st.open = false
+				return i
+			}
+			for k := i; k < end; k++ {
+				b[k] = ' '
+			}
+			i = end + 1
+		}
+		return len(b) // the list may go on in the next piece
+	}
+	from := 0
+	if st.open {
+		from = blankUntilListEnds(0)
+	}
+	for _, m := range fileSkipListKeyRe.FindAllSubmatchIndex(b[from:], -1) {
+		start, key := from+m[0], from+m[2]
+		lineEnd := start
+		for lineEnd < len(b) && b[lineEnd] != '\n' {
+			lineEnd++
+		}
+		if b[key] == ' ' {
+			continue // blanked already, inside a list skipped above
+		}
+		st.open, st.col = true, key-start
+		for k := start; k < lineEnd; k++ {
+			b[k] = ' '
+		}
+		if lineEnd < len(b) {
+			blankUntilListEnds(lineEnd + 1)
+		}
+	}
+}
+
+func scanChunk(text string, set *addrSet, skip *listSkip) {
 	// URLs first; their spans are blanked so their host is not found again
-	// as a bare word.
+	// as a bare word. A setting that never names a site (a DNS server's
+	// upstream servers, a DHCP pool's bounds) is blanked before them.
 	text = fileIconURIRe.ReplaceAllStringFunc(text, func(m string) string { return strings.Repeat(" ", len(m)) })
 	rest := []byte(text)
-	for _, loc := range fileURLRe.FindAllStringIndex(text, -1) {
-		if a, ok := parseFileURL(text[loc[0]:loc[1]]); ok {
+	skipSettingLists(rest, skip)
+	for _, loc := range fileSetupVarsSkipRe.FindAllIndex(rest, -1) {
+		for i := loc[0]; i < loc[1]; i++ {
+			rest[i] = ' '
+		}
+	}
+	for _, loc := range fileURLRe.FindAllIndex(rest, -1) {
+		if a, ok := parseFileURL(string(rest[loc[0]:loc[1]])); ok {
 			set.add(a)
 		}
 		for i := loc[0]; i < loc[1]; i++ {
@@ -863,13 +1019,19 @@ var webServiceNames = map[string]bool{
 	"http": true, "https": true, "http-alt": true, "http-proxy": true, "ssl/http": true,
 	"https-alt": true, "ssl|http": true, "ssl/https": true, "ssl|https": true, "ssl/http-alt": true,
 	"ssl|http-alt": true, "https-proxy": true,
+	// CUPS's own page (a printer server's ipp port, 631; phase 3.7c d6, D10).
+	"ipp": true,
 }
+
+// nonWebServiceNames are nmap's names for a service that is never a web page, though HOPS's own scan treats its
+// port as a web one (a printer's raw printing port, jetdirect, on 9100; phase 3.7c d6, D10): counted, never checked.
+var nonWebServiceNames = map[string]bool{"jetdirect": true}
 
 // nmapWebAddress pairs host and an open TCP port when nmap names a web
 // service there, or the port is one HOPS's own scan treats as web.
 func nmapWebAddress(host string, port int, service string) (FileAddress, bool) {
 	service = strings.ToLower(service)
-	if !webServiceNames[service] && !isFileWebPort(port) {
+	if nonWebServiceNames[service] || !webServiceNames[service] && !isFileWebPort(port) {
 		return FileAddress{}, false
 	}
 	scheme := ""
@@ -1351,10 +1513,11 @@ func lookupVerdict(ctx context.Context, name string, lookup func(context.Context
 	return verdictNotHome
 }
 
-// FileAddressCount is how many addresses ex read from its file (a favourite that isn't a website is one), and how
-// many it didn't (NotRead): what the upload's answer and the check's counts call the file's addresses.
+// FileAddressCount is how many addresses ex read from its file (a favourite that isn't a website is one, and so is
+// a site the proxy turns off), and how many it didn't (NotRead): what the upload's answer and the check's counts
+// call the file's addresses.
 func FileAddressCount(ex Extracted) int {
-	return len(ex.Addresses) + copiesOf(ex.Copies) + len(ex.Favourites) + ex.NotRead
+	return len(ex.Addresses) + copiesOf(ex.Copies) + len(ex.Favourites) + len(ex.TurnedOff) + ex.NotRead
 }
 
 // copiesOf is how many copies counts holds in all.

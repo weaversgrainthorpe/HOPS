@@ -118,6 +118,29 @@ type pairCollector struct {
 	// notSites: names the proxy's settings say aren't a site (an Nginx Proxy Manager certificate's names; at most
 	// maxFileOverflowTracked), taken out of the addresses unless the proxy forwards them somewhere too.
 	notSites map[string]bool
+	// turnedOff: the sites the proxy's settings turn off (an Nginx Proxy Manager proxy host with "enabled":
+	// false; phase 3.7c d6, D9), each by its names; their names are notSites, and the addresses they forward to
+	// offUps (at most maxFileOverflowTracked), so none of them is read, unless a site that is on uses them too.
+	turnedOff []string
+	offUps    map[string]bool
+}
+
+// turnOff records a site the proxy's settings turn off: its names, and the host it forwards to ("" for none).
+func (c *pairCollector) turnOff(names []string, up string) {
+	for _, n := range names {
+		c.notSite(n)
+	}
+	if up = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(up)), "."); up != "" {
+		if c.offUps == nil {
+			c.offUps = map[string]bool{}
+		}
+		if len(c.offUps) < maxFileOverflowTracked {
+			c.offUps[up] = true
+		}
+	}
+	if len(names) > 0 && len(c.turnedOff) < maxFileOverflowTracked {
+		c.turnedOff = append(c.turnedOff, strings.Join(names, ", "))
+	}
 }
 
 // notSite records n, a name the proxy's settings say isn't a site.
@@ -132,14 +155,16 @@ func (c *pairCollector) notSite(n string) {
 }
 
 // dropNotSites takes out of addrs every bare name (no scheme, port or path) that isn't a site (notSites) and that
-// no proxy setting forwards somewhere.
+// no proxy setting forwards somewhere, and every bare address only a site that is turned off forwards to (offUps:
+// one a site that is on forwards to too is put together, so kept).
 func (c *pairCollector) dropNotSites(addrs []FileAddress) []FileAddress {
-	if len(c.notSites) == 0 {
+	if len(c.notSites) == 0 && len(c.offUps) == 0 {
 		return addrs
 	}
 	out := addrs[:0:0]
 	for _, a := range addrs {
-		if c.notSites[a.Host] && !c.forwarding[a.Host] && a.Scheme == "" && a.Port == 0 && a.Path == "" {
+		bare := a.Scheme == "" && a.Port == 0 && a.Path == ""
+		if bare && (c.notSites[a.Host] && !c.forwarding[a.Host] || c.offUps[a.Host] && len(c.assembled[a.Host]) == 0) {
 			continue
 		}
 		out = append(out, a)
@@ -502,12 +527,13 @@ func localUpstream(tok string) bool {
 // counts the check must say.
 type proxyRead struct {
 	pairs     []ProxyPair
-	notPaired int // names and forwarded-to addresses past the limits, not matched
-	noAddress int // names forwarded only to addresses HOPS can't use, not matched
-	local     int // forwarded-to container names, localhost, 127.x.x.x or ::1: not checkable from here
-	tooDeep   int // Caddy JSON routes and Traefik settings nested deeper than HOPS reads, not read
-	sites     int // site names the proxy settings forward somewhere, paired or not
-	patterns  int // site names that are patterns (sonarr.*, *.example.com), not one site's name
+	notPaired int      // names and forwarded-to addresses past the limits, not matched
+	noAddress int      // names forwarded only to addresses HOPS can't use, not matched
+	local     int      // forwarded-to container names, localhost, 127.x.x.x or ::1: not checkable from here
+	tooDeep   int      // Caddy JSON routes and Traefik settings nested deeper than HOPS reads, not read
+	turnedOff []string // the sites the proxy's settings turn off, each by its names (Extracted.TurnedOff)
+	sites     int      // site names the proxy settings forward somewhere, paired or not
+	patterns  int      // site names that are patterns (sonarr.*, *.example.com), not one site's name
 	// fix: takes the forwarded-to addresses on the proxy's own machine out of
 	// a list, and puts each assembled address in place of its bare host.
 	fix func([]FileAddress) []FileAddress
@@ -530,7 +556,8 @@ func readProxies(text string, doc any) proxyRead {
 	fix := func(addrs []FileAddress) []FileAddress {
 		return c.useAssembled(c.dropNotSites(c.dropLoopbackUps(addrs)))
 	}
-	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), local: c.local, tooDeep: deep + c.tooDeep, sites: c.sites(), patterns: c.patterns, fix: fix}
+	return proxyRead{pairs: c.out, notPaired: c.notPaired(), noAddress: c.noAddress(), local: c.local, tooDeep: deep + c.tooDeep,
+		turnedOff: c.turnedOff, sites: c.sites(), patterns: c.patterns, fix: fix}
 }
 
 // parseUpstream reads one forwarded-to address: "10.0.0.9:8003",
@@ -983,6 +1010,7 @@ func upstreamInto(c *pairCollector, ups []FileAddress, f string) []FileAddress {
 
 var (
 	nginxServerNameRe = regexp.MustCompile(`(?:^|[\s{;])server_name\s+([^;]+);`)
+	nginxListenRe     = regexp.MustCompile(`(?:^|[\s{;])listen\s+([^;]+);`)
 	nginxProxyPassRe  = regexp.MustCompile(`(?:^|[\s{;])proxy_pass\s+([^;\s]+)\s*;`)
 	nginxUpstreamRe   = regexp.MustCompile(`(?m)^\s*upstream\s+([A-Za-z0-9_.-]+)\s*\{`)
 	nginxUpServerRe   = regexp.MustCompile(`^\s*server\s+([^;\s]+)`)
@@ -1003,7 +1031,8 @@ const nginxNPMPass = "$forward_scheme://$server:$port"
 // $upstream_proto://$upstream_app:$upstream_port, Nginx Proxy Manager's
 // $forward_scheme://$server:$port) is put together from them.
 func nginxPairs(text string, c *pairCollector) {
-	if !strings.Contains(text, "proxy_pass") && !strings.Contains(text, "$forward_scheme") {
+	if !strings.Contains(text, "proxy_pass") && !strings.Contains(text, "$forward_scheme") &&
+		!(strings.Contains(text, "server_name") && strings.Contains(text, "listen")) {
 		return
 	}
 	// upstream name { server a; server b; }
@@ -1100,6 +1129,56 @@ func isWordByte(c byte) bool {
 	return c == '_' || c == '-' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
+// nginxOwnSites: the names of a server block that serves its site itself (no proxy_pass), each put together with
+// every port it listens on that isn't the usual one (80, or 443 with ssl), with https when that port has ssl.
+func nginxOwnSites(block string, c *pairCollector) {
+	var ports []FileAddress
+	eachMatch(nginxListenRe, block, atNginxWordStart, func(m []int) bool {
+		f := strings.Fields(block[m[2]:m[3]])
+		if len(f) == 0 || len(ports) >= maxProxyPerBlock {
+			return true
+		}
+		where := f[0]
+		if strings.HasPrefix(where, "unix:") {
+			return true
+		}
+		if k := strings.LastIndexByte(where, ':'); k >= 0 {
+			where = where[k+1:] // "192.168.50.5:81", "[::]:8443": the port
+		}
+		port := parsePort(where)
+		ssl := slices.Contains(f[1:], "ssl")
+		if port == 0 || port == 80 || port == 443 && ssl {
+			return true
+		}
+		scheme := ""
+		if ssl {
+			scheme = "https"
+		}
+		if a := (FileAddress{Scheme: scheme, Port: port}); !slices.Contains(ports, a) {
+			ports = append(ports, a)
+		}
+		return true
+	})
+	if len(ports) == 0 {
+		return
+	}
+	n := 0
+	eachMatch(nginxServerNameRe, block, atNginxWordStart, func(m []int) bool {
+		for name := range strings.FieldsSeq(block[m[2]:m[3]]) {
+			name = strings.TrimSuffix(strings.ToLower(name), ".")
+			if n >= maxProxyPerBlock || !validFileHost(name) {
+				continue // a pattern (*.example.com, ~regex), "_", or past the most HOPS reads for one site
+			}
+			n++
+			for _, p := range ports {
+				p.Host = name
+				c.assemble(p)
+			}
+		}
+		return true
+	})
+}
+
 // nginxTarget puts a block's "set" values in a proxy_pass target, and cuts
 // what follows the address (a path, or nginx's own $request_uri). ok is
 // false when a "$" is left in the address itself (a value HOPS can't read).
@@ -1160,7 +1239,10 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 		targets = append(targets, nginxNPMPass)
 	}
 	if len(targets) == 0 {
-		return // a block that forwards nowhere has nothing to pair
+		// A block that forwards nowhere has nothing to pair. When it serves its site itself on a port of its own
+		// (listen 8080), its names are checked at that port (phase 3.7c d6, D7).
+		nginxOwnSites(block, c)
+		return
 	}
 	var names []string
 	eachMatch(nginxServerNameRe, block, atNginxWordStart, func(m []int) bool {
@@ -1378,19 +1460,35 @@ func npmPairs(doc any, c *pairCollector) {
 	if doc == nil {
 		return
 	}
-	var walk func(any, int)
-	walk = func(x any, depth int) {
+	var walk func(any, int, bool)
+	walk = func(x any, depth int, off bool) {
 		if depth > 32 {
 			return
 		}
 		switch t := x.(type) {
 		case []any:
 			for _, e := range t {
-				walk(e, depth+1)
+				walk(e, depth+1, off)
 			}
 		case map[string]any:
 			dn, named := t["domain_names"].([]any)
 			host, forwards := t["forward_host"].(string)
+			if named && forwards && npmTurnedOff(t) {
+				// Turned off in the proxy's settings (phase 3.7c d6, D9): listed once by its names; nothing of it
+				// (its names, the address it forwards to, its locations') is read. Its certificate is still read
+				// below, so the certificate's names aren't taken for sites either.
+				var names []string
+				for _, n := range dn {
+					if s, ok := n.(string); ok {
+						names = append(names, s)
+					}
+				}
+				c.turnOff(names, host)
+				for _, e := range t {
+					walk(e, depth+1, true)
+				}
+				return
+			}
 			switch {
 			case named && !forwards:
 				// Not a proxy host: a certificate's names (or a redirection host's) are no names the proxy
@@ -1405,6 +1503,8 @@ func npmPairs(doc any, c *pairCollector) {
 						c.notSite(s)
 					}
 				}
+			case forwards && !named && off:
+				c.turnOff(nil, host) // a location of a proxy host that is turned off
 			case forwards && !named:
 				// A location of a proxy host: the address it forwards to is checked on its port.
 				if u, ok := npmUpstream(t, host); ok && !loopbackHost(u.Host) {
@@ -1433,11 +1533,22 @@ func npmPairs(doc any, c *pairCollector) {
 				c.add(names, ups)
 			}
 			for _, e := range t {
-				walk(e, depth+1)
+				walk(e, depth+1, off)
 			}
 		}
 	}
-	walk(doc, 0)
+	walk(doc, 0, false)
+}
+
+// npmTurnedOff: an Nginx Proxy Manager proxy host t is turned off ("enabled": false, or 0 as its database keeps it).
+func npmTurnedOff(t map[string]any) bool {
+	switch v := t["enabled"].(type) {
+	case bool:
+		return !v
+	case float64:
+		return v == 0
+	}
+	return false
 }
 
 // npmUpstreamText is the address an Nginx Proxy Manager proxy host (or location) t forwards to, as written:
