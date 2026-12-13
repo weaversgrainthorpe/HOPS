@@ -457,8 +457,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// E2: a backup keeps a file check whole).
 	// 415: scan_results.internet, 0 or 1 (Task R3.7c review S1: an internet site's icon is fetched only from the internet).
 	// 416: scan_results.cert_not_valid, 0 or 1 (Task R3.7c review N1: an internet site whose certificate isn't valid).
-	if len(names) != 416 {
-		t.Errorf("the schema has %d named rules, the design 416", len(names))
+	// 415: scan_result_paths.checked's 0 or 1 went (Task R3.7c d1, owner 2026-12-13: a row's other addresses are
+	// only a path word's finds, each checked).
+	if len(names) != 415 {
+		t.Errorf("the schema has %d named rules, the design 415", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

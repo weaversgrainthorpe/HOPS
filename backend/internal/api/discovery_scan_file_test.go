@@ -297,16 +297,19 @@ func TestAFileCheckReadsUpToTheImportSetting(t *testing.T) {
 	r, c, tables := fileCheckRouterNoOld(t)
 	icon := `ICON="data:image/png;base64,` + strings.Repeat("iVBORw0KGgoAAAANSUhEUgAAAB", 4000) + `"`
 	var b strings.Builder
-	b.WriteString(`<DT><A HREF="http://127.0.0.1:9/" ` + icon + `>Site</A>` + "\n")
-	for b.Len() < 6<<20 {
+	lines := 0
+	for lines == 0 || b.Len() < 6<<20 {
 		b.WriteString(`<DT><A HREF="http://127.0.0.1:9/" ` + icon + `>Site</A>` + "\n")
+		lines++
 	}
 	code, out := uploadCheck(c, b.String())
 	if code != http.StatusCreated {
 		t.Fatalf("6 MB at the default limit: %d %v", code, out)
 	}
-	if found := out["upload"].(map[string]any)["found"]; found != float64(1) {
-		t.Errorf("found %v addresses, want 1 (the pictures are not read)", found)
+	// Each bookmark's address is counted (the same one each time: owner 2026-12-13, a copy is counted and checked
+	// once), and nothing of its picture.
+	if found := out["upload"].(map[string]any)["found"]; found != float64(lines) {
+		t.Errorf("found %v addresses, want %d, one for each bookmark (the pictures are not read)", found, lines)
 	}
 	waitCheckEnded(t, r, &tables)
 }

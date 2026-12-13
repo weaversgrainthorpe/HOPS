@@ -930,7 +930,7 @@ func fileEntryOK(e FileEntry) bool {
 		(e.Reason == "unfinished") == (e.FetchFailure != "") && (e.FetchFailure == "" || contains(FetchFailures, e.FetchFailure)) &&
 		(e.Group == "no-answer" || e.Reason == "redirect-no-answer") == contains(NoAnswerCauses, e.NoAnswer) &&
 		(e.NoAnswer == "" || contains(NoAnswerCauses, e.NoAnswer)) &&
-		(e.Group == "behind") == (e.Name != "") && (e.Reason == "other-path") == (e.Link != "")
+		(e.Group == "behind") == (e.Name != "") && (e.Reason == scanfacts.FileSamePage) == (e.Link != "")
 }
 
 // AddFileEntries adds entries after those already kept, all or nothing.
