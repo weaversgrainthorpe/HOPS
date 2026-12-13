@@ -654,8 +654,30 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		return FileAddress{}, false
 	} else if port == 0 && !hasHomeSuffix(host) && settingNameAt(b, i, j) {
 		return FileAddress{}, false
+	} else if dnsOwnName(host) || spareFileCopy(host) {
+		return FileAddress{}, false
 	}
 	return FileAddress{Host: host, Port: port}, true
+}
+
+// dnsOwnName: a name only a DNS server uses, never a site's (phase 3.7c d5): a reverse-lookup name
+// (10.50.168.192.in-addr.arpa, ….ip6.arpa) or the home zone itself (home.arpa).
+func dnsOwnName(host string) bool {
+	return host == "home.arpa" || host == "in-addr.arpa" || host == "ip6.arpa" ||
+		strings.HasSuffix(host, ".in-addr.arpa") || strings.HasSuffix(host, ".ip6.arpa")
+}
+
+// spareCopyEndings are last labels that mark a spare copy of a file (dnsmasq.conf.example, nginx.conf.orig).
+var spareCopyEndings = map[string]bool{
+	"example": true, "sample": true, "orig": true, "old": true, "dist": true, "template": true, "disabled": true,
+	"new": true, "save": true, "backup": true,
+}
+
+// spareFileCopy: a file's name with a spare copy's ending (dnsmasq.conf.example): a file ending before it.
+func spareFileCopy(host string) bool {
+	labels := strings.Split(host, ".")
+	n := len(labels)
+	return n >= 3 && spareCopyEndings[labels[n-1]] && fileWordEndings[labels[n-2]]
 }
 
 // settingNameAt: the word at b[i:j] is where a setting's name goes, so it is one (server.port, light.kitchen,

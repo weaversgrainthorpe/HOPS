@@ -243,3 +243,33 @@ func TestExtractBlockedNamesArentSites(t *testing.T) {
 		}
 	}
 }
+
+// A local DNS server's own names are never a site: a reverse-lookup name (10.50.168.192.in-addr.arpa), the home
+// zone itself (home.arpa), and a spare copy of a settings file (dnsmasq.conf.example).
+func TestSampleDNSServerNamesArentSites(t *testing.T) {
+	// The 127.0.0.1 it listens on is still read (left to the owner, d5's report).
+	checkSample(t, sampleWant{file: "dnsmasq.conf", addrs: []string{
+		"|127.0.0.1|0|", "|192.168.50.2|0|", "|192.168.50.1|0|", "|192.168.50.10|0|", "|192.168.50.11|0|", "|nas.lan|0|",
+		"|grafana.lan|0|", "|192.168.50.21|0|", "|jellyfin.lan|0|", "|192.168.50.20|0|", "|photos.lan|0|",
+	}})
+	checkSample(t, sampleWant{file: "unbound.conf", addrs: []string{
+		"|127.0.0.1|0|", "|nas.home.arpa|0|", "|192.168.50.10|0|", "|pve01.home.arpa|0|", "|192.168.50.11|0|",
+		"|nas6.home.arpa|0|",
+	}})
+}
+
+func TestExtractDNSServerNamesArentSites(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"ptr-record=10.50.168.192.in-addr.arpa,nas.lan\n", "|nas.lan|0|"},
+		{"local-zone: 0.0.d.f.ip6.arpa. static\n", ""},
+		{"private-domain: \"home.arpa\"\n", ""},
+		{"See dnsmasq.conf.example and nginx.conf.orig\n", ""},
+		// Still read: a name under the home zone, a site whose name holds a file-like word.
+		{"nas.home.arpa conf.example.com\n", "|nas.home.arpa|0| |conf.example.com|0|"},
+	} {
+		got := fmt.Sprint(hostPorts(ExtractAddresses(c.text)))
+		if want := "[" + c.want + "]"; got != want {
+			t.Errorf("%q: got %s, want %s", c.text, got, want)
+		}
+	}
+}
