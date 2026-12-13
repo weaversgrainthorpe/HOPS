@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '$lib/generated/wire';
-import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError } from './api';
+import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions } from './api';
 import { KEPT_HEADER, isKept } from './swCache';
 
 describe('getCSRFToken', () => {
@@ -528,5 +528,34 @@ describe('login: only the password', () => {
 		const err = (await login('wrong').catch((e: Error) => e)) as Error;
 		expect(err.message).toBe("That password is wrong, so you aren't signed in. Check it and try again.");
 		expect(err.message).not.toMatch(/user ?name/i);
+	});
+});
+
+// Phase 3.8 a4: the scripts list is asked live and never stored. HOPS answers {listing, at} or {problem} only.
+describe('getHelperActions', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	const answer = (body: unknown) =>
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+	it('a live list comes with when HOPS got it', async () => {
+		const listing = { folder: '/home/jo/HOPS actions', actions: [], ignored: [] };
+		answer({ listing, at: '2026-12-13T10:00:00Z' });
+		expect(await getHelperActions('h1')).toEqual({ listing, stale: false, at: '2026-12-13T10:00:00Z' });
+	});
+
+	it('a problem comes with no list', async () => {
+		answer({ problem: 'Couldn\'t reach "pgdev" — it isn\'t connected to HOPS. Check it is switched on and the HOPS helper is running.' });
+		const v = await getHelperActions('h1');
+		expect(v.listing).toBeNull();
+		expect(v.at).toBeNull();
+		expect(v.stale).toBe(true);
+		expect(v.problem).toContain("Couldn't reach");
+	});
+
+	it('anything else is unreadable, never an empty list', async () => {
+		for (const body of [{}, { listing: null, at: null }, { listing: { folder: '' } }, { problem: '' }, []]) {
+			answer(body);
+			await expect(getHelperActions('h1')).rejects.toThrow("HOPS's answer isn't readable.");
+		}
 	});
 });

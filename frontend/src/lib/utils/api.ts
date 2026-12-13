@@ -1524,11 +1524,24 @@ export async function removeHelperComputer(id: string, opts: { force?: boolean }
   await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}${opts.force ? '?force=1' : ''}`, { method: 'DELETE' });
 }
 
-/** GET /api/helpers/{id}/actions: its actions, live or the last list HOPS saw. */
+/**
+ * GET /api/helpers/{id}/actions: its scripts list, asked live and never stored. HOPS answers either the listing
+ * with when it got it, or only a problem (no list). Anything else is unreadable. Until phase 3.8 a5/a6 rework the
+ * screens, `stale` is true for a problem-only answer, so they show the problem and no list.
+ */
 export async function getHelperActions(id: string): Promise<ActionsView> {
-  const b = (await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}/actions`)) as ActionsView;
-  if (!b || typeof b !== 'object' || typeof b.stale !== 'boolean') throw new Error("HOPS's answer isn't readable.");
-  return b;
+  const b = (await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}/actions`)) as {
+    listing?: ActionsView['listing'];
+    at?: unknown;
+    problem?: unknown;
+  };
+  if (b && typeof b === 'object' && typeof b.problem === 'string' && b.problem && b.listing === undefined) {
+    return { listing: null, stale: true, at: null, problem: b.problem };
+  }
+  if (b && typeof b === 'object' && b.listing && typeof b.listing === 'object' && typeof b.at === 'string') {
+    return { listing: b.listing, stale: false, at: b.at };
+  }
+  throw new Error("HOPS's answer isn't readable.");
 }
 
 // Settings › Backups. The shapes are the server's own (generated), used as they are sent.

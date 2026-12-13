@@ -59,7 +59,7 @@ export interface IgnoredFile {
 	file: string;
 	reason: string;
 }
-/** GET /api/helpers/{id}/actions: live, or the last list HOPS saw (stale, with why). */
+/** GET /api/helpers/{id}/actions as the screens read it: the live list, or (stale) only why there is none. */
 export interface ActionsView {
 	listing: { folder: string; actions: ActionItem[]; ignored: IgnoredFile[]; folderError?: string } | null;
 	stale: boolean;

@@ -14,7 +14,7 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	const listed = [pc('e2e01', 'menu-pc', true), pc('e2e02', 'other-pc', false)];
 	await page.route('**/api/helpers', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: listed }) : r.continue()));
 	await page.route('**/api/helpers/*/actions', (r) =>
-		r.fulfill({ json: { listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, stale: false, at: null } }));
+		r.fulfill({ json: { listing: { folder: '/home/jo/HOPS actions', actions: [{ name: 'backup', file: 'backup.sh' }], ignored: [] }, at: new Date().toISOString() } }));
 	await page.route('**/api/helpers/codes', (r) => r.fulfill({ json: { code: 'E2E0-E2E0-E2E0-E2E0', expiresAt: new Date(Date.now() + 3600_000).toISOString() } }));
 	await page.goto('/settings/helpers');
 	const menuPc = page.getByRole('listitem', { name: 'menu-pc' });
