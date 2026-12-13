@@ -1,0 +1,316 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"sort"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+)
+
+// The export file (design §4.4, decision 17): one JSON file that mirrors the model. It carries the dashboards'
+// trees, the icon and background entries they use (with their names and categories), the categories those
+// entries are in, and the bytes of every picture of yours among them, by fingerprint. A built-in is written by
+// its key only, never its picture. The "yours:<id>" pointers in the file (in the trees, the entries and the
+// categories) are local to the file: an import gives each one a fresh id.
+
+// ExportFormat and ExportVersion are the file's two markers: what it is, and its one version number.
+const (
+	ExportFormat  = "hops"
+	ExportVersion = 1
+)
+
+// ExportScope is what an export holds: every dashboard (DashboardID empty) or the one with that id.
+type ExportScope struct {
+	DashboardID string
+}
+
+// Export is the export file.
+type Export struct {
+	Format               string            `json:"format"`
+	Version              int               `json:"version"`
+	ExportedAt           string            `json:"exportedAt"` // UTC, with a Z (tenet 13)
+	Dashboards           []*Dashboard      `json:"dashboards"`
+	Icons                []ExportEntry     `json:"icons"`
+	Backgrounds          []ExportEntry     `json:"backgrounds"`
+	IconCategories       []ExportCategory  `json:"iconCategories"`
+	BackgroundCategories []ExportCategory  `json:"backgroundCategories"`
+	Pictures             map[string]string `json:"pictures"` // fingerprint (sha256) → the picture's bytes in base64
+}
+
+// ExportEntry is one icon or background the file's dashboards (or its categories) use.
+type ExportEntry struct {
+	Ref    string `json:"ref"`             // a built-in's key, or "yours:<id>" (local to the file)
+	Name   string `json:"name,omitempty"`  // yours always; a built-in's only if changed
+	Colour string `json:"color,omitempty"` // a built-in set icon's colour, if changed
+	// Category is the category's ref (a built-in category's key or "yours:<id>"): yours always; a built-in's
+	// only if changed.
+	Category string `json:"category,omitempty"`
+	// Picture and MediaType: a picture of yours's fingerprint and kind; its bytes are Pictures[Picture]
+	// unless it is in the export's Missing list.
+	Picture   string `json:"picture,omitempty"`
+	MediaType string `json:"mediaType,omitempty"`
+}
+
+// ExportCategory is one category an entry in the file is in.
+type ExportCategory struct {
+	Ref  string `json:"ref"`            // a built-in category's key, or "yours:<id>" (local to the file)
+	Name string `json:"name,omitempty"` // yours always; a built-in's only if changed
+	Icon string `json:"icon,omitempty"` // "none", a built-in icon's key or "yours:<id>"; absent = nothing chosen
+}
+
+// Exported is what ExportFile made: the file, and every picture of yours it uses whose bytes HOPS couldn't put
+// in it (R2: never dropped quietly; the caller tells the admin).
+type Exported struct {
+	File    *Export
+	Missing []MissingPicture
+}
+
+// MissingPicture is a picture of yours the file uses but doesn't carry: its entry is in the file, its bytes
+// aren't.
+type MissingPicture struct {
+	List    string // "icons" or "backgrounds"
+	Ref     string // the entry's ref in the file
+	Name    string // the entry's name
+	Picture string // its fingerprint
+	Reason  string // plain: MissingGone, MissingUnreadable or MissingChanged
+}
+
+// Why a picture's bytes aren't in the file, in plain words.
+const (
+	MissingGone       = "the file is missing from the data folder"
+	MissingUnreadable = "could not be read"
+	MissingChanged    = "the file in the data folder isn't the picture HOPS saved: it has been changed or damaged"
+)
+
+// exportFailed is the plain words of an export that couldn't be made.
+const exportFailed = "couldn't export the dashboards. Try again; if it keeps happening, restart HOPS from " +
+	"Settings › Global settings"
+
+// exportNoDashboard is the plain words of an export of a dashboard that isn't there.
+const exportNoDashboard = "couldn't export the dashboard: it isn't there; it may have been deleted. Reload the page " +
+	"and choose it again"
+
+// ExportFile builds the export file for scope from the tables, in one read transaction (so a save in between can't
+// give a mixed file), and the pictures of yours from pics. at is the moment of the export. Reading never writes.
+func ExportFile(ctx context.Context, db *sql.DB, pics *Pictures, scope ExportScope, at time.Time) (*Exported, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, failure(exportFailed, "starting the read", err)
+	}
+	defer func() { _ = tx.Rollback() }() // a read: nothing to keep
+	index, err := readIndex(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, e := range index {
+		if scope.DashboardID == "" || e.ID == scope.DashboardID {
+			ids = append(ids, e.ID)
+		}
+	}
+	if scope.DashboardID != "" && len(ids) == 0 {
+		return nil, &Failure{What: exportNoDashboard, Technical: "no dashboard " + trunc(scope.DashboardID), Err: ErrNoDashboard}
+	}
+	file := &Export{Format: ExportFormat, Version: ExportVersion, ExportedAt: hopstime.Stamp(at),
+		Dashboards: []*Dashboard{}, Icons: []ExportEntry{}, Backgrounds: []ExportEntry{},
+		IconCategories: []ExportCategory{}, BackgroundCategories: []ExportCategory{}, Pictures: map[string]string{}}
+	icons, backgrounds := map[int64]bool{}, map[int64]bool{}
+	for _, id := range ids {
+		tree, st, err := assemble(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		file.Dashboards = append(file.Dashboards, tree.Dashboard)
+		for _, i := range st.icons {
+			icons[i] = true
+		}
+		for _, b := range st.pictures {
+			backgrounds[b] = true
+		}
+	}
+	x := &exporter{ctx: ctx, q: tx, file: file, iconCats: map[int64]*exportCat{}, bgCats: map[int64]*exportCat{},
+		iconDone: map[int64]bool{}}
+	for id := range backgrounds {
+		if err := x.entry(backgroundList, id); err != nil {
+			return nil, err
+		}
+	}
+	// Icons: those the dashboards use, then any a category in the file has, until no new one appears (a category's
+	// icon is in a category too).
+	todo := sortedIDs(icons)
+	for len(todo) > 0 {
+		id := todo[0]
+		todo = todo[1:]
+		if x.iconDone[id] {
+			continue
+		}
+		x.iconDone[id] = true
+		if err := x.entry(iconList, id); err != nil {
+			return nil, err
+		}
+		todo = append(todo, x.newIcons...)
+		x.newIcons = nil
+	}
+	sortEntries(file.Icons)
+	sortEntries(file.Backgrounds)
+	file.IconCategories = sortedCats(x.iconCats)
+	file.BackgroundCategories = sortedCats(x.bgCats)
+
+	out := &Exported{File: file}
+	for _, l := range []struct {
+		name    string
+		entries []ExportEntry
+	}{{"backgrounds", file.Backgrounds}, {"icons", file.Icons}} {
+		for _, e := range l.entries {
+			if e.Picture == "" {
+				continue
+			}
+			if _, done := file.Pictures[e.Picture]; done {
+				continue
+			}
+			b, reason := pics.readPicture(e.Picture, e.MediaType)
+			if reason != "" {
+				out.Missing = append(out.Missing, MissingPicture{List: l.name, Ref: e.Ref, Name: e.Name, Picture: e.Picture, Reason: reason})
+				continue
+			}
+			file.Pictures[e.Picture] = base64.StdEncoding.EncodeToString(b)
+		}
+	}
+	return out, nil
+}
+
+// exporter gathers the entries and categories an export uses, reading each row once.
+type exporter struct {
+	ctx      context.Context
+	q        querier
+	file     *Export
+	iconCats map[int64]*exportCat
+	bgCats   map[int64]*exportCat
+	iconDone map[int64]bool
+	newIcons []int64 // icons a category added to the file needs, still to read
+}
+
+// exportCat is a category in the file, with its place among yours (built-ins have none).
+type exportCat struct {
+	cat      ExportCategory
+	position sql.NullInt64
+}
+
+// entry adds the icon or background row id of list to the file, with its category.
+func (x *exporter) entry(list pictureList, id int64) error {
+	what := "an icon"
+	if list.table == "backgrounds" {
+		what = "a background"
+	}
+	colour := "e.colour"
+	if list.table == "backgrounds" {
+		colour = "NULL"
+	}
+	var key, name, col, sha, media sql.NullString
+	var cat sql.NullInt64
+	err := x.q.QueryRowContext(x.ctx, `SELECT e.builtin_key, e.name, `+colour+`, e.category_id, e.picture_sha256, pf.media_type
+FROM `+list.table+` e LEFT JOIN picture_files pf ON pf.sha256 = e.picture_sha256 WHERE e.id = ?`, id).
+		Scan(&key, &name, &col, &cat, &sha, &media)
+	if err != nil {
+		return failure(exportFailed, fmt.Sprintf("reading %s (row %d)", what, id), err)
+	}
+	e := ExportEntry{Ref: pictureRef(key, id), Name: name.String, Colour: col.String, Picture: sha.String, MediaType: media.String}
+	if cat.Valid {
+		if e.Category, err = x.category(list, cat.Int64); err != nil {
+			return err
+		}
+	}
+	if list.table == "backgrounds" {
+		x.file.Backgrounds = append(x.file.Backgrounds, e)
+	} else {
+		x.file.Icons = append(x.file.Icons, e)
+	}
+	return nil
+}
+
+// category adds category row id of list's category table to the file (once), and is its ref.
+func (x *exporter) category(list pictureList, id int64) (string, error) {
+	cats := x.iconCats
+	if list.table == "backgrounds" {
+		cats = x.bgCats
+	}
+	if c, done := cats[id]; done {
+		return c.cat.Ref, nil
+	}
+	var key, name, choice, iconKey sql.NullString
+	var iconID, position sql.NullInt64
+	err := x.q.QueryRowContext(x.ctx, `SELECT c.builtin_key, c.name, c.icon_choice, c.icon_id, ic.builtin_key, c.position
+FROM `+list.categories+` c LEFT JOIN icons ic ON ic.id = c.icon_id WHERE c.id = ?`, id).
+		Scan(&key, &name, &choice, &iconID, &iconKey, &position)
+	if err != nil {
+		return "", failure(exportFailed, fmt.Sprintf("reading a category of %s (row %d)", list.categories, id), err)
+	}
+	c := &exportCat{cat: ExportCategory{Ref: pictureRef(key, id), Name: name.String, Icon: iconRef(choice, iconKey, iconID)},
+		position: position}
+	cats[id] = c
+	if iconID.Valid && !x.iconDone[iconID.Int64] {
+		x.newIcons = append(x.newIcons, iconID.Int64)
+	}
+	return c.cat.Ref, nil
+}
+
+// readPicture is the picture sha's bytes from the pictures folder, or why they couldn't be had (plain words).
+func (p *Pictures) readPicture(sha, media string) ([]byte, string) {
+	b, err := os.ReadFile(p.path(sha, media)) // #nosec G304 -- a picture's file in HOPS's own pictures folder, named by its fingerprint
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, MissingGone
+	case err != nil:
+		return nil, MissingUnreadable
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != sha {
+		return nil, MissingChanged
+	}
+	return b, ""
+}
+
+func sortedIDs(m map[int64]bool) []int64 {
+	out := make([]int64, 0, len(m))
+	for id := range m {
+		out = append(out, id)
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a] < out[b] })
+	return out
+}
+
+func sortEntries(es []ExportEntry) {
+	sort.Slice(es, func(a, b int) bool { return es[a].Ref < es[b].Ref })
+}
+
+// sortedCats is the categories in the file: the built-ins by key, then yours in their order.
+func sortedCats(m map[int64]*exportCat) []ExportCategory {
+	all := make([]*exportCat, 0, len(m))
+	for _, c := range m {
+		all = append(all, c)
+	}
+	sort.Slice(all, func(a, b int) bool {
+		x, y := all[a], all[b]
+		if x.position.Valid != y.position.Valid {
+			return !x.position.Valid
+		}
+		if x.position.Valid {
+			return x.position.Int64 < y.position.Int64
+		}
+		return x.cat.Ref < y.cat.Ref
+	})
+	out := make([]ExportCategory, len(all))
+	for i, c := range all {
+		out[i] = c.cat
+	}
+	return out
+}
