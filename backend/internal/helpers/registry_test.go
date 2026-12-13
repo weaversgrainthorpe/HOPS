@@ -83,18 +83,49 @@ func TestRegistryListActions(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	l, err := r.ListActions(ctx, "h1")
+	l, err := r.ListActions(ctx, "h1", time.Hour)
 	if err != nil || string(l) != `{"x":1}` {
 		t.Fatalf("ListActions = %s %v", l, err)
 	}
-	if _, err := r.ListActions(ctx, "h2"); !errors.Is(err, ErrOffline) {
+	if _, err := r.ListActions(ctx, "h2", time.Hour); !errors.Is(err, ErrOffline) {
 		t.Errorf("offline: %v", err)
 	}
-	// No answer: ctx ends it.
+	// The asker went (its request ended): ctx ends it.
 	short, cancel2 := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel2()
-	if _, err := r.ListActions(short, "h1"); !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("no answer: %v", err)
+	if _, err := r.ListActions(short, "h1", time.Hour); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("asker gone: %v", err)
+	}
+}
+
+// No answer within the wait (its timer from After, injected here): ErrNoAnswer, said apart from offline. A
+// listing that comes after is handed to nobody (Deliver false): HOPS doesn't wait for it or keep it.
+func TestRegistryListActionsNoAnswer(t *testing.T) {
+	r := NewRegistry()
+	fire := make(chan time.Time, 1)
+	waits := make(chan time.Duration, 1)
+	r.After = func(d time.Duration) <-chan time.Time { waits <- d; return fire }
+	c := r.Connect("h1")
+	asked := make(chan string, 1)
+	go func() {
+		cmd := <-c.Commands()
+		asked <- cmd.ID
+		fire <- time.Now()
+	}()
+	if _, err := r.ListActions(context.Background(), "h1", 10*time.Second); !errors.Is(err, ErrNoAnswer) || errors.Is(err, ErrOffline) {
+		t.Fatalf("no answer: %v", err)
+	}
+	if d := <-waits; d != 10*time.Second {
+		t.Errorf("waited %s, want 10s", d)
+	}
+	if r.Deliver("h1", <-asked, Listing(`{"late":true}`)) {
+		t.Error("a listing that came after HOPS stopped waiting was handed on")
+	}
+	r.mu.Lock()
+	n := len(r.pending)
+	r.mu.Unlock()
+	if n != 0 {
+		t.Errorf("%d list requests still pending", n)
 	}
 }
 

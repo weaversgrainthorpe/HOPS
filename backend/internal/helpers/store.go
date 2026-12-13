@@ -1,7 +1,7 @@
 // Package helpers is HOPS's side of the HOPS helper: the wire's shapes, the
 // pairing's codes, secrets and Move keys, the computers' live links
-// (Registry) and the script runs HOPS brokers to them by tile (Runs, in
-// memory only). The paired computers themselves are kept in the tables
+// (Registry), each one's scripts list asked live and never stored (Registry.ListActions), and the script runs
+// HOPS brokers to them by tile (Runs, in memory only). The paired computers themselves are kept in the tables
 // (store/helpers.go, since phase 3.8 a2); Runs reads them through Computers.
 //
 // A helper pairs once with a one-time code an admin minted and gets a
@@ -16,19 +16,17 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// Schema is the helpers tables (database.go creates them; tests use it too).
+// Schema is the old copy's helpers tables, kept so database.go still makes them for old data until phase 3.12.
+// Nothing reads or writes them since phase 3.8: the computers are in the tables (store/helpers.go), and a
+// computer's scripts list is asked live and never stored (api/helpers_link.go).
 var Schema = []string{
 	`CREATE TABLE IF NOT EXISTS helpers (
 		id           TEXT PRIMARY KEY,
@@ -109,15 +107,6 @@ type Hello struct {
 	MoveProof string `json:"moveProof,omitempty"`
 }
 
-// Store is what is left of the old copy's helpers table: the last scripts list each computer sent (SaveActions,
-// Actions), until phase 3.8 a4 asks for it live and never stores it.
-type Store struct {
-	db *sql.DB
-}
-
-// NewStore returns a store on db (whose tables database.go made).
-func NewStore(db *sql.DB) *Store { return &Store{db: db} }
-
 // HashOf is the SHA-256 of s: how a pairing code and a helper's secret are stored (never in clear).
 func HashOf(s string) []byte {
 	h := sha256.Sum256([]byte(s))
@@ -161,21 +150,6 @@ func NewSecret() (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
-}
-
-// dbTime is a moment as this store writes it: fixed width (hopstime.StampFixed), because pairing codes'
-// expiry is compared as text in SQL (expires_at > ?), and fixed width makes text order time order.
-func dbTime(t time.Time) string { return hopstime.StampFixed(t) }
-
-// parseTime reads a stored moment in any form HOPS has written, through the one reader.
-func parseTime(s sql.NullString) *time.Time {
-	if !s.Valid || s.String == "" {
-		return nil
-	}
-	if t, ok := hopstime.Parse(s.String); ok {
-		return &t
-	}
-	return nil
 }
 
 // NewPairingCode is a new pairing code: 16 characters of Crockford's base32 (80 bits), in groups of four
@@ -238,36 +212,4 @@ func ParseAuth(header string) (id, secret string, ok bool) {
 	}
 	id, secret, ok = strings.Cut(strings.TrimSpace(header[len(authScheme):]), ".")
 	return id, secret, ok && id != "" && secret != ""
-}
-
-func (s *Store) affectOne(q string, args ...any) error {
-	res, err := s.db.Exec(q, args...)
-	if err != nil {
-		return fmt.Errorf("updating helper: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-// SaveActions keeps a helper's latest actions listing.
-func (s *Store) SaveActions(id string, listing json.RawMessage, now time.Time) error {
-	return s.affectOne(`UPDATE helpers SET actions_json = ?, actions_at = ? WHERE id = ?`, string(listing), dbTime(now), id)
-}
-
-// Actions returns the last actions listing HOPS saw (nil if none) and when.
-func (s *Store) Actions(id string) (json.RawMessage, *time.Time, error) {
-	var raw, at sql.NullString
-	err := s.db.QueryRow(`SELECT actions_json, actions_at FROM helpers WHERE id = ?`, id).Scan(&raw, &at)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, nil, fmt.Errorf("reading helper actions: %w", err)
-	}
-	if !raw.Valid || raw.String == "" {
-		return nil, nil, nil
-	}
-	return json.RawMessage(raw.String), parseTime(at), nil
 }

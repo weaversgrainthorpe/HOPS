@@ -22,9 +22,12 @@ var (
 	// ErrOutdated: the helper speaks another link protocol; it gets no
 	// commands.
 	ErrOutdated = errors.New("the helper is too old (or too new) for this HOPS")
+	// ErrNoAnswer: the helper is connected but didn't answer a list request within the wait.
+	ErrNoAnswer = errors.New("the computer didn't answer in time")
 )
 
-// Listing is a helper's actions listing, as the helper sent it.
+// Listing is a helper's actions listing, as the helper sent it. It passes through memory only, to whoever asked
+// (ListActions); HOPS never stores it.
 type Listing = json.RawMessage
 
 // Command is one line of a link.
@@ -65,6 +68,8 @@ type Registry struct {
 	OnGone func(helperID string)
 	// NewTicker makes the ping ticker; tests inject their own.
 	NewTicker func(d time.Duration) (<-chan time.Time, func())
+	// After makes a list request's wait (ListActions); tests inject their own.
+	After func(d time.Duration) <-chan time.Time
 
 	mu      sync.Mutex
 	gen     uint64
@@ -86,6 +91,7 @@ func NewRegistry() *Registry {
 			t := time.NewTicker(d)
 			return t.C, t.Stop
 		},
+		After:   time.After,
 		conns:   map[string]*Conn{},
 		grace:   map[string]*time.Timer{},
 		pending: map[string]pendingList{},
@@ -225,9 +231,9 @@ func (r *Registry) send(helperID string, cmd Command) (uint64, error) {
 	}
 }
 
-// ListActions asks an online helper for its actions listing and waits for
-// it until ctx ends.
-func (r *Registry) ListActions(ctx context.Context, helperID string) (Listing, error) {
+// ListActions asks an online helper for its actions listing and waits for it at most wait (ErrNoAnswer), or
+// until ctx ends (the asker went: ctx's error). A listing that comes after is handed to nobody (Deliver).
+func (r *Registry) ListActions(ctx context.Context, helperID string, wait time.Duration) (Listing, error) {
 	reqID, err := NewID()
 	if err != nil {
 		return nil, err
@@ -247,13 +253,15 @@ func (r *Registry) ListActions(ctx context.Context, helperID string) (Listing, e
 	select {
 	case l := <-ch:
 		return l, nil
+	case <-r.After(wait):
+		return nil, ErrNoAnswer
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
 }
 
 // Deliver hands a helper's actions report to whoever asked. False: nobody
-// from that helper is waiting for it (late, or not asked).
+// from that helper is waiting for it (late, or not asked); the caller drops it.
 func (r *Registry) Deliver(helperID, reqID string, l Listing) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()

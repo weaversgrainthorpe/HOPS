@@ -23,8 +23,8 @@ import (
 // *HelperRefusal (plain words apart from the detail, R4); anything else that goes wrong is a *Failure. Every
 // change is one transaction: a failure partway changes nothing (a refused move leaves its code unused).
 //
-// Since phase 3.8 a2 HOPS's helper routes run on these (api/helpers_link.go); the old helpers.Store keeps only the
-// stored scripts list until step a4.
+// Since phase 3.8 a2 HOPS's helper routes run on these (api/helpers_link.go); since a4 nothing of the old copy's
+// helpers table is read or written.
 
 // The longest of each thing HOPS keeps, in characters. A longer name or fact is shortened to it (and a fact's
 // unreadable bytes replaced, one spelling: "\uFFFD"), flagged, and the flag STORED with it (name_shortened,

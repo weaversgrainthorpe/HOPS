@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -642,50 +643,252 @@ func TestHelperReportBodyCap(t *testing.T) {
 	}
 }
 
+// actionsAnswer is GET /api/helpers/{id}/actions's answer, read strictly: which keys it has, and each one.
+func (g *helperRig) actions(id string) (int, map[string]json.RawMessage) {
+	g.t.Helper()
+	w := g.admin("GET", "/api/helpers/"+id+"/actions", "")
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		g.t.Fatalf("actions answer %d %s: %v", w.Code, w.Body, err)
+	}
+	return w.Code, m
+}
+
+// answerKeys is m's keys, sorted, joined by commas.
+func answerKeys(m map[string]json.RawMessage) string {
+	var ks []string
+	for k := range m {
+		ks = append(ks, k)
+	}
+	sort.Strings(ks)
+	return strings.Join(ks, ",")
+}
+
+// actionsProblem is the answer's problem: it must be the only key (no list, no time: nothing old shown as current).
+func actionsProblem(t *testing.T, code int, m map[string]json.RawMessage) string {
+	t.Helper()
+	if code != http.StatusOK || answerKeys(m) != "problem" {
+		t.Fatalf("want only a problem, got %d %v", code, answerKeys(m))
+	}
+	var p string
+	json.Unmarshal(m["problem"], &p)
+	return p
+}
+
+// answerList is the fake helper answering HOPS's next list request with listing.
+func (f *fakeHelper) answerList(listing any) {
+	f.g.t.Helper()
+	c := f.next()
+	if c.Type != "list" || c.ID == "" {
+		f.g.t.Fatalf("command %+v", c)
+	}
+	if w := f.report(map[string]any{"actions": map[string]any{"id": c.ID, "listing": listing}}); w.Code != http.StatusNoContent {
+		f.g.t.Fatalf("actions report: %d %s", w.Code, w.Body)
+	}
+}
+
+// askActions asks for f's scripts list in the background, the fake helper answering (or not) meanwhile.
+func (g *helperRig) askActions(id string) chan [2]any {
+	done := make(chan [2]any, 1)
+	go func() {
+		code, m := g.actions(id)
+		done <- [2]any{code, m}
+	}()
+	return done
+}
+
+// The scripts list is asked live and never stored (phase 3.8 a4): a live answer is the listing with when
+// (now, UTC with Z) and nothing else; when the computer then doesn't answer, the answer is only the problem,
+// never the list it sent before; an unknown computer is 404.
 func TestHelperActionsLiveThenStale(t *testing.T) {
+	g := newHelperRig(t)
+	fire := make(chan time.Time, 1)
+	g.rt.helperReg.After = func(time.Duration) <-chan time.Time { return fire }
+	f := g.newHelper()
+	f.link(1)
+	before := time.Now().UTC()
+	done := g.askActions(f.id)
+	f.answerList(map[string]any{"folder": "/home/jo/HOPS actions", "actions": []any{map[string]string{"name": "say-hello"}}, "ignored": []any{}})
+	got := <-done
+	code, live := got[0].(int), got[1].(map[string]json.RawMessage)
+	if code != 200 || answerKeys(live) != "at,listing" || !strings.Contains(string(live["listing"]), "say-hello") {
+		t.Fatalf("live: %d %v", code, live)
+	}
+	var at string
+	json.Unmarshal(live["at"], &at)
+	when, err := time.Parse(time.RFC3339Nano, at)
+	if !strings.HasSuffix(at, "Z") || err != nil || when.Before(before.Add(-time.Second)) || when.After(time.Now().Add(time.Second)) {
+		t.Errorf("at %q is not now in UTC with Z", at)
+	}
+
+	// Asked again, it doesn't answer: the problem only, no old list.
+	done = g.askActions(f.id)
+	if c := f.next(); c.Type != "list" {
+		t.Fatalf("command %+v", c)
+	}
+	fire <- time.Now()
+	got = <-done
+	if p := actionsProblem(t, got[0].(int), got[1].(map[string]json.RawMessage)); strings.Contains(p, "say-hello") || p == "" {
+		t.Errorf("after a failure: %q", p)
+	}
+	if code, _ := g.actions("nope"); code != http.StatusNotFound {
+		t.Errorf("unknown: %d", code)
+	}
+}
+
+// A computer that isn't connected: "Couldn't reach" and why, with what to check; no list.
+func TestHelperActionsOfflineSaysCouldntReach(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	code, m := g.actions(f.id)
+	if p := actionsProblem(t, code, m); p != "Couldn't reach \"pgdev\" — it isn't connected to HOPS. Check it is switched on and the HOPS helper is running." {
+		t.Errorf("offline: %q", p)
+	}
+}
+
+// A helper that speaks another link protocol: the existing words to update it; no list.
+func TestHelperActionsOutdatedSaysUpdate(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	f.link(2)
+	code, m := g.actions(f.id)
+	if p := actionsProblem(t, code, m); p != runErrorText(helpers.CodeOutdated, "pgdev") {
+		t.Errorf("outdated: %q", p)
+	}
+}
+
+// No answer within 10 seconds (the timer injected): "Couldn't reach" with that why; no list. Its listing coming
+// after is taken (204) but handed to nobody and kept nowhere, and logged: the next ask, again unanswered, has no list.
+func TestHelperActionsNoAnswerWithin10Seconds(t *testing.T) {
+	rec := &warnRecorder{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(rec))
+	defer slog.SetDefault(prev)
+	g := newHelperRig(t)
+	fire := make(chan time.Time, 1)
+	waits := make(chan time.Duration, 4)
+	g.rt.helperReg.After = func(d time.Duration) <-chan time.Time { waits <- d; return fire }
+	f := g.newHelper()
+	f.link(1)
+	done := g.askActions(f.id)
+	c := f.next()
+	if c.Type != "list" {
+		t.Fatalf("command %+v", c)
+	}
+	fire <- time.Now()
+	got := <-done
+	const words = "Couldn't reach \"pgdev\" — it didn't answer within 10 seconds. Check it is switched on and the HOPS helper is running."
+	if p := actionsProblem(t, got[0].(int), got[1].(map[string]json.RawMessage)); p != words {
+		t.Errorf("no answer: %q", p)
+	}
+	if d := <-waits; d != 10*time.Second {
+		t.Errorf("waited %s, want 10s", d)
+	}
+	if w := f.report(map[string]any{"actions": map[string]any{"id": c.ID, "listing": map[string]any{"folder": "/f", "actions": []any{map[string]string{"name": "late-one"}}}}}); w.Code != http.StatusNoContent {
+		t.Fatalf("late report: %d %s", w.Code, w.Body)
+	}
+	logged := false
+	rec.mu.Lock()
+	for _, r := range rec.recs {
+		if strings.Contains(r["msg"].String(), "after HOPS stopped waiting") && r["helper"].String() == f.id {
+			logged = true
+		}
+	}
+	rec.mu.Unlock()
+	if !logged {
+		t.Error("the late list wasn't logged")
+	}
+	var n int
+	if err := g.sdb.QueryRow(`SELECT count(*) FROM helpers WHERE id = ?`, f.id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("helper row: %d %v", n, err)
+	}
+	if strings.Contains(dumpTablesText(t, g.sdb), "late-one") || strings.Contains(dumpTablesText(t, g.db), "late-one") {
+		t.Error("the late list was stored")
+	}
+	done = g.askActions(f.id)
+	if c := f.next(); c.Type != "list" {
+		t.Fatalf("command %+v", c)
+	}
+	fire <- time.Now()
+	got = <-done
+	if p := actionsProblem(t, got[0].(int), got[1].(map[string]json.RawMessage)); p != words {
+		t.Errorf("asked again: %q", p)
+	}
+}
+
+// dumpTablesText is every text cell of every table in db, joined: to prove a value is stored nowhere.
+func dumpTablesText(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'table'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		names = append(names, n)
+	}
+	rows.Close()
+	if len(names) == 0 {
+		t.Fatal("no tables to read")
+	}
+	var b strings.Builder
+	for _, n := range names {
+		rs, err := db.Query(`SELECT * FROM "` + n + `"`)
+		if err != nil {
+			t.Fatalf("reading %s: %v", n, err)
+		}
+		cols, _ := rs.Columns()
+		for rs.Next() {
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			rs.Scan(ptrs...)
+			for _, v := range vals {
+				switch x := v.(type) {
+				case string:
+					b.WriteString(x)
+				case []byte:
+					b.Write(x)
+				}
+				b.WriteByte(' ')
+			}
+		}
+		rs.Close()
+	}
+	return b.String()
+}
+
+// Reached, and its folder holds no scripts: the listing (no actions) with when, never a problem; and reached
+// but its folder couldn't be read: the listing with folderError, never a problem. Each said apart from
+// "Couldn't reach" by its own fields.
+func TestHelperActionsReachedEmptyAndFolderUnreadable(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
 	f.link(1)
-	done := make(chan *httptest.ResponseRecorder)
-	go func() { done <- g.admin("GET", "/api/helpers/"+f.id+"/actions", "") }()
-	c := f.next()
-	if c.Type != "list" || c.ID == "" {
-		t.Fatalf("command %+v", c)
-	}
-	f.report(map[string]any{"actions": map[string]any{"id": c.ID, "listing": map[string]any{"actions": []any{map[string]string{"name": "say-hello"}}}}})
-	w := <-done
-	var live struct {
-		Listing json.RawMessage `json:"listing"`
-		Stale   bool            `json:"stale"`
-		At      *time.Time      `json:"at"`
-	}
-	json.Unmarshal(w.Body.Bytes(), &live)
-	if w.Code != 200 || live.Stale || live.At == nil || !strings.Contains(string(live.Listing), "say-hello") {
-		t.Fatalf("live: %d %s", w.Code, w.Body)
-	}
-
-	// Offline: marked stale with why. HOPS keeps no list of the computer's scripts since its computers moved
-	// to the new tables (phase 3.8 a2); a4 replaces this answer with one asked live, never stored.
-	f.cancel()
-	<-f.ended
-	deadline := time.Now().Add(5 * time.Second)
-	for g.rt.helperReg.Online(f.id) && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-	w = g.admin("GET", "/api/helpers/"+f.id+"/actions", "")
-	var stale struct {
-		Listing json.RawMessage `json:"listing"`
-		Stale   bool            `json:"stale"`
-		At      *time.Time      `json:"at"`
-		Problem string          `json:"problem"`
-	}
-	json.Unmarshal(w.Body.Bytes(), &stale)
-	if w.Code != 200 || !stale.Stale || stale.At != nil || string(stale.Listing) != "null" ||
-		stale.Problem != "\"pgdev\" isn't connected to HOPS right now. HOPS hasn't seen its actions yet." {
-		t.Errorf("stale: %d %s", w.Code, w.Body)
-	}
-	if w := g.admin("GET", "/api/helpers/nope/actions", ""); w.Code != http.StatusNotFound {
-		t.Errorf("unknown: %d", w.Code)
+	for name, listing := range map[string]map[string]any{
+		"empty":      {"folder": "/home/jo/HOPS actions", "actions": []any{}, "ignored": []any{}},
+		"unreadable": {"folder": "/home/jo/HOPS actions", "actions": []any{}, "ignored": []any{}, "folderError": "The HOPS helper couldn't list the folder: permission denied"},
+	} {
+		done := g.askActions(f.id)
+		f.answerList(listing)
+		got := <-done
+		code, m := got[0].(int), got[1].(map[string]json.RawMessage)
+		if code != 200 || answerKeys(m) != "at,listing" {
+			t.Fatalf("%s: %d %v", name, code, m)
+		}
+		var l struct {
+			Folder      string `json:"folder"`
+			Actions     []any  `json:"actions"`
+			FolderError string `json:"folderError"`
+		}
+		if err := json.Unmarshal(m["listing"], &l); err != nil || l.Actions == nil || len(l.Actions) != 0 || l.Folder == "" ||
+			(name == "unreadable") != strings.Contains(l.FolderError, "permission denied") {
+			t.Errorf("%s: %s %v", name, m["listing"], err)
+		}
 	}
 }
 

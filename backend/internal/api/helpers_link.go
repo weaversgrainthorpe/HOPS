@@ -34,7 +34,7 @@ const (
 	// this ends it (the server's WriteTimeout would cut a long stream).
 	linkWriteWait = 30 * time.Second
 	// listWait: how long GET /api/helpers/{id}/actions waits for a live
-	// listing before showing the last one HOPS saw.
+	// listing before saying the computer didn't answer (HOPS keeps no list).
 	listWait = 10 * time.Second
 	// pairPerMinute: pairing attempts per client per minute.
 	pairPerMinute = 30
@@ -271,7 +271,8 @@ type helperReport struct {
 	Events []helpers.ReportEvent `json:"events"`
 }
 
-// handleHelperReport takes a helper's hello, actions listing or run events.
+// handleHelperReport takes a helper's hello, actions listing or run events. A body is at most reportLimit
+// (1 MiB), so a scripts list held in memory on its way to the asker is at most that.
 // 204 means taken (the helper then forgets what it sent).
 func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
@@ -348,15 +349,12 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 			writeCode(w, http.StatusBadRequest, "bad-report", "An actions report needs a listing.")
 			return
 		}
-		// Phase 3.8 a4 asks for the list live and never stores it. Until then the old copy keeps it for a computer it
-		// holds; one paired in the tables isn't there (ErrNotFound), so its list isn't kept and the stale answer
-		// says HOPS hasn't seen it.
-		if err := r.helperStore.SaveActions(h.ID, l, now); err != nil && !errors.Is(err, helpers.ErrNotFound) {
-			slog.Error("couldn't store a helper's actions", "component", "helpers", "helper", h.ID, "error", err)
-			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the actions. "+plainerr.TryAgain)
-			return
+		// The list goes only to whoever is waiting for it, and is never stored. One that comes after HOPS stopped
+		// waiting (or that nobody asked for) is dropped; the asker was already told the computer didn't answer.
+		if !r.helperReg.Deliver(h.ID, rep.Actions.ID, helpers.Listing(l)) {
+			slog.Warn("a computer's scripts list came after HOPS stopped waiting for it, so it was dropped",
+				"component", "helpers", "helper", h.ID, "name", h.Name)
 		}
-		r.helperReg.Deliver(h.ID, rep.Actions.ID, helpers.Listing(l))
 	default:
 		r.helperRuns.Accept(h.ID, rep.Events)
 	}
@@ -638,15 +636,24 @@ func (r *Router) handleHelperUnpair(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-// actionsView is a computer's actions: live when it answered, else the last
-// listing HOPS saw (stale, with when and why).
+// actionsView is a computer's scripts list, asked live and never stored: either the listing it sent (as it
+// sent it: its folder, its scripts, the files it ignored, and folderError when it couldn't read the folder)
+// with At (now, UTC: when HOPS got it), or Problem (why HOPS has no list) and nothing else, so nothing old is
+// ever shown as current (R3).
 type actionsView struct {
-	Listing json.RawMessage `json:"listing"`
-	Stale   bool            `json:"stale"`
-	At      *time.Time      `json:"at"`
+	Listing json.RawMessage `json:"listing,omitempty"`
+	At      *time.Time      `json:"at,omitempty"`
 	Problem string          `json:"problem,omitempty"`
 }
 
+// couldntReach is the words for a computer HOPS couldn't get a scripts list from, with why.
+func couldntReach(name, why string) string {
+	return fmt.Sprintf("Couldn't reach \"%s\" — %s. Check it is switched on and the HOPS helper is running.", name, why)
+}
+
+// handleHelperActions: GET /api/helpers/{id}/actions asks the computer for its scripts list and waits at most
+// listWait. Not connected, an older helper, and no answer in time are each a problem of their own; a listing
+// with no scripts, or with folderError, is a listing (reached), never a problem.
 func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, id string) {
 	if r.noTables(w, "reading a computer", "HOPS couldn't read that computer. "+plainerr.ReloadAgain) {
 		return
@@ -661,46 +668,32 @@ func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, i
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer. "+plainerr.ReloadAgain)
 		return
 	}
-	var problem string
-	switch {
-	case h.Protocol != 0 && h.Protocol != helpers.ProtocolVersion:
-		problem = runErrorText(helpers.CodeOutdated, h.Name)
-	case !r.helperReg.Online(id):
-		problem = runErrorText(helpers.CodeOffline, h.Name)
-	default:
-		ctx, cancel := context.WithTimeout(req.Context(), listWait)
-		l, err := r.helperReg.ListActions(ctx, id)
-		cancel()
-		if err == nil {
-			now := time.Now().UTC()
-			writeJSON(w, actionsView{Listing: l, At: &now})
-			return
-		}
-		switch {
-		case errors.Is(err, helpers.ErrOutdated):
-			problem = runErrorText(helpers.CodeOutdated, h.Name)
-		case errors.Is(err, helpers.ErrOffline):
-			problem = runErrorText(helpers.CodeOffline, h.Name)
-		default:
-			problem = fmt.Sprintf("\"%s\" didn't send its actions within %s.", h.Name, hopstime.DurationWords(listWait))
-			slog.Warn("a helper didn't answer a request for its actions", "component", "helpers", "helper", id, "error", err)
-		}
-	}
-	// The last list HOPS saw is the old copy's until phase 3.8 a4 (never stored after it); a computer paired in the
-	// tables isn't in the old copy, so it has none.
-	l, at, err := r.helperStore.Actions(id)
-	if errors.Is(err, helpers.ErrNotFound) {
-		l, at, err = nil, nil, nil
-	}
-	if err != nil {
-		slog.Error("couldn't read a helper's last actions", "component", "helpers", "helper", id, "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer's last actions. "+plainerr.ReloadAgain)
+	if h.Protocol != 0 && h.Protocol != helpers.ProtocolVersion {
+		writeJSON(w, actionsView{Problem: runErrorText(helpers.CodeOutdated, h.Name)})
 		return
 	}
-	if l == nil {
-		problem += " HOPS hasn't seen its actions yet."
-	} else {
-		problem += " This is the last list HOPS saw."
+	l, err := r.helperReg.ListActions(req.Context(), id, listWait)
+	if err == nil {
+		now := time.Now().UTC()
+		writeJSON(w, actionsView{Listing: l, At: &now})
+		return
 	}
-	writeJSON(w, actionsView{Listing: l, Stale: true, At: at, Problem: problem})
+	var problem string
+	switch {
+	case errors.Is(err, helpers.ErrOutdated):
+		problem = runErrorText(helpers.CodeOutdated, h.Name)
+	case errors.Is(err, helpers.ErrOffline):
+		problem = couldntReach(h.Name, "it isn't connected to HOPS")
+	case errors.Is(err, helpers.ErrNoAnswer):
+		slog.Warn("a computer didn't send its scripts list in time", "component", "helpers", "helper", id, "name", h.Name, "wait", listWait)
+		problem = couldntReach(h.Name, "it didn't answer within "+hopstime.DurationWords(listWait))
+	case req.Context().Err() != nil:
+		slog.Info("the page asking for a computer's scripts list went before it came", "component", "helpers", "helper", id)
+		return // nobody is left to answer
+	default:
+		slog.Error("couldn't ask a computer for its scripts list", "component", "helpers", "helper", id, "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't ask that computer for its scripts. "+plainerr.TryAgain)
+		return
+	}
+	writeJSON(w, actionsView{Problem: problem})
 }

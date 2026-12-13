@@ -124,7 +124,6 @@ type Router struct {
 	syslog            syslogSender         // the syslog sender (syslog.go); nil until SetSyslog
 	csrfKeyMu         sync.Mutex           // guards csrfKey
 	csrfKey           []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
-	helperStore       *helpers.Store       // the old copy's last scripts list of each computer, until phase 3.8 a4 (helpers_link.go)
 	helperReg         *helpers.Registry    // their live links
 	helperSeen        unsavedSeen          // "last seen" moments that couldn't be saved (helpers_link.go)
 	helperRuns        *helpers.Runs        // SSH script runs, by tile, in memory (script_runs.go)
@@ -449,7 +448,6 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 	}
 	// No HTTP client until main.go sets one (SetVersionCheckClient): a test router never reaches GitHub.
 	r.versionCheck = updatecheck.New(version.String(), db)
-	r.helperStore = helpers.NewStore(db)
 	r.helperReg = helpers.NewRegistry()
 	r.helperRuns = helpers.NewRuns(tableComputers{r}, r.helperReg) // the computers are the tables' (SetStore)
 	r.helperBundle = helperbundle.Current(version.String())
