@@ -13,6 +13,9 @@ import (
 // version, piece of code or non-web port read as a site, or a web address missed, fails here.
 //
 // What is still read on purpose though it may not be one of your sites is named in a comment on its row.
+//
+// The samples are for reading only: never run a file check on them, as some name this computer (127.0.0.1) and a
+// check would open what listens there.
 
 type sampleWant struct {
 	file  string
@@ -115,7 +118,7 @@ func TestSampleProxies(t *testing.T) {
 	}, paths: []string{"/api/health"}, proxySites: 4, noAddress: 1})
 	checkSample(t, sampleWant{file: "haproxy.cfg", addrs: []string{
 		"|fd00:50::21|3000|", "|nas.home.example.com|0|", "|grafana.home.example.com|0|", "|grafana.lan|0|",
-		"|192.168.50.10|5001|", "|192.168.50.21|3000|", "|homeassistant.lan|8123|", "|127.0.0.1|8080|",
+		"|192.168.50.10|5001|", "|192.168.50.21|3000|", "|homeassistant.lan|8123|", "|127.0.0.1|48080|",
 	}, pairs: []string{
 		"nas.home.example.com>https|192.168.50.10|5001", "grafana.home.example.com>|192.168.50.21|3000",
 		"grafana.home.example.com>|fd00:50::21|3000", "grafana.lan>|192.168.50.21|3000", "grafana.lan>|fd00:50::21|3000",
