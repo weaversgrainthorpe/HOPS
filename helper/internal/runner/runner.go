@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -109,6 +110,10 @@ type Runner struct {
 	// from New; 0 or less means the default).
 	MaxRunning int
 
+	// Logf writes the helper's log: the OS's own error when a run can't
+	// start (the run's reason says it in plain words). Nil is log.Printf.
+	Logf func(format string, args ...any)
+
 	capBytes int
 	goos     string
 	now      func() time.Time // injectable for tests
@@ -150,6 +155,9 @@ type run struct {
 	killErr    error // why some processes could not be stopped
 	tree       *procTree
 	timer      *time.Timer
+	// startDetail is the OS's own error when it couldn't start, for the
+	// helper's log only (set by launch).
+	startDetail string
 }
 
 // New returns a runner that keeps the last capBytes of each run's output.
@@ -257,6 +265,9 @@ func (r *Runner) Start(tileKey string, a actions.Action, folder string, stopAfte
 		r.beforeLaunch(id)
 	}
 	cmd, outW, errW, tree, status, reason := r.launch(ru, a, folder)
+	if tree == nil && ru.startDetail != "" {
+		r.logf("%q couldn't start (run %s): %s (%s)", name, id, reason, ru.startDetail)
+	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -288,11 +299,12 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %q isn't a full path.", folder))
 	}
 	if fi, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
-		return fail(StatusMissingAction, fmt.Sprintf("The HOPS actions folder %s doesn't exist.", folder))
+		return fail(StatusMissingAction, actions.FolderMissingWords(folder))
 	} else if err != nil {
-		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s can't be read: %s%s", folder, errText(err), actions.MacPrivacyHint(r.goos, err)))
+		ru.startDetail = actions.OSErrText(err)
+		return fail(StatusCouldNotStart, actions.FolderUnreadableWords(folder, r.goos, err))
 	} else if !fi.IsDir() {
-		return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s isn't a folder.", folder))
+		return fail(StatusCouldNotStart, actions.FolderIsAFileWords(folder))
 	}
 	if why := actions.FolderTrust(folder, r.goos); why != "" {
 		return fail(StatusCouldNotStart, why)
@@ -301,7 +313,8 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		// Not found may only mean the folder can't be listed (macOS lets
 		// a service see that a folder is there but not read it).
 		if err := readable(folder); err != nil {
-			return fail(StatusCouldNotStart, fmt.Sprintf("The HOPS actions folder %s can't be read: %s%s", folder, errText(err), actions.MacPrivacyHint(r.goos, err)))
+			ru.startDetail = actions.OSErrText(err)
+			return fail(StatusCouldNotStart, actions.FolderUnreadableWords(folder, r.goos, err))
 		}
 		return fail(StatusMissingAction, fmt.Sprintf("There is no action called %q in the HOPS actions folder.", a.Name))
 	}
@@ -311,7 +324,8 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 		return fail(StatusMissingAction, fmt.Sprintf("%s is no longer in the HOPS actions folder (%s).", a.File, folder))
 	}
 	if err != nil {
-		return fail(StatusCouldNotStart, fmt.Sprintf("%s can't be read: %s%s", a.File, errText(err), actions.MacPrivacyHint(r.goos, err)))
+		ru.startDetail = actions.OSErrText(err)
+		return fail(StatusCouldNotStart, actions.FileUnreadableWords(a.File, folder, r.goos, err))
 	}
 	if info.IsDir() {
 		return fail(StatusCouldNotStart, fmt.Sprintf("%s is a folder, not a script.", a.File))
@@ -321,6 +335,10 @@ func (r *Runner) launch(ru *run, a actions.Action, folder string) (cmd *exec.Cmd
 	}
 	cmd, err = actions.Command(a, folder, r.goos)
 	if err != nil {
+		var ue *actions.UnreadableError
+		if errors.As(err, &ue) {
+			ru.startDetail = ue.Detail
+		}
 		return fail(StatusCouldNotStart, err.Error())
 	}
 	if cmd.Err != nil {
@@ -365,12 +383,13 @@ func readable(folder string) error {
 	return nil
 }
 
-func errText(err error) string {
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
-		return pe.Err.Error()
+// logf writes the helper's log (Logf, else log.Printf).
+func (r *Runner) logf(format string, args ...any) {
+	if r.Logf != nil {
+		r.Logf(format, args...)
+		return
 	}
-	return err.Error()
+	log.Printf(format, args...)
 }
 
 // wait collects the process's end and turns it into the run's end event.

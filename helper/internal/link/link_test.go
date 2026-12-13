@@ -431,6 +431,14 @@ func TestListCommandReportsListing(t *testing.T) {
 	}
 	h.script(t, name, "echo hi\n")
 	os.WriteFile(filepath.Join(h.folder, "notes.txt"), []byte("x"), 0o644)
+	// A file it can't look at (a link to nothing): listed as ignored in plain
+	// words; the OS error goes to the helper's log, never to HOPS (R29).
+	unreadable := runtime.GOOS != "windows"
+	if unreadable {
+		if err := os.Symlink(filepath.Join(h.folder, "nowhere"), filepath.Join(h.folder, "broken.sh")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	f.send(`{"type":"list","id":"r1"}`)
 	var rep wireReport
 	waitFor(t, "the listing", 5*time.Second, func() bool {
@@ -449,7 +457,15 @@ func TestListCommandReportsListing(t *testing.T) {
 	if rep.Actions.ID != "r1" || string(gotJSON) != string(wantJSON) {
 		t.Errorf("actions %s %s, want r1 %s", rep.Actions.ID, gotJSON, wantJSON)
 	}
-	if len(want.Actions) != 1 || want.Actions[0].Name != "say-hi" || len(want.Ignored) != 1 {
+	wantIgnored := 1
+	if unreadable {
+		wantIgnored = 2
+		if strings.Contains(string(gotJSON), "no such file") ||
+			!h.logged("Couldn't read broken.sh in the HOPS actions folder "+h.folder+": no such file or directory") {
+			t.Errorf("sent %s; the OS error not (only) in the helper's log", gotJSON)
+		}
+	}
+	if len(want.Actions) != 1 || want.Actions[0].Name != "say-hi" || len(want.Ignored) != wantIgnored {
 		t.Errorf("fixture listing %+v", want)
 	}
 

@@ -306,9 +306,22 @@ func TestListBrokenSymlink(t *testing.T) {
 	if len(l.Actions) != 0 {
 		t.Errorf("actions = %v", l.Actions)
 	}
+	// Plain words with what to do (R29); the OS's own words only in
+	// Detail, for the helper's log, never sent to HOPS.
 	r := ignoredMap(l)["link.sh"]
-	if !strings.HasPrefix(r, "can't be read: ") {
-		t.Errorf("broken symlink reason = %q", r)
+	want := "the HOPS helper can't read it. Check that the account the helper runs as can open it"
+	if r != want {
+		t.Errorf("broken symlink reason = %q, want %q", r, want)
+	}
+	if len(l.Ignored) != 1 || !strings.Contains(l.Ignored[0].Detail, "no such file or directory") {
+		t.Errorf("ignored = %+v, want the OS error in Detail", l.Ignored)
+	}
+	b, err := json.Marshal(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "no such file") {
+		t.Errorf("the OS error is sent to HOPS: %s", b)
 	}
 }
 

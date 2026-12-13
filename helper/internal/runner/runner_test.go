@@ -754,13 +754,46 @@ func TestUnreadableFolderIsNotMissingAction(t *testing.T) {
 	}
 	defer os.Chmod(dir, 0o755)
 	r := New(testCap)
+	var logs []string
+	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
 	id, _, err := r.Start("d/1", actions.Action{Name: "backup"}, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	end := endOf(t, collect(t, r, id, 5*time.Second))
-	if end.Status != StatusCouldNotStart || !strings.Contains(end.Reason, "can't be read") {
-		t.Errorf("end = %+v", end)
+	// Plain words with what to do (R29); the OS's own words only in the
+	// helper's log.
+	want := "The HOPS helper can't read the HOPS actions folder " + dir + ". Check that the account the helper runs as can open it."
+	if end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("end = %+v, want reason %q", end, want)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "permission denied") || !strings.Contains(logs[0], dir) {
+		t.Errorf("log = %q, want one line with the folder and the OS error", logs)
+	}
+}
+
+// A script the helper can't look at (here a link that points at itself, so
+// looking at it fails, for root too) ends could-not-start in plain words
+// with what to do; the OS's own words only in the helper's log (R29).
+func TestUnreadableScriptSaysWhatToDo(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink("backup.sh", filepath.Join(dir, "backup.sh")); err != nil {
+		t.Fatal(err)
+	}
+	r := New(testCap)
+	var logs []string
+	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	id, _, err := r.Start("d/1", actions.Action{Name: "backup", File: "backup.sh"}, dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := endOf(t, collect(t, r, id, 5*time.Second))
+	want := "The HOPS helper can't read backup.sh in the HOPS actions folder " + dir + ". Check that the account the helper runs as can open it."
+	if end.Status != StatusCouldNotStart || end.Reason != want {
+		t.Errorf("end = %+v, want reason %q", end, want)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "too many levels of symbolic links") || !strings.Contains(logs[0], "backup.sh") {
+		t.Errorf("log = %q, want one line with the script and the OS error", logs)
 	}
 }
 

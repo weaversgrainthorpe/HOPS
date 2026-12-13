@@ -31,9 +31,10 @@ const (
 	ReasonNotScript = "not a script type HOPS runs"
 	ReasonHidden    = "hidden file"
 	ReasonDuplicate = "2 files have this name"
-	// ReasonUnreadable prefixes the OS error for an entry that can't be
-	// inspected (a broken link, a permission error).
-	ReasonUnreadable = "can't be read: "
+	// ReasonUnreadable: an entry the helper can't look at (a broken link, a
+	// permission error). The OS's own error is in Ignored.Detail, for the
+	// helper's log (on macOS its privacy hint follows the reason).
+	ReasonUnreadable = "the HOPS helper can't read it. Check that the account the helper runs as can open it"
 	// ReasonOthersCanChange: the script, or what it links to, can be
 	// changed by other users.
 	ReasonOthersCanChange = "other users can change it, so the helper won't run it"
@@ -52,10 +53,13 @@ type Action struct {
 	File string `json:"file"`
 }
 
-// Ignored is a file in the folder that is not an action, and why.
+// Ignored is a file in the folder that is not an action, and why. Reason is
+// plain words for the admin (HOPS shows them as they are); Detail is the
+// OS's own error, if any, for the helper's log, never sent to HOPS.
 type Ignored struct {
 	File   string `json:"file"`
 	Reason string `json:"reason"`
+	Detail string `json:"-"`
 }
 
 // Listing is the content of the actions folder. FolderError is set when the
@@ -101,21 +105,21 @@ func List(folder, goos string) (Listing, error) {
 	for _, e := range entries {
 		file := e.Name()
 		if strings.HasPrefix(file, ".") || isHiddenAttr(filepath.Join(folder, file), goos) {
-			l.Ignored = append(l.Ignored, Ignored{file, ReasonHidden})
+			l.Ignored = append(l.Ignored, Ignored{File: file, Reason: ReasonHidden})
 			continue
 		}
 		// Follow links: what matters is what the link points at.
 		info, err := os.Stat(filepath.Join(folder, file))
 		if err != nil {
-			l.Ignored = append(l.Ignored, Ignored{file, ReasonUnreadable + osErrText(err)})
+			l.Ignored = append(l.Ignored, Ignored{File: file, Reason: ReasonUnreadable + MacPrivacyHint(goos, err), Detail: OSErrText(err)})
 			continue
 		}
 		if !isScript(file, info, goos) {
-			l.Ignored = append(l.Ignored, Ignored{file, ReasonNotScript})
+			l.Ignored = append(l.Ignored, Ignored{File: file, Reason: ReasonNotScript})
 			continue
 		}
 		if FileTrust(filepath.Join(folder, file), goos) != "" {
-			l.Ignored = append(l.Ignored, Ignored{file, ReasonOthersCanChange})
+			l.Ignored = append(l.Ignored, Ignored{File: file, Reason: ReasonOthersCanChange})
 			continue
 		}
 		name := nameOf(file)
@@ -124,7 +128,7 @@ func List(folder, goos string) (Listing, error) {
 	}
 	for _, c := range cands {
 		if byName[nameKey(c.name, goos)] > 1 {
-			l.Ignored = append(l.Ignored, Ignored{c.file, ReasonDuplicate})
+			l.Ignored = append(l.Ignored, Ignored{File: c.file, Reason: ReasonDuplicate})
 			continue
 		}
 		l.Actions = append(l.Actions, Action{Name: c.name, File: c.file})
@@ -161,19 +165,49 @@ const anotherFolder = "install the helper again with another folder (Settings â€
 // folderError words a folder read failure for the admin, with the path and
 // what to do, and returns the OS error apart, for the helper's log.
 func folderError(folder string, err error, goos string) (string, string) {
-	detail := osErrText(err)
+	detail := OSErrText(err)
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Sprintf("The HOPS actions folder %s doesn't exist. Create it on that computer, or %s", folder, anotherFolder), detail
+		return FolderMissingWords(folder), detail
 	}
 	if info, serr := os.Stat(folder); serr == nil && !info.IsDir() {
-		return fmt.Sprintf("%s on that computer is a file, not a folder, so it can't be the HOPS actions folder. Move the file away, or %s", folder, anotherFolder), detail
+		return FolderIsAFileWords(folder), detail
 	}
-	return fmt.Sprintf("The HOPS helper can't read the HOPS actions folder %s. Check that the account the helper runs as can open it%s.", folder, MacPrivacyHint(goos, err)), detail
+	return FolderUnreadableWords(folder, goos, err), detail
 }
 
-// osErrText is the bare OS error ("no such file or directory"), without the
+// The words for a HOPS actions folder that is missing, is a file, or can't
+// be read, with what to do: the listing and the runner say them alike.
+
+// FolderMissingWords: the folder doesn't exist.
+func FolderMissingWords(folder string) string {
+	return fmt.Sprintf("The HOPS actions folder %s doesn't exist. Create it on that computer, or %s", folder, anotherFolder)
+}
+
+// FolderIsAFileWords: a file stands where the folder should be.
+func FolderIsAFileWords(folder string) string {
+	return fmt.Sprintf("%s on that computer is a file, not a folder, so it can't be the HOPS actions folder. Move the file away, or %s", folder, anotherFolder)
+}
+
+// FolderUnreadableWords: the helper can't read the folder (err, for macOS's
+// privacy hint; the OS error itself is for the log).
+func FolderUnreadableWords(folder, goos string, err error) string {
+	return fmt.Sprintf("The HOPS helper can't read the HOPS actions folder %s. Check that the account the helper runs as can open it%s.", folder, MacPrivacyHint(goos, err))
+}
+
+// FileUnreadableWords: the helper can't look at a script in the folder.
+func FileUnreadableWords(file, folder, goos string, err error) string {
+	return fmt.Sprintf("The HOPS helper can't read %s in the HOPS actions folder %s. Check that the account the helper runs as can open it%s.", file, folder, MacPrivacyHint(goos, err))
+}
+
+// UnreadableError is a script the helper can't look at: Error is the plain
+// words for the admin, Detail the OS's own error for the helper's log.
+type UnreadableError struct{ Words, Detail string }
+
+func (e *UnreadableError) Error() string { return e.Words }
+
+// OSErrText is the bare OS error ("no such file or directory"), without the
 // operation and path a PathError adds.
-func osErrText(err error) string {
+func OSErrText(err error) string {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
 		return pe.Err.Error()
@@ -255,7 +289,7 @@ func Command(a Action, folder, goos string) (*exec.Cmd, error) {
 		path := filepath.Join(folder, a.File)
 		info, err := os.Stat(path)
 		if err != nil {
-			return nil, fmt.Errorf("%s can't be read: %s%s", a.File, osErrText(err), MacPrivacyHint(goos, err))
+			return nil, &UnreadableError{Words: FileUnreadableWords(a.File, folder, goos, err), Detail: OSErrText(err)}
 		}
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("%s isn't a regular file", a.File)
