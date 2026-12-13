@@ -74,7 +74,8 @@ func lookOnlyOpenHelpers(method, path string) bool {
 		return method == http.MethodPost
 	}
 	id, ok := strings.CutPrefix(path, "/api/helpers/")
-	if !ok || id == "" || strings.Contains(id, "/") || id == "address" || id == "install-info" || id == "link" {
+	// A computer's id is letters and digits: a name with a dot is an install or uninstall script, never one.
+	if !ok || id == "" || strings.ContainsAny(id, "/.") || id == "address" || id == "install-info" || id == "link" {
 		return false
 	}
 	return method == http.MethodPatch || method == http.MethodDelete
