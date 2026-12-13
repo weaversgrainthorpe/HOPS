@@ -202,3 +202,44 @@ func TestExtractSettingNamesArentSites(t *testing.T) {
 		}
 	}
 }
+
+// A blocked name is never a site: a hosts-file line that answers with no address (0.0.0.0, ::) or with the
+// machine the file is on (127.x, ::1), as dnsmasq's blocklist lines already are; and an ad-block filter rule
+// (||ads.example.net^, AdGuard's user rules).
+func TestSampleBlockedNamesArentSites(t *testing.T) {
+	// tracker.example.net (0.0.0.0) and the lines for the file's own machine (localhost, hopsbox) aren't read.
+	checkSample(t, sampleWant{file: "hosts", addrs: []string{
+		"|192.168.50.10|0|", "|nas.home.arpa|0|", "|192.168.50.11|0|", "|pve01.home.arpa|0|", "|192.168.50.20|0|",
+		"|jellyfin.home.arpa|0|", "|192.168.50.21|0|", "|grafana.home.arpa|0|", "|grafana.lan|0|", "|nas6.home.arpa|0|",
+		"|10.0.0.21|0|", "|portainer.lan|0|",
+	}})
+	// ads.example.net and cdn.example.org (user rules) aren't read. Still read: the DNS-over-HTTPS upstream, the
+	// filter list's address, the bootstrap DNS server 9.9.9.10 and the DHCP pool's bounds (left to the owner,
+	// d5's report).
+	checkSample(t, sampleWant{file: "AdGuardHome.yaml", addrs: []string{
+		"https|dns10.quad9.net|0|/dns-query", "https|adguardteam.github.io|0|/HostlistsRegistry/assets/filter_1.txt",
+		"|192.168.50.1|0|", "|9.9.9.10|0|", "|nas.lan|0|", "|192.168.50.10|0|", "|grafana.home.arpa|0|",
+		"|192.168.50.21|0|", "|192.168.50.30|0|", "|192.168.50.100|0|", "|192.168.50.200|0|",
+	}})
+}
+
+func TestExtractBlockedNamesArentSites(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"0.0.0.0 ads.example.net\n", ""},
+		{"0.0.0.0\tads.example.net tracker.example.net # blocked\n", ""},
+		{":: ads.example.net\n", ""},
+		{"127.0.0.1 ads.example.net\n", ""},
+		{"::1 localhost ip6-localhost\n", ""},
+		{"||ads.example.net^\n", ""},
+		{"@@||cdn.example.org^$important\n", ""},
+		// Not blocked: a home record, an address with a port, a name after a single |.
+		{"192.168.50.10 nas.lan\n", "|192.168.50.10|0| |nas.lan|0|"},
+		{"127.0.0.1:8080 is HOPS\n", "|127.0.0.1|8080|"},
+		{"| nas.lan | 192.168.50.10 |\n", "|nas.lan|0| |192.168.50.10|0|"},
+	} {
+		got := fmt.Sprint(hostPorts(ExtractAddresses(c.text)))
+		if want := "[" + c.want + "]"; got != want {
+			t.Errorf("%q: got %s, want %s", c.text, got, want)
+		}
+	}
+}

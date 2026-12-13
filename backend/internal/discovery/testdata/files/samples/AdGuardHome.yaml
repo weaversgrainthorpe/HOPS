@@ -1,0 +1,65 @@
+http:
+  pprof:
+    port: 6060
+    enabled: false
+  address: 0.0.0.0:3000
+  session_ttl: 720h
+users:
+  - name: admin
+    password: $2a$10$abcdefghijklmnopqrstuv
+auth_attempts: 5
+block_auth_min: 15
+language: en
+theme: auto
+dns:
+  bind_hosts:
+    - 0.0.0.0
+  port: 53
+  upstream_dns:
+    - https://dns10.quad9.net/dns-query
+    - tls://dns.example.net
+    - '[/lan/]192.168.50.1'
+  bootstrap_dns:
+    - 9.9.9.10
+    - 2620:fe::10
+  cache_size: 4194304
+  private_networks: []
+  use_private_ptr_resolvers: true
+  local_ptr_upstreams:
+    - 192.168.50.1
+filtering:
+  rewrites:
+    - domain: nas.lan
+      answer: 192.168.50.10
+    - domain: grafana.home.arpa
+      answer: 192.168.50.21
+    - domain: '*.apps.lan'
+      answer: 192.168.50.30
+  safe_search:
+    enabled: false
+filters:
+  - enabled: true
+    url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt
+    name: AdGuard DNS filter
+    id: 1
+user_rules:
+  - '||ads.example.net^'
+  - '@@||cdn.example.org^$important'
+dhcp:
+  enabled: false
+  interface_name: eth0
+  local_domain_name: lan
+  dhcpv4:
+    gateway_ip: 192.168.50.1
+    subnet_mask: 255.255.255.0
+    range_start: 192.168.50.100
+    range_end: 192.168.50.200
+log:
+  file: ""
+  max_size: 100
+  verbose: false
+os:
+  group: ""
+  user: ""
+  rlimit_nofile: 0
+schema_version: 29

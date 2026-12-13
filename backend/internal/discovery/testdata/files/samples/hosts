@@ -1,0 +1,21 @@
+# /etc/hosts - managed by hand, see README.md
+127.0.0.1	localhost
+127.0.1.1	hopsbox.home.arpa	hopsbox
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+fe00::0 ip6-localnet
+ff00::0 ip6-mcastprefix
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+
+# Homelab
+192.168.50.10   nas.home.arpa nas
+192.168.50.11   pve01.home.arpa pve01   # Proxmox 8.2
+192.168.50.20   jellyfin.home.arpa
+192.168.50.21   grafana.home.arpa grafana.lan
+fd00:50::10     nas6.home.arpa
+10.0.0.21       portainer.lan
+
+# Block a tracker (old hosts-file trick)
+0.0.0.0 tracker.example.net

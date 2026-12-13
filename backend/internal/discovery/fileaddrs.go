@@ -180,6 +180,11 @@ var (
 	// dnsmasq lines that never name a site: upstream servers, local domains,
 	// firewall sets and the DHCP pool's bounds. Skipped whole.
 	fileDnsmasqSkipRe = regexp.MustCompile(`(?m)^[ \t]*(?:server|rev-server|local|ipset|nftset|dhcp-range)=[^\n]*`)
+	// A hosts-file line: an address, then names. One that answers with no
+	// address (0.0.0.0, ::) or with the machine the file is on (127.x, ::1) is a
+	// blocked name or that machine's own, never a site (hostsBlockLine), as for
+	// dnsmasq's blocklist lines; it is skipped whole.
+	fileHostsLineRe = regexp.MustCompile(`(?m)^[ \t]*([0-9A-Fa-f:.]+)[ \t][^\n]*`)
 	// A bookmark's icon address (Firefox's ICON_URI): the site's own favicon,
 	// never a site of its own, so it is not read.
 	fileIconURIRe = regexp.MustCompile(`(?i)\bICON_URI="[^"]*"`)
@@ -450,6 +455,13 @@ func scanChunk(text string, set *addrSet) {
 			}
 		}
 	}
+	for _, m := range fileHostsLineRe.FindAllSubmatchIndex(rest, -1) {
+		if hostsBlockLine(string(rest[m[2]:m[3]])) {
+			for i := m[0]; i < m[1]; i++ {
+				rest[i] = ' '
+			}
+		}
+	}
 	for _, loc := range fileDnsmasqSkipRe.FindAllIndex(rest, -1) {
 		for i := loc[0]; i < loc[1]; i++ {
 			rest[i] = ' '
@@ -493,6 +505,18 @@ func dnsmasqLocalRecord(line string) bool {
 	}
 	ip = ip.Unmap()
 	return !ip.IsLoopback() && !ip.IsUnspecified() && homeAddrIP(ip)
+}
+
+// hostsBlockLine: a hosts-file line's address is no address (0.0.0.0, ::) or
+// the machine the file is on (127.x, ::1), so its names are blocked or that
+// machine's own.
+func hostsBlockLine(addr string) bool {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsUnspecified() || ip.IsLoopback()
 }
 
 // parseFileURL turns one matched URL into an address, dropping the
@@ -589,11 +613,15 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 			// email domain, wildcard, path or file name, identifier, placeholder
 			return FileAddress{}, false
 		}
+		if i > 1 && b[i-1] == '|' && b[i-2] == '|' {
+			return FileAddress{}, false // an ad-block filter rule's name (||ads.example.net^)
+		}
 	}
 	if j < len(b) {
 		switch c := b[j]; {
-		case c == '@', c == '_', c == '(', c >= 0x80:
-			// email local part, identifier, a function's name ("req.hdr(host)"), non-ASCII word
+		case c == '@', c == '_', c == '(', c == '^', c >= 0x80:
+			// email local part, identifier, a function's name ("req.hdr(host)"), an ad-block filter rule's
+			// name (ads.example.net^), non-ASCII word
 			return FileAddress{}, false
 		case c == ':' && j+1 < len(b) && b[j+1] >= '0' && b[j+1] <= '9':
 			// a longer colon run (10.0.0.1:80:90, a bad port)
