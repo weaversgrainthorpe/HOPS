@@ -1,17 +1,23 @@
 package api
 
 import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 93: an "Admin only" dashboard. Without a full sign-in, no answer carries it, its tiles, or
@@ -32,10 +38,62 @@ const (
 // hiddenMarkers are what no viewer answer may carry.
 var hiddenMarkers = []string{hiddenDashID, hiddenName, hiddenPath, hiddenTile, hiddenScript, hiddenAddress}
 
-// seedAdminOnly stores "home" (public: a link tile "pubtile") and the admin-only dashboard
-// (a link tile with a status check and a kept "up" result, and an SSH script tile set to Anyone on
-// computer). withHome false stores the admin-only one alone.
+// saveInTables saves d in the tables through the store's own save, at the revision they hold now (0: a new
+// dashboard, put after the others).
+func (g *helperRig) saveInTables(d *store.Dashboard) *store.Tree {
+	g.t.Helper()
+	var base int64
+	index, err := store.Index(context.Background(), g.sdb)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	for _, e := range index {
+		if e.ID == d.ID {
+			base = e.Revision
+		}
+	}
+	tree, err := store.SaveDashboard(context.Background(), g.sdb, d, base)
+	if err != nil {
+		g.t.Fatalf("save %s: %v", d.ID, err)
+	}
+	return tree
+}
+
+// inTables is dashboard id as the tables hold it.
+func (g *helperRig) inTables(id string) *store.Dashboard {
+	g.t.Helper()
+	tree, err := store.Assemble(context.Background(), g.sdb, id)
+	if err != nil {
+		g.t.Fatalf("read %s: %v", id, err)
+	}
+	return tree.Dashboard
+}
+
+// seedAdminOnly stores, in the tables, "home" (public: a link tile "pubtile" with a status check) and then the
+// admin-only dashboard (a link tile with a status check, and an SSH script tile set to Anyone on computer, which
+// must be a paired one). withHome false stores the admin-only one alone. Status checks still read the old copy,
+// so the link tiles, and their kept "up" results, are seeded there too (seedAdminOnlyOldCopy).
 func seedAdminOnly(t *testing.T, g *helperRig, computer string, withHome bool) {
+	t.Helper()
+	if withHome {
+		g.saveInTables(&store.Dashboard{ID: "home", Name: "Home", Path: "/home", Tabs: []*store.Tab{{ID: "main", Name: "Main", Items: []*store.Item{
+			{ID: "pubtile", Kind: store.KindLink, Name: "Plex", Placement: &store.Placement{X: 0, Y: 0},
+				Link: &store.Link{URL: "http://plex.example.lan", StatusCheck: true}},
+		}}}})
+	}
+	g.saveInTables(&store.Dashboard{ID: hiddenDashID, Name: hiddenName, Path: "/" + hiddenPath, AdminOnly: true,
+		Tabs: []*store.Tab{{ID: "hiddentab", Name: "Main", Items: []*store.Item{
+			{ID: hiddenTile, Kind: store.KindLink, Name: "Secret NAS", Placement: &store.Placement{X: 0, Y: 0},
+				Link: &store.Link{URL: "http://" + hiddenAddress, StatusCheck: true}},
+			{ID: hiddenScript, Kind: store.KindScript, Name: "Wipe", Placement: &store.Placement{X: 0, Y: 4},
+				Script: &store.Script{Computer: computer, Action: "wipe.sh", ShowOutput: true, WhenClicked: "run", SignedInOnly: false}},
+		}}}})
+	seedAdminOnlyOldCopy(t, g.db, computer, withHome) // (phase 3.10: drop the old copy seed)
+}
+
+// seedAdminOnlyOldCopy stores the same dashboards in the old copy, which the status checks read until phase 3.10
+// (and export and import until phase 3.9), with a kept "up" result for each link tile.
+func seedAdminOnlyOldCopy(t *testing.T, db *sql.DB, computer string, withHome bool) {
 	t.Helper()
 	tab := func(id string, children ...any) []any {
 		for i, c := range children {
@@ -70,11 +128,11 @@ func seedAdminOnly(t *testing.T, g *helperRig, computer string, withHome bool) {
 		}
 		dashes = []any{home, hidden}
 	}
-	if err := configdoc.Save(g.db, configdoc.Obj{"layoutVersion": configdoc.LayoutVersion, "dashboards": dashes}); err != nil {
+	if err := configdoc.Save(db, configdoc.Obj{"layoutVersion": configdoc.LayoutVersion, "dashboards": dashes}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{hiddenTile, "pubtile"} {
-		if _, err := g.db.Exec(`INSERT INTO status_cache (entry_id, status, response_time, detail) VALUES (?, 'up', 12, '')`, id); err != nil {
+		if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, response_time, detail) VALUES (?, 'up', 12, '')`, id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -262,7 +320,7 @@ func TestAdminOnlyAllHidden(t *testing.T) {
 		}
 	}
 	// No dashboards at all is not "all admin only".
-	if err := configdoc.Save(g.db, configdoc.Obj{"layoutVersion": configdoc.LayoutVersion, "dashboards": []any{}}); err != nil {
+	if err := store.DeleteDashboards(context.Background(), g.sdb, []store.IDRevision{{ID: hiddenDashID, Revision: g.inTables(hiddenDashID).Revision}}); err != nil {
 		t.Fatal(err)
 	}
 	if w := g.anon("GET", "/api/config", ""); strings.Contains(w.Body.String(), "allAdminOnly") {
@@ -284,7 +342,7 @@ func adminDashboard(t *testing.T, g *helperRig, id string) map[string]any {
 }
 
 func putDashboard(g *helperRig, d map[string]any) *httptest.ResponseRecorder {
-	body, _ := json.Marshal(map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": configdoc.LayoutVersion})
+	body, _ := json.Marshal(saveBody(d, d["revision"]))
 	return g.admin("PUT", "/api/dashboards/"+d["id"].(string), string(body))
 }
 
@@ -305,17 +363,28 @@ func TestAdminOnlySaveAndLoad(t *testing.T) {
 		t.Errorf("viewer after marking home: %s", w.Body)
 	}
 
-	// Anything but true or false is refused, named in the log (review 3.6c list r17, R17-2: never on screen), and
-	// nothing is saved.
+	// Anything but true or false is refused in plain words, named in the log (review 3.6c list r17, R17-2: never on
+	// screen), and nothing is saved.
 	logs := problemLog(t)
 	d = adminDashboard(t, g, "home")
 	d["adminOnly"] = "yes"
+	before := tablesDump(t, g.sdb)
 	if w := putDashboard(g, d); w.Code != 400 {
 		t.Errorf("PUT adminOnly \"yes\": %d %s", w.Code, w.Body)
 	} else {
 		var res map[string]interface{}
 		_ = json.Unmarshal(w.Body.Bytes(), &res)
-		refusedByTheCheck(t, "PUT adminOnly \"yes\"", fmt.Sprint(res["error"]), logs, "adminOnly")
+		msg := fmt.Sprint(res["error"])
+		if msg != "Not saved: HOPS couldn't read what this page sent; reload the page and try again." || strings.Contains(msg, "adminOnly") {
+			t.Errorf("PUT adminOnly \"yes\": %q isn't the plain refusal", msg)
+		}
+		noDeveloperWords(t, "PUT adminOnly \"yes\"", msg)
+		if !strings.Contains(logs.String(), "adminOnly") {
+			t.Errorf("PUT adminOnly \"yes\": the log doesn't name adminOnly:\n%s", logs)
+		}
+	}
+	if tablesDump(t, g.sdb) != before {
+		t.Error("PUT adminOnly \"yes\" changed the tables")
 	}
 
 	d = adminDashboard(t, g, "home")
@@ -333,17 +402,36 @@ func TestAdminOnlyKeptByExportImportAndDuplicate(t *testing.T) {
 	seedAdminOnly(t, g, f.id, true)
 	c := &apiClient{t: t, h: g.h, token: g.session, csrf: g.csrf}
 
+	// Duplicate is the tables': the copy is Admin only too, and doesn't reach a viewer.
 	code, resp := c.do("POST", "/api/dashboards/"+hiddenDashID+"/duplicate", nil)
 	if code != 200 {
 		t.Fatalf("duplicate: %d %v", code, resp)
 	}
 	copyID, _ := resp["id"].(string)
-	if got := storedDashboards(storedDoc(t, g.db))[copyID]; got["adminOnly"] != true {
-		t.Errorf("duplicate lost adminOnly: %v", got)
+	if copyID == "" || copyID == hiddenDashID || !g.inTables(copyID).AdminOnly {
+		t.Errorf("duplicate lost adminOnly: %v", resp)
+	}
+	noMarkers(t, "after duplicate", g.anon("GET", "/api/config", "").Body.String())
+	if w := g.anon("GET", "/api/config/dashboard/"+copyID, ""); w.Code != http.StatusNotFound {
+		t.Errorf("a viewer read the Admin only copy: %d %s", w.Code, w.Body)
 	}
 
+	// Export and import still read and write the old copy, and are refused while the tables hold the dashboards,
+	// so they are checked on a HOPS without the tables (phase 3.9: export and import move to the tables, and this
+	// part with them).
+	h, db := setupTestRouter(t)
+	seedAdminOnlyOldCopy(t, db, "c0ffee00c0ffee00c0ffee00c0ffee00", true)
+	c = newClient(t, h)
+	code, resp = c.do("POST", "/api/dashboards/"+hiddenDashID+"/duplicate", nil)
+	if code != 200 {
+		t.Fatalf("duplicate in the old copy: %d %v", code, resp)
+	}
+	copyID, _ = resp["id"].(string)
+	if got := storedDashboards(storedDoc(t, db))[copyID]; got["adminOnly"] != true {
+		t.Errorf("duplicate in the old copy lost adminOnly: %v", got)
+	}
 	for _, q := range []string{"", "?format=yaml"} {
-		all := dashList(storedDoc(t, g.db))
+		all := dashList(storedDoc(t, db))
 		before, want := len(all), 0
 		for _, d := range all {
 			if d["adminOnly"] == true {
@@ -357,7 +445,7 @@ func TestAdminOnlyKeptByExportImportAndDuplicate(t *testing.T) {
 		if code, resp := c.importFile(export); code != 200 {
 			t.Fatalf("import%s: %d %v", q, code, resp)
 		}
-		ds := dashList(storedDoc(t, g.db))
+		ds := dashList(storedDoc(t, db))
 		marked := 0
 		for _, d := range ds[before:] {
 			if d["adminOnly"] == true {
@@ -370,7 +458,8 @@ func TestAdminOnlyKeptByExportImportAndDuplicate(t *testing.T) {
 		}
 	}
 	// None of them reaches a viewer.
-	w := g.anon("GET", "/api/config", "")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
 	noMarkers(t, "after import", w.Body.String())
 }
 
@@ -379,15 +468,12 @@ func TestAdminOnlyKeptByExportImportAndDuplicate(t *testing.T) {
 func TestAdminOnlyLibrariesAreAdminOnlyButPicturesLoad(t *testing.T) {
 	g, f := linked(t)
 	seedAdminOnly(t, g, f.id, true)
-	// A found icon named after the Admin only dashboard's tile, as the tile dialog saves one.
-	var cat string
-	if err := g.db.QueryRow(`SELECT id FROM icon_categories ORDER BY order_num LIMIT 1`).Scan(&cat); err != nil {
-		t.Fatal(err)
+	// A found icon named after the Admin only dashboard's tile, as the tile dialog saves one (into the tables).
+	dataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes(t))
+	if w := g.admin("POST", "/api/icons/found", `{"dataUrl":"`+dataURL+`","name":"`+hiddenName+`"}`); w.Code != 200 {
+		t.Fatalf("found icon: %d %s", w.Code, w.Body)
 	}
-	if _, err := g.db.Exec(`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('found-x', ?, '', ?, '/icons/found-x.png', 0)`, hiddenName, cat); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"/api/icons", "/api/icons?category=uploaded", "/api/icon-categories", "/api/backgrounds"} {
+	for _, path := range []string{"/api/icons", "/api/icons?source=yours", "/api/icons?category=uploaded", "/api/icon-categories", "/api/backgrounds"} {
 		w := g.anon("GET", path, "")
 		if w.Code != http.StatusUnauthorized {
 			t.Errorf("viewer GET %s: %d, want 401", path, w.Code)
@@ -397,30 +483,43 @@ func TestAdminOnlyLibrariesAreAdminOnlyButPicturesLoad(t *testing.T) {
 			t.Errorf("admin GET %s: %d %s", path, a.Code, a.Body)
 		}
 	}
-	if a := g.admin("GET", "/api/icons", ""); !strings.Contains(a.Body.String(), hiddenName) {
+	if a := g.admin("GET", "/api/icons?source=yours", ""); !strings.Contains(a.Body.String(), hiddenName) {
 		t.Errorf("admin icon list lacks the found icon: %s", a.Body)
 	}
 
-	// The picture files: a public tile's own icon and a dashboard background load with no session.
-	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82")
-	for _, dir := range []string{"icons", "backgrounds"} {
-		if err := os.MkdirAll(filepath.Join(g.rt.config.DataDir, dir), 0o755); err != nil {
-			t.Fatal(err)
+	// The picture files: a public tile's own icon and a dashboard background, uploaded as the admin does, load with
+	// no session.
+	ref := func(path string, png []byte) (string, string) {
+		t.Helper()
+		code, body := uploadTo(t, g.h, path, "pub.png", "image/png", png, map[string]string{"name": "Pub"}, g.session, g.csrf)
+		if code != 200 {
+			t.Fatalf("upload to %s: %d %v", path, code, body)
 		}
-		if err := os.WriteFile(filepath.Join(g.rt.config.DataDir, dir, "pub.png"), png, 0o644); err != nil {
-			t.Fatal(err)
+		e := entryOf(t, body)
+		r, _ := e["ref"].(string)
+		addr, _ := e["address"].(string)
+		if r == "" || !strings.HasPrefix(addr, "/pictures/") {
+			t.Fatalf("upload to %s: %v", path, e)
+		}
+		return r, addr
+	}
+	iconRef, iconAddr := ref("/api/icons/upload", pngBytes(t))
+	bgRef, bgAddr := ref("/api/backgrounds", otherPNG(t))
+	home := g.inTables("home")
+	home.Background = &store.Background{Kind: store.BackgroundPicture, Picture: bgRef}
+	home.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+		if it.ID == "pubtile" {
+			it.Icon = iconRef
+		}
+	})
+	g.saveInTables(home)
+	w := g.anon("GET", "/api/config", "")
+	for _, addr := range []string{iconAddr, bgAddr} {
+		if !strings.Contains(w.Body.String(), addr) {
+			t.Fatalf("the viewer's dashboard doesn't name %s: %s", addr, w.Body)
 		}
 	}
-	doc, _ := configdoc.Load(g.db)
-	_, tile, _ := configdoc.FindTile(doc, "pubtile")
-	tile["iconUrl"] = "/icons/pub.png"
-	if err := configdoc.Save(g.db, doc); err != nil {
-		t.Fatal(err)
-	}
-	if w := g.anon("GET", "/api/config", ""); !strings.Contains(w.Body.String(), "/icons/pub.png") {
-		t.Fatalf("the viewer's tile doesn't name its icon: %s", w.Body)
-	}
-	for _, path := range []string{"/icons/pub.png", "/backgrounds/pub.png"} {
+	for _, path := range []string{iconAddr, bgAddr} {
 		w := g.anon("GET", path, "")
 		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "image/png") {
 			t.Errorf("viewer GET %s: %d %q", path, w.Code, w.Header().Get("Content-Type"))
@@ -428,33 +527,62 @@ func TestAdminOnlyLibrariesAreAdminOnlyButPicturesLoad(t *testing.T) {
 	}
 }
 
-// Fix round 1, Minor 2: a hidden dashboard whose stored revision can't be read never reaches a viewer,
-// not even as an id in an error; the viewer's read still works. The admin is told.
-func TestAdminOnlyBrokenHiddenRevisionNamesNothing(t *testing.T) {
+// otherPNG is a picture unlike pngBytes's, so it is a file of its own.
+func otherPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 3, 3))
+	img.Set(0, 0, color.RGBA{0, 0, 255, 255})
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// Fix round 1, Minor 2: a hidden dashboard the tables can't read never reaches a viewer, not even as an id in an
+// error: the read that needs it says it couldn't read the dashboards (never an empty list), naming nothing, while a
+// viewer's read of a visible dashboard still works. The admin is told.
+func TestAdminOnlyUnreadableHiddenDashboardNamesNothing(t *testing.T) {
 	g, f := linked(t)
 	seedAdminOnly(t, g, f.id, true)
-	doc, _ := configdoc.Load(g.db)
-	storedDashboards(doc)[hiddenDashID]["revision"] = "broken"
-	if err := configdoc.Save(g.db, doc); err != nil {
-		t.Fatal(err)
+	// A link tile without its link part: the dashboard can't be put together (as TestTablesReadDamagedDashboardIsSaid).
+	breakTile := func(id string) {
+		t.Helper()
+		if _, err := g.sdb.Exec(`DELETE FROM link_tiles WHERE item_id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
 	}
+	breakTile(hiddenTile)
 	w := g.anon("GET", "/api/config", "")
-	if w.Code != 200 {
-		t.Errorf("viewer read: %d %s", w.Code, w.Body)
+	if w.Code != 500 || !strings.Contains(w.Body.String(), publicLoadErrText) {
+		t.Errorf("viewer read, unreadable hidden dashboard: %d %s", w.Code, w.Body)
 	}
-	noMarkers(t, "viewer read, broken hidden revision", w.Body.String())
-	if a := g.admin("GET", "/api/config", ""); a.Code != 500 || !strings.Contains(a.Body.String(), hiddenDashID) {
+	noMarkers(t, "viewer read, unreadable hidden dashboard", w.Body.String())
+	for _, path := range []string{"/api/config?dashboard=home", "/api/config/dashboard/home"} {
+		w := g.anon("GET", path, "")
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "pubtile") {
+			t.Errorf("viewer %s, unreadable hidden dashboard: %d %s", path, w.Code, w.Body)
+		}
+		noMarkers(t, "viewer "+path+", unreadable hidden dashboard", w.Body.String())
+	}
+	if a := g.admin("GET", "/api/config", ""); a.Code != 500 || !strings.Contains(a.Body.String(), hiddenName) {
 		t.Errorf("admin read: %d %s", a.Code, a.Body)
 	}
-	// A broken revision on a dashboard the viewer is sent: the plain public failure, no id.
-	storedDashboards(doc)[hiddenDashID]["revision"] = float64(1)
-	storedDashboards(doc)["home"]["revision"] = "broken"
-	if err := configdoc.Save(g.db, doc); err != nil {
+	// A dashboard the viewer is sent that can't be read: the plain public failure, no id.
+	if _, err := g.sdb.Exec(`INSERT INTO link_tiles (item_id, url, status_check) VALUES (?, ?, 1)`, hiddenTile, "http://"+hiddenAddress); err != nil {
 		t.Fatal(err)
 	}
-	w = g.anon("GET", "/api/config", "")
-	if w.Code != 500 || !strings.Contains(w.Body.String(), publicLoadErrText) || strings.Contains(w.Body.String(), `"home"`) {
-		t.Errorf("viewer read, broken visible revision: %d %s", w.Code, w.Body)
+	if w := g.anon("GET", "/api/config", ""); w.Code != 200 {
+		t.Fatalf("viewer read, mended: %d %s", w.Code, w.Body)
+	}
+	breakTile("pubtile")
+	for _, path := range []string{"/api/config", "/api/config?dashboard=home", "/api/config/dashboard/home"} {
+		w = g.anon("GET", path, "")
+		if w.Code != 500 || !strings.Contains(w.Body.String(), publicLoadErrText) || strings.Contains(w.Body.String(), `"home"`) ||
+			strings.Contains(w.Body.String(), "pubtile") {
+			t.Errorf("viewer %s, unreadable visible dashboard: %d %s", path, w.Code, w.Body)
+		}
+		noMarkers(t, "viewer "+path+", unreadable visible dashboard", w.Body.String())
 	}
 }
 
@@ -478,11 +606,9 @@ func TestAdminOnlyEndsAViewersOpenStream(t *testing.T) {
 		done <- result{code, evs}
 	}()
 	g.waitViewers(id, 1)
-	doc, _ := configdoc.Load(g.db)
-	storedDashboards(doc)["home"]["adminOnly"] = true
-	if err := configdoc.Save(g.db, doc); err != nil {
-		t.Fatal(err)
-	}
+	home := g.inTables("home")
+	home.AdminOnly = true
+	g.saveInTables(home)
 	start := time.Now()
 	select {
 	case res := <-done:
@@ -501,29 +627,19 @@ func TestAdminOnlyEndsAViewersOpenStream(t *testing.T) {
 }
 
 // F4 (pentest 2026-11-21): a viewer can't count Admin only dashboards from
-// gaps in `order`. Home 0, the hidden one 1, Lab 2: a viewer sees Home 0 and
-// Lab 1; the admin still gets the stored orders.
+// gaps in their positions. Home 0, the hidden one 1, Lab 2: a viewer sees Home 0
+// and Lab 1; the admin still gets the stored positions.
 func TestAdminOnlyOrderLeavesNoGap(t *testing.T) {
 	g, f := linked(t)
 	seedAdminOnly(t, g, f.id, true)
-	doc, err := configdoc.Load(g.db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dashes := doc["dashboards"].([]any)
-	lab := cloneJSON(dashes[0]).(configdoc.Obj) // a second public dashboard, after the hidden one
-	lab["id"], lab["name"], lab["path"], lab["order"] = "lab", "Lab", "/lab", float64(2)
-	lab["tabs"] = []any{configdoc.Obj{"id": "labtab", "name": "Main", "root": configdoc.Obj{"columns": 48, "children": []any{}}}}
-	doc["dashboards"] = append(dashes, lab)
-	if err := configdoc.Save(g.db, doc); err != nil {
-		t.Fatal(err)
-	}
-	orders := func(w *httptest.ResponseRecorder) map[string]float64 {
+	// A second public dashboard, after the hidden one.
+	g.saveInTables(&store.Dashboard{ID: "lab", Name: "Lab", Path: "/lab", Tabs: []*store.Tab{{ID: "labtab", Name: "Main", Items: []*store.Item{}}}})
+	positions := func(w *httptest.ResponseRecorder) map[string]float64 {
 		t.Helper()
 		var body struct {
 			Dashboards []struct {
-				ID    string  `json:"id"`
-				Order float64 `json:"order"`
+				ID       string  `json:"id"`
+				Position float64 `json:"position"`
 			} `json:"dashboards"`
 		}
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil {
@@ -531,21 +647,20 @@ func TestAdminOnlyOrderLeavesNoGap(t *testing.T) {
 		}
 		out := map[string]float64{}
 		for _, d := range body.Dashboards {
-			out[d.ID] = d.Order
+			out[d.ID] = d.Position
 		}
 		return out
 	}
 	for _, path := range []string{"/api/config", "/api/config?dashboard=lab"} {
-		if got := orders(g.anon("GET", path, "")); len(got) != 2 || got["home"] != 0 || got["lab"] != 1 {
-			t.Errorf("viewer %s: orders %v, want home 0 and lab 1", path, got)
+		if got := positions(g.anon("GET", path, "")); len(got) != 2 || got["home"] != 0 || got["lab"] != 1 {
+			t.Errorf("viewer %s: positions %v, want home 0 and lab 1", path, got)
 		}
 	}
-	if got := orders(g.admin("GET", "/api/config", "")); got["home"] != 0 || got[hiddenDashID] != 1 || got["lab"] != 2 {
-		t.Errorf("admin: orders %v, want the stored 0, 1, 2", got)
+	if got := positions(g.admin("GET", "/api/config", "")); got["home"] != 0 || got[hiddenDashID] != 1 || got["lab"] != 2 {
+		t.Errorf("admin: positions %v, want the stored 0, 1, 2", got)
 	}
-	// The stored document is unchanged.
-	stored, _ := configdoc.Load(g.db)
-	if o := stored["dashboards"].([]any)[2].(configdoc.Obj)["order"]; o != float64(2) {
-		t.Errorf("stored lab order changed to %v", o)
+	// What the tables hold is unchanged.
+	if lab := g.inTables("lab"); lab.Position != 2 {
+		t.Errorf("stored lab position changed to %d", lab.Position)
 	}
 }
