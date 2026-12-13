@@ -185,6 +185,13 @@ var (
 	// blocked name or that machine's own, never a site (hostsBlockLine), as for
 	// dnsmasq's blocklist lines; it is skipped whole.
 	fileHostsLineRe = regexp.MustCompile(`(?m)^[ \t]*([0-9A-Fa-f:.]+)[ \t][^\n]*`)
+	// A name and an address joined by ":" (Docker's extra_hosts,
+	// "printer.lan:192.168.50.50"): the ":" is read as a space, so the name
+	// isn't taken to be on a port.
+	fileNameAddrRe = regexp.MustCompile(`(?m)[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+(:)\d{1,3}(?:\.\d{1,3}){3}(?:[^0-9.]|$)`)
+	// A container image (Docker Compose, Kubernetes: "image: lscr.io/linuxserver/sonarr:4.0.11"): its registry
+	// is where the image comes from, never a site; the line is skipped whole.
+	fileImageLineRe = regexp.MustCompile(`(?m)^[ \t]*(?:-[ \t]*)?image:[^\n]*`)
 	// A bookmark's icon address (Firefox's ICON_URI): the site's own favicon,
 	// never a site of its own, so it is not read.
 	fileIconURIRe = regexp.MustCompile(`(?i)\bICON_URI="[^"]*"`)
@@ -461,6 +468,14 @@ func scanChunk(text string, set *addrSet) {
 				rest[i] = ' '
 			}
 		}
+	}
+	for _, loc := range fileImageLineRe.FindAllIndex(rest, -1) {
+		for i := loc[0]; i < loc[1]; i++ {
+			rest[i] = ' '
+		}
+	}
+	for _, m := range fileNameAddrRe.FindAllSubmatchIndex(rest, -1) {
+		rest[m[2]] = ' '
 	}
 	for _, loc := range fileDnsmasqSkipRe.FindAllIndex(rest, -1) {
 		for i := loc[0]; i < loc[1]; i++ {

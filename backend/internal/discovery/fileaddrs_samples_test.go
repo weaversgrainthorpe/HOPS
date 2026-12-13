@@ -273,3 +273,30 @@ func TestExtractDNSServerNamesArentSites(t *testing.T) {
 		}
 	}
 }
+
+// A Docker Compose file: Traefik's labels pair a router's name with its service's address (the file's own
+// services: isn't Traefik's), an image's registry (lscr.io) isn't a site, and extra_hosts' name:address is a name
+// and an address (not printer.lan on port 192).
+func TestSampleComposeFile(t *testing.T) {
+	// host.docker.internal is still read (left to the owner, d5's report).
+	checkSample(t, sampleWant{file: "docker-compose.yml", addrs: []string{
+		"http|192.168.50.31|7878|", "|printer.lan|0|", "|192.168.50.50|0|", "|host.docker.internal|0|",
+		"|sonarr.home.example.com|0|", "|radarr.home.example.com|0|",
+	}, pairs: []string{"radarr.home.example.com>http|192.168.50.31|7878"}, proxySites: 2, noAddress: 1})
+}
+
+func TestExtractComposeWords(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"    image: ghcr.io/example/app:1.2.3\n", ""},
+		{"  - image: nas.lan:5000/myapp:latest\n", ""},
+		{"  - \"printer.lan:192.168.50.50\"\n", "|printer.lan|0| |192.168.50.50|0|"},
+		{"nas.lan:192.168.50.10:5000\n", "|nas.lan|0| |192.168.50.10|5000|"},
+		// Still read: an address with its port.
+		{"grafana.lan:3000 and 192.168.50.21:3000\n", "|grafana.lan|3000| |192.168.50.21|3000|"},
+	} {
+		got := fmt.Sprint(hostPorts(ExtractAddresses(c.text)))
+		if want := "[" + c.want + "]"; got != want {
+			t.Errorf("%q: got %s, want %s", c.text, got, want)
+		}
+	}
+}

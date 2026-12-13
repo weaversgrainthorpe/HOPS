@@ -1209,6 +1209,11 @@ func traefikPairs(text string, c *pairCollector) {
 			c.tooDeep++ // a label nested past the most HOPS follows: not read, counted and said (c2c: never split)
 			return
 		}
+		if len(key) > len("traefik.") && strings.EqualFold(key[:len("traefik.")], "traefik.") {
+			// A label ("traefik.http.routers.x.rule") carries its whole path: the keys it sits under in a
+			// Docker Compose file (services › sonarr › labels) aren't Traefik's (phase 3.7c d5).
+			path = nil
+		}
 		full := append(append([]string{}, path...), strings.Split(key, ".")...)
 		key = full[len(full)-1]
 		value = strings.Trim(strings.TrimSpace(value), `"'`)
