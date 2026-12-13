@@ -603,9 +603,10 @@ func TestResetPasswordPicksAdminAmongSeveral(t *testing.T) {
 	if _, err := ResetPassword(db); err != nil {
 		t.Fatal(err)
 	}
+	// The first user (auth.TheAdmin), whatever its name: the one the upgrade keeps.
 	var must int
-	if err := db.QueryRow("SELECT must_change_password FROM users WHERE username = 'admin'").Scan(&must); err != nil || must != 1 {
-		t.Fatalf("the user named admin wasn't the one reset: must=%d err=%v", must, err)
+	if err := db.QueryRow("SELECT must_change_password FROM users WHERE username = 'zed'").Scan(&must); err != nil || must != 1 {
+		t.Fatalf("the first user wasn't the one reset: must=%d err=%v", must, err)
 	}
 }
 

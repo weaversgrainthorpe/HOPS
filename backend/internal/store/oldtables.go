@@ -418,8 +418,10 @@ func (c *oldConv) tablesThere() {
 	}
 }
 
-// admin: the one admin (R13). The first user is the admin; any other is listed and not kept. A user with no
-// password (a backup copy's scrub) gives no admin row: the restore asks for one, as today (R17).
+// admin: the one admin (R13). The first user (the lowest id) is the admin, the rule auth.TheAdmin gives every
+// other reader of old data (sign-in, safe mode, reset-password, a restore's new password), so they all mean the
+// user kept here (tenet 12); any other is listed and not kept. A user with no password (a backup copy's scrub)
+// gives no admin row: the restore asks for one, as today (R17).
 func (c *oldConv) admin() error {
 	users := c.d.rows["users"]
 	sort.SliceStable(users, func(i, j int) bool {

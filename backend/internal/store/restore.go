@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -327,20 +328,22 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 		if form == FormNew {
 			return SetAdmin(ctx, q, Admin{Username: username, PasswordHash: hash})
 		}
-		var id sql.NullInt64
-		if err := q.QueryRowContext(ctx, `SELECT min(id) FROM users`).Scan(&id); err != nil {
-			return stageFailed("reading the backup's admin account", err)
-		}
-		if !id.Valid {
+		// The old form's admin is auth.TheAdmin (the first user): the one its conversion keeps.
+		var id int64
+		err := q.QueryRowContext(ctx, `SELECT id `+auth.TheAdmin).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
 			_, err := q.ExecContext(ctx, `INSERT INTO users (username, password_hash) VALUES (?, ?)`, username, hash)
 			return wrapStage("adding the admin account", err)
 		}
-		_, err := q.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id.Int64)
+		if err != nil {
+			return stageFailed("reading the backup's admin account", err)
+		}
+		_, err = q.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id)
 		if err == nil {
 			// A HOPS 2 users table may have no must-change column: only set where it is there.
 			var n int
 			if err = q.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('users') WHERE name = 'must_change_password'`).Scan(&n); err == nil && n == 1 {
-				_, err = q.ExecContext(ctx, `UPDATE users SET must_change_password = 0 WHERE id = ?`, id.Int64)
+				_, err = q.ExecContext(ctx, `UPDATE users SET must_change_password = 0 WHERE id = ?`, id)
 			}
 		}
 		return wrapStage("setting the new admin password", err)

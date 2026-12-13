@@ -346,7 +346,7 @@ func remoteIP(r *http.Request) string {
 const noAdminHash = "$2a$10$j8ZTg9kuofy9xJNEYL48XeIhXnPNvR45XEGQHJoJlsVWa5i0nPwb6"
 
 // CheckAdmin reports whether password is the admin's, as saved in the database at path: the old form's users
-// table (auth.TheAdmin, the admin HOPS's sign-in signs in), or the new form's one admin
+// table (auth.TheAdmin: the first user, the one the upgrade keeps and HOPS's sign-in signs in), or the new form's one admin
 // row. HOPS has one admin, so the sign-in asks only for the password (owner, 2026-12-13). It reads a private
 // copy (withPrivateCopy), so the data folder is never touched.
 func CheckAdmin(path, password string) (bool, error) {

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -241,7 +242,7 @@ func oldCopyTakesAdmin(ctx context.Context, dir, old string) error {
 		return err
 	}
 	defer func() { _ = odb.Close() }() // the writes below say whether they took
-	if _, err := odb.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = (SELECT min(id) FROM users)`,
+	if _, err := odb.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = (SELECT id `+auth.TheAdmin+`)`,
 		a.PasswordHash); err != nil {
 		return err
 	}

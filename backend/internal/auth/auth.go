@@ -110,10 +110,12 @@ func HashNewPassword(newPassword string) (string, error) {
 	return string(h), nil
 }
 
-// TheAdmin picks HOPS's one admin from the users table (R13: one admin, no way to add or rename one): the one
-// named "admin", else the oldest. The sign-in, the safe-mode page's sign-in and the forgotten-password reset
-// all use it, so they always agree on who the admin is.
-const TheAdmin = "FROM users ORDER BY (username = 'admin') DESC, id LIMIT 1"
+// TheAdmin picks HOPS's one admin from an older form's users table (R13: one admin, no way to add or rename
+// one): the first user (the lowest id), whatever its name. That is the one the upgrade keeps (store's oldConv
+// admin, which drops every other user), so it is the one rule for "the admin" of old data (tenet 12): the
+// sign-in, the safe-mode page's sign-in, the forgotten-password reset and a restore's new password all use it,
+// so a password set before the upgrade still signs in after it. The new form keeps its one admin row instead.
+const TheAdmin = "FROM users ORDER BY id LIMIT 1"
 
 // Login signs in the one admin with its password and creates a session. See LoginReplacing.
 func (s *Service) Login(password string, lifetimeHours int) (LoginResult, error) {

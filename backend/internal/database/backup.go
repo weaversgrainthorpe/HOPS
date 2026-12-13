@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"io"
@@ -1373,8 +1374,8 @@ func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName, adminHash string)
 }
 
 // setStagedPassword gives the copy at path the new admin password's hash, with
-// must-change off: on the admin user (the one named "admin", else the oldest,
-// as `hops reset-password` picks), or on a new "admin" row when the copy has no
+// must-change off: on the admin user (auth.TheAdmin, the first user, as
+// `hops reset-password` picks and the upgrade keeps), or on a new "admin" row when the copy has no
 // user at all. Every other user row keeps the scrub's empty hash.
 func setStagedPassword(path, hash string) error {
 	uri, err := sqliteFileURI(path, "")
@@ -1388,7 +1389,7 @@ func setStagedPassword(path, hash string) error {
 	defer db.Close() // #nosec G104 -- the success path closes explicitly and checks the error
 	db.SetMaxOpenConns(1)
 	var id int64
-	err = db.QueryRow("SELECT id FROM users ORDER BY (username = 'admin') DESC, id LIMIT 1").Scan(&id)
+	err = db.QueryRow("SELECT id " + auth.TheAdmin).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if _, err := db.Exec("INSERT INTO users (username, password_hash, must_change_password) VALUES ('admin', ?, 0)", hash); err != nil {
