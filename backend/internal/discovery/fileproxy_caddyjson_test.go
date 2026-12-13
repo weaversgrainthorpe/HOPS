@@ -282,10 +282,11 @@ func TestProxyNamesCappedAfterDroppingNonNames(t *testing.T) {
 	}
 }
 
-// Fix round (review 4): forwarded-to container names and localhost are
-// counted (each once), in a Caddyfile and in Caddy JSON alike; placeholders,
-// unix sockets and matchers are not.
-func TestProxyLocalUpstreamsCounted(t *testing.T) {
+// Phase 3.7c d3b: a site name forwarded only to container names, localhost,
+// placeholders or unix sockets is counted (ProxyNoAddress: checked by its name
+// only), in a Caddyfile and in Caddy JSON alike; one that also forwards to an
+// address HOPS can open is paired instead, never counted.
+func TestNamesForwardedOnlyToContainersOrThisComputerAreCounted(t *testing.T) {
 	caddyfile := `sonarr.example.com {
 	reverse_proxy sonarr:8989
 }
@@ -298,16 +299,17 @@ again.example.com {
 	reverse_proxy sonarr:8989 192.0.2.5:80
 }
 `
-	if ex := ExtractAddresses(caddyfile); ex.ProxyLocal != 3 || len(ex.Proxies) != 1 {
-		t.Errorf("Caddyfile: local %d, pairs %q", ex.ProxyLocal, pairTexts(ex.Proxies))
+	if ex := ExtractAddresses(caddyfile); ex.ProxyNoAddress != 2 || len(ex.Proxies) != 1 {
+		t.Errorf("Caddyfile: by name only %d, pairs %q; want 2 (sonarr, films), 1 pair (again)", ex.ProxyNoAddress, pairTexts(ex.Proxies))
 	}
 	caddyJSON := `{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"host":["a.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[
-		{"dial":"sonarr:8989"},{"dial":"localhost:9000"},{"dial":"{http.request.host}:80"},{"dial":"unix//run/x.sock"},{"dial":"192.0.2.6:80"}]}]}]}}}}}`
-	if ex := ExtractAddresses(caddyJSON); ex.ProxyLocal != 2 || len(ex.Proxies) != 1 {
-		t.Errorf("Caddy JSON: local %d, pairs %q", ex.ProxyLocal, pairTexts(ex.Proxies))
+		{"dial":"sonarr:8989"},{"dial":"localhost:9000"},{"dial":"{http.request.host}:80"},{"dial":"unix//run/x.sock"},{"dial":"192.0.2.6:80"}]}]},
+		{"match":[{"host":["b.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"sonarr:8989"},{"dial":"localhost:9000"}]}]}]}}}}}`
+	if ex := ExtractAddresses(caddyJSON); ex.ProxyNoAddress != 1 || len(ex.Proxies) != 1 {
+		t.Errorf("Caddy JSON: by name only %d, pairs %q; want 1 (b), 1 pair (a)", ex.ProxyNoAddress, pairTexts(ex.Proxies))
 	}
-	if ex := ExtractAddresses(readFixture(t, "sources/caddy.json")); ex.ProxyLocal != 0 {
-		t.Errorf("fixture: local %d", ex.ProxyLocal)
+	if ex := ExtractAddresses(readFixture(t, "sources/caddy.json")); ex.ProxyNoAddress != 0 {
+		t.Errorf("fixture: by name only %d", ex.ProxyNoAddress)
 	}
 }
 

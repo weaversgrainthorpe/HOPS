@@ -25,7 +25,7 @@ type sampleWant struct {
 	favs  int      // favourites that aren't a website
 	off   []string // a proxy's sites that are turned off (Extracted.TurnedOff)
 	// The counts the check says (Extracted's fields of the same names).
-	nmapOther, proxySites, patterns, noAddress, local int
+	nmapOther, proxySites, patterns, noAddress int
 }
 
 func sampleGot(ex Extracted) sampleWant {
@@ -37,7 +37,7 @@ func sampleGot(ex Extracted) sampleWant {
 	got.paths = ex.Paths
 	got.favs = len(ex.Favourites)
 	got.off = ex.TurnedOff
-	got.nmapOther, got.proxySites, got.patterns, got.noAddress, got.local = ex.NmapOther, ex.ProxySites, ex.ProxyPatterns, ex.ProxyNoAddress, ex.ProxyLocal
+	got.nmapOther, got.proxySites, got.patterns, got.noAddress = ex.NmapOther, ex.ProxySites, ex.ProxyPatterns, ex.ProxyNoAddress
 	return got
 }
 
@@ -57,10 +57,10 @@ func checkSample(t *testing.T, want sampleWant) {
 		t.Errorf("%s: path words got %q, want %q", want.file, got.paths, want.paths)
 	}
 	if got.favs != want.favs || got.nmapOther != want.nmapOther || got.proxySites != want.proxySites ||
-		got.patterns != want.patterns || got.noAddress != want.noAddress || got.local != want.local {
-		t.Errorf("%s: counts got favs=%d other services=%d proxy sites=%d patterns=%d no address=%d local=%d, want %d %d %d %d %d %d",
-			want.file, got.favs, got.nmapOther, got.proxySites, got.patterns, got.noAddress, got.local,
-			want.favs, want.nmapOther, want.proxySites, want.patterns, want.noAddress, want.local)
+		got.patterns != want.patterns || got.noAddress != want.noAddress {
+		t.Errorf("%s: counts got favs=%d other services=%d proxy sites=%d patterns=%d no address=%d, want %d %d %d %d %d",
+			want.file, got.favs, got.nmapOther, got.proxySites, got.patterns, got.noAddress,
+			want.favs, want.nmapOther, want.proxySites, want.patterns, want.noAddress)
 	}
 }
 
@@ -99,12 +99,12 @@ func TestSampleProxies(t *testing.T) {
 		"hops.home.example.com>|192.168.50.2|8080", "jellyfin.home.example.com>|192.168.50.20|8096",
 		"nas.home.example.com>https|192.168.50.10|5001", "grafana.lan>|192.168.50.21|3000",
 		"grafana.home.arpa>|192.168.50.21|3000", "printer.lan>|192.168.50.50|631",
-	}, paths: []string{"/api/health"}, proxySites: 7, noAddress: 1, local: 1})
+	}, paths: []string{"/api/health"}, proxySites: 7, noAddress: 1})
 	checkSample(t, sampleWant{file: "caddy.json", addrs: []string{
 		"|home.example.com|0|", "|grafana.home.example.com|0|", "http|192.168.50.21|3000|", "|nas.home.example.com|0|",
 		"https|192.168.50.10|5001|", "|ha.home.example.com|0|",
 	}, pairs: []string{"grafana.home.example.com>http|192.168.50.21|3000", "nas.home.example.com>https|192.168.50.10|5001"},
-		proxySites: 3, noAddress: 1, local: 1})
+		proxySites: 3, noAddress: 1})
 	// The font address in the security policy header is a web address in the file, so it is checked. wiki.lan's
 	// own server (listen 8080, no proxy) is checked at that port (phase 3.7c d6, D7).
 	checkSample(t, sampleWant{file: "nginx.conf", addrs: []string{
@@ -114,7 +114,7 @@ func TestSampleProxies(t *testing.T) {
 	}, pairs: []string{
 		"jellyfin.home.example.com>|192.168.50.20|8096", "grafana.home.example.com>http|192.168.50.21|3000",
 		"grafana.lan>http|192.168.50.21|3000", "portainer.home.example.com>https|10.0.0.21|9443",
-	}, paths: []string{"/api/live"}, proxySites: 5, patterns: 1, local: 1})
+	}, paths: []string{"/api/live"}, proxySites: 5, patterns: 1})
 	checkSample(t, sampleWant{file: "traefik-dynamic.yml", addrs: []string{
 		"http|192.168.50.21|3000|", "https|192.168.50.10|5001|", "|traefik.home.example.com|0|",
 		"|grafana.home.example.com|0|", "|grafana.lan|0|", "|nas.home.example.com|0|",
@@ -191,7 +191,7 @@ func TestSampleSettingNamesArentSites(t *testing.T) {
 	// [http.routers.jellyfin], [[http.services.jellyfin.loadBalancer.servers]]: sections, not sites.
 	checkSample(t, sampleWant{file: "traefik-dynamic.toml", addrs: []string{
 		"http|192.168.50.20|8096|", "|jellyfin.home.example.com|0|", "|sonarr.home.example.com|0|",
-	}, pairs: []string{"jellyfin.home.example.com>http|192.168.50.20|8096"}, proxySites: 2, noAddress: 1, local: 1})
+	}, pairs: []string{"jellyfin.home.example.com>http|192.168.50.20|8096"}, proxySites: 2, noAddress: 1})
 }
 
 func TestExtractSettingNamesArentSites(t *testing.T) {

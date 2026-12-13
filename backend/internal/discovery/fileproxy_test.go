@@ -384,8 +384,9 @@ func testSitesAt(ex Extracted) Extracted {
 }
 
 // Task 164: an address a proxy forwards to on 127.x.x.x or ::1 is the proxy's
-// own machine, exactly like localhost: counted and said, never paired and
-// never checked from HOPS. Text that isn't proxy settings keeps it.
+// own machine, exactly like localhost: never paired and never checked from
+// HOPS, so a name forwarded only there is counted (ProxyNoAddress). Text that
+// isn't proxy settings keeps it.
 func TestProxyOwnMachineUpstreamsCountedNeverChecked(t *testing.T) {
 	has := func(ex Extracted, host string) bool {
 		for _, a := range ex.Addresses {
@@ -397,8 +398,8 @@ func TestProxyOwnMachineUpstreamsCountedNeverChecked(t *testing.T) {
 	}
 	caddy := "a.example.com {\n\treverse_proxy 127.0.0.1:8080\n}\nb.example.com {\n\treverse_proxy [::1]:9000\n}\nc.example.com {\n\treverse_proxy 127.0.0.5 localhost:81 192.0.2.4:80\n}\n"
 	ex := ExtractAddresses(caddy)
-	if ex.ProxyLocal != 4 {
-		t.Errorf("Caddyfile: ProxyLocal = %d, want 4 (127.0.0.1, ::1, 127.0.0.5, localhost)", ex.ProxyLocal)
+	if ex.ProxyNoAddress != 2 {
+		t.Errorf("Caddyfile: ProxyNoAddress = %d, want 2 (a.example.com, b.example.com)", ex.ProxyNoAddress)
 	}
 	if got := pairTexts(ex.Proxies); len(got) != 1 {
 		t.Errorf("Caddyfile: pairs = %q, want only c.example.com → 192.0.2.4:80", got)
@@ -417,13 +418,13 @@ func TestProxyOwnMachineUpstreamsCountedNeverChecked(t *testing.T) {
  {"match":[{"host":["b.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"[::1]:8080"}]}]}
 ]}}}}}`
 	ex = ExtractAddresses(js)
-	if ex.ProxyLocal != 2 || len(ex.Proxies) != 0 || has(ex, "127.0.0.1") || has(ex, "::1") {
-		t.Errorf("Caddy JSON: local %d, pairs %q, addresses %q", ex.ProxyLocal, pairTexts(ex.Proxies), hostPorts(ex))
+	if ex.ProxyNoAddress != 2 || len(ex.Proxies) != 0 || has(ex, "127.0.0.1") || has(ex, "::1") {
+		t.Errorf("Caddy JSON: by name only %d, pairs %q, addresses %q", ex.ProxyNoAddress, pairTexts(ex.Proxies), hostPorts(ex))
 	}
 
 	ex = ExtractAddresses("my notes: the test page is at http://127.0.0.1:8080/")
-	if ex.ProxyLocal != 0 || !has(ex, "127.0.0.1") {
-		t.Errorf("a notes file: local %d, addresses %q", ex.ProxyLocal, hostPorts(ex))
+	if ex.ProxyNoAddress != 0 || !has(ex, "127.0.0.1") {
+		t.Errorf("a notes file: by name only %d, addresses %q", ex.ProxyNoAddress, hostPorts(ex))
 	}
 }
 
@@ -463,8 +464,8 @@ func TestFileCheckProxyOwnMachineGroupsAddUp(t *testing.T) {
 	}))
 	withFakeFileDNS(t, map[string][]string{"sonarr.home.example": {"127.0.0.1"}})
 	ex := ExtractAddresses(fmt.Sprintf("http://sonarr.home.example:%d {\n\treverse_proxy 127.0.0.1:8003\n}\n", port))
-	if ex.ProxyLocal != 1 || ex.ProxyNoAddress != 1 {
-		t.Fatalf("local %d, not paired %d", ex.ProxyLocal, ex.ProxyNoAddress)
+	if ex.ProxyNoAddress != 1 {
+		t.Fatalf("by name only %d, want 1", ex.ProxyNoAddress)
 	}
 	o, _ := newLimitsOrchestrator(t)
 	_, _, _, rows := submitPlanAndWait(t, o, PlanFromExtracted(ex))

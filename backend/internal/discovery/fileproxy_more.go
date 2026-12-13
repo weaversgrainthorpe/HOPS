@@ -171,8 +171,7 @@ func haproxyPairs(text string, c *pairCollector) {
 		case kw == "server" && (section == "backend" || section == "listen") && len(fields) >= 3:
 			u, ok := parseUpstream(fields[2])
 			if !ok {
-				c.unreadable(fields[2])
-				continue
+				continue // a container name or localhost: the backend's names are counted (noAddress)
 			}
 			for _, p := range fields[3:] {
 				if p == "ssl" && u.Scheme == "" {
@@ -244,8 +243,6 @@ func apachePairs(text string, c *pairCollector) {
 						} else {
 							c.offeredOver++ // past the most HOPS reads for one site: counted
 						}
-					} else {
-						c.unreadable(a)
 					}
 					break
 				}

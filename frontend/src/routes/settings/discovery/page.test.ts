@@ -1058,7 +1058,7 @@ describe('already on your dashboards', () => {
 describe('a file check: where every address went (Task 142)', () => {
   const facts = (over: Record<string, unknown> = {}) => ({
     found: 0, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false, caddyUnreadable: false, jsonUnreadable: false,
-    proxyLocal: 0, proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
+    proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
   });
   const entry = (group: string, address: string, words: string) => ({ group, address, words }) as LatestScan['fileEntries'][number];
 

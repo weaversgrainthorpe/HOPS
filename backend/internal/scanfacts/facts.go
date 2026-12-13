@@ -37,12 +37,10 @@ type FileFacts struct {
 	// valid JSON; JSONUnread: shaped like JSON (not Caddy's), not valid JSON.
 	CaddyUnread bool `json:"caddyUnreadable"`
 	JSONUnread  bool `json:"jsonUnreadable"`
-	// ProxyLocal: forwarded-to addresses that are container names or
-	// localhost, which HOPS can't check from here.
-	ProxyLocal int `json:"proxyLocal"`
 	// ProxyNotPaired: names and forwarded-to addresses past the most HOPS matches.
 	ProxyNotPaired int `json:"proxyNotPaired"`
-	// ProxyNoAddress: names in proxy settings forwarded only to addresses HOPS can't use (Task 164).
+	// ProxyNoAddress: names in proxy settings forwarded only to addresses HOPS can't use (Task 164): a container
+	// name, the proxy's own computer (localhost, 127.x.x.x, ::1) or a setting HOPS can't read.
 	ProxyNoAddress int `json:"proxyNoAddress"`
 	// ProxyTooDeep: Caddy JSON routes and Traefik settings nested deeper than HOPS reads.
 	ProxyTooDeep int `json:"proxyTooDeep"`

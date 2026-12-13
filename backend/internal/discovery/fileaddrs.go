@@ -85,12 +85,9 @@ type Extracted struct {
 	// ProxyNoAddress (Task 164): site names a recognised proxy file forwards
 	// somewhere, never matched to an address because every address they
 	// forward to is one HOPS can't use (a container name, the proxy's own
-	// machine, or something it can't read).
+	// machine such as localhost, 127.x.x.x or ::1, or something it can't
+	// read), so they are checked by their names only.
 	ProxyNoAddress int
-	// ProxyLocal: forwarded-to addresses that are a container name or the
-	// proxy's own machine (localhost, 127.x.x.x, ::1), which HOPS can't check
-	// from here (Caddyfile and Caddy JSON; 127.x.x.x and ::1 from every proxy reader).
-	ProxyLocal int
 	// ProxyTooDeep: Caddy JSON routes nested more than maxCaddyJSONDepth deep, and
 	// Traefik settings nested more than maxTraefikDepth deep, not read.
 	ProxyTooDeep int
@@ -272,9 +269,9 @@ func ExtractAddresses(text string) Extracted {
 	}
 	if servers := caddyServers(doc.v); servers != nil {
 		ex := caddyJSONAddresses(servers)
-		// Nothing read and nothing else to explain it (container names and
-		// routes nested too deep are said on their own).
-		ex.CaddyNoSites = len(ex.Addresses) == 0 && ex.NotRead == 0 && ex.ProxyLocal == 0 && ex.ProxyTooDeep == 0
+		// Nothing read and nothing else to explain it (routes nested too deep
+		// are said on their own).
+		ex.CaddyNoSites = len(ex.Addresses) == 0 && ex.NotRead == 0 && ex.ProxyTooDeep == 0
 		return ex
 	}
 	if doc.unreadable {
@@ -533,7 +530,7 @@ func scanText(text string, doc any) Extracted {
 		off = off[:max(room, 0)]
 	}
 	return Extracted{Addresses: list, Copies: set.copiesIn(list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		NmapOther: set.nonWebN, Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyLocal: pr.local, ProxyTooDeep: pr.tooDeep,
+		NmapOther: set.nonWebN, Proxies: pr.pairs, ProxyNotPaired: pr.notPaired, ProxyNoAddress: pr.noAddress, ProxyTooDeep: pr.tooDeep,
 		ProxySites: pr.sites, ProxyPatterns: pr.patterns, TurnedOff: off}
 }
 
@@ -561,18 +558,17 @@ func caddyJSONAddresses(servers map[string]any) Extracted {
 		},
 		proxy: func(names []string, ups []FileAddress) {
 			for _, u := range ups {
-				if !loopbackHost(u.Host) { // the proxy's own machine: counted, never checked (Task 164)
+				if !loopbackHost(u.Host) { // the proxy's own machine: never checked (Task 164)
 					set.add(u)
 				}
 			}
 			pairs.add(names, ups)
 		},
-		path:  paths.collect,
-		local: pairs.unreadable,
-		deep:  func(n int) { deep += n },
+		path: paths.collect,
+		deep: func(n int) { deep += n },
 	})
 	return Extracted{Addresses: set.list, Copies: set.copiesIn(set.list), Paths: paths.out, NotRead: set.notRead, NotReadHosts: set.cutHosts,
-		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyLocal: pairs.local, ProxyTooDeep: deep,
+		Proxies: pairs.out, ProxyNotPaired: pairs.notPaired(), ProxyNoAddress: pairs.noAddress(), ProxyTooDeep: deep,
 		ProxySites: pairs.sites(), ProxyPatterns: pairs.patterns}
 }
 

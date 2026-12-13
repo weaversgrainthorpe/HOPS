@@ -128,8 +128,8 @@ func TestTheScrubKeepsAFileCheckWhole(t *testing.T) {
 	mustExec(t, db, `
 INSERT INTO scan (id, source, state, started_at, finished_at, run_token, file_found, file_not_read, file_nmap_other,
   file_nmap_skipped, file_nmap_unreadable, file_caddy_unreadable, file_json_unreadable, file_npm_unreadable, file_caddy_no_sites,
-  file_proxy_local, file_proxy_not_paired, file_proxy_no_address, file_proxy_too_deep, file_proxy_sites, file_proxy_patterns)
-  VALUES (1, 'file', 'complete', 1, 2, 9, 6, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  file_proxy_not_paired, file_proxy_no_address, file_proxy_too_deep, file_proxy_sites, file_proxy_patterns)
+  VALUES (1, 'file', 'complete', 1, 2, 9, 6, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 INSERT INTO scan_file_entries (position, file_group, address, reason, name, no_site_name, link, target, no_answer) VALUES
   (0, 'lookup', 'http://bank-of-someone.example.com/', 'name-blocked', NULL, NULL, NULL, NULL, NULL),
   (1, 'behind', '192.168.1.10:80', NULL, 'bookmark.example.org', 'nosite.example.org', NULL, NULL, NULL),

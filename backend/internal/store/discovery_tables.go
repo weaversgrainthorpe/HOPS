@@ -50,7 +50,7 @@ var fileFacts = []struct {
 	{"file_found", false}, {"file_not_read", false}, {"file_nmap_other", false}, {"file_nmap_skipped", false},
 	{"file_nmap_unreadable", true}, {"file_caddy_unreadable", true}, {"file_json_unreadable", true},
 	{"file_npm_unreadable", true}, {"file_caddy_no_sites", true},
-	{"file_proxy_local", false}, {"file_proxy_not_paired", false}, {"file_proxy_no_address", false},
+	{"file_proxy_not_paired", false}, {"file_proxy_no_address", false},
 	{"file_proxy_too_deep", false}, {"file_proxy_sites", false}, {"file_proxy_patterns", false},
 }
 

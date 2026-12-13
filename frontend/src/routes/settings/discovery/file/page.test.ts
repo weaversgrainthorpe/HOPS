@@ -25,7 +25,7 @@ const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
 function upload(over: Partial<FileFacts> = {}, rest: { started?: boolean; messages?: string[] } = { started: true }): FileCheckAnswer {
   const upload: FileFacts = {
     found: 12, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false, caddyUnreadable: false, jsonUnreadable: false,
-    proxyLocal: 0, proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
+    proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
   };
   return { upload, messages: rest.messages ?? [], ...(rest.started ? { scan: { state: 'running' } as LatestScan } : {}) };
 }

@@ -9,15 +9,14 @@ import (
 // Task 161: the common proxy layouts that paired nothing before (so every
 // site showed twice, once by name and once by address) now pair, and the
 // rest of each file (its names) is all that is left as rows. A recognised
-// layout whose address can't be read says how many names (ProxyNoAddress),
-// and a container name or localhost is counted (ProxyLocal), for every proxy.
+// layout whose address can't be read (a container name or localhost among
+// them) says how many names (ProxyNoAddress), for every proxy.
 func TestProxyLayoutsPairAndLeaveOnlyNames(t *testing.T) {
 	cases := []struct {
 		name, text string
 		pairs      []string // want, in order
 		rest       []string // the addresses left as rows after pairing, in order
 		noAddr     int
-		local      int
 	}{
 		{"SWAG nginx (set $upstream_app)", `
 server {
@@ -47,7 +46,7 @@ server {
     server_name odd.example.com;
     location / { proxy_pass $upstream_proto://$somewhere; }
 }
-`, []string{"nas.example.com -> http://192.0.2.5:5000"}, []string{"nas.example.com", "sonarr.example.com", "odd.example.com"}, 2, 1},
+`, []string{"nas.example.com -> http://192.0.2.5:5000"}, []string{"nas.example.com", "sonarr.example.com", "odd.example.com"}, 2},
 		{"Nginx Proxy Manager .conf on disk", `
 # ------------------------------------------------------------
 # nas.example.com
@@ -65,7 +64,7 @@ server {
     include conf.d/include/proxy.conf;
   }
 }
-`, []string{"nas.example.com -> http://192.0.2.20:8080"}, []string{"nas.example.com"}, 0, 0},
+`, []string{"nas.example.com -> http://192.0.2.20:8080"}, []string{"nas.example.com"}, 0},
 		{"Caddyfile wildcard site with host matchers", `
 *.example.com {
 	tls {
@@ -90,7 +89,7 @@ server {
 	}
 }
 `, []string{"nas.example.com -> 192.0.2.5:5000", "jellyfin.example.com -> 192.0.2.6:8096", "films.example.com -> 192.0.2.6:8096", "wiki.example.com -> 192.0.2.7:3000"},
-			[]string{"nas.example.com", "jellyfin.example.com", "films.example.com", "wiki.example.com"}, 0, 0},
+			[]string{"nas.example.com", "jellyfin.example.com", "films.example.com", "wiki.example.com"}, 0},
 		{"Caddyfile snippets with arguments", `
 (proxy) {
 	reverse_proxy {args[0]}
@@ -109,11 +108,11 @@ wiki.example.com {
 other.example.com {
 	import elsewhere 192.0.2.8:80
 }
-`, []string{"nas.example.com -> 192.0.2.5:5000", "wiki.example.com -> 192.0.2.7:3000"}, []string{"nas.example.com", "wiki.example.com", "other.example.com", "192.0.2.8:80"}, 1, 0},
+`, []string{"nas.example.com -> 192.0.2.5:5000", "wiki.example.com -> 192.0.2.7:3000"}, []string{"nas.example.com", "wiki.example.com", "other.example.com", "192.0.2.8:80"}, 1},
 		{"IPv6 upstreams", "nas.example.com {\n\treverse_proxy [fd00::5]:8080\n}\nserver { server_name wiki.example.com; location / { proxy_pass http://[fd00::6]:3000; } }\n",
-			[]string{"nas.example.com -> [fd00::5]:8080", "wiki.example.com -> http://[fd00::6]:3000"}, []string{"nas.example.com", "wiki.example.com"}, 0, 0},
+			[]string{"nas.example.com -> [fd00::5]:8080", "wiki.example.com -> http://[fd00::6]:3000"}, []string{"nas.example.com", "wiki.example.com"}, 0},
 		{"Traefik service from another provider", "http:\n  routers:\n    wiki:\n      rule: Host(`wiki.example.com`)\n      service: wiki@docker\n    nas:\n      rule: Host(`nas.example.com`)\n      service: nas@file\n  services:\n    nas:\n      loadBalancer:\n        servers:\n          - url: http://192.0.2.5:5000\n",
-			[]string{"nas.example.com -> http://192.0.2.5:5000"}, []string{"wiki.example.com", "nas.example.com"}, 1, 0},
+			[]string{"nas.example.com -> http://192.0.2.5:5000"}, []string{"wiki.example.com", "nas.example.com"}, 1},
 		{"HAProxy", `
 global
     log /dev/log local0
@@ -134,7 +133,7 @@ backend be_wiki
     server wiki1 192.0.2.7:3000 check ssl verify none
 backend be_media
     server media1 jellyfin:8096
-`, []string{"nas.example.com -> 192.0.2.5:5000", "wiki.example.com -> https://192.0.2.7:3000"}, []string{"nas.example.com", "wiki.example.com", "jellyfin.example.com", "gone.example.com"}, 2, 1},
+`, []string{"nas.example.com -> 192.0.2.5:5000", "wiki.example.com -> https://192.0.2.7:3000"}, []string{"nas.example.com", "wiki.example.com", "jellyfin.example.com", "gone.example.com"}, 2},
 		{"Apache", `
 <VirtualHost *:443>
     ServerName nas.example.com
@@ -152,7 +151,7 @@ backend be_media
     ServerName static.example.com
     DocumentRoot /var/www/html
 </VirtualHost>
-`, []string{"nas.example.com -> http://192.0.2.5:5000", "storage.example.com -> http://192.0.2.5:5000"}, []string{"nas.example.com", "storage.example.com", "lb.example.com", "static.example.com"}, 1, 0},
+`, []string{"nas.example.com -> http://192.0.2.5:5000", "storage.example.com -> http://192.0.2.5:5000"}, []string{"nas.example.com", "storage.example.com", "lb.example.com", "static.example.com"}, 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -168,8 +167,8 @@ backend be_media
 			if !slices.Equal(got, c.rest) {
 				t.Errorf("left as rows = %q, want %q (all addresses %q)", got, c.rest, hostPorts(ex))
 			}
-			if ex.ProxyNoAddress != c.noAddr || ex.ProxyLocal != c.local {
-				t.Errorf("not matched %d, container/own machine %d; want %d, %d", ex.ProxyNoAddress, ex.ProxyLocal, c.noAddr, c.local)
+			if ex.ProxyNoAddress != c.noAddr {
+				t.Errorf("not matched %d, want %d", ex.ProxyNoAddress, c.noAddr)
 			}
 		})
 	}
@@ -226,10 +225,15 @@ func TestRecognisedProxyFileFlags(t *testing.T) {
 	if !ex.CaddyNoSites || len(ex.Addresses) != 0 {
 		t.Errorf("Caddy JSON with no site: no sites %v, addresses %q", ex.CaddyNoSites, hostPorts(ex))
 	}
-	// Container names only: said by their own count, not as "no site".
+	// Container names only, with no site name: no site HOPS can read, so said as "no site".
 	ex = ExtractAddresses(`{"apps":{"http":{"servers":{"s":{"routes":[{"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"sonarr:8989"}]}]}]}}}}}`)
-	if ex.CaddyNoSites || ex.ProxyLocal != 1 {
-		t.Errorf("container names only: no sites %v, local %d", ex.CaddyNoSites, ex.ProxyLocal)
+	if !ex.CaddyNoSites || ex.ProxyNoAddress != 0 {
+		t.Errorf("container names only: no sites %v, by name only %d", ex.CaddyNoSites, ex.ProxyNoAddress)
+	}
+	// A site name forwarded only to a container name: counted as checked by its name only, not "no site".
+	ex = ExtractAddresses(`{"apps":{"http":{"servers":{"s":{"routes":[{"match":[{"host":["sonarr.example.com"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"sonarr:8989"}]}]}]}}}}}`)
+	if ex.CaddyNoSites || ex.ProxyNoAddress != 1 {
+		t.Errorf("a name and a container name: no sites %v, by name only %d", ex.CaddyNoSites, ex.ProxyNoAddress)
 	}
 	// L6: Caddy's markers, but no apps › http › servers at the top.
 	ex = ExtractAddresses(`{"apps":{"layer4":{"servers":{"x":{"routes":[]}}},"other":{"http":{"servers":{}}}}}`)

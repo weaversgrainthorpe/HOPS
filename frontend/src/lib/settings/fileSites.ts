@@ -263,7 +263,6 @@ export const FILE_CADDY_NO_SITES =
  *  One wording: a check's results page's warnings box (fileWarningLines) and the upload's answer when no
  *  check starts (uploadLines). */
 export interface ProxyCounts {
-	proxyLocal?: number;
 	proxyNotPaired?: number;
 	proxyNoAddress?: number;
 	proxyTooDeep?: number;
@@ -273,13 +272,13 @@ export interface ProxyCounts {
 export function proxyCountLines(u: ProxyCounts): string[] {
 	const out: string[] = [];
 	if (u.proxyNoAddress)
-		out.push(`HOPS couldn't match ${formatCount(u.proxyNoAddress)} ${u.proxyNoAddress === 1 ? 'name' : 'names'} in your proxy settings to an address ${u.proxyNoAddress === 1 ? 'it forwards' : 'they forward'} to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses ${u.proxyNoAddress === 1 ? 'its name' : 'their names'} only.`);
+		out.push(u.proxyNoAddress === 1
+			? "1 site in your proxy settings forwards somewhere HOPS can't open from here (a container name, the proxy's own computer, or a setting HOPS can't read), so HOPS checked it by its name only. Nothing to do."
+			: `${formatCount(u.proxyNoAddress)} sites in your proxy settings forward somewhere HOPS can't open from here (a container name, the proxy's own computer, or a setting HOPS can't read), so HOPS checked them by their names only. Nothing to do.`);
 	if (u.proxyPatterns)
 		out.push(u.proxyPatterns === 1
 			? "1 site name in your proxy settings (such as sonarr.* or *.example.com) stands for many names, so HOPS can't check it by name. Where it forwards to an address HOPS can open, that address is checked instead. For a tile for one of its sites, add it while editing a dashboard."
 			: `${formatCount(u.proxyPatterns)} site names in your proxy settings (such as sonarr.* or *.example.com) stand for many names, so HOPS can't check them by name. Where one forwards to an address HOPS can open, that address is checked instead. For a tile for one of their sites, add it while editing a dashboard.`);
-	if (u.proxyLocal)
-		out.push(`${formatCount(u.proxyLocal)} of the addresses your proxy forwards to ${u.proxyLocal === 1 ? 'is a container name' : 'are container names'} or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.`);
 	if (u.proxyNotPaired)
 		out.push(`${formatCount(u.proxyNotPaired)} ${u.proxyNotPaired === 1 ? 'name or address' : 'names or addresses'} in your proxy settings ${u.proxyNotPaired === 1 ? 'was' : 'were'} past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.`);
 	if (u.proxyTooDeep)

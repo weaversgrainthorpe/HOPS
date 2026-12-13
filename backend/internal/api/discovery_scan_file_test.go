@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
@@ -503,20 +504,27 @@ func TestAFileCheckSaysBrokenJSONAndKeepsTheProxyCounts(t *testing.T) {
 		t.Errorf("a refused file started a check")
 	}
 
-	code, out = uploadCheck(c, "http://127.0.0.1:9 {\n\treverse_proxy radarr:7878 localhost:7879 127.0.0.1:7\n}\n")
+	// Two site names forwarded only to a container name, localhost or (Task 164) 127.0.0.1, the proxy's own
+	// computer: checked by their names only, and counted. The names are looked up here, as names no site has.
+	oldQuery := certFileQuery
+	t.Cleanup(func() { certFileQuery = oldQuery })
+	certFileQuery = func(_ context.Context, _, host string) ([]netip.Addr, error) {
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	code, out = uploadCheck(c, "sonarr.example.com {\n\treverse_proxy radarr:7878 localhost:7879\n}\n"+
+		"films.example.com {\n\treverse_proxy 127.0.0.1:7\n}\n")
 	if code != http.StatusCreated {
 		t.Fatalf("Caddyfile: %d %v", code, out)
 	}
 	waitCheckEnded(t, r, &tables)
-	// radarr:7878, localhost:7879 and (Task 164) 127.0.0.1:7, the proxy's own machine.
-	if file, _ := latestRead(t, c)["file"].(map[string]any); file["proxyLocal"] != float64(3) {
-		t.Errorf("container names and localhost not kept: %v", file)
+	if file, _ := latestRead(t, c)["file"].(map[string]any); file["proxyNoAddress"] != float64(2) {
+		t.Errorf("names checked by their names only not kept: %v", file)
 	}
 }
 
 // Port of TestUploadNoAddressesStillSaysProxyCounts (Task 164): a file that starts no check still says what its proxy
-// settings held that HOPS couldn't use. A Caddy JSON config whose only route forwards to container names finds no
-// address: "No addresses found", with the counts.
+// settings held that HOPS couldn't use. A Caddy JSON config whose only route forwards to container names, with no
+// site name, finds no address: "No addresses found", and that none of its routes names a site, with the counts.
 func TestAFileWithNoAddressesStillSaysTheProxyCounts(t *testing.T) {
 	_, c, tables := fileCheckRouterNoOld(t)
 	code, out := uploadCheck(c, `{"apps":{"http":{"servers":{"s":{"routes":[
@@ -525,8 +533,9 @@ func TestAFileWithNoAddressesStillSaysTheProxyCounts(t *testing.T) {
 		t.Fatalf("container names only: %d %v", code, out)
 	}
 	upload := out["upload"].(map[string]any)
-	if upload["proxyLocal"] != float64(2) || upload["proxyNotPaired"] != float64(0) || upload["proxyNoAddress"] != float64(0) || upload["proxyTooDeep"] != float64(0) {
-		t.Errorf("counts not in the answer: %v", upload)
+	if upload["caddyNoSites"] != true || !hasMessage(out, discovery.FileCaddyNoSitesText) || upload["proxyNotPaired"] != float64(0) ||
+		upload["proxyNoAddress"] != float64(0) || upload["proxyTooDeep"] != float64(0) {
+		t.Errorf("counts not in the answer: %v %v", upload, out["messages"])
 	}
 	// (A named site's "not matched" count, proxyNoAddress, is read by the discovery tests: a name here would be
 	// looked up in DNS.)

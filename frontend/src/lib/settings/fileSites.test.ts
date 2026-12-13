@@ -8,7 +8,7 @@ import type { FileFacts } from '$lib/generated/wire';
 // started, or one started that HOPS couldn't show), with the server's sentences.
 const facts = (over: Partial<FileFacts> = {}): FileFacts => ({
 	found: 0, notRead: 0, nmapOther: 0, nmapSkipped: 0, nmapUnreadable: false, caddyUnreadable: false, jsonUnreadable: false,
-	proxyLocal: 0, proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
+	proxyNotPaired: 0, proxyNoAddress: 0, proxyTooDeep: 0, ...over
 });
 const STARTED = { state: 'running' } as LatestScan;
 const answer = (over: Partial<FileFacts>, rest: { started?: boolean; messages?: string[] } = {}): FileCheckAnswer => ({
@@ -132,14 +132,12 @@ describe('fileWarningLines: what a proxy file held that HOPS could not use is sa
 		expect(fileWarningLines(facts({ jsonUnreadable: true }))).toEqual([FILE_JSON_UNREADABLE]);
 		expect(FILE_JSON_UNREADABLE).not.toContain('Caddy');
 	});
-	it('container names, localhost, names past the limit and routes nested too deep are counted', () => {
-		expect(fileWarningLines(facts({ proxyLocal: 1, proxyNotPaired: 1, proxyTooDeep: 1 }))).toEqual([
-			"1 of the addresses your proxy forwards to is a container name or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.",
+	it('names past the limit and routes nested too deep are counted', () => {
+		expect(fileWarningLines(facts({ proxyNotPaired: 1, proxyTooDeep: 1 }))).toEqual([
 			'1 name or address in your proxy settings was past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
 			"1 part of your proxy settings is nested more than 32 deep, so HOPS didn't read it."
 		]);
-		expect(fileWarningLines(facts({ proxyLocal: 3, proxyNotPaired: 1200, proxyTooDeep: 2 }))).toEqual([
-			"3 of the addresses your proxy forwards to are container names or the proxy's own machine (like localhost or 127.0.0.1), which HOPS can't check from here.",
+		expect(fileWarningLines(facts({ proxyNotPaired: 1200, proxyTooDeep: 2 }))).toEqual([
 			'1,200 names or addresses in your proxy settings were past the most HOPS matches (1,000 for one site, 10,000 in all), so a site may be listed twice: once by name and once by address.',
 			"2 parts of your proxy settings are nested more than 32 deep, so HOPS didn't read them."
 		]);
@@ -147,22 +145,22 @@ describe('fileWarningLines: what a proxy file held that HOPS could not use is sa
 });
 
 describe("Task 164: a recognised proxy file that matched fewer names than it has says so; an upload that starts no check says the counts", () => {
-	it('names not matched to an address are counted, in one wording', () => {
+	it('sites forwarded only somewhere HOPS can\'t open are counted in one line, checked by their names only', () => {
 		expect(proxyCountLines({ proxyNoAddress: 1 })).toEqual([
-			"HOPS couldn't match 1 name in your proxy settings to an address it forwards to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses its name only."
+			"1 site in your proxy settings forwards somewhere HOPS can't open from here (a container name, the proxy's own computer, or a setting HOPS can't read), so HOPS checked it by its name only. Nothing to do."
 		]);
-		expect(proxyCountLines({ proxyNoAddress: 3 })[0]).toBe(
-			"HOPS couldn't match 3 names in your proxy settings to an address they forward to (a container name, the proxy's own machine, or something HOPS can't read), so HOPS uses their names only."
-		);
+		expect(proxyCountLines({ proxyNoAddress: 1200 })).toEqual([
+			"1,200 sites in your proxy settings forward somewhere HOPS can't open from here (a container name, the proxy's own computer, or a setting HOPS can't read), so HOPS checked them by their names only. Nothing to do."
+		]);
 		expect(fileWarningLines(facts({ found: 2, proxyNoAddress: 3 }))).toEqual(proxyCountLines({ proxyNoAddress: 3 }));
 		expect(proxyCountLines({})).toEqual([]);
 	});
 	it("an upload that starts no check shows each count beside \"No addresses found\", in the results page's words", () => {
-		const u = answer({ proxyLocal: 2 }, { messages: ['No addresses found in this file.'] });
-		expect(uploadLines(u)).toEqual(['No addresses found in this file.', ...proxyCountLines({ proxyLocal: 2 })]);
-		expect(uploadLines(u)[1]).toBe(fileWarningLines(facts({ proxyLocal: 2 }))[0]);
+		const u = answer({ proxyNoAddress: 2 }, { messages: ['No addresses found in this file.'] });
+		expect(uploadLines(u)).toEqual(['No addresses found in this file.', ...proxyCountLines({ proxyNoAddress: 2 })]);
+		expect(uploadLines(u)[1]).toBe(fileWarningLines(facts({ proxyNoAddress: 2 }))[0]);
 		// A started check says them on its results page instead.
-		expect(uploadLines(answer({ found: 1, proxyLocal: 2 }, { started: true }))).toEqual(['Found 1 address in the file.']);
+		expect(uploadLines(answer({ found: 1, proxyNoAddress: 2 }, { started: true }))).toEqual(['Found 1 address in the file.']);
 		// Another check running is a refusal now (the page's alert, in the server's words), never this list.
 	});
 });

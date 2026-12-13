@@ -71,8 +71,8 @@ type FileFacts = scanfacts.FileFacts
 // fileFactValues are f's facts in fileFacts' column order.
 func fileFactValues(f *FileFacts) []any {
 	return []any{f.Found, f.NotRead, f.NmapOther, f.NmapSkipped, boolInt(f.NmapUnread), boolInt(f.CaddyUnread),
-		boolInt(f.JSONUnread), boolInt(f.NPMUnread), boolInt(f.CaddyNoSites), f.ProxyLocal, f.ProxyNotPaired,
-		f.ProxyNoAddress, f.ProxyTooDeep, f.ProxySites, f.ProxyPatterns}
+		boolInt(f.JSONUnread), boolInt(f.NPMUnread), boolInt(f.CaddyNoSites), f.ProxyNotPaired, f.ProxyNoAddress,
+		f.ProxyTooDeep, f.ProxySites, f.ProxyPatterns}
 }
 
 // NewScan is scanfacts'.

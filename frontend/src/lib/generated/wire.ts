@@ -834,7 +834,6 @@ export interface FileFacts {
   nmapUnreadable: boolean;
   caddyUnreadable: boolean;
   jsonUnreadable: boolean;
-  proxyLocal: number;
   proxyNotPaired: number;
   proxyNoAddress: number;
   proxyTooDeep: number;

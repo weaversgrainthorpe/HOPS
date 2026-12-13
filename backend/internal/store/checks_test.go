@@ -72,7 +72,7 @@ var fixture = []string{
 	`INSERT INTO detector_ports VALUES (2, 8989), (3, 8080)`,
 	`INSERT INTO detector_rules VALUES (2, 'path', 0, '/api'), (3, 'body-contains', 0, 'My app')`,
 	`INSERT INTO scan VALUES (1, 'network', '192.168.1.0/24', 'light', 'example.lan', 'failed', 1, 2, 10, 5, 'time-limit',
-		30, 0, 77, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+		30, 0, 77, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO scan_hosts VALUES ('192.168.1.10', 'nas'), ('192.168.1.11', NULL)`,
 	`INSERT INTO scan_results VALUES (1, '192.168.1.10', 32400, 'http://192.168.1.10:32400/', 2, 'high', 1, 'Plex', 'Films',
 		'icon', 1, 'http://192.168.1.10:32400/favicon.ico', 200, 'nginx', 'title', 'http://nas.example.lan/', 'nas.example.lan', 0, 0, 0,
@@ -459,8 +459,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 416: scan_results.cert_not_valid, 0 or 1 (Task R3.7c review N1: an internet site whose certificate isn't valid).
 	// 415: scan_result_paths.checked's 0 or 1 went (Task R3.7c d1, owner 2026-12-13: a row's other addresses are
 	// only a path word's finds, each checked).
-	if len(names) != 415 {
-		t.Errorf("the schema has %d named rules, the design 415", len(names))
+	// 414: scan's file_proxy_local and its "at least 0" went (Task R3.7c d3b: one line counts the names checked by
+	// their names only, file_proxy_no_address).
+	if len(names) != 414 {
+		t.Errorf("the schema has %d named rules, the design 414", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

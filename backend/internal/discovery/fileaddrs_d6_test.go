@@ -93,8 +93,8 @@ func TestExtractNPMTurnedOffHosts(t *testing.T) {
 	if want := []string{"off.example.com, off.lan", "zero.example.com"}; !slices.Equal(ex.TurnedOff, want) {
 		t.Errorf("turned off %q, want %q", ex.TurnedOff, want)
 	}
-	if ex.ProxySites != 1 || ex.ProxyNoAddress != 0 || ex.ProxyLocal != 0 {
-		t.Errorf("proxy sites %d, no address %d, local %d: want 1 0 0", ex.ProxySites, ex.ProxyNoAddress, ex.ProxyLocal)
+	if ex.ProxySites != 1 || ex.ProxyNoAddress != 0 {
+		t.Errorf("proxy sites %d, no address %d: want 1 0", ex.ProxySites, ex.ProxyNoAddress)
 	}
 	// The address a turned-off host forwards to is still read when a host that is on forwards there too.
 	ex = ExtractAddresses(`[{"domain_names":["a.example.com"],"forward_host":"192.0.2.5","forward_port":5000,"enabled":false},` +
