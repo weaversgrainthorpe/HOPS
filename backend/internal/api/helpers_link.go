@@ -112,20 +112,11 @@ func (r *Router) helperAuth(w http.ResponseWriter, req *http.Request) (store.Hel
 		return h, false
 	}
 	if err != nil {
-		slog.Error("helper credential check failed", "component", "helpers", "detail", detailOf(err))
+		slog.Error("helper credential check failed", "component", "helpers", "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check the helper's credential. "+plainerr.TryAgain)
 		return h, false
 	}
 	return h, true
-}
-
-// detailOf is a store error's technical words, for the log only (R4).
-func detailOf(err error) string {
-	var d interface{ Detail() string }
-	if errors.As(err, &d) {
-		return d.Detail()
-	}
-	return err.Error()
 }
 
 // noTables answers when start-up hasn't handed HOPS its tables (SetStore): plain words, never an empty answer.
@@ -182,7 +173,7 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.Error("helper pairing failed", "component", "helpers", "detail", detailOf(err))
+		slog.Error("helper pairing failed", "component", "helpers", "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the pairing. "+plainerr.TryAgain)
 		return
 	}
@@ -331,7 +322,7 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 			writeCode(w, http.StatusBadRequest, "bad-report", sentence(refused.Plain()))
 			return
 		case err != nil:
-			slog.Error("couldn't store a helper's hello", "component", "helpers", "helper", h.ID, "detail", detailOf(err))
+			slog.Error("couldn't store a helper's hello", "component", "helpers", "helper", h.ID, "detail", storeDetail(err))
 			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the hello. "+plainerr.TryAgain)
 			return
 		}
@@ -412,7 +403,7 @@ func (u *unsavedSeen) forget(id string) {
 // noteHelperSeen saves when a helper was last seen; when that fails the
 // moment is kept in memory and the list says it couldn't be saved.
 func (r *Router) noteHelperSeen(id string, now time.Time) {
-	err := errors.New("HOPS has no tables open")
+	err := errNoTables
 	if r.storeDB != nil {
 		err = store.HelperSeen(context.Background(), r.storeDB, id, now.UnixMilli())
 	}
@@ -422,7 +413,7 @@ func (r *Router) noteHelperSeen(id string, now time.Time) {
 		delete(r.helperSeen.at, id)
 		return
 	}
-	slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", id, "detail", detailOf(err))
+	slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", id, "detail", storeDetail(err))
 	if r.helperSeen.at == nil {
 		r.helperSeen.at = map[string]time.Time{}
 	}
@@ -462,7 +453,7 @@ func (r *Router) handleHelpersList(w http.ResponseWriter, req *http.Request) {
 	}
 	list, err := store.ListHelpers(req.Context(), r.storeDB)
 	if err != nil {
-		slog.Error("couldn't list helpers", "component", "helpers", "detail", detailOf(err))
+		slog.Error("couldn't list helpers", "component", "helpers", "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", words)
 		return
 	}
@@ -511,7 +502,7 @@ func (r *Router) handleHelperCode(w http.ResponseWriter, req *http.Request) {
 	nowMs := hopstime.NowMillis()
 	code, expMs, err := store.MintHelperCode(req.Context(), r.storeDB, nowMs)
 	if err != nil {
-		slog.Error("couldn't make a pairing code", "component", "helpers", "detail", detailOf(err))
+		slog.Error("couldn't make a pairing code", "component", "helpers", "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", words)
 		return
 	}
@@ -540,13 +531,13 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")
 		return
 	case err != nil:
-		slog.Error("couldn't rename a helper", "component", "helpers", "helper", id, "detail", detailOf(err))
+		slog.Error("couldn't rename a helper", "component", "helpers", "helper", id, "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't rename it. "+plainerr.TryAgain)
 		return
 	}
 	h, err := store.GetHelper(req.Context(), r.storeDB, id)
 	if err != nil {
-		slog.Error("couldn't read a renamed helper back", "component", "helpers", "helper", id, "detail", detailOf(err))
+		slog.Error("couldn't read a renamed helper back", "component", "helpers", "helper", id, "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "Renamed, but HOPS couldn't read it back. "+plainerr.ReloadAgain)
 		return
 	}
@@ -603,7 +594,7 @@ func (r *Router) removeHelperWith(w http.ResponseWriter, id string, remove func(
 		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")
 		return false
 	case err != nil:
-		slog.Error("couldn't remove a helper", "component", "helpers", "helper", id, "detail", detailOf(err))
+		slog.Error("couldn't remove a helper", "component", "helpers", "helper", id, "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't remove it. "+plainerr.TryAgain)
 		return false
 	}
@@ -664,7 +655,7 @@ func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, i
 		return
 	}
 	if err != nil {
-		slog.Error("couldn't read a helper", "component", "helpers", "helper", id, "detail", detailOf(err))
+		slog.Error("couldn't read a helper", "component", "helpers", "helper", id, "detail", storeDetail(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer. "+plainerr.ReloadAgain)
 		return
 	}

@@ -190,7 +190,7 @@ func (r *Router) checkLine(a lineAuth) (status int, why string) {
 		}
 		ok, err := store.CheckHelperCode(context.Background(), r.storeDB, a.code, hopstime.NowMillis())
 		if err != nil {
-			slog.Error("couldn't check a pairing code", "component", "helpers", "detail", detailOf(err))
+			slog.Error("couldn't check a pairing code", "component", "helpers", "detail", storeDetail(err))
 			return http.StatusInternalServerError, helperCheckFailText
 		}
 		if !ok {
