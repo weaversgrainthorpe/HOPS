@@ -151,7 +151,7 @@ test.describe('batch A animations in a real browser', () => {
 	});
 
 	test('2: Settings › HOPS helpers: a computer coming online pulses with two rings (1.5 s); a new one slides in (600 ms); not on load', async ({ page }) => {
-		const base = { account: 'jo', os: 'linux', arch: 'amd64', version: '3.2.0', folder: '/home/jo/HOPS actions', link: 1, actionsAt: null, createdAt: new Date().toISOString(), lastSeen: new Date().toISOString() };
+		const base = { account: 'jo', os: 'linux', arch: 'amd64', version: '3.2.0', link: 1, factsAt: new Date().toISOString(), factsShortened: { os: false, arch: false, version: false, account: false }, createdAt: new Date().toISOString(), lastSeen: new Date().toISOString() };
 		let list = [{ ...base, id: 'aa11', name: 'anim-pc', online: false }];
 		await page.route('**/api/helpers', (route) =>
 			route.request().method() === 'GET' ? route.fulfill({ json: list }) : route.continue());
