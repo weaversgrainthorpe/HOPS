@@ -727,7 +727,7 @@ func TestRunsComputerStatesEmptyAndFailure(t *testing.T) {
 		t.Errorf("no script tiles: %d %s", w.Code, w.Body)
 	}
 	g.putTiles(scriptTile("t1", "h1"))
-	if _, err := g.db.Exec(`DROP TABLE helpers`); err != nil {
+	if _, err := g.sdb.Exec(`ALTER TABLE helpers RENAME TO helpers_gone`); err != nil {
 		t.Fatal(err)
 	}
 	g.wantCode(g.anon("GET", "/api/runs/computers?dashboardId=home", ""), 500, "server-error", "")

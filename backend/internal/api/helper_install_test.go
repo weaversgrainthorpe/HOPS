@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -140,7 +141,7 @@ func TestInstallScriptsNeedAValidUnusedCode(t *testing.T) {
 	if w := g.pair(used, nil); w.Code != http.StatusOK {
 		t.Fatalf("pair: %d", w.Code)
 	}
-	expired, _, err := g.rt.helperStore.MintCode(time.Now().Add(-2 * time.Hour))
+	expired, _, err := store.MintHelperCode(context.Background(), g.sdb, time.Now().Add(-2*time.Hour).UnixMilli())
 	if err != nil {
 		t.Fatal(err)
 	}

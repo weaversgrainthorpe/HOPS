@@ -61,6 +61,23 @@ var lookOnlyAreas = []struct {
 	{"backups", lookOnlyOpenBackups},                                 // phase 3.6a (restoring one: 3.6b)
 	{"Settings › Database", lookOnlyOpenDatabase},                    // phase 3.6d
 	{"Discovery", lookOnlyOpenDiscovery},                             // phase 3.7b (every change: start, file check, Cancel, Clear, a result, Add, detectors, categories)
+	{"HOPS helpers", lookOnlyOpenHelpers},                            // phase 3.8 a2 (pairing, reports, unpair, codes, Rename, Remove from HOPS)
+}
+
+// lookOnlyOpenHelpers: the HOPS helpers' changes phase 3.8 a2 moved to the tables (store/helpers.go), and only those:
+// a computer's pairing, its reports (its hello, scripts list and run output) and its own unpair; Add a computer's
+// pairing code; Rename (PATCH /api/helpers/{id}) and Remove from HOPS (DELETE /api/helpers/{id}). The HOPS address
+// for helpers is a setting (lookOnlyOpenSettings).
+func lookOnlyOpenHelpers(method, path string) bool {
+	switch path {
+	case "/api/helpers/pair", "/api/helpers/report", "/api/helpers/unpair", "/api/helpers/codes":
+		return method == http.MethodPost
+	}
+	id, ok := strings.CutPrefix(path, "/api/helpers/")
+	if !ok || id == "" || strings.Contains(id, "/") || id == "address" || id == "install-info" || id == "link" {
+		return false
+	}
+	return method == http.MethodPatch || method == http.MethodDelete
 }
 
 // lookOnlyAreaOpen: method and path belong to an area on lookOnlyAreas.

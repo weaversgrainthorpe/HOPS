@@ -58,11 +58,12 @@ type UpgradeOutcome struct {
 const UpgradeFailedKind = "upgrade"
 
 // SetStore makes the dashboard reads come from the new tables in db (start-up converted the data) and starts their
-// backups. A picture whose file is missing is found by the check at start (SetUpgradeOutcome; phase 3.6d) and said
+// backups. The paired computers are the tables' too (phase 3.8 a2). A picture whose file is missing is found by the check at start (SetUpgradeOutcome; phase 3.6d) and said
 // as its problems are, never only drawn as the plain icon.
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
 	r.startBackups()
+	r.devMintHelperCode() // -tags dev only (--test-helper-code-file), in the tables; nothing in a release build
 }
 
 // SetUpgradeOutcome hands the router what start-up's upgrade did. A failure stops every dashboard read and

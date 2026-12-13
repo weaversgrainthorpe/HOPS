@@ -57,7 +57,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"/api/backups/hops-backup-2026-11-30_06-00-00Z_manual.db.gz",
 		"/api/backups/upload", "/api/backups/check", "/api/backups/cleanup", "/api/backups/leftover", "/api/backups/pending-restore",
 		"/api/backups/damaged-copy", "/api/backups/attic-unknown", "/api/pictures/outside/remove",
-		"/api/discovery/detectors/reset-bundled", "/api/discovery/detectors/core/plex/keep", "/api/helpers/address")
+		"/api/discovery/detectors/reset-bundled", "/api/discovery/detectors/core/plex/keep", "/api/helpers/address",
+		"/api/helpers/codes", "/api/helpers/install-info", "/api/helpers/x/actions")
 	if len(paths) < 60 {
 		t.Fatalf("only %d routes looked at", len(paths))
 	}
@@ -128,6 +129,10 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		// Phase 3.8 a1: the HOPS address for helpers (Settings › HOPS helpers), on the settings row since then.
 		"PUT /api/settings/{key}": true, "DELETE /api/settings/{key}": true, "POST /api/syslog/test": true,
 		"PUT /api/helpers/address": true,
+		// Phase 3.8 a2: HOPS helpers (a computer's pairing, its reports, its own unpair, Add a computer's code,
+		// Rename and Remove from HOPS).
+		"POST /api/helpers/pair": true, "POST /api/helpers/report": true, "POST /api/helpers/unpair": true,
+		"POST /api/helpers/codes": true, "PATCH /api/helpers/x": true, "DELETE /api/helpers/x": true,
 		// Phase 3.6a: backups (Create backup, Add from a file, Clean up now, a leftover's Delete, pin, unpin and
 		// Delete). Phase 3.6b: restoring one (POST /api/backups/{name}), cancelling the waiting restore, and a
 		// damaged copy's Delete.
@@ -250,7 +255,7 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 	first, _ := notices[0].(map[string]any)
 	// The banner names what works, from the one list (lookOnlyAreas); restoring a backup is part of backups (phase 3.6b).
 	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying to another " +
-		"dashboard, pictures, settings, backups, Settings › Database and Discovery work; everything else is switched off."
+		"dashboard, pictures, settings, backups, Settings › Database, Discovery and HOPS helpers work; everything else is switched off."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -283,7 +288,7 @@ func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	lookOnlyAreas = append(append(lookOnlyAreas[:0:0], saved...), saved[0])
 	lookOnlyAreas[len(lookOnlyAreas)-1].words = "a later area"
 	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying "+
-		"to another dashboard, pictures, settings, backups, Settings › Database, Discovery and a later area work; everything else is switched off." {
+		"to another dashboard, pictures, settings, backups, Settings › Database, Discovery, HOPS helpers and a later area work; everything else is switched off." {
 		t.Fatal(got)
 	}
 }
@@ -515,5 +520,46 @@ func TestLookOnlyLetsDiscoveryCategoryChangesThrough(t *testing.T) {
 	}
 	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason <> 'before-upgrade'`); n != backups+3 {
 		t.Fatalf("%d backups made before 3 category changes in the preview, want 3", n-backups)
+	}
+}
+
+// Phase 3.8 a2: in the preview a computer pairs (with a code made on Add a computer), says hello, is listed with
+// what it said, renamed and removed, all in the tables; the old code's copy is untouched.
+func TestLookOnlyLetsAHelperPairAndReport(t *testing.T) {
+	r, h, db := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := storedDocJSON(t, r.db)
+	code, body := send(t, h, http.MethodPost, "/api/helpers/codes", nil, session, csrf)
+	if code != http.StatusOK || fmt_(body["code"]) == "" {
+		t.Fatalf("Add a computer's code in the preview: %d %v", code, body)
+	}
+	pair := httptest.NewRequest(http.MethodPost, "/api/helpers/pair", strings.NewReader(
+		`{"code":"`+fmt_(body["code"])+`","name":"pgdev","os":"linux","arch":"amd64","version":"3.2.0","account":"jo"}`))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, pair)
+	var paired struct{ HelperID, Secret string }
+	if err := json.Unmarshal(w.Body.Bytes(), &paired); w.Code != http.StatusOK || err != nil || paired.Secret == "" {
+		t.Fatalf("pairing in the preview: %d %s", w.Code, w.Body.String())
+	}
+	report := httptest.NewRequest(http.MethodPost, "/api/helpers/report", strings.NewReader(
+		`{"hello":{"version":"3.2.5","os":"linux","arch":"arm64","account":"jo","link":1,"runs":[]}}`))
+	report.Header.Set("Authorization", "HOPS-Helper "+paired.HelperID+"."+paired.Secret)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, report)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("a hello in the preview: %d %s", w.Code, w.Body.String())
+	}
+	if n := tableCount(t, db, `SELECT count(*) FROM helpers WHERE id = ? AND hello_version = '3.2.5'`, paired.HelperID); n != 1 {
+		t.Fatal("the hello isn't in the tables")
+	}
+	if code, body := send(t, h, http.MethodPatch, "/api/helpers/"+paired.HelperID, map[string]any{"name": "Plex box"}, session, csrf); code != http.StatusOK ||
+		body["name"] != "Plex box" {
+		t.Fatalf("Rename in the preview: %d %v", code, body)
+	}
+	if code, body := send(t, h, http.MethodDelete, "/api/helpers/"+paired.HelperID, nil, session, csrf); code != http.StatusNoContent {
+		t.Fatalf("Remove from HOPS in the preview: %d %v", code, body)
+	}
+	if after := storedDocJSON(t, r.db); after != before {
+		t.Fatal("the helper's changes changed the old code's copy")
 	}
 }

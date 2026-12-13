@@ -23,7 +23,7 @@ func (c *clock) add(d time.Duration) {
 }
 
 type rig struct {
-	store *Store
+	comps *fakeComputers
 	reg   *Registry
 	runs  *Runs
 	clk   *clock
@@ -31,19 +31,54 @@ type rig struct {
 	conn  *Conn
 }
 
+// fakeComputers are the paired computers as the tables would answer (store/helpers.go).
+type fakeComputers struct {
+	mu  sync.Mutex
+	m   map[string]Computer
+	err error // a failed read
+}
+
+func (f *fakeComputers) set(c Computer) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.m[c.ID] = c
+}
+
+func (f *fakeComputers) Computer(id string) (Computer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return Computer{}, f.err
+	}
+	c, ok := f.m[id]
+	if !ok {
+		return Computer{}, ErrNotFound
+	}
+	return c, nil
+}
+
+func (f *fakeComputers) Computers() ([]Computer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return nil, f.err
+	}
+	out := make([]Computer, 0, len(f.m))
+	for _, c := range f.m {
+		out = append(out, c)
+	}
+	return out, nil
+}
+
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	s := NewStore(testDB(t))
-	code, _, _ := s.MintCode(t0)
-	id, _, err := s.Redeem(code, pgdev(), t0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	const id = "h-pgdev"
+	comps := &fakeComputers{m: map[string]Computer{id: {ID: id, Name: "pgdev"}}}
 	reg := NewRegistry()
-	runs := NewRuns(s, reg)
+	runs := NewRuns(comps, reg)
 	clk := &clock{t: t0}
 	runs.Now = clk.now
-	return &rig{store: s, reg: reg, runs: runs, clk: clk, id: id, conn: reg.Connect(id)}
+	return &rig{comps: comps, reg: reg, runs: runs, clk: clk, id: id, conn: reg.Connect(id)}
 }
 
 func (g *rig) tile(n string) TileRef {
@@ -164,9 +199,7 @@ func TestRunsRefusals(t *testing.T) {
 	}
 
 	// A helper speaking another link protocol.
-	h := pgdev()
-	h.Link = 2
-	g.store.SaveHello(g.id, h, t0)
+	g.comps.set(Computer{ID: g.id, Name: "pgdev", Protocol: 2})
 	g.conn = g.reg.Connect(g.id)
 	if _, _, err := g.runs.Start(g.tile("t1"), Caller{}); Code(err) != CodeOutdated {
 		t.Errorf("outdated: %v", err)
@@ -709,5 +742,20 @@ func TestHelperGoneFlushesDroppedCount(t *testing.T) {
 func TestTrimNoteCountsInTheOneNumberStyle(t *testing.T) {
 	if got := TrimNote(2048 * 1024); got != "… earlier output trimmed (2,048 KB)" {
 		t.Errorf("TrimNote = %q", got)
+	}
+}
+
+// The computers can't be read: Check, Start and ComputerStates fail with that, never "not set up on this HOPS".
+func TestRunsComputersUnreadableIsAnError(t *testing.T) {
+	g := newRig(t)
+	g.comps.err = fmt.Errorf("the tables can't be read")
+	if _, err := g.runs.Check(g.tile("t1"), Caller{}); err == nil || Code(err) == CodeUnknown {
+		t.Errorf("Check: %v", err)
+	}
+	if _, _, err := g.runs.Start(g.tile("t1"), Caller{}); err == nil || Code(err) == CodeUnknown {
+		t.Errorf("Start: %v", err)
+	}
+	if states, err := g.runs.ComputerStates([]TileRef{g.tile("t1")}, Caller{}); err == nil || states != nil {
+		t.Errorf("ComputerStates: %v %v", states, err)
 	}
 }

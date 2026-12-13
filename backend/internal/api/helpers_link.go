@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"log/slog"
@@ -15,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The HOPS helper's side of HOPS (wire protocol: design plan "Wire
@@ -64,7 +63,7 @@ func newReportRefusals() *reportRefusals {
 	return &reportRefusals{now: time.Now, m: map[string]*refusalTally{}}
 }
 
-func (rr *reportRefusals) refused(h helpers.Helper) {
+func (rr *reportRefusals) refused(h store.Helper) {
 	rr.mu.Lock()
 	defer rr.mu.Unlock()
 	t := rr.m[h.ID]
@@ -94,20 +93,49 @@ func writeCode(w http.ResponseWriter, status int, code, message string) {
 	}
 }
 
-// helperAuth checks the helper credential. On a failure it has answered:
-// 401 helper-removed, or 500 when the check itself failed.
-func (r *Router) helperAuth(w http.ResponseWriter, req *http.Request) (helpers.Helper, bool) {
-	h, err := r.helperStore.Auth(req.Header.Get("Authorization"))
-	if errors.Is(err, helpers.ErrHelperRemoved) {
+// helperAuth checks the helper credential against the tables. On a failure
+// it has answered: 401 helper-removed, or 500 when the check itself failed.
+func (r *Router) helperAuth(w http.ResponseWriter, req *http.Request) (store.Helper, bool) {
+	id, secret, ok := helpers.ParseAuth(req.Header.Get("Authorization"))
+	if !ok {
+		writeCode(w, http.StatusUnauthorized, "helper-removed", "")
+		return store.Helper{}, false
+	}
+	if r.storeDB == nil {
+		slog.Error("helper credential check failed: HOPS has no tables open", "component", "helpers")
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check the helper's credential. "+plainerr.TryAgain)
+		return store.Helper{}, false
+	}
+	h, err := store.HelperAuth(req.Context(), r.storeDB, id, secret)
+	if errors.Is(err, store.ErrHelperCredential) {
 		writeCode(w, http.StatusUnauthorized, "helper-removed", "")
 		return h, false
 	}
 	if err != nil {
-		slog.Error("helper credential check failed", "component", "helpers", "error", err)
+		slog.Error("helper credential check failed", "component", "helpers", "detail", detailOf(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check the helper's credential. "+plainerr.TryAgain)
 		return h, false
 	}
 	return h, true
+}
+
+// detailOf is a store error's technical words, for the log only (R4).
+func detailOf(err error) string {
+	var d interface{ Detail() string }
+	if errors.As(err, &d) {
+		return d.Detail()
+	}
+	return err.Error()
+}
+
+// noTables answers when start-up hasn't handed HOPS its tables (SetStore): plain words, never an empty answer.
+func (r *Router) noTables(w http.ResponseWriter, what, words string) bool {
+	if r.storeDB != nil {
+		return false
+	}
+	slog.Error("HOPS has no tables open", "component", "helpers", "what", what)
+	writeCode(w, http.StatusInternalServerError, "server-error", words)
+	return true
 }
 
 // handleHelperPair exchanges a one-time code for a helper id and secret.
@@ -128,31 +156,38 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusBadRequest, "bad-request", "The pairing request isn't readable JSON.")
 		return
 	}
-	id, secret, err := r.helperStore.Redeem(body.Code, body.Hello, time.Now())
-	if errors.Is(err, helpers.ErrCodeInvalid) {
+	if r.noTables(w, "pairing", "HOPS couldn't store the pairing. "+plainerr.TryAgain) {
+		return
+	}
+	paired, err := store.PairHelper(req.Context(), r.storeDB, body.Code, store.HelperPairing{
+		Name: body.Name, HelperID: body.HelperID, MoveProof: body.MoveProof,
+		Facts: store.HelperFacts{OS: body.OS, Arch: body.Arch, Version: body.Version, Account: body.Account},
+	}, hopstime.NowMillis())
+	if errors.Is(err, store.ErrHelperCode) {
 		slog.Warn("helper pairing refused: the code is unknown, used or expired", "component", "helpers", "client", r.clientIP(req))
 		writeCode(w, http.StatusUnauthorized, "code-invalid", "")
 		return
 	}
-	if errors.Is(err, helpers.ErrMoveKeyMissing) {
-		slog.Warn("helper move refused: HOPS has no Move key for the helper it names yet (it hasn't connected since HOPS was updated)",
+	if errors.Is(err, store.ErrHelperMoveKeyMissing) {
+		slog.Warn("helper move refused: HOPS has no Move key for the helper it names",
 			"component", "helpers", "helper", body.HelperID, "client", r.clientIP(req))
 		writeCode(w, http.StatusConflict, "move-not-ready",
 			"HOPS hasn't seen this computer connect since HOPS was updated, so it can't check that this is the same computer. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer.")
 		return
 	}
-	if errors.Is(err, helpers.ErrProofInvalid) {
+	if errors.Is(err, store.ErrHelperProof) {
 		slog.Warn("helper re-pairing refused: its proof doesn't match the helper it names", "component", "helpers", "helper", body.HelperID, "client", r.clientIP(req))
 		writeCode(w, http.StatusUnauthorized, "repair-refused",
 			"This computer's pairing doesn't match what HOPS has for it. Remove the computer in HOPS (Settings › HOPS helpers), then run a new line from Add a computer.")
 		return
 	}
 	if err != nil {
-		slog.Error("helper pairing failed", "component", "helpers", "error", err)
+		slog.Error("helper pairing failed", "component", "helpers", "detail", detailOf(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the pairing. "+plainerr.TryAgain)
 		return
 	}
-	if id == body.HelperID {
+	id := paired.ID
+	if paired.Again {
 		// The same computer paired again: whatever link its old secret
 		// opened is closed.
 		r.helperReg.Kick(id)
@@ -160,7 +195,7 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 	} else {
 		slog.Info("helper paired", "component", "helpers", "helper", id, "name", body.Name, "os", body.OS, "arch", body.Arch)
 	}
-	writeJSON(w, map[string]string{"helperId": id, "secret": secret})
+	writeJSON(w, map[string]string{"helperId": id, "secret": paired.Secret})
 }
 
 // handleHelperLink is a helper's command stream: one JSON command per line,
@@ -283,9 +318,19 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 	switch {
 	case rep.Hello != nil:
 		hello := *rep.Hello
-		hello.Name, hello.HelperID, hello.MoveProof = "", "", ""
-		if err := r.helperStore.SaveHello(h.ID, hello, now); err != nil {
-			slog.Error("couldn't store a helper's hello", "component", "helpers", "helper", h.ID, "error", err)
+		_, err := store.HelperHello(req.Context(), r.storeDB, h.ID, store.HelperHelloFacts{Protocol: hello.Link,
+			HelperFacts: store.HelperFacts{OS: hello.OS, Arch: hello.Arch, Version: hello.Version, Account: hello.Account}}, now.UnixMilli())
+		var refused *store.HelperRefusal
+		switch {
+		case errors.Is(err, store.ErrNoHelper):
+			writeCode(w, http.StatusUnauthorized, "helper-removed", "") // removed since its credential was checked
+			return
+		case errors.As(err, &refused):
+			slog.Warn("a helper's hello was refused", "component", "helpers", "helper", h.ID, "name", h.Name, "detail", refused.Detail())
+			writeCode(w, http.StatusBadRequest, "bad-report", sentence(refused.Plain()))
+			return
+		case err != nil:
+			slog.Error("couldn't store a helper's hello", "component", "helpers", "helper", h.ID, "detail", detailOf(err))
 			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the hello. "+plainerr.TryAgain)
 			return
 		}
@@ -303,7 +348,10 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 			writeCode(w, http.StatusBadRequest, "bad-report", "An actions report needs a listing.")
 			return
 		}
-		if err := r.helperStore.SaveActions(h.ID, l, now); err != nil {
+		// Phase 3.8 a4 asks for the list live and never stores it. Until then the old copy keeps it for a computer it
+		// holds; one paired in the tables isn't there (ErrNotFound), so its list isn't kept and the stale answer
+		// says HOPS hasn't seen it.
+		if err := r.helperStore.SaveActions(h.ID, l, now); err != nil && !errors.Is(err, helpers.ErrNotFound) {
 			slog.Error("couldn't store a helper's actions", "component", "helpers", "helper", h.ID, "error", err)
 			writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't store the actions. "+plainerr.TryAgain)
 			return
@@ -317,14 +365,37 @@ func (r *Router) handleHelperReport(w http.ResponseWriter, req *http.Request) {
 
 // ---- Settings › HOPS helpers (admin) ----
 
-// helperView is a helper as the admin's list shows it.
+// helperView is a computer as the admin's list shows it, from the tables. Times are UTC (tenet 13). LastSeen
+// is nil while it has never connected; FactsAt is when it said its facts (its last hello, else its pairing).
 type helperView struct {
-	helpers.Helper
-	Online bool `json:"online"`
+	ID             string         `json:"id"`
+	Name           string         `json:"name"`
+	NameShortened  bool           `json:"nameShortened,omitempty"`
+	Account        string         `json:"account"`
+	OS             string         `json:"os"`
+	Arch           string         `json:"arch"`
+	Version        string         `json:"version"`
+	FactsShortened factsShortened `json:"factsShortened"`
+	FactsAt        time.Time      `json:"factsAt"`
+	Link           int            `json:"link"` // the link protocol it said at its last hello; 0 before any
+	LastSeen       *time.Time     `json:"lastSeen"`
+	CreatedAt      time.Time      `json:"createdAt"`
+	PairedAt       time.Time      `json:"pairedAt"`
+	Online         bool           `json:"online"`
 	// LastSeenUnsaved: LastSeen is a later moment HOPS couldn't save, so it
 	// is kept only until HOPS restarts (Task 162, L9).
 	LastSeenUnsaved bool `json:"lastSeenUnsaved,omitempty"`
 }
+
+// factsShortened says which facts HOPS shortened (or whose unreadable bytes it replaced) to keep them.
+type factsShortened struct {
+	OS      bool `json:"os"`
+	Arch    bool `json:"arch"`
+	Version bool `json:"version"`
+	Account bool `json:"account"`
+}
+
+func utcMillis(ms int64) time.Time { return time.UnixMilli(ms).UTC() }
 
 // unsavedSeen keeps, per helper, a "last seen" moment HOPS couldn't save,
 // so the list never shows an older saved time as the latest.
@@ -343,14 +414,17 @@ func (u *unsavedSeen) forget(id string) {
 // noteHelperSeen saves when a helper was last seen; when that fails the
 // moment is kept in memory and the list says it couldn't be saved.
 func (r *Router) noteHelperSeen(id string, now time.Time) {
-	err := r.helperStore.Seen(id, now)
+	err := errors.New("HOPS has no tables open")
+	if r.storeDB != nil {
+		err = store.HelperSeen(context.Background(), r.storeDB, id, now.UnixMilli())
+	}
 	r.helperSeen.mu.Lock()
 	defer r.helperSeen.mu.Unlock()
-	if err == nil || errors.Is(err, helpers.ErrNotFound) {
+	if err == nil || errors.Is(err, store.ErrNoHelper) {
 		delete(r.helperSeen.at, id)
 		return
 	}
-	slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", id, "error", err)
+	slog.Warn("couldn't record when a helper was last seen", "component", "helpers", "helper", id, "detail", detailOf(err))
 	if r.helperSeen.at == nil {
 		r.helperSeen.at = map[string]time.Time{}
 	}
@@ -358,12 +432,20 @@ func (r *Router) noteHelperSeen(id string, now time.Time) {
 }
 
 // helperListView is h as the list shows it, with a later unsaved "last seen".
-func (r *Router) helperListView(h helpers.Helper) helperView {
-	v := helperView{Helper: h, Online: r.helperReg.Online(h.ID)}
+func (r *Router) helperListView(h store.Helper) helperView {
+	sh := h.FactsShortened
+	v := helperView{ID: h.ID, Name: h.Name, NameShortened: h.NameShortened, Account: h.Facts.Account, OS: h.Facts.OS,
+		Arch: h.Facts.Arch, Version: h.Facts.Version, FactsAt: utcMillis(h.FactsAt), Link: h.Protocol,
+		FactsShortened: factsShortened{OS: sh.OS, Arch: sh.Arch, Version: sh.Version, Account: sh.Account},
+		CreatedAt:      utcMillis(h.AddedAt), PairedAt: utcMillis(h.PairedAt), Online: r.helperReg.Online(h.ID)}
+	if h.LastSeenAt != 0 {
+		t := utcMillis(h.LastSeenAt)
+		v.LastSeen = &t
+	}
 	r.helperSeen.mu.Lock()
 	t, ok := r.helperSeen.at[h.ID]
 	r.helperSeen.mu.Unlock()
-	if ok && (h.LastSeen == nil || t.After(*h.LastSeen)) {
+	if ok && (v.LastSeen == nil || t.After(*v.LastSeen)) {
 		v.LastSeen = &t
 		v.LastSeenUnsaved = true
 	}
@@ -376,10 +458,14 @@ func (r *Router) handleHelpersList(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	list, err := r.helperStore.List()
+	const words = "HOPS couldn't read its list of computers. " + plainerr.ReloadAgain
+	if r.noTables(w, "listing the computers", words) {
+		return
+	}
+	list, err := store.ListHelpers(req.Context(), r.storeDB)
 	if err != nil {
-		slog.Error("couldn't list helpers", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its list of computers. "+plainerr.ReloadAgain)
+		slog.Error("couldn't list helpers", "component", "helpers", "detail", detailOf(err))
+		writeCode(w, http.StatusInternalServerError, "server-error", words)
 		return
 	}
 	out := make([]helperView, 0, len(list))
@@ -397,7 +483,7 @@ func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 	id, sub, _ := strings.Cut(rest, "/")
 	switch {
 	case rest == "codes" && req.Method == http.MethodPost:
-		r.handleHelperCode(w)
+		r.handleHelperCode(w, req)
 	case rest == "codes":
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	case rest == "install-info" && req.Method == http.MethodGet:
@@ -419,14 +505,19 @@ func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-func (r *Router) handleHelperCode(w http.ResponseWriter) {
-	now := time.Now()
-	code, exp, err := r.helperStore.MintCode(now)
-	if err != nil {
-		slog.Error("couldn't make a pairing code", "component", "helpers", "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't make a pairing code. "+plainerr.TryAgain)
+func (r *Router) handleHelperCode(w http.ResponseWriter, req *http.Request) {
+	const words = "HOPS couldn't make a pairing code. " + plainerr.TryAgain
+	if r.noTables(w, "making a pairing code", words) {
 		return
 	}
+	nowMs := hopstime.NowMillis()
+	code, expMs, err := store.MintHelperCode(req.Context(), r.storeDB, nowMs)
+	if err != nil {
+		slog.Error("couldn't make a pairing code", "component", "helpers", "detail", detailOf(err))
+		writeCode(w, http.StatusInternalServerError, "server-error", words)
+		return
+	}
+	now, exp := utcMillis(nowMs), utcMillis(expMs)
 	slog.Info("pairing code made", "component", "helpers", "expires", hopstime.Stamp(exp))
 	// mintedAt: the Add a computer page takes a computer paired at or after it as the one this code added.
 	writeJSON(w, map[string]any{"code": code, "expiresAt": exp.UTC(), "mintedAt": now.UTC()})
@@ -440,93 +531,81 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 		writeCode(w, http.StatusBadRequest, "bad-request", `Send {"name": "…"}.`)
 		return
 	}
-	switch err := r.helperStore.Rename(id, *body.Name); {
-	case errors.Is(err, helpers.ErrBadName):
+	if r.noTables(w, "renaming a computer", "HOPS couldn't rename it. "+plainerr.TryAgain) {
+		return
+	}
+	switch err := store.RenameHelper(req.Context(), r.storeDB, id, *body.Name); {
+	case errors.Is(err, store.ErrHelperName):
 		writeCode(w, http.StatusBadRequest, "bad-name", "A computer's name is 1 to 64 characters.")
 		return
-	case errors.Is(err, helpers.ErrNotFound):
+	case errors.Is(err, store.ErrNoHelper):
 		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")
 		return
 	case err != nil:
-		slog.Error("couldn't rename a helper", "component", "helpers", "helper", id, "error", err)
+		slog.Error("couldn't rename a helper", "component", "helpers", "helper", id, "detail", detailOf(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't rename it. "+plainerr.TryAgain)
 		return
 	}
-	h, err := r.helperStore.Get(id)
+	h, err := store.GetHelper(req.Context(), r.storeDB, id)
 	if err != nil {
+		slog.Error("couldn't read a renamed helper back", "component", "helpers", "helper", id, "detail", detailOf(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "Renamed, but HOPS couldn't read it back. "+plainerr.ReloadAgain)
 		return
 	}
-	writeJSON(w, helperView{Helper: h, Online: r.helperReg.Online(id)})
+	writeJSON(w, r.helperListView(h))
 }
 
-// handleHelperRemove: DELETE /api/helpers/{id}[?force=1] (admin). As a
-// picture in use is: where it is used is checked before anything changes. A
-// computer whose scripts tiles run is refused with 409 in-use and how many
-// tiles, unless force=1 (the admin saw them and chose Remove anyway); when the
-// dashboards can't be read nothing is removed (500), even with force.
+// handleHelperRemove: DELETE /api/helpers/{id} (admin). While script tiles in the tables run on the computer it
+// is refused with 409 in-use: the store's words naming the tiles (message), how many (tiles) and each one
+// (uses: its dashboard and place; at most the store's listed, moreUses the rest). There is no Remove anyway
+// (owner ruling 1.8): a force=1 is ignored. Nothing is changed on any refusal.
 func (r *Router) handleHelperRemove(w http.ResponseWriter, req *http.Request, id string) {
-	doc, err := configdoc.Load(r.db)
-	if err != nil {
-		slog.Error("couldn't read the dashboards to check which tiles use a helper", "component", "helpers", "helper", id, "error", err)
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check which tiles use this computer, so it was not removed. "+plainerr.TryAgain)
+	if r.noTables(w, "removing a computer", "HOPS couldn't remove it. "+plainerr.TryAgain) {
 		return
 	}
-	if n := tilesRunningOn(doc, id); n > 0 && req.URL.Query().Get("force") != "1" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-		writeJSONBody(w, map[string]any{
-			"error":   "in-use",
-			"message": tilesInUseText(n),
-			"tiles":   n,
-		})
-		return
-	}
-	if r.removeHelper(w, id) {
+	if r.removeHelperWith(w, id, func(id string) error { return store.RemoveHelper(req.Context(), r.storeDB, id) }) {
 		slog.Info("helper removed", "component", "helpers", "helper", id)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-// tilesInUseText is the in-use refusal, in words.
-func tilesInUseText(n int) string {
-	if n == 1 {
-		return "1 tile runs scripts on this computer; removing it would stop that tile working."
-	}
-	return counted.Text(n) + " tiles run scripts on this computer; removing it would stop them working."
+// helperUse is one tile that runs on a computer, as a removal's refusal lists it.
+type helperUse struct {
+	Dashboard string `json:"dashboard"`
+	Place     string `json:"place"`
 }
 
-// tilesRunningOn counts the SSH script tiles that run on computer id.
-func tilesRunningOn(doc configdoc.Obj, id string) int {
-	n := 0
-	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, node configdoc.Obj) bool {
-		if node["kind"] != "folder" && node["type"] == "sshScript" && node["computer"] == id {
-			n++
-		}
-		return true
-	})
-	return n
-}
-
-// removeHelper takes helper id out of HOPS: its row (so its credential
-// stops working), its link (cut) and its runs (ended lost). On a failure it
-// has answered (404 helper-unknown, 500).
-func (r *Router) removeHelper(w http.ResponseWriter, id string) bool {
-	return r.removeHelperWith(w, id, r.helperStore.Remove)
-}
-
+// removeHelperWith takes helper id out of HOPS with remove: its row (so its credential stops working), its link
+// (cut) and its runs (ended lost). On a failure it has answered (404 helper-unknown, 409 in-use or established,
+// 500).
 func (r *Router) removeHelperWith(w http.ResponseWriter, id string, remove func(string) error) bool {
+	var refused *store.HelperRefusal
 	switch err := remove(id); {
-	case errors.Is(err, helpers.ErrEstablished):
+	case errors.Is(err, store.ErrHelperInUse) && errors.As(err, &refused):
+		uses := make([]helperUse, 0, len(refused.Uses))
+		for _, u := range refused.Uses {
+			uses = append(uses, helperUse{Dashboard: u.Dashboard, Place: u.Place})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		writeJSONBody(w, map[string]any{
+			"error":    "in-use",
+			"message":  sentence(refused.Plain()),
+			"tiles":    len(refused.Uses) + refused.MoreUses,
+			"uses":     uses,
+			"moreUses": refused.MoreUses,
+		})
+		return false
+	case errors.Is(err, store.ErrHelperEstablished):
 		slog.Warn("a helper asked to remove itself, but it has been used, so it is kept", "component", "helpers", "helper", id)
 		writeCode(w, http.StatusConflict, "established",
 			"This computer has already linked to HOPS, so it can only be removed in HOPS (Settings › HOPS helpers).")
 		return false
-	case errors.Is(err, helpers.ErrNotFound):
+	case errors.Is(err, store.ErrNoHelper):
 		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")
 		return false
 	case err != nil:
-		slog.Error("couldn't remove a helper", "component", "helpers", "helper", id, "error", err)
+		slog.Error("couldn't remove a helper", "component", "helpers", "helper", id, "detail", detailOf(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't remove it. "+plainerr.TryAgain)
 		return false
 	}
@@ -540,8 +619,8 @@ func (r *Router) removeHelperWith(w http.ResponseWriter, id string, remove func(
 // Remove would (a first install that failed after pairing, so its computer
 // isn't left in Settings › HOPS helpers). Only the helper whose credential
 // is presented can be removed; there is nothing to name another. And only
-// while it is unused (never linked, said hello or listed its actions:
-// Store.RemoveUnused), so a leaked credential can't take an established
+// while it is unused (never connected or said hello:
+// store.RemoveUnusedHelper), so a leaked credential can't take an established
 // computer out of HOPS: that is 409 established, and nothing is removed.
 // 204 when removed.
 func (r *Router) handleHelperUnpair(w http.ResponseWriter, req *http.Request) {
@@ -553,7 +632,7 @@ func (r *Router) handleHelperUnpair(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
-	if r.removeHelperWith(w, h.ID, r.helperStore.RemoveUnused) {
+	if r.removeHelperWith(w, h.ID, func(id string) error { return store.RemoveUnusedHelper(req.Context(), r.storeDB, id) }) {
 		slog.Info("helper removed itself (its install failed)", "component", "helpers", "helper", h.ID, "name", h.Name)
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -569,19 +648,22 @@ type actionsView struct {
 }
 
 func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, id string) {
-	h, err := r.helperStore.Get(id)
-	if errors.Is(err, helpers.ErrNotFound) {
+	if r.noTables(w, "reading a computer", "HOPS couldn't read that computer. "+plainerr.ReloadAgain) {
+		return
+	}
+	h, err := store.GetHelper(req.Context(), r.storeDB, id)
+	if errors.Is(err, store.ErrNoHelper) {
 		writeCode(w, http.StatusNotFound, "computer-unknown", runErrorText(helpers.CodeUnknown, ""))
 		return
 	}
 	if err != nil {
-		slog.Error("couldn't read a helper", "component", "helpers", "helper", id, "error", err)
+		slog.Error("couldn't read a helper", "component", "helpers", "helper", id, "detail", detailOf(err))
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer. "+plainerr.ReloadAgain)
 		return
 	}
 	var problem string
 	switch {
-	case h.Link != 0 && h.Link != helpers.ProtocolVersion:
+	case h.Protocol != 0 && h.Protocol != helpers.ProtocolVersion:
 		problem = runErrorText(helpers.CodeOutdated, h.Name)
 	case !r.helperReg.Online(id):
 		problem = runErrorText(helpers.CodeOffline, h.Name)
@@ -604,7 +686,12 @@ func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, i
 			slog.Warn("a helper didn't answer a request for its actions", "component", "helpers", "helper", id, "error", err)
 		}
 	}
+	// The last list HOPS saw is the old copy's until phase 3.8 a4 (never stored after it); a computer paired in the
+	// tables isn't in the old copy, so it has none.
 	l, at, err := r.helperStore.Actions(id)
+	if errors.Is(err, helpers.ErrNotFound) {
+		l, at, err = nil, nil, nil
+	}
 	if err != nil {
 		slog.Error("couldn't read a helper's last actions", "component", "helpers", "helper", id, "error", err)
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read that computer's last actions. "+plainerr.ReloadAgain)

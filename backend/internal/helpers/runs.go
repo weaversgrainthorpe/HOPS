@@ -182,8 +182,8 @@ type Runs struct {
 	StopLost time.Duration
 	Now      func() time.Time
 
-	store *Store
-	reg   *Registry
+	computers Computers
+	reg       *Registry
 
 	mu              sync.Mutex
 	runs            map[string]*run
@@ -200,12 +200,12 @@ type unknownTally struct {
 	lastLog time.Time
 }
 
-// NewRuns returns a broker that looks helpers up in store and sends
+// NewRuns returns a broker that looks computers up in computers and sends
 // commands through reg. It also takes reg's OnGone.
-func NewRuns(store *Store, reg *Registry) *Runs {
+func NewRuns(computers Computers, reg *Registry) *Runs {
 	r := &Runs{
 		RunCap: DefaultRunCap, TotalCap: DefaultTotalCap, Keep: DefaultKeep, StopLost: DefaultStopLost,
-		Now: time.Now, store: store, reg: reg,
+		Now: time.Now, computers: computers, reg: reg,
 		runs: map[string]*run{}, byTile: map[string]*run{}, unknownByHelper: map[string]*unknownTally{},
 	}
 	reg.OnGone = r.helperGone
@@ -254,11 +254,11 @@ func (r *Runs) ComputerStates(tiles []TileRef, by Caller) (map[string]ComputerSt
 	if len(tiles) == 0 {
 		return out, nil
 	}
-	list, err := r.store.List()
+	list, err := r.computers.Computers()
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[string]Helper, len(list))
+	byID := make(map[string]Computer, len(list))
 	for _, h := range list {
 		byID[h.ID] = h
 	}
@@ -270,7 +270,7 @@ func (r *Runs) ComputerStates(tiles []TileRef, by Caller) (map[string]ComputerSt
 		switch {
 		case !ok || t.Computer == "":
 			out[t.TileID] = ComputerState{State: StateUnknown, Computer: t.Computer}
-		case h.Link != 0 && h.Link != ProtocolVersion:
+		case h.Protocol != 0 && h.Protocol != ProtocolVersion:
 			out[t.TileID] = ComputerState{State: StateOutdated, Computer: t.Computer, ComputerName: h.Name}
 		case r.reg.Online(h.ID):
 			out[t.TileID] = ComputerState{State: StateOnline, Computer: t.Computer, ComputerName: h.Name}
@@ -290,14 +290,14 @@ func (r *Runs) Check(tile TileRef, by Caller) (computerName string, err error) {
 	if tile.SignedInOnly && !by.SignedIn {
 		return "", &Error{Code: CodeSignIn}
 	}
-	h, err := r.store.Get(tile.Computer)
+	h, err := r.computers.Computer(tile.Computer)
 	if errors.Is(err, ErrNotFound) || tile.Computer == "" {
 		return "", &Error{Code: CodeUnknown}
 	}
 	if err != nil {
 		return "", err
 	}
-	if h.Link != 0 && h.Link != ProtocolVersion {
+	if h.Protocol != 0 && h.Protocol != ProtocolVersion {
 		return "", &Error{Code: CodeOutdated, Computer: h.Name}
 	}
 	if !r.reg.Online(h.ID) {
@@ -327,14 +327,14 @@ func (r *Runs) Start(tile TileRef, by Caller) (runID string, existing bool, err 
 	if by.Admit != nil && !by.Admit() {
 		return "", false, &Error{Code: CodeRateLimited}
 	}
-	h, err := r.store.Get(tile.Computer)
+	h, err := r.computers.Computer(tile.Computer)
 	if errors.Is(err, ErrNotFound) || tile.Computer == "" {
 		return "", false, &Error{Code: CodeUnknown}
 	}
 	if err != nil {
 		return "", false, err
 	}
-	if h.Link != 0 && h.Link != ProtocolVersion {
+	if h.Protocol != 0 && h.Protocol != ProtocolVersion {
 		return "", false, &Error{Code: CodeOutdated, Computer: h.Name}
 	}
 	if !r.reg.Online(h.ID) {

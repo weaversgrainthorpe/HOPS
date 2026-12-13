@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -183,9 +184,13 @@ func (r *Router) checkLine(a lineAuth) (status int, why string) {
 	case a.code != "" && a.key != "":
 		return http.StatusBadRequest, helperBothText
 	case a.code != "":
-		ok, err := r.helperStore.CodeCheck(a.code, time.Now())
+		if r.storeDB == nil {
+			slog.Error("couldn't check a pairing code: HOPS has no tables open", "component", "helpers")
+			return http.StatusInternalServerError, helperCheckFailText
+		}
+		ok, err := store.CheckHelperCode(context.Background(), r.storeDB, a.code, hopstime.NowMillis())
 		if err != nil {
-			slog.Error("couldn't check a pairing code", "component", "helpers", "error", err)
+			slog.Error("couldn't check a pairing code", "component", "helpers", "detail", detailOf(err))
 			return http.StatusInternalServerError, helperCheckFailText
 		}
 		if !ok {

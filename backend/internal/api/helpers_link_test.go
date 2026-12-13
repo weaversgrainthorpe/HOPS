@@ -20,6 +20,8 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // helperRig is a test HOPS with a signed-in admin, served over a real
@@ -28,7 +30,8 @@ type helperRig struct {
 	t       *testing.T
 	rt      *Router
 	h       http.Handler
-	db      *sql.DB
+	db      *sql.DB // the old copy: script tiles until phase 3.8 a3
+	sdb     *sql.DB // the new tables: the computers, their pairing codes and Move keys
 	srv     *httptest.Server
 	session string
 	csrf    string
@@ -39,6 +42,8 @@ func newHelperRig(t *testing.T) *helperRig {
 	t.Helper()
 	rt, h, db := setupTestRouterInDir(t, t.TempDir())
 	g := &helperRig{t: t, rt: rt, h: h, db: db, ticks: make(chan time.Time, 1)}
+	g.sdb = settingsDBOf(t, rt)
+	rt.storeDB = g.sdb // as start-up's SetStore, without its backups
 	rt.helperReg.NewTicker = func(d time.Duration) (<-chan time.Time, func()) {
 		if d != 25*time.Second {
 			t.Errorf("the link pings every %s, want 25s", d)
@@ -222,7 +227,7 @@ func TestHelperPairCodeSingleUse(t *testing.T) {
 	}
 	// The secret is stored only as a hash.
 	var hash []byte
-	g.db.QueryRow(`SELECT secret_hash FROM helpers WHERE id = ?`, got["helperId"]).Scan(&hash)
+	g.sdb.QueryRow(`SELECT secret_hash FROM helpers WHERE id = ?`, got["helperId"]).Scan(&hash)
 	if len(hash) != 32 || bytes.Contains(hash, []byte(got["secret"])) {
 		t.Errorf("secret_hash %x", hash)
 	}
@@ -247,8 +252,8 @@ func TestHelperPairAgainKeepsIdentity(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
 	// Added (and paired) a day ago.
-	dayAgo := time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339Nano)
-	if _, err := g.db.Exec(`UPDATE helpers SET created_at = ?, paired_at = ? WHERE id = ?`, dayAgo, dayAgo, f.id); err != nil {
+	dayAgo := time.Now().Add(-24 * time.Hour).UnixMilli()
+	if _, err := g.sdb.Exec(`UPDATE helpers SET added_at = ?, paired_at = ? WHERE id = ?`, dayAgo, dayAgo, f.id); err != nil {
 		t.Fatal(err)
 	}
 	code := g.mintCode()
@@ -263,7 +268,7 @@ func TestHelperPairAgainKeepsIdentity(t *testing.T) {
 		t.Errorf("old secret still works: %d", r.Code)
 	}
 	var n int
-	g.db.QueryRow(`SELECT COUNT(*) FROM helpers`).Scan(&n)
+	g.sdb.QueryRow(`SELECT COUNT(*) FROM helpers`).Scan(&n)
 	if n != 1 {
 		t.Errorf("%d helpers after re-pair", n)
 	}
@@ -291,31 +296,30 @@ func v1Proof(secret, code string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// A helper paired before HOPS kept Move keys, that hasn't connected since:
-// its Move is refused in plain words that say what to do, and the code
-// stays unused. Once it connects, the Move works.
+// codeWorks: code is unused and unexpired in the tables.
+func (g *helperRig) codeWorks(code string) bool {
+	g.t.Helper()
+	ok, err := store.CheckHelperCode(context.Background(), g.sdb, code, time.Now().UnixMilli())
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return ok
+}
+
+// A computer whose Move key HOPS doesn't hold (every pairing stores it with the computer, so only a damaged
+// database lacks it): its Move is refused in plain words that say what to do, and the code stays unused.
 func TestPairMoveKeyMissingSaid(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
-	if _, err := g.db.Exec(`DELETE FROM helper_move_keys`); err != nil {
+	if _, err := g.sdb.Exec(`DELETE FROM helper_move_keys`); err != nil {
 		t.Fatal(err)
 	}
-	g.rt.helperStore = helpers.NewStore(g.db) // as after an update: nothing known yet
 	code := g.mintCode()
 	w := g.pair(code, f.repair(code))
 	g.wantCode(w, http.StatusConflict, "move-not-ready",
 		"HOPS hasn't seen this computer connect since HOPS was updated, so it can't check that this is the same computer. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer.")
-	if !g.rt.helperStore.CodeValid(code, time.Now()) {
+	if !g.codeWorks(code) {
 		t.Error("the refused Move used the code")
-	}
-	if r := f.report(map[string]any{"events": []any{}}); r.Code != http.StatusNoContent {
-		t.Fatalf("report: %d %s", r.Code, r.Body)
-	}
-	w = g.pair(code, f.repair(code))
-	var got struct{ HelperID string }
-	json.Unmarshal(w.Body.Bytes(), &got)
-	if w.Code != 200 || got.HelperID != f.id {
-		t.Errorf("Move after it connected: %d %s", w.Code, w.Body)
 	}
 }
 
@@ -419,11 +423,11 @@ func TestHelperRepairWrongProofRefused(t *testing.T) {
 		}
 	}
 	var n int
-	g.db.QueryRow(`SELECT COUNT(*) FROM helpers`).Scan(&n)
+	g.sdb.QueryRow(`SELECT COUNT(*) FROM helpers`).Scan(&n)
 	if n != 1 {
 		t.Errorf("%d helpers after refused re-pairs", n)
 	}
-	if !g.rt.helperStore.CodeValid(code, time.Now()) {
+	if !g.codeWorks(code) {
 		t.Error("a refused re-pair used the code")
 	}
 }
@@ -660,7 +664,8 @@ func TestHelperActionsLiveThenStale(t *testing.T) {
 		t.Fatalf("live: %d %s", w.Code, w.Body)
 	}
 
-	// Offline: the last list HOPS saw, marked stale with its time and why.
+	// Offline: marked stale with why. HOPS keeps no list of the computer's scripts since its computers moved
+	// to the new tables (phase 3.8 a2); a4 replaces this answer with one asked live, never stored.
 	f.cancel()
 	<-f.ended
 	deadline := time.Now().Add(5 * time.Second)
@@ -675,8 +680,8 @@ func TestHelperActionsLiveThenStale(t *testing.T) {
 		Problem string          `json:"problem"`
 	}
 	json.Unmarshal(w.Body.Bytes(), &stale)
-	if w.Code != 200 || !stale.Stale || stale.At == nil || !strings.Contains(string(stale.Listing), "say-hello") ||
-		stale.Problem != "\"pgdev\" isn't connected to HOPS right now. This is the last list HOPS saw." {
+	if w.Code != 200 || !stale.Stale || stale.At != nil || string(stale.Listing) != "null" ||
+		stale.Problem != "\"pgdev\" isn't connected to HOPS right now. HOPS hasn't seen its actions yet." {
 		t.Errorf("stale: %d %s", w.Code, w.Body)
 	}
 	if w := g.admin("GET", "/api/helpers/nope/actions", ""); w.Code != http.StatusNotFound {
@@ -720,6 +725,11 @@ func (g *helperRig) putTiles(tiles ...configdoc.Obj) {
 	if err := configdoc.Save(g.db, doc); err != nil {
 		g.t.Fatal(err)
 	}
+	// The tables decide which dashboards a viewer may see (viewerDoc): "home" is one, open to anyone. Script runs
+	// read their tiles from the old copy until phase 3.8 a3.
+	if _, err := g.sdb.Exec(`INSERT OR IGNORE INTO dashboards (id, name, path, position, revision) VALUES ('home', 'Home', '/home-runs', 91, 1)`); err != nil {
+		g.t.Fatal(err)
+	}
 }
 
 // scriptTile is an SSH script tile set to Anyone (signedInOnly false), so the
@@ -737,24 +747,109 @@ func (g *helperRig) wantCode(w *httptest.ResponseRecorder, status int, code, mes
 	}
 }
 
-// Remove from HOPS, as a picture in use: a computer whose scripts tiles run is refused (409 in-use, how
-// many) unless force=1; with none, or with force, it is removed.
-func TestHelperRemoveInUseIsRefusedUnlessForced(t *testing.T) {
+// putTableTile stores, in the tables, the script tile "Back up" (id) on the "Main" tab of the dashboard
+// "Home", run on computer.
+func (g *helperRig) putTableTile(id, computer string) {
+	g.t.Helper()
+	for _, q := range []string{
+		`INSERT OR IGNORE INTO dashboards (id, name, path, position, revision) VALUES ('d-home', 'Home', '/home-a2', 90, 1)`,
+		`INSERT OR IGNORE INTO tabs (id, dashboard_id, position, name) VALUES ('t-main', 'd-home', 0, 'Main')`,
+	} {
+		if _, err := g.sdb.Exec(q); err != nil {
+			g.t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := g.sdb.Exec(`INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES (?, 'script', 't-main', 0, 0, 0, 'Back up')`, id); err != nil {
+		g.t.Fatal(err)
+	}
+	if _, err := g.sdb.Exec(`INSERT INTO script_tiles (item_id, helper_id, script_name) VALUES (?, ?, 'backup.sh')`, id, computer); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+// Remove from HOPS (owner ruling 1.8: no Remove anyway): while script tiles in the tables run on a computer it
+// is refused (409 in-use), naming the tiles, force=1 or not; with none it is removed.
+func TestHelperRemoveInUseIsRefusedNamingTheTiles(t *testing.T) {
 	g := newHelperRig(t)
 	f := g.newHelper()
 	other := g.newHelper()
-	g.putTiles(scriptTile("t1", f.id), scriptTile("t2", f.id))
-	w := g.admin("DELETE", "/api/helpers/"+f.id, "")
-	g.wantCode(w, http.StatusConflict, "in-use", "2 tiles run scripts on this computer; removing it would stop them working.")
-	if !strings.Contains(w.Body.String(), `"tiles":2`) {
-		t.Errorf("no count: %s", w.Body)
+	g.putTableTile("s1", f.id)
+	for _, q := range []string{"", "?force=1"} {
+		w := g.admin("DELETE", "/api/helpers/"+f.id+q, "")
+		g.wantCode(w, http.StatusConflict, "in-use", "")
+		var got struct {
+			Message string `json:"message"`
+			Tiles   int    `json:"tiles"`
+			Uses    []struct {
+				Dashboard string `json:"dashboard"`
+				Place     string `json:"place"`
+			} `json:"uses"`
+		}
+		json.Unmarshal(w.Body.Bytes(), &got)
+		if !strings.Contains(got.Message, `the script tile "Back up" in the "Main" tab on the dashboard "Home"`) || got.Tiles != 1 ||
+			len(got.Uses) != 1 || got.Uses[0].Dashboard != "Home" || !strings.Contains(got.Uses[0].Place, `"Back up"`) {
+			t.Errorf("remove%s: %s", q, w.Body)
+		}
+	}
+	if n := countRows(t, g.sdb, `SELECT count(*) FROM helpers WHERE id = ?`, f.id); n != 1 {
+		t.Fatal("a refused remove removed it")
 	}
 	if w := g.admin("DELETE", "/api/helpers/"+other.id, ""); w.Code != http.StatusNoContent {
 		t.Fatalf("unused: %d %s", w.Code, w.Body)
 	}
-	if w := g.admin("DELETE", "/api/helpers/"+f.id+"?force=1", ""); w.Code != http.StatusNoContent {
-		t.Fatalf("force: %d %s", w.Code, w.Body)
+	if _, err := g.sdb.Exec(`DELETE FROM items WHERE id = 's1'`); err != nil {
+		t.Fatal(err)
 	}
+	if w := g.admin("DELETE", "/api/helpers/"+f.id, ""); w.Code != http.StatusNoContent {
+		t.Fatalf("once no tile uses it: %d %s", w.Code, w.Body)
+	}
+}
+
+// A hello is kept in the tables: the list shows its facts and when it said them (factsAt); before any hello,
+// the pairing's facts, as of the pairing.
+func TestHelperHelloFactsAreListedWithWhen(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	type listed struct {
+		ID, OS, Arch, Version, Account string
+		Link                           int       `json:"link"`
+		PairedAt                       time.Time `json:"pairedAt"`
+		FactsAt                        time.Time `json:"factsAt"`
+	}
+	read := func() listed {
+		t.Helper()
+		w := g.admin("GET", "/api/helpers", "")
+		var l []listed
+		if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || w.Code != 200 || len(l) != 1 {
+			t.Fatalf("list: %d %s", w.Code, w.Body)
+		}
+		return l[0]
+	}
+	if h := read(); h.Arch != "amd64" || h.Link != 0 || h.FactsAt.IsZero() || !h.FactsAt.Equal(h.PairedAt) {
+		t.Fatalf("before any hello: %+v", h)
+	}
+	before := time.Now().Add(-time.Second)
+	if w := f.report(map[string]any{"hello": map[string]any{"version": "3.2.5", "os": "linux", "arch": "arm64", "account": "jo",
+		"link": 1, "runs": []string{}}}); w.Code != http.StatusNoContent {
+		t.Fatalf("hello: %d %s", w.Code, w.Body)
+	}
+	if h := read(); h.Arch != "arm64" || h.Version != "3.2.5" || h.Account != "jo" || h.Link != 1 || h.FactsAt.Before(before) {
+		t.Fatalf("after the hello: %+v", h)
+	}
+	if n := countRows(t, g.sdb, `SELECT count(*) FROM helpers WHERE id = ? AND last_hello_at IS NOT NULL AND hello_arch = 'arm64'`, f.id); n != 1 {
+		t.Fatal("the hello isn't in the tables")
+	}
+}
+
+// The tables can't be read: the list says so in words (500), never "no computers yet".
+func TestHelperListUnreadableIsSaid(t *testing.T) {
+	g := newHelperRig(t)
+	g.newHelper()
+	if _, err := g.sdb.Exec(`ALTER TABLE helpers RENAME TO helpers_gone`); err != nil {
+		t.Fatal(err)
+	}
+	w := g.admin("GET", "/api/helpers", "")
+	g.wantCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its list of computers. "+plainerr.ReloadAgain)
 }
 
 // Task 162, L9: a "last seen" HOPS couldn't save is kept in memory and the list says so, never an
@@ -764,7 +859,7 @@ func TestHelperLastSeenUnsavedIsKeptAndSaid(t *testing.T) {
 	f := g.newHelper()
 	saved := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	g.rt.noteHelperSeen(f.id, saved)
-	if _, err := g.db.Exec(`CREATE TRIGGER no_seen BEFORE UPDATE OF last_seen ON helpers BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+	if _, err := g.sdb.Exec(`CREATE TRIGGER no_seen BEFORE UPDATE OF last_seen_at ON helpers BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
 		t.Fatal(err)
 	}
 	later := saved.Add(2 * time.Hour)
@@ -785,7 +880,7 @@ func TestHelperLastSeenUnsavedIsKeptAndSaid(t *testing.T) {
 	if !list[0].LastSeen.Equal(later) || !list[0].LastSeenUnsaved {
 		t.Fatalf("unsaved: %+v, want %v and lastSeenUnsaved", list[0], later)
 	}
-	if _, err := g.db.Exec(`DROP TRIGGER no_seen`); err != nil {
+	if _, err := g.sdb.Exec(`DROP TRIGGER no_seen`); err != nil {
 		t.Fatal(err)
 	}
 	g.rt.noteHelperSeen(f.id, later.Add(time.Minute))
