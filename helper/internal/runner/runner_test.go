@@ -636,6 +636,7 @@ func TestStopFailureIsReported(t *testing.T) {
 	r := New(testCap)
 	var logs []string
 	var logMu sync.Mutex
+	r.LogPath = "/var/lib/hops-helper/helper.log"
 	r.Logf = func(format string, args ...any) {
 		logMu.Lock()
 		logs = append(logs, fmt.Sprintf(format, args...))
@@ -667,7 +668,7 @@ func TestStopFailureIsReported(t *testing.T) {
 	}
 	syscall.Kill(-pgid, syscall.SIGKILL) // clean up for real
 	end := endOf(t, collect(t, r, id, 5*time.Second))
-	want := "Some of the script's processes couldn't be stopped, so they may still be running on that computer. Check that computer and stop them there; the HOPS helper's log (helper.log) on that computer says why."
+	want := "Some of the script's processes couldn't be stopped, so they may still be running on that computer. Check that computer and stop them there; the HOPS helper's log, /var/lib/hops-helper/helper.log on that computer, says why."
 	if end.Status != "stopped" || end.Reason != want {
 		t.Errorf("end = %+v, want reason %q", end, want)
 	}
@@ -815,13 +816,14 @@ func TestScriptThatCantStartSaysWhatToDo(t *testing.T) {
 	a, dir := script(t, "backup", "#!/nonexistent/interpreter\necho hi\n")
 	r := New(testCap)
 	var logs []string
+	r.LogPath = "/var/lib/hops-helper/helper.log"
 	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
 	id, _, err := r.Start("d/1", a, dir, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	end := endOf(t, collect(t, r, id, 5*time.Second))
-	want := "The HOPS helper couldn't start backup.sh. Check that it runs when you start it by hand on that computer; the HOPS helper's log (helper.log) on that computer says why."
+	want := "The HOPS helper couldn't start backup.sh. Check that it runs when you start it by hand on that computer; the HOPS helper's log, /var/lib/hops-helper/helper.log on that computer, says why."
 	if end.Status != StatusCouldNotStart || end.Reason != want {
 		t.Errorf("end = %+v, want reason %q", end, want)
 	}
@@ -934,6 +936,7 @@ func TestUnrecordedRunIsStopped(t *testing.T) {
 	defer func() { writeLedger = old }()
 	r := New(testCap)
 	var logs []string
+	r.LogPath = "/var/lib/hops-helper/helper.log"
 	r.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
 	r.UseLedger(l, &anyProcs{})
 	dir := t.TempDir()
@@ -946,7 +949,7 @@ func TestUnrecordedRunIsStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	end := endOf(t, collect(t, r, id, 10*time.Second))
-	want := "The HOPS helper couldn't record this run, so it stopped the script at once. Try again; if it keeps happening, the HOPS helper's log (helper.log) on that computer says why."
+	want := "The HOPS helper couldn't record this run, so it stopped the script at once. Try again; if it keeps happening, the HOPS helper's log, /var/lib/hops-helper/helper.log on that computer, says why."
 	if end.Status != StatusCouldNotStart || end.Reason != want {
 		t.Errorf("end %+v, want reason %q", end, want)
 	}
@@ -1019,5 +1022,15 @@ func TestLaunchRechecksTrust(t *testing.T) {
 	end = endOf(t, collect(t, r, id, 10*time.Second))
 	if end.Status != StatusCouldNotStart || !strings.Contains(end.Reason, "Other users can change the HOPS actions folder "+dir2) {
 		t.Errorf("folder end = %+v", end)
+	}
+}
+
+// The run's reasons say where the helper's log is on that computer (review
+// 3.8 S2): the path the helper writes it to, never just its file name.
+func TestLogWordsNameTheLogsPlace(t *testing.T) {
+	r := New(testCap)
+	r.LogPath = `C:\ProgramData\HOPS helper\state\helper.log`
+	if got, want := r.LogWords(), `the HOPS helper's log, C:\ProgramData\HOPS helper\state\helper.log on that computer,`; got != want {
+		t.Errorf("LogWords() = %q, want %q", got, want)
 	}
 }

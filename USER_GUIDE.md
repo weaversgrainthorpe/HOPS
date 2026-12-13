@@ -1098,7 +1098,8 @@ Click **Add a computer**. It goes step by step:
   neither. It needs `sudo`, systemd (version 235 or later) and `groupadd`,
   which most distributions have. On a computer without `sudo`, the command
   says how to run it as root instead (the scripts then run as root, and
-  you add `--as-root` to say that's what you want).
+  you add `--as-root` to say that's what you want). The helper's log is
+  `/var/lib/hops-helper/helper.log` (also in `journalctl -u hops-helper`).
 - **macOS.** Paste the command in Terminal, signed in as the account the
   scripts should run as. It asks for your password (the account must be
   an administrator, as for any `sudo`). It works on Intel Macs and on
@@ -1117,7 +1118,9 @@ Click **Add a computer**. It goes step by step:
   computer: Windows asks once (Yes or No) to allow the install. A standard
   account is stopped before anything downloads, and so is an install
   approved with another administrator's password: the scripts must run as
-  the account that ran the command.
+  the account that ran the command. The helper's log is
+  `C:\ProgramData\HOPS helper\state\helper.log` (ProgramData is hidden:
+  paste the folder's path in File Explorer's address bar and press Enter).
 
 Each command works once, for 1 hour, and says how long it has left. Once it
 expires it is struck through and can't be copied: **Get a new command**

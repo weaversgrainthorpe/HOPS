@@ -293,6 +293,7 @@ func serve(args []string) int {
 
 	s := store.Get()
 	rn := runner.New(outputCap)
+	rn.LogPath = logPath
 	if ledger != nil {
 		rn.UseLedger(ledger, procs)
 	}
