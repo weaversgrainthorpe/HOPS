@@ -31,9 +31,8 @@ const (
 const (
 	codeRefusedWords = "that pairing code doesn't work: it was already used, it is more than an hour old, or it " +
 		"was typed wrong. Make a new code on Settings › HOPS helpers › Add a computer, then run the new line"
-	moveKeyMissingWords = "HOPS hasn't seen this computer connect since HOPS was updated, so it can't check that " +
-		"this is the same computer. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from " +
-		"Add a computer"
+	moveKeyMissingWords = "HOPS can't check that this is the same computer, because what it keeps about this computer " +
+		"is incomplete. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer"
 	proofRefusedWords = "this computer's pairing doesn't match what HOPS has for it. Remove the computer in HOPS " +
 		"(Settings › HOPS helpers), then run a new line from Add a computer"
 	nameRefusedWords = "a computer's name is 1 to 64 characters. Type a shorter name, or one that isn't empty"

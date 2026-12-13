@@ -172,7 +172,7 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 		slog.Warn("helper move refused: HOPS has no Move key for the helper it names",
 			"component", "helpers", "helper", body.HelperID, "client", r.clientIP(req))
 		writeCode(w, http.StatusConflict, "move-not-ready",
-			"HOPS hasn't seen this computer connect since HOPS was updated, so it can't check that this is the same computer. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer.")
+			"HOPS can't check that this is the same computer, because what it keeps about this computer is incomplete. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer.")
 		return
 	}
 	if errors.Is(err, store.ErrHelperProof) {

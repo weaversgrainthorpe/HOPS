@@ -318,7 +318,7 @@ func TestPairMoveKeyMissingSaid(t *testing.T) {
 	code := g.mintCode()
 	w := g.pair(code, f.repair(code))
 	g.wantCode(w, http.StatusConflict, "move-not-ready",
-		"HOPS hasn't seen this computer connect since HOPS was updated, so it can't check that this is the same computer. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer.")
+		"HOPS can't check that this is the same computer, because what it keeps about this computer is incomplete. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer.")
 	if !g.codeWorks(code) {
 		t.Error("the refused Move used the code")
 	}
