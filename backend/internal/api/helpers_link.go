@@ -403,6 +403,7 @@ func (u *unsavedSeen) forget(id string) {
 // noteHelperSeen saves when a helper was last seen; when that fails the
 // moment is kept in memory and the list says it couldn't be saved.
 func (r *Router) noteHelperSeen(id string, now time.Time) {
+	now = now.UTC() // kept and sent as UTC with a Z (tenet 13)
 	err := errNoTables
 	if r.storeDB != nil {
 		err = store.HelperSeen(context.Background(), r.storeDB, id, now.UnixMilli())

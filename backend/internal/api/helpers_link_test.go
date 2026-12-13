@@ -1070,6 +1070,28 @@ func TestHelperListUnreadableIsSaid(t *testing.T) {
 	g.wantCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't read its list of computers. "+plainerr.ReloadAgain)
 }
 
+// Review 3.8 N3: an unsaved "last seen" is sent as UTC with a Z (tenet 13), whatever zone the moment came in.
+func TestHelperLastSeenUnsavedIsSentAsUTC(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	if _, err := g.sdb.Exec(`CREATE TRIGGER no_seen BEFORE UPDATE OF last_seen_at ON helpers BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.FixedZone("UTC+1", 3600))
+	g.rt.noteHelperSeen(f.id, at)
+	w := g.admin("GET", "/api/helpers", "")
+	var list []struct {
+		LastSeen        string `json:"lastSeen"`
+		LastSeenUnsaved bool   `json:"lastSeenUnsaved"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list) != 1 {
+		t.Fatalf("list: %s", w.Body)
+	}
+	if !list[0].LastSeenUnsaved || list[0].LastSeen != "2026-11-25T08:00:00Z" {
+		t.Fatalf("got %+v, want lastSeen 2026-11-25T08:00:00Z and lastSeenUnsaved", list[0])
+	}
+}
+
 // Task 162, L9: a "last seen" HOPS couldn't save is kept in memory and the list says so, never an
 // older saved time shown as the latest; once a save works the saved time is shown again.
 func TestHelperLastSeenUnsavedIsKeptAndSaid(t *testing.T) {
