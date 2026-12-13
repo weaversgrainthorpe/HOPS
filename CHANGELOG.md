@@ -199,11 +199,15 @@ background picker and message in HOPS look and read the same.
   connected, and changes within about 30 seconds without a reload.
 - **Settings › HOPS helpers** shows each computer's state, system, helper
   version, account and folder, and its scripts (and the files it skips,
-  with why). Rename or remove a computer, and copy lines to **update** the
-  helper, **move** it when HOPS's address changes, or **uninstall** it (the
-  HOPS actions folder is kept). **Remove from HOPS** lists the tiles that
-  use the computer, each with **Locate**, and a computer added twice under
-  one name is flagged on the older one.
+  with why). The scripts are asked from the computer itself, here and in
+  the tile's **Script** list, and say when it answered (*as of …*); a
+  computer HOPS can't reach says so, with what to do, never an old list.
+  Rename or remove a computer, and copy lines to **update** the helper,
+  **move** it when HOPS's address changes, or **uninstall** it (the HOPS
+  actions folder is kept). A computer that tiles use can't be removed:
+  **Remove from HOPS** names those tiles, each with **Locate**, so you can
+  move them to another computer or delete them first. A computer added
+  twice under one name is flagged on the older one.
 - **Good to know:**
   - Scripts are their author's responsibility: HOPS only runs them and
     shows what they print.

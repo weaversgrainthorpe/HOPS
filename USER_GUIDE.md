@@ -1148,18 +1148,25 @@ itself up to date (there's nothing to refresh):
   says *Not saved yet*, and leaving the page asks first. Then a dot and its state:
   *Online*, *Offline · last seen …*, or *Online · update needed*.
 - One line with its system, who **scripts run as**, its helper version and
-  the day it was added.
+  the day it was added, then when the computer last said them (*as of its
+  last hello, 13 Nov 2026, 06:12*: the helper says them each time it
+  connects). If something it sent was too long or partly unreadable, a
+  line says HOPS shortened it.
 - When 2 computers have the same name and system (for example after you
   uninstall the helper and add the computer again), the older one says
-  *Another computer named '…' was added after this one (on 13 Nov 2026,
+  *Another computer named "…" was added after this one (on 13 Nov 2026,
   06:08). If it's the same computer, this one is out of date: remove it.*,
   with **Remove this one**. HOPS never removes it by itself, because 2
   computers can share a name.
-- Its scripts, listed straight away, with the folder they're in. While the
-  computer is offline you see the last list HOPS saw, marked *Last known*,
-  with why and when (*from 13 Nov 2026, 06:12*, in the
-  [Date and time style](#dates-and-times)). Files it doesn't use are listed
-  with the reason.
+- Its scripts, asked from the computer itself when the page opens (and
+  again when it connects or disconnects), with the folder they're in and
+  when it answered: *3 scripts in ~/HOPS actions, as of 13 Nov 2026,
+  06:12* (in the [Date and time style](#dates-and-times)), or *No scripts
+  in ~/HOPS actions yet, as of …*. Files it doesn't use are listed with the
+  reason. When HOPS can't reach the computer, it says so instead, with what
+  to do (*Couldn't reach "…" — it isn't connected to HOPS. Check it is
+  switched on and the HOPS helper is running.*), and shows no list. When
+  the helper can't read the folder, it says why and what to do.
 - When its helper is older (or newer) than HOPS, a banner says so, with
   **Show how**. A helper too old for this HOPS gets no runs.
 
@@ -1206,13 +1213,15 @@ says when you'd use it, and opens its command only when you choose it:
   computer that has ever linked, so you usually remove it here too with
   **Remove from HOPS**: until you do, a copy of its old pairing still
   works.
-- **Remove from HOPS**: takes the computer out of HOPS, after asking, the
-  same question as deleting an icon or a background in use. Its helper can no
-  longer reach HOPS and its tiles stop running. When SSH script tiles use
-  the computer, the question lists them (dashboard › tab › folder › tile,
-  each with **Locate**; see [Locate](#locate)) and its button is **Remove
-  anyway**. With none it says *No tile uses it.*; if the dashboards couldn't
-  be read it says so, and HOPS checks as it removes and stops if a tile uses
+- **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
+  helper can no longer reach HOPS. A computer that SSH script tiles use
+  can't be removed: HOPS says *Can't remove "…" from HOPS yet*, lists those
+  tiles (dashboard › tab › folder › tile, each with **Locate**; see
+  [Locate](#locate)) and says to choose another computer for each of them
+  first (in edit mode: the tile's **Edit…** › **Computer**), or delete
+  them; its only button is **Cancel**. With no tile using it, the question
+  says *No tile uses it.*; if the dashboards couldn't be read it says so,
+  and HOPS checks as it removes and refuses, naming the tiles, if any use
   it. Afterwards the uninstall command is shown, with where and how to run
   it, and the computer stays in the list until you click **Dismiss**.
 
@@ -1289,8 +1298,8 @@ account's files, SSH keys and settings, and with nobody signed in.
   Drive and other disks, even though the account itself can open them. So
   keep the HOPS actions folder outside those (the default, `~/HOPS
   actions`, is fine); the install warns if you choose one of them, and the
-  computer's entry under **Your computers** says *can't be read: operation
-  not permitted*. The same
+  computer's entry under **Your computers** says *The HOPS helper can't
+  read the HOPS actions folder …*, with what to do. The same
   goes for what a script touches: a script that reads or writes in those
   folders is refused there. If a script really needs them, give
   `/Library/Application Support/HOPS helper/hops-helper` **Full Disk
@@ -1314,9 +1323,9 @@ The settings come in labelled groups:
 | Group | Setting | Notes |
 |-------|---------|-------|
 | **What it runs** | **Computer** | Required. The computers in Settings › HOPS helpers, offline ones marked. If none has the helper yet, the dialog links there. |
-| | **Script** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. If the computer is offline, the last list HOPS saw is shown, with its date. |
+| | **Script** | Required. The scripts in that computer's HOPS actions folder. Choosing one fills an empty **Name**. The list is asked from the computer as you choose it, and says when it answered (*as of …*). If HOPS can't reach the computer, it says so, with what to do, and you type the script's name instead. |
 | **Name** | **Name**, **Description** | As for other tiles. |
-| **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run 'name' on computer?* before it runs. |
+| **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run "name" on computer?* before it runs. |
 | **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. Off also keeps what the script prints from anyone who isn't signed in: they get only how it ended. |
 | | **Stop it if it's still running after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
 | **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. A tile that doesn't say (one in a file you import, for example) counts as **Only people signed in to HOPS**: visitors can run a tile only when it is set to Anyone. |
@@ -1337,10 +1346,10 @@ check, in edit mode too. Point at the dot to see what it means:
 
 | Dot | Meaning |
 |-----|---------|
-| Green | *'…' is connected.* A click runs the script now. |
-| Red | *'…' is offline: this tile can't run until it connects.* Check the computer is on and its helper is running. |
+| Green | *"…" is connected.* A click runs the script now. |
+| Red | *"…" is offline: this tile can't run until it connects.* Check the computer is on and its helper is running. |
 | Red | *This tile's computer isn't set up on this HOPS.* Choose a computer in the tile, or add it in Settings › HOPS helpers. |
-| Red | *The HOPS helper on '…' is too old for this HOPS…* Update it (Settings › HOPS helpers). |
+| Red | *The HOPS helper on "…" is too old for this HOPS…* Update it (Settings › HOPS helpers). |
 | Grey | HOPS couldn't say, with the reason (for example HOPS can't be reached). Never shown as green. |
 
 The dot changes within about 30 seconds of the computer going offline or
@@ -1356,7 +1365,7 @@ script.
 
 In edit mode the dot is about the saved tile. If you add a script tile or
 choose another computer for one, its dot is grey and says *Save the
-dashboard to see whether '…' is connected.* until you save.
+dashboard to see whether "…" is connected.* until you save.
 
 ### Running a script
 
@@ -1394,18 +1403,18 @@ How a run ends, as the run window's bar says it:
 | **Stopped** *by you after m:ss.* | Someone clicked **Stop**. |
 | **Stopped** *after its time limit (N minutes).* | **Stop it if it's still running after** ended it. |
 | **Couldn't start.** *…* | The helper couldn't start it, with the reason. |
-| **Couldn't start.** *This computer's HOPS actions folder has no script called '…'.* | The file was renamed or deleted. |
-| **Ended early.** *The helper on '…' restarted, which stops a running script, so this run ended early.* | The helper restarted during the run (an update, a reboot, a crash). |
-| **Ended early.** *'…' stopped answering while '…' ran; its end wasn't seen.* | The computer went offline during the run. |
-| **Ended early.** *'…' was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
-| **Ended early.** *HOPS restarted while '…' ran; its end wasn't seen.* | HOPS itself restarted. |
+| **Couldn't start.** *This computer's HOPS actions folder has no script called "…".* | The file was renamed or deleted. |
+| **Ended early.** *The helper on "…" restarted, which stops a running script, so this run ended early.* | The helper restarted during the run (an update, a reboot, a crash). |
+| **Ended early.** *"…" stopped answering while "…" ran; its end wasn't seen.* | The computer went offline during the run. |
+| **Ended early.** *"…" was removed from HOPS during this run; its end wasn't seen.* | Someone removed the computer in Settings. |
+| **Ended early.** *HOPS restarted while "…" ran; its end wasn't seen.* | HOPS itself restarted. |
 | **Lost contact.** *…* | This page stopped getting the run's output (for example HOPS restarted or the connection dropped). The script may still be running. |
 
 When a tile can't run at all, the bar says **Couldn't run.** and why:
 
 | Message | What to do |
 |---------|-----------|
-| *"…" isn't connected to HOPS right now, so "…" can't run.* | Check the computer is on and its helper is running. |
+| *"…" isn't connected to HOPS right now, so "…" can't run. Check it is switched on and the HOPS helper is running.* | Switch the computer on, or start its helper (it starts with the computer). |
 | *This tile's computer isn't set up on this HOPS.* | Choose a computer in the tile, or add it in Settings › HOPS helpers. |
 | *The HOPS helper on "…" is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
 | *"…" runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |
@@ -1415,7 +1424,7 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 
 **If the helper restarts during a run** (an update, a reboot or a crash),
 the script is ended along with it, on Linux and on Windows, and the run
-says *The helper on '…' restarted*. On macOS the helper ends its scripts
+says *The helper on "…" restarted*. On macOS the helper ends its scripts
 itself as it stops (for an update or a reboot), and if it was killed or
 crashed, it stops what was left running as soon as it starts again (a few
 seconds later; its log says what it stopped). Don't update a helper while
