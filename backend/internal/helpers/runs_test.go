@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -757,5 +758,21 @@ func TestRunsComputersUnreadableIsAnError(t *testing.T) {
 	}
 	if states, err := g.runs.ComputerStates([]TileRef{g.tile("t1")}, Caller{}); err == nil || states != nil {
 		t.Errorf("ComputerStates: %v %v", states, err)
+	}
+}
+
+// A tile naming a computer HOPS doesn't have, or none, has the dot "unknown" and names that computer ("" for none).
+// The tables can't hold such a tile (a script tile's computer must be paired: phase 3.8), so this is checked here.
+func TestComputerStatesUnknownAndNoComputer(t *testing.T) {
+	g := newRig(t)
+	ghost := TileRef{DashboardID: "home", TileID: "ghost", Computer: "no-such-helper"}
+	bare := TileRef{DashboardID: "home", TileID: "bare"}
+	states, err := g.runs.ComputerStates([]TileRef{ghost, bare}, Caller{})
+	if err != nil || len(states) != 2 || states["ghost"] != (ComputerState{State: StateUnknown, Computer: "no-such-helper"}) ||
+		states["bare"] != (ComputerState{State: StateUnknown, Computer: ""}) {
+		t.Errorf("states %+v %v", states, err)
+	}
+	if b, _ := json.Marshal(states["bare"]); string(b) != `{"state":"unknown","computer":""}` {
+		t.Errorf("no computer is written %s", b)
 	}
 }

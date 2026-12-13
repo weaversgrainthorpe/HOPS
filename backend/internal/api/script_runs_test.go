@@ -198,10 +198,18 @@ func TestRunsPostsNeedJSONAndCSRF(t *testing.T) {
 	}
 }
 
+// unknownComputerAnswer is the answer to a refusal for a computer HOPS doesn't have. The tables can't hold such a
+// tile (a script tile's computer must be paired: phase 3.8), so helpers.Runs' refusal is answered directly.
+func unknownComputerAnswer(signedIn bool) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	writeRunError(w, &helpers.Error{Code: helpers.CodeUnknown}, signedIn)
+	return w
+}
+
 func TestRunsRefusalWording(t *testing.T) {
 	g, f := linked(t)
-	g.putTiles(scriptTile("t1", f.id), scriptTile("ghost", "no-such-helper"))
-	g.wantCode(g.startRun(false, "ghost"), 409, "computer-unknown", "This tile's computer isn't set up on this HOPS.")
+	g.putTiles(scriptTile("t1", f.id))
+	g.wantCode(unknownComputerAnswer(false), 409, "computer-unknown", "This tile's computer isn't set up on this HOPS.")
 
 	// Offline: refused at once.
 	f.cancel()
@@ -539,7 +547,7 @@ func TestShutdownEndsLinksAndStreams(t *testing.T) {
 // page can word it with the tile's own action.
 func TestRunsRefusalNamesTheComputer(t *testing.T) {
 	g, f := linked(t)
-	g.putTiles(scriptTile("t1", f.id), scriptTile("ghost", "no-such-helper"))
+	g.putTiles(scriptTile("t1", f.id))
 	f.cancel()
 	<-f.ended
 	deadline := time.Now().Add(5 * time.Second)
@@ -552,7 +560,7 @@ func TestRunsRefusalNamesTheComputer(t *testing.T) {
 		t.Errorf("offline refusal %d %s", w.Code, w.Body)
 	}
 	body = nil
-	w = g.startRun(false, "ghost")
+	w = unknownComputerAnswer(false)
 	if json.Unmarshal(w.Body.Bytes(), &body) != nil || body["error"] != "computer-unknown" {
 		t.Errorf("unknown refusal %d %s", w.Code, w.Body)
 	}
@@ -568,7 +576,7 @@ func TestRunsTileCheck(t *testing.T) {
 	g, f := linked(t)
 	gated := scriptTile("gated", f.id)
 	gated["signedInOnly"] = true
-	g.putTiles(scriptTile("t1", f.id), scriptTile("ghost", "no-such-helper"), gated,
+	g.putTiles(scriptTile("t1", f.id), gated,
 		configdoc.Obj{"id": "link1", "name": "Plex", "url": "http://plex.example.lan"})
 
 	w := g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t1", "")
@@ -579,7 +587,7 @@ func TestRunsTileCheck(t *testing.T) {
 	if len(g.list(true)) != 0 {
 		t.Error("a check started a run")
 	}
-	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=ghost", ""), 409, "computer-unknown", "")
+	g.wantCode(unknownComputerAnswer(false), 409, "computer-unknown", "")
 	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=gated", ""), 401, "sign-in-needed", "")
 	if w := g.admin("GET", "/api/runs/tile?dashboardId=home&tileId=gated", ""); w.Code != 200 {
 		t.Errorf("signed-in check of a signed-in-only tile: %d %s", w.Code, w.Body)
@@ -645,7 +653,7 @@ func TestRunsComputerStates(t *testing.T) {
 	g, f := linked(t)
 	gated := scriptTile("gated", f.id)
 	gated["signedInOnly"] = true
-	g.putTiles(scriptTile("t1", f.id), scriptTile("ghost", "no-such-helper"), gated,
+	g.putTiles(scriptTile("t1", f.id), gated,
 		configdoc.Obj{"id": "link1", "name": "Plex", "url": "http://plex.example.lan"})
 
 	states := func(signedIn bool) map[string]helpers.ComputerState {
@@ -672,16 +680,14 @@ func TestRunsComputerStates(t *testing.T) {
 	if anon["t1"] != (helpers.ComputerState{State: "online", Computer: f.id, ComputerName: "pgdev"}) {
 		t.Errorf("online tile: %+v", anon["t1"])
 	}
-	if anon["ghost"] != (helpers.ComputerState{State: "unknown", Computer: "no-such-helper"}) {
-		t.Errorf("unknown computer: %+v", anon["ghost"])
-	}
-	if _, has := anon["gated"]; has || len(anon) != 2 {
+	// A computer HOPS doesn't have: helpers' TestComputerStatesUnknownAndNoComputer (the tables can't hold one).
+	if _, has := anon["gated"]; has || len(anon) != 1 {
 		t.Errorf("a signed-out caller is told about a signed-in-only tile: %+v", anon)
 	}
 	if w := g.anon("GET", "/api/runs/computers?dashboardId=home", ""); strings.Contains(w.Body.String(), "gated") {
 		t.Errorf("signed-out answer names the signed-in-only tile: %s", w.Body)
 	}
-	if in := states(true); in["gated"] != (helpers.ComputerState{State: "online", Computer: f.id, ComputerName: "pgdev"}) || len(in) != 3 {
+	if in := states(true); in["gated"] != (helpers.ComputerState{State: "online", Computer: f.id, ComputerName: "pgdev"}) || len(in) != 2 {
 		t.Errorf("signed in: %+v", in)
 	}
 	if len(g.list(true)) != 0 {
@@ -726,20 +732,9 @@ func TestRunsComputerStatesEmptyAndFailure(t *testing.T) {
 	if w := g.anon("GET", "/api/runs/computers?dashboardId=home", ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"tiles":{}}` {
 		t.Errorf("no script tiles: %d %s", w.Code, w.Body)
 	}
-	g.putTiles(scriptTile("t1", "h1"))
+	g.putTiles(scriptTile("t1", g.newHelper().id))
 	if _, err := g.sdb.Exec(`ALTER TABLE helpers RENAME TO helpers_gone`); err != nil {
 		t.Fatal(err)
 	}
 	g.wantCode(g.anon("GET", "/api/runs/computers?dashboardId=home", ""), 500, "server-error", "")
-}
-
-// A stored tile with no computer still names one: "" (so a page editing it can
-// tell that choosing a computer changed it).
-func TestRunsComputerStatesNoComputerSaysSo(t *testing.T) {
-	g := newHelperRig(t)
-	g.putTiles(scriptTile("bare", ""))
-	w := g.anon("GET", "/api/runs/computers?dashboardId=home", "")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"bare":{"state":"unknown","computer":""}`) {
-		t.Errorf("no computer: %d %s", w.Code, w.Body)
-	}
 }

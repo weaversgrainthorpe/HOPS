@@ -20,10 +20,13 @@ import (
 //	GET /api/config (and ?dashboard=)    publicDoc
 //	GET /api/config/dashboard/{id}       publicDoc (loadPublicView)
 //	GET /api/status/{id}, /api/status    handleGetStatus, handleGetStatusBatch (statusOf)
-//	POST /api/runs, GET /api/runs/tile   scriptTile
-//	GET /api/runs/computers              handleRunComputers
+//
+// Script runs read the tables, which decide (an Admin only dashboard there is unknown to a viewer):
+//
+//	POST /api/runs, GET /api/runs/tile   scriptTile (store.ScriptTileOn)
+//	GET /api/runs/computers              handleRunComputers (store.ScriptTilesOf)
 //	GET /api/runs?dashboardId=           handleRuns (dashboardHiddenFromViewer)
-//	GET /api/runs/{id}/events, POST /api/runs/{id}/stop   runHiddenFromViewer
+//	GET /api/runs/{id}/events, POST /api/runs/{id}/stop   runReachable (dashboardHiddenFromViewer)
 //
 // Everything else that carries dashboards (export, backups, Settings › Dashboards and the editor's
 // writes) needs a session already. So do the icon and picture libraries (GET /api/icons,
@@ -118,34 +121,36 @@ func (r *Router) viewerDoc(ctx context.Context, doc configdoc.Obj, signedIn bool
 }
 
 // dashboardHiddenFromViewer reports whether a caller who is not signed in must be answered as if
-// dashboardID did not exist. Signed in: never (no read). When the dashboards can't be read it has
-// answered with the failure and returns ok=false.
+// dashboardID did not exist (script runs: their list and a run's events and Stop). The tables decide: a
+// dashboard they don't hold, or hold as Admin only, is hidden. Signed in: never (no read). When the
+// dashboards can't be read it has answered with the failure and returns ok=false.
 func (r *Router) dashboardHiddenFromViewer(w http.ResponseWriter, dashboardID string, signedIn bool) (hidden, ok bool) {
 	if signedIn {
 		return false, true
 	}
-	doc, err := configdoc.Load(r.db)
+	hidden, err := r.hiddenFromViewer(dashboardID)
 	if err != nil {
 		slog.Error("admin-only check: can't read the dashboards", "component", "api", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. Reload the page in a moment.")
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
 		return false, false
 	}
-	if r.storeDB != nil {
-		// The tables decide (viewerDoc): unknown there, or Admin only there, is hidden.
-		index, err := store.Index(context.Background(), r.storeDB)
-		if err != nil {
-			slog.Error("admin-only check: can't read the dashboards", "component", "api", "error", err)
-			writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. Reload the page in a moment.")
-			return false, false
-		}
-		for _, e := range index {
-			if e.ID == dashboardID {
-				return e.AdminOnly, true
-			}
-		}
-		_, found := storedDashboards(doc)[dashboardID]
-		return found, true // only in the old copy (deleted by a new save): as if it did not exist
+	return hidden, true
+}
+
+// hiddenFromViewer: dashboardID is not one the tables hold open to anyone (unknown there, or Admin only). err:
+// the tables couldn't be read (never "visible").
+func (r *Router) hiddenFromViewer(dashboardID string) (bool, error) {
+	if r.storeDB == nil {
+		return false, errNoTables
 	}
-	d, found := storedDashboards(doc)[dashboardID]
-	return found && isAdminOnly(d), true
+	index, err := store.Index(context.Background(), r.storeDB)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range index {
+		if e.ID == dashboardID {
+			return e.AdminOnly, nil
+		}
+	}
+	return true, nil
 }

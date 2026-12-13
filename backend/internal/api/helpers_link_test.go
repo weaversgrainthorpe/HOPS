@@ -30,8 +30,8 @@ type helperRig struct {
 	t       *testing.T
 	rt      *Router
 	h       http.Handler
-	db      *sql.DB // the old copy: script tiles until phase 3.8 a3
-	sdb     *sql.DB // the new tables: the computers, their pairing codes and Move keys
+	db      *sql.DB // the old copy (sessions, status until phase 3.10)
+	sdb     *sql.DB // the new tables: the dashboards and their script tiles, the computers, their codes and Move keys
 	srv     *httptest.Server
 	session string
 	csrf    string
@@ -706,29 +706,44 @@ func TestHelperRenameAndValidation(t *testing.T) {
 	}
 }
 
-// putScriptTiles stores a dashboard "home" with the given tiles (raw), for
-// the run tests. Fields Task 5 adds (computer, signedInOnly) are written
-// directly.
+// putTiles stores, in the tables through the store's own save, the dashboard "home" (one tab "Main") with the
+// given tiles: an "sshScript" one as a script tile (computer, action, signedInOnly absent = signed-in only,
+// showOutput, stopAfterMinutes), anything else as a link tile (name, url). Called again, it replaces home's tiles.
 func (g *helperRig) putTiles(tiles ...configdoc.Obj) {
 	g.t.Helper()
-	children := make([]any, len(tiles))
+	items := make([]*store.Item, len(tiles))
 	for i, tl := range tiles {
-		tl["kind"] = "tile"
-		children[i] = tl
+		id, _ := tl["id"].(string)
+		name, _ := tl["name"].(string)
+		it := &store.Item{ID: id, Name: name, Placement: &store.Placement{X: 4 * (i % 12), Y: 4 * (i / 12)}}
+		if tl["type"] == "sshScript" {
+			sc := &store.Script{WhenClicked: "run", ShowOutput: tl["showOutput"] != false, SignedInOnly: tl["signedInOnly"] != false}
+			sc.Computer, _ = tl["computer"].(string)
+			sc.Action, _ = tl["action"].(string)
+			if m, ok := tl["stopAfterMinutes"].(float64); ok {
+				n := int(m)
+				sc.StopAfterMinutes = &n
+			}
+			it.Kind, it.Script = store.KindScript, sc
+		} else {
+			url, _ := tl["url"].(string)
+			it.Kind, it.Link = store.KindLink, &store.Link{URL: url}
+		}
+		items[i] = it
 	}
-	doc := configdoc.Obj{
-		"dashboards": []any{configdoc.Obj{
-			"id": "home", "name": "Home", "path": "/home",
-			"tabs": []any{configdoc.Obj{"id": "main", "name": "Main", "root": configdoc.Obj{"columns": 48, "children": children}}},
-		}},
-	}
-	if err := configdoc.Save(g.db, doc); err != nil {
+	home := &store.Dashboard{ID: "home", Name: "Home", Path: "/home", Tabs: []*store.Tab{{ID: "main", Name: "Main", Items: items}}}
+	var base int64
+	index, err := store.Index(context.Background(), g.sdb)
+	if err != nil {
 		g.t.Fatal(err)
 	}
-	// The tables decide which dashboards a viewer may see (viewerDoc): "home" is one, open to anyone. Script runs
-	// read their tiles from the old copy until phase 3.8 a3.
-	if _, err := g.sdb.Exec(`INSERT OR IGNORE INTO dashboards (id, name, path, position, revision) VALUES ('home', 'Home', '/home-runs', 91, 1)`); err != nil {
-		g.t.Fatal(err)
+	for _, e := range index {
+		if e.ID == "home" {
+			base = e.Revision
+		}
+	}
+	if _, err := store.SaveDashboard(context.Background(), g.sdb, home, base); err != nil {
+		g.t.Fatalf("save home: %v", err)
 	}
 }
 

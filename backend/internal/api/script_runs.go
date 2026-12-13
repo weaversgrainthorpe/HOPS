@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The browser's run API. A run is asked for by tile, never by action: HOPS
@@ -223,52 +223,35 @@ func (r *Router) handleRunStart(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, map[string]any{"runId": id, "existing": existing})
 }
 
-// scriptTile reads an SSH script tile from its dashboard. On a refusal it
+// scriptTile reads an SSH script tile from its dashboard in the tables (store.ScriptTileOn). An Admin only
+// dashboard's tile is unknown to a viewer: the answer a made-up dashboard gets (admin_only.go). On a refusal it
 // has answered.
 func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, signedIn bool) (helpers.TileRef, bool) {
-	doc, err := configdoc.Load(r.db)
+	if r.storeDB == nil {
+		slog.Error("script run: can't read the dashboards: HOPS has no tables open", "component", "helpers")
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", runTablesUnreadable)
+		return helpers.TileRef{}, false
+	}
+	at, err := store.ScriptTileOn(context.Background(), r.storeDB, dashboardID, tileID)
 	if err != nil {
-		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. Try again in a moment.")
+		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", runTablesUnreadable)
 		return helpers.TileRef{}, false
 	}
-	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go; the tables decide once they hold it).
-	if doc, err = r.viewerDoc(context.Background(), doc, signedIn); err != nil {
-		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. Try again in a moment.")
-		return helpers.TileRef{}, false
-	}
-	var tile configdoc.Obj
-	dashes, _ := doc["dashboards"].([]any)
-	for _, d := range dashes {
-		if dash, _ := d.(configdoc.Obj); dash != nil && dash["id"] == dashboardID {
-			configdoc.Walk(configdoc.Obj{"dashboards": []any{dash}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-				if n["kind"] == "tile" && n["id"] == tileID {
-					tile = n
-					return false
-				}
-				return true
-			})
-			break
-		}
-	}
-	if tile == nil {
+	if !at.DashboardFound || at.Kind == "" || (at.AdminOnly && !signedIn) {
 		writeCode(w, http.StatusNotFound, "tile-unknown", "This tile isn't on that dashboard any more. Reload the page.")
 		return helpers.TileRef{}, false
 	}
-	if tile["type"] != "sshScript" {
+	if at.Script == nil {
 		writeCode(w, http.StatusBadRequest, "not-a-script-tile", "This tile doesn't run a script.")
 		return helpers.TileRef{}, false
 	}
-	ref := helpers.TileRef{DashboardID: dashboardID, TileID: tileID}
-	ref.Computer, _ = tile["computer"].(string)
-	ref.Action, _ = tile["action"].(string)
-	ref.SignedInOnly = scriptSignedInOnly(tile)
-	// "Show what the script prints": absent is On.
-	ref.ShowOutput = tile["showOutput"] != false
-	if m, ok := tile["stopAfterMinutes"].(float64); ok && m >= 1 {
+	sc := at.Script
+	ref := helpers.TileRef{DashboardID: dashboardID, TileID: tileID, Computer: sc.Computer, Action: sc.Action,
+		SignedInOnly: sc.SignedInOnly, ShowOutput: sc.ShowOutput}
+	if sc.StopAfterMinutes != nil && *sc.StopAfterMinutes >= 1 {
 		// Held to 7 days: never an overflow that would mean "no limit".
-		ref.StopAfterMinutes = int64(min(m, helpers.MaxStopAfterMinutes))
+		ref.StopAfterMinutes = min(int64(*sc.StopAfterMinutes), helpers.MaxStopAfterMinutes)
 	}
 	if strings.TrimSpace(ref.Action) == "" {
 		writeCode(w, http.StatusBadRequest, "not-a-script-tile", "This tile names no script to run. Edit the tile and choose one.")
@@ -276,6 +259,13 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, s
 	}
 	return ref, true
 }
+
+// runTablesUnreadable: the tables couldn't be read for a run's start or check; dashboardsUnreadable: for the
+// dots, a run list or a run's stop.
+const (
+	runTablesUnreadable  = "HOPS can't read its dashboards right now, so it can't run this. Try again in a moment."
+	dashboardsUnreadable = "HOPS can't read its dashboards right now. Reload the page in a moment."
+)
 
 // handleRunItem: GET /api/runs/{id}/events, POST /api/runs/{id}/stop.
 func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
@@ -367,44 +357,26 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusBadRequest, "bad-request", "Say which dashboard: ?dashboardId=…")
 		return
 	}
-	doc, err := configdoc.Load(r.db)
+	if r.storeDB == nil {
+		slog.Error("script tile dots: can't read the dashboards: HOPS has no tables open", "component", "helpers")
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
+		return
+	}
+	found, err := store.ScriptTilesOf(req.Context(), r.storeDB, dashboardID)
 	if err != nil {
-		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. Reload the page in a moment.")
+		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
 		return
 	}
-	// An admin-only dashboard is unknown to a viewer (admin_only.go; the tables decide once they hold it).
-	if doc, err = r.viewerDoc(req.Context(), doc, by.SignedIn); err != nil {
-		slog.Error("script tile dots: can't read the dashboards", "component", "helpers", "error", err)
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. Reload the page in a moment.")
-		return
-	}
-	var tiles []helpers.TileRef
-	found := false
-	dashes, _ := doc["dashboards"].([]any)
-	for _, d := range dashes {
-		dash, _ := d.(configdoc.Obj)
-		if dash == nil || dash["id"] != dashboardID {
-			continue
-		}
-		found = true
-		configdoc.Walk(configdoc.Obj{"dashboards": []any{dash}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-			if n["kind"] == "tile" && n["type"] == "sshScript" {
-				ref := helpers.TileRef{DashboardID: dashboardID}
-				ref.TileID, _ = n["id"].(string)
-				ref.Computer, _ = n["computer"].(string)
-				ref.SignedInOnly = scriptSignedInOnly(n)
-				if ref.TileID != "" {
-					tiles = append(tiles, ref)
-				}
-			}
-			return true
-		})
-		break
-	}
-	if !found {
+	// An Admin only dashboard is unknown to a viewer (admin_only.go).
+	if !found.Found || (found.AdminOnly && !by.SignedIn) {
 		writeCode(w, http.StatusNotFound, "dashboard-unknown", "This dashboard isn't on HOPS any more. Reload the page.")
 		return
+	}
+	tiles := make([]helpers.TileRef, 0, len(found.Tiles))
+	for _, t := range found.Tiles {
+		tiles = append(tiles, helpers.TileRef{DashboardID: dashboardID, TileID: t.ID, Computer: t.Script.Computer,
+			SignedInOnly: t.Script.SignedInOnly})
 	}
 	states, err := r.helperRuns.ComputerStates(tiles, by)
 	if err != nil {
@@ -557,18 +529,12 @@ func (r *Router) runStillVisible(runID string) bool {
 	if !held {
 		return true // the run itself has gone: Subscribe ends the stream
 	}
-	doc, err := configdoc.Load(r.db)
+	hidden, err := r.hiddenFromViewer(dash)
 	if err != nil {
 		slog.Error("script run stream: can't read the dashboards; a viewer's stream ends", "component", "helpers", "error", err)
 		return false
 	}
-	visible, err := r.viewerDoc(context.Background(), doc, false)
-	if err != nil {
-		slog.Error("script run stream: can't read the dashboards; a viewer's stream ends", "component", "helpers", "error", err)
-		return false
-	}
-	_, found := storedDashboards(visible)[dash]
-	return found
+	return !hidden
 }
 
 // writeSSE writes one event: id is its seq, data its JSON (an end's EndInfo;
