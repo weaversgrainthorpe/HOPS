@@ -3,7 +3,7 @@ import { getCsrfToken, deleteDashboardsNamed, seedDashboard } from '../helpers';
 import { startSites, type FixtureSites } from './fileSitesSite';
 
 // Settings › Discovery › Sites from a file (Tasks 104, 126, 142 and 146; phase 3.7c): upload a Caddyfile naming two
-// fake sites on loopback and one internet address (a documentation range). HOPS checks every address in a file,
+// fake sites on loopback (the wiki twice: checked once, the copy listed as the same page) and one internet address (a documentation range). HOPS checks every address in a file,
 // internet sites too (owner 2026-12-12); this test build (--status-loopback-only, the e2e server's flag) opens nothing
 // but this computer, so the internet address is listed under Not checked with the test build's words, and nothing
 // leaves the machine. The chosen file's start shows in the box, read-only. Check file goes straight to Settings ›
@@ -66,7 +66,7 @@ test.describe('Sites from a file', () => {
 		const about = page.getByTestId('file-sites-about');
 		await expect(about).toContainText('Any text file up to 50 MB (the Largest import file setting, on Settings › Global settings › Uploads).');
 		await expect(about).toContainText('HOPS picks out the web addresses in it and checks every one, on your home network or on the internet: it opens each page to read its name and copies its icon into HOPS.');
-		await expect(about).toContainText('It checks up to 1,000 sites from one file and lists the rest as not checked.');
+		await expect(about).toContainText('It checks up to 1,000 addresses from one file and lists the rest as not checked. Each address that answers with a page is a result of its own; addresses that open the same page share one.');
 		await expect(page.getByTestId('remembered')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /Check (now|again)|Forget/ })).toHaveCount(0);
 
@@ -80,6 +80,7 @@ test.describe('Sites from a file', () => {
 			'\trespond "notes"',
 			'}',
 			'# docs: http://192.0.2.10/help',
+			`# the wiki again: ${wiki}`,
 			''
 		].join('\n');
 		const giveFile = async () => {
@@ -117,11 +118,17 @@ test.describe('Sites from a file', () => {
 		await expect(page.getByRole('button', { name: 'Re-scan' })).toHaveCount(0);
 		// Where every address went (Task 142; the counts line since phase 3.7c c3): only the groups that aren't 0.
 		const groups = page.getByTestId('file-groups');
-		await expect(page.getByTestId('file-found')).toHaveText("Your file had 3 addresses: 2 became results and 1 wasn't checked.", { timeout: 30_000 });
+		await expect(page.getByTestId('file-found')).toHaveText("Your file had 4 addresses: 2 became results, 1 opened the same page as another address and 1 wasn't checked.", { timeout: 30_000 });
 		await expect(page.getByTestId('already-tile')).toHaveCount(0);
 		// The internet address is checked like any other (owner 2026-12-12): this test build opens only this computer,
 		// so it is under Not checked, with its full address from the file and the test build's words; never opened.
-		await expect(groups.locator('li[data-testid^="file-line-"]')).toHaveCount(1);
+		await expect(groups.locator('li[data-testid^="file-line-"]')).toHaveCount(2);
+		// The file names the wiki twice (owner 2026-12-13): checked once, the second time listed as the same page.
+		const samePage = groups.getByTestId('file-line-same-page');
+		await expect(samePage.locator('summary')).toHaveText('Same page as another address in your file (1)');
+		await samePage.locator('summary').click();
+		await expect(samePage.locator('tbody tr td')).toHaveText([wiki, `Opens the same page as ${wiki}, so they share one result.`]);
+		await expect(page.locator('body')).not.toContainText('Other paths');
 		const notChecked = groups.getByTestId('file-line-not-checked');
 		await expect(notChecked.locator('summary')).toHaveText('Not checked (1)');
 		await notChecked.locator('summary').click();
@@ -172,7 +179,7 @@ test.describe('Sites from a file', () => {
 			// read): read-only, no tick box, counted in "already added", and Tick all leaves it out.
 			await page.goto('/settings/discovery/file');
 			await giveFile();
-			await expect(page.getByTestId('file-found')).toHaveText("Your file had 3 addresses: 2 became results and 1 wasn't checked.", { timeout: 60_000 });
+			await expect(page.getByTestId('file-found')).toHaveText("Your file had 4 addresses: 2 became results, 1 opened the same page as another address and 1 wasn't checked.", { timeout: 60_000 });
 			await expect(page.getByTestId('file-line-not-checked').locator('summary')).toHaveText('Not checked (1)');
 			await expect(rows).toHaveCount(2);
 			const again = rows.filter({ has: page.locator('.file-address', { hasText: exact(wiki) }) });
