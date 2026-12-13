@@ -1,0 +1,51 @@
+# Pi-hole configuration file (v6.0.4)
+# Encoding: UTF-8
+# This file is managed by pihole-FTL
+# Last updated on 2026-11-30 10:00:00 UTC
+
+[dns]
+  # Array of upstream DNS servers used by Pi-hole
+  upstreams = [
+    "1.1.1.1",
+    "9.9.9.9"
+  ] ### CHANGED, default = []
+
+  # Array of custom DNS records
+  # Example: hosts = [ "127.0.0.1 mylocal", "192.168.0.1 therouter" ]
+  hosts = [
+    "192.168.50.10 nas.lan",
+    "192.168.50.21 grafana.lan",
+    "192.168.50.20 jellyfin.lan"
+  ] ### CHANGED, default = []
+
+  # List of CNAME records
+  cnameRecords = [
+    "photos.lan,nas.lan"
+  ] ### CHANGED, default = []
+
+  domain = "lan"
+  port = 53
+
+[dhcp]
+  active = false
+  start = "192.168.50.100"
+  end = "192.168.50.200"
+  router = "192.168.50.1"
+
+[webserver]
+  # Ports to be used by the webserver, see https://docs.pi-hole.net/ftldns/webserver/
+  port = "80o,443os,[::]:80o,[::]:443os"
+  domain = "pi.hole"
+  [webserver.api]
+    pwhash = "$BALLOON-SHA256$v=1$s=1024,t=32$abc$def"
+
+[files]
+  pid = "/run/pihole-FTL.pid"
+  database = "/etc/pihole/pihole-FTL.db"
+  gravity = "/etc/pihole/gravity.db"
+  log.ftl = "/var/log/pihole/FTL.log"
+  log.webserver = "/var/log/pihole/webserver.log"
+
+[misc]
+  privacylevel = 0
+  check.load = true

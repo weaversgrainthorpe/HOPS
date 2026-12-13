@@ -354,14 +354,18 @@ func (s *addrSet) cut(a FileAddress, why string) {
 }
 
 // fileChunks cuts text into pieces of about fileScanChunk bytes, each ending
-// just after a white-space byte (no address, URL or path word holds white
-// space, so none is split; a piece with no white space at all is cut hard).
+// just after a line end when the piece has one (so a piece starts a line, and
+// a setting's name is told the same way wherever the cut falls), else after a
+// white-space byte (no address, URL or path word holds white space, so none is
+// split; a piece with no white space at all is cut hard).
 func fileChunks(text string, yield func(chunk string)) {
 	for len(text) > 0 {
 		n := len(text)
 		if n > fileScanChunk {
 			n = fileScanChunk
-			if k := strings.LastIndexAny(text[:n], " \t\r\n\f\v"); k > 0 {
+			if k := strings.LastIndexByte(text[:n], '\n'); k > 0 {
+				n = k + 1
+			} else if k := strings.LastIndexAny(text[:n], " \t\r\n\f\v"); k > 0 {
 				n = k + 1
 			}
 		}
@@ -620,8 +624,56 @@ func hostToken(b []byte, i, j int) (FileAddress, bool) {
 		}
 	} else if fileWordEndings[host[strings.LastIndexByte(host, '.')+1:]] {
 		return FileAddress{}, false
+	} else if port == 0 && !hasHomeSuffix(host) && settingNameAt(b, i, j) {
+		return FileAddress{}, false
 	}
 	return FileAddress{Host: host, Port: port}, true
+}
+
+// settingNameAt: the word at b[i:j] is where a setting's name goes, so it is one (server.port, light.kitchen,
+// traefik.enable, log.ftl), never a site (phase 3.7c d5): first on its line (after spaces, "- " and quotes) and
+// then ":" with a space or the line's end after it, or "=" (YAML, TOML, .properties, labels); or a section of its
+// own, alone on its line in brackets ([webserver.api], [[http.services.x]]).
+func settingNameAt(b []byte, i, j int) bool {
+	k := i - 1
+	brackets := 0
+	for ; k >= 0; k-- {
+		c := b[k]
+		if c == '[' {
+			brackets++
+		} else if c != ' ' && c != '\t' && c != '"' && c != '\'' && c != '-' {
+			break
+		}
+	}
+	if k >= 0 && b[k] != '\n' && b[k] != '\r' {
+		return false
+	}
+	m := j
+	for m < len(b) && (b[m] == '"' || b[m] == '\'') {
+		m++
+	}
+	if brackets > 0 {
+		for ; m < len(b) && b[m] == ']' && brackets > 0; m++ {
+			brackets--
+		}
+		for m < len(b) && (b[m] == ' ' || b[m] == '\t') {
+			m++
+		}
+		return brackets == 0 && (m == len(b) || b[m] == '\n' || b[m] == '\r')
+	}
+	for m < len(b) && (b[m] == ' ' || b[m] == '\t') {
+		m++
+	}
+	if m == len(b) {
+		return false
+	}
+	switch b[m] {
+	case '=':
+		return true
+	case ':':
+		return m+1 == len(b) || b[m+1] == ' ' || b[m+1] == '\t' || b[m+1] == '\n' || b[m+1] == '\r'
+	}
+	return false
 }
 
 // validFileHost: an IP, or a name with at least two labels whose last label

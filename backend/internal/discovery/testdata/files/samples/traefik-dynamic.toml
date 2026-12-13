@@ -1,0 +1,20 @@
+# /etc/traefik/dynamic/media.toml
+[http.routers]
+  [http.routers.jellyfin]
+    rule = "Host(`jellyfin.home.example.com`)"
+    entryPoints = ["websecure"]
+    service = "jellyfin"
+    [http.routers.jellyfin.tls]
+      certResolver = "letsencrypt"
+
+  [http.routers.sonarr]
+    rule = "Host(`sonarr.home.example.com`)"
+    service = "sonarr"
+
+[http.services]
+  [http.services.jellyfin.loadBalancer]
+    [[http.services.jellyfin.loadBalancer.servers]]
+      url = "http://192.168.50.20:8096"
+  [http.services.sonarr.loadBalancer]
+    [[http.services.sonarr.loadBalancer.servers]]
+      url = "http://sonarr:8989"

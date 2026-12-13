@@ -156,3 +156,49 @@ func TestSampleLists(t *testing.T) {
 		"http|192.168.50.30|8989|", "https|pve01.home.arpa|8006|", "http|pihole.lan|0|/admin", "http|192.168.50.2|0|",
 	}})
 }
+
+// A setting's name is never a site, though it is written like one (server.port, light.kitchen, log.ftl): a word
+// with dots where a setting's name goes (at the start of its line, before ":" or "=", or a [section] of its own).
+// A name with a home ending there (nas.lan: 192.168.50.10) is still read.
+func TestSampleSettingNamesArentSites(t *testing.T) {
+	// light.kitchen, homeassistant.components.mqtt: setting names.
+	checkSample(t, sampleWant{file: "homeassistant-configuration.yaml", addrs: []string{
+		"http|homeassistant.local|8123|", "https|ha.home.example.com|0|", "https|grafana.home.arpa|0|/d/home",
+		"|192.168.50.2|0|",
+	}})
+	// [webserver.api], log.ftl, log.webserver, check.load: setting names. Still read: the docs link in a comment,
+	// the upstream DNS servers 1.1.1.1 and 9.9.9.9, the two addresses of Pi-hole's own example comment and the DHCP
+	// pool's bounds (left to the owner, d5's report); pi.hole is Pi-hole's own page.
+	checkSample(t, sampleWant{file: "pihole.toml", addrs: []string{
+		"https|docs.pi-hole.net|0|/ftldns/webserver/", "|1.1.1.1|0|", "|9.9.9.9|0|", "|127.0.0.1|0|", "|192.168.0.1|0|",
+		"|192.168.50.10|0|", "|nas.lan|0|", "|192.168.50.21|0|", "|grafana.lan|0|", "|192.168.50.20|0|", "|jellyfin.lan|0|",
+		"|photos.lan|0|", "|192.168.50.100|0|", "|192.168.50.200|0|", "|192.168.50.1|0|", "|pi.hole|0|",
+	}})
+	// [http.routers.jellyfin], [[http.services.jellyfin.loadBalancer.servers]]: sections, not sites.
+	checkSample(t, sampleWant{file: "traefik-dynamic.toml", addrs: []string{
+		"http|192.168.50.20|8096|", "|jellyfin.home.example.com|0|", "|sonarr.home.example.com|0|",
+	}, pairs: []string{"jellyfin.home.example.com>http|192.168.50.20|8096"}, proxySites: 2, noAddress: 1, local: 1})
+}
+
+func TestExtractSettingNamesArentSites(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"server.port: 8080\n", ""},
+		{"  spring.datasource.url=jdbc:postgresql://db/app\n", ""},
+		{"  - \"traefik.enable=true\"\n", ""},
+		{"log.ftl = \"/var/log/pihole/FTL.log\"\n", ""},
+		{"[webserver.api]\n", ""},
+		{"  [[http.services.web.loadBalancer.servers]]\n", ""},
+		{"light.kitchen:\n", ""},
+		// Not a setting's name: a name that is a setting's value, or with a home ending, or followed by a port.
+		{"host: grafana.example.com\n", "|grafana.example.com|0|"},
+		{"nas.lan: 192.168.50.10\n", "|nas.lan|0| |192.168.50.10|0|"},
+		{"grafana.example.com:3000\n", "|grafana.example.com|3000|"},
+		{"see grafana.example.com: it has the dashboards\n", "|grafana.example.com|0|"},
+		{"[grafana.example.com is down]\n", "|grafana.example.com|0|"},
+	} {
+		got := fmt.Sprint(hostPorts(ExtractAddresses(c.text)))
+		if want := "[" + c.want + "]"; got != want {
+			t.Errorf("%q: got %s, want %s", c.text, got, want)
+		}
+	}
+}
