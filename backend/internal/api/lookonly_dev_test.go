@@ -58,7 +58,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"/api/backups/upload", "/api/backups/check", "/api/backups/cleanup", "/api/backups/leftover", "/api/backups/pending-restore",
 		"/api/backups/damaged-copy", "/api/backups/attic-unknown", "/api/pictures/outside/remove",
 		"/api/discovery/detectors/reset-bundled", "/api/discovery/detectors/core/plex/keep", "/api/helpers/address",
-		"/api/helpers/codes", "/api/helpers/install-info", "/api/helpers/x/actions")
+		"/api/helpers/codes", "/api/helpers/install-info", "/api/helpers/x/actions",
+		"/api/runs/0123456789abcdef0123456789abcdef/stop", "/api/runs/0123456789abcdef0123456789abcdef/events", "/api/runs/tile")
 	if len(paths) < 60 {
 		t.Fatalf("only %d routes looked at", len(paths))
 	}
@@ -71,6 +72,9 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 			if ref, ok := strings.CutPrefix(p, prefix); ok && ref == "x" {
 				return prefix + "{ref}"
 			}
+		}
+		if id, ok := strings.CutPrefix(p, "/api/runs/"); ok && strings.HasSuffix(id, "/stop") {
+			return "/api/runs/{id}/stop"
 		}
 		if strings.HasPrefix(p, "/api/backups/hops-backup-") || p == "/api/backups/x" {
 			return "/api/backups/{name}"
@@ -133,6 +137,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		// Rename and Remove from HOPS).
 		"POST /api/helpers/pair": true, "POST /api/helpers/report": true, "POST /api/helpers/unpair": true,
 		"POST /api/helpers/codes": true, "PATCH /api/helpers/x": true, "DELETE /api/helpers/x": true,
+		// Phase 3.8 a3: a script tile's run and its Stop (they change no data).
+		"POST /api/runs": true, "POST /api/runs/{id}/stop": true,
 		// Phase 3.6a: backups (Create backup, Add from a file, Clean up now, a leftover's Delete, pin, unpin and
 		// Delete). Phase 3.6b: restoring one (POST /api/backups/{name}), cancelling the waiting restore, and a
 		// damaged copy's Delete.
@@ -204,7 +210,16 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 			t.Fatalf("visitor %s: %d %s", p, w.Code, w.Body.String())
 		}
 	}
-	for _, p := range []string{"/api/runs", "/api/settings/x"} {
+	// A run is open since phase 3.8 a3: a visitor's start reaches the run itself, which says what it needs.
+	if w := httptest.NewRecorder(); true {
+		req := httptest.NewRequest(http.MethodPost, "/api/runs", strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "look") {
+			t.Fatalf("visitor POST /api/runs: %d %s", w.Code, w.Body.String())
+		}
+	}
+	for _, p := range []string{"/api/settings/x"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, p, strings.NewReader("{}")))
 		var body map[string]any

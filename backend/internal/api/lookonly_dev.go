@@ -61,14 +61,22 @@ var lookOnlyAreas = []struct {
 	{"backups", lookOnlyOpenBackups},                                 // phase 3.6a (restoring one: 3.6b)
 	{"Settings › Database", lookOnlyOpenDatabase},                    // phase 3.6d
 	{"Discovery", lookOnlyOpenDiscovery},                             // phase 3.7b (every change: start, file check, Cancel, Clear, a result, Add, detectors, categories)
-	{"HOPS helpers", lookOnlyOpenHelpers},                            // phase 3.8 a2 (pairing, reports, unpair, codes, Rename, Remove from HOPS)
+	{"HOPS helpers", lookOnlyOpenHelpers},                            // phase 3.8 a2 (pairing, reports, unpair, codes, Rename, Remove from HOPS); a3 (runs)
 }
 
 // lookOnlyOpenHelpers: the HOPS helpers' changes phase 3.8 a2 moved to the tables (store/helpers.go), and only those:
 // a computer's pairing, its reports (its hello, scripts list and run output) and its own unpair; Add a computer's
 // pairing code; Rename (PATCH /api/helpers/{id}) and Remove from HOPS (DELETE /api/helpers/{id}). The HOPS address
-// for helpers is a setting (lookOnlyOpenSettings).
+// for helpers is a setting (lookOnlyOpenSettings). Since phase 3.8 a3 a script tile's run (POST /api/runs) and its Stop
+// (POST /api/runs/{id}/stop) go ahead too: they change no data, and read their tile from the tables.
 func lookOnlyOpenHelpers(method, path string) bool {
+	if method == http.MethodPost && path == "/api/runs" {
+		return true
+	}
+	if run, ok := strings.CutPrefix(path, "/api/runs/"); ok {
+		id, rest, _ := strings.Cut(run, "/")
+		return method == http.MethodPost && id != "" && rest == "stop"
+	}
 	switch path {
 	case "/api/helpers/pair", "/api/helpers/report", "/api/helpers/unpair", "/api/helpers/codes":
 		return method == http.MethodPost
