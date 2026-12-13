@@ -338,7 +338,8 @@ describe('EntryEditModal: SSH script tiles', () => {
   });
 
   it("the HOPS actions folder can't be read: its words, and a text box (never an empty list read as fine)", async () => {
-    const folderError = "The HOPS actions folder /x doesn't exist: no such file or directory";
+    const folderError =
+      "The HOPS actions folder /x doesn't exist. Create it on that computer, or install the helper again with another folder (Settings › HOPS helpers › Add a computer › Options).";
     h.getHelperActions.mockResolvedValue({ listing: { folder: '/x', actions: [], ignored: [], folderError }, at: '2026-11-09T12:00:00Z' });
     open(script);
     const box = (await screen.findByRole('textbox', { name: 'Script *' })) as HTMLInputElement;

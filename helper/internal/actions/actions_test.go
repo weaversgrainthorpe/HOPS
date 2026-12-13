@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -229,18 +230,24 @@ func TestListMissingFolder(t *testing.T) {
 	if l.FolderError == "" {
 		t.Fatal("FolderError is empty for a missing folder")
 	}
-	if !strings.Contains(l.FolderError, missing) {
-		t.Errorf("FolderError %q does not name the path %q", l.FolderError, missing)
+	// Plain words with what to do; the OS's own words ("no such file or
+	// directory", "The system cannot find the file specified.") only in
+	// Detail, for the helper's log (R29).
+	want := "The HOPS actions folder " + missing + " doesn't exist. Create it on that computer, or install the helper again " +
+		"with another folder (Settings › HOPS helpers › Add a computer › Options)."
+	if l.FolderError != want {
+		t.Errorf("FolderError %q, want %q", l.FolderError, want)
 	}
-	// The OS's own words ("no such file or directory", "The system cannot
-	// find the file specified.").
 	_, statErr := os.Stat(missing)
 	var pe *fs.PathError
 	if !errors.As(statErr, &pe) {
 		t.Fatalf("stat %v", statErr)
 	}
-	if !strings.Contains(l.FolderError, pe.Err.Error()) {
-		t.Errorf("FolderError %q does not give the OS error", l.FolderError)
+	if strings.Contains(l.FolderError, pe.Err.Error()) || l.Detail != pe.Err.Error() {
+		t.Errorf("FolderError %q, Detail %q: the OS error belongs in Detail only", l.FolderError, l.Detail)
+	}
+	if b, _ := json.Marshal(l); strings.Contains(string(b), pe.Err.Error()) {
+		t.Errorf("the OS error is sent to HOPS: %s", b)
 	}
 	if l.Folder != missing {
 		t.Errorf("Folder = %q", l.Folder)
@@ -259,8 +266,21 @@ func TestListFolderIsAFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.FolderError == "" || !strings.Contains(l.FolderError, f) {
-		t.Errorf("FolderError = %q", l.FolderError)
+	want := f + " on that computer is a file, not a folder, so it can't be the HOPS actions folder. Move the file away, " +
+		"or install the helper again with another folder (Settings › HOPS helpers › Add a computer › Options)."
+	if l.FolderError != want || l.Detail == "" || strings.Contains(l.FolderError, l.Detail) {
+		t.Errorf("FolderError %q, Detail %q, want %q", l.FolderError, l.Detail, want)
+	}
+}
+
+// A folder the helper may not open says so plainly, with what to check;
+// the OS error is only in Detail.
+func TestListFolderCantBeRead(t *testing.T) {
+	perm := &fs.PathError{Op: "open", Path: "/srv/x", Err: syscall.EACCES}
+	e, d := folderError("/srv/x", perm, "linux")
+	want := "The HOPS helper can't read the HOPS actions folder /srv/x. Check that the account the helper runs as can open it."
+	if e != want || d != syscall.EACCES.Error() {
+		t.Errorf("%q %q, want %q", e, d, want)
 	}
 }
 
@@ -442,7 +462,8 @@ func TestMacPrivacyHint(t *testing.T) {
 	if h := MacPrivacyHint("darwin", fs.ErrNotExist); h != "" {
 		t.Errorf("not-exist hint %q", h)
 	}
-	if e := folderError("/Users/jo/Desktop/x", perm, "darwin"); !strings.Contains(e, "can't be read") || !strings.Contains(e, "Full Disk Access") {
-		t.Errorf("folder error %q", e)
+	if e, d := folderError("/Users/jo/Desktop/x", perm, "darwin"); !strings.HasPrefix(e, "The HOPS helper can't read the HOPS actions folder /Users/jo/Desktop/x. Check that the account the helper runs as can open it (macOS keeps") ||
+		!strings.Contains(e, "Full Disk Access") || !strings.HasSuffix(e, "Privacy & Security).") || strings.Contains(e, d) {
+		t.Errorf("folder error %q %q", e, d)
 	}
 }

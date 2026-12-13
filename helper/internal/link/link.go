@@ -648,6 +648,9 @@ func (c *Client) list(ctx context.Context, id string) {
 	if err != nil && l.FolderError == "" {
 		l.FolderError = "The HOPS helper couldn't list the folder: " + err.Error()
 	}
+	if l.Detail != "" {
+		c.Logf("Couldn't list the HOPS actions folder %s: %s", l.Folder, l.Detail)
+	}
 	err = c.report(ctx, map[string]any{"actions": map[string]any{"id": id, "listing": l}})
 	switch {
 	case errors.Is(err, ErrRemoved):

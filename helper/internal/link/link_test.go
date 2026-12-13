@@ -469,6 +469,12 @@ func TestListCommandReportsListing(t *testing.T) {
 	if rep.Actions.Listing.FolderError == "" {
 		t.Errorf("missing folder listed as %+v", rep.Actions.Listing)
 	}
+	// HOPS gets the plain words; the OS error goes to the helper's log.
+	gone, _ := actions.List(filepath.Join(h.folder, "gone"), runtime.GOOS)
+	if strings.Contains(rep.Actions.Listing.FolderError, gone.Detail) ||
+		!h.logged("Couldn't list the HOPS actions folder "+filepath.Join(h.folder, "gone")+": "+gone.Detail) {
+		t.Errorf("sent %q; the OS error %q not in the log", rep.Actions.Listing.FolderError, gone.Detail)
+	}
 }
 
 func TestRunStreamsEventsInOrder(t *testing.T) {

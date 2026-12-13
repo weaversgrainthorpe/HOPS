@@ -60,18 +60,22 @@ type Ignored struct {
 
 // Listing is the content of the actions folder. FolderError is set when the
 // folder itself can't be read; it is never an empty list that looks fine.
+// FolderError is plain words for the admin (HOPS shows them as they are);
+// Detail is the OS's own error for the helper's log, never sent to HOPS.
 type Listing struct {
 	Folder      string    `json:"folder"`
 	Actions     []Action  `json:"actions"`
 	Ignored     []Ignored `json:"ignored"`
 	FolderError string    `json:"folderError,omitempty"`
+	Detail      string    `json:"-"`
 }
 
 // List reads folder and sorts each entry into an action or an ignored file,
 // using the rules for goos ("windows", or any Unix name).
 //
 // A folder that is unset, missing, not a folder or unreadable gives a Listing
-// with FolderError naming the path and the OS error, and a nil error. The
+// with FolderError naming the path and what to do (the OS error in Detail),
+// and a nil error. The
 // error return is reserved for failures that are not about the folder.
 func List(folder, goos string) (Listing, error) {
 	l := Listing{Folder: folder, Actions: []Action{}, Ignored: []Ignored{}}
@@ -81,7 +85,7 @@ func List(folder, goos string) (Listing, error) {
 	}
 	entries, err := os.ReadDir(folder)
 	if err != nil {
-		l.FolderError = folderError(folder, err, goos)
+		l.FolderError, l.Detail = folderError(folder, err, goos)
 		return l, nil
 	}
 	if why := FolderTrust(folder, goos); why != "" {
@@ -151,15 +155,20 @@ func MacPrivacyHint(goos string, err error) string {
 		"Full Disk Access in System Settings › Privacy & Security)"
 }
 
-// folderError words a folder read failure with the path and the OS error.
-func folderError(folder string, err error, goos string) string {
+// anotherFolder is where the admin chooses another HOPS actions folder.
+const anotherFolder = "install the helper again with another folder (Settings › HOPS helpers › Add a computer › Options)."
+
+// folderError words a folder read failure for the admin, with the path and
+// what to do, and returns the OS error apart, for the helper's log.
+func folderError(folder string, err error, goos string) (string, string) {
+	detail := osErrText(err)
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Sprintf("The HOPS actions folder %s doesn't exist: %s", folder, osErrText(err))
+		return fmt.Sprintf("The HOPS actions folder %s doesn't exist. Create it on that computer, or %s", folder, anotherFolder), detail
 	}
 	if info, serr := os.Stat(folder); serr == nil && !info.IsDir() {
-		return fmt.Sprintf("The HOPS actions folder %s isn't a folder: %s", folder, osErrText(err))
+		return fmt.Sprintf("%s on that computer is a file, not a folder, so it can't be the HOPS actions folder. Move the file away, or %s", folder, anotherFolder), detail
 	}
-	return fmt.Sprintf("The HOPS actions folder %s can't be read: %s%s", folder, osErrText(err), MacPrivacyHint(goos, err))
+	return fmt.Sprintf("The HOPS helper can't read the HOPS actions folder %s. Check that the account the helper runs as can open it%s.", folder, MacPrivacyHint(goos, err)), detail
 }
 
 // osErrText is the bare OS error ("no such file or directory"), without the

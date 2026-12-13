@@ -740,13 +740,13 @@ describe('/settings/helpers: your computers', () => {
 		api.getHelperActions.mockImplementation(async (id: string) =>
 			id === 'a1'
 				? { listing: { folder: '/home/jo/HOPS actions', actions: [], ignored: [] }, at }
-				: { listing: { folder: '/x', actions: [], ignored: [], folderError: 'open /x: permission denied' }, at }
+				: { listing: { folder: '/x', actions: [], ignored: [], folderError: "The HOPS helper can't read the HOPS actions folder /x. Check that the account the helper runs as can open it." }, at }
 		);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		const text = (name: string) => row(name).querySelector('[data-testid="scripts"]')?.textContent?.replace(/\s+/g, ' ') ?? '';
 		await waitFor(() => expect(text('pgdev')).toContain(`No scripts in /home/jo/HOPS actions yet, as of ${formatDate(at, 'dateTime')}`));
-		expect(within(row('winbox')).getByText('open /x: permission denied')).toBeTruthy();
+		expect(within(row('winbox')).getByText("The HOPS helper can't read the HOPS actions folder /x. Check that the account the helper runs as can open it.")).toBeTruthy();
 		expect(text('winbox')).not.toContain('No scripts');
 	});
 });
