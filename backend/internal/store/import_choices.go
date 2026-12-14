@@ -8,7 +8,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
@@ -267,7 +266,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 			continue
 		}
 		why := takenWhy(taken, here, index, row.Name, row.Path)
-		name, path, err := taken.Place(row.Name, row.Path)
+		name, path, err := placeFitting(taken, row.Name, row.Path)
 		if err != nil {
 			return nil, importRefused(importRefusedStart+"every name like \""+trunc(row.Name)+"\" is taken here. Rename some "+
 				"of those dashboards on Settings › Dashboards, then try again", err.Error())
@@ -460,15 +459,10 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 				continue
 			}
 			out[i].why = takenWhy(taken, here, index, d.Name, d.Path)
-			name, path, err := taken.Place(d.Name, d.Path)
+			name, path, err := placeFitting(taken, d.Name, d.Path)
 			if err != nil {
 				return nil, importRefused(importRefusedStart+"every name like \""+trunc(d.Name)+"\" is taken here. Rename some "+
 					"of those dashboards on Settings › Dashboards, then try again", err.Error())
-			}
-			if do == ImportKeepBoth && utf8.RuneCountInString(name) > MaxDashboardNameRunes {
-				return nil, importRefused(importRefusedStart+fmt.Sprintf("Keep both would name the copy of %q %q, which "+
-					"is longer than %d characters. Choose Replace or Skip for it, then import again", d.Name, name,
-					MaxDashboardNameRunes), "keep both name too long")
 			}
 			out[i].name, out[i].path = name, path
 		}
@@ -488,7 +482,8 @@ func (im *importer) fileOrder(n int) []int {
 	return order
 }
 
-// MaxDashboardNameRunes is the longest name a dashboard may have, in characters (a save's limit, and Keep both's).
+// MaxDashboardNameRunes is the longest name a dashboard may have, in characters (a save's limit; NameFitting keeps
+// the names HOPS makes within it).
 const MaxDashboardNameRunes = 200
 
 // chosen is which of the file's dashboards aren't skipped (nil choices: all), checking the choices' count.

@@ -109,14 +109,14 @@ func validatePromoteTarget(t *promoteTarget) error {
 		return errors.New("newTab.name is required")
 	}
 	if dashNew && utf8.RuneCountInString(strings.TrimSpace(t.NewDashboard.Name)) > MaxDashboardNameRunes {
-		return errors.New(store.DashboardNameTooLong(strings.TrimSpace(t.NewDashboard.Name), false))
+		return errors.New(store.DashboardNameTooLong(strings.TrimSpace(t.NewDashboard.Name), store.NameInFront))
 	}
 	if tabNew && utf8.RuneCountInString(strings.TrimSpace(t.NewTab.Name)) > MaxDashboardNameRunes {
 		dash := "" // a dashboard HOPS has is named by its id here
 		if dashNew {
 			dash = strings.TrimSpace(t.NewDashboard.Name)
 		}
-		return errors.New(store.TabNameTooLong(dash, strings.TrimSpace(t.NewTab.Name), false))
+		return errors.New(store.TabNameTooLong(dash, strings.TrimSpace(t.NewTab.Name), store.NameInFront))
 	}
 
 	if !dashNew && t.DashboardID == "" {

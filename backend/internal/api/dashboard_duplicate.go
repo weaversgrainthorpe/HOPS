@@ -8,6 +8,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // handleDuplicateDashboard serves POST /api/dashboards/{id}/duplicate: a whole copy of the SAVED
@@ -84,7 +85,7 @@ func duplicateDashboard(stored, src configdoc.Obj) (configdoc.Obj, *apiError) {
 	return nd, nil
 }
 
-// copyNameFitting is the copy rule's name for a copy of `name`, kept within MaxDashboardNameRunes (nameFitting): a
+// copyNameFitting is the copy rule's name for a copy of `name`, kept within MaxDashboardNameRunes (store.NameFitting): a
 // long original loses letters from the end of its own part, never the "(Copy N)" ending, and the result is still a
 // name no dashboard uses.
 func copyNameFitting(name string, taken map[string]bool) string {
@@ -92,28 +93,7 @@ func copyNameFitting(name string, taken map[string]bool) string {
 		return c
 	}
 	own := strings.TrimRight(copyEnding.ReplaceAllString(strings.TrimSpace(name), ""), " \t")
-	return nameFitting(own, func(own string) string { return copyName(own, taken, true) })
-}
-
-// nameFitting is made(own), the name HOPS makes from own (the original's part of it) for a new dashboard, kept within
-// MaxDashboardNameRunes: when it is longer, own loses letters from its end (never what made adds, such as "(Copy 2)"
-// or "(2)"), and made is asked again, until the name fits. The one rule for it (tenet 12): Duplicate's copy name and
-// Save as a new dashboard's numbered name both take it.
-func nameFitting(own string, made func(own string) string) string {
-	c := made(own)
-	for {
-		over := utf8.RuneCountInString(c) - MaxDashboardNameRunes
-		if over <= 0 {
-			return c
-		}
-		base := []rune(own)
-		keep := max(len(base)-over, 1)
-		if keep >= len(base) {
-			return c // nothing of own left to take: what made adds is itself too long (never so for HOPS's endings)
-		}
-		own = strings.TrimRight(string(base[:keep]), " \t")
-		c = made(own)
-	}
+	return store.NameFitting(own, func(own string) string { return copyName(own, taken, true) })
 }
 
 // placeAfter adds nd to the stored dashboards right after the dashboard afterID in the display

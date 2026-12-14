@@ -107,6 +107,22 @@ type wireRequest struct {
 	Format    any             `json:"format"`
 	Dashboard json.RawMessage `json:"dashboard"`
 	Revision  any             `json:"revision"`
+	// From: which screen sent the save, only where the words of a refusal depend on it: fromEditDashboardDialog for
+	// the Edit dashboard dialog's Save (Settings › Dashboards › Edit); absent for every other (the editor's Save
+	// among them). Any other value reads as absent: it only chooses where a refusal says a name is changed.
+	From string `json:"from"`
+}
+
+// fromEditDashboardDialog is wireRequest.From for the Edit dashboard dialog's Save: a name too long is refused
+// pointing at that dialog's own Dashboard name field (store.NameInEditDialog).
+const fromEditDashboardDialog = "edit-dashboard-dialog"
+
+// nameWhereOf is where a save's refusal says a name is changed, from the screen that sent it.
+func nameWhereOf(from string) store.NameWhere {
+	if from == fromEditDashboardDialog {
+		return store.NameInEditDialog
+	}
+	return store.NameInEditMode
 }
 
 // formatRefusal is the answer to a page whose build sends another form than this HOPS reads (it was loaded
@@ -155,7 +171,7 @@ func (r *Router) saveDashboardInTables(w http.ResponseWriter, req *http.Request,
 		writeAPIError(w, le)
 		return
 	}
-	if ae := r.tablesDashboardChecks(req.Context(), d, stored.Dashboard); ae != nil {
+	if ae := r.tablesDashboardChecks(req.Context(), d, stored.Dashboard, nameWhereOf(body.From)); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
@@ -224,15 +240,15 @@ func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
 // address (said as path_taken when another dashboard has it), and the bounds on names and descriptions (a
 // description stored before the bound, on prev or on also, is kept while unchanged: an Undo puts back tiles from
 // the other dashboard). The address is stored in its one form.
-func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashboard, also ...*store.Dashboard) *apiError {
-	if ae := dashboardBounds(d, prev, also...); ae != nil {
+func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashboard, where store.NameWhere, also ...*store.Dashboard) *apiError {
+	if ae := dashboardBounds(d, prev, where, also...); ae != nil {
 		return ae
 	}
 	return r.pathTakenInTables(ctx, d.ID, d.Path)
 }
 
 // dashboardBounds are tablesDashboardChecks without the address another dashboard may have: they read nothing.
-func dashboardBounds(d, prev *store.Dashboard, also ...*store.Dashboard) *apiError {
+func dashboardBounds(d, prev *store.Dashboard, where store.NameWhere, also ...*store.Dashboard) *apiError {
 	if strings.TrimLeft(d.Path, "/") == "" {
 		return newAPIError(http.StatusBadRequest, "Give the dashboard an address, e.g. /home")
 	}
@@ -246,11 +262,11 @@ func dashboardBounds(d, prev *store.Dashboard, also ...*store.Dashboard) *apiErr
 		return newAPIError(http.StatusBadRequest, "A dashboard name is required")
 	}
 	if utf8.RuneCountInString(d.Name) > MaxDashboardNameRunes {
-		return newAPIError(http.StatusBadRequest, store.DashboardNameTooLong(d.Name, true))
+		return newAPIError(http.StatusBadRequest, store.DashboardNameTooLong(d.Name, where))
 	}
 	for _, t := range d.Tabs {
 		if t != nil && utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
-			return newAPIError(http.StatusBadRequest, store.TabNameTooLong(d.Name, t.Name, true))
+			return newAPIError(http.StatusBadRequest, store.TabNameTooLong(d.Name, t.Name, where))
 		}
 	}
 	kept := map[string]bool{}
@@ -384,7 +400,7 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 		writeAPIError(w, tablesRefusal(err, d.ID, dashboardGoneText))
 		return
 	}
-	if ae := dashboardBounds(d, prev); ae != nil {
+	if ae := dashboardBounds(d, prev, store.NameInEditMode); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
@@ -395,10 +411,10 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 			taken.AddDashboard(e.Name, e.Path)
 		}
 		// The draft's name, or the next free one; when "(2)" makes that too long, the draft's part is shortened as
-		// Duplicate's is (nameFitting), so a name that fits is never refused for the number HOPS adds.
+		// Duplicate's is (store.NameFitting), so a name that fits is never refused for the number HOPS adds.
 		var path string
 		var err error
-		name := nameFitting(strings.TrimSpace(d.Name), func(own string) string {
+		name := store.NameFitting(strings.TrimSpace(d.Name), func(own string) string {
 			var n string
 			n, path, err = taken.Free(own, d.Path)
 			return n
@@ -408,7 +424,7 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 				"dashboards on Settings › Dashboards, then try again.", strings.TrimSpace(d.Name)))
 		}
 		d.Name, d.Path = name, path
-		if ae := dashboardBounds(d, prev); ae != nil {
+		if ae := dashboardBounds(d, prev, store.NameInEditMode); ae != nil {
 			return ae
 		}
 		return nil

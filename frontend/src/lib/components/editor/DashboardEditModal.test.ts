@@ -265,7 +265,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 			await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 			expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
 			expect(api.saveDashboardV3).toHaveBeenCalledWith(
-				'd1', expect.objectContaining({ header: expect.objectContaining({ titleText: 'During' }) }), 4
+				'd1', expect.objectContaining({ header: expect.objectContaining({ titleText: 'During' }) }), 4, { from: 'edit-dashboard-dialog' }
 			);
 			expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 15 });
 		} finally {
@@ -423,7 +423,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4);
+		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' });
 		expect(sentSettings()).toEqual({ statusCheckTimeoutSeconds: 20, editIdleTimeoutMinutes: 30 });
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 	});
@@ -437,7 +437,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.click(within(group).getByRole('radio', { name: 'Off' }));
 		expect(within(group).getByText('No tile in this dashboard is checked, whatever its own setting.')).toBeInTheDocument();
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4));
+		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		expect(sentSettings()).toEqual({ statusChecksEnabled: false });
 	});
 
@@ -451,7 +451,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		expect(await within(group).findByText('Status checks are Off in Settings › Global settings, so this setting has no effect')).toBeInTheDocument();
 		await fireEvent.click(within(group).getByRole('radio', { name: 'On' }));
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4));
+		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		// Following the global setting again: the dashboard sent has no settings of its own.
 		expect(sentSettings()).toBeUndefined();
 	});
@@ -474,7 +474,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		expect(row.querySelector('.row-label .desc')).toHaveTextContent(/^Global setting: /);
 		expect(row.querySelector('.row-control input:not([type="checkbox"])')).toBeNull();
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4));
+		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		expect(sentSettings()).toBeUndefined();
 	});
 
@@ -602,7 +602,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.click(tick);
 		expect(screen.queryByLabelText('Leave edit mode after')).toBeNull();
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4));
+		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 0 });
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 	});
@@ -653,7 +653,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.input(screen.getByLabelText('Check every'), { target: { value: '9' } });
 		expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled();
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4));
+		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		expect(sentSettings()).toEqual({ statusCheckIntervalMinutes: 9 });
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 	});
@@ -793,7 +793,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(api.saveDashboardV3).toHaveBeenCalledWith(
 			'd1',
 			expect.objectContaining({ name: 'Den', path: '/den', header: expect.objectContaining({ titleText: 'Direct' }), background: BACKGROUND }),
-			4
+			4, { from: 'edit-dashboard-dialog' }
 		);
 		expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 30 });
 		expect(get(config)!.dashboards[0].name).toBe('Den');
@@ -888,7 +888,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		} as never);
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenLastCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4);
+		expect(api.saveDashboardV3).toHaveBeenLastCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4, { from: 'edit-dashboard-dialog' });
 		expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 30 });
 	});
 
@@ -902,7 +902,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: '  Den  ' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4);
+		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4, { from: 'edit-dashboard-dialog' });
 	});
 
 	it('nothing changed: nothing is sent and the dialog closes', async () => {
@@ -980,7 +980,7 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 		await fireEvent.click(adminOnlyBox());
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ adminOnly: true }), 4);
+		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ adminOnly: true }), 4, { from: 'edit-dashboard-dialog' });
 		expect(get(config)!.dashboards[0].adminOnly).toBe(true);
 	});
 

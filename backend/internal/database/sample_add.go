@@ -267,8 +267,22 @@ func (t *SampleTaken) Place(name, path string) (string, string, error) {
 // Free is the pair Place gives name and path, without recording it as taken (Save as a new dashboard tries a shorter
 // name with it when the numbered one is longer than a dashboard's name may be).
 func (t *SampleTaken) Free(name, path string) (string, string, error) {
-	n, p := name, path
-	for i := 2; t.names[strings.ToLower(strings.TrimSpace(n))] || t.paths[pathKey(p)] || configdoc.HOPSPageOf(p) != ""; i++ {
+	return t.free(name, path, false)
+}
+
+// FreeNumbered is Free's pair for name and path when they must take a number ("<name> (2)" and "<path>-2" at least)
+// even if name itself is free: the import's clash rule asks it with a shortened name (store.NameFitting), so the
+// shortened name still carries the number its address took.
+func (t *SampleTaken) FreeNumbered(name, path string) (string, string, error) {
+	return t.free(name, path, true)
+}
+
+func (t *SampleTaken) free(name, path string, numbered bool) (string, string, error) {
+	n, p, i := name, path, 2
+	if numbered {
+		n, p, i = fmt.Sprintf("%s (%d)", name, i), numberedPath(path, i), i+1
+	}
+	for ; t.names[strings.ToLower(strings.TrimSpace(n))] || t.paths[pathKey(p)] || configdoc.HOPSPageOf(p) != ""; i++ {
 		if i > 50 {
 			return "", "", fmt.Errorf("every name like %q is taken", name)
 		}

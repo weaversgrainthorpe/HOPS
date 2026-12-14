@@ -106,7 +106,7 @@ func (r *Router) transferInTables(w http.ResponseWriter, req *http.Request) {
 	// longer than HOPS allows is refused here, naming that dashboard and what to do, rather than letting the move
 	// succeed and its Undo be refused. Checked before anything moves, as stored; nothing is written.
 	for i, d := range []*store.Dashboard{src, dst} {
-		if ae := r.tablesDashboardChecks(req.Context(), d, d, sides[1-i].tree.Dashboard); ae != nil {
+		if ae := r.tablesDashboardChecks(req.Context(), d, d, store.NameInEditMode, sides[1-i].tree.Dashboard); ae != nil {
 			ae.body["dashboardId"] = d.ID
 			writeAPIError(w, ae)
 			return
@@ -494,7 +494,7 @@ func (r *Router) undoInTables(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	for i := range sides {
-		if ae := r.tablesDashboardChecks(req.Context(), in[i], sides[i].tree.Dashboard, sides[1-i].tree.Dashboard); ae != nil {
+		if ae := r.tablesDashboardChecks(req.Context(), in[i], sides[i].tree.Dashboard, store.NameInEditMode, sides[1-i].tree.Dashboard); ae != nil {
 			ae.body["dashboardId"] = sent[i].ID
 			writeAPIError(w, ae)
 			return

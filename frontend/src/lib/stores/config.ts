@@ -1061,7 +1061,8 @@ export async function saveDashboardDetails(id: string, look: DashboardLook): Pro
     // The dashboard's own settings changed in the dialog are in `next`: the same write (one revision).
     const changed = !sameSettings(d.settings, next.settings);
     try {
-      const resp = await saveDashboardV3(id, next, d.revision);
+      // From the Edit dashboard dialog (its one caller): a refused name points at that dialog's own field.
+      const resp = await saveDashboardV3(id, next, d.revision, { from: 'edit-dashboard-dialog' });
       applySavedLayout(resp);
       // The editing dialogs and the blocked-checks report read this dashboard's status-check gate.
       if (changed) void refreshStatusBase(id);

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -221,22 +222,24 @@ func TestImportTablesReplaceKeepsItsIDAgainstAnAdd(t *testing.T) {
 	}
 }
 
-// A Keep both whose name would be too long is refused with no backup kept (the last case of
-// TestImport_RefusedChoicesTakeNoBackup; store.TestImportKeepBothNameLimit checks the words and that nothing changes).
-func TestImportTablesKeepBothTooLongTakesNoBackup(t *testing.T) {
+// Phase 3.9 b13f (5): a Keep both whose "(2)" would grow the name past the limit is kept, never refused: the file's part
+// loses letters from its end so the number fits (store.NameFitting, as Duplicate and Save as a new dashboard do;
+// store.TestImportKeepBothNameLimit checks the words), and the dashboard here is untouched.
+func TestImportTablesKeepBothLongNameFits(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
-	if _, err := db.Exec(`UPDATE dashboards SET name = ? WHERE id = 'd1'`, strings.Repeat("x", MaxDashboardNameRunes-1)); err != nil {
+	long := strings.Repeat("x", MaxDashboardNameRunes-1)
+	if _, err := db.Exec(`UPDATE dashboards SET name = ? WHERE id = 'd1'`, long); err != nil {
 		t.Fatal(err)
 	}
 	file := exportOf(t, r, "d1")
-	before, backups := tablesDump(t, db), backupsMade(t, r)
 	code, resp := chooseTables(t, c, file, "keep")
-	if code != http.StatusBadRequest || !strings.Contains(errText(resp), "longer than") {
-		t.Errorf("keep both too long: %d %v, want 400", code, resp)
+	if code != http.StatusOK {
+		t.Fatalf("keep both: %d %v, want 200", code, resp)
 	}
-	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
-		t.Fatal(fmt.Sprintf("a refused import changed something or kept its backup (%d)", backupsMade(t, r)-backups))
+	want := strings.Repeat("x", MaxDashboardNameRunes-4) + " (2)"
+	if names := indexNames(t, r); !slices.Contains(names, want) || !slices.Contains(names, long) {
+		t.Fatalf("dashboards %q, want %q kept beside the copy %q", names, long, want)
 	}
 }
 

@@ -380,8 +380,9 @@ func TestImportOldFileChoices(t *testing.T) {
 	}
 }
 
-// Phase 3.9 b7: Keep both never gives a name over a dashboard's limit (200 characters): refused, naming both names,
-// with what to choose instead, and nothing changed.
+// Phase 3.9 b7, b13f (5): Keep both never gives a name over a dashboard's limit (200 characters): the file's part of
+// it loses letters from its end so the number fits, as Duplicate and Save as a new dashboard do (NameFitting): kept,
+// never refused.
 func TestImportKeepBothNameLimit(t *testing.T) {
 	f := newExportFixture(t)
 	file := f.export(t, ExportScope{}).File
@@ -392,6 +393,39 @@ func TestImportKeepBothNameLimit(t *testing.T) {
 	b := fileBytes(t, file)
 	importWith(t, f, b, ImportOptions{}) // now a dashboard here has the longest name
 	p := previewOf(t, f, b)
-	refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportKeepBoth)},
-		`Keep both would name the copy of "`+long+`" "`+long+` (2)", which is longer than 200 characters. Choose Replace or Skip for it, then import again`)
+	got := importWith(t, f, b, ImportOptions{Choices: choose(p, ImportKeepBoth)})
+	want := strings.Repeat("L", MaxDashboardNameRunes-4) + " (2)"
+	if len(got.Dashboards) != 1 || got.Dashboards[0].Did != ImportKeepBoth || got.Dashboards[0].Name != want ||
+		got.Dashboards[0].Path != "/long-2" {
+		t.Fatalf("kept both as %+v, want %q at /long-2", got.Dashboards, want)
+	}
+}
+
+// Phase 3.9 b13f (5): Add's clash rule keeps a name within the limit as Keep both does: a dashboard of the file with
+// the longest name whose address is taken is numbered, its own part shortened so the number fits, in the preview as
+// in the import.
+func TestImportAddClashNameFits(t *testing.T) {
+	f := newExportFixture(t)
+	file := f.export(t, ExportScope{}).File
+	file.Dashboards = file.Dashboards[:1]
+	importWith(t, f, fileBytes(t, file), ImportOptions{}) // a dashboard here at the file's address
+	long := strings.Repeat("L", MaxDashboardNameRunes)
+	path := file.Dashboards[0].Path
+	file.Dashboards[0].Name = long
+	b := fileBytes(t, file)
+	p := previewOf(t, f, b)
+	a := p.Dashboards[0].AddsAs
+	if a == nil || !strings.HasPrefix(a.Path, path+"-") {
+		t.Fatalf("the preview adds it as %+v, want it numbered", a)
+	}
+	ending := " (" + strings.TrimPrefix(a.Path, path+"-") + ")" // the number the address took, " (3)" with /home-2 here
+	want := strings.Repeat("L", MaxDashboardNameRunes-len(ending)) + ending
+	if a.Name != want {
+		t.Fatalf("the preview adds it as %q, want %q at %s", a.Name, want, a.Path)
+	}
+	got := importWith(t, f, b, ImportOptions{})
+	if len(got.Dashboards) != 1 || got.Dashboards[0].Did != ImportAdd || got.Dashboards[0].Name != want ||
+		got.Dashboards[0].Path != a.Path {
+		t.Fatalf("added as %+v, want %q at %s", got.Dashboards, want, a.Path)
+	}
 }

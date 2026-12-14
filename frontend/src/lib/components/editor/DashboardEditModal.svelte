@@ -138,10 +138,11 @@
 
   // Name and address. Checked here only when changed, in the server's words. The server checks the
   // address only when it changes, but the name's length on every save: a stored name longer than HOPS
-  // allows (one an upgrade kept whole) has the server refuse a save of anything else: this dialog's
-  // Save from Settings › Dashboards, or the editing toolbar's Save of a draft it changed. That refusal
-  // names the dashboard and says what to do (shorten its name here), so this dialog adds no check of
-  // an unchanged name.
+  // allows (one an upgrade kept whole) has the server refuse a save of anything else. From Settings ›
+  // Dashboards (saveTo 'server') this dialog's Save says it comes from here, so that refusal names the
+  // dashboard and points at this dialog's Dashboard name, under Name; in edit mode (saveTo 'draft') the
+  // refusal comes at the editing toolbar's Save, and says where in edit mode the name is changed. So this
+  // dialog adds no check of an unchanged name.
   let nameValue = $state(startName);
   let pathValue = $state(startPath);
   // The name is kept without spaces at its ends (as a new dashboard's is).

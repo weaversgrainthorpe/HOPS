@@ -277,13 +277,13 @@ func unknownRefusal(fs []configdoc.UnknownField) *apiError {
 func nameBoundsError(d configdoc.Obj) *apiError {
 	dash, _ := d["name"].(string)
 	if utf8.RuneCountInString(dash) > MaxDashboardNameRunes {
-		return newAPIError(http.StatusBadRequest, store.DashboardNameTooLong(dash, true))
+		return newAPIError(http.StatusBadRequest, store.DashboardNameTooLong(dash, store.NameInEditMode))
 	}
 	tabs, _ := d["tabs"].([]any)
 	for _, t := range tabs {
 		tm, _ := t.(configdoc.Obj)
 		if n, ok := tm["name"].(string); ok && utf8.RuneCountInString(n) > MaxDashboardNameRunes {
-			return newAPIError(http.StatusBadRequest, store.TabNameTooLong(dash, n, true))
+			return newAPIError(http.StatusBadRequest, store.TabNameTooLong(dash, n, store.NameInEditMode))
 		}
 	}
 	return nil
@@ -370,7 +370,7 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "A dashboard name is required", http.StatusBadRequest)
 		return
 	case utf8.RuneCountInString(name) > MaxDashboardNameRunes:
-		writeJSONError(w, store.DashboardNameTooLong(name, false), http.StatusBadRequest)
+		writeJSONError(w, store.DashboardNameTooLong(name, store.NameInFront), http.StatusBadRequest)
 		return
 	case strings.TrimLeft(body.Path, "/") == "":
 		writeJSONError(w, "Give the dashboard an address, e.g. /home", http.StatusBadRequest)

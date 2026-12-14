@@ -88,3 +88,33 @@ func TestTransferWithANameTooLong(t *testing.T) {
 		})
 	}
 }
+
+// Phase 3.9 b13f (6): the Edit dashboard dialog (Settings › Dashboards › Edit) saving a dashboard whose stored name is
+// longer than HOPS allows: refused, pointing at the dialog's own Dashboard name field, which is in front of the reader;
+// never at edit mode. A tab's name the dialog doesn't show still says where it is changed. Nothing is written.
+func TestEditDashboardDialogNameTooLongPointsAtItsField(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	long := strings.Repeat("Lab ", 60) + "end" // 243 characters
+	setStored(t, r, `UPDATE dashboards SET name = '`+long+`' WHERE id = 'd1'`)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := tablesDump(t, db)
+	d := wireOf(t, h, session, "d1")
+	body := saveBody(d, d["revision"])
+	body["from"] = "edit-dashboard-dialog"
+	code, got := send(t, h, http.MethodPut, "/api/dashboards/d1", body, session, csrf)
+	want := `Dashboard "` + long[:57] + `…": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 ` +
+		`characters or fewer (in Dashboard name, under Name in this dialog), then try again.`
+	if code != http.StatusBadRequest || fmt.Sprint(got["error"]) != want {
+		t.Fatalf("%d %v\nwant %q", code, got, want)
+	}
+	// The editor's Save of the same dashboard (no "from"): where its name is changed in edit mode.
+	code, got = send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf)
+	want = `Dashboard "` + long[:57] + `…": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 ` +
+		`characters or fewer (in edit mode on that dashboard, click Dashboard in the bar at the bottom), then try again.`
+	if code != http.StatusBadRequest || fmt.Sprint(got["error"]) != want {
+		t.Fatalf("the editor's save: %d %v\nwant %q", code, got, want)
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("a refused save changed something")
+	}
+}

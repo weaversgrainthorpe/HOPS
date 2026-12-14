@@ -256,6 +256,13 @@ describe('dashboard writes', () => {
     expect(JSON.parse(init.body as string)).toEqual({ format: READ_FORMAT, dashboard: savedDashboard(dash as any), revision: 3 });
   });
 
+  it("saveDashboardV3 from the Edit dashboard dialog says so, so a refusal points at that dialog's own fields", async () => {
+    respond(200, { revision: 4, layout: doc });
+    await saveDashboardV3('a', dash, 3, { from: 'edit-dashboard-dialog' });
+    const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ format: READ_FORMAT, dashboard: savedDashboard(dash as any), revision: 3, from: 'edit-dashboard-dialog' });
+  });
+
   it('saveDashboardV3 sends the dashboard\'s own settings inside it, and says what the save left out', async () => {
     respond(200, { revision: 4, warning: 'Saved. HOPS left out settings that other choices hide, so they no longer apply: x.' });
     // The header and the background go as they are held (phase 3.2b step 13: no inherit form); what the save left

@@ -960,7 +960,9 @@ export async function saveDashboardV3(
   id: string,
   dashboard: TreeDashboard,
   revision: number,
-  opts: { leaseToken?: string } = {}
+  // from: the screen that sent the save, only where a refusal's words depend on it ('edit-dashboard-dialog': the Edit
+  // dashboard dialog's Save from Settings › Dashboards, whose name refusal points at that dialog's Dashboard name).
+  opts: { leaseToken?: string; from?: 'edit-dashboard-dialog' } = {}
 ): Promise<{ revision: number; warning?: string } & FreshLayout> {
   // Never an index entry or anything else without its content: it would replace the real one.
   if (dashboard?.partial === true || !Array.isArray(dashboard?.tabs)) {
@@ -979,7 +981,7 @@ export async function saveDashboardV3(
     headers: leaseHeaders(opts.leaseToken),
     // format: the wire form this page sends. The server refuses another, so a page loaded before HOPS
     // was updated can never store an old form.
-    body: JSON.stringify({ format: READ_FORMAT, dashboard: sent, revision }),
+    body: JSON.stringify({ format: READ_FORMAT, dashboard: sent, revision, ...(opts.from ? { from: opts.from } : {}) }),
   });
   if (!resp || typeof resp.revision !== 'number') {
     throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");

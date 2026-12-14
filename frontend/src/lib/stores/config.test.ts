@@ -360,7 +360,7 @@ describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)
     config.set(makeConfig(full, dash('b', 7)));
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, name: 'Renamed', path: '/r', revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { name: 'Renamed', path: '/r' });
-    expect(api.saveDashboardV3).toHaveBeenCalledWith('a', { ...full, name: 'Renamed', path: '/r' }, 3);
+    expect(api.saveDashboardV3).toHaveBeenCalledWith('a', { ...full, name: 'Renamed', path: '/r' }, 3, { from: 'edit-dashboard-dialog' });
     expect(findLayoutDashboard('a', get(layoutDoc))?.revision).toBe(4);
     expect(findLayoutDashboard('a', get(layoutDoc))?.name).toBe('Renamed');
   });
@@ -444,9 +444,10 @@ describe('saveDashboardDetails with settings: one write (review M-2)', () => {
     await saveDashboardDetails('a', { settings: { statusChecksEnabled: false, statusCheckTimeoutSeconds: 20 } });
     expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
     const call = vi.mocked(api.saveDashboardV3).mock.calls[0];
-    expect(call.length).toBe(3);
-    const [, sent, rev] = call;
+    expect(call.length).toBe(4);
+    const [, sent, rev, opts] = call;
     expect(rev).toBe(3);
+    expect(opts).toEqual({ from: 'edit-dashboard-dialog' }); // no lease token: no edit session
     expect(sent.settings).toEqual({ statusCheckTimeoutSeconds: 20, statusChecksEnabled: false });
   });
 
@@ -536,7 +537,7 @@ describe('saveDashboardDetails applies the dialog as the draft does (withLook)',
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4 } as never);
     expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: undefined, background: { kind: 'colour', color: '#222222' }, newItemSize: 'large' })).toBe(true);
     expect(api.saveDashboardV3).toHaveBeenCalledWith(
-      'w', { ...d, header: undefined, background: { kind: 'colour', color: '#222222' }, newItemSize: 'large' }, 3
+      'w', { ...d, header: undefined, background: { kind: 'colour', color: '#222222' }, newItemSize: 'large' }, 3, { from: 'edit-dashboard-dialog' }
     );
   });
 });
