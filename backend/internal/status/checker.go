@@ -626,6 +626,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		result.status = "error"
 		result.detail = "Not an http(s) or ssh address"
 		result.shown = shownNotChecked
+		result.cause = causeNotWeb
 		if askFrame {
 			result.frame = frameUnknown(frameNotWeb)
 		}
@@ -635,6 +636,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		result.status = "error"
 		result.detail = "Refused: " + err.Error()
 		result.shown = shownBlocked
+		result.cause = causeBlocked
 		result.blocked = true
 		if askFrame {
 			result.frame = frameUnknown(frameBlocked)
@@ -682,28 +684,13 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 			result.status = "error"
 			result.detail = "Invalid address: " + invalid.err.Error()
 			result.shown = shownBadAddress
+			result.cause = causeBadAddress
 			if askFrame {
 				result.frame = frameUnknown(frameBadAddress)
 			}
 			return result
 		}
-		result.status = "down"
-		result.detail = failText(err, timeout)
-		result.cause = failCauseOf(err)
-		if shown, known := shownFail(err, timeout); known {
-			result.shown = shown
-		} else {
-			result.shown, result.rawLog = shown, result.detail
-		}
-		if errors.Is(err, netguard.ErrBlocked) {
-			if redirected.Load() {
-				// The tile's own address answered and sent us to one HOPS
-				// never contacts: a failure, as the regular check says.
-				result.shown = shownRedirectBlock
-			} else {
-				result.blocked = true
-			}
-		}
+		result.failRequest(err, redirected.Load(), timeout)
 		if askFrame {
 			switch {
 			case result.blocked:
@@ -745,8 +732,10 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		case rerr != nil:
 			result.status, result.detail = "down", "couldn't read the page: "+errText(rerr)
 			result.shown, result.rawLog = shownReadFailed, result.detail
+			result.cause = causeReadFailed
 		case !containsFold(body, entry.Rules.MustContain):
 			result.status, result.detail, result.shown = "down", "text not found in the first 256 KB", ShownMustContainMiss
+			result.cause = causeTextMissing
 		}
 	}
 	return result
@@ -834,11 +823,13 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 	if err != nil {
 		result.detail = err.Error()
 		result.shown = shownBadAddress
+		result.cause = causeBadAddress
 		return result
 	}
 	if host, _, _ := net.SplitHostPort(addr); netguard.CheckHost(host) != nil {
 		result.detail = "Refused: " + netguard.CheckHost(host).Error()
 		result.shown = shownBlocked
+		result.cause = causeBlocked
 		result.blocked = true
 		return result
 	}
@@ -851,21 +842,37 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 	start := time.Now()
 	conn, err := c.dialer(timeout).DialContext(ctx, "tcp", addr)
 	if err != nil {
-		result.status = "down"
-		result.detail = failText(err, timeout)
-		result.cause = failCauseOf(err)
-		if shown, known := shownFail(err, timeout); known {
-			result.shown = shown
-		} else {
-			result.shown, result.rawLog = shown, result.detail
-		}
-		result.blocked = errors.Is(err, netguard.ErrBlocked)
+		result.failRequest(err, false, timeout)
 		return result
 	}
 	conn.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
 	result.status = "up"
 	result.responseTime = time.Since(start).Milliseconds()
 	return result
+}
+
+// failRequest records a request (or an SSH connection) that failed before any
+// answer: down, its cause (requestCause), the badge's words and the log's.
+// redirected: the tile's own address answered and sent the probe on, so a
+// refused address is that redirect's failure, not "never contacted".
+func (result *statusCheckResult) failRequest(err error, redirected bool, timeout time.Duration) {
+	result.status = "down"
+	result.detail = failText(err, timeout)
+	result.cause = requestCause(err, redirected)
+	if shown, known := shownFail(err, timeout); known {
+		result.shown = shown
+	} else {
+		result.shown, result.rawLog = shown, result.detail
+	}
+	if errors.Is(err, netguard.ErrBlocked) {
+		if redirected {
+			// The tile's own address answered and sent us to one HOPS
+			// never contacts: a failure, as the regular check says.
+			result.shown = shownRedirectBlock
+		} else {
+			result.blocked = true
+		}
+	}
 }
 
 // timedOutText is the failure reason for a check that ran out of time.

@@ -20,6 +20,10 @@ import (
 // The Dead links report's "Last error" (status_failing.last_error) is the same
 // words with the status word (reportWords); the raw error, when no plain cause
 // is known, is in the log, once.
+//
+// Replaced by Fact (fact.go): a result is kept as a fact and its words are made from it for each reader. shown's
+// text, PublicDetail and reportWords go when their callers move to the tables (phase 3.10 b3/b4), or at 3.12; the
+// word constants here stay, as Fact's words.
 const (
 	shownNotChecked    = "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."
 	shownBadAddress    = "Not checked: this tile's address isn't valid. Edit the tile and check its address."
@@ -43,12 +47,14 @@ func shownTimedOut(timeout time.Duration) string {
 	return "no answer in " + strconv.Itoa(int(timeout/time.Second)) + " s"
 }
 
-// failCause is the one classification of a failed request, shared by the
-// badge text (shownFail) and the Reason filter of Check all links (scanKind).
+// failCause is the one classification of a failed check, shared by the
+// badge text (shownFail), the Reason filter of Check all links (scanKind) and
+// the fact kept of it (factOf). causeNone: the check didn't fail.
 type failCause int
 
 const (
-	causeUnknown failCause = iota
+	causeNone failCause = iota
+	causeUnknown
 	causeTimeout
 	causeBlocked
 	causeNameNotFound
@@ -57,9 +63,19 @@ const (
 	causeReset
 	causeHostUnreachable
 	causeNetUnreachable
+	// Failures before or after the request itself (checkEntryCtx, checkTCP, requestCause).
+	causeNotWeb
+	causeBadAddress
+	causeRedirectBlocked
+	causeTooManyRedirects
+	causeRedirectNotWeb
+	causeReadFailed
+	causeTextMissing
+	causeEnd // not a cause: the end of the list, for tests
 )
 
-// failCauseOf classifies a failed request's error.
+// failCauseOf classifies a failed request's error by its network cause
+// (requestCause adds the redirect refusals).
 func failCauseOf(err error) failCause {
 	var ne net.Error
 	var dns *net.DNSError
@@ -87,7 +103,8 @@ func failCauseOf(err error) failCause {
 
 // shownFail is the badge text for a request that failed before any answer,
 // and whether it is a known plain cause (false: the raw error should be
-// logged, as the text points to Settings › Logs).
+// logged, as the text points to Settings › Logs). Replaced by requestCause
+// (the cause) and Fact.AdminWords (the words); it goes with shown's text.
 func shownFail(err error, timeout time.Duration) (string, bool) {
 	switch failCauseOf(err) {
 	case causeTimeout:
@@ -109,7 +126,8 @@ func shownFail(err error, timeout time.Duration) (string, bool) {
 }
 
 // shownCode is the badge text for an answer judged by its code (judgeRules);
-// "" when it is up with nothing to say.
+// "" when it is up with nothing to say. Replaced by Fact.AdminWords; it goes
+// with shown's text.
 func shownCode(code int, status string, custom bool) string {
 	c := strconv.Itoa(code)
 	if custom {
@@ -146,7 +164,8 @@ var publicShownRe = regexp.MustCompile(`^(no answer in \d+ s|asks for a sign-in 
 // PublicDetail is a badge text as a signed-out viewer may see it: a fixed
 // text with no address as it is, "" (a plain status, no detail) for a "page
 // must contain" miss (the rule isn't hinted at), anything else "couldn't
-// connect".
+// connect". Replaced by Fact.ViewerWords, which makes the words from the fact
+// instead of matching stored text; it goes when /api/status moves (b4).
 func PublicDetail(detail string) string {
 	if detail == ShownMustContainMiss {
 		return ""
@@ -158,7 +177,8 @@ func PublicDetail(detail string) string {
 }
 
 // reportWords is a failed check's words in Check all links' rows and the Dead links report's "Last error": the badge's
-// status word and its words, or a "Not checked: …" sentence alone (review R27-1: never the raw error).
+// status word and its words, or a "Not checked: …" sentence alone (review R27-1: never the raw error). Replaced by
+// Fact.DeadLinksWords; it goes when Check all links and Dead links move (b3/b4).
 func reportWords(res statusCheckResult) string {
 	shown := res.shown
 	if shown == "" {

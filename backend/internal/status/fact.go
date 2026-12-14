@@ -1,0 +1,209 @@
+package status
+
+import (
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// A status check's result is kept as a fact: what the probe found (one of store.StatusOutcomes) and the answer's
+// code when it answered (owner, 2026-11-28: "Store only the outcome"; 2026-12-14: the list holds every cause the
+// checker tells apart). Up, down or error, and every word a reader is shown, are made here from the fact and the
+// tile as it is now: its wait in effect and whether it has its own up codes. This is the one way (no converter):
+// shown's stored text, PublicDetail and reportWords (shown.go) are replaced by it and go when their callers move.
+
+// Fact is what tile_status keeps of a check: store.Result's Outcome and HTTPCode, or store.TileStatus's.
+type Fact struct {
+	Outcome  string
+	HTTPCode int // 0: none (only ok and code carry one)
+}
+
+// causeOutcomes is the outcome each cause of a failure is kept as.
+var causeOutcomes = map[failCause]string{
+	causeUnknown:          store.OutcomeUnknown,
+	causeTimeout:          store.OutcomeTimeout,
+	causeBlocked:          store.OutcomeBlocked,
+	causeNameNotFound:     store.OutcomeName,
+	causeNameLookup:       store.OutcomeNameLookup,
+	causeRefused:          store.OutcomeRefused,
+	causeReset:            store.OutcomeReset,
+	causeHostUnreachable:  store.OutcomeUnreachable,
+	causeNetUnreachable:   store.OutcomeUnreachable,
+	causeNotWeb:           store.OutcomeNotWeb,
+	causeBadAddress:       store.OutcomeBadAddress,
+	causeRedirectBlocked:  store.OutcomeRedirectBlocked,
+	causeTooManyRedirects: store.OutcomeTooManyRedirects,
+	causeRedirectNotWeb:   store.OutcomeRedirectNotWeb,
+	causeReadFailed:       store.OutcomeReadFailed,
+	causeTextMissing:      store.OutcomeTextMissing,
+}
+
+// factOf is the one way a probe's result becomes the fact kept of it: a failure's cause, else the answer judged by
+// the tile's codes (ok when it counts as up, code when not, the code kept either way), else ok (an SSH port that
+// took the connection). A failure that names no cause is kept as unknown, never as up. Only a real probe's result is
+// a fact: the look-only preview's "unknown" status isn't one, and is never written.
+func factOf(res statusCheckResult) Fact {
+	if o, ok := causeOutcomes[res.cause]; ok {
+		return Fact{Outcome: o}
+	}
+	switch {
+	case res.httpCode != 0 && res.status == "up":
+		return Fact{Outcome: store.OutcomeOK, HTTPCode: res.httpCode}
+	case res.httpCode != 0:
+		return Fact{Outcome: store.OutcomeCode, HTTPCode: res.httpCode}
+	case res.status == "up":
+		return Fact{Outcome: store.OutcomeOK}
+	}
+	return Fact{Outcome: store.OutcomeUnknown}
+}
+
+// requestCause is a failed request's cause: a refused redirect first (one to an address HOPS never contacts, one too
+// many, one to a non-web address), else its network cause (failCauseOf).
+func requestCause(err error, redirected bool) failCause {
+	if redirected && errors.Is(err, netguard.ErrBlocked) {
+		return causeRedirectBlocked
+	}
+	c := failCauseOf(err)
+	if c == causeUnknown {
+		switch {
+		case errors.Is(err, errTooManyRedirects):
+			return causeTooManyRedirects
+		case errors.Is(err, errRedirectNotWeb):
+			return causeRedirectNotWeb
+		}
+	}
+	return c
+}
+
+// Status is up, down or error, from the fact alone: ok is up (a 401 or 403 too: the service answers, it wants a
+// sign-in first); an answer that isn't up is an error for a 4xx and down for anything else; the "Not checked"
+// outcomes (not a web or SSH address, a bad address, an address HOPS never contacts) are errors; every other failure
+// is down.
+func (f Fact) Status() string {
+	switch f.Outcome {
+	case store.OutcomeOK:
+		return "up"
+	case store.OutcomeCode:
+		if f.HTTPCode >= 400 && f.HTTPCode < 500 {
+			return "error"
+		}
+		return "down"
+	case store.OutcomeNotWeb, store.OutcomeBadAddress, store.OutcomeBlocked:
+		return "error"
+	}
+	return "down"
+}
+
+// standsAlone: the outcomes whose words are shown without the badge's status word: the "Not checked: …" sentences,
+// and "HOPS can't reach that address …" (today's words start with a capital, so the badge and Dead links show them
+// alone).
+func (f Fact) standsAlone() bool {
+	switch f.Outcome {
+	case store.OutcomeNotWeb, store.OutcomeBadAddress, store.OutcomeBlocked, store.OutcomeUnreachable:
+		return true
+	}
+	return false
+}
+
+// AdminWords is the badge's words for a signed-in admin, after the badge's own word ("Offline: <words>"), or a
+// "Not checked: …" sentence of its own; "" when it is up with nothing to say. tile is the tile as it is now: its
+// wait in effect gives "no answer in N s", and its own up codes change what an answer's code means.
+func (f Fact) AdminWords(tile store.CheckedTile) string {
+	custom := len(tile.Rules.UpCodes) > 0
+	switch f.Outcome {
+	case store.OutcomeOK:
+		if !custom && (f.HTTPCode == 401 || f.HTTPCode == 403) {
+			return "asks for a sign-in (" + strconv.Itoa(f.HTTPCode) + ")"
+		}
+		return ""
+	case store.OutcomeCode:
+		return codeWords(f.HTTPCode, custom)
+	case store.OutcomeTimeout:
+		wait := time.Duration(tile.TimeoutSeconds) * time.Second
+		if wait <= 0 {
+			wait = 10 * time.Second // the checker's own wait when none is in effect
+		}
+		return shownTimedOut(wait)
+	case store.OutcomeRefused:
+		return shownRefused
+	case store.OutcomeReset:
+		return shownReset
+	case store.OutcomeUnreachable:
+		return shownUnreachable
+	case store.OutcomeName:
+		return plainerr.NetNameNotFound
+	case store.OutcomeNameLookup:
+		return plainerr.NetNameNotLookedUp
+	case store.OutcomeTextMissing:
+		return ShownMustContainMiss
+	case store.OutcomeNotWeb:
+		return shownNotChecked
+	case store.OutcomeBadAddress:
+		return shownBadAddress
+	case store.OutcomeBlocked:
+		return shownBlocked
+	case store.OutcomeRedirectBlocked:
+		return shownRedirectBlock
+	case store.OutcomeReadFailed:
+		return shownReadFailed
+	}
+	// unknown, and today too many redirects, a redirect to a non-web address and a certificate problem (which the
+	// checker never stops at): the reason is in Settings › Logs.
+	return shownUnknown
+}
+
+// codeWords is an answer's words when its code doesn't count as up.
+func codeWords(code int, custom bool) string {
+	c := strconv.Itoa(code)
+	if custom {
+		return "it answered " + c + `, which isn't in this tile's "Only these answer codes" list`
+	}
+	switch code {
+	case 404:
+		return "page not found (404)"
+	case 500:
+		return "the service hit a problem (500)"
+	case 502:
+		return "the service behind it isn't answering (502)"
+	case 503:
+		return "the service says it's unavailable (503)"
+	case 504:
+		return "the service behind it didn't answer in time (504)"
+	}
+	return "it answered with error code " + c
+}
+
+// shownPublicFailed is a signed-out viewer's words for a failure whose words could say where the tile points.
+const shownPublicFailed = "couldn't connect"
+
+// ViewerWords is the badge's words for a signed-out viewer: the admin's words when they carry no address or rule
+// (an answer's code, no answer in time, a failed connection's plain cause); none for a "Page must contain" miss (the
+// tile's rule isn't hinted at); "couldn't connect" for every other failure.
+func (f Fact) ViewerWords(tile store.CheckedTile) string {
+	switch f.Outcome {
+	case store.OutcomeTextMissing:
+		return ""
+	case store.OutcomeOK, store.OutcomeCode, store.OutcomeTimeout, store.OutcomeRefused, store.OutcomeReset,
+		store.OutcomeUnreachable, store.OutcomeName, store.OutcomeNameLookup:
+		return f.AdminWords(tile)
+	}
+	return shownPublicFailed
+}
+
+// DeadLinksWords is a failing tile's words in the Dead links report's "Last error" and Check all links' rows: the
+// badge's status word and the admin's words, or words that stand alone (standsAlone); "" for a tile that is up.
+func (f Fact) DeadLinksWords(tile store.CheckedTile) string {
+	switch {
+	case f.Status() == "up":
+		return ""
+	case f.standsAlone():
+		return f.AdminWords(tile)
+	case f.Status() == "error":
+		return "Answering with an error: " + f.AdminWords(tile)
+	}
+	return "Offline: " + f.AdminWords(tile)
+}

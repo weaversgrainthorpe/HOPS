@@ -1,0 +1,341 @@
+package status
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"slices"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// Phase 3.10 b2: a check's result is kept as a fact (an outcome and the answer's code), and every word each reader is
+// shown is made from that fact. These tests hold the new way to today's: for every cause, the words made from the
+// fact are exactly the words the old path stores and serves (status_cache.detail for a signed-in admin, PublicDetail
+// for a signed-out viewer, reportWords for Dead links and Check all links), and up, down or error is the same.
+
+// oldWords is what the old path shows each reader for a probe's result: the badge's words (the admin's, as stored),
+// PublicDetail of them (a signed-out viewer's), and reportWords (Dead links' "Last error", only for a failing tile).
+func oldWords(res statusCheckResult) (admin, viewer, deadLinks string) {
+	admin = res.shown
+	if admin != "" {
+		viewer = PublicDetail(admin) // /api/status sends no detail when the stored words are empty
+	}
+	if isFailure(res.status) {
+		deadLinks = reportWords(res)
+	}
+	return admin, viewer, deadLinks
+}
+
+// tileOf is the tile as CheckedTiles reads it for the entry the probe used: its wait in effect and its own rules.
+func tileOf(e Entry) store.CheckedTile {
+	return store.CheckedTile{ID: e.ID, URL: e.URL, TimeoutSeconds: e.TimeoutSeconds, Rules: e.Rules}
+}
+
+// sameWords fails unless the fact's words for each reader are the old path's, and its status the old status.
+func sameWords(t *testing.T, name string, res statusCheckResult, f Fact, tile store.CheckedTile, wantStatus string) {
+	t.Helper()
+	admin, viewer, dead := oldWords(res)
+	if got := f.AdminWords(tile); got != admin {
+		t.Errorf("%s: admin words %q, today %q", name, got, admin)
+	}
+	if got := f.ViewerWords(tile); got != viewer {
+		t.Errorf("%s: viewer words %q, today %q", name, got, viewer)
+	}
+	if got := f.DeadLinksWords(tile); got != dead {
+		t.Errorf("%s: Dead links words %q, today %q", name, got, dead)
+	}
+	if got := f.Status(); got != wantStatus {
+		t.Errorf("%s: status %q, want %q (today %q)", name, got, wantStatus, res.status)
+	}
+}
+
+func redirectTo(t *testing.T, target string) string {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target, http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func openPort(t *testing.T) string {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+// Every cause a real probe can meet on this computer, through the checker itself: the fact it makes, and the words
+// made from that fact for each reader, against the words the old path keeps.
+func TestFact_GoldenWordsFromRealProbes(t *testing.T) {
+	c := newBareChecker(t)
+	c.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
+		switch host {
+		case "meta.invalid":
+			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
+		case "slow-dns.invalid":
+			return nil, &net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	c.client = c.buildClient()
+	codes := func(s string) []configdoc.CodeRange {
+		r, err := configdoc.ParseUpCodes(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	hijacked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100000")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+			conn.Close()
+		}
+	}))
+	t.Cleanup(hijacked.Close)
+	slowBody := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100000")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+		case <-time.After(3 * time.Second):
+		}
+	}))
+	t.Cleanup(slowBody.Close)
+	stalled := httptest.NewServer(stall(3 * time.Second))
+	t.Cleanup(stalled.Close)
+	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/again", http.StatusFound)
+	}))
+	t.Cleanup(loop.Close)
+
+	for _, tc := range []struct {
+		name       string
+		entry      Entry
+		outcome    string
+		code       int
+		wantStatus string
+	}{
+		{"up", Entry{URL: codeServer(t, 200).URL}, store.OutcomeOK, 200, "up"},
+		{"up after a redirect", Entry{URL: redirectTo(t, codeServer(t, 204).URL)}, store.OutcomeOK, 204, "up"},
+		{"asks for a sign-in 401", Entry{URL: codeServer(t, 401).URL}, store.OutcomeOK, 401, "up"},
+		{"asks for a sign-in 403", Entry{URL: codeServer(t, 403).URL}, store.OutcomeOK, 403, "up"},
+		{"page not found", Entry{URL: codeServer(t, 404).URL}, store.OutcomeCode, 404, "error"},
+		{"another 4xx", Entry{URL: codeServer(t, 418).URL}, store.OutcomeCode, 418, "error"},
+		{"500", Entry{URL: codeServer(t, 500).URL}, store.OutcomeCode, 500, "down"},
+		{"502", Entry{URL: codeServer(t, 502).URL}, store.OutcomeCode, 502, "down"},
+		{"503", Entry{URL: codeServer(t, 503).URL}, store.OutcomeCode, 503, "down"},
+		{"504", Entry{URL: codeServer(t, 504).URL}, store.OutcomeCode, 504, "down"},
+		{"another 5xx", Entry{URL: codeServer(t, 599).URL}, store.OutcomeCode, 599, "down"},
+		{"own codes: listed", Entry{URL: codeServer(t, 404).URL, Rules: configdoc.StatusRules{UpCodes: codes("404")}},
+			store.OutcomeOK, 404, "up"},
+		{"own codes: a listed 401 says nothing", Entry{URL: codeServer(t, 401).URL,
+			Rules: configdoc.StatusRules{UpCodes: codes("200-299, 401")}}, store.OutcomeOK, 401, "up"},
+		{"own codes: an unlisted 4xx", Entry{URL: codeServer(t, 401).URL, Rules: configdoc.StatusRules{UpCodes: codes("200")}},
+			store.OutcomeCode, 401, "error"},
+		{"own codes: an unlisted 5xx", Entry{URL: codeServer(t, 503).URL, Rules: configdoc.StatusRules{UpCodes: codes("200")}},
+			store.OutcomeCode, 503, "down"},
+		{"own codes: an unlisted 2xx", Entry{URL: codeServer(t, 204).URL, Rules: configdoc.StatusRules{UpCodes: codes("200")}},
+			store.OutcomeCode, 204, "down"},
+		{"page has the text", Entry{URL: bodyServer(t, "<h1>Welcome</h1>").URL, Rules: configdoc.StatusRules{MustContain: "welcome"}},
+			store.OutcomeOK, 200, "up"},
+		{"text missing", Entry{URL: bodyServer(t, "hello").URL, Rules: configdoc.StatusRules{MustContain: "welcome"}},
+			store.OutcomeTextMissing, 0, "down"},
+		{"text missing: the code fails first", Entry{URL: codeServer(t, 500).URL, Rules: configdoc.StatusRules{MustContain: "welcome"}},
+			store.OutcomeCode, 500, "down"},
+		{"the page broke off", Entry{URL: hijacked.URL, Rules: configdoc.StatusRules{MustContain: "welcome"}},
+			store.OutcomeReadFailed, 0, "down"},
+		{"the page took too long", Entry{URL: slowBody.URL, TimeoutSeconds: 1, Rules: configdoc.StatusRules{MustContain: "welcome"}},
+			store.OutcomeTimeout, 0, "down"},
+		{"no answer in time", Entry{URL: stalled.URL, TimeoutSeconds: 1}, store.OutcomeTimeout, 0, "down"},
+		{"nothing listening", Entry{URL: "http://" + closedPort(t) + "/"}, store.OutcomeRefused, 0, "down"},
+		{"name not found", Entry{URL: "http://nothing.invalid/"}, store.OutcomeName, 0, "down"},
+		{"name not looked up", Entry{URL: "http://slow-dns.invalid/"}, store.OutcomeNameLookup, 0, "down"},
+		{"not a web address", Entry{URL: "ftp://files.example.lan/"}, store.OutcomeNotWeb, 0, "error"},
+		{"no address at all", Entry{URL: "nas.example.lan"}, store.OutcomeNotWeb, 0, "error"},
+		{"an address HOPS never contacts", Entry{URL: "http://169.254.169.254/latest"}, store.OutcomeBlocked, 0, "error"},
+		{"sent on to an address HOPS never contacts", Entry{URL: redirectTo(t, "http://169.254.169.254/latest")},
+			store.OutcomeRedirectBlocked, 0, "down"},
+		{"sent on to a name HOPS never contacts", Entry{URL: redirectTo(t, "http://meta.invalid/latest")},
+			store.OutcomeRedirectBlocked, 0, "down"},
+		{"sent on too often", Entry{URL: loop.URL}, store.OutcomeTooManyRedirects, 0, "down"},
+		{"sent on to a non-web address", Entry{URL: redirectTo(t, "ftp://files.example.lan/")}, store.OutcomeRedirectNotWeb, 0, "down"},
+		{"SSH up", Entry{URL: "ssh://admin@" + openPort(t)}, store.OutcomeOK, 0, "up"},
+		{"SSH nothing listening", Entry{URL: "ssh://" + closedPort(t)}, store.OutcomeRefused, 0, "down"},
+		{"SSH name not found", Entry{URL: "ssh://nothing.invalid"}, store.OutcomeName, 0, "down"},
+		{"SSH bad address", Entry{URL: "ssh://nas.example.lan:0"}, store.OutcomeBadAddress, 0, "error"},
+		{"SSH no host", Entry{URL: "ssh://"}, store.OutcomeBadAddress, 0, "error"},
+		{"SSH an address HOPS never contacts", Entry{URL: "ssh://169.254.169.254"}, store.OutcomeBlocked, 0, "error"},
+	} {
+		e := tc.entry
+		e.ID = "t"
+		if e.TimeoutSeconds == 0 {
+			e.TimeoutSeconds = 2
+		}
+		res := c.checkEntry(e)
+		f := factOf(res)
+		if f.Outcome != tc.outcome || f.HTTPCode != tc.code {
+			t.Errorf("%s: fact %+v, want %s %d (status %q, words %q)", tc.name, f, tc.outcome, tc.code, res.status, res.shown)
+			continue
+		}
+		if res.status != tc.wantStatus {
+			t.Errorf("%s: today's status %q, want %q", tc.name, res.status, tc.wantStatus)
+		}
+		sameWords(t, tc.name, res, f, tileOf(e), tc.wantStatus)
+	}
+}
+
+// The failures a probe on this computer can't stage (a cut-off connection, an unreachable network, a cause HOPS has
+// no words for), and those whose error carries the cause, through failRequest as the checker meets them.
+func TestFact_GoldenWordsFromFailedConnections(t *testing.T) {
+	dial := func(errno syscall.Errno) error { return fmt.Errorf("dial tcp 192.0.2.5:8080: %w", errno) }
+	blocked := fmt.Errorf("dial tcp: %w: 169.254.169.254", netguard.ErrBlocked)
+	for _, tc := range []struct {
+		name       string
+		err        error
+		redirected bool
+		outcome    string
+		wantStatus string
+	}{
+		{"refused", dial(syscall.ECONNREFUSED), false, store.OutcomeRefused, "down"},
+		{"cut off", dial(syscall.ECONNRESET), false, store.OutcomeReset, "down"},
+		{"host unreachable", dial(syscall.EHOSTUNREACH), false, store.OutcomeUnreachable, "down"},
+		{"network unreachable", dial(syscall.ENETUNREACH), false, store.OutcomeUnreachable, "down"},
+		{"name not found", &net.DNSError{Err: "no such host", Name: "nas.example.lan", IsNotFound: true}, false, store.OutcomeName, "down"},
+		{"name not looked up", &net.DNSError{Err: "server misbehaving", Name: "nas.example.lan"}, false, store.OutcomeNameLookup, "down"},
+		{"name lookup timed out", &net.DNSError{Err: "i/o timeout", Name: "nas.example.lan", IsTimeout: true}, false, store.OutcomeTimeout, "down"},
+		{"deadline", context.DeadlineExceeded, false, store.OutcomeTimeout, "down"},
+		{"unknown", errors.New("tls: handshake failure"), false, store.OutcomeUnknown, "down"},
+		{"too many redirects", &urlError{errTooManyRedirects}, true, store.OutcomeTooManyRedirects, "down"},
+		{"redirect not web", &urlError{errRedirectNotWeb}, true, store.OutcomeRedirectNotWeb, "down"},
+		{"redirected to a blocked address", blocked, true, store.OutcomeRedirectBlocked, "down"},
+		// A name that resolved to an address HOPS never contacts: today "down" here but "error" when the address is
+		// written as one (checkEntryCtx's own check). The words are the same sentence ("Not checked: …") for every
+		// reader; the fact is one, so its status is one: error, as the other "Not checked" outcomes.
+		{"own name resolved to a blocked address", blocked, false, store.OutcomeBlocked, "error"},
+	} {
+		res := statusCheckResult{entryID: "t"}
+		res.failRequest(tc.err, tc.redirected, 7*time.Second)
+		f := factOf(res)
+		if f.Outcome != tc.outcome || f.HTTPCode != 0 {
+			t.Errorf("%s: fact %+v, want %s", tc.name, f, tc.outcome)
+			continue
+		}
+		sameWords(t, tc.name, res, f, store.CheckedTile{ID: "t", TimeoutSeconds: 7}, tc.wantStatus)
+	}
+}
+
+// urlError wraps a redirect refusal as the HTTP client returns it.
+type urlError struct{ err error }
+
+func (e *urlError) Error() string { return "Get \"http://192.0.2.5/\": " + e.err.Error() }
+func (e *urlError) Unwrap() error { return e.err }
+
+// The outcome mapping: every cause the checker tells apart is an outcome on the list, and every outcome on the list
+// but a certificate problem (which today's checker never stops at) comes from a probe.
+func TestFact_EveryCauseHasAnOutcomeOnTheList(t *testing.T) {
+	made := map[string]bool{store.OutcomeOK: true, store.OutcomeCode: true}
+	for c := causeNone + 1; c < causeEnd; c++ {
+		f := factOf(statusCheckResult{status: "down", cause: c})
+		if !slices.Contains(store.StatusOutcomes, f.Outcome) {
+			t.Errorf("cause %d: outcome %q isn't on store.StatusOutcomes", c, f.Outcome)
+		}
+		made[f.Outcome] = true
+	}
+	for _, o := range store.StatusOutcomes {
+		if !made[o] && o != store.OutcomeTLS {
+			t.Errorf("outcome %q comes from no cause", o)
+		}
+	}
+	// A failure that named no cause is never written as up.
+	if f := factOf(statusCheckResult{status: "down"}); f.Outcome != store.OutcomeUnknown {
+		t.Errorf("a failure with no cause: %+v, want unknown", f)
+	}
+	if f := factOf(statusCheckResult{status: "error", httpCode: 404}); f.Outcome != store.OutcomeCode || f.HTTPCode != 404 {
+		t.Errorf("an answer that isn't up: %+v, want code 404", f)
+	}
+}
+
+// Up, down or error from the fact alone: an up code is up (401 and 403 too: signed-in only), a 4xx that isn't up is
+// an error, any other code that isn't up is down; "Not checked" outcomes are errors, every other failure is down.
+func TestFact_StatusFromTheFact(t *testing.T) {
+	for _, tc := range []struct {
+		f    Fact
+		want string
+	}{
+		{Fact{store.OutcomeOK, 200}, "up"}, {Fact{store.OutcomeOK, 302}, "up"}, {Fact{store.OutcomeOK, 401}, "up"},
+		{Fact{store.OutcomeOK, 403}, "up"}, {Fact{store.OutcomeOK, 404}, "up"}, {Fact{store.OutcomeOK, 0}, "up"},
+		{Fact{store.OutcomeCode, 400}, "error"}, {Fact{store.OutcomeCode, 404}, "error"}, {Fact{store.OutcomeCode, 499}, "error"},
+		{Fact{store.OutcomeCode, 500}, "down"}, {Fact{store.OutcomeCode, 503}, "down"}, {Fact{store.OutcomeCode, 599}, "down"},
+		{Fact{store.OutcomeCode, 204}, "down"}, {Fact{store.OutcomeCode, 101}, "down"}, {Fact{store.OutcomeCode, 700}, "down"},
+		{Fact{store.OutcomeNotWeb, 0}, "error"}, {Fact{store.OutcomeBadAddress, 0}, "error"}, {Fact{store.OutcomeBlocked, 0}, "error"},
+		{Fact{store.OutcomeTimeout, 0}, "down"}, {Fact{store.OutcomeRefused, 0}, "down"}, {Fact{store.OutcomeTextMissing, 0}, "down"},
+		{Fact{store.OutcomeTLS, 0}, "down"}, {Fact{store.OutcomeName, 0}, "down"}, {Fact{store.OutcomeNameLookup, 0}, "down"},
+		{Fact{store.OutcomeRedirectBlocked, 0}, "down"}, {Fact{store.OutcomeTooManyRedirects, 0}, "down"},
+		{Fact{store.OutcomeRedirectNotWeb, 0}, "down"}, {Fact{store.OutcomeReadFailed, 0}, "down"},
+		{Fact{store.OutcomeReset, 0}, "down"}, {Fact{store.OutcomeUnreachable, 0}, "down"}, {Fact{store.OutcomeUnknown, 0}, "down"},
+	} {
+		if got := tc.f.Status(); got != tc.want {
+			t.Errorf("%+v: %q, want %q", tc.f, got, tc.want)
+		}
+	}
+}
+
+// Today's exact words, written out: the fact's words for each reader, with "no answer in N s" from the tile's wait
+// in effect now (the HOPS default of 10 s when it has none).
+func TestFact_WordsWrittenOut(t *testing.T) {
+	logs := "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts"
+	for _, tc := range []struct {
+		f                   Fact
+		tile                store.CheckedTile
+		admin, viewer, dead string
+	}{
+		{Fact{store.OutcomeTimeout, 0}, store.CheckedTile{TimeoutSeconds: 7}, "no answer in 7 s", "no answer in 7 s", "Offline: no answer in 7 s"},
+		{Fact{store.OutcomeTimeout, 0}, store.CheckedTile{}, "no answer in 10 s", "no answer in 10 s", "Offline: no answer in 10 s"},
+		{Fact{store.OutcomeCode, 404}, store.CheckedTile{}, "page not found (404)", "page not found (404)",
+			"Answering with an error: page not found (404)"},
+		{Fact{store.OutcomeOK, 401}, store.CheckedTile{}, "asks for a sign-in (401)", "asks for a sign-in (401)", ""},
+		{Fact{store.OutcomeOK, 200}, store.CheckedTile{}, "", "", ""},
+		{Fact{store.OutcomeNotWeb, 0}, store.CheckedTile{}, shownNotChecked, "couldn't connect", shownNotChecked},
+		{Fact{store.OutcomeUnreachable, 0}, store.CheckedTile{}, "HOPS can't reach that address from the computer it runs on",
+			"HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on"},
+		{Fact{store.OutcomeTextMissing, 0}, store.CheckedTile{}, ShownMustContainMiss, "", "Offline: " + ShownMustContainMiss},
+		{Fact{store.OutcomeUnknown, 0}, store.CheckedTile{}, logs, "couldn't connect", "Offline: " + logs},
+		{Fact{store.OutcomeTLS, 0}, store.CheckedTile{}, logs, "couldn't connect", "Offline: " + logs},
+	} {
+		if got := tc.f.AdminWords(tc.tile); got != tc.admin {
+			t.Errorf("%+v admin: %q, want %q", tc.f, got, tc.admin)
+		}
+		if got := tc.f.ViewerWords(tc.tile); got != tc.viewer {
+			t.Errorf("%+v viewer: %q, want %q", tc.f, got, tc.viewer)
+		}
+		if got := tc.f.DeadLinksWords(tc.tile); got != tc.dead {
+			t.Errorf("%+v Dead links: %q, want %q", tc.f, got, tc.dead)
+		}
+	}
+}
