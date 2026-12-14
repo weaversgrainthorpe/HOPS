@@ -20,18 +20,22 @@ import (
 // the result's words for them, worded for before the import.
 
 // The tables' preview sends the old preview's counts, field for field, for each sample file of another app; the
-// result says the Font Awesome icons it brought in.
+// result says the Font Awesome icons it brought in. Phase 3.9 b12o: the old preview's counts are pinned (taken from the
+// old copy's preview of each file on 8d1148bd), so the comparison outlives the old copy.
 func TestImportTablesPreviewCountsAsTheOldPreview(t *testing.T) {
-	for _, file := range []string{"homer-upstream.yml", "dashy-sample.yml", "heimdall/heimdall-2.8.4-export.json"} {
+	for file, pinned := range map[string]string{
+		"homer-upstream.yml":                  `{"dashboards":1,"folders":3,"fontAwesome":7,"generic":0,"links":2,"notes":1,"otherIcons":0,"tabs":1,"tiles":8}`,
+		"dashy-sample.yml":                    `{"dashboards":1,"folders":3,"fontAwesome":4,"generic":3,"links":2,"notes":1,"otherIcons":1,"tabs":1,"tiles":9}`,
+		"heimdall/heimdall-2.8.4-export.json": `{"dashboards":1,"folders":4,"fontAwesome":0,"generic":5,"links":0,"notes":0,"otherIcons":9,"tabs":1,"tiles":14}`,
+	} {
 		t.Run(file, func(t *testing.T) {
 			data, err := os.ReadFile("../converters/testdata/" + file)
 			if err != nil {
 				t.Fatal(err)
 			}
-			oldRouter, _ := setupTestRouter(t)
-			code, old := newClient(t, oldRouter).importFileWith(data, map[string]string{"preview": "true"})
-			if code != http.StatusOK || old["counts"] == nil {
-				t.Fatalf("the old preview: %d %v", code, old)
+			var old map[string]any
+			if err := json.Unmarshal([]byte(`{"counts":`+pinned+`}`), &old); err != nil {
+				t.Fatal(err)
 			}
 			r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 			// A file's pictures at other websites are "can't reach": no test contacts anything outside this computer.
