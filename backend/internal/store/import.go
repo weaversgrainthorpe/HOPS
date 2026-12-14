@@ -440,7 +440,7 @@ func (im *importer) entries(l *fileList) error {
 			return importRefused(importDamaged, "the entry "+trunc(e.Ref)+" is listed twice")
 		}
 		if _, mine := parseYours(e.Ref); mine {
-			b, err := im.pictureBytes(l, e)
+			b, err := filePictureBytes(im.file, e)
 			if err != nil {
 				return err
 			}
@@ -557,13 +557,13 @@ func (im *importer) entries(l *fileList) error {
 	return nil
 }
 
-// pictureBytes is entry e's picture from the file, nil when the file doesn't carry it; bytes that aren't its
-// fingerprint are a damaged file.
-func (im *importer) pictureBytes(l *fileList, e ExportEntry) ([]byte, error) {
+// filePictureBytes is entry e's picture from file, nil when the file doesn't carry it; bytes that aren't its
+// fingerprint are a damaged file (the import's and the preview's one rule).
+func filePictureBytes(file *Export, e ExportEntry) ([]byte, error) {
 	if e.Picture == "" {
 		return nil, importRefused(importDamaged, "the entry "+trunc(e.Ref)+" has no picture")
 	}
-	enc, ok := im.file.Pictures[e.Picture]
+	enc, ok := file.Pictures[e.Picture]
 	if !ok {
 		return nil, nil
 	}

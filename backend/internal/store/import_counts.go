@@ -1,6 +1,9 @@
 package store
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // ImportCounts is what an import brings in, counted from the dashboards it would add, as the Import dialog says it
 // ("1 tab, 3 folders and 8 tiles, 1 of them a note"; importResult.ts ImportCounts): the one count, so the preview's
@@ -73,6 +76,26 @@ func (p previewPics) Picture(list, ref string) (OldPicture, bool, error) {
 		return OldPicture{Ref: dryRunRef}, true, nil
 	}
 	return OldPicture{}, false, nil
+}
+
+// UploadCheck gives each picture the dry run would bring in exactly the checks the import gives it (importPics'
+// UploadCheck), then the door's own (takes), so the preview names every picture the import leaves out (phase 3.9
+// b12q). A picture the door refuses is said as the import's line says it (filePictureWhy). Before any decode each
+// picture's header is checked, and icons are decoded one at a time (upload_checks.go), so a preview costs a Pi Zero
+// no more than the import does.
+func (p previewPics) UploadCheck(list, ref string, b []byte) ([]byte, error) {
+	b, err := asUploaded(list, claimedType(ref), b)
+	if err != nil {
+		return nil, err
+	}
+	door := iconList
+	if list == "backgrounds" {
+		door = backgroundList
+	}
+	if _, err := takes(door, b); err != nil {
+		return nil, errors.New(filePictureWhy(reasonNotAPicture, list))
+	}
+	return b, nil
 }
 
 // ImportPreviewLines words the preview's NotKept as the import's result will list them, worded for before it: the

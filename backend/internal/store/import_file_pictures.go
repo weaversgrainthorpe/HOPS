@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"database/sql"
 	"path"
 	"slices"
 	"strings"
@@ -187,6 +189,99 @@ func TooBigPreviewLines(pics []ImportFilePicture) []string {
 		}
 		out = append(out, counted.Words(len(names), k.one+limit, k.many+limit)+": "+joinAnd(names)+
 			". The import lists where "+each+" is used and what to do.")
+	}
+	return out
+}
+
+// ImportRefusedPicture is a picture of the file that an upload's checks refuse (upload_checks.go), for the preview: the
+// import leaves it out and lists it, with the upload's reason (phase 3.9 b12q).
+type ImportRefusedPicture struct {
+	List    string // "icons" or "backgrounds"
+	Name    string // its file name (an older file's) or its name in the file (an export of this HOPS)
+	Refusal string // why, in the upload's words, as the import's line says it
+}
+
+// refusedOf is the pictures of an older file's dry run that an upload's checks refused, each once, icons first.
+func refusedOf(pics []ImportFilePicture) []ImportRefusedPicture {
+	var out []ImportRefusedPicture
+	for _, list := range []string{"icons", "backgrounds"} {
+		for _, p := range pics {
+			r := ImportRefusedPicture{List: p.list(), Name: p.name(), Refusal: p.Refusal}
+			if r.Refusal != "" && r.List == list && !slices.Contains(out, r) {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// refusedEntries is the pictures of yours an export of this HOPS carries that an upload's checks refuse, as the
+// import's entries checks them: not those already here (the import uses the one here), icons first, in the file's
+// order. A picture that isn't its fingerprint refuses the file as the import refuses it.
+func refusedEntries(ctx context.Context, db *sql.DB, file *Export) ([]ImportRefusedPicture, error) {
+	var out []ImportRefusedPicture
+	for _, l := range []struct {
+		list    pictureList
+		entries []ExportEntry
+	}{{iconList, file.Icons}, {backgroundList, file.Backgrounds}} {
+		for _, e := range l.entries {
+			if _, mine := parseYours(e.Ref); !mine {
+				continue
+			}
+			b, err := filePictureBytes(file, e)
+			if err != nil {
+				return nil, err
+			}
+			if b == nil {
+				continue
+			}
+			var here int
+			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM `+l.list.table+` WHERE picture_sha256 = ?`, e.Picture).Scan(&here); err != nil {
+				return nil, failure(importFailed, "looking for the same picture in "+l.list.table, err)
+			}
+			if here > 0 {
+				continue
+			}
+			if _, err := asUploaded(l.list.table, e.MediaType, b); err != nil {
+				out = append(out, ImportRefusedPicture{List: l.list.table, Name: e.Name, Refusal: err.Error()})
+			}
+		}
+	}
+	return out, nil
+}
+
+// RefusedPreviewLines are the preview's lines for the pictures an upload's checks refuse (phase 3.9 b12q), as
+// TooBigPreviewLines words the too-big ones: one line for each kind and reason, counted, each picture named once, in
+// the order first met; the reason in the upload's words, as the import's line says it; none for none.
+func RefusedPreviewLines(pics []ImportRefusedPicture) []string {
+	var out []string
+	for _, k := range []struct{ list, one, many string }{
+		{"icons", "icon in the file", "icons in the file"},
+		{"backgrounds", "background in the file", "backgrounds in the file"},
+	} {
+		var reasons []string
+		names := map[string][]string{}
+		for _, p := range pics {
+			if p.List != k.list {
+				continue
+			}
+			why := strings.TrimSuffix(p.Refusal, ".")
+			if _, ok := names[why]; !ok {
+				reasons = append(reasons, why)
+			}
+			if n := quotedText(p.Name); !slices.Contains(names[why], n) {
+				names[why] = append(names[why], n)
+			}
+		}
+		for _, why := range reasons {
+			n := names[why]
+			reason, each := "The reason for each: ", "each"
+			if len(n) == 1 {
+				reason, each = "The reason: ", "it"
+			}
+			out = append(out, counted.Words(len(n), k.one, k.many)+" can't be added: "+joinAnd(n)+". "+reason+why+
+				". The import lists where "+each+" is used and what to do.")
+		}
 	}
 	return out
 }

@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"hash/crc32"
@@ -38,6 +39,18 @@ func TestImportCurrentFilePicturesGetTheUploadChecks(t *testing.T) {
 	}
 	swap(file.Backgrounds, "Sea", g.Bytes()) // its entry still says image/jpeg
 	db, p := created(t), newPictures(t)
+	// The preview names each first (phase 3.9 b12q), with the same reason, before anything is changed.
+	pv, err := ImportFilePreview(context.Background(), db, fileBytes(t, file), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPreview := []ImportRefusedPicture{
+		{List: "icons", Name: "Plex", Refusal: "its size (65535×65535) is too large: at most 2048 pixels per side and 4.2 megapixels"},
+		{List: "backgrounds", Name: "Sea", Refusal: "it's really a GIF but says it is a JPEG"},
+	}
+	if !slices.Equal(pv.Refused, wantPreview) {
+		t.Errorf("preview refused %+v, want %+v", pv.Refused, wantPreview)
+	}
 	got := importFile(t, db, p, fileBytes(t, file))
 	want := []ImportMissing{
 		{List: "backgrounds", Name: "Sea", Uses: 1, Refusal: "it's really a GIF but says it is a JPEG"},
@@ -72,4 +85,29 @@ func pngClaimingSize(t *testing.T, w, h uint32) []byte {
 		t.Fatal("not an IHDR chunk")
 	}
 	return raw
+}
+
+// Phase 3.9 b12q: the preview's lines for the pictures an upload's checks refuse: one for each kind and reason,
+// counted, each picture named once, in the order first met; the reason in the upload's words, as the import's line
+// says it; none for none.
+func TestImportRefusedPreviewLines(t *testing.T) {
+	const unreadable = "it isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)"
+	got := RefusedPreviewLines([]ImportRefusedPicture{
+		{List: "icons", Name: "a.png", Refusal: unreadable},
+		{List: "backgrounds", Name: "sea.png", Refusal: "it's really a GIF but says it is a PNG"},
+		{List: "icons", Name: "b.html", Refusal: unreadable},
+		{List: "icons", Name: "a.png", Refusal: unreadable},
+	})
+	want := []string{
+		`2 icons in the file can't be added: "a.png" and "b.html". The reason for each: ` + unreadable +
+			`. The import lists where each is used and what to do.`,
+		`1 background in the file can't be added: "sea.png". The reason: it's really a GIF but says it is a PNG. ` +
+			`The import lists where it is used and what to do.`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("lines:\n got %q\nwant %q", got, want)
+	}
+	if got := RefusedPreviewLines(nil); len(got) != 0 {
+		t.Errorf("none refused: %q", got)
+	}
 }

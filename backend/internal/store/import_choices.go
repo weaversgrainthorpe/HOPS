@@ -100,6 +100,10 @@ type ImportPreview struct {
 	// TooBig: the pictures an older file carries that are over the most HOPS takes for their kind in an import (the
 	// import leaves each out and lists where it was used: TooBigPreviewLines words them).
 	TooBig []ImportFilePicture
+	// Refused: the pictures of the file an upload's checks refuse (upload_checks.go; the import leaves each out and
+	// lists it with the upload's reason: RefusedPreviewLines words them), each once, icons first, in the order first
+	// met.
+	Refused []ImportRefusedPicture
 	// PicturesUnreadable, MissingListDamaged: as Imported's, from the file alone.
 	PicturesUnreadable, MissingListDamaged bool
 	// V2Settings: HOPS 2's settings in a HOPS 2 file that HOPS 3 doesn't have (the conversion's ChangeV2Setting), in
@@ -192,6 +196,9 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 			leaveOutRefusedAddresses(d, &out.Addresses) // as the import leaves them out, before the count
 			out.Counts.Add(d)
 		}
+		if out.Refused, err = refusedEntries(ctx, db, file); err != nil {
+			return nil, err
+		}
 	}
 	previewMatches(ctx, db, out, file, current)
 	index, err := readIndex(ctx, db)
@@ -246,6 +253,7 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 			out.TooBig = append(out.TooBig, p)
 		}
 	}
+	out.Refused = refusedOf(pics)
 	seen, seenBuiltIn := map[string]bool{}, map[string]bool{}
 	for _, c := range conv.Changes {
 		switch c.Kind {
