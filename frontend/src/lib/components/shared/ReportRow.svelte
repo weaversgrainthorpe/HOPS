@@ -46,8 +46,6 @@
     label?: string;
     /** The lead control's label: clicking anywhere on the name or path chooses it (Duplicates' Keep). */
     labelled?: boolean;
-    /** A warning-coloured mark down the row's left edge (Blocked status checks: a wrong-typed setting). */
-    warn?: boolean;
     /** Faded: the tile was deleted since the list was made. */
     faded?: boolean;
     /** A detail row: small text, the path and name on one line ("Weavers › Main › Home Automation"), a small picture, small buttons. */
@@ -59,7 +57,7 @@
 
   let {
     name, path, tile, icon, iconUrl, glyph = 'mdi:card-outline', address, gone, onchanged, deletable, label,
-    labelled = false, warn = false, faded = false, detail = false, lead, children, actions, class: cls = '', ...rest
+    labelled = false, faded = false, detail = false, lead, children, actions, class: cls = '', ...rest
   }: Props = $props();
 
   const own = $derived(
@@ -85,7 +83,7 @@
   </span>
 {/snippet}
 
-<li class="report-row {cls}" class:warn class:faded class:detail {...rest}>
+<li class="report-row {cls}" class:faded class:detail {...rest}>
   {#if labelled}
     <label class="what">{@render body()}</label>
   {:else}
@@ -106,10 +104,6 @@
     justify-content: space-between;
     align-items: flex-start;
     min-width: 0;
-  }
-  .report-row.warn {
-    border-left: 3px solid var(--color-warning);
-    padding-left: 0.4rem;
   }
   .report-row.faded {
     opacity: 0.85;

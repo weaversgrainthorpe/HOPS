@@ -1,7 +1,6 @@
 /**
  * Blocked status checks across the dashboards: the tiles whose own status check is On but which
- * are not checked because a Disabled gate (the dashboard, a tab or a folder) stops them, and the tiles
- * whose own setting is wrong-typed (never checked either). Pure: the page supplies the layouts and runs this only while the global setting is
+ * are not checked because a Disabled gate (the dashboard, a tab or a folder) stops them. Pure: the page supplies the layouts and runs this only while the global setting is
  * Enabled (when it is Disabled nothing is checked and the page says only that). All resolution
  * goes through gatesAbove, so this can never drift from the dialogs or the checker.
  */
@@ -17,11 +16,8 @@ export interface BlockedRow {
   folderIds: string[];
   /** Names from the tab down to the tile: tab, folders..., tile. */
   path: string[];
-  /**
-   * The outermost Disabled gate and how many more Disabled gates there are, or 'invalid' for a tile whose own
-   * setting is wrong-typed.
-   */
-  blockedBy: (Block | { source: 'invalid'; sourceId: string; more: number }) & { name: string };
+  /** The outermost Disabled gate and how many more Disabled gates there are. */
+  blockedBy: Block & { name: string };
 }
 
 const kids = (f: unknown): TreeItem[] => {

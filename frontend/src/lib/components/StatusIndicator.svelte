@@ -60,7 +60,6 @@
 
   let stale = $derived(isStatusStale(status, $now));
   let visible = $derived(showOff || status.status !== 'disabled');
-  let invalid = $derived(status.status === 'disabled' && status.source === 'invalid');
 
   function getStatusColor(s: StatusInfo['status']) {
     switch (s) {
@@ -106,13 +105,12 @@
     class="status-indicator"
     class:loading={status.status === 'loading'}
     class:stale
-    class:invalid
     style:--status-color={getStatusColor(status.status)}
     role="img"
     aria-label={stale ? staleReason(status) : getStatusTitle(status)}
     title={stale ? `${staleReason(status)} Last known: ${getStatusTitle(status)}` : getStatusTitle(status)}
   >
-    <Icon icon={stale ? 'mdi:clock-alert-outline' : invalid ? 'mdi:alert-octagon-outline' : getStatusIcon(status.status)} width="75%" />
+    <Icon icon={stale ? 'mdi:clock-alert-outline' : getStatusIcon(status.status)} width="75%" />
   </div>
 {/if}
 </div>
@@ -153,11 +151,6 @@
   /* Stale / fetch-failed: grey, so old data never reads as a live status. */
   .status-indicator.stale {
     color: rgba(148, 163, 184, 0.85);
-  }
-
-  /* A wrong-typed stored setting (source "invalid"): a warning, not the plain "off" look. */
-  .status-indicator.invalid {
-    color: #f59e0b;
   }
 
   @keyframes spin {

@@ -84,13 +84,18 @@ describe('status badge and tooltip', () => {
     );
   });
 
-  it('an invalid setting is a visible warning state in the editor', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'invalid', sourceId: 'f1' });
-    const { container } = render(Entry, { entry: withCheck(true), editorSelected: false });
+  it('the dashboard and tab gates name the dashboard and the tab', async () => {
+    vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'dashboard', sourceId: 'd1' });
+    const { container, unmount } = render(Entry, { entry: withCheck(true), editorSelected: false });
     await waitFor(() =>
-      expect(badge(container)?.getAttribute('title')).toBe("Not checked: the status check setting of Media can't be read. Open its dialog and set Status check to On or Off.")
+      expect(badge(container)?.getAttribute('title')).toBe('Not checked: status checks are Off for dashboard Home')
     );
-    expect(badge(container)!.classList.contains('invalid')).toBe(true);
+    unmount();
+    vi.mocked(getStatus).mockResolvedValue({ status: 'disabled', source: 'tab', sourceId: 't1' });
+    const tab = render(Entry, { entry: withCheck(true), editorSelected: false });
+    await waitFor(() =>
+      expect(badge(tab.container)?.getAttribute('title')).toBe('Not checked: status checks are Off for tab Main')
+    );
   });
 });
 

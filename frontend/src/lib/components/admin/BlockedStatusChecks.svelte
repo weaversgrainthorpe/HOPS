@@ -48,7 +48,7 @@
   const where = (d: TreeDashboard, r: BlockedRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
   function blockedByText(r: BlockedRow): string {
     const b = r.blockedBy;
-    const what = b.source === 'invalid' ? `invalid setting on ${b.name}` : `${b.source} ${b.name}`;
+    const what = `${b.source} ${b.name}`;
     return b.more ? `${what} +${formatCount(b.more)} more` : what;
   }
 
@@ -101,7 +101,6 @@
                 path={where(g.d, r)}
                 tile={reportTile(g.d, r)}
                 address={addressOf(g.d, r)}
-                warn={r.blockedBy.source === 'invalid'}
                 data-testid="bsc-row"
                 data-key={r.key}
               >

@@ -39,7 +39,6 @@ describe('a nameless thing is "Untitled" (R16-2)', () => {
     expect(disabledTooltip(d, 'tab', 't2')).toBe('Not checked: status checks are Off for tab Untitled');
     expect(levelNameIn([dash], 'folder', 'f2')).toBe('Untitled');
     expect(levelNameIn([dash], 'tab', 't2')).toBe('Untitled');
-    expect(disabledTooltip(d, 'invalid', 'l1')).toBe("Not checked: the status check setting of Plex can't be read. Open its dialog and set Status check to On or Off.");
   });
   it('where a transfer put tiles: a nameless folder is "Untitled", one no longer there "a folder"', () => {
     everyLine('where a transfer put tiles, a nameless folder', placeName(dash, 't', 'f0'));

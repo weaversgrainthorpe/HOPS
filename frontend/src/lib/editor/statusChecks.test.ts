@@ -64,7 +64,6 @@ describe('level names and the badge tooltip', () => {
     expect(levelNameIn([dash], 'dashboard', 'd')).toBe('Home');
     expect(levelNameIn([dash], 'tab', 't')).toBe('Main');
     expect(levelNameIn([dash], 'folder', 'f0')).toBe('Media');
-    expect(levelNameIn([dash], 'invalid', 'x')).toBe('Plex');
   });
   it('an id it cannot find is still named (by id), never blank', () => {
     expect(levelNameIn([dash], 'folder', 'gone')).toBe('a folder that is no longer on this dashboard');
@@ -78,7 +77,8 @@ describe('level names and the badge tooltip', () => {
     expect(disabledTooltip([dash], 'dashboard', 'd')).toBe('Not checked: status checks are Off for dashboard Home');
     expect(disabledTooltip([dash], 'folder', 'f0')).toBe('Not checked: status checks are Off for folder Media');
     expect(disabledTooltip([dash], 'global', '')).toBe('Not checked: status checks are Off in Settings › Global settings');
-    expect(disabledTooltip([dash], 'invalid', 'f0')).toBe("Not checked: the status check setting of Media can't be read. Open its dialog and set Status check to On or Off.");
+    expect(disabledTooltip([dash], 'tab', 't')).toBe('Not checked: status checks are Off for tab Main');
+    expect(disabledTooltip([dash], 'folder', 'gone')).toBe('Not checked: status checks are Off for a folder above this tile');
     expect(disabledTooltip([dash], 'tile', 'x')).toBe('Status check is Off for this tile');
     expect(disabledTooltip([dash], undefined, undefined)).toBe('Status check is Off for this tile');
   });

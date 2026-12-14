@@ -407,8 +407,6 @@
     switch (f.stoppedBy) {
       case 'global':
         return 'Its status check can’t be turned on yet: status checks are turned off in Settings › Global settings › Status checks.';
-      case 'invalid':
-        return 'Its status check can’t be turned on yet: its setting (or one above it) can’t be read. Click Edit… and set Status check to On or Off.';
       case 'dashboard':
       case 'tab':
       case 'folder':

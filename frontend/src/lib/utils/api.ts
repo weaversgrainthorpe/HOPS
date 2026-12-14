@@ -2313,7 +2313,7 @@ export interface LinkCheckFailure {
   /** Its status check is in effect: it already feeds the dead links history. */
   watched: boolean;
   /** The Disabled level that stops its status checks, if any (turning the tile On alone wouldn't watch it). */
-  stoppedBy?: 'global' | 'dashboard' | 'tab' | 'folder' | 'invalid';
+  stoppedBy?: 'global' | 'dashboard' | 'tab' | 'folder';
   /** Its place in reading order (dashboard, tab, folders), as it is now. */
   order?: number;
   /** A kept check compared with the dashboards now: no tile has this id any more. */

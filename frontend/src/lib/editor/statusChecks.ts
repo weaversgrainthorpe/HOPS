@@ -8,20 +8,19 @@
  * Everything above a tile is a gate, Enabled or Disabled: the global setting, the dashboard, the
  * tab, then its folders (outermost first). A tile is checked when it is On and every gate on its
  * path is Enabled. A tab or folder with stopsStatusChecks is Disabled (decision 7); the dashboard's own
- * gate is its settings.statusChecksEnabled false. (Since phase 3.10 the server reads the tables, whose
- * gates are typed, so its status answers never name source "invalid"; disabledTooltip still has words for it.)
+ * gate is its settings.statusChecksEnabled false.
  */
 import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
 import type { ContainerRef } from './treeOps';
 import { locate } from './treeOps';
 import { UNTITLED } from '$lib/utils/untitled';
 
-export type CheckSource = 'global' | 'dashboard' | 'tab' | 'folder' | 'tile' | 'invalid';
+export type CheckSource = 'global' | 'dashboard' | 'tab' | 'folder' | 'tile';
 export type GateLevel = 'global' | 'dashboard' | 'tab' | 'folder';
 
 export interface Resolution {
   on: boolean;
-  /** Checked: "tile". Not checked: "tile" (the tile is Off), the outermost Disabled gate, or "invalid". */
+  /** Checked: "tile". Not checked: "tile" (the tile is Off) or the outermost Disabled gate. */
   source: CheckSource;
   /** The deciding level's id; "" for the global setting. */
   sourceId: string;
@@ -149,7 +148,7 @@ function nameIn(dashboards: readonly ConfigDashboard[], id: string): string | un
 export function levelNameIn(dashboards: TreeDashboard[], source: CheckSource | string, sourceId: string): string {
   if (source === 'global') return 'Settings';
   // Never the id: a level that is no longer there is said so.
-  return nameIn(dashboards, sourceId) ?? `a ${source === 'invalid' ? 'tile or folder' : source} that is no longer on this dashboard`;
+  return nameIn(dashboards, sourceId) ?? `a ${source} that is no longer on this dashboard`;
 }
 
 /**
@@ -165,12 +164,6 @@ export function gatePlace(source: GateLevel, name: string | undefined): string {
 /** The badge tooltip for a tile that is not checked. */
 export function disabledTooltip(dashboards: readonly ConfigDashboard[], source?: string, sourceId?: string): string {
   if (!source || source === 'tile') return 'Status check is Off for this tile';
-  if (source === 'invalid') {
-    const name = nameIn(dashboards, sourceId ?? '');
-    return name
-      ? `Not checked: the status check setting of ${name} can't be read. Open its dialog and set Status check to On or Off.`
-      : "Not checked: the status check setting above this tile can't be read. Open this tile's dialog and set Status check to On or Off.";
-  }
   if (source === 'global') return `Not checked: status checks are Off ${gatePlace(source, undefined)}`;
   if (source === 'dashboard' || source === 'tab' || source === 'folder') {
     const name = nameIn(dashboards, sourceId ?? '');
