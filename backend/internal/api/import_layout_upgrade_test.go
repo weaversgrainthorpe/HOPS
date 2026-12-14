@@ -112,8 +112,10 @@ func TestImport_V31UpgradeFailsRefused(t *testing.T) {
 	before := tablesDump(t, db)
 	code, resp := newClient(t, h).importFile(data)
 	msg, _ := resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, fmt.Sprintf("dashboard %q couldn't be brought up to date", dash["name"])) || !strings.Contains(msg, "columns") ||
-		!strings.Contains(msg, fmt.Sprintf("%q tab", tab)) || !strings.Contains(msg, "30 columns") || !strings.Contains(msg, "24") {
+	// No grid units in the words (R4, phase 3.9 b13b item 7): the columns are only in Settings › Logs.
+	if code != 400 || !strings.Contains(msg, fmt.Sprintf("dashboard %q couldn't be brought up to date", dash["name"])) ||
+		!strings.Contains(msg, fmt.Sprintf("%q tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs", tab)) ||
+		strings.Contains(msg, "columns") || !strings.Contains(msg, "Settings › Logs has the technical reason") {
 		t.Fatalf("import of an unconvertible 3.1 export: %d %v", code, resp)
 	}
 	if tablesDump(t, db) != before {
