@@ -200,6 +200,10 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 			return nil, failure(carryFailed, "emptying "+t+" in the staged file", err)
 		}
 	}
+	// The status results were emptied: tracking starts again now (R3).
+	if err := RestartStatusTracking(ctx, tx, now); err != nil {
+		return nil, restoreRefused(causeRecordsRefused, "restarting status tracking in the staged file: "+technicalOf(err))
+	}
 	if crashedAt("cleared") {
 		return nil, errCarryCrash
 	}

@@ -143,6 +143,10 @@ WHERE dashboard_id IS NOT NULL OR tab_id IS NOT NULL OR item_id IS NOT NULL`); e
 	if _, err := MarkDoneOnce(ctx, tx, onceSampleAdded, now); err != nil {
 		return nil, err
 	}
+	// Every tile's status result went with its dashboard: tracking starts again now (R3).
+	if err := RestartStatusTracking(ctx, tx, now); err != nil {
+		return nil, err
+	}
 	return names, foreignKeysIntact(ctx, tx, resetFailed)
 }
 

@@ -62,6 +62,20 @@ ON CONFLICT (id) DO UPDATE SET last_run_version = excluded.last_run_version,
 	return nil
 }
 
+// RestartStatusTracking records that status tracking starts again at now: every tile's result was just emptied (a
+// restore, a factory reset), so the Dead links page never claims failure history from before (R3). It runs in the
+// transaction that empties them; a database with no data_facts row is a failure, never a quietly undated history.
+func RestartStatusTracking(ctx context.Context, q querier, now int64) error {
+	r, err := q.ExecContext(ctx, `UPDATE data_facts SET status_tracking_since_at = ? WHERE id = 1`, now)
+	if err != nil {
+		return failure(factsWriteFailed, "restarting status tracking", err)
+	}
+	if n, err := r.RowsAffected(); err != nil || n != 1 {
+		return failure(factsWriteFailed, "restarting status tracking", errors.Join(ErrNoDataFacts, err))
+	}
+	return nil
+}
+
 // Admin is the one admin (R13).
 type Admin struct {
 	Username           string
