@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import * as fs from 'node:fs';
 import { getCsrfToken, uniqueName, deleteDashboardsNamed } from '../helpers';
+import { READ_FORMAT } from '../../../frontend/src/lib/generated/wire';
 
 // Settings › Dashboards: Export all saves every dashboard in one file, and Import reads it back,
 // asking for each dashboard whose name is already used: Replace, Keep both ("Name (2)") or Skip.
@@ -46,7 +47,6 @@ function idsIn(d: unknown): Set<string> {
 }
 
 test('Export all, then import it back with one Replace, one Keep both and Skips', async ({ page, context }) => {
-  test.skip(true, 'import is the subject, and the look-only preview refuses it until import moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
   const [a, b, c, gone] = [uniqueName('Replace me'), uniqueName('Keep me'), uniqueName('Skip me'), uniqueName('Gone since')];
   const aId = await create(page, context, a);
   await create(page, context, b);
@@ -63,8 +63,10 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
   const file = await download.path();
   const env = JSON.parse(fs.readFileSync(file, 'utf8'));
   const before = await config(page);
-  expect(env.exportType).toBe('dashboards');
-  expect(env.config.dashboards.map((d: Dash) => d.id).sort()).toEqual(before.dashboards.map((d) => d.id).sort());
+  // The export file (made from the tables): its two markers and every dashboard's tree.
+  expect(env.format).toBe('hops');
+  expect(env.version).toBe(1);
+  expect(env.dashboards.map((d: Dash) => d.id).sort()).toEqual(before.dashboards.map((d) => d.id).sort());
 
   // Change A after the export, so the Replace visibly brings the file's version back.
   const aNow = before.dashboards.find((d) => d.id === aId)!;
@@ -72,10 +74,10 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
   const edited = { ...aNow, tabs: [{ ...aNow.tabs[0], name: 'Changed after export' }] };
   const put = await page.request.put(`/api/dashboards/${encodeURIComponent(aId)}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(context), 'Content-Type': 'application/json' },
-    data: JSON.stringify({ schema: 3, dashboard: edited, revision: aNow.revision, layoutVersion: 3 })
+    data: JSON.stringify({ format: READ_FORMAT, dashboard: edited, revision: aNow.revision })
   });
   expect(put.ok(), await put.text()).toBeTruthy();
-  const bIds = idsIn(env.config.dashboards.find((d: Dash) => d.name === b));
+  const bIds = idsIn(env.dashboards.find((d: Dash) => d.name === b));
   // Delete one after the export: in the file it no longer clashes, so it is offered as Add, or Skip.
   const goneNow = before.dashboards.find((d) => d.id === goneId)!;
   const del = await page.request.delete(`/api/dashboards/${encodeURIComponent(goneId)}?revision=${goneNow.revision}`, {
@@ -136,7 +138,7 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
 });
 
 test('fields HOPS does not recognise are imported, and named before and after', async ({ page }) => {
-  test.skip(true, 'import is the subject, and the look-only preview refuses it until import moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
+  test.skip(true, 'the tables keep no setting HOPS does not know: the result lists them as not kept, but the preview does not say so yet (phase 3.9, needs a ruling)'); // weakened-test: allow old-copy behaviour, preview gap reported to controller
   const name = uniqueName('Odd fields');
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const file = {
@@ -166,7 +168,6 @@ test('fields HOPS does not recognise are imported, and named before and after', 
 });
 
 test('a backup file is refused by name, and nothing is imported', async ({ page }) => {
-  test.skip(true, 'import is the subject, and the look-only preview refuses it until import moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
   const before = (await config(page)).dashboards.length;
   await page.goto('/settings/dashboards');
   await page.getByRole('button', { name: 'Import', exact: true }).click();

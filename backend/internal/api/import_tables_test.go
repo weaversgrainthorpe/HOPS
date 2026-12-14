@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -289,5 +290,40 @@ func TestImportTablesCopiesOutsidePicturesWithTheFetch(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(out["notCarried"]), "HOPS couldn't copy 1 picture the file uses into HOPS, so it was removed. Where it was used is listed below, under You may want to look at") {
 		t.Fatalf("the result doesn't list the removed picture: %v", out)
+	}
+}
+
+// A database file Import can't read as Heimdall's (a HOPS backup, another database, a damaged one) is refused in
+// plain words that say where a backup goes (400, as the old import answered), never a fault to report; at the preview
+// (which the page shows as "HOPS can't import this file") and at the import alike. Nothing changes.
+func TestImportTablesDatabaseFileRefusedInPlainWords(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	file := append([]byte("SQLite format 3\x00"), make([]byte, 100)...)
+	before, backups := tablesDump(t, db), backupsMade(t, r)
+	for _, fields := range []map[string]string{{"preview": "true"}, nil} {
+		code, resp := c.importFileWith(file, fields)
+		if code != http.StatusBadRequest || !strings.Contains(errText(resp), "A HOPS backup is restored in Settings › Backups") ||
+			strings.Contains(errText(resp), "Report issue") {
+			t.Errorf("%v: %d %v, want 400 saying where a HOPS backup goes", fields, code, resp)
+		}
+	}
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Fatal("a refused import changed something or kept its backup")
+	}
+}
+
+// Another app's file its converter couldn't read is refused naming that app's file (400, as the old import answered).
+func TestImportTablesUnreadableFileNamesItsApp(t *testing.T) {
+	for format, want := range map[string]string{
+		"homer":    "This Homer file couldn't be read: it may be damaged, or not Homer's config.yml. Nothing was imported.",
+		"dashy":    "This Dashy file couldn't be read: it may be damaged, or not Dashy's conf.yml. Nothing was imported.",
+		"heimdall": "This Heimdall file couldn't be read: it may be damaged, or not Heimdall's export file. Nothing was imported.",
+		"hops-v3":  "This HOPS export can't be imported: it is damaged or incomplete. Export it again and import the new file. Nothing was imported.",
+	} {
+		ae := importTablesRefusal(&converters.UnreadableError{Format: format, Err: io.ErrUnexpectedEOF})
+		if ae.status != http.StatusBadRequest || ae.body["error"] != want {
+			t.Errorf("%s: %d %v, want 400 %q", format, ae.status, ae.body, want)
+		}
 	}
 }

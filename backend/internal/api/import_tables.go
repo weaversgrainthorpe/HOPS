@@ -170,6 +170,7 @@ func importTablesRefusal(err error) *apiError {
 	var failure *store.Failure
 	var plain interface{ Plain() string }
 	var refused *store.Refused
+	var unreadable *converters.UnreadableError
 	switch {
 	case errors.As(err, &ae):
 		return ae // the edit lease's refusal, as a save's
@@ -177,6 +178,9 @@ func importTablesRefusal(err error) *apiError {
 		return newAPIError(http.StatusBadRequest, tooBigRefusal(err))
 	case errors.As(err, &fe):
 		return newAPIError(http.StatusBadRequest, "Not imported: "+fe.Error()+" Nothing was imported.")
+	case errors.As(err, &unreadable):
+		slog.Warn("import: the file couldn't be read", "component", "import", "error", err)
+		return newAPIError(http.StatusBadRequest, unreadableWords(unreadable))
 	case errors.As(err, &failure):
 		slog.Error("import: couldn't import the file", "component", "import", "detail", failure.Detail())
 		return newAPIError(http.StatusInternalServerError, sentence(failure.Plain()))
@@ -190,6 +194,24 @@ func importTablesRefusal(err error) *apiError {
 		return newAPIError(http.StatusBadRequest, sentence(plain.Plain()))
 	}
 	return plainAPIError(http.StatusInternalServerError, "Couldn't import the file, nothing was changed", err)
+}
+
+// unreadableWords says why a file of a kind Import knows couldn't be read, naming that app's file (as the old import
+// said it).
+func unreadableWords(e *converters.UnreadableError) string {
+	switch e.Format {
+	case "heimdall-sqlite":
+		return "Not imported: " + heimdallDatabaseProblem(e.Err) + " Nothing was imported."
+	case "hops-v3":
+		return "This HOPS export can't be imported: it is damaged or incomplete. Export it again and import the new file. Nothing was imported."
+	case "homer":
+		return "This Homer file couldn't be read: it may be damaged, or not Homer's config.yml. Nothing was imported."
+	case "dashy":
+		return "This Dashy file couldn't be read: it may be damaged, or not Dashy's conf.yml. Nothing was imported."
+	case "heimdall":
+		return "This Heimdall file couldn't be read: it may be damaged, or not Heimdall's export file. Nothing was imported."
+	}
+	return "This file couldn't be read: it may be damaged. Nothing was imported."
 }
 
 // importPreviewTables answers the preview: what kind of file, its dashboards with their match here, what the

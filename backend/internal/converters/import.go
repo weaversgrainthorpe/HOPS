@@ -73,10 +73,23 @@ func hopsFile(data []byte) ([]byte, []Note, string, error) {
 		return nil, nil, "", formatProblem(data)
 	}
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", &UnreadableError{Format: format, Err: err}
 	}
 	return doc, notes, format, nil
 }
+
+// UnreadableError is a file of a kind Import knows (Format, as ImportFile.Format names it) that its reader couldn't
+// read: damaged, or not that app's file. It wraps the reader's error, so a FormatError, ErrImportTooLarge or a
+// database's reason (ErrHOPSDatabase…) is still found through it.
+type UnreadableError struct {
+	Format string
+	Err    error
+}
+
+func (e *UnreadableError) Error() string {
+	return "reading the " + e.Format + " file: " + e.Err.Error()
+}
+func (e *UnreadableError) Unwrap() error { return e.Err }
 
 // envelopeJSON is a 3.x export as JSON: as it is, or (an export saved as YAML) its one YAML read written as JSON.
 func envelopeJSON(f *ImportFile, data []byte) ([]byte, error) {
