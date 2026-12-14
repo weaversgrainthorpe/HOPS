@@ -926,13 +926,15 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
   });
 
   test('with zero dashboards "/" says "No dashboards yet" and its button opens Settings (logged in and logged out)', async ({ page, context, browser }) => {
-    test.skip(true, 'keeping every dashboard first is an export, refused in the look-only preview until import and export move over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
     // Keep every dashboard (the export), delete them all, and put them back afterwards.
-    const exp = await page.request.get('/api/config/export');
+    const exp = await page.request.get('/api/config/export?scope=dashboards');
     expect(exp.status()).toBe(200);
     const bundle = await exp.json();
-    const ids: string[] = bundle.config.dashboards.map((d: { id: string }) => d.id);
+    const ids: string[] = bundle.dashboards.map((d: { id: string }) => d.id);
     expect(ids.length).toBeGreaterThan(0);
+    // An import gives fresh ids: what comes back is each dashboard at its name and address.
+    const placeOf = (d: { name: string; path: string }) => `${d.name} ${d.path}`;
+    const places: string[] = bundle.dashboards.map(placeOf);
     try {
       for (const id of ids) {
         const cfg = await (await page.request.get('/api/config')).json();
@@ -974,8 +976,8 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
         multipart: { file: { name: 'restore.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bundle)) } }
       });
       expect(r.status(), `restore: ${await r.text()}`).toBe(200);
-      const after = (await (await page.request.get('/api/config')).json()).dashboards.map((d: { id: string }) => d.id);
-      expect(after.sort()).toEqual([...ids].sort());
+      const after = (await (await page.request.get('/api/config')).json()).dashboards.map(placeOf);
+      expect(after.sort()).toEqual([...places].sort());
     }
   });
 
