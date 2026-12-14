@@ -23,8 +23,6 @@ import (
 // huge image).
 
 // The checks themselves are the store's (store/upload_checks.go), so an import runs exactly the same ones (tenet 12).
-const maxIconImageSide = store.MaxIconImageSide
-
 var (
 	checkIconHeader = store.CheckIconHeader
 	decodeIconPNG   = store.DecodeIconPNG
@@ -73,9 +71,6 @@ func formatMatchesExt(format, ext string) bool {
 
 // checkImageHeader is the upload's header check with a background's caps (store.CheckImageHeader).
 var checkImageHeader = store.CheckImageHeader
-
-// errImageTooLarge marks a refusal for size: its message is already in words.
-var errImageTooLarge = store.ErrImageTooLarge
 
 // formatMatchesContentType says whether a decoded format is what the upload's declared Content-Type claims.
 var formatMatchesContentType = store.FormatMatchesContentType

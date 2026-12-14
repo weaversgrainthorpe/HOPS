@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
@@ -16,13 +15,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"image/png"
-
 	_ "golang.org/x/image/bmp" // BMP uploads
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
-	"github.com/weaversgrainthorpe/HOPS/internal/icodecode"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -213,20 +209,6 @@ func decodeImageDataURL(s string) (string, []byte, error) {
 		return "", nil, errors.New("the page's icon is not a whole image")
 	}
 	return ct, data, nil
-}
-
-// icoImage takes the largest picture out of an ICO file (the one ICO reader,
-// icodecode.DecodeICO: a bitmap keeps its transparency) as a PNG file.
-func icoImage(data []byte) ([]byte, error) {
-	img, err := icodecode.DecodeICO(data)
-	if err != nil {
-		return nil, err
-	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
 }
 
 // POST /api/icons/found {dataUrl, name}: the tile dialog and Add to HOPS save

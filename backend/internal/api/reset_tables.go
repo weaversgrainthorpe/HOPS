@@ -16,11 +16,6 @@ import (
 // secret keys and signs everyone out, so the ones in that copy no longer work; the answer says so first
 // (resetWarning), as the old code's did.
 
-// resetChange: the request is the factory reset (it makes its own safety backup, so HOPS takes no backup before it).
-func resetChange(method, path string) bool {
-	return method == http.MethodPost && path == "/api/config/reset"
-}
-
 func (r *Router) handleResetTables(w http.ResponseWriter, req *http.Request) {
 	lease := leaseTokenOf(req)
 	done, err := r.backups.FactoryReset(req.Context(), store.FactoryResetOptions{BeingEdited: func() error {

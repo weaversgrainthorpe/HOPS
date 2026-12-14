@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // TestRestoreAssetsAppliesTheUploadChecks (the old copy's restoreAssetsTracked) is ported to the tables as
@@ -55,7 +57,7 @@ func TestIconUploadOverCapRefusedBeforeDecode(t *testing.T) {
 		t.Fatalf("3000×3000 must still pass the background cap: %v", err)
 	}
 	// At the cap it is accepted (a real 2048×2048 image).
-	img := image.NewGray(image.Rect(0, 0, maxIconImageSide, maxIconImageSide))
+	img := image.NewGray(image.Rect(0, 0, store.MaxIconImageSide, store.MaxIconImageSide))
 	var b bytes.Buffer
 	if err := png.Encode(&b, img); err != nil {
 		t.Fatal(err)

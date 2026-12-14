@@ -128,6 +128,12 @@ func lookOnlyBanner() string {
 // and a damaged copy's Delete.
 func lookOnlyOpenBackups(method, path string) bool { return backupsChange(method, path) }
 
+// resetChange: the request is the factory reset (reset_tables.go; phase 3.9 b10). It changes only this preview's own
+// data, and makes its own safety backup.
+func resetChange(method, path string) bool {
+	return method == http.MethodPost && path == "/api/config/reset"
+}
+
 // lookOnlyOpenDatabase: Settings › Database's changes phase 3.6d moved to the new tables, and only those: Check
 // database (POST /api/backups/check; it marks a damaged backup in the list) and Delete of a record on Removed
 // pictures.
