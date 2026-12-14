@@ -471,7 +471,9 @@ func (p *Pictures) ensureFileWith(sha, media string, write func(path string) err
 	pd := &pending{path: path, sha: sha}
 	_, err := p.ops.stat(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, failure(addFailed, "checking for the picture's file", err)
+		// The pictures folder can't be used (its place is a file, say): the data folder's words, never "restart
+		// HOPS", which doesn't fix it (b12n).
+		return nil, failure(pictureWriteFailed, "checking for the picture's file", err)
 	}
 	// A file already under the picture's name is used only when its bytes are the picture's: one that isn't
 	// (damaged, or left half-made by something else) is written again, never trusted by its name.

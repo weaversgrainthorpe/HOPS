@@ -166,7 +166,18 @@ const (
 	importDamaged = "couldn't import: the file is damaged, nothing was changed. Export the dashboards again, then " +
 		"import that file"
 	importRefusedStart = "couldn't import the file, nothing was changed: "
+	// importPictureWriteFailed is the import that failed because HOPS couldn't write one of the file's pictures into
+	// its data folder (the door's pictureWriteFailed): the one data-folder sentence, never "restart HOPS", which
+	// doesn't make the folder writable (controller, b12n; tenet 12). Only for that cause.
+	importPictureWriteFailed = "couldn't import the file, nothing was changed: HOPS couldn't save a picture from the " +
+		"file in its data folder. " + plainerr.DataFolderCheckSentence + ", then try again"
 )
+
+// pictureWriteFailure is whether f is the door's failure to write a picture into the data folder (either form: the
+// room advice replaces the data-folder sentence when the disk is full).
+func pictureWriteFailure(f *Failure) bool {
+	return f.What == pictureWriteFailed || f.What == plainerr.RoomWhenFull(pictureWriteFailed, f.Err)
+}
 
 func importRefused(what, detail string) *Refused { return &Refused{What: what, Technical: detail} }
 
@@ -215,6 +226,9 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 	}
 	if err != nil {
 		var f *Failure
+		if errors.As(err, &f) && pictureWriteFailure(f) {
+			return nil, &Failure{What: plainerr.RoomWhenFull(importPictureWriteFailed, f.Err), Technical: technicalOf(err), Err: err}
+		}
 		if errors.As(err, &f) && f.What != importFailed {
 			// The import's own words, whatever step failed (a save's "reload the page" would be wrong here).
 			return nil, &Failure{What: importFailed, Technical: technicalOf(err), Err: err}

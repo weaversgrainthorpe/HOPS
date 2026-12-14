@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Review 3.6c list r11 (R11-1, R11-2, R11-3, R11-4, R11-7, R11-8, R11-12): a picture of the file that couldn't be added
@@ -381,8 +382,15 @@ func TestImportTablesPictureHOPSCantSaveChangesNothing(t *testing.T) {
 	if code < 400 || resp["success"] == true {
 		t.Errorf("the import went ahead: %d %s", code, all)
 	}
-	if !strings.Contains(string(all), "Couldn't import the file, nothing was changed.") {
-		t.Errorf("the answer doesn't say nothing was imported: %s", all)
+	// The one data-folder sentence (controller, b12n; tenet 12), never "restart HOPS": restarting doesn't make the
+	// data folder writable. Only this cause: any other failure keeps its words (TestImportTablesBrokenIconsChangeNothing).
+	want := "Couldn't import the file, nothing was changed: HOPS couldn't save a picture from the file in its data folder. " +
+		plainerr.DataFolderCheckSentence + ", then try again."
+	if resp["error"] != want {
+		t.Errorf("the answer:\n got %q\nwant %q", resp["error"], want)
+	}
+	if strings.Contains(string(all), "restart HOPS") {
+		t.Errorf("the answer sends the admin to restart HOPS: %s", all)
 	}
 	for _, raw := range []string{"not a directory", "open ", "mkdir", "sql:", dir} {
 		if strings.Contains(string(all), raw) {

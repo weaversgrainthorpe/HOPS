@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // Review 1, finding 1: a rolled-back add never deletes a file a committed picture row uses. Add A
@@ -291,3 +294,22 @@ func TestReviewStatErrorIsCouldntCheck(t *testing.T) {
 }
 
 func errorsAs(err error, target any) bool { return errors.As(err, target) }
+
+// b12n: a pictures folder HOPS can't look in (its place is a file, say) is the data folder's to fix, so an add says
+// the data-folder sentence, as a picture it couldn't write does, never "restart HOPS" (controller, b12n; tenet 12).
+func TestAddPictureFolderCantBeCheckedSaysTheDataFolder(t *testing.T) {
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	p.ops.stat = func(path string) (os.FileInfo, error) {
+		return nil, &os.PathError{Op: "stat", Path: path, Err: syscall.ENOTDIR}
+	}
+	before := dump(t, db)
+	_, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("unchecked"), Name: "U"})
+	var f *Failure
+	if !errors.As(err, &f) || f.What != pictureWriteFailed || dump(t, db) != before {
+		t.Fatalf("got %v; want %q and nothing changed", err, pictureWriteFailed)
+	}
+	if strings.Contains(f.Plain(), "restart HOPS") || !strings.Contains(f.Plain(), plainerr.DataFolderCheckSentence) {
+		t.Errorf("words: %q", f.Plain())
+	}
+}
