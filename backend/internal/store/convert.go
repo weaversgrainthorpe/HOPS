@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"math"
 	"net/url"
@@ -205,7 +206,12 @@ func ConvertAny(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, er
 
 // ConvertRefusal is data the conversion can't use, with every reason as a fact in plain words; nothing
 // was changed (the caller's transaction rolls back any picture brought in).
-type ConvertRefusal struct{ Problems []Problem }
+type ConvertRefusal struct {
+	Problems []Problem
+	// HOPSFault: HOPS's own conversion failed its own check, which no data makes happen: HOPS's fault, never the
+	// file's or the data's (Plain and ImportPlain say so, ask for a report and point to Settings › Logs).
+	HOPSFault bool
+}
 
 func (r *ConvertRefusal) reasons() string {
 	parts := make([]string, len(r.Problems))
@@ -220,12 +226,34 @@ func (r *ConvertRefusal) reasons() string {
 
 // Plain is the refusal at start-up: the upgrade stopped and HOPS keeps the data as it was.
 func (r *ConvertRefusal) Plain() string {
+	if r.HOPSFault {
+		return "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: " + ownCheckFound +
+			". This is a fault in HOPS, not in your data: please report it in " + plainerr.ReportWhere + ". " +
+			plainerr.LogsHaveReason
+	}
 	return "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: " + r.reasons()
 }
 
 // ImportPlain is the refusal of an imported file.
 func (r *ConvertRefusal) ImportPlain() string {
+	if r.HOPSFault {
+		return "This file can't be imported: " + ownCheckFound + ". " + ownCheckFileFault
+	}
 	return "This file can't be imported as it is: " + r.reasons()
+}
+
+// ownCheckFound: HOPS's own conversion of older dashboards failed HOPS's own check (the old import's words).
+const ownCheckFound = "HOPS's own check of the converted dashboards found a problem HOPS can't put right"
+
+// ownCheckFileFault: whose fault that is at an import, and what to do (the old import's words).
+const ownCheckFileFault = "This is a fault in HOPS, not in your file: please report it in " + plainerr.ReportWhere + ". " +
+	plainerr.LogsHaveReason
+
+// ownCheckRefusal: HOPS's own conversion failed its own check (err, the technical side, for Settings › Logs).
+func ownCheckRefusal(err error) *ConvertRefusal {
+	r := convertRefusal("", ownCheckFound, err.Error())
+	r.HOPSFault = true
+	return r
 }
 
 // Detail is the technical side of each reason.
@@ -260,14 +288,18 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 				"schemaVersion "+trunc(fmt.Sprint(v)))
 		}
 		v3, renames, sizes, lu, err := configdoc.MigrateV2WithLayout(doc)
-		if err == nil {
-			err = configdoc.VerifyMigrationFull(doc, v3, renames, sizes)
+		if err != nil {
+			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it", err.Error())
+		}
+		err = configdoc.VerifyMigrationFull(doc, v3, renames, sizes)
+		if v2CheckForTest != nil {
+			err = v2CheckForTest(doc, v3)
 		}
 		if v2LayoutForTest != nil {
 			lu = v2LayoutForTest(lu)
 		}
 		if err != nil {
-			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it", err.Error())
+			return nil, nil, ownCheckRefusal(err)
 		}
 		// A repeated inner reference given a new one: nothing a person keeps or shares holds these, and nothing they
 		// see changes, so the upgrade's list says nothing of it (review 3.6c list r5, R5-2; Ruling R29); the log keeps it.
@@ -279,7 +311,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 		}
 		out = append(out, layoutChanges(lu)...) // the HOPS 2 converter's closing layout upgrade (NC3)
 		if doc, err = configdoc.JSONForm(v3); err != nil {
-			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it", err.Error())
+			return nil, nil, ownCheckRefusal(err)
 		}
 	}
 	v, ok := configdoc.LayoutVersionOf(doc)
@@ -1728,3 +1760,7 @@ func (c *converter) script(x *rd, where string) (*Script, error) {
 	// dashboards are saved (dropUnpairedScripts; owner, 2026-11-29: a 3.2 build's script tiles; F6).
 	return s, nil
 }
+
+// Test seam (tenet 2: nil, and doing nothing, unless a test sets it): v2CheckForTest replaces the check of HOPS's own
+// conversion of HOPS 2 data, which no data makes fail, so a test can check what HOPS says when it does.
+var v2CheckForTest func(old, converted configdoc.Obj) error

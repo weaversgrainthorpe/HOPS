@@ -258,6 +258,9 @@ const importOtherFile = "Choose another file, or export the dashboards again fro
 // and, when HOPS's check had more to say than the reader needs, that Settings › Logs has it (the import logs
 // Technical with the refusal).
 func convertImportRefused(cr *ConvertRefusal) *Refused {
+	if cr.HOPSFault {
+		return importRefused(importRefusedStart+ownCheckFound+". "+ownCheckFileFault, cr.Detail())
+	}
 	what := importRefusedStart + cr.reasons() + ". " + importOtherFile
 	if cr.Detail() != "" {
 		what += ". " + plainerr.LogsHaveReason
