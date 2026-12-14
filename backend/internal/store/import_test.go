@@ -25,7 +25,7 @@ func fileBytes(t *testing.T, e *Export) []byte {
 
 func importFile(t *testing.T, db *sql.DB, p *Pictures, b []byte) *Imported {
 	t.Helper()
-	got, err := ImportFile(context.Background(), db, p, b)
+	got, err := ImportFile(context.Background(), db, p, b, ImportOptions{})
 	if err != nil {
 		t.Fatalf("ImportFile: %v", err)
 	}
@@ -245,7 +245,7 @@ func importSnapshot(t *testing.T, db *sql.DB, p *Pictures) string {
 func refusedImport(t *testing.T, db *sql.DB, p *Pictures, b []byte, says string) {
 	t.Helper()
 	before := importSnapshot(t, db, p)
-	got, err := ImportFile(context.Background(), db, p, b)
+	got, err := ImportFile(context.Background(), db, p, b, ImportOptions{})
 	if got != nil || err == nil {
 		t.Fatalf("imported %+v, want a refusal saying %q", got, says)
 	}

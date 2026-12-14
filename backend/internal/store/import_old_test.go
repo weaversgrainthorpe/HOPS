@@ -173,7 +173,7 @@ func TestImportOldExportListsKeptTextColours(t *testing.T) {
 		t.Fatalf("the outline folder wasn't put in: %s", b)
 	}
 	db, p := created(t), newPictures(t)
-	im, err := ImportFile(context.Background(), db, p, envelope(t, m))
+	im, err := ImportFile(context.Background(), db, p, envelope(t, m), ImportOptions{})
 	if err != nil {
 		t.Fatalf("%v (%s)", err, err.(*Refused).Detail())
 	}

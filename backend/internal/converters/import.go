@@ -13,7 +13,35 @@ import (
 // dashboards it holds, by its converter here (with the notes of what it couldn't carry); a HOPS file, of this HOPS or
 // an older one, goes as it is. Either way store.ImportFile, the one door, converts and saves it. A file HOPS doesn't
 // know is refused with what HOPS reads (FormatError); one over the import's limits says so (ErrImportTooLarge).
-func Import(ctx context.Context, db *sql.DB, pics *store.Pictures, data []byte) (*store.Imported, []Note, error) {
+func Import(ctx context.Context, db *sql.DB, pics *store.Pictures, data []byte, opts store.ImportOptions) (*store.Imported, []Note, error) {
+	doc, notes, err := hopsFile(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	im, err := store.ImportFile(ctx, db, pics, doc, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return im, notes, nil
+}
+
+// Preview is what Import would do with data, from the file and the dashboards here, changing nothing
+// (store.ImportFilePreview): each dashboard's match here, for the admin's choices; and the converter's notes.
+func Preview(ctx context.Context, db *sql.DB, data []byte) (*store.ImportPreview, []Note, error) {
+	doc, notes, err := hopsFile(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	p, err := store.ImportFilePreview(ctx, db, doc)
+	if err != nil {
+		return nil, nil, err
+	}
+	return p, notes, nil
+}
+
+// hopsFile is data as a file store.ImportFile reads: a HOPS file as it is, another app's as the HOPS 2 dashboards it
+// holds, with the notes of what its converter couldn't carry.
+func hopsFile(data []byte) ([]byte, []Note, error) {
 	f, err := ReadImport(data)
 	if err != nil {
 		return nil, nil, err
@@ -45,11 +73,7 @@ func Import(ctx context.Context, db *sql.DB, pics *store.Pictures, data []byte) 
 	if err != nil {
 		return nil, nil, err
 	}
-	im, err := store.ImportFile(ctx, db, pics, doc)
-	if err != nil {
-		return nil, nil, err
-	}
-	return im, notes, nil
+	return doc, notes, nil
 }
 
 // envelopeJSON is a 3.x export as JSON: as it is, or (an export saved as YAML) its one YAML read written as JSON.

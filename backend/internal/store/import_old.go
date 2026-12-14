@@ -132,6 +132,13 @@ func (p filePictures) Picture(_, ref string) (OldPicture, bool, error) {
 
 // runOld converts the older file's dashboards and saves them as an export's are, keeping the conversion's lines.
 func (im *importer) runOld(o *oldImport) error {
+	o, err := im.oldOnlyChosen(o)
+	if err != nil {
+		return err
+	}
+	if list, _ := o.doc["dashboards"].([]any); len(list) == 0 {
+		return nil // every dashboard skipped: nothing to bring in
+	}
 	conv, err := ConvertAny(o.doc, im.add, o.pics)
 	if err != nil {
 		return err
@@ -152,5 +159,9 @@ func (im *importer) runOld(o *oldImport) error {
 	// outline folder's text-colour line keeps its outline mark and is worded as one that may look different, naming
 	// both (controller 2026-12-13; WordsFor). A 3.2 file's layout needs no upgrade, so it has no such line.
 	im.out.Changes = changes
+	if im.opts.Choices != nil && len(conv.Dashboards) != len(im.opts.Choices) {
+		return failure(importFailed, "matching the choices to the converted dashboards",
+			fmt.Errorf("%d dashboards converted for %d choices", len(conv.Dashboards), len(im.opts.Choices)))
+	}
 	return im.place(conv.Dashboards, false)
 }

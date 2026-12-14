@@ -87,7 +87,7 @@ func TestImportOtherAppsGiveTheUpgradesRows(t *testing.T) {
 				t.Fatalf("the upgrade's conversion: %v", err)
 			}
 			gdb, gp := importDB(t)
-			im, notes, err := Import(ctx, gdb, gp, data)
+			im, notes, err := Import(ctx, gdb, gp, data, store.ImportOptions{})
 			if err != nil {
 				t.Fatalf("Import: %v", err)
 			}
@@ -104,7 +104,7 @@ func TestImportOtherAppsGiveTheUpgradesRows(t *testing.T) {
 // A file HOPS doesn't know is refused, naming what HOPS reads; nothing is added.
 func TestImportUnknownFileNamesWhatHOPSReads(t *testing.T) {
 	db, p := importDB(t)
-	_, _, err := Import(context.Background(), db, p, []byte("just: some\nother: file\n"))
+	_, _, err := Import(context.Background(), db, p, []byte("just: some\nother: file\n"), store.ImportOptions{})
 	var fe *FormatError
 	if !errors.As(err, &fe) || !regexp.MustCompile(`HOPS export, Homer's config.yml`).MatchString(fe.Error()) {
 		t.Fatalf("refused with %v, want what HOPS reads named", err)
@@ -112,5 +112,30 @@ func TestImportUnknownFileNamesWhatHOPSReads(t *testing.T) {
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM dashboards`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("%d dashboards after a refusal (%v)", n, err)
+	}
+}
+
+// Preview reads another app's file as Import would and changes nothing: each dashboard with no match here.
+func TestPreviewOtherAppChangesNothing(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "homer-homelab.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, p := importDB(t)
+	before := rowsOf(t, db, p)
+	pv, _, err := Preview(context.Background(), db, data)
+	if err != nil {
+		t.Fatalf("Preview: %v", err)
+	}
+	if len(pv.Dashboards) == 0 || pv.Kind != "hops2" {
+		t.Fatalf("preview %+v, want the file's dashboards, read as HOPS 2's", pv)
+	}
+	for _, r := range pv.Dashboards {
+		if r.Match != nil {
+			t.Fatalf("%q matched %+v in an empty HOPS", r.Name, r.Match)
+		}
+	}
+	if after := rowsOf(t, db, p); after != before {
+		t.Fatalf("the preview changed the dashboards:\n%s\n%s", before, after)
 	}
 }
