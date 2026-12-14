@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Review 3.6c list r13 (R13-1, R13-2, R13-4, R13-6, R13-8 … R13-11): the preview says when the file's pictures can't be
@@ -129,8 +130,8 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 		}
 	}
 	// A nameless tile whose address lost a key is "Untitled" too.
-	lines := importCleanup{addresses: []cleanedPlace{{dashboard: "Home", kind: "tile", name: "", detail: "a password"}}}.lines(1)
-	if len(lines) != 1 || !strings.Contains(lines[0], `tile "Untitled" (a password)`) || strings.Contains(lines[0], "(no name)") {
+	lines := secretLines(store.ImportSecrets{Dashboards: 1, Places: []store.SecretPlace{{Dashboard: "Home", Kind: "tile", Name: "", Address: []string{"a password"}}}})
+	if len(lines) != 1 || !strings.Contains(lines[0], `tile "Untitled" (its address: a password)`) || strings.Contains(lines[0], "(no name)") {
 		t.Errorf("cleanup: %q", lines)
 	}
 }

@@ -1,13 +1,17 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Phase 3.9 b8b: the gaps b8 found in the import on the tables. The preview counts what the file brings in (tabs,
@@ -29,7 +33,11 @@ func TestImportTablesPreviewCountsAsTheOldPreview(t *testing.T) {
 			if code != http.StatusOK || old["counts"] == nil {
 				t.Fatalf("the old preview: %d %v", code, old)
 			}
-			_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+			r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+			// A file's pictures at other websites are "can't reach": no test contacts anything outside this computer.
+			r.importFetch = func(context.Context, string, io.Writer) error {
+				return &store.FetchFailed{Reason: "unreached", Detail: "no network in tests"}
+			}
 			c := newClient(t, h)
 			resp, _ := previewTables(t, c, data)
 			if !reflect.DeepEqual(resp["counts"], old["counts"]) {

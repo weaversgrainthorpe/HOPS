@@ -74,6 +74,9 @@ type Imported struct {
 	// Counts: what the import brought in, as the file had it (before Auto-match icons): the preview's count of the
 	// dashboards not skipped (ImportCounts).
 	Counts ImportCounts
+	// Secrets: the places on the dashboards brought in whose addresses lost a password or key as the file was read
+	// (import_secrets.go); none were kept.
+	Secrets ImportSecrets
 	// CopiesLeft: HOPS's own temporary copies of those pictures (in the data folder) it couldn't remove afterwards
 	// (technical; "" when none). The import itself went as the rest of the result says.
 	CopiesLeft string
@@ -148,7 +151,7 @@ func (r *Refused) conflict() *Refused { r.Conflict = true; return r }
 // ImportFile brings in the dashboards of the file b (an export of this HOPS, or an older file: above) to db as opts
 // says (import_choices.go; the zero value adds them all), with the pictures of yours they use through pics.
 func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts ImportOptions) (*Imported, error) {
-	file, old, err := readAnyFile(b)
+	file, old, secrets, err := readAnyFile(b)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +178,7 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 			return err
 		}
 		out = im.out
+		out.Secrets = onlyChosenSecrets(secrets, opts.Choices)
 		return nil
 	})
 	if err != nil {

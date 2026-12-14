@@ -611,7 +611,9 @@ func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Han
 		t.Fatal(err)
 	}
 	svc := testLiveSettings(t, nil, nil)
-	return NewRouter(db, auth.NewService(db), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc), migration)
+	r, h := NewRouter(db, auth.NewService(db), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc), migration)
+	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
+	return r, h
 }
 
 // backgroundFileNames lists the files in the data folder's backgrounds folder.

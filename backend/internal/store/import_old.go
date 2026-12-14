@@ -29,8 +29,18 @@ const (
 	oldMissingKey   = "missingAssets"
 )
 
-// readAnyFile is the file b as an export of this HOPS (file), or as an older file (old), or why neither (plain words).
-func readAnyFile(b []byte) (*Export, *oldImport, error) {
+// readAnyFile is the file b as an export of this HOPS (file), or as an older file (old), or why neither (plain words),
+// with every password and key taken out of its addresses (import_secrets.go) and where each was.
+func readAnyFile(b []byte) (*Export, *oldImport, ImportSecrets, error) {
+	file, old, err := readFileAsIs(b)
+	if err != nil {
+		return nil, nil, ImportSecrets{}, err
+	}
+	return file, old, stripImportSecrets(file, old), nil
+}
+
+// readFileAsIs is readAnyFile before the passwords and keys are taken out.
+func readFileAsIs(b []byte) (*Export, *oldImport, error) {
 	var head struct {
 		Format        *string         `json:"format"`
 		SchemaVersion any             `json:"schemaVersion"`

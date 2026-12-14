@@ -82,6 +82,9 @@ type ImportPreview struct {
 	// NotKept: the settings HOPS doesn't know in an older file, which the import won't keep (each the result's line,
 	// worded for before the import: ImportPreviewLines); none for an export of this HOPS.
 	NotKept []Change
+	// Secrets: the places whose addresses lose a password or key (taken out as the file was read, before anything
+	// else: import_secrets.go), on every dashboard of the file.
+	Secrets ImportSecrets
 }
 
 // ImportPreviewRow is one dashboard of the file, in the file's order.
@@ -120,11 +123,11 @@ func choicesDontFit(n int) *Refused {
 // conversion's first step), never converted. noFetch: the import will contact no other website (the look-only
 // preview), so its pictures there are counted as removed, as the import removes them.
 func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) (*ImportPreview, error) {
-	file, old, err := readAnyFile(b)
+	file, old, secrets, err := readAnyFile(b)
 	if err != nil {
 		return nil, err
 	}
-	out := &ImportPreview{Kind: "hops"}
+	out := &ImportPreview{Kind: "hops", Secrets: secrets}
 	var current []any // an older file's dashboards in their current form
 	if old != nil {
 		out.Kind = "hops3"

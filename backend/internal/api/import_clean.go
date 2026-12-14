@@ -3,7 +3,6 @@ package api
 import (
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -11,15 +10,14 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Task 166: ONE shared step every import goes through (Homer, Dashy, Heimdall and HOPS files alike:
-// each is a HOPS dashboard by now), after the checks that may leave a tile out and before any picture
-// is copied in, so a key never reaches a fetch, the database, a backup or a viewer:
-//   - every address loses a password or key (configdoc.StripURLSecrets): a tile's address and away
-//     address, and an icon's or background's picture address;
+// Task 166: ONE shared step every import goes through (Homer, Dashy, Heimdall and HOPS files alike):
+//   - every address loses a password or key: store.StripDocSecrets on the old copy, and the store's import on the
+//     tables as it reads the file (store/import_secrets.go, THE rule: configdoc.StripURLSecretsNamed), before any
+//     picture is copied in, so a key never reaches a fetch, the database, a backup or a viewer;
 //   - an icon name from an icon set HOPS doesn't include is left out (it would be fetched from the
 //     Iconify service): a tile then shows HOPS's plain icon, a folder or tab none.
 // The result lists each place this happened to, by name only (never the key), so the person can put
-// it back by hand where an app needs it.
+// it back by hand where an app needs it (secretLines, the one wording for both).
 
 // cleanedPlace is one tile, folder, tab or dashboard an import changed.
 type cleanedPlace struct {
@@ -28,56 +26,8 @@ type cleanedPlace struct {
 
 // importCleanup is what cleanImported did.
 type importCleanup struct {
-	addresses []cleanedPlace // a tile's address or away address lost a password or key
-	pictures  []cleanedPlace // an icon's or background's address lost a password or key
-	iconSets  []cleanedPlace // an icon name from a set HOPS doesn't include, left out
-}
-
-// stripStringField strips the secrets from o[key] when it is a string; it returns what was removed,
-// named (configdoc.StripURLSecretsNamed: the login part, parameter names; never a value).
-func stripStringField(o configdoc.Obj, key string) []string {
-	s, ok := o[key].(string)
-	if !ok {
-		return nil
-	}
-	clean, removed := configdoc.StripURLSecretsNamed(s)
-	if len(removed) > 0 {
-		o[key] = clean
-	}
-	return removed
-}
-
-// stripBackground strips the secrets from a background's picture and slideshow pictures, naming them.
-func stripBackground(raw any) []string {
-	bg, ok := raw.(configdoc.Obj)
-	if !ok {
-		return nil
-	}
-	var removed []string
-	if bg["type"] == "image" {
-		removed = addNames(removed, stripStringField(bg, "value"))
-	}
-	if imgs, ok := bg["images"].([]any); ok {
-		for i, im := range imgs {
-			if s, ok := im.(string); ok {
-				if clean, r := configdoc.StripURLSecretsNamed(s); len(r) > 0 {
-					imgs[i] = clean
-					removed = addNames(removed, r)
-				}
-			}
-		}
-	}
-	return removed
-}
-
-// addNames adds each of more not yet in names.
-func addNames(names, more []string) []string {
-	for _, n := range more {
-		if !slices.Contains(names, n) {
-			names = append(names, n)
-		}
-	}
-	return names
+	secrets  store.ImportSecrets // the addresses and picture addresses that lost a password or key
+	iconSets []cleanedPlace      // an icon name from a set HOPS doesn't include, left out
 }
 
 // removedWords is what was removed, for the result: "X-Plex-Token", "the login part and apikey".
@@ -102,96 +52,108 @@ func dropIconOutsideSets(o configdoc.Obj) string {
 
 // cleanImported runs the step over the dashboards being imported (changed in place).
 func cleanImported(imported []configdoc.Obj) importCleanup {
-	var c importCleanup
+	list := make([]any, len(imported))
+	for i, d := range imported {
+		list[i] = d
+	}
+	c := importCleanup{secrets: store.StripDocSecrets(configdoc.Obj{"dashboards": list})}
 	for _, d := range imported {
 		dash := dashboardLabel(d)
-		place := func(kind string, o configdoc.Obj, detail string) cleanedPlace {
-			name, _ := o["name"].(string)
-			return cleanedPlace{dashboard: dash, kind: kind, name: name, detail: detail}
-		}
-		pictures := func(kind string, o configdoc.Obj) {
-			if r := stripStringField(o, "iconUrl"); len(r) > 0 {
-				c.pictures = append(c.pictures, place(kind, o, "icon: "+removedWords(r)))
-			}
-			if r := stripBackground(o["background"]); len(r) > 0 {
-				c.pictures = append(c.pictures, place(kind, o, "background: "+removedWords(r)))
-			}
+		icons := func(kind string, o configdoc.Obj) {
 			if n := dropIconOutsideSets(o); n != "" {
-				c.iconSets = append(c.iconSets, place(kind, o, n))
+				name, _ := o["name"].(string)
+				c.iconSets = append(c.iconSets, cleanedPlace{dashboard: dash, kind: kind, name: name, detail: n})
 			}
 		}
-		pictures("dashboard", d)
+		icons("dashboard", d)
 		tabs, _ := d["tabs"].([]any)
 		for _, t := range tabs {
 			if tab, ok := t.(configdoc.Obj); ok {
-				pictures("tab", tab)
+				icons("tab", tab)
 			}
 		}
 		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
 			kind := "tile"
 			if n["kind"] == "folder" {
 				kind = "folder"
-			} else {
-				var parts []string
-				if r := stripStringField(n, "url"); len(r) > 0 {
-					parts = append(parts, "its address: "+removedWords(r))
-				}
-				if r := stripStringField(n, configdoc.AwayURLKey); len(r) > 0 {
-					parts = append(parts, "its away address: "+removedWords(r))
-				}
-				if len(parts) > 0 {
-					c.addresses = append(c.addresses, place(kind, n, strings.Join(parts, "; ")))
-				}
 			}
-			pictures(kind, n)
+			icons(kind, n)
 			return true
 		})
 	}
 	return c
 }
 
+// placeLabel is how a line names a place: `tile "Name"`, with its dashboard when the file has more than one.
+func placeLabel(kind, name, dashboard string, dashboards int) string {
+	s := fmt.Sprintf("%s %q", kind, trunc(untitled(name), 80))
+	if dashboards > 1 && kind != "dashboard" {
+		s += fmt.Sprintf(" (on %q)", trunc(dashboard, 80))
+	}
+	return s
+}
+
+// listPlaces is up to 8 parts, then how many more.
+func listPlaces(parts []string) string {
+	const max = 8
+	s := strings.Join(parts[:min(len(parts), max)], "; ")
+	if len(parts) > max {
+		s += "; and " + counted.Text(len(parts)-max) + " more"
+	}
+	return s
+}
+
+// secretLines are the import's lines (the preview's and the result's) for the places whose addresses lost a password
+// or key (none when there were none).
+func secretLines(s store.ImportSecrets) []string {
+	var addresses, pictures []string
+	for _, p := range s.Places {
+		label := placeLabel(p.Kind, p.Name, p.Dashboard, s.Dashboards)
+		var parts []string
+		if len(p.Address) > 0 {
+			parts = append(parts, "its address: "+removedWords(p.Address))
+		}
+		if len(p.Away) > 0 {
+			parts = append(parts, "its away address: "+removedWords(p.Away))
+		}
+		if len(parts) > 0 {
+			addresses = append(addresses, label+" ("+strings.Join(parts, "; ")+")")
+		}
+		if len(p.Icon) > 0 {
+			pictures = append(pictures, "the icon of "+label+" ("+removedWords(p.Icon)+")")
+		}
+		if len(p.Background) > 0 {
+			pictures = append(pictures, "the background of "+label+" ("+removedWords(p.Background)+")")
+		}
+	}
+	var out []string
+	if n := len(addresses); n > 0 {
+		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s (each named by what was taken out, never its value): %s. HOPS never keeps one from an import. "+
+			"If an app needs one back, add it by hand: %s, put it back in Address or Away address, and click Save.",
+			countTiles(n), listPlaces(addresses), tileDialogHow))
+	}
+	if n := len(pictures); n > 0 {
+		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s: %s. HOPS copies each picture without it, and never keeps one from an import.",
+			counted.Words(n, "picture", "pictures"), listPlaces(pictures)))
+	}
+	return out
+}
+
 // lines are the import result's lines for what cleanImported did (none when it did nothing). The
 // dashboard is named only when the file has more than one.
 func (c importCleanup) lines(dashboards int) []string {
-	label := func(p cleanedPlace) string {
-		s := fmt.Sprintf("%s %q", p.kind, trunc(untitled(p.name), 80))
-		if dashboards > 1 && p.kind != "dashboard" {
-			s += fmt.Sprintf(" (on %q)", trunc(p.dashboard, 80))
-		}
-		return s
-	}
-	list := func(ps []cleanedPlace, part func(cleanedPlace) string) string {
-		const max = 8
-		var parts []string
-		for _, p := range ps[:min(len(ps), max)] {
-			parts = append(parts, part(p))
-		}
-		s := strings.Join(parts, "; ")
-		if len(ps) > max {
-			s += "; and " + counted.Text(len(ps)-max) + " more"
-		}
-		return s
-	}
-	var out []string
-	if n := len(c.addresses); n > 0 {
-		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s (each named by what was taken out, never its value): %s. HOPS never keeps one from an import. "+
-			"If an app needs one back, add it by hand: %s, put it back in Address or Away address, and click Save.",
-			countTiles(n), list(c.addresses, func(p cleanedPlace) string { return label(p) + " (" + p.detail + ")" }), tileDialogHow))
-	}
-	if n := len(c.pictures); n > 0 {
-		out = append(out, fmt.Sprintf("Not brought in: a password or key in the address of %s: %s. HOPS copies each picture without it, and never keeps one from an import.",
-			counted.Words(n, "picture", "pictures"), list(c.pictures, func(p cleanedPlace) string {
-				kind, what, _ := strings.Cut(p.detail, ": ")
-				return "the " + kind + " of " + label(p) + " (" + what + ")"
-			})))
-	}
+	out := secretLines(store.ImportSecrets{Places: c.secrets.Places, Dashboards: dashboards})
 	if n := len(c.iconSets); n > 0 {
 		each := "each is"
 		if n == 1 {
 			each = "it is"
 		}
+		var parts []string
+		for _, p := range c.iconSets {
+			parts = append(parts, placeLabel(p.kind, p.name, p.dashboard, dashboards)+" ("+trunc(p.detail, 60)+")")
+		}
 		out = append(out, fmt.Sprintf("Not brought in: %s, because %s from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons, Font Awesome and Iconoir can be used): %s. %s",
-			counted.Words(n, "icon", "icons"), each, list(c.iconSets, func(p cleanedPlace) string { return label(p) + " (" + trunc(p.detail, 60) + ")" }), iconSetsNow(c.iconSets)))
+			counted.Words(n, "icon", "icons"), each, listPlaces(parts), iconSetsNow(c.iconSets)))
 	}
 	return out
 }

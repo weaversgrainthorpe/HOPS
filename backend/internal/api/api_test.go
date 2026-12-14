@@ -212,6 +212,7 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 	discoveryOrch := discovery.NewOrchestrator(testScanSink(t, settingsSvc), settingsSvc)
 	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
 	r, router := NewRouter(db, authService, cfg, settingsSvc, time.Now(), discoveryOrch, migration)
+	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
 
 	return r, router, db
 }

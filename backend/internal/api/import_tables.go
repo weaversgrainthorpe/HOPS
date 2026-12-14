@@ -243,6 +243,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 		rows[i] = row
 	}
 	check, nothing := splitConverterNotes(notes)
+	check = append(check, secretLines(p.Secrets)...) // what won't be kept, in the result's words
 	if noFetch {
 		if n := copyBg + copyIcons; n > 0 {
 			check = append(check, lookOnlyNotCopiedWords(n))
@@ -312,6 +313,7 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	sum.Skipped = append(sum.Skipped, im.Skipped...)
 
 	check, nothing := splitConverterNotes(notes)
+	check = append(check, secretLines(im.Secrets)...)
 	missing, unused := importMissingLines(im.Missing)
 	check = append(check, missing...)
 	nothing = append(nothing, unused...)

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"image/color"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 166 (K1, K2, K3, K5): an import never keeps a password or key from an address, in any format.
@@ -40,7 +43,14 @@ func TestImport_NeverKeepsAPasswordOrKey(t *testing.T) {
 			if !strings.Contains(string(b), "SECRET") {
 				t.Fatal("the fixture has no dummy secret")
 			}
-			router, db := setupTestRouter(t)
+			r, router, db := tablesInstall(t, "v2_basic.v31.json")
+			// No test contacts anything outside this computer: a picture at another site is "can't reach", and
+			// each address asked for is kept so a key in one is caught.
+			var asked []string
+			r.importFetch = func(_ context.Context, address string, _ io.Writer) error {
+				asked = append(asked, address)
+				return &store.FetchFailed{Reason: "unreached", Detail: "no network in tests"}
+			}
 			c := newClient(t, router)
 
 			code, preview := c.importFileWith(b, map[string]string{"preview": "true"})
@@ -68,16 +78,21 @@ func TestImport_NeverKeepsAPasswordOrKey(t *testing.T) {
 					t.Errorf("the result doesn't name %s: %s", tile, notes)
 				}
 			}
-			stored, _ := json.Marshal(storedDoc(t, db))
-			if strings.Contains(string(stored), "SECRET") {
+			stored := tablesDump(t, db)
+			if strings.Contains(stored, "SECRET") {
 				t.Errorf("a secret was stored: %s", stored)
 			}
-			if exp := c.export(""); strings.Contains(string(exp), "SECRET") {
+			if exp := c.export("?scope=dashboards"); strings.Contains(string(exp), "SECRET") {
 				t.Errorf("a secret is in the export")
+			}
+			for _, a := range asked {
+				if strings.Contains(a, "SECRET") {
+					t.Errorf("a picture was fetched with its key: %s", a)
+				}
 			}
 			// The rest of each address is kept as written.
 			for _, keep := range []string{"sonarr.example.com", "plain.example.com"} {
-				if strings.Contains(string(b), keep) && !strings.Contains(string(stored), keep) {
+				if strings.Contains(string(b), keep) && !strings.Contains(stored, keep) {
 					t.Errorf("%s was lost", keep)
 				}
 			}
@@ -86,12 +101,12 @@ func TestImport_NeverKeepsAPasswordOrKey(t *testing.T) {
 }
 
 // The HOPS file's own import takes the same step (a tile's address and away address, an icon's and a
-// background's picture address), and a picture is fetched without its key (K2): the site never sees it.
+// background's picture address), and a picture is fetched without its key (K2): the site never sees it. On the
+// tables (phase 3.9 b12s): a 3.x export, whose pictures may be at other websites, and an export of this HOPS, whose
+// tiles' addresses may carry a key typed by hand.
 func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
-	r, h, db := setupTestRouterInDir(t, t.TempDir())
-	_ = r
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
-	seed(t, db)
 
 	var mu sync.Mutex
 	var asked []string
@@ -104,32 +119,32 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 		_, _ = w.Write(pic)
 	}))
 	t.Cleanup(srv.Close)
+	r.importFetch = localSiteFetch(t, srv, nil)
 
-	var env map[string]any
-	if err := json.Unmarshal(c.export(""), &env); err != nil {
+	var cfg configdoc.Obj
+	if err := json.Unmarshal([]byte(outsideDoc(t, outsidePlaces{})), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	cfg := configdoc.Obj(env["config"].(map[string]any))
 	tile := textNode(cfg, 0, "tile")
 	tile["url"] = "https://admin:SECRET-PW@app.example.com/?apikey=SECRET-KEY&view=2"
 	tile[configdoc.AwayURLKey] = "https://away.example.com/?token=SECRET-AWAY"
 	tile["iconUrl"] = srv.URL + "/logo.png?token=SECRET-ICON&size=64"
 	firstDash(cfg)["background"] = configdoc.Obj{"type": "image", "value": srv.URL + "/sky.png?sig=SECRET-BG"}
-	file, _ := json.Marshal(env)
+	file, _ := json.Marshal(map[string]any{"format": "hops-export", "schemaVersion": 3, "config": cfg})
 
 	code, resp := c.importFile(file)
 	if code != 200 || resp["success"] != true {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	raw, _ := json.Marshal(resp)
-	stored, _ := json.Marshal(storedDoc(t, db))
-	for what, s := range map[string]string{"answer": string(raw), "stored dashboards": string(stored)} {
+	stored := tablesDump(t, db)
+	exp := string(c.export("?scope=dashboards"))
+	for what, s := range map[string]string{"answer": string(raw), "stored dashboards": stored, "export": exp} {
 		if strings.Contains(s, "SECRET") {
 			t.Errorf("the %s holds a secret: %s", what, s)
 		}
 	}
 	mu.Lock()
-	defer mu.Unlock()
 	if len(asked) == 0 {
 		t.Fatal("the pictures were never fetched")
 	}
@@ -138,6 +153,7 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 			t.Errorf("a picture was fetched with its key: %s", a)
 		}
 	}
+	mu.Unlock()
 	notes := fmt.Sprint(resp["notCarried"])
 	for _, want := range []string{
 		// R2: each named by what was taken out (the login part, the parameter's name), never its value.
@@ -151,6 +167,67 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 		if !strings.Contains(notes, want) {
 			t.Errorf("the result lacks %q: %s", want, notes)
 		}
+	}
+
+	// An export of this HOPS: a key in a tile's address (typed by hand before it was exported) is taken out too.
+	var v1 map[string]any
+	if err := json.Unmarshal([]byte(exp), &v1); err != nil {
+		t.Fatal(err)
+	}
+	var link map[string]any
+	var linkName string
+	var find func(items []any)
+	find = func(items []any) {
+		for _, x := range items {
+			it, _ := x.(map[string]any)
+			if link != nil || it == nil {
+				return
+			}
+			if l, ok := it["link"].(map[string]any); ok {
+				link, linkName = l, it["name"].(string)
+				return
+			}
+			if f, ok := it["folder"].(map[string]any); ok {
+				find(f["items"].([]any))
+			}
+		}
+	}
+	var linkDash string
+	for _, d := range v1["dashboards"].([]any) {
+		for _, tb := range d.(map[string]any)["tabs"].([]any) {
+			if find(tb.(map[string]any)["items"].([]any)); link != nil && linkDash == "" {
+				linkDash = d.(map[string]any)["name"].(string)
+			}
+		}
+	}
+	if link == nil {
+		t.Fatal("the export has no link tile")
+	}
+	link["url"] = "https://admin:SECRET-PW2@nas.example.com/?api_key=SECRET-KEY2"
+	link["awayUrl"] = "https://away.example.com/?X-Plex-Token=SECRET-AWAY2"
+	file, _ = json.Marshal(v1)
+	if code, preview := c.importFileWith(file, map[string]string{"preview": "true"}); code != 200 ||
+		strings.Contains(fmt.Sprint(preview), "SECRET") ||
+		!strings.Contains(fmt.Sprint(preview["notCarried"]), `tile "`+linkName+`" (on "`+linkDash+`") (its address: the login part and api_key; its away address: X-Plex-Token)`) {
+		t.Errorf("preview of an export of this HOPS: %d %v", code, preview)
+	}
+	code, resp = c.importFile(file)
+	if code != 200 || resp["success"] != true {
+		t.Fatalf("import of an export of this HOPS: %d %v", code, resp)
+	}
+	raw, _ = json.Marshal(resp)
+	stored = tablesDump(t, db)
+	for what, s := range map[string]string{"answer": string(raw), "stored dashboards": stored,
+		"export": string(c.export("?scope=dashboards"))} {
+		if strings.Contains(s, "SECRET") {
+			t.Errorf("after an export of this HOPS, the %s holds a secret: %s", what, s)
+		}
+	}
+	if !strings.Contains(stored, "nas.example.com/") {
+		t.Errorf("the rest of the address was lost: %s", stored)
+	}
+	if notes := fmt.Sprint(resp["notCarried"]); !strings.Contains(notes, `tile "`+linkName+`" (on "`+linkDash+`") (its address: the login part and api_key; its away address: X-Plex-Token)`) {
+		t.Errorf("the result doesn't name the tile: %s", notes)
 	}
 }
 
@@ -248,7 +325,8 @@ func heimdallDatabase(t *testing.T, schema string) []byte {
 }
 
 // I2: a header link with no name is named from its address without the key, and a refused link is
-// quoted without its password (Homer links, Dashy navLinks).
+// quoted without its password (Homer links, Dashy navLinks); on the tables (phase 3.9 b12s), the link's own
+// address keeps no key either.
 func TestImport_HeaderLinksNeverKeepAKey(t *testing.T) {
 	for _, f := range []string{"homer-secrets.yml", "dashy-secrets.yml"} {
 		t.Run(f, func(t *testing.T) {
@@ -256,13 +334,27 @@ func TestImport_HeaderLinksNeverKeepAKey(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			router, db := setupTestRouter(t)
+			r, router, db := tablesInstall(t, "v2_basic.v31.json")
+			// The file's logos are at other websites: "can't reach", and each address asked for is kept.
+			var asked []string
+			r.importFetch = func(_ context.Context, address string, _ io.Writer) error {
+				asked = append(asked, address)
+				return &store.FetchFailed{Reason: "unreached", Detail: "no network in tests"}
+			}
 			code, resp := newClient(t, router).importFile(b)
+			for _, a := range asked {
+				if strings.Contains(a, "SECRET") {
+					t.Errorf("a picture was fetched with its key: %s", a)
+				}
+			}
 			if code != 200 {
 				t.Fatalf("import: %d %v", code, resp)
 			}
-			stored, _ := json.Marshal(storedDoc(t, db))
-			if !strings.Contains(string(stored), `"name":"https://links.example.com/"`) {
+			stored := tablesDump(t, db)
+			if strings.Contains(stored, "SECRET") {
+				t.Errorf("a secret was stored: %s", stored)
+			}
+			if !strings.Contains(stored, `"name":"https://links.example.com/"`) {
 				t.Errorf("the nameless link isn't named from its masked address: %s", stored)
 			}
 			notes := fmt.Sprint(resp["notCarried"])
