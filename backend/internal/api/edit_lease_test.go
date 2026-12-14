@@ -239,10 +239,6 @@ func leaseWrites() []leaseWrite {
 		{"dashboard PUT with its settings", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
 			return putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, currentRev(t, c, "d1"))
 		}},
-		{"import Replace", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
-			file := c.export("?scope=dashboards") // First (d1), Second (d2)
-			return choose(t, c, file, "replace", "skip")
-		}},
 		{"remove unknown fields", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
 			return c.do("POST", "/api/dashboards/d1/unknown-fields/remove", map[string]interface{}{"revision": currentRev(t, c, "d1")})
 		}},
@@ -289,9 +285,14 @@ func TestEditLease_WritesRefusedUnderAnotherToken(t *testing.T) {
 
 // Restore and factory reset replace every dashboard: refused while any lease
 // is live, naming the first and counting the rest; allowed once released.
+// On the tables (phase 3.9 b12u).
 func TestEditLease_RestoreAndResetRefusedWhileAnyLeaseIsLive(t *testing.T) {
-	_, h, a, b, clk := leaseSetup(t)
-	_, _, name := backupsOf(t, b)
+	_, h, a, b, clk := leaseSetupTables(t)
+	code, made := b.do("POST", "/api/backups", map[string]string{"reason": "by-you"})
+	name, _ := made["name"].(string)
+	if code != 200 || name == "" {
+		t.Fatalf("create backup: %d %v", code, made)
+	}
 	take(t, a, "d1", true)
 
 	code, resp := b.do("POST", "/api/backups/"+name, restoreBody)
@@ -362,18 +363,67 @@ func TestEditLease_SameSignInIsNotRefused(t *testing.T) {
 	take(t, a, "d1", true)
 	same := &apiClient{t: t, h: a.h, token: a.token, csrf: a.csrf} // the same sign-in, no token
 	for _, wr := range leaseWrites() {
-		if wr.name == "DELETE" || wr.name == "import Replace" {
-			continue // run last: they end or replace d1
+		if wr.name == "DELETE" {
+			continue // ends d1
 		}
 		if code, resp := wr.do(t, same); code != 200 {
 			t.Fatalf("%s from the holder's own sign-in: %d %v", wr.name, code, resp)
 		}
 	}
-	// Restore and reset: only other sign-ins' leases count.
+	_ = b
+	// Import Replace and the factory reset: TestEditLeaseTables_SameSignInIsNotRefused (on the tables).
+}
+
+// The holder's own sign-in, on the tables (phase 3.9 b12u; was the import Replace and reset parts of
+// TestEditLease_SameSignInIsNotRefused): an import Replace of the dashboard it holds, and a factory reset (only other
+// sign-ins' leases count), are not refused.
+func TestEditLeaseTables_SameSignInIsNotRefused(t *testing.T) {
+	_, _, a, _, _ := leaseSetupTables(t)
+	take(t, a, "d1", true)
+	same := &apiClient{t: t, h: a.h, token: a.token, csrf: a.csrf} // the same sign-in, no token
+	if code, resp := chooseTables(t, same, same.export("?scope=dashboards"), "replace", "skip", "skip"); code != 200 {
+		t.Fatalf("import Replace from the holder's own sign-in: %d %v", code, resp)
+	}
 	if code, resp := same.do("POST", "/api/config/reset", nil); code != 200 {
 		t.Fatalf("reset from the holder's own sign-in: %d %v", code, resp)
 	}
-	_ = b
+}
+
+// An import Replace is refused with the words while another token holds the lease (nothing changed), and goes ahead
+// under the holder's own token, after a release and after an expiry (phase 3.9 b12u; was the "import Replace" row of
+// TestEditLease_WritesRefusedUnderAnotherToken, on the old copy).
+func TestEditLeaseTables_ImportReplaceRefusedUnderAnotherToken(t *testing.T) {
+	for _, then := range []string{"same token", "release", "expiry"} {
+		t.Run(then, func(t *testing.T) {
+			r, _, a, b, clk := leaseSetupTables(t)
+			take(t, a, "d1", true)
+			replace := func() (int, map[string]interface{}) {
+				return chooseTables(t, b, b.export("?scope=dashboards"), "replace", "skip", "skip")
+			}
+			before := tablesDump(t, r.storeDB)
+			code, resp := replace() // no token
+			assertLeaseRefusal(t, "import Replace without a token", code, resp, wantRefusal)
+			b.lease = strings.Repeat("cd", 16) // someone else's token
+			code, resp = replace()
+			assertLeaseRefusal(t, "import Replace under another token", code, resp, wantRefusal)
+			if tablesDump(t, r.storeDB) != before {
+				t.Fatal("a refused import Replace changed the dashboards")
+			}
+			switch then {
+			case "same token":
+				b.lease = a.lease
+			case "release":
+				release(t, a, "d1")
+				b.lease = ""
+			case "expiry":
+				clk.add(editLeaseRenewWindow)
+				b.lease = ""
+			}
+			if code, resp := replace(); code != 200 {
+				t.Fatalf("import Replace after %s: %d %v", then, code, resp)
+			}
+		})
+	}
 }
 
 // Review I-1: a lease that lapsed through idleness is not revived by a renewal without a change,

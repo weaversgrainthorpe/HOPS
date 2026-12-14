@@ -11,10 +11,12 @@ import (
 	"image/png"
 	"io"
 	"mime/multipart"
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -361,4 +363,21 @@ func blockedNameFetch() store.Fetch {
 	return func(ctx context.Context, address string, w io.Writer) error {
 		return fetchOutsidePicture(ctx, address, w, lookup)
 	}
+}
+
+// leaseSetupTables is leaseSetup on the tables (phase 3.9 b12u): the dashboards "First" (d1, renamed in the tables)
+// and two more (d2, d3), a fake clock at 10:42, and two sign-ins, a on Chrome on Windows and b on Firefox on Linux.
+func leaseSetupTables(t *testing.T) (*Router, http.Handler, *apiClient, *apiClient, *fakeClock) {
+	t.Helper()
+	r, h, _ := tablesInstall(t, "v2_messy.v31.json")
+	if _, err := r.storeDB.Exec(`UPDATE dashboards SET name = 'First' WHERE id = 'd1'`); err != nil {
+		t.Fatal(err)
+	}
+	clk := &fakeClock{t: time.Date(2026, 11, 13, 10, 42, 0, 0, time.Local)}
+	r.leases.now = clk.now
+	a := newClient(t, h)
+	a.ua = chromeOnWindows
+	b := newClient(t, h)
+	b.ua = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+	return r, h, a, b, clk
 }

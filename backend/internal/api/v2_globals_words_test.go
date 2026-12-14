@@ -87,7 +87,7 @@ func TestAnImportsDefaultViewLineNamesTheDashboardAsItIsNow(t *testing.T) {
 		t.Fatalf("no Default view line: %q", all)
 		return ""
 	}
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v3_full_fields.json") // on the tables (phase 3.9 b12u): no "Home" or "Work" here
 	c := newClient(t, router)
 	file := customGlobals() // the dashboards "Home" (/home) and "Work" (/work); Default view "/work"
 
@@ -116,7 +116,7 @@ func TestAnImportsDefaultViewLineNamesTheDashboardAsItIsNow(t *testing.T) {
 			`Dashboards, click To the top on the row of "Work", then click Save.`},
 		{"Skip", []string{"replace", "skip"}, opened + `, which wasn't imported. Nothing to do.`},
 	} {
-		code, resp := choose(t, c, file, f.choices...)
+		code, resp := chooseTables(t, c, file, f.choices...)
 		if code != 200 {
 			t.Fatalf("%s: %d %v", f.name, code, resp)
 		}
