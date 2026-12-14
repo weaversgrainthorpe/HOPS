@@ -1089,15 +1089,11 @@ func untitled(name string) string {
 
 // handleImportConfig is POST /api/config/import (and its preview): a HOPS export, a HOPS 2 file, or a Homer, Dashy or
 // Heimdall file, imported into the tables in one transaction (importOnTables, import_tables.go). A router without the
-// tables (only a test builds one) answers a plain 500, never a panic.
+// tables (only a test builds one) answers a plain 500, never a panic, after the checks every import gets first (HOPS
+// starting, the upload limit, a backup or archive named as such).
 func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if r.storeDB == nil {
-		slog.Error("import: asked of a router without its tables", "component", "import")
-		writeJSONError(w, scanNoTablesWords("Couldn't import the file"), http.StatusInternalServerError)
 		return
 	}
 	if !r.migrationGuard(w, req) {
@@ -1133,6 +1129,11 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// A backup or other archive is named as such, never "unknown format".
 	if why := notADashboardFile(fileData); why != "" {
 		writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
+		return
+	}
+	if r.storeDB == nil {
+		slog.Error("import: asked of a router without its tables", "component", "import")
+		writeJSONError(w, scanNoTablesWords("Couldn't import the file"), http.StatusInternalServerError)
 		return
 	}
 	r.importOnTables(w, req, fileData, importFileName, autoMatchIcons) // the tables hold the dashboards (import_tables.go)
