@@ -306,3 +306,45 @@ func loadTestdata(t *testing.T, path string) configdoc.Obj {
 	}
 	return o
 }
+
+// exportedDashboards is every dashboard of an export of this HOPS (all dashboards), decoded.
+func exportedDashboards(t *testing.T, c *apiClient) []map[string]any {
+	t.Helper()
+	var file map[string]any
+	if err := json.Unmarshal(c.export("?scope=dashboards"), &file); err != nil {
+		t.Fatal(err)
+	}
+	var out []map[string]any
+	for _, d := range exportListsOf(t, file)["dashboards"].([]any) {
+		out = append(out, d.(map[string]any))
+	}
+	return out
+}
+
+// linkTileDepths is every link tile of an exported dashboard d, in order, as "depth:name" (1 for a tile in a tab's
+// folder, 0 for one on the tab itself).
+func linkTileDepths(d map[string]any) []string {
+	var out []string
+	var walk func(items []any, depth int)
+	walk = func(items []any, depth int) {
+		for _, x := range items {
+			it, _ := x.(map[string]any)
+			if it == nil {
+				continue
+			}
+			if _, ok := it["link"].(map[string]any); ok {
+				out = append(out, fmt.Sprintf("%d:%v", depth, it["name"]))
+			}
+			if f, ok := it["folder"].(map[string]any); ok {
+				items, _ := f["items"].([]any)
+				walk(items, depth+1)
+			}
+		}
+	}
+	tabs, _ := d["tabs"].([]any)
+	for _, tb := range tabs {
+		items, _ := tb.(map[string]any)["items"].([]any)
+		walk(items, 0)
+	}
+	return out
+}
