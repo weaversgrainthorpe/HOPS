@@ -121,20 +121,6 @@ func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
 	}
 }
 
-// noticeKinds is the kinds of db's stored notices, with their subjects, in one line.
-func noticeKinds(t *testing.T, db *sql.DB) string {
-	t.Helper()
-	ns, err := store.ListNotices(context.Background(), db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, n := range ns {
-		out = append(out, n.Kind+":"+n.Subject)
-	}
-	return strings.Join(out, ",")
-}
-
 // Nothing staged: nothing happens, and nothing is said.
 func TestAStartWithNoRestoreStagedDoesNothing(t *testing.T) {
 	dir := switchedInstall(t)

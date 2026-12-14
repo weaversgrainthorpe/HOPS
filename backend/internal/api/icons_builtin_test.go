@@ -52,17 +52,6 @@ func noDashboardIconsFetch(t *testing.T, looked func() []string) {
 	}
 }
 
-func iconNamed(doc configdoc.Obj, name string) string {
-	var icon string
-	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["name"] == name {
-			icon, _ = n["iconUrl"].(string)
-		}
-		return true
-	})
-	return icon
-}
-
 // Homer and Dashy files with a jsDelivr Dashboard Icons address: the built-in icon, never fetched,
 // never copied into Your icons, never listed as not copied.
 func TestIconBuiltIn_HomerAndDashyImport(t *testing.T) {

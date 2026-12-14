@@ -18,7 +18,6 @@ import (
 var (
 	tilePlace   = Place{Kind: KindLink, Name: "Media server", Dashboard: "Home", Tab: "Apps"}
 	folderPlace = Place{Kind: KindFolder, Name: "Tools", Dashboard: "Home", Tab: "Apps"}
-	notePlace   = Place{Kind: KindNote, Name: "Shopping", Dashboard: "Home", Tab: "Apps"}
 	tabPlace    = Place{Kind: PlaceTab, Name: "Apps", Dashboard: "Home", Tab: "Apps"}
 	dashPlace   = Place{Kind: PlaceDashboard, Name: "Home", Dashboard: "Home"}
 )

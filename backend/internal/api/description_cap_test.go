@@ -125,23 +125,3 @@ func importRefusedWithTables(t *testing.T, r *Router, c *apiClient, db *sql.DB, 
 		t.Error("the stored dashboards changed or a backup was kept")
 	}
 }
-
-// importRefusedWith imports data and wants a 400 naming every want, with the
-// stored config unchanged.
-func importRefusedWith(t *testing.T, c *apiClient, db *sql.DB, data []byte, wants ...string) {
-	t.Helper()
-	before := storedRaw(db)
-	code, resp := c.importFile(data)
-	msg, _ := resp["error"].(string)
-	if code != 400 {
-		t.Fatalf("import: %d %v, want 400", code, resp)
-	}
-	for _, w := range wants {
-		if !strings.Contains(msg, w) {
-			t.Errorf("error %q does not mention %s", msg, w)
-		}
-	}
-	if storedRaw(db) != before {
-		t.Error("config row changed")
-	}
-}

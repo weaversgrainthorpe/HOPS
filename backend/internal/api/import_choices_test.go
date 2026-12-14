@@ -2,38 +2,15 @@ package api
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"os"
 	"runtime"
 	"runtime/debug"
-	"sort"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
-
-// newDash creates a dashboard through the API and returns its id.
-func newDash(t *testing.T, c *apiClient, name, path string) string {
-	t.Helper()
-	code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": name, "path": path})
-	if code != 200 {
-		t.Fatalf("create %s: %d %v", name, code, resp)
-	}
-	return resp["id"].(string)
-}
-
-func dashByName(doc configdoc.Obj, name string) configdoc.Obj {
-	for _, d := range dashList(doc) {
-		if d["name"] == name {
-			return d
-		}
-	}
-	return nil
-}
 
 // choicesField sends choices with no clash targets (each ""): enough for a
 // refusal test; choose sends the targets a preview gave, as the dialog does.
@@ -41,56 +18,6 @@ func choicesField(cs ...string) map[string]string {
 	b, _ := json.Marshal(cs)
 	ts, _ := json.Marshal(make([]string, len(cs)))
 	return map[string]string{"choices": string(b), "targets": string(ts)}
-}
-
-// previewTargets previews file and returns each row's clash id ("" for none).
-func previewTargets(t *testing.T, c *apiClient, file []byte) []string {
-	t.Helper()
-	code, resp := c.importFileWith(file, map[string]string{"preview": "true"})
-	if code != 200 {
-		t.Fatalf("preview: %d %v", code, resp)
-	}
-	var out []string
-	for _, r := range resp["dashboards"].([]interface{}) {
-		id := ""
-		if cl, ok := r.(map[string]interface{})["clash"].(map[string]interface{}); ok {
-			id = cl["id"].(string)
-		}
-		out = append(out, id)
-	}
-	return out
-}
-
-// choose previews file, then imports it with cs and the preview's targets.
-func choose(t *testing.T, c *apiClient, file []byte, cs ...string) (int, map[string]interface{}) {
-	t.Helper()
-	b, _ := json.Marshal(cs)
-	ts, _ := json.Marshal(previewTargets(t, c, file))
-	return c.importFileWith(file, map[string]string{"choices": string(b), "targets": string(ts)})
-}
-
-func storedJSON(t *testing.T, db *sql.DB) string {
-	t.Helper()
-	b, _ := json.Marshal(storedDoc(t, db))
-	return string(b)
-}
-
-// delDash deletes a dashboard at its stored revision.
-func delDash(t *testing.T, c *apiClient, db *sql.DB, id string) {
-	t.Helper()
-	rev, _ := intRevision(storedDashboards(storedDoc(t, db))[id]["revision"])
-	if code, resp := c.do("DELETE", fmt.Sprintf("/api/dashboards/%s?revision=%d", id, rev), nil); code != 200 {
-		t.Fatalf("delete %s: %d %v", id, code, resp)
-	}
-}
-
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // peakRSS is this process's peak resident memory in bytes (Linux VmHWM), or 0 when unknown.

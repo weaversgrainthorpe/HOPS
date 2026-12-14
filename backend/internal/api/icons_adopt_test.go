@@ -302,23 +302,3 @@ func TestAdoptUnreadableFolderIsANoticeAboutTheFolder(t *testing.T) {
 		t.Errorf("adopted after the fix: %+v", rows)
 	}
 }
-
-func importWithIcon(t *testing.T, c *apiClient, file, tileName string) (int, map[string]any) {
-	t.Helper()
-	v2 := map[string]any{
-		"dashboards": []any{map[string]any{
-			"id": "imp-" + file, "name": "Imported " + file, "path": "/imported-" + strings.TrimSuffix(file, ".png"),
-			"tabs": []any{map[string]any{
-				"id": "imptab-" + file, "name": "Main", "order": 0,
-				"groups": []any{map[string]any{"id": "g-" + file, "name": "G", "entries": []any{
-					map[string]any{"id": "e-" + file, "name": tileName, "url": "http://g.invalid", "iconUrl": "/icons/" + file},
-				}}},
-			}},
-		}},
-		"assets": map[string]any{
-			"/icons/" + file: map[string]any{"contentType": "image/png", "data": base64.StdEncoding.EncodeToString(pngBytes(t))},
-		},
-	}
-	b, _ := json.Marshal(v2)
-	return c.importFile(b)
-}

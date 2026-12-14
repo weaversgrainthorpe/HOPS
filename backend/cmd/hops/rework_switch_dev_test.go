@@ -3,11 +3,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
-	"image"
-	"image/png"
 	"io"
 	"io/fs"
 	"os"
@@ -590,16 +587,6 @@ func TestSwitchNeedsAReleaseNumber(t *testing.T) {
 	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "doesn't know its own version") || len(safetyBackups(t, dir)) != 0 {
 		t.Fatalf("%+v", sw.Outcome)
 	}
-}
-
-// realPNG is a whole, one-pixel PNG.
-func realPNG(t *testing.T) []byte {
-	t.Helper()
-	var b bytes.Buffer
-	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
-		t.Fatal(err)
-	}
-	return b.Bytes()
 }
 
 // R3.6c fix round 2 (S9): older data's first start on the new tables adds the 3.2 Sample once, beside the

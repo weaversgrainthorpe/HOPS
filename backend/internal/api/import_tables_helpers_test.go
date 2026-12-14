@@ -112,19 +112,6 @@ func assertUniqueIDs(t *testing.T, doc configdoc.Obj) {
 	}
 }
 
-func counts(d configdoc.Obj) (tabs, folders, tiles int) {
-	tabs = len(d["tabs"].([]any))
-	configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["kind"] == "folder" {
-			folders++
-		} else if n["kind"] == "tile" {
-			tiles++
-		}
-		return true
-	})
-	return
-}
-
 // v3ExportOf wraps a v3 config in an export envelope.
 func v3ExportOf(t *testing.T, cfg map[string]interface{}) []byte {
 	t.Helper()
@@ -274,18 +261,6 @@ func v2File(dashes ...map[string]interface{}) []byte {
 	}
 	b, _ := json.Marshal(map[string]interface{}{"dashboards": l})
 	return b
-}
-
-// fileDash returns the dashboard called name in an export envelope.
-func fileDash(t *testing.T, env map[string]interface{}, name string) configdoc.Obj {
-	t.Helper()
-	for _, d := range env["config"].(map[string]interface{})["dashboards"].([]interface{}) {
-		if dm := d.(map[string]interface{}); dm["name"] == name {
-			return dm
-		}
-	}
-	t.Fatalf("no dashboard %q in the file", name)
-	return nil
 }
 
 // stringsOf is v's items as text (a list in an answer).

@@ -1330,14 +1330,6 @@ func settingsDBOf(t *testing.T, r *Router) *sql.DB {
 	return db.(*sql.DB)
 }
 
-// setSetting saves one setting as the Settings page does.
-func setSetting(t *testing.T, r *Router, key, value string) {
-	t.Helper()
-	if _, err := r.settings.Set(context.Background(), key, value); err != nil {
-		t.Fatalf("set %s=%q: %v", key, value, err)
-	}
-}
-
 // rawSettingPrefix marks a seeded row written straight into the settings row's column (or, as
 // "raw:trusted_proxies", into that list), past the service's check and the database's own rules: a saved value
 // this HOPS can't use (one another release wrote, or another program).

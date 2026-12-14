@@ -50,22 +50,3 @@ func TestPut_FolderItemSizingOtherValuesRefused(t *testing.T) {
 		}
 	}
 }
-
-// putSmallOwnFolder adds to d1's tab an own-size folder of Small tiles in a
-// 4×6 box (the Small minimum), clear of everything, named name.
-func putSmallOwnFolder(t *testing.T, c *apiClient, name string) {
-	t.Helper()
-	d := v3Body(t, c, "d1")
-	root := rootOf(d)
-	kids := root["children"].([]interface{})
-	root["children"] = append(kids, map[string]interface{}{
-		"id": "smallown", "kind": "folder", "name": name, "display": "expanded", "size": "medium",
-		"contentSize": "small", "itemSizing": "own",
-		"placement": map[string]interface{}{"x": 40, "y": 60, "w": 4, "h": 6},
-		"content": map[string]interface{}{"children": []interface{}{map[string]interface{}{
-			"id": "s1", "kind": "tile", "type": "link", "name": "S1", "url": "http://s1.invalid", "openMode": "newtab", "size": "small"}}},
-	})
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
-		t.Fatalf("put: %d %v", code, resp)
-	}
-}

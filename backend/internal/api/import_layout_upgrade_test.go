@@ -52,18 +52,6 @@ func showcase31(t *testing.T) map[string]any {
 	return env
 }
 
-// tabPlacements maps each tab-level item id to its placement.
-func tabPlacements(d configdoc.Obj) map[string]configdoc.Obj {
-	out := map[string]configdoc.Obj{}
-	for _, tb := range d["tabs"].([]any) {
-		for _, ch := range tb.(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any) {
-			n := ch.(configdoc.Obj)
-			out[n["id"].(string)] = n["placement"].(configdoc.Obj)
-		}
-	}
-	return out
-}
-
 // A 3.1 export (layout version 2, with what 3.1 could hold and 3.2 refuses) imports on the tables, one dashboard or
 // a full export; store TestImportOldFilesGiveTheUpgradesRows checks its rows are the in-place upgrade's (placements
 // doubled to 48 columns, inner folders closed).

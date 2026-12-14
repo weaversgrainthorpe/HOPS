@@ -135,25 +135,6 @@ func TestShowcase_IsEditable(t *testing.T) {
 	}
 }
 
-// findNode returns the node with id anywhere in dashboard d.
-func findOne(d configdoc.Obj, id string) configdoc.Obj {
-	var out configdoc.Obj
-	configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["id"] == id {
-			out = n
-			return false
-		}
-		return true
-	})
-	return out
-}
-
-func contentKids(f configdoc.Obj) []any {
-	c, _ := f["content"].(configdoc.Obj)
-	k, _ := c["children"].([]any)
-	return k
-}
-
 // No non-test Go code references the retired legacy machinery.
 func TestNoLegacyReferencesInBackend(t *testing.T) {
 	banned := []string{"ToLegacy", "FromLegacy", "LegacyCache", "LegacyEditable", "v3Only", "V3Only", "dashboardRevisions", "applyLegacyView", "TabPanel"}

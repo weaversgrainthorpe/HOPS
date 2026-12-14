@@ -111,8 +111,6 @@ func asFloat(x interface{}) (float64, bool) {
 	return 0, false
 }
 
-func toString(x interface{}) string { return fmt.Sprint(x) }
-
 // An import with a bad maxTiles is refused the same way (a 400 naming the
 // folder's field), and nothing is written. On the tables (phase 3.9 b12v): an
 // older HOPS 3 export whose folder has maxTiles.rows 0.

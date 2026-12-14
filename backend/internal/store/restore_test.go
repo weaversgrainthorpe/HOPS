@@ -592,22 +592,6 @@ func reportLineWords(t *testing.T, db *sql.DB, kind string) string {
 	return strings.Join(out, " | ")
 }
 
-// shownWords is the words of db's notices of kind, joined.
-func shownWords(t *testing.T, db *sql.DB, kind string) string {
-	t.Helper()
-	ns, err := ListNotices(context.Background(), db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, n := range ns {
-		if n.Kind == kind {
-			out = append(out, n.Words)
-		}
-	}
-	return strings.Join(out, " | ")
-}
-
 // shownLines is the words of the list lines of db's notices of kind, joined.
 func shownLines(t *testing.T, db *sql.DB, kind string) string {
 	t.Helper()
