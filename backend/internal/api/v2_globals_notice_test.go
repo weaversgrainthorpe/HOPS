@@ -129,7 +129,7 @@ func notCarriedLines(resp map[string]interface{}) []string {
 }
 
 func TestImport_V2GlobalsNotCarried(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json") // on the tables (phase 3.9 b12w)
 	c := newClient(t, router)
 
 	code, preview := c.importFileWith(customGlobals(), map[string]string{"preview": "true"})
@@ -166,7 +166,7 @@ func TestImport_V2GlobalsNotCarried(t *testing.T) {
 }
 
 func TestImport_V2GlobalsAtDefaultsNotListed(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json") // on the tables (phase 3.9 b12w)
 	c := newClient(t, router)
 	code, resp := c.importFile(defaultGlobals())
 	if code != 200 {

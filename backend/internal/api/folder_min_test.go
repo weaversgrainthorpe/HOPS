@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -39,8 +40,10 @@ func TestPut_UndersizedFolderBoxRefused(t *testing.T) {
 
 // A v2 import converts every group to at least its minimum box, so nothing
 // needs enlarging; the result still carries the (empty) list.
+// On the tables (phase 3.9 b12w): a HOPS 2 group of a third's width comes in no smaller than its least size, and the
+// result says no folder was made bigger.
 func TestImport_V2GroupsAreNeverUndersized(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 	v2 := []byte(`{"dashboards":[{"id":"x","name":"X","path":"/x","order":0,"tabs":[{"id":"t","name":"T","order":0,
 	  "groups":[{"id":"g","name":"Media","order":0,"width":"third","entries":[{"id":"e","name":"A","url":"https://a","order":0}]}]}]}]}`)
@@ -48,14 +51,26 @@ func TestImport_V2GroupsAreNeverUndersized(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	if l, ok := resp["foldersEnlarged"].([]interface{}); !ok || len(l) != 0 {
-		t.Errorf("foldersEnlarged %v, want an empty list", resp["foldersEnlarged"])
+	for _, l := range stringsOf(resp["changes"]) {
+		if strings.Contains(l, "too narrow") || strings.Contains(l, "too short") || strings.Contains(l, "too small") {
+			t.Errorf("a folder was made bigger: %q", l)
+		}
 	}
-	ds := dashList(storedDoc(t, db))
-	g := ds[len(ds)-1]["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
-	mw, mh := configdoc.FolderMinCellsOf(g)
-	if _, _, w, h, _ := rect(g["placement"]); w < float64(mw) || h < float64(mh) {
-		t.Errorf("converted box %v×%v below its minimum %d×%d", w, h, mw, mh)
+	var out map[string]any
+	if err := json.Unmarshal(exportOf(t, r, idOf(t, r, "X")), &out); err != nil {
+		t.Fatal(err)
+	}
+	d := out["content"].(map[string]any)["dashboards"].([]any)[0].(map[string]any)
+	g := d["tabs"].([]any)[0].(map[string]any)["items"].([]any)[0].(map[string]any)
+	f := g["folder"].(map[string]any)
+	if g["kind"] != "folder" || f["contentSize"] != "medium" || len(f["items"].([]any)) != 1 {
+		t.Fatalf("not the one Medium folder with one tile: %v", g)
+	}
+	mw, mh := configdoc.FolderMinCellsOf(configdoc.Obj{"contentSize": "medium",
+		"content": configdoc.Obj{"children": []any{configdoc.Obj{"kind": "tile"}}}})
+	p := g["placement"].(map[string]any)
+	if w, h := num(p["w"]), num(p["h"]); w < float64(mw) || h < float64(mh) {
+		t.Errorf("converted folder %v×%v below its minimum %d×%d", w, h, mw, mh)
 	}
 }
 

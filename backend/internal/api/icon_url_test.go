@@ -1,14 +1,17 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // A tile's, folder's or tab's iconUrl is one of the forms HOPS writes (an
@@ -137,34 +140,55 @@ func TestImport_FixturesWithIconURLsImport(t *testing.T) {
 	})
 }
 
+// On the tables (phase 3.9 b12w). v3: decided (controller, b12n): the tables keep pictures by content and a file's
+// picture address is only a name, never a place written to, so "/icons/../../../x.png" is no longer refused; the
+// picture isn't in the file, so the tile is listed under Check these and shows HOPS's plain icon, and nothing of that
+// address is kept. v2: an outside picture in any form is copied in once or removed and listed (Task 195), never a
+// refusal of the whole import.
 func TestImport_UnsafeIconURLRefused(t *testing.T) {
 	t.Run("v3", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
-		seed(t, db)
-		var env map[string]any
-		if err := json.Unmarshal(c.export(""), &env); err != nil {
-			t.Fatal(err)
-		}
-		cfg := env["config"].(map[string]any)
+		cfg := v3CfgOf(t, "v2_basic.v31.json")
 		tile := textNode(configdoc.Obj(cfg), 0, "tile")
 		tile["iconUrl"] = "/icons/../../../x.png"
-		importRefusedWith(t, c, db, v3ExportOf(t, cfg), "Not imported", `"First"`, `tile "`+tile["name"].(string)+`"`, "icon")
+		code, resp := c.importFile(v3ExportOf(t, cfg))
+		if code != 200 {
+			t.Fatalf("import: %d %v", code, resp)
+		}
+		want := `The icon "x.png" couldn't be added: it isn't in the file. Dashboard "Home (2)", tab "Main": the tile "` +
+			tile["name"].(string) + `" in the folder "Full" now shows HOPS's plain icon.`
+		if got := strings.Join(stringsOf(resp["notCarried"]), "\n"); !strings.Contains(got, want) {
+			t.Errorf("notCarried %q, want it to hold %q", got, want)
+		}
+		if b, _ := json.Marshal(exportAllOf(t, r)); strings.Contains(string(b), "x.png") || strings.Contains(string(b), "..") {
+			t.Errorf("the export holds the file's picture address: %s", b)
+		}
 	})
 	t.Run("v2", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
+		// The website can't be reached: a stub that contacts nothing, recording what was asked for.
+		var asked []string
+		r.importFetch = func(_ context.Context, address string, _ io.Writer) error {
+			asked = append(asked, address)
+			return &store.FetchFailed{Reason: "unreached", Detail: "a test stub"}
+		}
 		c := newClient(t, router)
 		d := v2Dash("a", "Alpha", "/alpha")
 		g := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})
 		g["entries"].([]interface{})[0].(map[string]interface{})["iconUrl"] = "//tracker.example/p.gif"
-		// Task 195 (controller ruling): an outside picture in any form is copied in once or removed and
-		// listed, never a refusal of the whole import.
 		code, resp := c.importFile(v2File(d))
-		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), "//tracker.example/p.gif") {
+		if code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), "HOPS couldn't copy 1 picture") {
 			t.Fatalf("import: %d %v", code, resp["notCarried"])
 		}
-		if strings.Contains(storedDocJSON(t, db), "tracker.example") {
+		if b, _ := json.Marshal(exportAllOf(t, r)); strings.Contains(string(b), "tracker.example") {
 			t.Error("the outside icon was stored")
+		}
+		if len(asked) == 0 || !strings.HasSuffix(asked[0], "//tracker.example/p.gif") {
+			t.Errorf("the import asked for %q, want the outside picture", asked)
+		}
+		if got := fmt.Sprint(removedList(t, c)); !strings.Contains(got, "//tracker.example/p.gif") {
+			t.Errorf("Removed pictures doesn't list the address: %s", got)
 		}
 	})
 }

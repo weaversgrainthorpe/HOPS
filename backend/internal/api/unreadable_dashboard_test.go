@@ -20,29 +20,26 @@ const unplacedDash = `{"id": "pz", "name": "Probe", "path": "/pz", "revision": 1
 		 "placement": {"x": 0, "y": 0, "w": 10, "h": 8}, "content": {"children": []}},
 		{"id": "pz-a", "kind": "tile", "name": "A", "url": "http://a"}]}}]}`
 
-// Importing it is a 400 naming the node, and nothing is written.
+// Importing it is a 400 naming the node, and nothing is written. On the tables (phase 3.9 b12w): an older HOPS 3 export.
 func TestImport_V3NodeWithoutPlacementIs400(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	seed(t, db)
 	var d map[string]interface{}
 	if err := json.Unmarshal([]byte(unplacedDash), &d); err != nil {
 		t.Fatal(err)
 	}
-	var before string
-	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
+	before, backups := tablesDump(t, db), backupsMade(t, r)
 	logs := problemLog(t)
 	code, resp := c.importFile(v3ExportOf(t, map[string]interface{}{"layoutVersion": configdoc.LayoutVersion, "dashboards": []interface{}{d}}))
 	if code != 400 {
 		t.Fatalf("got %d %v, want 400", code, resp)
 	}
+	t.Logf("REFUSAL %v", resp["error"])
 	// Named in the log (HOPS's own check's problem: review 3.6c list r17, R17-2), the refusal in plain words.
 	refusedByTheCheck(t, "import", fmt.Sprint(resp["error"]), logs, "pz-a")
 	refusedByTheCheck(t, "import", fmt.Sprint(resp["error"]), logs, "placement")
-	var after string
-	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&after)
-	if before != after {
-		t.Error("config row changed")
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Error("a refused import changed the stored dashboards or kept a backup")
 	}
 	if code, v := c.do("GET", "/api/config", nil); code != 200 {
 		t.Fatalf("GET /api/config after refused import: %d %v", code, v)
