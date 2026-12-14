@@ -103,7 +103,11 @@ func backgroundShows(u PictureUse) string {
 		case PlaceTab:
 			return whereWords(p) + ": the tab's slideshow goes on without it"
 		}
-		return whereWords(p) + ": the slideshow of " + thingWords(p) + " goes on without it"
+		// The slideshow is the background: "the slideshow of the folder", never "of the background of the folder"
+		// (as the old import and the upgrade's lines say it; b12n).
+		thing := p
+		thing.Part = ""
+		return whereWords(p) + ": the slideshow of " + thingWords(thing) + " goes on without it"
 	}
 	switch p.Kind {
 	case PlaceDashboard, PlaceTab:

@@ -17,31 +17,53 @@ import (
 // the preview's "What it will leave out" is ordered by need; the no-dashboards refusal opens like its sisters; what
 // came in has a subject; and a dialog import's lead is counted like the one without choices.
 
-// picturesDoc is one dashboard, as an import holds it once read: its background, two tabs, tiles and a folder, each
-// using a picture of the file.
+// picturesDoc is one dashboard as a 3.0/3.1 export holds it (a valid 3.x document: schemaVersion 3, layoutVersion 2,
+// each tab's root of 24 columns with its items placed on that grid, a folder's own items in its content; the shape of
+// configdoc/testdata/v3_showcase_export.json): its background, two tabs, tiles and a folder, each using a picture of the
+// file. Phase 3.9 b12n: it is imported on the tables (it was an old-copy document with no placements).
 func picturesDoc() []configdoc.Obj {
-	tile := func(id, name, icon string) configdoc.Obj {
-		return configdoc.Obj{"id": id, "name": name, "iconUrl": icon}
+	tile := func(id, name, icon string, x, y int) configdoc.Obj {
+		return configdoc.Obj{"kind": "tile", "id": id, "name": name, "url": "http://" + id + ".invalid", "iconUrl": icon,
+			"size": "medium", "placement": configdoc.Obj{"x": x, "y": y, "w": 2, "h": 2}}
+	}
+	inFolder := func(id, name, icon string) configdoc.Obj {
+		return configdoc.Obj{"kind": "tile", "id": id, "name": name, "url": "http://" + id + ".invalid", "iconUrl": icon, "size": "medium"}
 	}
 	return []configdoc.Obj{{
-		"id": "home", "name": "Home", "path": "/home",
+		"id": "home", "name": "Home", "path": "/home", "order": 0,
 		"background": configdoc.Obj{"type": "image", "value": "/backgrounds/dash.jpg"},
 		"tabs": []any{
-			configdoc.Obj{"id": "main", "name": "Main",
+			configdoc.Obj{"id": "main", "name": "Main", "order": 0,
 				"background": configdoc.Obj{"type": "image", "value": "/backgrounds/garage.jpg"},
-				"root": configdoc.Obj{"children": []any{
-					tile("t1", "Router", "/icons/broken.png"),
-					tile("t2", "NAS", "/icons/shared.png"),
-					tile("t3", "Pi", "/icons/shared.png"),
-					configdoc.Obj{"id": "f1", "kind": "folder", "name": "Tools", "iconUrl": "/icons/fold.png",
+				"root": configdoc.Obj{"columns": 24, "children": []any{
+					tile("t1", "Router", "/icons/broken.png", 0, 0),
+					tile("t2", "NAS", "/icons/shared.png", 2, 0),
+					tile("t3", "Pi", "/icons/shared.png", 4, 0),
+					configdoc.Obj{"kind": "folder", "id": "f1", "name": "Tools", "iconUrl": "/icons/fold.png",
+						"display": "expanded", "size": "medium", "contentSize": "medium", "showTitle": true,
+						"placement":  configdoc.Obj{"x": 0, "y": 2, "w": 12, "h": 6},
 						"background": configdoc.Obj{"type": "slideshow", "images": []any{"/backgrounds/a.jpg", "/backgrounds/b.jpg"}},
-						"content":    configdoc.Obj{"children": []any{tile("t4", "Plex", "/api/icons/dashboard/no-such-icon-r12.svg")}}},
+						"content":    configdoc.Obj{"children": []any{inFolder("t4", "Plex", "/api/icons/dashboard/no-such-icon-r12.svg")}}},
 				}}},
-			configdoc.Obj{"id": "media", "name": "Media", "iconUrl": "/icons/tabicon.png",
+			configdoc.Obj{"id": "media", "name": "Media", "order": 1, "iconUrl": "/icons/tabicon.png",
 				"background": configdoc.Obj{"type": "image", "value": "/presets/gone-r12.jpg"},
-				"root":       configdoc.Obj{"children": []any{tile("t5", "Jelly", "/weird/x.png")}}},
+				"root":       configdoc.Obj{"columns": 24, "children": []any{tile("t5", "Jelly", "/weird/x.png", 0, 0)}}},
 		},
 	}}
+}
+
+// picturesExport is a 3.x export of dashboards (picturesDoc's shape) carrying assets and listing missing.
+func picturesExport(t *testing.T, dashboards []configdoc.Obj, assets map[string]interface{}, missing []interface{}) []byte {
+	t.Helper()
+	ds := make([]interface{}, len(dashboards))
+	for i, d := range dashboards {
+		ds[i] = d
+	}
+	cfg := map[string]interface{}{"schemaVersion": 3, "layoutVersion": 2, "dashboards": ds, "assets": assets}
+	if missing != nil {
+		cfg["missingAssets"] = missing
+	}
+	return v3ExportOf(t, cfg)
 }
 
 const (
@@ -49,37 +71,40 @@ const (
 		"pencil in the top bar, then "
 	bgUpload = "To use the picture, add it with Upload backgrounds on Settings › Backgrounds, then open the dashboard, " +
 		"click the pencil in the top bar, then "
-	usedNowhere = " Nothing you imported uses it, so nothing you see is missing. Nothing to do."
 )
 
 // R11-1, R11-2: one exact line per place kind; the several form; a built-in picture with no upload; a picture nothing
 // used, under Nothing to do.
 func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
-	dir := t.TempDir()
-	r, _, _ := setupTestRouterInDir(t, dir)
 	b64 := func(b []byte) map[string]interface{} {
 		return map[string]interface{}{"data": base64.StdEncoding.EncodeToString(b)}
 	}
 	damaged := map[string]interface{}{"data": "!!!not base64!!!"}
-	_, lines := r.restoreAssetsTracked(map[string]interface{}{
-		"assets": map[string]interface{}{
-			"/icons/broken.png":                         damaged,
-			"/backgrounds/dash.jpg":                     damaged,
-			"/icons/fold.png":                           b64(gifBytes(t)), // a GIF named .png
-			"/backgrounds/a.jpg":                        damaged,
-			"/api/icons/dashboard/no-such-icon-r12.svg": b64([]byte("<svg/>")),
-			"/presets/gone-r12.jpg":                     b64(pngBytes(t)),
-			"/icons/tabicon.png":                        damaged,
-			"/weird/x.png":                              b64(pngBytes(t)),
-			"/icons/lonely.png":                         damaged,
-			"/api/icons/dashboard/nowhere-r12.svg":      b64([]byte("<svg/>")),
-		},
-		"missingAssets": []interface{}{
-			map[string]interface{}{"path": "/icons/shared.png", "reason": "could not be read"},
-			map[string]interface{}{"path": "/backgrounds/garage.jpg", "reason": "could not be read"},
-		},
-	}, picturesDoc(), nil)
-	failed, unused := lines.checkThese(), lines.unused
+	importOn := func(file []byte) map[string]interface{} {
+		t.Helper()
+		_, h, _ := tablesInstall(t, "v3_full_fields.json")
+		code, res := newClient(t, h).importFile(file)
+		if code != 200 {
+			t.Fatalf("import: %d %v", code, res)
+		}
+		return res
+	}
+	res := importOn(picturesExport(t, picturesDoc(), map[string]interface{}{
+		"/icons/broken.png":                         damaged,
+		"/backgrounds/dash.jpg":                     damaged,
+		"/icons/fold.png":                           damaged,
+		"/backgrounds/a.jpg":                        damaged,
+		"/api/icons/dashboard/no-such-icon-r12.svg": b64([]byte("<svg/>")),
+		"/presets/gone-r12.jpg":                     b64(pngBytes(t)),
+		"/icons/tabicon.png":                        damaged,
+		"/weird/x.png":                              damaged,
+		"/icons/lonely.png":                         damaged,
+		"/api/icons/dashboard/nowhere-r12.svg":      b64([]byte("<svg/>")),
+	}, []interface{}{
+		map[string]interface{}{"path": "/icons/shared.png", "reason": "could not be read"},
+		map[string]interface{}{"path": "/backgrounds/garage.jpg", "reason": "could not be read"},
+	}))
+	failed, unused := stringsOf(res["notCarried"]), stringsOf(res["notCarriedNothingToDo"])
 	wantFailed := []string{
 		`The icon "shared.png" couldn't be added: it isn't in the file. Dashboard "Home", tab "Main": the tiles "NAS" and "Pi" now show HOPS's plain icon. ` +
 			"To use the picture, add it with Upload icons on Settings › Icons, then open the dashboard, click the pencil in the top bar, then each tile's pencil, and click Edit icon.",
@@ -93,22 +118,25 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 			bgUpload + "Dashboard in the bar at the bottom, and choose a background.",
 		`The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
 			iconUpload + "the tile's pencil, and click Edit icon.",
-		`The icon "fold.png" couldn't be added: it is really a GIF picture, not what its name (.png) says. Dashboard "Home", tab "Main": the folder "Tools" now shows HOPS's plain icon. ` +
+		`The icon "fold.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the folder "Tools" now shows HOPS's plain icon. ` +
 			iconUpload + "the folder's pencil, and click Edit icon.",
 		`The icon "tabicon.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Media": the tab now shows HOPS's plain icon. ` +
 			iconUpload + "the pencil next to the tab's name, and click Edit icon.",
 		`The built-in background "gone-r12.jpg" isn't in this version of HOPS, so it couldn't be added. Dashboard "Home", tab "Media" now shows what's behind it. ` +
 			"To choose another: open the dashboard, click the pencil in the top bar, then the pencil next to the tab's name, and choose a background.",
-		`The picture "x.png" couldn't be added: the file names it in a way HOPS can't use. Dashboard "Home", tab "Media": the tile "Jelly" now shows HOPS's plain icon. ` +
+		`The picture "x.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Media": the tile "Jelly" now shows HOPS's plain icon. ` +
 			"To use the picture, add it with Upload icons on Settings › Icons, then open the dashboard, " +
 			"click the pencil in the top bar, then the tile's pencil, and click Edit icon.",
 		// The slideshow's other picture is in neither the file's pictures nor its list (review 3.6c list r13, R13-2).
 		`The background "b.jpg" couldn't be added: it isn't in the file. Dashboard "Home", tab "Main": the slideshow of the folder "Tools" goes on without it. ` +
 			bgUpload + "the folder's pencil, and choose a background.",
 	}
+	// A picture nothing imported uses isn't brought in, so it is never read (b12b2): its line says so, whatever its copy
+	// (TestImportResultNamesWhereAPictureWasUsed). The old copy's lines ("couldn't be added ... nothing you see is
+	// missing") are retired with that decision.
 	wantUnused := []string{
-		`The built-in icon "nowhere-r12.svg" isn't in this version of HOPS, so it couldn't be added.` + usedNowhere,
-		`The icon "lonely.png" couldn't be added: its copy in the file is damaged.` + usedNowhere,
+		`The picture "lonely.png" in the file wasn't brought in, because nothing you imported uses it. Nothing to do.`,
+		`The picture "nowhere-r12.svg" in the file wasn't brought in, because nothing you imported uses it. Nothing to do.`,
 	}
 	same := func(what string, got, want []string) {
 		t.Helper()
@@ -151,10 +179,12 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 	}
 	// Used on two dashboards, by a tile and a folder: each dashboard opened, each place's pencil named.
 	two := picturesDoc()
-	two = append(two, configdoc.Obj{"id": "work", "name": "Work", "path": "/work", "tabs": []any{configdoc.Obj{"id": "w1", "name": "Desk",
-		"root": configdoc.Obj{"children": []any{configdoc.Obj{"id": "f9", "kind": "folder", "name": "Cams", "iconUrl": "/icons/broken.png", "content": configdoc.Obj{"children": []any{}}}}}}}})
-	_, lines = r.restoreAssetsTracked(map[string]interface{}{"assets": map[string]interface{}{"/icons/broken.png": damaged}}, two, nil)
-	failed = brokenOnly(lines.checkThese())
+	two = append(two, configdoc.Obj{"id": "work", "name": "Work", "path": "/work", "order": 1, "tabs": []any{configdoc.Obj{"id": "w1", "name": "Desk", "order": 0,
+		"root": configdoc.Obj{"columns": 24, "children": []any{configdoc.Obj{"kind": "folder", "id": "f9", "name": "Cams", "iconUrl": "/icons/broken.png",
+			"display": "expanded", "size": "medium", "contentSize": "medium", "showTitle": true,
+			"placement": configdoc.Obj{"x": 0, "y": 0, "w": 12, "h": 6}, "content": configdoc.Obj{"children": []any{}}}}}}}})
+	res = importOn(picturesExport(t, two, map[string]interface{}{"/icons/broken.png": damaged}, nil))
+	failed = brokenOnly(stringsOf(res["notCarried"]))
 	want := `The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
 		`Dashboard "Work", tab "Desk": the folder "Cams" now shows HOPS's plain icon. To use the picture, add it with Upload icons on Settings › Icons, then open ` +
 		"each dashboard, click the pencil in the top bar, then the tile's pencil or the folder's pencil, and click Edit icon."
