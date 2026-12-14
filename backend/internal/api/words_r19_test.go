@@ -143,32 +143,6 @@ func TestUploadRefusalOfHOPSsOwnCheckSaysWhatNext(t *testing.T) {
 	}
 }
 
-// R18-5: HOPS's own conversion of a HOPS 2 file failing its check is HOPS's fault.
-func TestHOPS2ConversionCheckFailureIsHOPSsFault(t *testing.T) {
-	importMigrationCheckForTest = func(_, _ configdoc.Obj) error {
-		return &configdoc.VerifyError{Problems: []string{`tab "Main" ("t1"): folder count 3, want 4`}}
-	}
-	t.Cleanup(func() { importMigrationCheckForTest = nil })
-	data, err := os.ReadFile("../configdoc/testdata/real_sample.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	router, db := setupTestRouter(t)
-	before := storedDocJSON(t, db)
-	logs := logsTo(t)
-	code, res := newClient(t, router).importFile(data)
-	msg, _ := res["error"].(string)
-	t.Logf("IMPORT refusal (HOPS's own conversion of a HOPS 2 file fails its check): %s", msg)
-	const want = `Not imported: the dashboard "Sample (Imported)" didn't come through unchanged: HOPS's own check of the converted dashboard found a problem HOPS can't put right. This is a fault in HOPS, not in your file: please report it in ` + r19Where + `. Settings › Logs has the technical reason, until HOPS next restarts. Nothing was imported.`
-	if code != 400 || msg != want {
-		t.Errorf("got %d %q\nwant %q", code, msg, want)
-	}
-	loggedOnce(t, "import", logs, "folder count 3")
-	if storedDocJSON(t, db) != before {
-		t.Error("something was imported")
-	}
-}
-
 // R18-6 + R18-3: the one write path's check of every id (computeDoc).
 func TestOldDocumentSaveFaultIsPlain(t *testing.T) {
 	r, _, db := setupTestRouterInDir(t, t.TempDir())

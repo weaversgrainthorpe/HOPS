@@ -77,8 +77,5 @@ var checkImageHeader = store.CheckImageHeader
 // errImageTooLarge marks a refusal for size: its message is already in words.
 var errImageTooLarge = store.ErrImageTooLarge
 
-// unreadablePicture is the plain words for a file the image decoder refused.
-const unreadablePicture = store.UnreadablePicture
-
 // formatMatchesContentType says whether a decoded format is what the upload's declared Content-Type claims.
 var formatMatchesContentType = store.FormatMatchesContentType

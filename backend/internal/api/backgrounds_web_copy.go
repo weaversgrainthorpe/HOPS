@@ -45,9 +45,6 @@ const (
 	copyReplyMargin = 10 * time.Second
 )
 
-// noReplyTime is why nothing was copied when the server's reply time leaves no time to copy.
-const noReplyTime = "Ran out of time: HOPS's reply time is too short to copy pictures while it imports (\"Longest time to send a reply\" in Settings › Global settings › Advanced)"
-
 // nameFromBackgroundAddress names a copied background after its address: the file name without its
 // extension, else the site's name (the frontend's nameFromAddress, with "Background" last).
 func nameFromBackgroundAddress(raw string) string {

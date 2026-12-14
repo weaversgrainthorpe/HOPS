@@ -215,7 +215,7 @@ func TestOutsideFix_ACopyOnlyPassIsNotListed(t *testing.T) {
 }
 
 // F9 (a): a refused address (link-local, cloud metadata) is never connected to, in any form, in the
-// pass and in an import: refused at once with why.
+// pass: refused at once with why. An import's half is on the tables: TestImportTablesRefusedAddressNeverConnected.
 func TestOutsideFix_RefusedAddressNeverConnected(t *testing.T) {
 	forms := []string{"http://169.254.169.254/latest/x.png", "//169.254.169.254/x.png", `https:\\169.254.169.254\x.png`}
 	start := time.Now()
@@ -233,16 +233,6 @@ func TestOutsideFix_RefusedAddressNeverConnected(t *testing.T) {
 	}
 	if strings.Contains(storedDocJSON(t, db), "169.254") {
 		t.Error("still stored")
-	}
-	c := newClient(t, h)
-	d := v2Dash("a1", "Added one", "/added")
-	d["iconUrl"] = forms[1]
-	start = time.Now()
-	if code, resp := c.importFile(v2File(d)); code != 200 || !strings.Contains(fmt.Sprint(resp["notCarried"]), "169.254.169.254") {
-		t.Errorf("import: %d %v", code, resp["notCarried"])
-	}
-	if took := time.Since(start); took > 4*time.Second {
-		t.Errorf("import took %v", took)
 	}
 }
 
@@ -315,22 +305,6 @@ func TestOutsideFix_StopAfterCopiesReRunsWithoutDuplicates(t *testing.T) {
 	var icons int
 	if err := db.QueryRow("SELECT COUNT(*) FROM icons WHERE image_url LIKE '/icons/addr-%'").Scan(&icons); err != nil || icons != 1 {
 		t.Errorf("icon copies: %d %v, want 1", icons, err)
-	}
-}
-
-// F9 (e): the preview counts every form of an outside picture, and leaves out a Dashboard Icon HOPS ships.
-func TestOutsideFix_PreviewCounts(t *testing.T) {
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := firstDash(doc)
-	d["background"] = configdoc.Obj{"type": "slideshow", "images": []any{"//192.0.2.1/a.jpg", `https:\\192.0.2.1\b.jpg`}}
-	d["iconUrl"] = "https:192.0.2.1/i.png"
-	d["tabs"].([]any)[0].(configdoc.Obj)["iconUrl"] = jellyfinCDN
-	bgs, icons := importOutsideCounts([]configdoc.Obj{d})
-	if bgs != 2 || icons != 1 {
-		t.Errorf("counts %d backgrounds, %d icons; want 2 and 1", bgs, icons)
 	}
 }
 

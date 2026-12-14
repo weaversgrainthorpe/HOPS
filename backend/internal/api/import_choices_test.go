@@ -35,10 +35,6 @@ func dashByName(doc configdoc.Obj, name string) configdoc.Obj {
 	return nil
 }
 
-func idsOf(d configdoc.Obj) map[string]bool {
-	return collectIDs(configdoc.Obj{"dashboards": []any{d}})
-}
-
 // choicesField sends choices with no clash targets (each ""): enough for a
 // refusal test; choose sends the targets a preview gave, as the dialog does.
 func choicesField(cs ...string) map[string]string {

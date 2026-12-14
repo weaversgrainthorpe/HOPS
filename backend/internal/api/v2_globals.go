@@ -37,35 +37,6 @@ func v2FromUpgrade() store.V2SettingsFrom {
 	return store.V2SettingsFrom{UpgradeTo: store.ReleaseOf(version.String())}
 }
 
-// v2DefaultViewAt is the index in imported of the dashboard HOPS 2's "Default view" opened (the first at that path,
-// as configdoc names it), or -1 when the file has no such setting or no such dashboard was read. Found before the
-// merge changes any path.
-func v2DefaultViewAt(globals []configdoc.V2Global, imported []configdoc.Obj) int {
-	for _, g := range globals {
-		if g.Setting != configdoc.V2DefaultView {
-			continue
-		}
-		for i, d := range imported {
-			if p, _ := d["path"].(string); configdoc.V2SameView(g.Value, p) {
-				return i
-			}
-		}
-	}
-	return -1
-}
-
-// v2ImportedLines are an import's HOPS 2 settings lines once the choices are made: the Default view's dashboard
-// named as it is in HOPS now (after Keep both, its copy's name), or said not to be imported (review 3.6c list r3, P4).
-// They come in two groups, by what each needs from the admin, as the store says (store.V2SettingNeedsNothing, never by
-// matching the words; review 3.6c list r10, R10-2): check, under Check these, and nothing, under Nothing to do.
-func v2ImportedLines(globals []configdoc.V2Global, imported []configdoc.Obj, viewAt int, skipped func(int) bool) (check, nothing []string) {
-	now := &store.ImportedDashboard{}
-	if viewAt >= 0 && !skipped(viewAt) {
-		now.Name = dashboardLabel(imported[viewAt])
-	}
-	return v2GlobalLinesByNeed(globals, store.V2SettingsFrom{Imported: true, DefaultView: now})
-}
-
 // v2NoteState holds, for this process, the upgrade's not-carried notice text
 // until it is dismissed.
 type v2NoteState struct {
@@ -122,20 +93,6 @@ func listedBelow(n int, heading string) string {
 	return "each is listed below, under " + heading
 }
 
-// importLines is what an import couldn't bring in as it was: HOPS 2's settings that need something (v2) and those that
-// need nothing (v2Nothing), kept apart by what they are because the import words them again once the admin's choices
-// are known, and every other line (a converter's, the addresses', the clean-up's, the pictures copied from other
-// sites). pictures are the preview's own lines for the pictures the file says it lacks (previewPictures.lines): the
-// import says those itself, one line each, once it has tried them. Never picked by position (review 3.6c list r4, R4-9).
-type importLines struct{ v2, other, pictures, nothing, v2Nothing []string }
-
-// preview is the one list the preview shows, ordered by need as the result is: HOPS 2's settings that need something,
-// then the rest, then the pictures the file lacks, then another dashboard's notes that need nothing and HOPS 2's
-// settings that need nothing (review 3.6c list r11, R11-3; r12, R12-9; r15, R15-1); never null.
-func (l importLines) preview() []string {
-	return append(append(append(append(append([]string{}, l.v2...), l.other...), l.pictures...), l.nothing...), l.v2Nothing...)
-}
-
 // splitConverterNotes keeps another dashboard's notes apart by what each needs, as its converter flagged it where it
 // worded the note, never by reading its words (review 3.6c list r15, R15-1): check, under Check these, and nothing,
 // under Nothing to do.
@@ -167,11 +124,6 @@ func nonNil(l []string) []string {
 		return []string{}
 	}
 	return l
-}
-
-// after is the list the import's result shows: HOPS 2's settings as worded after the choices, then the rest.
-func (l importLines) after(v2 []string) []string {
-	return append(append([]string{}, v2...), l.other...)
 }
 
 // notCarriedWords is the import result's sentence for what the file had that couldn't come across (n lines, v2 of

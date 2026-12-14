@@ -686,17 +686,6 @@ search:
 	return b
 }
 
-// findTab returns the tab with id in dashboard d, or nil.
-func findTab(d configdoc.Obj, id string) configdoc.Obj {
-	tabs, _ := d["tabs"].([]any)
-	for _, t := range tabs {
-		if tm, ok := t.(configdoc.Obj); ok && tm["id"] == id {
-			return tm
-		}
-	}
-	return nil
-}
-
 // handleGetUnknownFields lists, in words, the fields a dashboard stores that
 // HOPS doesn't recognise (kept from an older import). None is an empty list,
 // a load failure is a visible 5xx.

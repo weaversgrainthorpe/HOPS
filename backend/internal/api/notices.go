@@ -177,22 +177,6 @@ func movedPart(moved []configdoc.MovedItem) string {
 	return ", and " + store.MovedWords(moved) + " moved down to make room"
 }
 
-// grownFolderLine is an import's line for a folder it made bigger, in the upgrade list's words
-// (store.GrownWords; review 3.6c list r5, R5-4): where it is, what changed, and that there is nothing to do.
-func grownFolderLine(dash configdoc.Obj, g configdoc.FolderGrowth) string {
-	short, bigger := store.GrownWords(g.OldW, g.OldH, g.NewW, g.NewH)
-	where := "Dashboard " + quotedName(dashboardLabel(dash))
-	tab := tabNameOf(dash, g.TabID)
-	if tab == "" {
-		tab = g.TabName // the import gave the tab a new id after the folder grew
-	}
-	if tab != "" {
-		where += ", tab " + quotedName(tab)
-	}
-	return where + ": the folder " + quotedName(g.FolderName) + " was slightly too " + short + " for HOPS 3.2, so it is now a " +
-		"little " + bigger + movedPart(g.Moved) + ". Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it."
-}
-
 // tabNameOf is the name of dashboard d's tab with id ("" when there is none).
 func tabNameOf(d configdoc.Obj, id string) string {
 	tabs, _ := d["tabs"].([]any)
