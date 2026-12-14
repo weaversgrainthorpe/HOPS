@@ -1,16 +1,16 @@
 package api
 
 import (
-	"database/sql"
 	"log/slog"
 	"net/http"
 	"sort"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	statuspkg "github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // deadLink is one tile whose status check has failed without a break for
@@ -33,51 +33,56 @@ type deadLink struct {
 	LastError    string   `json:"lastError"`
 }
 
-// handleDeadLinks serves GET /api/dead-links (admin). It never answers with a
-// bare empty list: it says whether checks are on globally, how many tiles
-// are checked at all, and when failure tracking began, so the UI can tell
-// "nothing is dead" from "nothing is being watched".
+// The Dead links report's failures: the page shows them in its "couldn't load" look, with Retry.
+const (
+	deadLinksTilesUnreadable   = "HOPS couldn't read your dashboards, so it can't list dead links. " + plainerr.ReloadAgain
+	deadLinksHistoryUnreadable = "HOPS couldn't read its record of failed checks, so it can't list dead links. " + plainerr.ReloadAgain
+)
+
+// handleDeadLinks serves GET /api/dead-links (admin). It reads the tables (phase 3.10 b4b): every link tile and
+// its place (store.CheckedTiles), the checked tiles' last results (store.ReadResults: failing_since_at, checked_at
+// and the fact), and when status tracking began (data_facts). It never answers with a bare empty list: it says
+// whether checks are on globally, how many tiles are checked at all, and when failure tracking began, so the UI
+// can tell "nothing is dead" from "nothing is being watched". The route is the signed-in admin's, so a tile on an
+// Admin only dashboard is listed like any other (the badges hide those only from a viewer). Every moment is sent
+// as UTC with a Z (tenet 13).
 func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	doc, err := configdoc.Load(r.db)
-	if err != nil {
-		slog.Error("dead links: cannot load config", "component", "api", "error", err)
-		writeJSONError(w, "HOPS couldn't read your dashboards, so no links were checked. Reload the page; "+plainerr.IfItKeepsHappening+".", http.StatusServiceUnavailable)
+	if r.storeDB == nil {
+		slog.Error("dead links: cannot read the dashboards", "component", "api", "error", errNoTables)
+		writeJSONError(w, deadLinksTilesUnreadable, http.StatusServiceUnavailable)
 		return
 	}
-
-	failing := map[string][3]string{} // id → since, last_checked, last_error
-	rows, err := r.db.Query("SELECT entry_id, since, last_checked, last_error FROM status_failing")
+	ctx := req.Context()
+	tiles, err := store.CheckedTiles(ctx, r.storeDB)
 	if err != nil {
-		slog.Error("dead links: cannot read status_failing", "component", "api", "error", err)
-		writeJSONError(w, "HOPS couldn't read its record of failed checks. Reload the page; "+plainerr.IfItKeepsHappening+".", http.StatusInternalServerError)
+		slog.Error("dead links: cannot read the dashboards", "component", "api", "error", err)
+		writeJSONError(w, deadLinksTilesUnreadable, http.StatusServiceUnavailable)
 		return
 	}
-	for rows.Next() {
-		var id, since, checked, lastErr string
-		if err := rows.Scan(&id, &since, &checked, &lastErr); err != nil {
-			rows.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
-			slog.Error("dead links: cannot read the failure history", "component", "api", "error", err)
-			writeJSONError(w, "HOPS couldn't read its record of failed checks. Reload the page; "+plainerr.IfItKeepsHappening+".", http.StatusInternalServerError)
-			return
+	// A record of when tracking began is always there (the upgrade writes it, a restore or reset re-stamps it): a
+	// missing one is a fault, never an undated history (R3).
+	facts, err := store.ReadDataFacts(ctx, r.storeDB)
+	if err != nil {
+		slog.Error("dead links: cannot read when status tracking began", "component", "api", "error", err)
+		writeJSONError(w, deadLinksHistoryUnreadable, http.StatusInternalServerError)
+		return
+	}
+	checked := map[string]store.CheckedTile{}
+	ids := []string{}
+	for _, t := range tiles {
+		if t.On {
+			checked[t.ID] = t
+			ids = append(ids, t.ID)
 		}
-		failing[id] = [3]string{since, checked, lastErr}
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
-		slog.Error("dead links: cannot read the failure history", "component", "api", "error", err)
-		writeJSONError(w, "HOPS couldn't read its record of failed checks. Reload the page; "+plainerr.IfItKeepsHappening+".", http.StatusInternalServerError)
-		return
-	}
-	rows.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
-
-	var started sql.NullString
-	if err := r.db.QueryRow("SELECT started_at FROM status_history WHERE id = 1").Scan(&started); err != nil && err != sql.ErrNoRows {
-		slog.Error("dead links: cannot read the failure history", "component", "api", "error", err)
-		writeJSONError(w, "HOPS couldn't read its record of failed checks. Reload the page; "+plainerr.IfItKeepsHappening+".", http.StatusInternalServerError)
+	results, err := store.ReadResults(ctx, r.storeDB, ids)
+	if err != nil {
+		slog.Error("dead links: cannot read the status results", "component", "api", "error", err)
+		writeJSONError(w, deadLinksHistoryUnreadable, http.StatusInternalServerError)
 		return
 	}
 
@@ -88,58 +93,47 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 	cutoff := time.Now().UTC().Add(-time.Duration(hours) * time.Hour)
 
 	links := []deadLink{}
-	checked := 0
-	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) bool {
-		if node["kind"] != "tile" {
-			return true
+	for _, row := range results {
+		t, ok := checked[row.ItemID]
+		if !ok || row.Outcome == store.OutcomeOK {
+			continue
 		}
-		if !configdoc.IsCheckableTile(node) {
-			return true
+		// A failure whose start isn't kept stays in the report (its start unknown, sent as ""), never quietly
+		// dropped (Task 162, L8).
+		failingSince := ""
+		if !row.FailingSince.IsZero() {
+			if !row.FailingSince.Before(cutoff) {
+				continue
+			}
+			failingSince = hopstime.MillisText(row.FailingSince.UnixMilli())
 		}
-		id, _ := node["id"].(string)
-		u, _ := node["url"].(string)
-		if id == "" {
-			return true
-		}
-		if on, _, _ := configdoc.EffectiveStatusChecks(r.settings, dash, tab, path, node); !on {
-			return true
-		}
-		checked++
-		f, ok := failing[id]
-		if !ok {
-			return true
-		}
-		// A start time that can't be read keeps the tile in the report (its
-		// start unknown, sent as ""), never quietly drops it (Task 162, L8).
-		failingSince := hopstime.SentText(f[0]) // either stored form, sent as UTC "…Z"
-		if since, ok := hopstime.Parse(f[0]); !ok {
-			failingSince = ""
-		} else if !since.Before(cutoff) {
-			return true
-		}
-		str := func(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
-		names := []string{str(dash, "name"), str(tab, "name")}
-		folderIDs := []string{}
-		for _, fo := range path {
-			names = append(names, str(fo, "name"))
-			folderIDs = append(folderIDs, str(fo, "id"))
-		}
+		fact := statuspkg.Fact{Outcome: row.Outcome, HTTPCode: row.HTTPCode}
 		links = append(links, deadLink{
-			ID: id, Name: str(node, "name"), URL: u,
-			DashboardID: str(dash, "id"), DashboardPath: str(dash, "path"), DashboardName: str(dash, "name"),
-			TabID: str(tab, "id"), FolderIDs: folderIDs, Path: names,
-			FailingSince: failingSince, LastChecked: f[1], LastError: f[2],
+			ID: t.ID, Name: t.Name, URL: t.URL,
+			DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.Dashboard,
+			TabID: t.TabID, FolderIDs: append([]string{}, t.FolderIDs...),
+			Path:         append([]string{t.Dashboard, t.Tab}, t.Folders...),
+			FailingSince: failingSince, LastChecked: hopstime.MillisText(row.CheckedAt.UnixMilli()),
+			LastError: fact.DeadLinksWords(t),
 		})
-		return true
+	}
+	// Longest-failing first (an unknown start first of all: it may be the oldest), then by name.
+	sort.SliceStable(links, func(i, j int) bool {
+		if links[i].FailingSince != links[j].FailingSince {
+			return links[i].FailingSince < links[j].FailingSince
+		}
+		return links[i].Name < links[j].Name
 	})
-	// Longest-failing first (an unknown start first of all: it may be the oldest).
-	sort.SliceStable(links, func(i, j int) bool { return links[i].FailingSince < links[j].FailingSince })
 
+	historyStarted := ""
+	if facts.StatusTrackingSinceAt > 0 {
+		historyStarted = hopstime.MillisText(facts.StatusTrackingSinceAt)
+	}
 	writeJSON(w, map[string]any{
 		"checksEnabled":    r.settings.Bool(settings.KeyStatusChecksEnabled),
 		"thresholdHours":   hours,
-		"historyStartedAt": started.String,
-		"checkedTiles":     checked,
+		"historyStartedAt": historyStarted,
+		"checkedTiles":     len(ids),
 		"links":            links,
 	})
 }

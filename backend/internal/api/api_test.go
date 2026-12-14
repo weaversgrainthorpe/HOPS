@@ -111,13 +111,6 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 			data TEXT NOT NULL,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)`,
-		`CREATE TABLE status_cache (
-			entry_id TEXT PRIMARY KEY,
-			status TEXT NOT NULL,
-			response_time INTEGER,
-			last_checked DATETIME DEFAULT CURRENT_TIMESTAMP,
-			detail TEXT NOT NULL DEFAULT ''
-		)`,
 		`CREATE TABLE icon_categories (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -164,13 +157,6 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 	if err := database.RunMigrations(db); err != nil {
 		t.Fatalf("database.RunMigrations: %v", err)
 	}
-	// The migrations made status_failing and status_history; pin when
-	// failure tracking began, so the dead-link report's note is the same on
-	// every run.
-	if _, err := db.Exec(`UPDATE status_history SET started_at = '2026-09-01T00:00:00Z' WHERE id = 1`); err != nil {
-		t.Fatalf("pin status_history: %v", err)
-	}
-
 	// Replace the migration-seeded admin's bcrypt hash with one we
 	// know the password for ("admin") and clear must_change_password
 	// so login succeeds without the password-change ceremony.
