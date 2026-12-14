@@ -91,8 +91,8 @@ func seedAdminOnly(t *testing.T, g *helperRig, computer string, withHome bool) {
 	seedAdminOnlyOldCopy(t, g.db, computer, withHome) // (phase 3.10: drop the old copy seed)
 }
 
-// seedAdminOnlyOldCopy stores the same dashboards in the old copy, which the status checks read until phase 3.10
-// (and export and import until phase 3.9), with a kept "up" result for each link tile.
+// seedAdminOnlyOldCopy stores the same dashboards in the old copy, which the status checks read until phase 3.10,
+// with a kept "up" result for each link tile.
 func seedAdminOnlyOldCopy(t *testing.T, db *sql.DB, computer string, withHome bool) {
 	t.Helper()
 	tab := func(id string, children ...any) []any {
@@ -416,51 +416,46 @@ func TestAdminOnlyKeptByExportImportAndDuplicate(t *testing.T) {
 		t.Errorf("a viewer read the Admin only copy: %d %s", w.Code, w.Body)
 	}
 
-	// Export and import still read and write the old copy, and are refused while the tables hold the dashboards,
-	// so they are checked on a HOPS without the tables (phase 3.9: export and import move to the tables, and this
-	// part with them).
-	h, db := setupTestRouter(t)
-	seedAdminOnlyOldCopy(t, db, "c0ffee00c0ffee00c0ffee00c0ffee00", true)
-	c = newClient(t, h)
-	code, resp = c.do("POST", "/api/dashboards/"+hiddenDashID+"/duplicate", nil)
-	if code != 200 {
-		t.Fatalf("duplicate in the old copy: %d %v", code, resp)
+	// Export and import are the tables': every Admin only dashboard exported and brought in again is still Admin only
+	// (and only those), and none of them reaches a viewer.
+	before, err := store.Index(context.Background(), g.sdb)
+	if err != nil {
+		t.Fatal(err)
 	}
-	copyID, _ = resp["id"].(string)
-	if got := storedDashboards(storedDoc(t, db))[copyID]; got["adminOnly"] != true {
-		t.Errorf("duplicate in the old copy lost adminOnly: %v", got)
-	}
-	for _, q := range []string{""} {
-		all := dashList(storedDoc(t, db))
-		before, want := len(all), 0
-		for _, d := range all {
-			if d["adminOnly"] == true {
-				want++
-			}
-		}
-		export := c.export(q)
-		if !strings.Contains(string(export), "adminOnly") {
-			t.Errorf("export%s lacks adminOnly", q)
-		}
-		if code, resp := c.importFile(export); code != 200 {
-			t.Fatalf("import%s: %d %v", q, code, resp)
-		}
-		ds := dashList(storedDoc(t, db))
-		marked := 0
-		for _, d := range ds[before:] {
-			if d["adminOnly"] == true {
-				marked++
-			}
-		}
-		// Every admin-only dashboard, brought in again: still admin only (and only those).
-		if marked != want || want < 2 {
-			t.Errorf("import%s: %d imported dashboards admin only, want %d", q, marked, want)
+	want := 0
+	for _, e := range before {
+		if g.inTables(e.ID).AdminOnly {
+			want++
 		}
 	}
-	// None of them reaches a viewer.
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
-	noMarkers(t, "after import", w.Body.String())
+	export := c.export("?scope=dashboards")
+	if !strings.Contains(string(export), "adminOnly") {
+		t.Errorf("export lacks adminOnly")
+	}
+	choices := make([]string, len(before))
+	for i := range choices {
+		choices[i] = "keep"
+	}
+	if code, resp := chooseTables(t, c, export, choices...); code != 200 {
+		t.Fatalf("import: %d %v", code, resp)
+	}
+	after, err := store.Index(context.Background(), g.sdb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != 2*len(before) {
+		t.Fatalf("import brought in %d dashboards, want %d", len(after)-len(before), len(before))
+	}
+	marked := 0
+	for _, e := range after[len(before):] {
+		if g.inTables(e.ID).AdminOnly {
+			marked++
+		}
+	}
+	if marked != want || want < 2 {
+		t.Errorf("import: %d imported dashboards admin only, want %d", marked, want)
+	}
+	noMarkers(t, "after import", g.anon("GET", "/api/config", "").Body.String())
 }
 
 // Fix round 1, I1: the icon and picture libraries are admin-only (a found icon is named after its tile),
