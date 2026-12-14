@@ -69,13 +69,20 @@ background picker and message in HOPS look and read the same.
   change nothing you see, and what a Homer, Dashy or Heimdall file had that
   HOPS has no place for and that needs nothing from you no longer turn the
   result amber. Every line about another dashboard's file says what to do
-  next, or *Nothing to do*. A dashboard put at another address because
-  its own was taken says where, beside its name, and each picture that
+  next, or *Nothing to do*. Before you import, each dashboard's row says
+  what it will be called and where, and why. A dashboard put at another
+  address because its own was taken says where, beside its name, and each
+  picture that
   couldn't be added is its own line, saying which tiles, folders, tabs or
   dashboards used it, what they show now and what to do; one that nothing
   you imported shows is under *Nothing to do*. Before you import, *What it
   will leave out* also names the pictures the dashboards use that HOPS can't
   add, and says when the file's pictures can't be read.
+- **A dashboard or tab name longer than 200 characters,** the most HOPS
+  now allows, is kept whole by the upgrade and by an import of an older
+  file, and listed with where to shorten it. Until it is shortened, the
+  editor's **Save** and **Move or copy to…** refuse a change to that
+  dashboard, name the dashboard or tab, and say where to change its name.
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
   any more, so edit mode no longer lists them as unrecognised.
 - **Backups keep one number.** The 3 backup settings become one,
@@ -375,7 +382,7 @@ background picker and message in HOPS look and read the same.
   logo, a Dashy or Heimdall icon, an older tile's icon go into **Uploads
   in Settings › Icons**, backgrounds into **Uploads in Settings › Backgrounds**). If the address is one of
   the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
-  couldn't copy is removed (an icon shows HOPS's plain icon, a background
+  couldn't copy, or whose copy is damaged, is removed (an icon shows HOPS's plain icon, a background
   what's behind it), and HOPS never tries again by itself. After an update
   or a restore, its report names each one and each place that used it, and
   says its old address is on the new **Settings › Database › Removed
@@ -669,6 +676,10 @@ background picker and message in HOPS look and read the same.
   a tab's right-click menu in edit mode; in edit mode you stay editing and
   its Save is one step you can Undo.
 - **Duplicate a whole dashboard** from Settings › Dashboards.
+- **A numbered name always fits.** When **Save as a new dashboard**, or
+  **Keep both** in an import, adds a number such as *(2)* to a name near
+  the 200-character limit, HOPS shortens the name's own part so the number
+  fits, as **Duplicate** does.
 - **One Edit dashboard dialog** from Settings › Dashboards and from edit
   mode.
 - **Add to HOPS** picks where the tile goes in a tree of your dashboards,
@@ -884,7 +895,12 @@ background picker and message in HOPS look and read the same.
   there is something to do. Before, tags, themes, header links, Dashy's
   status checks and Heimdall's icons were dropped without a word. Folder
   icons HOPS can draw now come across, a closed Dashy section stays
-  closed, and a Dashy tile of grouped links becomes a folder.
+  closed, and a Dashy tile of grouped links becomes a folder. A Dashy tile
+  keeps its status check, **On** or **Off** as Dashy had it (**Off** where
+  Dashy didn't say), and a Dashy icon such as *hl-pihole* finds HOPS's
+  built-in one. Homer's and Dashy's tile colours come in as the tile's
+  **Colour**, as Heimdall's do; a colour HOPS can't read, from any of the
+  3, is listed with the tile or folder it was on.
 - **A restore can't be undone by an old editor.** An edit left open in
   another browser before a restore or factory reset can no longer save over
   it.

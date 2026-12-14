@@ -3578,7 +3578,10 @@ Good to know:
     the tile's colour). A tile colour written as a code such as `#1e90ff`
     (Homer's *background*, Dashy's *backgroundColor*, Heimdall's colour)
     comes in as the tile's **Colour**; one written another way, such as a
-    colour name, a gradient or a see-through colour, is listed;
+    colour name, a gradient or a see-through colour, is listed. A Heimdall
+    tag's colour, from Heimdall's database, comes in as its folder's
+    **Colour** by the same rule, and one HOPS can't read is listed with the
+    folder's name (a Heimdall export doesn't hold tag colours);
   - folder icons HOPS can't draw (those it can draw are brought in), and
     Dashy's section display settings other than *collapsed*;
   - the other dashboard's theme, colours, logo (a HOPS dashboard has no
@@ -3620,8 +3623,9 @@ Good to know:
   but that nothing you imported shows). If only part of a file could be
   imported, the box is amber and says *Imported, but not everything
   succeeded*.
-- **Status checks.** Tiles imported from Homer, Dashy and Heimdall arrive
-  with status checks **Off**. HOPS 2 tiles that had checks ticked are
+- **Status checks.** Tiles imported from Homer and Heimdall arrive with
+  status checks **Off**. A Dashy tile's status check is **On** or **Off**
+  as Dashy had it, and **Off** where Dashy didn't say. HOPS 2 tiles that had checks ticked are
   **On**, the rest **Off** (see [Blocked status
   checks](#blocked-status-checks)). A HOPS 3 export keeps its own settings.
 - **Size.** Files up to 50 MB are accepted by default (**Settings › Global
