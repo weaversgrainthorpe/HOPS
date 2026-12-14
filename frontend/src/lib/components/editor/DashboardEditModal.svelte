@@ -136,8 +136,12 @@
   // Admin only (the Settings tab): the dashboard's own field, saved with the name and address.
   let adminOnly = $state(start?.adminOnly === true);
 
-  // Name and address. Checked only when changed, as the server checks them (an older stored value
-  // never blocks a Save of something else), in the server's words.
+  // Name and address. Checked here only when changed, in the server's words. The server checks the
+  // address only when it changes, but the name's length on every save: a stored name longer than HOPS
+  // allows (one an upgrade kept whole) has the server refuse a save of anything else: this dialog's
+  // Save from Settings › Dashboards, or the editing toolbar's Save of a draft it changed. That refusal
+  // names the dashboard and says what to do (shorten its name here), so this dialog adds no check of
+  // an unchanged name.
   let nameValue = $state(startName);
   let pathValue = $state(startPath);
   // The name is kept without spaces at its ends (as a new dashboard's is).
