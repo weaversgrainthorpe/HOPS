@@ -313,15 +313,39 @@ func VerifyDashboardKeeping(d Obj, keep KeptURLs) error {
 // checks it, so a dashboard is never brought in that could not be saved.
 func BoundsProblem(d Obj) string { return boundsProblem(d) }
 
-// boundsProblem returns why d's tree is too big or too deep, or "". It stops
-// walking as soon as a limit is crossed.
+// Bound is the size limit a dashboard crosses (BoundCrossed), or BoundNone.
+type Bound int
+
+const (
+	BoundNone  Bound = iota
+	BoundTabs        // more than MaxTabs tabs
+	BoundNodes       // more than MaxDashboardNodes tiles and folders
+	BoundDepth       // folders nested more than MaxNestingDepth deep
+)
+
+// boundsProblem returns why d's tree is too big or too deep, or "".
 func boundsProblem(d Obj) string {
-	if tabs, _ := d["tabs"].([]any); len(tabs) > MaxTabs {
+	switch BoundCrossed(d) {
+	case BoundTabs:
 		return fmt.Sprintf("dashboard has more than %d tabs (the limit is %d per dashboard)", MaxTabs, MaxTabs)
+	case BoundNodes:
+		return fmt.Sprintf("the dashboard has more than %d tiles and folders (the limit for one dashboard)", MaxDashboardNodes)
+	case BoundDepth:
+		return fmt.Sprintf("folders are nested more than %d deep (the limit)", MaxNestingDepth)
+	}
+	return ""
+}
+
+// BoundCrossed is the first size limit d's tree crosses, or BoundNone, for a
+// caller that words it itself (the store's conversion). It stops walking as
+// soon as a limit is crossed.
+func BoundCrossed(d Obj) Bound {
+	if tabs, _ := d["tabs"].([]any); len(tabs) > MaxTabs {
+		return BoundTabs
 	}
 	count := 0
-	var walk func(c Obj, depth int) string
-	walk = func(c Obj, depth int) string {
+	var walk func(c Obj, depth int) Bound
+	walk = func(c Obj, depth int) Bound {
 		kids, _ := c["children"].([]any)
 		for _, k := range kids {
 			km, ok := k.(Obj)
@@ -330,29 +354,29 @@ func boundsProblem(d Obj) string {
 			}
 			count++
 			if count > MaxDashboardNodes {
-				return fmt.Sprintf("the dashboard has more than %d tiles and folders (the limit for one dashboard)", MaxDashboardNodes)
+				return BoundNodes
 			}
 			if depth > MaxNestingDepth {
-				return fmt.Sprintf("folders are nested more than %d deep (the limit)", MaxNestingDepth)
+				return BoundDepth
 			}
 			if km["kind"] == "folder" {
 				content, _ := km["content"].(Obj)
-				if msg := walk(content, depth+1); msg != "" {
-					return msg
+				if b := walk(content, depth+1); b != BoundNone {
+					return b
 				}
 			}
 		}
-		return ""
+		return BoundNone
 	}
 	tabs, _ := d["tabs"].([]any)
 	for _, t := range tabs {
 		tm, _ := t.(Obj)
 		root, _ := tm["root"].(Obj)
-		if msg := walk(root, 1); msg != "" {
-			return msg
+		if b := walk(root, 1); b != BoundNone {
+			return b
 		}
 	}
-	return ""
+	return BoundNone
 }
 
 // Verify proves v3 is a faithful conversion of v2 with no ids renamed; it is

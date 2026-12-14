@@ -149,6 +149,9 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 		}
 		r, err := upgradeDashboardInPlace(dm, true)
 		if err != nil {
+			if le, ok := err.(*LayoutUpgradeError); ok {
+				le.Dashboard = i
+			}
 			return nil, res, fmt.Errorf("configdoc: dashboards[%d]: %w", i, err)
 		}
 		res.Dashboards++
@@ -177,44 +180,67 @@ func UpgradeDashboardLayout(d Obj) (Obj, error) {
 	return cp, nil
 }
 
+// LayoutUpgradeError is why one dashboard's layout couldn't be upgraded, for
+// the reader's refusal: which dashboard (its place in dashboards; UpgradeLayout
+// sets it, UpgradeDashboardLayout leaves 0) and which tab (-1: not one tab's),
+// and, when the tab's grid isn't 3.1's 24 columns, the width it has. Error is
+// the technical side, as before.
+type LayoutUpgradeError struct {
+	Dashboard int
+	Tab       int
+	// ColumnsWrong: the tab grid isn't 24 columns wide; Columns is its width,
+	// when it is a number (ColumnsKnown).
+	ColumnsWrong, ColumnsKnown bool
+	Columns                    float64
+	err                        error
+}
+
+func (e *LayoutUpgradeError) Error() string { return e.err.Error() }
+
+func layoutErr(tab int, format string, args ...any) *LayoutUpgradeError {
+	return &LayoutUpgradeError{Tab: tab, err: fmt.Errorf(format, args...)}
+}
+
 // upgradeDashboardInPlace upgrades an already-copied dashboard and returns
-// what it did (Dashboards is left 0).
+// what it did (Dashboards is left 0). A refusal is a *LayoutUpgradeError.
 func upgradeDashboardInPlace(d Obj, grow bool) (LayoutUpgrade, error) {
 	var res LayoutUpgrade
 	tabs, ok := asList(d["tabs"])
 	if !ok {
-		return res, fmt.Errorf("tabs is %T, want array", d["tabs"])
+		return res, layoutErr(-1, "tabs is %T, want array", d["tabs"])
 	}
 	for j, t := range tabs {
 		tm, ok := t.(Obj)
 		if !ok {
-			return res, fmt.Errorf("tabs[%d] is %T, want object", j, t)
+			return res, layoutErr(-1, "tabs[%d] is %T, want object", j, t)
 		}
 		root, ok := tm["root"].(Obj)
 		if !ok {
-			return res, fmt.Errorf("tabs[%d]: root is %T, want object", j, tm["root"])
+			return res, layoutErr(j, "tabs[%d]: root is %T, want object", j, tm["root"])
 		}
 		if n, ok := numberValue(root["columns"]); !ok || n != legacyColumns {
-			return res, fmt.Errorf("tabs[%d]: root columns is %s, want %d", j, trunc(show(root["columns"])), legacyColumns)
+			e := layoutErr(j, "tabs[%d]: root columns is %s, want %d", j, trunc(show(root["columns"])), legacyColumns)
+			e.ColumnsWrong, e.Columns, e.ColumnsKnown = true, n, ok
+			return res, e
 		}
 		root["columns"] = RootColumns
 		kids, ok := asList(root["children"])
 		if !ok {
-			return res, fmt.Errorf("tabs[%d]: children is %T, want array", j, root["children"])
+			return res, layoutErr(j, "tabs[%d]: children is %T, want array", j, root["children"])
 		}
 		for i, k := range kids {
 			km, ok := k.(Obj)
 			if !ok {
-				return res, fmt.Errorf("tabs[%d].children[%d] is %T, want object", j, i, k)
+				return res, layoutErr(j, "tabs[%d].children[%d] is %T, want object", j, i, k)
 			}
 			if err := doublePlacement(km); err != nil {
-				return res, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
+				return res, layoutErr(j, "tabs[%d].children[%d]: %w", j, i, err)
 			}
 			res.LegacyKeysCleared += clearLegacyKeys(km)
 			noteTextColorShown(km, &res)
 			if km["kind"] == "folder" {
 				if err := closeInnerFolders(km, &res); err != nil {
-					return res, fmt.Errorf("tabs[%d].children[%d]: %w", j, i, err)
+					return res, layoutErr(j, "tabs[%d].children[%d]: %w", j, i, err)
 				}
 			}
 		}

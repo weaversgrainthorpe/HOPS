@@ -273,7 +273,14 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 	case ok && v == configdoc.LayoutVersion:
 		return doc, out, nil
 	case ok && v == configdoc.UpgradesFromLayoutVersion:
+		if r := layoutBoundsRefusal(doc); r != nil {
+			return nil, nil, r
+		}
 		up, lu, err := configdoc.UpgradeLayout(doc)
+		var le *configdoc.LayoutUpgradeError
+		if errors.As(err, &le) {
+			return nil, nil, layoutUpgradeRefusal(doc, le)
+		}
 		if err == nil {
 			err = configdoc.VerifyLayoutUpgrade(doc, up)
 		}
@@ -289,6 +296,49 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 	}
 	return nil, nil, convertRefusal("", "its layout is from a HOPS this one doesn't know (perhaps a newer one)",
 		"layoutVersion "+trunc(fmt.Sprint(doc[configdoc.LayoutVersionKey])))
+}
+
+// layoutBoundsRefusal refuses 3.0/3.1 data with a dashboard over a size limit before the layout upgrade walks it,
+// as a save checks the limits first, in a save's words (boundRule). nil: none is.
+func layoutBoundsRefusal(doc configdoc.Obj) *ConvertRefusal {
+	dashes, _ := doc["dashboards"].([]any)
+	for _, d := range dashes {
+		dm, _ := d.(configdoc.Obj)
+		if b := configdoc.BoundCrossed(dm); b != configdoc.BoundNone {
+			return convertRefusal(rawDashWhere(dm), boundRule(b), "")
+		}
+	}
+	return nil
+}
+
+// layoutUpgradeRefusal is a 3.0/3.1 dashboard whose layout couldn't be upgraded, in the reader's words: which
+// dashboard, which tab when it is one tab's, and why; the technical side goes to Detail. The dashboard is the
+// sentence's subject ("… couldn't be brought up to date"), as the old import said it.
+func layoutUpgradeRefusal(doc configdoc.Obj, le *configdoc.LayoutUpgradeError) *ConvertRefusal {
+	var dash, tab configdoc.Obj
+	if dashes, _ := doc["dashboards"].([]any); le.Dashboard >= 0 && le.Dashboard < len(dashes) {
+		dash, _ = dashes[le.Dashboard].(configdoc.Obj)
+	}
+	if tabs, _ := dash["tabs"].([]any); le.Tab >= 0 && le.Tab < len(tabs) {
+		tab, _ = tabs[le.Tab].(configdoc.Obj)
+	}
+	why := "it isn't laid out the way HOPS 3.0 and 3.1 wrote their dashboards"
+	switch {
+	case tab != nil && le.ColumnsWrong:
+		width := "has a width HOPS can't read"
+		if le.ColumnsKnown {
+			width = "is " + trunc(fmt.Sprint(le.Columns)) + " columns wide"
+		}
+		why = fmt.Sprintf("the grid of its %q tab %s, and HOPS 3.0 and 3.1 always made it 24", nameOr(rawString(tab, "name")), width)
+	case tab != nil:
+		why = fmt.Sprintf("its %q tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs", nameOr(rawString(tab, "name")))
+	}
+	return convertRefusal("", rawDashWhere(dash)+" couldn't be brought up to date for this HOPS, because "+why, le.Error())
+}
+
+// rawDashWhere names a dashboard of the data, "Untitled" when it has no name.
+func rawDashWhere(d configdoc.Obj) string {
+	return fmt.Sprintf("the dashboard %q", nameOr(rawString(d, "name")))
 }
 
 // Test seam (tenet 2: nil, and doing nothing, unless a test sets it): v2LayoutForTest replaces the HOPS

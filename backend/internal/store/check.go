@@ -154,7 +154,7 @@ func (c *checker) dashboardAll(d *Dashboard, kept map[string]Placement) error {
 		return c.err()
 	}
 	if len(d.Tabs) > MaxTabs {
-		c.add(dashWhere(d), "it has more than "+counted.Words(MaxTabs, "tab", "tabs")+", the most one dashboard can have", "")
+		c.add(dashWhere(d), boundRule(configdoc.BoundTabs), "")
 		return c.err()
 	}
 	if msg := boundsProblem(d); msg != "" {
@@ -188,10 +188,10 @@ func boundsProblem(d *Dashboard) string {
 		for _, it := range items {
 			count++
 			if count > MaxDashboardNodes {
-				return "it has more than " + counted.Text(MaxDashboardNodes) + " tiles and folders, the most one dashboard can have"
+				return boundRule(configdoc.BoundNodes)
 			}
 			if depth > MaxNestingDepth {
-				return "its folders are inside each other more than " + counted.Text(MaxNestingDepth) + " deep, the most HOPS allows"
+				return boundRule(configdoc.BoundDepth)
 			}
 			if it != nil && it.Folder != nil {
 				if msg := walk(it.Folder.Items, depth+1); msg != "" {
@@ -207,6 +207,20 @@ func boundsProblem(d *Dashboard) string {
 				return msg
 			}
 		}
+	}
+	return ""
+}
+
+// boundRule is a size limit a dashboard crosses, in the reader's words: one wording for a save and for the
+// conversion of older data, which checks the limits before it walks a dashboard (configdoc.BoundCrossed).
+func boundRule(b configdoc.Bound) string {
+	switch b {
+	case configdoc.BoundTabs:
+		return "it has more than " + counted.Words(MaxTabs, "tab", "tabs") + ", the most one dashboard can have"
+	case configdoc.BoundNodes:
+		return "it has more than " + counted.Text(MaxDashboardNodes) + " tiles and folders, the most one dashboard can have"
+	case configdoc.BoundDepth:
+		return "its folders are inside each other more than " + counted.Text(MaxNestingDepth) + " deep, the most HOPS allows"
 	}
 	return ""
 }

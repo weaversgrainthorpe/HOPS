@@ -108,12 +108,9 @@ func TestImport_NewerRefused(t *testing.T) {
 	}
 }
 
-// NOT YET ON THE TABLES (3.9 b12b): on the tables the conversion refuses these two files naming neither the
-// dashboard nor why ("the HOPS 3.0 or 3.1 data: HOPS couldn't convert it"); they stay on the old copy until it does.
-//
 // A 3.1 export whose dashboard can't be upgraded (a tab grid that is not
-// 3.1's 24 columns) is refused with a 400 naming the dashboard, and nothing
-// is stored.
+// 3.1's 24 columns) is refused with a 400 naming the dashboard, its tab and
+// why, and nothing is stored.
 func TestImport_V31UpgradeFailsRefused(t *testing.T) {
 	env := showcase31(t)
 	dash := env["config"].(map[string]any)["dashboards"].([]any)[0].(map[string]any)
@@ -122,15 +119,17 @@ func TestImport_V31UpgradeFailsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, db := setupTestRouter(t)
-	before := storedDocJSON(t, db)
-	code, resp := newClient(t, router).importFile(data)
+	tab := dash["tabs"].([]any)[0].(map[string]any)["name"]
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	before := tablesDump(t, db)
+	code, resp := newClient(t, h).importFile(data)
 	msg, _ := resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, fmt.Sprintf("dashboard %q couldn't be brought up to date", dash["name"])) || !strings.Contains(msg, "columns") {
+	if code != 400 || !strings.Contains(msg, fmt.Sprintf("dashboard %q couldn't be brought up to date", dash["name"])) || !strings.Contains(msg, "columns") ||
+		!strings.Contains(msg, fmt.Sprintf("%q tab", tab)) || !strings.Contains(msg, "30 columns") || !strings.Contains(msg, "24") {
 		t.Fatalf("import of an unconvertible 3.1 export: %d %v", code, resp)
 	}
-	if storedDocJSON(t, db) != before {
-		t.Error("a refused import changed the stored config")
+	if tablesDump(t, db) != before {
+		t.Error("a refused import changed the tables")
 	}
 }
 
@@ -151,15 +150,16 @@ func TestImport_V31BoundsCheckedBeforeUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, db := setupTestRouter(t)
-	before := storedDocJSON(t, db)
-	code, resp := newClient(t, router).importFile(data)
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	before := tablesDump(t, db)
+	code, resp := newClient(t, h).importFile(data)
 	msg, _ := resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, fmt.Sprintf("more than %d tabs", configdoc.MaxTabs)) {
+	if code != 400 || !strings.Contains(msg, fmt.Sprintf("more than %d tabs", configdoc.MaxTabs)) ||
+		!strings.Contains(msg, fmt.Sprintf("dashboard %q", dash["name"])) || strings.Contains(msg, "columns") {
 		t.Fatalf("import over the tab limit: %d %v", code, resp)
 	}
-	if storedDocJSON(t, db) != before {
-		t.Error("a refused import changed the stored config")
+	if tablesDump(t, db) != before {
+		t.Error("a refused import changed the tables")
 	}
 }
 

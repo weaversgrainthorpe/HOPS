@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -600,5 +601,49 @@ func TestAnAddressAndAwayAddressWithKeysAreListedInOneOrder(t *testing.T) {
 		if strings.Join(fields, ",") != "url,"+configdoc.AwayURLKey {
 			t.Fatalf("run %d: %v", i, fields)
 		}
+	}
+}
+
+// 3.0/3.1 data whose layout can't be upgraded is refused naming the dashboard, the tab and why, at start-up and on
+// an import alike (one path, CurrentForm); one over a size limit is refused for that first, in a save's words.
+func TestConvertLayoutRefusalNamesTheDashboard(t *testing.T) {
+	tabs := func(root string, extra int) string {
+		s := `{"id": "t1", "name": "Main", "root": ` + root + `}`
+		for i := 0; i < extra; i++ {
+			s += fmt.Sprintf(`, {"id": "x%d", "name": "Extra", "root": {"columns": 24, "children": []}}`, i)
+		}
+		return s
+	}
+	for _, tc := range []struct{ name, tabs, want, notWant string }{
+		{"a grid not 24 columns", tabs(`{"columns": 30, "children": []}`, 0),
+			`the dashboard "Home" couldn't be brought up to date for this HOPS, because the grid of its "Main" tab is 30 columns wide, and HOPS 3.0 and 3.1 always made it 24`, ""},
+		{"a grid with no width", tabs(`{"children": []}`, 0),
+			`the dashboard "Home" couldn't be brought up to date for this HOPS, because the grid of its "Main" tab has a width HOPS can't read, and HOPS 3.0 and 3.1 always made it 24`, ""},
+		{"a tab with no grid", tabs(`"none"`, 0),
+			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs`, ""},
+		{"over the tab limit", tabs(`{"columns": 30, "children": []}`, MaxTabs),
+			`the dashboard "Home": it has more than 200 tabs, the most one dashboard can have`, "columns"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var doc configdoc.Obj
+			src := `{"schemaVersion": 3, "layoutVersion": 2, "dashboards": [{"id": "d", "name": "Home", "path": "/home", "tabs": [` + tc.tabs + `]}]}`
+			if err := json.Unmarshal([]byte(src), &doc); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := CurrentForm(doc)
+			var refused *ConvertRefusal
+			if !errors.As(err, &refused) {
+				t.Fatalf("got %v, want a refusal", err)
+			}
+			if want := "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: " + tc.want; refused.Plain() != want {
+				t.Errorf("start-up words\n got %q\nwant %q", refused.Plain(), want)
+			}
+			if tc.notWant != "" && strings.Contains(refused.Plain(), tc.notWant) {
+				t.Errorf("%q says %q", refused.Plain(), tc.notWant)
+			}
+			if strings.Contains(refused.Plain(), "tabs[") || strings.Contains(refused.Plain(), "root") {
+				t.Errorf("%q names the data's insides (R29)", refused.Plain())
+			}
+		})
 	}
 }
