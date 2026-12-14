@@ -42,3 +42,7 @@ func OnlyLoopback() {
 		return nil, errLoopbackOnly
 	}
 }
+
+// ChecksRunInLookOnly: this is the e2e's test server (OnlyLoopback was called), whose status checks run although it is
+// look-only (Checker.LookOnly), so its badges show their results.
+func ChecksRunInLookOnly() bool { return devThisComputerOnly != nil }

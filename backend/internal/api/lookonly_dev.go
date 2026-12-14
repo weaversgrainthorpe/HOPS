@@ -213,10 +213,14 @@ func (r *Router) lookOnlyFetchRefusal() *apiError {
 // oldDocWriteText refuses a write of the old code's copy of the dashboards while the new tables hold them.
 const oldDocWriteText = lookOnlyText
 
-// lookOnlyStatus is a status-checked tile's badge words in the look-only preview ("" outside it): its checks don't
-// run, so the copy's stored result is never shown as today's.
+// checksRunInPreview: the e2e's test server (--status-loopback-only) is look-only too, yet its status checks run
+// (status.Checker.LookOnly lets them, on this computer only); a test sets it to stand for that server.
+var checksRunInPreview = status.ChecksRunInLookOnly
+
+// lookOnlyStatus is a status-checked tile's badge words in the look-only preview ("" outside it, and on the e2e's
+// test server, whose checks run): its checks don't run, so the copy's stored result is never shown as today's.
 func lookOnlyStatus(cfg *config.Config) string {
-	if LookOnly(cfg) {
+	if LookOnly(cfg) && !checksRunInPreview() {
 		return lookOnlyStatusText
 	}
 	return ""

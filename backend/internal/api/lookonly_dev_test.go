@@ -424,6 +424,26 @@ func TestLookOnlyStatusBadgeSaysChecksAreOff(t *testing.T) {
 	}
 }
 
+// The e2e's test server (--status-loopback-only) is look-only too, yet its status checks run (status.Checker.LookOnly
+// lets them, controller 2026-12-14, Q1), so its badges show their results: never the preview's "checks are switched
+// off" words over a result the checker has just written (b5: ssh-tile.spec.ts's dot stayed "unknown").
+func TestLookOnlyTestServerBadgeShowsItsResult(t *testing.T) {
+	old := checksRunInPreview
+	checksRunInPreview = func() bool { return true }
+	t.Cleanup(func() { checksRunInPreview = old })
+	_, h, storeDB := statusRouterWith(t, switchCopy)
+	putResult(t, storeDB, "e1", store.OutcomeOK, 200, 12)
+	c := newClient(t, h)
+	_, one := c.do(http.MethodGet, "/api/status/e1", nil)
+	_, batch := c.do(http.MethodGet, "/api/status?id=e1", nil)
+	statuses, _ := batch["statuses"].(map[string]any)
+	for name, got := range map[string]map[string]any{"one": one, "batch": asObj(statuses["e1"])} {
+		if got["status"] != "up" || got["lastChecked"] == nil || got["detail"] == lookOnlyStatusText {
+			t.Errorf("%s: %v, want its result (up, with when it was checked)", name, got)
+		}
+	}
+}
+
 func asObj(v any) map[string]any { m, _ := v.(map[string]any); return m }
 
 // Phase 3.7b: the preview lets Discovery's moved changes reach their handlers (Clear, Cancel here), with no backup

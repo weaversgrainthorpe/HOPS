@@ -3,6 +3,7 @@ package status
 import (
 	"context"
 	"database/sql"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -93,5 +94,35 @@ func TestPass_ATileDeletedOrChangedMidPassIsNoError(t *testing.T) {
 	}
 	if h := c.Health(); h.SaveError != "" {
 		t.Errorf("SaveError %q, want none for results skipped", h.SaveError)
+	}
+}
+
+// An ssh:// tile saved by store.SaveDashboard: a pass connects to its port and writes its fact, up while it listens
+// (b5: ssh-tile.spec.ts's status dot stayed "unknown" on the tables).
+func TestPass_WritesTheFactOfASavedSSHTile(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	c, db, _ := newTestCheckerRaw(t, `{"dashboards":[]}`)
+	savedDashboard(t, db, map[string]string{"web": "ssh://admin@" + ln.Addr().String()})
+
+	c.checkAllEntries()
+
+	if o, _ := outcomeOf(t, db, "web"); o != store.OutcomeOK {
+		t.Errorf("ssh tile: outcome %q, want %q", o, store.OutcomeOK)
+	}
+	if h := c.Health(); h.SaveError != "" || h.LoadError != "" {
+		t.Errorf("health %+v, want no error", h)
 	}
 }
