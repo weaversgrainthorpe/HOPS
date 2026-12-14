@@ -69,8 +69,8 @@ func (g *helperRig) inTables(id string) *store.Dashboard {
 
 // seedAdminOnly stores, in the tables, "home" (public: a link tile "pubtile" with a status check) and then the
 // admin-only dashboard (a link tile with a status check, and an SSH script tile set to Anyone on computer, which
-// must be a paired one). withHome false stores the admin-only one alone. Status checks still read the old copy,
-// so the link tiles, and their kept "up" results, are seeded there too (seedAdminOnlyOldCopy).
+// must be a paired one). withHome false stores the admin-only one alone. Each link tile gets a kept "up" result
+// in tile_status, where the status badges read it.
 func seedAdminOnly(t *testing.T, g *helperRig, computer string, withHome bool) {
 	t.Helper()
 	if withHome {

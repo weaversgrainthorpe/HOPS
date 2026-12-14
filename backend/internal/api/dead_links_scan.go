@@ -82,7 +82,7 @@ type scanFailure struct {
 	// Watched: the tile's status check is in effect (it feeds the history).
 	Watched bool `json:"watched"`
 	// StoppedBy: the Disabled level that stops its status checks
-	// ("global", "dashboard", "tab", "folder", "invalid"), or "".
+	// ("global", "dashboard", "tab", "folder"), or "".
 	StoppedBy string `json:"stoppedBy,omitempty"`
 	// Order: the tile's place in reading order (dashboard, tab, folders),
 	// as it is now when the row was compared with the current config.

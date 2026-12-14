@@ -8,8 +8,8 @@
  * Everything above a tile is a gate, Enabled or Disabled: the global setting, the dashboard, the
  * tab, then its folders (outermost first). A tile is checked when it is On and every gate on its
  * path is Enabled. A tab or folder with stopsStatusChecks is Disabled (decision 7); the dashboard's own
- * gate is its settings.statusChecksEnabled false. (A status answer may still name source "invalid": the
- * server's checker reads the old copy until it moves to the tables.)
+ * gate is its settings.statusChecksEnabled false. (Since phase 3.10 the server reads the tables, whose
+ * gates are typed, so its status answers never name source "invalid"; disabledTooltip still has words for it.)
  */
 import type { FolderItem, ConfigDashboard, TreeDashboard, TreeItem, TreeTab } from '$lib/types/layout';
 import type { ContainerRef } from './treeOps';
