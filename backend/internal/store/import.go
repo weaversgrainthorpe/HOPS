@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -236,8 +237,28 @@ func readExport(b []byte) (*Export, error) {
 		if d == nil {
 			return nil, importRefused(importDamaged, "an empty dashboard")
 		}
+		if err := importNamesFit(d); err != nil {
+			return nil, err
+		}
 	}
 	return &file, nil
+}
+
+// importNamesFit refuses a dashboard of the file whose name, or a tab's, is longer than a save allows
+// (MaxDashboardNameRunes): it couldn't be saved here once brought in.
+func importNamesFit(d *Dashboard) error {
+	const fix = " characters. Shorten it in the HOPS it came from, export the dashboard again, then import that file"
+	if utf8.RuneCountInString(d.Name) > MaxDashboardNameRunes {
+		return importRefused(importRefusedStart+fmt.Sprintf("the dashboard %q has a name longer than %d", trunc(d.Name),
+			MaxDashboardNameRunes)+fix, "dashboard name too long")
+	}
+	for _, t := range d.Tabs {
+		if t != nil && utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
+			return importRefused(importRefusedStart+fmt.Sprintf("the tab %q on the dashboard %q has a name longer than %d",
+				trunc(t.Name), trunc(d.Name), MaxDashboardNameRunes)+fix, "tab name too long")
+		}
+	}
+	return nil
 }
 
 // importer is one import, inside its transaction.

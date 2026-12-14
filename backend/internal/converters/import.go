@@ -1,6 +1,7 @@
 package converters
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -100,5 +101,13 @@ func envelopeJSON(f *ImportFile, data []byte) ([]byte, error) {
 	if err := f.decode(&m); err != nil {
 		return nil, fmt.Errorf("reading the HOPS export: %w", err)
 	}
-	return json.Marshal(m)
+	// Written as it reads, never HTML-escaped: escaping makes each '<', '>' and '&' six characters, so a file of them
+	// would cost six times its size at every read that follows (review I8).
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(m); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }

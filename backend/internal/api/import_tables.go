@@ -102,7 +102,7 @@ func (r *Router) importOnTables(w http.ResponseWriter, req *http.Request, data [
 		return
 	}
 	opts.Choices = choices
-	if choices != nil {
+	if len(choices) > 0 { // none for a file of dashboards doesn't fit it: the store refuses it, naming how many
 		allSkipped := true
 		for _, c := range choices {
 			allSkipped = allSkipped && c.Do == store.ImportSkip
@@ -151,11 +151,14 @@ func importTablesChoices(req *http.Request) ([]store.ImportChoice, *apiError) {
 		return nil, newAPIError(http.StatusBadRequest, "Not imported: HOPS couldn't read your choices. Nothing was imported."+again)
 	}
 	out := make([]store.ImportChoice, len(cs))
+	if len(targets) != len(cs) {
+		// The preview gives each dashboard of the file its clash (or none): choices without them weren't made on
+		// that page, so they fit no file. None at all: the store refuses them, saying how many the file has.
+		return []store.ImportChoice{}, nil
+	}
 	for i, c := range cs {
 		out[i].Do = store.ImportDo(c)
-		if i < len(targets) {
-			out[i].Target = targets[i]
-		}
+		out[i].Target = targets[i]
 		if i < len(revisions) {
 			out[i].Revision = revisions[i]
 		}
