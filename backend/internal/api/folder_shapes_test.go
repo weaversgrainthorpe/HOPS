@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -77,27 +76,23 @@ func apiErrorText(resp map[string]interface{}) string {
 	return s + " " + d
 }
 
+// On the tables (phase 3.9 b12v): an older HOPS 3 export; nothing changed and no backup kept.
 func TestImport_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 	for _, tc := range badShapeCases {
 		t.Run(tc.name, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			r, router, db := tablesInstall(t, "v2_basic.v31.json")
 			c := newClient(t, router)
-			seed(t, db)
-			var env map[string]interface{}
-			if err := json.Unmarshal(c.export(""), &env); err != nil {
-				t.Fatal(err)
-			}
-			cfg := env["config"].(map[string]interface{})
-			tc.set(firstFolder(dashOf(cfg)))
-			before := storedRaw(db)
+			cfg := v3CfgOf(t, "v2_basic.v31.json")
+			tc.set(cfgFirstFolder(t, cfg))
+			before, backups := tablesDump(t, db), backupsMade(t, r)
 			logs := problemLog(t)
 			code, resp := c.importFile(v3ExportOf(t, cfg))
 			if code != 400 {
 				t.Fatalf("code %d %v, want 400", code, resp)
 			}
 			refusedByTheCheck(t, tc.name, apiErrorText(resp), logs, tc.field)
-			if storedRaw(db) != before {
-				t.Error("a refused import changed the stored document")
+			if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+				t.Error("a refused import changed the stored dashboards or kept a backup")
 			}
 		})
 	}
@@ -110,25 +105,26 @@ func TestImport_OtherDashboardsAreRounded(t *testing.T) {
 		"Dashy":    []byte("pageInfo:\n  title: D\nsections:\n  - name: Tools\n    items:\n      - title: Grafana\n        url: https://grafana\n"),
 		"Heimdall": []byte(`[{"title":"Plex","url":"http://plex"}]`),
 	}
+	// On the tables (phase 3.9 b12v): the imported dashboard read back from an export of this HOPS.
 	for name, data := range sources {
 		t.Run(name, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 			c := newClient(t, router)
+			had := len(exportedDashboards(t, c))
 			if code, resp := c.importFile(data); code != 200 {
 				t.Fatalf("import: %d %v", code, resp)
 			}
-			ds := dashList(storedDoc(t, db))
-			n := 0
-			configdoc.Walk(configdoc.Obj{"dashboards": []any{ds[len(ds)-1]}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, f configdoc.Obj) bool {
-				if f["kind"] == "folder" {
-					n++
-					if f["shape"] != "rounded" {
-						t.Errorf("folder %v shape %v, want rounded", f["name"], f["shape"])
-					}
+			ds := exportedDashboards(t, c)
+			if len(ds) <= had {
+				t.Fatalf("no dashboard came in")
+			}
+			folders, _ := wireFolders(ds[len(ds)-1])
+			for _, f := range folders {
+				if f["shape"] != "rounded" {
+					t.Errorf("folder %v shape %v, want rounded", f["name"], f["shape"])
 				}
-				return true
-			})
-			if n == 0 {
+			}
+			if len(folders) == 0 {
 				t.Fatal("no folders imported")
 			}
 		})
