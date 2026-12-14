@@ -37,7 +37,7 @@ async function importOutside(page: Page, base: string, file: string): Promise<{ 
 }
 
 test('an import removes what it can\'t copy in; the notice links to the list; Download text and CSV; Delete asks first', async ({ page }, testInfo) => {
-	test.skip(true, 'import is the subject, and the look-only preview refuses it until import moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
+	test.skip(true, 'the subject is a copy attempt that fails at the site, and the look-only preview contacts no other websites until it ends (phase 3.9)'); // weakened-test: allow look-only preview fetches nothing by design
 	test.setTimeout(90_000);
 	const base = String(testInfo.project.use.baseURL).replace(/\/$/, '');
 	const file = `outside-${Date.now().toString(36)}.json`;
