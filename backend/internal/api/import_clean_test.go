@@ -238,36 +238,7 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	c := newClient(t, router)
 	seed(t, db)
 
-	var env map[string]any
-	if err := json.Unmarshal(c.export(""), &env); err != nil {
-		t.Fatal(err)
-	}
-	cfg := configdoc.Obj(env["config"].(map[string]any))
-	tile := textNode(cfg, 0, "tile")
-	tile["icon"] = "logos:docker"
-	delete(tile, "iconUrl")
-	file, _ := json.Marshal(env)
-	code, resp := c.importFile(file)
-	if code != 200 {
-		t.Fatalf("import: %d %v", code, resp)
-	}
-	if notes := fmt.Sprint(resp["notCarried"]); !strings.Contains(notes, `Not brought in: 1 icon, because it is from an icon set HOPS doesn't include`) ||
-		!strings.Contains(notes, `(logos:docker)`) {
-		t.Errorf("the result doesn't list the icon: %s", notes)
-	}
-	if s, _ := json.Marshal(storedDoc(t, db)); strings.Contains(string(s), "logos:docker") {
-		t.Error("an icon from another set was stored")
-	}
-	// An Iconoir icon is built in, so an import brings it in (Task R3.6c-IC).
-	tile["icon"] = "iconoir:internet"
-	file, _ = json.Marshal(env)
-	if code, resp := c.importFile(file); code != 200 || strings.Contains(fmt.Sprint(resp["notCarried"]), "iconoir:internet") {
-		t.Fatalf("import with an Iconoir icon: %d %v", code, resp)
-	}
-	if s, _ := json.Marshal(storedDoc(t, db)); !strings.Contains(string(s), "iconoir:internet") {
-		t.Error("the Iconoir icon wasn't stored")
-	}
-
+	// The import half is TestImportTablesIconNameFromAnotherSet (phase 3.9 b12b3, on the tables).
 	d := v3Body(t, c, "d1")
 	_, st := seededFolderAndTile(d)
 	st["icon"] = "twemoji:rocket"
