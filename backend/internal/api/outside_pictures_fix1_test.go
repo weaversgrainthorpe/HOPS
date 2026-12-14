@@ -245,22 +245,8 @@ func TestOutsideFix_RefusedAddressNeverConnected(t *testing.T) {
 	}
 }
 
-// F9 (b): a skipped dashboard's pictures are never fetched.
-func TestOutsideFix_SkippedDashboardNeverFetched(t *testing.T) {
-	site := newPicSite(t)
-	_, h, db := setupTestRouterInDir(t, t.TempDir())
-	c := newClient(t, h)
-	seed(t, db)
-	d := v2Dash("a1", "Added one", "/added")
-	d["iconUrl"] = site.url("/sky.png")
-	code, resp := c.importFileWith(v2File(d), map[string]string{"choices": `["skip"]`, "targets": `[""]`})
-	if code != 200 {
-		t.Fatalf("import: %d %v", code, resp)
-	}
-	if site.hits.Load() != 0 {
-		t.Errorf("a skipped dashboard's picture was fetched %d times", site.hits.Load())
-	}
-}
+// F9 (b), a skipped dashboard's pictures never fetched at an import, is on the tables:
+// TestImportTablesSkippedDashboardNeverFetched (phase 3.9 b12r).
 
 // F9 (c): never more than 4 fetches at once (a Pi Zero).
 func TestOutsideFix_FourAtATime(t *testing.T) {
