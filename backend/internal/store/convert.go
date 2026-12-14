@@ -1126,13 +1126,14 @@ func (c *converter) icon(x *rd, tile, hidden bool) string {
 			x.unknown("icon", "", s)
 			return ""
 		}
-		return c.builtInIcon(x, "icon", s, reasonGenericIcon)
+		return c.builtInIcon(x, "icon", s, reasonGenericIcon, "")
 	}
 	return ""
 }
 
-// builtInIcon is key when this HOPS has that built-in icon; otherwise it is removed and listed.
-func (c *converter) builtInIcon(x *rd, field, key, gone string) string {
+// builtInIcon is key when this HOPS has that built-in icon; otherwise it is removed and listed (ref: the picture
+// address the old data named it by, or "" for a key).
+func (c *converter) builtInIcon(x *rd, field, key, gone, ref string) string {
 	_, ok, err := BuiltInIcon(key)
 	if err != nil {
 		c.fail(failure(convertFailed, "reading HOPS's built-in icons for "+trunc(key), err))
@@ -1140,7 +1141,7 @@ func (c *converter) builtInIcon(x *rd, field, key, gone string) string {
 	}
 	if !ok {
 		ch := x.change(ChangeBuiltInMissing, field)
-		ch.Old, ch.ShowsNow = key, gone
+		ch.Old, ch.ShowsNow, ch.pictureRef = key, gone, ref
 		c.note(ch)
 		return ""
 	}
@@ -1155,20 +1156,20 @@ func (c *converter) picture(x *rd, field, list, old, gone string) string {
 	if list == "icons" {
 		if name, ok := strings.CutPrefix(old, "/api/icons/dashboard/"); ok {
 			ext := path.Ext(name)
-			return c.builtInIcon(x, field, appPrefix+strings.TrimSuffix(name, ext), gone)
+			return c.builtInIcon(x, field, appPrefix+strings.TrimSuffix(name, ext), gone, old)
 		}
 		if name, ok := ownDashboardIcon(old); ok {
 			ch := x.change(ChangeOutsideBuiltIn, field)
 			ch.Old = old
 			c.note(ch)
-			return c.builtInIcon(x, field, appPrefix+name, gone)
+			return c.builtInIcon(x, field, appPrefix+name, gone, "")
 		}
 	} else if f, ok := strings.CutPrefix(old, "/presets/"); ok {
 		if _, known := BuiltInBackground(presetPrefix + f); known {
 			return presetPrefix + f
 		}
 		ch := x.change(ChangeBuiltInMissing, field)
-		ch.Old, ch.ShowsNow = old, gone
+		ch.Old, ch.ShowsNow, ch.pictureRef = old, gone, old
 		c.note(ch)
 		return ""
 	}

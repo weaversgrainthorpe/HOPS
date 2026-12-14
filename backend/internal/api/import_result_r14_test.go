@@ -72,31 +72,44 @@ func TestImportPreviewSaysTheFilesPicturesCantBeRead(t *testing.T) {
 // said by the import (under Check these, where it is used and what to do) and by the preview: a built-in one this
 // version doesn't include, and an uploaded one.
 func TestAUsedPictureInNeitherListIsSaid(t *testing.T) {
-	builtIn := v3FileOf(t, func(cfg, tile map[string]interface{}) {
+	// Both halves on the tables (b12l: the uploaded one; b12m: the built-in one).
+	builtIn := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
 		tile["iconUrl"] = "/api/icons/dashboard/not-shipped-r14.svg"
 		delete(cfg, "assets")
 	})
-	res := importInto(t, builtIn, nil)
-	for _, l := range stringsOf(res["assetsFailed"]) {
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, res := newClient(t, router).importFile(builtIn)
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	for _, l := range stringsOf(res["notCarried"]) {
 		t.Logf("IMPORT line (a built-in icon in neither list, under Check these): %s", l)
 	}
 	want := `The built-in icon "not-shipped-r14.svg" isn't in this version of HOPS, so it couldn't be added. Dashboard "First", tab "Tab": the tile "Example" in the folder "Group" now shows HOPS's plain icon. To choose another: open the dashboard, click the pencil in the top bar, then the tile's pencil, and click Edit icon.`
-	if got := stringsOf(res["assetsFailed"]); len(got) != 1 || got[0] != want {
+	if got := stringsOf(res["notCarried"]); len(got) != 1 || got[0] != want {
 		t.Errorf("built-in:\n got %q\nwant %q", got, want)
 	}
-	t.Logf("IMPORT result (a built-in icon in neither list): %s", res["message"])
-	if got := previewOf(t, builtIn); len(got) != 1 || got[0] != `1 built-in picture the dashboards use isn't in this version of HOPS: "not-shipped-r14.svg". The import lists where it is used and how to choose another.` {
+	for _, l := range stringsOf(res["changes"]) {
+		if strings.Contains(l, "not-shipped") || strings.Contains(l, "doesn't have") {
+			t.Errorf("the built-in icon is also said in the upgrade's words: %q", l)
+		}
+	}
+	msg := res["message"].(string)
+	t.Logf("IMPORT result (a built-in icon in neither list): %s", msg)
+	if !strings.Contains(msg, "1 picture from the file couldn't be added; it is listed below, under Check these.") {
+		t.Errorf("built-in message: %q", msg)
+	}
+	if got := tablesPreviewOf(t, builtIn); len(got) != 1 || got[0] != `1 built-in picture the dashboards use isn't in this version of HOPS: "not-shipped-r14.svg". The import lists where it is used and how to choose another.` {
 		t.Errorf("built-in preview: %q", got)
 	}
 
-	// The uploaded one on the tables (b12l); the built-in one above is still the old copy's (open).
 	ghost := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
 		tile["iconUrl"] = "/icons/ghost.png"
 		delete(cfg, "assets")
 		delete(cfg, "missingAssets")
 	})
-	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
-	code, res := newClient(t, router).importFile(ghost)
+	_, router, _ = tablesInstall(t, "v2_basic.v31.json")
+	code, res = newClient(t, router).importFile(ghost)
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}

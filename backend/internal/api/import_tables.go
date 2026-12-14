@@ -270,6 +270,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 		check = append(check, previewListDamaged)
 	}
 	check = append(check, lackingPicturesLine(p.Lacking)...)
+	check = append(check, builtInLackingLine(p.BuiltInLacking)...)
 	if noFetch {
 		if n := copyBg + copyIcons; n > 0 {
 			check = append(check, lookOnlyNotCopiedWords(n))
@@ -311,6 +312,22 @@ func lackingPicturesLine(names []string) []string {
 	}
 	return []string{counted.Words(n, "picture the dashboards use isn't in the file", "pictures the dashboards use aren't in the file") +
 		": " + joinNames(quoted(names)) + ". The import lists where " + each + " is used and what to do."}
+}
+
+// builtInLackingLine is the preview's line for the built-in pictures an older file's dashboards use that this version
+// of HOPS doesn't include (review 3.6c list r13, R13-7's words), counted, named by file name; none for none.
+func builtInLackingLine(names []string) []string {
+	n := len(names)
+	if n == 0 {
+		return nil
+	}
+	each := "each"
+	if n == 1 {
+		each = "it"
+	}
+	return []string{counted.Words(n, "built-in picture the dashboards use isn't in this version of HOPS",
+		"built-in pictures the dashboards use aren't in this version of HOPS") + ": " + joinNames(quoted(names)) +
+		". The import lists where " + each + " is used and how to choose another."}
 }
 
 // lookOnlyNotCopiedWords says, in the look-only preview, why an older file's n pictures at other websites aren't

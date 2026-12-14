@@ -18,18 +18,25 @@ type ImportFilePicture struct {
 	// is (an icon's /icons/… or a background's /backgrounds/…), never shown. Removal.Pictures names it the same way.
 	Ref string
 	// Why is the reason key: ChangePictureMissing's "" (not in the file), or one of ChangePictureUnusable's.
-	Why  string
-	Uses []PictureUse
+	Why string
+	// BuiltIn: a built-in picture (one HOPS ships) the file names that this version of HOPS doesn't include, so there
+	// is nothing to upload (ChangeBuiltInMissing named by its picture address; review 3.6c list r11, R11-1).
+	BuiltIn bool
+	Uses    []PictureUse
 }
 
 // filePictureChanges takes out of changes the lines about the file's own pictures that couldn't be added (missing, or
-// unusable), grouped by picture in the order the dashboards first used each; the rest are returned as they were.
-// A picture inside an address (data:) or at another website isn't one of the file's pictures: its line stays.
+// unusable, or a built-in one named by its picture address that this HOPS doesn't have), grouped by picture in the
+// order the dashboards first used each; the rest are returned as they were. A picture inside an address (data:) or at
+// another website isn't one of the file's pictures, nor is a built-in named by its key: its line stays.
 func filePictureChanges(changes []Change) (rest []Change, pics []ImportFilePicture) {
 	at := map[string]int{}
 	for _, c := range changes {
-		ref := textOf(c.Old)
-		if (c.Kind != ChangePictureMissing && c.Kind != ChangePictureUnusable) || ref == "" || isDataAddress(ref) || isOutside(ref) {
+		ref, builtIn := textOf(c.Old), c.Kind == ChangeBuiltInMissing
+		if builtIn {
+			ref = c.pictureRef
+		}
+		if (c.Kind != ChangePictureMissing && c.Kind != ChangePictureUnusable && !builtIn) || ref == "" || isDataAddress(ref) || isOutside(ref) {
 			rest = append(rest, c)
 			continue
 		}
@@ -37,12 +44,12 @@ func filePictureChanges(changes []Change) (rest []Change, pics []ImportFilePictu
 		if c.Kind == ChangePictureUnusable {
 			why = c.Reason
 		}
-		k := shown(ref) + "\x00" + why
+		k := shown(ref) + "\x00" + why + "\x00" + c.Kind
 		i, seen := at[k]
 		if !seen {
 			i = len(pics)
 			at[k] = i
-			pics = append(pics, ImportFilePicture{Ref: shown(ref), Why: why})
+			pics = append(pics, ImportFilePicture{Ref: shown(ref), Why: why, BuiltIn: builtIn})
 		}
 		pics[i].Uses = append(pics[i].Uses, PictureUse{
 			Place:      c.Place,
@@ -77,6 +84,16 @@ func (p ImportFilePicture) Line() string {
 	if name == "." || name == "/" || name == "" {
 		name = "a picture with no name"
 	}
+	shows, clicks := PictureUsesWords(p.Uses)
+	if p.BuiltIn {
+		// Nothing to upload: where it was used, and how to choose another (the old import's builtInMissingLine).
+		what := "built-in background"
+		if strings.HasPrefix(p.Ref, "/api/icons/") {
+			what = "built-in icon"
+		}
+		return "The " + what + " " + quotedText(name) + " isn't in this version of HOPS, so it couldn't be added. " +
+			shows + ". To choose another: " + clicks + "."
+	}
 	why := filePictureWhy(p.Why)
 	var head, upload string
 	switch {
@@ -101,6 +118,5 @@ func (p ImportFilePicture) Line() string {
 			upload = icons + " (or, for a background, " + backgrounds + ")"
 		}
 	}
-	shows, clicks := PictureUsesWords(p.Uses)
 	return head + " " + shows + ". To use the picture, add it with " + upload + ", then " + clicks + "."
 }

@@ -183,6 +183,11 @@ type Change struct {
 	// beforeImport marks, in memory only, a line of an import's preview (ImportPreviewLines): worded for what the
 	// import will do, not what it did. Never stored.
 	beforeImport bool
+	// pictureRef is, in memory only, the picture address an old file named a built-in HOPS doesn't have by (a
+	// ChangeBuiltInMissing from an icon's /api/icons/dashboard/x.svg, or a background's /presets/x.jpg), so an import
+	// can name it by its file name, as the old import did (import_file_pictures.go). "" for a built-in named by its
+	// key. Never stored.
+	pictureRef string
 }
 
 // MovedItem is an item on the same tab moved down to make room for a folder made bigger: its inner

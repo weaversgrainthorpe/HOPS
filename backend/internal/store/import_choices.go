@@ -92,6 +92,10 @@ type ImportPreview struct {
 	// Lacking: the file names of the pictures an older file's dashboards show that it doesn't carry (the import
 	// removes each and lists where it was used), each once, in the order first met; none for an export of this HOPS.
 	Lacking []string
+	// BuiltInLacking: the file names of the built-in pictures an older file's dashboards use that this version of HOPS
+	// doesn't include (the import removes each and lists where it was used and how to choose another), each once, in
+	// the order first met.
+	BuiltInLacking []string
 	// PicturesUnreadable, MissingListDamaged: as Imported's, from the file alone.
 	PicturesUnreadable, MissingListDamaged bool
 	// V2Settings: HOPS 2's settings in a HOPS 2 file that HOPS 3 doesn't have (the conversion's ChangeV2Setting), in
@@ -225,7 +229,7 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		out.Counts.Add(d)
 	}
 	out.PicturesUnreadable, out.MissingListDamaged = old.picsUnreadable, old.listDamaged
-	seen := map[string]bool{}
+	seen, seenBuiltIn := map[string]bool{}, map[string]bool{}
 	for _, c := range conv.Changes {
 		switch c.Kind {
 		case ChangeV2Setting:
@@ -237,6 +241,11 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 			if ref, ok := c.Old.(string); ok && !seen[ref] && !old.picsUnreadable {
 				seen[ref] = true
 				out.Lacking = append(out.Lacking, path.Base(ref))
+			}
+		case ChangeBuiltInMissing:
+			if ref := c.pictureRef; ref != "" && !seenBuiltIn[ref] {
+				seenBuiltIn[ref] = true
+				out.BuiltInLacking = append(out.BuiltInLacking, path.Base(ref))
 			}
 		}
 	}
