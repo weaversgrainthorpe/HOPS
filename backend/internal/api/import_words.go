@@ -76,16 +76,6 @@ func tilePlaces(dash configdoc.Obj) map[string]tilePlace {
 	return out
 }
 
-// broughtInWords is the import result's sentence for the Font Awesome icons it brought in (review 3.6c list r10,
-// R10-6), with its own subject (r11, R11-8). "" for none.
-func broughtInWords(n int) string {
-	if n == 0 {
-		return ""
-	}
-	return "The import also brought in " + counted.Words(n, "Font Awesome icon (built into HOPS: it shows with no internet)",
-		"Font Awesome icons (built into HOPS: they show with no internet)")
-}
-
 // iconTilesWords is the import result's sentence for n tiles that now use one of HOPS's built-in icons (Auto-match
 // icons, and pictures at an address that are HOPS's own; review 3.6c list r10, R10-6). "" for none.
 func iconTilesWords(n int) string {
@@ -103,16 +93,6 @@ const (
 	assetWrongKind = "it isn't a kind of picture HOPS takes"
 	assetNotInFile = "it isn't in the file"
 	assetNotSaved  = "HOPS couldn't save it in its data folder"
-	// assetsUnreadable: the file's whole list of pictures couldn't be read: what shows, and what to do (review 3.6c
-	// list r11, R11-4).
-	assetsUnreadable = "The pictures in the file couldn't be read, so none were added. Where the file used them, tiles " +
-		"show HOPS's plain icon and backgrounds show what's behind them. To use them, export the dashboards again from " +
-		"the HOPS that made the file, and import that file."
-	// assetsListDamaged: the file's list of the pictures it couldn't include is damaged (review 3.6c list r11, R11-4).
-	assetsListDamaged = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they " +
-		"are. Where they were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open " +
-		"each imported dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons " +
-		"or Upload backgrounds on Settings › Backgrounds."
 	// assetUsedNowhere ends the line of a picture nothing imported uses (under Nothing to do; review 3.6c list r11,
 	// R11-2): a tile left out of the import may have used it, so it says what was imported (r12, R12-2).
 	assetUsedNowhere = "Nothing you imported uses it, so nothing you see is missing. Nothing to do."
@@ -120,12 +100,6 @@ const (
 	// No icon, a folder whose icon its closed picture and hidden title don't show, a background set to what's behind;
 	// under Nothing to do; review 3.6c list r13, R13-8).
 	assetShownNowhere = "Nothing you imported shows it, so nothing you see is missing. Nothing to do."
-	// previewAssetsUnreadable, previewListDamaged: the preview's lines, from the file alone, for its pictures as a whole
-	// (review 3.6c list r13, R13-1); the import says assetsUnreadable, assetsListDamaged.
-	previewAssetsUnreadable = "The pictures in the file can't be read, so the import will add none of them. To bring " +
-		"them in, export the dashboards again from the HOPS that made the file, and import that file instead."
-	previewListDamaged = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which are " +
-		"missing. The import lists what to do."
 )
 
 // noDashboardsRefusal: a file in which HOPS finds no dashboards (none, or not as a list), said one way: HOPS's refusal

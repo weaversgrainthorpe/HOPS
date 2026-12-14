@@ -31,21 +31,6 @@ func v2GlobalLines(globals []configdoc.V2Global, from store.V2SettingsFrom) []st
 	return out
 }
 
-// v2GlobalLinesByNeed is v2GlobalLines split by what each needs from the reader (store.V2SettingNeedsNothing, from the
-// branch that words it): those that need something, then those that need nothing (review 3.6c list r11, R11-3).
-func v2GlobalLinesByNeed(globals []configdoc.V2Global, from store.V2SettingsFrom) (need, nothing []string) {
-	need, nothing = []string{}, []string{}
-	for _, g := range globals {
-		line := store.V2SettingWords(g, from) + "."
-		if store.V2SettingNeedsNothing(g, from) {
-			nothing = append(nothing, line)
-		} else {
-			need = append(need, line)
-		}
-	}
-	return need, nothing
-}
-
 // v2FromUpgrade: HOPS 2's settings met by the start-up v2→v3 migration: its safety backup "Before the upgrade to
 // <release>" holds the style sheet (the release by store.ReleaseOf, the store's one rule: review 3.6c list r3, P10).
 func v2FromUpgrade() store.V2SettingsFrom {
@@ -79,17 +64,6 @@ func v2ImportedLines(globals []configdoc.V2Global, imported []configdoc.Obj, vie
 		now.Name = dashboardLabel(imported[viewAt])
 	}
 	return v2GlobalLinesByNeed(globals, store.V2SettingsFrom{Imported: true, DefaultView: now})
-}
-
-// v2NothingWords is the import result's sentence for n HOPS 2 settings that need nothing (under Nothing to do; review
-// 3.6c list r10, R10-2). "" for none.
-func v2NothingWords(n int) string {
-	if n == 0 {
-		return ""
-	}
-	return ". " + counted.Words(n, "of HOPS 2's settings in the file has no place in HOPS 3 and changes nothing you see",
-		"of HOPS 2's settings in the file have no place in HOPS 3 and change nothing you see") + "; " +
-		listedBelow(n, groupNothingToDo)
 }
 
 // v2NoteState holds, for this process, the upgrade's not-carried notice text

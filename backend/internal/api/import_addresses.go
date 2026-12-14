@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
@@ -19,11 +17,6 @@ import (
 // file (an export, or a HOPS 2 config) is checked here, by the same rule the save checks use
 // (configdoc.ValidTileURL), before those checks run. A tile with no address at all is a HOPS tile
 // that opens nothing, as a save allows, so it is kept.
-
-// addressLeftOut is one tile, or one tile's away address, left out of an import.
-type addressLeftOut struct {
-	dashboard, tile, why string
-}
 
 // badAddress is why a stored address can't be kept, or "" when it can (absent and blank are kept).
 func badAddress(raw any, blankOK bool) string {
@@ -165,41 +158,6 @@ func noTileLeft(dashboard string, tiles []addressLeftOut, left int) string {
 func sameObj(a, b configdoc.Obj) bool {
 	return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
 }
-
-// addressLines are the result's lines for the tiles and away addresses left out, or none. The
-// dashboard is named only when the file has more than one.
-func addressLines(tiles, away []addressLeftOut, dashboards int) []string {
-	label := func(l addressLeftOut) string {
-		// The name in double quotes, "Untitled" for none (review 3.6c list r13, R13-4).
-		name := strconv.Quote(untitled(l.tile))
-		if dashboards > 1 {
-			name = fmt.Sprintf("%s (on %q)", name, l.dashboard)
-		}
-		return name + ": " + l.why
-	}
-	list := func(ls []addressLeftOut) string {
-		const max = 8
-		var parts []string
-		for _, l := range ls[:min(len(ls), max)] {
-			parts = append(parts, label(l))
-		}
-		s := strings.Join(parts, "; ")
-		if len(ls) > max {
-			s += "; and " + counted.Text(len(ls)-max) + " more"
-		}
-		return s
-	}
-	var out []string
-	if len(tiles) > 0 {
-		out = append(out, fmt.Sprintf("Not brought in: %s with an address HOPS can't open: %s. To add one, make a tile in edit mode and give it an address HOPS can open.", countTiles(len(tiles)), list(tiles)))
-	}
-	if len(away) > 0 {
-		out = append(out, fmt.Sprintf("Not brought in: the away address of %s, because HOPS can't open it (each tile is brought in with its main address): %s. To set one, open the tile's dialog in edit mode and use Away address.", countTiles(len(away)), list(away)))
-	}
-	return out
-}
-
-func countTiles(n int) string { return counted.Words(n, "tile", "tiles") }
 
 // importCheckProblem is why an import was refused by HOPS's own checks, in plain words, never with
 // "configdoc" or "verification failed" in it. Problems the checks give in plain words are shown as
