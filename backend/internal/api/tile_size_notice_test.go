@@ -12,7 +12,8 @@ import (
 
 // A v2 tile whose size HOPS does not recognise ("custom", a
 // number, …) becomes Medium. It never blocks start-up or an import, and it is
-// never silent: a one-time notice lists the tiles until dismissed.
+// never silent: after start-up a one-time notice lists the tiles until dismissed;
+// after an import the import's result lists each tile (controller 2026-12-14).
 
 // unknownSizeV2 is the v2_basic fixture with e1 "custom" and e4 numeric.
 func unknownSizeV2(t *testing.T) []byte {
@@ -93,41 +94,8 @@ func TestStartup_UnknownTileSizeIsMediumWithNotice(t *testing.T) {
 	}
 }
 
-func TestImport_UnknownTileSizeIsMediumWithNotice(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	code, resp := c.importFile(unknownSizeV2(t))
-	if code != 200 {
-		t.Fatalf("import: %d %v", code, resp)
-	}
-	msg, _ := resp["message"].(string)
-	// Counted in the message; each tile is its own line under You may want to look at (review 3.6c list r9, R9-1).
-	if !strings.Contains(msg, "Medium") || !strings.Contains(strings.Join(stringsOf(resp["tilesResized"]), " "), `"custom"`) {
-		t.Errorf("import message %q / lines %v do not report the normalised sizes", msg, resp["tilesResized"])
-	}
-	ds := dashList(storedDoc(t, db))
-	imp := ds[len(ds)-1]
-	assertCurrentDashboard(t, imp)
-	for _, name := range []string{"A", "D"} {
-		found := false
-		configdoc.Walk(configdoc.Obj{"dashboards": []any{imp}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-			if n["name"] == name {
-				found = n["size"] == "medium"
-			}
-			return true
-		})
-		if !found {
-			t.Errorf("imported tile %s is not Medium", name)
-		}
-	}
-	n := sizeNotice(t, c)
-	if n == nil {
-		t.Fatal("no tile-size notice after the import")
-	}
-	assertSizeNoticeText(t, n["text"].(string))
-}
-
-// On the tables (phase 3.9 b12w, the import half of TestImport_UnknownTileSizeIsMediumWithNotice): a HOPS 2 tile whose
+// On the tables (phase 3.9 b12w; the old TestImport_UnknownTileSizeIsMediumWithNotice's notice half retired in b12x,
+// controller 2026-12-14: no one-time notice after an import, its result lists each tile): a HOPS 2 tile whose
 // size HOPS doesn't know comes in Medium, and the result lists it under You may want to look at with what it was and
 // what to do (the lines' words: TestImportTileSizesAreListedUnderYouMayWantToLookAt).
 func TestImportTables_UnknownTileSizeIsMedium(t *testing.T) {
