@@ -161,6 +161,11 @@ func convertIcon(ref string) (icon, iconURL string, usable bool) {
 		if assets.ShipsDashboardIcon(name) {
 			return "", assets.DashboardIconURL(name), true
 		}
+		// Else the one name-matching rule Heimdall's apps use, which ignores dashes and underscores ("pihole" is
+		// "pi-hole"): no two built-in names meet under it (b14).
+		if u := dashboardIconFor(name); u != "" {
+			return "", u, true
+		}
 	}
 	return genericIcon, "", false
 }
