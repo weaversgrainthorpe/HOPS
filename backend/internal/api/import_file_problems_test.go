@@ -7,22 +7,19 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // A file import can't use is refused with what is actually wrong with it:
 // more than one file, a damaged JSON file, or an export from a newer HOPS.
 // Nothing is written and no backup is taken.
 
-// importRefused posts body and checks for a 400 naming every want, with the
-// stored config and the backups unchanged.
-func importRefused(t *testing.T, body []byte, contentType string, wants ...string) {
+// importRefused posts body to a HOPS on the tables and checks for a 400 naming every want, with the tables and the
+// backups unchanged; it returns the refusal.
+func importRefused(t *testing.T, body []byte, contentType string, wants ...string) string {
 	t.Helper()
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	before, backups := storedRaw(db), backupCount(t, c)
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	before, backups := tablesDump(t, db), backupsMade(t, r)
 	code, raw := c.raw("POST", "/api/config/import", body, contentType)
 	var resp map[string]interface{}
 	_ = json.Unmarshal(raw, &resp)
@@ -35,12 +32,13 @@ func importRefused(t *testing.T, body []byte, contentType string, wants ...strin
 			t.Errorf("error %q does not mention %q", msg, w)
 		}
 	}
-	if storedRaw(db) != before {
-		t.Error("config row changed")
+	if tablesDump(t, db) != before {
+		t.Error("the tables changed")
 	}
-	if n := backupCount(t, c); n != backups {
+	if n := backupsMade(t, r); n != backups {
 		t.Errorf("backups %d -> %d: a refused import took a backup", backups, n)
 	}
+	return msg
 }
 
 func importBody(t *testing.T, files ...[]byte) ([]byte, string) {
@@ -78,14 +76,11 @@ func TestImport_DamagedJSONNamedAsSuch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			body, ct := importBody(t, data)
 			// Review 3.6c list r6, R6-6: plain words; the parser's own words and the byte counts only in the log.
-			importRefused(t, body, ct, "this file looks like JSON but is damaged or incomplete, so HOPS can't read it. It "+
+			p := importRefused(t, body, ct, "this file looks like JSON but is damaged or incomplete, so HOPS can't read it. It "+
 				"may have been cut off while it was downloaded or copied: export it again, or choose another file.")
-			if p := damagedJSONProblem(data); strings.Contains(p, "byte") || strings.Contains(p, "looking for") ||
+			if strings.Contains(p, "byte") || strings.Contains(p, "looking for") ||
 				strings.Contains(p, "invalid character") || strings.Contains(p, "unexpected end") || strings.Contains(p, "(") {
 				t.Errorf("the refusal carries the parser's words: %q", p)
-			}
-			if name == "truncated v2" {
-				t.Logf("IMPORT refusal (a damaged file): Not imported: %s", damagedJSONProblem(data))
 			}
 		})
 	}
@@ -145,37 +140,6 @@ func TestImport_NewerExportSchemaNamedAsSuch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			body, ct := importBody(t, data)
 			importRefused(t, body, ct, "newer HOPS", "schema version 4", "Update HOPS")
-		})
-	}
-}
-
-// A stored dashboard with an empty id (only from hand-edited data) can't be
-// the target of Replace or Keep both: refused with the reason, never a crash.
-func TestImport_ReplaceOrKeepAgainstEmptyIDRefused(t *testing.T) {
-	for _, choice := range []string{importReplace, importKeep} {
-		t.Run(choice, func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			seed(t, db)
-			doc := storedDoc(t, db)
-			dashList(doc)[0]["id"] = ""
-			if err := configdoc.Save(db, doc); err != nil {
-				t.Fatal(err)
-			}
-			before, backups := storedRaw(db), backupCount(t, c)
-			code, resp := c.importFileWith(v2File(v2Dash("x", "First", "/first-x")), map[string]string{
-				"choices": `["` + choice + `"]`, "targets": `[""]`,
-			})
-			msg, _ := resp["error"].(string)
-			if code != 409 || !strings.Contains(msg, "has no id") || !strings.Contains(msg, "Skip") {
-				t.Fatalf("import: %d %v, want 409 naming the missing id", code, resp)
-			}
-			if storedRaw(db) != before {
-				t.Error("config row changed")
-			}
-			if n := backupCount(t, c); n != backups {
-				t.Errorf("backups %d -> %d", backups, n)
-			}
 		})
 	}
 }

@@ -2,12 +2,17 @@ package converters
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 
 	"gopkg.in/yaml.v3"
 )
@@ -66,6 +71,12 @@ func formatProblem(data []byte) *FormatError {
 	if first == "" {
 		return &FormatError{ProblemEmpty, "The file is empty: there is nothing in it to import. Choose the file again; if it is empty on disk, save or export it again."}
 	}
+	if why := exportVersionProblem(data); why != "" {
+		return &FormatError{ProblemNotDashboard, why}
+	}
+	if why := damagedJSONProblem(data); why != "" {
+		return &FormatError{ProblemUnreadable, why}
+	}
 	var v any
 	if err := yaml.Unmarshal(data, &v); err != nil {
 		at := ""
@@ -114,4 +125,62 @@ func snippet(s string) string {
 		return string([]rune(s)[:24]) + "…"
 	}
 	return s
+}
+
+// exportVersionProblem names a HOPS export envelope (JSON or YAML) whose schemaVersion is not the one this HOPS reads:
+// a newer HOPS made it, or it has none HOPS can read. "" for any other file.
+func exportVersionProblem(data []byte) string {
+	var env struct {
+		Format        string `json:"format" yaml:"format"`
+		SchemaVersion any    `json:"schemaVersion" yaml:"schemaVersion"`
+	}
+	if json.Unmarshal(data, &env) != nil {
+		env.Format, env.SchemaVersion = "", nil
+		if yaml.Unmarshal(data, &env) != nil {
+			return ""
+		}
+	}
+	if env.Format != "hops-export" {
+		return ""
+	}
+	var n float64
+	switch v := env.SchemaVersion.(type) {
+	case int:
+		n = float64(v)
+	case float64:
+		n = v
+	default:
+		return fmt.Sprintf("this HOPS export has no readable schema version, so it can't be imported (this HOPS reads schema version %d). Export it again.", configdoc.SchemaVersion)
+	}
+	if n > configdoc.SchemaVersion {
+		return fmt.Sprintf("this export was made by a newer HOPS (export schema version %v; this HOPS reads schema version %d). Update HOPS, then import it again.", n, configdoc.SchemaVersion)
+	}
+	if n == configdoc.SchemaVersion {
+		return "" // this version: something else is wrong with it
+	}
+	return fmt.Sprintf("this HOPS export is at schema version %v, which this HOPS can't read (it reads schema version %d).", n, configdoc.SchemaVersion)
+}
+
+// damagedJSONProblem names a file that starts like JSON (after any byte order mark and white space) but does not
+// parse, in plain words; where it goes wrong, in the parser's own words, is for the log only (review 3.6c list r6,
+// R6-6). "" for any other file.
+func damagedJSONProblem(data []byte) string {
+	body := bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	body = bytes.TrimLeft(body, " \t\r\n")
+	if len(body) == 0 || (body[0] != '{' && body[0] != '[') {
+		return ""
+	}
+	var v any
+	err := json.Unmarshal(body, &v)
+	if err == nil {
+		return ""
+	}
+	var se *json.SyntaxError
+	if !errors.As(err, &se) {
+		return ""
+	}
+	skipped := int64(len(data) - len(body))
+	slog.Info("import: damaged JSON", "component", "import", "error", se.Error(), "offset", se.Offset+skipped, "size", len(data))
+	return "this file looks like JSON but is damaged or incomplete, so HOPS can't read it. It may have been cut off " +
+		"while it was downloaded or copied: export it again, or choose another file."
 }
