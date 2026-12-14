@@ -85,7 +85,7 @@ func TestImportReorderedOldFileReplacesTheRightDashboards(t *testing.T) {
 func TestImportReorderedSameNameDashboardsKeepTheirChoices(t *testing.T) {
 	doc := docOf(t, "import_reordered_31.json")
 	docDash(doc, 0)["name"], docDash(doc, 1)["name"] = "Home", "Home"
-	docDash(doc, 0)["tabs"].([]any)[0].(map[string]any)["name"] = "From the first" // order 1
+	docDash(doc, 0)["tabs"].([]any)[0].(map[string]any)["name"] = "From the first"  // order 1
 	docDash(doc, 1)["tabs"].([]any)[0].(map[string]any)["name"] = "From the second" // order 0
 	b := docBytes(t, doc)
 	f := &exportFixture{db: created(t), p: newPictures(t)}
