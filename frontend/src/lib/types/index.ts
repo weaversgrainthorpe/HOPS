@@ -9,7 +9,7 @@ import type { Link, Note, Script, Notice, NoticeLine } from '$lib/generated/wire
  * false stops checks on the dashboard, true or null leaves the global setting to decide.
  */
 export interface DashboardSettings {
-  statusChecksEnabled: string | boolean | null;
+  statusChecksEnabled: boolean | null;
   statusCheckIntervalMinutes: string | number | null;
   statusCheckTimeoutSeconds: string | number | null;
   editIdleTimeoutMinutes: string | number | null;

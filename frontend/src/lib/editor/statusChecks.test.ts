@@ -42,7 +42,6 @@ describe('the settings as the dialogs see them', () => {
     expect(gateSetting(null)).toBe('enabled');
     expect(gateSetting(true)).toBe('enabled');
     expect(gateSetting(false)).toBe('disabled');
-    expect(gateSetting('yes')).toBe('invalid');
   });
   it('tileMayBeChecked: On, never Off', () => {
     expect(tileMayBeChecked({ link: { statusCheck: true } })).toBe(true);

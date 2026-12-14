@@ -13,7 +13,7 @@
 
   interface Props {
     level: 'tile' | 'folder' | 'tab' | 'dashboard';
-    /** A tile's On / Off, or a gate's Enabled / Disabled ('invalid': a wrong-typed stored value). */
+    /** A tile's On / Off, or a gate's Enabled / Disabled. */
     value: TileSetting | GateSetting;
     /** The levels above; without it the row can't say whether a gate above stops this one. */
     context?: StatusContext;
@@ -81,7 +81,7 @@
   const baseError = $derived(needsBase && baseState?.state === 'error' ? baseState.message : null);
   const pending = $derived(!!context && needsGates && block === undefined && !baseError);
   // A note to show in the row layout (no empty notes area, so no gap under the explanation).
-  const hasNote = $derived(value === 'invalid' || !!baseError || pending || !!block || (!context && needsGates));
+  const hasNote = $derived(!!baseError || pending || !!block || (!context && needsGates));
 </script>
 
 {#snippet choiceList()}
@@ -99,17 +99,6 @@
 
 <!-- note: '' in the fieldset; 'setting-note' in a setting row, where the gate's line is the row's explanation. -->
 {#snippet notesList(note: string)}
-  {#if value === 'invalid'}
-    <p class="row-text warn {note}" role="alert">
-      {#if isTile}
-        This setting can't be read, so this tile is not checked. Choose On or Off to fix it.
-      {:else}
-        <!-- Only a dashboard's own gate (read from Edit dashboard › Settings) can be unreadable; a tab's or
-             folder's is a yes/no the server sends. -->
-        This setting can't be read, so it is treated as On. Choose On or Off to fix it.
-      {/if}
-    </p>
-  {/if}
   {#if !isTile && value === 'disabled' && !note}
     <p class="row-text" data-testid="status-gate-hint">{@render gateHint()}</p>
   {/if}

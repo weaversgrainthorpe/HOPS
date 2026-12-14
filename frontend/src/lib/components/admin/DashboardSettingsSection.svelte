@@ -210,8 +210,8 @@
   function buildChanges(): SettingsChanges {
     const changes: SettingsChanges = {};
     if (!original) return changes;
-    // Disabled is stored as false; Enabled removes the override. An unchanged (or invalid) value is kept.
-    if (gate !== originalGate && gate !== 'invalid') changes.statusChecksEnabled = gate === 'disabled' ? false : null;
+    // Disabled is stored as false; Enabled removes the override. An unchanged value is kept.
+    if (gate !== originalGate) changes.statusChecksEnabled = gate === 'disabled' ? false : null;
     for (const r of ROWS) {
       if (blocked(r)) continue; // can't be edited while its global setting is unknown: left as it is
       const before = original[r.key];

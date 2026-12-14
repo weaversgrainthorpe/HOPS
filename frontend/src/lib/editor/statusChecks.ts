@@ -36,17 +36,18 @@ export interface DashboardBase {
 }
 
 export type TileSetting = 'on' | 'off';
-export type GateSetting = 'enabled' | 'disabled' | 'invalid';
+export type GateSetting = 'enabled' | 'disabled';
 
 type Level = { id?: unknown; stopsStatusChecks?: boolean };
 /** A folder as a gate: its own part says whether it stops the checks below it. */
 type FolderLevel = { id?: unknown; folder?: { stopsStatusChecks?: boolean } };
 
-/** The dashboard's own gate as Edit dashboard › Settings reads it: false is Disabled; true, null and absent are Enabled. */
-export function gateSetting(v: unknown): GateSetting {
-  if (v === undefined || v === null || v === true) return 'enabled';
-  if (v === false) return 'disabled';
-  return 'invalid';
+/**
+ * The dashboard's own gate as Edit dashboard › Settings reads it: false is Disabled; true, null and absent are Enabled.
+ * The server sends it typed (a yes/no or nothing), so there is no unreadable value.
+ */
+export function gateSetting(v: boolean | null | undefined): GateSetting {
+  return v === false ? 'disabled' : 'enabled';
 }
 
 /** A tile's own setting: its link's statusCheck true is On; anything else (false, no link part) is Off. */
