@@ -556,6 +556,9 @@ type converter struct {
 	iconNames map[string]string // an icon address → the name of the tile using it (iconNamesOf)
 	dash      string            // the dashboard being converted
 	failed    error             // the first failure (couldn't look for a picture, the door failed): the conversion stops
+	// noPictures: the tile being read is one the import leaves out for its address (leavesOutRefusedTiles): none of
+	// its pictures is brought in.
+	noPictures bool
 }
 
 // resolved is an old picture reference, converted once however often it is used.
@@ -1079,7 +1082,11 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 		if t := x.take("type"); t != nil && t != "link" {
 			x.unknown("type", reasonReadLink, t)
 		}
+		if _, ok := c.pics.(leavesOutRefusedTiles); ok && tileLeftOutForAddress(raw) {
+			c.noPictures = true
+		}
 		it.Look = c.look(x, "items", true, false)
+		c.noPictures = false
 		it.Link = c.link(x)
 		c.ownBox(x, it, w0, h0)
 	}
@@ -1230,6 +1237,9 @@ func (c *converter) picture(x *rd, field, list, old, gone string) string {
 		ch.Old, ch.ShowsNow, ch.pictureRef = old, gone, old
 		c.note(ch)
 		return ""
+	}
+	if c.noPictures {
+		return "" // a tile the import leaves out (leavesOutRefusedTiles): nothing is brought in for it
 	}
 	key := list + "\x00" + old
 	r, seen := c.done[key]

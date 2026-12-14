@@ -81,6 +81,8 @@ func (p previewPics) Picture(list, ref string) (OldPicture, bool, error) {
 	return OldPicture{}, false, nil
 }
 
+func (previewPics) leavesOutRefusedTiles() {}
+
 // UploadCheck gives each picture the dry run would bring in exactly the checks the import gives it (importPics'
 // UploadCheck), then the door's own (takes), so the preview names every picture the import leaves out (phase 3.9
 // b12q). A picture the door refuses is said as the import's line says it (filePictureWhy). Before any decode each

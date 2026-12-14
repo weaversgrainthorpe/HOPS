@@ -423,6 +423,12 @@ func fetchInto(ctx context.Context, dir, list, address string, fetch Fetch) (*ou
 // a background's picture or slideshow), your icons (old) and the backgrounds list (df). One of HOPS's own
 // Dashboard Icons written as an address isn't fetched (HOPS uses its own, Task 157).
 func FindOutside(doc configdoc.Obj, old *OldConverted, df *DataFolder) (OutsideAddresses, error) {
+	return findOutside(doc, old, df, nil)
+}
+
+// findOutside is FindOutside, but the pictures of the tiles leaveOut says aren't brought in (nil: none), which are
+// never fetched.
+func findOutside(doc configdoc.Obj, old *OldConverted, df *DataFolder, leaveOut func(configdoc.Obj) bool) (OutsideAddresses, error) {
 	icons, bgs := map[string]bool{}, map[string]bool{}
 	addIcon := func(s string) {
 		s = strings.TrimSpace(s)
@@ -446,7 +452,7 @@ func FindOutside(doc configdoc.Obj, old *OldConverted, df *DataFolder) (OutsideA
 		if err != nil {
 			return OutsideAddresses{}, err
 		}
-		outsideInDocument(current, addIcon, addBg)
+		outsideInDocument(current, addIcon, addBg, leaveOut)
 	}
 	if old != nil {
 		for _, p := range old.YourIconPictures {
@@ -483,8 +489,9 @@ func cloneDoc(doc configdoc.Obj) (configdoc.Obj, error) {
 // outsideInDocument walks the current (3.2) form as the converter reads its pictures: a picture icon
 // (iconUrl) unless nothing shows it (a tile's No icon; a folder's icon its closed picture and hidden title
 // don't show), and a background's picture or slideshow unless it uses what's behind: configdoc.IconHidden and
-// configdoc.BackgroundHidden, the one rule the import's picture lines read too.
-func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string)) {
+// configdoc.BackgroundHidden, the one rule the import's picture lines read too. A tile leaveOut says isn't brought in
+// (nil: none) shows nothing.
+func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string), leaveOut func(configdoc.Obj) bool) {
 	background := func(o configdoc.Obj) {
 		b, _ := o["background"].(configdoc.Obj)
 		if b == nil {
@@ -528,6 +535,9 @@ func outsideInDocument(doc configdoc.Obj, addIcon, addBg func(string)) {
 		}
 	}
 	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, node configdoc.Obj) bool {
+		if leaveOut != nil && leaveOut(node) {
+			return true
+		}
 		icon(node, node["kind"] != "folder" && node["type"] != "note")
 		if node["kind"] == "folder" {
 			background(node)

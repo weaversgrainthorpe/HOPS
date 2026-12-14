@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +25,9 @@ func pictureSite(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		switch r.URL.Path {
 		case "/a.png", "/sky.png":
 			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngBytes(r.URL.Path))
+		case "/bg.jpg": // an address whose ending says JPEG, serving a PNG (many sites do)
+			w.Header().Set("Content-Type", "image/jpeg")
 			_, _ = w.Write(pngBytes(r.URL.Path))
 		default:
 			http.NotFound(w, r)
@@ -127,6 +131,27 @@ func TestImportCopiesInOrRemovesOutsidePictures(t *testing.T) {
 	}
 	if u.ItemID == "b" || u.ItemID != tileB || u.Now == nil || u.Now.DashboardID != im.Dashboards[0].ID {
 		t.Fatalf("the use %+v (now %+v) doesn't lead to the tile the import made (%s on %s)", u, u.Now, tileB, im.Dashboards[0].ID)
+	}
+}
+
+// Phase 3.9 b13b (1): a picture copied from another website is judged by its bytes, as the upgrade judges it, never
+// by its address's ending: a ".jpg" address serving a PNG comes in as that PNG.
+func TestImportOutsidePictureIsJudgedByItsBytesNotItsAddress(t *testing.T) {
+	srv, _ := pictureSite(t)
+	db, p := created(t), newPictures(t)
+	file := envelope(t, doc3(t, link("a", "0", `"iconUrl": "`+srv.URL+`/a.png"`),
+		`"background": {"type": "image", "value": "`+srv.URL+`/bg.jpg"}`))
+	im, err := ImportFile(context.Background(), db, p, file, ImportOptions{Fetch: siteFetch(t, srv), FileName: "home.json"})
+	if err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	for _, c := range im.Changes {
+		if c.Kind == ChangePictureUnusable || c.Kind == ChangeOutsideRemoved {
+			t.Errorf("the background was left out: %+v", c)
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM backgrounds WHERE picture_sha256 = ?`, fingerprint(pngBytes("/bg.jpg"))); n != 1 {
+		t.Fatalf("the copied background is in %d entries, want 1", n)
 	}
 }
 
@@ -277,5 +302,43 @@ func TestAnImportWithNoFileNameSaysAFile(t *testing.T) {
 	}
 	if !found {
 		t.Error("no notice")
+	}
+}
+
+// Phase 3.9 b13b (2): a tile the import leaves out for its address brings none of its pictures: its own icon from the
+// file isn't added to Settings › Icons or counted as added, and its icon at another website isn't fetched.
+func TestATileLeftOutForItsAddressBringsNoPicture(t *testing.T) {
+	srv, hits := pictureSite(t)
+	db, p := created(t), newPictures(t)
+	m := doc3(t, link("a", "0", `"url": "javascript:alert(1)", "iconUrl": "/icons/mine.png"`)+", "+
+		link("b", "4", `"url": "javascript:alert(2)", "iconUrl": "`+srv.URL+`/a.png"`)+", "+link("c", "8", ""), "")
+	m["assets"] = map[string]any{"/icons/mine.png": map[string]any{"contentType": "image/png",
+		"data": base64.StdEncoding.EncodeToString(pngBytes("mine"))}}
+	file := envelope(t, m)
+	pv, err := ImportFilePreview(context.Background(), db, file, false)
+	if err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	if got := pv.Dashboards[0].Outside; len(got.Icons) != 0 {
+		t.Errorf("the preview would copy %v for a tile that isn't brought in", got.Icons)
+	}
+	im, err := ImportFile(context.Background(), db, p, file, ImportOptions{Fetch: siteFetch(t, srv), FileName: "home.json"})
+	if err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	if len(im.Addresses.Tiles) != 2 {
+		t.Fatalf("left out %+v, want tiles A and B", im.Addresses.Tiles)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Errorf("%d fetches for a tile that isn't brought in", n)
+	}
+	if len(im.Icons.Added) != 0 {
+		t.Errorf("icons counted as added: %v", im.Icons.Added)
+	}
+	if n := count(t, db, `SELECT count(*) FROM icons WHERE picture_sha256 = ?`, fingerprint(pngBytes("mine"))); n != 0 {
+		t.Errorf("the left-out tile's icon is in %d icon entries, want 0", n)
+	}
+	if im.Removal != nil && im.Removal.CopiedIcons != 0 {
+		t.Errorf("the result says %d icons copied in", im.Removal.CopiedIcons)
 	}
 }

@@ -260,15 +260,19 @@ func (im *importer) runOld(o *oldImport) error {
 		return err
 	}
 	im.out.PicturesUnused = picturesNotAsked(o.pics, im.asked, inFile)
-	// The tiles the import leaves out go before any line is made, so the lines name only what comes in (b12o).
-	var gone []Change
-	conv.Changes, gone = leaveOutConverted(conv.Dashboards, &im.out.Addresses, conv.Changes)
+	// The tiles the import leaves out go before any line is made, so the lines name only what comes in (b12o); the
+	// conversion brought in none of their pictures (leavesOutRefusedTiles).
+	conv.Changes = leaveOutConverted(conv.Dashboards, &im.out.Addresses, conv.Changes)
 	for _, d := range conv.Dashboards { // the save's description limit, as a file of this version has it (readExport)
 		if err := importDescriptionsFit(d); err != nil {
 			return err
 		}
 	}
-	if only := picturesOnlyLeftOut(o.pics, gone, conv.Changes); len(only) > 0 {
+	left, err := leftOutTilePictures(o.doc)
+	if err != nil {
+		return err
+	}
+	if only := picturesOnlyLeftOut(o.pics, left, im.asked); len(only) > 0 {
 		im.out.PicturesUnused = pictureFileNames(append(im.out.PicturesUnused, only...))
 	}
 	for _, a := range conv.Added { // counted in the lead, as the old import counted them

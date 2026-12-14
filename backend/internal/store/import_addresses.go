@@ -1,6 +1,10 @@
 package store
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
 
 // Phase 3.9 b12j (R17): an import never stores an address a save would refuse. A file's tile addresses and away
 // addresses get the save's own rule (tileAddressRefused, the one checker.link uses), whatever kind of file they came
@@ -11,6 +15,22 @@ import "strings"
 // the HOPS the file came from had it (keepNoAddress). Picture addresses are not this file's: an older file's go
 // through the door, as an upload's do, and one that isn't a picture is removed and listed (import_pictures.go); an
 // export of this HOPS points at pictures by key or by its own lists, never by address (pointHere).
+
+// tileLeftOutForAddress: node, a tile of an older file in the current form, is a tile the import leaves out for its
+// address (leaveOutRefusedAddresses, after the conversion, by the same rule). Its pictures are never fetched
+// (outsideOfDashboards) and never brought in (the conversion's leavesOutRefusedTiles), so a tile that isn't brought
+// in adds nothing to Settings › Icons and nothing to the counts.
+func tileLeftOutForAddress(node configdoc.Obj) bool {
+	if configdoc.ItemKindOf(node) != KindLink {
+		return false
+	}
+	u, _ := node["url"].(string)
+	return tileAddressRefused(u)
+}
+
+// leavesOutRefusedTiles is the OldPictures of an import (and its preview): the conversion brings in no picture for a
+// tile tileLeftOutForAddress says is left out. The upgrade's pictures don't have it: it keeps every tile.
+type leavesOutRefusedTiles interface{ leavesOutRefusedTiles() }
 
 // ImportAddresses is every tile address and away address an import left out, in the file's order.
 type ImportAddresses struct {
@@ -70,8 +90,8 @@ func leaveOutRefusedAddresses(d *Dashboard, out *ImportAddresses) (gone map[stri
 // leaveOutConverted leaves out of an older file's converted dashboards every tile whose address a save would refuse
 // (leaveOutRefusedAddresses), and takes out of the conversion's changes the lines about those tiles, before any line
 // is made from them (phase 3.9 b12o; review 3.6c list r12, R12-2): a tile that isn't brought in has only its own line,
-// and a picture only it used is one nothing you imported uses. gone are the lines taken out.
-func leaveOutConverted(ds []*Dashboard, out *ImportAddresses, changes []Change) (kept, gone []Change) {
+// and a picture only it used is one nothing you imported uses (picturesOnlyLeftOut).
+func leaveOutConverted(ds []*Dashboard, out *ImportAddresses, changes []Change) (kept []Change) {
 	left := map[string]bool{}
 	for _, d := range ds {
 		for id := range leaveOutRefusedAddresses(d, out) {
@@ -83,38 +103,47 @@ func leaveOutConverted(ds []*Dashboard, out *ImportAddresses, changes []Change) 
 		case "", PlaceDashboard, PlaceTab:
 		default:
 			if left[c.ID] {
-				gone = append(gone, c)
 				continue
 			}
 		}
 		kept = append(kept, c)
 	}
-	return kept, gone
+	return kept
 }
 
-// picturesOnlyLeftOut is the file names of the file's own pictures (pics) that couldn't be added and that only tiles
-// the import left out used (gone, leaveOutConverted's): nothing imported uses them, so they are said as the pictures
-// nothing imported uses are (Imported.PicturesUnused). One a kept line still names is used by what came in.
-func picturesOnlyLeftOut(pics filePictures, gone, kept []Change) []string {
-	stillUsed := map[string]bool{}
-	for _, c := range kept {
-		if c.Kind == ChangePictureUnusable {
-			stillUsed[strings.TrimSpace(textOf(c.Old))] = true
-		}
-	}
+// picturesOnlyLeftOut is the file names of the file's own pictures (pics) that only tiles the import left out for
+// their address showed (left, leftOutTilePictures'): the conversion never asked for them (asked), so nothing imported
+// uses them, and they are said as the pictures nothing imported uses are (Imported.PicturesUnused).
+func picturesOnlyLeftOut(pics filePictures, left, asked map[string]bool) []string {
 	var only []string
-	for _, c := range gone {
-		ref := strings.TrimSpace(textOf(c.Old))
-		if c.Kind != ChangePictureUnusable || ref == "" || stillUsed[ref] {
-			continue
-		}
-		stillUsed[ref] = true // once
-		for r := range pics {
-			if strings.TrimSpace(r) == ref {
-				only = append(only, r)
-				break
-			}
+	for r := range pics {
+		if ref := strings.TrimSpace(r); left[ref] && !asked[ref] {
+			only = append(only, r)
 		}
 	}
 	return pictureFileNames(only)
+}
+
+// leftOutTilePictures is the icon pictures (trimmed) the tiles of doc (an older file's dashboards, any released form)
+// that the import leaves out for their address would show (tileLeftOutForAddress; configdoc.IconHidden, the
+// conversion's rule).
+func leftOutTilePictures(doc configdoc.Obj) (map[string]bool, error) {
+	clone, err := cloneDoc(doc)
+	if err != nil {
+		return nil, err
+	}
+	current, _, err := CurrentForm(clone)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	configdoc.Walk(current, func(_, _ configdoc.Obj, _ []configdoc.Obj, node configdoc.Obj) bool {
+		if tileLeftOutForAddress(node) && !configdoc.IconHidden(node, true) {
+			if s, _ := node["iconUrl"].(string); strings.TrimSpace(s) != "" {
+				out[strings.TrimSpace(s)] = true
+			}
+		}
+		return true
+	})
+	return out, nil
 }

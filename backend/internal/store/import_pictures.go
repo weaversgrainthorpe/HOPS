@@ -38,7 +38,7 @@ func outsideToFetch(o *oldImport, choices []ImportChoice) (OutsideAddresses, err
 }
 
 // outsideOfDashboards is the pictures at other websites the older file's dashboards ds show, but those the file
-// carries.
+// carries and those of the tiles the import leaves out for their address (tileLeftOutForAddress).
 func outsideOfDashboards(o *oldImport, ds []any) (OutsideAddresses, error) {
 	if len(ds) == 0 {
 		return OutsideAddresses{}, nil
@@ -48,7 +48,7 @@ func outsideOfDashboards(o *oldImport, ds []any) (OutsideAddresses, error) {
 		doc[k] = v
 	}
 	doc["dashboards"] = ds
-	found, err := FindOutside(doc, nil, nil)
+	found, err := findOutside(doc, nil, nil, tileLeftOutForAddress)
 	if err != nil {
 		return OutsideAddresses{}, err
 	}
@@ -99,10 +99,18 @@ func (p importPics) Picture(list, ref string) (OldPicture, bool, error) {
 	return OldPicture{Bytes: b}, true, nil
 }
 
+func (importPics) leavesOutRefusedTiles() {}
+
 // UploadCheck gives each picture the older file brings in (one it carries, or a copy made from another website for
-// it) exactly an upload's checks (upload_checks.go).
+// it) exactly an upload's checks (upload_checks.go). A picture the file carries is checked against the type its
+// address claims; a copy made from another website is judged by its bytes alone, as the upgrade judges the copies it
+// makes (its door reads the bytes, tenet 12): a site's ".jpg" address often serves a PNG or a WebP.
 func (p importPics) UploadCheck(list, ref string, b []byte) ([]byte, error) {
-	return asUploaded(list, claimedType(ref), b)
+	claim := claimedType(ref)
+	if _, copied := p.im.offered[outsideKeyOf(list, strings.TrimSpace(ref))]; copied {
+		claim = ""
+	}
+	return asUploaded(list, claim, b)
 }
 
 // madeID is the id the import gave a dashboard, tab, folder or tile of the file, and the name of the dashboard it is
