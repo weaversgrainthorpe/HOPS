@@ -19,7 +19,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"golang.org/x/crypto/bcrypt"
@@ -604,39 +603,9 @@ func TestLoginRateLimitCountsOnlyFailures(t *testing.T) {
 
 // --- Config Export/Reset Tests ---
 
-func TestExportConfig(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	token := loginTestUser(t, router)
-
-	req := httptest.NewRequest("GET", "/api/config/export", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	// Export should return valid JSON
-	var result map[string]interface{}
-	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
-		t.Fatalf("export response is not valid JSON: %v", err)
-	}
-	// Named by the one namer, dated in the HOPS time zone (owner 2026-12-05), as the browser names it.
-	want := `attachment; filename="hops-config-` + time.Now().In(hopstime.Zone()).Format("2006-01-02") + `.json"`
-	if cd := w.Header().Get("Content-Disposition"); cd != want {
-		t.Fatalf("Content-Disposition %q, want %q", cd, want)
-	}
-	for scope, name := range map[string]string{"?scope=dashboards": "hops-all-dashboards-", "?scope=dashboards&format=json": "hops-all-dashboards-"} {
-		req := httptest.NewRequest("GET", "/api/config/export"+scope, nil)
-		req.Header.Set("Authorization", "Bearer "+token)
-		w := httptest.NewRecorder()
-		router.ServeHTTP(w, req)
-		if cd := w.Header().Get("Content-Disposition"); w.Code != http.StatusOK || !strings.HasPrefix(cd, `attachment; filename="`+name+time.Now().In(hopstime.Zone()).Format("2006-01-02")) {
-			t.Fatalf("%s: %d %q", scope, w.Code, cd)
-		}
-	}
-}
+// TestExportConfig (the old copy's export) is retired: an export of every dashboard is named for the day on the
+// tables (TestExportTablesAllIsNamedForTheDay); the unscoped export of everything is gone (controller 2026-12-13;
+// phase 3.9 b12r).
 
 func TestExportConfigRequiresAuth(t *testing.T) {
 	router, _ := setupTestRouter(t)

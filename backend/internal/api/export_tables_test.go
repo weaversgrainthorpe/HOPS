@@ -11,7 +11,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -204,6 +206,20 @@ func TestExportTablesJSONOnly(t *testing.T) {
 			if code != http.StatusBadRequest || hdr.Get("Content-Disposition") != "" {
 				t.Errorf("%s: %d %s", q, code, body)
 			}
+		}
+	}
+}
+
+// An export of every dashboard is named by the one namer, dated in the HOPS time zone (owner 2026-12-05), as the
+// browser names it, with or without format=json (was TestExportConfig's scoped half, on the old copy; its unscoped
+// export of everything is gone, controller 2026-12-13; phase 3.9 b12r).
+func TestExportTablesAllIsNamedForTheDay(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	for _, q := range []string{"?scope=dashboards", "?scope=dashboards&format=json"} {
+		code, body, hdr := exportGet(t, h, "/api/config/export"+q)
+		want := `attachment; filename="hops-all-dashboards-` + time.Now().In(hopstime.Zone()).Format("2006-01-02")
+		if cd := hdr.Get("Content-Disposition"); code != http.StatusOK || !strings.HasPrefix(cd, want) {
+			t.Errorf("%s: %d %q (%.200s), want it to start %q", q, code, cd, body, want)
 		}
 	}
 }
