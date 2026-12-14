@@ -274,19 +274,19 @@ func TestImportRefusesOtherFiles(t *testing.T) {
 	}
 	db, p := created(t), newPictures(t)
 	refusedImport(t, db, p, []byte("not json"), "HOPS can't read this kind of file")
-	refusedImport(t, db, p, []byte(`{"dashboards": []}`), "has no dashboards")
+	refusedImport(t, db, p, []byte(`{"dashboards": []}`), "HOPS found no dashboards in this file")
 	refusedImport(t, db, p, with(func(m map[string]any) { m["format"] = "homer" }), "HOPS can't read this kind of file")
 	refusedImport(t, db, p, with(func(m map[string]any) { m["version"] = 2 }), "newer HOPS")
 	refusedImport(t, db, p, with(func(m map[string]any) { delete(m, "version") }), "HOPS can't read this kind of file")
 	content := func(m map[string]any) map[string]any { return m["content"].(map[string]any) }
-	refusedImport(t, db, p, with(func(m map[string]any) { content(m)["dashboards"] = []any{} }), "has no dashboards")
+	refusedImport(t, db, p, with(func(m map[string]any) { content(m)["dashboards"] = []any{} }), "HOPS found no dashboards in this file")
 	// The lists at the top, outside the content (no released HOPS wrote that): nothing to import.
 	refusedImport(t, db, p, with(func(m map[string]any) {
 		for k, v := range content(m) {
 			m[k] = v
 		}
 		delete(m, "content")
-	}), "has no dashboards")
+	}), "HOPS found no dashboards in this file")
 	// A tile pointing at an icon of yours the file doesn't list: the file is damaged.
 	refusedImport(t, db, p, with(func(m map[string]any) { content(m)["icons"] = []any{} }), "damaged")
 }

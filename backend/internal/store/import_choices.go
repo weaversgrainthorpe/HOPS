@@ -92,6 +92,9 @@ type ImportPreview struct {
 	// Lacking: the file names of the pictures an older file's dashboards show that it doesn't carry (the import
 	// removes each and lists where it was used), each once, in the order first met; none for an export of this HOPS.
 	Lacking []string
+	// V2Settings: HOPS 2's settings in a HOPS 2 file that HOPS 3 doesn't have (the conversion's ChangeV2Setting), in
+	// the file's order, for the preview's own lines (V2SettingWords, worded as an import's); none for other files.
+	V2Settings []configdoc.V2Global
 }
 
 // ImportPreviewRow is one dashboard of the file, in the file's order.
@@ -222,6 +225,8 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 	seen := map[string]bool{}
 	for _, c := range conv.Changes {
 		switch c.Kind {
+		case ChangeV2Setting:
+			out.V2Settings = append(out.V2Settings, V2GlobalOf(c))
 		case ChangeUnknownField:
 			c.beforeImport = true
 			out.NotKept = append(out.NotKept, c)

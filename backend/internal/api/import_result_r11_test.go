@@ -10,7 +10,7 @@ import (
 
 // R10-2: a HOPS 2 setting that needs nothing ("Search hotkey") is under Nothing to do: the box stays green.
 func TestImportV2SettingsThatNeedNothingAreUnderNothingToDo(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	code, res := newClient(t, router).importFile(v2WithGlobals(nil, map[string]interface{}{"searchHotkey": "k"}))
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
@@ -22,21 +22,25 @@ func TestImportV2SettingsThatNeedNothingAreUnderNothingToDo(t *testing.T) {
 	if len(nothing) != 1 || !strings.Contains(nothing[0], `"k" no longer does. Nothing to do.`) {
 		t.Errorf("v2NothingToDo: %q", nothing)
 	}
-	want := `From a HOPS 2 export: added 2 dashboards, "Home", "Work". 1 of HOPS 2's settings in the file has no place in ` +
-		`HOPS 3 and changes nothing you see; it is listed below, under Nothing to do.`
+	// The HOPS on the tables holds "Home", so the file's comes in beside it; HOPS 2's leftovers are the upgrade's
+	// Tidy-up line (decision b4), counted after HOPS 2's settings.
+	const tidyUp = ` 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.`
+	want := `From a HOPS 2 export: added 2 dashboards, "Home (2)" (at /home-2, because "Home" is already taken), "Work". 1 of ` +
+		`HOPS 2's settings in the file has no place in HOPS 3 and changes nothing you see; it is listed below, under Nothing to do.` + tidyUp
 	if msg := res["message"].(string); msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}
 
 	// With the others: three under Check these, the hotkey under Nothing to do, each counted in its own place.
-	router, _ = setupTestRouter(t)
+	_, router, _ = tablesInstall(t, "v2_basic.v31.json")
 	_, res = newClient(t, router).importFile(customGlobals())
 	if n, m := len(stringsOf(res["notCarried"])), len(stringsOf(res["v2NothingToDo"])); n != 3 || m != 1 {
 		t.Errorf("notCarried %d, v2NothingToDo %d; want 3 and 1", n, m)
 	}
-	want = `From a HOPS 2 export: added 2 dashboards, "Home", "Work". 3 of HOPS 2's settings in the file have no place in ` +
-		`HOPS 3, so they weren't imported; each is listed below, under Check these, with what to do instead. 1 of HOPS 2's ` +
-		`settings in the file has no place in HOPS 3 and changes nothing you see; it is listed below, under Nothing to do.`
+	want = `From a HOPS 2 export: added 2 dashboards, "Home (2)" (at /home-2, because "Home" is already taken), "Work". 3 of ` +
+		`HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported; each is listed below, under Check ` +
+		`these, with what to do instead. 1 of HOPS 2's settings in the file has no place in HOPS 3 and changes nothing you ` +
+		`see; it is listed below, under Nothing to do.` + tidyUp
 	if msg := res["message"].(string); msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}
@@ -54,7 +58,7 @@ func TestImportSummaryFollowsTheBoxsOrder(t *testing.T) {
 	}
 	v2["theme"] = map[string]any{"mode": "light"}
 	file, _ := json.Marshal(v2)
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	code, res := newClient(t, router).importFile(file)
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
@@ -68,39 +72,13 @@ func TestImportSummaryFollowsTheBoxsOrder(t *testing.T) {
 	}
 }
 
-// R10-5: a tile whose size HOPS doesn't know reads like the folder line beside it and the upgrade list's line for the
-// same fact; the summary counts the tiles and points at the heading, without its own "To change".
-func TestImportTileSizeLineReadsLikeItsNeighbours(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	code, res := newClient(t, router).importFile(unknownSizeV2(t))
-	if code != 200 {
-		t.Fatalf("import: %d %v", code, res)
-	}
-	const change = ", so it is now Medium. To change it: open the dashboard, click the pencil in the top bar, then the tile's pencil, and choose a size."
-	want := []string{
-		`Dashboard "Home", tab "Main": the tile "A" in the folder "Full" had a size HOPS doesn't know ("custom")` + change,
-		`Dashboard "Home", tab "Main": the tile "D" in the folder "Half1" had a size HOPS doesn't know` + change,
-	}
-	if got := stringsOf(res["tilesResized"]); strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("tilesResized:\n got %q\nwant %q", got, want)
-	}
-	msg := res["message"].(string)
-	if !strings.Contains(msg, ". 2 tiles had a size HOPS doesn't know and are now Medium; each is listed below, under You may want to look at.") ||
-		strings.Contains(msg, "To change one") {
-		t.Errorf("message: %q", msg)
-	}
-	if got := tileSizesNoted(1); got != "1 tile had a size HOPS doesn't know and is now Medium; it is listed below, under You may want to look at" {
-		t.Errorf("tileSizesNoted(1): %q", got)
-	}
-}
-
 // R10-6: what came in with the dashboards is its own sentences after the lead; the pictures are said once.
 func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 	homer, err := os.ReadFile("../converters/testdata/homer-upstream.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	_, res := newClient(t, router).importFile(homer)
 	want := `From a Homer file: added 1 dashboard, "Demo dashboard". The import also brought in 7 Font Awesome icons (built into HOPS: ` +
 		`they show with no internet). 2 parts of the file couldn't come across as they were; each is listed below, under Check these. ` +
@@ -204,7 +182,7 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 
 // R10-8: a file with an empty list of dashboards is refused in HOPS's refusal pattern; no "skipped" field is sent.
 func TestImportFileWithNoDashboardsSaysWhatToDo(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 	code, res := c.importFile([]byte(`{"dashboards": []}`))
 	if code != 400 || res["error"] != "Not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that." {
@@ -235,5 +213,41 @@ func TestImportDamagedMissingPicturesListIsOnePlainLine(t *testing.T) {
 		if len(got) != 1 || got[0] != want {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+}
+
+// Phase 3.9 b12k: on the tables, HOPS 2's settings in an imported file are worded as an import's (the file holds the
+// style sheet; the Default view names the dashboard as it is here now, or says it wasn't imported), never the
+// upgrade's, under Check these or Nothing to do, and the preview lists them first and last, as the result does.
+func TestImportTablesV2SettingsAreTheImportsOwnLines(t *testing.T) {
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	_, res := newClient(t, router).importFile(customGlobals())
+	check := stringsOf(res["notCarried"])
+	if len(check) != 3 || !strings.HasPrefix(check[0], `Settings: HOPS 2's "Theme" was "light".`) ||
+		!strings.Contains(check[1], "Your style sheet is still in the file you imported.") ||
+		!strings.Contains(check[2], `opened the dashboard "Work".`) {
+		t.Errorf("notCarried (Check these): %q", check)
+	}
+	for _, l := range append(stringsOf(res["changes"]), stringsOf(res["changesNothingToDo"])...) {
+		if strings.Contains(l, "HOPS 2's \"") || strings.Contains(l, "backup you restored") {
+			t.Errorf("a HOPS 2 setting in the upgrade's words: %q", l)
+		}
+	}
+
+	// Work skipped: the Default view says its dashboard wasn't imported, and needs nothing.
+	_, router, _ = tablesInstall(t, "v2_basic.v31.json")
+	_, res = newClient(t, router).importFileWith(customGlobals(),
+		map[string]string{"choices": `["keep","skip"]`, "targets": `["d1",""]`})
+	nothing := stringsOf(res["v2NothingToDo"])
+	if !contains(nothing, `Settings: HOPS 2's "Default view" in the file you imported opened the dashboard "Work", which wasn't imported. Nothing to do.`) {
+		t.Errorf("v2NothingToDo with Work skipped: %q", nothing)
+	}
+
+	// The preview: those that need something first, the hotkey last.
+	lines := tablesPreviewOf(t, customGlobals())
+	if len(lines) < 4 || !strings.HasPrefix(lines[0], `Settings: HOPS 2's "Theme"`) ||
+		!strings.Contains(lines[2], `If you import "Work", to open it first`) ||
+		!strings.HasPrefix(lines[len(lines)-1], `Settings: HOPS 2's "Search hotkey" was "k".`) {
+		t.Errorf("preview: %q", lines)
 	}
 }

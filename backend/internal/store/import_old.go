@@ -190,6 +190,8 @@ func stringsIn(doc configdoc.Obj) map[string]bool {
 // runOld converts the older file's dashboards and saves them as an export's are, keeping the conversion's lines.
 func (im *importer) runOld(o *oldImport) error {
 	inFile := stringsIn(o.doc) // what the file's dashboards use, the skipped ones' too
+	// HOPS 2's settings, read from the whole file, so the Default view still names a dashboard the admin skipped.
+	v2 := configdoc.V2GlobalsNotCarried(o.doc)
 	o, err := im.oldOnlyChosen(o)
 	if err != nil {
 		return err
@@ -202,7 +204,8 @@ func (im *importer) runOld(o *oldImport) error {
 		return err
 	}
 	im.out.PicturesUnused = picturesNotAsked(o.pics, im.asked, inFile)
-	changes := conv.Changes
+	im.out.V2Settings = v2
+	_, changes := SplitV2Settings(conv.Changes) // the import words them itself (Imported.V2Settings)
 	for _, d := range conv.Dashboards {
 		gone, err := dropUnpairedScripts(im.ctx, im.q, d)
 		if err != nil {

@@ -247,8 +247,9 @@ func TestImportTablesRefusesWhatIsNotADashboardExport(t *testing.T) {
 	c := newClient(t, h)
 	before, backups := tablesDump(t, db), backupsMade(t, r)
 	// The tables read an export's dashboards, whatever kind of export it says it is: one with none is refused as
-	// such (the old import named the kind instead).
-	const none = "Couldn't import: the file has no dashboards. Export the dashboards again, then import that file."
+	// such (the old import named the kind instead), in the one wording for a file with no dashboards (review 3.6c lists
+	// r11, R11-7; r12, R12-8; b12k).
+	const none = "Not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that."
 	for _, tc := range []struct {
 		name string
 		file []byte

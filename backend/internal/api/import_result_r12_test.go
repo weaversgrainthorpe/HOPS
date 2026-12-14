@@ -269,7 +269,7 @@ func TestImportPreviewLeavesOutInOrderOfNeed(t *testing.T) {
 	doc["settings"] = map[string]interface{}{"searchHotkey": "k"}
 	doc["theme"] = map[string]interface{}{"mode": "light"}
 	file, _ := json.Marshal(doc)
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	code, prev := newClient(t, router).importFileWith(file, map[string]string{"preview": "true"})
 	if code != 200 {
 		t.Fatalf("preview: %d %v", code, prev)
@@ -295,7 +295,7 @@ func TestImportPreviewLeavesOutInOrderOfNeed(t *testing.T) {
 
 // R11-7: the no-dashboards refusal opens "Not imported: …", like its sisters.
 func TestImportNoDashboardsRefusalOpensLikeItsSisters(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	code, res := newClient(t, router).importFile([]byte(`{"dashboards": []}`))
 	const want = "Not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that."
 	t.Logf("IMPORT refusal (a file with no dashboards): %v", res["error"])

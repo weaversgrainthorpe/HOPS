@@ -256,7 +256,10 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 		copyIcons += row.CopyIcons
 		rows[i] = row
 	}
+	// HOPS 2's settings first, and those that need nothing last, as the result orders them (worded before any choice).
+	v2Check, v2Nothing := v2GlobalLinesByNeed(p.V2Settings, store.V2SettingsFrom{Imported: true})
 	check, nothing := splitConverterNotes(notes)
+	check = append(v2Check, check...)
 	check = append(check, secretLines(p.Secrets)...) // what won't be kept, in the result's words
 	check = append(check, leftOutAddressLines(p.Addresses)...)
 	check = append(check, lackingPicturesLine(p.Lacking)...)
@@ -277,6 +280,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	// What the file has that can't come across, those that need something first (the dialog's one list), ending with
 	// the settings HOPS doesn't know that the import won't keep (the result's lines for them, worded for before it).
 	nothing = append(nothing, store.ImportPreviewLines(p.NotKept)...)
+	nothing = append(nothing, v2Nothing...)
 	writeJSON(w, map[string]any{
 		"preview":    true,
 		"kind":       kind,
@@ -339,7 +343,12 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	}
 	sum.Skipped = append(sum.Skipped, im.Skipped...)
 
+	// HOPS 2's settings, worded as an import's (the old import's lines; review 3.6c lists r10, r11), the Default view's
+	// dashboard named as it is here now: first under Check these, with their own counts in the lead.
+	v2 := im.V2Settings
+	v2Check, v2Nothing := v2GlobalLinesByNeed(v2, store.V2SettingsFrom{Imported: true, DefaultView: importedDefaultView(v2, im)})
 	check, nothing := splitConverterNotes(notes)
+	check = append(v2Check, check...)
 	check = append(check, secretLines(im.Secrets)...)
 	check = append(check, leftOutAddressLines(im.Addresses)...)
 	missing, unused := importMissingLines(im.Missing)
@@ -384,10 +393,11 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	if im.IconMatchFailed != "" {
 		problems++
 	}
-	say(notCarriedWords(problems, 0))
+	say(notCarriedWords(problems, len(v2Check)))
 	if n := len(lookAt); n > 0 {
 		say(counted.Words(n, "thing changed as it came in", "things changed as they came in") + "; " + listedBelow(n, groupLookAt))
 	}
+	say(v2NothingWords(len(v2Nothing)))
 	say(notCarriedNothingWords(len(nothing) + len(changesNothing)))
 
 	resp := map[string]any{
@@ -402,11 +412,30 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		"changes":               nonNil(lookAt),
 		"changesNothingToDo":    nonNil(changesNothing),
 		"notCarriedNothingToDo": nonNil(nothing),
+		"v2NothingToDo":         nonNil(v2Nothing),
 	}
 	if im.IconMatchFailed != "" {
 		resp["iconMatchFailed"] = true
 	}
 	return resp
+}
+
+// importedDefaultView is what became of the dashboard HOPS 2's "Default view" opened (the first of the file's at that
+// address, as configdoc names it): its name here now, or "" when it wasn't imported (Skip).
+func importedDefaultView(v2 []configdoc.V2Global, im *store.Imported) *store.ImportedDashboard {
+	now := &store.ImportedDashboard{}
+	for _, g := range v2 {
+		if g.Setting != configdoc.V2DefaultView || g.Dashboard == "" {
+			continue
+		}
+		for _, d := range im.Dashboards {
+			if configdoc.V2SameView(g.Value, d.UsualPath) {
+				now.Name = d.Name
+				break
+			}
+		}
+	}
+	return now
 }
 
 // importedAtWords is what goes in brackets after a dashboard's one quoted name when the clash rule gave it another

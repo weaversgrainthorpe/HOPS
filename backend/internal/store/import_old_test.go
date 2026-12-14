@@ -214,10 +214,14 @@ func TestImportHOPS2ListsSettingsAndTextColour(t *testing.T) {
 	_, im := importedRows(t, file)
 	var settings []string
 	colour := ""
+	// HOPS 2's settings are the import's own list (Imported.V2Settings, b12k), never among the conversion's Changes.
+	for _, g := range im.V2Settings {
+		settings = append(settings, g.Setting)
+	}
 	for _, c := range im.Changes {
 		switch c.Kind {
 		case ChangeV2Setting:
-			settings = append(settings, c.Field)
+			t.Errorf("a HOPS 2 setting among the Changes: %s", c.Field)
 		case ChangeTextColourShown:
 			colour = c.Words()
 		}
@@ -240,7 +244,7 @@ func TestImportRefusesAFileOfNoKnownKind(t *testing.T) {
 	refusedImport(t, db, p, []byte(`[1, 2]`), says)
 	refusedImport(t, db, p, []byte(`{"format": "hops-export", "schemaVersion": 4, "config": {"dashboards": []}}`), "newer HOPS")
 	refusedImport(t, db, p, []byte(`{"format": "hops-export", "schemaVersion": 3}`), "damaged")
-	refusedImport(t, db, p, []byte(`{"dashboards": []}`), "has no dashboards")
+	refusedImport(t, db, p, []byte(`{"dashboards": []}`), "HOPS found no dashboards in this file")
 }
 
 // Follow-up A: a built-in this HOPS doesn't have doesn't refuse the import: what used it shows the plain icon, and the

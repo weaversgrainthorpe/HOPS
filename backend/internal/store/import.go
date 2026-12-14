@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -55,6 +56,10 @@ type Imported struct {
 	// Changes: what the conversion of an older file changed (as the upgrade lists it), in its order; none for an
 	// export of this HOPS.
 	Changes []Change
+	// V2Settings: HOPS 2's settings in a HOPS 2 file that HOPS 3 doesn't have (configdoc.V2GlobalsNotCarried, read
+	// from the whole file, skipped dashboards' too), in its order; the import words them itself (V2SettingWords with
+	// V2SettingsFrom.Imported), never in Changes. None for other files.
+	V2Settings []configdoc.V2Global
 	// Skipped: the names (as the file has them) of the dashboards skipped, in the file's order.
 	Skipped []string
 	// UnknownCategories: categories the file uses that this HOPS doesn't have (a newer HOPS's built-ins): the entries
@@ -149,7 +154,7 @@ const (
 	importNotHOPS = "couldn't import: HOPS can't read this kind of file. Choose a HOPS export, or a Homer, Dashy or " +
 		"Heimdall file, then try again"
 	importNewer   = "couldn't import: this file was made by a newer HOPS. Update this HOPS, then import the file again"
-	importEmpty   = "couldn't import: the file has no dashboards. Export the dashboards again, then import that file"
+	importEmpty   = "not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that"
 	importDamaged = "couldn't import: the file is damaged, nothing was changed. Export the dashboards again, then " +
 		"import that file"
 	importRefusedStart = "couldn't import the file, nothing was changed: "
