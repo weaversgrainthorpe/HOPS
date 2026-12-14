@@ -148,7 +148,7 @@ describe('DashboardList Edit dashboard (the one dialog; saves at the stored revi
     await fireEvent.input(within(dlg).getByLabelText('Address'), { target: { value: '/fancier' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() =>
-      expect(api.saveDashboardV3).toHaveBeenCalledWith('v3d', expect.objectContaining({ name: 'Fancier', path: '/fancier', tabs: showcase().tabs }), 6)
+      expect(api.saveDashboardV3).toHaveBeenCalledWith('v3d', expect.objectContaining({ name: 'Fancier', path: '/fancier', tabs: showcase().tabs }), 6, { from: 'edit-dashboard-dialog' })
     );
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Fancy' })).toBeNull());
     expect(screen.getByText('Fancier')).toBeInTheDocument();
