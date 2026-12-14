@@ -4,14 +4,23 @@ package status
 
 import (
 	"context"
-	"errors"
 	"net/netip"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 
-var errLoopbackOnly = errors.New("this dev test build checks only addresses on this computer (--status-loopback-only)")
+// errLoopbackOnly is the refusal of every address not on this computer: an address HOPS never contacts, so it is
+// netguard.ErrBlocked to errors.Is, and the tile's result is the blocked fact (nothing was contacted).
+var errLoopbackOnly error = loopbackOnlyError{}
+
+type loopbackOnlyError struct{}
+
+func (loopbackOnlyError) Error() string {
+	return "this dev test build checks only addresses on this computer (--status-loopback-only)"
+}
+
+func (loopbackOnlyError) Is(target error) bool { return target == netguard.ErrBlocked }
 
 // OnlyLoopback makes every Checker made from now on contact only this computer: it resolves
 // "localhost" only, to 127.0.0.1 (any other name is refused before it is looked up), and an

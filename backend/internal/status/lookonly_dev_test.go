@@ -59,8 +59,8 @@ func TestLookOnly_TheTestServersChecksRunOnThisComputerOnly(t *testing.T) {
 		t.Errorf("on: %q, want ok", o)
 	}
 	for _, id := range []string{"name", "other"} {
-		if o, _ := outcomeOf(t, db, id); o != store.OutcomeUnknown {
-			t.Errorf("%s: %q, want unknown (its badge points to Settings › Logs, which says why)", id, o)
+		if o, _ := outcomeOf(t, db, id); o != store.OutcomeBlocked {
+			t.Errorf("%s: %q, want blocked (an address this test build never contacts)", id, o)
 		}
 	}
 	if took := time.Since(start); took > 5*time.Second {
