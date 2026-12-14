@@ -38,3 +38,29 @@ func TestImportTooBigPictureIsSaidWithItsKindsLimit(t *testing.T) {
 		t.Errorf("none too big: %q", got)
 	}
 }
+
+// Review 3.6c list r12, R12-4: a picture whose address says no kind is told the upload of the kind it was used as; the
+// bracket only when it was used as both. Phase 3.9 b12o: moved from the old import's assetFailLine (api) to the
+// import's own line on the tables, the words unchanged.
+func TestAPictureOfNoKindIsToldTheUploadOfItsUse(t *testing.T) {
+	icon := PictureUse{Place: Place{Kind: KindLink, Name: "Jelly", Dashboard: "Home", Tab: "Media"}}
+	bg := PictureUse{Place: Place{Kind: PlaceTab, Dashboard: "Home", Tab: "Media"}, Background: true}
+	for _, c := range []struct {
+		name string
+		uses []PictureUse
+		want string
+	}{
+		{"icon", []PictureUse{icon}, `The picture "x.png" couldn't be added: the file names it in a way HOPS can't use. Dashboard "Home", tab "Media": the tile "Jelly" now shows HOPS's plain icon. ` +
+			"To use the picture, add it with Upload icons on Settings › Icons, then open the dashboard, click the pencil in the top bar, then the tile's pencil, and click Edit icon."},
+		{"background", []PictureUse{bg}, `The picture "x.png" couldn't be added: the file names it in a way HOPS can't use. Dashboard "Home", tab "Media" now shows what's behind it. ` +
+			"To use the picture, add it with Upload backgrounds on Settings › Backgrounds, then open the dashboard, click the pencil in the top bar, then the pencil next to the tab's name, and choose a background."},
+		{"both", []PictureUse{icon, bg}, `The picture "x.png" couldn't be added: the file names it in a way HOPS can't use. Dashboard "Home", tab "Media": the tile "Jelly" now shows HOPS's plain icon. Dashboard "Home", tab "Media" now shows what's behind it. ` +
+			"To use the picture, add it with Upload icons on Settings › Icons (or, for a background, Upload backgrounds on Settings › Backgrounds), then open the dashboard, click the pencil in the top bar, then the tile's pencil or the pencil next to the tab's name, and click Edit icon or choose a background."},
+	} {
+		line := ImportFilePicture{Ref: "/weird/x.png", Why: reasonNotAddress, Uses: c.uses}.Line()
+		t.Logf("IMPORT line (a picture of no kind, used as %s, under Check these): %s", c.name, line)
+		if line != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, line, c.want)
+		}
+	}
+}
