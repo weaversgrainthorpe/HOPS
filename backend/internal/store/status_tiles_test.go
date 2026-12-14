@@ -493,3 +493,54 @@ func TestScanTiles_EveryLinkTileAndTheOthersCounted(t *testing.T) {
 		t.Error("a count that couldn't be read gave no error")
 	}
 }
+
+// CheckedTilesOf (the badges, phase 3.10 b4) reads only the tiles asked for, and what their gates and places need,
+// each exactly as CheckedTiles reads it (those with no address too), with whether its dashboard is Admin only. An
+// id that isn't a link tile (a folder, a note, a made-up one) isn't in the answer.
+func TestCheckedTilesOf_OnlyTheAskedTilesAsCheckedTilesReadsThem(t *testing.T) {
+	db := created(t)
+	setGlobal(t, db, settings.KeyStatusCheckIntervalMinutes, "3")
+	statusLayout(t, db, "d1", "First", 0, false, "t1", false)
+	statusLayout(t, db, "d2", "Second", 1, true, "t2", false)
+	mustSQL(t, db, `UPDATE dashboards SET admin_only = 1 WHERE id = 'd2'`)
+	statusFolder(t, db, "outer", "t1", "", 0, false)
+	statusFolder(t, db, "inner", "", "outer", 0, true)
+	statusLink(t, db, "deep", "", "inner", 0, "http://deep.example.lan", true)
+	statusLink(t, db, "own", "t1", "", 1, "http://own.example.lan", true)
+	mustSQL(t, db, `INSERT INTO link_tile_up_codes VALUES ('own', 404, 404)`)
+	statusLink(t, db, "bare", "t1", "", 2, "", true)
+	statusLink(t, db, "hidden", "t2", "", 0, "http://hidden.example.lan", true)
+	statusItem(t, db, "n", "note", "t1", "", 3)
+
+	all := checkedByID(t, db)
+	got, err := CheckedTilesOf(context.Background(), db, []string{"deep", "own", "hidden", "bare", "n", "outer", "nope", "own"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]CheckedTile{}
+	for _, c := range got {
+		byID[c.ID] = c
+	}
+	if len(got) != 4 || len(byID) != 4 {
+		t.Fatalf("got %d tiles (%v), want deep, own, hidden and bare once each", len(got), byID)
+	}
+	for _, id := range []string{"deep", "own", "hidden"} {
+		want := all[id]
+		want.AdminOnly = id == "hidden"
+		if !reflect.DeepEqual(byID[id], want) {
+			t.Errorf("%s:\n got  %+v\n want %+v", id, byID[id], want)
+		}
+	}
+	if b := byID["bare"]; b.URL != "" || !b.On || b.Source != SourceTile {
+		t.Errorf("a tile with no address: %+v", b)
+	}
+	if d := byID["deep"]; d.On || d.Source != SourceFolder || d.SourceID != "inner" {
+		t.Errorf("deep's gate: %+v", d)
+	}
+	if h := byID["hidden"]; h.On || h.Source != SourceDashboard || !h.AdminOnly {
+		t.Errorf("hidden: %+v", h)
+	}
+	if none, err := CheckedTilesOf(context.Background(), db, nil); err != nil || len(none) != 0 {
+		t.Fatalf("no ids: %v, %v", none, err)
+	}
+}
