@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -14,10 +15,9 @@ import (
 // The kind of file: the preview and the result's lead use the same name (importKinds), for a HOPS 3 export and a
 // HOPS 2 one; the preview sends no second name for it.
 func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
-	router, db := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	seed(t, db)
-	v3 := c.export("?scope=dashboards")
+	v3 := v3ExportOf(t, v3CfgOf(t, "v2_basic.v31.json")) // a 3.x export of the dashboard "Home" stored here
 	v2 := v2File(v2Dash("solo", "Solo", "/solo"))
 	for _, tc := range []struct {
 		name, kind, lead string
@@ -72,15 +72,18 @@ func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
 	}
 }
 
-// Without choices, every name is in double quotes, and the message ends with one full stop.
+// Without choices, every name is in double quotes, and the message ends with one full stop. (On the tables a HOPS 2
+// file's leftover settings are a line under Nothing to do, said after the names: decision b4, the upgrade's lines.)
 func TestImportResultWithoutChoicesQuotesTheNamesAndEndsOnce(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	code, res := c.importFile(v2File(v2Dash("a", "Home", "/home"), v2Dash("b", "Work", "/work")))
+	code, res := c.importFile(v2File(v2Dash("a", "Alpha", "/alpha"), v2Dash("b", "Work", "/work")))
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
-	if msg := res["message"].(string); msg != `From a HOPS 2 export: added 2 dashboards, "Home", "Work".` {
+	msg := res["message"].(string)
+	if !strings.HasPrefix(msg, `From a HOPS 2 export: added 2 dashboards, "Alpha", "Work". `) || !strings.HasSuffix(msg, ".") ||
+		strings.HasSuffix(msg, "..") || strings.Contains(msg, ". .") {
 		t.Errorf("message: %q", msg)
 	}
 }
@@ -95,7 +98,7 @@ func TestEveryImportResultEndsWithOneFullStop(t *testing.T) {
 		"one HOPS 2 setting": v2WithGlobals(nil, map[string]interface{}{"searchHotkey": "k"}), "several HOPS 2 settings": customGlobals(),
 		"a Homer file": homer, "tiles with a size HOPS doesn't know": unknownSizeV2(t),
 	} {
-		router, _ := setupTestRouter(t)
+		_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		code, res := newClient(t, router).importFile(file)
 		if code != 200 {
 			t.Fatalf("%s: %d %v", name, code, res)
@@ -104,7 +107,11 @@ func TestEveryImportResultEndsWithOneFullStop(t *testing.T) {
 		if !strings.HasSuffix(msg, ".") || strings.HasSuffix(msg, "..") || strings.Contains(msg, ". .") {
 			t.Errorf("%s: %q", name, msg)
 		}
-		for _, l := range append(stringsOf(res["notCarried"]), stringsOf(res["tilesResized"])...) {
+		var lines []string
+		for _, k := range []string{"notCarried", "notCarriedNothingToDo", "changes", "changesNothingToDo"} {
+			lines = append(lines, stringsOf(res[k])...)
+		}
+		for _, l := range lines {
 			if !strings.HasSuffix(l, ".") {
 				t.Errorf("%s: a line under the result has no full stop: %q", name, l)
 			}
@@ -114,20 +121,31 @@ func TestEveryImportResultEndsWithOneFullStop(t *testing.T) {
 
 // Tiles whose size HOPS doesn't know are changed, nothing lost: each is a line under You may want to look at, and the
 // summary counts them and names that heading; each tile's line says what to do (review 3.6c list r10, R10-5:
-// TestImportTileSizeLineReadsLikeItsNeighbours has the lines).
+// TestImportTileSizeLineReadsLikeItsNeighbours has the lines). On the tables (b7) the summary counts everything under
+// that heading as "things changed as they came in"; the tiles' lines are among them.
 func TestImportTileSizesAreListedUnderYouMayWantToLookAt(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	code, res := newClient(t, router).importFile(unknownSizeV2(t))
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
 	msg := res["message"].(string)
-	want := ". 2 tiles had a size HOPS doesn't know and are now Medium; each is listed below, under You may want to look at."
+	changes := stringsOf(res["changes"])
+	want := fmt.Sprintf(". %d things changed as they came in; each is listed below, under You may want to look at.", len(changes))
 	if !strings.Contains(msg, want) || strings.Contains(msg, `"A" on dashboard`) {
 		t.Errorf("message:\n got %q\nwant it to hold %q", msg, want)
 	}
-	if lines := stringsOf(res["tilesResized"]); len(lines) != 2 {
-		t.Errorf("tilesResized: %q", lines)
+	var sizes []string
+	for _, l := range changes {
+		if strings.Contains(l, "had a size HOPS doesn't know") {
+			sizes = append(sizes, l)
+			if !strings.Contains(l, "so it is now Medium. To change it: ") {
+				t.Errorf("a tile's line doesn't say what to do: %q", l)
+			}
+		}
+	}
+	if len(sizes) != 2 {
+		t.Errorf("tile size lines: %q", sizes)
 	}
 }
 
