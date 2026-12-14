@@ -6,7 +6,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 
 // The one-time copy's fetch: the bytes as they arrive, asked for as a picture; an error status is handed back
@@ -44,3 +47,23 @@ func TestStreamPicture(t *testing.T) {
 type refuse struct{ err error }
 
 func (r refuse) Write([]byte) (int, error) { return 0, r.err }
+
+// A host NAME that resolves to an address HOPS never connects to (netguard: link-local, cloud metadata) is refused
+// at the dial, and the error keeps that kind (netguard.ErrBlocked), so the one-time copy can list it as refused, not
+// as "couldn't reach" (phase 3.9 b12u). The stub resolver answers; nothing is dialled.
+func TestStreamPictureKeepsARefusedHostNamesKind(t *testing.T) {
+	lookup := func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
+	}
+	var b bytes.Buffer
+	_, err := StreamPicture(context.Background(), "http://pictures.example.invalid/x.png", &b, lookup)
+	if !errors.Is(err, netguard.ErrBlocked) {
+		t.Fatalf("want a netguard refusal, got %v", err)
+	}
+	if want := lookupErrorText(err); err.Error() != want {
+		t.Errorf("the error's words changed: %q, want %q", err.Error(), want)
+	}
+	if b.Len() != 0 {
+		t.Errorf("%d bytes written", b.Len())
+	}
+}

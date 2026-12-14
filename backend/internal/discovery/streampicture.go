@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 
@@ -30,7 +29,7 @@ func StreamPicture(ctx context.Context, raw string, w io.Writer, lookup netguard
 	req.Header.Set("Accept", acceptPicture)
 	resp, err := lookupClient(lookup).Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("%s", lookupErrorText(err))
+		return 0, lookupFailed{words: lookupErrorText(err), cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }() // read only; a read error is returned below
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
@@ -41,3 +40,14 @@ func StreamPicture(ctx context.Context, raw string, w io.Writer, lookup netguard
 	}
 	return resp.StatusCode, nil
 }
+
+// lookupFailed is a fetch that got no answer: Look up's words for it (lookupErrorText), keeping its cause, so a
+// caller can still tell an address HOPS never connects to (errors.Is netguard.ErrBlocked, a host name refused at the
+// dial) from a site it couldn't reach.
+type lookupFailed struct {
+	words string
+	cause error
+}
+
+func (e lookupFailed) Error() string { return e.words }
+func (e lookupFailed) Unwrap() error { return e.cause }

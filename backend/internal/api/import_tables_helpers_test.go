@@ -2,14 +2,17 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"mime/multipart"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"testing"
 
@@ -347,4 +350,15 @@ func linkTileDepths(d map[string]any) []string {
 		walk(items, 0)
 	}
 	return out
+}
+
+// blockedNameFetch is the import's own fetch (fetchOutsidePicture) with a stub resolver that answers every host name
+// with a cloud-metadata address, so netguard refuses it at the dial: nothing is looked up or dialled for real.
+func blockedNameFetch() store.Fetch {
+	lookup := func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
+	}
+	return func(ctx context.Context, address string, w io.Writer) error {
+		return fetchOutsidePicture(ctx, address, w, lookup)
+	}
 }

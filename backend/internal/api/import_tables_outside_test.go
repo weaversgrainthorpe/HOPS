@@ -87,3 +87,22 @@ func TestImportTablesPreviewCountsEveryFormOfOutsidePicture(t *testing.T) {
 		t.Errorf("counts %v backgrounds, %v icons; want 2 and 1 (%v)", row["copyBackgrounds"], row["copyIcons"], prev)
 	}
 }
+
+// F9 (b): a host NAME whose address HOPS never connects to (link-local, cloud metadata) can't be known until the fetch
+// looks it up; refused at the dial, it is still listed as refused, with the same words, never as "couldn't reach"
+// (phase 3.9 b12u). The import's own fetch runs with a stub resolver: nothing is dialled.
+func TestImportTablesRefusedHostNameListedAsRefused(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	r.importFetch = blockedNameFetch()
+	c := newClient(t, h)
+	d := v2Dash("a1", "Added one", "/added")
+	d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})["iconUrl"] = "http://pictures.example.invalid/x.png"
+	code, resp := c.importFile(v2File(d))
+	said := fmt.Sprint(resp["notCarried"], resp["changes"])
+	if code != 200 || !strings.Contains(said, "pictures.example.invalid") || !strings.Contains(said, refusedAddressWords) {
+		t.Errorf("import: %d %v %v", code, resp["notCarried"], resp["changes"])
+	}
+	if strings.Contains(said, "couldn't reach") {
+		t.Errorf("a refused host name is listed as unreachable: %s", said)
+	}
+}
