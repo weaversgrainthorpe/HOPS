@@ -97,18 +97,39 @@ func (c *Checker) endPass() {
 	}
 }
 
-// noteSave records the outcome of a save: an error is kept (and logged) until
-// a later save works.
+// noteSave records the outcome of a save of results (store.WriteResults): an error is kept (and
+// logged), with the moment saving first failed, until a later save works. Only a save that works
+// clears it; a clean-up that works (notePrune) proves nothing about saving results.
 func (c *Checker) noteSave(err error) {
 	c.health.mu.Lock()
 	defer c.health.mu.Unlock()
 	if err == nil {
 		c.health.h.SaveError = ""
+		c.health.h.SaveErrorAt = time.Time{}
 		return
 	}
 	slog.Error("failed to save status check results", "component", "status", "error", err)
-	c.health.h.SaveError = plainerr.Reason(err) // marks the notice (api.statusNotices), which never shows it; the raw error is logged above
-	c.health.h.SaveErrorAt = c.now()
+	c.recordSaveErrorLocked(err)
+}
+
+// notePrune records a clean-up (pruneResults) that failed, the same way as a failed save, so it is
+// never only logged; a clean-up that works clears nothing.
+func (c *Checker) notePrune(err error) {
+	if err == nil {
+		return
+	}
+	c.health.mu.Lock()
+	defer c.health.mu.Unlock()
+	slog.Error("failed to remove the status results of tiles no longer checked", "component", "status", "error", err)
+	c.recordSaveErrorLocked(err)
+}
+
+// recordSaveErrorLocked keeps the first moment of a run of failures (as noteLoad does). c.health.mu is held.
+func (c *Checker) recordSaveErrorLocked(err error) {
+	if c.health.h.SaveError == "" {
+		c.health.h.SaveErrorAt = c.now()
+	}
+	c.health.h.SaveError = plainerr.Reason(err) // marks the notice (api.statusNotices), which never shows it; the raw error is logged by the caller
 }
 
 // noteLoad records whether a pass could read the tiles to check: an error is kept

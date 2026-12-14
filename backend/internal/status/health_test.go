@@ -156,3 +156,58 @@ func TestCheckAllEntries_TablesUnreadableIsRecorded(t *testing.T) {
 		t.Fatalf("readable tiles again: want no LoadError, got %q", h.LoadError)
 	}
 }
+
+// Review 3.10 I2: only a save that works clears the couldn't-save notice; a pass whose
+// clean-up works but saves nothing leaves it, with the moment it began.
+func TestHealth_SaveErrorOutlivesAGoodPrune(t *testing.T) {
+	h := newHitCounter(t)
+	c, db, _ := newTestChecker(t, configWith(h.srv.URL))
+	t0 := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	now := t0
+	c.now = func() time.Time { return now }
+	mustExec(t, db, "ALTER TABLE tile_status RENAME TO tile_status_gone")
+	c.checkAllEntries()
+	if hh := c.Health(); hh.SaveError == "" || !hh.SaveErrorAt.Equal(t0) {
+		t.Fatalf("a failing save: want SaveError since %v, got %+v", t0, hh)
+	}
+	mustExec(t, db, "ALTER TABLE tile_status_gone RENAME TO tile_status")
+	now = t0.Add(time.Minute) // nothing is due yet: this pass only prunes, and that works
+	c.checkAllEntries()
+	if hh := c.Health(); hh.SaveError == "" || !hh.SaveErrorAt.Equal(t0) {
+		t.Fatalf("a good prune cleared the couldn't-save notice: %+v", hh)
+	}
+	c.lastChecked = map[string]time.Time{} // due again
+	c.checkAllEntries()
+	if hh := c.Health(); hh.SaveError != "" || !hh.SaveErrorAt.IsZero() {
+		t.Fatalf("a good save: want no SaveError, got %+v", hh)
+	}
+}
+
+// Review 3.10 I2: failures in a row keep the first moment, so the notice says when saving stopped.
+func TestHealth_SaveErrorKeepsTheFirstMoment(t *testing.T) {
+	h := newHitCounter(t)
+	c, db, _ := newTestChecker(t, configWith(h.srv.URL))
+	t0 := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	now := t0
+	c.now = func() time.Time { return now }
+	mustExec(t, db, "ALTER TABLE tile_status RENAME TO tile_status_gone")
+	c.checkAllEntries()
+	now = t0.Add(10 * time.Minute)
+	c.lastChecked = map[string]time.Time{} // due again
+	c.checkAllEntries()
+	if hh := c.Health(); hh.SaveError == "" || !hh.SaveErrorAt.Equal(t0) {
+		t.Fatalf("two failures in a row: want SaveError since %v, got %+v", t0, hh)
+	}
+}
+
+// Review 3.10 I2: a clean-up (prune) that fails is recorded, never only logged.
+func TestHealth_PruneFailureIsRecorded(t *testing.T) {
+	c, db, _ := newTestChecker(t, manyConfig("http://192.0.2.1", 0))
+	t0 := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	c.now = func() time.Time { return t0 }
+	mustExec(t, db, "ALTER TABLE tile_status RENAME TO tile_status_gone")
+	c.checkAllEntries()
+	if hh := c.Health(); hh.SaveError == "" || !hh.SaveErrorAt.Equal(t0) || strings.Contains(hh.SaveError, "tile_status") {
+		t.Fatalf("a failing prune: want SaveError in plain words since %v, got %+v", t0, hh)
+	}
+}
