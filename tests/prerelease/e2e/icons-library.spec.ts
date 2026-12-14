@@ -245,7 +245,7 @@ c.commit()
 	}
 
 	test('the file is in Settings › Icons, named after its tile, with the tile under where used', async ({ browser }) => {
-		test.skip(true, '3.1\'s old data, brought in by import, is the subject; the look-only preview refuses import until it moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
+		test.skip(true, '3.1\'s orphan icon files are the subject: import on the tables refuses this current-layout file and gives a missing picture the plain icon, so this needs a 3.1 install to upgrade (phase 3.9)'); // weakened-test: allow needs an upgrade fixture, not import
 		const { ctx, page } = await signIn(browser);
 		try {
 			const hash = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';

@@ -51,7 +51,7 @@ async function seed(page: Page): Promise<{ path: string; id: (s: string) => stri
 
 /** 3.1's stored form, for the old-export test only: a tile whose icon is a web address and a dashboard background that
  *  is one, as an old export carries them (the import is its subject). */
-async function seedOldExport(page: Page): Promise<{ path: string; id: (s: string) => string }> {
+async function seedOldExport(page: Page): Promise<{ path: string; tileId: (name: string) => string }> {
   const p = `t171z${Date.now().toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
   const tiles: Record<string, unknown>[] = OLD_SETS.map((icon, i) => ({
@@ -82,8 +82,25 @@ async function seedOldExport(page: Page): Promise<{ path: string; id: (s: string
     multipart: { file: { name: 'zero.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } },
   });
   expect(r.status(), await r.text()).toBe(200);
-  made = id('dash');
-  return { path: `/${p}`, id };
+  // An import gives everything fresh ids: the stored dashboard is found by its address, its tiles by their names.
+  const cfg = await (await page.request.get('/api/config')).json();
+  const stored = cfg.dashboards.find((d: { path: string }) => d.path === `/${p}`);
+  expect(stored, 'the imported dashboard is stored at its address').toBeTruthy();
+  made = stored.id;
+  const ids = new Map<string, string>();
+  const walk = (items: { id: string; name: string; folder?: { items: unknown[] } }[]) => {
+    for (const n of items) {
+      ids.set(n.name, n.id);
+      if (n.folder) walk(n.folder.items as typeof items);
+    }
+  };
+  for (const tab of stored.tabs) walk(tab.items);
+  const tileId = (name: string) => {
+    const got = ids.get(name);
+    expect(got, `the tile "${name}" is stored`).toBeTruthy();
+    return got!;
+  };
+  return { path: `/${p}`, tileId };
 }
 
 test.afterEach(async ({ page, context }) => {
@@ -240,14 +257,13 @@ test('no request leaves HOPS: a dashboard with every icon set, a background and 
 // Split from the walk above (controller's ruling (c), 2026-12-02): an old export's outside picture addresses can't be
 // in the wire form at all (a save refuses a picture HOPS doesn't have), so they arrive only through import.
 test('an old export\'s outside pictures: the import removes them, and the page never loads one', async ({ page, context }, testInfo) => {
-  test.skip(true, 'an old export brought in by import is the subject, and the look-only preview refuses import until it moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
   const outside = await refuseOutsideHops(context, String(testInfo.project.use.baseURL));
-  const { path, id } = await seedOldExport(page);
+  const { path, tileId } = await seedOldExport(page);
   await page.goto(path);
   // The web-address icon couldn't be copied in when the file was imported (Task 195), so it was removed:
   // the tile shows HOPS's plain icon (drawn by HOPS, no picture), and no picture of the other site is anywhere.
-  await expect(page.locator(`[data-node-id="${id('webicon')}"] img`)).toHaveCount(0);
-  await expect(page.locator(`[data-node-id="${id('webicon')}"] svg`).first()).toBeVisible();
+  await expect(page.locator(`[data-node-id="${tileId('Web icon')}"] img`)).toHaveCount(0);
+  await expect(page.locator(`[data-node-id="${tileId('Web icon')}"] svg`).first()).toBeVisible();
   await expect(page.locator('img[src*="pics.example.invalid"]')).toHaveCount(0);
   expect(await page.evaluate(() => [...document.querySelectorAll('*')].some((e) => getComputedStyle(e).backgroundImage.includes('pics.example.invalid')))).toBe(false);
   await page.waitForLoadState('networkidle');
