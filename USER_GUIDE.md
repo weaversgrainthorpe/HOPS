@@ -3461,6 +3461,9 @@ icons library are not included: they are in a backup (**Settings ›
 Backups**). The theme is in neither: each browser keeps its own. An export is
 not a backup.
 
+An export holds any password or key you typed into a tile's address, and
+isn't encrypted: keep it somewhere private.
+
 Exporting waits until every dashboard has loaded (see [Switching
 dashboards](#switching-dashboards)).
 
