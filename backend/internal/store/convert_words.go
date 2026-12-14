@@ -177,7 +177,8 @@ type Change struct {
 	Release string `json:"release,omitempty"`
 	// outline marks, in memory only, a text-colour line about an outline folder (configdoc's TextColorsShownOutline):
 	// 3.1 showed its text colour and 3.0 didn't, so the upgrade keeps the line only for 3.0's data (outlineLines;
-	// review L3). Never stored: a line that reaches the report is true for its release.
+	// review L3). Never stored: a line that reaches the report is true for its release. An import of a 3.0 or 3.1
+	// file, which can't tell which, keeps it, and its line names both (import_old.go).
 	outline bool
 }
 
@@ -830,6 +831,11 @@ func WordsFor(c Change) string {
 			"folder in place when you click it (%s showed it as its folder tile anyway). %s", countOf(c.Count, "folder"),
 			wasWere(c.Count), olderHOPS(c), nothingToDo)
 	case ChangeTextColourShown:
+		if c.outline { // an imported 3.0 or 3.1 file, which doesn't say which (phase 3.9 b4); the upgrade clears the mark
+			return lineAt(c.Place, thing+" had a text colour saved, which HOPS 3.0 never showed on an outline folder and "+
+				"HOPS 3.1 did. HOPS 3.2 shows it, so its text may look different. To check or change it: "+
+				editWords(c.Place)+", and look at Text colour")
+		}
 		// Owner, 2026-12-09 ("Folder text colour kept"): kept, so it is shown, with a note to check.
 		return lineAt(c.Place, thing+" had a text colour saved that "+olderHOPS(c)+" never showed. HOPS 3.2 shows it, so "+
 			"its text may look different. To check or change it: "+editWords(c.Place)+", and look at Text colour")

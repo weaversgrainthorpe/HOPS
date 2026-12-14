@@ -1,7 +1,6 @@
 package api
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Request-body caps for the native v3 dashboard endpoints. A dashboard of
@@ -47,24 +47,13 @@ func decodeBody(w http.ResponseWriter, req *http.Request, limit int64, v any) *a
 // invalidJSONText answers a body that isn't one JSON value of the expected shape.
 const invalidJSONText = "HOPS couldn't read that request (it isn't valid JSON)."
 
-// newUUID returns a random (version 4) UUID string.
-func newUUID() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
-}
-
-// newNodeID is `${kind}-<uuid>`, the format of the frontend's newNodeId.
+// newNodeID is `${kind}-<uuid>`, the format of the frontend's newNodeId: store.NewNodeID, the one id maker (tenet 12).
 func newNodeID(kind string) (string, *apiError) {
-	u, err := newUUID()
+	id, err := store.NewNodeID(kind)
 	if err != nil {
 		return "", plainAPIError(http.StatusInternalServerError, "HOPS couldn't add that just now. Try again", err)
 	}
-	return kind + "-" + u, nil
+	return id, nil
 }
 
 // pathClash is the 409 path_taken when another stored dashboard already

@@ -33,7 +33,12 @@ import (
 //   - An entry whose picture's bytes aren't in the file (an export lists those as missing) and isn't here either is
 //     never imported quietly: what used it shows the plain icon or loses that background, and the result names it.
 //   - The file's "yours:<id>" pointers are local to the file; each points at the row the import made or used.
-// Old file formats (b4), Replace / Keep both / Skip (b5) and outside pictures (b6) are not this function's.
+// An older file (phase 3.9 b4) comes in through the same door: HOPS 2's dashboards, or a 3.0, 3.1 or 3.2 "hops-export"
+// file. It is converted by ConvertAny, the one-off conversion the upgrade uses (no converter of its own), with the
+// pictures inside the file brought in through the door, then saved as above; the conversion's lines come back in
+// Changes. A Homer, Dashy or Heimdall file is first made into the HOPS 2 dashboards it holds by package converters
+// (converters.Import, which then calls this). Replace / Keep both / Skip (b5) and outside pictures (b6) are not
+// this function's.
 
 // Imported is what an import added, for the result list.
 type Imported struct {
@@ -45,6 +50,9 @@ type Imported struct {
 	Missing []ImportMissing
 	// KeptHere: built-ins the admin changed here differently from the file: kept as they are here.
 	KeptHere []ImportKept
+	// Changes: what the conversion of an older file changed (as the upgrade lists it), in its order; none for an
+	// export of this HOPS.
+	Changes []Change
 }
 
 // DashboardImported is one dashboard the import added.
@@ -64,7 +72,9 @@ type ImportedNames struct {
 type ImportMissing struct {
 	List string // "icons" or "backgrounds"
 	Name string // its name in the file
-	Uses int    // tabs, folders, tiles, backgrounds and categories that used it (now without it)
+	// Key: a built-in this HOPS doesn't have (a newer HOPS's): its key; "" for a picture of yours not in the file.
+	Key  string
+	Uses int // tabs, folders, tiles, backgrounds and categories that used it (now without it)
 }
 
 // ImportKept is a built-in whose name, colour or category here (the admin's) differs from the file's: kept.
@@ -78,8 +88,8 @@ type ImportKept struct {
 const (
 	importFailed = "couldn't import the file, nothing was changed. Try again; if it keeps happening, restart HOPS " +
 		"from Settings › Global settings"
-	importNotHOPS = "couldn't import: this file isn't a HOPS export. Choose a file made with Export on Settings › " +
-		"Dashboards, then try again"
+	importNotHOPS = "couldn't import: HOPS can't read this kind of file. Choose a HOPS export, or a Homer, Dashy or " +
+		"Heimdall file, then try again"
 	importNewer   = "couldn't import: this file was made by a newer HOPS. Update this HOPS, then import the file again"
 	importEmpty   = "couldn't import: the file has no dashboards. Export the dashboards again, then import that file"
 	importDamaged = "couldn't import: the file is damaged, nothing was changed. Export the dashboards again, then " +
@@ -95,16 +105,21 @@ func importUnknownBuiltIn(kind, key string) *Refused {
 		"then import the file again", kind, trunc(key)), "unknown built-in "+trunc(key))
 }
 
-// ImportFile adds the dashboards of the export file b to db, with the pictures of yours they use through pics.
+// ImportFile adds the dashboards of the file b (an export of this HOPS, or an older file: above) to db, with the
+// pictures of yours they use through pics.
 func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte) (*Imported, error) {
-	file, err := readExport(b)
+	file, old, err := readAnyFile(b)
 	if err != nil {
 		return nil, err
 	}
 	var out *Imported
 	err = pics.withPicturesAs(ctx, db, importFailed, "the import", func(tx *sql.Tx, add *Adder) error {
 		im := &importer{ctx: ctx, q: tx, add: add, file: file, now: hopstime.NowMillis(), out: &Imported{}}
-		if err := im.run(); err != nil {
+		run := im.run
+		if old != nil {
+			run = func() error { return im.runOld(old) }
+		}
+		if err := run(); err != nil {
 			return err
 		}
 		out = im.out
@@ -120,10 +135,17 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte) (*Imp
 		if errors.As(err, &r) {
 			return nil, &Refusal{Problems: r.Problems, start: importRefusedStart}
 		}
+		var cr *ConvertRefusal
+		if errors.As(err, &cr) {
+			return nil, importRefused(importRefusedStart+cr.reasons()+". "+importOtherFile, cr.Detail())
+		}
 		return nil, err
 	}
 	return out, nil
 }
+
+// importOtherFile ends the refusal of an older file HOPS can't convert.
+const importOtherFile = "Choose another file, or export the dashboards again from the HOPS they came from, then import that file"
 
 // readExport is the file b as an export of this version, or why not (plain words).
 func readExport(b []byte) (*Export, error) {
@@ -185,16 +207,15 @@ type fileList struct {
 	out     *ImportedNames
 	catsOut *ImportedNames
 	refs    map[string]string
-	kind    string // "an icon", "a background": for the words
 }
 
 func (im *importer) run() error {
 	im.icons, im.backgrounds, im.missing = map[string]string{}, map[string]string{}, map[string]*ImportMissing{}
 	lists := []*fileList{
 		{list: iconList, entries: im.file.Icons, cats: im.file.IconCategories, out: &im.out.Icons,
-			catsOut: &im.out.IconCategories, refs: im.icons, kind: "an icon"},
+			catsOut: &im.out.IconCategories, refs: im.icons},
 		{list: backgroundList, entries: im.file.Backgrounds, cats: im.file.BackgroundCategories, out: &im.out.Backgrounds,
-			catsOut: &im.out.BackgroundCategories, refs: im.backgrounds, kind: "a background"},
+			catsOut: &im.out.BackgroundCategories, refs: im.backgrounds},
 	}
 	for _, l := range lists {
 		if err := im.entries(l); err != nil {
@@ -256,9 +277,16 @@ func (im *importer) entries(l *fileList) error {
 			needCats[e.Category] = true
 			continue
 		}
-		ch, err := im.builtIn(l, e)
+		ch, known, err := im.builtIn(l, e)
 		if err != nil {
 			return err
+		}
+		if !known {
+			// A built-in this HOPS doesn't have (a newer HOPS's): left out as a missing picture is, never the whole
+			// import refused; what used it shows the plain icon (or loses that background), and the result names it.
+			l.refs[e.Ref] = ""
+			im.missing[l.list.table+"\x00"+e.Ref] = &ImportMissing{List: l.list.table, Name: e.Name, Key: e.Ref}
+			continue
 		}
 		l.refs[e.Ref] = e.Ref
 		if ch != nil {
@@ -330,21 +358,28 @@ func (im *importer) pictureBytes(l *fileList, e ExportEntry) ([]byte, error) {
 	return b, nil
 }
 
-// builtIn checks the built-in e is one this HOPS has, and is the change to give it (nil: none, or the admin's kept).
-func (im *importer) builtIn(l *fileList, e ExportEntry) (*builtInChange, error) {
+// builtIn is whether the built-in e is one this HOPS has (known), and the change to give it (nil: none, or the
+// admin's kept).
+func (im *importer) builtIn(l *fileList, e ExportEntry) (*builtInChange, bool, error) {
 	var known bool
 	if l.list.table == "icons" {
 		_, ok, err := BuiltInIcon(e.Ref)
 		if err != nil {
-			return nil, failure(importFailed, "reading the built-in icons", err)
+			return nil, false, failure(importFailed, "reading the built-in icons", err)
 		}
 		known = ok
 	} else {
 		_, known = BuiltInBackground(e.Ref)
 	}
 	if !known {
-		return nil, importUnknownBuiltIn(l.kind, e.Ref)
+		return nil, false, nil
 	}
+	ch, err := im.builtInChange(l, e)
+	return ch, true, err
+}
+
+// builtInChange is the change to give the built-in e here (nil: none, or the admin's kept).
+func (im *importer) builtInChange(l *fileList, e ExportEntry) (*builtInChange, error) {
 	if e.Name == "" && e.Colour == "" && e.Category == "" {
 		return nil, nil // HOPS's own in the file: nothing to give it
 	}
@@ -483,8 +518,8 @@ VALUES (?, (SELECT coalesce(max(position), -1) + 1 FROM `+l.list.categories+`))`
 // categoryIcon gives a category the import made its icon from the file, once the icons are in.
 func (im *importer) categoryIcon(c madeCat) error {
 	icon := c.icon
-	if _, yours := parseYours(icon); yours {
-		here, ok := im.icons[icon]
+	_, yours := parseYours(icon)
+	if here, ok := im.icons[icon]; yours || (ok && here == "") {
 		if !ok {
 			return importRefused(importDamaged, "a category's icon "+trunc(icon)+" isn't in the file")
 		}
@@ -509,6 +544,26 @@ func (im *importer) categoryIcon(c madeCat) error {
 
 // dashboards adds the file's dashboards, after those here.
 func (im *importer) dashboards() error {
+	if err := im.place(im.file.Dashboards, true); err != nil {
+		return err
+	}
+	// The left-out pictures, backgrounds then icons, in the file's order.
+	for _, l := range []struct {
+		table   string
+		entries []ExportEntry
+	}{{"backgrounds", im.file.Backgrounds}, {"icons", im.file.Icons}} {
+		for _, e := range l.entries {
+			if m, ok := im.missing[l.table+"\x00"+e.Ref]; ok {
+				im.out.Missing = append(im.out.Missing, *m)
+			}
+		}
+	}
+	return nil
+}
+
+// place saves ds as new dashboards, after those here: fresh ids, the clash rule, at revision 1. fromFile: their
+// picture pointers are the file's, turned into this HOPS's (pointHere); else they already point here (converted).
+func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 	index, err := readIndex(im.ctx, im.q)
 	if err != nil {
 		return err
@@ -519,7 +574,7 @@ func (im *importer) dashboards() error {
 		taken.AddDashboard(e.Name, e.Path)
 		position = max(position, e.Position)
 	}
-	for i, d := range im.file.Dashboards {
+	for i, d := range ds {
 		usual := d.Name
 		if d.Name, d.Path, err = taken.Place(d.Name, d.Path); err != nil {
 			return importRefused(importRefusedStart+"every name like \""+trunc(usual)+"\" is taken here. Rename some "+
@@ -528,8 +583,10 @@ func (im *importer) dashboards() error {
 		if err := im.freshIDs(d); err != nil {
 			return err
 		}
-		if err := im.pointHere(d); err != nil {
-			return err
+		if fromFile {
+			if err := im.pointHere(d); err != nil {
+				return err
+			}
 		}
 		d.Position, d.Revision = position+1+i, 0
 		boxes := map[string]Placement{}
@@ -556,17 +613,6 @@ func (im *importer) dashboards() error {
 			}
 		})
 		im.out.Dashboards = append(im.out.Dashboards, row)
-	}
-	// The left-out pictures, backgrounds then icons, in the file's order.
-	for _, l := range []struct {
-		table   string
-		entries []ExportEntry
-	}{{"backgrounds", im.file.Backgrounds}, {"icons", im.file.Icons}} {
-		for _, e := range l.entries {
-			if m, ok := im.missing[l.table+"\x00"+e.Ref]; ok {
-				im.out.Missing = append(im.out.Missing, *m)
-			}
-		}
 	}
 	return nil
 }
@@ -599,11 +645,21 @@ func (im *importer) freshIDs(d *Dashboard) error {
 	return nil
 }
 
-// newNodeID is "<kind>-<random uuid>", the shape of the ids the editor makes.
+// newNodeID is NewNodeID, failing in the import's words.
 func newNodeID(kind string) (string, error) {
+	id, err := NewNodeID(kind)
+	if err != nil {
+		return "", failure(importFailed, "making a new id", err)
+	}
+	return id, nil
+}
+
+// NewNodeID is "<kind>-<random uuid>" (a version 4 UUID), the shape of the ids the editor makes (the frontend's
+// newNodeId): the one maker of a new dashboard, tab, folder or tile id on the server (tenet 12).
+func NewNodeID(kind string) (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "", failure(importFailed, "making a new id", err)
+		return "", err
 	}
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
@@ -616,6 +672,10 @@ func (im *importer) pointHere(d *Dashboard) error {
 	var bad string
 	icon := func(ref string) string {
 		if _, yours := parseYours(ref); !yours {
+			if here, ok := im.icons[ref]; ok && here == "" { // a built-in this HOPS doesn't have
+				im.missing["icons\x00"+ref].Uses++
+				return ""
+			}
 			return ref
 		}
 		here, ok := im.icons[ref]
@@ -630,6 +690,10 @@ func (im *importer) pointHere(d *Dashboard) error {
 	}
 	picture := func(ref string) string {
 		if _, yours := parseYours(ref); !yours {
+			if here, ok := im.backgrounds[ref]; ok && here == "" { // a built-in this HOPS doesn't have
+				im.missing["backgrounds\x00"+ref].Uses++
+				return ""
+			}
 			return ref
 		}
 		here, ok := im.backgrounds[ref]

@@ -1,0 +1,267 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
+
+// Phase 3.9 b4: an older file (HOPS 2's dashboards, a 3.0/3.1 or 3.2 "hops-export" file) comes in through the same
+// door as an export of this HOPS: converted by ConvertAny, the one-off conversion the upgrade uses, then saved as the
+// import saves (fresh ids, the clash rule, after the dashboards here, one transaction). Its dashboards are the rows the
+// in-place upgrade of the same data makes, and the conversion's lines come back with the result.
+
+// upgradedRows is what the upgrade's document step (ConvertAndSave, upgrade.go) makes of doc in an empty HOPS: its
+// export, and the conversion's lines.
+func upgradedRows(t *testing.T, doc configdoc.Obj, pics OldPictures) (*Export, []Change) {
+	t.Helper()
+	ctx := context.Background()
+	db, p := created(t), newPictures(t)
+	var changes []Change
+	err := p.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) error {
+		conv, _, err := ConvertAndSave(ctx, tx, add, doc, pics)
+		if err == nil {
+			changes = conv.Changes
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatalf("the upgrade's conversion: %v", err)
+	}
+	e, err := ExportFile(ctx, db, p, ExportScope{}, exportAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e.File, changes
+}
+
+func importedRows(t *testing.T, b []byte) (*Export, *Imported) {
+	t.Helper()
+	db, p := created(t), newPictures(t)
+	got := importFile(t, db, p, b)
+	e, err := ExportFile(context.Background(), db, p, ExportScope{}, exportAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e.File, got
+}
+
+// envelope is a 3.x "hops-export" file holding doc, as 3.0, 3.1 and 3.2 wrote it.
+func envelope(t *testing.T, doc configdoc.Obj) []byte {
+	t.Helper()
+	cfg := configdoc.Obj{}
+	for k, v := range doc {
+		if k != "schemaVersion" {
+			cfg[k] = v
+		}
+	}
+	b, err := json.Marshal(map[string]any{"format": "hops-export", "schemaVersion": 3, "exportedAt": "2026-01-02T03:04:05Z",
+		"exportType": "full", "config": cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func fixtureBytes(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// lineKeys is each line as its kind, field, reason and place (ids differ: the import gives fresh ones).
+func lineKeys(cs []Change) []string {
+	var out []string
+	for _, c := range cs {
+		p, _ := json.Marshal(c.Place)
+		out = append(out, c.Kind+"|"+c.Field+"|"+c.Reason+"|"+string(p))
+	}
+	return out
+}
+
+var revisionRe = regexp.MustCompile(`"revision":\d+`)
+
+func TestImportOldFilesGiveTheUpgradesRows(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		file []byte
+		doc  configdoc.Obj
+	}{
+		{"HOPS 2 dashboards", fixtureBytes(t, "configdoc/testdata/v2_basic.json"), rawFixture(t, "configdoc/testdata/v2_basic.json")},
+		{"HOPS 2, messy", fixtureBytes(t, "configdoc/testdata/v2_messy.json"), rawFixture(t, "configdoc/testdata/v2_messy.json")},
+		{"3.1 export", fixtureBytes(t, "configdoc/testdata/v3_showcase_export.json"), rawFixture(t, "configdoc/testdata/v3_showcase_export.json")},
+		{"3.0/3.1 export", envelope(t, rawFixture(t, "configdoc/testdata/v2_basic.v31.json")), rawFixture(t, "configdoc/testdata/v2_basic.v31.json")},
+		{"3.2 export", envelope(t, rawFixture(t, "configdoc/testdata/v3_full_fields.json")), rawFixture(t, "configdoc/testdata/v3_full_fields.json")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want, wantLines := upgradedRows(t, tc.doc, noOldPictures{})
+			got, im := importedRows(t, tc.file)
+			if a, b := revisionRe.ReplaceAllString(canonical(t, want), ""), revisionRe.ReplaceAllString(canonical(t, got), ""); a != b {
+				t.Fatalf("the import's rows differ from the upgrade's:\n got %s\nwant %s", b, a)
+			}
+			if len(im.Dashboards) != len(want.Dashboards) {
+				t.Fatalf("the result lists %d dashboards, want %d", len(im.Dashboards), len(want.Dashboards))
+			}
+			// The same lines, but the outline folders' (the file can't tell 3.0 from 3.1; tested below).
+			var wl []Change
+			for _, c := range wantLines {
+				if !c.outline {
+					wl = append(wl, c)
+				}
+			}
+			var gl []Change
+			for _, c := range im.Changes {
+				if !c.outline {
+					gl = append(gl, c)
+				}
+			}
+			if a, b := lineKeys(gl), lineKeys(wl); !slices.Equal(a, b) {
+				t.Fatalf("the import's lines\n%s\nwant the upgrade's\n%s", strings.Join(a, "\n"), strings.Join(b, "\n"))
+			}
+		})
+	}
+}
+
+// A 3.0/3.1 export's pictures (base64 inside the file) come in through the door: the tile points at the new entry.
+func TestImportOldExportPicturesThroughTheDoor(t *testing.T) {
+	doc := textColourDoc(t)
+	b, _ := json.Marshal(doc)
+	b = []byte(strings.Replace(string(b), `"icon":"mdi:lan"`, `"iconUrl":"/icons/mine.png"`, 1))
+	var m configdoc.Obj
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["assets"] = map[string]any{"/icons/mine.png": map[string]any{"contentType": "image/png",
+		"data": base64.StdEncoding.EncodeToString(pngBytes("mine"))}}
+	db, p := created(t), newPictures(t)
+	importFile(t, db, p, envelope(t, m))
+	var name string
+	if err := db.QueryRow(`SELECT name FROM icons WHERE picture_sha256 = ?`, fingerprint(pngBytes("mine"))).Scan(&name); err != nil {
+		t.Fatalf("the file's picture isn't an icon entry: %v", err)
+	}
+	if n := count(t, db, `SELECT count(*) FROM items i JOIN icons c ON c.id = i.icon_id WHERE c.picture_sha256 = '`+
+		fingerprint(pngBytes("mine"))+`'`); n != 1 {
+		t.Fatalf("%d tiles use the file's picture, want 1", n)
+	}
+}
+
+// Kept text colours are listed: a folder with no colour (as the upgrade says it), and an outline folder, which the
+// file can't tell was 3.0's (never shown) or 3.1's (shown): listed as may look different, naming both.
+func TestImportOldExportListsKeptTextColours(t *testing.T) {
+	doc := textColourDoc(t)
+	b, _ := json.Marshal(doc)
+	outline := `{"id":"line","kind":"folder","name":"Line","display":"expanded","shape":"folder-outline","showTitle":true,` +
+		`"size":"medium","contentSize":"medium","textColor":"dark","placement":{"x":0,"y":6,"w":6,"h":6},"content":{"children":[]}}`
+	b = []byte(strings.Replace(string(b), `"children":[{"content"`, `"children":[`+outline+`,{"content"`, 1))
+	var m configdoc.Obj
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"name":"Line"`) {
+		t.Fatalf("the outline folder wasn't put in: %s", b)
+	}
+	db, p := created(t), newPictures(t)
+	im, err := ImportFile(context.Background(), db, p, envelope(t, m))
+	if err != nil {
+		t.Fatalf("%v (%s)", err, err.(*Refused).Detail())
+	}
+	var lines []string
+	for _, c := range im.Changes {
+		if c.Kind == ChangeTextColourShown {
+			lines = append(lines, c.Words())
+		}
+	}
+	want := []string{
+		`Dashboard "Home", tab "Apps": the folder "Media" had a text colour saved that your older HOPS never showed.`,
+		`Dashboard "Home", tab "Apps": the folder "Line" had a text colour saved, which HOPS 3.0 never showed on an ` +
+			`outline folder and HOPS 3.1 did. HOPS 3.2 shows it, so its text may look different`,
+		`Dashboard "Home", tab "Apps": the folder "Inner" in the folder "Outer" had a text colour saved that`,
+	}
+	if len(lines) != 3 {
+		t.Fatalf("text colour lines %q, want 3", lines)
+	}
+	for _, w := range want {
+		found := false
+		for _, l := range lines {
+			found = found || strings.HasPrefix(l, w)
+		}
+		if !found {
+			t.Errorf("no line starting %q in\n%s", w, strings.Join(lines, "\n"))
+		}
+	}
+	for _, l := range lines {
+		plainWords(t, l)
+	}
+}
+
+// A HOPS 2 file: its group's kept text colour says "your HOPS 2", and its settings HOPS 3 doesn't have are listed.
+func TestImportHOPS2ListsSettingsAndTextColour(t *testing.T) {
+	file := []byte(`{"theme": {"mode": "light", "customCss": "body{}"}, "settings": {"searchHotkey": "k"},
+	"dashboards": [{"id": "d1", "name": "Home", "path": "/home", "tabs": [{"id": "t1", "name": "Main", "groups": [
+		{"id": "plain", "name": "Plain", "textColor": "light", "entries": [{"id": "tile", "name": "Tile", "url": "http://a.example.com"}]}]}]}]}`)
+	_, im := importedRows(t, file)
+	var settings []string
+	colour := ""
+	for _, c := range im.Changes {
+		switch c.Kind {
+		case ChangeV2Setting:
+			settings = append(settings, c.Field)
+		case ChangeTextColourShown:
+			colour = c.Words()
+		}
+	}
+	slices.Sort(settings)
+	if want := []string{configdoc.V2CustomCSS, configdoc.V2SearchHotkey, configdoc.V2ThemeMode}; !slices.Equal(settings, want) {
+		t.Fatalf("HOPS 2 settings listed %v, want %v", settings, want)
+	}
+	if !strings.Contains(colour, `the folder "Plain" had a text colour saved that your HOPS 2 never showed`) {
+		t.Fatalf("text colour line %q, want it to name your HOPS 2", colour)
+	}
+}
+
+// A file that is none of HOPS's own is refused, naming what HOPS can import.
+func TestImportRefusesAFileOfNoKnownKind(t *testing.T) {
+	db, p := created(t), newPictures(t)
+	const says = "Choose a HOPS export, or a Homer, Dashy or Heimdall file"
+	refusedImport(t, db, p, []byte("services:\n  - name: x\n"), says)
+	refusedImport(t, db, p, []byte(`{"format": "something-else", "dashboards": []}`), says)
+	refusedImport(t, db, p, []byte(`[1, 2]`), says)
+	refusedImport(t, db, p, []byte(`{"format": "hops-export", "schemaVersion": 4, "config": {"dashboards": []}}`), "newer HOPS")
+	refusedImport(t, db, p, []byte(`{"format": "hops-export", "schemaVersion": 3}`), "damaged")
+	refusedImport(t, db, p, []byte(`{"dashboards": []}`), "has no dashboards")
+}
+
+// Follow-up A: a built-in this HOPS doesn't have doesn't refuse the import: what used it shows the plain icon, and the
+// result names it with how many places used it.
+func TestImportUnknownBuiltInIsListedNotRefused(t *testing.T) {
+	f := newExportFixture(t)
+	file := f.export(t, ExportScope{}).File
+	const tileIcon = "mdi:plex" // the second tile's icon, HOPS's own (newExportFixture)
+	b := strings.ReplaceAll(string(fileBytes(t, file)), `"`+tileIcon+`"`, `"mdi:not-a-real-icon-zz"`)
+	db, p := created(t), newPictures(t)
+	got := importFile(t, db, p, []byte(b))
+	var m *ImportMissing
+	for i := range got.Missing {
+		if got.Missing[i].Key == "mdi:not-a-real-icon-zz" {
+			m = &got.Missing[i]
+		}
+	}
+	if m == nil || m.List != "icons" || m.Uses < 1 {
+		t.Fatalf("missing %+v, want the unknown built-in listed with its uses", got.Missing)
+	}
+	if n := count(t, db, `SELECT count(*) FROM icons WHERE builtin_key = 'mdi:not-a-real-icon-zz'`); n != 0 {
+		t.Fatalf("an entry was made for an unknown built-in")
+	}
+}

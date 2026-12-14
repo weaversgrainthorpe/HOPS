@@ -259,7 +259,7 @@ func refusedImport(t *testing.T, db *sql.DB, p *Pictures, b []byte, says string)
 	}
 }
 
-// A file that isn't a HOPS export of this version is refused in plain words, and nothing is changed.
+// A file that isn't a HOPS file HOPS can import is refused in plain words, and nothing is changed.
 func TestImportRefusesOtherFiles(t *testing.T) {
 	f := newExportFixture(t)
 	file := f.export(t, ExportScope{}).File
@@ -273,11 +273,11 @@ func TestImportRefusesOtherFiles(t *testing.T) {
 		return b
 	}
 	db, p := created(t), newPictures(t)
-	refusedImport(t, db, p, []byte("not json"), "isn't a HOPS export")
-	refusedImport(t, db, p, []byte(`{"dashboards": []}`), "isn't a HOPS export")
-	refusedImport(t, db, p, with(func(m map[string]any) { m["format"] = "homer" }), "isn't a HOPS export")
+	refusedImport(t, db, p, []byte("not json"), "HOPS can't read this kind of file")
+	refusedImport(t, db, p, []byte(`{"dashboards": []}`), "has no dashboards")
+	refusedImport(t, db, p, with(func(m map[string]any) { m["format"] = "homer" }), "HOPS can't read this kind of file")
 	refusedImport(t, db, p, with(func(m map[string]any) { m["version"] = 2 }), "newer HOPS")
-	refusedImport(t, db, p, with(func(m map[string]any) { delete(m, "version") }), "isn't a HOPS export")
+	refusedImport(t, db, p, with(func(m map[string]any) { delete(m, "version") }), "HOPS can't read this kind of file")
 	refusedImport(t, db, p, with(func(m map[string]any) { m["dashboards"] = []any{} }), "has no dashboards")
 	// A tile pointing at an icon of yours the file doesn't list: the file is damaged.
 	refusedImport(t, db, p, with(func(m map[string]any) { m["icons"] = []any{} }), "damaged")
