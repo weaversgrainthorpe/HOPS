@@ -53,11 +53,11 @@ const (
 	OutcomeOK          = "ok"           // it answered with a code that counts as up (the code is kept)
 	OutcomeCode        = "code"         // it answered with a code that doesn't count as up (the code is kept)
 	OutcomeTimeout     = "timeout"      // no answer, or no whole page, within the tile's wait
-	OutcomeRefused     = "refused"      // nothing is listening at that address
+	OutcomeRefused     = "refused"      // the connection was refused (plainerr has the words)
 	OutcomeTextMissing = "text-missing" // the page lacks the tile's "Page must contain" text
 	OutcomeTLS         = "tls"          // a certificate problem; today's checker never stops at one (homelab certificates)
-	OutcomeName        = "name"         // the name couldn't be found
-	OutcomeNameLookup  = "name-lookup"  // the name couldn't be looked up (no answer from the name server)
+	OutcomeName        = "name"         // the name doesn't exist (plainerr has the words)
+	OutcomeNameLookup  = "name-lookup"  // no answer from the name server (plainerr has the words)
 	OutcomeNotWeb      = "not-web"      // not a web or SSH address, so not checked
 	OutcomeBadAddress  = "bad-address"  // the address isn't valid, so not checked
 	OutcomeBlocked     = "blocked"      // an address HOPS never contacts, for safety, so not checked
@@ -66,8 +66,8 @@ const (
 	OutcomeTooManyRedirects = "too-many-redirects" // it sent HOPS on more than 5 times
 	OutcomeRedirectNotWeb   = "redirect-not-web"   // it sent HOPS on to an address that isn't a web address
 	OutcomeReadFailed       = "read-failed"        // the page started to load, then the connection broke
-	OutcomeReset            = "reset"              // the site cut the connection off before it answered
-	OutcomeUnreachable      = "unreachable"        // HOPS can't reach that address from the computer it runs on
+	OutcomeReset            = "reset"              // the connection was reset before an answer (plainerr has the words)
+	OutcomeUnreachable      = "unreachable"        // no route to the address (plainerr has the words)
 	OutcomeUnknown          = "unknown"            // it failed in a way HOPS has no plain words for; the log has why
 )
 
