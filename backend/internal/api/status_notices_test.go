@@ -12,13 +12,12 @@ import (
 // The saving and paused notices' words in full: how much it matters (the status dots), what it means for them, and
 // what to do and where.
 const (
-	statusSaveFailedWant = "Status dots may be out of date: since {when} HOPS couldn't save its status checks, so " +
-		"tiles keep showing their earlier results; HOPS tries again at every check and this notice goes once a save " +
-		"works, but if it stays, restart HOPS from Settings › Global settings, and " + plainerr.IfItKeepsHappening + "."
-	statusPausedWant = "Status dots aren't being updated: since {when} HOPS couldn't read your dashboards to check " +
-		"their tiles, so the dots keep their last results; HOPS tries again at every check and this notice goes once " +
-		"it can read them, but if it stays, restart HOPS from Settings › Global settings, and " +
-		plainerr.IfItKeepsHappening + "."
+	statusSaveFailedWant = "Status dots may be out of date: since {when} HOPS hasn't saved its status checks, so " +
+		"tiles show earlier results; if this notice doesn't go at the next check, restart HOPS (Settings › Global " +
+		"settings › Restart HOPS); " + plainerr.IfItKeepsHappening + "."
+	statusPausedWant = "Status dots aren't being updated: since {when} HOPS hasn't been able to read your dashboards " +
+		"to check their tiles; if this notice doesn't go at the next check, restart HOPS (Settings › Global " +
+		"settings › Restart HOPS); " + plainerr.IfItKeepsHappening + "."
 )
 
 func TestStatusNotices(t *testing.T) {

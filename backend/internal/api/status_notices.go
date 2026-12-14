@@ -18,13 +18,11 @@ func (r *Router) SetStatusHealth(f func() status.Health) { r.statusHealth = f }
 
 // The status checker's failures, for a signed-in admin.
 const (
-	statusSaveFailedText = "Status dots may be out of date: since " + store.MomentMark + " HOPS couldn't save its " +
-		"status checks, so tiles keep showing their earlier results; HOPS tries again at every check and this notice " +
-		"goes once a save works, but if it stays, restart HOPS from Settings › Global settings, and " +
-		plainerr.IfItKeepsHappening + "."
-	statusPausedText = "Status dots aren't being updated: since " + store.MomentMark + " HOPS couldn't read your " +
-		"dashboards to check their tiles, so the dots keep their last results; HOPS tries again at every check and " +
-		"this notice goes once it can read them, but if it stays, restart HOPS from Settings › Global settings, and " +
+	statusSaveFailedText = "Status dots may be out of date: since " + store.MomentMark + " HOPS hasn't saved its status " +
+		"checks, so tiles show earlier results; if this notice doesn't go at the next check, " +
+		restartHow + "; " + plainerr.IfItKeepsHappening + "."
+	statusPausedText = "Status dots aren't being updated: since " + store.MomentMark + " HOPS hasn't been able to read " +
+		"your dashboards to check their tiles; if this notice doesn't go at the next check, " + restartHow + "; " +
 		plainerr.IfItKeepsHappening + "."
 )
 
