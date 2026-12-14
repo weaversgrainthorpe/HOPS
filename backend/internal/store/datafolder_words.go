@@ -147,6 +147,8 @@ func removalWhyOf(reason string, s some) string {
 		return "HOPS ran out of time copying pictures in"
 	case removalSave:
 		return "HOPS couldn't save its " + s.pick("copy", "copies")
+	case removalRefused:
+		return refusedWords
 	}
 	return "HOPS couldn't copy " + s.it()
 }

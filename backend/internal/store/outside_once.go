@@ -115,6 +115,9 @@ func (o *OutsideCopies) copied(list, address string) (*outsideCopy, bool) {
 
 // why is why the picture at address in list wasn't copied.
 func (o *OutsideCopies) why(list, address string) outsideFail {
+	if outsideRefused(address) {
+		return refusedFail // never handed to the fetch (FindOutside leaves it out)
+	}
 	if o != nil {
 		o.mu.Lock()
 		defer o.mu.Unlock()
@@ -317,6 +320,10 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 // fetchOne fetches one picture into a temporary file in dir and checks it is one HOPS can keep in list. A
 // //host address is tried as https, then as http, in the same try. Every failure removes its file.
 func fetchOne(ctx context.Context, dir, list, address string, fetch Fetch) (*outsideCopy, *outsideFail) {
+	if outsideRefused(address) {
+		f := refusedFail // FindOutside leaves these out; never handed to fetch, whoever asks
+		return nil, &f
+	}
 	tries := []string{address}
 	if a := strings.TrimSpace(address); strings.HasPrefix(a, "//") {
 		tries = []string{"https:" + a, "http:" + a}
@@ -419,14 +426,14 @@ func FindOutside(doc configdoc.Obj, old *OldConverted, df *DataFolder) (OutsideA
 	icons, bgs := map[string]bool{}, map[string]bool{}
 	addIcon := func(s string) {
 		s = strings.TrimSpace(s)
-		if isOutside(s) {
+		if isOutside(s) && !outsideRefused(s) {
 			if _, builtIn := ownDashboardIcon(s); !builtIn {
 				icons[s] = true
 			}
 		}
 	}
 	addBg := func(s string) {
-		if s = strings.TrimSpace(s); isOutside(s) {
+		if s = strings.TrimSpace(s); isOutside(s) && !outsideRefused(s) {
 			bgs[s] = true
 		}
 	}

@@ -86,6 +86,7 @@ const (
 	whyTimeout    = "timeout"     // the time allowed ran out
 	whySave       = "save"        // HOPS couldn't save its copy
 	whyByCheck    = "by-check"    // found by Check database and removed with Remove them
+	whyRefused    = "refused"     // an address HOPS never connects to (store: refused before any fetch)
 	whyOther      = "other"       // anything else the fetch said (an address HOPS refuses, a name that doesn't exist)
 )
 

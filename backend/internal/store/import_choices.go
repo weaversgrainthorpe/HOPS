@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -104,6 +105,9 @@ type ImportPreview struct {
 	// lists it with the upload's reason: RefusedPreviewLines words them), each once, icons first, in the order first
 	// met.
 	Refused []ImportRefusedPicture
+	// RefusedAddresses: the pictures at addresses HOPS never connects to (outside_refused.go), each once, in the order
+	// first met: the import removes each without handing it to the fetch (RefusedAddressLines words them).
+	RefusedAddresses []string
 	// PicturesUnreadable, MissingListDamaged: as Imported's, from the file alone.
 	PicturesUnreadable, MissingListDamaged bool
 	// V2Settings: HOPS 2's settings in a HOPS 2 file that HOPS 3 doesn't have (the conversion's ChangeV2Setting), in
@@ -262,6 +266,10 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		case ChangeUnknownField:
 			c.beforeImport = true
 			out.NotKept = append(out.NotKept, c)
+		case ChangeOutsideRemoved:
+			if ref, ok := c.Old.(string); ok && c.Reason == removalRefused && !slices.Contains(out.RefusedAddresses, ref) {
+				out.RefusedAddresses = append(out.RefusedAddresses, ref)
+			}
 		case ChangePictureMissing:
 			if ref, ok := c.Old.(string); ok && !seen[ref] && !old.picsUnreadable {
 				seen[ref] = true

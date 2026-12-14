@@ -273,6 +273,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	check = append(check, builtInLackingLine(p.BuiltInLacking)...)
 	check = append(check, store.TooBigPreviewLines(p.TooBig)...)
 	check = append(check, store.RefusedPreviewLines(p.Refused)...)
+	check = append(check, store.RefusedAddressLines(p.RefusedAddresses, true)...)
 	if noFetch {
 		if n := copyBg + copyIcons; n > 0 {
 			check = append(check, lookOnlyNotCopiedWords(n))
@@ -398,6 +399,7 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	}
 	check = append(check, filePics...)
 	check = append(check, importRemovalLines(outsideRemoval(im), noFetch)...)
+	check = append(check, store.RefusedAddressLines(store.RefusedAddressesOf(outsideRemoval(im)), false)...)
 	lookAt, changesNothing := store.ImportChangeLines(im.Changes, importApps[format])
 	lookAt = append(lookAt, importCategoryLines(im)...)
 	for _, n := range im.PicturesUnused {

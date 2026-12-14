@@ -2156,7 +2156,7 @@ export interface RemovedPicture {
   address: string;
   /** Why it was removed, in plain words (absent for one Check database found). */
   why?: string;
-  /** The kind of why: missing, site-error, not-picture, too-big, unreached, timeout, save, by-check, other. */
+  /** The kind of why: missing, site-error, not-picture, too-big, unreached, timeout, save, by-check, refused, other. */
   reason?: string;
   picture: 'icon' | 'background';
   iconUses?: IconUse[];

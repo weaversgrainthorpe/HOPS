@@ -72,6 +72,9 @@ func (p previewPics) Picture(list, ref string) (OldPicture, bool, error) {
 	if pic, ok, err := p.file.Picture(list, ref); ok || err != nil {
 		return pic, ok, err
 	}
+	if isOutside(ref) && outsideRefused(ref) {
+		return OldPicture{NotCopied: removalRefused}, false, nil // the import refuses it before any fetch
+	}
 	if isOutside(ref) && !p.noFetch {
 		return OldPicture{Ref: dryRunRef}, true, nil
 	}
