@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 	"testing"
 )
@@ -88,13 +89,15 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}
 
-	// Still on the old copy (b12l): on the tables an older file's pictures brought in through the door aren't
-	// counted in the lead ("The import also added …"); left for the next step.
-	_, old, _ := setupTestRouterInDir(t, t.TempDir())
+	// On the tables (b12m): an older file's pictures brought in through the door are counted in the lead. The old
+	// copy also counted a picture nothing used (sky.png); the tables don't bring one in (b12b2), so it is used here as
+	// the dashboard's background, and one nothing uses (unused.png) is said under Nothing to do instead.
 	png := base64.StdEncoding.EncodeToString(pngBytes(t))
+	pngOf := func(n int) string { return base64.StdEncoding.EncodeToString(distinctPNG(t, n)) }
 	v2 := map[string]any{
 		"dashboards": []any{map[string]any{
 			"id": "imp", "name": "Imported", "path": "/imported",
+			"background": map[string]any{"type": "image", "value": "/backgrounds/sky.png"},
 			"tabs": []any{map[string]any{"id": "imptab", "name": "Main", "order": 0,
 				"groups": []any{map[string]any{"id": "g1", "name": "G", "entries": []any{
 					map[string]any{"id": "e1", "name": "Grafana", "url": "http://g.invalid", "iconUrl": "/icons/beefcafe.png"},
@@ -103,12 +106,14 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 		}},
 		"assets": map[string]any{
 			"/icons/beefcafe.png":  map[string]any{"contentType": "image/png", "data": png},
-			"/icons/cafebeef.png":  map[string]any{"contentType": "image/png", "data": png},
-			"/backgrounds/sky.png": map[string]any{"contentType": "image/png", "data": png},
+			"/icons/cafebeef.png":  map[string]any{"contentType": "image/png", "data": pngOf(5)},
+			"/backgrounds/sky.png": map[string]any{"contentType": "image/png", "data": pngOf(6)},
+			"/icons/unused.png":    map[string]any{"contentType": "image/png", "data": pngOf(7)},
 		},
 	}
 	b, _ := json.Marshal(v2)
-	code, res := newClient(t, old).importFile(b)
+	_, pics, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, res := newClient(t, pics).importFile(b)
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
@@ -116,8 +121,11 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 	t.Logf("IMPORT result (pictures from the file added): %s", msg)
 	want = `From a HOPS 2 export: added 1 dashboard, "Imported". The import also added 3 pictures from the file: 2 icons, to Uploads in ` +
 		`Settings › Icons, and 1 background, to Uploads in Settings › Backgrounds.`
-	if msg != want {
-		t.Errorf("message:\n got %q\nwant %q", msg, want)
+	if !strings.HasPrefix(msg, want+" ") {
+		t.Errorf("message:\n got %q\nwant it to start %q", msg, want)
+	}
+	if got := stringsOf(res["notCarriedNothingToDo"]); !contains(got, `The picture "unused.png" in the file wasn't brought in, because nothing you imported uses it. Nothing to do.`) {
+		t.Errorf("the picture nothing uses: %q", got)
 	}
 	if got := picturesAddedWords(2, 0); got != "The import also added 2 pictures from the file: 2 icons, to Uploads in Settings › Icons" {
 		t.Errorf("two icons: %q", got)
@@ -149,41 +157,72 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 
 // R10-7: each picture that couldn't be added is its own line, named by its file name, in plain words: why, what shows
 // instead, and what to do. No address of HOPS's and no code's words.
+//
+// Phase 3.9 b12m: on the tables. A picture nothing imported uses isn't read there at all (b12b2; its own line,
+// TestImportResultNamesWhereAPictureWasUsed), so each picture here is used, by a tile named after it, by the
+// dashboard (a background) or by the tab (one the file lacks), and its line says where, as every used one does.
 func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
-	dir := t.TempDir()
-	r, _, _ := setupTestRouterInDir(t, dir)
 	b64 := func(b []byte) map[string]interface{} {
 		return map[string]interface{}{"data": base64.StdEncoding.EncodeToString(b)}
 	}
-	// No dashboard uses them here, so each is under Nothing to do (review 3.6c list r11, R11-2: where a picture was
-	// used is import_result_r12_test.go's).
-	const iconEnd = "." + usedNowhere
-	const bgEnd = "." + usedNowhere
-	_, lines := r.restoreAssetsTracked(map[string]interface{}{
-		"assets": map[string]interface{}{
-			"/icons/notobj.png":        "a string",
-			"/icons/nodata.png":        map[string]interface{}{},
-			"/icons/broken.png":        map[string]interface{}{"data": "!!!not base64!!!"},
-			"/weird/x.png":             b64(pngBytes(t)),
-			"/backgrounds/../../e.png": b64(pngBytes(t)),
-			"/icons/page.html":         b64([]byte("<html>")),
-			"/icons/huge.png":          b64(append(pngBytes(t), make([]byte, 11<<20)...)),
-		},
-		"missingAssets": []interface{}{map[string]interface{}{"path": "/backgrounds/gone.jpg", "reason": "could not be read"}},
-	}, nil, nil)
-	failed := lines.unused
-	want := map[string]string{
-		`The background "gone.jpg" couldn't be added: it isn't in the file` + bgEnd:                                        "",
-		`The icon "notobj.png" couldn't be added: its copy in the file is damaged` + iconEnd:                               "",
-		`The icon "nodata.png" couldn't be added: its copy in the file is damaged` + iconEnd:                               "",
-		`The icon "broken.png" couldn't be added: its copy in the file is damaged` + iconEnd:                               "",
-		`The background "e.png" couldn't be added: the file names it in a way HOPS can't use` + bgEnd:                      "",
-		`The icon "page.html" couldn't be added: it isn't a kind of picture HOPS takes` + iconEnd:                          "",
-		`The icon "huge.png" couldn't be added: it is bigger than the 10 MB HOPS takes for an icon in an import` + iconEnd: "",
-		`The picture "x.png" couldn't be added: the file names it in a way HOPS can't use.` + usedNowhere:                  "",
+	assets := map[string]interface{}{
+		"/icons/notobj.png":        "a string",
+		"/icons/nodata.png":        map[string]interface{}{},
+		"/icons/broken.png":        map[string]interface{}{"data": "!!!not base64!!!"},
+		"/weird/x.png":             b64(pngBytes(t)),
+		"/backgrounds/../../e.png": b64(pngBytes(t)),
+		"/icons/page.html":         b64([]byte("<html>")),
+		"/icons/huge.png":          b64(append(pngBytes(t), make([]byte, 11<<20)...)),
 	}
-	for _, l := range failed {
-		t.Logf("IMPORT line (a picture of the file that couldn't be added and nothing used, under Nothing to do): %s", l)
+	file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
+		dash := cfg["dashboards"].([]interface{})[0].(map[string]interface{})
+		dash["background"] = map[string]interface{}{"type": "image", "value": "/backgrounds/../../e.png"}
+		tab := dash["tabs"].([]interface{})[0].(map[string]interface{})
+		tab["background"] = map[string]interface{}{"type": "image", "value": "/backgrounds/gone.jpg"}
+		folder := rootOf(dash)["children"].([]interface{})[0].(map[string]interface{})
+		content := folder["content"].(map[string]interface{})
+		tile["iconUrl"] = "/icons/notobj.png"
+		for i, ref := range []string{"/icons/nodata.png", "/icons/broken.png", "/weird/x.png", "/icons/page.html", "/icons/huge.png"} {
+			t2 := map[string]interface{}{}
+			for k, v := range tile {
+				t2[k] = v
+			}
+			t2["id"], t2["name"], t2["iconUrl"] = fmt.Sprintf("pic%d", i), "T "+path.Base(ref), ref
+			content["children"] = append(content["children"].([]interface{}), t2)
+		}
+		tile["name"] = "T notobj.png"
+		cfg["assets"] = assets
+		cfg["missingAssets"] = []interface{}{map[string]interface{}{"path": "/backgrounds/gone.jpg", "reason": "could not be read"}}
+	})
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, res := newClient(t, router).importFile(file)
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	tileAt := func(name string) string {
+		return `Dashboard "First", tab "Tab": the tile "T ` + name + `" in the folder "Group" now shows HOPS's plain icon. ` +
+			iconUpload + "the tile's pencil, and click Edit icon."
+	}
+	want := map[string]string{
+		`The background "gone.jpg" couldn't be added: it isn't in the file. Dashboard "First", tab "Tab" now shows what's behind it. ` +
+			bgUpload + "the pencil next to the tab's name, and choose a background.": "",
+		`The icon "notobj.png" couldn't be added: its copy in the file is damaged. ` + tileAt("notobj.png"):                             "",
+		`The icon "nodata.png" couldn't be added: its copy in the file is damaged. ` + tileAt("nodata.png"):                             "",
+		`The icon "broken.png" couldn't be added: its copy in the file is damaged. ` + tileAt("broken.png"):                             "",
+		`The icon "page.html" couldn't be added: it isn't a kind of picture HOPS takes. ` + tileAt("page.html"):                         "",
+		`The icon "huge.png" couldn't be added: it is bigger than the 10 MB HOPS takes for an icon in an import. ` + tileAt("huge.png"): "",
+	}
+	// The old copy refused a picture whose address in the file isn't one of HOPS's (x.png at /weird/, e.png at
+	// /backgrounds/../../): it wrote each picture at that address in its data folder. The tables keep a picture by its
+	// content, never at the file's address, so both come in as pictures of yours and are counted in the lead.
+	msg := res["message"].(string)
+	t.Logf("IMPORT result (pictures that couldn't be added): %s", msg)
+	if !strings.Contains(msg, "The import also added 2 pictures from the file: 1 icon, to Uploads in Settings › Icons, and 1 background, "+
+		"to Uploads in Settings › Backgrounds. 6 pictures from the file couldn't be added; each is listed below, under Check these.") {
+		t.Errorf("message: %q", msg)
+	}
+	for _, l := range stringsOf(res["notCarried"]) {
+		t.Logf("IMPORT line (a picture of the file that couldn't be added, under Check these): %s", l)
 		if _, ok := want[l]; !ok {
 			t.Errorf("unexpected line: %q", l)
 		}

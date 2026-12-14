@@ -152,10 +152,14 @@ func missingListDamaged(raw any) bool {
 // bytes in base64. Never fetches: one the file doesn't carry isn't there (the conversion removes and lists it).
 type filePictures map[string]any
 
-func (p filePictures) Picture(_, ref string) (OldPicture, bool, error) {
-	a, ok := p[strings.TrimSpace(ref)].(map[string]any)
-	if !ok {
+func (p filePictures) Picture(list, ref string) (OldPicture, bool, error) {
+	entry, carried := p[strings.TrimSpace(ref)]
+	if !carried {
 		return OldPicture{}, false, nil
+	}
+	a, ok := entry.(map[string]any)
+	if !ok {
+		return OldPicture{Unusable: reasonUnreadable}, true, nil // carried, but not as a picture: its copy is damaged
 	}
 	data, _ := a["data"].(string)
 	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(data))
@@ -164,6 +168,9 @@ func (p filePictures) Picture(_, ref string) (OldPicture, bool, error) {
 		return OldPicture{Unusable: reasonUnreadable}, true, nil // its copy in the file is damaged
 	case len(b) == 0:
 		return OldPicture{Unusable: reasonEmptyFile}, true, nil
+	case len(b) > maxDataPicture(list):
+		// Over the most an upload of its kind may be (the Settings maximum), as the old import refused it.
+		return OldPicture{Unusable: reasonTooBig}, true, nil
 	}
 	return OldPicture{Bytes: b}, true, nil
 }
@@ -230,6 +237,13 @@ func (im *importer) runOld(o *oldImport) error {
 		return err
 	}
 	im.out.PicturesUnused = picturesNotAsked(o.pics, im.asked, inFile)
+	for _, a := range conv.Added { // counted in the lead, as the old import counted them
+		if a.List == "backgrounds" {
+			im.out.Backgrounds.Added = append(im.out.Backgrounds.Added, a.Name)
+		} else {
+			im.out.Icons.Added = append(im.out.Icons.Added, a.Name)
+		}
+	}
 	im.out.V2Settings = v2
 	_, changes := SplitV2Settings(conv.Changes) // the import words them itself (Imported.V2Settings)
 	for _, d := range conv.Dashboards {

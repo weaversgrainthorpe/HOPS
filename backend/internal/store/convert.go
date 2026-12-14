@@ -75,7 +75,14 @@ type OldPictures interface {
 type Converted struct {
 	Dashboards []*Dashboard // in the dashboards list's order (Position set)
 	Changes    []Change
+	// Added are the pictures of the old data brought in through the door as new entries of yours (not one already
+	// here, not one copied from another website, not one kept inside an address), each once, in the order first used:
+	// an import counts them in its lead (import_old.go), as the old import did.
+	Added []AddedPicture
 }
+
+// AddedPicture is one picture a conversion added: its list ("icons" or "backgrounds") and its entry's name.
+type AddedPicture struct{ List, Name string }
 
 // ConvertAndSave converts doc (any released form) and saves every dashboard, all inside tx, the
 // transaction the caller gives (WithPictures's, whose add brings the pictures in): one transaction for
@@ -484,7 +491,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 		}
 		out.Dashboards = append(out.Dashboards, r.d)
 	}
-	out.Changes = c.changes
+	out.Changes, out.Added = c.changes, c.added
 	return out, nil
 }
 
@@ -493,6 +500,7 @@ type converter struct {
 	pics      OldPictures
 	done      map[string]resolved // list+old reference → what it became
 	changes   []Change
+	added     []AddedPicture
 	leftovers int
 	placeOf   map[string]Place
 	pathWhy   map[string]string
@@ -1303,6 +1311,8 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		r.change = Change{Kind: ChangePictureMerged, Old: old, New: added.Name}
 	case isDataAddress(old):
 		r.change = Change{Kind: ChangePictureFromData, Old: old, New: added.Name}
+	default:
+		c.added = append(c.added, AddedPicture{List: list, Name: added.Name})
 	}
 	return r
 }

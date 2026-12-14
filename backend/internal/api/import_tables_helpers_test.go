@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"mime/multipart"
 	"net/http/httptest"
 	"testing"
@@ -208,4 +211,17 @@ func tablesPreviewOf(t *testing.T, file []byte) []string {
 		t.Logf("IMPORT preview line (What it will leave out): %s", l)
 	}
 	return lines
+}
+
+// distinctPNG is a small valid PNG, n by n pixels, so pictures of different n are different pictures (the import keeps
+// one entry for the same picture twice).
+func distinctPNG(t *testing.T, n int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, n, n))
+	img.Set(0, 0, color.RGBA{0, 128, 255, 255})
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }

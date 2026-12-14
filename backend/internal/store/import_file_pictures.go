@@ -60,15 +60,20 @@ func filePictureChanges(changes []Change) (rest []Change, pics []ImportFilePictu
 	return rest, pics
 }
 
-// filePictureWhy is why a picture of the file couldn't be added, in the old import's plain words.
-func filePictureWhy(why string) string {
+// filePictureWhy is why a picture of the file couldn't be added, in the old import's plain words; list ("icons" or
+// "backgrounds") is the kind it was used as, for the size HOPS takes.
+func filePictureWhy(why, list string) string {
 	switch why {
 	case "":
 		return "it isn't in the file"
 	case reasonUnreadable, reasonEmptyFile:
 		return "its copy in the file is damaged"
 	case reasonTooBig:
-		return "it is bigger than HOPS takes for a picture"
+		kind := "an icon"
+		if list == "backgrounds" {
+			kind = "a background"
+		}
+		return "it is bigger than the " + mbWords(maxDataPicture(list)) + " HOPS takes for " + kind + " in an import"
 	case reasonNotAddress:
 		return "the file names it in a way HOPS can't use"
 	}
@@ -94,21 +99,24 @@ func (p ImportFilePicture) Line() string {
 		return "The " + what + " " + quotedText(name) + " isn't in this version of HOPS, so it couldn't be added. " +
 			shows + ". To choose another: " + clicks + "."
 	}
-	why := filePictureWhy(p.Why)
 	var head, upload string
 	switch {
 	case strings.HasPrefix(p.Ref, "/icons/") || strings.HasPrefix(p.Ref, "/api/icons/"):
-		head, upload = "The icon "+quotedText(name)+" couldn't be added: "+why+".", icons
+		head, upload = "The icon "+quotedText(name)+" couldn't be added: "+filePictureWhy(p.Why, "icons")+".", icons
 	case strings.HasPrefix(p.Ref, "/backgrounds/") || strings.HasPrefix(p.Ref, "/presets/"):
-		head, upload = "The background "+quotedText(name)+" couldn't be added: "+why+".", backgrounds
+		head, upload = "The background "+quotedText(name)+" couldn't be added: "+filePictureWhy(p.Why, "backgrounds")+".", backgrounds
 	default:
 		// Its address says no kind: the upload of the kind it was used as, both only when it was used as both.
-		head = "The picture " + quotedText(name) + " couldn't be added: " + why + "."
 		asIcon, asBackground := false, false
 		for _, u := range p.Uses {
 			asBackground = asBackground || u.Background
 			asIcon = asIcon || !u.Background
 		}
+		list := "icons"
+		if asBackground && !asIcon {
+			list = "backgrounds"
+		}
+		head = "The picture " + quotedText(name) + " couldn't be added: " + filePictureWhy(p.Why, list) + "."
 		switch {
 		case asIcon && !asBackground:
 			upload = icons
