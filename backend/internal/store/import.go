@@ -305,7 +305,34 @@ func readExport(b []byte) (*Export, error) {
 			return nil, err
 		}
 	}
+	for _, l := range [][]ExportEntry{file.Icons, file.Backgrounds} {
+		for i := range l {
+			if err := builtInFits(&l[i]); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return &file, nil
+}
+
+// builtInFits gives a built-in's name and colour from the file a save's checks (EditEntry's CleanName; the colour
+// column's shape, isColour), the name cleaned as a save keeps it. HOPS never writes one that fails them, so one that
+// does is a damaged file, never a failure to save.
+func builtInFits(e *ExportEntry) error {
+	if _, mine := parseYours(e.Ref); mine {
+		return nil // through the door, which gives it an upload's name rule
+	}
+	if e.Name != "" {
+		n, err := CleanName(e.Name)
+		if err != nil {
+			return importRefused(importDamaged, "the built-in "+trunc(e.Ref)+"'s name: "+err.Error())
+		}
+		e.Name = n
+	}
+	if e.Colour != "" && !isColour(e.Colour) {
+		return importRefused(importDamaged, "the built-in "+trunc(e.Ref)+"'s colour "+trunc(e.Colour))
+	}
+	return nil
 }
 
 // damagedDashboardWords is the refusal of the export file b that couldn't be read whole: when one dashboard of it
@@ -341,14 +368,15 @@ func damagedDashboardWords(b []byte) string {
 // (MaxDashboardNameRunes): it couldn't be saved here once brought in.
 func importNamesFit(d *Dashboard) error {
 	const fix = " characters. Shorten it in the HOPS it came from, export the dashboard again, then import that file"
+	limit := counted.Text(MaxDashboardNameRunes)
 	if utf8.RuneCountInString(d.Name) > MaxDashboardNameRunes {
-		return importRefused(importRefusedStart+fmt.Sprintf("the dashboard %q has a name longer than %d", trunc(d.Name),
-			MaxDashboardNameRunes)+fix, "dashboard name too long")
+		return importRefused(importRefusedStart+"the dashboard "+quotedText(d.Name)+" has a name longer than "+limit+fix,
+			"dashboard name too long")
 	}
 	for _, t := range d.Tabs {
 		if t != nil && utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
-			return importRefused(importRefusedStart+fmt.Sprintf("the tab %q on the dashboard %q has a name longer than %d",
-				trunc(t.Name), trunc(d.Name), MaxDashboardNameRunes)+fix, "tab name too long")
+			return importRefused(importRefusedStart+"the tab "+quotedText(t.Name)+" on the dashboard "+quotedText(d.Name)+
+				" has a name longer than "+limit+fix, "tab name too long")
 		}
 	}
 	return nil
@@ -370,9 +398,9 @@ func importDescriptionsFit(d *Dashboard) error {
 		if it.Kind == KindFolder {
 			kind = "folder"
 		}
-		err = importRefused(importRefusedStart+fmt.Sprintf("the %s %q on the dashboard %q has a description longer than %s "+
-			"characters. Shorten it in the HOPS it came from, export the dashboard again, then import that file", kind,
-			trunc(it.Name), trunc(d.Name), counted.Text(MaxDescriptionRunes)), "description too long")
+		err = importRefused(importRefusedStart+"the "+kind+" "+quotedText(it.Name)+" on the dashboard "+quotedText(d.Name)+
+			" has a description longer than "+counted.Text(MaxDescriptionRunes)+" characters. Shorten it in the HOPS it "+
+			"came from, export the dashboard again, then import that file", "description too long")
 	})
 	return err
 }

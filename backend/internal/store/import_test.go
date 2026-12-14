@@ -408,3 +408,43 @@ JOIN icons ic ON ic.id = c.icon_id WHERE i.name = 'Plex'`).Scan(&cat, &icon); er
 		t.Fatalf("%d categories of yours, want 1", n)
 	}
 }
+
+// Phase 3.9 b13b (3): a built-in's name and colour from the file get a save's checks: a name a save would refuse (too
+// long, control characters) or a colour that isn't one HOPS can use makes the file damaged, and nothing is changed.
+// A name with spaces round it is kept as a save keeps it.
+func TestImportChecksABuiltInsNameAndColour(t *testing.T) {
+	f := newExportFixture(t)
+	file := f.export(t, ExportScope{DashboardID: "d"}).File
+	home := -1
+	for i, e := range file.Icons {
+		if e.Ref == "mdi:home" {
+			home = i
+		}
+	}
+	if home < 0 {
+		t.Fatal("the fixture's file has no mdi:home")
+	}
+	db, p := created(t), newPictures(t)
+	for _, bad := range []ExportEntry{
+		{Name: strings.Repeat("n", MaxNameLen+1)},
+		{Name: "Ho\u0007me"},
+		{Name: "House", Colour: "red"},
+		{Name: "House", Colour: "#FF0000"},
+	} {
+		e := file.Icons[home]
+		e.Name, e.Colour = bad.Name, bad.Colour
+		changed := *file
+		changed.Icons = slices.Clone(file.Icons)
+		changed.Icons[home] = e
+		refusedImport(t, db, p, fileBytes(t, &changed), "damaged")
+	}
+	e := file.Icons[home]
+	e.Name, e.Colour = "  House  ", "#ff0000"
+	file.Icons[home] = e
+	importFile(t, db, p, fileBytes(t, file))
+	var name, colour string
+	if err := db.QueryRow(`SELECT name, colour FROM icons WHERE builtin_key = 'mdi:home'`).Scan(&name, &colour); err != nil ||
+		name != "House" || colour != "#ff0000" {
+		t.Fatalf("mdi:home is %q in %q (%v), want House in #ff0000", name, colour, err)
+	}
+}
