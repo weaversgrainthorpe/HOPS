@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -41,10 +42,30 @@ func tileOf(e Entry) store.CheckedTile {
 	return store.CheckedTile{ID: e.ID, URL: e.URL, TimeoutSeconds: e.TimeoutSeconds, Rules: e.Rules}
 }
 
-// sameWords fails unless the fact's words for each reader are the old path's, and its status the old status.
+// changedOnPurpose are the causes whose words differ from the old path's, on purpose (phase 3.10 b4, controller: the
+// old words weren't true): a signed-out viewer was told "couldn't connect" (on a badge reading "Answering with an
+// error") where nothing was contacted; a redirect HOPS stopped at was "couldn't connect" with the reason in Settings ›
+// Logs, though the cause is known. Every other cause keeps today's exact words.
+var changedOnPurpose = map[string]struct{ admin, viewer, dead string }{
+	store.OutcomeNotWeb:     {shownNotChecked, shownViewerNotChecked, shownNotChecked},
+	store.OutcomeBadAddress: {shownBadAddress, shownViewerNotChecked, shownBadAddress},
+	store.OutcomeBlocked:    {shownBlocked, shownViewerNotChecked, shownBlocked},
+	store.OutcomeTooManyRedirects: {"it kept sending HOPS on to another page, too many times",
+		"it kept sending HOPS on to another page, too many times",
+		"Offline: it kept sending HOPS on to another page, too many times"},
+	store.OutcomeRedirectNotWeb: {"it sent HOPS on to an address that isn't a web address, which HOPS can't check",
+		"it sent HOPS on to an address that isn't a web address, which HOPS can't check",
+		"Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check"},
+}
+
+// sameWords fails unless the fact's words for each reader are the old path's (or, for a cause changed on purpose,
+// its new words), and its status the old status.
 func sameWords(t *testing.T, name string, res statusCheckResult, f Fact, tile store.CheckedTile, wantStatus string) {
 	t.Helper()
 	admin, viewer, dead := oldWords(res)
+	if c, ok := changedOnPurpose[f.Outcome]; ok {
+		admin, viewer, dead = c.admin, c.viewer, c.dead
+	}
 	if got := f.AdminWords(tile); got != admin {
 		t.Errorf("%s: admin words %q, today %q", name, got, admin)
 	}
@@ -321,7 +342,12 @@ func TestFact_WordsWrittenOut(t *testing.T) {
 			"Answering with an error: page not found (404)"},
 		{Fact{store.OutcomeOK, 401}, store.CheckedTile{}, "asks for a sign-in (401)", "asks for a sign-in (401)", ""},
 		{Fact{store.OutcomeOK, 200}, store.CheckedTile{}, "", "", ""},
-		{Fact{store.OutcomeNotWeb, 0}, store.CheckedTile{}, shownNotChecked, "couldn't connect", shownNotChecked},
+		{Fact{store.OutcomeNotWeb, 0}, store.CheckedTile{}, shownNotChecked,
+			"Not checked: HOPS doesn't check this tile's address.", shownNotChecked},
+		{Fact{store.OutcomeBlocked, 0}, store.CheckedTile{}, "Not checked: HOPS never contacts this kind of address, for safety.",
+			"Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety."},
+		{Fact{store.OutcomeTooManyRedirects, 0}, store.CheckedTile{}, "it kept sending HOPS on to another page, too many times",
+			"it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times"},
 		{Fact{store.OutcomeUnreachable, 0}, store.CheckedTile{}, "HOPS can't reach that address from the computer it runs on",
 			"HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on"},
 		{Fact{store.OutcomeTextMissing, 0}, store.CheckedTile{}, ShownMustContainMiss, "", "Offline: " + ShownMustContainMiss},
@@ -336,6 +362,27 @@ func TestFact_WordsWrittenOut(t *testing.T) {
 		}
 		if got := tc.f.DeadLinksWords(tc.tile); got != tc.dead {
 			t.Errorf("%+v Dead links: %q, want %q", tc.f, got, tc.dead)
+		}
+	}
+}
+
+// No reader is told a word that isn't true: "couldn't connect" only where HOPS tried to connect and the cause isn't
+// known, and never after "Answering with an error" (an answer came, or nothing was contacted).
+func TestFact_NoUntrueWords(t *testing.T) {
+	for _, o := range store.StatusOutcomes {
+		for _, code := range []int{0, 404, 503} {
+			f := Fact{o, code}
+			tile := store.CheckedTile{TimeoutSeconds: 5}
+			for reader, w := range map[string]string{"admin": f.AdminWords(tile), "viewer": f.ViewerWords(tile),
+				"Dead links": f.DeadLinksWords(tile)} {
+				if strings.Contains(w, "couldn't connect") && o != store.OutcomeUnknown && o != store.OutcomeTLS &&
+					o != store.OutcomeRedirectBlocked && o != store.OutcomeReadFailed {
+					t.Errorf("%+v %s: %q says couldn't connect", f, reader, w)
+				}
+				if f.Status() == "error" && strings.Contains(w, "couldn't connect") {
+					t.Errorf("%+v %s: %q: an error badge with couldn't connect", f, reader, w)
+				}
+			}
 		}
 	}
 }

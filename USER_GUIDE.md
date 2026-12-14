@@ -2483,12 +2483,15 @@ When a check fails, hover over the tile's badge to see why:
 | *it answered 404, which isn't in this tile's "Only these answer codes" list* | The code isn't on the tile's own list. |
 | *the page doesn't contain the text this tile looks for* | The page loaded, but your text wasn't in its first 256 KB. |
 | *the page started to load, then the connection broke* | The connection worked, but the page couldn't be read. |
+| *it kept sending HOPS on to another page, too many times* | The address sends HOPS from page to page without end, often a sign-in page sending it back. |
+| *it sent HOPS on to an address that isn't a web address, which HOPS can't check* | The address sends HOPS on to something other than a web page. |
 | *couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts* | Something else went wrong: **Settings › Logs** has the technical reason, until HOPS next restarts. |
 
 Anyone who isn't signed in sees the same plain words when they hold no
 address (*no answer in 10 s*, *page not found (404)*, *the site didn't
-answer, as nothing is listening at that address*…), and *couldn't connect*
-for anything else, so addresses and
+answer, as nothing is listening at that address*…), *Not checked: HOPS
+doesn't check this tile's address.* for a tile HOPS didn't contact, and
+*couldn't connect* for anything else, so addresses and
 error text never reach people viewing the dashboard. When the page didn't
 contain your text, they see only *Offline*: your text and your list of
 codes are never shown to anyone who isn't signed in.

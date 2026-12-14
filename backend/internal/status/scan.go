@@ -224,7 +224,9 @@ func (c *Checker) RunScan(ctx context.Context, tiles []ScanTile, workers int, on
 					o.Frame = &f
 				}
 				if !o.Up {
-					o.Reason, o.Kind = reportWords(res), scanKind(res)
+					e := tiles[i].Entry
+					o.Reason = factOf(res).DeadLinksWords(store.CheckedTile{ID: e.ID, URL: e.URL, TimeoutSeconds: e.TimeoutSeconds, Rules: e.Rules})
+					o.Kind = scanKind(res)
 					if res.rawLog != "" {
 						slog.Warn("check all links: a tile failed with no plain cause", "component", "status", "tile", res.entryID, "error", res.rawLog)
 					}
