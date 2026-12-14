@@ -42,7 +42,7 @@ import (
 //     checked with the rules a Save keeps. ConvertAndSave does the pictures and every dashboard inside
 //     the one transaction it is given, so a refusal or a failure anywhere leaves nothing written.
 //
-// The start-up upgrade runs it (upgrade.go; wired into HOPS in phase 3.1); an import will (3.9).
+// The start-up upgrade runs it (upgrade.go), and an import of an older file runs ConvertAny (import_old.go).
 
 // OldPicture is a picture an old reference points at.
 type OldPicture struct {
