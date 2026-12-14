@@ -96,6 +96,9 @@ type ImportPreview struct {
 	// doesn't include (the import removes each and lists where it was used and how to choose another), each once, in
 	// the order first met.
 	BuiltInLacking []string
+	// TooBig: the pictures an older file carries that are over the most HOPS takes for their kind in an import (the
+	// import leaves each out and lists where it was used: TooBigPreviewLines words them).
+	TooBig []ImportFilePicture
 	// PicturesUnreadable, MissingListDamaged: as Imported's, from the file alone.
 	PicturesUnreadable, MissingListDamaged bool
 	// V2Settings: HOPS 2's settings in a HOPS 2 file that HOPS 3 doesn't have (the conversion's ChangeV2Setting), in
@@ -229,6 +232,12 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		out.Counts.Add(d)
 	}
 	out.PicturesUnreadable, out.MissingListDamaged = old.picsUnreadable, old.listDamaged
+	_, pics := filePictureChanges(conv.Changes)
+	for _, p := range pics {
+		if p.Why == reasonTooBig {
+			out.TooBig = append(out.TooBig, p)
+		}
+	}
 	seen, seenBuiltIn := map[string]bool{}, map[string]bool{}
 	for _, c := range conv.Changes {
 		switch c.Kind {

@@ -238,6 +238,39 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 	// The file's pictures unreadable: import_result_r12_test.go (review 3.6c list r11, R11-4).
 }
 
+// Phase 3.9 b12n: the preview says, from the file, the pictures too big for HOPS to take in an import, as the import
+// will list them (the old preview found it only as it imported; the tables' dry run knows it before). The limit is the
+// picture's own kind's: an 11 MB background is under a background's and comes in, counted, and nothing says it.
+func TestImportTablesTooBigPictureIsInThePreview(t *testing.T) {
+	file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
+		dash := cfg["dashboards"].([]interface{})[0].(map[string]interface{})
+		dash["background"] = map[string]interface{}{"type": "image", "value": "/backgrounds/wide.png"}
+		tile["iconUrl"] = "/icons/huge.png"
+		cfg["assets"] = map[string]interface{}{
+			"/icons/huge.png":       map[string]interface{}{"data": base64.StdEncoding.EncodeToString(append(pngBytes(t), make([]byte, 11<<20)...))},
+			"/backgrounds/wide.png": map[string]interface{}{"data": base64.StdEncoding.EncodeToString(append(distinctPNG(t, 7), make([]byte, 11<<20)...))},
+		}
+	})
+	want := `1 icon in the file is bigger than the 10 MB HOPS takes for an icon in an import: "huge.png". The import lists where it is used and what to do.`
+	if got := tablesPreviewOf(t, file); len(got) != 1 || got[0] != want {
+		t.Errorf("preview:\n got %q\nwant [%q]", got, want)
+	}
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, res := newClient(t, router).importFile(file)
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	msg := res["message"].(string)
+	t.Logf("IMPORT result (a too-big icon, an 11 MB background): %s", msg)
+	if !strings.Contains(msg, "The import also added 1 picture from the file: 1 background, to Uploads in Settings › Backgrounds.") {
+		t.Errorf("the background isn't counted as brought in: %q", msg)
+	}
+	lines := stringsOf(res["notCarried"])
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], `The icon "huge.png" couldn't be added: it is bigger than the 10 MB HOPS takes for an icon in an import. `) {
+		t.Errorf("Check these: %q", lines)
+	}
+}
+
 // R10-8: a file with an empty list of dashboards is refused in HOPS's refusal pattern; no "skipped" field is sent.
 func TestImportFileWithNoDashboardsSaysWhatToDo(t *testing.T) {
 	_, router, _ := tablesInstall(t, "v2_basic.v31.json")

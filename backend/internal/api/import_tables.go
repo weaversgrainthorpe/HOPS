@@ -271,6 +271,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	}
 	check = append(check, lackingPicturesLine(p.Lacking)...)
 	check = append(check, builtInLackingLine(p.BuiltInLacking)...)
+	check = append(check, store.TooBigPreviewLines(p.TooBig)...)
 	if noFetch {
 		if n := copyBg + copyIcons; n > 0 {
 			check = append(check, lookOnlyNotCopiedWords(n))

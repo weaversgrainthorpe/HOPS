@@ -2,7 +2,10 @@ package store
 
 import (
 	"path"
+	"slices"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
 // The pictures an older file carries (or names but doesn't carry) that the import couldn't add (phase 3.9 b12l, gap
@@ -85,10 +88,7 @@ func filePictureWhy(why, list string) string {
 // icons on Settings › Icons, then open the dashboard, …`.
 func (p ImportFilePicture) Line() string {
 	const icons, backgrounds = "Upload icons on Settings › Icons", "Upload backgrounds on Settings › Backgrounds"
-	name := path.Base(pathOf(p.Ref))
-	if name == "." || name == "/" || name == "" {
-		name = "a picture with no name"
-	}
+	name := p.name()
 	shows, clicks := PictureUsesWords(p.Uses)
 	if p.BuiltIn {
 		// Nothing to upload: where it was used, and how to choose another (the old import's builtInMissingLine).
@@ -107,16 +107,8 @@ func (p ImportFilePicture) Line() string {
 		head, upload = "The background "+quotedText(name)+" couldn't be added: "+filePictureWhy(p.Why, "backgrounds")+".", backgrounds
 	default:
 		// Its address says no kind: the upload of the kind it was used as, both only when it was used as both.
-		asIcon, asBackground := false, false
-		for _, u := range p.Uses {
-			asBackground = asBackground || u.Background
-			asIcon = asIcon || !u.Background
-		}
-		list := "icons"
-		if asBackground && !asIcon {
-			list = "backgrounds"
-		}
-		head = "The picture " + quotedText(name) + " couldn't be added: " + filePictureWhy(p.Why, list) + "."
+		asIcon, asBackground := p.usedAs()
+		head = "The picture " + quotedText(name) + " couldn't be added: " + filePictureWhy(p.Why, p.list()) + "."
 		switch {
 		case asIcon && !asBackground:
 			upload = icons
@@ -127,4 +119,66 @@ func (p ImportFilePicture) Line() string {
 		}
 	}
 	return head + " " + shows + ". To use the picture, add it with " + upload + ", then " + clicks + "."
+}
+
+// usedAs is whether the picture was used as an icon (anywhere not a background), and as a background.
+func (p ImportFilePicture) usedAs() (asIcon, asBackground bool) {
+	for _, u := range p.Uses {
+		asBackground = asBackground || u.Background
+		asIcon = asIcon || !u.Background
+	}
+	return asIcon, asBackground
+}
+
+// list is the kind the picture is, for the size HOPS takes ("icons" or "backgrounds"): its address's kind, or, when
+// the address says none, a background only when it was used only as one.
+func (p ImportFilePicture) list() string {
+	switch {
+	case strings.HasPrefix(p.Ref, "/icons/") || strings.HasPrefix(p.Ref, "/api/icons/"):
+		return "icons"
+	case strings.HasPrefix(p.Ref, "/backgrounds/") || strings.HasPrefix(p.Ref, "/presets/"):
+		return "backgrounds"
+	}
+	if asIcon, asBackground := p.usedAs(); asBackground && !asIcon {
+		return "backgrounds"
+	}
+	return "icons"
+}
+
+// name is the picture's file name as its lines say it.
+func (p ImportFilePicture) name() string {
+	name := path.Base(pathOf(p.Ref))
+	if name == "." || name == "/" || name == "" {
+		name = "a picture with no name"
+	}
+	return name
+}
+
+// TooBigPreviewLines are the preview's lines for the pictures of an older file over the most HOPS takes for their kind
+// in an import (phase 3.9 b12n): one line for each kind, counted, the limit said as the import's line says it (Line),
+// each picture named by its file name, once; none for none. The import lists where each was used.
+func TooBigPreviewLines(pics []ImportFilePicture) []string {
+	var out []string
+	for _, k := range []struct{ list, one, many, kind string }{
+		{"icons", "icon in the file is", "icons in the file are", "an icon"},
+		{"backgrounds", "background in the file is", "backgrounds in the file are", "a background"},
+	} {
+		var names []string
+		for _, p := range pics {
+			if p.Why == reasonTooBig && p.list() == k.list && !slices.Contains(names, quotedText(p.name())) {
+				names = append(names, quotedText(p.name()))
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		limit := " bigger than the " + mbWords(maxDataPicture(k.list)) + " HOPS takes for " + k.kind + " in an import"
+		each := "each"
+		if len(names) == 1 {
+			each = "it"
+		}
+		out = append(out, counted.Words(len(names), k.one+limit, k.many+limit)+": "+joinAnd(names)+
+			". The import lists where "+each+" is used and what to do.")
+	}
+	return out
 }
