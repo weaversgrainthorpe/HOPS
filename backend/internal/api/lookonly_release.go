@@ -27,5 +27,7 @@ func lookOnlyLine(*config.Config) string { return "" }
 
 func lookOnlyStatus(*config.Config) string { return "" }
 
+func lookOnlyDeadLinks(*config.Config) string { return "" }
+
 // oldDocWriteText: a release build never holds the dashboards in the new tables yet, so never refuses this.
 const oldDocWriteText = "Nothing was changed: HOPS keeps your dashboards somewhere else now. Reload the page."

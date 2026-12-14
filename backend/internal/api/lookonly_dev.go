@@ -181,6 +181,8 @@ const (
 	lookOnlyActionsOff = "Changes are switched off in this look-only preview."
 	// lookOnlyStatusText is a status-checked tile's badge in the preview: its status checks don't run there.
 	lookOnlyStatusText = status.ShownLookOnly
+	// lookOnlyDeadLinksText is Settings › Dashboards › Dead links in the preview: its status checks don't run there.
+	lookOnlyDeadLinksText = "This preview is look-only, so status checks are switched off and no tile is watched for dead links."
 )
 
 // lookOnlyRefusal is the refusal for req in the look-only preview, or nil when it may go ahead.
@@ -222,6 +224,15 @@ var checksRunInPreview = status.ChecksRunInLookOnly
 func lookOnlyStatus(cfg *config.Config) string {
 	if LookOnly(cfg) && !checksRunInPreview() {
 		return lookOnlyStatusText
+	}
+	return ""
+}
+
+// lookOnlyDeadLinks is the Dead links report's words in the look-only preview ("" outside it, and on the e2e's test
+// server, whose checks run): its checks don't run, so the copy's kept failures are never listed as today's.
+func lookOnlyDeadLinks(cfg *config.Config) string {
+	if lookOnlyStatus(cfg) != "" {
+		return lookOnlyDeadLinksText
 	}
 	return ""
 }

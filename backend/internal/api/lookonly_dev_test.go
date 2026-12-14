@@ -598,3 +598,24 @@ func TestLookOnlyLetsAHelperPairAndReport(t *testing.T) {
 		t.Fatal("the helper's changes changed the old code's copy")
 	}
 }
+
+// Review 3.10 N3: the Dead links report in the look-only preview says the checks don't run there, in the preview's own
+// words, and lists none of the copy's kept failures as if they were today's.
+func TestLookOnlyDeadLinksSaysChecksAreOff(t *testing.T) {
+	router, storeDB := deadLinksRouterCfg(t, deadLinksFixture, []string{"nas", "fresh"}, nil, switchCopy)
+	checked := time.Now().UTC().Add(-time.Minute).Truncate(time.Millisecond)
+	putFailing(t, storeDB, "nas", store.OutcomeCode, 502, checked.Add(-10*24*time.Hour), checked)
+	out := getDeadLinks(t, router)
+	if out.ChecksNotRunning == nil || *out.ChecksNotRunning != lookOnlyDeadLinksText {
+		t.Fatalf("checksNotRunning = %v, want the preview's words", out.ChecksNotRunning)
+	}
+	if out.Links == nil || len(out.Links) != 0 {
+		t.Fatalf("links = %+v, want an empty list (the copy's kept failures aren't today's)", out.Links)
+	}
+}
+
+func TestLookOnlyDeadLinksWords(t *testing.T) {
+	if want := "This preview is look-only, so status checks are switched off and no tile is watched for dead links."; lookOnlyDeadLinksText != want {
+		t.Fatalf("lookOnlyDeadLinksText = %q, want %q", lookOnlyDeadLinksText, want)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -31,11 +32,18 @@ var trackingSince = time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 // Global settings (and rows), and status tracking begun at trackingSince.
 func deadLinksRouter(t *testing.T, fixture string, on []string, rows map[string]string) (http.Handler, *sql.DB) {
 	t.Helper()
+	return deadLinksRouterCfg(t, fixture, on, rows, nil)
+}
+
+// deadLinksRouterCfg is deadLinksRouter with tweak applied to the HOPS's start-up settings (the look-only preview's
+// switchCopy, in a dev build).
+func deadLinksRouterCfg(t *testing.T, fixture string, on []string, rows map[string]string, tweak func(*config.Config)) (http.Handler, *sql.DB) {
+	t.Helper()
 	all := map[string]string{settings.KeyStatusChecksEnabled: "true"}
 	for k, v := range rows {
 		all[k] = v
 	}
-	r, h, _ := setupTestRouterCfg(t, fixture, nil, all, t.TempDir(), nil, nil)
+	r, h, _ := setupTestRouterCfg(t, fixture, nil, all, t.TempDir(), tweak, nil)
 	storeDB := settingsDBOf(t, r)
 	seedScanFixture(t, storeDB, fixture)
 	mustExecSQL(t, storeDB, `UPDATE link_tiles SET status_check = 0`)
@@ -63,10 +71,11 @@ VALUES (?, ?, ?, ?, ?)`, id, checked.UnixMilli(), outcome, c, s)
 }
 
 type deadLinksResp struct {
-	ChecksEnabled    bool   `json:"checksEnabled"`
-	ThresholdHours   int    `json:"thresholdHours"`
-	HistoryStartedAt string `json:"historyStartedAt"`
-	CheckedTiles     int    `json:"checkedTiles"`
+	ChecksEnabled    bool    `json:"checksEnabled"`
+	ThresholdHours   int     `json:"thresholdHours"`
+	HistoryStartedAt string  `json:"historyStartedAt"`
+	CheckedTiles     int     `json:"checkedTiles"`
+	ChecksNotRunning *string `json:"checksNotRunning"`
 	Links            []struct {
 		ID            string   `json:"id"`
 		Name          string   `json:"name"`
@@ -234,5 +243,15 @@ func TestDeadLinks_NoTrackingRecordIsAFailure(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(body), &e); err != nil || e.Error != deadLinksHistoryUnreadable {
 		t.Fatalf("error %q (%v), want %q", e.Error, err, deadLinksHistoryUnreadable)
+	}
+}
+
+// Review 3.10 N3: outside the look-only preview (a dev build's) the status checks run, so the report has no words
+// saying they don't: the field is there, and empty.
+func TestDeadLinks_ChecksRunSoNoNotRunningWords(t *testing.T) {
+	router, _ := deadLinksRouter(t, deadLinksFixture, []string{"nas", "fresh"}, nil)
+	out := getDeadLinks(t, router)
+	if out.ChecksNotRunning == nil || *out.ChecksNotRunning != "" {
+		t.Fatalf("checksNotRunning = %v, want \"\"", out.ChecksNotRunning)
 	}
 }
