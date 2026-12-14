@@ -137,20 +137,27 @@ func TestImportTablesOneBadDashboardImportsNothing(t *testing.T) {
 	}
 	// Phase 3.9 b14 (3): a name longer than a save allows (a dashboard the upgrade kept so, then exported) is kept
 	// whole and listed, in the preview and the result, as an older file's is: never a refusal of the file.
-	for what, edit := range map[string]func(f map[string]any) string{
-		"the dashboard": func(f map[string]any) string {
+	// Each case on its own fresh install, in a fixed order: one case's import must not decide the other's numbers.
+	for _, tc := range []struct {
+		what string
+		edit func(f map[string]any) string
+	}{
+		{"the dashboard", func(f map[string]any) string {
 			long := strings.Repeat("x", MaxDashboardNameRunes+1)
 			fileDashboards(f)[len(names)-1].(map[string]any)["name"] = long
 			return long
-		},
-		"the tab": func(f map[string]any) string {
+		}},
+		{"the tab", func(f map[string]any) string {
 			long := strings.Repeat("t", MaxDashboardNameRunes+1)
 			fileDashboards(f)[0].(map[string]any)["tabs"].([]any)[0].(map[string]any)["name"] = long
 			return long
-		},
+		}},
 	} {
-		f = exportAllOf(t, r)
-		long := edit(f)
+		what := tc.what
+		r, h, db := tablesInstall(t, "v2_basic.v31.json")
+		c := newClient(t, h)
+		f := exportAllOf(t, r)
+		long := tc.edit(f)
 		code, resp := c.importFileWith(fileBytes(t, f), map[string]string{"preview": "true"})
 		if code != http.StatusOK || !strings.Contains(fmt.Sprint(resp["notCarried"]), "the import keeps it as it is") {
 			t.Errorf("%s: preview %d %v, want the line saying the import keeps it", what, code, resp["notCarried"])
