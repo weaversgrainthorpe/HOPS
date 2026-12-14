@@ -328,10 +328,11 @@ type statusCheckResult struct {
 	status       string
 	responseTime int64
 	// detail says why a check failed ("HTTP 404", the dial error, …), for
-	// HOPS's log only (rawLog); the screens show shown's words (reportWords).
+	// HOPS's log only (rawLog); the screens show words made from the fact (fact.go).
 	detail string
-	// shown is what the tile's badge says (status_cache.detail): plain
-	// words, never the raw error (see shown.go).
+	// shown is the badge's words for this probe's cause, said by the Inside
+	// HOPS check (frame.go); plain words, never the raw error (see shown.go).
+	// Nothing stores it: the badge's words come from the fact.
 	shown string
 	// rawLog, when set, is a failure with no plain cause: the badge points
 	// to Settings › Logs, so the pass logs it (logRawFailures, once per change).
