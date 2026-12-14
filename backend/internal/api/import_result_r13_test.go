@@ -188,20 +188,23 @@ func TestAPictureOnlyALeftOutTileUsedIsOneNothingYouImportedUses(t *testing.T) {
 }
 
 // R12-3: the lead counts only the lines that each name one picture; a line about the file's pictures as a whole is said
-// by itself.
+// by itself. Phase 3.9 b12n: on the tables, through the import.
 func TestImportLeadSaysTheWholeFilePictureLinesByThemselves(t *testing.T) {
-	res := importInto(t, v3FileOf(t, func(cfg, _ map[string]interface{}) { cfg["assets"] = "not a map" }), nil)
+	res := tablesImportOf(t, tablesV3FileOf(t, func(cfg, _ map[string]interface{}) { cfg["assets"] = "not a map" }))
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (the file's pictures unreadable): %s", msg)
-	want := `From a HOPS 3 export: added 1 dashboard, "First". HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under Check these.`
+	// The last sentence is the file's HOPS 2 leftovers (tablesV3FileOf's dashboard came from HOPS 2): the upgrade's
+	// Tidy-up line, counted with what needs nothing (decision b4).
+	want := `From a HOPS 3 export: added 1 dashboard, "First". HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under Check these. ` +
+		`1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.`
 	if msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}
-	res = importInto(t, v3FileOf(t, func(cfg, tile map[string]interface{}) {
+	res = tablesImportOf(t, tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
 		cfg["missingAssets"] = "nope"
 		tile["iconUrl"] = "/icons/odd.png"
 		cfg["assets"] = map[string]interface{}{"/icons/odd.png": map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}}
-	}), nil)
+	}))
 	msg = res["message"].(string)
 	t.Logf("IMPORT result (the file's list damaged, and one picture a tile used damaged): %s", msg)
 	for _, part := range []string{
@@ -212,8 +215,8 @@ func TestImportLeadSaysTheWholeFilePictureLinesByThemselves(t *testing.T) {
 			t.Errorf("message has no %q:\n%q", part, msg)
 		}
 	}
-	if n := len(stringsOf(res["assetsFailed"])); n != 2 {
-		t.Errorf("assetsFailed: %d lines, want 2: %q", n, res["assetsFailed"])
+	if n := len(stringsOf(res["notCarried"])); n != 2 {
+		t.Errorf("Check these: %d lines, want 2: %q", n, res["notCarried"])
 	}
 }
 
@@ -243,9 +246,10 @@ func TestAPictureOfNoKindIsToldTheUploadOfItsUse(t *testing.T) {
 	}
 }
 
-// R12-8: a HOPS file whose dashboards aren't a list is refused in the one wording for a file with no dashboards.
+// R12-8: a HOPS file whose dashboards aren't a list is refused in the one wording for a file with no dashboards. Phase
+// 3.9 b12n: on the tables (the words b12k restored).
 func TestADashboardsObjectIsRefusedLikeNoDashboards(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	code, res := newClient(t, router).importFile([]byte(`{"dashboards": {"home": {"name": "Home"}}}`))
 	const want = "Not imported: HOPS found no dashboards in this file. Choose a HOPS export, or a Homer, Dashy or Heimdall file, and import that."
 	t.Logf("IMPORT refusal (a file whose dashboards aren't a list): %v", res["error"])
@@ -255,7 +259,7 @@ func TestADashboardsObjectIsRefusedLikeNoDashboards(t *testing.T) {
 }
 
 // R12-9: the preview's "What it will leave out" names the pictures the file itself says it lacks, after the lines that
-// need something and before those that need nothing.
+// need something and before those that need nothing. Phase 3.9 b12n: on the tables.
 func TestImportPreviewNamesThePicturesTheFileLacks(t *testing.T) {
 	dash := v2Dash("h", "Home", "/home")
 	tab := dash["tabs"].([]interface{})[0].(map[string]interface{})
@@ -273,7 +277,7 @@ func TestImportPreviewNamesThePicturesTheFileLacks(t *testing.T) {
 		map[string]interface{}{"path": "/icons/nobody.png", "reason": "could not be read"}, // nothing uses it: not named
 	}
 	file, _ := json.Marshal(doc)
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	code, prev := newClient(t, router).importFileWith(file, map[string]string{"preview": "true"})
 	if code != 200 {
 		t.Fatalf("preview: %d %v", code, prev)

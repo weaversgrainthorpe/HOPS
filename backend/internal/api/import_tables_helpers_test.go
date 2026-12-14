@@ -225,3 +225,15 @@ func distinctPNG(t *testing.T, n int) []byte {
 	}
 	return b.Bytes()
 }
+
+// tablesImportOf imports file into a HOPS on the tables (tablesInstall); it fails the test unless the import answers
+// 200.
+func tablesImportOf(t *testing.T, file []byte) map[string]interface{} {
+	t.Helper()
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, res := newClient(t, router).importFile(file)
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	return res
+}
