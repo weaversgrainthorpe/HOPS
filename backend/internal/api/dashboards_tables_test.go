@@ -612,7 +612,7 @@ func fmt_(v any) string {
 func TestTablesViewerVisibilityFollowsTheSave(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
-	if _, err := r.db.Exec(`INSERT INTO status_cache (entry_id, status, response_time, detail) VALUES ('e1', 'up', 12, '')`); err != nil {
+	if _, err := r.storeDB.Exec(`INSERT INTO tile_status (item_id, checked_at, response_ms, outcome, http_code) VALUES ('e1', 1793527200000, 12, 'ok', 200)`); err != nil {
 		t.Fatal(err)
 	}
 	viewer := func(path string) *httptest.ResponseRecorder {

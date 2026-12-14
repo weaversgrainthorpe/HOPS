@@ -1,138 +1,223 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-func TestGetStatus_ReturnsDetail(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	setTileCheck(t, db, "e1", true)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down',?)`, status.ShownMustContainMiss); err != nil {
-		t.Fatal(err)
-	}
-	code, resp := c.do("GET", "/api/status/e1", nil)
-	if code != 200 || resp["detail"] != status.ShownMustContainMiss {
-		t.Fatalf("%d %v", code, resp)
-	}
-}
+// The status badges read the tables (phase 3.10 b4): the tile's gates and place from the dashboards, its last result
+// from tile_status, its words from the result's fact for the reader.
 
-func TestGetStatus_OldRowHasNoDetailKey(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	setTileCheck(t, db, "e1", true)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status) VALUES ('e1','up')`); err != nil {
-		t.Fatal(err)
-	}
-	code, resp := c.do("GET", "/api/status/e1", nil)
-	if _, has := resp["detail"]; code != 200 || has {
-		t.Fatalf("%d %v", code, resp)
-	}
-}
+// badgeFixture: a dashboard "Home" with tile e1 (status check On, with its own wait of 5 s) and e2 (Off), and an
+// Admin only dashboard with tile secret (On).
+const badgeFixture = `{"dashboards":[
+	{"id":"dh","name":"Home","path":"/home","tabs":[{"id":"th","name":"Main","groups":[{"id":"g1","name":"Servers","entries":[
+		{"id":"e1","name":"NAS","url":"http://nas.example.lan/","statusCheck":{"type":"http","enabled":true}},
+		{"id":"e2","name":"Router","url":"http://router.example.lan/"}]}]}]},
+	{"id":"da","name":"Admin","path":"/admin","adminOnly":true,"tabs":[{"id":"ta","name":"Main","groups":[{"id":"g2","name":"Tools","entries":[
+		{"id":"secret","name":"Vault","url":"http://vault.example.lan/","statusCheck":{"type":"http","enabled":true}}]}]}]}]}`
 
-// statusAs fetches /api/status/e1; signedOut sends no session.
-func statusAs(t *testing.T, router http.Handler, c *apiClient, signedOut bool) map[string]interface{} {
+// statusRouter is a HOPS whose tables hold badgeFixture, with status checks On in Global settings.
+func statusRouter(t *testing.T) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
+	return statusRouterWith(t, nil)
+}
+
+// statusRouterWith is statusRouter with the bootstrap config changed by tweak first (when not nil).
+func statusRouterWith(t *testing.T, tweak func(*config.Config)) (*Router, http.Handler, *sql.DB) {
+	t.Helper()
+	r, h, _ := setupTestRouterCfg(t, badgeFixture, nil, map[string]string{settings.KeyStatusChecksEnabled: "true"},
+		t.TempDir(), tweak, nil)
+	storeDB := settingsDBOf(t, r)
+	seedScanFixture(t, storeDB, badgeFixture)
+	mustExecSQL(t, storeDB, `UPDATE link_tiles SET status_check = (item_id IN ('e1', 'secret'))`)
+	mustExecSQL(t, storeDB, `UPDATE link_tiles SET check_timeout_seconds = 5 WHERE item_id = 'e1'`)
+	r.storeDB = storeDB // as start-up's SetStore, without its backups
+	return r, h, storeDB
+}
+
+func mustExecSQL(t *testing.T, db *sql.DB, q string, args ...any) {
+	t.Helper()
+	if _, err := db.Exec(q, args...); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+}
+
+// putResult keeps a result for tile id, checked at 2026-11-01 10:00:00.123 UTC.
+func putResult(t *testing.T, storeDB *sql.DB, id, outcome string, code int, responseMS any) {
+	t.Helper()
+	var c any
+	if code != 0 {
+		c = code
+	}
+	mustExecSQL(t, storeDB, `INSERT OR REPLACE INTO tile_status (item_id, checked_at, response_ms, outcome, http_code)
+VALUES (?, 1793527200123, ?, ?, ?)`, id, responseMS, outcome, c)
+}
+
+// statusAs fetches /api/status/<id>; signedOut sends no session.
+func statusAs(t *testing.T, h http.Handler, id string, signedOut bool) map[string]any {
+	t.Helper()
+	req := httptest.NewRequest("GET", "/api/status/"+id, nil)
 	if !signedOut {
-		_, resp := c.do("GET", "/api/status/e1", nil)
-		return resp
+		req = authedRequest("GET", "/api/status/"+id, nil, loginTestUser(t, h), "")
 	}
 	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/status/e1", nil))
-	var out map[string]interface{}
-	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	h.ServeHTTP(w, req)
+	var out map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != 200 {
+		t.Fatalf("GET /api/status/%s: %d %s", id, w.Code, w.Body)
+	}
 	return out
 }
 
-func TestGetStatus_DetailIsTrimmedForSignedOutViewers(t *testing.T) {
-	raw := `Get "http://10.0.0.5:8080/login": dial tcp 10.0.0.5:8080: connect: connection refused`
-	for _, tc := range []struct{ detail, anon string }{
-		{raw, "couldn't connect"},
-		{"Refused: address 10.1.2.3 is not allowed", "couldn't connect"},
-		{"couldn't read the page: read tcp 10.0.0.5:80: reset", "couldn't connect"},
-		{"no answer in 5 s", "no answer in 5 s"},
-		{`it answered 418, which isn't in this tile's "Only these answer codes" list`, `it answered 418, which isn't in this tile's "Only these answer codes" list`},
-		{status.ShownMustContainMiss, ""}, // a plain "down": no detail at all
-		{"the service says it's unavailable (503)", "the service says it's unavailable (503)"},
-		{"asks for a sign-in (401)", "asks for a sign-in (401)"},
-		{"page not found (404)", "page not found (404)"},
-		{"the site didn't answer, as nothing is listening at that address", "the site didn't answer, as nothing is listening at that address"},
-		{"the name couldn't be found", "the name couldn't be found"},
-		{"Not checked: HOPS never contacts this kind of address, for safety.", "couldn't connect"},
-		{"couldn't connect. Details in Settings › Logs", "couldn't connect"}, // a row saved before review R24-10
-		{"couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", "couldn't connect"},
-		{"timed out after 5 s", "couldn't connect"}, // an old row's raw wording
-		{"HTTP 404 at http://10.0.0.5/x", "couldn't connect"},
-	} {
-		router, db := setupTestRouter(t)
-		c := newClient(t, router)
-		seed(t, db)
-		setTileCheck(t, db, "e1", true)
-		if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down',?)`, tc.detail); err != nil {
-			t.Fatal(err)
-		}
-		if got := statusAs(t, router, c, false)["detail"]; got != tc.detail {
-			t.Errorf("admin %q: got %v", tc.detail, got)
-		}
-		got, has := statusAs(t, router, c, true)["detail"]
-		if tc.anon == "" && has {
-			t.Errorf("signed out %q: got %v, want no detail", tc.detail, got)
-		}
-		if tc.anon != "" && got != tc.anon {
-			t.Errorf("signed out %q: got %v, want %q", tc.detail, got, tc.anon)
+func TestGetStatus_ResultFromTheTables(t *testing.T) {
+	_, h, storeDB := statusRouter(t)
+	putResult(t, storeDB, "e1", store.OutcomeOK, 200, 12)
+	got := statusAs(t, h, "e1", false)
+	if got["status"] != "up" || got["lastChecked"] != "2026-11-01T10:00:00.123Z" || got["responseTime"] != float64(12) ||
+		got["source"] != "tile" || got["sourceId"] != "e1" {
+		t.Fatalf("%v", got)
+	}
+	if _, has := got["detail"]; has {
+		t.Fatalf("an up tile with nothing to say has words: %v", got)
+	}
+}
+
+// A tile with no result yet is "not checked yet" (unknown), never up.
+func TestGetStatus_NoResultYetIsNotCheckedYet(t *testing.T) {
+	_, h, _ := statusRouter(t)
+	for _, signedOut := range []bool{false, true} {
+		got := statusAs(t, h, "e1", signedOut)
+		if got["status"] != "unknown" || got["lastChecked"] != nil || got["intervalMinutes"] == nil {
+			t.Fatalf("signed out %v: %v", signedOut, got)
 		}
 	}
 }
 
-// Task 34 fix round 1: many tiles' status in ONE request, the config read once;
-// each answer is exactly the single read's, signed-out trimming included.
+// A tile whose check is off says so, with what decided, whatever result is kept for it.
+func TestGetStatus_OffSaysWhatDecided(t *testing.T) {
+	_, h, storeDB := statusRouter(t)
+	putResult(t, storeDB, "e2", store.OutcomeOK, 200, nil)
+	if got := statusAs(t, h, "e2", false); got["status"] != "disabled" || got["source"] != "tile" || got["sourceId"] != "e2" {
+		t.Fatalf("tile off: %v", got)
+	}
+	mustExecSQL(t, storeDB, `UPDATE tabs SET stops_status_checks = 1 WHERE id = 'th'`)
+	if got := statusAs(t, h, "e1", true); got["status"] != "disabled" || got["source"] != "tab" || got["sourceId"] != "th" {
+		t.Fatalf("tab off: %v", got)
+	}
+}
+
+// Each reader's words from the fact: the admin's in full, a signed-out viewer's without any address or rule; the
+// wait in the words is the tile's own (5 s).
+func TestGetStatus_WordsForEachReader(t *testing.T) {
+	for _, tc := range []struct {
+		outcome      string
+		code         int
+		status       string
+		admin, viewer string
+	}{
+		{store.OutcomeTimeout, 0, "down", "no answer in 5 s", "no answer in 5 s"},
+		{store.OutcomeCode, 404, "error", "page not found (404)", "page not found (404)"},
+		{store.OutcomeCode, 503, "down", "the service says it's unavailable (503)", "the service says it's unavailable (503)"},
+		{store.OutcomeOK, 401, "up", "asks for a sign-in (401)", "asks for a sign-in (401)"},
+		{store.OutcomeRefused, 0, "down", "the site didn't answer, as nothing is listening at that address",
+			"the site didn't answer, as nothing is listening at that address"},
+		{store.OutcomeTextMissing, 0, "down", status.ShownMustContainMiss, ""},
+		{store.OutcomeBlocked, 0, "error", "Not checked: HOPS never contacts this kind of address, for safety.",
+			"Not checked: HOPS doesn't check this tile's address."},
+		{store.OutcomeRedirectBlocked, 0, "down", "it sent HOPS on to an address HOPS never checks", "couldn't connect"},
+		{store.OutcomeUnknown, 0, "down", "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts",
+			"couldn't connect"},
+	} {
+		_, h, storeDB := statusRouter(t)
+		putResult(t, storeDB, "e1", tc.outcome, tc.code, nil)
+		admin := statusAs(t, h, "e1", false)
+		if admin["status"] != tc.status || admin["detail"] != tc.admin {
+			t.Errorf("%s %d admin: %v", tc.outcome, tc.code, admin)
+		}
+		viewer := statusAs(t, h, "e1", true)
+		got, has := viewer["detail"]
+		if viewer["status"] != tc.status || (tc.viewer == "" && has) || (tc.viewer != "" && got != tc.viewer) {
+			t.Errorf("%s %d signed out: %v, want %q", tc.outcome, tc.code, viewer, tc.viewer)
+		}
+	}
+}
+
+// An Admin only dashboard's tile answers a viewer as a made-up id does; the admin sees its result.
+func TestGetStatus_AdminOnlyFromTheTables(t *testing.T) {
+	_, h, storeDB := statusRouter(t)
+	putResult(t, storeDB, "secret", store.OutcomeCode, 503, nil)
+	if got := statusAs(t, h, "secret", false); got["status"] != "down" {
+		t.Fatalf("admin: %v", got)
+	}
+	hidden, madeUp := statusAs(t, h, "secret", true), statusAs(t, h, "made-up", true)
+	if fmt.Sprint(hidden) != fmt.Sprint(madeUp) || hidden["status"] != "unknown" {
+		t.Fatalf("signed out: %v, a made-up id: %v", hidden, madeUp)
+	}
+}
+
+// Task 34 fix round 1: many tiles' status in ONE request; each answer is exactly the single read's, signed-out
+// words included.
 func TestGetStatusBatch_SameAnswersAsOneByOne(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	setTileCheck(t, db, "e1", true)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down','HTTP 404 at http://10.0.0.5/x')`); err != nil {
-		t.Fatal(err)
+	_, h, storeDB := statusRouter(t)
+	putResult(t, storeDB, "e1", store.OutcomeBlocked, 0, nil)
+	tok := loginTestUser(t, h)
+	batch := func(signedIn bool) map[string]any {
+		req := httptest.NewRequest("GET", "/api/status?id=e1&id=nope&id=e1&id=e2", nil)
+		if signedIn {
+			req = authedRequest("GET", "/api/status?id=e1&id=nope&id=e1&id=e2", nil, tok, "")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		var out map[string]map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != 200 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		return out["statuses"]
 	}
-	code, resp := c.do("GET", "/api/status?id=e1&id=nope&id=e1", nil)
-	if code != 200 {
-		t.Fatalf("%d %v", code, resp)
+	for _, signedIn := range []bool{true, false} {
+		st := batch(signedIn)
+		if len(st) != 3 {
+			t.Fatalf("want e1, nope and e2 once each: %v", st)
+		}
+		for _, id := range []string{"e1", "nope", "e2"} {
+			if one := statusAs(t, h, id, !signedIn); fmt.Sprint(st[id]) != fmt.Sprint(one) {
+				t.Errorf("signed in %v, %s: batch %v vs single %v", signedIn, id, st[id], one)
+			}
+		}
 	}
-	st := resp["statuses"].(map[string]interface{})
-	if len(st) != 2 {
-		t.Fatalf("want e1 and nope once each: %v", st)
-	}
-	_, one := c.do("GET", "/api/status/e1", nil)
-	if got := st["e1"].(map[string]interface{}); got["status"] != one["status"] || got["detail"] != one["detail"] {
-		t.Fatalf("batch %v vs single %v", got, one)
-	}
-	if got := st["nope"].(map[string]interface{}); got["status"] != "unknown" {
-		t.Fatalf("an unknown id: %v", got)
-	}
-	// Signed out: the detail is trimmed exactly as for one tile.
+}
+
+// The tables can't be read: the badge says so, never "not checked yet" or up.
+func TestGetStatus_TablesUnreadableSaySo(t *testing.T) {
+	_, h, storeDB := statusRouter(t)
+	mustExecSQL(t, storeDB, `DROP TABLE tile_status`)
 	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/status?id=e1", nil))
-	var anon map[string]map[string]map[string]interface{}
-	if err := json.Unmarshal(w.Body.Bytes(), &anon); err != nil || w.Code != 200 {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/status?id=e1", nil))
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "couldn't read the last status check") {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	if d := anon["statuses"]["e1"]["detail"]; d != "couldn't connect" {
-		t.Fatalf("signed out detail: %v", d)
+	mustExecSQL(t, storeDB, `DROP TABLE link_tile_up_codes`)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/status/e1", nil))
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "can't read its dashboards") {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }
 
 func TestGetStatusBatch_RefusesNoneTooManyAndWrites(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
+	_, h, _ := statusRouter(t)
+	c := newClient(t, h)
 	if code, _ := c.do("GET", "/api/status?id=", nil); code != 400 {
 		t.Fatalf("no ids: %d", code)
 	}
@@ -152,13 +237,12 @@ func TestGetStatusBatch_RefusesNoneTooManyAndWrites(t *testing.T) {
 // client, refused in words the page shows on its status dots; another client
 // is not affected.
 func TestGetStatusBatch_RateLimitedPerClientInWords(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
+	_, h, _ := statusRouter(t)
 	get := func(ip string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", "/api/status?id=e1", nil)
 		req.RemoteAddr = ip + ":40000"
 		w := httptest.NewRecorder()
-		router.ServeHTTP(w, req)
+		h.ServeHTTP(w, req)
 		return w
 	}
 	for i := 0; i < statusBatchesPerMinute; i++ {
@@ -167,7 +251,7 @@ func TestGetStatusBatch_RateLimitedPerClientInWords(t *testing.T) {
 		}
 	}
 	w := get("192.0.2.10")
-	var body map[string]interface{}
+	var body map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusTooManyRequests {
 		t.Fatalf("over the limit: %d %s", w.Code, w.Body)
 	}
@@ -176,5 +260,32 @@ func TestGetStatusBatch_RateLimitedPerClientInWords(t *testing.T) {
 	}
 	if w := get("192.0.2.11"); w.Code != 200 {
 		t.Fatalf("another client: %d %s", w.Code, w.Body)
+	}
+}
+
+// A tile On under a dashboard whose checks are off is off, named by the dashboard; its kept result isn't shown.
+func TestGetStatus_DisabledPerDashboard(t *testing.T) {
+	_, h, storeDB := statusRouter(t)
+	putResult(t, storeDB, "e1", store.OutcomeOK, 200, nil)
+	if got := statusAs(t, h, "e1", false); got["status"] != "up" || got["lastChecked"] == nil {
+		t.Fatalf("enabled: %v", got)
+	}
+	mustExecSQL(t, storeDB, `UPDATE dashboards SET status_checks_enabled = 0 WHERE id = 'dh'`)
+	got := statusAs(t, h, "e1", false)
+	if got["status"] != "disabled" || got["source"] != "dashboard" || got["sourceId"] != "dh" || got["lastChecked"] != nil {
+		t.Fatalf("disabled: %v", got)
+	}
+}
+
+// I3: the answer carries the check interval in effect for the tile: the global one, else its dashboard's.
+func TestGetStatus_ReportsResolvedInterval(t *testing.T) {
+	_, h, storeDB := statusRouter(t)
+	putResult(t, storeDB, "e1", store.OutcomeOK, 200, nil)
+	if got := statusAs(t, h, "e1", false); got["intervalMinutes"] != float64(5) {
+		t.Fatalf("global interval: %v", got)
+	}
+	mustExecSQL(t, storeDB, `UPDATE dashboards SET status_interval_minutes = 60 WHERE id = 'dh'`)
+	if got := statusAs(t, h, "e1", false); got["intervalMinutes"] != float64(60) {
+		t.Fatalf("per-dashboard interval: %v", got)
 	}
 }

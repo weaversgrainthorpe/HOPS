@@ -361,20 +361,19 @@ func TestStatusLastCheckedIsUTCWithZone(t *testing.T) {
 	time.Local = sydney
 	t.Cleanup(func() { time.Local = prev })
 
-	router, db := setupTestRouterSeeded(t, deadLinksFixture)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, last_checked) VALUES ('nas', 'down', '2026-11-25 04:20:57')`); err != nil {
-		t.Fatal(err)
-	}
+	_, router, storeDB := statusRouter(t)
+	mustExecSQL(t, storeDB, `INSERT INTO tile_status (item_id, checked_at, outcome) VALUES ('e1', ?, 'refused')`,
+		time.Date(2026, 11, 25, 4, 20, 57, 0, time.UTC).UnixMilli())
 	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/status/nas", nil))
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/status/e1", nil))
 	var out struct {
 		LastChecked string `json:"lastChecked"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if out.LastChecked != "2026-11-25T04:20:57Z" {
-		t.Fatalf("lastChecked = %q, want 2026-11-25T04:20:57Z", out.LastChecked)
+	if out.LastChecked != "2026-11-25T04:20:57.000Z" {
+		t.Fatalf("lastChecked = %q, want 2026-11-25T04:20:57.000Z", out.LastChecked)
 	}
 	for in, want := range map[string]string{
 		"2026-11-25 04:20:57":       "2026-11-25T04:20:57Z",

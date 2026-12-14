@@ -108,28 +108,6 @@ func TestRejectedSavesTakeNoBackup(t *testing.T) {
 	}
 }
 
-// --- I3: status reports the tile's resolved check interval ------------------
-
-func TestGetStatus_ReportsResolvedInterval(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	setTileCheck(t, db, "e1", true)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status) VALUES ('e1','up')`); err != nil {
-		t.Fatal(err)
-	}
-	code, resp := c.do("GET", "/api/status/e1", nil)
-	if code != 200 || resp["intervalMinutes"] != float64(5) {
-		t.Fatalf("global interval: %d %v", code, resp)
-	}
-	if code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 60}, 1); code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	code, resp = c.do("GET", "/api/status/e1", nil)
-	if code != 200 || resp["intervalMinutes"] != float64(60) {
-		t.Fatalf("per-dashboard interval: %d %v", code, resp)
-	}
-}
 
 // --- I5: every stored-doc writer refuses a document with bad ids ------------
 

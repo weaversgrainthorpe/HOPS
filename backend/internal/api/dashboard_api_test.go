@@ -340,27 +340,6 @@ func TestStoredRevisionUnreadableIs500(t *testing.T) {
 	}
 }
 
-func TestGetStatus_DisabledPerDashboard(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	setTileCheck(t, db, "e1", true)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status) VALUES ('e1','up')`); err != nil {
-		t.Fatal(err)
-	}
-	code, resp := c.do("GET", "/api/status/e1", nil)
-	if code != 200 || resp["status"] != "up" || resp["lastChecked"] == nil {
-		t.Fatalf("enabled: %d %v", code, resp)
-	}
-	if code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	code, resp = c.do("GET", "/api/status/e1", nil)
-	if code != 200 || resp["status"] != "disabled" {
-		t.Fatalf("disabled: %d %v", code, resp)
-	}
-}
-
 // Final review Minor 7: the v3 PUT bounds dashboard and tab names exactly as
 // create/promote do (runes, not bytes), with a visible 400 and nothing stored.
 func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {

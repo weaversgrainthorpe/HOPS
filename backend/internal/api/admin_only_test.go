@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -16,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -88,51 +86,13 @@ func seedAdminOnly(t *testing.T, g *helperRig, computer string, withHome bool) {
 			{ID: hiddenScript, Kind: store.KindScript, Name: "Wipe", Placement: &store.Placement{X: 0, Y: 4},
 				Script: &store.Script{Computer: computer, Action: "wipe.sh", ShowOutput: true, WhenClicked: "run", SignedInOnly: false}},
 		}}}})
-	seedAdminOnlyOldCopy(t, g.db, computer, withHome) // (phase 3.10: drop the old copy seed)
-}
-
-// seedAdminOnlyOldCopy stores the same dashboards in the old copy, which the status checks read until phase 3.10,
-// with a kept "up" result for each link tile.
-func seedAdminOnlyOldCopy(t *testing.T, db *sql.DB, computer string, withHome bool) {
-	t.Helper()
-	tab := func(id string, children ...any) []any {
-		for i, c := range children {
-			c.(configdoc.Obj)["placement"] = configdoc.Obj{"x": float64(0), "y": float64(4 * i), "w": float64(4), "h": float64(4)}
-		}
-		return []any{configdoc.Obj{"id": id, "name": "Main", "root": configdoc.Obj{"columns": 48, "children": children}}}
-	}
-	// Every dashboard setting present and inheriting, as the editor stores them.
-	settings := func() configdoc.Obj {
-		o := configdoc.Obj{}
-		for _, k := range configdoc.KnownFields()["settings"] {
-			o[k] = nil
-		}
-		return o
-	}
-	hidden := configdoc.Obj{
-		"id": hiddenDashID, "name": hiddenName, "path": "/" + hiddenPath, "revision": float64(1), "order": float64(1),
-		"adminOnly": true, "settings": settings(),
-		"tabs": tab("hiddentab",
-			configdoc.Obj{"kind": "tile", "id": hiddenTile, "name": "Secret NAS", "url": "http://" + hiddenAddress,
-				"statusCheck": configdoc.Obj{"enabled": true}},
-			configdoc.Obj{"kind": "tile", "id": hiddenScript, "type": "sshScript", "name": "Wipe", "action": "wipe.sh",
-				"computer": computer, "signedInOnly": false},
-		),
-	}
-	dashes := []any{hidden}
+	// A kept "up" result for each link tile.
+	ids := []string{hiddenTile}
 	if withHome {
-		home := configdoc.Obj{
-			"id": "home", "name": "Home", "path": "/home", "revision": float64(1), "order": float64(0), "settings": settings(),
-			"tabs": tab("main", configdoc.Obj{"kind": "tile", "id": "pubtile", "name": "Plex", "url": "http://plex.example.lan",
-				"statusCheck": configdoc.Obj{"enabled": true}}),
-		}
-		dashes = []any{home, hidden}
+		ids = append(ids, "pubtile")
 	}
-	if err := configdoc.Save(db, configdoc.Obj{"layoutVersion": configdoc.LayoutVersion, "dashboards": dashes}); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{hiddenTile, "pubtile"} {
-		if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, response_time, detail) VALUES (?, 'up', 12, '')`, id); err != nil {
+	for _, id := range ids {
+		if _, err := g.sdb.Exec(`INSERT INTO tile_status (item_id, checked_at, response_ms, outcome, http_code) VALUES (?, 1793527200000, 12, 'ok', 200)`, id); err != nil {
 			t.Fatal(err)
 		}
 	}

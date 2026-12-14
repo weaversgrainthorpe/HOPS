@@ -351,14 +351,10 @@ func TestPublicErrorsCarryNoInternalText(t *testing.T) {
 }
 
 func TestStatusPrivateAndPlainDownForSignedOut(t *testing.T) {
-	router, db := setupTestRouter(t)
+	_, router, storeDB := statusRouter(t)
 	c := newClient(t, router)
-	seed(t, db)
-	setTileCheck(t, db, "e1", true)
 	const detail = status.ShownMustContainMiss
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down',?)`, detail); err != nil {
-		t.Fatal(err)
-	}
+	putResult(t, storeDB, "e1", store.OutcomeTextMissing, 0, nil)
 	for _, signedIn := range []bool{false, true} {
 		req := httptest.NewRequest("GET", "/api/status/e1", nil)
 		if signedIn {

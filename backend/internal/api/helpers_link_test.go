@@ -31,7 +31,7 @@ type helperRig struct {
 	t       *testing.T
 	rt      *Router
 	h       http.Handler
-	db      *sql.DB // the old copy (sessions, status until phase 3.10)
+	db      *sql.DB // the old copy (sessions)
 	sdb     *sql.DB // the new tables: the dashboards and their script tiles, the computers, their codes and Move keys
 	srv     *httptest.Server
 	session string

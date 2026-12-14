@@ -404,12 +404,8 @@ func TestLookOnlyRefusesFromAddressFetches(t *testing.T) {
 // The status checks don't run in the preview (status.Checker.LookOnly), so a tile's badge says so in the preview's
 // words, never the copy's stored result as if it were today's: one tile and a batch, signed in and out.
 func TestLookOnlyStatusBadgeSaysChecksAreOff(t *testing.T) {
-	_, h, db := setupTestRouterCfg(t, "", nil, nil, t.TempDir(), switchCopy, nil)
-	seed(t, db)
-	setTileCheck(t, db, "e1", true)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail, last_checked) VALUES ('e1', 'down', 'nothing answered at this address (connection refused)', '2026-11-01T10:00:00Z')`); err != nil {
-		t.Fatal(err)
-	}
+	_, h, storeDB := statusRouterWith(t, switchCopy)
+	putResult(t, storeDB, "e1", store.OutcomeRefused, 0, nil) // the copy's kept result, never shown as today's
 	c := newClient(t, h)
 	_, one := c.do(http.MethodGet, "/api/status/e1", nil)
 	_, batch := c.do(http.MethodGet, "/api/status?id=e1", nil)

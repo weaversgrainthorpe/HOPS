@@ -19,10 +19,10 @@ import (
 //
 //	GET /api/config (and ?dashboard=)    publicDoc
 //	GET /api/config/dashboard/{id}       publicDoc (loadPublicView)
-//	GET /api/status/{id}, /api/status    handleGetStatus, handleGetStatusBatch (statusOf)
 //
-// Script runs read the tables, which decide (an Admin only dashboard there is unknown to a viewer):
+// Status badges and script runs read the tables, which decide (an Admin only dashboard there is unknown to a viewer):
 //
+//	GET /api/status/{id}, /api/status    handleGetStatus, handleGetStatusBatch (statusesOf: store.CheckedTilesOf)
 //	POST /api/runs, GET /api/runs/tile   scriptTile (store.ScriptTileOn)
 //	GET /api/runs/computers              handleRunComputers (store.ScriptTilesOf)
 //	GET /api/runs?dashboardId=           handleRuns (dashboardHiddenFromViewer)
@@ -80,44 +80,6 @@ func everyDashboardAdminOnly(stored configdoc.Obj) bool {
 		}
 	}
 	return true
-}
-
-// viewerDoc is the old document (which the status checks and script runs still read until their phases) as the
-// caller may see it. Once the new tables hold the dashboards (phase 3.2: saves write there), who may see a
-// dashboard is the TABLES' answer: for anyone not signed in, a dashboard is kept only when the tables have it
-// and it isn't Admin only there, so a dashboard made Admin only (or deleted) by a new save is unknown to a
-// viewer at once (R17). err: the tables couldn't be read; the caller answers with that failure (never
-// "visible").
-func (r *Router) viewerDoc(ctx context.Context, doc configdoc.Obj, signedIn bool) (configdoc.Obj, error) {
-	doc = visibleDoc(doc, signedIn)
-	if signedIn || r.storeDB == nil || doc == nil {
-		return doc, nil
-	}
-	index, err := store.Index(ctx, r.storeDB)
-	if err != nil {
-		return nil, err
-	}
-	open := map[string]bool{}
-	for _, e := range index {
-		if !e.AdminOnly {
-			open[e.ID] = true
-		}
-	}
-	raw, _ := doc["dashboards"].([]any)
-	kept := make([]any, 0, len(raw))
-	for _, d := range raw {
-		if dm, ok := d.(configdoc.Obj); ok {
-			if id, _ := dm["id"].(string); open[id] {
-				kept = append(kept, d)
-			}
-		}
-	}
-	out := make(configdoc.Obj, len(doc))
-	for k, v := range doc {
-		out[k] = v
-	}
-	out["dashboards"] = kept
-	return out, nil
 }
 
 // dashboardHiddenFromViewer reports whether a caller who is not signed in must be answered as if

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -229,37 +228,6 @@ func TestNotices_DismissNeedsAuthAndCSRF(t *testing.T) {
 	}
 }
 
-// GET /api/status/{id} resolves with the same gate rule as the checker and
-// says which level decided: the tile itself, or the outermost Disabled gate.
-func TestGetStatus_GateSource(t *testing.T) {
-	router, db := setupTestRouterSeeded(t, statusFixture(t))
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, response_time) VALUES ('da-e', 'up', 12)`); err != nil {
-		t.Fatal(err)
-	}
-	get := func(id string) map[string]interface{} {
-		req := httptest.NewRequest("GET", "/api/status/"+id, nil)
-		w := httptest.NewRecorder()
-		router.ServeHTTP(w, req)
-		if w.Code != 200 {
-			t.Fatalf("status %s: %d %s", id, w.Code, w.Body.String())
-		}
-		var out map[string]interface{}
-		_ = json.Unmarshal(w.Body.Bytes(), &out)
-		return out
-	}
-	for id, want := range map[string][3]string{
-		"da-e": {"disabled", "dashboard", "da"}, // tile On under a Disabled dashboard: blocked, the cached result is not shown
-		"db-e": {"disabled", "tile", "db-e"},    // tile Off
-		"dc-e": {"unknown", "tile", "dc-e"},     // tile On under an Enabled dashboard, no result yet
-		"df-e": {"disabled", "tile", "df-e"},    // tile with no setting is Off
-	} {
-		got := get(id)
-		if fmt.Sprint(got["status"]) != want[0] || got["source"] != want[1] || got["sourceId"] != want[2] {
-			t.Errorf("%s: %v, want status=%s source=%s sourceId=%s", id, got, want[0], want[1], want[2])
-		}
-	}
-}
-
 // setTileCheck sets tile id's statusCheck.enabled in the stored document.
 func setTileCheck(t *testing.T, db *sql.DB, id string, on bool) {
 	t.Helper()
@@ -315,31 +283,6 @@ func captureSlog(t *testing.T) *bytes.Buffer {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	return &buf
-}
-
-// GET /api/status names a wrong-typed stored value: the tile is off with
-// source "invalid" and the offending level's id.
-func TestGetStatus_InvalidValueIsSurfaced(t *testing.T) {
-	router, db := setupTestRouterSeeded(t, statusFixture(t))
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dash, _, _ := configdoc.FindTile(doc, "dc-e")
-	tab := dash["tabs"].([]any)[0].(configdoc.Obj)
-	folder := tab["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
-	folder["statusChecksEnabled"] = "yes"
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest("GET", "/api/status/dc-e", nil)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	var got map[string]interface{}
-	_ = json.Unmarshal(w.Body.Bytes(), &got)
-	if w.Code != 200 || got["status"] != "disabled" || got["source"] != "invalid" || got["sourceId"] != folder["id"] {
-		t.Errorf("got %d %v, want disabled/invalid/%v", w.Code, got, folder["id"])
-	}
 }
 
 // No notice points at a page: the backup, one-time and tile-size
