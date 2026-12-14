@@ -18,21 +18,6 @@ import (
 // dashboard holds a picture, tested against the other walks; a nameless index entry's refusal; the edit-lease refusal
 // never names a dashboard by its id.
 
-// previewOf is the preview's "What it will leave out" for file, imported into a router with nothing stored.
-func previewOf(t *testing.T, file []byte) []string {
-	t.Helper()
-	router, _ := setupTestRouter(t)
-	code, prev := newClient(t, router).importFileWith(file, map[string]string{"preview": "true"})
-	if code != 200 {
-		t.Fatalf("preview: %d %v", code, prev)
-	}
-	lines := stringsOf(prev["notCarried"])
-	for _, l := range lines {
-		t.Logf("IMPORT preview line (What it will leave out): %s", l)
-	}
-	return lines
-}
-
 // The preview's two whole-file lines, exact (review r13, R13-1's text).
 const (
 	wantPreviewAssetsUnreadable = "The pictures in the file can't be read, so the import will add none of them. To bring them in, " +
