@@ -416,32 +416,6 @@ func TestRenewKeysAfterDamagedCopy(t *testing.T) {
 	}
 }
 
-// Re-review R2: a factory reset over a damaged database renews the keys and signs everyone
-// out only once the reset has succeeded, and its answer says so; a refused reset changes nothing.
-func damagedResetRig(t *testing.T) (*Router, http.Handler, *sql.DB, string, string) {
-	t.Helper()
-	dir := t.TempDir()
-	r, h, db := setupTestRouterInDir(t, dir)
-	// The file the damaged copy is taken from (the test database itself is in memory).
-	if err := os.WriteFile(filepath.Join(dir, "hops.db"), []byte("damaged"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	r.backupManager.RecordCheck(database.CheckResult{Outcome: database.CheckDamaged, Physical: "damaged", Full: true,
-		DamagedReason: "part of the database file can't be read correctly", CheckedAt: time.Now().UTC(), Count: 1,
-		Findings: []database.CheckFinding{{Kind: database.FindingDamaged, Text: "X."}}})
-	t.Cleanup(func() {
-		r.backupManager.RecordCheck(database.CheckResult{Outcome: database.CheckOK, Physical: "sound", Full: true, DataChecked: true, CheckedAt: time.Now().UTC()})
-	})
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS server_secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL)`); err != nil {
-		t.Fatal(err)
-	}
-	session, csrf := loginTestUserWithCSRF(t, h)
-	if _, err := db.Exec(`INSERT OR REPLACE INTO server_secrets (name, value) VALUES ('helper_update_hmac', randomblob(32))`); err != nil {
-		t.Fatal(err)
-	}
-	return r, h, db, session, csrf
-}
-
 func countKeysAndSignIns(t *testing.T, db *sql.DB) int {
 	t.Helper()
 	var n int
@@ -451,8 +425,11 @@ func countKeysAndSignIns(t *testing.T, db *sql.DB) int {
 	return n
 }
 
+// Re-review R2: a factory reset over a damaged database renews the keys and signs everyone
+// out only once the reset has succeeded, and its answer says so; a refused reset changes nothing.
+// On the tables (phase 3.9 b12u).
 func TestFactoryResetOverDamaged_RenewsAfterSuccessAndSaysSo(t *testing.T) {
-	_, h, db, session, csrf := damagedResetRig(t)
+	_, h, db, _, session, csrf := damagedResetRigTables(t)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("POST", "/api/config/reset", nil, session, csrf))
 	if w.Code != http.StatusOK {
@@ -472,19 +449,18 @@ func TestFactoryResetOverDamaged_RenewsAfterSuccessAndSaysSo(t *testing.T) {
 	}
 }
 
+// On the tables (phase 3.9 b12u): the dashboards are what a reset writes.
 func TestFactoryResetOverDamaged_RefusedChangesNothing(t *testing.T) {
-	_, h, db, session, csrf := damagedResetRig(t)
+	_, h, db, storeDB, session, csrf := damagedResetRigTables(t)
 	before := countKeysAndSignIns(t, db)
 	if before == 0 {
 		t.Fatal("setup: there must be keys and a sign-in")
 	}
-	// The reset itself fails (the layout can't be written).
-	if _, err := db.Exec(`CREATE TRIGGER t169_no_reset BEFORE UPDATE ON config BEGIN SELECT RAISE(ABORT, 'test: no reset'); END`); err != nil {
+	// The reset itself fails (the Sample dashboards can't be written).
+	if _, err := storeDB.Exec(`CREATE TRIGGER t169_no_reset_ins BEFORE INSERT ON dashboards BEGIN SELECT RAISE(ABORT, 'test: no reset'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`CREATE TRIGGER t169_no_reset_ins BEFORE INSERT ON config BEGIN SELECT RAISE(ABORT, 'test: no reset'); END`); err != nil {
-		t.Fatal(err)
-	}
+	dashboards := tablesDump(t, storeDB)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("POST", "/api/config/reset", nil, session, csrf))
 	if w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "nothing was changed") {
@@ -492,6 +468,9 @@ func TestFactoryResetOverDamaged_RefusedChangesNothing(t *testing.T) {
 	}
 	if after := countKeysAndSignIns(t, db); after != before {
 		t.Fatalf("a refused reset must change nothing (keys and sign-ins %d → %d)", before, after)
+	}
+	if tablesDump(t, storeDB) != dashboards {
+		t.Fatal("a refused reset changed the dashboards")
 	}
 }
 

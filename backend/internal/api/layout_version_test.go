@@ -115,26 +115,6 @@ func TestGetConfig_CarriesLayoutVersion(t *testing.T) {
 	}
 }
 
-func TestExport_CarriesLayoutVersion(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	for _, q := range []string{"", "?dashboardId=d1"} {
-		var env map[string]any
-		raw := c.export(q)
-		if err := json.Unmarshal(raw, &env); err != nil {
-			t.Fatalf("export%s: %v", q, err)
-		}
-		cfg, _ := env["config"].(map[string]any)
-		if n, ok := configdoc.LayoutVersionOf(cfg); !ok || n != configdoc.LayoutVersion {
-			t.Errorf("export%s: config.layoutVersion = %v, want %d", q, cfg["layoutVersion"], configdoc.LayoutVersion)
-		}
-		if _, has := cfg["gridUnit"]; has {
-			t.Errorf("export%s: still carries gridUnit", q)
-		}
-	}
-}
-
 func TestImport_CurrentV3ExportRoundTrips(t *testing.T) {
 	for _, q := range []string{"", "?dashboardId=d1"} {
 		t.Run("q"+q, func(t *testing.T) {

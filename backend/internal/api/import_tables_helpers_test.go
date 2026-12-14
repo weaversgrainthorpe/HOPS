@@ -381,3 +381,58 @@ func leaseSetupTables(t *testing.T) (*Router, http.Handler, *apiClient, *apiClie
 	b.ua = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
 	return r, h, a, b, clk
 }
+
+// damagedResetRigTables is damagedResetRig on the tables (phase 3.9 b12u): the database marked damaged by a full check
+// (as TestResetTablesOverDamagedRenewsKeysAndSaysSo marks it), a helper key, a sign-in; it returns the router, its
+// handler, HOPS's database, the store's, and the sign-in.
+func damagedResetRigTables(t *testing.T) (*Router, http.Handler, *sql.DB, *sql.DB, string, string) {
+	t.Helper()
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	if _, err := storeDB.Exec(`INSERT INTO db_health (id, last_full_check_at, last_full_check, damaged_at, damaged_found_by, damage_detail)
+  VALUES (1, 50, 'damaged', 55, 'full-check', 'page 7')
+  ON CONFLICT (id) DO UPDATE SET last_full_check = 'damaged', damaged_at = 55, damaged_found_by = 'full-check', damage_detail = 'page 7'`); err != nil {
+		t.Fatal(err)
+	}
+	session, csrf := loginTestUserWithCSRF(t, h)
+	if _, err := r.db.Exec(`CREATE TABLE IF NOT EXISTS server_secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.Exec(`INSERT OR REPLACE INTO server_secrets (name, value) VALUES ('helper_update_hmac', randomblob(32))`); err != nil {
+		t.Fatal(err)
+	}
+	return r, h, r.db, storeDB, session, csrf
+}
+
+// wireItemOfKind is the first item of the kind ("folder", "link", "note", "script") on a dashboard d as the tables
+// send it (tabs in order, a folder before what it holds), or nil.
+func wireItemOfKind(d map[string]any, kind string) map[string]any {
+	var found map[string]any
+	var walk func(items []any)
+	walk = func(items []any) {
+		for _, x := range items {
+			it, _ := x.(map[string]any)
+			if found == nil && it["kind"] == kind {
+				found = it
+			}
+			if f, ok := it["folder"].(map[string]any); ok {
+				ff, _ := f["items"].([]any)
+				walk(ff)
+			}
+		}
+	}
+	tabs, _ := d["tabs"].([]any)
+	for _, t := range tabs {
+		tm, _ := t.(map[string]any)
+		items, _ := tm["items"].([]any)
+		walk(items)
+	}
+	return found
+}
+
+// saveWire saves the dashboard d (as wireOf read it) through the tables' save, failing the test if it is refused.
+func saveWire(t *testing.T, h http.Handler, session, csrf string, d map[string]any) {
+	t.Helper()
+	if code, resp := send(t, h, http.MethodPut, "/api/dashboards/"+fmt.Sprint(d["id"]), saveBody(d, d["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, resp)
+	}
+}

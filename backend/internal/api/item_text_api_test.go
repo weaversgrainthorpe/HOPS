@@ -24,34 +24,28 @@ func textNode(doc configdoc.Obj, dashIdx int, kind string) configdoc.Obj {
 }
 
 func TestExportImport_KeepsTextColourAndFolderDescription(t *testing.T) {
-	for _, q := range []string{""} {
-		t.Run("q"+q, func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			seed(t, db)
-			doc := storedDoc(t, db)
-			textNode(doc, 0, "folder")["description"] = "Films and TV"
-			textNode(doc, 0, "folder")["textColor"] = "light"
-			textNode(doc, 0, "tile")["textColor"] = "dark"
-			if err := configdoc.Save(db, doc); err != nil {
-				t.Fatal(err)
-			}
-			if code, resp := c.importFile(c.export(q)); code != 200 {
-				t.Fatalf("import: %d %v", code, resp)
-			}
-			after := storedDoc(t, db)
-			ds := dashList(after)
-			if len(ds) != 2 {
-				t.Fatalf("dashboards %d, want 2 (the original and the import)", len(ds))
-			}
-			f, tile := textNode(after, 1, "folder"), textNode(after, 1, "tile")
-			if f["description"] != "Films and TV" || f["textColor"] != "light" {
-				t.Errorf("imported folder lost its fields: %v", f)
-			}
-			if tile["textColor"] != "dark" {
-				t.Errorf("imported tile textColor = %v, want dark", tile["textColor"])
-			}
-		})
+	// On the tables (phase 3.9 b12u): saved through the tables' save, the export imported as Keep both.
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, router)
+	session, csrf := loginTestUserWithCSRF(t, router)
+	d := wireOf(t, router, session, "d1")
+	wireItemOfKind(d, "folder")["description"] = "Films and TV"
+	wireItemOfKind(d, "folder")["textColor"] = "light"
+	wireItemOfKind(d, "link")["textColor"] = "dark"
+	saveWire(t, router, session, csrf, d)
+	if code, resp := chooseTables(t, c, c.export("?scope=dashboards"), "keep"); code != 200 {
+		t.Fatalf("import: %d %v", code, resp)
+	}
+	ds := exportedDashboards(t, c)
+	if len(ds) != 2 {
+		t.Fatalf("dashboards %d, want 2 (the original and the import)", len(ds))
+	}
+	f, tile := wireItemOfKind(ds[1], "folder"), wireItemOfKind(ds[1], "link")
+	if f["description"] != "Films and TV" || f["textColor"] != "light" {
+		t.Errorf("imported folder lost its fields: %v", f)
+	}
+	if tile["textColor"] != "dark" {
+		t.Errorf("imported tile textColor = %v, want dark", tile["textColor"])
 	}
 }
 
