@@ -397,7 +397,7 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 		name, path, err := taken.Place(strings.TrimSpace(d.Name), d.Path)
 		if err != nil {
 			return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: every name like %q is taken. Rename some of those "+
-				"dashboards on Settings › Dashboards, then try again.", d.Name))
+				"dashboards on Settings › Dashboards, then try again.", strings.TrimSpace(d.Name)))
 		}
 		d.Name, d.Path = name, path
 		if ae := dashboardBounds(d, prev); ae != nil {

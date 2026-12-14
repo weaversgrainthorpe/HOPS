@@ -1057,6 +1057,11 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	// A start-up that failed or was refused (HOPS didn't change the data) never offers a reset as its way out, so a
+	// reset is refused too, as export and import are: it would delete every dashboard HOPS refused to change.
+	if !r.migrationGuard(w, req) {
+		return
+	}
 	if r.storeDB == nil {
 		slog.Error("factory reset: asked of a router without its tables", "component", "api")
 		writeJSONError(w, scanNoTablesWords("Couldn't do the factory reset"), http.StatusInternalServerError)

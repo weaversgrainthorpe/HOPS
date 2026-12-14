@@ -38,7 +38,9 @@ func (r *Router) handleResetTables(w http.ResponseWriter, req *http.Request) {
 	if done.DamagedCopy != "" {
 		// Its own notice, as the old code's reset raised (the copy is listed on Settings › Backups); the keys' words
 		// are added to it.
-		r.backupManager.NoteDamagedCopyKept(database.FactoryResetReason, done.DamagedCopyWhole)
+		if r.backupManager != nil {
+			r.backupManager.NoteDamagedCopyKept(database.FactoryResetReason, done.DamagedCopyWhole)
+		}
 		answer["resetWarning"] = r.renewKeysAfterDamagedCopy()
 	}
 	writeJSON(w, answer)
