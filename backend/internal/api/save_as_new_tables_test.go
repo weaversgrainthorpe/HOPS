@@ -1,10 +1,12 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -139,5 +141,47 @@ func TestTablesSaveAsNewRefusals(t *testing.T) {
 	}
 	if rows := backupRows(backupsListed(t, h, session)); len(rows) != 0 {
 		t.Fatalf("a refusal made a backup: %v", rows)
+	}
+}
+
+// Phase 3.9 b13d (controller): Save as a new dashboard keeps the name the reader gave when it fits, shortening the
+// original's part only as Duplicate does (nameFitting), so the number HOPS adds never pushes it past the limit.
+// Save as a new dashboard from a dashboard named with the most characters HOPS allows: the draft's name clashes with
+// its original's, so the new one is numbered, and the original's part loses letters from its end so the numbered name
+// fits (Duplicate's rule): saved, not refused.
+func TestSaveAsNewFromANameOfTheMostAllowed(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	full := strings.Repeat("é", MaxDashboardNameRunes-3) + "end" // exactly 200 characters
+	d := wireOf(t, h, session, "d1")
+	d["name"] = full
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("rename to 200 characters: %d %v", code, body)
+	}
+	draft := wireOf(t, h, session, "d1")
+	code, body := send(t, h, http.MethodPost, "/api/dashboards", saveAsNewBody(draft), session, csrf)
+	want := strings.Repeat("é", MaxDashboardNameRunes-4) + " (2)"
+	if code != http.StatusOK || body["name"] != want || body["path"] != "/d1-2" {
+		t.Fatalf("save as new: %d %v\nwant the name %q", code, body, want)
+	}
+	if n := utf8.RuneCountInString(fmt.Sprint(body["name"])); n != MaxDashboardNameRunes {
+		t.Fatalf("%d characters", n)
+	}
+	// Again: the next free one, still within the limit.
+	code, body = send(t, h, http.MethodPost, "/api/dashboards", saveAsNewBody(draft), session, csrf)
+	if want := strings.Repeat("é", MaxDashboardNameRunes-4) + " (3)"; code != http.StatusOK || body["name"] != want || body["path"] != "/d1-3" {
+		t.Fatalf("again: %d %v", code, body)
+	}
+	// A name of 196 characters fits with its number whole: kept as given ("(4)": the addresses /d1-2 and /d1-3 are
+	// the copies').
+	d = wireOf(t, h, session, "d1")
+	short := strings.Repeat("a", MaxDashboardNameRunes-4)
+	d["name"] = short
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("rename to 196 characters: %d %v", code, body)
+	}
+	code, body = send(t, h, http.MethodPost, "/api/dashboards", saveAsNewBody(wireOf(t, h, session, "d1")), session, csrf)
+	if code != http.StatusOK || body["name"] != short+" (4)" || body["path"] != "/d1-4" {
+		t.Fatalf("196 characters: %d %v", code, body)
 	}
 }

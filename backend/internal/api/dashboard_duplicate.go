@@ -84,23 +84,35 @@ func duplicateDashboard(stored, src configdoc.Obj) (configdoc.Obj, *apiError) {
 	return nd, nil
 }
 
-// copyNameFitting is the copy rule's name for a copy of `name`, kept within
-// MaxDashboardNameRunes: a long original loses letters from the end of its own part, never the
-// "(Copy N)" ending, and the result is still a name no dashboard uses.
+// copyNameFitting is the copy rule's name for a copy of `name`, kept within MaxDashboardNameRunes (nameFitting): a
+// long original loses letters from the end of its own part, never the "(Copy N)" ending, and the result is still a
+// name no dashboard uses.
 func copyNameFitting(name string, taken map[string]bool) string {
-	c := copyName(name, taken, true)
+	if c := copyName(name, taken, true); utf8.RuneCountInString(c) <= MaxDashboardNameRunes {
+		return c
+	}
+	own := strings.TrimRight(copyEnding.ReplaceAllString(strings.TrimSpace(name), ""), " \t")
+	return nameFitting(own, func(own string) string { return copyName(own, taken, true) })
+}
+
+// nameFitting is made(own), the name HOPS makes from own (the original's part of it) for a new dashboard, kept within
+// MaxDashboardNameRunes: when it is longer, own loses letters from its end (never what made adds, such as "(Copy 2)"
+// or "(2)"), and made is asked again, until the name fits. The one rule for it (tenet 12): Duplicate's copy name and
+// Save as a new dashboard's numbered name both take it.
+func nameFitting(own string, made func(own string) string) string {
+	c := made(own)
 	for {
 		over := utf8.RuneCountInString(c) - MaxDashboardNameRunes
 		if over <= 0 {
 			return c
 		}
-		base := []rune(strings.TrimRight(copyEnding.ReplaceAllString(strings.TrimSpace(name), ""), " \t"))
-		keep := len(base) - over
-		if keep < 1 {
-			keep = 1
+		base := []rune(own)
+		keep := max(len(base)-over, 1)
+		if keep >= len(base) {
+			return c // nothing of own left to take: what made adds is itself too long (never so for HOPS's endings)
 		}
-		name = strings.TrimRight(string(base[:keep]), " \t")
-		c = copyName(name, taken, true)
+		own = strings.TrimRight(string(base[:keep]), " \t")
+		c = made(own)
 	}
 }
 

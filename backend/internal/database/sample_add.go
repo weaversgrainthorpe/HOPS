@@ -256,6 +256,17 @@ func (t *SampleTaken) Taken(name, path string) (nameTaken, pathTaken bool) {
 // When the address is under one of HOPS's own pages, the number goes on its first part ("/admin/x" -> "/admin-2/x"):
 // on the end it would still be under that page (phase 3.9 b12w, as the old import did).
 func (t *SampleTaken) Place(name, path string) (string, string, error) {
+	n, p, err := t.Free(name, path)
+	if err != nil {
+		return "", "", err
+	}
+	t.AddDashboard(n, p)
+	return n, p, nil
+}
+
+// Free is the pair Place gives name and path, without recording it as taken (Save as a new dashboard tries a shorter
+// name with it when the numbered one is longer than a dashboard's name may be).
+func (t *SampleTaken) Free(name, path string) (string, string, error) {
 	n, p := name, path
 	for i := 2; t.names[strings.ToLower(strings.TrimSpace(n))] || t.paths[pathKey(p)] || configdoc.HOPSPageOf(p) != ""; i++ {
 		if i > 50 {
@@ -263,7 +274,6 @@ func (t *SampleTaken) Place(name, path string) (string, string, error) {
 		}
 		n, p = fmt.Sprintf("%s (%d)", name, i), numberedPath(path, i)
 	}
-	t.AddDashboard(n, p)
 	return n, p, nil
 }
 

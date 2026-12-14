@@ -394,7 +394,15 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 		for _, e := range index {
 			taken.AddDashboard(e.Name, e.Path)
 		}
-		name, path, err := taken.Place(strings.TrimSpace(d.Name), d.Path)
+		// The draft's name, or the next free one; when "(2)" makes that too long, the draft's part is shortened as
+		// Duplicate's is (nameFitting), so a name that fits is never refused for the number HOPS adds.
+		var path string
+		var err error
+		name := nameFitting(strings.TrimSpace(d.Name), func(own string) string {
+			var n string
+			n, path, err = taken.Free(own, d.Path)
+			return n
+		})
 		if err != nil {
 			return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: every name like %q is taken. Rename some of those "+
 				"dashboards on Settings › Dashboards, then try again.", strings.TrimSpace(d.Name)))
