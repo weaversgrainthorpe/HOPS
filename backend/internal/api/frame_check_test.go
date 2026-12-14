@@ -71,8 +71,8 @@ func TestFrameCheck_SaysWhetherASiteOpensInsideHOPS(t *testing.T) {
 	}
 	closed := ln.Addr().String()
 	ln.Close()
-	r, h, db := setupTestRouterCore(t, scanFixtureJSON(srv.URL, closed), nil, nil, t.TempDir())
-	r.SetLinkScanner(status.NewChecker(db, r.settings))
+	r, h, _ := setupTestRouterCore(t, scanFixtureJSON(srv.URL, closed), nil, nil, t.TempDir())
+	r.SetLinkScanner(status.NewChecker(settingsDBOf(t, r), r.settings))
 	tok, csrf := loginTestUserWithCSRF(t, h)
 
 	if code, v := frameCall(t, h, tok, csrf, "http://192.168.1.5:8080", srv.URL+"/deny"); code != 200 || v.State != status.FrameRefuses {
@@ -142,8 +142,11 @@ func TestCheckAll_ListsInsideHOPSTilesThatWontOpen(t *testing.T) {
 	}
 	closed := ln.Addr().String()
 	ln.Close()
-	r, h, db := setupTestRouterCore(t, insideFixtureJSON(srv.URL, closed), nil, nil, t.TempDir())
-	r.SetLinkScanner(status.NewChecker(db, r.settings))
+	fixture := insideFixtureJSON(srv.URL, closed)
+	r, h, _ := setupTestRouterCore(t, fixture, nil, nil, t.TempDir())
+	storeDB := settingsDBOf(t, r)
+	seedScanFixture(t, storeDB, fixture)
+	r.SetLinkScanner(status.NewChecker(storeDB, r.settings))
 	t.Cleanup(r.stopLinkScan)
 	tok, csrf := loginTestUserWithCSRF(t, h)
 	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)

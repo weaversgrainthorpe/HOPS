@@ -7,11 +7,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Probes in these tests only reach local httptest servers or a closed local
@@ -38,10 +41,37 @@ func scanRouter(t *testing.T, handler http.HandlerFunc) (*Router, http.Handler, 
 	}
 	closed := ln.Addr().String()
 	ln.Close()
-	r, h, db := setupTestRouterCore(t, scanFixtureJSON(srv.URL, closed), nil, nil, t.TempDir())
-	r.SetLinkScanner(status.NewChecker(db, r.settings))
+	fixture := scanFixtureJSON(srv.URL, closed)
+	r, h, _ := setupTestRouterCore(t, fixture, nil, nil, t.TempDir())
+	storeDB := settingsDBOf(t, r)
+	seedScanFixture(t, storeDB, fixture)
+	r.SetLinkScanner(status.NewChecker(storeDB, r.settings))
 	t.Cleanup(r.stopLinkScan)
-	return r, h, db
+	return r, h, storeDB
+}
+
+// seedScanFixture saves the dashboards of configJSON into the tables of storeDB, converted as an upgrade would
+// (store.ConvertAndSave), so Check all links reads them where HOPS keeps them.
+func seedScanFixture(t *testing.T, storeDB *sql.DB, configJSON string) {
+	t.Helper()
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(configJSON), &doc); err != nil {
+		t.Fatalf("fixture json: %v", err)
+	}
+	pics := store.NewPictures(filepath.Join(t.TempDir(), "pictures"))
+	if err := pics.WithPictures(t.Context(), storeDB, func(tx *sql.Tx, add *store.Adder) error {
+		_, _, err := store.ConvertAndSave(t.Context(), tx, add, doc, noScanPictures{})
+		return err
+	}); err != nil {
+		t.Fatalf("ConvertAndSave: %v", err)
+	}
+}
+
+// noScanPictures is a conversion's old pictures when the fixture has none.
+type noScanPictures struct{}
+
+func (noScanPictures) Picture(string, string) (store.OldPicture, bool, error) {
+	return store.OldPicture{}, false, nil
 }
 
 func scanCall(t *testing.T, h http.Handler, method, id, tok, csrf string) (int, scanView) {
@@ -106,15 +136,13 @@ func TestCheckAll_ReportsFailuresAndWhatWasNotChecked(t *testing.T) {
 	if v.NotChecked.Notes != 1 || v.NotChecked.Blocked != 0 || v.FinishedAt == "" {
 		t.Errorf("not checked = %+v", v.NotChecked)
 	}
-	// Nothing went into the failure history or the status cache.
-	for _, table := range []string{"status_failing", "status_cache"} {
-		var n int
-		if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		if n != 0 {
-			t.Errorf("%s has %d rows after a scan", table, n)
-		}
+	// Nothing went into the tiles' status results (or their failure history).
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM tile_status").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("tile_status has %d rows after a scan", n)
 	}
 }
 

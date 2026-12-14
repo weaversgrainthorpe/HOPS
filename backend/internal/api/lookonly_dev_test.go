@@ -339,8 +339,8 @@ func TestLookOnlyRefusesTheInsideHOPSCheck(t *testing.T) {
 	var hits atomic.Int32
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
 	t.Cleanup(site.Close)
-	r, h, _ := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
-	r.SetLinkScanner(status.NewChecker(r.db, r.settings))
+	r, h, storeDB := tablesInstallCfg(t, "v2_basic.v31.json", switchCopy)
+	r.SetLinkScanner(status.NewChecker(storeDB, r.settings))
 	session, csrf := loginTestUserWithCSRF(t, h)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/frame-check", strings.NewReader(`{"url":"`+site.URL+`/"}`), session, csrf))
