@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -137,16 +136,9 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 	same("Check these", failed, wantFailed)
 	same("Nothing to do", unused, wantUnused)
 
-	// HOPS couldn't save it in its data folder (the icons folder is a file).
-	dir2 := t.TempDir()
-	r2, _, _ := setupTestRouterInDir(t, dir2)
-	_ = os.RemoveAll(filepath.Join(dir2, "icons"))
-	if err := os.WriteFile(filepath.Join(dir2, "icons"), []byte("not a folder"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, lines = r2.restoreAssetsTracked(map[string]interface{}{"assets": map[string]interface{}{
-		"/icons/broken.png": b64(pngBytes(t)),
-	}}, picturesDoc(), nil)
+	// The "HOPS couldn't save it in its data folder" case is retired here (phase 3.9 b12m): on the tables a picture
+	// HOPS can't write fails the whole import, nothing changed, said in the import's words
+	// (TestImportTablesPictureHOPSCantSaveChangesNothing).
 	// Only broken.png's line here: every other picture of picturesDoc is in neither of the file's lists (R13-2's lines).
 	brokenOnly := func(lines []string) (out []string) {
 		for _, l := range lines {
@@ -156,23 +148,13 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 		}
 		return out
 	}
-	failed = brokenOnly(lines.checkThese())
-	want := `The icon "broken.png" couldn't be added: HOPS couldn't save it in its data folder. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
-		iconUpload + "the tile's pencil, and click Edit icon."
-	for _, l := range failed {
-		t.Logf("IMPORT line (a picture of the file HOPS couldn't save, under Check these): %s", l)
-	}
-	if len(failed) != 1 || failed[0] != want {
-		t.Errorf("couldn't save:\n got %q\nwant %q", failed, want)
-	}
-
 	// Used on two dashboards, by a tile and a folder: each dashboard opened, each place's pencil named.
 	two := picturesDoc()
 	two = append(two, configdoc.Obj{"id": "work", "name": "Work", "path": "/work", "tabs": []any{configdoc.Obj{"id": "w1", "name": "Desk",
 		"root": configdoc.Obj{"children": []any{configdoc.Obj{"id": "f9", "kind": "folder", "name": "Cams", "iconUrl": "/icons/broken.png", "content": configdoc.Obj{"children": []any{}}}}}}}})
 	_, lines = r.restoreAssetsTracked(map[string]interface{}{"assets": map[string]interface{}{"/icons/broken.png": damaged}}, two, nil)
 	failed = brokenOnly(lines.checkThese())
-	want = `The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
+	want := `The icon "broken.png" couldn't be added: its copy in the file is damaged. Dashboard "Home", tab "Main": the tile "Router" now shows HOPS's plain icon. ` +
 		`Dashboard "Work", tab "Desk": the folder "Cams" now shows HOPS's plain icon. To use the picture, add it with Upload icons on Settings › Icons, then open ` +
 		"each dashboard, click the pencil in the top bar, then the tile's pencil or the folder's pencil, and click Edit icon."
 	for _, l := range failed {
@@ -370,5 +352,44 @@ func TestImportDialogLeadIsCounted(t *testing.T) {
 		`because /d1 is already taken); skipped 1 dashboard, "Old"`
 	if got := s.line(); got != want {
 		t.Errorf("line:\n got %q\nwant %q", got, want)
+	}
+}
+
+// TestImportPictureLinesSayWhereTheyWereUsed's "HOPS couldn't save it in its data folder" case, on the tables (phase
+// 3.9 b12m): the pictures come in through the door in the import's one transaction, so a picture HOPS can't write into
+// its data folder fails the whole import: nothing is changed, and the answer says so in the import's own words, never
+// a raw error (as TestImportTablesBrokenIconsChangeNothing for HOPS's own icons). There is no per-picture line to say:
+// nothing was imported.
+func TestImportTablesPictureHOPSCantSaveChangesNothing(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
+		tile["iconUrl"] = "/icons/broken.png"
+		cfg["assets"] = map[string]interface{}{"/icons/broken.png": map[string]interface{}{
+			"contentType": "image/png", "data": base64.StdEncoding.EncodeToString(distinctPNG(t, 9))}}
+	})
+	dir := r.pictureStore().Dir()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := tablesDump(t, db)
+	code, resp := newClient(t, h).importFile(file)
+	all, _ := json.Marshal(resp)
+	t.Logf("IMPORT answer (a picture HOPS can't save in its data folder): %d %s", code, all)
+	if code < 400 || resp["success"] == true {
+		t.Errorf("the import went ahead: %d %s", code, all)
+	}
+	if !strings.Contains(string(all), "Couldn't import the file, nothing was changed.") {
+		t.Errorf("the answer doesn't say nothing was imported: %s", all)
+	}
+	for _, raw := range []string{"not a directory", "open ", "mkdir", "sql:", dir} {
+		if strings.Contains(string(all), raw) {
+			t.Errorf("the answer holds %q: %s", raw, all)
+		}
+	}
+	if after := tablesDump(t, db); after != before {
+		t.Error("the failed import changed the dashboards")
 	}
 }
