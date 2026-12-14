@@ -418,21 +418,21 @@ func TestV3Routes_MigrationFailed503(t *testing.T) {
 }
 
 func TestReservedIDs_ImportRenames(t *testing.T) {
-	router, db := setupTestRouter(t)
+	// On the tables (phase 3.9 b12w): every imported dashboard gets an id of HOPS's own, never the file's.
+	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	seed(t, db)
 	imp := []byte(`{"dashboards":[{"id":"order","name":"O","path":"/o","order":0,"tabs":[{"id":"t9","name":"T","order":0,
 	  "groups":[{"id":"g9","name":"G","order":0,"entries":[{"id":"e9","name":"A","url":"https://a","order":0}]}]}]},
 	  {"id":"transfer","name":"T","path":"/t","order":1,"tabs":[]}]}`)
 	if code, resp := c.importFile(imp); code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	all := storedDashboards(storedDoc(t, db))
-	if all["order"] != nil || all["transfer"] != nil {
-		t.Fatalf("reserved ids stored: %v", all)
-	}
 	names := map[string]bool{}
-	for _, d := range all {
+	for _, x := range fileDashboards(exportAllOf(t, r)) {
+		d := x.(map[string]any)
+		if d["id"] == "order" || d["id"] == "transfer" {
+			t.Fatalf("reserved id stored: %v", d)
+		}
 		names[fmt.Sprint(d["name"])] = true
 	}
 	if !names["O"] || !names["T"] {
