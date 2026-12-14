@@ -1,7 +1,7 @@
 /**
- * Status checks: the gates of the backend's configdoc.EffectiveStatusChecks, so the dialogs can say
- * what a setting does while it is still a draft. Which tiles are checked is decided by the server
- * (its resolver runs every case of backend/internal/configdoc/testdata/status_checks_cases.json);
+ * Status checks: the server's gates, so the dialogs can say what a setting does while it is still a
+ * draft. Which tiles are checked is decided by the server (store.CheckedTiles runs every case of
+ * backend/internal/store/testdata/status_checks_cases.json, and so does this file's test);
  * the dialogs show its answers.
  *
  * Only link tiles are checked. A tile is On (its link's statusCheck true) or Off.
@@ -77,6 +77,8 @@ export interface Block {
  * The gates above a level: null when they are all Enabled (the level is allowed), a Block when one
  * stops it, or undefined when the answer needs `base` and it is not known yet — never a guess.
  * `skipDashboard` leaves the dashboard gate out (the dashboard's own dialog asks what is above it).
+ * With tileSetting, twin of the server's store.CheckedTiles gates (backend/internal/store/status_tiles.go);
+ * shared cases: backend/internal/store/testdata/status_checks_cases.json.
  */
 export function gatesAbove(
   base: DashboardBase | null,

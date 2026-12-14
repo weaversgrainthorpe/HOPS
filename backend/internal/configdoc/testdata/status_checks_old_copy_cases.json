@@ -1,0 +1,12 @@
+[
+  {"name": "all open, tile null -> off/tile", "global": true, "dashboardOverride": null, "tab": null, "folders": [], "tile": null, "want": {"on": false, "source": "tile"}},
+  {"name": "all open, tile absent -> off/tile", "global": true, "dashboardOverride": null, "tab": null, "folders": [], "tile": "absent", "want": {"on": false, "source": "tile"}},
+  {"name": "all open, tile without enabled -> off/tile", "global": true, "dashboardOverride": null, "tab": null, "folders": [], "tile": "noEnabled", "want": {"on": false, "source": "tile"}},
+  {"name": "gates true are the same as absent", "global": true, "dashboardOverride": true, "tab": true, "folders": [true], "tile": true, "want": {"on": true, "source": "tile"}},
+  {"name": "disabled gate, tile absent -> blocked by the gate", "global": true, "dashboardOverride": false, "tab": null, "folders": [], "tile": "absent", "want": {"on": false, "source": "dashboard"}},
+  {"name": "deep nesting with absent and true gates, tile on", "global": true, "dashboardOverride": null, "tab": null, "folders": [null, true, null, true], "tile": true, "want": {"on": true, "source": "tile"}},
+  {"name": "invalid tile value -> off/invalid (tile)", "global": true, "dashboardOverride": null, "tab": null, "folders": [], "tile": "invalid", "want": {"on": false, "source": "invalid", "sourceId": "x"}},
+  {"name": "invalid folder under a tile switched on -> off/invalid (that folder)", "global": true, "dashboardOverride": null, "tab": null, "folders": [true, "invalid"], "tile": true, "want": {"on": false, "source": "invalid", "sourceId": "f1"}},
+  {"name": "invalid tab, everything else open -> off/invalid (tab)", "global": true, "dashboardOverride": true, "tab": "invalid", "folders": [true], "tile": true, "want": {"on": false, "source": "invalid", "sourceId": "t"}},
+  {"name": "invalid value outranks a disabled gate", "global": false, "dashboardOverride": false, "tab": null, "folders": ["invalid"], "tile": true, "want": {"on": false, "source": "invalid", "sourceId": "f0"}}
+]

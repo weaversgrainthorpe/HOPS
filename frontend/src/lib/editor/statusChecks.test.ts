@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import checkableCases from '../../../../backend/internal/store/testdata/checkable_tile_cases.json';
+import gateCases from '../../../../backend/internal/store/testdata/status_checks_cases.json';
 import {
   dashboardBase, isCheckableTile, tileSetting, gateSetting, gatesAbove, gatePlace, levelNameIn,
   disabledTooltip, tileMayBeChecked
@@ -102,5 +103,25 @@ describe('isCheckableTile: the shared cases (checkable_tile_cases.json)', () => 
   it("gives the server's answer for every case", () => {
     expect(checkableCases.cases.length).toBeGreaterThan(0);
     for (const c of checkableCases.cases) expect(isCheckableTile(c.tile as never), JSON.stringify(c.tile)).toBe(c.want);
+  });
+});
+
+// THE gate rule's shared cases, run by the server's store.CheckedTiles test too (decision 16):
+// backend/internal/store/testdata/status_checks_cases.json (conventions in its README). gatesAbove names the
+// outermost Disabled gate; with none, the tile's own setting decides.
+describe('gatesAbove and tileSetting: the shared gate cases (status_checks_cases.json)', () => {
+  it('has cases', () => expect(gateCases.length).toBeGreaterThan(0));
+  it.each(gateCases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    const base = { dashboardId: 'd', global: c.global, dashboard: c.dashboard };
+    const tab = { id: 't', stopsStatusChecks: !c.tab };
+    const folders = c.folders.map((enabled, i) => ({ id: `f${i}`, folder: { stopsStatusChecks: !enabled } }));
+    const block = gatesAbove(base, tab, folders);
+    const got = block
+      ? { on: false, source: block.source as string, sourceId: block.sourceId }
+      : { on: tileSetting({ link: { statusCheck: c.tile } }) === 'on', source: 'tile', sourceId: 'x' };
+    const want = c.want as { on: boolean; source: string; sourceIdx?: number };
+    const wantId =
+      want.source === 'folder' ? `f${want.sourceIdx}` : ({ global: '', dashboard: 'd', tab: 't', tile: 'x' } as Record<string, string>)[want.source];
+    expect(got).toEqual({ on: want.on, source: want.source, sourceId: wantId });
   });
 });

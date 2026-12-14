@@ -11,7 +11,8 @@ import (
 // never a panic. Seeds are the synthetic testdata documents (never real
 // exports). Run as a normal test, the seeds are checked.
 func FuzzMigrateVerify(f *testing.F) {
-	for _, name := range []string{"v2_basic.json", "v2_dup_ids.json", "v2_messy.json", "v3_showcase_export.json", "folder_min_cases.json", "status_checks_cases.json"} {
+	for _, name := range []string{"v2_basic.json", "v2_dup_ids.json", "v2_messy.json", "v3_showcase_export.json", "folder_min_cases.json", "status_checks_old_copy_cases.json",
+		"../../store/testdata/status_checks_cases.json"} {
 		b, err := os.ReadFile("testdata/" + name)
 		if err != nil {
 			f.Fatal(err)

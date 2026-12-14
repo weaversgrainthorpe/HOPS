@@ -11,10 +11,16 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// statusCase is one row of testdata/status_checks_cases.json, the resolver
-// matrix shared with the frontend's resolver test; its conventions (null
-// levels, the tile forms, the fixed ids d / t / f0..fN / x) are in
-// testdata/status_checks_cases.README.md.
+// statusCase is one row of the old copy's own gate cases,
+// testdata/status_checks_old_copy_cases.json: the forms only the old copy can
+// hold. Conventions: global true/false; dashboardOverride, tab and each of
+// folders (outermost first) false = Disabled, true or null (the key absent) =
+// Enabled, "invalid" = the wrong-typed value "yes"; tile true / false / null
+// (statusCheck.enabled), "absent" (no statusCheck), "noEnabled" (statusCheck
+// with no enabled) or "invalid" (enabled "yes"); fixed ids d / t / f0..fN / x;
+// sourceId is "" for global, d / t / x, f<sourceIdx> for a folder, or given.
+// The matrix every side shares, in the tables' typed form, is
+// ../store/testdata/status_checks_cases.json (sharedStatusCases).
 type statusCase struct {
 	Name              string            `json:"name"`
 	Global            bool              `json:"global"`
@@ -32,7 +38,7 @@ type statusCase struct {
 
 func loadStatusCases(t *testing.T) []statusCase {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/status_checks_cases.json")
+	raw, err := os.ReadFile("testdata/status_checks_old_copy_cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,9 +47,60 @@ func loadStatusCases(t *testing.T) []statusCase {
 		t.Fatal(err)
 	}
 	if len(cases) == 0 {
-		t.Fatal("status_checks_cases.json has no cases")
+		t.Fatal("status_checks_old_copy_cases.json has no cases")
 	}
-	return cases
+	return append(cases, sharedStatusCases(t)...)
+}
+
+// sharedStatusCases is the shared gate matrix (the tables' typed form, run by store.CheckedTiles and the browser's
+// gatesAbove too) in the old copy's form: a gate that is true is absent here, so both spellings stay covered
+// (the old copy's own cases have true and null).
+func sharedStatusCases(t *testing.T) []statusCase {
+	t.Helper()
+	raw, err := os.ReadFile("../store/testdata/status_checks_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var typed []struct {
+		Name      string `json:"name"`
+		Global    bool   `json:"global"`
+		Dashboard bool   `json:"dashboard"`
+		Tab       bool   `json:"tab"`
+		Folders   []bool `json:"folders"`
+		Tile      bool   `json:"tile"`
+		Want      struct {
+			On        bool   `json:"on"`
+			Source    string `json:"source"`
+			SourceIdx *int   `json:"sourceIdx"`
+		} `json:"want"`
+	}
+	if err := json.Unmarshal(raw, &typed); err != nil {
+		t.Fatal(err)
+	}
+	if len(typed) == 0 {
+		t.Fatal("the shared status_checks_cases.json has no cases")
+	}
+	gate := func(enabled bool) json.RawMessage {
+		if enabled {
+			return json.RawMessage("null")
+		}
+		return json.RawMessage("false")
+	}
+	out := make([]statusCase, 0, len(typed))
+	for _, c := range typed {
+		sc := statusCase{Name: "shared: " + c.Name, Global: c.Global, Tab: gate(c.Tab),
+			Tile: json.RawMessage(strconv.FormatBool(c.Tile))}
+		if !c.Dashboard {
+			off := false
+			sc.DashboardOverride = &off
+		}
+		for _, f := range c.Folders {
+			sc.Folders = append(sc.Folders, gate(f))
+		}
+		sc.Want.On, sc.Want.Source, sc.Want.SourceIdx = c.Want.On, c.Want.Source, c.Want.SourceIdx
+		out = append(out, sc)
+	}
+	return out
 }
 
 func TestEffectiveStatusChecks_SharedMatrix(t *testing.T) {
