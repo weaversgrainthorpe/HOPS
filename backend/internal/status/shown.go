@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"regexp"
 	"strconv"
 	"syscall"
 	"time"
@@ -13,17 +12,12 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
-// The text a tile's status badge shows (status_cache.detail, served by
-// /api/status): plain words, never a Go error. A lower-case clause follows
-// the badge's own word ("Offline: the site didn't answer, as nothing is listening at that address"); a
-// sentence that starts with a capital letter stands alone ("Not checked: …").
-// The Dead links report's "Last error" (status_failing.last_error) is the same
-// words with the status word (reportWords); the raw error, when no plain cause
-// is known, is in the log, once.
-//
-// Replaced by Fact (fact.go): a result is kept as a fact and its words are made from it for each reader. shown's
-// text, PublicDetail and reportWords go when their callers move to the tables (phase 3.10 b3/b4), or at 3.12; the
-// word constants here stay, as Fact's words.
+// The words of a check's causes. The badge, Dead links and Check all links make their words from the result's fact
+// (fact.go: AdminWords, ViewerWords, DeadLinksWords), which uses these constants. A probe also keeps its words in
+// statusCheckResult.shown (shownFail, shownCode), for the Inside HOPS check (frameFailed, frameErrorPage), which says
+// the badge's own words for each cause; nothing stores them. A lower-case clause follows the badge's own word
+// ("Offline: the site didn't answer, as nothing is listening at that address"); a sentence that starts with a
+// capital letter stands alone ("Not checked: …"). The raw error, when no plain cause is known, is in the log, once.
 const (
 	shownNotChecked    = "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."
 	shownBadAddress    = "Not checked: this tile's address isn't valid. Edit the tile and check its address."
@@ -103,8 +97,8 @@ func failCauseOf(err error) failCause {
 
 // shownFail is the badge text for a request that failed before any answer,
 // and whether it is a known plain cause (false: the raw error should be
-// logged, as the text points to Settings › Logs). Replaced by requestCause
-// (the cause) and Fact.AdminWords (the words); it goes with shown's text.
+// logged, as the text points to Settings › Logs). The Inside HOPS check says
+// it (frameFailed); the badge's own words come from the fact (Fact.AdminWords).
 func shownFail(err error, timeout time.Duration) (string, bool) {
 	switch failCauseOf(err) {
 	case causeTimeout:
@@ -126,69 +120,14 @@ func shownFail(err error, timeout time.Duration) (string, bool) {
 }
 
 // shownCode is the badge text for an answer judged by its code (judgeRules);
-// "" when it is up with nothing to say. Replaced by Fact.AdminWords; it goes
-// with shown's text.
+// "" when it is up with nothing to say. The Inside HOPS check says it
+// (frameErrorPage); the badge's own words come from the fact (Fact.AdminWords).
 func shownCode(code int, status string, custom bool) string {
-	c := strconv.Itoa(code)
-	if custom {
-		if status == "up" {
-			return ""
-		}
-		return "it answered " + c + `, which isn't in this tile's "Only these answer codes" list`
+	if status != "up" {
+		return codeWords(code, custom)
 	}
-	switch {
-	case status == "up" && (code == 401 || code == 403):
-		return "asks for a sign-in (" + c + ")"
-	case status == "up":
-		return ""
-	case code == 404:
-		return "page not found (404)"
-	case code == 500:
-		return "the service hit a problem (500)"
-	case code == 502:
-		return "the service behind it isn't answering (502)"
-	case code == 503:
-		return "the service says it's unavailable (503)"
-	case code == 504:
-		return "the service behind it didn't answer in time (504)"
+	if !custom && (code == 401 || code == 403) {
+		return "asks for a sign-in (" + strconv.Itoa(code) + ")"
 	}
-	return "it answered with error code " + c
-}
-
-// publicShownRe matches the badge texts that carry no address: a signed-out
-// viewer may see them as they are.
-var publicShownRe = regexp.MustCompile(`^(no answer in \d+ s|asks for a sign-in \(\d+\)|page not found \(404\)|the service [^()]* \(5\d\d\)|it answered with error code \d+|it answered \d+, which isn't in this tile's "Only these answer codes" list|` +
-	regexp.QuoteMeta(plainerr.NetNameNotFound) + `|` + regexp.QuoteMeta(plainerr.NetNameNotLookedUp) + `|` + regexp.QuoteMeta(shownRefused) +
-	`|` + regexp.QuoteMeta(shownReset) + `|` + regexp.QuoteMeta(shownUnreachable) + `)$`)
-
-// PublicDetail is a badge text as a signed-out viewer may see it: a fixed
-// text with no address as it is, "" (a plain status, no detail) for a "page
-// must contain" miss (the rule isn't hinted at), anything else "couldn't
-// connect". Replaced by Fact.ViewerWords, which makes the words from the fact
-// instead of matching stored text; it goes when /api/status moves (b4).
-func PublicDetail(detail string) string {
-	if detail == ShownMustContainMiss {
-		return ""
-	}
-	if publicShownRe.MatchString(detail) {
-		return detail
-	}
-	return "couldn't connect"
-}
-
-// reportWords is a failed check's words in Check all links' rows and the Dead links report's "Last error": the badge's
-// status word and its words, or a "Not checked: …" sentence alone (review R27-1: never the raw error). Replaced by
-// Fact.DeadLinksWords; it goes when Check all links and Dead links move (b3/b4).
-func reportWords(res statusCheckResult) string {
-	shown := res.shown
-	if shown == "" {
-		shown = shownUnknown
-	}
-	if first := shown[0]; first >= 'A' && first <= 'Z' {
-		return shown
-	}
-	if res.status == "error" {
-		return "Answering with an error: " + shown
-	}
-	return "Offline: " + shown
+	return ""
 }

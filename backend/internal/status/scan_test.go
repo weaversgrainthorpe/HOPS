@@ -16,6 +16,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // closedPort is a local port with nothing listening (connection refused).
@@ -380,17 +381,25 @@ func TestRunScan_RedirectToRefusedAddressIsAFailure(t *testing.T) {
 func TestScanReasonUsesTheBadgeWords(t *testing.T) {
 	cases := []struct {
 		res        statusCheckResult
+		tile       store.CheckedTile
 		want, kind string
 	}{
-		{statusCheckResult{status: "error", shown: "page not found (404)", httpCode: 404}, "Answering with an error: page not found (404)", "http4"},
-		{statusCheckResult{status: "error", shown: `it answered 404, which isn't in this tile's "Only these answer codes" list`, httpCode: 404}, `Answering with an error: it answered 404, which isn't in this tile's "Only these answer codes" list`, "http4"},
-		{statusCheckResult{status: "down", shown: shownTimedOut(10 * time.Second), cause: causeTimeout}, "Offline: no answer in 10 s", "timeout"},
-		{statusCheckResult{status: "error", shown: shownBadAddress}, shownBadAddress, "other"},
-		{statusCheckResult{status: "down", detail: "dial tcp: weird", rawLog: "dial tcp: weird"}, "Offline: " + shownUnknown, "other"},
+		{statusCheckResult{status: "error", shown: "page not found (404)", httpCode: 404}, store.CheckedTile{},
+			"Answering with an error: page not found (404)", "http4"},
+		{statusCheckResult{status: "error", shown: `it answered 404, which isn't in this tile's "Only these answer codes" list`, httpCode: 404},
+			store.CheckedTile{Rules: configdoc.StatusRules{UpCodes: []configdoc.CodeRange{{Lo: 200, Hi: 299}}}},
+			`Answering with an error: it answered 404, which isn't in this tile's "Only these answer codes" list`, "http4"},
+		{statusCheckResult{status: "down", shown: shownTimedOut(10 * time.Second), cause: causeTimeout}, store.CheckedTile{TimeoutSeconds: 10},
+			"Offline: no answer in 10 s", "timeout"},
+		{statusCheckResult{status: "error", shown: shownBadAddress, cause: causeBadAddress}, store.CheckedTile{},
+			"Not checked: this tile's address isn't valid. Edit the tile and check its address.", "other"},
+		{statusCheckResult{status: "down", detail: "dial tcp: weird", rawLog: "dial tcp: weird"}, store.CheckedTile{},
+			"Offline: couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", "other"},
 	}
 	for _, c := range cases {
-		if got := reportWords(c.res); got != c.want {
-			t.Errorf("reportWords(%+v) = %q, want %q", c.res, got, c.want)
+		// The rows' words are made from the fact, as the scan makes them (factOf, DeadLinksWords).
+		if got := factOf(c.res).DeadLinksWords(c.tile); got != c.want {
+			t.Errorf("words of %+v = %q, want %q", c.res, got, c.want)
 		}
 		if got := scanKind(c.res); got != c.kind {
 			t.Errorf("scanKind(%+v) = %q, want %q", c.res, got, c.kind)

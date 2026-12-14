@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"regexp"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -82,8 +81,8 @@ func TestBadgeWords_AreTheSharedPhrases(t *testing.T) {
 		if !known || got != c.want {
 			t.Errorf("%v: %q (known %v), want %q", c.err, got, known, c.want)
 		}
-		if !strings.Contains(PublicDetail(got), got) {
-			t.Errorf("%q isn't shown to a signed-out viewer as it is", got)
+		if viewer := factOf(statusCheckResult{status: "down", cause: failCauseOf(c.err)}).ViewerWords(store.CheckedTile{}); viewer != got {
+			t.Errorf("%q isn't shown to a signed-out viewer as it is: %q", got, viewer)
 		}
 	}
 }

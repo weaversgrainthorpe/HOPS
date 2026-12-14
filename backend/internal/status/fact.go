@@ -13,8 +13,8 @@ import (
 // A status check's result is kept as a fact: what the probe found (one of store.StatusOutcomes) and the answer's
 // code when it answered (owner, 2026-11-28: "Store only the outcome"; 2026-12-14: the list holds every cause the
 // checker tells apart). Up, down or error, and every word a reader is shown, are made here from the fact and the
-// tile as it is now: its wait in effect and whether it has its own up codes. This is the one way (no converter):
-// shown's stored text, PublicDetail and reportWords (shown.go) are replaced by it and go when their callers move.
+// tile as it is now: its wait in effect and whether it has its own up codes. This is the one way (no converter): the
+// old stored badge text and its re-matching for signed-out viewers are gone (phase 3.10 b4b).
 
 // Fact is what tile_status keeps of a check: store.Result's Outcome and HTTPCode, or store.TileStatus's.
 type Fact struct {

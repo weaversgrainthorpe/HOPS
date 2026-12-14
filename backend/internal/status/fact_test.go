@@ -20,21 +20,69 @@ import (
 )
 
 // Phase 3.10 b2: a check's result is kept as a fact (an outcome and the answer's code), and every word each reader is
-// shown is made from that fact. These tests hold the new way to today's: for every cause, the words made from the
-// fact are exactly the words the old path stores and serves (status_cache.detail for a signed-in admin, PublicDetail
-// for a signed-out viewer, reportWords for Dead links and Check all links), and up, down or error is the same.
+// shown is made from that fact. These tests hold the new way to the words the old path showed (the stored badge text
+// for a signed-in admin, its signed-out form for a viewer, and Dead links' "Last error"), written out below as they
+// were when the old path went (phase 3.10 b4b), with the causes changed on purpose (changedOnPurpose) in their new
+// words; up, down or error is the same.
 
-// oldWords is what the old path shows each reader for a probe's result: the badge's words (the admin's, as stored),
-// PublicDetail of them (a signed-out viewer's), and reportWords (Dead links' "Last error", only for a failing tile).
-func oldWords(res statusCheckResult) (admin, viewer, deadLinks string) {
-	admin = res.shown
-	if admin != "" {
-		viewer = PublicDetail(admin) // /api/status sends no detail when the stored words are empty
-	}
-	if isFailure(res.status) {
-		deadLinks = reportWords(res)
-	}
-	return admin, viewer, deadLinks
+// probeWords are each real probe's words (TestFact_GoldenWordsFromRealProbes), by case: the admin's, a signed-out
+// viewer's, and Dead links' "Last error" ("" for a tile that is up).
+var probeWords = map[string][3]string{
+	"up":                                   {"", "", ""},
+	"up after a redirect":                  {"", "", ""},
+	"asks for a sign-in 401":               {"asks for a sign-in (401)", "asks for a sign-in (401)", ""},
+	"asks for a sign-in 403":               {"asks for a sign-in (403)", "asks for a sign-in (403)", ""},
+	"page not found":                       {"page not found (404)", "page not found (404)", "Answering with an error: page not found (404)"},
+	"another 4xx":                          {"it answered with error code 418", "it answered with error code 418", "Answering with an error: it answered with error code 418"},
+	"500":                                  {"the service hit a problem (500)", "the service hit a problem (500)", "Offline: the service hit a problem (500)"},
+	"502":                                  {"the service behind it isn't answering (502)", "the service behind it isn't answering (502)", "Offline: the service behind it isn't answering (502)"},
+	"503":                                  {"the service says it's unavailable (503)", "the service says it's unavailable (503)", "Offline: the service says it's unavailable (503)"},
+	"504":                                  {"the service behind it didn't answer in time (504)", "the service behind it didn't answer in time (504)", "Offline: the service behind it didn't answer in time (504)"},
+	"another 5xx":                          {"it answered with error code 599", "it answered with error code 599", "Offline: it answered with error code 599"},
+	"own codes: listed":                    {"", "", ""},
+	"own codes: a listed 401 says nothing": {"", "", ""},
+	"own codes: an unlisted 4xx":           {"it answered 401, which isn't in this tile's \"Only these answer codes\" list", "it answered 401, which isn't in this tile's \"Only these answer codes\" list", "Answering with an error: it answered 401, which isn't in this tile's \"Only these answer codes\" list"},
+	"own codes: an unlisted 5xx":           {"it answered 503, which isn't in this tile's \"Only these answer codes\" list", "it answered 503, which isn't in this tile's \"Only these answer codes\" list", "Offline: it answered 503, which isn't in this tile's \"Only these answer codes\" list"},
+	"own codes: an unlisted 2xx":           {"it answered 204, which isn't in this tile's \"Only these answer codes\" list", "it answered 204, which isn't in this tile's \"Only these answer codes\" list", "Offline: it answered 204, which isn't in this tile's \"Only these answer codes\" list"},
+	"page has the text":                    {"", "", ""},
+	"text missing":                         {"the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)", "", "Offline: the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)"},
+	"text missing: the code fails first":   {"the service hit a problem (500)", "the service hit a problem (500)", "Offline: the service hit a problem (500)"},
+	"the page broke off":                   {"the page started to load, then the connection broke", "the page started to load, then the connection broke", "Offline: the page started to load, then the connection broke"},
+	"the page took too long":               {"no answer in 1 s", "no answer in 1 s", "Offline: no answer in 1 s"},
+	"no answer in time":                    {"no answer in 1 s", "no answer in 1 s", "Offline: no answer in 1 s"},
+	"nothing listening":                    {"the site didn't answer, as nothing is listening at that address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address"},
+	"name not found":                       {"the name couldn't be found", "the name couldn't be found", "Offline: the name couldn't be found"},
+	"name not looked up":                   {"the name couldn't be looked up", "the name couldn't be looked up", "Offline: the name couldn't be looked up"},
+	"not a web address":                    {"Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."},
+	"no address at all":                    {"Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."},
+	"an address HOPS never contacts":       {"Not checked: HOPS never contacts this kind of address, for safety.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety."},
+	"sent on to an address HOPS never contacts": {"it sent HOPS on to an address HOPS never checks", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks"},
+	"sent on to a name HOPS never contacts":     {"it sent HOPS on to an address HOPS never checks", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks"},
+	"sent on too often":                         {"it kept sending HOPS on to another page, too many times", "it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times"},
+	"sent on to a non-web address":              {"it sent HOPS on to an address that isn't a web address, which HOPS can't check", "it sent HOPS on to an address that isn't a web address, which HOPS can't check", "Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check"},
+	"SSH up":                                    {"", "", ""},
+	"SSH nothing listening":                     {"the site didn't answer, as nothing is listening at that address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address"},
+	"SSH name not found":                        {"the name couldn't be found", "the name couldn't be found", "Offline: the name couldn't be found"},
+	"SSH bad address":                           {"Not checked: this tile's address isn't valid. Edit the tile and check its address.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: this tile's address isn't valid. Edit the tile and check its address."},
+	"SSH no host":                               {"Not checked: this tile's address isn't valid. Edit the tile and check its address.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: this tile's address isn't valid. Edit the tile and check its address."},
+	"SSH an address HOPS never contacts":        {"Not checked: HOPS never contacts this kind of address, for safety.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety."},
+}
+
+// connectionWords are each failed connection's words (TestFact_GoldenWordsFromFailedConnections), as probeWords.
+var connectionWords = map[string][3]string{
+	"refused":                                {"the site didn't answer, as nothing is listening at that address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address"},
+	"cut off":                                {"the site cut the connection off before it answered", "the site cut the connection off before it answered", "Offline: the site cut the connection off before it answered"},
+	"host unreachable":                       {"HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on"},
+	"network unreachable":                    {"HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on"},
+	"name not found":                         {"the name couldn't be found", "the name couldn't be found", "Offline: the name couldn't be found"},
+	"name not looked up":                     {"the name couldn't be looked up", "the name couldn't be looked up", "Offline: the name couldn't be looked up"},
+	"name lookup timed out":                  {"no answer in 7 s", "no answer in 7 s", "Offline: no answer in 7 s"},
+	"deadline":                               {"no answer in 7 s", "no answer in 7 s", "Offline: no answer in 7 s"},
+	"unknown":                                {"couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", "couldn't connect", "Offline: couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts"},
+	"too many redirects":                     {"it kept sending HOPS on to another page, too many times", "it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times"},
+	"redirect not web":                       {"it sent HOPS on to an address that isn't a web address, which HOPS can't check", "it sent HOPS on to an address that isn't a web address, which HOPS can't check", "Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check"},
+	"redirected to a blocked address":        {"it sent HOPS on to an address HOPS never checks", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks"},
+	"own name resolved to a blocked address": {"Not checked: HOPS never contacts this kind of address, for safety.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety."},
 }
 
 // tileOf is the tile as CheckedTiles reads it for the entry the probe used: its wait in effect and its own rules.
@@ -66,25 +114,29 @@ var changedOnPurpose = map[string]struct{ admin, viewer, dead string }{
 		"Offline: the page started to load, then the connection broke"},
 }
 
-// sameWords fails unless the fact's words for each reader are the old path's (or, for a cause changed on purpose,
-// its new words), and its status the old status.
-func sameWords(t *testing.T, name string, res statusCheckResult, f Fact, tile store.CheckedTile, wantStatus string) {
+// sameWords fails unless the fact's words for each reader are want (the admin's, a viewer's, Dead links'), and its
+// status wantStatus. A cause changed on purpose must have its new words in want.
+func sameWords(t *testing.T, name string, want [3]string, known bool, f Fact, tile store.CheckedTile, wantStatus string) {
 	t.Helper()
-	admin, viewer, dead := oldWords(res)
-	if c, ok := changedOnPurpose[f.Outcome]; ok {
-		admin, viewer, dead = c.admin, c.viewer, c.dead
+	if !known {
+		t.Errorf("%s: no words written out for this case", name)
+		return
+	}
+	admin, viewer, dead := want[0], want[1], want[2]
+	if c, ok := changedOnPurpose[f.Outcome]; ok && (c.admin != admin || c.viewer != viewer || c.dead != dead) {
+		t.Errorf("%s: written-out words %q aren't the words %s changed to on purpose", name, want, f.Outcome)
 	}
 	if got := f.AdminWords(tile); got != admin {
-		t.Errorf("%s: admin words %q, today %q", name, got, admin)
+		t.Errorf("%s: admin words %q, want %q", name, got, admin)
 	}
 	if got := f.ViewerWords(tile); got != viewer {
-		t.Errorf("%s: viewer words %q, today %q", name, got, viewer)
+		t.Errorf("%s: viewer words %q, want %q", name, got, viewer)
 	}
 	if got := f.DeadLinksWords(tile); got != dead {
-		t.Errorf("%s: Dead links words %q, today %q", name, got, dead)
+		t.Errorf("%s: Dead links words %q, want %q", name, got, dead)
 	}
 	if got := f.Status(); got != wantStatus {
-		t.Errorf("%s: status %q, want %q (today %q)", name, got, wantStatus, res.status)
+		t.Errorf("%s: status %q, want %q", name, got, wantStatus)
 	}
 }
 
@@ -235,7 +287,8 @@ func TestFact_GoldenWordsFromRealProbes(t *testing.T) {
 		if res.status != tc.wantStatus {
 			t.Errorf("%s: today's status %q, want %q", tc.name, res.status, tc.wantStatus)
 		}
-		sameWords(t, tc.name, res, f, tileOf(e), tc.wantStatus)
+		want, known := probeWords[tc.name]
+		sameWords(t, tc.name, want, known, f, tileOf(e), tc.wantStatus)
 	}
 }
 
@@ -275,7 +328,8 @@ func TestFact_GoldenWordsFromFailedConnections(t *testing.T) {
 			t.Errorf("%s: fact %+v, want %s", tc.name, f, tc.outcome)
 			continue
 		}
-		sameWords(t, tc.name, res, f, store.CheckedTile{ID: "t", TimeoutSeconds: 7}, tc.wantStatus)
+		want, known := connectionWords[tc.name]
+		sameWords(t, tc.name, want, known, f, store.CheckedTile{ID: "t", TimeoutSeconds: 7}, tc.wantStatus)
 	}
 }
 

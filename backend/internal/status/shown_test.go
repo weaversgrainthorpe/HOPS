@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -54,7 +55,16 @@ func TestShownCode_WordsFirstNumberInBrackets(t *testing.T) {
 		if got := shownCode(tc.code, tc.status, tc.custom); got != tc.want {
 			t.Errorf("%d: got %q, want %q", tc.code, got, tc.want)
 		}
-		if got := PublicDetail(shownCode(tc.code, tc.status, tc.custom)); tc.want != "" && got != tc.want {
+		// A signed-out viewer's words are made from the fact (Fact.ViewerWords): the same words.
+		f := Fact{Outcome: store.OutcomeCode, HTTPCode: tc.code}
+		if tc.status == "up" {
+			f.Outcome = store.OutcomeOK
+		}
+		tile := store.CheckedTile{}
+		if tc.custom {
+			tile.Rules.UpCodes = []configdoc.CodeRange{{Lo: 200, Hi: 299}}
+		}
+		if got := f.ViewerWords(tile); got != tc.want {
 			t.Errorf("%d: a signed-out viewer gets %q", tc.code, got)
 		}
 	}
@@ -135,7 +145,7 @@ func TestAFailedConnectionHasOneWordingOnTheBadgeAndInTheCheck(t *testing.T) {
 		if !known || technical.MatchString(shown) {
 			t.Errorf("%v: the badge says %q", errno, shown)
 		}
-		if got := PublicDetail(shown); got != shown {
+		if got := factOf(statusCheckResult{status: "down", cause: failCauseOf(errno)}).ViewerWords(store.CheckedTile{}); got != shown {
 			t.Errorf("%v: a signed-out viewer gets %q, want %q", errno, got, shown)
 		}
 		if got := frameFailed(shown).Reason; got != shown {
