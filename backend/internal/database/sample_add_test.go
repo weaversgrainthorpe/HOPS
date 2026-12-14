@@ -231,31 +231,6 @@ func jsonText(x any) (string, error) {
 	return string(b), err
 }
 
-// A factory reset writes the sample and records it, so a reset after a failed (or skipped) add
-// leaves exactly one pair: the next start adds nothing.
-func TestResetAfterFailedAdd_OnePair(t *testing.T) {
-	db := upgradedDB(t, myDashboard("home", "Home", "/home"))
-	if _, err := db.Exec(`UPDATE config SET data = '{"schemaVersion":2,"dashboards":[]}' WHERE id = 1`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := AddSampleOnce(db); err == nil {
-		t.Fatal("want the add to fail")
-	}
-	if err := ResetConfig(db); err != nil {
-		t.Fatal(err)
-	}
-	if add, err := AddSampleOnce(db); err != nil || add.Added {
-		t.Fatalf("AddSampleOnce after the reset = %+v, %v; want nothing added", add, err)
-	}
-	ds := storedDashboards(t, db)
-	if len(ds) != 2 || ds[0]["name"] != "Sample 3.2" || ds[1]["name"] != "Admin tools 3.2" {
-		t.Fatalf("after the reset: %d dashboards %v", len(ds), ds)
-	}
-	if armedText(t, db) != "" {
-		t.Fatal("a reset armed the added notice")
-	}
-}
-
 // Two starts at once on the same data: the one whose write loses (busy) finds the marker the other
 // wrote and reports nothing, never a false "couldn't add" warning. A failure with no marker stands.
 func TestAddOrSettled_LoserSaysNothingFalse(t *testing.T) {

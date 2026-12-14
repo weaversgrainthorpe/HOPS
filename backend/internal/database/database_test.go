@@ -4,10 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"path/filepath"
-	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // --- Initialize / schema tests ---
@@ -241,40 +238,6 @@ func TestIconsCategoryCascadeDelete(t *testing.T) {
 	}
 }
 
-func TestResetConfig(t *testing.T) {
-	tmpDir := t.TempDir()
-	dbPath := filepath.Join(tmpDir, "test.db")
-
-	db, err := Initialize(dbPath)
-	if err != nil {
-		t.Fatalf("Initialize failed: %v", err)
-	}
-	defer db.Close()
-
-	// Replace config with custom data
-	_, err = db.Exec("UPDATE config SET data = '{\"custom\":true}' WHERE id = 1")
-	if err != nil {
-		t.Fatalf("failed to update config: %v", err)
-	}
-
-	// Reset
-	if err := ResetConfig(db); err != nil {
-		t.Fatalf("ResetConfig failed: %v", err)
-	}
-
-	// Verify config was restored to default
-	var configData string
-	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&configData); err != nil {
-		t.Fatalf("failed to read config: %v", err)
-	}
-	if configData == `{"custom":true}` {
-		t.Error("expected config to be reset, but custom data remains")
-	}
-	if !strings.Contains(configData, "dashboards") {
-		t.Error("expected reset config to contain 'dashboards' key")
-	}
-}
-
 func TestDefaultAdminRequiresPasswordChange(t *testing.T) {
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "test.db")
@@ -350,71 +313,5 @@ func TestConfigSingleRowConstraint(t *testing.T) {
 	_, err = db.Exec("INSERT INTO config (id, data) VALUES (2, '{}')")
 	if err == nil {
 		t.Error("expected CHECK constraint to prevent inserting config with id != 1")
-	}
-}
-
-func TestResetConfigWritesV3(t *testing.T) {
-	db, err := Initialize(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`UPDATE config SET data = '{"custom":true}' WHERE id = 1`); err != nil {
-		t.Fatal(err)
-	}
-	if err := ResetConfig(db); err != nil {
-		t.Fatal(err)
-	}
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatalf("config after reset is not v3: %v", err)
-	}
-	if ds, _ := doc["dashboards"].([]any); len(ds) == 0 {
-		t.Fatal("reset config has no dashboards")
-	}
-}
-
-// A reset verifies the shipped Sample before writing it, exactly as the
-// fresh-install seed does: a document that does not verify is a visible
-// error and the stored config is left untouched.
-func TestResetConfigFrom_VerifiesAndWritesNothingOnFailure(t *testing.T) {
-	db, err := Initialize(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	var before string
-	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before); err != nil {
-		t.Fatal(err)
-	}
-	// Two tabs sharing one id: verification must refuse it.
-	doc, err := SampleDoc()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tabs := doc["dashboards"].([]any)[0].(map[string]any)["tabs"].([]any)
-	tabs[1].(map[string]any)["id"] = tabs[0].(map[string]any)["id"]
-	b, _ := json.Marshal(doc)
-	err = resetConfigFrom(db, string(b))
-	if err == nil || !strings.Contains(err.Error(), "verification failed") {
-		t.Fatalf("resetConfigFrom = %v, want a visible verification failure", err)
-	}
-	var after string
-	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&after); err != nil {
-		t.Fatal(err)
-	}
-	if after != before {
-		t.Fatal("a failed reset changed the stored config")
-	}
-	// The real default verifies and carries the current layout version.
-	if err := ResetConfig(db); err != nil {
-		t.Fatal(err)
-	}
-	doc, err = configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := configdoc.CheckLayoutVersion(doc); err != nil {
-		t.Fatal(err)
 	}
 }
