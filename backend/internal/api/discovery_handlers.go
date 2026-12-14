@@ -13,6 +13,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Discovery's shared pieces: a form field's refusal, the latest scan's settle, Add's target and its checks, the
@@ -108,10 +109,14 @@ func validatePromoteTarget(t *promoteTarget) error {
 		return errors.New("newTab.name is required")
 	}
 	if dashNew && utf8.RuneCountInString(strings.TrimSpace(t.NewDashboard.Name)) > MaxDashboardNameRunes {
-		return fmt.Errorf("dashboard name is longer than %d characters", MaxDashboardNameRunes)
+		return errors.New(store.DashboardNameTooLong(strings.TrimSpace(t.NewDashboard.Name), false))
 	}
 	if tabNew && utf8.RuneCountInString(strings.TrimSpace(t.NewTab.Name)) > MaxDashboardNameRunes {
-		return fmt.Errorf("tab name is longer than %d characters", MaxDashboardNameRunes)
+		dash := "" // a dashboard HOPS has is named by its id here
+		if dashNew {
+			dash = strings.TrimSpace(t.NewDashboard.Name)
+		}
+		return errors.New(store.TabNameTooLong(dash, strings.TrimSpace(t.NewTab.Name), false))
 	}
 
 	if !dashNew && t.DashboardID == "" {

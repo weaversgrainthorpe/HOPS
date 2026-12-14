@@ -341,11 +341,11 @@ func TestTablesSaveRefusals(t *testing.T) {
 		{"the signed-out view", func(d map[string]any) any { d["signedOutView"] = true; return nil }, http.StatusBadRequest, signedOutViewWriteText},
 		// Phase 3.9 b13c: the save to the tables bounds the names as the old save did (characters, not bytes).
 		{"a dashboard name over the limit", func(d map[string]any) any { d["name"] = strings.Repeat("é", MaxDashboardNameRunes+1); return nil },
-			http.StatusBadRequest, "Dashboard name is longer than 200 characters"},
+			http.StatusBadRequest, `Dashboard "` + strings.Repeat("é", 57) + "…" + `": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click Dashboard in the bar at the bottom), then try again.`},
 		{"a tab name over the limit", func(d map[string]any) any {
 			d["tabs"].([]any)[0].(map[string]any)["name"] = strings.Repeat("é", MaxDashboardNameRunes+1)
 			return nil
-		}, http.StatusBadRequest, "Tab name is longer than 200 characters"},
+		}, http.StatusBadRequest, `Dashboard "Home", tab "` + strings.Repeat("é", 57) + "…" + `": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click the pencil next to the tab's name), then try again.`},
 		{"another dashboard's address", func(d map[string]any) any { d["path"] = "/other"; return nil }, http.StatusConflict, "path_taken"},
 		{"today's shape", func(d map[string]any) any {
 			return map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": 3}

@@ -39,11 +39,13 @@ const norm = (p: string) => '/' + p.replace(/^\/+/, '');
 
 /**
  * Why `name` can't be kept as a dashboard's new name, or '' when it can. The Edit dashboard dialog
- * checks before anything is written; the server checks again (its wording is the same).
+ * checks before anything is written; the server checks again (its wording contains this one).
  */
 export function dashboardNameProblem(name: string): string {
 	if (!name.trim()) return 'A dashboard name is required';
-	if ([...name].length > MAX_DASHBOARD_NAME) return `Dashboard name is longer than ${MAX_DASHBOARD_NAME} characters`;
+	// The part of the server's refusal every path says (store.NameTooLongCore): the dialog is the dashboard's own.
+	if ([...name].length > MAX_DASHBOARD_NAME)
+		return `Its name is longer than ${MAX_DASHBOARD_NAME} characters, the most HOPS allows; shorten it to ${MAX_DASHBOARD_NAME} characters or fewer`;
 	return '';
 }
 

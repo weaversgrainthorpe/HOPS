@@ -24,7 +24,7 @@
   {
    "field": "name",
    "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-   "want": "Dashboard name is longer than 200 characters"
+   "want": "Its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer"
   },
   {
    "field": "path",

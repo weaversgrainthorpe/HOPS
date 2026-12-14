@@ -39,7 +39,9 @@ describe('dashboardNameProblem', () => {
 		expect(dashboardNameProblem('Home')).toBe('');
 		expect(dashboardNameProblem('  ')).toBe('A dashboard name is required');
 		expect(dashboardNameProblem('x'.repeat(200))).toBe('');
-		expect(dashboardNameProblem('x'.repeat(201))).toBe('Dashboard name is longer than 200 characters');
+		expect(dashboardNameProblem('x'.repeat(201))).toBe(
+			'Its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer'
+		);
 	});
 });
 
@@ -79,6 +81,12 @@ describe('the shared name and address rules (one table, checked against the serv
 	it('covers every reserved segment the client knows, and the name limit', () => {
 		const inTable = new Set(table.cases.map((c) => c.reserved).filter(Boolean));
 		expect([...RESERVED].sort()).toEqual([...inTable].sort());
-		expect(table.cases.some((c) => c.want === `Dashboard name is longer than ${MAX_DASHBOARD_NAME} characters`)).toBe(true);
+		expect(
+			table.cases.some(
+				(c) =>
+					c.want ===
+					`Its name is longer than ${MAX_DASHBOARD_NAME} characters, the most HOPS allows; shorten it to ${MAX_DASHBOARD_NAME} characters or fewer`
+			)
+		).toBe(true);
 	});
 });

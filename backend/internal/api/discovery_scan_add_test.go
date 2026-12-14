@@ -448,8 +448,13 @@ func TestAddFromTheLatestScanRequestChecks(t *testing.T) {
 			http.StatusBadRequest, `the address for the new dashboard "Promo" can't be used`},
 		{"a leading space in the address", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "Promo", "path": " /x"}, "newTab": map[string]any{"name": "T"}}, ids[0]),
 			http.StatusBadRequest, `the address for the new dashboard "Promo" can't be used`},
+		// Phase 3.9 b13d: HOPS's one refusal for a name too long, naming it, the limit and what to do.
 		{"a name too long", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": strings.Repeat("n", MaxDashboardNameRunes+1)}, "newTab": map[string]any{"name": "T"}}, ids[0]),
-			http.StatusBadRequest, "name"},
+			http.StatusBadRequest, `Dashboard "` + strings.Repeat("n", 57) + `…": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer, then try again.`},
+		{"a new tab's name too long, on a new dashboard", scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "Lab 2"}, "newTab": map[string]any{"name": strings.Repeat("t", MaxDashboardNameRunes+1)}}, ids[0]),
+			http.StatusBadRequest, `Dashboard "Lab 2", tab "` + strings.Repeat("t", 57) + `…": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer, then try again.`},
+		{"a new tab's name too long", scanAddBody(map[string]any{"dashboardId": "lab", "newTab": map[string]any{"name": strings.Repeat("t", MaxDashboardNameRunes+1)}}, ids[0]),
+			http.StatusBadRequest, `Tab "` + strings.Repeat("t", 57) + `…": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer, then try again.`},
 		{"too many", map[string]any{"target": labTab, "ids": many}, http.StatusBadRequest, "Untick some"},
 		{"one gone of two", scanAddBody(labTab, ids[0], 99999), http.StatusConflict,
 			"1 of the results you ticked is no longer in the latest scan (a new scan or Clear replaced it), so nothing was added. " +

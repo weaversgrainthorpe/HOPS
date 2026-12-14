@@ -372,12 +372,12 @@ func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
 
 	d := v3Body(t, c, "d1")
 	d["name"] = long
-	if code, resp := v3Put(c, "d1", d, 1); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "Dashboard name is longer than 200 characters") {
+	if code, resp := v3Put(c, "d1", d, 1); code != 400 || fmt.Sprint(resp["error"]) != `Dashboard "`+strings.Repeat("é", 57)+"…"+`": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click Dashboard in the bar at the bottom), then try again.` {
 		t.Fatalf("long dashboard name: %d %v", code, resp)
 	}
 	d = v3Body(t, c, "d1")
 	d["tabs"].([]interface{})[0].(map[string]interface{})["name"] = long
-	if code, resp := v3Put(c, "d1", d, 1); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "Tab name is longer than 200 characters") {
+	if code, resp := v3Put(c, "d1", d, 1); code != 400 || fmt.Sprint(resp["error"]) != `Dashboard "First", tab "`+strings.Repeat("é", 57)+"…"+`": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click the pencil next to the tab's name), then try again.` {
 		t.Fatalf("long tab name: %d %v", code, resp)
 	}
 	got := getView(t, c)["dashboards"].([]interface{})[0].(map[string]interface{})

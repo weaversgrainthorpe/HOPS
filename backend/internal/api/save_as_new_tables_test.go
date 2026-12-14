@@ -123,8 +123,10 @@ func TestTablesSaveAsNewRefusals(t *testing.T) {
 		{"another wire form", map[string]any{"format": store.ReadFormat + 1, "dashboard": fresh()}, http.StatusConflict, "layout_version_mismatch"},
 		{"both kinds of create", both, http.StatusBadRequest, "not both"},
 		// Phase 3.9 b13c: Save as new bounds the names as the editor's save does.
-		{"a dashboard name over the limit", saveAsNewBody(longName), http.StatusBadRequest, "Dashboard name is longer than 200 characters"},
-		{"a tab name over the limit", saveAsNewBody(longTab), http.StatusBadRequest, "Tab name is longer than 200 characters"},
+		{"a dashboard name over the limit", saveAsNewBody(longName), http.StatusBadRequest,
+			`Dashboard "` + strings.Repeat("é", 57) + "…" + `": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click Dashboard in the bar at the bottom), then try again.`},
+		{"a tab name over the limit", saveAsNewBody(longTab), http.StatusBadRequest,
+			`Dashboard "Home", tab "` + strings.Repeat("é", 57) + "…" + `": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click the pencil next to the tab's name), then try again.`},
 	} {
 		code, body := send(t, h, http.MethodPost, "/api/dashboards", c.body, session, csrf)
 		msg, _ := body["error"].(string)

@@ -246,11 +246,11 @@ func dashboardBounds(d, prev *store.Dashboard, also ...*store.Dashboard) *apiErr
 		return newAPIError(http.StatusBadRequest, "A dashboard name is required")
 	}
 	if utf8.RuneCountInString(d.Name) > MaxDashboardNameRunes {
-		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Dashboard name is longer than %d characters", MaxDashboardNameRunes))
+		return newAPIError(http.StatusBadRequest, store.DashboardNameTooLong(d.Name, true))
 	}
 	for _, t := range d.Tabs {
 		if t != nil && utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
-			return newAPIError(http.StatusBadRequest, fmt.Sprintf("Tab name is longer than %d characters", MaxDashboardNameRunes))
+			return newAPIError(http.StatusBadRequest, store.TabNameTooLong(d.Name, t.Name, true))
 		}
 	}
 	kept := map[string]bool{}
