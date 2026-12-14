@@ -292,6 +292,9 @@ const statusAdvice = "Each tile's status check is On or Off as it was there, and
 // colourAdvice ends a note that lists tile colours (ColourBlock's "Colour").
 const colourAdvice = "To set one: " + tilePencil + ", and use Colour."
 
+// folderColourAdvice ends a note that lists folder colours (the folder dialog's ColourBlock, "Colour").
+const folderColourAdvice = "To set one: open the dashboard, click the pencil in the top bar, then the folder's pencil, and use Colour."
+
 // importColour is a tile's or folder's colour from another dashboard (Heimdall's colour, Homer's background, Dashy's
 // backgroundColor), by the one rule a save checks (store.IsColour: #rgb or #rrggbb in lower case), so an import never
 // brings in a colour a save would refuse. One written in capitals or with spaces round it is kept in HOPS's way;

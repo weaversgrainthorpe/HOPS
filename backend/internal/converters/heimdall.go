@@ -297,14 +297,19 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 	}
 
 	// Each tag's colour by its folder's key (the tag's name, cut as the apps' tags were), by the
-	// tiles' one rule (importColour).
-	tagColours := map[string]string{}
+	// tiles' one rule (importColour); one HOPS can't read is kept aside to be listed with its folder.
+	tagColours, tagColourUnread := map[string]string{}, map[string]string{}
 	for t, c := range src.tagColour {
-		if c, ok := importColour(c); ok && c != "" {
-			k, _ := capRunes(strings.TrimSpace(t), MaxImportNameRunes)
-			tagColours[k] = c
+		k, _ := capRunes(strings.TrimSpace(t), MaxImportNameRunes)
+		if n, ok := importColour(c); !ok {
+			tagColourUnread[k] = c
+		} else if n != "" {
+			tagColours[k] = n
 		}
 	}
+	// The folders whose tag had a colour HOPS can't read (only a tag that is a folder here: one with
+	// no apps, or only apps left out, made none, so nothing about it is lost).
+	folderColours := newLeftOut("folder", nil, leftKind{label: "colours HOPS can't read", keys: []string{"colour"}, advice: folderColourAdvice})
 	dashboard := models.Dashboard{ID: "heimdall", Name: "Heimdall", Path: "/heimdall", Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
 	for fi, f := range folders {
@@ -312,6 +317,8 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 		// A tag's own colour is its folder's colour (a tag folder's key is the tag's name).
 		if c, ok := tagColours[f.key]; ok {
 			g.Color = c
+		} else if c, ok := tagColourUnread[f.key]; ok && len(byFolder[f.key]) > 0 {
+			folderColours.check(map[string]any{"colour": c}, f.name)
 		}
 		if err := budget.folder(g); err != nil {
 			return nil, nil, err
@@ -358,6 +365,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 		notes = append(notes, checkNote(fmt.Sprintf("Not brought in: descriptions on %s, because each also had an app description, which HOPS used: %s. To use the other one instead: %s, and change Description.", countNoun(len(secondDescriptions), "app"), noteList(secondDescriptions), tilePencil)))
 	}
 	notes = append(notes, colours.notes()...)
+	notes = append(notes, folderColours.notes()...)
 	notes = append(notes, unusable.notes("app")...)
 	if src.export && hasTags {
 		notes = append(notes, checkNote("A Heimdall export doesn't say which apps were also on Heimdall's home dashboard, so an app in a tag is only in its tag's folder (Home has only the apps with no tag). To bring that in too, import Heimdall's database, app.sqlite, instead."))
