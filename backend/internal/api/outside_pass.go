@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"log/slog"
 	"strings"
 	"time"
@@ -133,7 +134,7 @@ func (r *Router) copyOutside(parent context.Context, f outsideFound, m copyMode)
 			case !m.fetch:
 				failed[a] = copyOutcome{Kind: whyByCheck, Reason: "Found by Check database, and removed with Remove them"}
 			default:
-				u, ok := fetchableAddr(a)
+				u, ok := store.FetchableAddr(a)
 				if !ok {
 					failed[a] = copyOutcome{Kind: whyNotPicture, Reason: whyNotAddress}
 					continue

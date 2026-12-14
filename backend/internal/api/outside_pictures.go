@@ -5,8 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
-	"net/url"
-	"regexp"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
@@ -25,85 +24,8 @@ import (
 // one. outside_pass.go runs the one pass; outside_pictures_api.go is the list, the notice and the
 // Check database part.
 
-// cleanAddr is a stored address as a browser reads it (the WHATWG URL rule): tabs and line breaks
-// dropped anywhere, and U+0000–U+0020 dropped at both ends. Nothing else is trimmed (U+FEFF and U+0085
-// are kept, as a browser keeps them). frontend/src/lib/utils/hopsPicture.ts does exactly the same.
-func cleanAddr(s string) string {
-	s = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(s)
-	return strings.TrimFunc(s, func(r rune) bool { return r <= 0x20 })
-}
-
-// isOutsidePicture reports whether a stored picture address (an iconUrl, a background picture, the icon
-// library's or the backgrounds list's picture) points outside HOPS: one written with a scheme (http:,
-// HTTPS:, https:host, ftp:, javascript:, …) other than a picture inside the page (data:image/…), or one
-// that starts like a host ("//host", "/\host", "\\host"). A path on HOPS ("/icons/…", or a relative
-// one a browser reads on HOPS) isn't: an internal address is a HOPS database matter (owner), which Check
-// database's picture checks report. An unrecognised outside form counts as outside: removed and listed,
-// never ignored.
-func isOutsidePicture(s string) bool {
-	c := cleanAddr(s)
-	if c == "" {
-		return false
-	}
-	for _, p := range []string{"//", `/\`, `\\`, `\/`} {
-		if strings.HasPrefix(c, p) {
-			return true
-		}
-	}
-	if m := schemePrefix.FindString(c); m != "" {
-		return !strings.HasPrefix(strings.ToLower(c), "data:image/")
-	}
-	return false
-}
-
-// schemePrefix is an address's scheme ("https:"), as a browser reads one.
-var schemePrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
-
-// iconNameShape is an icon set's name (mdi:server, fa-brands:github): never an address.
-var iconNameShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$`)
-
-// isOutsideIconName reports whether a field that holds an icon NAME (mdi:server) or a HOPS picture path
-// (a tile's, folder's or tab's icon; a detector's or category's icon) holds an outside picture address
-// instead (isOutsidePicture), and not a name.
-func isOutsideIconName(s string) bool {
-	c := cleanAddr(s)
-	if !isOutsidePicture(c) {
-		return false
-	}
-	low := strings.ToLower(c)
-	if strings.HasPrefix(low, "http:") || strings.HasPrefix(low, "https:") {
-		return true
-	}
-	return !iconNameShape.MatchString(c)
-}
-
-// fetchableAddr turns any way of writing a web address into one HOPS can fetch (http:// or https://,
-// a host, forward slashes), or false when it isn't a web address at all.
-func fetchableAddr(s string) (string, bool) {
-	c := cleanAddr(s)
-	low := strings.ToLower(c)
-	var scheme, rest string
-	switch {
-	case strings.HasPrefix(low, "https:"):
-		scheme, rest = "https", c[len("https:"):]
-	case strings.HasPrefix(low, "http:"):
-		scheme, rest = "http", c[len("http:"):]
-	case strings.HasPrefix(c, "//"), strings.HasPrefix(c, `\\`), strings.HasPrefix(c, `/\`), strings.HasPrefix(c, `\/`):
-		// Written without a scheme: as the browser would have read it on a HOPS page (most are served
-		// over http on a home network; a site that moved to https redirects, and redirects are followed).
-		scheme, rest = "http", c
-	default:
-		return "", false
-	}
-	rest = strings.ReplaceAll(rest, `\`, "/") // browsers read a backslash as a slash in a web address
-	rest = strings.TrimLeft(rest, "/")
-	u := scheme + "://" + rest
-	p, err := url.Parse(u)
-	if err != nil || p.Hostname() == "" {
-		return "", false
-	}
-	return u, true
-}
+// Spotting them, and the address to fetch, is the store's one rule (store.IsOutsidePicture, store.IsOutsideIconName,
+// store.FetchableAddr, store.CleanAddr: phase 3.9 b12t), used by the upgrade, an import and this pass alike.
 
 // builtInIconFor is HOPS's own copy of an address that is one of the Dashboard Icons HOPS ships (Task
 // 157: used in place, never fetched), in any form the address is written.
@@ -111,7 +33,7 @@ func builtInIconFor(raw string) (string, bool) {
 	if b, ok := assets.BuiltInIconForAddress(raw); ok {
 		return b, true
 	}
-	if f, ok := fetchableAddr(raw); ok {
+	if f, ok := store.FetchableAddr(raw); ok {
 		return assets.BuiltInIconForAddress(f)
 	}
 	return "", false
@@ -120,7 +42,7 @@ func builtInIconFor(raw string) (string, bool) {
 // shownAddr is an address as the list and its downloads show it: cleaned, with any password or key
 // taken out (R17), cut to a bounded length.
 func shownAddr(raw string) string {
-	return trunc(configdoc.MaskURLSecrets(cleanAddr(raw)), 500)
+	return trunc(configdoc.MaskURLSecrets(store.CleanAddr(raw)), 500)
 }
 
 // outsideKey names one found address without quoting it (Check database's Remove them sends these
@@ -178,7 +100,7 @@ func storedBackgroundPictures(raw any) ([]string, bool) {
 // (iconUrl, and an icon name field holding an address) and backgrounds (pictures and slideshows).
 func findOutsideInDoc(doc configdoc.Obj, f outsideFound) {
 	for u, uses := range iconUsageByURL(doc) {
-		if isOutsidePicture(u) {
+		if store.IsOutsidePicture(u) {
 			f.Icons[u] = append(f.Icons[u], uses...)
 		}
 	}
@@ -188,26 +110,26 @@ func findOutsideInDoc(doc configdoc.Obj, f outsideFound) {
 		if dash == nil {
 			continue
 		}
-		if u := useStr(dash, "icon"); isOutsideIconName(u) {
+		if u := useStr(dash, "icon"); store.IsOutsideIconName(u) {
 			f.Icons[u] = append(f.Icons[u], dashboardIconUse(dash))
 		}
 		tabs, _ := dash["tabs"].([]any)
 		for _, t := range tabs {
 			if tab, _ := t.(configdoc.Obj); tab != nil {
-				if u := useStr(tab, "icon"); isOutsideIconName(u) {
+				if u := useStr(tab, "icon"); store.IsOutsideIconName(u) {
 					f.Icons[u] = append(f.Icons[u], tabIconUse(dash, tab))
 				}
 			}
 		}
 	}
 	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) bool {
-		if u := useStr(node, "icon"); isOutsideIconName(u) {
+		if u := useStr(node, "icon"); store.IsOutsideIconName(u) {
 			f.Icons[u] = append(f.Icons[u], nodeIconUse(dash, tab, path, node))
 		}
 		return true
 	})
 	for u, uses := range backgroundUsageWith(doc, storedBackgroundPictures) {
-		if isOutsidePicture(u) {
+		if store.IsOutsidePicture(u) {
 			f.Backgrounds[u] = append(f.Backgrounds[u], uses...)
 		}
 	}
@@ -232,9 +154,9 @@ func findOutsideKept(q rowsQuerier, bg *BackgroundData, f outsideFound) error {
 				rows.Close()
 				return fmt.Errorf("read the %ss' icons: %w", strings.ReplaceAll(t.kind, "-", " "), err)
 			}
-			outside := isOutsideIconName(icon)
+			outside := store.IsOutsideIconName(icon)
 			if t.kind == useIconLibrary {
-				outside = isOutsidePicture(icon)
+				outside = store.IsOutsidePicture(icon)
 			}
 			if outside {
 				f.Icons[icon] = append(f.Icons[icon], iconUse{Kind: t.kind, ID: id, Name: name})
@@ -248,12 +170,12 @@ func findOutsideKept(q rowsQuerier, bg *BackgroundData, f outsideFound) error {
 	}
 	if bg != nil {
 		for _, c := range bg.Categories {
-			if isOutsideIconName(c.Icon) {
+			if store.IsOutsideIconName(c.Icon) {
 				f.Icons[c.Icon] = append(f.Icons[c.Icon], iconUse{Kind: "background-category", ID: c.ID, Name: c.Name})
 			}
 		}
 		for _, im := range bg.Images {
-			if isOutsidePicture(im.URL) {
+			if store.IsOutsidePicture(im.URL) {
 				f.Backgrounds[im.URL] = append(f.Backgrounds[im.URL], bgUse{Kind: useBackgroundLst, ID: im.ID, Name: im.Name})
 			}
 		}
@@ -296,7 +218,7 @@ func changeItemIcon(o configdoc.Obj, c pictureChange) bool {
 			changed = true
 		}
 	}
-	if s, ok := o["icon"].(string); ok && isOutsideIconName(s) {
+	if s, ok := o["icon"].(string); ok && store.IsOutsideIconName(s) {
 		if to, ok := c.IconCopy[s]; ok {
 			// A picture belongs in iconUrl: the copy goes there, unless the item already has its own.
 			if cur, _ := o["iconUrl"].(string); cur == "" {
@@ -401,7 +323,7 @@ func changeKeptIcons(tx *sql.Tx, c pictureChange) error {
 		if _, err := tx.Exec("UPDATE icon_categories SET icon = ? WHERE icon = ? AND is_preset = 0", to, from); err != nil {
 			return fmt.Errorf("change an icon kept in the database: %w", err)
 		}
-		if isOutsidePicture(from) {
+		if store.IsOutsidePicture(from) {
 			if _, err := tx.Exec("DELETE FROM icons WHERE image_url = ? AND is_preset = 0", from); err != nil {
 				return fmt.Errorf("remove an icon at another site's address from Your icons: %w", err)
 			}

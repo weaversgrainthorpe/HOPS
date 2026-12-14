@@ -33,7 +33,7 @@ func TestImportTablesSkippedDashboardNeverFetched(t *testing.T) {
 // The test router's fetch fails the test if the import asks for it at all; the preview says the same and counts it as
 // nothing to copy.
 func TestImportTablesRefusedAddressNeverConnected(t *testing.T) {
-	for _, icon := range []string{"//169.254.169.254/x.png", "http://169.254.169.254/latest/x.png"} {
+	for _, icon := range []string{"//169.254.169.254/x.png", "http://169.254.169.254/latest/x.png", `https:\\169.254.169.254\x.png`} {
 		t.Run(icon, func(t *testing.T) {
 			_, h, _ := tablesInstall(t, "v2_basic.v31.json")
 			c := newClient(t, h)
@@ -65,3 +65,25 @@ func TestImportTablesRefusedAddressNeverConnected(t *testing.T) {
 
 // refusedAddressWords: why an address HOPS never connects to was removed (the old import's words).
 const refusedAddressWords = "HOPS does not connect to that kind of address"
+
+// F9 (e): the preview counts every form of an outside picture, and leaves out a Dashboard Icon HOPS ships (a tile's
+// icon here: a dashboard has no icon of its own; was TestOutsideFix_PreviewCounts, on the old copy's
+// importOutsideCounts).
+func TestImportTablesPreviewCountsEveryFormOfOutsidePicture(t *testing.T) {
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	file := tablesV3FileOf(t, func(cfg map[string]interface{}, tile map[string]interface{}) {
+		d := dashOf(cfg)
+		d["background"] = map[string]interface{}{"type": "slideshow", "images": []interface{}{"//192.0.2.1/a.jpg", `https:\\192.0.2.1\b.jpg`}}
+		tile["iconUrl"] = "https:192.0.2.1/i.png"
+		d["tabs"].([]interface{})[0].(map[string]interface{})["iconUrl"] = jellyfinCDN
+	})
+	code, prev := c.importFileWith(file, map[string]string{"preview": "true"})
+	if code != 200 {
+		t.Fatalf("preview: %d %v", code, prev)
+	}
+	row := prev["dashboards"].([]any)[0].(map[string]any)
+	if row["copyBackgrounds"] != float64(2) || row["copyIcons"] != float64(1) {
+		t.Errorf("counts %v backgrounds, %v icons; want 2 and 1 (%v)", row["copyBackgrounds"], row["copyIcons"], prev)
+	}
+}

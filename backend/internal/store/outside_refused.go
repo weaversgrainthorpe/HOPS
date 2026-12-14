@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
-	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
@@ -22,9 +21,9 @@ const refusedWords = "HOPS does not connect to that kind of address"
 // fetch reads it (a //host address as https). A host name is judged by its addresses when the fetch dials it
 // (netguard.Dialer); only an address written as an IP literal is known here.
 func outsideRefused(address string) bool {
-	a := strings.TrimSpace(address)
-	if strings.HasPrefix(a, "//") {
-		a = "https:" + a
+	a, ok := FetchableAddr(address)
+	if !ok {
+		return false
 	}
 	u, err := url.Parse(a)
 	if err != nil || u.Hostname() == "" {

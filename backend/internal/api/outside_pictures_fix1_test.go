@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -128,16 +129,16 @@ func TestOutsideFix_BackgroundsListWrittenAfterTheCommit(t *testing.T) {
 // F5: leading and trailing U+0000–U+0020 are dropped as a browser drops them; U+FEFF and U+0085 are not.
 func TestOutsideFix_ControlCharactersAreReadAsABrowserReadsThem(t *testing.T) {
 	for _, s := range []string{"\x01https://evil.example/x.jpg", "\x1fhttps://evil.example/x.jpg\x00", "\x0b//evil.example/x.jpg"} {
-		if !isOutsidePicture(s) {
+		if !store.IsOutsidePicture(s) {
 			t.Errorf("%q: not seen as outside", s)
 		}
 	}
 	for _, s := range []string{"\x01/icons/a.png\x02", " /backgrounds/b.jpg "} {
-		if isOutsidePicture(s) {
+		if store.IsOutsidePicture(s) {
 			t.Errorf("%q: seen as outside", s)
 		}
 	}
-	if cleanAddr("\ufeffx") != "\ufeffx" || cleanAddr("\u0085x") != "\u0085x" {
+	if store.CleanAddr("\ufeffx") != "\ufeffx" || store.CleanAddr("\u0085x") != "\u0085x" {
 		t.Error("U+FEFF / U+0085 must be kept (a browser keeps them)")
 	}
 }

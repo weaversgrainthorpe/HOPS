@@ -152,22 +152,22 @@ func (o *OutsideCopies) Close() error {
 	return nil
 }
 
-// isOutside: a picture at another website: http://, https://, or //host (which a browser read on HOPS's own
-// page, so 3.1.0 showed it from the other site), as the converter reads one.
+// isOutside: a picture at another website, written in any way a browser reads as a web address there (http://,
+// HTTPS://, //host, https:\\host, https:host, …: FetchableAddr, the one rule). Any other scheme (ftp:, javascript:)
+// isn't a web address HOPS can copy a picture from: the conversion says so ("wasn't at an address HOPS can use") and
+// nothing is fetched.
 func isOutside(ref string) bool {
-	l := strings.ToLower(strings.TrimSpace(ref))
-	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") ||
-		(strings.HasPrefix(l, "//") && len(l) > 2 && l[2] != '/')
+	_, ok := FetchableAddr(ref)
+	return ok
 }
 
 // ownDashboardIcon is the Dashboard Icon HOPS ships that an outside address names (Task 157: used in place,
 // never fetched), a //host address read as https as a browser on an https page would.
 func ownDashboardIcon(address string) (string, bool) {
-	a := strings.TrimSpace(address)
-	if strings.HasPrefix(a, "//") {
-		a = "https:" + a
+	if forms := fetchForms(address); len(forms) > 0 {
+		return assets.DashboardIconFromAddress(forms[0])
 	}
-	return assets.DashboardIconFromAddress(a)
+	return assets.DashboardIconFromAddress(strings.TrimSpace(address))
 }
 
 // outsideCopyFailed: the try couldn't be recorded, so nothing was fetched.
@@ -324,9 +324,9 @@ func fetchOne(ctx context.Context, dir, list, address string, fetch Fetch) (*out
 		f := refusedFail // FindOutside leaves these out; never handed to fetch, whoever asks
 		return nil, &f
 	}
-	tries := []string{address}
-	if a := strings.TrimSpace(address); strings.HasPrefix(a, "//") {
-		tries = []string{"https:" + a, "http:" + a}
+	tries := fetchForms(address)
+	if len(tries) == 0 {
+		return nil, &outsideFail{Reason: removalNotPicture, Detail: "not a web address HOPS can copy a picture from"}
 	}
 	var last *outsideFail
 	for _, a := range tries {

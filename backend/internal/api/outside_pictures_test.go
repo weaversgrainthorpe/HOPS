@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"image/color"
 	"net/http"
 	"net/http/httptest"
@@ -256,23 +257,23 @@ func TestOutsidePicture_EveryForm(t *testing.T) {
 		"javascript:alert(1)", "data:text/html,hi",
 	}
 	for _, s := range outside {
-		if !isOutsidePicture(s) {
+		if !store.IsOutsidePicture(s) {
 			t.Errorf("%q: not seen as outside", s)
 		}
 	}
 	// A HOPS path, absolute or relative, isn't outside (an internal address is a HOPS database matter).
 	for _, s := range []string{"", "/icons/a.png", "/backgrounds/b.jpg", "/api/icons/dashboard/x.svg", "/presets/p.webp", "data:image/png;base64,AAAA", "icons/old-relative.png"} {
-		if isOutsidePicture(s) {
+		if store.IsOutsidePicture(s) {
 			t.Errorf("%q: seen as outside", s)
 		}
 	}
 	for _, s := range []string{"https://example.com/a.png", "//example.com/a.png", "https:example.com/a.png", "https:example", "ftp://example.com/a.png"} {
-		if !isOutsideIconName(s) {
+		if !store.IsOutsideIconName(s) {
 			t.Errorf("icon name %q: not seen as outside", s)
 		}
 	}
 	for _, s := range []string{"", "mdi:server", "si:proxmox", "/icons/a.png", "fa-solid:house"} {
-		if isOutsideIconName(s) {
+		if store.IsOutsideIconName(s) {
 			t.Errorf("icon name %q: seen as outside", s)
 		}
 	}
@@ -283,13 +284,13 @@ func TestOutsidePicture_EveryForm(t *testing.T) {
 		"HTTP://example.com/a.png":    "http://example.com/a.png",
 		" http://example.com/a\n.png": "http://example.com/a.png",
 	} {
-		if got, ok := fetchableAddr(in); !ok || got != want {
-			t.Errorf("fetchableAddr(%q) = %q %v, want %q", in, got, ok, want)
+		if got, ok := store.FetchableAddr(in); !ok || got != want {
+			t.Errorf("store.FetchableAddr(%q) = %q %v, want %q", in, got, ok, want)
 		}
 	}
 	for _, s := range []string{"ftp://example.com/a.png", "javascript:alert(1)", "data:text/html,hi", "example.com/a.png", "https://"} {
-		if _, ok := fetchableAddr(s); ok {
-			t.Errorf("fetchableAddr(%q): ok", s)
+		if _, ok := store.FetchableAddr(s); ok {
+			t.Errorf("store.FetchableAddr(%q): ok", s)
 		}
 	}
 }
