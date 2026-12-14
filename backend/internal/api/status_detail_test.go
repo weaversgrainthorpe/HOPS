@@ -121,9 +121,9 @@ func TestGetStatus_OffSaysWhatDecided(t *testing.T) {
 // wait in the words is the tile's own (5 s).
 func TestGetStatus_WordsForEachReader(t *testing.T) {
 	for _, tc := range []struct {
-		outcome      string
-		code         int
-		status       string
+		outcome       string
+		code          int
+		status        string
 		admin, viewer string
 	}{
 		{store.OutcomeTimeout, 0, "down", "no answer in 5 s", "no answer in 5 s"},

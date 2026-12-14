@@ -108,7 +108,6 @@ func TestRejectedSavesTakeNoBackup(t *testing.T) {
 	}
 }
 
-
 // --- I5: every stored-doc writer refuses a document with bad ids ------------
 
 func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
