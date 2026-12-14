@@ -62,6 +62,7 @@ var lookOnlyAreas = []struct {
 	{"Settings › Database", lookOnlyOpenDatabase},                    // phase 3.6d
 	{"Discovery", lookOnlyOpenDiscovery},                             // phase 3.7b (every change: start, file check, Cancel, Clear, a result, Add, detectors, categories)
 	{"HOPS helpers", lookOnlyOpenHelpers},                            // phase 3.8 a2 (pairing, reports, unpair, codes, Rename, Remove from HOPS); a3 (runs)
+	{"importing dashboards", importChange},                           // phase 3.9 b7 (its pictures at other websites aren't fetched: lookOnlyFetchRefusal)
 }
 
 // lookOnlyOpenHelpers: the HOPS helpers' changes phase 3.8 a2 moved to the tables (store/helpers.go), and only those:
@@ -168,7 +169,7 @@ func lookOnlyOpenPath(path string) bool {
 
 // The preview's words (plain words, R4).
 const (
-	lookOnlyText       = "This preview is look-only: nothing was changed."
+	lookOnlyText = "This preview is look-only: nothing was changed."
 	// lookOnlyActionsOff ends a notice whose actions the preview refuses (review 2, N5).
 	lookOnlyActionsOff = "Changes are switched off in this look-only preview."
 	// lookOnlyStatusText is a status-checked tile's badge in the preview: its status checks don't run there.

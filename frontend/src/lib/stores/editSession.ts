@@ -1255,7 +1255,7 @@ export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: s
     const namesBefore = new Set((get(layoutDoc)?.dashboards ?? []).map((x) => x.name ?? ''));
     let result;
     try {
-      result = await importConfig(file, { choices: [keep ? 'keep' : 'add'], targets: [row.clash?.id ?? ''] });
+      result = await importConfig(file, { choices: [keep ? 'keep' : 'add'], targets: [row.clash?.id ?? ''], revisions: [row.clash?.revision ?? 0] });
     } catch (e) {
       if (outcomeUnknown(e)) {
         unknownImport = { draftName: row.name, namesBefore };

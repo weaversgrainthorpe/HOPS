@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
@@ -290,11 +291,19 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 				return nil, importRefused(importRefusedStart+"every name like \""+trunc(d.Name)+"\" is taken here. Rename some "+
 					"of those dashboards on Settings › Dashboards, then try again", err.Error())
 			}
+			if do == ImportKeepBoth && utf8.RuneCountInString(name) > MaxDashboardNameRunes {
+				return nil, importRefused(importRefusedStart+fmt.Sprintf("Keep both would name the copy of %q %q, which "+
+					"is longer than %d characters. Choose Replace or Skip for it, then import again", d.Name, name,
+					MaxDashboardNameRunes), "keep both name too long")
+			}
 			out[i].name, out[i].path = name, path
 		}
 	}
 	return out, nil
 }
+
+// MaxDashboardNameRunes is the longest name a dashboard may have, in characters (a save's limit, and Keep both's).
+const MaxDashboardNameRunes = 200
 
 // chosen is which of the file's dashboards aren't skipped (nil choices: all), checking the choices' count.
 func (im *importer) chosen(n int) ([]bool, error) {

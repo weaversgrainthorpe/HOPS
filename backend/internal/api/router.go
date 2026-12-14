@@ -54,6 +54,8 @@ var spaFS = func() *packedfs.FS {
 
 // Router holds all dependencies for the API
 type Router struct {
+	// importFetch copies an import's pictures at other websites in (FetchOutsidePicture; a test's own server in tests).
+	importFetch store.Fetch
 	// bgMu serialises every load-change-save of backgrounds.json (pictures and their categories), so
 	// two saves at once never silently drop one of them. Lock order (one for all of HOPS): bgMu, then
 	// iconFilesMu, then a database transaction; never take bgMu or iconFilesMu while holding a

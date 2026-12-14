@@ -1,0 +1,434 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/converters"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+)
+
+// The import on the tables (phase 3.9 b7): POST /api/config/import answers from the tables when they hold the
+// dashboards, through converters.Preview (preview=true: reads only, writes nothing, takes no backup) and
+// converters.Import (the admin's choices, in one transaction, after the backup before a change: tablesChange). The
+// answer keeps the shape the Import dialog reads (importResult.ts); its lines are worded here, from the reader's side.
+
+// importReplyTime is how long the import's reply may take: an older file's pictures at other websites are copied in
+// before the transaction (each kind given up to 30 seconds), then the dashboards are saved. The server's own reply
+// limit (Settings › Global settings) is raised for this request only, so the import is never cut off part-way.
+const importReplyTime = 3 * time.Minute
+
+// importPreviewOnly: the request is the import's preview (preview=true in its address, as the page sends it), which
+// changes nothing, so HOPS takes no backup before it (tablesChange).
+func importPreviewOnly(req *http.Request) bool {
+	return req.URL.Path == "/api/config/import" && req.URL.Query().Get("preview") == "true"
+}
+
+// importChange: the request is an import (not its preview), which changes the dashboards: HOPS backs up first.
+func importChange(method, path string) bool {
+	return method == http.MethodPost && path == "/api/config/import"
+}
+
+// importApps names the app a file of another app came from, for the conversion's lines (store.ImportChangeLines).
+var importApps = map[string]string{"homer": "Homer", "dashy": "Dashy", "heimdall": "Heimdall", "heimdall-sqlite": "Heimdall"}
+
+// importKindOf is the file's kind for importKinds: an export of this HOPS ("format": "hops"), and a HOPS 3 document on
+// its own (schemaVersion 3 or later), are HOPS 3's too; only the rest of the converters' "hops" files are HOPS 2's.
+func importKindOf(format string, data []byte) string {
+	if format == "hops" {
+		var head struct {
+			Format        string `json:"format"`
+			SchemaVersion int    `json:"schemaVersion"`
+		}
+		if json.Unmarshal(data, &head) == nil && (head.Format == store.ExportFormat || head.SchemaVersion >= 3) {
+			return "hops-v3"
+		}
+	}
+	return format
+}
+
+// importTablesRow is one dashboard of the file in the preview's answer (importResult.ts ImportPreviewRow).
+type importTablesRow struct {
+	Index           int                `json:"index"`
+	Name            string             `json:"name"`
+	Path            string             `json:"path"`
+	Tabs            int                `json:"tabs"`
+	Clash           *importTablesClash `json:"clash"`
+	MovesTo         string             `json:"movesTo,omitempty"`
+	TakenBy         string             `json:"takenBy,omitempty"`
+	CopyBackgrounds int                `json:"copyBackgrounds"`
+	CopyIcons       int                `json:"copyIcons"`
+	IconsMatched    int                `json:"iconsMatched"`
+}
+
+type importTablesClash struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Revision int64  `json:"revision"`
+}
+
+// importOnTables is the import (or its preview) of data, the uploaded file named fileName, on the tables.
+func (r *Router) importOnTables(w http.ResponseWriter, req *http.Request, data []byte, fileName string, matchIcons bool) {
+	// The look-only preview contacts no other website (lookOnlyFetchRefusal): an older file's pictures there are
+	// removed and listed, and the reader is told why.
+	noFetch := r.lookOnlyFetchRefusal() != nil
+	if importPreviewOnly(req) || req.FormValue("preview") == "true" {
+		markNothingChanged(req) // preview=true sent in the form, not the address: the backup made for it goes
+		r.importPreviewTables(w, req, data, noFetch)
+		return
+	}
+	opts := store.ImportOptions{FileName: fileName, MatchIcons: matchIcons}
+	if !noFetch {
+		opts.Fetch = r.outsideFetch()
+	}
+	lease := leaseTokenOf(req)
+	opts.BeingEdited = func(id, name string) error {
+		if le := r.editLeaseRefusal(id, configdoc.Obj{"id": id, "name": name}, lease); le != nil {
+			return le
+		}
+		return nil
+	}
+	choices, ae := importTablesChoices(req)
+	if ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	opts.Choices = choices
+	if choices != nil {
+		allSkipped := true
+		for _, c := range choices {
+			allSkipped = allSkipped && c.Do == store.ImportSkip
+		}
+		if allSkipped {
+			markNothingChanged(req) // the backup made for it goes: nothing changed
+			writeJSON(w, map[string]any{"success": true, "imported": 0, "summary": newImportSummary(),
+				"message": "Nothing was imported: every dashboard was skipped."})
+			return
+		}
+	}
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(importReplyTime)); err != nil &&
+		!errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("import: couldn't give the reply more time", "component", "import", "error", err)
+	}
+	im, notes, format, err := converters.Import(req.Context(), r.storeDB, r.pictureStore(), data, opts)
+	if err != nil {
+		writeAPIError(w, importTablesRefusal(err))
+		return
+	}
+	resp := importTablesResult(im, notes, importKindOf(format, data), noFetch)
+	if warning := backupWarning(req); warning != "" {
+		resp["warning"] = warning
+	}
+	writeJSON(w, resp)
+}
+
+// importTablesChoices reads the choices, targets and revisions fields (one each per dashboard of the file, in its
+// order, from the preview); nil when the request has none (every dashboard added).
+func importTablesChoices(req *http.Request) ([]store.ImportChoice, *apiError) {
+	raw := req.FormValue("choices")
+	if raw == "" {
+		return nil, nil
+	}
+	const again = " Click Cancel, then on Settings › Dashboards click Import, choose the file and make your choices again."
+	var cs []string
+	var targets []string
+	var revisions []int64
+	if json.Unmarshal([]byte(raw), &cs) != nil {
+		return nil, newAPIError(http.StatusBadRequest, "Not imported: HOPS couldn't read your choices. Nothing was imported."+again)
+	}
+	if t := req.FormValue("targets"); t != "" && json.Unmarshal([]byte(t), &targets) != nil {
+		return nil, newAPIError(http.StatusBadRequest, "Not imported: HOPS couldn't read your choices. Nothing was imported."+again)
+	}
+	if rv := req.FormValue("revisions"); rv != "" && json.Unmarshal([]byte(rv), &revisions) != nil {
+		return nil, newAPIError(http.StatusBadRequest, "Not imported: HOPS couldn't read your choices. Nothing was imported."+again)
+	}
+	out := make([]store.ImportChoice, len(cs))
+	for i, c := range cs {
+		out[i].Do = store.ImportDo(c)
+		if i < len(targets) {
+			out[i].Target = targets[i]
+		}
+		if i < len(revisions) {
+			out[i].Revision = revisions[i]
+		}
+	}
+	return out, nil
+}
+
+// importTablesRefusal is an import (or preview) that couldn't be done, in plain words: nothing was changed.
+func importTablesRefusal(err error) *apiError {
+	var ae *apiError
+	var fe *converters.FormatError
+	var failure *store.Failure
+	var plain interface{ Plain() string }
+	switch {
+	case errors.As(err, &ae):
+		return ae // the edit lease's refusal, as a save's
+	case errors.Is(err, converters.ErrImportTooLarge):
+		return newAPIError(http.StatusBadRequest, tooBigRefusal(err))
+	case errors.As(err, &fe):
+		return newAPIError(http.StatusBadRequest, "Not imported: "+fe.Error()+" Nothing was imported.")
+	case errors.As(err, &failure):
+		slog.Error("import: couldn't import the file", "component", "import", "detail", failure.Detail())
+		return newAPIError(http.StatusInternalServerError, sentence(failure.Plain()))
+	case errors.As(err, &plain):
+		slog.Info("import: the file was refused", "component", "import", "error", err)
+		return newAPIError(http.StatusBadRequest, sentence(plain.Plain()))
+	}
+	return plainAPIError(http.StatusInternalServerError, "Couldn't import the file, nothing was changed", err)
+}
+
+// importPreviewTables answers the preview: what kind of file, its dashboards with their match here, what the
+// converter couldn't carry, and the pictures the import would copy in. Nothing is written.
+func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, data []byte, noFetch bool) {
+	p, notes, format, err := converters.Preview(req.Context(), r.storeDB, data)
+	if err != nil {
+		writeAPIError(w, importTablesRefusal(err))
+		return
+	}
+	kind := importKinds[importKindOf(format, data)]
+	rows := make([]importTablesRow, len(p.Dashboards))
+	copyBg, copyIcons := 0, 0
+	for i, d := range p.Dashboards {
+		row := importTablesRow{Index: i, Name: d.Name, Path: d.Path, Tabs: d.Tabs, IconsMatched: d.IconsMatched,
+			CopyBackgrounds: len(d.Outside.Backgrounds), CopyIcons: len(d.Outside.Icons)}
+		if d.Match != nil {
+			row.Clash = &importTablesClash{ID: d.Match.ID, Name: d.Match.Name, Path: d.Match.Path, Revision: d.Match.Revision}
+		}
+		if d.AddsAs != nil && d.AddsAs.Path != d.Path {
+			row.MovesTo = d.AddsAs.Path
+			row.TakenBy = "another dashboard in the file"
+			if d.AddsAs.TakenBy != "" {
+				row.TakenBy = fmt.Sprintf("your dashboard %q", d.AddsAs.TakenBy)
+			}
+		}
+		copyBg += row.CopyBackgrounds
+		copyIcons += row.CopyIcons
+		rows[i] = row
+	}
+	check, nothing := splitConverterNotes(notes)
+	if noFetch {
+		if n := copyBg + copyIcons; n > 0 {
+			check = append(check, lookOnlyNotCopiedWords(n))
+		}
+		for i := range rows {
+			rows[i].CopyBackgrounds, rows[i].CopyIcons = 0, 0
+		}
+		copyBg, copyIcons = 0, 0
+	}
+	if p.IconMatchFailed != "" {
+		slog.Warn("import preview: couldn't read the icons to count Auto-match icons", "component", "import", "detail", p.IconMatchFailed)
+		check = append(check, "HOPS couldn't read its own icons, so it can't say yet how many tiles Auto-match icons "+
+			"gives an icon. It tries again when you click Import, and the result says how it went.")
+	}
+	// What the file has that can't come across, those that need something first (the dialog's one list).
+	writeJSON(w, map[string]any{
+		"preview":    true,
+		"kind":       kind,
+		"dashboards": rows,
+		"notCarried": nonNil(append(check, nothing...)),
+		"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
+	})
+}
+
+// lookOnlyNotCopiedWords says, in the look-only preview, why an older file's n pictures at other websites aren't
+// copied in.
+func lookOnlyNotCopiedWords(n int) string {
+	return counted.Words(n, "picture", "pictures") + " in the file " + wasWere(n, "is", "are") + " at other websites. " +
+		"This look-only preview contacts no other websites, so HOPS doesn't copy " + wasWere(n, "it", "them") +
+		" in: " + wasWere(n, "it is", "they are") + " removed as the file is imported, and listed on Settings › Database › " +
+		"Removed pictures. Nothing else to do."
+}
+
+// wasWere is one for a count of 1, else several.
+func wasWere(n int, one, several string) string {
+	if n == 1 {
+		return one
+	}
+	return several
+}
+
+// importTablesResult is the import's answer (importResult.ts ImportResult): the message (what kind of file, what it
+// did with each dashboard, then each group of lines counted with its heading), and the lines by what each needs from
+// the reader: Check these (notCarried), You may want to look at (changes), Nothing to do (changesNothingToDo,
+// notCarriedNothingToDo).
+func importTablesResult(im *store.Imported, notes []converters.Note, format string, noFetch bool) map[string]any {
+	sum := newImportSummary()
+	var names []string
+	for _, d := range im.Dashboards {
+		names = append(names, d.Name)
+		switch d.Did {
+		case store.ImportReplace:
+			sum.Replaced = append(sum.Replaced, d.Name)
+		case store.ImportKeepBoth:
+			sum.keep(d.Usual, d.Name, "")
+		default:
+			at := ""
+			if d.Name != d.Usual {
+				at = fmt.Sprintf(" (because %q is already taken)", d.Usual)
+			}
+			sum.add(d.Name, at)
+		}
+	}
+	sum.Skipped = append(sum.Skipped, im.Skipped...)
+
+	check, nothing := splitConverterNotes(notes)
+	missing, unused := importMissingLines(im.Missing)
+	check = append(check, missing...)
+	nothing = append(nothing, unused...)
+	check = append(check, importRemovalLines(im.Removal, noFetch)...)
+	lookAt, changesNothing := store.ImportChangeLines(im.Changes, importApps[format])
+	lookAt = append(lookAt, importCategoryLines(im)...)
+	for _, k := range im.KeptHere {
+		nothing = append(nothing, fmt.Sprintf("The built-in %s %q kept the name, colour and category you gave it here, "+
+			"instead of the file's. Nothing to do.", listThing(k.List), k.Name))
+	}
+	if im.CopiesLeft != "" {
+		slog.Warn("import: HOPS's temporary copies of pictures were left in the data folder", "component", "import", "detail", im.CopiesLeft)
+		nothing = append(nothing, "HOPS couldn't remove some of its own temporary copies of the pictures it copied in; "+
+			"they are in its data folder, and HOPS removes them the next time it copies pictures in. Nothing to do.")
+	}
+
+	line := sum.line()
+	said := []string{importFrom(format) + strings.ToLower(line[:1]) + line[1:]}
+	say := func(s string) {
+		if s = strings.TrimPrefix(s, ". "); s != "" {
+			said = append(said, s)
+		}
+	}
+	if im.IconsMatched > 0 {
+		say("Auto-match icons gave " + counted.Words(im.IconsMatched, "tile an icon that matches its name",
+			"tiles an icon that matches their names"))
+	}
+	if added := len(im.Icons.Added) + len(im.Backgrounds.Added); added > 0 {
+		say(picturesAddedWords(len(im.Icons.Added), len(im.Backgrounds.Added)))
+	}
+	if im.IconMatchFailed != "" {
+		slog.Warn("import: Auto-match icons couldn't run", "component", "import", "detail", im.IconMatchFailed)
+	}
+	problems := len(check)
+	if im.IconMatchFailed != "" {
+		problems++
+	}
+	say(notCarriedWords(problems, 0))
+	if n := len(lookAt); n > 0 {
+		say(counted.Words(n, "thing changed as it came in", "things changed as they came in") + "; " + listedBelow(n, groupLookAt))
+	}
+	say(notCarriedNothingWords(len(nothing) + len(changesNothing)))
+
+	resp := map[string]any{
+		"success":               true,
+		"message":               strings.Join(said, ". ") + ".",
+		"imported":              len(names),
+		"dashboards":            nonNil(names),
+		"summary":               sum,
+		"iconsMatched":          im.IconsMatched,
+		"notCarried":            nonNil(check),
+		"changes":               nonNil(lookAt),
+		"changesNothingToDo":    nonNil(changesNothing),
+		"notCarriedNothingToDo": nonNil(nothing),
+	}
+	if im.IconMatchFailed != "" {
+		resp["iconMatchFailed"] = true
+	}
+	return resp
+}
+
+// listThing is "icon" or "background" for a list ("icons", "backgrounds").
+func listThing(list string) string {
+	if list == "backgrounds" {
+		return "background"
+	}
+	return "icon"
+}
+
+// listPage is the Settings page of a list.
+func listPage(list string) string {
+	if list == "backgrounds" {
+		return "Settings › Backgrounds"
+	}
+	return "Settings › Icons"
+}
+
+// importMissingLines: each entry whose picture wasn't in the file (nor here), and what now shows instead; unused, those
+// nothing imported used (nothing changed).
+func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
+	for _, m := range missing {
+		thing := listThing(m.List)
+		if m.Uses == 0 {
+			unused = append(unused, fmt.Sprintf("The %s %q wasn't in the file, and nothing you imported uses it. "+
+				"Nothing to do.", thing, m.Name))
+			continue
+		}
+		uses := counted.Words(m.Uses, "place that used it", "places that used it")
+		now := "now show the plain icon"
+		if m.List == "backgrounds" {
+			now = "now have no background"
+		}
+		if m.Uses == 1 {
+			now = strings.Replace(strings.Replace(now, "show ", "shows ", 1), "have ", "has ", 1)
+		}
+		if m.Key != "" {
+			out = append(out, fmt.Sprintf("The built-in %s %q isn't in this HOPS (the file was made by a newer HOPS), so the "+
+				"%s %s. To put it back: update this HOPS, then import the file again; or upload a picture on %s and choose it where it was used.",
+				thing, m.Name, uses, now, listPage(m.List)))
+			continue
+		}
+		out = append(out, fmt.Sprintf("The %s %q wasn't in the file, so the %s %s. To put it back: upload it again on %s, "+
+			"then choose it where it was used.", thing, m.Name, uses, now, listPage(m.List)))
+	}
+	return out, unused
+}
+
+// importRemovalLines: the pictures an older file held at other websites, or named but didn't carry, that the import
+// removed (store.Imported.Removal), counted, with why and where they are listed.
+func importRemovalLines(rm *store.Removal, noFetch bool) []string {
+	if rm == nil || len(rm.Pictures) == 0 {
+		return nil
+	}
+	n := len(rm.Pictures)
+	why := store.RemovalWhy(rm.Pictures[0].Reason)
+	for _, p := range rm.Pictures[1:] {
+		if store.RemovalWhy(p.Reason) != why {
+			why = ""
+		}
+	}
+	if why == store.RemovalWhy("other") {
+		why = "" // "HOPS couldn't copy it": nothing more to say
+	}
+	if noFetch && why == "" && rm.Pictures[0].Reason == "other" {
+		why = "this look-only preview contacts no other websites" // none was tried
+	}
+	if why != "" {
+		why = " (" + why + ")"
+	}
+	// Where each was used, and what to do, is each its own line under You may want to look at (the conversion's).
+	return []string{fmt.Sprintf("HOPS couldn't copy %s the file uses into HOPS%s, so %s removed. Where %s used is "+
+		"listed below, under %s, and on Settings › Database › Removed pictures.",
+		counted.Words(n, "picture", "pictures"), why, wasWere(n, "it was", "they were"), wasWere(n, "it was", "each was"),
+		groupLookAt)}
+}
+
+// importCategoryLines: the categories the file uses that this HOPS doesn't have, and those added without their icon.
+func importCategoryLines(im *store.Imported) []string {
+	var out []string
+	for _, c := range im.UnknownCategories {
+		out = append(out, fmt.Sprintf("%s from the file %s in the category %q, which this HOPS doesn't have, so %s "+
+			"without it (one of yours is in Uploads). To put one in another category: on %s, change its Category.",
+			counted.Words(c.Entries, listThing(c.List), listThing(c.List)+"s"), wasWere(c.Entries, "was", "were"), c.Name,
+			wasWere(c.Entries, "it came in", "they came in"), listPage(c.List)))
+	}
+	for _, c := range im.CategoriesWithoutIcon {
+		out = append(out, fmt.Sprintf("The category %q came in without its icon, a built-in icon this HOPS doesn't have. "+
+			"To give it one: on %s, click Manage categories.", c.Name, listPage(c.List)))
+	}
+	return out
+}

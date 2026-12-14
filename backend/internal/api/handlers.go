@@ -2057,6 +2057,12 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
 		return
 	}
+	// The tables hold the dashboards: the import (and its preview) is theirs (phase 3.9 b7, import_tables.go). The code
+	// below is the old copy's, kept for its own tests until phase 3.9 b12.
+	if r.storeDB != nil {
+		r.importOnTables(w, req, fileData, importFileName, autoMatchIcons)
+		return
+	}
 
 	// Depth and size caps (and YAML alias bombs) first, with the reason. The file is read once here: the format
 	// detection and the Homer and Dashy converters decode from that read (review 3.6c list r16, R16-5).

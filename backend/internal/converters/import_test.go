@@ -92,7 +92,7 @@ func TestImportOtherAppsGiveTheUpgradesRows(t *testing.T) {
 				t.Fatalf("the upgrade's conversion: %v", err)
 			}
 			gdb, gp := importDB(t)
-			im, notes, err := Import(ctx, gdb, gp, data, store.ImportOptions{})
+			im, notes, _, err := Import(ctx, gdb, gp, data, store.ImportOptions{})
 			if err != nil {
 				t.Fatalf("Import: %v", err)
 			}
@@ -109,7 +109,7 @@ func TestImportOtherAppsGiveTheUpgradesRows(t *testing.T) {
 // A file HOPS doesn't know is refused, naming what HOPS reads; nothing is added.
 func TestImportUnknownFileNamesWhatHOPSReads(t *testing.T) {
 	db, p := importDB(t)
-	_, _, err := Import(context.Background(), db, p, []byte("just: some\nother: file\n"), store.ImportOptions{})
+	_, _, _, err := Import(context.Background(), db, p, []byte("just: some\nother: file\n"), store.ImportOptions{})
 	var fe *FormatError
 	if !errors.As(err, &fe) || !regexp.MustCompile(`HOPS export, Homer's config.yml`).MatchString(fe.Error()) {
 		t.Fatalf("refused with %v, want what HOPS reads named", err)
@@ -128,7 +128,7 @@ func TestPreviewOtherAppChangesNothing(t *testing.T) {
 	}
 	db, p := importDB(t)
 	before := rowsOf(t, db, p)
-	pv, _, err := Preview(context.Background(), db, data)
+	pv, _, _, err := Preview(context.Background(), db, data)
 	if err != nil {
 		t.Fatalf("Preview: %v", err)
 	}
@@ -175,7 +175,7 @@ func TestImportHomerLogoCopiedIn(t *testing.T) {
 	homer := []byte("title: X\nservices:\n  - name: Apps\n    items:\n      - name: Plex\n        logo: " + srv.URL +
 		"/plex.png\n        url: https://plex.example.com\n")
 	db, p := importDB(t)
-	im, _, err := Import(context.Background(), db, p, homer, store.ImportOptions{Fetch: fetch, FileName: "config.yml"})
+	im, _, _, err := Import(context.Background(), db, p, homer, store.ImportOptions{Fetch: fetch, FileName: "config.yml"})
 	if err != nil {
 		t.Fatal(err)
 	}

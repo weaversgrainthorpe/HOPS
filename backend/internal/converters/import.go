@@ -13,42 +13,44 @@ import (
 // dashboards it holds, by its converter here (with the notes of what it couldn't carry); a HOPS file, of this HOPS or
 // an older one, goes as it is. Either way store.ImportFile, the one door, converts and saves it. A file HOPS doesn't
 // know is refused with what HOPS reads (FormatError); one over the import's limits says so (ErrImportTooLarge).
-func Import(ctx context.Context, db *sql.DB, pics *store.Pictures, data []byte, opts store.ImportOptions) (*store.Imported, []Note, error) {
-	doc, notes, err := hopsFile(data)
+//
+// format is the kind of file it was (Format's names: "homer", "dashy", "heimdall", "heimdall-sqlite", "hops-v3",
+// "hops"), for the result's words.
+func Import(ctx context.Context, db *sql.DB, pics *store.Pictures, data []byte, opts store.ImportOptions) (im *store.Imported, notes []Note, format string, err error) {
+	doc, notes, format, err := hopsFile(data)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
-	im, err := store.ImportFile(ctx, db, pics, doc, opts)
-	if err != nil {
-		return nil, nil, err
+	if im, err = store.ImportFile(ctx, db, pics, doc, opts); err != nil {
+		return nil, nil, "", err
 	}
-	return im, notes, nil
+	return im, notes, format, nil
 }
 
 // Preview is what Import would do with data, from the file and the dashboards here, changing nothing
 // (store.ImportFilePreview): each dashboard's match here, for the admin's choices; and the converter's notes.
-func Preview(ctx context.Context, db *sql.DB, data []byte) (*store.ImportPreview, []Note, error) {
-	doc, notes, err := hopsFile(data)
+// format: as Import's.
+func Preview(ctx context.Context, db *sql.DB, data []byte) (p *store.ImportPreview, notes []Note, format string, err error) {
+	doc, notes, format, err := hopsFile(data)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
-	p, err := store.ImportFilePreview(ctx, db, doc)
-	if err != nil {
-		return nil, nil, err
+	if p, err = store.ImportFilePreview(ctx, db, doc); err != nil {
+		return nil, nil, "", err
 	}
-	return p, notes, nil
+	return p, notes, format, nil
 }
 
 // hopsFile is data as a file store.ImportFile reads: a HOPS file as it is, another app's as the HOPS 2 dashboards it
 // holds, with the notes of what its converter couldn't carry.
-func hopsFile(data []byte) ([]byte, []Note, error) {
+func hopsFile(data []byte) ([]byte, []Note, string, error) {
 	f, err := ReadImport(data)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	format, err := f.Format()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	var doc []byte
 	var notes []Note
@@ -57,7 +59,7 @@ func hopsFile(data []byte) ([]byte, []Note, error) {
 		doc = data
 	case "hops-v3":
 		if doc, err = envelopeJSON(f, data); err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 	case "homer":
 		doc, notes, err = f.Homer()
@@ -68,12 +70,12 @@ func hopsFile(data []byte) ([]byte, []Note, error) {
 	case "heimdall-sqlite":
 		doc, notes, err = ConvertFromHeimdallSQLite(data)
 	default:
-		return nil, nil, formatProblem(data)
+		return nil, nil, "", formatProblem(data)
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
-	return doc, notes, nil
+	return doc, notes, format, nil
 }
 
 // envelopeJSON is a 3.x export as JSON: as it is, or (an export saved as YAML) its one YAML read written as JSON.

@@ -859,6 +859,9 @@ func unknownFieldWords(c Change, n int) string {
 // olderHOPS names the release the old data came from (Release; controller, 2026-12-06, review L14 and Q2): "HOPS
 // 3.0"; "your HOPS 2"; "an earlier build of HOPS 3.2"; "your older HOPS" when HOPS couldn't tell which.
 func olderHOPS(c Change) string {
+	if app := otherApp(c); app != "" {
+		return app // a Homer, Dashy or Heimdall file you imported (ImportChangeLines)
+	}
 	switch r := c.Release; r {
 	case "":
 		return "your older HOPS"

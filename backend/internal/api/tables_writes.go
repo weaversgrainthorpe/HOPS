@@ -138,13 +138,15 @@ func discoveryCategories(method, path string) bool {
 }
 
 // tablesChange: the request changes the data in the tables, so HOPS backs it up first. The edit lease (a
-// memory-only mark) is open in the preview but changes no data.
+// memory-only mark) is open in the preview but changes no data. An import changes the dashboards (its preview,
+// importPreviewOnly, changes nothing: withBackupBefore leaves it out).
 func tablesChange(method, path string) bool {
 	if strings.HasSuffix(path, "/edit-lease") {
 		return false
 	}
 	return lookOnlyOpenDashboards(method, path) || lookOnlyOpenTransfer(method, path) || lookOnlyOpenPictures(method, path) ||
-		discoveryAdd(method, path) || discoveryDetectors(method, path) || discoveryCategories(method, path)
+		discoveryAdd(method, path) || discoveryDetectors(method, path) || discoveryCategories(method, path) ||
+		importChange(method, path)
 }
 
 // backupsSentinels are the names under /api/backups/ that are routes of their own, never a backup's name.

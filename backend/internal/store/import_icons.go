@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"io/fs"
 	"strings"
 
@@ -194,12 +196,31 @@ func previewMatches(ctx context.Context, q querier, out *ImportPreview, file *Ex
 		}
 		return
 	}
+	// A script tile whose computer isn't paired here is left out by the import (dropUnpairedScripts), so it isn't
+	// counted either: the preview's count is the import's.
+	paired := map[string]bool{}
+	pairedHere := func(computer string) bool {
+		ok, seen := paired[computer]
+		if !seen {
+			var one int
+			// A read that fails counts the tile: the import's own read then says what went wrong.
+			ok = !errors.Is(q.QueryRowContext(ctx, `SELECT 1 FROM helpers WHERE id = ?`, computer).Scan(&one), sql.ErrNoRows)
+			paired[computer] = ok
+		}
+		return ok
+	}
 	for i, x := range current {
 		d, _ := x.(configdoc.Obj)
 		n := 0
 		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, e configdoc.Obj) bool {
 			if e["kind"] != "tile" || e["type"] == "note" || e["noIcon"] == true {
 				return true
+			}
+			if configdoc.ItemKindOf(e) == "script" {
+				computer, _ := e["computer"].(string)
+				if !pairedHere(computer) {
+					return true
+				}
 			}
 			icon, _ := e["icon"].(string)
 			url, _ := e["iconUrl"].(string)

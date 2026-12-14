@@ -30,6 +30,12 @@ export interface ImportResult {
   /** What was added, replaced, kept alongside (renamed) and skipped; the message says it in words, the one place the
    * dialog shows it (review 3.6c list r9, R9-3). */
   summary?: ImportSummary;
+  /** What the conversion of an older file (or another app's) changed that is worth a look (the server words them). */
+  changes?: string[] | null;
+  /** What the conversion changed that needs nothing (each ends "Nothing to do."). */
+  changesNothingToDo?: string[] | null;
+  /** The tiles Auto-match icons gave an icon. */
+  iconsMatched?: number;
 }
 
 /** The stored dashboard an imported one has the same name as. */
@@ -37,6 +43,8 @@ export interface ImportClash {
   id: string;
   name: string;
   path: string;
+  /** Its revision when the preview read it: a Replace is refused if it changed since. */
+  revision?: number;
 }
 
 /** One dashboard of the file, from POST /api/config/import with preview=true. */
@@ -54,6 +62,18 @@ export interface ImportPreviewRow {
   /** Its pictures on other sites that will be copied into HOPS as it is imported. */
   copyBackgrounds?: number;
   copyIcons?: number;
+  /** The tiles Auto-match icons would give an icon (the import's own count). */
+  iconsMatched?: number;
+}
+
+/** The clash each dashboard had when checked ('' for none), sent with the choices. */
+export function importTargets(rows: readonly ImportPreviewRow[]): string[] {
+  return rows.map((r) => r.clash?.id ?? '');
+}
+
+/** The revision of each clash when checked (0 for none), sent with the choices. */
+export function importRevisions(rows: readonly ImportPreviewRow[]): number[] {
+  return rows.map((r) => r.clash?.revision ?? 0);
 }
 
 /**
@@ -159,6 +179,10 @@ export function previewReading(p: ImportPreview, autoMatchIcons = false): Previe
       );
     }
   }
+  const matched = p.dashboards.reduce((n, d) => n + (d.iconsMatched ?? 0), 0);
+  if (autoMatchIcons && matched > 0) {
+    icons.push(`Auto-match icons gives ${count(matched, 'tile')} an icon that matches ${matched === 1 ? 'its name' : 'their names'} when you import`);
+  }
   const copyTotal = (p.copyIn?.backgrounds ?? 0) + (p.copyIn?.icons ?? 0);
   return { kind: p.kind, bringIn, icons, leaveOut: p.notCarried ?? [], copyIn: copyInLine(p.copyIn), copyTotal };
 }
@@ -215,7 +239,7 @@ export const ICON_MATCH_FAILED =
  * the import's success, never as a problem (controller, 2026-12-06, review 3.6c list r5, R5-4: R29 severity).
  */
 export function importNotes(r: ImportResult): string[] {
-  return [...(r.tilesResized ?? []), ...(r.foldersEnlarged ?? [])];
+  return [...(r.tilesResized ?? []), ...(r.foldersEnlarged ?? []), ...(r.changes ?? [])];
 }
 
 /** What an import kept as it was, or couldn't keep with nothing the admin sees changed (settings HOPS doesn't know;
@@ -223,6 +247,7 @@ export function importNotes(r: ImportResult): string[] {
 export function importNothingToDo(r: ImportResult): string[] {
   return [
     ...(r.unknownFields ?? []),
+    ...(r.changesNothingToDo ?? []),
     ...(r.v2NothingToDo ?? []),
     ...(r.notCarriedNothingToDo ?? []),
     ...(r.assetsUnused ?? [])

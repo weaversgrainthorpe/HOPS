@@ -21,7 +21,7 @@ import (
 const (
 	maxDashboardBodyBytes = 16 << 20 // PUT /api/dashboards/{id}, POST transfer
 	maxSmallBodyBytes     = 1 << 20  // POST /api/dashboards, PUT order
-	MaxDashboardNameRunes = 200
+	MaxDashboardNameRunes = store.MaxDashboardNameRunes
 	// maxDescriptionRunes caps a tile's or folder's description (a note
 	// tile's body text), on save and import.
 	maxDescriptionRunes = 2000

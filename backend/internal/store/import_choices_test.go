@@ -370,3 +370,19 @@ func TestImportOldFileChoices(t *testing.T) {
 		t.Fatalf("%d dashboards, want %d (one replaced, none added)", n, len(first.Dashboards))
 	}
 }
+
+// Phase 3.9 b7: Keep both never gives a name over a dashboard's limit (200 characters): refused, naming both names,
+// with what to choose instead, and nothing changed.
+func TestImportKeepBothNameLimit(t *testing.T) {
+	f := newExportFixture(t)
+	file := f.export(t, ExportScope{}).File
+	long := strings.Repeat("L", MaxDashboardNameRunes)
+	file.Dashboards[0].Name = long
+	file.Dashboards[0].Path = "/long"
+	file.Dashboards = file.Dashboards[:1]
+	b := fileBytes(t, file)
+	importWith(t, f, b, ImportOptions{}) // now a dashboard here has the longest name
+	p := previewOf(t, f, b)
+	refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportKeepBoth)},
+		`Keep both would name the copy of "`+long+`" "`+long+` (2)", which is longer than 200 characters. Choose Replace or Skip for it, then import again`)
+}

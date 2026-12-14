@@ -97,7 +97,7 @@ describe('a Save whose dashboard was deleted somewhere else', () => {
 		expect(sent).toMatchObject({ format: 'hops-export', exportType: 'single-dashboard' });
 		expect(sent.config.dashboards[0].name).toBe('Mine');
 		expect(sent.config.dashboards[0]).not.toHaveProperty('revision');
-		expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ choices: ['add'], targets: [''] });
+		expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ choices: ['add'], targets: [''], revisions: [0] });
 		expect(get(session)).toBeNull();
 		expect(get(sessionGone)).toBeNull();
 	});
@@ -153,12 +153,12 @@ describe('the 409 banner can keep the draft', () => {
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
 		expect(await save()).toBe('conflict');
 		render(ConflictBanner);
-		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, kind: 'A HOPS 3 export', dashboards: [{ index: 0, name: 'Lab', path: '/lab', tabs: 2, clash: { id: 'd', name: 'Lab', path: '/lab' } }] });
+		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, kind: 'A HOPS 3 export', dashboards: [{ index: 0, name: 'Lab', path: '/lab', tabs: 2, clash: { id: 'd', name: 'Lab', path: '/lab', revision: 4 } }] });
 		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: [], replaced: [], renamed: [{ from: 'Lab', to: 'Lab (2)' }], skipped: [] } });
 		vi.mocked(api.getConfig).mockResolvedValue(docOf(dash({ position: 0, adminOnly: false, revision: 9 }), other(), dash({ id: 'n2', name: 'Lab (2)', path: '/lab-2', revision: 1 })) as never);
 		await fireEvent.click(screen.getByRole('button', { name: 'Save my version as a new dashboard' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab-2'));
-		expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ choices: ['keep'], targets: ['d'] });
+		expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ choices: ['keep'], targets: ['d'], revisions: [4] });
 		expect(get(sessionConflict)).toBeNull();
 		expect(get(session)).toBeNull();
 	});

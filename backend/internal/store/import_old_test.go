@@ -265,3 +265,52 @@ func TestImportUnknownBuiltInIsListedNotRefused(t *testing.T) {
 		t.Fatalf("an entry was made for an unknown built-in")
 	}
 }
+
+// Phase 3.9 b7: the preview counts the tiles Auto-match icons gives an icon as the import does: a script tile whose
+// computer isn't paired here is left out by the import, so the preview doesn't count it either.
+func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
+	var doc configdoc.Obj
+	if err := json.Unmarshal(fixtureBytes(t, "configdoc/testdata/v3_full_fields.json"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	scripts := 0
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if x["type"] == "sshScript" {
+				x["name"], x["icon"] = "Plex", "" // a name auto-match finds, with the plain icon
+				delete(x, "iconUrl")
+				scripts++
+			}
+			for _, e := range x {
+				walk(e)
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	walk(map[string]any(doc))
+	if scripts == 0 {
+		t.Fatal("the fixture has no script tile")
+	}
+	b := envelope(t, doc)
+	db, p := created(t), newPictures(t)
+	pv, err := ImportFilePreview(context.Background(), db, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := 0
+	for _, d := range pv.Dashboards {
+		counted += d.IconsMatched
+	}
+	got, err := ImportFile(context.Background(), db, p, b, ImportOptions{MatchIcons: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counted != got.IconsMatched {
+		t.Fatalf("the preview counted %d tiles for Auto-match icons, the import gave %d an icon", counted, got.IconsMatched)
+	}
+}

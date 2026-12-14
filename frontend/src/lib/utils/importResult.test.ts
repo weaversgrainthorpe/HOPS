@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { importProblems, importNotes, importNothingToDo, previewReading, ICON_MATCH_FAILED, initialChoices, choicesReady, allSkipped, copyInLine, importingText, copyInFor, type ImportPreviewRow } from './importResult';
+import { importProblems, importNotes, importNothingToDo, previewReading, ICON_MATCH_FAILED, initialChoices, choicesReady, allSkipped, copyInLine, importingText, copyInFor, importRevisions, importTargets, type ImportPreviewRow } from './importResult';
 
 describe('importProblems', () => {
   it('is empty for a clean import', () => {
@@ -166,3 +166,37 @@ describe('ICON_MATCH_FAILED (review R27-3)', () => {
   });
 });
 
+
+// Phase 3.9 b7: the import on the tables answers with the conversion's lines by what each needs (changes: You may
+// want to look at; changesNothingToDo: Nothing to do), and the preview counts the tiles Auto-match icons would give
+// an icon (the import's own count).
+describe('import on the tables', () => {
+  it('puts the conversion lines in their groups', () => {
+    const look = 'Dashboard "Home", tab "Apps": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider.';
+    const none = 'Your dashboards: 2 folders inside other folders were closed. Nothing to do.';
+    const r = { success: true, message: 'ok', changes: [look], changesNothingToDo: [none] };
+    expect(importProblems(r)).toEqual([]);
+    expect(importNotes(r)).toEqual([look]);
+    expect(importNothingToDo(r)).toEqual([none]);
+    expect(importNotes({ success: true, message: 'ok', changes: null })).toEqual([]);
+  });
+
+  it('says how many tiles Auto-match icons gives an icon, only when it is ticked', () => {
+    const p = { preview: true as const, kind: 'A HOPS 3 export', dashboards: [
+      { index: 0, name: 'Home', path: '/home', tabs: 1, clash: null, iconsMatched: 2 },
+      { index: 1, name: 'Work', path: '/work', tabs: 1, clash: null, iconsMatched: 1 }] };
+    expect(previewReading(p, true).icons).toEqual(['Auto-match icons gives 3 tiles an icon that matches their names when you import']);
+    expect(previewReading(p, false).icons).toEqual([]);
+    const one = { ...p, dashboards: [{ ...p.dashboards[1] }] };
+    expect(previewReading(one, true).icons).toEqual(['Auto-match icons gives 1 tile an icon that matches its name when you import']);
+  });
+
+  it('sends the revision of each dashboard a Replace replaces', () => {
+    const rows: ImportPreviewRow[] = [
+      { index: 0, name: 'Home', path: '/home', tabs: 1, clash: { id: 'd1', name: 'Home', path: '/home', revision: 7 } },
+      { index: 1, name: 'Garage', path: '/garage', tabs: 1, clash: null }
+    ];
+    expect(importRevisions(rows)).toEqual([7, 0]);
+    expect(importTargets(rows)).toEqual(['d1', '']);
+  });
+});

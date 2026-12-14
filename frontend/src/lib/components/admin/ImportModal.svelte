@@ -8,7 +8,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
   import {
-    importProblems, importNotes, importNothingToDo, initialChoices, choicesReady, allSkipped, previewReading, importingText, copyInFor, copyInLine, importFileDescription,
+    importProblems, importNotes, importNothingToDo, initialChoices, choicesReady, allSkipped, previewReading, importingText, copyInFor, copyInLine, importFileDescription, importTargets, importRevisions,
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
@@ -119,7 +119,7 @@
       const result = await importConfig(
         selectedFile,
         preview
-          ? { autoMatchIcons, choices: choices as ImportChoice[], targets: preview.dashboards.map((d) => d.clash?.id ?? '') }
+          ? { autoMatchIcons, choices: choices as ImportChoice[], targets: importTargets(preview.dashboards), revisions: importRevisions(preview.dashboards) }
           : { autoMatchIcons }
       );
       // The server's message names every dashboard and what was done with it, once (review 3.6c list r9, R9-3).

@@ -69,10 +69,11 @@ func backupWarning(req *http.Request) string {
 // change that went ahead runs the clean-up; a refused one (400 and up) deletes the backup made for it, so a
 // refused change leaves no backup and deletes no older one (as before the rework).
 func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx context.Context, status int)) {
-	if r.backups == nil || r.storeDB == nil || !tablesChange(req.Method, req.URL.Path) {
+	if r.backups == nil || r.storeDB == nil || !tablesChange(req.Method, req.URL.Path) || importPreviewOnly(req) {
 		return req, nil
 	}
 	warning := ""
+	unchanged := false
 	made, err := r.backups.MakeBeforeChange(req.Context())
 	if err != nil {
 		var damaged *store.DatabaseDamaged
@@ -98,7 +99,7 @@ func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx co
 	}
 	done := func(ctx context.Context, status int) {
 		switch {
-		case status >= http.StatusBadRequest:
+		case status >= http.StatusBadRequest || unchanged: // refused, or nothing changed (markNothingChanged)
 			r.backups.ChangeRefused(ctx, made)
 		case made != nil:
 			r.backups.ChangeDone(ctx)
@@ -107,7 +108,18 @@ func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx co
 			r.recheckTablesAfterChange() // in the background: a problem the change put right, its notice goes
 		}
 	}
-	return req.WithContext(context.WithValue(req.Context(), backupWarningKey{}, &warning)), done
+	ctx := context.WithValue(req.Context(), backupWarningKey{}, &warning)
+	return req.WithContext(context.WithValue(ctx, nothingChangedKey{}, &unchanged)), done
+}
+
+type nothingChangedKey struct{}
+
+// markNothingChanged: the change went ahead but changed nothing (an import with every dashboard skipped), so the
+// backup made before it goes, as a refused change's does (withBackupBefore).
+func markNothingChanged(req *http.Request) {
+	if p, _ := req.Context().Value(nothingChangedKey{}).(*bool); p != nil {
+		*p = true
+	}
 }
 
 // storePlain is a store error in plain words, as a sentence.

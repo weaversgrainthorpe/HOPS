@@ -1217,7 +1217,8 @@ export async function exportConfig(
 
 /** Check an import file and list its dashboards (with any name clash); nothing is written. */
 export async function previewImport(file: File): Promise<ImportPreview> {
-  return postImport(file, { preview: 'true' }) as Promise<ImportPreview>;
+  // In the address, so HOPS knows before reading the file that nothing changes (it takes no backup first).
+  return postImport(file, {}, '?preview=true') as Promise<ImportPreview>;
 }
 
 /**
@@ -1227,7 +1228,7 @@ export async function previewImport(file: File): Promise<ImportPreview> {
  */
 export async function importConfig(
   file: File,
-  options?: { autoMatchIcons?: boolean; choices?: ImportChoice[]; targets?: string[] }
+  options?: { autoMatchIcons?: boolean; choices?: ImportChoice[]; targets?: string[]; revisions?: number[] }
 ): Promise<ImportResult> {
   const fields: Record<string, string> = {};
   if (options?.autoMatchIcons) fields.autoMatchIcons = 'true';
@@ -1235,10 +1236,12 @@ export async function importConfig(
   // The clash each dashboard had when checked ('' for none): the server refuses the import if
   // that has changed since, so a Replace is always of the dashboard the admin saw.
   if (options?.targets) fields.targets = JSON.stringify(options.targets);
+  // Each clash's revision when checked: a Replace is refused if that dashboard changed since.
+  if (options?.revisions) fields.revisions = JSON.stringify(options.revisions);
   return postImport(file, fields) as Promise<ImportResult>;
 }
 
-async function postImport(file: File, fields: Record<string, string>): Promise<unknown> {
+async function postImport(file: File, fields: Record<string, string>, query = ''): Promise<unknown> {
   // A file over the import limit is refused before it is sent, naming the limit and its size.
   // Marked 413, as HOPS would answer: a refusal, not a failure to reach HOPS (the Import dialog's
   // preview tells the two apart).
@@ -1248,7 +1251,7 @@ async function postImport(file: File, fields: Record<string, string>): Promise<u
   formData.append('file', file);
   for (const [k, v] of Object.entries(fields)) formData.append(k, v);
 
-  const response = await sendUpload(`${API_BASE}/config/import`, {
+  const response = await sendUpload(`${API_BASE}/config/import${query}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),
