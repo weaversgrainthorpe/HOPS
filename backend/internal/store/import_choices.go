@@ -85,6 +85,9 @@ type ImportPreview struct {
 	// Secrets: the places whose addresses lose a password or key (taken out as the file was read, before anything
 	// else: import_secrets.go), on every dashboard of the file.
 	Secrets ImportSecrets
+	// Addresses: the tiles and away addresses the import will leave out, because a save refuses them
+	// (import_addresses.go).
+	Addresses ImportAddresses
 }
 
 // ImportPreviewRow is one dashboard of the file, in the file's order.
@@ -165,6 +168,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 	} else {
 		for _, d := range file.Dashboards {
 			out.Dashboards = append(out.Dashboards, ImportPreviewRow{Name: d.Name, Path: d.Path, Tabs: len(d.Tabs)})
+			leaveOutRefusedAddresses(d, &out.Addresses) // as the import leaves them out, before the count
 			out.Counts.Add(d)
 		}
 	}
@@ -208,6 +212,7 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		if _, err := dropUnpairedScripts(ctx, db, d); err != nil {
 			return err
 		}
+		leaveOutRefusedAddresses(d, &out.Addresses) // as the import leaves them out, before the count
 		out.Counts.Add(d)
 	}
 	for _, c := range conv.Changes {

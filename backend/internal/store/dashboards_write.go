@@ -243,11 +243,7 @@ func SaveAsNewDashboard(ctx context.Context, db *sql.DB, d *Dashboard, place fun
 				}
 			}
 		}
-		d.Walk(func(_ *Tab, _ []*Item, it *Item) {
-			if _, ok := keep.links[it.ID]; !ok && it.Link != nil && it.Link.URL == "" {
-				keep.links[it.ID] = Link{}
-			}
-		})
+		keepNoAddress(d, keep)
 		if err := place(d, index); err != nil {
 			return err
 		}

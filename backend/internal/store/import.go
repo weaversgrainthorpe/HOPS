@@ -79,6 +79,9 @@ type Imported struct {
 	// Secrets: the places on the dashboards brought in whose addresses lost a password or key as the file was read
 	// (import_secrets.go); none were kept.
 	Secrets ImportSecrets
+	// Addresses: the tiles and away addresses on the dashboards brought in that were left out, because a save
+	// refuses them (import_addresses.go); none were stored.
+	Addresses ImportAddresses
 	// CopiesLeft: HOPS's own temporary copies of those pictures (in the data folder) it couldn't remove afterwards
 	// (technical; "" when none). The import itself went as the rest of the result says.
 	CopiesLeft string
@@ -738,6 +741,7 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 	for i, d := range ds {
 		p := plan[i]
 		usual, usualPath := d.Name, d.Path
+		leaveOutRefusedAddresses(d, &im.out.Addresses) // before the count: a tile left out isn't brought in
 		im.out.Counts.Add(d)
 		fileIDs := idsOf(d)
 		if err := im.freshIDs(d); err != nil {
@@ -771,9 +775,12 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 			}
 		}
 		// The file's dashboards were stored so: a folder kept below its minimum and a link tile kept with no
-		// address stay so, as in the HOPS they came from (as a duplicate).
+		// address stay so, as in the HOPS they came from (as a duplicate). Every address is checked as a new one is:
+		// the file's addresses are never trusted as stored (b12j, R17).
+		keep := keptChoices{links: map[string]Link{}}
+		keepNoAddress(d, keep)
 		s := &saver{ctx: im.ctx, q: im.q, d: d, now: im.now, icons: map[string]int64{}, backgrounds: map[string]int64{},
-			copyKept: boxes, keep: keptChoices{links: keptIn(d).links}}
+			copyKept: boxes, keep: keep}
 		if err := s.run(base); err != nil {
 			return err
 		}
@@ -845,12 +852,18 @@ func NewNodeID(kind string) (string, error) {
 }
 
 // pointHere turns every picture pointer of d from the file's into this HOPS's. One whose picture wasn't in the file
-// is left out (the plain icon; the background goes) and counted for the result.
+// is left out (the plain icon; the background goes) and counted for the result. A pointer that is in none of the
+// file's lists and isn't a built-in this HOPS has (a picture of yours the file doesn't carry, an address such as
+// javascript:) is a file HOPS didn't write: the import is refused as damaged, nothing changed (b12j).
 func (im *importer) pointHere(d *Dashboard) error {
 	var bad string
 	icon := func(ref string) string {
 		if _, yours := parseYours(ref); !yours {
-			if here, ok := im.icons[ref]; ok && here == "" { // a built-in this HOPS doesn't have
+			here, ok := im.icons[ref]
+			switch {
+			case !ok && ref != "" && ref != "none" && !builtInIconHere(ref): // in no list and no built-in: damaged
+				bad = ref
+			case ok && here == "": // a built-in this HOPS doesn't have
 				im.missing["icons\x00"+ref].Uses++
 				return ""
 			}
@@ -868,7 +881,11 @@ func (im *importer) pointHere(d *Dashboard) error {
 	}
 	picture := func(ref string) string {
 		if _, yours := parseYours(ref); !yours {
-			if here, ok := im.backgrounds[ref]; ok && here == "" { // a built-in this HOPS doesn't have
+			here, ok := im.backgrounds[ref]
+			switch {
+			case !ok && ref != "" && !builtInBackgroundHere(ref): // in no list and no built-in: damaged
+				bad = ref
+			case ok && here == "": // a built-in this HOPS doesn't have
 				im.missing["backgrounds\x00"+ref].Uses++
 				return ""
 			}
@@ -921,4 +938,20 @@ func (im *importer) pointHere(d *Dashboard) error {
 		return importRefused(importDamaged, "the picture "+trunc(bad)+" isn't in the file's lists")
 	}
 	return nil
+}
+
+// builtInIconHere is whether ref is a built-in icon this HOPS has. When HOPS can't read its own lists it says yes: the
+// save's check then says it couldn't check, which is the truth.
+func builtInIconHere(ref string) bool {
+	if !isIconKey(ref) {
+		return false
+	}
+	_, ok, err := BuiltInIcon(ref)
+	return ok || err != nil
+}
+
+// builtInBackgroundHere is whether ref is a built-in background this HOPS has.
+func builtInBackgroundHere(ref string) bool {
+	_, ok := BuiltInBackground(ref)
+	return ok
 }

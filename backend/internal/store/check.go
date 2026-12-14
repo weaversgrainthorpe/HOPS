@@ -72,6 +72,22 @@ func keptIn(d *Dashboard) keptChoices {
 	return k
 }
 
+// keepNoAddress adds to k each link tile of d with no address: one stored so may stay so (owner, 2026-11-29: "it
+// should stay as a link with empty address"), as a dashboard saved as new or imported keeps the ones it had. Only the
+// missing address is kept: any address it has, and its away address, are checked as new ones are.
+func keepNoAddress(d *Dashboard, k keptChoices) {
+	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
+		if _, ok := k.links[it.ID]; !ok && it.Link != nil && it.Link.URL == "" {
+			k.links[it.ID] = Link{}
+		}
+	})
+}
+
+// tileAddressRefused is the save's rule for a link tile's address and its away address (configdoc.ValidTileURL, the
+// one rule the browser shares): one that is set must be one HOPS can open. An import leaves out what it refuses
+// (import_addresses.go).
+func tileAddressRefused(s string) bool { return s != "" && !configdoc.ValidTileURL(s) }
+
 // with is k and o together.
 func (k keptChoices) with(o keptChoices) keptChoices {
 	out := keptChoices{links: map[string]Link{}, pictures: map[string]bool{}}
@@ -516,11 +532,11 @@ func (c *checker) link(w, id string, l *Link) {
 	switch {
 	case l.URL == "" && !(stored && k.URL == ""):
 		c.add(w, "it needs an address", "")
-	case l.URL != "" && !configdoc.ValidTileURL(l.URL) && !(stored && k.URL == l.URL):
+	case tileAddressRefused(l.URL) && !(stored && k.URL == l.URL):
 		c.add(w, addressRule("address"), trunc(l.URL))
 	}
 	c.col(w, "link_tiles", "away_url", l.AwayURL)
-	if l.AwayURL != "" && !configdoc.ValidTileURL(l.AwayURL) && !(stored && k.AwayURL == l.AwayURL) {
+	if tileAddressRefused(l.AwayURL) && !(stored && k.AwayURL == l.AwayURL) {
 		c.add(w, addressRule("away address"), trunc(l.AwayURL))
 	}
 	c.col(w, "link_tiles", "open_mode", l.OpenMode)

@@ -258,6 +258,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	}
 	check, nothing := splitConverterNotes(notes)
 	check = append(check, secretLines(p.Secrets)...) // what won't be kept, in the result's words
+	check = append(check, leftOutAddressLines(p.Addresses)...)
 	if noFetch {
 		if n := copyBg + copyIcons; n > 0 {
 			check = append(check, lookOnlyNotCopiedWords(n))
@@ -324,6 +325,7 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 
 	check, nothing := splitConverterNotes(notes)
 	check = append(check, secretLines(im.Secrets)...)
+	check = append(check, leftOutAddressLines(im.Addresses)...)
 	missing, unused := importMissingLines(im.Missing)
 	check = append(check, missing...)
 	nothing = append(nothing, unused...)
@@ -501,4 +503,18 @@ func importCategoryLines(im *store.Imported) []string {
 			"To give it one: on %s, click Manage categories.", c.Name, listPage(c.List)))
 	}
 	return out
+}
+
+// leftOutAddressLines are the lines for the tiles and away addresses an import leaves out because a save refuses them
+// (store/import_addresses.go), in the old import's words (Task 151; addressLines), or none.
+func leftOutAddressLines(a store.ImportAddresses) []string {
+	var tiles, away []addressLeftOut
+	for _, l := range a.Tiles {
+		tiles = append(tiles, addressLeftOut{l.Dashboard, l.Tile, converters.TileAddressProblem(l.Address)})
+	}
+	for _, l := range a.Away {
+		why := strings.Replace(converters.TileAddressProblem(l.Address), "its address", "its away address", 1)
+		away = append(away, addressLeftOut{l.Dashboard, l.Tile, why})
+	}
+	return addressLines(tiles, away, a.Dashboards)
 }
