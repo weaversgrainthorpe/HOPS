@@ -423,3 +423,31 @@ func TestImportTablesPreviewSaysWhereATakenAddressGoes(t *testing.T) {
 		t.Error("a dashboard was put at a HOPS page's address")
 	}
 }
+
+// Phase 3.9 b12o (found porting import_unknown_fields): a 3.x file the conversion refuses (here two dashboards sharing
+// their tabs', folders' and tiles' ids) is refused by the preview in the import's words, as the import refuses it;
+// never in the upgrade's ("The upgrade stopped …"): the reader is importing a file.
+func TestImportPreviewRefusesAFileTheConversionRefusesInTheImportsWords(t *testing.T) {
+	file := tablesV3FileOf(t, func(cfg, _ map[string]interface{}) {
+		dashes := cfg["dashboards"].([]interface{})
+		b, _ := json.Marshal(dashes[0])
+		var twin map[string]interface{}
+		_ = json.Unmarshal(b, &twin)
+		twin["id"], twin["name"], twin["path"] = "d-twin", "Twin", "/twin"
+		cfg["dashboards"] = append(dashes, twin)
+	})
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	code, res := c.importFile(file)
+	imp, _ := res["error"].(string)
+	t.Logf("IMPORT refusal (the conversion refuses the file): %s", imp)
+	if code != http.StatusBadRequest || !strings.HasPrefix(imp, "Couldn't import the file, nothing was changed: ") {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	code, res = c.importFileWith(file, map[string]string{"preview": "true"})
+	prev, _ := res["error"].(string)
+	t.Logf("IMPORT preview refusal (the conversion refuses the file): %s", prev)
+	if code != http.StatusBadRequest || prev != imp {
+		t.Errorf("preview: %d %q\nwant the import's %q", code, prev, imp)
+	}
+}

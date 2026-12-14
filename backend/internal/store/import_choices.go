@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -179,6 +180,10 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 			out.Dashboards = append(out.Dashboards, row)
 		}
 		if err := previewConversion(ctx, db, out, old, noFetch); err != nil {
+			var cr *ConvertRefusal
+			if errors.As(err, &cr) { // the import's words, as the import refuses it; never the start-up upgrade's
+				return nil, convertImportRefused(cr)
+			}
 			return nil, err
 		}
 	} else {
