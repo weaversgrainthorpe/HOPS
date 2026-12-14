@@ -647,41 +647,6 @@ func runMigrations(db *sql.DB) error {
 	return nil
 }
 
-// ResetConfig resets the configuration to the default state: the shipped v3
-// Sample, verified before it is written. Any failure is returned (the caller
-// shows it) and nothing is written.
-func ResetConfig(db *sql.DB) error {
-	return resetConfigFrom(db, SampleConfig)
-}
-
-func resetConfigFrom(db *sql.DB, raw string) error {
-	doc, err := parseSample(raw)
-	if err != nil {
-		return err
-	}
-	// The Sample's revisions are raised past the current data's highest, so an
-	// editor still open somewhere can't save over the reset because its old
-	// base revision equals a Sample one (configdoc/revisions.go). Unreadable
-	// current data has no revision an editor could hold.
-	if cur, lerr := configdoc.Load(db); lerr == nil {
-		configdoc.RaiseRevisions(doc, configdoc.HighestRevision(cur))
-	}
-	// The reset writes the sample dashboards, so it also records that they are there (as a fresh
-	// install does): the upgrade's one-time add (AddSampleOnce) then never adds a second pair.
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
-	if err := configdoc.Save(tx, doc); err != nil {
-		return err
-	}
-	if err := markSampleAdded(tx); err != nil {
-		return fmt.Errorf("couldn't record that the sample is there: %w", err)
-	}
-	return tx.Commit()
-}
-
 // tableColumns returns the column names of table (empty when it does not
 // exist).
 func tableColumns(db *sql.DB, table string) (map[string]bool, error) {

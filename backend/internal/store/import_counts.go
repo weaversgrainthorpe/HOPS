@@ -27,7 +27,7 @@ type ImportCounts struct {
 // conversion until the import gives the folder its own.
 const importLinksFolderID = "group-links"
 
-// genericIcon is the plain icon a converted tile shows when its app's icon couldn't come across (converters.GenericIcon).
+// genericIcon is the plain icon a converted tile shows when its app's icon couldn't come across (the converters' genericIcon).
 const genericIcon = "mdi:application"
 
 // Add counts d into c, as it comes from the file (before the import gives it fresh ids, or Auto-match icons an icon).

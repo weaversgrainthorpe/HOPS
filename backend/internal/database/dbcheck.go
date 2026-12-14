@@ -1170,9 +1170,6 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 // restore or a factory reset: hops.db.damaged-<time> in the data folder.
 const DamagedCopyPrefix = ".damaged-"
 
-// IsDamagedCopy reports whether path is a damaged copy kept aside.
-func IsDamagedCopy(path string) bool { return strings.Contains(filepath.Base(path), DamagedCopyPrefix) }
-
 // setAsideDamaged copies the damaged database file (and its WAL) as it is to
 // hops.db.damaged-<time> in the data folder, so the data being replaced is
 // never lost, and says so in a notice kept until dismissed. It is not a

@@ -54,7 +54,7 @@ func TestMigrateV2Renaming_DevShape(t *testing.T) {
 	if err := VerifyIDs(doc); err != nil {
 		t.Fatalf("VerifyIDs: %v", err)
 	}
-	// MigrateV2 renames too (ResetConfig and startup go through it).
+	// MigrateV2 renames too (startup goes through it).
 	plain, err := MigrateV2(v2)
 	if err != nil {
 		t.Fatal(err)

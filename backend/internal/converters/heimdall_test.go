@@ -691,7 +691,7 @@ func TestYAMLAliasExpansionTiedToFileSize(t *testing.T) {
 		if !errors.Is(err, ErrImportTooLarge) || !strings.Contains(err.Error(), "aliases") {
 			t.Errorf("want refused from its aliases, got %v", err)
 		}
-		if err == nil { // what the import does next (api decodeEnvelopeConfig)
+		if err == nil { // what the import does next (store.ImportFile reads the envelope)
 			var v any
 			_ = yaml.Unmarshal(data, &v)
 			_, _ = json.Marshal(v)

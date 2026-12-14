@@ -48,9 +48,6 @@ func checkNotes(texts []string) []Note {
 // replaces it with one matched by the tile's name where it can.
 const genericIcon = "mdi:application"
 
-// GenericIcon is that placeholder, for the import's counts.
-const GenericIcon = genericIcon
-
 // HomerConfig represents Homer dashboard config structure
 type HomerConfig struct {
 	Title    string         `yaml:"title"`
