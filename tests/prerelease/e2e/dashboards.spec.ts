@@ -182,9 +182,6 @@ test('deleted somewhere else while edited: Save says so in a banner, and Save as
   await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
   const banner = page.getByTestId('session-gone');
   await expect(banner).toContainText(`Not saved: '${name}' was deleted somewhere else, so these changes have nowhere to go.`);
-  // Save as a new dashboard works through import, which the look-only preview refuses (on screen, in the banner)
-  // until import's own phase: this part runs again from phase 3.9 (owner-approved, 2026-11-30).
-  test.skip(true, 'Save as a new dashboard is refused in the look-only preview until import moves over (phase 3.9)'); // weakened-test: allow refused by design until phase 3.9
   await banner.getByRole('button', { name: 'Save as a new dashboard' }).click();
   await expect(banner).toHaveCount(0);
   made.push(name);

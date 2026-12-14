@@ -21,8 +21,7 @@ vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
 	saveDashboardV3: vi.fn(),
 	getConfig: vi.fn(),
-	previewImport: vi.fn(),
-	importConfig: vi.fn(),
+	saveDashboardAsNew: vi.fn(),
 	listSettings: vi.fn(),
 	getDashboardSettings: vi.fn()
 }));
@@ -81,23 +80,20 @@ describe('a Save whose dashboard was deleted somewhere else', () => {
 		expect(screen.queryByRole('button', { name: /Dismiss|Close/ })).toBeNull();
 	});
 
-	it('Save as a new dashboard imports the draft as a dashboard (Add when the name is free), ends the session and opens it', async () => {
+	it('Save as a new dashboard sends the draft (its name and address when free), ends the session and opens it', async () => {
 		begin('d');
 		apply('Rename', rename('Mine'));
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
 		await save();
 		render(ConflictBanner);
-		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, kind: 'A HOPS 3 export', dashboards: [{ index: 0, name: 'Mine', path: '/lab', tabs: 1, clash: null }] });
-		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Mine'], replaced: [], renamed: [], skipped: [] } });
-		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', position: 0, adminOnly: false, revision: 1 })) as never);
+		const made = dash({ id: 'n1', name: 'Mine', path: '/lab', position: 1, revision: 1 });
+		vi.mocked(api.saveDashboardAsNew).mockResolvedValue({ id: 'n1', name: 'Mine', path: '/lab', revision: 1, layout: docOf(other(), made) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
-		const file = vi.mocked(api.importConfig).mock.calls[0][0] as File;
-		const sent = JSON.parse(await file.text());
-		expect(sent).toMatchObject({ format: 'hops-export', exportType: 'single-dashboard' });
-		expect(sent.config.dashboards[0].name).toBe('Mine');
-		expect(sent.config.dashboards[0]).not.toHaveProperty('revision');
-		expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ choices: ['add'], targets: [''], revisions: [0] });
+		expect(api.saveDashboardAsNew).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(api.saveDashboardAsNew).mock.calls[0][0]).toMatchObject({ id: 'd', name: 'Mine', path: '/lab' });
+		// The answer's dashboards are taken as they are.
+		expect(get(config)?.dashboards.map((x) => x.id)).toEqual(['o', 'n1']);
 		expect(get(session)).toBeNull();
 		expect(get(sessionGone)).toBeNull();
 	});
@@ -146,19 +142,18 @@ describe('a background reload that no longer has the dashboard', () => {
 });
 
 describe('the 409 banner can keep the draft', () => {
-	it('Save my version as a new dashboard: Keep both (a numbered name), the stored one left alone', async () => {
+	it('Save my version as a new dashboard: the server names it (a numbered name), the stored one left alone', async () => {
 		begin('d');
 		apply('Rename', rename('Lab'));
 		apply('Tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't2', name: 'Two', stopsStatusChecks: false, items: [] }] }));
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
 		expect(await save()).toBe('conflict');
 		render(ConflictBanner);
-		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, kind: 'A HOPS 3 export', dashboards: [{ index: 0, name: 'Lab', path: '/lab', tabs: 2, clash: { id: 'd', name: 'Lab', path: '/lab', revision: 4 } }] });
-		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: [], replaced: [], renamed: [{ from: 'Lab', to: 'Lab (2)' }], skipped: [] } });
-		vi.mocked(api.getConfig).mockResolvedValue(docOf(dash({ position: 0, adminOnly: false, revision: 9 }), other(), dash({ id: 'n2', name: 'Lab (2)', path: '/lab-2', revision: 1 })) as never);
+		const made = dash({ id: 'n2', name: 'Lab (2)', path: '/lab-2', revision: 1 });
+		vi.mocked(api.saveDashboardAsNew).mockResolvedValue({ id: 'n2', name: 'Lab (2)', path: '/lab-2', revision: 1, layout: docOf(dash({ revision: 9 }), other(), made) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save my version as a new dashboard' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab-2'));
-		expect(vi.mocked(api.importConfig).mock.calls[0][1]).toEqual({ choices: ['keep'], targets: ['d'], revisions: [4] });
+		expect(vi.mocked(api.saveDashboardAsNew).mock.calls[0][0].tabs.map((t) => t.name)).toEqual(['One', 'Two']);
 		expect(get(sessionConflict)).toBeNull();
 		expect(get(session)).toBeNull();
 	});
@@ -169,9 +164,9 @@ describe('the 409 banner can keep the draft', () => {
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
 		await save();
 		render(ConflictBanner);
-		vi.mocked(api.previewImport).mockRejectedValue(new Error('Not imported: disk full.'));
+		vi.mocked(api.saveDashboardAsNew).mockRejectedValue(withHttpStatus(new Error('Not saved: disk full.'), 400));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save my version as a new dashboard' }));
-		expect(await screen.findByText(/Not saved as a new dashboard: Not imported: disk full\. Your changes are still here\./)).toBeTruthy();
+		expect(await screen.findByText(/Not saved as a new dashboard: Not saved: disk full\. Your changes are still here\./)).toBeTruthy();
 		expect(get(session)!.draft.name).toBe('Mine');
 		expect(get(sessionConflict)).not.toBeNull();
 	});
@@ -198,14 +193,15 @@ describe('Save as a new dashboard: every outcome is said', () => {
 		apply('Rename', rename('Mine'));
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
 		await save();
-		vi.mocked(api.previewImport).mockResolvedValue({ preview: true, kind: 'A HOPS 3 export', dashboards: [{ index: 0, name: 'Mine', path: '/lab', tabs: 1, clash: null }] });
 	}
+	const made = () => dash({ id: 'n1', name: 'Mine', path: '/lab', position: 1, revision: 1 });
 
 	it('N-1: saved, but the reload then fails: a message that stays says what it was saved as, and edit mode ends', async () => {
 		editMode.set(true);
 		await gone();
 		render(ConflictBanner);
-		vi.mocked(api.importConfig).mockResolvedValue({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Mine'], replaced: [], renamed: [], skipped: [] } });
+		// An answer without the dashboards: HOPS reads them, and that read fails.
+		vi.mocked(api.saveDashboardAsNew).mockResolvedValue({ id: 'n1', name: 'Mine', path: '/lab', revision: 1 });
 		vi.mocked(api.getConfig).mockRejectedValue(new Error('HOPS is restarting'));
 		const err = vi.spyOn(toast, 'error');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
@@ -221,40 +217,43 @@ describe('Save as a new dashboard: every outcome is said', () => {
 	it('N-2: the answer is lost: "may have been saved, check first"; a retry finds that copy instead of making a second one', async () => {
 		await gone();
 		render(ConflictBanner);
-		vi.mocked(api.importConfig).mockRejectedValueOnce(new Error('The upload was cut off before the server answered (Failed to fetch).'));
+		vi.mocked(api.saveDashboardAsNew).mockRejectedValueOnce(new Error('HOPS could not be reached (Failed to fetch).'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
 		const note = await screen.findByText(/HOPS couldn't tell whether your changes were saved as a new dashboard/);
 		expect(note.textContent).toMatch(/Check Settings › Dashboards for it before trying again/);
 		expect(note.textContent).not.toMatch(/Not saved as a new dashboard/);
 		expect(get(session)!.draft.name).toBe('Mine');
 		// It had been saved: the retry finds it and makes nothing.
-		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', position: 0, adminOnly: false, revision: 1 })) as never);
+		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), made()) as never);
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
-		expect(api.importConfig).toHaveBeenCalledTimes(1);
+		expect(api.saveDashboardAsNew).toHaveBeenCalledTimes(1);
 		expect(get(session)).toBeNull();
 	});
 
-	it('N-2: a refusal HOPS answered is a plain "Not saved" (certain), and a retry imports again', async () => {
+	it('N-2: a refusal HOPS answered is a plain "Not saved" (certain), and a retry sends again', async () => {
 		await gone();
 		render(ConflictBanner);
-		vi.mocked(api.importConfig).mockRejectedValueOnce(withHttpStatus(new Error('Not imported: disk full.'), 400));
+		vi.mocked(api.saveDashboardAsNew).mockRejectedValueOnce(withHttpStatus(new Error('Couldn\'t save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another.'), 400));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
-		expect(await screen.findByText(/Not saved as a new dashboard: Not imported: disk full\. Your changes are still here\./)).toBeTruthy();
+		expect(await screen.findByText(/Not saved as a new dashboard: Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another\. Your changes are still here\./)).toBeTruthy();
+		vi.mocked(api.saveDashboardAsNew).mockResolvedValueOnce({ id: 'n1', name: 'Mine', path: '/lab', revision: 1, layout: docOf(other(), made()) });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
+		expect(api.saveDashboardAsNew).toHaveBeenCalledTimes(2);
 	});
 
 	it('N-7: while it runs, editing waits (the toolbar says why), so nothing is dropped', async () => {
 		await gone();
 		let answer!: (v: unknown) => void;
-		vi.mocked(api.importConfig).mockReturnValueOnce(new Promise((r) => (answer = r)) as never);
+		vi.mocked(api.saveDashboardAsNew).mockReturnValueOnce(new Promise((r) => (answer = r)) as never);
 		render(ConflictBanner);
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
 		await waitFor(() => expect(get(sessionBusy)).toBe('Saving your changes as a new dashboard…'));
 		const before = get(session)!.draft;
 		expect(apply('Late', rename('Later'))).toBe(false);
 		expect(get(session)!.draft).toBe(before);
-		vi.mocked(api.getConfig).mockResolvedValue(docOf(other(), dash({ id: 'n1', name: 'Mine', path: '/lab', position: 0, adminOnly: false, revision: 1 })) as never);
-		answer({ success: true, message: 'ok', assetsFailed: [], summary: { added: ['Mine'], replaced: [], renamed: [], skipped: [] } });
+		answer({ id: 'n1', name: 'Mine', path: '/lab', revision: 1, layout: docOf(other(), made()) });
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));
 		expect(get(sessionBusy)).toBeNull();
 	});

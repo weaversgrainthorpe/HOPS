@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createDashboard, importConfig, mintHelperCode, saveDashboardV3, uploadBackup } from './api';
+import { createDashboard, importConfig, mintHelperCode, saveDashboardAsNew, saveDashboardV3, uploadBackup } from './api';
 
 // The look-only preview's refusal (data rework, batch 3; dev builds only) reaches the page through every way the
 // page reads a refusal: fetchAPI, an upload (import, a backup file) and the HOPS helpers' calls (an export is made in
@@ -29,7 +29,8 @@ describe('the look-only refusal shows its words on every path', () => {
   it.each([
     ['fetchAPI (create a dashboard)', () => createDashboard('N', '/n')],
     ['fetchAPI (a save)', () => saveDashboardV3('a', { id: 'a', name: 'a', path: '/a', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] }, 1)],
-    ['an import (Save as a new dashboard)', () => importConfig(file)],
+    ['fetchAPI (Save as a new dashboard)', () => saveDashboardAsNew({ id: 'a', name: 'a', path: '/a', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], tabs: [] })],
+    ['an import', () => importConfig(file)],
     ['an upload of a backup file', () => uploadBackup(file)],
     ['the HOPS helpers\' calls', () => mintHelperCode()]
   ] as [string, () => Promise<unknown>][])('%s', async (_what, call) => {

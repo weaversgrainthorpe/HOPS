@@ -902,6 +902,33 @@ export async function createDashboard(
   return { id: resp.id, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
 
+/**
+ * The conflict banner's "Save as a new dashboard": POST /api/dashboards {format, dashboard}, the edit's whole draft
+ * (as a save sends it: savedDashboard) saved as a NEW dashboard, with new ids for everything on it, its name and
+ * address, or the next free pair ("Lab (2)" at /lab-2) when they are taken. The dashboard it was made from is left
+ * alone. `warning` says what the save left out and any backup not taken first.
+ */
+export async function saveDashboardAsNew(
+  dashboard: TreeDashboard
+): Promise<{ id: string; name: string; path: string; revision: number; warning?: string } & FreshLayout> {
+  if (dashboard?.partial === true || !Array.isArray(dashboard?.tabs)) {
+    throw new Error('Not saved: this is not the whole dashboard; reload the page, then make your change again.');
+  }
+  if (dashboard?.signedOutView === true) {
+    throw new Error(
+      'Not saved: this page holds the signed-out view of your dashboards, which leaves out some tile settings; reload the page while signed in, then make your change again.'
+    );
+  }
+  const resp = await fetchAPI('/dashboards', {
+    method: 'POST',
+    body: JSON.stringify({ format: READ_FORMAT, dashboard: savedDashboard(dashboard) })
+  });
+  if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.name !== 'string' || typeof resp.path !== 'string') {
+    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
+  }
+  return { id: resp.id, name: resp.name, path: resp.path, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
+}
+
 /** Reorder the dashboards: PUT /api/dashboards/order {order: [every id once]}. */
 export async function reorderDashboards(order: string[]): Promise<{ warning?: string } & FreshLayout> {
   const resp = await fetchAPI('/dashboards/order', { method: 'PUT', body: JSON.stringify({ order }) });

@@ -170,6 +170,105 @@ func DuplicateDashboard(ctx context.Context, db *sql.DB, srcID string, makeCopy 
 	return tree, nil
 }
 
+// SaveAsNewDashboard saves d, a whole dashboard as a page holds it (an edit's draft, kept by the conflict banner's
+// "Save as a new dashboard"), as a NEW dashboard, last in the order at revision 1, in one transaction. The
+// dashboard and everything on it get fresh ids (NewNodeID); place then gives it its name and address, with every
+// dashboard's index entry in hand (the clash rule is the caller's). What the stored dashboard d was made from still
+// keeps (a folder below its minimum, a link tile with no address, a picture HOPS can't draw) stays so in the new one,
+// as in a copy (DuplicateDashboard); when it is gone, a link tile with no address at all is still kept (the old data's,
+// as the draft holds it: there is nothing to check). Everything else is checked as a save is.
+func SaveAsNewDashboard(ctx context.Context, db *sql.DB, d *Dashboard, place func(d *Dashboard, index []IndexEntry) error) (*Tree, error) {
+	if d == nil {
+		return nil, CheckDashboard(d)
+	}
+	var tree *Tree
+	err := dashTx(ctx, db, saveAsNewFailed, func(q querier) error {
+		index, err := readIndex(ctx, q)
+		if err != nil {
+			return err
+		}
+		var src *Dashboard
+		switch t, _, err := assemble(ctx, q, d.ID); {
+		case err == nil:
+			src = t.Dashboard
+		case !errors.Is(err, ErrNoDashboard):
+			return failure(saveAsNewFailed, "reading the stored dashboard", err)
+		}
+		fresh := map[string]string{}
+		renew := func(kind, old string) (string, error) {
+			id, err := NewNodeID(kind)
+			if err != nil {
+				return "", failure(saveAsNewFailed, "making a new id", err)
+			}
+			fresh[old] = id
+			return id, nil
+		}
+		if d.ID, err = renew("dashboard", d.ID); err != nil {
+			return err
+		}
+		for _, t := range d.Tabs {
+			if t == nil {
+				return CheckDashboard(d)
+			}
+			if t.ID, err = renew("tab", t.ID); err != nil {
+				return err
+			}
+		}
+		var items []*Item // every tile and folder, then each its new id (a failure returns at once)
+		d.Walk(func(_ *Tab, _ []*Item, it *Item) { items = append(items, it) })
+		for _, it := range items {
+			kind := "entry"
+			if it.Kind == KindFolder {
+				kind = "folder"
+			}
+			if it.ID, err = renew(kind, it.ID); err != nil {
+				return err
+			}
+		}
+		keep := keptChoices{links: map[string]Link{}, pictures: map[string]bool{}}
+		copyKept := map[string]Placement{}
+		if src != nil {
+			k := keptIn(src)
+			for old, l := range k.links {
+				if id, ok := fresh[old]; ok {
+					keep.links[id] = l
+				}
+			}
+			keep.pictures = k.pictures
+			for _, t := range src.Tabs {
+				for _, it := range t.Items {
+					if id, ok := fresh[it.ID]; ok && it.Folder != nil && it.Placement != nil {
+						copyKept[id] = *it.Placement
+					}
+				}
+			}
+		}
+		d.Walk(func(_ *Tab, _ []*Item, it *Item) {
+			if _, ok := keep.links[it.ID]; !ok && it.Link != nil && it.Link.URL == "" {
+				keep.links[it.ID] = Link{}
+			}
+		})
+		if err := place(d, index); err != nil {
+			return err
+		}
+		d.Revision, d.Position = 1, 0
+		s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{},
+			copyKept: copyKept, keep: keep}
+		if err := s.run(0); err != nil {
+			return err
+		}
+		tree, _, err = assemble(ctx, q, d.ID)
+		if err != nil {
+			return failure(saveAsNewFailed, "reading the new dashboard back", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tree, nil
+}
+
 // The plain words of the writes' failures.
 const (
 	deleteFailed = "couldn't delete the dashboard, nothing was deleted. Try again; if it keeps happening, restart HOPS " +
@@ -178,6 +277,8 @@ const (
 		"from Settings › Global settings"
 	duplicateFailed = "couldn't duplicate the dashboard, nothing was added. Try again; if it keeps happening, restart HOPS " +
 		"from Settings › Global settings"
+	saveAsNewFailed = "couldn't save your changes as a new dashboard, nothing was added. Try again; if it keeps happening, " +
+		"restart HOPS from Settings › Global settings"
 )
 
 // dashTx runs fn in one write transaction (what: its failure's plain words): committed when fn succeeds, rolled back (nothing changed) otherwise.

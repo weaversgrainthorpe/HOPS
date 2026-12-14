@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -224,6 +225,14 @@ func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
 // description stored before the bound, on prev or on also, is kept while unchanged: an Undo puts back tiles from
 // the other dashboard). The address is stored in its one form.
 func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashboard, also ...*store.Dashboard) *apiError {
+	if ae := dashboardBounds(d, prev, also...); ae != nil {
+		return ae
+	}
+	return r.pathTakenInTables(ctx, d.ID, d.Path)
+}
+
+// dashboardBounds are tablesDashboardChecks without the address another dashboard may have: they read nothing.
+func dashboardBounds(d, prev *store.Dashboard, also ...*store.Dashboard) *apiError {
 	if strings.TrimLeft(d.Path, "/") == "" {
 		return newAPIError(http.StatusBadRequest, "Give the dashboard an address, e.g. /home")
 	}
@@ -266,10 +275,7 @@ func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashb
 		}
 		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The description of %s %q is longer than %s characters", kind, it.Name, counted.Text(maxDescriptionRunes)))
 	})
-	if ae != nil {
-		return ae
-	}
-	return r.pathTakenInTables(ctx, d.ID, d.Path)
+	return ae
 }
 
 // pathTakenInTables is the 409 path_taken when another dashboard has address p (as pathClash), or nil.
@@ -353,6 +359,68 @@ func (r *Router) createDashboardInTables(w http.ResponseWriter, req *http.Reques
 	}
 	resp := map[string]interface{}{"id": id, "revision": tree.Dashboard.Revision}
 	r.answerAfterTablesWrite(req, resp, nil)
+	writeJSON(w, resp)
+}
+
+// saveAsNewInTables is POST /api/dashboards with {format, dashboard}: the conflict banner's "Save as a new
+// dashboard", the edit's whole draft (as PUT /api/dashboards/{id} sends it) saved as a NEW dashboard
+// (store.SaveAsNewDashboard): fresh ids, last in the order, at revision 1, the dashboard it was made from left alone.
+// Its name and address are the draft's, or by the one clash rule (database.SampleTaken.Place, as import's Keep
+// both) the next free pair, "Home (2)" at /home-2. It is checked as a save is; a picture it points at must be here.
+func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, format any, raw json.RawMessage) {
+	if n, ok := intRevision(format); !ok || n != store.ReadFormat {
+		writeAPIError(w, formatRefusal())
+		return
+	}
+	d, ae := decodeWireDashboard(raw)
+	if ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	var prev *store.Dashboard // what the draft was made from, when it is still here: its long descriptions stay
+	if t, err := store.Assemble(req.Context(), r.storeDB, d.ID); err == nil {
+		prev = t.Dashboard
+	} else if !errors.Is(err, store.ErrNoDashboard) {
+		writeAPIError(w, tablesRefusal(err, d.ID, dashboardGoneText))
+		return
+	}
+	if ae := dashboardBounds(d, prev); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	dropped := store.DropHidden(d)
+	tree, err := store.SaveAsNewDashboard(req.Context(), r.storeDB, d, func(d *store.Dashboard, index []store.IndexEntry) error {
+		taken := database.NewSampleTaken()
+		for _, e := range index {
+			taken.AddDashboard(e.Name, e.Path)
+		}
+		name, path, err := taken.Place(strings.TrimSpace(d.Name), d.Path)
+		if err != nil {
+			return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: every name like %q is taken. Rename some of those "+
+				"dashboards on Settings › Dashboards, then try again.", d.Name))
+		}
+		d.Name, d.Path = name, path
+		if ae := dashboardBounds(d, prev); ae != nil {
+			return ae
+		}
+		return nil
+	})
+	if err != nil {
+		var ae *apiError
+		if errors.As(err, &ae) {
+			writeAPIError(w, ae)
+			return
+		}
+		writeAPIError(w, tablesRefusal(err, "", dashboardGoneText))
+		return
+	}
+	nd := tree.Dashboard
+	resp := map[string]interface{}{"id": nd.ID, "name": nd.Name, "path": nd.Path, "revision": nd.Revision}
+	var notes []string
+	if len(dropped) > 0 {
+		notes = append(notes, droppedWords(dropped))
+	}
+	r.answerAfterTablesWrite(req, resp, notes)
 	writeJSON(w, resp)
 }
 

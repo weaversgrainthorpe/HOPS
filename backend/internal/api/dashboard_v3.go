@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"io"
 	"log/slog"
 	"math"
 	"net/http"
@@ -19,8 +20,8 @@ import (
 // Request-body caps for the native v3 dashboard endpoints. A dashboard of
 // MaxDashboardNodes items is a few MiB of JSON at most.
 const (
-	maxDashboardBodyBytes = 16 << 20 // PUT /api/dashboards/{id}, POST transfer
-	maxSmallBodyBytes     = 1 << 20  // POST /api/dashboards, PUT order
+	maxDashboardBodyBytes = 16 << 20 // PUT /api/dashboards/{id}, POST /api/dashboards, POST transfer
+	maxSmallBodyBytes     = 1 << 20  // PUT order and other small bodies
 	MaxDashboardNameRunes = store.MaxDashboardNameRunes
 	// maxDescriptionRunes caps a tile's or folder's description (a note
 	// tile's body text), on save and import.
@@ -29,9 +30,14 @@ const (
 
 // decodeBody reads one JSON value from the request, bounded to limit bytes.
 // Trailing garbage and oversized bodies are visible errors, never silently cut.
-func decodeBody(w http.ResponseWriter, req *http.Request, limit int64, v any) *apiError {
+func decodeBody(w http.ResponseWriter, req *http.Request, limit int64, v any, count ...*countingReader) *apiError {
 	req.Body = http.MaxBytesReader(w, req.Body, limit)
-	dec := json.NewDecoder(req.Body)
+	var in io.Reader = req.Body
+	if len(count) > 0 {
+		count[0].r = req.Body
+		in = count[0]
+	}
+	dec := json.NewDecoder(in)
 	if err := dec.Decode(v); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
@@ -42,6 +48,18 @@ func decodeBody(w http.ResponseWriter, req *http.Request, limit int64, v any) *a
 		return newAPIError(http.StatusBadRequest, invalidJSONText)
 	}
 	return nil
+}
+
+// countingReader counts the bytes read through it (decodeBody's count: how big a body was).
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 // invalidJSONText answers a body that isn't one JSON value of the expected shape.
@@ -313,12 +331,36 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	// {name, path}: a new dashboard with one tab; {format, dashboard}: an edit's whole draft saved as a new dashboard
+	// (the conflict banner's Save as a new dashboard).
 	var body struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
+		Name      string          `json:"name"`
+		Path      string          `json:"path"`
+		Format    any             `json:"format"`
+		Dashboard json.RawMessage `json:"dashboard"`
 	}
-	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+	// Read at the whole dashboard's limit; a name and an address keep the small one.
+	var size countingReader
+	if ae := decodeBody(w, req, maxDashboardBodyBytes, &body, &size); ae != nil {
+		if ae.status == http.StatusRequestEntityTooLarge {
+			ae = newAPIError(http.StatusRequestEntityTooLarge, "Not saved: "+bodyTooLargeText(maxDashboardBodyBytes))
+		}
 		writeAPIError(w, ae)
+		return
+	}
+	if len(body.Dashboard) == 0 && body.Format == nil && size.n > maxSmallBodyBytes {
+		writeAPIError(w, newAPIError(http.StatusRequestEntityTooLarge, bodyTooLargeText(maxSmallBodyBytes)))
+		return
+	}
+	if len(body.Dashboard) > 0 || body.Format != nil {
+		switch {
+		case body.Name != "" || body.Path != "":
+			writeDevRefusal(w, "a new dashboard is a name and an address, or a whole dashboard: not both", http.StatusBadRequest)
+		case r.storeDB == nil:
+			writeDevRefusal(w, "a whole dashboard is saved as a new one only on the new tables", http.StatusBadRequest)
+		default:
+			r.saveAsNewInTables(w, req, body.Format, body.Dashboard)
+		}
 		return
 	}
 	name := strings.TrimSpace(body.Name)
