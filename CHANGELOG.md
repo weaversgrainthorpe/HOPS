@@ -53,8 +53,10 @@ background picker and message in HOPS look and read the same.
   updating, and says so with how long so far. If that page couldn't read
   HOPS's saved port, a notice says which port it answered on, and whether a
   browser on HOPS's own port found nothing there meanwhile.
-- **A 3.2 export can't be imported into 3.1** (3.1 says it is from a newer
-  HOPS).
+- **A 3.2 export can't be imported into 3.0 or 3.1.** They don't know its
+  form, so they say *Could not detect the file format. Supported: HOPS,
+  Homer, Dashy, Heimdall.* and change nothing. Import it into HOPS 3.2 or
+  later.
 - **An export carries what its dashboards use.** It is a JSON file with the
   dashboards and the icons and backgrounds of yours they use, with their
   categories, so they keep their names and categories in another HOPS.

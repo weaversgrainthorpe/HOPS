@@ -145,7 +145,7 @@ Mutation methods (POST/PUT/PATCH/DELETE) on protected routes require both:
 | `POST` | `/api/dashboards/delete` | Delete several dashboards at once, all or none `{dashboards: [{id, revision}]}` |
 | `GET` | `/api/dashboards/{id}/settings` | Per-dashboard setting overrides |
 | `POST` | `/api/dashboards/transfer` | Move/copy tiles and folders to another dashboard |
-| `GET` | `/api/config/export` | Export configuration (with embedded assets as base64) |
+| `GET` | `/api/config/export?scope=dashboards` or `?dashboardId={id}` | Export every dashboard, or one, as a JSON file with the icons and backgrounds of yours they use (409 when there are no dashboards; JSON only) |
 | `POST` | `/api/config/import` | Import configuration (HOPS JSON, Homer YAML, Dashy YAML, Heimdall JSON) |
 | `POST` | `/api/config/reset` | Reset to default configuration |
 | `GET` | `/api/backups` | List available backups |
@@ -175,7 +175,7 @@ curl -c cookies.txt -X POST http://localhost:8080/api/auth/login \
   -d '{"username":"admin","password":"admin"}'
 
 # Read endpoints don't need CSRF
-curl -b cookies.txt http://localhost:8080/api/config/export
+curl -b cookies.txt -o hops-export.json "http://localhost:8080/api/config/export?scope=dashboards"
 
 # Mutation endpoints need the CSRF header. Extract the cookie value first:
 CSRF=$(grep hops_csrf cookies.txt | awk '{print $7}')
