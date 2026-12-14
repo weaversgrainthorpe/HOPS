@@ -181,7 +181,7 @@ type Change struct {
 	// file, which can't tell which, keeps it, and its line names both (import_old.go).
 	outline bool
 	// reused marks, in memory only, a picture copied from another website (ChangeOutsideCopied) that was already an
-	// entry of the list, so the door added nothing: an import doesn't count it as copied in (recordPictures).
+	// entry of the list, so the door added nothing: neither an import nor the upgrade counts it as copied in (copiedIn).
 	reused bool
 	// beforeImport marks, in memory only, a line of an import's preview (ImportPreviewLines): worded for what the
 	// import will do, not what it did. Never stored.

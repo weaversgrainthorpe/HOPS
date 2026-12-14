@@ -60,11 +60,11 @@ type FolderConverted struct {
 	// the data folder. Only those whose fingerprint the door took (a picture_files row) are in the copy plan;
 	// a refused one is listed where it was used.
 	offered map[string]*oldFile
-	// offeredOutside: outside copies handed over, by "<list>\x00<address>"; counted as copied only once the
-	// door took them.
-	offeredOutside map[string]*outsideCopy
-	removed        []*removedEntry
-	byAddr         map[string]*removedEntry // "<kind>\x00<address shown>"
+	// addedOutside: the lists' pictures from other websites the door really added (never one already an entry), by
+	// outsideKeyOf; with the dashboards' (copiedIn), what "Copied … into HOPS" counts.
+	addedOutside map[string]bool
+	removed      []*removedEntry
+	byAddr       map[string]*removedEntry // "<kind>\x00<address shown>"
 	// listed: each icon or background of yours removed with its picture, its line in Changes and its own use (Your
 	// icons/backgrounds › …), so Finish can say one nothing used as such and name it where it was used (review r30).
 	listed     []listedRemoval
@@ -83,7 +83,7 @@ func (r *FolderConverted) note(ch Change) { r.Changes = append(r.Changes, ch) }
 // them, and the backup notices. outside is what CopyOutsideOnce copied (nil: nothing was).
 func (df *DataFolder) Write(ctx context.Context, tx *sql.Tx, add *Adder, old *OldConverted, outside *OutsideCopies) (*FolderConverted, error) {
 	r := &FolderConverted{ctx: ctx, tx: tx, add: add, df: df, outside: outside, refs: map[string]*Added{},
-		builtIn: map[string]string{}, offered: map[string]*oldFile{}, offeredOutside: map[string]*outsideCopy{},
+		builtIn: map[string]string{}, offered: map[string]*oldFile{}, addedOutside: map[string]bool{},
 		byAddr: map[string]*removedEntry{}, bgCats: map[string]string{}, bgCatNames: map[string]string{}}
 	r.Changes = append(r.Changes, df.changes...)
 	if outside != nil {
@@ -187,7 +187,6 @@ func (r *FolderConverted) picture(list, address string) (b []byte, f *oldFile, u
 		if err != nil {
 			return nil, nil, nil, failure(dataFolderUnreadable, "reading the copy of "+trunc(shown(address)), err)
 		}
-		r.offeredOutside[outsideKeyOf(list, strings.TrimSpace(address))] = c
 		return b, nil, nil, nil
 	}
 	f, named := r.df.fromFolder(address)
@@ -268,6 +267,9 @@ func (r *FolderConverted) bring(list, address, name, category, addedBy string) (
 		return nil, nil, err
 	}
 	r.refs[key] = a
+	if isOutside(address) && !a.Reused {
+		r.addedOutside[outsideKeyOf(list, strings.TrimSpace(address))] = true
+	}
 	return a, nil, nil
 }
 
@@ -872,17 +874,13 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 			r.remove(kind, addr, unusableRemoval(ch.Reason), use)
 		}
 	}
-	copied := map[string]int{}
-	for _, k := range sortedKeys(r.offeredOutside) {
-		list, _, _ := strings.Cut(k, "\x00")
-		ok, err := r.hasRow(list+` WHERE picture_sha256 = ?`, r.offeredOutside[k].sha)
-		if err != nil {
-			return err
-		}
-		if ok {
-			copied[list]++
-		}
+	// Copied in: as the import counts it (copiedIn), each picture from another website the door really added, once.
+	copied := map[string]bool{}
+	for k := range r.addedOutside {
+		copied[k] = true
 	}
+	copiedIn(copied, docChanges)
+	icons, backgrounds := copiedInCounts(copied)
 	// An icon or background of yours that nothing else used: nothing you see changed (review r30, R30-5).
 	for _, l := range r.listed {
 		used := false
@@ -895,7 +893,7 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 			r.Changes[l.at].ShowsNow = reasonNothingUsed
 		}
 	}
-	rem := Removal{At: now, Event: event, CopiedIcons: copied["icons"], CopiedBackgrounds: copied["backgrounds"]}
+	rem := Removal{At: now, Event: event, CopiedIcons: icons, CopiedBackgrounds: backgrounds}
 	for _, e := range r.removed {
 		rem.Pictures = append(rem.Pictures, e.pic)
 	}

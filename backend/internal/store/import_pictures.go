@@ -101,6 +101,34 @@ func (p importPics) Picture(list, ref string) (OldPicture, bool, error) {
 
 func (importPics) leavesOutRefusedTiles() {}
 
+// copiedIn adds to copied, by its outsideKeyOf key, each picture from another website that a conversion's door really
+// added (ChangeOutsideCopied, never one marked reused: it was already an entry of the list). THE one rule for "Copied …
+// into HOPS", the import's (recordPictures) and the start-up upgrade's (FolderConverted.removals) alike.
+func copiedIn(copied map[string]bool, changes []Change) {
+	for _, ch := range changes {
+		if ch.Kind != ChangeOutsideCopied || ch.reused {
+			continue
+		}
+		list := "icons"
+		if isBackgroundField(ch) {
+			list = "backgrounds"
+		}
+		copied[outsideKeyOf(list, strings.TrimSpace(textOf(ch.Old)))] = true
+	}
+}
+
+// copiedInCounts is how many of copied (copiedIn's keys) are icons, and how many backgrounds.
+func copiedInCounts(copied map[string]bool) (icons, backgrounds int) {
+	for k := range copied {
+		if list, _, _ := strings.Cut(k, "\x00"); list == "icons" {
+			icons++
+		} else {
+			backgrounds++
+		}
+	}
+	return icons, backgrounds
+}
+
 // UploadCheck gives each picture the older file brings in (one it carries, or a copy made from another website for
 // it) exactly an upload's checks (upload_checks.go). A picture the file carries is checked against the type its
 // address claims; a copy made from another website is judged by its bytes alone, as the upgrade judges the copies it
@@ -194,23 +222,8 @@ func (im *importer) recordPictures(changes []Change) error {
 	// Copied in: each picture from another website the door really added (never one already in the list), once,
 	// among what the import brings in.
 	copied := map[string]bool{}
-	for _, ch := range changes {
-		if ch.Kind != ChangeOutsideCopied || ch.reused {
-			continue
-		}
-		list := "icons"
-		if isBackgroundField(ch) {
-			list = "backgrounds"
-		}
-		if k := outsideKeyOf(list, strings.TrimSpace(textOf(ch.Old))); !copied[k] {
-			copied[k] = true
-			if list == "icons" {
-				rem.CopiedIcons++
-			} else {
-				rem.CopiedBackgrounds++
-			}
-		}
-	}
+	copiedIn(copied, changes)
+	rem.CopiedIcons, rem.CopiedBackgrounds = copiedInCounts(copied)
 	if len(rem.Pictures) == 0 && rem.CopiedIcons+rem.CopiedBackgrounds == 0 {
 		return nil
 	}

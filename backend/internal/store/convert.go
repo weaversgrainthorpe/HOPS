@@ -1324,7 +1324,8 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		if pic.Ref != "" {
 			r := resolved{ref: pic.Ref}
 			if outside {
-				r.change = Change{Kind: ChangeOutsideCopied, Old: old, New: pic.Name}
+				// Brought in already, by the upgrade's lists (FolderConverted.bring): this door added nothing here.
+				r.change = Change{Kind: ChangeOutsideCopied, Old: old, New: pic.Name, reused: true}
 			}
 			return r
 		}

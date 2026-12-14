@@ -680,6 +680,8 @@ func (f *fakeFetch) fetch(ctx context.Context, address string, w io.Writer) erro
 		return nil
 	case strings.Contains(address, "text"):
 		return write([]byte("<html>no</html>"))
+	case strings.Contains(address, "same"):
+		return write(pngBytes("the same picture")) // every such address serves one picture
 	case strings.Contains(address, "big"):
 		for {
 			if err := write(pngBytes("more")); err != nil {
