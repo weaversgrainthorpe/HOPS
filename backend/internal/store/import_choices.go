@@ -106,8 +106,10 @@ type ImportPreviewRow struct {
 // ImportPlaced is the name and address a dashboard is added at, and what already had its name or address.
 type ImportPlaced struct {
 	Name, Path string
-	// TakenBy: the dashboard here with its name or address; "" when it was another dashboard in the file.
+	// TakenBy: the dashboard here with its name or address; "" when it was another dashboard in the file or Page.
 	TakenBy string
+	// Page: the HOPS page its own address is ("/settings"), or "".
+	Page string
 }
 
 // The refusals of choices that don't fit the dashboards here. Nothing is changed in any of them.
@@ -137,7 +139,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 		form, _, err := CurrentForm(old.doc)
 		if err != nil {
 			if cr, ok := err.(*ConvertRefusal); ok {
-				return nil, importRefused(importRefusedStart+cr.reasons()+". "+importOtherFile, cr.Detail())
+				return nil, convertImportRefused(cr)
 			}
 			return nil, err
 		}
@@ -187,7 +189,8 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 				"of those dashboards on Settings › Dashboards, then try again", err.Error())
 		}
 		if name != row.Name || path != row.Path {
-			row.AddsAs = &ImportPlaced{Name: name, Path: path, TakenBy: takenBy(index, row.Name, row.Path)}
+			row.AddsAs = &ImportPlaced{Name: name, Path: path, TakenBy: takenBy(index, row.Name, row.Path),
+				Page: configdoc.HOPSPageOf(row.Path)}
 		}
 	}
 	return out, nil
@@ -247,6 +250,9 @@ type planned struct {
 	do         ImportDo
 	name, path string      // Add and Keep both: where it goes
 	target     *IndexEntry // Replace: the dashboard here it replaces
+	// Add and Keep both: whether its own name and address were taken, and the HOPS page its address is ("" for none).
+	nameTaken, pathTaken bool
+	page                 string
 }
 
 // plan checks the choices against the dashboards here (index, read in the import's transaction) and says what each
@@ -322,6 +328,8 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 			if out[i].do != do {
 				continue
 			}
+			out[i].nameTaken, out[i].pathTaken = taken.Taken(d.Name, d.Path)
+			out[i].page = configdoc.HOPSPageOf(d.Path)
 			name, path, err := taken.Place(d.Name, d.Path)
 			if err != nil {
 				return nil, importRefused(importRefusedStart+"every name like \""+trunc(d.Name)+"\" is taken here. Rename some "+

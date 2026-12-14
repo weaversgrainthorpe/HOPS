@@ -1,0 +1,169 @@
+package api
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"mime/multipart"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
+
+// The import and export tests' shared helpers (moved from import_export_v3_test.go in phase 3.9 b12b2, so they outlive
+// the old copy's tests).
+
+func (c *apiClient) raw(method, path string, body []byte, contentType string) (int, []byte) {
+	c.t.Helper()
+	req := authedRequest(method, path, bytes.NewReader(body), c.token, c.csrf)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	c.headers(req)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, req)
+	return w.Code, w.Body.Bytes()
+}
+
+func (c *apiClient) importFile(data []byte) (int, map[string]interface{}) {
+	c.t.Helper()
+	return c.importFileWith(data, nil)
+}
+
+func (c *apiClient) importFileWith(data []byte, fields map[string]string) (int, map[string]interface{}) {
+	c.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		mw.WriteField(k, v)
+	}
+	fw, _ := mw.CreateFormFile("file", "import.dat")
+	fw.Write(data)
+	mw.Close()
+	code, body := c.raw("POST", "/api/config/import", buf.Bytes(), mw.FormDataContentType())
+	var out map[string]interface{}
+	_ = json.Unmarshal(body, &out)
+	return code, out
+}
+
+func (c *apiClient) export(query string) []byte {
+	c.t.Helper()
+	code, body := c.raw("GET", "/api/config/export"+query, nil, "")
+	if code != 200 {
+		c.t.Fatalf("export%s: %d %s", query, code, body)
+	}
+	return body
+}
+
+func storedDoc(t *testing.T, db *sql.DB) configdoc.Obj {
+	t.Helper()
+	doc, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func dashList(doc configdoc.Obj) []configdoc.Obj {
+	var out []configdoc.Obj
+	l, _ := doc["dashboards"].([]any)
+	for _, d := range l {
+		out = append(out, d.(configdoc.Obj))
+	}
+	return out
+}
+
+// assertUniqueIDs fails on any duplicate id across dashboards, tabs, folders
+// and tiles, and runs the structural verifier.
+func assertUniqueIDs(t *testing.T, doc configdoc.Obj) {
+	t.Helper()
+	seen := map[string]bool{}
+	add := func(v any) {
+		id, _ := v.(string)
+		if id == "" || seen[id] {
+			t.Errorf("empty or duplicate id %q", id)
+		}
+		seen[id] = true
+	}
+	for _, d := range dashList(doc) {
+		add(d["id"])
+		for _, tb := range d["tabs"].([]any) {
+			add(tb.(configdoc.Obj)["id"])
+		}
+	}
+	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		add(n["id"])
+		return true
+	})
+	if err := configdoc.VerifyIDs(doc); err != nil {
+		t.Errorf("Verify: %v", err)
+	}
+}
+
+func counts(d configdoc.Obj) (tabs, folders, tiles int) {
+	tabs = len(d["tabs"].([]any))
+	configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		if n["kind"] == "folder" {
+			folders++
+		} else if n["kind"] == "tile" {
+			tiles++
+		}
+		return true
+	})
+	return
+}
+
+// v3ExportOf wraps a v3 config in an export envelope.
+func v3ExportOf(t *testing.T, cfg map[string]interface{}) []byte {
+	t.Helper()
+	b, err := json.Marshal(map[string]interface{}{
+		"format": "hops-export", "schemaVersion": 3, "exportType": "full", "config": cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func dashOf(cfg map[string]interface{}) map[string]interface{} {
+	return cfg["dashboards"].([]interface{})[0].(map[string]interface{})
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// Review 3.6c list r10 (R10-1, R10-2, R10-4, R10-5, R10-6, R10-7, R10-8): the import's result names each dashboard
+// once, with its new address in brackets when its own was taken; HOPS 2 settings that need nothing are under Nothing
+// to do; the summary follows the box's order; a tile line reads like its neighbours; what came in with the dashboards
+// is its own sentences, the pictures said once; a picture that couldn't be added is a plain line of its own; and the
+// refusal for a file with no dashboards says what to do.
+
+// importWith imports file with every dashboard added (or kept beside one of the same name), as the dialog does.
+func importWith(t *testing.T, c *apiClient, file []byte) map[string]interface{} {
+	t.Helper()
+	code, prev := c.importFileWith(file, map[string]string{"preview": "true"})
+	if code != 200 {
+		t.Fatalf("preview: %d %v", code, prev)
+	}
+	n := len(prev["dashboards"].([]any))
+	picks, targets := make([]string, n), make([]string, n)
+	for i, r := range prev["dashboards"].([]any) {
+		picks[i] = "add"
+		if cl, _ := r.(map[string]any)["clash"].(map[string]any); cl != nil {
+			picks[i], targets[i] = "keep", cl["id"].(string)
+		}
+	}
+	choices, _ := json.Marshal(picks)
+	tj, _ := json.Marshal(targets)
+	code, res := c.importFileWith(file, map[string]string{"choices": string(choices), "targets": string(tj)})
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	return res
+}

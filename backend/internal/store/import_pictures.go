@@ -72,6 +72,10 @@ type importPics struct {
 }
 
 func (p importPics) Picture(list, ref string) (OldPicture, bool, error) {
+	if p.im.asked == nil {
+		p.im.asked = map[string]bool{}
+	}
+	p.im.asked[strings.TrimSpace(ref)] = true
 	if pic, ok, err := p.file.Picture(list, ref); ok || err != nil {
 		return pic, ok, err
 	}

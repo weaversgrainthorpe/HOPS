@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"path"
+	"sort"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -140,8 +142,54 @@ func (p filePictures) Picture(_, ref string) (OldPicture, bool, error) {
 	return OldPicture{Bytes: b}, true, nil
 }
 
+// picturesNotAsked is the file names of the pictures in pics that the conversion never asked for and that no
+// dashboard of the file names (inFile: a skipped dashboard's pictures are left alone, unsaid), sorted, each once:
+// nothing uses them, so they aren't brought in.
+func picturesNotAsked(pics filePictures, asked, inFile map[string]bool) []string {
+	seen := map[string]bool{}
+	var out []string
+	for ref := range pics {
+		if asked[strings.TrimSpace(ref)] || inFile[strings.TrimSpace(ref)] {
+			continue
+		}
+		name := path.Base(strings.TrimSpace(shown(ref)))
+		if name == "." || name == "/" || name == "" {
+			name = "a picture with no name"
+		}
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, trunc(name))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// stringsIn is every string value in v's dashboards, trimmed.
+func stringsIn(doc configdoc.Obj) map[string]bool {
+	out := map[string]bool{}
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case string:
+			out[strings.TrimSpace(x)] = true
+		case map[string]any:
+			for _, c := range x {
+				walk(c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(c)
+			}
+		}
+	}
+	walk(doc["dashboards"])
+	return out
+}
+
 // runOld converts the older file's dashboards and saves them as an export's are, keeping the conversion's lines.
 func (im *importer) runOld(o *oldImport) error {
+	inFile := stringsIn(o.doc) // what the file's dashboards use, the skipped ones' too
 	o, err := im.oldOnlyChosen(o)
 	if err != nil {
 		return err
@@ -153,6 +201,7 @@ func (im *importer) runOld(o *oldImport) error {
 	if err != nil {
 		return err
 	}
+	im.out.PicturesUnused = picturesNotAsked(o.pics, im.asked, inFile)
 	changes := conv.Changes
 	for _, d := range conv.Dashboards {
 		gone, err := dropUnpairedScripts(im.ctx, im.q, d)

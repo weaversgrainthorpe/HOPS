@@ -1,6 +1,9 @@
 package configdoc
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Rename records one id changed by MigrateV2Renaming because an earlier
 // object in the v2 document already used it.
@@ -84,6 +87,22 @@ var ReservedDashboardIDs = map[string]bool{"order": true, "transfer": true}
 
 // IsReservedDashboardID reports whether id is reserved (see ReservedDashboardIDs).
 func IsReservedDashboardID(id string) bool { return ReservedDashboardIDs[id] }
+
+// ReservedDashboardSegments are first address segments HOPS itself serves (frontend pages and server routes): a
+// dashboard there would be shadowed and unreachable.
+var ReservedDashboardSegments = map[string]bool{
+	"add": true, "admin": true, "settings": true, "api": true, "icons": true,
+	"backgrounds": true, "presets": true, "_app": true,
+}
+
+// HOPSPageOf is the HOPS page address p's first segment is ("/settings" for "/Settings/x"), or "" when it is none.
+func HOPSPageOf(p string) string {
+	first := strings.ToLower(strings.SplitN(strings.TrimLeft(strings.TrimSpace(p), "/"), "/", 2)[0])
+	if ReservedDashboardSegments[first] {
+		return "/" + first
+	}
+	return ""
+}
 
 // renameDuplicates rewrites, in place, the id of every object that repeats
 // an id already used earlier in document order. The first occurrence keeps

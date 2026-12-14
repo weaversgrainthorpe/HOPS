@@ -245,12 +245,17 @@ func (t *SampleTaken) AddDashboard(name, path string) {
 	t.paths[pathKey(path)] = true
 }
 
+// Taken reports whether name (any case) and path are already taken in t.
+func (t *SampleTaken) Taken(name, path string) (nameTaken, pathTaken bool) {
+	return t.names[strings.ToLower(strings.TrimSpace(name))], t.paths[pathKey(path)]
+}
+
 // Place is the name and address a dashboard called name at path takes beside what t holds, and records them as
 // taken (the one clash rule, which PlaceSample and the store's import both use): a name or address already used (any
-// case) takes the next free pair, "<name> (2)" and "<path>-2", then "<name> (3)" and "<path>-3", and so on.
+// case), or an address HOPS's own pages use (configdoc.HOPSPageOf), takes the next free pair, "<name> (2)" and "<path>-2", then "<name> (3)" and "<path>-3", and so on.
 func (t *SampleTaken) Place(name, path string) (string, string, error) {
 	n, p := name, path
-	for i := 2; t.names[strings.ToLower(strings.TrimSpace(n))] || t.paths[pathKey(p)]; i++ {
+	for i := 2; t.names[strings.ToLower(strings.TrimSpace(n))] || t.paths[pathKey(p)] || configdoc.HOPSPageOf(p) != ""; i++ {
 		if i > 50 {
 			return "", "", fmt.Errorf("every name like %q is taken", name)
 		}

@@ -88,46 +88,6 @@ func TestImportPreviewIsADryRunWithTheImportsCounts(t *testing.T) {
 	}
 }
 
-// A dashboard whose address is taken, or is a HOPS page, is said before the import, with where it
-// will be: the import's own rule (importPathFor).
-func TestImportPreviewSaysWhereATakenAddressGoes(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	taken := ""
-	for _, d := range dashList(storedDoc(t, db)) {
-		taken, _ = d["path"].(string)
-		break
-	}
-	file := v2File(v2Dash("x1", "Fresh name", taken), v2Dash("x2", "Settings page", "/settings"))
-	code, prev := c.importFileWith(file, map[string]string{"preview": "true"})
-	if code != 200 {
-		t.Fatalf("preview: %d %v", code, prev)
-	}
-	rows := prev["dashboards"].([]any)
-	r0, r1 := rows[0].(map[string]any), rows[1].(map[string]any)
-	if r0["movesTo"] != taken+"-1" || !strings.HasPrefix(r0["takenBy"].(string), "your dashboard") {
-		t.Errorf("taken address: %v", r0)
-	}
-	if r1["movesTo"] == nil || r1["takenBy"] != "a HOPS page" {
-		t.Errorf("HOPS page address: %v", r1)
-	}
-	code, res := c.importFileWith(file, map[string]string{"choices": `["add","add"]`, "targets": `["",""]`})
-	if code != 200 {
-		t.Fatalf("import: %d %v", code, res)
-	}
-	got := map[string]bool{}
-	for _, d := range dashList(storedDoc(t, db)) {
-		p, _ := d["path"].(string)
-		got[p] = true
-	}
-	for _, r := range []map[string]any{r0, r1} {
-		if !got[r["movesTo"].(string)] {
-			t.Errorf("the preview said %v, the import put it elsewhere: %v", r["movesTo"], got)
-		}
-	}
-}
-
 // withoutCopyLines leaves out an import result's lines about pictures it couldn't copy into HOPS.
 func withoutCopyLines(v any) any {
 	l, ok := v.([]any)

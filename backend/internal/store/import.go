@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The import of an export file (design §4.4, decision 17; phase 3.9 b3): the file's dashboards are ADDED as new
@@ -81,6 +82,8 @@ type Imported struct {
 	// CopiesLeft: HOPS's own temporary copies of those pictures (in the data folder) it couldn't remove afterwards
 	// (technical; "" when none). The import itself went as the rest of the result says.
 	CopiesLeft string
+	// PicturesUnused: an older file's pictures nothing imported uses, by their file names, sorted: not brought in.
+	PicturesUnused []string
 }
 
 // ImportUnknownCategory is a category the file uses that this HOPS doesn't have.
@@ -102,6 +105,11 @@ type ImportCategoryNoIcon struct {
 type DashboardImported struct {
 	ID, Name, Path string
 	Usual          string // its name in the file: not Name when the clash rule renamed it
+	// UsualPath: its address in the file, not Path when the clash rule moved it; NameTaken and PathTaken: whether its
+	// own name and address were already taken; Page: the HOPS page its own address is ("/settings"), or "".
+	UsualPath            string
+	NameTaken, PathTaken bool
+	Page                 string
 	// Did: ImportAdd, ImportKeepBoth or ImportReplace (with no choices, every one is ImportAdd).
 	Did ImportDo
 	// Replaced: for ImportReplace, the name the replaced dashboard had here.
@@ -164,7 +172,7 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 		if err != nil {
 			var cr *ConvertRefusal
 			if errors.As(err, &cr) { // an import's words, never the start-up upgrade's
-				return nil, importRefused(importRefusedStart+cr.reasons()+". "+importOtherFile, cr.Detail())
+				return nil, convertImportRefused(cr)
 			}
 			return nil, err
 		}
@@ -201,7 +209,7 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 		}
 		var cr *ConvertRefusal
 		if errors.As(err, &cr) {
-			return nil, importRefused(importRefusedStart+cr.reasons()+". "+importOtherFile, cr.Detail())
+			return nil, convertImportRefused(cr)
 		}
 		return nil, err
 	}
@@ -213,6 +221,17 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 
 // importOtherFile ends the refusal of an older file HOPS can't convert.
 const importOtherFile = "Choose another file, or export the dashboards again from the HOPS they came from, then import that file"
+
+// convertImportRefused is the conversion's refusal of an older file in an import's words: its reasons and what to do,
+// and, when HOPS's check had more to say than the reader needs, that Settings › Logs has it (the import logs
+// Technical with the refusal).
+func convertImportRefused(cr *ConvertRefusal) *Refused {
+	what := importRefusedStart + cr.reasons() + ". " + importOtherFile
+	if cr.Detail() != "" {
+		what += ". " + plainerr.LogsHaveReason
+	}
+	return importRefused(what, cr.Detail())
+}
 
 // readExport is the file b as an export of this version, or why not (plain words).
 func readExport(b []byte) (*Export, error) {
@@ -279,6 +298,8 @@ type importer struct {
 	outside *OutsideCopies
 	offered map[string]*outsideCopy
 	made    map[string]madeID
+	// asked: the older file's picture addresses the conversion asked for (the ones something imported uses).
+	asked map[string]bool
 	// icons and backgrounds: the file's pointer → the pointer here ("" = left out: its picture wasn't in the file).
 	icons, backgrounds map[string]string
 	missing            map[string]*ImportMissing // "icons\x00yours:3" → its line
@@ -716,7 +737,7 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 	}
 	for i, d := range ds {
 		p := plan[i]
-		usual := d.Name
+		usual, usualPath := d.Name, d.Path
 		im.out.Counts.Add(d)
 		fileIDs := idsOf(d)
 		if err := im.freshIDs(d); err != nil {
@@ -757,7 +778,8 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 			return err
 		}
 		im.noteMade(fileIDs, d)
-		row := DashboardImported{ID: d.ID, Name: d.Name, Path: d.Path, Usual: usual, Tabs: len(d.Tabs), Did: did}
+		row := DashboardImported{ID: d.ID, Name: d.Name, Path: d.Path, Usual: usual, UsualPath: usualPath, Tabs: len(d.Tabs),
+			Did: did, NameTaken: p.nameTaken, PathTaken: p.pathTaken, Page: p.page}
 		if p.target != nil {
 			row.Replaced = p.target.Name
 		}

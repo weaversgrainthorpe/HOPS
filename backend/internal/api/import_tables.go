@@ -193,7 +193,13 @@ func importTablesRefusal(err error) *apiError {
 		slog.Info("import: the file was refused", "component", "import", "error", err)
 		return newAPIError(http.StatusConflict, sentence(refused.Plain()))
 	case errors.As(err, &plain):
-		slog.Info("import: the file was refused", "component", "import", "error", err)
+		// The check's own words, when it has them, go to the log the refusal may point to (R17-2).
+		var technical interface{ Detail() string }
+		if errors.As(err, &technical) && technical.Detail() != "" {
+			slog.Info("import: the file was refused", "component", "import", "error", err, "detail", technical.Detail())
+		} else {
+			slog.Info("import: the file was refused", "component", "import", "error", err)
+		}
 		return newAPIError(http.StatusBadRequest, sentence(plain.Plain()))
 	}
 	return plainAPIError(http.StatusInternalServerError, "Couldn't import the file, nothing was changed", err)
@@ -237,7 +243,9 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 		if d.AddsAs != nil && d.AddsAs.Path != d.Path {
 			row.MovesTo = d.AddsAs.Path
 			row.TakenBy = "another dashboard in the file"
-			if d.AddsAs.TakenBy != "" {
+			if d.AddsAs.Page != "" {
+				row.TakenBy = "a HOPS page"
+			} else if d.AddsAs.TakenBy != "" {
 				row.TakenBy = fmt.Sprintf("your dashboard %q", d.AddsAs.TakenBy)
 			}
 		}
@@ -304,13 +312,9 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		case store.ImportReplace:
 			sum.Replaced = append(sum.Replaced, d.Name)
 		case store.ImportKeepBoth:
-			sum.keep(d.Usual, d.Name, "")
+			sum.keep(d.Usual, d.Name, importedAtWords(d, true))
 		default:
-			at := ""
-			if d.Name != d.Usual {
-				at = fmt.Sprintf(" (because %q is already taken)", d.Usual)
-			}
-			sum.add(d.Name, at)
+			sum.add(d.Name, importedAtWords(d, false))
 		}
 	}
 	sum.Skipped = append(sum.Skipped, im.Skipped...)
@@ -323,6 +327,10 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	check = append(check, importRemovalLines(im.Removal, noFetch)...)
 	lookAt, changesNothing := store.ImportChangeLines(im.Changes, importApps[format])
 	lookAt = append(lookAt, importCategoryLines(im)...)
+	for _, n := range im.PicturesUnused {
+		nothing = append(nothing, fmt.Sprintf("The picture %q in the file wasn't brought in, because nothing you imported "+
+			"uses it. Nothing to do.", n))
+	}
 	for _, k := range im.KeptHere {
 		nothing = append(nothing, fmt.Sprintf("The built-in %s %q kept the name, colour and category you gave it here, "+
 			"instead of the file's. Nothing to do.", listThing(k.List), k.Name))
@@ -378,6 +386,27 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		resp["iconMatchFailed"] = true
 	}
 	return resp
+}
+
+// importedAtWords is what goes in brackets after a dashboard's one quoted name when the clash rule gave it another
+// name or address (review 3.6c list r10, R10-1): where it is, and why, from what was taken; "" when it kept both. A
+// Keep both's name is taken by the choice itself, so only a taken address is its reason.
+func importedAtWords(d store.DashboardImported, keptBoth bool) string {
+	if d.Name == d.Usual && d.Path == d.UsualPath {
+		return ""
+	}
+	switch {
+	case d.Page != "":
+		return fmt.Sprintf(" (at %s, because %s is a HOPS page)", d.Path, d.Page)
+	case d.PathTaken && d.NameTaken && !keptBoth:
+		return fmt.Sprintf(" (at %s, because %q and %s are already taken)", d.Path, d.Usual, d.UsualPath)
+	case d.PathTaken:
+		return fmt.Sprintf(" (at %s, because %s is already taken)", d.Path, d.UsualPath)
+	case keptBoth:
+		return fmt.Sprintf(" (at %s)", d.Path)
+	default:
+		return fmt.Sprintf(" (at %s, because %q is already taken)", d.Path, d.Usual)
+	}
 }
 
 // listThing is "icon" or "background" for a list ("icons", "backgrounds").
