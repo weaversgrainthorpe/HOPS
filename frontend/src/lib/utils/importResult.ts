@@ -94,7 +94,7 @@ export function copyInFor(p: ImportPreview, choices: readonly (ImportChoice | nu
   return { backgrounds, icons };
 }
 
-/** What an import brings in (the server's countImport: the preview's and the import's are the same). */
+/** What an import brings in (the server's store.ImportCounts: the preview's and the import's are the same). */
 export interface ImportCounts {
   dashboards: number;
   tabs: number;

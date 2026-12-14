@@ -115,7 +115,7 @@
     partial = null;
     try {
       // With no preview, HOPS checks the file again as it imports, and a dashboard whose name or
-      // address is taken is added beside yours (named "… (Imported)").
+      // address is taken is added beside yours (named "… (2)", or the next free number; the one clash rule).
       const result = await importConfig(
         selectedFile,
         preview
@@ -265,7 +265,7 @@
         <div>
           <strong>HOPS couldn't show what this file will bring in</strong>
           <p>{previewFailed}</p>
-          <p>You can still import it: HOPS checks the file again as it imports, and a dashboard whose name or address you already use is added beside yours, with "(Imported)" in its name.</p>
+          <p>You can still import it: HOPS checks the file again as it imports, and a dashboard whose name or address you already use is added beside yours, with "(2)" (or the next free number) after its name.</p>
         </div>
       </div>
     {/if}
