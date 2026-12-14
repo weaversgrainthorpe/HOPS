@@ -200,7 +200,82 @@ func TestImportOutsideWithoutFetchRemoves(t *testing.T) {
 	if hits.Load() != 0 || im.Removal == nil || len(im.Removal.Pictures) != 3 {
 		t.Fatalf("%d fetches, removal %+v", hits.Load(), im.Removal)
 	}
-	if n := count(t, db, `SELECT count(*) FROM notices WHERE kind = 'pictures-removed' AND subject = 'import'`); n != 1 {
+	if n := count(t, db, `SELECT count(*) FROM notices WHERE kind = 'import-pictures-removed' AND subject = 'a file with no name'`); n != 1 {
 		t.Fatalf("%d notices", n)
+	}
+}
+
+// Phase 3.9 b12y: an import's "Some pictures couldn't be kept" names its file (as the old import's did), and goes when
+// its list is deleted on Settings › Database › Removed pictures (as on the old copy), in the delete's own transaction;
+// a second list from a file of the same name keeps it up until that list goes too.
+func TestAnImportsRemovedPicturesNoticeNamesItsFileAndGoesWithItsList(t *testing.T) {
+	srv, _ := pictureSite(t)
+	db, p := created(t), newPictures(t)
+	ctx := context.Background()
+	var ids []int64
+	for range 2 {
+		im, err := ImportFile(ctx, db, p, outsideDoc(t, srv.URL), ImportOptions{FileName: "hops-export.json"})
+		if err != nil {
+			t.Fatalf("%v (%s)", err, technicalOf(err))
+		}
+		if im.Removal == nil || im.Removal.ID == 0 {
+			t.Fatalf("no list: %+v", im.Removal)
+		}
+		ids = append(ids, im.Removal.ID)
+	}
+	words := func() []string {
+		ns, err := ListNotices(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, n := range ns {
+			if strings.Contains(n.Words, "couldn't be kept") {
+				out = append(out, n.Words)
+			}
+		}
+		return out
+	}
+	want := `Some pictures couldn't be kept when "hops-export.json" was imported (` + MomentMark +
+		`). See which, and where they were used, on Settings › Database › Removed pictures`
+	if got := words(); len(got) != 1 || got[0] != want {
+		t.Fatalf("notices %q, want one: %q", got, want)
+	}
+	if err := DeleteRemoval(ctx, db, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := words(); len(got) != 1 {
+		t.Fatalf("after deleting one of the file's two lists: %q, want the notice still up (the other list is there)", got)
+	}
+	if err := DeleteRemoval(ctx, db, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	if got := words(); len(got) != 0 {
+		t.Fatalf("after deleting both lists: %q, want no notice pointing at a list that is gone", got)
+	}
+}
+
+// An import given no file name says "a file", never quotes HOPS's own stand-in name.
+func TestAnImportWithNoFileNameSaysAFile(t *testing.T) {
+	srv, _ := pictureSite(t)
+	db, p := created(t), newPictures(t)
+	if _, err := ImportFile(context.Background(), db, p, outsideDoc(t, srv.URL), ImportOptions{}); err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	ns, err := ListNotices(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, n := range ns {
+		if strings.Contains(n.Words, "couldn't be kept") {
+			found = true
+			if !strings.Contains(n.Words, "couldn't be kept when a file was imported") || strings.Contains(n.Words, importUnnamedFile) {
+				t.Errorf("words %q", n.Words)
+			}
+		}
+	}
+	if !found {
+		t.Error("no notice")
 	}
 }

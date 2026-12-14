@@ -178,6 +178,12 @@ var noticeKinds = map[string]NoticeKind{
 		return "Some pictures couldn't be kept" + removalEventWords(n.Subject) + inBrackets(n.When) + ". See which, and where they were used, " +
 			"on Settings › Database › Removed pictures"
 	}},
+	// An import's list (Subject: the file's name as the list records it): one notice per file name, gone with the last
+	// list from that file (DeleteRemoval; phase 3.9 b12y).
+	ImportPicturesRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
+		return "Some pictures couldn't be kept when " + importedFileWords(n.Subject) + " was imported" + inBrackets(n.When) +
+			". See which, and where they were used, on Settings › Database › Removed pictures"
+	}},
 	"picture-not-removed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't delete a picture file" + inBrackets(joined(n.Subject, n.When)) + " that nothing uses any more. Delete it on " +
 			"Settings › Backups"
@@ -407,6 +413,17 @@ func removalEventWords(event string) string {
 		return ""
 	}
 	return " (" + quoted(event) + ")"
+}
+
+// ImportPicturesRemovedKind is an import's "Some pictures couldn't be kept" notice (Subject: the file's name).
+const ImportPicturesRemovedKind = "import-pictures-removed"
+
+// importedFileWords names an imported file in quotes, or "a file" when the import wasn't given its name.
+func importedFileWords(name string) string {
+	if name == "" || name == importUnnamedFile {
+		return "a file"
+	}
+	return quoted(name)
 }
 
 // ErrNoNotice: no notice has that id (it may have been dismissed meanwhile).

@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"image/color"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -633,30 +635,38 @@ func backgroundFileNames(t *testing.T, r *Router) []string {
 
 // An import: each outside picture, in any form (a //host icon was refused outright before), is copied
 // in once or removed and listed, in the result right away and in the import's record, named by its file;
-// passwords and keys never show in the list (R17).
+// passwords and keys never show in the list (R17). On the tables since phase 3.9 b12y: a HOPS 2 dashboard's own
+// iconUrl isn't kept (nothing showed it; b12u), so the copied-in picture is a tile's; the //host address is tried as
+// https first (answered "couldn't reach" here: httpsUnreachedFetch), then as http from the test's own server.
 func TestOutsideImport_CopiesOrRemovesAndLists(t *testing.T) {
 	site := newPicSite(t)
-	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	var asked []string
+	r.importFetch = httpsUnreachedFetch(t, site, &asked)
 	c := newClient(t, h)
-	seed(t, db)
 	d := v2Dash("a1", "Added one", "/added")
-	d["tabs"].([]interface{})[0].(map[string]interface{})["iconUrl"] = "//" + site.hostPort() + "/gone.png"
-	d["iconUrl"] = site.url("/sky.png")
+	tab := d["tabs"].([]interface{})[0].(map[string]interface{})
+	tab["iconUrl"] = "//" + site.hostPort() + "/gone.png"
+	entries := tab["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})
 	secret := "http://user:hunter2@" + site.hostPort() + "/gone.png?token=abc123"
-	d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})["iconUrl"] = secret
+	entries[0].(map[string]interface{})["iconUrl"] = secret
+	entries[1].(map[string]interface{})["iconUrl"] = site.url("/sky.png")
 	code, resp := c.importFile(v2File(d))
 	if code != 200 || resp["success"] != true {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	lines := fmt.Sprint(resp["notCarried"])
-	if !strings.Contains(lines, "was removed: The site said this picture isn't there") || !strings.Contains(lines, removedListPlace) {
+	if !slices.Contains(asked, "https://"+site.hostPort()+"/gone.png") || !slices.Contains(asked, site.url("/gone.png")) {
+		t.Errorf("the //host address wasn't tried as https, then http: %v", asked)
+	}
+	lines := fmt.Sprint(resp["notCarried"], resp["changes"])
+	if !strings.Contains(lines, "(the website said it isn't there)") || !strings.Contains(lines, removedListPlace) {
 		t.Errorf("result lines: %s", lines)
 	}
 	if strings.Contains(lines, "hunter2") || strings.Contains(lines, "abc123") {
 		t.Errorf("a secret in the result: %s", lines)
 	}
-	if strings.Contains(storedDocJSON(t, db), site.hostPort()) {
-		t.Errorf("an outside picture stored: %s", storedDocJSON(t, db))
+	if dump := tablesDump(t, storeDB); strings.Contains(dump, site.hostPort()) {
+		t.Errorf("an outside picture stored: %s", dump)
 	}
 	recs := removedList(t, c)
 	if len(recs) != 1 || recs[0]["event"] != "import" || recs[0]["file"] != "import.dat" || recs[0]["removed"] != float64(2) || recs[0]["copiedIcons"] != float64(1) {
@@ -666,8 +676,8 @@ func TestOutsideImport_CopiesOrRemovesAndLists(t *testing.T) {
 	if strings.Contains(string(b), "hunter2") || strings.Contains(string(b), "abc123") {
 		t.Errorf("a secret in the list: %s", b)
 	}
-	n := noticesWithPrefix(t, c, noticeRemovedPrefix)
-	if len(n) != 1 || !strings.Contains(fmt.Sprint(n[0]["text"]), `When "import.dat" was imported`) {
+	n := keptNotices(t, c)
+	if len(n) != 1 || !strings.Contains(fmt.Sprint(n[0]["text"]), `when "import.dat" was imported`) {
 		t.Errorf("notice: %v", n)
 	}
 	// Deleting the list is the admin's choice; its notice goes with it.
@@ -675,11 +685,37 @@ func TestOutsideImport_CopiesOrRemovesAndLists(t *testing.T) {
 	if code, _ := c.do("DELETE", "/api/pictures/removed/"+id, nil); code != 200 {
 		t.Errorf("delete: %d", code)
 	}
-	if len(removedList(t, c)) != 0 || len(noticesWithPrefix(t, c, noticeRemovedPrefix)) != 0 {
-		t.Error("still listed after delete")
+	if len(removedList(t, c)) != 0 || len(keptNotices(t, c)) != 0 {
+		t.Errorf("still listed after delete: %v", keptNotices(t, c))
 	}
 	if code, _ := c.do("DELETE", "/api/pictures/removed/"+id, nil); code != 404 {
 		t.Errorf("delete again: %d, want 404", code)
+	}
+}
+
+// keptNotices are the stored notices saying some pictures couldn't be kept.
+func keptNotices(t *testing.T, c *apiClient) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, n := range noticesWithPrefix(t, c, storedNoticePrefix) {
+		if strings.Contains(fmt.Sprint(n["text"]), "couldn't be kept") {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// httpsUnreachedFetch answers every https address on the test's own site "couldn't reach" (contacting nothing), and
+// fetches the rest through localSiteFetch (the test's own server on 127.0.0.1 only), recording each address asked.
+func httpsUnreachedFetch(t *testing.T, site *picSite, asked *[]string) store.Fetch {
+	t.Helper()
+	local := localSiteFetch(t, site.srv, nil)
+	return func(ctx context.Context, address string, w io.Writer) error {
+		*asked = append(*asked, address)
+		if strings.HasPrefix(address, "https://"+site.hostPort()+"/") {
+			return &store.FetchFailed{Reason: "unreached", Detail: "no https in this test"}
+		}
+		return local(ctx, address, w)
 	}
 }
 

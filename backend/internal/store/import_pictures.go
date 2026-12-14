@@ -205,7 +205,7 @@ func (im *importer) recordPictures(changes []Change) error {
 	rem.ID = id
 	im.out.Removal = &rem
 	if id != 0 {
-		return raiseNotice(im.ctx, im.q, NewNotice{Kind: "pictures-removed", Subject: "import", At: im.now})
+		return raiseNotice(im.ctx, im.q, NewNotice{Kind: ImportPicturesRemovedKind, Subject: name, At: im.now})
 	}
 	return nil
 }
