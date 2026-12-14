@@ -729,7 +729,7 @@ func TestOldStatusStartsFresh(t *testing.T) {
 	}
 	c := changesOf(out, ChangeStatusFresh)
 	if len(c) != 1 || !strings.HasPrefix(c[0].Words(), "Status checks: HOPS 3.2 starts its status checks afresh") ||
-		!strings.Contains(c[0].Words(), "Dead links counts from the upgrade. Nothing to do") {
+		!strings.Contains(c[0].Words(), "Settings › Dashboards › Dead links counts failures from the upgrade. Nothing to do") {
 		t.Fatalf("%+v", c)
 	}
 	if n := count(t, db, `SELECT count(*) FROM tile_status`); n != 0 {

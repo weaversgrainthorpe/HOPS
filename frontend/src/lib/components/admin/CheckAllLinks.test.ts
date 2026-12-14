@@ -115,7 +115,7 @@ describe('Check all links now', () => {
     await vi.waitFor(() => {
       const el = document.querySelector('[data-state="watched"]');
       if (!el) throw new Error('no watched message');
-      expect(el.textContent).toBe('Status checks turned on for 1 tile. If it stays down, it’ll be listed under Dead links.');
+      expect(el.textContent).toBe('Status checks turned on for 1 tile. If it stays down, it’ll be listed in the Dead links list below.');
     });
     expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
     const [id, saved, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];

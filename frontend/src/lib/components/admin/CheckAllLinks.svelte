@@ -473,7 +473,7 @@
       }
     }
     if (turnedOn.size) {
-      watchMsg = `Status checks turned on for ${count(turnedOn.size, 'tile')}. ${turnedOn.size === 1 ? 'If it stays down, it’ll' : 'If they stay down, they’ll'} be listed under Dead links.`;
+      watchMsg = `Status checks turned on for ${count(turnedOn.size, 'tile')}. ${turnedOn.size === 1 ? 'If it stays down, it’ll' : 'If they stay down, they’ll'} be listed in the Dead links list below.`;
       toast.success(watchMsg);
       onwatched?.();
     }

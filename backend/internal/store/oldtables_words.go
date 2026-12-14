@@ -412,7 +412,7 @@ func oldWords(c Change) (string, bool) {
 			"HOPS's defaults apply instead. " + next, true
 	case ChangeStatusFresh:
 		return "Status checks: HOPS 3.2 starts its status checks afresh, so each tile shows its state again after its first " +
-			"check, and Dead links counts from the upgrade. " + nothingToDo, true
+			"check, and Settings › Dashboards › Dead links counts failures from the upgrade. " + nothingToDo, true
 	case ChangeNoAdmin:
 		return "Signing in: your old data had no admin account HOPS could keep, " + newAdminWords, true
 	}
