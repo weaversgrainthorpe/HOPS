@@ -94,8 +94,8 @@ func TestDashyLeftOutIsListed(t *testing.T) {
 	d, notes := convertFixture(t, "dashy-leftout.yml", ConvertFromDashy)
 	// The sub-item One's tag is listed too: sub-items are checked like any tile.
 	noteWith(t, notes, `Not brought in: tags on 2 tiles: "Tagged", "One". HOPS has no tags. To keep`)
-	// statusCheck: false is a check that was off: nothing lost.
-	if n := noteWith(t, notes, `Not brought in: status checks on 1 tile: "Checked".`); !strings.Contains(n, "Status check") {
+	// statusCheck itself is brought in (b14); the check's own address and headers aren't.
+	if n := noteWith(t, notes, `Not brought in: status check settings on 1 tile: "Checked".`); !strings.Contains(n, "Status check") {
 		t.Errorf("status checks: %s", n)
 	}
 	noteWith(t, notes, `Not brought in: colours on 1 tile: "Coloured". To set one: open the dashboard, click the pencil in the top bar, then the tile's pencil, and use Colour.`)
@@ -105,7 +105,7 @@ func TestDashyLeftOutIsListed(t *testing.T) {
 	noteWith(t, notes, `Not brought in: display settings on 1 folder: "Apps".`)
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "collapsedByDefault" ("Apps").`)
 	page := noteWith(t, notes, "Not brought in: Dashy's ")
-	for _, want := range []string{`app settings (status checks for every tile, theme, "someNewSetting")`, "footer", "logo (a HOPS dashboard has no logo", `the settings "extraTop"`, store.ChooseThemePreset, "use Status check"} {
+	for _, want := range []string{`app settings (theme, "someNewSetting")`, "footer", "logo (a HOPS dashboard has no logo", `the settings "extraTop"`, store.ChooseThemePreset} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page note lacks %q: %s", want, page)
 		}

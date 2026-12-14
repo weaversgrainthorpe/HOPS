@@ -3571,8 +3571,9 @@ Good to know:
     database, not in it), and an app HOPS has no built-in icon for;
   - tags (Homer and Dashy: HOPS has no tags; to keep a tag's tiles
     together, make a folder for each tag in edit mode), Homer's smart
-    cards, Dashy's status checks (imported tiles start with status checks
-    **Off**), and tile colours;
+    cards, Dashy's status check settings other than On or Off (each tile's
+    status check is **On** or **Off** as Dashy had it, and **Off** where
+    Dashy didn't say), and tile colours;
   - folder icons HOPS can't draw (those it can draw are brought in), and
     Dashy's section display settings other than *collapsed*;
   - the other dashboard's theme, colours, logo (a HOPS dashboard has no

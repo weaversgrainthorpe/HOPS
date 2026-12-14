@@ -2,7 +2,9 @@ package converters
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -260,9 +262,13 @@ func TestHeimdallExport(t *testing.T) {
 	neverShown(t, notes, "first tag", "xxxx")
 }
 
-// An imported dashboard's tiles arrive Off (statusCheck.enabled false), and
-// stay Off through the v2->v3 conversion.
+// An imported dashboard's tiles arrive Off (statusCheck.enabled false) unless the old dashboard had the tile's check
+// on (phase 3.9 b14: Dashy's statusCheck, the tile's own or appConfig's; offIn names a file's tiles that stay Off when
+// appConfig turns checks on), and keep it through the v2->v3 conversion.
 func TestImportedTilesAreOff(t *testing.T) {
+	onIn := map[string][]string{"dashy-homelab.yml": {"Pi-hole"}}
+	// appConfig.statusCheck: true; "Unchecked" says false; the description's note and the header link aren't Dashy items.
+	offIn := map[string][]string{"dashy-leftout.yml": {"Unchecked", "Everything", "Docs"}}
 	cases := map[string]func([]byte) ([]byte, []Note, error){
 		"homer-upstream.yml":    ConvertFromHomer,
 		"homer-homelab.yml":     ConvertFromHomer,
@@ -273,10 +279,16 @@ func TestImportedTilesAreOff(t *testing.T) {
 		"dashy-leftout.yml":     ConvertFromDashy,
 		"heimdall-leftout.json": ConvertFromHeimdall,
 	}
-	isOff := func(sc any) bool {
+	isAs := func(sc any, on bool) bool {
 		m, ok := sc.(map[string]any)
 		v, has := m["enabled"]
-		return ok && len(m) == 1 && has && v == false
+		return ok && len(m) == 1 && has && v == on
+	}
+	wantOn := func(file, tile string) bool {
+		if off, ok := offIn[file]; ok {
+			return !slices.Contains(off, tile)
+		}
+		return slices.Contains(onIn[file], tile)
 	}
 	for name, conv := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -300,8 +312,8 @@ func TestImportedTilesAreOff(t *testing.T) {
 					for _, e := range g.(map[string]any)["entries"].([]any) {
 						tiles++
 						em := e.(map[string]any)
-						if !isOff(em["statusCheck"]) {
-							t.Errorf("converted tile %v: statusCheck %v, want {enabled: false}", em["id"], em["statusCheck"])
+						if on := wantOn(name, fmt.Sprint(em["name"])); !isAs(em["statusCheck"], on) {
+							t.Errorf("converted tile %v: statusCheck %v, want {enabled: %v}", em["name"], em["statusCheck"], on)
 						}
 					}
 				}
@@ -317,8 +329,8 @@ func TestImportedTilesAreOff(t *testing.T) {
 			configdoc.Walk(configdoc.Obj{"dashboards": []any{v3}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
 				if n["kind"] == "tile" {
 					seen++
-					if !isOff(n["statusCheck"]) {
-						t.Errorf("v3 tile %v: statusCheck %v, want {enabled: false}", n["id"], n["statusCheck"])
+					if on := wantOn(name, fmt.Sprint(n["name"])); !isAs(n["statusCheck"], on) {
+						t.Errorf("v3 tile %v: statusCheck %v, want {enabled: %v}", n["name"], n["statusCheck"], on)
 					}
 				}
 				return true

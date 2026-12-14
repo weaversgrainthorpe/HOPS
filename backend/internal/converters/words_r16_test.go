@@ -15,7 +15,8 @@ import (
 
 const (
 	r16Top          = "open the dashboard, click the pencil in the top bar, then "
-	r16StatusAdvice = "Imported tiles start with status checks Off. To turn one on: " + r16Top + "the tile's pencil, and use Status check."
+	r16StatusAdvice = "Each tile's status check is On or Off as it was there, and HOPS checks the tile's own address. " +
+		"To change one: " + r16Top + "the tile's pencil, and use Status check."
 	r16ColourAdvice = "To set one: " + r16Top + "the tile's pencil, and use Colour."
 	r16ThemeAdvice  = "To choose a HOPS theme in this browser: click Theme settings (the sun, moon or half-and-half button in the top bar), choose a Theme preset, and click Save; each browser keeps its own choice."
 	r16TileGot      = "got the plain icon, or one matched by its name when Auto-match icons is ticked"
@@ -29,7 +30,7 @@ const (
 func TestStatusAndColourAdviceGiveTheClickPath(t *testing.T) {
 	_, notes := convertFixture(t, "dashy-leftout.yml", ConvertFromDashy)
 	for _, c := range []struct{ prefix, want string }{
-		{"Not brought in: status checks on", `Not brought in: status checks on 1 tile: "Checked". ` + r16StatusAdvice},
+		{"Not brought in: status check settings on", `Not brought in: status check settings on 1 tile: "Checked". ` + r16StatusAdvice},
 		{"Not brought in: colours on", `Not brought in: colours on 1 tile: "Coloured". ` + r16ColourAdvice},
 	} {
 		if got := noteWith(t, notes, c.prefix); got != c.want {
@@ -232,7 +233,7 @@ func TestConverterNotesSayWhatNextOverTheirFixtures(t *testing.T) {
 		{"dashy-homelab.yml", ConvertFromDashy, "opened another way",
 			`These tiles opened another way in Dashy and now open in a new tab: "Router" (modal), "Home Assistant" (workspace).` + r16OpensClicks},
 		{"dashy-leftout.yml", ConvertFromDashy, "Dashy's app settings",
-			`Not brought in: Dashy's app settings (status checks for every tile, theme, "someNewSetting"), footer, logo (a HOPS dashboard has no logo; a tab, folder or tile can have an icon) and the settings "extraTop". ` + r16StatusAdvice + " " + r16ThemeAdvice},
+			`Not brought in: Dashy's app settings (theme, "someNewSetting"), footer, logo (a HOPS dashboard has no logo; a tab, folder or tile can have an icon) and the settings "extraTop". ` + r16ThemeAdvice},
 	}
 	for _, c := range cases {
 		_, notes := convertFixture(t, c.file, c.conv)

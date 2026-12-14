@@ -128,6 +128,8 @@ type DashyItem struct {
 	Target      string      `yaml:"target"`
 	Tags        []string    `yaml:"tags"`
 	SubItems    []DashyItem `yaml:"subItems"`
+	// StatusCheck: Dashy's own switch for the tile (nil when the file doesn't say; appConfig's then stands).
+	StatusCheck any `yaml:"statusCheck"`
 }
 
 // convertIcon turns another dashboard's icon reference into HOPS's (icon, iconURL); usable is
@@ -270,8 +272,11 @@ const themeAdvice = "To choose a HOPS theme in this browser: " + store.ChooseThe
 // tilePencil is the one click path to a tile's dialog (review 3.6c list r11, R11-5; r15, R15-3).
 const tilePencil = "open the dashboard, click the pencil in the top bar, then the tile's pencil"
 
-// statusAdvice ends a note that lists another dashboard's status checks (StatusCheckSetting's "Status check").
-const statusAdvice = "Imported tiles start with status checks Off. To turn one on: " + tilePencil + ", and use Status check."
+// statusAdvice ends a note that lists another dashboard's status check settings HOPS doesn't have (StatusCheckSetting's
+// "Status check"): each tile's check is On or Off as the old dashboard had it (Off when it didn't say), and checks the
+// tile's own address.
+const statusAdvice = "Each tile's status check is On or Off as it was there, and HOPS checks the tile's own address. " +
+	"To change one: " + tilePencil + ", and use Status check."
 
 // colourAdvice ends a note that lists tile colours (ColourBlock's "Colour").
 const colourAdvice = "To set one: " + tilePencil + ", and use Colour."
@@ -282,12 +287,12 @@ const opensAdvice = "To change how one opens: " + tilePencil + "."
 // addTileAdvice ends a note of links left out: the HOPS-file import's words (shared.go; review 3.6c list r14, R14-1).
 const addTileAdvice = "To add one, make a tile in edit mode and give it an address HOPS can open."
 
-// statusOff is an imported tile's status-check setting: {"enabled": false}.
-// Imported tiles arrive Off; the user turns checks On per tile.
-func statusOff() *models.StatusCheck {
-	off := false
-	return &models.StatusCheck{Enabled: &off}
-}
+// statusOff is an imported tile's status-check setting when the old dashboard didn't say: {"enabled": false} (R16:
+// Off by default). The user turns checks On per tile.
+func statusOff() *models.StatusCheck { return statusAs(false) }
+
+// statusAs is an imported tile's status-check setting as the old dashboard had it (b14: keep what the admin had).
+func statusAs(on bool) *models.StatusCheck { return &models.StatusCheck{Enabled: &on} }
 
 // ConvertFromHomer converts Homer config to HOPS format: the file is read once (ReadImport), and converted from
 // that read (Homer).
@@ -632,7 +637,7 @@ func subtitleFolder(subtitle string) *models.Group {
 // dashyAppSettings names Dashy's app settings (appConfig) in plain words; any other is named as
 // it is in the file.
 var dashyAppSettings = map[string]string{
-	"theme": "theme", "statusCheck": "status checks for every tile", "layout": "layout", "iconSize": "icon size",
+	"theme": "theme", "layout": "layout", "iconSize": "icon size",
 	"language": "language", "auth": "sign-in", "hideComponents": "hidden parts of the page", "customCss": "custom styles",
 	"cssThemes": "extra themes", "colorPalette": "colours", "defaultOpeningMethod": "how tiles open",
 	"statusCheckInterval": "how often status checks run", "webSearch": "web search", "backgroundImg": "background",
@@ -667,13 +672,18 @@ func dashyOpenMode(name, target string, others *[]string) string {
 }
 
 // dashyTile converts one Dashy item (or sub-item) to a tile.
-func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTargets *[]string) models.Entry {
+// Its status check is the item's own statusCheck, else appConfig's (allOn), as Dashy reads them.
+func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTargets *[]string, allOn bool) models.Entry {
 	icon, iconURL := icons.tile(item.Title, item.Icon)
 	openMode := dashyOpenMode(item.Title, item.Target, otherTargets)
+	on := allOn
+	if item.StatusCheck != nil {
+		on = truthy(item.StatusCheck)
+	}
 	return models.Entry{
 		ID: id, Name: item.Title, Description: item.Description,
 		URL: item.URL, Icon: icon, IconURL: iconURL, OpenMode: openMode, Size: "medium", Order: order,
-		StatusCheck: statusOff(),
+		StatusCheck: statusAs(on),
 	}
 }
 
@@ -706,9 +716,9 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	rawSections := asList(raw["sections"])
 	// Dashy writes an id on items and sections it saves: nothing to bring in. Sub-items become a
 	// folder of their own (below).
-	tiles := newLeftOut("tile", []string{"title", "description", "icon", "url", "target", "id", "subItems"},
+	tiles := newLeftOut("tile", []string{"title", "description", "icon", "url", "target", "id", "subItems", "statusCheck"},
 		leftKind{label: "tags", keys: []string{"tags"}, advice: tagsAdvice},
-		leftKind{label: "status checks", keys: []string{"statusCheck", "statusCheckUrl", "statusCheckHeaders", "statusCheckAllowInsecure", "statusCheckAcceptCodes", "statusCheckMaxRedirects"}, present: truthy, advice: statusAdvice},
+		leftKind{label: "status check settings", keys: []string{"statusCheckUrl", "statusCheckHeaders", "statusCheckAllowInsecure", "statusCheckAcceptCodes", "statusCheckMaxRedirects"}, present: truthy, advice: statusAdvice},
 		leftKind{label: "colours", keys: []string{"color", "backgroundColor"}, advice: colourAdvice},
 		leftKind{label: "keyboard shortcuts", keys: []string{"hotkey"}, advice: "HOPS has no keyboard shortcut for a tile.", nothing: true},
 	)
@@ -736,6 +746,8 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	var otherTargets, widgetSections, nestedSubs []string
 	icons := &iconTally{}
 	unusable := &unopenable{}
+	// appConfig's statusCheck turns every tile's check on unless the tile says otherwise (b14: brought in).
+	allOn := truthy(asMap(raw["appConfig"])["statusCheck"])
 
 	// The page description (Homer's subtitle rule: a note at the top), then the header links as a
 	// "Links" folder.
@@ -795,7 +807,7 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 					if rawItem != nil {
 						tiles.check(rawItem, item.Title)
 					}
-					e := dashyTile(item, fmt.Sprintf("entry-%d-%d", i, j), len(group.Entries), icons, &otherTargets)
+					e := dashyTile(item, fmt.Sprintf("entry-%d-%d", i, j), len(group.Entries), icons, &otherTargets, allOn)
 					if err := budget.tile(e); err != nil {
 						return nil, nil, err
 					}
@@ -829,7 +841,7 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 					}
 					tiles.check(rs, si.Title)
 				}
-				e := dashyTile(si, fmt.Sprintf("entry-%d-%d-%d", i, j, k), len(sub.Entries), icons, &otherTargets)
+				e := dashyTile(si, fmt.Sprintf("entry-%d-%d-%d", i, j, k), len(sub.Entries), icons, &otherTargets, allOn)
 				if err := budget.tile(e); err != nil {
 					return nil, nil, err
 				}
@@ -890,6 +902,19 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 			page[k] = v
 		}
 	}
+	// appConfig's statusCheck is brought in (each tile's check): only the rest of appConfig is listed.
+	if appRest := asMap(raw["appConfig"]); appRest != nil {
+		rest := map[string]any{}
+		for k, v := range appRest {
+			if k != "statusCheck" {
+				rest[k] = v
+			}
+		}
+		page["appConfig"] = rest
+		if len(rest) == 0 {
+			delete(page, "appConfig")
+		}
+	}
 	for k, v := range asMap(raw["pageInfo"]) {
 		page["pageInfo."+k] = v
 	}
@@ -900,7 +925,7 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	})
 	app := asMap(raw["appConfig"])
 	var pageAdvice []string
-	if truthy(app["statusCheck"]) {
+	if app["statusCheckInterval"] != nil {
 		pageAdvice = append(pageAdvice, statusAdvice)
 	}
 	if app["theme"] != nil || app["cssThemes"] != nil || app["colorPalette"] != nil {
