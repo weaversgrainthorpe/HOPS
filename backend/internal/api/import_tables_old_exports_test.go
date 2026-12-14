@@ -367,19 +367,19 @@ func TestImportTablesNewAddressIsInBracketsAfterTheOneName(t *testing.T) {
 		`From a HOPS 3 export: kept both, the new one is "Home (2)" (at /d1-2, because /d1 is already taken by your dashboard "Home").`)
 	_, res := c.importFile(own)
 	check("HOPS 3, without choices", res["message"].(string),
-		`From a HOPS 3 export: added 1 dashboard, "Home (3)" (at /d1-3, because "Home" and /d1 are already taken by your dashboard "Home").`)
+		`From a HOPS 3 export: added 1 dashboard, "Home (3)" (at /d1-3, because you already have a dashboard called "Home" at /d1).`)
 
 	solo := v2File(v2Dash("solo", "Solo", "/solo"))
 	check("HOPS 2, with the dialog's choices", importWith(t, c, solo)["message"].(string), `From a HOPS 2 export: added 1 dashboard, "Solo".`)
 	_, res = c.importFile(solo)
 	check("HOPS 2, without choices", res["message"].(string),
-		`From a HOPS 2 export: added 1 dashboard, "Solo (2)" (at /solo-2, because "Solo" and /solo are already taken by your dashboard "Solo").`)
+		`From a HOPS 2 export: added 1 dashboard, "Solo (2)" (at /solo-2, because you already have a dashboard called "Solo" at /solo).`)
 	check("HOPS 2, with the dialog's choices, its address taken",
 		importWith(t, c, v2File(v2Dash("solo2", "Solo two", "/solo")))["message"].(string),
 		`From a HOPS 2 export: added 1 dashboard, "Solo two (3)" (at /solo-3, because /solo is already taken by your dashboard "Solo"; its name has the same number).`)
 	_, res = c.importFile(v2File(v2Dash("solo3", "Solo", "/elsewhere")))
 	check("HOPS 2, its name taken", res["message"].(string),
-		`From a HOPS 2 export: added 1 dashboard, "Solo (3)" (at /elsewhere-3, because "Solo" is already taken by your dashboard "Solo"; its address has the same number).`)
+		`From a HOPS 2 export: added 1 dashboard, "Solo (3)" (at /elsewhere-3, because you already have a dashboard called "Solo"; its address has the same number).`)
 	_, res = c.importFile(v2File(v2Dash("h2", "House", "/d1"), v2Dash("w", "Work", "/work")))
 	check("HOPS 2, two dashboards, one address taken", res["message"].(string),
 		`From a HOPS 2 export: added 2 dashboards, "House (4)" (at /d1-4, because /d1 is already taken by your dashboard "Home"; its name has the same number), "Work".`)

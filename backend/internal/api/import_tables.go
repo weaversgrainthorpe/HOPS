@@ -499,8 +499,8 @@ func importedDefaultView(v2 []configdoc.V2Global, im *store.Imported) *store.Imp
 
 // importedAtWords is what goes in brackets after a dashboard's one quoted name when the clash rule gave it another
 // name or address (review 3.6c list r10, R10-1): where it is, and why, from what was really taken (takenWords); ""
-// when it kept both. The rule moves the name and the address together, so when only one was taken the other's number
-// is said too. A Keep both's name is taken by the choice itself, so only a taken address is its reason.
+// when it kept both. The rule moves the name and the address together, so when only one was taken (or was a HOPS page)
+// the other's number is said too; when both were, both reasons are said and nothing more. A Keep both's name is taken by the choice itself, so only a taken address is its reason.
 func importedAtWords(d store.DashboardImported, keptBoth bool) string {
 	if d.Name == d.Usual && d.Path == d.UsualPath {
 		return ""
@@ -515,9 +515,9 @@ func importedAtWords(d store.DashboardImported, keptBoth bool) string {
 		return fmt.Sprintf(" (at %s)", d.Path)
 	case keptBoth:
 		return fmt.Sprintf(" (at %s, because %s)", d.Path, why)
-	case t.Page != "" || !t.NameTaken:
+	case !t.NameTaken:
 		return fmt.Sprintf(" (at %s, because %s; its name has the same number)", d.Path, why)
-	case !t.PathTaken:
+	case !t.PathTaken && t.Page == "":
 		return fmt.Sprintf(" (at %s, because %s; its address has the same number)", d.Path, why)
 	}
 	return fmt.Sprintf(" (at %s, because %s)", d.Path, why)
@@ -534,33 +534,52 @@ func addsAsWords(name, path string, at store.ImportPlaced) string {
 }
 
 // takenWords is why the clash rule moved a dashboard called name at path, naming only what was really taken (its name,
-// its address, or both) and by what: a dashboard of yours, or another dashboard in the file; "" for nothing.
+// its address, or both) and by what: a dashboard of yours, or another dashboard in the file, or a HOPS page for its
+// address; "" for nothing. When both were taken, both reasons are said. A name that is one of yours is said as yours
+// ("you already have a dashboard called …"), never as the name taken by itself.
 func takenWords(t store.ImportTaken, name, path string) string {
-	if t.Page != "" {
-		return t.Page + " is a HOPS page"
-	}
-	by := func(inFile bool, yours string) string {
-		switch {
-		case inFile:
-			return "another dashboard in the file"
-		case yours != "":
-			return fmt.Sprintf("your dashboard %q", yours)
+	yours := func(by string) string {
+		if by == "" {
+			by = name
 		}
-		return "one of your dashboards"
+		return by
+	}
+	var nameWhy, pathWhy string
+	switch {
+	case !t.NameTaken:
+	case t.NameInFile:
+		nameWhy = fmt.Sprintf("%q is already taken by another dashboard in the file", name)
+	default:
+		nameWhy = fmt.Sprintf("you already have a dashboard called %q", yours(t.NameTakenBy))
+	}
+	pathBy := ""
+	switch {
+	case t.Page != "":
+		pathWhy = t.Page + " is a HOPS page"
+	case !t.PathTaken:
+	case t.PathInFile:
+		pathBy = "another dashboard in the file"
+	case t.PathTakenBy != "":
+		pathBy = fmt.Sprintf("your dashboard %q", t.PathTakenBy)
+	default:
+		pathBy = "one of your dashboards"
+	}
+	if pathBy != "" {
+		pathWhy = fmt.Sprintf("%s is already taken by %s", path, pathBy)
 	}
 	switch {
-	case t.NameTaken && t.PathTaken:
-		byName, byPath := by(t.NameInFile, t.NameTakenBy), by(t.PathInFile, t.PathTakenBy)
-		if byName == byPath {
-			return fmt.Sprintf("%q and %s are already taken by %s", name, path, byName)
-		}
-		return fmt.Sprintf("%q is already taken by %s, and %s by %s", name, byName, path, byPath)
-	case t.NameTaken:
-		return fmt.Sprintf("%q is already taken by %s", name, by(t.NameInFile, t.NameTakenBy))
-	case t.PathTaken:
-		return fmt.Sprintf("%s is already taken by %s", path, by(t.PathInFile, t.PathTakenBy))
+	case nameWhy == "":
+		return pathWhy
+	case pathWhy == "":
+		return nameWhy
+	case t.Page == "" && t.NameInFile && t.PathInFile:
+		return fmt.Sprintf("%q and %s are already taken by another dashboard in the file", name, path)
+	case t.Page == "" && !t.NameInFile && !t.PathInFile && t.PathTakenBy != "" && t.PathTakenBy == t.NameTakenBy:
+		return fmt.Sprintf("you already have a dashboard called %q at %s", yours(t.NameTakenBy), path)
+	case t.Page == "" && t.NameInFile:
+		return fmt.Sprintf("%s, and %s by %s", nameWhy, path, pathBy)
 	}
-	return ""
+	return nameWhy + ", and " + pathWhy
 }
 
 // listThing is "icon" or "background" for a list ("icons", "backgrounds").

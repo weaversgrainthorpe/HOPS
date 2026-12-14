@@ -8,7 +8,9 @@ import (
 
 // Phase 3.9 b13a: the clash rule moves a dashboard's name and address together ("Home (2)" at /home-2), whichever was
 // taken. The preview's row says what it will be called and where, and why; the result's bracket says the real reason
-// too; a clash with another dashboard in the file names what really clashed, never an address that was free.
+// too; a clash with another dashboard in the file names what really clashed, never an address that was free. Phase 3.9
+// b13f (3, 4): a HOPS page and a taken name are both said, with no "same number" after; a name that is one of yours
+// is said as yours, never repeated as "taken by your dashboard" of the same name.
 func TestImportClashWordsSayTheNameAddressAndRealReason(t *testing.T) {
 	for _, c := range []struct {
 		name, preview, result string
@@ -30,8 +32,27 @@ func TestImportClashWordsSayTheNameAddressAndRealReason(t *testing.T) {
 		{name: "both, by one of yours", path: "/home",
 			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/home-2", ImportTaken: store.ImportTaken{NameTaken: true, PathTaken: true,
 				NameTakenBy: "Fresh name", PathTakenBy: "Fresh name"}},
-			preview: `"Fresh name" and /home are already taken by your dashboard "Fresh name", so it will be "Fresh name (2)" at /home-2.`,
-			result:  ` (at /home-2, because "Fresh name" and /home are already taken by your dashboard "Fresh name")`},
+			preview: `You already have a dashboard called "Fresh name" at /home, so it will be "Fresh name (2)" at /home-2.`,
+			result:  ` (at /home-2, because you already have a dashboard called "Fresh name" at /home)`},
+		{name: "name only, by yours", path: "/beta",
+			at:      store.ImportPlaced{Name: "Fresh name (2)", Path: "/beta-2", ImportTaken: store.ImportTaken{NameTaken: true, NameTakenBy: "Fresh name"}},
+			preview: `You already have a dashboard called "Fresh name", so it will be "Fresh name (2)" at /beta-2.`,
+			result:  ` (at /beta-2, because you already have a dashboard called "Fresh name"; its address has the same number)`},
+		{name: "both, by two of yours", path: "/home",
+			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/home-2", ImportTaken: store.ImportTaken{NameTaken: true, PathTaken: true,
+				NameTakenBy: "Fresh name", PathTakenBy: "Home"}},
+			preview: `You already have a dashboard called "Fresh name", and /home is already taken by your dashboard "Home", so it will be "Fresh name (2)" at /home-2.`,
+			result:  ` (at /home-2, because you already have a dashboard called "Fresh name", and /home is already taken by your dashboard "Home")`},
+		{name: "name by yours, address in the file", path: "/home",
+			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/home-2", ImportTaken: store.ImportTaken{NameTaken: true, PathTaken: true,
+				NameTakenBy: "Fresh name", PathInFile: true}},
+			preview: `You already have a dashboard called "Fresh name", and /home is already taken by another dashboard in the file, so it will be "Fresh name (2)" at /home-2.`,
+			result:  ` (at /home-2, because you already have a dashboard called "Fresh name", and /home is already taken by another dashboard in the file)`},
+		{name: "both, by another in the file", path: "/home",
+			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/home-2", ImportTaken: store.ImportTaken{NameTaken: true, PathTaken: true,
+				NameInFile: true, PathInFile: true}},
+			preview: `"Fresh name" and /home are already taken by another dashboard in the file, so it will be "Fresh name (2)" at /home-2.`,
+			result:  ` (at /home-2, because "Fresh name" and /home are already taken by another dashboard in the file)`},
 		{name: "name in the file, address by yours", path: "/home",
 			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/home-2", ImportTaken: store.ImportTaken{NameTaken: true, PathTaken: true,
 				NameInFile: true, PathTakenBy: "Home"}},
@@ -41,6 +62,16 @@ func TestImportClashWordsSayTheNameAddressAndRealReason(t *testing.T) {
 			at:      store.ImportPlaced{Name: "Fresh name (2)", Path: "/settings-2", ImportTaken: store.ImportTaken{Page: "/settings"}},
 			preview: `/settings is a HOPS page, so it will be "Fresh name (2)" at /settings-2.`,
 			result:  ` (at /settings-2, because /settings is a HOPS page; its name has the same number)`},
+		{name: "a HOPS page, and the name by yours", path: "/settings",
+			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/settings-2", ImportTaken: store.ImportTaken{Page: "/settings", NameTaken: true,
+				NameTakenBy: "Fresh name"}},
+			preview: `You already have a dashboard called "Fresh name", and /settings is a HOPS page, so it will be "Fresh name (2)" at /settings-2.`,
+			result:  ` (at /settings-2, because you already have a dashboard called "Fresh name", and /settings is a HOPS page)`},
+		{name: "a HOPS page, and the name in the file", path: "/settings",
+			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/settings-2", ImportTaken: store.ImportTaken{Page: "/settings", NameTaken: true,
+				NameInFile: true}},
+			preview: `"Fresh name" is already taken by another dashboard in the file, and /settings is a HOPS page, so it will be "Fresh name (2)" at /settings-2.`,
+			result:  ` (at /settings-2, because "Fresh name" is already taken by another dashboard in the file, and /settings is a HOPS page)`},
 	} {
 		if got := addsAsWords("Fresh name", c.path, c.at); got != c.preview {
 			t.Errorf("%s, the preview:\n got %q\nwant %q", c.name, got, c.preview)
