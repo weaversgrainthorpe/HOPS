@@ -753,6 +753,10 @@ func WordsFor(c Change) string {
 		if c.refusal != "" {
 			why = "HOPS can't use: " + c.refusal // its reason may hold brackets of its own, so never in brackets
 		}
+		kept := "" // a picture from a website: its old address is kept, as for one HOPS couldn't copy (b14)
+		if isOutside(textOf(c.Old)) {
+			kept = oldAddressKept
+		}
 		if ownBackground(c) {
 			bg := thingAlone(c.Place) + "'s background " + why
 			if why == "wasn't a picture HOPS can use" { // never "a picture that wasn't a picture" (review 3.6c list r3, P3)
@@ -761,10 +765,10 @@ func WordsFor(c Change) string {
 			if c.refusal != "" {
 				bg = thingAlone(c.Place) + "'s background was a picture HOPS can't use: " + c.refusal
 			}
-			return lineAt(c.Place, bg+", so it was removed and "+showsNow(c)+". "+chooseAnother(c))
+			return lineAt(c.Place, bg+", so it was removed and "+showsNow(c)+". "+kept+chooseAnother(c))
 		}
 		return lineAt(c.Place, pic+" used "+usedWhat(c.Field)+" that "+why+", so it was removed and "+
-			showsNow(c)+". "+chooseAnother(c))
+			showsNow(c)+". "+kept+chooseAnother(c))
 	case ChangePictureFromData:
 		return lineAt(c.Place, pic+" had its own picture as "+pictureWhat(c.Field)+". It is now "+quotedText(textOf(c.New))+
 			" in "+yoursList(c)+", and "+thingAlone(c.Place)+" still uses it. "+nothingToDo)

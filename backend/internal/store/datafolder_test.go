@@ -680,6 +680,8 @@ func (f *fakeFetch) fetch(ctx context.Context, address string, w io.Writer) erro
 		return nil
 	case strings.Contains(address, "text"):
 		return write([]byte("<html>no</html>"))
+	case strings.Contains(address, "damaged"):
+		return write(damagedPNG) // a PNG's first bytes, then junk
 	case strings.Contains(address, "same"):
 		return write(pngBytes("the same picture")) // every such address serves one picture
 	case strings.Contains(address, "big"):
@@ -837,6 +839,54 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 	for _, c := range run.of(ChangeOutsideCopied) {
 		if !strings.Contains(c.Words(), "HOPS now keeps its own copy of that picture") {
 			t.Errorf("%q", c.Words())
+		}
+	}
+}
+
+// damagedPNG is a PNG's signature followed by junk: its kind sniffs as a PNG, but it is no picture HOPS can read.
+var damagedPNG = append([]byte("\x89PNG\r\n\x1a\n"), []byte("this is not the rest of a picture")...)
+
+// Phase 3.9 b14 (1): a copy from another website gets the import's picture check (asUploaded, judged by its bytes):
+// a damaged one is removed and listed, with its old address kept on Removed pictures, wherever it was used (a tile's
+// icon, an icon of yours, the backgrounds list), never kept as if it were good.
+func TestDataFolderDamagedOutsidePictureIsRemovedAndListed(t *testing.T) {
+	shortBudget(t)
+	o := newOldFolder(t)
+	const tile, yours, bg = "https://damaged.example.com/a.png", "https://damaged.example.com/mine.png",
+		"https://damaged.example.com/sky.jpg"
+	o.putJSON("backgrounds.json", map[string]any{"images": []any{map[string]any{"id": "s", "name": "Sky", "url": bg}}})
+	df := o.read()
+	old := &OldConverted{YourIconPictures: []OldIconPicture{{Name: "Mine", Address: yours, AddedBy: AddedByUpload}}}
+	doc := bgDoc(t, "", "", link("a", "0", `"iconUrl": "`+tile+`"`))
+	addrs, err := FindOutside(doc, old, df)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeFetch{}
+	copies, err := CopyOutsideOnce(context.Background(), openTest(t), o.dir, addrs, f.fetch)
+	t.Cleanup(func() { _ = copies.Close() })
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := mustConvertFolder(t, df, old, copies, doc, nil)
+	wantRows(t, run.db, `SELECT name FROM icons WHERE picture_sha256 IS NOT NULL`)
+	wantRows(t, run.db, `SELECT name FROM backgrounds`)
+	if got := run.of(ChangeOutsideCopied); len(got) != 0 {
+		t.Fatalf("a damaged picture said copied in: %+v", got)
+	}
+	wantRows(t, run.db, `SELECT p.kind || ' ' || p.address || ' ' || p.reason FROM removed_pictures p ORDER BY p.kind, p.address`,
+		"background "+bg+" not-picture", "icon "+tile+" not-picture", "icon "+yours+" not-picture")
+	wantRows(t, run.db, `SELECT copied_icons || ' ' || copied_backgrounds FROM picture_removals`, "0 0")
+	// Item 7: each line says where its old address is kept, as a picture HOPS couldn't copy says it.
+	lines := run.of(ChangePictureUnusable)
+	lines = append(lines, run.of(ChangeListPictureUnusable)...)
+	if len(lines) != 3 {
+		t.Fatalf("lines %+v, want the tile's, your icon's and the background's", lines)
+	}
+	for _, c := range lines {
+		if w := c.Words(); !strings.Contains(w, "Its old address is on Settings › Database › Removed pictures.") ||
+			!strings.Contains(w, "isn't a picture HOPS can read") && !strings.Contains(w, "wasn't a picture HOPS can use") {
+			t.Errorf("%q", w)
 		}
 	}
 }

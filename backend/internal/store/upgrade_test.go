@@ -1401,3 +1401,19 @@ func TestUpgradeBackgroundOnAFoundPicture(t *testing.T) {
 	wantRows(t, in.db, `SELECT added_by FROM backgrounds WHERE picture_sha256 = '`+fingerprint(found)+`'`, "upload")
 	checkUpgraded(t, in)
 }
+
+// Phase 3.9 b14 (1): the start-up upgrade gives a copy from another website the import's picture check, so a damaged
+// one (a PNG's first bytes, then junk) is removed and listed with its old address, never kept as if it were good.
+func TestUpgradeRemovesADamagedPictureFromAWebsite(t *testing.T) {
+	const damaged = "https://damaged.example.com/d.png"
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
+VALUES ('upload-3', 'Broken', '', 'containers', '', '`+damaged+`', 0)`)
+	in.mustUpgrade()
+	if n := count(t, in.db, `SELECT count(*) FROM icons WHERE name = 'Broken'`); n != 0 {
+		t.Fatalf("the damaged picture was kept as %d icons", n)
+	}
+	wantRows(t, in.db, `SELECT kind || ' ' || reason FROM removed_pictures WHERE address = '`+damaged+`'`, "icon not-picture")
+	if !listed(t, in.db, `your icon "Broken" wasn't a picture HOPS can use, so it was removed. Nothing used it. Its old address is on Settings › Database › Removed pictures.`) {
+		t.Fatalf("no line for the damaged picture in %q", listing(t, in.db))
+	}
+}

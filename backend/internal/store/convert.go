@@ -75,7 +75,8 @@ type OldPictures interface {
 
 // uploadChecked is OldPictures whose pictures arrive from outside HOPS's own data (an import's file, or a copy made
 // from another website for it), so each gets an upload's checks before the door: the bytes to keep (an icon as an
-// upload keeps it), or the upload's reason in words. The upgrade's pictures are HOPS's own data and keep their bytes.
+// upload keeps it), or the upload's reason in words. The upgrade's copies from other websites get the same checks
+// (folderPictures.UploadCheck); its pictures of HOPS's own data keep their bytes.
 type uploadChecked interface {
 	UploadCheck(list, ref string, b []byte) ([]byte, error)
 }

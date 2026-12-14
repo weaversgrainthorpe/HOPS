@@ -682,3 +682,36 @@ func TestDeleteInstructionsNameTheBinButton(t *testing.T) {
 		}
 	}
 }
+
+// Phase 3.9 b14 (1): restoring an older backup converts it with the upgrade's own code, so a damaged picture from
+// another website gets the import's picture check too: removed, with its old address on Removed pictures.
+func TestARestoreOfAnOlderBackupRemovesADamagedPictureFromAWebsite(t *testing.T) {
+	const damaged = "https://damaged.example.com/d.png"
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
+VALUES ('upload-3', 'Broken', '', 'containers', '', '`+damaged+`', 0)`)
+	_ = in.db.Close()
+	raw, err := os.ReadFile(in.path("hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	if err != nil {
+		t.Fatalf("AddFromFile: %v", err)
+	}
+	if _, err := f.s.StageRestore(ctx, added.Backup.FileName, newHash); err != nil {
+		t.Fatal(err)
+	}
+	fetch := &fakeFetch{}
+	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", fetch.fetch)
+	if err != nil || !applied.Applied() {
+		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
+	}
+	live := openLiveDB(t, f.dir)
+	if n := count(t, live, `SELECT count(*) FROM icons WHERE name = 'Broken'`); n != 0 {
+		t.Fatalf("the damaged picture was kept as %d icons", n)
+	}
+	wantRows(t, live, `SELECT r.kind || ' ' || r.reason FROM removed_pictures r JOIN picture_removals p ON p.id = r.removal_id
+WHERE p.event = 'restore' AND r.address = '`+damaged+`'`, "icon not-picture")
+}

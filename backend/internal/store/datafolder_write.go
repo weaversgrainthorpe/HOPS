@@ -246,6 +246,11 @@ func (r *FolderConverted) bring(list, address, name, category, addedBy string) (
 	if err != nil || u != nil {
 		return nil, u, err
 	}
+	if b, err = (folderPictures{r}).UploadCheck(list, address, b); err != nil {
+		slog.Warn("a picture couldn't be kept: HOPS's check of pictures refused it", "component", "pictures", "list", list,
+			"address", shown(address), "detail", err.Error())
+		return nil, &unkept{change: reasonNotAPicture, removal: removalNotPicture}, nil
+	}
 	if strings.TrimSpace(name) == "" {
 		base := path.Base(pathOf(address))
 		name = strings.TrimSuffix(base, path.Ext(base))
@@ -626,6 +631,17 @@ func (p folderPictures) Picture(list, ref string) (OldPicture, bool, error) {
 		return OldPicture{NotCopied: u.removal}, false, nil
 	}
 	return OldPicture{Bytes: b}, true, nil
+}
+
+// UploadCheck gives a copy made from another website exactly the import's checks (importPics.UploadCheck: an upload's,
+// judged by its bytes alone, never its address's ending), so a damaged picture is removed and listed, never kept as if
+// it were good (phase 3.9 b14). A picture of HOPS's own data (the old folder's, or one kept inside the data) keeps its
+// bytes.
+func (p folderPictures) UploadCheck(list, ref string, b []byte) ([]byte, error) {
+	if !isOutside(ref) {
+		return b, nil
+	}
+	return asUploaded(list, "", b)
 }
 
 // ---- finishing ------------------------------------------------------------------------------------

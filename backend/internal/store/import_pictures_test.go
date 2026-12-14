@@ -26,6 +26,9 @@ func pictureSite(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		case "/a.png", "/sky.png":
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write(pngBytes(r.URL.Path))
+		case "/damaged.png": // a PNG's first bytes, then junk
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(damagedPNG)
 		case "/bg.jpg": // an address whose ending says JPEG, serving a PNG (many sites do)
 			w.Header().Set("Content-Type", "image/jpeg")
 			_, _ = w.Write(pngBytes(r.URL.Path))
@@ -152,6 +155,64 @@ func TestImportOutsidePictureIsJudgedByItsBytesNotItsAddress(t *testing.T) {
 	}
 	if n := count(t, db, `SELECT count(*) FROM backgrounds WHERE picture_sha256 = ?`, fingerprint(pngBytes("/bg.jpg"))); n != 1 {
 		t.Fatalf("the copied background is in %d entries, want 1", n)
+	}
+}
+
+// Phase 3.9 b14 (7): a damaged picture from another website is refused by the upload's checks, and its old address is
+// kept on Settings › Database › Removed pictures, as every other refused picture's is.
+func TestImportDamagedOutsidePictureKeepsItsAddress(t *testing.T) {
+	srv, _ := pictureSite(t)
+	db, p := created(t), newPictures(t)
+	file := envelope(t, doc3(t, link("a", "0", `"iconUrl": "`+srv.URL+`/damaged.png"`), ""))
+	im, err := ImportFile(context.Background(), db, p, file, ImportOptions{Fetch: siteFetch(t, srv), FileName: "home.json"})
+	if err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	l := removalsOf(t, db)
+	if len(l) != 1 || len(l[0].Pictures) != 1 || l[0].Pictures[0].Address != srv.URL+"/damaged.png" ||
+		l[0].Pictures[0].Reason != removalNotPicture || len(l[0].Pictures[0].Uses) != 1 {
+		t.Fatalf("records %+v (changes %+v)", l, im.Changes)
+	}
+	said := false
+	for _, c := range im.Changes {
+		if c.Kind == ChangePictureUnusable {
+			said = true
+			if !strings.Contains(c.Words(), "Its old address is on Settings › Database › Removed pictures.") {
+				t.Errorf("the line doesn't say where its old address is: %q", c.Words())
+			}
+		}
+	}
+	if !said {
+		t.Fatalf("no line for the damaged picture in %+v", im.Changes)
+	}
+}
+
+// The same for a HOPS 2 file (the inventory's measured case).
+func TestImportHOPS2DamagedOutsidePictureKeepsItsAddress(t *testing.T) {
+	srv, _ := pictureSite(t)
+	db, p := created(t), newPictures(t)
+	file := []byte(`{"dashboards": [{"id": "d1", "name": "Home", "path": "/home", "tabs": [{"id": "t1", "name": "Main", "groups": [
+		{"id": "g", "name": "G", "entries": [{"id": "tile", "name": "Tile", "url": "http://a.example.com", "iconUrl": "` + srv.URL + `/damaged.png"}]}]}]}]}`)
+	im, err := ImportFile(context.Background(), db, p, file, ImportOptions{Fetch: siteFetch(t, srv), FileName: "home.json"})
+	if err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	l := removalsOf(t, db)
+	if len(l) != 1 || len(l[0].Pictures) != 1 || l[0].Pictures[0].Address != srv.URL+"/damaged.png" ||
+		l[0].Pictures[0].Reason != removalNotPicture || len(l[0].Pictures[0].Uses) != 1 {
+		t.Fatalf("records %+v (changes %+v)", l, im.Changes)
+	}
+	said := false
+	for _, c := range im.Changes {
+		if c.Kind == ChangePictureUnusable {
+			said = true
+			if !strings.Contains(c.Words(), "Its old address is on Settings › Database › Removed pictures.") {
+				t.Errorf("the line doesn't say where its old address is: %q", c.Words())
+			}
+		}
+	}
+	if !said {
+		t.Fatalf("no line for the damaged picture in %+v", im.Changes)
 	}
 }
 
