@@ -158,19 +158,30 @@ func TestExportOneDashboardPinned(t *testing.T) {
 	if !bytes.Equal(b, want) {
 		t.Fatalf("the export of one dashboard isn't the pinned file %s:\n got %s", path, b)
 	}
-	// The top level is exactly the design's keys (§4.4), no others.
+	// The top level is the file's markers and its content, no others (HOPS 2.2.1 takes any JSON with a top-level
+	// "dashboards" as its own); the content is exactly the design's lists (§4.4).
+	keysOf := func(raw []byte) []string {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		var keys []string
+		for k := range m {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		return keys
+	}
+	if keys, want := keysOf(b), []string{"content", "exportedAt", "format", "version"}; !slices.Equal(keys, want) {
+		t.Fatalf("top-level keys %v, want %v", keys, want)
+	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(b, &top); err != nil {
 		t.Fatal(err)
 	}
-	var keys []string
-	for k := range top {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	wantKeys := []string{"backgroundCategories", "backgrounds", "dashboards", "exportedAt", "format", "iconCategories", "icons", "pictures", "version"}
-	if !slices.Equal(keys, wantKeys) {
-		t.Fatalf("top-level keys %v, want %v", keys, wantKeys)
+	wantKeys := []string{"backgroundCategories", "backgrounds", "dashboards", "iconCategories", "icons", "pictures"}
+	if keys := keysOf(top["content"]); !slices.Equal(keys, wantKeys) {
+		t.Fatalf("content keys %v, want %v", keys, wantKeys)
 	}
 	if got.File.Format != "hops" || got.File.Version != ExportVersion || ExportVersion != 1 {
 		t.Fatalf("format %q version %d", got.File.Format, got.File.Version)

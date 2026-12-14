@@ -193,7 +193,7 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 		}
 	}
 	var linkDash string
-	for _, d := range v1["dashboards"].([]any) {
+	for _, d := range v1["content"].(map[string]any)["dashboards"].([]any) { // the lists inside the file's content
 		for _, tb := range d.(map[string]any)["tabs"].([]any) {
 			if find(tb.(map[string]any)["items"].([]any)); link != nil && linkDash == "" {
 				linkDash = d.(map[string]any)["name"].(string)

@@ -97,7 +97,7 @@ func matchFile(t *testing.T, tiles [][2]string) []byte {
 	tab.Items = append(tab.Items, &Item{ID: "note", Kind: KindNote, Name: "Plex", Placement: &Placement{X: 0, Y: 40},
 		Look: Look{Icon: "mdi:application"}, Note: &Note{}})
 	return fileBytes(t, &Export{Format: ExportFormat, Version: ExportVersion, ExportedAt: "2026-01-02T03:04:05Z",
-		Dashboards: []*Dashboard{{ID: "d", Name: "Matched", Path: "/matched", Tabs: []*Tab{tab}}}})
+		ExportContent: ExportContent{Dashboards: []*Dashboard{{ID: "d", Name: "Matched", Path: "/matched", Tabs: []*Tab{tab}}}}})
 }
 
 func importedIcons(t *testing.T, f *exportFixture, got *Imported) map[string]string {

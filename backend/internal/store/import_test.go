@@ -278,9 +278,17 @@ func TestImportRefusesOtherFiles(t *testing.T) {
 	refusedImport(t, db, p, with(func(m map[string]any) { m["format"] = "homer" }), "HOPS can't read this kind of file")
 	refusedImport(t, db, p, with(func(m map[string]any) { m["version"] = 2 }), "newer HOPS")
 	refusedImport(t, db, p, with(func(m map[string]any) { delete(m, "version") }), "HOPS can't read this kind of file")
-	refusedImport(t, db, p, with(func(m map[string]any) { m["dashboards"] = []any{} }), "has no dashboards")
+	content := func(m map[string]any) map[string]any { return m["content"].(map[string]any) }
+	refusedImport(t, db, p, with(func(m map[string]any) { content(m)["dashboards"] = []any{} }), "has no dashboards")
+	// The lists at the top, outside the content (no released HOPS wrote that): nothing to import.
+	refusedImport(t, db, p, with(func(m map[string]any) {
+		for k, v := range content(m) {
+			m[k] = v
+		}
+		delete(m, "content")
+	}), "has no dashboards")
 	// A tile pointing at an icon of yours the file doesn't list: the file is damaged.
-	refusedImport(t, db, p, with(func(m map[string]any) { m["icons"] = []any{} }), "damaged")
+	refusedImport(t, db, p, with(func(m map[string]any) { content(m)["icons"] = []any{} }), "damaged")
 }
 
 // A picture whose bytes aren't its fingerprint is refused: the file is damaged, nothing is changed.

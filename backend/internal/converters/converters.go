@@ -949,6 +949,11 @@ func (f *ImportFile) Format() (string, error) {
 		envMap["format"] == "hops-export" && isVersion3(envMap["schemaVersion"]) {
 		return "hops-v3", nil
 	}
+	// An export of this HOPS: its lists are inside "content", never a top-level "dashboards" (store.Export), so it
+	// is known by its format; store.ImportFile reads it, and refuses a newer version in its own words.
+	if envMap != nil && envMap["format"] == store.ExportFormat {
+		return "hops", nil
+	}
 
 	// Try to parse as YAML first (JSON is a subset, so this covers both
 	// encodings of a v3 export envelope).

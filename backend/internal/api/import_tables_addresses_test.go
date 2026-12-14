@@ -17,7 +17,8 @@ func exportListsOf(t *testing.T, file map[string]any) map[string]any {
 	if c, ok := file["content"].(map[string]any); ok {
 		return c
 	}
-	return file // the lists at the top: the export before its content wrapper (the next commit)
+	t.Fatalf("the export has no content: %v", file)
+	return nil
 }
 
 // linkTilesOf is every link tile of a dashboard in an export of this HOPS (decoded), in order, at any depth.

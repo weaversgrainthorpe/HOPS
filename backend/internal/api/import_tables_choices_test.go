@@ -42,7 +42,10 @@ func fileBytes(t *testing.T, f map[string]any) []byte {
 }
 
 // fileDashboards is f's dashboards.
-func fileDashboards(f map[string]any) []any { d, _ := f["dashboards"].([]any); return d }
+func fileDashboards(f map[string]any) []any { d, _ := fileContent(f)["dashboards"].([]any); return d }
+
+// fileContent is the lists of an export of this HOPS (decoded): its "content".
+func fileContent(f map[string]any) map[string]any { c, _ := f["content"].(map[string]any); return c }
 
 // One dashboard here replaced twice by one file is refused, nothing changes and no backup is kept (was
 // TestImport_TwoReplacesOfOneDashboardRefused and the double-Replace case of TestImport_RefusedChoicesTakeNoBackup).
@@ -56,7 +59,7 @@ func TestImportTablesTwoReplacesOfOneDashboardRefused(t *testing.T) {
 	ds := fileDashboards(f)
 	var dup any
 	_ = json.Unmarshal(fileBytes(t, ds[0].(map[string]any)), &dup)
-	f["dashboards"] = append(ds, dup)
+	fileContent(f)["dashboards"] = append(ds, dup)
 	before, backups := tablesDump(t, db), backupsMade(t, r)
 	code, resp := chooseTables(t, c, fileBytes(t, f), "replace", "replace")
 	if code != http.StatusBadRequest || !strings.Contains(errText(resp), "both replace") {
@@ -118,7 +121,7 @@ func TestImportTablesOneBadDashboardImportsNothing(t *testing.T) {
 
 	// A list entry that is not a dashboard refuses the whole file.
 	f := exportAllOf(t, r)
-	f["dashboards"] = append(fileDashboards(f), "not a dashboard")
+	fileContent(f)["dashboards"] = append(fileDashboards(f), "not a dashboard")
 	code, resp := c.importFileWith(fileBytes(t, f), map[string]string{"preview": "true"})
 	if code != http.StatusBadRequest {
 		t.Errorf("non-dashboard entry: %d %v, want 400", code, resp)
@@ -165,7 +168,7 @@ func TestImportTablesKeepBothNumberIgnoresFileOrder(t *testing.T) {
 	var two map[string]any
 	_ = json.Unmarshal(fileBytes(t, home), &two)
 	two["name"], two["path"] = "Home (2)", "/home-2"
-	f["dashboards"] = []any{home, two} // Home (Keep both) first, then an Add of "Home (2)"
+	fileContent(f)["dashboards"] = []any{home, two} // Home (Keep both) first, then an Add of "Home (2)"
 	code, resp := chooseTables(t, c, fileBytes(t, f), "keep", "add")
 	if code != http.StatusOK {
 		t.Fatalf("import: %d %v", code, resp)
@@ -192,7 +195,7 @@ func TestImportTablesReplaceKeepsItsIDAgainstAnAdd(t *testing.T) {
 	var added map[string]any
 	_ = json.Unmarshal(fileBytes(t, home), &added)
 	added["name"], added["path"] = "Elsewhere", "/elsewhere" // the same id as Home in the file, no clash: Add
-	f["dashboards"] = []any{added, home}                     // then Home: Replace
+	fileContent(f)["dashboards"] = []any{added, home}        // then Home: Replace
 	code, resp := chooseTables(t, c, fileBytes(t, f), "add", "replace")
 	if code != http.StatusOK {
 		t.Fatalf("import: %d %v", code, resp)

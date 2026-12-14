@@ -35,9 +35,16 @@ type ExportScope struct {
 
 // Export is the export file.
 type Export struct {
-	Format               string            `json:"format"`
-	Version              int               `json:"version"`
-	ExportedAt           string            `json:"exportedAt"` // UTC, with a Z (tenet 13)
+	Format     string `json:"format"`
+	Version    int    `json:"version"`
+	ExportedAt string `json:"exportedAt"` // UTC, with a Z (tenet 13)
+	// ExportContent is written inside "content", never at the top: HOPS 2.2.1 takes any JSON file with a top-level
+	// "dashboards" as its own and would misread this one, so it refuses it as a file it can't read instead.
+	ExportContent `json:"content"`
+}
+
+// ExportContent is what the export file carries: its lists, inside the file's "content".
+type ExportContent struct {
 	Dashboards           []*Dashboard      `json:"dashboards"`
 	Icons                []ExportEntry     `json:"icons"`
 	Backgrounds          []ExportEntry     `json:"backgrounds"`
@@ -120,9 +127,9 @@ func ExportFile(ctx context.Context, db *sql.DB, pics *Pictures, scope ExportSco
 	if scope.DashboardID != "" && len(ids) == 0 {
 		return nil, &Failure{What: exportNoDashboard, Technical: "no dashboard " + trunc(scope.DashboardID), Err: ErrNoDashboard}
 	}
-	file := &Export{Format: ExportFormat, Version: ExportVersion, ExportedAt: hopstime.Stamp(at),
+	file := &Export{Format: ExportFormat, Version: ExportVersion, ExportedAt: hopstime.Stamp(at), ExportContent: ExportContent{
 		Dashboards: []*Dashboard{}, Icons: []ExportEntry{}, Backgrounds: []ExportEntry{},
-		IconCategories: []ExportCategory{}, BackgroundCategories: []ExportCategory{}, Pictures: map[string]string{}}
+		IconCategories: []ExportCategory{}, BackgroundCategories: []ExportCategory{}, Pictures: map[string]string{}}}
 	icons, backgrounds := map[int64]bool{}, map[int64]bool{}
 	for _, id := range ids {
 		tree, st, err := assemble(ctx, tx, id)

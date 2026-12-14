@@ -58,17 +58,20 @@ test('admin export endpoint returns a self-contained file of every dashboard', a
   expect(r.headers()['content-type']).toBe('application/json');
   expect(r.headers()['content-disposition']).toMatch(/^attachment; filename="hops-all-dashboards-.*\.json"$/);
   const body = await r.json();
-  // The export file (made from the tables): its two markers, a UTC moment with a Z, and the dashboards' trees.
+  // The export file (made from the tables): its two markers and a UTC moment with a Z at the top, and the dashboards'
+  // trees inside its content, so no top-level "dashboards" key (HOPS 2 would take the file as its own).
   expect(body.format).toBe('hops');
   expect(body.version).toBe(1);
   expect(body.exportedAt).toMatch(/Z$/);
-  expect(Array.isArray(body.dashboards)).toBe(true);
+  expect(Object.keys(body).sort()).toEqual(['content', 'exportedAt', 'format', 'version']);
+  const content = body.content;
+  expect(Array.isArray(content.dashboards)).toBe(true);
   const live = await (await request.get('/api/config')).json();
-  expect(body.dashboards.map((d: { id: string }) => d.id).sort())
+  expect(content.dashboards.map((d: { id: string }) => d.id).sort())
     .toEqual(live.dashboards.map((d: { id: string }) => d.id).sort());
   // Self-contained: nothing said missing, and every picture of yours an entry names has its bytes in the file.
   expect(r.headers()['x-hops-missing-assets']).toBeUndefined();
-  for (const e of [...body.icons, ...body.backgrounds] as { ref: string; picture?: string }[]) {
-    if (e.picture) expect(body.pictures[e.picture], e.ref).toBeTruthy();
+  for (const e of [...content.icons, ...content.backgrounds] as { ref: string; picture?: string }[]) {
+    if (e.picture) expect(content.pictures[e.picture], e.ref).toBeTruthy();
   }
 });

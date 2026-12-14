@@ -2,178 +2,180 @@
   "format": "hops",
   "version": 1,
   "exportedAt": "2026-12-13T10:04:05Z",
-  "dashboards": [
-    {
-      "id": "d",
-      "name": "Home",
-      "path": "/home",
-      "position": 0,
-      "revision": 1,
-      "adminOnly": false,
-      "newItemSize": "small",
-      "header": {
-        "left": "own",
-        "leftText": "Hi",
-        "title": "own",
-        "titleText": "Mine"
-      },
-      "background": {
-        "kind": "slideshow",
-        "images": [
-          "preset:network-grid.jpg",
-          "yours:1"
-        ],
-        "interval": 20
-      },
-      "tabs": [
-        {
-          "id": "t1",
-          "name": "One",
-          "icon": "mdi:home",
-          "color": "#123",
-          "stopsStatusChecks": false,
-          "items": [
-            {
-              "id": "a",
-              "kind": "link",
-              "placement": {
-                "x": 0,
-                "y": 0
-              },
-              "name": "A",
-              "icon": "yours:3",
-              "link": {
-                "url": "https://a.example.com",
-                "statusCheck": true,
-                "upCodes": [
-                  {
-                    "from": 200,
-                    "to": 299
-                  }
-                ]
-              }
-            },
-            {
-              "id": "b",
-              "kind": "link",
-              "placement": {
-                "x": 4,
-                "y": 0
-              },
-              "name": "B",
-              "icon": "mdi:plex",
-              "link": {
-                "url": "https://b.example.com",
-                "statusCheck": false
-              }
-            },
-            {
-              "id": "f",
-              "kind": "folder",
-              "placement": {
-                "x": 8,
-                "y": 0,
-                "w": 14,
-                "h": 14
-              },
-              "name": "F",
-              "folder": {
-                "open": true,
-                "showTitle": true,
-                "stopsStatusChecks": false,
-                "background": {
-                  "kind": "colour",
-                  "color": "#000"
-                },
-                "items": [
-                  {
-                    "id": "n",
-                    "kind": "note",
-                    "name": "N",
-                    "note": {
-                      "shape": "pinned",
-                      "pin": "round",
-                      "notePinAt": "left",
-                      "noteDroop": true
-                    }
-                  },
-                  {
-                    "id": "c",
-                    "kind": "link",
-                    "name": "C",
-                    "link": {
-                      "url": "https://c.example.com",
-                      "statusCheck": false
-                    }
-                  }
-                ]
-              }
-            }
-          ]
+  "content": {
+    "dashboards": [
+      {
+        "id": "d",
+        "name": "Home",
+        "path": "/home",
+        "position": 0,
+        "revision": 1,
+        "adminOnly": false,
+        "newItemSize": "small",
+        "header": {
+          "left": "own",
+          "leftText": "Hi",
+          "title": "own",
+          "titleText": "Mine"
         },
-        {
-          "id": "t2",
-          "name": "Two",
-          "stopsStatusChecks": true,
-          "items": []
-        }
-      ]
+        "background": {
+          "kind": "slideshow",
+          "images": [
+            "preset:network-grid.jpg",
+            "yours:1"
+          ],
+          "interval": 20
+        },
+        "tabs": [
+          {
+            "id": "t1",
+            "name": "One",
+            "icon": "mdi:home",
+            "color": "#123",
+            "stopsStatusChecks": false,
+            "items": [
+              {
+                "id": "a",
+                "kind": "link",
+                "placement": {
+                  "x": 0,
+                  "y": 0
+                },
+                "name": "A",
+                "icon": "yours:3",
+                "link": {
+                  "url": "https://a.example.com",
+                  "statusCheck": true,
+                  "upCodes": [
+                    {
+                      "from": 200,
+                      "to": 299
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "b",
+                "kind": "link",
+                "placement": {
+                  "x": 4,
+                  "y": 0
+                },
+                "name": "B",
+                "icon": "mdi:plex",
+                "link": {
+                  "url": "https://b.example.com",
+                  "statusCheck": false
+                }
+              },
+              {
+                "id": "f",
+                "kind": "folder",
+                "placement": {
+                  "x": 8,
+                  "y": 0,
+                  "w": 14,
+                  "h": 14
+                },
+                "name": "F",
+                "folder": {
+                  "open": true,
+                  "showTitle": true,
+                  "stopsStatusChecks": false,
+                  "background": {
+                    "kind": "colour",
+                    "color": "#000"
+                  },
+                  "items": [
+                    {
+                      "id": "n",
+                      "kind": "note",
+                      "name": "N",
+                      "note": {
+                        "shape": "pinned",
+                        "pin": "round",
+                        "notePinAt": "left",
+                        "noteDroop": true
+                      }
+                    },
+                    {
+                      "id": "c",
+                      "kind": "link",
+                      "name": "C",
+                      "link": {
+                        "url": "https://c.example.com",
+                        "statusCheck": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "t2",
+            "name": "Two",
+            "stopsStatusChecks": true,
+            "items": []
+          }
+        ]
+      }
+    ],
+    "icons": [
+      {
+        "ref": "mdi:home",
+        "name": "House",
+        "category": "yours:2"
+      },
+      {
+        "ref": "mdi:plex"
+      },
+      {
+        "ref": "yours:1",
+        "name": "Folder pic",
+        "category": "uploads",
+        "picture": "9f0171a3d1758241d0da8ae1caf35278507473192d9db50db7951fba5e225a32",
+        "mediaType": "image/png"
+      },
+      {
+        "ref": "yours:3",
+        "name": "Plex",
+        "category": "yours:2",
+        "picture": "15528f88cf468f0fc41665f1580851481a597dfbba0cfb23ce677fa062542ceb",
+        "mediaType": "image/png"
+      }
+    ],
+    "backgrounds": [
+      {
+        "ref": "preset:network-grid.jpg"
+      },
+      {
+        "ref": "yours:1",
+        "name": "Sea",
+        "category": "uploaded",
+        "picture": "e49d6ad0e90da4bee9c23327f037881553bb9ab9436839f61c9dbb234d4398b5",
+        "mediaType": "image/jpeg"
+      }
+    ],
+    "iconCategories": [
+      {
+        "ref": "uploads"
+      },
+      {
+        "ref": "yours:2",
+        "name": "Mine",
+        "icon": "yours:1"
+      }
+    ],
+    "backgroundCategories": [
+      {
+        "ref": "uploaded"
+      }
+    ],
+    "pictures": {
+      "15528f88cf468f0fc41665f1580851481a597dfbba0cfb23ce677fa062542ceb": "iVBORw0KGgoAAAANSUhEUmljb24gUGxleA==",
+      "9f0171a3d1758241d0da8ae1caf35278507473192d9db50db7951fba5e225a32": "iVBORw0KGgoAAAANSUhEUmljb24gRm9sZGVyIHBpYw==",
+      "e49d6ad0e90da4bee9c23327f037881553bb9ab9436839f61c9dbb234d4398b5": "/9j/4AAQSkZJRgBiYWNrZ3JvdW5kIFNlYQ=="
     }
-  ],
-  "icons": [
-    {
-      "ref": "mdi:home",
-      "name": "House",
-      "category": "yours:2"
-    },
-    {
-      "ref": "mdi:plex"
-    },
-    {
-      "ref": "yours:1",
-      "name": "Folder pic",
-      "category": "uploads",
-      "picture": "9f0171a3d1758241d0da8ae1caf35278507473192d9db50db7951fba5e225a32",
-      "mediaType": "image/png"
-    },
-    {
-      "ref": "yours:3",
-      "name": "Plex",
-      "category": "yours:2",
-      "picture": "15528f88cf468f0fc41665f1580851481a597dfbba0cfb23ce677fa062542ceb",
-      "mediaType": "image/png"
-    }
-  ],
-  "backgrounds": [
-    {
-      "ref": "preset:network-grid.jpg"
-    },
-    {
-      "ref": "yours:1",
-      "name": "Sea",
-      "category": "uploaded",
-      "picture": "e49d6ad0e90da4bee9c23327f037881553bb9ab9436839f61c9dbb234d4398b5",
-      "mediaType": "image/jpeg"
-    }
-  ],
-  "iconCategories": [
-    {
-      "ref": "uploads"
-    },
-    {
-      "ref": "yours:2",
-      "name": "Mine",
-      "icon": "yours:1"
-    }
-  ],
-  "backgroundCategories": [
-    {
-      "ref": "uploaded"
-    }
-  ],
-  "pictures": {
-    "15528f88cf468f0fc41665f1580851481a597dfbba0cfb23ce677fa062542ceb": "iVBORw0KGgoAAAANSUhEUmljb24gUGxleA==",
-    "9f0171a3d1758241d0da8ae1caf35278507473192d9db50db7951fba5e225a32": "iVBORw0KGgoAAAANSUhEUmljb24gRm9sZGVyIHBpYw==",
-    "e49d6ad0e90da4bee9c23327f037881553bb9ab9436839f61c9dbb234d4398b5": "/9j/4AAQSkZJRgBiYWNrZ3JvdW5kIFNlYQ=="
   }
 }
