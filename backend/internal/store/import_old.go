@@ -131,6 +131,15 @@ func oldFromDoc(doc configdoc.Obj, hops2 bool) (*oldImport, error) {
 	if len(list) == 0 {
 		return nil, importRefused(importEmpty, "no dashboards")
 	}
+	for _, x := range list { // the address as the file has it, before the conversion gives it its "/"
+		d, _ := x.(map[string]any)
+		name, _ := d["name"].(string)
+		if p, ok := d["path"].(string); ok {
+			if err := importAddressFits(name, p); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return &oldImport{doc: doc, pics: pics, hops2: hops2, picsUnreadable: unreadable, listDamaged: damaged}, nil
 }
 

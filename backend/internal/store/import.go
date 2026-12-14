@@ -302,6 +302,9 @@ func readExport(b []byte) (*Export, error) {
 		if err := importDescriptionsFit(d); err != nil {
 			return nil, err
 		}
+		if err := importAddressFits(d.Name, d.Path); err != nil {
+			return nil, err
+		}
 	}
 	return &file, nil
 }

@@ -76,28 +76,24 @@ func TestPutDashboard_RejectsUnsafePath(t *testing.T) {
 	}
 }
 
+// On the tables (phase 3.9 b12v): an older HOPS 3 export, refused naming the dashboard; nothing changed.
 func TestImport_RejectsUnsafePath(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	seed(t, db)
-	before := len(dashList(storedDoc(t, db)))
+	before, backups := tablesDump(t, db), backupsMade(t, r)
 	for _, p := range []string{`\evil.test`, "\n//evil.test", " /x"} {
-		var env map[string]interface{}
-		if err := json.Unmarshal(c.export(""), &env); err != nil {
-			t.Fatal(err)
-		}
-		cfg := env["config"].(map[string]interface{})
+		cfg := v3CfgOf(t, "v2_basic.v31.json")
 		ds := cfg["dashboards"].([]interface{})
 		d := ds[len(ds)-1].(map[string]interface{})
 		d["path"] = p
 		d["name"] = "Bad Import"
 		code, resp := c.importFile(v3ExportOf(t, cfg))
-		if code != 400 || !strings.Contains(resp["error"].(string), "Bad Import") {
+		if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "Bad Import") {
 			t.Errorf("%q: %d %v", p, code, resp)
 		}
 	}
-	if after := len(dashList(storedDoc(t, db))); after != before {
-		t.Fatalf("import wrote dashboards: %d -> %d", before, after)
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Fatal("a refused import changed the stored dashboards or kept a backup")
 	}
 }
 

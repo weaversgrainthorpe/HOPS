@@ -223,22 +223,14 @@ func normPath(p string) string { return "/" + strings.TrimLeft(p, "/") }
 // (frontend/src/lib/utils/dashboardPath.ts), with the same words; shared
 // cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
 func dashboardPathProblem(p string) string {
-	if p != strings.TrimSpace(p) {
-		return "Remove the spaces at the start or end of the address"
+	if why := store.DashboardAddressSpaces(p); why != "" {
+		return why
 	}
 	first := strings.ToLower(strings.SplitN(strings.TrimLeft(p, "/"), "/", 2)[0])
 	if reservedDashboardSegments[first] {
 		return fmt.Sprintf("/%s is one of HOPS's own pages, so a dashboard can't use it. Choose another address", first)
 	}
-	for _, r := range p {
-		if r == '\\' {
-			return `The address has a backslash ("\") in it`
-		}
-		if r < 0x20 || r == 0x7f {
-			return "The address has a character that can't be used"
-		}
-	}
-	return ""
+	return store.DashboardAddressCharacters(p)
 }
 
 // reservedDashboardSegments are first path segments HOPS itself serves (configdoc's one list, which the store's import
