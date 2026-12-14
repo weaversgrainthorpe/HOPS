@@ -155,21 +155,40 @@ func TestPutDashboard_UnknownSettingsKeyRefused(t *testing.T) {
 	}
 }
 
+// On the tables (phase 3.9 b12w): a setting HOPS doesn't know on a dashboard of an older HOPS 3 export is listed, by
+// the preview and the result, in the reader's words (the setting's own key left to the log), and isn't kept (b4/b8b:
+// the upgrade's rows); the dashboard still comes in. The fixture's dashboard has 2 such settings already; "mood" makes 3.
 func TestImport_UnknownFieldsStillListedAndImported(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	seed(t, db)
-	var env map[string]interface{}
-	if err := json.Unmarshal(c.export("?scope=dashboards"), &env); err != nil {
-		t.Fatal(err)
+	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	dashboardLine := func(lines []string) string {
+		for _, l := range lines {
+			if strings.Contains(l, "the dashboard ") && strings.Contains(l, "HOPS doesn't know") {
+				return l
+			}
+		}
+		return ""
 	}
-	fileDash(t, env, "First")["mood"] = "sunny"
-	file, _ := json.Marshal(env)
-	code, resp := choose(t, c, file, "keep")
+	_, base := c.importFileWith(v3ExportOf(t, cfg), map[string]string{"preview": "true"})
+	if l := dashboardLine(stringsOf(base["notCarried"])); !strings.Contains(l, "the dashboard has 2 settings saved") {
+		t.Fatalf("without mood, preview's dashboard line = %q", l)
+	}
+	dashOf(cfg)["mood"] = "sunny"
+	file := v3ExportOf(t, cfg)
+	_, pre := c.importFileWith(file, map[string]string{"preview": "true"})
+	if l := dashboardLine(stringsOf(pre["notCarried"])); l != `Dashboard "Home": the dashboard has 3 settings saved that HOPS doesn't know, which nothing shows, so they won't be kept. Nothing you see will change. Nothing to do.` {
+		t.Errorf("preview's dashboard line = %q", l)
+	}
+	before := len(fileDashboards(exportAllOf(t, r)))
+	code, resp := chooseTables(t, c, file, "keep")
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	if l := stringsOf(resp["unknownFields"]); len(l) != 1 || !strings.Contains(l[0], "mood") {
-		t.Errorf("unknownFields = %q", l)
+	if l := dashboardLine(stringsOf(resp["changesNothingToDo"])); l != `Dashboard "Home (2)": the dashboard had 3 settings saved that HOPS doesn't know, which nothing showed, so they weren't kept. Nothing you see has changed. Nothing to do.` {
+		t.Errorf("result's dashboard line = %q", l)
+	}
+	if after := len(fileDashboards(exportAllOf(t, r))); after != before+1 {
+		t.Errorf("dashboards %d -> %d, want the file's kept as well", before, after)
 	}
 }
