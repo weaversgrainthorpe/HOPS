@@ -39,13 +39,21 @@ export function missingAssetLabel(m: MissingAsset): string {
   return `the ${kind} "${m.name}"`;
 }
 
-/** The warning for an export that left pictures out, or null when nothing is missing. */
+/** The warning for an export that left pictures out, and what to do (naming only the Settings pages they are on), or null when nothing is missing. */
 export function missingAssetsWarning(missing: MissingAsset[]): string | null {
   if (missing.length === 0) return null;
   const n = missing.length;
   const names = missing.slice(0, 5).map((m) => `${missingAssetLabel(m)} (${m.reason})`).join('; ');
   const more = n > 5 ? `; and ${formatCount(n - 5)} more` : '';
-  return `Exported, but ${formatCount(n)} ${n === 1 ? "picture couldn't be read and is" : "pictures couldn't be read and are"} not in the file: ${names}${more}. Everything else is in the file.`;
+  const lists = new Set(missing.map((m) => m.list));
+  const pages =
+    lists.size === 1 && lists.has('icons')
+      ? 'Settings › Icons'
+      : lists.size === 1 && lists.has('backgrounds')
+        ? 'Settings › Backgrounds'
+        : 'Settings › Icons or Settings › Backgrounds';
+  const them = n === 1 ? 'it' : 'them';
+  return `Exported, but ${formatCount(n)} ${n === 1 ? "picture couldn't be read and is" : "pictures couldn't be read and are"} not in the file: ${names}${more}. Everything else is in the file. To put ${them} in, upload ${them} again on ${pages}, then export again.`;
 }
 
 export const IMPORT_WARNING_HEADER = 'X-HOPS-Import-Warning';

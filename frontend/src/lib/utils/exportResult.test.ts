@@ -16,9 +16,18 @@ describe('an export that left pictures out says so', () => {
       { list: 'backgrounds', name: 'Sea', reason: 'could not be read' }
     ]));
     expect(missingAssetsWarning(missing)).toBe(
-      "Exported, but 2 pictures couldn't be read and are not in the file: the icon \"Plex\" (the file is missing from the data folder); the background \"Sea\" (could not be read). Everything else is in the file."
+      "Exported, but 2 pictures couldn't be read and are not in the file: the icon \"Plex\" (the file is missing from the data folder); the background \"Sea\" (could not be read). Everything else is in the file. To put them in, upload them again on Settings › Icons or Settings › Backgrounds, then export again."
     );
     expect(missingAssetsWarning(missing.slice(0, 1))).toMatch(/^Exported, but 1 picture couldn't be read and is not in the file/);
+  });
+
+  it('says what to do, naming only the Settings page the missing pictures are on', () => {
+    const icon = { list: 'icons' as const, name: 'Plex', reason: 'could not be read' };
+    const bg = { list: 'backgrounds' as const, name: 'Sea', reason: 'could not be read' };
+    expect(missingAssetsWarning([icon])).toMatch(/Everything else is in the file\. To put it in, upload it again on Settings › Icons, then export again\.$/);
+    expect(missingAssetsWarning([icon, { ...icon, name: 'Films' }])).toMatch(/To put them in, upload them again on Settings › Icons, then export again\.$/);
+    expect(missingAssetsWarning([bg])).toMatch(/To put it in, upload it again on Settings › Backgrounds, then export again\.$/);
+    expect(missingAssetsWarning([{ list: null, name: null, reason: 'x' }])).toMatch(/upload it again on Settings › Icons or Settings › Backgrounds, then export again\.$/);
   });
 
   it('an unreadable header is a warning too, never "nothing missing"', () => {

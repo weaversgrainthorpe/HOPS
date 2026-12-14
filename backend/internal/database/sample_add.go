@@ -245,6 +245,21 @@ func (t *SampleTaken) AddDashboard(name, path string) {
 	t.paths[pathKey(path)] = true
 }
 
+// Place is the name and address a dashboard called name at path takes beside what t holds, and records them as
+// taken (the one clash rule, which PlaceSample and the store's import both use): a name or address already used (any
+// case) takes the next free pair, "<name> (2)" and "<path>-2", then "<name> (3)" and "<path>-3", and so on.
+func (t *SampleTaken) Place(name, path string) (string, string, error) {
+	n, p := name, path
+	for i := 2; t.names[strings.ToLower(strings.TrimSpace(n))] || t.paths[pathKey(p)]; i++ {
+		if i > 50 {
+			return "", "", fmt.Errorf("every name like %q is taken", name)
+		}
+		n, p = fmt.Sprintf("%s (%d)", name, i), fmt.Sprintf("%s-%d", path, i)
+	}
+	t.AddDashboard(n, p)
+	return n, p, nil
+}
+
 // PlaceSample places every dashboard of sample beside what taken holds (changing sample's dashboards in place)
 // and returns them, with their names (the one rule for the 3.2 sample's one-time add, owner 2026-11-20):
 //   - a name or address already used (any case) takes the next free one: "<name> (2)" and "<path>-2" (then
@@ -253,7 +268,7 @@ func (t *SampleTaken) AddDashboard(name, path string) {
 //   - ids already used get a "-2" (then "-3" ...) on every id of that dashboard;
 //   - their order follows taken's highest.
 func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, error) {
-	names, paths, ids := taken.names, taken.paths, taken.IDs
+	ids := taken.IDs
 	var added []any
 	var out []string
 	for _, x := range sample["dashboards"].([]any) {
@@ -261,18 +276,13 @@ func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, err
 		if !ok {
 			return nil, nil, errors.New("the built-in sample has a dashboard that is not an object")
 		}
-		name, _ := d["name"].(string)
-		path, _ := d["path"].(string)
-		for i := 2; names[strings.ToLower(name)] || paths[pathKey(path)]; i++ {
-			if i > 50 {
-				return nil, nil, fmt.Errorf("every name like %q is taken", d["name"])
-			}
-			base, _ := d["name"].(string)
-			bp, _ := d["path"].(string)
-			name, path = fmt.Sprintf("%s (%d)", base, i), fmt.Sprintf("%s-%d", bp, i)
+		base, _ := d["name"].(string)
+		bp, _ := d["path"].(string)
+		name, path, err := taken.Place(base, bp)
+		if err != nil {
+			return nil, nil, err
 		}
 		d["name"], d["path"] = name, path
-		names[strings.ToLower(name)], paths[pathKey(path)] = true, true
 		own := map[string]bool{}
 		collectIDs(configdoc.Obj{"dashboards": []any{d}}, own)
 		suffix := ""
