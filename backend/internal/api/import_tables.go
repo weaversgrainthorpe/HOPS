@@ -259,6 +259,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	check, nothing := splitConverterNotes(notes)
 	check = append(check, secretLines(p.Secrets)...) // what won't be kept, in the result's words
 	check = append(check, leftOutAddressLines(p.Addresses)...)
+	check = append(check, lackingPicturesLine(p.Lacking)...)
 	if noFetch {
 		if n := copyBg + copyIcons; n > 0 {
 			check = append(check, lookOnlyNotCopiedWords(n))
@@ -284,6 +285,21 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 		"notCarried": nonNil(append(check, nothing...)),
 		"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
 	})
+}
+
+// lackingPicturesLine is the preview's line for the pictures an older file's dashboards show that it doesn't carry
+// (review 3.6c list r13, R13-7's words), counted, named by file name; none for none.
+func lackingPicturesLine(names []string) []string {
+	n := len(names)
+	if n == 0 {
+		return nil
+	}
+	each := "each"
+	if n == 1 {
+		each = "it"
+	}
+	return []string{counted.Words(n, "picture the dashboards use isn't in the file", "pictures the dashboards use aren't in the file") +
+		": " + joinNames(quoted(names)) + ". The import lists where " + each + " is used and what to do."}
 }
 
 // lookOnlyNotCopiedWords says, in the look-only preview, why an older file's n pictures at other websites aren't

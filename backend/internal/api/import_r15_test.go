@@ -16,6 +16,7 @@ import (
 // R14-4 (R29 4, R27): the preview counts only a picture something imported shows, as the import's Check these does; one
 // held only where it doesn't show (a tile with No icon on) is left out of the preview, whether the file lists it as
 // missing or doesn't carry it at all.
+// On the tables since phase 3.9 b12b3 (the preview had lost the line for a picture the file lacks).
 func TestPreviewLeavesOutAPictureOnlyHeldWhereItDoesntShow(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -28,7 +29,7 @@ func TestPreviewLeavesOutAPictureOnlyHeldWhereItDoesntShow(t *testing.T) {
 		{"in neither list, No icon on", true, false, nil},
 		{"in neither list, No icon off", false, false, []string{`1 picture the dashboards use isn't in the file: "held-r15.png". The import lists where it is used and what to do.`}},
 	} {
-		got := previewOf(t, v3FileOf(t, func(cfg, tile map[string]interface{}) {
+		got := tablesPreviewOf(t, tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
 			tile["iconUrl"] = "/icons/held-r15.png"
 			tile["noIcon"] = c.noIcon
 			if c.listed {

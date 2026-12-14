@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"path"
 	"strings"
 	"unicode/utf8"
 
@@ -88,6 +89,9 @@ type ImportPreview struct {
 	// Addresses: the tiles and away addresses the import will leave out, because a save refuses them
 	// (import_addresses.go).
 	Addresses ImportAddresses
+	// Lacking: the file names of the pictures an older file's dashboards show that it doesn't carry (the import
+	// removes each and lists where it was used), each once, in the order first met; none for an export of this HOPS.
+	Lacking []string
 }
 
 // ImportPreviewRow is one dashboard of the file, in the file's order.
@@ -215,10 +219,17 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		leaveOutRefusedAddresses(d, &out.Addresses) // as the import leaves them out, before the count
 		out.Counts.Add(d)
 	}
+	seen := map[string]bool{}
 	for _, c := range conv.Changes {
-		if c.Kind == ChangeUnknownField {
+		switch c.Kind {
+		case ChangeUnknownField:
 			c.beforeImport = true
 			out.NotKept = append(out.NotKept, c)
+		case ChangePictureMissing:
+			if ref, ok := c.Old.(string); ok && !seen[ref] {
+				seen[ref] = true
+				out.Lacking = append(out.Lacking, path.Base(ref))
+			}
 		}
 	}
 	return nil

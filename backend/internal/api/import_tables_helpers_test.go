@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The import and export tests' shared helpers (moved from import_export_v3_test.go in phase 3.9 b12b2, so they outlive
@@ -166,4 +167,45 @@ func importWith(t *testing.T, c *apiClient, file []byte) map[string]interface{} 
 		t.Fatalf("import: %d %v", code, res)
 	}
 	return res
+}
+
+// tablesV3FileOf is a HOPS 3 export of the one dashboard seed stores ("First" at /first, a folder "Group" holding the
+// tile "Example"), after change has altered its config, for a HOPS on the tables (tablesInstall, which holds /d1, so
+// nothing is renamed). The config is the stored document in today's form, as a 3.x export held it.
+func tablesV3FileOf(t *testing.T, change func(cfg map[string]interface{}, tile map[string]interface{})) []byte {
+	t.Helper()
+	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur, _, err := store.CurrentForm(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(cur)
+	var cfg map[string]interface{}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	dash := cfg["dashboards"].([]interface{})[0].(map[string]interface{})
+	dash["path"] = "/first"
+	folder := rootOf(dash)["children"].([]interface{})[0].(map[string]interface{})
+	tile := folder["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})
+	change(cfg, tile)
+	return v3ExportOf(t, cfg)
+}
+
+// tablesPreviewOf is the preview's "What it will leave out" for file, on a HOPS on the tables (tablesInstall).
+func tablesPreviewOf(t *testing.T, file []byte) []string {
+	t.Helper()
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, prev := newClient(t, router).importFileWith(file, map[string]string{"preview": "true"})
+	if code != 200 {
+		t.Fatalf("preview: %d %v", code, prev)
+	}
+	lines := stringsOf(prev["notCarried"])
+	for _, l := range lines {
+		t.Logf("IMPORT preview line (What it will leave out): %s", l)
+	}
+	return lines
 }
