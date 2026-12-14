@@ -87,7 +87,7 @@ const tilesIn = (d: TreeDashboard): string[] => {
 };
 
 const deadReport = (ids: string[]): api.DeadLinksReport => ({
-  checksEnabled: true, thresholdHours: 168, historyStartedAt: '', checkedTiles: 2,
+  checksEnabled: true, thresholdHours: 168, historyStartedAt: '', checkedTiles: 2, checksNotRunning: '',
   links: ids.map((id) => ({
     id, name: id === 'plex' ? 'Plex' : 'Plex 2', url: 'http://plex.example.lan', dashboardId: 'd', dashboardPath: '/home',
     dashboardName: 'Home', tabId: 't', folderIds: ['f'], path: ['Home', 'Main', 'Media'],

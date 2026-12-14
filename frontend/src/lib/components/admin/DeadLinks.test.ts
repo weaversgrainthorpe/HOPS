@@ -11,34 +11,64 @@ import DeadLinks from './DeadLinks.svelte';
 import { config } from '$lib/stores/config';
 import type { Config } from '$lib/types';
 
-// Status checks are layered: with the global setting Off, a dashboard, tab, folder or tile
-// set to On is still checked. "Turned off" may only be said when nothing is checked at all.
-const report = (checksEnabled: boolean, checkedTiles: number): api.DeadLinksReport => ({
-  checksEnabled, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles, links: []
+// The gate rule (store.decideCheck): Off in Settings › Global settings stops every tile; a dashboard, tab or folder
+// is only a gate (Off stops the tiles in it, On watches nothing unless the tile is On).
+const report = (checksEnabled: boolean, checkedTiles: number, checksNotRunning = ''): api.DeadLinksReport => ({
+  checksEnabled, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles, checksNotRunning, links: []
 });
+
+async function stateOf(container: HTMLElement, name: string): Promise<Element> {
+  return vi.waitFor(() => {
+    const el = container.querySelector(`[data-state="${name}"]`);
+    if (!el) throw new Error(`no ${name} state`);
+    return el;
+  });
+}
+
+const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 describe('DeadLinks states', () => {
   beforeEach(() => vi.mocked(api.getDeadLinks).mockReset());
 
-  it('global Off and nothing checked: says checks are off, and how to turn them on', async () => {
+  it('global Off: says only how to turn them on, at the real setting and place', async () => {
     vi.mocked(api.getDeadLinks).mockResolvedValue(report(false, 0));
     const { container } = render(DeadLinks);
-    const s = await vi.waitFor(() => {
-      const el = container.querySelector('[data-state="checks-off"]');
-      if (!el) throw new Error('no checks-off state');
-      return el;
-    });
-    expect(s.textContent).toContain('Status checks are turned off');
-    expect(s.textContent).toMatch(/dashboard, tab, folder or tile/);
-    expect(s.textContent).not.toContain('for all dashboards');
+    const s = await stateOf(container, 'checks-off');
+    expect(squash(s.textContent)).toBe(
+      "Status checks are turned off, so HOPS isn't watching any tile for dead links. To turn them on, set " +
+        'Check whether tiles are up to On in Settings › Global settings › Status checks.'
+    );
+    expect(s.querySelector('a')?.getAttribute('href')).toBe('/settings/global#status-checks');
+    expect(container.querySelector('[data-state="history"]')).toBeNull();
   });
 
-  it('global Off but tiles checked lower down: lists them, never "turned off"', async () => {
-    vi.mocked(api.getDeadLinks).mockResolvedValue(report(false, 2));
+  it('global On, no tile checked: set Status check to On for a tile; an Off dashboard, tab or folder stops its tiles', async () => {
+    vi.mocked(api.getDeadLinks).mockResolvedValue(report(true, 0));
+    const { container } = render(DeadLinks);
+    const s = await stateOf(container, 'none-checked');
+    expect(squash(s.textContent)).toBe(
+      "No tile has its status check on, so HOPS isn't watching any tile for dead links. To watch one, edit the " +
+        'tile and set Status check to On; a dashboard, tab or folder set to Off stops the tiles in it. Check all ' +
+        'links now tests every link tile once.'
+    );
+  });
+
+  it('tiles checked, none dead: says so, with how far back the history goes', async () => {
+    vi.mocked(api.getDeadLinks).mockResolvedValue(report(true, 2));
     const { container } = render(DeadLinks);
     await screen.findByText(/No dead links among the 2 tiles with a status check on/);
     expect(container.querySelector('[data-state="checks-off"]')).toBeNull();
     expect(container.querySelector('[data-state="history"]')).not.toBeNull();
+  });
+
+  it("review 3.10 N3: the look-only preview's own words, never \"no dead links among\"", async () => {
+    const words = 'This preview is look-only, so status checks are switched off and no tile is watched for dead links.';
+    vi.mocked(api.getDeadLinks).mockResolvedValue(report(true, 2, words));
+    const { container } = render(DeadLinks);
+    const s = await stateOf(container, 'not-running');
+    expect(squash(s.textContent)).toBe(words);
+    expect(container.textContent).not.toMatch(/No dead links among/);
+    expect(container.querySelector('[data-state="history"]')).toBeNull();
   });
 });
 

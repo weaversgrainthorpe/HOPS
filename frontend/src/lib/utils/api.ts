@@ -2283,6 +2283,8 @@ export interface DeadLinksReport {
   historyStartedAt: string;
   /** Tiles whose status check is on. */
   checkedTiles: number;
+  /** Why the status checks don't run here, in the reader's words ('' when they run: always, outside a dev build's look-only preview). */
+  checksNotRunning: string;
   links: DeadLink[];
 }
 
