@@ -97,7 +97,8 @@ var severalSteps = map[string][]string{
 	ChangeUnknownValue:        {"To check it: ", "To check them: ", "To choose another: ", "To choose others: "},
 	ChangeScriptNoComputer: {"To get it back: pair that computer again on Settings › Helpers, then add the script tile again",
 		"To get them back: pair the computers they ran their scripts on again on Settings › Helpers, then add the script tiles again"},
-	ChangeNoAddress: {"To give it one: ", "To give each an address: "},
+	ChangeNoAddress:   {"To give it one: ", "To give each an address: "},
+	ChangeNameTooLong: {"To shorten it: ", "To shorten them: "},
 	// "the part after "?" that holds it" is the key: one in each address, so it stays.
 	ChangeAddressHasKey:   {"To take it out: ", "To take them out: "},
 	ChangeAddressGiven:    {"To choose another address: ", "To choose other addresses: "},
@@ -169,6 +170,7 @@ var severalBodies = map[string][]string{
 	ChangeUnknownValue: {"; it is open", "; each is open", "; it is a link tile", "; each is a link tile",
 		"; it moves as", "; each moves as", "; it uses what's behind", "; each uses what's behind", "; it follows", "; each follows"},
 	ChangeNoAddress:     {"; it was kept as it was", "; each was kept as it was"},
+	ChangeNameTooLong:   {"its name is longer", "their names are longer", "; it was kept as it was", "; each was kept as it was"},
 	ChangeAddressHasKey: {"HOPS hasn't changed it", "HOPS hasn't changed them"},
 	ChangeFolderGrown:   {"so it is now", "so each is now"},
 	ChangeTextColourShown: {"HOPS 3.2 shows it, so its text may look different",

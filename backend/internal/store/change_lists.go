@@ -13,7 +13,7 @@ var ChangeKinds = []string{
 	ChangePictureUnusable, ChangePictureFromData, ChangeOutsideCopied, ChangeOutsideRemoved, ChangeOutsideBuiltIn,
 	ChangeBuiltInMissing, ChangeUnknownValue, ChangeNoAddress, ChangeOldName, ChangeUnknownField, ChangeAddressGiven,
 	ChangeNoDashboards, ChangeSizeSet, ChangeV2Setting, ChangeFolderGrown, ChangeInnerClosed,
-	ChangeTextColourShown, ChangeScriptNoComputer, ChangeAddressHasKey,
+	ChangeTextColourShown, ChangeScriptNoComputer, ChangeAddressHasKey, ChangeNameTooLong,
 	// 2.2, the old tables
 	ChangeSettingDefault, ChangeSettingsAtDefault, ChangeSettingClamped,
 	ChangeSettingDropped, ChangeBackupNumber, ChangeBuiltInKept, ChangeCategoryRenamed, ChangeEntryMerged, ChangeEntryDropped,

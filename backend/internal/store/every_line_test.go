@@ -57,6 +57,8 @@ var everyLine = []struct {
 	{"script-no-computer (3.2-dev only)", Change{Kind: ChangeScriptNoComputer, Place: Place{Kind: KindScript, Name: "Back up", Dashboard: "Home", Tab: "Apps"}}},
 	{"no-address", Change{Kind: ChangeNoAddress, Place: tilePlace, Field: "url"}},
 	{"address-has-key", Change{Kind: ChangeAddressHasKey, Place: tilePlace, Field: "url"}},
+	{"name-too-long", Change{Kind: ChangeNameTooLong, Place: dashPlace}},
+	{"name-too-long (a tab)", Change{Kind: ChangeNameTooLong, Place: tabPlace}},
 	{"old-name", Change{Kind: ChangeOldName, Place: tilePlace, Field: "transition"}},
 	{"unknown-field", Change{Kind: ChangeUnknownField, Place: tilePlace, Field: "sparkle"}},
 	{"address-given", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/home", Reason: reasonNoAddress}},
@@ -334,6 +336,10 @@ var everyMergedLine = []struct {
 	{"no-address (2 tiles named alike)", []Change{
 		{Kind: ChangeNoAddress, Place: tilePlace, ID: "t1", Field: "url"},
 		{Kind: ChangeNoAddress, Place: tilePlace, ID: "t2", Field: "url"}}},
+	{"name-too-long (2 dashboards named alike)", []Change{
+		{Kind: ChangeNameTooLong, Place: dashPlace, ID: "d1"}, {Kind: ChangeNameTooLong, Place: dashPlace, ID: "d2"}}},
+	{"name-too-long (2 tabs named alike)", []Change{
+		{Kind: ChangeNameTooLong, Place: tabPlace, ID: "t1"}, {Kind: ChangeNameTooLong, Place: tabPlace, ID: "t2"}}},
 	{"unknown-field (2 tiles named alike, one setting each)", []Change{
 		{Kind: ChangeUnknownField, Place: tilePlace, ID: "t1", Field: "sparkle"},
 		{Kind: ChangeUnknownField, Place: tilePlace, ID: "t2", Field: "sparkle"}}},

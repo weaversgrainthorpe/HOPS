@@ -816,6 +816,7 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 		// Never named "Untitled": no dashboard is called that (review 3.6c list r13, R13-10).
 		return nil, 0, convertRefusal("", "a dashboard has no name", "dashboard "+trunc(id))
 	}
+	c.nameFits(x, d.Name)
 	// What a revision is (phase 3.2): how many times the dashboard was saved. The conversion is one more save,
 	// so the new revision is one past the old one: a page that read the dashboard before the upgrade holds an
 	// older revision, and its save is refused as a conflict, never stored over the converted dashboard. An old
@@ -933,6 +934,7 @@ func (c *converter) tab(o configdoc.Obj) (*Tab, error) {
 	x := c.open(p, id, o)
 	x.take("id")
 	t.Name = x.text("name")
+	c.nameFits(x, t.Name)
 	t.Look = c.look(x, "tabs", false, false)
 	t.StopsStatusChecks = c.stops(x)
 	t.Background = c.background(x, false)
@@ -948,6 +950,14 @@ func (c *converter) tab(o configdoc.Obj) (*Tab, error) {
 	}
 	x.done()
 	return t, nil
+}
+
+// nameFits lists a dashboard's or a tab's name longer than HOPS now allows (MaxDashboardNameRunes), kept whole: HOPS 2
+// had no limit, and 3.0's and 3.1's upgrades from it kept such a name (phase 3.9 b13d, controller: never shortened).
+func (c *converter) nameFits(x *rd, name string) {
+	if utf8.RuneCountInString(name) > MaxDashboardNameRunes {
+		c.note(x.change(ChangeNameTooLong, "name"))
+	}
 }
 
 // stops is a tab's or folder's status-check switch: false stops the checks here (decision 7). A value

@@ -105,6 +105,10 @@ const (
 	// ChangeAddressHasKey: a tile's address or away address (Field) holds a password or key an older import brought
 	// in (Task 166's one-time check, a line of the upgrade's list since phase 3.6c); kept as it was. Never the key.
 	ChangeAddressHasKey = "address-has-key"
+	// ChangeNameTooLong: a dashboard's or a tab's name (Place) longer than HOPS now allows (MaxDashboardNameRunes), kept
+	// whole (phase 3.9 b13d: HOPS 2 had no limit, and 3.0's and 3.1's upgrades from it kept such a name); a save of its
+	// dashboard asks for a shorter one.
+	ChangeNameTooLong = "name-too-long"
 )
 
 // Place is where a change is, as the names the admin knows (values, not a sentence).
@@ -820,6 +824,16 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, thing+" has a password or key in its "+strings.ToLower(which)+", which everyone who can see "+
 			"the dashboard can read. HOPS hasn't changed it. To take it out: "+editWords(c.Place)+", remove the password "+
 			"(the name:password@ part) or the key (the part after \"?\" that holds it) from "+which+", and click Save")
+	case ChangeNameTooLong:
+		// Phase 3.9 b13d (controller): kept whole, never shortened; a save of its dashboard asks for a shorter name.
+		field := "Dashboard name"
+		if c.Place.Kind == PlaceTab {
+			field = "Name"
+		}
+		limit := counted.Text(MaxDashboardNameRunes)
+		return lineAt(c.Place, "its name is longer than "+limit+" characters, the most HOPS now allows; it was kept as it was. "+
+			"Before you next change the dashboard, shorten "+thingAlone(c.Place)+"'s name, or HOPS won't save the change. "+
+			"To shorten it: "+editWords(c.Place)+", and change "+field+" to "+limit+" characters or fewer")
 	case ChangeOldName:
 		return lineAt(c.Place, thing+" had "+what+" saved under an old name HOPS once used. It now has today's name and "+
 			"works the same. "+nothingToDo)
