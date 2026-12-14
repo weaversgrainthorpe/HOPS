@@ -159,7 +159,12 @@ func TestListAllocationsPerTypeAhead(t *testing.T) {
 // never as missing); a raster picture whose size can't be read says so, never shown as an SVG's no-size.
 func TestListSaysAFileItCouldNotCheck(t *testing.T) {
 	ctx := context.Background()
-	db, p, icon, _ := usedSetup(t) // pngBytes: a PNG's first bytes and no more, so its size can't be read
+	db, p, _, _ := usedSetup(t)
+	// A PNG's first bytes and no more, so its size can't be read (the door tells a kind by its first bytes).
+	icon, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), "short"...), Name: "Short"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	svg, err := p.AddIcon(ctx, db, NewPicture{AddedBy: AddedByUpload, Bytes: svgBytes("s"), Name: "Line drawing"})
 	if err != nil {
 		t.Fatal(err)

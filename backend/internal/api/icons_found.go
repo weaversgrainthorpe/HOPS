@@ -23,6 +23,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/icodecode"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // A page's own icon (its favicon), found by the address lookup or a scan, is
@@ -91,27 +92,17 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 	if int64(len(data)) > limit {
 		return nil, "", fmt.Errorf("%s is %s, larger than the largest %s (%s; Settings › Global settings › Uploads)", subject, formatMB(int64(len(data))), uploadIcon.largest, formatMB(limit))
 	}
-	switch ct {
-	case "image/svg+xml":
-		return data, ".svg", nil
-	case "image/x-icon", "image/vnd.microsoft.icon":
-		raster, ierr := icoImage(data)
-		if ierr != nil {
-			return nil, "", foundErr(unreadable(subject), ierr)
-		}
-		data = raster
+	// The upload's checks (store.IconAsUploaded, which an import runs too), worded for subject.
+	out, err := store.IconAsUploaded(ct, data)
+	switch {
+	case errors.Is(err, store.ErrImageTooLarge):
+		return nil, "", fmt.Errorf("%s can't be used: %s", subject, err.Error()) // already in words
+	case err != nil:
+		return nil, "", foundErr(unreadable(subject), err)
+	case ct == "image/svg+xml":
+		return out, ".svg", nil
 	}
-	if _, herr := checkIconHeader(data); herr != nil {
-		if errors.Is(herr, errImageTooLarge) {
-			return nil, "", fmt.Errorf("%s can't be used: %s", subject, herr.Error()) // already in words
-		}
-		return nil, "", foundErr(unreadable(subject), herr)
-	}
-	png, derr := decodeIconPNG(data)
-	if derr != nil {
-		return nil, "", foundErr(unreadable(subject), derr)
-	}
-	return png, ".png", nil
+	return out, ".png", nil
 }
 
 // saveFoundPicture saves a found picture into the icon library (category, or

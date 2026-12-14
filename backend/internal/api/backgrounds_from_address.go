@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // POST /api/backgrounds/from-address: "From address" for backgrounds, on
@@ -37,40 +38,13 @@ import (
 const addressBackgroundPrefix = "addr-"
 
 // backgroundTypes are the pictures a background can be, with their file extensions.
-var backgroundTypes = map[string]string{
-	"image/jpeg": ".jpg",
-	"image/png":  ".png",
-	"image/gif":  ".gif",
-	"image/webp": ".webp",
-}
+var backgroundTypes = store.BackgroundTypes
 
-// backgroundUnreadable is the words for a file that isn't a picture a
-// background can be (the decoder's own text is logged by checkImageHeader).
 const backgroundSubject = "the background"
 
-const backgroundUnreadable = "it is damaged or isn't a picture a background can be (JPEG, PNG, GIF or WebP)"
-
-// checkBackgroundPicture runs a background upload's checks on a fetched
-// picture: its type and its header. The error is words that follow "That
-// picture can't be used: " (what is wrong with it, not what to do).
-func checkBackgroundPicture(ct string, data []byte) (string, error) {
-	ext, ok := backgroundTypes[ct]
-	if !ok {
-		return "", fmt.Errorf("it is of a type a background can't be (%s); a background can be a JPEG, PNG, GIF or WebP picture", ct)
-	}
-	format, err := checkImageHeader(data)
-	if err != nil {
-		if err.Error() == unreadablePicture {
-			return "", errors.New(backgroundUnreadable)
-		}
-		return "", err // its size, already in words
-	}
-	if !formatMatchesContentType(format, ct) {
-		// The upload's own sentence: the bytes say one type, the picture claims another.
-		return "", fmt.Errorf("it's really a %s but says it is a %s", strings.ToUpper(format), contentTypeWord(ct))
-	}
-	return ext, nil
-}
+// checkBackgroundPicture runs a background upload's checks (store.CheckBackground, which an import runs too). The
+// error is words that follow "That picture can't be used: " (what is wrong with it, not what to do).
+var checkBackgroundPicture = store.CheckBackground
 
 func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {

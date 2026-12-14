@@ -1,11 +1,17 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"hash/crc32"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,9 +19,33 @@ import (
 	"testing"
 )
 
-// Made-up pictures: only their first bytes matter (HOPS tells a picture's kind by them).
-func pngBytes(s string) []byte  { return append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), s...) }
-func jpegBytes(s string) []byte { return append([]byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00"), s...) }
+// Made-up pictures, each a real one-pixel picture that carries s as a text note, so each s is a picture of its own: HOPS
+// tells a picture's kind by its first bytes, and an import gives each picture an upload's checks, which read it
+// (upload_checks.go; phase 3.9 b12p).
+func pngBytes(s string) []byte {
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		panic(err)
+	}
+	raw := b.Bytes()
+	end := len(raw) - 12 // the IEND chunk: the note goes before it
+	text := append([]byte("Comment\x00"), s...)
+	chunk := binary.BigEndian.AppendUint32(nil, uint32(len(text)))
+	chunk = append(chunk, "tEXt"...)
+	chunk = append(chunk, text...)
+	chunk = binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(chunk[4:]))
+	return append(append(append([]byte{}, raw[:end]...), chunk...), raw[end:]...)
+}
+
+func jpegBytes(s string) []byte {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 1, 1)), nil); err != nil {
+		panic(err)
+	}
+	raw := b.Bytes()
+	com := []byte{0xff, 0xfe, byte((len(s) + 2) >> 8), byte(len(s) + 2)}
+	return append(append(append(append([]byte{}, raw[:2]...), com...), s...), raw[2:]...)
+}
 func svgBytes(s string) []byte {
 	return []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><title>` + s + `</title></svg>`)
 }

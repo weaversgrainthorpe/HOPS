@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -44,7 +43,6 @@ import (
 	statuspkg "github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
-	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 	"gopkg.in/yaml.v3"
 )
@@ -3492,37 +3490,6 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		"name":       iconName,
 		"categoryId": categoryID,
 	})
-}
-
-// resizeImage resizes an image to fit within maxWidth x maxHeight while preserving aspect ratio
-func resizeImage(src image.Image, maxWidth, maxHeight int) image.Image {
-	srcBounds := src.Bounds()
-	srcWidth := srcBounds.Dx()
-	srcHeight := srcBounds.Dy()
-
-	// Calculate scale to fit within bounds
-	scaleX := float64(maxWidth) / float64(srcWidth)
-	scaleY := float64(maxHeight) / float64(srcHeight)
-	scale := scaleX
-	if scaleY < scaleX {
-		scale = scaleY
-	}
-
-	// Don't upscale small images
-	if scale > 1 {
-		scale = 1
-	}
-
-	newWidth := int(float64(srcWidth) * scale)
-	newHeight := int(float64(srcHeight) * scale)
-
-	// Create destination image
-	dst := image.NewRGBA(image.Rect(0, 0, newWidth, newHeight))
-
-	// Use high-quality resampling
-	draw.CatmullRom.Scale(dst, dst.Bounds(), src, srcBounds, draw.Over, nil)
-
-	return dst
 }
 
 // handleListBackgrounds returns all background images and categories

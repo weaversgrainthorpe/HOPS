@@ -206,19 +206,8 @@ func (r *Router) preparedIcon(data []byte, subject string) ([]byte, error) {
 	return out, err
 }
 
-// iconBytesKind is the kind of icon data IS, told from its bytes, never from the type its sender claims (R3.4 review
-// S4): PNG, JPEG, GIF, WebP, SVG or ICO ("image/x-icon"); "" for anything an icon can't be (no picture, a video).
-func iconBytesKind(data []byte) string {
-	switch kind := store.PictureKind(data); kind {
-	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml":
-		return kind
-	case "":
-		if t := http.DetectContentType(data); t == "image/x-icon" || t == "image/vnd.microsoft.icon" {
-			return "image/x-icon"
-		}
-	}
-	return ""
-}
+// iconBytesKind is the kind of icon data IS, told from its bytes (store.IconKind, which an import uses too).
+var iconBytesKind = store.IconKind
 
 // picturesAddDataURL is the Add of a found icon (POST /api/icons/found: {dataUrl, name}, Discovered) and of From
 // address (POST …/from-address with a dataUrl: Uploads, or the category sent).

@@ -1,10 +1,13 @@
 package converters
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -148,7 +151,11 @@ func TestPreviewOtherAppChangesNothing(t *testing.T) {
 // Phase 3.9 b6: a Homer tile's logo at another website is copied in once by the import (here from the test's own
 // server on 127.0.0.1), as the upgrade copies one in.
 func TestImportHomerLogoCopiedIn(t *testing.T) {
-	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), "logo"...)
+	var logo bytes.Buffer // a real picture: an import gives it an upload's checks, which read it
+	if err := png.Encode(&logo, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	png := logo.Bytes()
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)

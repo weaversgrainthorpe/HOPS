@@ -542,6 +542,14 @@ func listPage(list string) string {
 func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
 	for _, m := range missing {
 		thing := listThing(m.List)
+		if m.Refusal != "" && m.Uses == 0 {
+			unused = append(unused, refusedPictureLine(m, thing))
+			continue
+		}
+		if m.Refusal != "" {
+			out = append(out, refusedPictureLine(m, thing))
+			continue
+		}
 		if m.Uses == 0 {
 			unused = append(unused, fmt.Sprintf("The %s %q wasn't in the file, and nothing you imported uses it. "+
 				"Nothing to do.", thing, m.Name))
@@ -565,6 +573,33 @@ func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
 			"then choose it where it was used.", thing, m.Name, uses, now, listPage(m.List)))
 	}
 	return out, unused
+}
+
+// refusedPictureLine: an entry whose picture an upload's checks refused, why, and what now shows instead (or, when
+// nothing imported used it, that there is nothing to do).
+func refusedPictureLine(m store.ImportMissing, thing string) string {
+	head := fmt.Sprintf("The %s %q couldn't be added: %s.", thing, m.Name, strings.TrimSuffix(m.Refusal, "."))
+	if m.Uses == 0 {
+		return head + " Nothing you imported uses it. Nothing to do."
+	}
+	uses := counted.Words(m.Uses, "place that used it", "places that used it")
+	now := "now show the plain icon"
+	if m.List == "backgrounds" {
+		now = "now have no background"
+	}
+	if m.Uses == 1 {
+		now = strings.Replace(strings.Replace(now, "show ", "shows ", 1), "have ", "has ", 1)
+	}
+	return fmt.Sprintf("%s The %s %s. To use the picture, add it with %s, then choose it where it was used.", head, uses, now,
+		uploadClicks(m.List))
+}
+
+// uploadClicks is the Upload button of a list, on its Settings page.
+func uploadClicks(list string) string {
+	if list == "backgrounds" {
+		return "Upload backgrounds on Settings › Backgrounds"
+	}
+	return "Upload icons on Settings › Icons"
 }
 
 // outsideRemoval is the import's record of removed pictures without the file's own (store.Imported.FilePictures), which

@@ -1218,7 +1218,7 @@ func TestDataFolderDuplicateBackgroundCategory(t *testing.T) {
 // A reason HOPS doesn't name is "other", with its words as the detail.
 func TestOutsideCopiesAreFilesAndNoneLeftBehind(t *testing.T) {
 	shortBudget(t)
-	outsideMaxForTest = 64
+	outsideMaxForTest = 256 // room for the made-up pictures (real ones since b12p); "big" never stops writing
 	t.Cleanup(func() { outsideMaxForTest = 0 })
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, outsideTempPrefix+"stale"), []byte("x"), 0o600); err != nil {

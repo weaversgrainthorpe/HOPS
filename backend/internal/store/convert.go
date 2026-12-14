@@ -71,6 +71,13 @@ type OldPictures interface {
 	Picture(list, ref string) (pic OldPicture, found bool, err error)
 }
 
+// uploadChecked is OldPictures whose pictures arrive from outside HOPS's own data (an import's file, or a copy made
+// from another website for it), so each gets an upload's checks before the door: the bytes to keep (an icon as an
+// upload keeps it), or the upload's reason in words. The upgrade's pictures are HOPS's own data and keep their bytes.
+type uploadChecked interface {
+	UploadCheck(list, ref string, b []byte) ([]byte, error)
+}
+
 // Converted is a document as the model, and every change made on the way.
 type Converted struct {
 	Dashboards []*Dashboard // in the dashboards list's order (Position set)
@@ -1274,6 +1281,15 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 			}
 			return r
 		}
+	}
+	if ck, ok := c.pics.(uploadChecked); ok {
+		// An import's picture gets exactly an upload's checks (upload_checks.go): one an upload refuses is removed and
+		// listed with the upload's reason; an icon is kept as an upload keeps it.
+		b, err := ck.UploadCheck(list, old, pic.Bytes)
+		if err != nil {
+			return resolved{change: Change{Kind: ChangePictureUnusable, Old: old, Reason: reasonNotAPicture, refusal: err.Error()}}
+		}
+		pic.Bytes = b
 	}
 	name := strings.TrimSpace(pic.Name)
 	if name == "" {

@@ -144,8 +144,10 @@ type ImportMissing struct {
 	List string // "icons" or "backgrounds"
 	Name string // its name in the file
 	// Key: a built-in this HOPS doesn't have (a newer HOPS's): its key; "" for a picture of yours not in the file.
-	Key  string
-	Uses int // tabs, folders, tiles, backgrounds and categories that used it (now without it)
+	Key string
+	// Refusal: the picture was in the file, but an upload's checks refused it: why, in the upload's words.
+	Refusal string
+	Uses    int // tabs, folders, tiles, backgrounds and categories that used it (now without it)
 }
 
 // ImportKept is a built-in whose name, colour or category here (the admin's) differs from the file's: kept.
@@ -457,6 +459,13 @@ func (im *importer) entries(l *fileList) error {
 			if b == nil {
 				l.refs[e.Ref] = ""
 				im.missing[l.list.table+"\x00"+e.Ref] = &ImportMissing{List: l.list.table, Name: e.Name}
+				continue
+			}
+			// Exactly an upload's checks (upload_checks.go): one an upload refuses is left out, as a missing one is,
+			// and listed with the upload's reason.
+			if b, err = asUploaded(l.list.table, e.MediaType, b); err != nil {
+				l.refs[e.Ref] = ""
+				im.missing[l.list.table+"\x00"+e.Ref] = &ImportMissing{List: l.list.table, Name: e.Name, Refusal: err.Error()}
 				continue
 			}
 			adds = append(adds, newEntry{e: e, bytes: b})

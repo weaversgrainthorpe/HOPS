@@ -183,6 +183,9 @@ type Change struct {
 	// beforeImport marks, in memory only, a line of an import's preview (ImportPreviewLines): worded for what the
 	// import will do, not what it did. Never stored.
 	beforeImport bool
+	// refusal, in memory only, is why an upload's checks refused an imported picture (ChangePictureUnusable), in the
+	// upload's words (upload_checks.go). Never stored.
+	refusal string
 	// pictureRef is, in memory only, the picture address an old file named a built-in HOPS doesn't have by (a
 	// ChangeBuiltInMissing from an icon's /api/icons/dashboard/x.svg, or a background's /presets/x.jpg), so an import
 	// can name it by its file name, as the old import did (import_file_pictures.go). "" for a built-in named by its
@@ -732,10 +735,16 @@ func WordsFor(c Change) string {
 		case reasonEmptyFile:
 			why = emptyFileWords
 		}
+		if c.refusal != "" {
+			why = "HOPS can't use (" + c.refusal + ")"
+		}
 		if ownBackground(c) {
 			bg := thingAlone(c.Place) + "'s background " + why
 			if why == "wasn't a picture HOPS can use" { // never "a picture that wasn't a picture" (review 3.6c list r3, P3)
 				bg = thingAlone(c.Place) + "'s background was a file that wasn't a picture HOPS can use"
+			}
+			if c.refusal != "" {
+				bg = thingAlone(c.Place) + "'s background was a picture HOPS can't use (" + c.refusal + ")"
 			}
 			return lineAt(c.Place, bg+", so it was removed and "+showsNow(c)+". "+chooseAnother(c))
 		}

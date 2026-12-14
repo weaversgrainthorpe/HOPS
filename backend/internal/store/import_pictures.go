@@ -99,6 +99,12 @@ func (p importPics) Picture(list, ref string) (OldPicture, bool, error) {
 	return OldPicture{Bytes: b}, true, nil
 }
 
+// UploadCheck gives each picture the older file brings in (one it carries, or a copy made from another website for
+// it) exactly an upload's checks (upload_checks.go).
+func (p importPics) UploadCheck(list, ref string, b []byte) ([]byte, error) {
+	return asUploaded(list, claimedType(ref), b)
+}
+
 // madeID is the id the import gave a dashboard, tab, folder or tile of the file, and the name of the dashboard it is
 // on here; "" when the file used the old id twice (no place is named by it, rather than a wrong one).
 type madeID struct{ id, dashboard string }

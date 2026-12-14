@@ -206,11 +206,11 @@ func TestImportPictureThatCouldntBeAddedIsAPlainLine(t *testing.T) {
 	want := map[string]string{
 		`The background "gone.jpg" couldn't be added: it isn't in the file. Dashboard "First", tab "Tab" now shows what's behind it. ` +
 			bgUpload + "the pencil next to the tab's name, and choose a background.": "",
-		`The icon "notobj.png" couldn't be added: its copy in the file is damaged. ` + tileAt("notobj.png"):                             "",
-		`The icon "nodata.png" couldn't be added: its copy in the file is damaged. ` + tileAt("nodata.png"):                             "",
-		`The icon "broken.png" couldn't be added: its copy in the file is damaged. ` + tileAt("broken.png"):                             "",
-		`The icon "page.html" couldn't be added: it isn't a kind of picture HOPS takes. ` + tileAt("page.html"):                         "",
-		`The icon "huge.png" couldn't be added: it is bigger than the 10 MB HOPS takes for an icon in an import. ` + tileAt("huge.png"): "",
+		`The icon "notobj.png" couldn't be added: its copy in the file is damaged. ` + tileAt("notobj.png"):                                   "",
+		`The icon "nodata.png" couldn't be added: its copy in the file is damaged. ` + tileAt("nodata.png"):                                   "",
+		`The icon "broken.png" couldn't be added: its copy in the file is damaged. ` + tileAt("broken.png"):                                   "",
+		`The icon "page.html" couldn't be added: it isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO). ` + tileAt("page.html"): "",
+		`The icon "huge.png" couldn't be added: it is bigger than the 10 MB HOPS takes for an icon in an import. ` + tileAt("huge.png"):       "",
 	}
 	// The old copy refused a picture whose address in the file isn't one of HOPS's (x.png at /weird/, e.png at
 	// /backgrounds/../../): it wrote each picture at that address in its data folder. The tables keep a picture by its

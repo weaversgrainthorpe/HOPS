@@ -25,6 +25,8 @@ type ImportFilePicture struct {
 	// BuiltIn: a built-in picture (one HOPS ships) the file names that this version of HOPS doesn't include, so there
 	// is nothing to upload (ChangeBuiltInMissing named by its picture address; review 3.6c list r11, R11-1).
 	BuiltIn bool
+	// Refusal: why an upload's checks refused it, in the upload's words (upload_checks.go); "" for any other Why.
+	Refusal string
 	Uses    []PictureUse
 }
 
@@ -47,12 +49,12 @@ func filePictureChanges(changes []Change) (rest []Change, pics []ImportFilePictu
 		if c.Kind == ChangePictureUnusable {
 			why = c.Reason
 		}
-		k := shown(ref) + "\x00" + why + "\x00" + c.Kind
+		k := shown(ref) + "\x00" + why + "\x00" + c.Kind + "\x00" + c.refusal
 		i, seen := at[k]
 		if !seen {
 			i = len(pics)
 			at[k] = i
-			pics = append(pics, ImportFilePicture{Ref: shown(ref), Why: why, BuiltIn: builtIn})
+			pics = append(pics, ImportFilePicture{Ref: shown(ref), Why: why, BuiltIn: builtIn, Refusal: c.refusal})
 		}
 		pics[i].Uses = append(pics[i].Uses, PictureUse{
 			Place:      c.Place,
@@ -100,15 +102,21 @@ func (p ImportFilePicture) Line() string {
 			shows + ". To choose another: " + clicks + "."
 	}
 	var head, upload string
+	why := func(list string) string {
+		if p.Refusal != "" {
+			return p.Refusal
+		}
+		return filePictureWhy(p.Why, list)
+	}
 	switch {
 	case strings.HasPrefix(p.Ref, "/icons/") || strings.HasPrefix(p.Ref, "/api/icons/"):
-		head, upload = "The icon "+quotedText(name)+" couldn't be added: "+filePictureWhy(p.Why, "icons")+".", icons
+		head, upload = "The icon "+quotedText(name)+" couldn't be added: "+why("icons")+".", icons
 	case strings.HasPrefix(p.Ref, "/backgrounds/") || strings.HasPrefix(p.Ref, "/presets/"):
-		head, upload = "The background "+quotedText(name)+" couldn't be added: "+filePictureWhy(p.Why, "backgrounds")+".", backgrounds
+		head, upload = "The background "+quotedText(name)+" couldn't be added: "+why("backgrounds")+".", backgrounds
 	default:
 		// Its address says no kind: the upload of the kind it was used as, both only when it was used as both.
 		asIcon, asBackground := p.usedAs()
-		head = "The picture " + quotedText(name) + " couldn't be added: " + filePictureWhy(p.Why, p.list()) + "."
+		head = "The picture " + quotedText(name) + " couldn't be added: " + why(p.list()) + "."
 		switch {
 		case asIcon && !asBackground:
 			upload = icons
