@@ -489,6 +489,9 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 	out := &conversion{placeOf: c.placeOf}
 	for i, r := range all {
 		r.d.Position = i
+		// A folder below its minimum in data already in today's form (a file made by hand, or stored before the
+		// minimum) is made big enough and said, never refused (b12q); an older layout's were grown by its upgrade.
+		c.changes = append(c.changes, growUndersizedFolders(r.d, func(_ *Tab, f *Item) Place { return c.placeOf[f.ID] })...)
 		if err := checkDashboardWith(r.d, nil, keptChoices{links: keptIn(r.d).links}); err != nil { // the old data's addresses stay as they were
 			var refused *Refusal
 			if errors.As(err, &refused) {

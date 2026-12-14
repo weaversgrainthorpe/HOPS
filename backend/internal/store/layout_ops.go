@@ -1,6 +1,10 @@
 package store
 
-import "github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+import (
+	"fmt"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
 
 // Layout operations on the model, for the changes the server makes itself (Move to, Copy to, Discovery's Add):
 // where an item lands on a tab, and a folder growing to hold what was added. The push rule itself is configdoc's
@@ -98,4 +102,41 @@ func FolderBoxFor(f *Item, n, perRow int) (w, h int) {
 	chrome := configdoc.FolderTitlePx + configdoc.FolderTabPx + configdoc.FolderPadPx
 	h = rows*span + (chrome+configdoc.ReferenceCellPx-1)/configdoc.ReferenceCellPx
 	return w, max(h, mh)
+}
+
+// growUndersizedFolders makes each tab-level folder of d that is below its minimum, and whose minimum fits the tab's
+// width, that big (GrowFolderHolding, pushing what it then overlaps directly below it), and says each as the layout
+// upgrade says a folder it grew (ChangeFolderGrown, with what was pushed down): a folder an imported file holds below
+// its minimum (hand-made, or stored before the minimum) comes in big enough, never refused, never squashed and never
+// silent (phase 3.9 b12q; the old import's list of folders made bigger). placeOf names the folder's place.
+func growUndersizedFolders(d *Dashboard, placeOf func(t *Tab, f *Item) Place) []Change {
+	var out []Change
+	for _, t := range d.Tabs {
+		for _, f := range t.Items {
+			if f == nil || f.Folder == nil || f.Placement == nil || f.Placement.W == 0 {
+				continue
+			}
+			mw, mh := FolderMinCells(f)
+			was := *f.Placement
+			if (was.W >= mw && was.H >= mh) || mw > RootColumns {
+				continue
+			}
+			ys := map[*Item]int{}
+			for _, it := range t.Items {
+				if it != nil && it.Placement != nil {
+					ys[it] = it.Placement.Y
+				}
+			}
+			GrowFolderHolding(t, f.ID)
+			ch := Change{Kind: ChangeFolderGrown, Place: placeOf(t, f), ID: f.ID, Field: "placement",
+				Old: fmt.Sprintf("%d×%d", was.W, was.H), New: fmt.Sprintf("%d×%d", f.Placement.W, f.Placement.H)}
+			for _, it := range t.Items {
+				if it != nil && it != f && it.Placement != nil && it.Placement.Y != ys[it] {
+					ch.Moved = append(ch.Moved, MovedItem{ID: it.ID, Name: it.Name, Kind: it.Kind, X: it.Placement.X, Y: it.Placement.Y})
+				}
+			}
+			out = append(out, ch)
+		}
+	}
+	return out
 }

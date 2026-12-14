@@ -71,10 +71,8 @@ func TestEveryImportResultLine(t *testing.T) {
 		t.Errorf("the Homer import doesn't count its Font Awesome icons")
 	}
 
-	// A folder stored below its minimum, enlarged on import: TestImport_V3UndersizedFolderEnlargedAndListed's subject
-	// (folder_min_test.go, judged in b12c). On the tables a file in today's form with such a folder is refused, naming
-	// it ("Couldn't import the file, nothing was changed: the folder "Media" on the "Tab" tab: it is smaller than its
-	// contents need. …"), so this line is no longer checked here.
+	// A folder stored below its minimum, enlarged on import: its line is checked, and logged, by
+	// TestImportTablesV3UndersizedFolderEnlargedAndListed and its current-form twin (folder_min_tables_test.go, b12q).
 
 	// HOPS 2 settings and other parts together: no sample file has both, so the sentence is worked out from the
 	// function the result uses, with the import's own opening.

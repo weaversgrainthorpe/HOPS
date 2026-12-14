@@ -1,8 +1,6 @@
 package api
 
 import (
-	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -35,80 +33,9 @@ func TestPut_UndersizedFolderBoxRefused(t *testing.T) {
 	}
 }
 
-// A HOPS export whose folder box is below its minimum (hand-made, or stored
-// before the minimum) is enlarged on import, its neighbour pushed aside, and
-// the import result lists it — never imported squashed, never silent.
-func TestImport_V3UndersizedFolderEnlargedAndListed(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	var env map[string]interface{}
-	if err := json.Unmarshal(c.export(""), &env); err != nil {
-		t.Fatal(err)
-	}
-	cfg := env["config"].(map[string]interface{})
-	d := cfg["dashboards"].([]interface{})[0].(map[string]interface{})
-	root := d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})
-	var kids []interface{}
-	for _, k := range root["children"].([]interface{}) {
-		if k.(map[string]interface{})["kind"] == "folder" {
-			g := k.(map[string]interface{})
-			g["name"] = "Media"
-			g["contentSize"] = "medium"
-			g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 4, "h": 8}
-			kids = append(kids, g)
-			break
-		}
-	}
-	if len(kids) == 0 {
-		t.Fatal("seed has no tab-level folder")
-	}
-	// Beside the folder, where it grows (review 3.6c list r6, R6-1: what it pushes down is named).
-	kids = append(kids, tileJSON("Router", 2, 0))
-	root["children"] = kids
-	code, resp := c.importFile(v3ExportOf(t, cfg))
-	if code != 200 {
-		t.Fatalf("import: %d %v", code, resp)
-	}
-	msg, _ := resp["message"].(string)
-	// Review 3.6c list r5, R5-4: said once as a count in the message, once as its line (the upgrade list's words), no
-	// grid numbers.
-	if !strings.Contains(msg, "1 folder was made bigger to fit what is in it; it is listed below, under You may want to look at") || strings.Contains(msg, `"Media"`) {
-		t.Errorf("message does not count the folder made bigger once: %q", msg)
-	}
-	list, _ := resp["foldersEnlarged"].([]interface{})
-	if len(list) != 1 {
-		t.Fatalf("foldersEnlarged %v, want one entry", resp["foldersEnlarged"])
-	}
-	if l := fmt.Sprint(list[0]); !strings.HasSuffix(l, `: the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little `+
-		`wider, and the tile "Router" moved down to make room. Nothing was lost. Nothing to do, but you may want to look at `+
-		`its tab and tidy it.`) || !strings.HasPrefix(l, `Dashboard "First (Imported)", tab "Tab": `) {
-		t.Errorf("the folder's line: %q", l)
-	}
-	t.Logf("IMPORT line (a folder made bigger that pushed a tile down, under the result): %s", list[0])
-	if all, _ := json.Marshal(resp); strings.Contains(string(all), "×") {
-		t.Errorf("grid numbers in the answer: %s", all)
-	}
-	ds := dashList(storedDoc(t, db))
-	imp := ds[len(ds)-1]
-	kidsOut := imp["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)
-	var gx, gy, gw, gh, nx, ny, nw, nh float64
-	for _, k := range kidsOut {
-		m := k.(configdoc.Obj)
-		x, y, w, h, _ := rect(m["placement"])
-		if m["kind"] == "folder" {
-			gx, gy, gw, gh = x, y, w, h
-		} else {
-			nx, ny, nw, nh = x, y, w, h
-		}
-	}
-	if gw != 6 || gh != 8 {
-		t.Errorf("folder box %v×%v, want 6×8", gw, gh)
-	}
-	if nx < gx+gw && gx < nx+nw && ny < gy+gh && gy < ny+nh {
-		t.Errorf("neighbour (%v,%v %v×%v) still overlaps the enlarged folder", nx, ny, nw, nh)
-	}
-}
+// TestImport_V3UndersizedFolderEnlargedAndListed (the old copy's import) is ported to the tables as
+// TestImportTablesV3UndersizedFolderEnlargedAndListed and TestImportTablesCurrentFileUndersizedFolderEnlargedAndListed
+// (folder_min_tables_test.go, phase 3.9 b12q).
 
 // A v2 import converts every group to at least its minimum box, so nothing
 // needs enlarging; the result still carries the (empty) list.

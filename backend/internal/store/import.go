@@ -810,6 +810,10 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 			// Before the count: a tile left out isn't brought in. An older file's were left out as it was converted
 			// (runOld), before its lines were made.
 			leaveOutRefusedAddresses(d, &im.out.Addresses)
+			// A folder below its minimum is made big enough and listed, as an older file's is (b12q).
+			im.out.Changes = append(im.out.Changes, growUndersizedFolders(d, func(t *Tab, f *Item) Place {
+				return Place{Kind: KindFolder, Name: f.Name, Dashboard: d.Name, Tab: t.Name}
+			})...)
 		}
 		im.out.Counts.Add(d)
 		fileIDs := idsOf(d)
@@ -843,8 +847,9 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 				}
 			}
 		}
-		// The file's dashboards were stored so: a folder kept below its minimum and a link tile kept with no
-		// address stay so, as in the HOPS they came from (as a duplicate). Every address is checked as a new one is:
+		// The file's dashboards were stored so: a folder kept below a minimum wider than the tab (the others were
+		// made big enough, above) and a link tile kept with no address stay so, as in the HOPS they came from (as a
+		// duplicate). Every address is checked as a new one is:
 		// the file's addresses are never trusted as stored (b12j, R17).
 		keep := keptChoices{links: map[string]Link{}}
 		keepNoAddress(d, keep)
