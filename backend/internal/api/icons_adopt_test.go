@@ -190,9 +190,12 @@ func TestAdoptOrphanIconsUnreadableFileIsANotice(t *testing.T) {
 	}
 }
 
+// On the tables (phase 3.9 b12x): an icon an older file brings in with no name of its own is named after the tile
+// that uses it ("Grafana", as the old import named it; never its file name "beefcafe"), in Uploads in Settings ›
+// Icons, and the result counts it. The upgrade keeps the same rule: store
+// TestUpgradeNamesAnUnnamedIconFileAfterTheTileUsingIt.
 func TestImportedIconFilesJoinTheLibrary(t *testing.T) {
-	dir := t.TempDir()
-	r, h, _ := setupTestRouterInDir(t, dir)
+	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
 	png := base64.StdEncoding.EncodeToString(pngBytes(t))
 	v2 := map[string]any{
@@ -214,12 +217,17 @@ func TestImportedIconFilesJoinTheLibrary(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	rows := iconRowsByURL(t, r, "/icons/beefcafe.png")
-	if len(rows) != 1 || rows[0].name != "Grafana" || rows[0].cat != "uploads" {
-		t.Errorf("imported icon in the library: %+v", rows)
+	var name, cat string
+	err := storeDB.QueryRow(`SELECT i.name, COALESCE(c.name, '') FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id
+		WHERE i.picture_sha256 IS NOT NULL`).Scan(&name, &cat)
+	if err != nil {
+		t.Fatalf("the imported icon in the library: %v", err)
 	}
-	if resp["iconsAdded"] != 1.0 || !strings.Contains(resp["message"].(string), "The import also added 1 picture from the file: 1 icon, to Uploads in Settings › Icons.") {
-		t.Errorf("answer: iconsAdded %v message %q", resp["iconsAdded"], resp["message"])
+	if name != "Grafana" || cat != "" {
+		t.Errorf("imported icon: name %q category %q, want Grafana in Uploads (no category of yours)", name, cat)
+	}
+	if !strings.Contains(resp["message"].(string), "The import also added 1 picture from the file: 1 icon, to Uploads in Settings › Icons.") {
+		t.Errorf("answer: message %q", resp["message"])
 	}
 }
 

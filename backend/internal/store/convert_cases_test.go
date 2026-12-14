@@ -313,7 +313,9 @@ func TestConvertPictures(t *testing.T) {
 	if n := count(t, got.db, `SELECT count(*) FROM icons WHERE picture_sha256 IS NOT NULL`); n != 2 {
 		t.Fatalf("%d icons of yours, want 2 (upload-1 = upload-2, and the copied one)", n)
 	}
-	if c := changeOf(t, got, "b", "iconUrl"); c.Kind != ChangePictureMerged || !strings.Contains(c.Words(), `used a picture that is the same as "upload-1" in your uploaded icons (Settings › Icons), so HOPS keeps one copy`) {
+	// The icon file has no name of its own in the old data, so it is named after the first tile using it, "A" (phase 3.9
+	// b12x: one rule with the import, as the old start-up adoption named it; was its file's name "upload-1").
+	if c := changeOf(t, got, "b", "iconUrl"); c.Kind != ChangePictureMerged || !strings.Contains(c.Words(), `used a picture that is the same as "A" in your uploaded icons (Settings › Icons), so HOPS keeps one copy`) {
 		t.Fatalf("b: %q", c.Words())
 	}
 	noChangeFor(t, got, "a")

@@ -48,7 +48,8 @@ import (
 // OldPicture is a picture an old reference points at.
 type OldPicture struct {
 	Bytes []byte
-	// Name is its entry's name, if the old data had one; empty: the file's name is used.
+	// Name is its entry's name, if the old data had one; empty: an icon is named after the tile using it
+	// (iconNamesOf), anything else (or an icon nothing named uses) gets the file's name.
 	Name string
 	// Ref, when set, is the entry the picture already is in this list (brought in through the door, in the
 	// same transaction, by the data folder's conversion, phase 2.3): the converter points at it as it is,
@@ -450,7 +451,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2 keeps it", err.Error())
 	}
 	c := &converter{add: add, pics: pics, done: map[string]resolved{}, placeOf: map[string]Place{},
-		pathWhy: map[string]string{}}
+		pathWhy: map[string]string{}, iconNames: iconNamesOf(doc)}
 	top := c.open(Place{}, "", doc)
 	top.take("schemaVersion")
 	top.take(configdoc.LayoutVersionKey)
@@ -546,8 +547,9 @@ type converter struct {
 	leftovers int
 	placeOf   map[string]Place
 	pathWhy   map[string]string
-	dash      string // the dashboard being converted
-	failed    error  // the first failure (couldn't look for a picture, the door failed): the conversion stops
+	iconNames map[string]string // an icon address → the name of the tile using it (iconNamesOf)
+	dash      string            // the dashboard being converted
+	failed    error             // the first failure (couldn't look for a picture, the door failed): the conversion stops
 }
 
 // resolved is an old picture reference, converted once however often it is used.
@@ -1327,6 +1329,10 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		pic.Bytes = b
 	}
 	name := strings.TrimSpace(pic.Name)
+	if name == "" && list == "icons" && !outside {
+		// An icon file of the old data with no name of its own: named after the tile using it (iconNamesOf).
+		name = c.iconNames[strings.TrimSpace(old)]
+	}
 	if name == "" {
 		base := path.Base(pathOf(old))
 		name = strings.TrimSuffix(base, path.Ext(base))
