@@ -74,3 +74,16 @@ func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 		t.Errorf("1,500 unread: %q", w)
 	}
 }
+
+// Review 3.6c list r5, R5-5b (tenet 12), for an import's settings HOPS doesn't know, after it and in its preview, on the
+// tables (was the api's TestTheseCountsAreInTheOneNumberStyle on the old copy's unknownFieldsText; phase 3.9 b12c; the
+// "and N more" tail of a list of them is converters' TestTheImportNotesCountInTheOneNumberStyle, keyListN).
+func TestUnknownSettingsCountIsInTheOneNumberStyle(t *testing.T) {
+	tab := Place{Dashboard: "Home", Tab: "Main", Kind: PlaceTab, Name: "Main"}
+	for _, before := range []bool{false, true} {
+		w := unknownFieldWords(Change{Place: tab, beforeImport: before}, 1500)
+		if !strings.Contains(w, "1,500 settings saved that HOPS doesn't know") || strings.Contains(w, "1500") {
+			t.Errorf("preview %v: %q", before, w)
+		}
+	}
+}
