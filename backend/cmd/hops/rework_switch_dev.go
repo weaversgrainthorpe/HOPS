@@ -124,11 +124,14 @@ func slowStepAhead(ctx context.Context, dir, running string) string {
 const restoredOldSuffix = ".restored"
 
 // applyRestoreAtStart applies a restore staged in dir (store.ApplyRestore). The switch's copy for the old code
-// (hops-old.db) follows it, so its screens (and signing in, until phase 3.12) don't go on with the data from before:
+// (hops-old.db) follows it, so signing in (the copy's only reader until phase 3.12) takes the restored password:
 //   - a backup in an older form is that old data itself: copied before its conversion, it becomes the copy once
 //     the restore is in place;
-//   - a backup in this HOPS's form holds no old-form data: the copy keeps its data from before the restore, takes
-//     the restored admin password, and loses its sign-ins (said in the restore's notes).
+//   - a backup in this HOPS's form holds no old-form data, and an older one whose data couldn't be kept: the copy
+//     keeps its data from before the restore, takes the restored admin password, and loses its sign-ins.
+//
+// Only signing in still reads the copy (phase 3.10 b5c), so the admin is told only when signing in doesn't take the
+// restored password; the copy's other data is nothing the admin uses, and a kept copy that couldn't be made is logged.
 //
 // unsafe: HOPS must not start (the files can't be resolved with certainty).
 func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.Fetch) (restoreAtStart, *database.UnsafeStartError) {
@@ -136,12 +139,17 @@ func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.F
 	old := filepath.Join(dir, oldDBName)
 	waiting := old + restoredOldSuffix
 	pending := database.PendingRestorePath(store.LiveDBPath(dir))
+	kept := false
 	if exists(pending) {
 		if form, err := stagedForm(ctx, pending); err != nil {
-			out.Notes = append(out.Notes, store.NewNotice{Kind: "old-copy-restore", Subject: "form-unread", Detail: err.Error()})
+			slog.Warn("couldn't read the staged backup's form, so its old data isn't kept for signing in; the old copy takes the restored admin password",
+				"component", "backup", "error", err)
 		} else if form != store.FormNew && form != store.FormEmpty {
 			if err := copyStagedForOldCode(ctx, pending, waiting); err != nil {
-				out.Notes = append(out.Notes, store.NewNotice{Kind: "old-copy-restore", Subject: "old-data-not-kept", Detail: err.Error()})
+				slog.Warn("couldn't keep the restored backup's old data for signing in; the old copy takes the restored admin password",
+					"component", "backup", "error", err)
+			} else {
+				kept = true
 			}
 		}
 	}
@@ -157,7 +165,7 @@ func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.F
 		}
 		return out, nil
 	}
-	if n, ok := oldCopyFollows(ctx, dir, old, waiting); ok {
+	if n, ok := oldCopyFollows(ctx, dir, old, waiting, kept); ok {
 		out.Notes = append(out.Notes, n)
 	}
 	return out, nil
@@ -198,9 +206,10 @@ func copyStagedForOldCode(ctx context.Context, staged, to string) error {
 	return nil
 }
 
-// oldCopyFollows makes the old code's copy follow an applied restore (see applyRestoreAtStart); ok: the admin's
-// notice, when it couldn't, or when the copy keeps its data from before the restore.
-func oldCopyFollows(ctx context.Context, dir, old, waiting string) (n store.NewNotice, ok bool) {
+// oldCopyFollows makes the old code's copy follow an applied restore (see applyRestoreAtStart); kept: this start
+// made waiting (anything else there is never used as the copy). ok: the admin's notice, when signing in doesn't take
+// the restored admin password.
+func oldCopyFollows(ctx context.Context, dir, old, waiting string, kept bool) (n store.NewNotice, ok bool) {
 	note := func(which string, err error) (store.NewNotice, bool) {
 		n := store.NewNotice{Kind: "old-copy-restore", Subject: which}
 		if err != nil {
@@ -208,7 +217,7 @@ func oldCopyFollows(ctx context.Context, dir, old, waiting string) (n store.NewN
 		}
 		return n, true
 	}
-	if exists(waiting) {
+	if kept {
 		if err := removeCopy(old); err != nil {
 			return note("not-given", err)
 		}
@@ -223,7 +232,7 @@ func oldCopyFollows(ctx context.Context, dir, old, waiting string) (n store.NewN
 	if err := oldCopyTakesAdmin(ctx, dir, old); err != nil {
 		return note("password-not-given", err)
 	}
-	return note("no-old-data", nil)
+	return n, false
 }
 
 // oldCopyTakesAdmin gives the old code's copy the restored admin password, and ends its sign-ins.

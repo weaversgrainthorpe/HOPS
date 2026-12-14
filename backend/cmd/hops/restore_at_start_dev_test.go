@@ -86,7 +86,7 @@ func TestARestoreOfAnOlderBackupGivesTheOldCodesCopyItsOldData(t *testing.T) {
 	}
 }
 
-// A backup in this HOPS's form: the old code's copy keeps its data (said), takes the new admin password, and
+// A backup in this HOPS's form: the old code's copy keeps its data, takes the new admin password, and
 // loses its sign-ins.
 func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
 	dir := switchedInstall(t)
@@ -109,8 +109,9 @@ func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
 	if unsafe != nil || r.Err != nil || !r.applied() || r.Applied.Converted != nil {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
-	if len(r.Notes) != 1 || r.Notes[0].Kind != "old-copy-restore" || r.Notes[0].Subject != "no-old-data" ||
-		!strings.Contains(store.Shown(r.Notes[0]).Words, "show the data from before the restore") {
+	// Only signing in reads the old copy, and it takes the new password: nothing of the admin's is stale, so
+	// nothing is said (R29; phase 3.10 b5c).
+	if len(r.Notes) != 0 {
 		t.Fatalf("notes: %+v", r.Notes)
 	}
 	if got := oldCopyRow(t, dir, `SELECT password_hash FROM users ORDER BY id LIMIT 1`); got != restoredHash {
@@ -173,6 +174,11 @@ func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
 	if unsafe != nil || r.Err == nil {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
+	// The staged file's form couldn't be read, but the restore didn't happen: signing in is as it was, so the old
+	// copy has nothing to say (R29; phase 3.10 b5c).
+	if len(r.Notes) != 0 {
+		t.Fatalf("notes: %+v", r.Notes)
+	}
 	db, err := database.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
@@ -197,5 +203,30 @@ func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
 		!strings.Contains(failed.Words, "HOPS is still running on the data it had before") ||
 		!strings.Contains(failed.Words, `as "Restore that failed", with the down-arrow button (Download) and the bin button (Delete)`) {
 		t.Fatalf("%+v", ns)
+	}
+}
+
+// An older backup whose old data couldn't be kept for the old code's copy: the copy keeps its data from before, takes
+// the restored admin password and loses its sign-ins, so signing in is right and nothing is said (R29; phase 3.10
+// b5c). Something left where the kept data goes is never used as the copy.
+func TestARestoreWhoseOldDataCouldntBeKeptStillGivesTheNewPassword(t *testing.T) {
+	dir := switchedInstall(t)
+	stageIn(t, dir, func(*store.BackupService) string { return filepath.Base(safetyBackups(t, dir)[0]) })
+	waiting := filepath.Join(dir, oldDBName+restoredOldSuffix)
+	if err := os.MkdirAll(filepath.Join(waiting, "in-the-way"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
+	if unsafe != nil || r.Err != nil || !r.applied() {
+		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
+	}
+	if len(r.Notes) != 0 {
+		t.Fatalf("notes: %+v", r.Notes)
+	}
+	if got := oldCopyRow(t, dir, `SELECT password_hash FROM users ORDER BY id LIMIT 1`); got != restoredHash {
+		t.Fatalf("the old copy's admin password: %q", got)
+	}
+	if got := oldCopyRow(t, dir, `SELECT count(*) FROM sessions`); got != "0" {
+		t.Fatalf("%s sign-ins left in the old copy", got)
 	}
 }

@@ -280,30 +280,20 @@ func lostOutcome(group string) string {
 	return "they are as the restored backup had them"
 }
 
-// oldScreens names the screens still on the old storage until their phases (3.7 to 3.10; 3.6b review N2).
-const oldScreens = "the screens not moved to the new storage yet (Discovery, Helpers, Import and export, and the status checks)"
-
-// oldCopyRestoreWords: what a restore couldn't do for the dev build's copy of the old data (REMOVED AT 3.12).
+// oldCopyRestoreWords: a restore that signing in, in the dev build, didn't follow (its copy of the old data; REMOVED AT
+// 3.12). Only signing in still reads that copy (phase 3.10 b5c).
 func oldCopyRestoreWords(which, when string) string {
-	at := inBrackets(when)
+	const lead = "Signing in still takes the admin password you had before the restore"
 	switch which {
-	case "form-unread":
-		return "HOPS couldn't read the restored backup's form before restoring it" + at + ", so " + oldScreens + " may show the " +
-			"data from before the restore. " + plainerr.LogsHaveReason
-	case "old-data-not-kept":
-		return "HOPS couldn't keep the restored backup's old data for " + oldScreens + at + ", so they show the data from " +
-			"before the restore. " + plainerr.LogsHaveReason
 	case "not-given":
-		return "HOPS couldn't give " + oldScreens + " the restored data" + at + ", so they show the data from before the restore. " +
-			plainerr.LogsHaveReason
+		return lead + inBrackets(when) + ": HOPS couldn't move signing in over to the restored backup. Use that password, " +
+			"not the new one you chose, when you sign in. " + plainerr.LogsHaveReason
 	case "password-not-given":
-		return "HOPS couldn't give " + oldScreens + " the new admin password" + at + ": sign in with the password you had " +
-			"before the restore. " + plainerr.LogsHaveReason
-	case "no-old-data":
-		return "The backup you restored" + at + " holds no data for " + oldScreens + ", so they show the data from before the restore"
+		return lead + inBrackets(when) + ": HOPS couldn't give signing in the new one you chose. Use that password, not " +
+			"the new one, when you sign in. " + plainerr.LogsHaveReason
 	}
-	return "A restore couldn't do something for " + oldScreens + inBrackets(joined(quotedOrNone(which), when)) + ". " +
-		plainerr.LogsHaveReason
+	return "A restore couldn't finish something for signing in" + inBrackets(joined(quotedOrNone(which), when)) + ": if your new " +
+		"admin password is refused, sign in with the admin password you had before the restore. " + plainerr.LogsHaveReason
 }
 
 // unknownKindWords: a kind this HOPS doesn't know (decision 12).
