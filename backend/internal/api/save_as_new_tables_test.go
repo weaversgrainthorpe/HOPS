@@ -107,6 +107,10 @@ func TestTablesSaveAsNewRefusals(t *testing.T) {
 	unknown := fresh()
 	unknown["sparkle"] = true
 	both := saveAsNewBody(fresh())
+	longName := fresh()
+	longName["name"] = strings.Repeat("é", MaxDashboardNameRunes+1)
+	longTab := fresh()
+	longTab["tabs"].([]any)[0].(map[string]any)["name"] = strings.Repeat("é", MaxDashboardNameRunes+1)
 	both["name"], both["path"] = "Other", "/other"
 	for _, c := range []struct {
 		what   string
@@ -118,6 +122,9 @@ func TestTablesSaveAsNewRefusals(t *testing.T) {
 		{"a setting HOPS doesn't know", saveAsNewBody(unknown), http.StatusBadRequest, `this page sent a setting HOPS doesn't know ("sparkle")`},
 		{"another wire form", map[string]any{"format": store.ReadFormat + 1, "dashboard": fresh()}, http.StatusConflict, "layout_version_mismatch"},
 		{"both kinds of create", both, http.StatusBadRequest, "not both"},
+		// Phase 3.9 b13c: Save as new bounds the names as the editor's save does.
+		{"a dashboard name over the limit", saveAsNewBody(longName), http.StatusBadRequest, "Dashboard name is longer than 200 characters"},
+		{"a tab name over the limit", saveAsNewBody(longTab), http.StatusBadRequest, "Tab name is longer than 200 characters"},
 	} {
 		code, body := send(t, h, http.MethodPost, "/api/dashboards", c.body, session, csrf)
 		msg, _ := body["error"].(string)
