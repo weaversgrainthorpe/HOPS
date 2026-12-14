@@ -89,21 +89,26 @@ func TestAUsedPictureInNeitherListIsSaid(t *testing.T) {
 		t.Errorf("built-in preview: %q", got)
 	}
 
-	ghost := v3FileOf(t, func(cfg, tile map[string]interface{}) {
+	// The uploaded one on the tables (b12l); the built-in one above is still the old copy's (open).
+	ghost := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
 		tile["iconUrl"] = "/icons/ghost.png"
 		delete(cfg, "assets")
 		delete(cfg, "missingAssets")
 	})
-	res = importInto(t, ghost, nil)
-	for _, l := range stringsOf(res["assetsFailed"]) {
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, res := newClient(t, router).importFile(ghost)
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	for _, l := range stringsOf(res["notCarried"]) {
 		t.Logf("IMPORT line (an uploaded icon in neither list, under Check these): %s", l)
 	}
 	want = `The icon "ghost.png" couldn't be added: it isn't in the file. Dashboard "First", tab "Tab": the tile "Example" in the folder "Group" now shows HOPS's plain icon. ` +
 		iconUpload + "the tile's pencil, and click Edit icon."
-	if got := stringsOf(res["assetsFailed"]); len(got) != 1 || got[0] != want {
+	if got := stringsOf(res["notCarried"]); len(got) != 1 || got[0] != want {
 		t.Errorf("uploaded:\n got %q\nwant %q", got, want)
 	}
-	if got := previewOf(t, ghost); len(got) != 1 || got[0] != `1 picture the dashboards use isn't in the file: "ghost.png". The import lists where it is used and what to do.` {
+	if got := tablesPreviewOf(t, ghost); len(got) != 1 || got[0] != `1 picture the dashboards use isn't in the file: "ghost.png". The import lists where it is used and what to do.` {
 		t.Errorf("uploaded preview: %q", got)
 	}
 }
