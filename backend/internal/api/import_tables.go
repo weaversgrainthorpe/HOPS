@@ -276,6 +276,7 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	check = append(check, store.ImportPreviewLines(p.DataPictures)...)
 	check = append(check, store.RefusedPreviewLines(p.Refused)...)
 	check = append(check, store.RefusedAddressLines(p.RefusedAddresses, true)...)
+	check = append(check, store.ImportPreviewLines(p.NamesTooLong)...) // kept whole; a save then asks for a shorter one
 	if noFetch {
 		if n := copyBg + copyIcons; n > 0 {
 			check = append(check, lookOnlyNotCopiedWords(n))

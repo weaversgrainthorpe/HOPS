@@ -169,8 +169,9 @@ var severalBodies = map[string][]string{
 	// The reasons a value read as before keeps the thing as it was drawn (changeReasonWords' reasonRead…).
 	ChangeUnknownValue: {"; it is open", "; each is open", "; it is a link tile", "; each is a link tile",
 		"; it moves as", "; each moves as", "; it uses what's behind", "; each uses what's behind", "; it follows", "; each follows"},
-	ChangeNoAddress:     {"; it was kept as it was", "; each was kept as it was"},
-	ChangeNameTooLong:   {"its name is longer", "their names are longer", "; it was kept as it was", "; each was kept as it was"},
+	ChangeNoAddress: {"; it was kept as it was", "; each was kept as it was"},
+	ChangeNameTooLong: {"its name is longer", "their names are longer", "; it was kept as it was", "; each was kept as it was",
+		"; the import keeps it as it is", "; the import keeps each as it is"},
 	ChangeAddressHasKey: {"HOPS hasn't changed it", "HOPS hasn't changed them"},
 	ChangeFolderGrown:   {"so it is now", "so each is now"},
 	ChangeTextColourShown: {"HOPS 3.2 shows it, so its text may look different",

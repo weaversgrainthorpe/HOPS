@@ -132,27 +132,38 @@ func TestImportTablesOneBadDashboardImportsNothing(t *testing.T) {
 		t.Errorf("non-dashboard entry, import: %d %v, want 400", code, resp)
 	}
 
-	// Too long a name names the dashboard, as a save does.
-	f = exportAllOf(t, r)
-	fileDashboards(f)[len(names)-1].(map[string]any)["name"] = strings.Repeat("x", MaxDashboardNameRunes+1)
-	long := fileBytes(t, f)
-	code, resp = c.importFileWith(long, map[string]string{"preview": "true"})
-	if code != http.StatusBadRequest || !strings.Contains(errText(resp), "has a name longer than 200 characters") {
-		t.Errorf("long name: %d %v, want 400 saying longer than", code, resp)
-	}
-	if code, resp = c.importFileWith(long, nil); code != http.StatusBadRequest || !strings.Contains(errText(resp), "longer than") {
-		t.Errorf("long name, import: %d %v, want 400 saying longer than", code, resp)
-	}
-	// A tab's name too, as a save.
-	f = exportAllOf(t, r)
-	tab := fileDashboards(f)[0].(map[string]any)["tabs"].([]any)[0].(map[string]any)
-	tab["name"] = strings.Repeat("t", MaxDashboardNameRunes+1)
-	code, resp = c.importFileWith(fileBytes(t, f), map[string]string{"preview": "true"})
-	if code != http.StatusBadRequest || !strings.Contains(errText(resp), "the tab \"") || !strings.Contains(errText(resp), "longer than") {
-		t.Errorf("long tab name: %d %v, want 400 naming the tab", code, resp)
-	}
 	if tablesDump(t, db) != before {
 		t.Fatal("a refused import changed the tables")
+	}
+	// Phase 3.9 b14 (3): a name longer than a save allows (a dashboard the upgrade kept so, then exported) is kept
+	// whole and listed, in the preview and the result, as an older file's is: never a refusal of the file.
+	for what, edit := range map[string]func(f map[string]any) string{
+		"the dashboard": func(f map[string]any) string {
+			long := strings.Repeat("x", MaxDashboardNameRunes+1)
+			fileDashboards(f)[len(names)-1].(map[string]any)["name"] = long
+			return long
+		},
+		"the tab": func(f map[string]any) string {
+			long := strings.Repeat("t", MaxDashboardNameRunes+1)
+			fileDashboards(f)[0].(map[string]any)["tabs"].([]any)[0].(map[string]any)["name"] = long
+			return long
+		},
+	} {
+		f = exportAllOf(t, r)
+		long := edit(f)
+		code, resp := c.importFileWith(fileBytes(t, f), map[string]string{"preview": "true"})
+		if code != http.StatusOK || !strings.Contains(fmt.Sprint(resp["notCarried"]), "the import keeps it as it is") {
+			t.Errorf("%s: preview %d %v, want the line saying the import keeps it", what, code, resp["notCarried"])
+		}
+		code, resp = c.importFileWith(fileBytes(t, f), nil)
+		if code != http.StatusOK || !strings.Contains(fmt.Sprint(resp), "it was kept as it was") {
+			t.Errorf("%s: import %d %v, want it kept and listed", what, code, resp)
+		}
+		// Its address is taken here, so the clash rule numbers it: the whole name, then its number.
+		if n := countRows(t, db, `SELECT count(*) FROM dashboards WHERE name IN (?, ?)`, long, long+" (2)") +
+			countRows(t, db, `SELECT count(*) FROM tabs WHERE name = ?`, long); n != 1 {
+			t.Errorf("%s: %d kept the whole name, want 1", what, n)
+		}
 	}
 }
 

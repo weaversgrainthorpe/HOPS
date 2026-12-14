@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
@@ -327,9 +327,10 @@ func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
 	}
 }
 
-// Phase 3.9 b13b (5): HOPS 2 had no limit on a dashboard's or a tab's name, so an older file's names get the save's
-// limit as an export's do (importNamesFit): refused in the same words, in the preview and the import, nothing changed.
-func TestImportOldFileRefusesANameLongerThanASaveAllows(t *testing.T) {
+// Phase 3.9 b14 (3): HOPS 2 had no limit on a dashboard's or a tab's name, so an older file's long name is kept whole
+// and listed, as the start-up upgrade keeps it (ChangeNameTooLong), in the preview and the result, never refusing the
+// file. A second import of it, numbered by the clash rule, keeps it whole too (its number added).
+func TestImportOldFileKeepsANameLongerThanASaveAllows(t *testing.T) {
 	long := strings.Repeat("é", MaxDashboardNameRunes+1)
 	for what, edit := range map[string]func(d configdoc.Obj){
 		"the dashboard": func(d configdoc.Obj) { d["name"] = long },
@@ -339,11 +340,37 @@ func TestImportOldFileRefusesANameLongerThanASaveAllows(t *testing.T) {
 		edit(doc["dashboards"].([]any)[0].(configdoc.Obj))
 		file := envelope(t, doc)
 		db, p := created(t), newPictures(t)
-		_, err := ImportFilePreview(context.Background(), db, file, false)
-		var pl interface{ Plain() string }
-		if !errors.As(err, &pl) || !strings.Contains(pl.Plain(), what+" ") || !strings.Contains(pl.Plain(), "has a name longer than 200 characters") {
-			t.Errorf("%s: the preview gave %v, want the name limit's refusal", what, err)
+		pre, err := ImportFilePreview(context.Background(), db, file, false)
+		if err != nil {
+			t.Fatalf("%s: the preview refused the file: %v", what, err)
 		}
-		refusedImport(t, db, p, file, "has a name longer than 200 characters")
+		lines := ImportPreviewLines(pre.NamesTooLong)
+		if len(lines) != 1 || !strings.Contains(lines[0], "its name is longer than 200 characters, the most HOPS now allows; "+
+			"the import keeps it as it is. Before you next change the dashboard") {
+			t.Errorf("%s: the preview's lines %q", what, lines)
+		}
+		for n, want := range []string{long, long + " (2)"} {
+			im, err := ImportFile(context.Background(), db, p, file, ImportOptions{FileName: "home.json"})
+			if err != nil {
+				t.Fatalf("%s: import %d refused the file: %v", what, n+1, err)
+			}
+			if what == "the tab" {
+				if c := count(t, db, `SELECT count(*) FROM tabs WHERE name = ?`, long); c != n+1 {
+					t.Errorf("%s: after import %d, %d tabs keep the whole name, want %d", what, n+1, c, n+1)
+				}
+			} else if got := im.Dashboards[0].Name; got != want {
+				t.Errorf("%s: import %d kept the name as %d characters, want %d", what, n+1, utf8.RuneCountInString(got),
+					utf8.RuneCountInString(want))
+			}
+			said := false
+			for _, c := range im.Changes {
+				if c.Kind == ChangeNameTooLong {
+					said = strings.Contains(c.Words(), "it was kept as it was. Before you next change the dashboard")
+				}
+			}
+			if !said {
+				t.Errorf("%s: import %d didn't list the long name: %+v", what, n+1, im.Changes)
+			}
+		}
 	}
 }

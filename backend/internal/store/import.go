@@ -295,9 +295,6 @@ func readExport(b []byte) (*Export, error) {
 		if d == nil {
 			return nil, importRefused(importDamaged, "an empty dashboard")
 		}
-		if err := importNamesFit(d); err != nil {
-			return nil, err
-		}
 		if err := importDescriptionsFit(d); err != nil {
 			return nil, err
 		}
@@ -364,22 +361,21 @@ func damagedDashboardWords(b []byte) string {
 	return importDamaged
 }
 
-// importNamesFit refuses a dashboard of the file whose name, or a tab's, is longer than a save allows
-// (MaxDashboardNameRunes): it couldn't be saved here once brought in.
-func importNamesFit(d *Dashboard) error {
-	const fix = " characters. Shorten it in the HOPS it came from, export the dashboard again, then import that file"
-	limit := counted.Text(MaxDashboardNameRunes)
+// namesTooLong lists each name of d (its own, and its tabs') longer than a save allows (MaxDashboardNameRunes), kept
+// whole as an older file's is (the conversion's nameFits, ChangeNameTooLong): a dashboard upgraded with such a name
+// keeps it, and its export carries it (phase 3.9 b14). A save of the dashboard then asks for a shorter one.
+func namesTooLong(d *Dashboard) []Change {
+	var out []Change
 	if utf8.RuneCountInString(d.Name) > MaxDashboardNameRunes {
-		return importRefused(importRefusedStart+"the dashboard "+quotedText(d.Name)+" has a name longer than "+limit+fix,
-			"dashboard name too long")
+		out = append(out, Change{Kind: ChangeNameTooLong, Field: "name", Place: Place{Kind: PlaceDashboard, Dashboard: d.Name}})
 	}
 	for _, t := range d.Tabs {
 		if t != nil && utf8.RuneCountInString(t.Name) > MaxDashboardNameRunes {
-			return importRefused(importRefusedStart+"the tab "+quotedText(t.Name)+" on the dashboard "+quotedText(d.Name)+
-				" has a name longer than "+limit+fix, "tab name too long")
+			out = append(out, Change{Kind: ChangeNameTooLong, Field: "name",
+				Place: Place{Kind: PlaceTab, Dashboard: d.Name, Tab: t.Name}})
 		}
 	}
-	return nil
+	return out
 }
 
 // MaxDescriptionRunes is the longest description a tile or folder may have, in characters (a save's limit, api
@@ -387,7 +383,7 @@ func importNamesFit(d *Dashboard) error {
 const MaxDescriptionRunes = 2000
 
 // importDescriptionsFit refuses a dashboard of the file holding a tile or folder whose description is longer than a
-// save allows (MaxDescriptionRunes), in the words of importNamesFit (phase 3.9 b12v: the old import refused it too).
+// save allows (MaxDescriptionRunes) (phase 3.9 b12v: the old import refused it too).
 func importDescriptionsFit(d *Dashboard) error {
 	var err error
 	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
@@ -872,6 +868,8 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 			// Before the count: a tile left out isn't brought in. An older file's were left out as it was converted
 			// (runOld), before its lines were made.
 			leaveOutRefusedAddresses(d, &im.out.Addresses)
+			// A name longer than a save allows is kept whole and listed, as an older file's is (b14).
+			im.out.Changes = append(im.out.Changes, namesTooLong(d)...)
 			// A folder below its minimum is made big enough and listed, as an older file's is (b12q).
 			im.out.Changes = append(im.out.Changes, growUndersizedFolders(d, func(t *Tab, f *Item) Place {
 				return Place{Kind: KindFolder, Name: f.Name, Dashboard: d.Name, Tab: t.Name}

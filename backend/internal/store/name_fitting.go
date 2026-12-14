@@ -33,7 +33,9 @@ func NameFitting(own string, made func(own string) string) string {
 // number, which the name and the address share. A name the rule leaves as it is stays as it is.
 func placeFitting(taken *database.SampleTaken, name, path string) (string, string, error) {
 	n, p, err := taken.Free(name, path)
-	if err == nil && n != name {
+	// A name already longer than a save allows (an older file's, kept whole and listed, b14) keeps every letter: only the
+	// number is added, and the line about its length still asks for a shorter one.
+	if err == nil && n != name && utf8.RuneCountInString(name) <= MaxDashboardNameRunes {
 		n = NameFitting(name, func(own string) string {
 			var m string
 			m, p, err = taken.FreeNumbered(own, path)

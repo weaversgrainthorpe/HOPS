@@ -835,7 +835,11 @@ func WordsFor(c Change) string {
 			field = "Name"
 		}
 		limit := counted.Text(MaxDashboardNameRunes)
-		return lineAt(c.Place, "its name is longer than "+limit+" characters, the most HOPS now allows; it was kept as it was. "+
+		kept := "it was kept as it was"
+		if c.beforeImport { // an import's preview: what the import will do (b14)
+			kept = "the import keeps it as it is"
+		}
+		return lineAt(c.Place, "its name is longer than "+limit+" characters, the most HOPS now allows; "+kept+". "+
 			"Before you next change the dashboard, shorten "+thingAlone(c.Place)+"'s name, or HOPS won't save the change. "+
 			"To shorten it: "+editWords(c.Place)+", and change "+field+" to "+limit+" characters or fewer")
 	case ChangeOldName:

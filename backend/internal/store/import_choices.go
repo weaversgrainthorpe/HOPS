@@ -87,6 +87,9 @@ type ImportPreview struct {
 	// NotKept: the settings HOPS doesn't know in an older file, which the import won't keep (each the result's line,
 	// worded for before the import: ImportPreviewLines); none for an export of this HOPS.
 	NotKept []Change
+	// NamesTooLong: the dashboards' and tabs' names longer than a save allows, which the import keeps whole (each the
+	// result's line, worded for before it, ImportPreviewLines; phase 3.9 b14).
+	NamesTooLong []Change
 	// Secrets: the places whose addresses lose a password or key (taken out as the file was read, before anything
 	// else: import_secrets.go), on every dashboard of the file.
 	Secrets ImportSecrets
@@ -248,6 +251,10 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 			out.Dashboards = append(out.Dashboards, ImportPreviewRow{Name: d.Name, Path: d.Path, Tabs: len(d.Tabs)})
 			leaveOutRefusedAddresses(d, &out.Addresses) // as the import leaves them out, before the count
 			out.Counts.Add(d)
+			for _, c := range namesTooLong(d) { // kept whole by the import, as an older file's (b14)
+				c.beforeImport = true
+				out.NamesTooLong = append(out.NamesTooLong, c)
+			}
 		}
 		if out.Refused, err = refusedEntries(ctx, db, file); err != nil {
 			return nil, err
@@ -293,10 +300,7 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 	}
 	// As the import leaves them out (runOld), before the count and before any line is made.
 	conv.Changes = leaveOutConverted(conv.Dashboards, &out.Addresses, conv.Changes)
-	for _, d := range conv.Dashboards {
-		if err := importNamesFit(d); err != nil { // refused as the import refuses it (runOld)
-			return nil, err
-		}
+	for _, d := range conv.Dashboards { // a name longer than a save allows is kept and listed (NamesTooLong), as runOld keeps it
 		if err := importDescriptionsFit(d); err != nil {
 			return nil, err
 		}
@@ -321,6 +325,9 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		case ChangeUnknownField:
 			c.beforeImport = true
 			out.NotKept = append(out.NotKept, c)
+		case ChangeNameTooLong:
+			c.beforeImport = true
+			out.NamesTooLong = append(out.NamesTooLong, c)
 		case ChangePictureUnusable:
 			if _, inside := c.Old.(DataPictureMark); inside { // a picture kept inside an address (data:), by its mark
 				c.beforeImport = true
