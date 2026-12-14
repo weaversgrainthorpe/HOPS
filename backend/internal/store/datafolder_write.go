@@ -856,28 +856,12 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 	}
 	for i := range docChanges {
 		ch := docChanges[i]
-		addr := textOf(ch.Old)
-		if addr == "" || isDataAddress(addr) {
+		kind, list, addr, use, ok := removedUseOf(ch)
+		if !ok {
 			continue
-		}
-		kind, list := "icon", "icons"
-		if ch.Field == "value" || ch.Field == "images" {
-			kind, list = "background", "backgrounds"
 		}
 		if name := yours[r.removedKey(kind, addr)]; ch.Kind == ChangePictureMissing && name != "" && textOf(ch.New) == "" {
 			docChanges[i].New = name // which of yours it used (review r30, R30-6)
-		}
-		use := RemovedUse{Dashboard: ch.Place.Dashboard, Place: placeText(ch.Place)}
-		// Which thing it is (ch.ID, the thing's own id, kept through the upgrade), so the list can Locate it while
-		// it is still there (owner, 2026-12-10).
-		switch ch.Place.Kind {
-		case PlaceDashboard:
-			use.DashboardID = ch.ID
-		case PlaceTab:
-			use.TabID = ch.ID
-		case "":
-		default:
-			use.ItemID = ch.ID
 		}
 		switch ch.Kind {
 		case ChangeOutsideRemoved:
@@ -924,6 +908,37 @@ func (r *FolderConverted) removals(event string, docChanges []Change, now int64)
 		return raiseNotice(r.ctx, r.tx, NewNotice{Kind: "pictures-removed", Subject: event, At: now})
 	}
 	return nil
+}
+
+// removedUseOf is, for a conversion's line ch that removed a picture (outside, missing or unusable), its kind and
+// list, its address, and where it was used, with the thing's own id (ch.ID, kept through the upgrade), so the list can
+// Locate it while it is still there (owner, 2026-12-10). ok is false for any other line, and for a picture kept
+// inside the data (named after what used it, not by an address).
+func removedUseOf(ch Change) (kind, list, addr string, use RemovedUse, ok bool) {
+	switch ch.Kind {
+	case ChangeOutsideRemoved, ChangePictureMissing, ChangePictureUnusable:
+	default:
+		return "", "", "", RemovedUse{}, false
+	}
+	addr = textOf(ch.Old)
+	if addr == "" || isDataAddress(addr) {
+		return "", "", "", RemovedUse{}, false
+	}
+	kind, list = "icon", "icons"
+	if ch.Field == "value" || ch.Field == "images" {
+		kind, list = "background", "backgrounds"
+	}
+	use = RemovedUse{Dashboard: ch.Place.Dashboard, Place: placeText(ch.Place)}
+	switch ch.Place.Kind {
+	case PlaceDashboard:
+		use.DashboardID = ch.ID
+	case PlaceTab:
+		use.TabID = ch.ID
+	case "":
+	default:
+		use.ItemID = ch.ID
+	}
+	return kind, list, addr, use, true
 }
 
 // placeText is where a thing is, made from its names at the time: `tab "Home" › folder "Apps" › tile "Plex"`.

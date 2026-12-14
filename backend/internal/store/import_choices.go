@@ -53,6 +53,11 @@ type ImportOptions struct {
 	// lease, which the caller holds (as a save's handler checks it before the store). Its error is returned as it is
 	// and nothing is changed. nil: nothing is being edited.
 	BeingEdited func(id, name string) error
+	// Fetch copies in an older file's pictures at other websites (import_pictures.go), the caller's guarded fetch;
+	// nil: none is fetched, and each is removed and listed. FileName is the file's name, for the removed-pictures
+	// record.
+	Fetch    Fetch
+	FileName string
 }
 
 // ImportMatch is the dashboard here a dashboard of the file matches.
@@ -77,6 +82,9 @@ type ImportPreviewRow struct {
 	// AddsAs: with no Match, where Add puts it when not at its own name and address (the clash rule, each dashboard
 	// before it in the file added); nil when it keeps both.
 	AddsAs *ImportPlaced
+	// Outside: the pictures it shows from other websites that the import would try to copy in, once (none is fetched
+	// for the preview, so whether each can be copied isn't known yet); empty for an export of this HOPS.
+	Outside OutsideAddresses
 }
 
 // ImportPlaced is the name and address a dashboard is added at, and what already had its name or address.
@@ -116,12 +124,19 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 			return nil, err
 		}
 		list, _ := current["dashboards"].([]any)
-		for _, x := range list {
+		originals, _ := old.doc["dashboards"].([]any)
+		for i, x := range list {
 			d, _ := x.(configdoc.Obj)
 			name, _ := d["name"].(string)
 			path, _ := d["path"].(string)
 			tabs, _ := d["tabs"].([]any)
-			out.Dashboards = append(out.Dashboards, ImportPreviewRow{Name: name, Path: path, Tabs: len(tabs)})
+			row := ImportPreviewRow{Name: name, Path: path, Tabs: len(tabs)}
+			if i < len(originals) {
+				if row.Outside, err = outsideOfDashboards(old, originals[i:i+1]); err != nil {
+					return nil, err
+				}
+			}
+			out.Dashboards = append(out.Dashboards, row)
 		}
 	} else {
 		for _, d := range file.Dashboards {

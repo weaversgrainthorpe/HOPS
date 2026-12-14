@@ -5,9 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -137,5 +142,48 @@ func TestPreviewOtherAppChangesNothing(t *testing.T) {
 	}
 	if after := rowsOf(t, db, p); after != before {
 		t.Fatalf("the preview changed the dashboards:\n%s\n%s", before, after)
+	}
+}
+
+// Phase 3.9 b6: a Homer tile's logo at another website is copied in once by the import (here from the test's own
+// server on 127.0.0.1), as the upgrade copies one in.
+func TestImportHomerLogoCopiedIn(t *testing.T) {
+	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), "logo"...)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(png)
+	}))
+	defer srv.Close()
+	fetch := func(ctx context.Context, address string, w io.Writer) error {
+		if !strings.HasPrefix(address, srv.URL+"/") {
+			t.Fatalf("fetched %s, not from the test's own server", address)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return err
+		}
+		res, err := srv.Client().Do(req)
+		if err != nil {
+			return err
+		}
+		defer res.Body.Close()
+		_, err = io.Copy(w, res.Body)
+		return err
+	}
+	homer := []byte("title: X\nservices:\n  - name: Apps\n    items:\n      - name: Plex\n        logo: " + srv.URL +
+		"/plex.png\n        url: https://plex.example.com\n")
+	db, p := importDB(t)
+	im, _, err := Import(context.Background(), db, p, homer, store.ImportOptions{Fetch: fetch, FileName: "config.yml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hits.Load() != 1 || im.Removal == nil || im.Removal.CopiedIcons != 1 || len(im.Removal.Pictures) != 0 {
+		t.Fatalf("%d fetches, pictures %+v: want the logo copied in once", hits.Load(), im.Removal)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM items i JOIN icons c ON c.id = i.icon_id WHERE c.picture_sha256 IS NOT NULL`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d tiles use a copied picture (%v), want 1", n, err)
 	}
 }

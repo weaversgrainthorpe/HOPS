@@ -217,6 +217,21 @@ func CopyOutsideOnce(ctx context.Context, db *sql.DB, dir string, addrs OutsideA
 	return out, nil
 }
 
+// copyOutsideForImport copies in the pictures at addrs for an import the admin started (tenet 10: "an import you
+// start"): one try, at once, with the upgrade's fetching (fetchAll: 30 seconds for each kind, four at a time), each copy
+// a temporary file in dir (the data folder). An import records no tries: each import is its own one try. Another try's
+// leftovers are not removed here (another import may still be using them); the upgrade's and the restore's are.
+func copyOutsideForImport(ctx context.Context, dir string, addrs OutsideAddresses, fetch Fetch) *OutsideCopies {
+	out := &OutsideCopies{got: map[string]*outsideCopy{}, failed: map[string]outsideFail{}}
+	if addrs.count() == 0 {
+		return out
+	}
+	out.Attempt = 1
+	out.fetchAll(ctx, dir, "backgrounds", addrs.Backgrounds, fetch)
+	out.fetchAll(ctx, dir, "icons", addrs.Icons, fetch)
+	return out
+}
+
 // triesRecorded is how many tries db records, making its table when it has none.
 func triesRecorded(ctx context.Context, db *sql.DB) (int, error) {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+OutsideTriesTable+` (

@@ -139,7 +139,7 @@ func (im *importer) runOld(o *oldImport) error {
 	if list, _ := o.doc["dashboards"].([]any); len(list) == 0 {
 		return nil // every dashboard skipped: nothing to bring in
 	}
-	conv, err := ConvertAny(o.doc, im.add, o.pics)
+	conv, err := ConvertAny(o.doc, im.add, importPics{im: im, file: o.pics})
 	if err != nil {
 		return err
 	}
@@ -163,5 +163,8 @@ func (im *importer) runOld(o *oldImport) error {
 		return failure(importFailed, "matching the choices to the converted dashboards",
 			fmt.Errorf("%d dashboards converted for %d choices", len(conv.Dashboards), len(im.opts.Choices)))
 	}
-	return im.place(conv.Dashboards, false)
+	if err := im.place(conv.Dashboards, false); err != nil {
+		return err
+	}
+	return im.recordPictures(conv.Changes)
 }

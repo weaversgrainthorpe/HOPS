@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -60,6 +61,15 @@ type Imported struct {
 	// CategoriesWithoutIcon: categories the import added whose icon is a built-in this HOPS doesn't have: added with
 	// no icon.
 	CategoriesWithoutIcon []ImportCategoryNoIcon
+	// Removal: the pictures an older file held at other websites, or that it named but didn't carry, as the import
+	// handled them (import_pictures.go): how many it copied in (CopiedIcons, CopiedBackgrounds; each also a line in
+	// Changes), and each it removed, with why (Reason, one of RemovalReasons) and every place it was used, as recorded
+	// on Settings › Database › Removed pictures (ID; 0 when only copies were made, which writes no record). nil when
+	// there were none.
+	Removal *Removal
+	// CopiesLeft: HOPS's own temporary copies of those pictures (in the data folder) it couldn't remove afterwards
+	// (technical; "" when none). The import itself went as the rest of the result says.
+	CopiesLeft string
 }
 
 // ImportUnknownCategory is a category the file uses that this HOPS doesn't have.
@@ -132,9 +142,20 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 	if err != nil {
 		return nil, err
 	}
+	// The pictures at other websites are fetched now, before the transaction (import_pictures.go); with no way to
+	// fetch given, none is, and each is removed and listed.
+	var outside *OutsideCopies
+	if old != nil && opts.Fetch != nil {
+		addrs, err := outsideToFetch(old, opts.Choices)
+		if err != nil {
+			return nil, err
+		}
+		outside = copyOutsideForImport(ctx, filepath.Dir(pics.Dir()), addrs, opts.Fetch)
+	}
 	var out *Imported
 	err = pics.withPicturesAs(ctx, db, importFailed, "the import", func(tx *sql.Tx, add *Adder) error {
-		im := &importer{ctx: ctx, q: tx, add: add, file: file, now: hopstime.NowMillis(), out: &Imported{}, opts: opts}
+		im := &importer{ctx: ctx, q: tx, add: add, file: file, now: hopstime.NowMillis(), out: &Imported{}, opts: opts,
+			outside: outside, offered: map[string]*outsideCopy{}, made: map[string]madeID{}}
 		run := im.run
 		if old != nil {
 			run = func() error { return im.runOld(old) }
@@ -145,6 +166,9 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 		out = im.out
 		return nil
 	})
+	if err != nil {
+		_ = outside.Close() // its temporary files in the data folder; the import's own failure is what is said
+	}
 	if err != nil {
 		var f *Failure
 		if errors.As(err, &f) && f.What != importFailed {
@@ -160,6 +184,9 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 			return nil, importRefused(importRefusedStart+cr.reasons()+". "+importOtherFile, cr.Detail())
 		}
 		return nil, err
+	}
+	if err := outside.Close(); err != nil {
+		out.CopiesLeft = err.Error() // the import went ahead; the result says these copies are left
 	}
 	return out, nil
 }
@@ -207,6 +234,11 @@ type importer struct {
 	now  int64
 	out  *Imported
 	opts ImportOptions
+	// outside: the copies of the older file's pictures at other websites (nil: none made); offered: those the
+	// conversion took, by "<list>\x00<address>"; made: the file's ids → the ids the import gave them.
+	outside *OutsideCopies
+	offered map[string]*outsideCopy
+	made    map[string]madeID
 	// icons and backgrounds: the file's pointer → the pointer here ("" = left out: its picture wasn't in the file).
 	icons, backgrounds map[string]string
 	missing            map[string]*ImportMissing // "icons\x00yours:3" → its line
@@ -641,6 +673,7 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 	for i, d := range ds {
 		p := plan[i]
 		usual := d.Name
+		fileIDs := idsOf(d)
 		if err := im.freshIDs(d); err != nil {
 			return err
 		}
@@ -676,6 +709,7 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 		if err := s.run(base); err != nil {
 			return err
 		}
+		im.noteMade(fileIDs, d)
 		row := DashboardImported{ID: d.ID, Name: d.Name, Path: d.Path, Usual: usual, Tabs: len(d.Tabs), Did: did}
 		if p.target != nil {
 			row.Replaced = p.target.Name
