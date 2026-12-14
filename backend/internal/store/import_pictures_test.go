@@ -342,3 +342,26 @@ func TestATileLeftOutForItsAddressBringsNoPicture(t *testing.T) {
 		t.Errorf("the result says %d icons copied in", im.Removal.CopiedIcons)
 	}
 }
+
+// Phase 3.9 b13b (6): "Copied … into HOPS" counts only the pictures the import really added: one whose picture was
+// already in Settings › Icons is used from there, and isn't counted as copied in.
+func TestImportCountsOnlyPicturesItReallyCopiedIn(t *testing.T) {
+	srv, _ := pictureSite(t)
+	db, p := created(t), newPictures(t)
+	if err := p.WithPictures(context.Background(), db, func(_ *sql.Tx, add *Adder) error {
+		_, err := add.Icon(NewPicture{AddedBy: AddedByUpload, Bytes: pngBytes("/a.png"), Name: "Mine"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	im, err := ImportFile(context.Background(), db, p, outsideDoc(t, srv.URL), ImportOptions{Fetch: siteFetch(t, srv), FileName: "home.json"})
+	if err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	if im.Removal == nil || im.Removal.CopiedIcons != 0 || im.Removal.CopiedBackgrounds != 1 {
+		t.Fatalf("the result's pictures %+v, want 0 icons copied in (it was here already) and 1 background", im.Removal)
+	}
+	if n := count(t, db, `SELECT count(*) FROM icons WHERE picture_sha256 = ?`, fingerprint(pngBytes("/a.png"))); n != 1 {
+		t.Fatalf("the picture is in %d icon entries, want 1", n)
+	}
+}

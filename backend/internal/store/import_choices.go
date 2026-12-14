@@ -295,7 +295,10 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 	// As the import leaves them out (runOld), before the count and before any line is made.
 	conv.Changes = leaveOutConverted(conv.Dashboards, &out.Addresses, conv.Changes)
 	for _, d := range conv.Dashboards {
-		if err := importDescriptionsFit(d); err != nil { // refused as the import refuses it (runOld)
+		if err := importNamesFit(d); err != nil { // refused as the import refuses it (runOld)
+			return nil, err
+		}
+		if err := importDescriptionsFit(d); err != nil {
 			return nil, err
 		}
 		out.Counts.Add(d)

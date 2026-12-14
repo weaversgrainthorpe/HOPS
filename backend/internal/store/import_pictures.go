@@ -150,7 +150,7 @@ func idsOf(d *Dashboard) []string {
 }
 
 // recordPictures records what the conversion's lines say it removed (each picture once, with every place it was used,
-// by the ids the import made), with how many outside pictures it copied in, and raises the notice, as the upgrade's
+// by the ids the import made), with how many outside pictures it really added to the library, and raises the notice, as the upgrade's
 // Finish does; nothing removed writes no record (RecordRemoval's rule).
 func (im *importer) recordPictures(changes []Change) error {
 	name := strings.TrimSpace(im.opts.FileName)
@@ -191,16 +191,24 @@ func (im *importer) recordPictures(changes []Change) error {
 		}
 	}
 	sort.SliceStable(rem.Pictures, func(i, j int) bool { return rem.Pictures[i].Kind < rem.Pictures[j].Kind })
-	for _, k := range sortedKeys(im.offered) {
-		list, _, _ := strings.Cut(k, "\x00")
-		var n int
-		if err := im.q.QueryRowContext(im.ctx, `SELECT count(*) FROM `+list+` WHERE picture_sha256 = ?`, im.offered[k].sha).Scan(&n); err != nil {
-			return failure(importFailed, "counting the pictures copied in", err)
+	// Copied in: each picture from another website the door really added (never one already in the list), once,
+	// among what the import brings in.
+	copied := map[string]bool{}
+	for _, ch := range changes {
+		if ch.Kind != ChangeOutsideCopied || ch.reused {
+			continue
 		}
-		if n > 0 && list == "icons" {
-			rem.CopiedIcons++
-		} else if n > 0 {
-			rem.CopiedBackgrounds++
+		list := "icons"
+		if isBackgroundField(ch) {
+			list = "backgrounds"
+		}
+		if k := outsideKeyOf(list, strings.TrimSpace(textOf(ch.Old))); !copied[k] {
+			copied[k] = true
+			if list == "icons" {
+				rem.CopiedIcons++
+			} else {
+				rem.CopiedBackgrounds++
+			}
 		}
 	}
 	if len(rem.Pictures) == 0 && rem.CopiedIcons+rem.CopiedBackgrounds == 0 {

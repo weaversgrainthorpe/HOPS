@@ -1379,7 +1379,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 	r := resolved{ref: added.Ref}
 	switch {
 	case outside:
-		r.change = Change{Kind: ChangeOutsideCopied, Old: old, New: added.Name}
+		r.change = Change{Kind: ChangeOutsideCopied, Old: old, New: added.Name, reused: added.Reused}
 	case added.Reused:
 		r.change = Change{Kind: ChangePictureMerged, Old: old, New: added.Name}
 	case isDataAddress(old):

@@ -263,7 +263,10 @@ func (im *importer) runOld(o *oldImport) error {
 	// The tiles the import leaves out go before any line is made, so the lines name only what comes in (b12o); the
 	// conversion brought in none of their pictures (leavesOutRefusedTiles).
 	conv.Changes = leaveOutConverted(conv.Dashboards, &im.out.Addresses, conv.Changes)
-	for _, d := range conv.Dashboards { // the save's description limit, as a file of this version has it (readExport)
+	for _, d := range conv.Dashboards { // the save's name and description limits, as a file of this version has them (readExport)
+		if err := importNamesFit(d); err != nil { // HOPS 2 had no limit on a dashboard's or a tab's name
+			return err
+		}
 		if err := importDescriptionsFit(d); err != nil {
 			return err
 		}

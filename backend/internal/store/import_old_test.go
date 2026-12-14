@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -323,5 +324,26 @@ func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
 	}
 	if counted != got.IconsMatched {
 		t.Fatalf("the preview counted %d tiles for Auto-match icons, the import gave %d an icon", counted, got.IconsMatched)
+	}
+}
+
+// Phase 3.9 b13b (5): HOPS 2 had no limit on a dashboard's or a tab's name, so an older file's names get the save's
+// limit as an export's do (importNamesFit): refused in the same words, in the preview and the import, nothing changed.
+func TestImportOldFileRefusesANameLongerThanASaveAllows(t *testing.T) {
+	long := strings.Repeat("é", MaxDashboardNameRunes+1)
+	for what, edit := range map[string]func(d configdoc.Obj){
+		"the dashboard": func(d configdoc.Obj) { d["name"] = long },
+		"the tab":       func(d configdoc.Obj) { d["tabs"].([]any)[0].(configdoc.Obj)["name"] = long },
+	} {
+		doc := doc3(t, link("a", "0", ""), "")
+		edit(doc["dashboards"].([]any)[0].(configdoc.Obj))
+		file := envelope(t, doc)
+		db, p := created(t), newPictures(t)
+		_, err := ImportFilePreview(context.Background(), db, file, false)
+		var pl interface{ Plain() string }
+		if !errors.As(err, &pl) || !strings.Contains(pl.Plain(), what+" ") || !strings.Contains(pl.Plain(), "has a name longer than 200 characters") {
+			t.Errorf("%s: the preview gave %v, want the name limit's refusal", what, err)
+		}
+		refusedImport(t, db, p, file, "has a name longer than 200 characters")
 	}
 }
