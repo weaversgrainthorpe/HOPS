@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -154,128 +153,129 @@ func TestALeftOutTileIsNamedInQuotes(t *testing.T) {
 	}
 }
 
-// R13-6: the icon-set line says a tile's Edit icon and a folder's or tab's Choose an icon, never "item".
-func TestIconSetLineNamesTheRealButtons(t *testing.T) {
-	// Review 3.6c list r14, R14-3 (R29 4, tenet 12): the line names only the kinds it lost an icon from, "it" for
-	// one and "each" for several, with "To choose …:" and a colon as every picture line.
-	const lead = "because %s from an icon set HOPS doesn't include (only Material Design Icons, Simple Icons, Font Awesome and Iconoir can be used): "
-	const top = "open the dashboard, click the pencil in the top bar, then "
-	tile := cleanedPlace{dashboard: "Home", kind: "tile", name: "Docker", detail: "logos:docker"}
-	tile2 := cleanedPlace{dashboard: "Home", kind: "tile", name: "Git", detail: "logos:git"}
-	folder := cleanedPlace{dashboard: "Home", kind: "folder", name: "Tools", detail: "logos:tools"}
-	tab := cleanedPlace{dashboard: "Home", kind: "tab", name: "Apps", detail: "logos:apps"}
-	tab2 := cleanedPlace{dashboard: "Home", kind: "tab", name: "Media", detail: "logos:media"}
-	for _, c := range []struct {
-		name   string
-		places []cleanedPlace
-		want   string
-	}{
-		{"one tile", []cleanedPlace{tile}, "Not brought in: 1 icon, " + fmt.Sprintf(lead, "it is") + `tile "Docker" (logos:docker). ` +
-			"The tile now shows HOPS's plain icon. To choose another: " + top + "the tile's pencil, and click Edit icon."},
-		{"two tiles", []cleanedPlace{tile, tile2}, "Not brought in: 2 icons, " + fmt.Sprintf(lead, "each is") + `tile "Docker" (logos:docker); tile "Git" (logos:git). ` +
-			"Each tile now shows HOPS's plain icon. To choose another: " + top + "the tile's pencil, and click Edit icon."},
-		{"one folder", []cleanedPlace{folder}, "Not brought in: 1 icon, " + fmt.Sprintf(lead, "it is") + `folder "Tools" (logos:tools). ` +
-			"The folder now has no icon. To choose one: " + top + "the folder's pencil, and click Choose an icon."},
-		{"two tabs", []cleanedPlace{tab, tab2}, "Not brought in: 2 icons, " + fmt.Sprintf(lead, "each is") + `tab "Apps" (logos:apps); tab "Media" (logos:media). ` +
-			"Each tab now has no icon. To choose one: " + top + "the pencil next to the tab's name, and click Choose an icon."},
-		{"a tile and a folder", []cleanedPlace{tile, folder}, "Not brought in: 2 icons, " + fmt.Sprintf(lead, "each is") + `tile "Docker" (logos:docker); folder "Tools" (logos:tools). ` +
-			"The tile now shows HOPS's plain icon, and the folder has no icon. To choose one: " + top + "the tile's pencil and click Edit icon, or the folder's pencil and click Choose an icon."},
-		{"tiles, a folder and a tab", []cleanedPlace{tile, tile2, folder, tab}, "Not brought in: 4 icons, " + fmt.Sprintf(lead, "each is") +
-			`tile "Docker" (logos:docker); tile "Git" (logos:git); folder "Tools" (logos:tools); tab "Apps" (logos:apps). ` +
-			"Each tile now shows HOPS's plain icon, and each folder or tab has no icon. To choose one: " + top +
-			"the tile's pencil and click Edit icon, or the folder's pencil or the pencil next to the tab's name and click Choose an icon."},
-		{"a folder and a tab", []cleanedPlace{folder, tab}, "Not brought in: 2 icons, " + fmt.Sprintf(lead, "each is") + `folder "Tools" (logos:tools); tab "Apps" (logos:apps). ` +
-			"Each folder or tab now has no icon. To choose one: " + top + "the folder's pencil or the pencil next to the tab's name, and click Choose an icon."},
-	} {
-		lines := importCleanup{iconSets: c.places}.lines(1)
-		t.Logf("IMPORT line (icons from a set HOPS doesn't include, %s): %s", c.name, strings.Join(lines, " | "))
-		if len(lines) != 1 || lines[0] != c.want {
-			t.Errorf("%s:\n got %q\nwant %q", c.name, lines, c.want)
-		}
-	}
-}
+// R13-6 (the icon-set line names the real buttons) is retired here (phase 3.9 b12n): on the tables an older file's icon
+// from a set HOPS doesn't include gets the upgrade's line (decision b4; its lines approved in b7), never the old
+// import's importCleanup line: TestImportTablesIconNameFromAnotherSet (a tile: "the tile's pencil, and pick an icon")
+// and store TestReaderLineBuiltInMissing's folder case ("the folder's pencil, and pick an icon") cover it.
 
-// R13-8: a picture held only where it doesn't show (a tile with No icon on) is under Nothing to do, said as one nothing
-// you imported shows; the export still carries it.
+// R13-8: a picture held only where it doesn't show (a tile with No icon on, a folder whose title is hidden, a background
+// set to what's behind) is under Nothing to do; one held where it shows (a folder that shows its own icon) is under
+// Check these.
+//
+// Phase 3.9 b12n: on the tables. A held picture that never shows isn't read at all: the conversion removes it as the
+// upgrade does and says so in the upgrade's line, under Nothing to do (decision b4: an older file gives the upgrade's
+// rows); nothing is under Check these, and the lead counts it with what needs nothing. Retired from the old test: "the
+// export still carries every held picture" - the tables don't keep a picture that never shows (it is removed, said),
+// so there is nothing for an export to carry; and the old import's own "couldn't be added ... Nothing you imported
+// shows it" line (assetFailLine), replaced by the upgrade's line (b4).
 func TestAPictureHeldButNotShownIsNothingToDo(t *testing.T) {
-	res := importInto(t, v3FileOf(t, func(cfg, tile map[string]interface{}) {
+	damaged := map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}
+	file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
 		tile["iconUrl"] = "/icons/hidden-r14.png"
 		tile["noIcon"] = true
-		cfg["assets"] = map[string]interface{}{"/icons/hidden-r14.png": map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}}
-	}), nil)
-	unused, failed := stringsOf(res["assetsUnused"]), stringsOf(res["assetsFailed"])
-	for _, l := range unused {
+		cfg["assets"] = map[string]interface{}{"/icons/hidden-r14.png": damaged}
+	})
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, res := newClient(t, router).importFile(file)
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	const tidy = "Tidy-up: 3 settings left over from HOPS 2, which HOPS 3 never used, were removed from your dashboards. Nothing you see has changed. Nothing to do."
+	want := []string{`Dashboard "First", tab "Tab": the tile "Example" in the folder "Group" had its icon saved, though it never showed ` +
+		`("No icon" was on), so it was removed. The tile looks exactly as before. Nothing to do.`, tidy}
+	nothing := stringsOf(res["changesNothingToDo"])
+	for _, l := range nothing {
 		t.Logf("IMPORT line (a picture only a No icon tile holds, under Nothing to do): %s", l)
 	}
-	want := `The icon "hidden-r14.png" couldn't be added: its copy in the file is damaged. Nothing you imported shows it, so nothing you see is missing. Nothing to do.`
-	if len(failed) != 0 || len(unused) != 1 || unused[0] != want {
-		t.Errorf("failed %q\nunused %q\nwant %q", failed, unused, want)
+	if strings.Join(nothing, "\n") != strings.Join(want, "\n") {
+		t.Errorf("Nothing to do:\n got %q\nwant %q", nothing, want)
+	}
+	if got := append(stringsOf(res["notCarried"]), stringsOf(res["changes"])...); len(got) != 0 {
+		t.Errorf("a picture that never shows is under Check these: %q", got)
 	}
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (a picture only a No icon tile holds): %s", msg)
-	if !strings.Contains(msg, "1 picture from the file couldn't be added, but nothing you imported shows it; it is listed below, under Nothing to do.") {
+	if msg != `From a HOPS 3 export: added 1 dashboard, "First". 2 parts of the file couldn't come across as they were, and need nothing from you; each is listed below, under Nothing to do.` {
 		t.Errorf("message: %q", msg)
 	}
-	// Each hidden kind: a folder whose icon doesn't show, and a background set to what's behind.
-	doc := []configdoc.Obj{{"id": "d", "name": "Home", "tabs": []any{configdoc.Obj{"id": "t", "name": "Main",
-		"background": configdoc.Obj{"type": "image", "value": "/backgrounds/behind.jpg", "inherit": true},
-		"root": configdoc.Obj{"children": []any{
-			configdoc.Obj{"id": "f", "kind": "folder", "name": "Tools", "iconUrl": "/icons/fold.png", "showTitle": false,
-				"content": configdoc.Obj{"children": []any{}}},
-			configdoc.Obj{"id": "f2", "kind": "folder", "name": "Own", "iconUrl": "/icons/own.png", "showTitle": false, "minimisedIcon": "own",
-				"content": configdoc.Obj{"children": []any{}}},
-		}}}}}}
-	for p, hidden := range map[string]bool{"/backgrounds/behind.jpg": true, "/icons/fold.png": true, "/icons/own.png": false} {
-		line, used := assetFailLine(p, assetDamaged, pictureUses(doc, p))
-		which := "a picture held where it shows"
-		if hidden {
-			which = "a picture held only where it doesn't show, under Nothing to do"
-		}
-		t.Logf("IMPORT line (%s): %s", which, line)
-		if used == hidden || hidden != strings.HasSuffix(line, " Nothing you imported shows it, so nothing you see is missing. Nothing to do.") {
-			t.Errorf("%s (hidden %v): used %v, %q", p, hidden, used, line)
-		}
+	if got := tablesPreviewOf(t, file); len(got) != 0 {
+		t.Errorf("the preview lists a picture that never shows: %q", got)
 	}
-	if refs := collectLocalAssetRefs(configdoc.Obj{"dashboards": []any{doc[0]}}); len(refs) != 3 {
-		t.Errorf("the export must still carry every held picture: %q", refs)
+
+	// Each hidden kind: a folder whose icon doesn't show (its title hidden), and a tab background set to what's behind;
+	// the same folder showing its own icon when closed holds it where it shows, so it is under Check these.
+	for _, own := range []bool{false, true} {
+		file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
+			dash := cfg["dashboards"].([]interface{})[0].(map[string]interface{})
+			tab := dash["tabs"].([]interface{})[0].(map[string]interface{})
+			tab["background"] = map[string]interface{}{"type": "image", "value": "/backgrounds/behind.jpg", "inherit": true}
+			folder := rootOf(dash)["children"].([]interface{})[0].(map[string]interface{})
+			folder["iconUrl"], folder["showTitle"] = "/icons/fold.png", false
+			if own {
+				folder["minimisedIcon"] = "own"
+			}
+			cfg["assets"] = map[string]interface{}{"/icons/fold.png": damaged, "/backgrounds/behind.jpg": damaged}
+		})
+		_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+		code, res := newClient(t, router).importFile(file)
+		if code != 200 {
+			t.Fatalf("import: %d %v", code, res)
+		}
+		const tab = `Dashboard "First", tab "Tab": the tab's background had `
+		want := []string{
+			tab + `its kind saved, though it never showed (it was set to "Use what's behind"), so it was removed. The tab looks exactly as before. Nothing to do.`,
+			tab + `its image or colour saved, though it never showed (it was set to "Use what's behind"), so it was removed. The tab looks exactly as before. Nothing to do.`,
+		}
+		var check []string
+		if own {
+			check = []string{`The icon "fold.png" couldn't be added: its copy in the file is damaged. Dashboard "First", tab "Tab": the folder "Group" now shows HOPS's plain icon. ` +
+				iconUpload + "the folder's pencil, and click Edit icon."}
+		} else {
+			want = append(want, `Dashboard "First", tab "Tab": the folder "Group" had its icon saved, though it never showed (its title is hidden, `+
+				`and closed it shows what's inside), so it was removed. The folder looks exactly as before. Nothing to do.`)
+		}
+		want = append(want, tidy)
+		nothing, failed := stringsOf(res["changesNothingToDo"]), stringsOf(res["notCarried"])
+		for _, l := range append(nothing, failed...) {
+			t.Logf("IMPORT line (a folder showing its own icon: %v): %s", own, l)
+		}
+		if strings.Join(nothing, "\n") != strings.Join(want, "\n") || strings.Join(failed, "\n") != strings.Join(check, "\n") {
+			t.Errorf("own icon %v:\n nothing %q\n want %q\n check %q\n want %q", own, nothing, want, failed, check)
+		}
 	}
 }
 
-// R13-9: forEachPictureRef finds every picture address a dashboard holds, in every field that can hold one, and the
-// Settings usage walks (icons and backgrounds) find the same set, so the walks can't drift apart silently.
+// R13-9: every field of a dashboard that can hold a picture is found, so no walk can drift apart silently.
+//
+// Phase 3.9 b12n: on the tables there is one walk an import takes: the conversion (store.ConvertAny), which brings in or
+// lists each picture where it is used, and the export reads the pictures from the rows it saved. Ported: a 3.x file
+// whose every picture field holds a picture of the file, each damaged, so each must come back by name in exactly one
+// line (Check these, or Nothing to do for the script tile left out with its computer not paired here). Retired: the
+// old document walks it compared (collectLocalAssetRefs, forEachPictureRef: the old export and import, gone with
+// b12d); the Settings usage walks of the old document (iconUsageByURL, backgroundUsageWith) are the old Settings
+// code's, judged with it.
 func TestEveryWalkOfPicturesFindsTheSamePlaces(t *testing.T) {
 	bg := func(p string) configdoc.Obj { return configdoc.Obj{"type": "image", "value": p} }
-	dash := configdoc.Obj{"id": "d", "name": "Home", "path": "/home", "background": bg("/backgrounds/dash.jpg"),
-		"tabs": []any{configdoc.Obj{"id": "t", "name": "Main", "iconUrl": "/icons/tab.png", "background": bg("/backgrounds/tab.jpg"),
-			"root": configdoc.Obj{"children": []any{
-				configdoc.Obj{"id": "a", "kind": "tile", "name": "Router", "url": "https://r.example", "iconUrl": "/icons/tile.png"},
-				configdoc.Obj{"id": "n", "kind": "tile", "type": "note", "name": "Read me", "iconUrl": "/icons/note.png"},
-				configdoc.Obj{"id": "s", "kind": "tile", "type": "sshScript", "name": "Reboot", "iconUrl": "/icons/script.png"},
-				configdoc.Obj{"id": "f1", "kind": "folder", "name": "Outer", "iconUrl": "/icons/outer.png", "background": bg("/backgrounds/outer.jpg"),
-					"content": configdoc.Obj{"children": []any{
-						configdoc.Obj{"id": "f2", "kind": "folder", "name": "Inner", "iconUrl": "/icons/inner.png",
-							"background": configdoc.Obj{"type": "slideshow", "images": []any{"/backgrounds/s1.jpg", "/backgrounds/s2.jpg"}},
-							"content": configdoc.Obj{"children": []any{
-								configdoc.Obj{"id": "deep", "kind": "tile", "name": "Deep", "url": "https://d.example", "iconUrl": "/icons/deep.png"},
-							}}},
-					}}},
-			}}}}}
-	doc := configdoc.Obj{"dashboards": []any{dash}}
-	refs := collectLocalAssetRefs(doc)
-	set := func(l []string) string {
-		m := map[string]bool{}
-		for _, s := range l {
-			m[s] = true
-		}
-		out := make([]string, 0, len(m))
-		for s := range m {
-			out = append(out, s)
-		}
-		sort.Strings(out)
-		return strings.Join(out, " ")
+	at := func(x, y, w, h int) configdoc.Obj { return configdoc.Obj{"x": x, "y": y, "w": w, "h": h} }
+	folder := func(id, name, icon string, background configdoc.Obj, children ...any) configdoc.Obj {
+		return configdoc.Obj{"kind": "folder", "id": id, "name": name, "iconUrl": icon, "background": background,
+			"display": "expanded", "size": "medium", "contentSize": "medium", "showTitle": true,
+			"content": configdoc.Obj{"children": children}}
 	}
-	// (a) Every string of the document that is a picture address, found without any walker (the dashboard's own
-	// address, "path", is an address of a page, not a picture).
+	outer := folder("f1", "Outer", "/icons/outer.png", bg("/backgrounds/outer.jpg"),
+		folder("f2", "Inner", "/icons/inner.png", configdoc.Obj{"type": "slideshow", "images": []any{"/backgrounds/s1.jpg", "/backgrounds/s2.jpg"}},
+			configdoc.Obj{"kind": "tile", "id": "deep", "name": "Deep", "url": "https://d.example", "iconUrl": "/icons/deep.png", "size": "medium"}))
+	outer["placement"] = at(0, 2, 12, 6)
+	dash := configdoc.Obj{"id": "d", "name": "Home", "path": "/home", "order": 0, "background": bg("/backgrounds/dash.jpg"),
+		"tabs": []any{configdoc.Obj{"id": "t", "name": "Main", "order": 0, "iconUrl": "/icons/tab.png", "background": bg("/backgrounds/tab.jpg"),
+			"root": configdoc.Obj{"columns": 24, "children": []any{
+				configdoc.Obj{"kind": "tile", "id": "a", "name": "Router", "url": "https://r.example", "iconUrl": "/icons/tile.png", "size": "medium", "placement": at(0, 0, 2, 2)},
+				configdoc.Obj{"kind": "tile", "id": "n", "type": "note", "name": "Read me", "iconUrl": "/icons/note.png", "size": "medium", "placement": at(2, 0, 2, 2)},
+				configdoc.Obj{"kind": "tile", "id": "s", "type": "sshScript", "name": "Reboot", "iconUrl": "/icons/script.png", "size": "medium", "placement": at(4, 0, 2, 2)},
+				outer,
+			}}}}}
+	names := []string{"dash.jpg", "tab.png", "tab.jpg", "tile.png", "note.png", "script.png", "outer.png", "outer.jpg", "inner.png", "s1.jpg", "s2.jpg", "deep.png"}
+	assets := map[string]interface{}{}
 	var all []string
 	var walk func(v any)
 	walk = func(v any) {
@@ -291,32 +291,35 @@ func TestEveryWalkOfPicturesFindsTheSamePlaces(t *testing.T) {
 				walk(e)
 			}
 		case string:
-			if isLocalAssetRef(x) {
+			if strings.HasPrefix(x, "/icons/") || strings.HasPrefix(x, "/backgrounds/") {
 				all = append(all, x)
+				assets[x] = map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}
 			}
 		}
 	}
-	walk(doc)
-	if len(all) != 12 {
-		t.Fatalf("the fixture holds %d picture addresses, want 12: %q", len(all), all)
+	walk(dash)
+	if len(all) != len(names) {
+		t.Fatalf("the fixture holds %d picture addresses, want %d: %q", len(all), len(names), all)
 	}
-	if set(all) != set(refs) {
-		t.Errorf("the export's walk misses pictures:\n every %s\n walk  %s", set(all), set(refs))
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	code, res := newClient(t, h).importFile(picturesExport(t, []configdoc.Obj{dash}, assets, nil))
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, res)
 	}
-	// (b) The Settings usage walks (icons by address, backgrounds by address, reading every stored background picture).
-	var usage []string
-	for u := range iconUsageByURL(doc) {
-		if isLocalAssetRef(u) {
-			usage = append(usage, u)
+	lines := append(stringsOf(res["notCarried"]), stringsOf(res["notCarriedNothingToDo"])...)
+	for _, l := range lines {
+		t.Logf("IMPORT line (every picture field): %s", l)
+	}
+	for _, n := range names {
+		found := 0
+		for _, l := range lines {
+			if strings.Contains(l, `"`+n+`"`) {
+				found++
+			}
 		}
-	}
-	for u := range backgroundUsageWith(doc, storedBackgroundPictures) {
-		if isLocalAssetRef(u) {
-			usage = append(usage, u)
+		if found != 1 {
+			t.Errorf("%q is named in %d lines, want 1", n, found)
 		}
-	}
-	if set(usage) != set(refs) {
-		t.Errorf("the usage walks and the one walk differ:\n usage %s\n walk  %s", set(usage), set(refs))
 	}
 }
 
