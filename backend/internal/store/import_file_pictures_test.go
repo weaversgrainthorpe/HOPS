@@ -28,8 +28,8 @@ func TestImportTooBigPictureIsSaidWithItsKindsLimit(t *testing.T) {
 	}
 	got := TooBigPreviewLines([]ImportFilePicture{icon, bg, noKind})
 	want := []string{
-		`1 icon in the file is bigger than the 10 MB HOPS takes for an icon in an import: "huge.png". The import lists where it is used and what to do.`,
-		`2 backgrounds in the file are bigger than the 100 MB HOPS takes for a background in an import: "big.jpg" and "wide.jpg". The import lists where each is used and what to do.`,
+		`1 icon in the file is bigger than the 10 MB HOPS takes for an icon in an import: "huge.png". If you bring in a dashboard that uses it, the import lists where it is used and what to do.`,
+		`2 backgrounds in the file are bigger than the 100 MB HOPS takes for a background in an import: "big.jpg" and "wide.jpg". If you bring in a dashboard that uses one, the import lists where each is used and what to do.`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("preview:\n got %q\nwant %q", got, want)

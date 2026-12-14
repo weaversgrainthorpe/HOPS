@@ -27,7 +27,7 @@ func TestImportV2SettingsThatNeedNothingAreUnderNothingToDo(t *testing.T) {
 	// The HOPS on the tables holds "Home", so the file's comes in beside it; HOPS 2's leftovers are the upgrade's
 	// Tidy-up line (decision b4), counted after HOPS 2's settings.
 	const tidyUp = ` 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.`
-	want := `From a HOPS 2 export: added 2 dashboards, "Home (2)" (at /home-2, because "Home" is already taken), "Work". 1 of ` +
+	want := `From a HOPS 2 export: added 2 dashboards, "Home (2)" (at /home-2, because "Home" is already taken by your dashboard "Home"; its address has the same number), "Work". 1 of ` +
 		`HOPS 2's settings in the file has no place in HOPS 3 and changes nothing you see; it is listed below, under Nothing to do.` + tidyUp
 	if msg := res["message"].(string); msg != want {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
@@ -39,7 +39,7 @@ func TestImportV2SettingsThatNeedNothingAreUnderNothingToDo(t *testing.T) {
 	if n, m := len(stringsOf(res["notCarried"])), len(stringsOf(res["v2NothingToDo"])); n != 3 || m != 1 {
 		t.Errorf("notCarried %d, v2NothingToDo %d; want 3 and 1", n, m)
 	}
-	want = `From a HOPS 2 export: added 2 dashboards, "Home (2)" (at /home-2, because "Home" is already taken), "Work". 3 of ` +
+	want = `From a HOPS 2 export: added 2 dashboards, "Home (2)" (at /home-2, because "Home" is already taken by your dashboard "Home"; its address has the same number), "Work". 3 of ` +
 		`HOPS 2's settings in the file have no place in HOPS 3, so they weren't imported; each is listed below, under Check ` +
 		`these, with what to do instead. 1 of HOPS 2's settings in the file has no place in HOPS 3 and changes nothing you ` +
 		`see; it is listed below, under Nothing to do.` + tidyUp
@@ -251,7 +251,7 @@ func TestImportTablesTooBigPictureIsInThePreview(t *testing.T) {
 			"/backgrounds/wide.png": map[string]interface{}{"data": base64.StdEncoding.EncodeToString(append(distinctPNG(t, 7), make([]byte, 11<<20)...))},
 		}
 	})
-	want := `1 icon in the file is bigger than the 10 MB HOPS takes for an icon in an import: "huge.png". The import lists where it is used and what to do.`
+	want := `1 icon in the file is bigger than the 10 MB HOPS takes for an icon in an import: "huge.png". If you bring in a dashboard that uses it, the import lists where it is used and what to do.`
 	if got := tablesPreviewOf(t, file); len(got) != 1 || got[0] != want {
 		t.Errorf("preview:\n got %q\nwant [%q]", got, want)
 	}

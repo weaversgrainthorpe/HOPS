@@ -56,9 +56,8 @@ export interface ImportPreviewRow {
   clash: ImportClash | null;
   /** Which of its fields HOPS doesn't recognise (they are imported, but not used); absent when none. */
   unknownFields?: string;
-  /** Where it will be once added, when its own address is taken or is a HOPS page; and by what. */
-  movesTo?: string;
-  takenBy?: string;
+  /** What it will be called and where once added, and why, when its own name or address is taken or is a HOPS page (one sentence). */
+  addsAs?: string;
   /** Its pictures on other sites that will be copied into HOPS as it is imported. */
   copyBackgrounds?: number;
   copyIcons?: number;
@@ -69,6 +68,11 @@ export interface ImportPreviewRow {
 /** The clash each dashboard had when checked ('' for none), sent with the choices. */
 export function importTargets(rows: readonly ImportPreviewRow[]): string[] {
   return rows.map((r) => r.clash?.id ?? '');
+}
+
+/** The name the preview showed for each dashboard of the file, sent with the choices. */
+export function importNames(rows: readonly ImportPreviewRow[]): string[] {
+  return rows.map((r) => r.name);
 }
 
 /** The revision of each clash when checked (0 for none), sent with the choices. */

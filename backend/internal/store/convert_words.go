@@ -724,6 +724,14 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, pic+" used "+usedWhat(c.Field)+" that HOPS couldn't find among its files, so it "+
 			"was removed and "+showsNow(c)+". "+chooseAnother(c))
 	case ChangePictureUnusable:
+		if c.beforeImport { // an import's preview: a picture kept inside the file's address (data:), told before it
+			now := "can't be read"
+			if c.Reason == reasonTooBig {
+				now = "is bigger than HOPS takes"
+			}
+			return lineAt(c.Place, pic+" uses "+usedWhat(c.Field)+" kept inside the file that "+now+". If you bring in "+
+				"its dashboard, the import removes it and lists what shows instead and what to do")
+		}
 		why := "wasn't a picture HOPS can use"
 		switch c.Reason {
 		case reasonUnreadable:

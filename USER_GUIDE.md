@@ -3520,8 +3520,9 @@ HOPS works out the format by itself.
      browser (see
      [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
    - Any other: **Add** or **Skip**. So you can take just part of an
-     **Export all** file. If its address is already used (or is one of
-     HOPS's own pages), the dialog says where it will be instead.
+     **Export all** file. If its name or address is already taken (or its
+     address is one of HOPS's own pages), the dialog says what it will be
+     called and where, and why.
 
    If every dashboard is set to Skip, there is nothing to import, and the
    dialog says so.
@@ -3547,10 +3548,15 @@ Good to know:
   doesn't know (from a newer or changed version, say), they aren't kept.
   HOPS lists them for each dashboard before the import, as settings it won't
   keep, and again in the result: nothing you see changes.
-- **Paths.** Kept where they are free. If a path is taken by a dashboard
-  you keep, the new one gets a suffix (`/home` becomes `/home-1`), and the
-  result says so beside its name: *"Home" (at /home-1, because /home is
-  already taken)*.
+- **Names and addresses.** Kept where they are free. If the name or the
+  address is already taken, by a dashboard you have or by another dashboard
+  in the file, the new one gets the next free number on both: "Home" at
+  `/home` becomes "Home (2)" at `/home-2`. The dialog says so before you
+  import, and the result says so beside its name, with the reason:
+  *"Home (2)" (at /home-2, because /home is already taken by your dashboard
+  "Main"; its name has the same number)*. A HOPS 2 dashboard, which had no
+  address of its own, comes in at the address it opened at in HOPS 2: `/`
+  followed by its id.
 - **What couldn't come across** is listed when the import finishes, so
   nothing is lost silently. Each line starts *Not brought in:* and names
   the tiles, folders or apps it is about. For example:

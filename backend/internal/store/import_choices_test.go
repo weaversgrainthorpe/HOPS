@@ -116,7 +116,7 @@ func TestImportPreviewChangesNothing(t *testing.T) {
 		t.Fatalf("Home's row %+v (match %+v), want a match with Home here at its revision", home, home.Match)
 	}
 	films := p.Dashboards[1]
-	if films.Match != nil || films.AddsAs == nil || *films.AddsAs != (ImportPlaced{Name: "Films (2)", Path: "/media-2", TakenBy: "Media"}) {
+	if films.Match != nil || films.AddsAs == nil || *films.AddsAs != (ImportPlaced{Name: "Films (2)", Path: "/media-2", ImportTaken: ImportTaken{PathTaken: true, PathTakenBy: "Media"}}) {
 		t.Fatalf("Films' row %+v (adds as %+v), want no match, added as Films (2) at /media-2 (Media has /media)", films, films.AddsAs)
 	}
 	office2 := p.Dashboards[2]

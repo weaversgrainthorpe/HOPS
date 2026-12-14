@@ -183,14 +183,48 @@ func TooBigPreviewLines(pics []ImportFilePicture) []string {
 			continue
 		}
 		limit := " bigger than the " + mbWords(maxDataPicture(k.list)) + " HOPS takes for " + k.kind + " in an import"
-		each := "each"
-		if len(names) == 1 {
-			each = "it"
-		}
 		out = append(out, counted.Words(len(names), k.one+limit, k.many+limit)+": "+joinAnd(names)+
-			". The import lists where "+each+" is used and what to do.")
+			ImportListsWhere(len(names), "what to do"))
 	}
 	return out
+}
+
+// DamagedPreviewLines are the preview's lines for the pictures an older file carries that the import can't add because
+// their copy in the file is damaged or empty, or the file names them in a way HOPS can't use: one line for each
+// reason, counted, each picture named by its file name, once, the reason as the import's line says it
+// (filePictureWhy); none for none.
+func DamagedPreviewLines(pics []ImportFilePicture) []string {
+	var out []string
+	var reasons []string
+	names := map[string][]string{}
+	for _, p := range pics {
+		why := filePictureWhy(p.Why, p.list())
+		if _, ok := names[why]; !ok {
+			reasons = append(reasons, why)
+		}
+		if n := quotedText(p.name()); !slices.Contains(names[why], n) {
+			names[why] = append(names[why], n)
+		}
+	}
+	for _, why := range reasons {
+		n := names[why]
+		reason := "The reason for each: "
+		if len(n) == 1 {
+			reason = "The reason: "
+		}
+		out = append(out, counted.Words(len(n), "picture in the file", "pictures in the file")+" can't be added: "+
+			joinAnd(n)+". "+reason+why+ImportListsWhere(len(n), "what to do"))
+	}
+	return out
+}
+
+// ImportListsWhere ends a preview line about n pictures (", the import lists where it is used and <then>."): the
+// import lists one only where a dashboard it brings in uses it, and the preview doesn't know the choices yet.
+func ImportListsWhere(n int, then string) string {
+	if n == 1 {
+		return ". If you bring in a dashboard that uses it, the import lists where it is used and " + then + "."
+	}
+	return ". If you bring in a dashboard that uses one, the import lists where each is used and " + then + "."
 }
 
 // ImportRefusedPicture is a picture of the file that an upload's checks refuse (upload_checks.go), for the preview: the
@@ -275,12 +309,12 @@ func RefusedPreviewLines(pics []ImportRefusedPicture) []string {
 		}
 		for _, why := range reasons {
 			n := names[why]
-			reason, each := "The reason for each: ", "each"
+			reason := "The reason for each: "
 			if len(n) == 1 {
-				reason, each = "The reason: ", "it"
+				reason = "The reason: "
 			}
 			out = append(out, counted.Words(len(n), k.one, k.many)+" can't be added: "+joinAnd(n)+". "+reason+why+
-				". The import lists where "+each+" is used and what to do.")
+				ImportListsWhere(len(n), "what to do"))
 		}
 	}
 	return out

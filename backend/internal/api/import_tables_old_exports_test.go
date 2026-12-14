@@ -291,7 +291,7 @@ func TestImportTablesUnusedPicturesThatCouldntBeAdded(t *testing.T) {
 		t.Fatalf("HOPS 2 import: %d %v", code, resp)
 	}
 	msg, _ = resp["message"].(string)
-	if !strings.Contains(msg, ", because ") || !strings.Contains(msg, " is already taken)") || strings.Contains(msg, "internal names") {
+	if !strings.Contains(msg, ", because ") || !strings.Contains(msg, " is already taken by your dashboard \"Home\"; its name has the same number)") || strings.Contains(msg, "internal names") {
 		t.Errorf("the new address isn't said: %q", msg)
 	}
 	if u := stringsOf(resp["notCarriedNothingToDo"]); len(u) != 1 || !strings.Contains(u[0], "x.png") {
@@ -364,28 +364,28 @@ func TestImportTablesNewAddressIsInBracketsAfterTheOneName(t *testing.T) {
 	}
 	own := exportOf(t, r, "d1")
 	check("HOPS 3, with the dialog's choices", importWith(t, c, own)["message"].(string),
-		`From a HOPS 3 export: kept both, the new one is "Home (2)" (at /d1-2, because /d1 is already taken).`)
+		`From a HOPS 3 export: kept both, the new one is "Home (2)" (at /d1-2, because /d1 is already taken by your dashboard "Home").`)
 	_, res := c.importFile(own)
 	check("HOPS 3, without choices", res["message"].(string),
-		`From a HOPS 3 export: added 1 dashboard, "Home (3)" (at /d1-3, because "Home" and /d1 are already taken).`)
+		`From a HOPS 3 export: added 1 dashboard, "Home (3)" (at /d1-3, because "Home" and /d1 are already taken by your dashboard "Home").`)
 
 	solo := v2File(v2Dash("solo", "Solo", "/solo"))
 	check("HOPS 2, with the dialog's choices", importWith(t, c, solo)["message"].(string), `From a HOPS 2 export: added 1 dashboard, "Solo".`)
 	_, res = c.importFile(solo)
 	check("HOPS 2, without choices", res["message"].(string),
-		`From a HOPS 2 export: added 1 dashboard, "Solo (2)" (at /solo-2, because "Solo" and /solo are already taken).`)
+		`From a HOPS 2 export: added 1 dashboard, "Solo (2)" (at /solo-2, because "Solo" and /solo are already taken by your dashboard "Solo").`)
 	check("HOPS 2, with the dialog's choices, its address taken",
 		importWith(t, c, v2File(v2Dash("solo2", "Solo two", "/solo")))["message"].(string),
-		`From a HOPS 2 export: added 1 dashboard, "Solo two (3)" (at /solo-3, because /solo is already taken).`)
+		`From a HOPS 2 export: added 1 dashboard, "Solo two (3)" (at /solo-3, because /solo is already taken by your dashboard "Solo"; its name has the same number).`)
 	_, res = c.importFile(v2File(v2Dash("solo3", "Solo", "/elsewhere")))
 	check("HOPS 2, its name taken", res["message"].(string),
-		`From a HOPS 2 export: added 1 dashboard, "Solo (3)" (at /elsewhere-3, because "Solo" is already taken).`)
+		`From a HOPS 2 export: added 1 dashboard, "Solo (3)" (at /elsewhere-3, because "Solo" is already taken by your dashboard "Solo"; its address has the same number).`)
 	_, res = c.importFile(v2File(v2Dash("h2", "House", "/d1"), v2Dash("w", "Work", "/work")))
 	check("HOPS 2, two dashboards, one address taken", res["message"].(string),
-		`From a HOPS 2 export: added 2 dashboards, "House (4)" (at /d1-4, because /d1 is already taken), "Work".`)
+		`From a HOPS 2 export: added 2 dashboards, "House (4)" (at /d1-4, because /d1 is already taken by your dashboard "Home"; its name has the same number), "Work".`)
 	_, res = c.importFile(v2File(v2Dash("s", "Settings", "/settings")))
 	check("HOPS 2, a HOPS page's address", res["message"].(string),
-		`From a HOPS 2 export: added 1 dashboard, "Settings (2)" (at /settings-2, because /settings is a HOPS page).`)
+		`From a HOPS 2 export: added 1 dashboard, "Settings (2)" (at /settings-2, because /settings is a HOPS page; its name has the same number).`)
 }
 
 // The preview says where a dashboard whose address is taken goes, and by what (one of yours, or a HOPS page), and the
@@ -400,10 +400,11 @@ func TestImportTablesPreviewSaysWhereATakenAddressGoes(t *testing.T) {
 	}
 	rows := prev["dashboards"].([]any)
 	r0, r1 := rows[0].(map[string]any), rows[1].(map[string]any)
-	if r0["movesTo"] != "/d1-2" || !strings.HasPrefix(fmt.Sprint(r0["takenBy"]), "your dashboard") {
+	// What it will be called and where, and why: the clash rule moves the name with the address.
+	if r0["addsAs"] != `/d1 is already taken by your dashboard "Home", so it will be "Fresh name (2)" at /d1-2.` {
 		t.Errorf("taken address: %v", r0)
 	}
-	if r1["movesTo"] != "/settings-2" || r1["takenBy"] != "a HOPS page" {
+	if r1["addsAs"] != `/settings is a HOPS page, so it will be "Settings page (2)" at /settings-2.` {
 		t.Errorf("HOPS page address: %v", r1)
 	}
 	code, res := c.importFileWith(file, map[string]string{"choices": `["add","add"]`, "targets": `["",""]`})
@@ -412,11 +413,11 @@ func TestImportTablesPreviewSaysWhereATakenAddressGoes(t *testing.T) {
 	}
 	got := map[string]bool{}
 	for _, d := range fileDashboards(exportAllOf(t, r)) {
-		got[fmt.Sprint(d.(map[string]any)["path"])] = true
+		got[fmt.Sprint(d.(map[string]any)["name"])+" at "+fmt.Sprint(d.(map[string]any)["path"])] = true
 	}
-	for _, row := range []map[string]any{r0, r1} {
-		if !got[fmt.Sprint(row["movesTo"])] {
-			t.Errorf("the preview said %v, the import put it elsewhere: %v", row["movesTo"], got)
+	for _, want := range []string{"Fresh name (2) at /d1-2", "Settings page (2) at /settings-2"} {
+		if !got[want] {
+			t.Errorf("the preview said %q, the import put it elsewhere: %v", want, got)
 		}
 	}
 	if got["/settings"] {

@@ -8,7 +8,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import { importConfig, previewImport, httpStatusOf } from '$lib/utils/api';
   import {
-    importProblems, importNotes, importNothingToDo, initialChoices, choicesReady, allSkipped, previewReading, importingText, copyInFor, copyInLine, importFileDescription, importTargets, importRevisions,
+    importProblems, importNotes, importNothingToDo, initialChoices, choicesReady, allSkipped, previewReading, importingText, copyInFor, copyInLine, importFileDescription, importTargets, importRevisions, importNames,
     type ImportChoice, type ImportPreview
   } from '$lib/utils/importResult';
   import { sizeText } from '$lib/backgrounds/backgroundManage';
@@ -119,7 +119,7 @@
       const result = await importConfig(
         selectedFile,
         preview
-          ? { autoMatchIcons, choices: choices as ImportChoice[], targets: importTargets(preview.dashboards), revisions: importRevisions(preview.dashboards) }
+          ? { autoMatchIcons, choices: choices as ImportChoice[], targets: importTargets(preview.dashboards), revisions: importRevisions(preview.dashboards), names: importNames(preview.dashboards) }
           : { autoMatchIcons }
       );
       // The server's message names every dashboard and what was done with it, once (review 3.6c list r9, R9-3).
@@ -324,8 +324,8 @@
             {:else}
               <fieldset class="row-choice">
                 <legend>New here: no dashboard has this name.</legend>
-                {#if row.movesTo}
-                  <p class="row-unknown" data-testid="import-row-moves">Its address {row.path} is used by {row.takenBy}, so it will be at {row.movesTo}.</p>
+                {#if row.addsAs}
+                  <p class="row-unknown" data-testid="import-row-moves">{row.addsAs}</p>
                 {/if}
                 <label>
                   <input type="radio" name="choice-{i}" value="add" bind:group={choices[i]} />

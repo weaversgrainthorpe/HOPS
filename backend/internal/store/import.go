@@ -122,11 +122,10 @@ type ImportCategoryNoIcon struct {
 type DashboardImported struct {
 	ID, Name, Path string
 	Usual          string // its name in the file: not Name when the clash rule renamed it
-	// UsualPath: its address in the file, not Path when the clash rule moved it; NameTaken and PathTaken: whether its
-	// own name and address were already taken; Page: the HOPS page its own address is ("/settings"), or "".
-	UsualPath            string
-	NameTaken, PathTaken bool
-	Page                 string
+	// UsualPath: its address in the file, not Path when the clash rule moved it; ImportTaken: why its own name and
+	// address weren't kept.
+	UsualPath string
+	ImportTaken
 	// Did: ImportAdd, ImportKeepBoth or ImportReplace (with no choices, every one is ImportAdd).
 	Did ImportDo
 	// Replaced: for ImportReplace, the name the replaced dashboard had here.
@@ -403,6 +402,8 @@ type importer struct {
 	// the tiles it leaves as they are (import_icons.go).
 	matcher   *IconMatcher
 	keptPlain map[*Item]bool
+	// inFile: for an older file, each converted dashboard's place in the file (nil: the dashboards are in its order).
+	inFile []int
 }
 
 type madeCat struct {
@@ -893,7 +894,7 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 		}
 		im.noteMade(fileIDs, d)
 		row := DashboardImported{ID: d.ID, Name: d.Name, Path: d.Path, Usual: usual, UsualPath: usualPath, Tabs: len(d.Tabs),
-			Did: did, NameTaken: p.nameTaken, PathTaken: p.pathTaken, Page: p.page}
+			Did: did, ImportTaken: p.why}
 		if p.target != nil {
 			row.Replaced = p.target.Name
 		}

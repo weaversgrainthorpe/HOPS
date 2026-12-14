@@ -151,7 +151,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 	check := func(t *testing.T, resp map[string]interface{}, want string) {
 		t.Helper()
 		msg, _ := resp["message"].(string)
-		if !strings.Contains(msg, "(at "+want+", because ") || !strings.Contains(msg, "is a HOPS page)") {
+		if !strings.Contains(msg, "(at "+want+", because ") || !strings.Contains(msg, "is a HOPS page; its name has the same number)") {
 			t.Errorf("message does not report the rename to %s: %q", want, msg)
 		}
 		if n := pathMoves(resp); n != 1 {
@@ -191,7 +191,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 		d["name"] = "Admin Board"
 		pcode, prev := c.importFileWith(v3ExportOf(t, cfg), map[string]string{"preview": "true"})
 		if rows, _ := prev["dashboards"].([]any); pcode != 200 || len(rows) == 0 ||
-			rows[len(rows)-1].(map[string]any)["movesTo"] != "/Admin-2/x" {
+			rows[len(rows)-1].(map[string]any)["addsAs"] != `/admin is a HOPS page, so it will be "Admin Board (2)" at /Admin-2/x.` {
 			t.Errorf("preview: %d %v, want the last dashboard to move to /Admin-2/x", pcode, prev)
 		}
 		code, resp := c.importFile(v3ExportOf(t, cfg))
@@ -199,7 +199,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 			t.Fatalf("import: %d %v", code, resp)
 		}
 		msg := resp["message"].(string)
-		if !strings.Contains(msg, "\"Admin Board (2)\" (at /Admin-2/x, because /admin is a HOPS page)") {
+		if !strings.Contains(msg, "\"Admin Board (2)\" (at /Admin-2/x, because /admin is a HOPS page; its name has the same number)") {
 			t.Errorf("message: %q", msg)
 		}
 		if pathMoves(resp) != 1 {

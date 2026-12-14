@@ -61,8 +61,7 @@ type importTablesRow struct {
 	Path            string             `json:"path"`
 	Tabs            int                `json:"tabs"`
 	Clash           *importTablesClash `json:"clash"`
-	MovesTo         string             `json:"movesTo,omitempty"`
-	TakenBy         string             `json:"takenBy,omitempty"`
+	AddsAs          string             `json:"addsAs,omitempty"`
 	CopyBackgrounds int                `json:"copyBackgrounds"`
 	CopyIcons       int                `json:"copyIcons"`
 	IconsMatched    int                `json:"iconsMatched"`
@@ -130,8 +129,8 @@ func (r *Router) importOnTables(w http.ResponseWriter, req *http.Request, data [
 	writeJSON(w, resp)
 }
 
-// importTablesChoices reads the choices, targets and revisions fields (one each per dashboard of the file, in its
-// order, from the preview); nil when the request has none (every dashboard added).
+// importTablesChoices reads the choices, targets, revisions and names fields (one each per dashboard of the file, in
+// its order, from the preview); nil when the request has none (every dashboard added).
 func importTablesChoices(req *http.Request) ([]store.ImportChoice, *apiError) {
 	raw := req.FormValue("choices")
 	if raw == "" {
@@ -150,6 +149,10 @@ func importTablesChoices(req *http.Request) ([]store.ImportChoice, *apiError) {
 	if rv := req.FormValue("revisions"); rv != "" && json.Unmarshal([]byte(rv), &revisions) != nil {
 		return nil, newAPIError(http.StatusBadRequest, "Not imported: HOPS couldn't read your choices. Nothing was imported."+again)
 	}
+	var names []string // the name the preview showed for each, so a choice is never used for another dashboard
+	if n := req.FormValue("names"); n != "" && json.Unmarshal([]byte(n), &names) != nil {
+		return nil, newAPIError(http.StatusBadRequest, "Not imported: HOPS couldn't read your choices. Nothing was imported."+again)
+	}
 	out := make([]store.ImportChoice, len(cs))
 	if len(targets) != len(cs) {
 		// The preview gives each dashboard of the file its clash (or none): choices without them weren't made on
@@ -159,6 +162,9 @@ func importTablesChoices(req *http.Request) ([]store.ImportChoice, *apiError) {
 	for i, c := range cs {
 		out[i].Do = store.ImportDo(c)
 		out[i].Target = targets[i]
+		if i < len(names) {
+			out[i].Name = names[i]
+		}
 		if i < len(revisions) {
 			out[i].Revision = revisions[i]
 		}
@@ -243,14 +249,8 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 		if d.Match != nil {
 			row.Clash = &importTablesClash{ID: d.Match.ID, Name: d.Match.Name, Path: d.Match.Path, Revision: d.Match.Revision}
 		}
-		if d.AddsAs != nil && d.AddsAs.Path != d.Path {
-			row.MovesTo = d.AddsAs.Path
-			row.TakenBy = "another dashboard in the file"
-			if d.AddsAs.Page != "" {
-				row.TakenBy = "a HOPS page"
-			} else if d.AddsAs.TakenBy != "" {
-				row.TakenBy = fmt.Sprintf("your dashboard %q", d.AddsAs.TakenBy)
-			}
+		if d.AddsAs != nil {
+			row.AddsAs = addsAsWords(d.Name, d.Path, *d.AddsAs)
 		}
 		copyBg += row.CopyBackgrounds
 		copyIcons += row.CopyIcons
@@ -272,6 +272,8 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	check = append(check, lackingPicturesLine(p.Lacking)...)
 	check = append(check, builtInLackingLine(p.BuiltInLacking)...)
 	check = append(check, store.TooBigPreviewLines(p.TooBig)...)
+	check = append(check, store.DamagedPreviewLines(p.Damaged)...)
+	check = append(check, store.ImportPreviewLines(p.DataPictures)...)
 	check = append(check, store.RefusedPreviewLines(p.Refused)...)
 	check = append(check, store.RefusedAddressLines(p.RefusedAddresses, true)...)
 	if noFetch {
@@ -309,12 +311,8 @@ func lackingPicturesLine(names []string) []string {
 	if n == 0 {
 		return nil
 	}
-	each := "each"
-	if n == 1 {
-		each = "it"
-	}
 	return []string{counted.Words(n, "picture the dashboards use isn't in the file", "pictures the dashboards use aren't in the file") +
-		": " + joinNames(quoted(names)) + ". The import lists where " + each + " is used and what to do."}
+		": " + joinNames(quoted(names)) + store.ImportListsWhere(n, "what to do")}
 }
 
 // builtInLackingLine is the preview's line for the built-in pictures an older file's dashboards use that this version
@@ -324,13 +322,9 @@ func builtInLackingLine(names []string) []string {
 	if n == 0 {
 		return nil
 	}
-	each := "each"
-	if n == 1 {
-		each = "it"
-	}
 	return []string{counted.Words(n, "built-in picture the dashboards use isn't in this version of HOPS",
 		"built-in pictures the dashboards use aren't in this version of HOPS") + ": " + joinNames(quoted(names)) +
-		". The import lists where " + each + " is used and how to choose another."}
+		store.ImportListsWhere(n, "how to choose another")}
 }
 
 // lookOnlyNotCopiedWords says, in the look-only preview, why an older file's n pictures at other websites aren't
@@ -504,24 +498,69 @@ func importedDefaultView(v2 []configdoc.V2Global, im *store.Imported) *store.Imp
 }
 
 // importedAtWords is what goes in brackets after a dashboard's one quoted name when the clash rule gave it another
-// name or address (review 3.6c list r10, R10-1): where it is, and why, from what was taken; "" when it kept both. A
-// Keep both's name is taken by the choice itself, so only a taken address is its reason.
+// name or address (review 3.6c list r10, R10-1): where it is, and why, from what was really taken (takenWords); ""
+// when it kept both. The rule moves the name and the address together, so when only one was taken the other's number
+// is said too. A Keep both's name is taken by the choice itself, so only a taken address is its reason.
 func importedAtWords(d store.DashboardImported, keptBoth bool) string {
 	if d.Name == d.Usual && d.Path == d.UsualPath {
 		return ""
 	}
-	switch {
-	case d.Page != "":
-		return fmt.Sprintf(" (at %s, because %s is a HOPS page)", d.Path, d.Page)
-	case d.PathTaken && d.NameTaken && !keptBoth:
-		return fmt.Sprintf(" (at %s, because %q and %s are already taken)", d.Path, d.Usual, d.UsualPath)
-	case d.PathTaken:
-		return fmt.Sprintf(" (at %s, because %s is already taken)", d.Path, d.UsualPath)
-	case keptBoth:
-		return fmt.Sprintf(" (at %s)", d.Path)
-	default:
-		return fmt.Sprintf(" (at %s, because %q is already taken)", d.Path, d.Usual)
+	t := d.ImportTaken
+	if keptBoth {
+		t.NameTaken = false
 	}
+	why := takenWords(t, d.Usual, d.UsualPath)
+	switch {
+	case why == "":
+		return fmt.Sprintf(" (at %s)", d.Path)
+	case keptBoth:
+		return fmt.Sprintf(" (at %s, because %s)", d.Path, why)
+	case t.Page != "" || !t.NameTaken:
+		return fmt.Sprintf(" (at %s, because %s; its name has the same number)", d.Path, why)
+	case !t.PathTaken:
+		return fmt.Sprintf(" (at %s, because %s; its address has the same number)", d.Path, why)
+	}
+	return fmt.Sprintf(" (at %s, because %s)", d.Path, why)
+}
+
+// addsAsWords is the preview's line for a dashboard of the file (called name, at path) that Add puts at another name
+// and address (the clash rule): what it will be called and where, and why.
+func addsAsWords(name, path string, at store.ImportPlaced) string {
+	why := takenWords(at.ImportTaken, name, path)
+	if why == "" {
+		return fmt.Sprintf("It will be %q at %s.", at.Name, at.Path)
+	}
+	return fmt.Sprintf("%s, so it will be %q at %s.", strings.ToUpper(why[:1])+why[1:], at.Name, at.Path)
+}
+
+// takenWords is why the clash rule moved a dashboard called name at path, naming only what was really taken (its name,
+// its address, or both) and by what: a dashboard of yours, or another dashboard in the file; "" for nothing.
+func takenWords(t store.ImportTaken, name, path string) string {
+	if t.Page != "" {
+		return t.Page + " is a HOPS page"
+	}
+	by := func(inFile bool, yours string) string {
+		switch {
+		case inFile:
+			return "another dashboard in the file"
+		case yours != "":
+			return fmt.Sprintf("your dashboard %q", yours)
+		}
+		return "one of your dashboards"
+	}
+	switch {
+	case t.NameTaken && t.PathTaken:
+		byName, byPath := by(t.NameInFile, t.NameTakenBy), by(t.PathInFile, t.PathTakenBy)
+		if byName == byPath {
+			return fmt.Sprintf("%q and %s are already taken by %s", name, path, byName)
+		}
+		return fmt.Sprintf("%q is already taken by %s, and %s by %s", name, byName, path, byPath)
+	case t.NameTaken:
+		return fmt.Sprintf("%q is already taken by %s", name, by(t.NameInFile, t.NameTakenBy))
+	case t.PathTaken:
+		return fmt.Sprintf("%s is already taken by %s", path, by(t.PathInFile, t.PathTakenBy))
+	}
+	return ""
 }
 
 // listThing is "icon" or "background" for a list ("icons", "backgrounds").

@@ -137,7 +137,7 @@ func TestImport_V2FileWithChoices(t *testing.T) {
 	msg, _ := out["message"].(string)
 	t.Logf("IMPORT result (a HOPS 2 file, each choice): %s", msg)
 	wantMsg := `From a HOPS 2 export: added 1 dashboard, "Media"; replaced 1 dashboard, "home"; kept both, the new one is ` +
-		`"Second (2)" (at ` + kept.Path + `, because /second is already taken); skipped 1 dashboard, "Third"`
+		`"Second (2)" (at ` + kept.Path + `, because /second is already taken by your dashboard "Second"); skipped 1 dashboard, "Third"`
 	if !strings.HasPrefix(msg, wantMsg) {
 		t.Errorf("message:\n got %q\nwant prefix %q", msg, wantMsg)
 	}

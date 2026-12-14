@@ -248,7 +248,7 @@ func (im *importer) runOld(o *oldImport) error {
 	inFile := stringsIn(o.doc) // what the file's dashboards use, the skipped ones' too
 	// HOPS 2's settings, read from the whole file, so the Default view still names a dashboard the admin skipped.
 	v2 := configdoc.V2GlobalsNotCarried(o.doc)
-	o, err := im.oldOnlyChosen(o)
+	o, kept, err := im.oldOnlyChosen(o)
 	if err != nil {
 		return err
 	}
@@ -298,9 +298,22 @@ func (im *importer) runOld(o *oldImport) error {
 	// upgrade's; they are still recorded as removed (recordPictures, from conv.Changes).
 	im.out.Changes, im.out.FilePictures = filePictureChanges(changes)
 	im.out.PicturesUnreadable, im.out.MissingListDamaged = o.picsUnreadable, o.listDamaged
-	if im.opts.Choices != nil && len(conv.Dashboards) != len(im.opts.Choices) {
+	if len(conv.InFile) != len(kept) || (im.opts.Choices != nil && len(conv.Dashboards) != len(im.opts.Choices)) {
 		return failure(importFailed, "matching the choices to the converted dashboards",
-			fmt.Errorf("%d dashboards converted for %d choices", len(conv.Dashboards), len(im.opts.Choices)))
+			fmt.Errorf("%d dashboards converted for %d kept and %d choices", len(conv.Dashboards), len(kept), len(im.opts.Choices)))
+	}
+	// The conversion orders the dashboards by their order field, which a 3.0 or 3.1 file needn't have in its list's
+	// order: each choice goes with the dashboard from its place in the file, never the one at its place in that order.
+	im.inFile = make([]int, len(conv.InFile))
+	var paired []ImportChoice
+	for j, at := range conv.InFile {
+		im.inFile[j] = kept[at]
+		if im.opts.Choices != nil {
+			paired = append(paired, im.opts.Choices[at])
+		}
+	}
+	if im.opts.Choices != nil {
+		im.opts.Choices = paired
 	}
 	if im.matcher != nil {
 		im.keepIconsTheConversionChanged(conv.Dashboards, conv.Changes)

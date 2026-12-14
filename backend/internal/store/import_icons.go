@@ -2,13 +2,10 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"io/fs"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
@@ -165,26 +162,33 @@ func (im *importer) keepIconsNotPlainInFile(d *Dashboard) {
 // keepIconsTheConversionChanged: the tiles of ds whose icon the conversion listed (removed, couldn't read, not shown)
 // keep what it left them.
 func (im *importer) keepIconsTheConversionChanged(ds []*Dashboard, changes []Change) {
+	im.keptPlain = keptByConversion(ds, changes)
+}
+
+// keptByConversion is the tiles of ds whose icon the conversion listed (changes), which Auto-match leaves as they are.
+func keptByConversion(ds []*Dashboard, changes []Change) map[*Item]bool {
 	ids := map[string]bool{}
 	for _, c := range changes {
 		if c.ID != "" && (c.Field == "icon" || c.Field == "iconUrl") {
 			ids[c.ID] = true
 		}
 	}
-	im.keptPlain = map[*Item]bool{}
+	kept := map[*Item]bool{}
 	for _, d := range ds {
 		d.Walk(func(_ *Tab, _ []*Item, it *Item) {
 			if ids[it.ID] {
-				im.keptPlain[it] = true
+				kept[it] = true
 			}
 		})
 	}
+	return kept
 }
 
 // previewMatches counts, for the preview, the tiles of each dashboard auto-match would give an icon (nothing is
-// written): an export of this HOPS's by its model, an older file's in its current form (CurrentForm), by the same
-// rule. failed: the library couldn't be read (the counts are then 0).
-func previewMatches(ctx context.Context, q querier, out *ImportPreview, file *Export, current []any) {
+// written), by the import's own rule: an export of this HOPS's by its model; an older file's from the dry run's
+// converted dashboards (converted, in the file's order), which have already lost the tiles the import leaves out,
+// the tiles in kept keeping what the conversion left them. failed: the library couldn't be read (the counts are then 0).
+func previewMatches(ctx context.Context, q querier, out *ImportPreview, file *Export, converted []*Dashboard, kept map[*Item]bool) {
 	m, err := readIconLibrary(ctx, q)
 	if err != nil {
 		out.IconMatchFailed = "reading the icons to match: " + err.Error()
@@ -196,42 +200,7 @@ func previewMatches(ctx context.Context, q querier, out *ImportPreview, file *Ex
 		}
 		return
 	}
-	// A script tile whose computer isn't paired here is left out by the import (dropUnpairedScripts), so it isn't
-	// counted either: the preview's count is the import's.
-	paired := map[string]bool{}
-	pairedHere := func(computer string) bool {
-		ok, seen := paired[computer]
-		if !seen {
-			var one int
-			// A read that fails counts the tile: the import's own read then says what went wrong.
-			ok = !errors.Is(q.QueryRowContext(ctx, `SELECT 1 FROM helpers WHERE id = ?`, computer).Scan(&one), sql.ErrNoRows)
-			paired[computer] = ok
-		}
-		return ok
-	}
-	for i, x := range current {
-		d, _ := x.(configdoc.Obj)
-		n := 0
-		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, e configdoc.Obj) bool {
-			if e["kind"] != "tile" || e["type"] == "note" || e["noIcon"] == true {
-				return true
-			}
-			if configdoc.ItemKindOf(e) == "script" {
-				computer, _ := e["computer"].(string)
-				if !pairedHere(computer) {
-					return true
-				}
-			}
-			icon, _ := e["icon"].(string)
-			url, _ := e["iconUrl"].(string)
-			name, _ := e["name"].(string)
-			if strings.TrimSpace(url) == "" && PlainIcon(strings.TrimSpace(icon)) {
-				if _, ok := m.Match(name); ok {
-					n++
-				}
-			}
-			return true
-		})
-		out.Dashboards[i].IconsMatched = n
+	for i, d := range converted {
+		out.Dashboards[i].IconsMatched = matchIcons(m, d, kept, false)
 	}
 }

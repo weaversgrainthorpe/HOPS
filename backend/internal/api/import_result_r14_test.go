@@ -43,7 +43,7 @@ func TestImportPreviewSaysTheFilesPicturesCantBeRead(t *testing.T) {
 			tile["iconUrl"] = "/icons/lacking-r14.png"
 			cfg["missingAssets"] = []interface{}{map[string]interface{}{"reason": "x"}, map[string]interface{}{"path": "/icons/lacking-r14.png"}}
 		}, []string{wantPreviewListDamaged,
-			`1 picture the dashboards use isn't in the file: "lacking-r14.png". The import lists where it is used and what to do.`}},
+			`1 picture the dashboards use isn't in the file: "lacking-r14.png". If you bring in a dashboard that uses it, the import lists where it is used and what to do.`}},
 	} {
 		got := tablesPreviewOf(t, tablesV3FileOf(t, c.change))
 		if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
@@ -83,7 +83,7 @@ func TestAUsedPictureInNeitherListIsSaid(t *testing.T) {
 	if !strings.Contains(msg, "1 picture from the file couldn't be added; it is listed below, under Check these.") {
 		t.Errorf("built-in message: %q", msg)
 	}
-	if got := tablesPreviewOf(t, builtIn); len(got) != 1 || got[0] != `1 built-in picture the dashboards use isn't in this version of HOPS: "not-shipped-r14.svg". The import lists where it is used and how to choose another.` {
+	if got := tablesPreviewOf(t, builtIn); len(got) != 1 || got[0] != `1 built-in picture the dashboards use isn't in this version of HOPS: "not-shipped-r14.svg". If you bring in a dashboard that uses it, the import lists where it is used and how to choose another.` {
 		t.Errorf("built-in preview: %q", got)
 	}
 
@@ -105,7 +105,7 @@ func TestAUsedPictureInNeitherListIsSaid(t *testing.T) {
 	if got := stringsOf(res["notCarried"]); len(got) != 1 || got[0] != want {
 		t.Errorf("uploaded:\n got %q\nwant %q", got, want)
 	}
-	if got := tablesPreviewOf(t, ghost); len(got) != 1 || got[0] != `1 picture the dashboards use isn't in the file: "ghost.png". The import lists where it is used and what to do.` {
+	if got := tablesPreviewOf(t, ghost); len(got) != 1 || got[0] != `1 picture the dashboards use isn't in the file: "ghost.png". If you bring in a dashboard that uses it, the import lists where it is used and what to do.` {
 		t.Errorf("uploaded preview: %q", got)
 	}
 }

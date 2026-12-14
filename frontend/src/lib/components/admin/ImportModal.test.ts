@@ -99,7 +99,7 @@ describe('ImportModal', () => {
     expect(box).toHaveTextContent('From a HOPS 3 export: added 1 dashboard, "Garage"; kept both, the new one is "Home (2)".');
     expect(within(box).queryByTestId('import-summary')).not.toBeInTheDocument();
     expect(box.textContent!.match(/Garage/g)).toHaveLength(1);
-    expect(vi.mocked(api.importConfig).mock.calls[0][1]).toMatchObject({ choices: ['keep', 'add'], targets: ['d1', ''] });
+    expect(vi.mocked(api.importConfig).mock.calls[0][1]).toMatchObject({ choices: ['keep', 'add'], targets: ['d1', ''], names: ['Home', 'Garage'] });
     expect(onImportSuccess).toHaveBeenCalled();
     await new Promise((r) => setTimeout(r, 1700));
     expect(onClose).not.toHaveBeenCalled(); // the summary stays until closed
@@ -447,7 +447,7 @@ describe('ImportModal preview', () => {
     preview: true as const,
     kind: 'A Dashy file',
     counts: { dashboards: 1, tabs: 1, folders: 2, tiles: 8, notes: 0, fontAwesome: 4, otherIcons: 1, generic: 3, links: 2 },
-    dashboards: [{ index: 0, name: 'Dashy', path: '/home', tabs: 1, clash: null, movesTo: '/home-1', takenBy: 'your dashboard "Home"' }],
+    dashboards: [{ index: 0, name: 'Dashy', path: '/home', tabs: 1, clash: null, addsAs: '/home is already taken by your dashboard "Home", so it will be "Dashy (2)" at /home-2.' }],
     notCarried: ['2 icons used the solid style: the regular style isn\'t in Font Awesome Free: Docs, Support.']
   };
 
@@ -477,7 +477,7 @@ describe('ImportModal preview', () => {
     expect(bring).toHaveTextContent('2 links');
     // Owner O3 (review 3.6c list r10, R10-11): HOPS's fallback icon is "the plain icon" everywhere.
     expect(bring).toHaveTextContent('3 tiles with the plain icon (Auto-match icons looks for a better one by its name when you import)');
-    expect(screen.getByTestId('import-row-moves')).toHaveTextContent('Its address /home is used by your dashboard "Home", so it will be at /home-1.');
+    expect(screen.getByTestId('import-row-moves')).toHaveTextContent('/home is already taken by your dashboard "Home", so it will be "Dashy (2)" at /home-2.');
     expect(screen.getByRole('button', { name: /^Import$/ })).toBeEnabled();
   });
 

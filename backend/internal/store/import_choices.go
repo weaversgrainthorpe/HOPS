@@ -46,6 +46,9 @@ type ImportChoice struct {
 	Target string
 	// Revision: for Replace, that dashboard's revision when the preview read it (ImportMatch.Revision).
 	Revision int64
+	// Name: the name the preview showed for the file's dashboard this choice was made for (ImportPreviewRow.Name), so
+	// a choice is never used for another dashboard; "" is not checked.
+	Name string
 }
 
 // ImportOptions are an import's choices. The zero value adds every dashboard of the file (the clash rule for any
@@ -101,6 +104,12 @@ type ImportPreview struct {
 	// TooBig: the pictures an older file carries that are over the most HOPS takes for their kind in an import (the
 	// import leaves each out and lists where it was used: TooBigPreviewLines words them).
 	TooBig []ImportFilePicture
+	// Damaged: the pictures an older file carries whose copy in it is damaged or empty, or that it names in a way HOPS
+	// can't use (the import leaves each out and lists where it was used: DamagedPreviewLines words them).
+	Damaged []ImportFilePicture
+	// DataPictures: the pictures kept inside an older file's addresses (data:) that are damaged or too big, which the
+	// import removes, one line each where it is used (worded for before the import: ImportPreviewLines).
+	DataPictures []Change
 	// Refused: the pictures of the file an upload's checks refuse (upload_checks.go; the import leaves each out and
 	// lists it with the upload's reason: RefusedPreviewLines words them), each once, icons first, in the order first
 	// met.
@@ -117,7 +126,9 @@ type ImportPreview struct {
 
 // ImportPreviewRow is one dashboard of the file, in the file's order.
 type ImportPreviewRow struct {
-	Name, Path string // as the file has them
+	// Name, Path: as the import will have them before the clash rule: an older file's as its conversion makes them (a
+	// HOPS 2 dashboard, which has no address of its own, at /<its id>).
+	Name, Path string
 	Tabs       int
 	// Match: the dashboard here with the same name; nil when none (it gets Add or Skip).
 	Match *ImportMatch
@@ -131,13 +142,52 @@ type ImportPreviewRow struct {
 	IconsMatched int
 }
 
-// ImportPlaced is the name and address a dashboard is added at, and what already had its name or address.
+// ImportPlaced is the name and address a dashboard is added at, and why (ImportTaken).
 type ImportPlaced struct {
 	Name, Path string
-	// TakenBy: the dashboard here with its name or address; "" when it was another dashboard in the file or Page.
-	TakenBy string
+	ImportTaken
+}
+
+// ImportTaken is why the clash rule (database.SampleTaken.Place) gave a dashboard the next free name and address: the
+// rule moves both together, "<name> (2)" at "<path>-2", whichever of them was taken.
+type ImportTaken struct {
+	// NameTaken, PathTaken: its own name, its own address was already taken (by a dashboard here, or by another
+	// dashboard of the file brought in before it).
+	NameTaken, PathTaken bool
+	// NameInFile, PathInFile: what was taken, only by another dashboard of the file, not by one here.
+	NameInFile, PathInFile bool
+	// NameTakenBy, PathTakenBy: the dashboard here with its name, with its address; "" when none.
+	NameTakenBy, PathTakenBy string
 	// Page: the HOPS page its own address is ("/settings"), or "".
 	Page string
+}
+
+// takenWhy is why name and path, placed beside taken (what is here and what the import brought in before it), would be
+// moved; here is what was here before the import.
+func takenWhy(taken, here *database.SampleTaken, index []IndexEntry, name, path string) ImportTaken {
+	var t ImportTaken
+	t.NameTaken, t.PathTaken = taken.Taken(name, path)
+	nameHere, pathHere := here.Taken(name, path)
+	t.NameInFile, t.PathInFile = t.NameTaken && !nameHere, t.PathTaken && !pathHere
+	if m := matchHere(index, name); nameHere && m != nil {
+		t.NameTakenBy = m.Name
+	}
+	if pathHere {
+		t.PathTakenBy = pathTakenBy(index, path)
+	}
+	t.Page = configdoc.HOPSPageOf(path)
+	return t
+}
+
+// takenSets is the clash rule's record of the dashboards here: one the import adds to as it places them (taken), and
+// one of what was here before it (here).
+func takenSets(index []IndexEntry) (taken, here *database.SampleTaken) {
+	taken, here = database.NewSampleTaken(), database.NewSampleTaken()
+	for _, e := range index {
+		taken.AddDashboard(e.Name, e.Path)
+		here.AddDashboard(e.Name, e.Path)
+	}
+	return taken, here
 }
 
 // The refusals of choices that don't fit the dashboards here. Nothing is changed in any of them.
@@ -149,8 +199,8 @@ func choicesDontFit(n int) *Refused {
 }
 
 // ImportFilePreview reads the file b as ImportFile would and says what each of its dashboards matches here, changing
-// nothing: no transaction, no picture written. An older file is read in its current form (CurrentForm, the
-// conversion's first step), never converted. noFetch: the import will contact no other website (the look-only
+// nothing: no transaction, no picture written. An older file's rows are its dashboards as the import converts them
+// (the conversion's dry run: nothing brought in), each paired with its place in the file. noFetch: the import will contact no other website (the look-only
 // preview), so its pictures there are counted as removed, as the import removes them.
 func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) (*ImportPreview, error) {
 	file, old, secrets, err := readAnyFile(b)
@@ -158,42 +208,42 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 		return nil, err
 	}
 	out := &ImportPreview{Kind: "hops", Secrets: secrets}
-	var current []any // an older file's dashboards in their current form
+	// An older file's dashboards as the import converts them (the dry run's), in the file's order; its tiles that keep
+	// what the conversion left them (Auto-match leaves them as they are).
+	var converted []*Dashboard
+	var keptPlain map[*Item]bool
 	if old != nil {
 		out.Kind = "hops3"
 		if old.hops2 {
 			out.Kind = "hops2"
 		}
-		form, _, err := CurrentForm(old.doc)
+		conv, err := previewConversion(ctx, db, out, old, noFetch)
 		if err != nil {
-			if cr, ok := err.(*ConvertRefusal); ok {
-				return nil, convertImportRefused(cr)
-			}
-			return nil, err
-		}
-		list, _ := form["dashboards"].([]any)
-		current = list
-		originals, _ := old.doc["dashboards"].([]any)
-		for i, x := range list {
-			d, _ := x.(configdoc.Obj)
-			name, _ := d["name"].(string)
-			path, _ := d["path"].(string)
-			tabs, _ := d["tabs"].([]any)
-			row := ImportPreviewRow{Name: name, Path: path, Tabs: len(tabs)}
-			if i < len(originals) {
-				if row.Outside, err = outsideOfDashboards(old, originals[i:i+1]); err != nil {
-					return nil, err
-				}
-			}
-			out.Dashboards = append(out.Dashboards, row)
-		}
-		if err := previewConversion(ctx, db, out, old, noFetch); err != nil {
 			var cr *ConvertRefusal
 			if errors.As(err, &cr) { // the import's words, as the import refuses it; never the start-up upgrade's
 				return nil, convertImportRefused(cr)
 			}
 			return nil, err
 		}
+		originals, _ := old.doc["dashboards"].([]any)
+		if len(conv.InFile) != len(originals) {
+			return nil, failure(importFailed, "matching the converted dashboards to the file's",
+				fmt.Errorf("%d dashboards converted of the file's %d", len(conv.InFile), len(originals)))
+		}
+		// Each row from the dashboard the import will bring in, paired by its place in the file (the conversion orders
+		// them by their order field, which a 3.0 or 3.1 file needn't have in its list's order).
+		converted = make([]*Dashboard, len(originals))
+		for j, at := range conv.InFile {
+			converted[at] = conv.Dashboards[j]
+		}
+		for i, d := range converted {
+			row := ImportPreviewRow{Name: d.Name, Path: d.Path, Tabs: len(d.Tabs)}
+			if row.Outside, err = outsideOfDashboards(old, originals[i:i+1]); err != nil {
+				return nil, err
+			}
+			out.Dashboards = append(out.Dashboards, row)
+		}
+		keptPlain = keptByConversion(conv.Dashboards, conv.Changes)
 	} else {
 		for _, d := range file.Dashboards {
 			out.Dashboards = append(out.Dashboards, ImportPreviewRow{Name: d.Name, Path: d.Path, Tabs: len(d.Tabs)})
@@ -204,29 +254,26 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 			return nil, err
 		}
 	}
-	previewMatches(ctx, db, out, file, current)
+	previewMatches(ctx, db, out, file, converted, keptPlain)
 	index, err := readIndex(ctx, db)
 	if err != nil {
 		return nil, err
 	}
-	taken := database.NewSampleTaken()
-	for _, e := range index {
-		taken.AddDashboard(e.Name, e.Path)
-	}
+	taken, here := takenSets(index)
 	for i := range out.Dashboards {
 		row := &out.Dashboards[i]
 		if m := matchHere(index, row.Name); m != nil {
 			row.Match = &ImportMatch{ID: m.ID, Name: m.Name, Path: m.Path, Revision: m.Revision}
 			continue
 		}
+		why := takenWhy(taken, here, index, row.Name, row.Path)
 		name, path, err := taken.Place(row.Name, row.Path)
 		if err != nil {
 			return nil, importRefused(importRefusedStart+"every name like \""+trunc(row.Name)+"\" is taken here. Rename some "+
 				"of those dashboards on Settings › Dashboards, then try again", err.Error())
 		}
 		if name != row.Name || path != row.Path {
-			row.AddsAs = &ImportPlaced{Name: name, Path: path, TakenBy: takenBy(index, row.Name, row.Path),
-				Page: configdoc.HOPSPageOf(row.Path)}
+			row.AddsAs = &ImportPlaced{Name: name, Path: path, ImportTaken: why}
 		}
 	}
 	return out, nil
@@ -235,29 +282,32 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 // previewConversion is the conversion of the older file old as the import makes it, as a dry run (ConvertAny with no
 // Adder): nothing is brought in or written. It counts what the import brings in, the script tiles whose computer
 // isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
-func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport, noFetch bool) error {
+func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport, noFetch bool) (*Converted, error) {
 	conv, err := ConvertAny(old.doc, nil, previewPics{file: old.pics, noFetch: noFetch})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, d := range conv.Dashboards {
 		if _, err := dropUnpairedScripts(ctx, db, d); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	// As the import leaves them out (runOld), before the count and before any line is made.
 	conv.Changes, _ = leaveOutConverted(conv.Dashboards, &out.Addresses, conv.Changes)
 	for _, d := range conv.Dashboards {
 		if err := importDescriptionsFit(d); err != nil { // refused as the import refuses it (runOld)
-			return err
+			return nil, err
 		}
 		out.Counts.Add(d)
 	}
 	out.PicturesUnreadable, out.MissingListDamaged = old.picsUnreadable, old.listDamaged
 	_, pics := filePictureChanges(conv.Changes)
 	for _, p := range pics {
-		if p.Why == reasonTooBig {
+		switch p.Why {
+		case reasonTooBig:
 			out.TooBig = append(out.TooBig, p)
+		case reasonUnreadable, reasonEmptyFile, reasonNotAddress:
+			out.Damaged = append(out.Damaged, p)
 		}
 	}
 	out.Refused = refusedOf(pics)
@@ -269,6 +319,11 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		case ChangeUnknownField:
 			c.beforeImport = true
 			out.NotKept = append(out.NotKept, c)
+		case ChangePictureUnusable:
+			if _, inside := c.Old.(DataPictureMark); inside { // a picture kept inside an address (data:), by its mark
+				c.beforeImport = true
+				out.DataPictures = append(out.DataPictures, c)
+			}
 		case ChangeOutsideRemoved:
 			if ref, ok := c.Old.(string); ok && c.Reason == removalRefused && !slices.Contains(out.RefusedAddresses, ref) {
 				out.RefusedAddresses = append(out.RefusedAddresses, ref)
@@ -285,7 +340,7 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 			}
 		}
 	}
-	return nil
+	return conv, nil
 }
 
 // matchHere is the first dashboard here (in the list's order) whose name is name, any case, outer spaces not counting.
@@ -302,12 +357,11 @@ func matchHere(index []IndexEntry, name string) *IndexEntry {
 	return nil
 }
 
-// takenBy is the name of the dashboard here with the name or address, "" when none (another dashboard in the file).
-func takenBy(index []IndexEntry, name, path string) string {
-	key := strings.ToLower(strings.TrimSpace(name))
+// pathTakenBy is the name of the dashboard here at the address path, "" when none.
+func pathTakenBy(index []IndexEntry, path string) string {
 	p := strings.ToLower("/" + strings.TrimLeft(strings.TrimSpace(path), "/"))
 	for _, e := range index {
-		if strings.ToLower(strings.TrimSpace(e.Name)) == key || strings.ToLower("/"+strings.TrimLeft(e.Path, "/")) == p {
+		if strings.ToLower("/"+strings.TrimLeft(e.Path, "/")) == p {
 			return e.Name
 		}
 	}
@@ -319,13 +373,13 @@ type planned struct {
 	do         ImportDo
 	name, path string      // Add and Keep both: where it goes
 	target     *IndexEntry // Replace: the dashboard here it replaces
-	// Add and Keep both: whether its own name and address were taken, and the HOPS page its address is ("" for none).
-	nameTaken, pathTaken bool
-	page                 string
+	// Add and Keep both: why its own name and address weren't kept.
+	why ImportTaken
 }
 
 // plan checks the choices against the dashboards here (index, read in the import's transaction) and says what each
-// dashboard of the file (names, in order) becomes. nil choices: every one Added.
+// dashboard of the file (ds, each with its choice at the same place) becomes. nil choices: every one Added. They are
+// placed in the file's order (im.inFile), as the preview places them.
 func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error) {
 	cs := im.opts.Choices
 	if cs == nil {
@@ -336,14 +390,18 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 	} else if len(cs) != len(ds) {
 		return nil, choicesDontFit(len(ds))
 	}
-	out := make([]planned, len(ds))
-	taken := database.NewSampleTaken()
-	for _, e := range index {
-		taken.AddDashboard(e.Name, e.Path)
+	for i, d := range ds { // each choice is for the dashboard the preview showed it with, never another
+		if cs[i].Name != "" && !strings.EqualFold(strings.TrimSpace(cs[i].Name), strings.TrimSpace(d.Name)) {
+			return nil, importRefused(importRefusedStart+"the choices don't match the file's dashboards."+importCheckAgain,
+				fmt.Sprintf("choice %d is for %q, the dashboard there is %q", i, trunc(cs[i].Name), trunc(d.Name)))
+		}
 	}
+	order := im.fileOrder(len(ds))
+	out := make([]planned, len(ds))
+	taken, here := takenSets(index)
 	replacing := map[string]string{}
-	for i, d := range ds {
-		c := cs[i]
+	for _, i := range order {
+		d, c := ds[i], cs[i]
 		out[i].do = c.Do
 		if im.opts.Choices == nil || c.Do == ImportSkip {
 			continue
@@ -393,12 +451,12 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 	}
 	// Add first, then Keep both, each in the file's order.
 	for _, do := range []ImportDo{ImportAdd, ImportKeepBoth} {
-		for i, d := range ds {
+		for _, i := range order {
+			d := ds[i]
 			if out[i].do != do {
 				continue
 			}
-			out[i].nameTaken, out[i].pathTaken = taken.Taken(d.Name, d.Path)
-			out[i].page = configdoc.HOPSPageOf(d.Path)
+			out[i].why = takenWhy(taken, here, index, d.Name, d.Path)
 			name, path, err := taken.Place(d.Name, d.Path)
 			if err != nil {
 				return nil, importRefused(importRefusedStart+"every name like \""+trunc(d.Name)+"\" is taken here. Rename some "+
@@ -413,6 +471,18 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 		}
 	}
 	return out, nil
+}
+
+// fileOrder is the places 0..n-1 of the dashboards being placed, in the file's order (im.inFile; nil: as they are).
+func (im *importer) fileOrder(n int) []int {
+	order := make([]int, n)
+	for i := range order {
+		order[i] = i
+	}
+	if len(im.inFile) == n {
+		slices.SortStableFunc(order, func(a, b int) int { return im.inFile[a] - im.inFile[b] })
+	}
+	return order
 }
 
 // MaxDashboardNameRunes is the longest name a dashboard may have, in characters (a save's limit, and Keep both's).
@@ -530,18 +600,20 @@ func pictureRefs(d *Dashboard) []string {
 }
 
 // oldOnlyChosen is the older file's document with only the dashboards not skipped (their pictures come in only as
-// they are converted, so a skipped one's stay out). The choices are narrowed alike.
-func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, error) {
+// they are converted, so a skipped one's stay out), and the place in the file of each kept one. The choices are
+// narrowed alike, still in the file's order (runOld pairs them with the converted dashboards by those places).
+func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, []int, error) {
 	list, _ := o.doc["dashboards"].([]any)
 	keep, err := im.chosen(len(list))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	doc := configdoc.Obj{}
 	for k, v := range o.doc {
 		doc[k] = v
 	}
 	var kept []any
+	var at []int
 	var cs []ImportChoice
 	for i, x := range list {
 		if !keep[i] {
@@ -551,6 +623,7 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, error) {
 			continue
 		}
 		kept = append(kept, x)
+		at = append(at, i)
 		if im.opts.Choices != nil {
 			cs = append(cs, im.opts.Choices[i])
 		}
@@ -559,5 +632,5 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, error) {
 		im.opts.Choices = cs
 	}
 	doc["dashboards"] = kept
-	return &oldImport{doc: doc, pics: o.pics, hops2: o.hops2, picsUnreadable: o.picsUnreadable, listDamaged: o.listDamaged}, nil
+	return &oldImport{doc: doc, pics: o.pics, hops2: o.hops2, picsUnreadable: o.picsUnreadable, listDamaged: o.listDamaged}, at, nil
 }

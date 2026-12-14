@@ -100,9 +100,9 @@ func TestImportRefusedPreviewLines(t *testing.T) {
 	})
 	want := []string{
 		`2 icons in the file can't be added: "a.png" and "b.html". The reason for each: ` + unreadable +
-			`. The import lists where each is used and what to do.`,
-		`1 background in the file can't be added: "sea.png". The reason: it's really a GIF but says it is a PNG. ` +
-			`The import lists where it is used and what to do.`,
+			`. If you bring in a dashboard that uses one, the import lists where each is used and what to do.`,
+		`1 background in the file can't be added: "sea.png". The reason: it's really a GIF but says it is a PNG. If you bring in a dashboard ` +
+			`that uses it, the import lists where it is used and what to do.`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("lines:\n got %q\nwant %q", got, want)

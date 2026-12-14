@@ -1255,7 +1255,7 @@ export async function previewImport(file: File): Promise<ImportPreview> {
  */
 export async function importConfig(
   file: File,
-  options?: { autoMatchIcons?: boolean; choices?: ImportChoice[]; targets?: string[]; revisions?: number[] }
+  options?: { autoMatchIcons?: boolean; choices?: ImportChoice[]; targets?: string[]; revisions?: number[]; names?: string[] }
 ): Promise<ImportResult> {
   const fields: Record<string, string> = {};
   if (options?.autoMatchIcons) fields.autoMatchIcons = 'true';
@@ -1265,6 +1265,8 @@ export async function importConfig(
   if (options?.targets) fields.targets = JSON.stringify(options.targets);
   // Each clash's revision when checked: a Replace is refused if that dashboard changed since.
   if (options?.revisions) fields.revisions = JSON.stringify(options.revisions);
+  // The name the preview showed for each: a choice is never used for another dashboard of the file.
+  if (options?.names) fields.names = JSON.stringify(options.names);
   return postImport(file, fields) as Promise<ImportResult>;
 }
 

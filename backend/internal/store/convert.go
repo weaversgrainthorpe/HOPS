@@ -83,7 +83,11 @@ type uploadChecked interface {
 // Converted is a document as the model, and every change made on the way.
 type Converted struct {
 	Dashboards []*Dashboard // in the dashboards list's order (Position set)
-	Changes    []Change
+	// InFile is, for each of Dashboards, its place in the document's dashboards list (0 the first): the list's order
+	// is by each one's order field, so a choice made for the file's n-th dashboard is paired by this, never by the
+	// place in Dashboards.
+	InFile  []int
+	Changes []Change
 	// Added are the pictures of the old data brought in through the door as new entries of yours (not one already
 	// here, not one copied from another website, not one kept inside an address), each once, in the order first used:
 	// an import counts them in its lead (import_old.go), as the old import did.
@@ -480,11 +484,12 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 	type ranked struct {
 		d     *Dashboard
 		order float64
+		at    int // its place in the document's list
 	}
 	var all []ranked
 	paths := map[string]bool{}
 	var pathless []*Dashboard
-	for _, x := range list {
+	for at, x := range list {
 		o, _ := x.(configdoc.Obj)
 		d, order, err := c.dashboard(o, paths)
 		if err == nil {
@@ -496,7 +501,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 		if d.Path == "" {
 			pathless = append(pathless, d)
 		}
-		all = append(all, ranked{d, order})
+		all = append(all, ranked{d, order, at})
 	}
 	if len(list) == 0 {
 		c.note(Change{Kind: ChangeNoDashboards}) // normally there are some (R2): said, never quiet
@@ -533,6 +538,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 			return nil, err
 		}
 		out.Dashboards = append(out.Dashboards, r.d)
+		out.InFile = append(out.InFile, r.at)
 	}
 	out.Changes, out.Added = c.changes, c.added
 	return out, nil

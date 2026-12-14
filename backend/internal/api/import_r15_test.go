@@ -25,9 +25,9 @@ func TestPreviewLeavesOutAPictureOnlyHeldWhereItDoesntShow(t *testing.T) {
 		want   []string
 	}{
 		{"listed as missing, No icon on", true, true, nil},
-		{"listed as missing, No icon off", false, true, []string{`1 picture the dashboards use isn't in the file: "held-r15.png". The import lists where it is used and what to do.`}},
+		{"listed as missing, No icon off", false, true, []string{`1 picture the dashboards use isn't in the file: "held-r15.png". If you bring in a dashboard that uses it, the import lists where it is used and what to do.`}},
 		{"in neither list, No icon on", true, false, nil},
-		{"in neither list, No icon off", false, false, []string{`1 picture the dashboards use isn't in the file: "held-r15.png". The import lists where it is used and what to do.`}},
+		{"in neither list, No icon off", false, false, []string{`1 picture the dashboards use isn't in the file: "held-r15.png". If you bring in a dashboard that uses it, the import lists where it is used and what to do.`}},
 	} {
 		got := tablesPreviewOf(t, tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
 			tile["iconUrl"] = "/icons/held-r15.png"
