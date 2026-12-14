@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -78,8 +79,8 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
-	_, res := newClient(t, router).importFile(homer)
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	_, res := newClient(t, h).importFile(homer)
 	want := `From a Homer file: added 1 dashboard, "Demo dashboard". The import also brought in 7 Font Awesome icons (built into HOPS: ` +
 		`they show with no internet). 2 parts of the file couldn't come across as they were; each is listed below, under Check these. ` +
 		`1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, under Nothing to do.`
@@ -87,8 +88,9 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 		t.Errorf("message:\n got %q\nwant %q", msg, want)
 	}
 
-	dir := t.TempDir()
-	_, h, _ := setupTestRouterInDir(t, dir)
+	// Still on the old copy (b12l): on the tables an older file's pictures brought in through the door aren't
+	// counted in the lead ("The import also added …"); left for the next step.
+	_, old, _ := setupTestRouterInDir(t, t.TempDir())
 	png := base64.StdEncoding.EncodeToString(pngBytes(t))
 	v2 := map[string]any{
 		"dashboards": []any{map[string]any{
@@ -106,7 +108,7 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 		},
 	}
 	b, _ := json.Marshal(v2)
-	code, res := newClient(t, h).importFile(b)
+	code, res := newClient(t, old).importFile(b)
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
@@ -120,11 +122,28 @@ func TestImportBroughtInIsItsOwnSentencesAndPicturesAreSaidOnce(t *testing.T) {
 	if got := picturesAddedWords(2, 0); got != "The import also added 2 pictures from the file: 2 icons, to Uploads in Settings › Icons" {
 		t.Errorf("two icons: %q", got)
 	}
-	if got := iconTilesWords(1); got != "1 tile now uses one of HOPS's built-in icons" {
-		t.Errorf("one tile: %q", got)
-	}
-	if got := iconTilesWords(3); got != "3 tiles now use one of HOPS's built-in icons" {
-		t.Errorf("three tiles: %q", got)
+	// Auto-match icons, said once in the lead (was iconTilesWords, the old import's; on the tables the sentence names
+	// Auto-match icons, b7): one tile and several.
+	for n, want := range map[int]string{
+		1: "Auto-match icons gave 1 tile an icon that matches its name.",
+		3: "Auto-match icons gave 3 tiles an icon that matches their names.",
+	} {
+		var entries []any
+		for i, name := range []string{"Grafana", "Plex", "Jellyfin"}[:n] {
+			entries = append(entries, map[string]any{"id": fmt.Sprintf("m%d", i), "name": name, "url": "http://m.invalid"})
+		}
+		file, _ := json.Marshal(map[string]any{"dashboards": []any{map[string]any{
+			"id": "match", "name": fmt.Sprintf("Matched %d", n), "path": fmt.Sprintf("/matched-%d", n),
+			"tabs": []any{map[string]any{"id": "mt", "name": "Main", "order": 0,
+				"groups": []any{map[string]any{"id": "mg", "name": "G", "entries": entries}}}}}}})
+		code, res := newClient(t, h).importFileWith(file, map[string]string{"autoMatchIcons": "true"})
+		if code != 200 {
+			t.Fatalf("import: %d %v", code, res)
+		}
+		t.Logf("IMPORT result (Auto-match icons, %d tiles): %s", n, res["message"])
+		if !strings.Contains(res["message"].(string), want) {
+			t.Errorf("%d tiles matched: %q, want it to say %q", n, res["message"], want)
+		}
 	}
 }
 
@@ -194,27 +213,8 @@ func TestImportFileWithNoDashboardsSaysWhatToDo(t *testing.T) {
 	}
 }
 
-// R10-7: a file whose list of the pictures it couldn't include is damaged says so once, in plain words, whether the
-// list itself or one of its entries is damaged.
-func TestImportDamagedMissingPicturesListIsOnePlainLine(t *testing.T) {
-	r, _, _ := setupTestRouterInDir(t, t.TempDir())
-	const want = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they are. " +
-		"Where they were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open each " +
-		"imported dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons or " +
-		"Upload backgrounds on Settings › Backgrounds."
-	for name, cfg := range map[string]map[string]interface{}{
-		"not a list":               {"missingAssets": "nope"},
-		"two entries with no path": {"missingAssets": []interface{}{map[string]interface{}{}, map[string]interface{}{"reason": "x"}}},
-	} {
-		got := r.missingFromExport(cfg, nil).checkThese()
-		for _, l := range got {
-			t.Logf("IMPORT line (the file's list of missing pictures damaged, %s, under Check these): %s", name, l)
-		}
-		if len(got) != 1 || got[0] != want {
-			t.Errorf("%s: %q", name, got)
-		}
-	}
-}
+// R10-7: a file whose list of the pictures it couldn't include is damaged (not a list, or entries with no path) says
+// so once: import_result_r12_test.go's TestImportWholePictureLinesSayWhatToDo, on the tables (b12l).
 
 // Phase 3.9 b12k: on the tables, HOPS 2's settings in an imported file are worded as an import's (the file holds the
 // style sheet; the Default view names the dashboard as it is here now, or says it wasn't imported), never the
