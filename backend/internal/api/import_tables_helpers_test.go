@@ -237,3 +237,34 @@ func tablesImportOf(t *testing.T, file []byte) map[string]interface{} {
 	}
 	return res
 }
+
+// v2Dash is a synthetic v2 dashboard: one tab of two groups (a header group
+// and a collapsed, folder-style half-width one), ids prefixed with p.
+func v2Dash(p, name, path string) map[string]interface{} {
+	entry := func(id, n string) map[string]interface{} {
+		return map[string]interface{}{"id": id, "name": n, "url": "https://" + id + ".example.com", "icon": "mdi:web", "openMode": "newtab", "size": "medium", "order": 0}
+	}
+	checked := entry(p+"-e1", "Checked")
+	checked["statusCheck"] = map[string]interface{}{"type": "http", "enabled": true, "interval": 60}
+	return map[string]interface{}{
+		"id": p, "name": name, "path": path, "order": 0,
+		"tabs": []interface{}{map[string]interface{}{
+			"id": p + "-t1", "name": "Main", "order": 0,
+			"groups": []interface{}{
+				map[string]interface{}{"id": p + "-g1", "name": "Apps", "order": 0, "collapsed": false,
+					"entries": []interface{}{checked, entry(p+"-e2", "Plain")}},
+				map[string]interface{}{"id": p + "-g2", "name": "Tools", "order": 1, "collapsed": true,
+					"displayStyle": "folder", "width": "half", "entries": []interface{}{entry(p+"-e3", "Tool")}},
+			},
+		}},
+	}
+}
+
+func v2File(dashes ...map[string]interface{}) []byte {
+	l := make([]interface{}, len(dashes))
+	for i, d := range dashes {
+		l[i] = d
+	}
+	b, _ := json.Marshal(map[string]interface{}{"dashboards": l})
+	return b
+}
