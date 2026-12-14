@@ -178,6 +178,9 @@ func importTablesRefusal(err error) *apiError {
 	case errors.As(err, &ae):
 		return ae // the edit lease's refusal, as a save's
 	case errors.Is(err, converters.ErrImportTooLarge):
+		if errors.As(err, &unreadable) {
+			err = unreadable.Err // the limit's own words, never the reader's "reading the heimdall file"
+		}
 		return newAPIError(http.StatusBadRequest, tooBigRefusal(err))
 	case errors.As(err, &fe):
 		return newAPIError(http.StatusBadRequest, "Not imported: "+fe.Error()+" Nothing was imported.")

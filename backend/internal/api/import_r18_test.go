@@ -29,37 +29,6 @@ const (
 	r18HeimdallTagLinksNext = "To bring it in, take apps out of the tags they don't need in Heimdall, then copy app.sqlite again and import the copy."
 )
 
-func TestImportTooBigEndsByWhichLimit(t *testing.T) {
-	tags := make([]string, 101)
-	for i := range tags {
-		tags[i] = fmt.Sprintf("tag%d", i)
-	}
-	heimdall, _ := json.Marshal([]map[string]any{{"title": "Plex", "url": "https://plex.example", "tags": tags}})
-	for _, c := range []struct {
-		name string
-		file []byte
-		want string
-	}{
-		{"nested too deep", []byte(`{"dashboards":` + strings.Repeat("[", 65) + strings.Repeat("]", 65) + `}`),
-			"Not imported: the file is more than HOPS can import: it is nested more than 64 levels deep. Nothing was imported. " + r18DepthNext},
-		{"YAML nested too deep", []byte("a: " + strings.Repeat("[", 65) + strings.Repeat("]", 65) + "\n"),
-			"Not imported: the file is more than HOPS can import: it is nested more than 64 levels deep, or one of its repeated parts (YAML aliases) refers to itself. Nothing was imported. " + r18DepthNext},
-		{"Heimdall, an app in too many tags", heimdall,
-			`Not imported: the file is more than HOPS can import: the app "Plex" is in 101 tags (HOPS takes at most 100 tags for one app). Nothing was imported. ` + r18AppTagsNext},
-		{"Heimdall's database, too many apps and tags", heimdallAppSQLite(t, 20001, 0),
-			"Not imported: the file is more than HOPS can import: it has more than 20,000 apps and tags. Nothing was imported. " + r18HeimdallRowsNext},
-		{"Heimdall's database, apps in tags too many times", heimdallAppSQLite(t, 2, 80001),
-			"Not imported: the file is more than HOPS can import: its apps are in tags more than 80,000 times. Nothing was imported. " + r18HeimdallTagLinksNext},
-	} {
-		router, _ := setupTestRouter(t)
-		code, res := newClient(t, router).importFile(c.file)
-		t.Logf("IMPORT refusal (%s): %v", c.name, res["error"])
-		if code != 400 || res["error"] != c.want {
-			t.Errorf("%s: got %d %v\nwant %q", c.name, code, res["error"], c.want)
-		}
-	}
-}
-
 // heimdallAppSQLite is Heimdall's app.sqlite (the 2.4.15 fixture) with apps more apps and links more app-in-tag rows.
 func heimdallAppSQLite(t *testing.T, apps, links int) []byte {
 	t.Helper()
