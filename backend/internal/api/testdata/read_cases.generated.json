@@ -3934,32 +3934,32 @@
      },
      {
       "address": "/pictures/e55b4bf4a843aafd74f88f4bb3768dfb91dfb07b879cdf3e8509ef858ad2925c.svg",
-      "name": "00000000000000000000000000000001",
+      "name": "NTFY",
       "ref": "yours:1"
      },
      {
       "address": "/pictures/981b7f4a494a923898bbb4b3e0ba592957153f64e6010ad3b41ef0e54276c4bd.svg",
-      "name": "00000000000000000000000000000002",
+      "name": "WARP",
       "ref": "yours:2"
      },
      {
       "address": "/pictures/7c0952d064202ddd0cdb6de27ff9ddff72028db91a769747f6862a1a6686f33a.svg",
-      "name": "00000000000000000000000000000003",
+      "name": "HALo",
       "ref": "yours:3"
      },
      {
       "address": "/pictures/a82b7ae4fe22b953073b622e3072d05ca6bfcd092c2382ac5a738289be3729c2.svg",
-      "name": "00000000000000000000000000000004",
+      "name": "HAV5",
       "ref": "yours:4"
      },
      {
       "address": "/pictures/de8602e358282da82d662859aebedbfe7a030012b183e9c0c4522fedfd0492e8.svg",
-      "name": "00000000000000000000000000000005",
+      "name": "VISTA",
       "ref": "yours:5"
      },
      {
       "address": "/pictures/8204d86f3d5b2ab2ec57a1319e1981017a2e4c43ffd4becfff3a1093baad0707.png",
-      "name": "00000000000000000000000000000006",
+      "name": "Ulanzi Living Room",
       "ref": "yours:6"
      }
     ],
@@ -4876,22 +4876,22 @@
     "icons": [
      {
       "address": "/pictures/75a79985bec837eaed1f323865a838aaf01fccd7c5a05e6f12f60a452c084516.png",
-      "name": "tab-own",
+      "name": "Main",
       "ref": "yours:1"
      },
      {
       "address": "/pictures/96f92400370d431411df761576ee3546820325f0aebcf0482721abefc4073f5b.png",
-      "name": "nas",
+      "name": "NAS",
       "ref": "yours:2"
      },
      {
       "address": "/pictures/f905797afe7d3325cfc29168d585f71e07acd059b45cb59c916e6d00dd8e67ec.svg",
-      "name": "router",
+      "name": "Router",
       "ref": "yours:3"
      },
      {
       "address": "/pictures/00a26d424d3b55ad2650f46365b3e0f39953e0f0764af0e1c39424158964ba74.png",
-      "name": "printer",
+      "name": "Printer",
       "ref": "yours:4"
      }
     ],
