@@ -2,10 +2,12 @@ package api
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // SSH script tiles (3.2): type "sshScript" with computer, action, showOutput, whenClicked,
@@ -101,40 +103,56 @@ func TestSshScriptValidValuesSave(t *testing.T) {
 	}
 }
 
-func TestSshScriptRoundTripJSONAndYAML(t *testing.T) {
-	for _, q := range []string{""} {
-		t.Run("q"+q, func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			seed(t, db)
-			d := v3Body(t, c, "d1")
-			tile := sshTile(d)
-			tile["type"], tile["url"] = "sshScript", ""
-			tile["action"], tile["showOutput"], tile["whenClicked"], tile["stopAfterMinutes"] = "backup", false, "confirm", 90
-			tile["computer"], tile["signedInOnly"] = "h-test-1", true
-			code, resp := putTile(c, d)
-			if code != 200 {
-				t.Fatalf("save: %d %v", code, resp)
-			}
-			check := func(where string, n configdoc.Obj) {
-				if n["type"] != "sshScript" || n["action"] != "backup" || n["showOutput"] != false || n["whenClicked"] != "confirm" ||
-					n["computer"] != "h-test-1" || n["signedInOnly"] != true {
-					t.Errorf("%s tile lost SSH script fields: %v", where, n)
-				}
-				if f, ok := n["stopAfterMinutes"].(float64); !ok || f != 90 {
-					if i, ok := n["stopAfterMinutes"].(int); !ok || i != 90 {
-						t.Errorf("%s tile stopAfterMinutes = %v (%T)", where, n["stopAfterMinutes"], n["stopAfterMinutes"])
-					}
-				}
-			}
-			check("stored", textNode(storedDoc(t, db), 0, "tile"))
-			code, resp = c.importFile(c.export(q))
-			if code != 200 {
-				t.Fatalf("import: %d %v", code, resp)
-			}
-			check("imported", textNode(storedDoc(t, db), 1, "tile"))
-		})
+// On the tables (phase 3.9 b12y): a script tile saved through the dashboard's save keeps every SSH script field, and
+// an export of it imported as a new dashboard (Keep both) keeps them too. Its YAML half is retired: the export is JSON
+// only since 2026-12-13 (nothing offers a YAML export; tenet 12).
+func TestSshScriptRoundTripJSON(t *testing.T) {
+	g := newHelperRig(t) // a script tile runs on a paired computer: the rig pairs one
+	computer := g.newHelper().id
+	g.putTiles(configdoc.Obj{"id": "e1", "name": "A", "url": "https://a.example.com"})
+	r, h, storeDB, session, csrf := g.rt, g.h, g.sdb, g.session, g.csrf
+	d := wireOf(t, h, session, "home")
+	tile := itemByID(d, "e1")
+	delete(tile, "link")
+	tile["kind"] = "script"
+	tile["script"] = map[string]any{"computer": computer, "action": "backup", "showOutput": false, "whenClicked": "confirm",
+		"stopAfterMinutes": 90, "signedInOnly": true}
+	if code, body := send(t, h, http.MethodPut, "/api/dashboards/home", saveBody(d, d["revision"]), session, csrf); code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, body)
 	}
+	check := func(where, dashboard string) {
+		t.Helper()
+		_, trees, err := store.ReadAll(t.Context(), storeDB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for _, tr := range trees {
+			if tr.Dashboard.Name != dashboard {
+				continue
+			}
+			tr.Dashboard.Walk(func(_ *store.Tab, _ []*store.Item, it *store.Item) {
+				if it.Kind != store.KindScript {
+					return
+				}
+				found++
+				sc := it.Script
+				if sc == nil || sc.Computer != computer || sc.Action != "backup" || sc.ShowOutput || sc.WhenClicked != "confirm" ||
+					!sc.SignedInOnly || sc.StopAfterMinutes == nil || *sc.StopAfterMinutes != 90 {
+					t.Errorf("%s tile lost SSH script fields: %+v", where, sc)
+				}
+			})
+		}
+		if found != 1 {
+			t.Errorf("%s: %d script tiles on %q, want 1", where, found, dashboard)
+		}
+	}
+	check("stored", "Home")
+	code, resp := chooseTables(t, newClient(t, h), fileBytes(t, exportAllOf(t, r)), "keep")
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, resp)
+	}
+	check("imported", "Home (2)")
 }
 
 func TestSshScriptNotStatusChecked(t *testing.T) {

@@ -28,7 +28,8 @@ import (
 // table without taping over Go's stdlib). The cost of forgetting one
 // entry is small; the benefit of explicit coverage is big.
 func TestSmokeRoutesNoFiveHundred(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	// On the tables (phase 3.9 b12y): the old copy's export, import and reset are gone.
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	sessionToken, csrfToken := loginTestUserWithCSRF(t, router)
 
 	type routeProbe struct {

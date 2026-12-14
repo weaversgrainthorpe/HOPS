@@ -3,11 +3,13 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // firstTile returns the first tile of dashboard body d (a GET payload).
@@ -105,12 +107,14 @@ func TestPutDashboard_StoredUnknownDoesNotBlock(t *testing.T) {
 	}
 }
 
-// The UI echoes the dashboard it was given: that never trips the refusal.
+// The UI echoes the dashboard it was given: that never trips the refusal. On the tables (phase 3.9 b12y): each
+// dashboard a file brought in, read as the editor reads it and sent back unchanged, saves.
 func TestPutDashboard_UIPayloadRoundTrips(t *testing.T) {
 	for _, f := range []string{"v3_full_fields.json", "real_sample.json"} {
 		t.Run(f, func(t *testing.T) {
-			router, _ := setupTestRouter(t)
+			r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 			c := newClient(t, router)
+			session, csrf := loginTestUserWithCSRF(t, router)
 			raw, err := os.ReadFile("../configdoc/testdata/" + f)
 			if err != nil {
 				t.Fatal(err)
@@ -123,20 +127,21 @@ func TestPutDashboard_UIPayloadRoundTrips(t *testing.T) {
 				cfg["layoutVersion"] = configdoc.LayoutVersion
 				raw = v3ExportOf(t, cfg)
 			}
+			before := indexNames(t, r)
 			if code, resp := c.importFile(raw); code != 200 {
 				t.Fatalf("import: %d %v", code, resp)
 			}
-			ds := getView(t, c)["dashboards"].([]interface{})
-			if len(ds) == 0 {
-				t.Fatal("no dashboards after import")
+			index, err := store.Index(t.Context(), r.storeDB)
+			if err != nil {
+				t.Fatal(err)
 			}
-			for _, x := range ds {
-				d := x.(map[string]interface{})
-				b, _ := json.Marshal(d)
-				var cp map[string]interface{}
-				_ = json.Unmarshal(b, &cp)
-				if code, resp := v3Put(c, fmt.Sprint(cp["id"]), cp, cp["revision"]); code != 200 {
-					t.Fatalf("PUT %v unchanged: %d %v", cp["id"], code, resp)
+			if len(index) <= len(before) {
+				t.Fatalf("no dashboards added by the import: %v", indexNames(t, r))
+			}
+			for _, e := range index {
+				d := wireOf(t, router, session, e.ID)
+				if code, resp := send(t, router, http.MethodPut, "/api/dashboards/"+e.ID, saveBody(d, d["revision"]), session, csrf); code != 200 {
+					t.Fatalf("PUT %v unchanged: %d %v", e.ID, code, resp)
 				}
 			}
 		})

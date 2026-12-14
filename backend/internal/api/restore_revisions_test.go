@@ -88,28 +88,6 @@ func TestRestore_DiscardRemovesTheFloor(t *testing.T) {
 	}
 }
 
-// A factory reset raises the Sample's revisions past the ones before it.
-func TestReset_RevisionsRaisedPastTheOldOnes(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	for rev := 1; rev <= 4; rev++ {
-		d := v3Body(t, c, "d1")
-		d["name"] = "Busy"
-		if code, resp := v3Put(c, "d1", d, rev); code != 200 {
-			t.Fatalf("save: %d %v", code, resp)
-		}
-	}
-	if code, resp := c.do("POST", "/api/config/reset", nil); code != 200 {
-		t.Fatalf("reset: %d %v", code, resp)
-	}
-	for _, d := range dashList(storedDoc(t, db)) {
-		if n, _ := intRevision(d["revision"]); n <= 5 {
-			t.Fatalf("Sample dashboard %v kept revision %v (an editor could hold it)", d["id"], d["revision"])
-		}
-	}
-}
-
 func mustLoad(t *testing.T, db *sql.DB) configdoc.Obj {
 	t.Helper()
 	doc, err := configdoc.Load(db)

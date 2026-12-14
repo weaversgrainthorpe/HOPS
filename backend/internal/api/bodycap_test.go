@@ -100,8 +100,10 @@ func TestOwnCapRoutesTakeMoreThanTheDefault(t *testing.T) {
 		t.Fatalf("3 MiB dashboard PUT answered %d, want 200: %.300s", code, body)
 	}
 
+	// The import's own cap, on the tables (phase 3.9 b12y): the old copy's import is gone.
+	_, tables, _ := tablesInstall(t, "v2_basic.v31.json")
 	file := bytes.Repeat([]byte("x"), 3<<20)
-	if code, _ := c.importFile(file); code == http.StatusRequestEntityTooLarge {
+	if code, _ := newClient(t, tables).importFile(file); code == http.StatusRequestEntityTooLarge {
 		t.Errorf("3 MiB config import refused with 413")
 	}
 }
