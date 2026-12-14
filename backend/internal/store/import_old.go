@@ -122,6 +122,11 @@ func oldFromDoc(doc configdoc.Obj, hops2 bool) (*oldImport, error) {
 	damaged := missingListDamaged(doc[oldMissingKey])
 	delete(doc, oldAssetsKey)
 	delete(doc, oldMissingKey)
+	// A 3.x file at a layout past this HOPS's was made by a newer HOPS: refused in the words a newer export file gets
+	// (what to do: update this HOPS), not as a layout this HOPS doesn't know (phase 3.9 b12v, the old import's words).
+	if n, ok := configdoc.LayoutVersionOf(doc); !hops2 && ok && n > configdoc.LayoutVersion {
+		return nil, importRefused(importNewer, fmt.Sprintf("layoutVersion %d", n))
+	}
 	list, _ := doc["dashboards"].([]any)
 	if len(list) == 0 {
 		return nil, importRefused(importEmpty, "no dashboards")

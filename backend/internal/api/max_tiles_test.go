@@ -1,12 +1,10 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // 3.2 (batch D2, R4): a folder's maxTiles is a known field; it saves and
@@ -117,31 +115,22 @@ func asFloat(x interface{}) (float64, bool) {
 func toString(x interface{}) string { return fmt.Sprint(x) }
 
 // An import with a bad maxTiles is refused the same way (a 400 naming the
-// folder's field), and nothing is written.
+// folder's field), and nothing is written. On the tables (phase 3.9 b12v): an
+// older HOPS 3 export whose folder has maxTiles.rows 0.
 func TestImport_BadMaxTilesRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	seed(t, db)
-	var exp map[string]interface{}
-	if err := json.Unmarshal(c.export(""), &exp); err != nil {
-		t.Fatal(err)
-	}
-	cfg := exp["config"].(map[string]interface{})
-	folder := textNode(configdoc.Obj(cfg), 0, "folder")
-	folder["maxTiles"] = map[string]interface{}{"cols": 4, "rows": 0}
-	data, err := json.Marshal(exp)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := storedRaw(db)
+	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	cfgFirstFolder(t, cfg)["maxTiles"] = map[string]interface{}{"cols": 4, "rows": 0}
+	before, backups := tablesDump(t, db), backupsMade(t, r)
 	logs := problemLog(t)
-	code, resp := c.importFile(data)
+	code, resp := c.importFile(v3ExportOf(t, cfg))
 	msg := fmt.Sprint(resp["error"])
 	if code != 400 {
 		t.Fatalf("import with maxTiles.rows 0: %d %v, want 400", code, resp)
 	}
 	refusedByTheCheck(t, "maxTiles.rows 0", msg, logs, "maxTiles.rows")
-	if storedRaw(db) != before {
-		t.Error("refused import changed the stored doc")
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Error("refused import changed the stored dashboards or kept a backup")
 	}
 }

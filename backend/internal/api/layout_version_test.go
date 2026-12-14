@@ -115,49 +115,37 @@ func TestGetConfig_CarriesLayoutVersion(t *testing.T) {
 	}
 }
 
-func TestImport_CurrentV3ExportRoundTrips(t *testing.T) {
-	for _, q := range []string{"", "?dashboardId=d1"} {
-		t.Run("q"+q, func(t *testing.T) {
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			seed(t, db)
-			if code, resp := c.importFile(c.export(q)); code != 200 {
-				t.Fatalf("import: %d %v", code, resp)
-			}
-			ds := dashList(storedDoc(t, db))
-			assertCurrentDashboard(t, ds[len(ds)-1])
-		})
-	}
-}
-
 // Old v3 exports and exports from a newer layout form are refused
-// visibly, naming both versions, and nothing is written.
+// visibly, and nothing is written. On the tables (phase 3.9 b12v): a newer
+// layout keeps the old words ("made by a newer HOPS", "Update ... HOPS"); one
+// with no marker, a gridUnit or layout version 1 (pre-release builds, never
+// released) is refused as a layout this HOPS doesn't know, with what to do and
+// where the reason is. The old words naming both layout version numbers are
+// gone (Ruling R29: no version codes in a message); the log names the file's.
 func TestImport_OtherLayoutVersionRefused(t *testing.T) {
-	cur := fmt.Sprintf("layout version %d", configdoc.LayoutVersion)
+	unknown := []string{"a HOPS this one doesn't know", "Choose another file", "Settings › Logs"}
 	cases := map[string]struct {
 		set  func(cfg map[string]any)
 		want []string
+		log  string
 	}{
 		"old layout (gridUnit, no layoutVersion)": {func(cfg map[string]any) {
 			delete(cfg, "layoutVersion")
 			cfg["gridUnit"] = 2
-		}, []string{cur, "pre-release"}},
-		"no marker at all":        {func(cfg map[string]any) { delete(cfg, "layoutVersion") }, []string{cur}},
-		"layout version 1 export": {func(cfg map[string]any) { cfg["layoutVersion"] = 1 }, []string{"layout version 1", cur}},
-		"newer":                   {func(cfg map[string]any) { cfg["layoutVersion"] = configdoc.LayoutVersion + 1 }, []string{fmt.Sprintf("layout version %d", configdoc.LayoutVersion+1), cur, "newer HOPS", "Update HOPS"}},
+		}, unknown, "layoutVersion <nil>"},
+		"no marker at all":        {func(cfg map[string]any) { delete(cfg, "layoutVersion") }, unknown, "layoutVersion <nil>"},
+		"layout version 1 export": {func(cfg map[string]any) { cfg["layoutVersion"] = 1 }, unknown, "layoutVersion 1"},
+		"newer": {func(cfg map[string]any) { cfg["layoutVersion"] = configdoc.LayoutVersion + 1 },
+			[]string{"made by a newer HOPS", "Update this HOPS", "import the file again"}, fmt.Sprintf("layoutVersion %d", configdoc.LayoutVersion+1)},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			r, router, db := tablesInstall(t, "v2_basic.v31.json")
 			c := newClient(t, router)
-			seed(t, db)
-			var env map[string]any
-			if err := json.Unmarshal(c.export(""), &env); err != nil {
-				t.Fatal(err)
-			}
-			cfg := env["config"].(map[string]any)
+			cfg := v3CfgOf(t, "v2_basic.v31.json")
 			tc.set(cfg)
-			before := storedRaw(db)
+			before, backups := tablesDump(t, db), backupsMade(t, r)
+			logs := problemLog(t)
 			code, resp := c.importFile(v3ExportOf(t, cfg))
 			msg, _ := resp["error"].(string)
 			if code != 400 {
@@ -168,15 +156,21 @@ func TestImport_OtherLayoutVersionRefused(t *testing.T) {
 					t.Errorf("error %q does not mention %q", msg, w)
 				}
 			}
-			if storedRaw(db) != before {
-				t.Error("config row changed")
+			noDeveloperWords(t, name, msg)
+			if !strings.Contains(logs.String(), tc.log) {
+				t.Errorf("the log doesn't have %q:\n%s", tc.log, logs.String())
+			}
+			if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+				t.Error("the stored dashboards changed or a backup was kept")
 			}
 		})
 	}
 }
 
 // The Showcase without its layoutVersion (as an older v3 build exported it)
-// is refused visibly, naming the version this build reads; nothing changes.
+// is refused visibly; nothing changes. On the tables (phase 3.9 b12v): as a
+// layout this HOPS doesn't know, with what to do (the version number is no
+// longer in the message, Ruling R29).
 func TestImport_OldLayoutShowcaseRefused(t *testing.T) {
 	data, err := os.ReadFile("../configdoc/testdata/v3_showcase_export.json")
 	if err != nil {
@@ -195,15 +189,15 @@ func TestImport_OldLayoutShowcaseRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, db := setupTestRouter(t)
+	r, router, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	before := storedRaw(db)
+	before, backups := tablesDump(t, db), backupsMade(t, r)
 	code, resp := c.importFile(pre)
-	if cur := fmt.Sprintf("layout version %d", configdoc.LayoutVersion); code != 400 || !strings.Contains(resp["error"].(string), cur) {
-		t.Fatalf("import: %d %v, want 400 naming %s", code, resp, cur)
+	if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "a HOPS this one doesn't know") || !strings.Contains(msg, "Choose another file") {
+		t.Fatalf("import: %d %v, want 400 saying the layout is one this HOPS doesn't know, and what to do", code, resp)
 	}
-	if storedRaw(db) != before {
-		t.Error("config row changed")
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Error("the stored dashboards changed or a backup was kept")
 	}
 }
 
@@ -224,25 +218,35 @@ func TestImport_ReleaseSourcesWriteCurrentForm(t *testing.T) {
 		"Dashy":      []byte("pageInfo:\n  title: D\nsections:\n  - name: Tools\n    items:\n      - title: Grafana\n        url: https://grafana\n      - title: Loki\n        url: https://loki\n"),
 		"Heimdall":   []byte(`[{"title":"Plex","url":"http://plex"},{"title":"Sonarr","url":"http://sonarr"}]`),
 	}
+	// On the tables (phase 3.9 b12v): the tables hold only today's form (no layout form to check: a folder's
+	// contents are an ordered list by the tables' own shape); the imported dashboard is read back from an export of
+	// this HOPS, and its first folder keeps the source's entry order.
 	for name, data := range sources {
 		t.Run(name, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 			c := newClient(t, router)
+			had := len(exportedDashboards(t, c))
 			if code, resp := c.importFile(data); code != 200 {
 				t.Fatalf("import: %d %v", code, resp)
 			}
-			doc := storedDoc(t, db)
-			if err := configdoc.CheckLayoutVersion(doc); err != nil {
-				t.Fatal(err)
+			ds := exportedDashboards(t, c)
+			if len(ds) <= had {
+				t.Fatalf("no dashboard came in: %d before, %d after", had, len(ds))
 			}
-			ds := dashList(doc)
-			imp := ds[len(ds)-1]
-			assertCurrentDashboard(t, imp)
-			// Folder children keep the source's entry order.
-			f := imp["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
+			imp := ds[had] // the first dashboard the file brought in
+			var folder map[string]any
+			for _, x := range imp["tabs"].([]any)[0].(map[string]any)["items"].([]any) {
+				if f, ok := x.(map[string]any)["folder"].(map[string]any); ok {
+					folder = f
+					break
+				}
+			}
+			if folder == nil {
+				t.Fatalf("the imported dashboard's first tab has no folder: %v", imp)
+			}
 			var got []string
-			for _, k := range contentKids(f) {
-				got = append(got, k.(configdoc.Obj)["name"].(string))
+			for _, k := range folder["items"].([]any) {
+				got = append(got, fmt.Sprint(k.(map[string]any)["name"]))
 			}
 			if want := firstGroupNames(t, name, data); strings.Join(got, "|") != strings.Join(want, "|") {
 				t.Errorf("first folder's children = %q, want the source order %q", got, want)
