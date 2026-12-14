@@ -21,6 +21,9 @@ type Refused struct {
 	Technical string
 	Uses      []Use // for a delete refused because something uses it: where (at most maxUsesListed)
 	MoreUses  int   // how many more uses there are beyond Uses (never dropped silently)
+	// Conflict: the request no longer fits what is stored here (an import's choice that clashes with a dashboard
+	// here, or a dashboard changed since the file was checked); answered as HOPS answers every such clash (409).
+	Conflict bool
 }
 
 func (r *Refused) Plain() string  { return r.What }

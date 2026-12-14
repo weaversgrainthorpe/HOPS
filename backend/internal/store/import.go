@@ -139,6 +139,9 @@ const (
 
 func importRefused(what, detail string) *Refused { return &Refused{What: what, Technical: detail} }
 
+// conflict marks r as a clash with what is stored here now (Refused.Conflict).
+func (r *Refused) conflict() *Refused { r.Conflict = true; return r }
+
 // ImportFile brings in the dashboards of the file b (an export of this HOPS, or an older file: above) to db as opts
 // says (import_choices.go; the zero value adds them all), with the pictures of yours they use through pics.
 func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts ImportOptions) (*Imported, error) {

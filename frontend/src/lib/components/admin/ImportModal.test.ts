@@ -352,6 +352,22 @@ describe('ImportModal', () => {
     }
   });
 
+  // HOPS answers a choice that clashes with a dashboard here, or one changed since the file was checked, with 409 (as
+  // every conflict in HOPS): the dialog shows HOPS's own words and what to do, never a bare status, and keeps the rows.
+  it('an import refused as changed since the file was checked (409) shows HOPS\'s words in the dialog', async () => {
+    const words = 'Couldn\'t import the file, nothing was changed: the dashboard "Home" was changed since the file was checked, so it wasn\'t replaced. Click Cancel, then on Settings › Dashboards click Import, choose the file and make your choices again.';
+    vi.mocked(api.importConfig).mockRejectedValue(httpError(words, 409));
+    const onImportSuccess = vi.fn();
+    render(ImportModal, { props: { onClose: vi.fn(), onImportSuccess } });
+    await toChoices();
+    await fireEvent.click(screen.getByRole('radio', { name: /Replace/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    expect(await screen.findByTestId('import-error')).toHaveTextContent(words);
+    expect(screen.queryByTestId('import-success')).not.toBeInTheDocument();
+    expect(onImportSuccess).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Not imported — see the message in the Import dialog.');
+  });
+
   it('a refused file says why, Import is off and says why, and nothing is imported', async () => {
     vi.mocked(api.previewImport).mockRejectedValue(
       httpError('Not imported: This file is a HOPS backup (the whole app), not a dashboard export.', 400)

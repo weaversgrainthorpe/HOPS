@@ -118,10 +118,11 @@ func TestImportTablesChoices(t *testing.T) {
 	start := indexNames(t, r)
 	backups := backupsMade(t, r)
 
-	// Add on a name already here is refused, in plain words, and keeps no backup.
+	// Add on a name already here is refused as a conflict (409, as HOPS answers every clash with what is stored),
+	// in plain words, and keeps no backup.
 	before := tablesDump(t, db)
 	code, resp := chooseTables(t, c, file, "add")
-	if code != http.StatusBadRequest || !strings.Contains(errText(resp), `"Home" is already here`) {
+	if code != http.StatusConflict || !strings.Contains(errText(resp), `"Home" is already here`) {
 		t.Fatalf("add on a clash: %d %v", code, resp)
 	}
 	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
@@ -171,6 +172,41 @@ func TestImportTablesChoices(t *testing.T) {
 	}
 	if tablesDump(t, db) != before {
 		t.Fatal("skipping everything changed the tables")
+	}
+}
+
+// A Replace of a dashboard that changed since the file was checked, or whose name now belongs to another dashboard,
+// is refused as a conflict (409, as the old import and every revision check in HOPS answer), and nothing changes.
+func TestImportTablesChangedSinceCheckedIs409(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	file := exportOf(t, r, "d1")
+	_, clashes := previewTables(t, c, file)
+	rev, _ := clashes[0]["revision"].(float64)
+	if _, err := db.Exec(`UPDATE dashboards SET revision = revision + 1 WHERE id = 'd1'`); err != nil {
+		t.Fatal(err)
+	}
+	before, backups := tablesDump(t, db), backupsMade(t, r)
+	for _, tc := range []struct {
+		name, target string
+		want         string
+	}{
+		{"changed since", "d1", "was changed since the file was checked"},
+		{"another dashboard now", "someone-else", "isn't the one it was when the file was checked"},
+	} {
+		code, resp := c.importFileWith(file, map[string]string{"choices": `["replace"]`,
+			"targets": `["` + tc.target + `"]`, "revisions": fmt.Sprintf("[%d]", int64(rev))})
+		if code != http.StatusConflict || !strings.Contains(errText(resp), tc.want) {
+			t.Errorf("%s: %d %v, want 409 saying %q", tc.name, code, resp, tc.want)
+		}
+	}
+	// A choice the page could never send stays a plain refusal (400): it is not a change made elsewhere.
+	if code, resp := c.importFileWith(file, map[string]string{"choices": `["paint"]`, "targets": `["d1"]`,
+		"revisions": fmt.Sprintf("[%d]", int64(rev)+1)}); code != http.StatusBadRequest {
+		t.Errorf("unknown choice: %d %v, want 400", code, resp)
+	}
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Fatal("a refused import changed something or kept its backup")
 	}
 }
 

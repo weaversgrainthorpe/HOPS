@@ -169,6 +169,7 @@ func importTablesRefusal(err error) *apiError {
 	var fe *converters.FormatError
 	var failure *store.Failure
 	var plain interface{ Plain() string }
+	var refused *store.Refused
 	switch {
 	case errors.As(err, &ae):
 		return ae // the edit lease's refusal, as a save's
@@ -179,6 +180,11 @@ func importTablesRefusal(err error) *apiError {
 	case errors.As(err, &failure):
 		slog.Error("import: couldn't import the file", "component", "import", "detail", failure.Detail())
 		return newAPIError(http.StatusInternalServerError, sentence(failure.Plain()))
+	case errors.As(err, &refused) && refused.Conflict:
+		// A choice that clashes with a dashboard here, or one changed since the file was checked: a conflict, as
+		// every revision check and the old import answer it (tenet 12).
+		slog.Info("import: the file was refused", "component", "import", "error", err)
+		return newAPIError(http.StatusConflict, sentence(refused.Plain()))
 	case errors.As(err, &plain):
 		slog.Info("import: the file was refused", "component", "import", "error", err)
 		return newAPIError(http.StatusBadRequest, sentence(plain.Plain()))

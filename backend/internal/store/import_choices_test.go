@@ -263,12 +263,21 @@ func TestImportReplaceRefusals(t *testing.T) {
 	}
 
 	// Add for a dashboard with a match; Replace or Keep both for one whose match is another dashboard now.
-	refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportAdd, ImportSkip)}, `a dashboard called "Home" is already here`)
+	// A clash with what is stored here is a conflict (Refused.Conflict, answered 409); a choice that doesn't fit the
+	// file is not.
+	conflict := func(err error, want bool) {
+		t.Helper()
+		var r *Refused
+		if !errors.As(err, &r) || r.Conflict != want {
+			t.Errorf("refused with %v (%T), want Conflict %v", err, err, want)
+		}
+	}
+	conflict(refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportAdd, ImportSkip)}, `a dashboard called "Home" is already here`), true)
 	wrong := choose(p, ImportKeepBoth, ImportSkip)
 	wrong[0].Target = "someone-else"
-	refusedChoice(t, f, b, ImportOptions{Choices: wrong}, "isn't the one it was when the file was checked")
-	refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportSkip)}, "don't match the file, which has 2 dashboards")
-	refusedChoice(t, f, b, ImportOptions{Choices: []ImportChoice{{Do: "merge"}, {Do: ImportSkip}}}, "isn't a choice HOPS knows")
+	conflict(refusedChoice(t, f, b, ImportOptions{Choices: wrong}, "isn't the one it was when the file was checked"), true)
+	conflict(refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportSkip)}, "don't match the file, which has 2 dashboards"), false)
+	conflict(refusedChoice(t, f, b, ImportOptions{Choices: []ImportChoice{{Do: "merge"}, {Do: ImportSkip}}}, "isn't a choice HOPS knows"), false)
 
 	// Home is saved after the preview: Replace is refused, with what to do.
 	tree, err := Assemble(context.Background(), f.db, "d")
@@ -277,8 +286,8 @@ func TestImportReplaceRefusals(t *testing.T) {
 	}
 	tree.Dashboard.Tabs[0].Name = "Changed"
 	mustSave(t, f.db, tree.Dashboard, tree.Dashboard.Revision)
-	refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportReplace, ImportSkip)},
-		`the dashboard "Home" was changed since the file was checked, so it wasn't replaced. Click Cancel, then on Settings › Dashboards click Import`)
+	conflict(refusedChoice(t, f, b, ImportOptions{Choices: choose(p, ImportReplace, ImportSkip)},
+		`the dashboard "Home" was changed since the file was checked, so it wasn't replaced. Click Cancel, then on Settings › Dashboards click Import`), true)
 }
 
 // A failure part-way (Home replaced, then the next dashboard refused) changes nothing: Home is as it was.

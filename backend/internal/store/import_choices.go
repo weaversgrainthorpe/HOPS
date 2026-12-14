@@ -242,17 +242,17 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 		case ImportAdd:
 			if m != nil {
 				return nil, importRefused(importRefusedStart+fmt.Sprintf("a dashboard called %q is already here. Choose "+
-					"Replace, Keep both or Skip for it, then import again", m.Name), "add with a match")
+					"Replace, Keep both or Skip for it, then import again", m.Name), "add with a match").conflict()
 			}
 		case ImportReplace, ImportKeepBoth:
 			if m == nil {
 				return nil, importRefused(importRefusedStart+fmt.Sprintf("no dashboard here is called %q any more, so "+
-					"it can't be replaced or kept beside.", d.Name)+importCheckAgain, "no match")
+					"it can't be replaced or kept beside.", d.Name)+importCheckAgain, "no match").conflict()
 			}
 			if m.ID != c.Target {
 				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard called %q here isn't the one "+
 					"it was when the file was checked (it was changed or replaced since).", m.Name)+importCheckAgain,
-					"matched "+trunc(m.ID)+", not "+trunc(c.Target))
+					"matched "+trunc(m.ID)+", not "+trunc(c.Target)).conflict()
 			}
 			if c.Do == ImportKeepBoth {
 				continue
@@ -265,7 +265,7 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 			if m.Revision != c.Revision {
 				return nil, importRefused(importRefusedStart+fmt.Sprintf("the dashboard %q was changed since the file "+
 					"was checked, so it wasn't replaced.", m.Name)+importCheckAgain,
-					fmt.Sprintf("checked at revision %d; the stored revision is %d", c.Revision, m.Revision))
+					fmt.Sprintf("checked at revision %d; the stored revision is %d", c.Revision, m.Revision)).conflict()
 			}
 			if im.opts.BeingEdited != nil {
 				if err := im.opts.BeingEdited(m.ID, m.Name); err != nil {
