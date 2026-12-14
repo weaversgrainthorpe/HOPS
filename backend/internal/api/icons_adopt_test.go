@@ -314,4 +314,3 @@ func importWithIcon(t *testing.T, c *apiClient, file, tileName string) (int, map
 	b, _ := json.Marshal(v2)
 	return c.importFile(b)
 }
-

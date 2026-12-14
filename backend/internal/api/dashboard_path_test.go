@@ -76,6 +76,32 @@ func TestPutDashboard_RejectsUnsafePath(t *testing.T) {
 	}
 }
 
+// The preview refuses an unsafe dashboard address in the import's own words (phase 3.9 b12w), and nothing changes.
+func TestImportPreview_RejectsUnsafePathInTheImportsWords(t *testing.T) {
+	r, router, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, router)
+	before, backups := tablesDump(t, db), backupsMade(t, r)
+	for _, p := range []string{`\evil.test`, "\n//evil.test", " /x"} {
+		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		ds := cfg["dashboards"].([]interface{})
+		d := ds[len(ds)-1].(map[string]interface{})
+		d["path"] = p
+		d["name"] = "Bad Import"
+		data := v3ExportOf(t, cfg)
+		pcode, presp := c.importFileWith(data, map[string]string{"preview": "true"})
+		code, resp := c.importFile(data)
+		pmsg, _ := presp["error"].(string)
+		msg, _ := resp["error"].(string)
+		if pcode != 400 || code != 400 || pmsg == "" || pmsg != msg ||
+			!strings.Contains(pmsg, `the address of the dashboard "Bad Import" can't be used`) {
+			t.Errorf("%q: preview %d %q, import %d %q: want both 400 in the same words", p, pcode, pmsg, code, msg)
+		}
+	}
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Fatal("a refused preview or import changed the stored dashboards or kept a backup")
+	}
+}
+
 // On the tables (phase 3.9 b12v): an older HOPS 3 export, refused naming the dashboard; nothing changed.
 func TestImport_RejectsUnsafePath(t *testing.T) {
 	r, router, db := tablesInstall(t, "v2_basic.v31.json")
