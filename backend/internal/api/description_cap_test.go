@@ -2,7 +2,6 @@ package api
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -80,28 +79,51 @@ func TestSave_DescriptionOverCapKeptWhileUnchanged(t *testing.T) {
 	}
 }
 
+// On the tables (phase 3.9 b12v): refused whole, naming the dashboard and tile for a HOPS 2 file, with the limit;
+// nothing changed and no backup kept.
 func TestImport_DescriptionCap(t *testing.T) {
 	long := strings.Repeat("x", maxDescriptionRunes+1)
 	t.Run("v3", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		r, router, db := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
-		seed(t, db)
-		var env map[string]any
-		if err := json.Unmarshal(c.export(""), &env); err != nil {
-			t.Fatal(err)
-		}
-		cfg := env["config"].(map[string]any)
-		textNode(configdoc.Obj(cfg), 0, "folder")["description"] = long
-		importRefusedWith(t, c, db, v3ExportOf(t, cfg), "Not imported", "longer than "+counted.Text(maxDescriptionRunes)+" characters")
+		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		cfgFirstFolder(t, cfg)["description"] = long
+		importRefusedWithTables(t, r, c, db, v3ExportOf(t, cfg), "Couldn't import", "longer than "+counted.Text(maxDescriptionRunes)+" characters")
 	})
 	t.Run("v2", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		r, router, db := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
 		d := v2Dash("a", "Alpha", "/alpha")
 		g := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})
 		g["entries"].([]interface{})[0].(map[string]interface{})["description"] = long
-		importRefusedWith(t, c, db, v2File(d), "Not imported", `"Alpha"`, `"Checked"`, "longer than "+counted.Text(maxDescriptionRunes)+" characters")
+		importRefusedWithTables(t, r, c, db, v2File(d), "Couldn't import", `"Alpha"`, `"Checked"`, "longer than "+counted.Text(maxDescriptionRunes)+" characters")
 	})
+}
+
+// importRefusedWithTables is importRefusedWith on the tables: a 400 naming every want, from the preview too, the stored dashboards
+// unchanged and no backup kept.
+func importRefusedWithTables(t *testing.T, r *Router, c *apiClient, db *sql.DB, data []byte, wants ...string) {
+	t.Helper()
+	before, backups := tablesDump(t, db), backupsMade(t, r)
+	for _, preview := range []bool{true, false} {
+		fields := map[string]string{}
+		if preview {
+			fields["preview"] = "true"
+		}
+		code, resp := c.importFileWith(data, fields)
+		msg, _ := resp["error"].(string)
+		if code != 400 {
+			t.Fatalf("import (preview %v): %d %v, want 400", preview, code, resp)
+		}
+		for _, w := range wants {
+			if !strings.Contains(msg, w) {
+				t.Errorf("error (preview %v) %q does not mention %s", preview, msg, w)
+			}
+		}
+	}
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Error("the stored dashboards changed or a backup was kept")
+	}
 }
 
 // importRefusedWith imports data and wants a 400 naming every want, with the

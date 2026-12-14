@@ -254,6 +254,11 @@ func (im *importer) runOld(o *oldImport) error {
 	// The tiles the import leaves out go before any line is made, so the lines name only what comes in (b12o).
 	var gone []Change
 	conv.Changes, gone = leaveOutConverted(conv.Dashboards, &im.out.Addresses, conv.Changes)
+	for _, d := range conv.Dashboards { // the save's description limit, as a file of this version has it (readExport)
+		if err := importDescriptionsFit(d); err != nil {
+			return err
+		}
+	}
 	if only := picturesOnlyLeftOut(o.pics, gone, conv.Changes); len(only) > 0 {
 		im.out.PicturesUnused = pictureFileNames(append(im.out.PicturesUnused, only...))
 	}

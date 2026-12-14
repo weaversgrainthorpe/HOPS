@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -298,6 +299,9 @@ func readExport(b []byte) (*Export, error) {
 		if err := importNamesFit(d); err != nil {
 			return nil, err
 		}
+		if err := importDescriptionsFit(d); err != nil {
+			return nil, err
+		}
 	}
 	return &file, nil
 }
@@ -346,6 +350,29 @@ func importNamesFit(d *Dashboard) error {
 		}
 	}
 	return nil
+}
+
+// MaxDescriptionRunes is the longest description a tile or folder may have, in characters (a save's limit, api
+// maxDescriptionRunes; a note's text has the same, converters.MaxNoteRunes).
+const MaxDescriptionRunes = 2000
+
+// importDescriptionsFit refuses a dashboard of the file holding a tile or folder whose description is longer than a
+// save allows (MaxDescriptionRunes), in the words of importNamesFit (phase 3.9 b12v: the old import refused it too).
+func importDescriptionsFit(d *Dashboard) error {
+	var err error
+	d.Walk(func(_ *Tab, _ []*Item, it *Item) {
+		if err != nil || utf8.RuneCountInString(it.Description) <= MaxDescriptionRunes {
+			return
+		}
+		kind := "tile"
+		if it.Kind == KindFolder {
+			kind = "folder"
+		}
+		err = importRefused(importRefusedStart+fmt.Sprintf("the %s %q on the dashboard %q has a description longer than %s "+
+			"characters. Shorten it in the HOPS it came from, export the dashboard again, then import that file", kind,
+			trunc(it.Name), trunc(d.Name), counted.Text(MaxDescriptionRunes)), "description too long")
+	})
+	return err
 }
 
 // importer is one import, inside its transaction.

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
 )
 
 // 3.2 (batch D2, R4): a folder's maxTiles is a known field; it saves and

@@ -71,32 +71,33 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 }
 
 // A hops-v3 import that carries the computed `display`
-// block (or any other transient key) stores none of them.
+// block (or any other transient key) stores none of them. On the tables
+// (phase 3.9 b12v): an older HOPS 3 export; none of them is in an export of
+// this HOPS afterwards.
 func TestImport_DropsDisplay(t *testing.T) {
-	router, db := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	seed(t, db)
-	var env map[string]interface{}
-	if err := json.Unmarshal(c.export(""), &env); err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range env["config"].(map[string]interface{})["dashboards"].([]interface{}) {
+	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	for _, d := range cfg["dashboards"].([]interface{}) {
 		dm := d.(map[string]interface{})
 		dm["display"] = map[string]interface{}{"animatedFolderBackgrounds": true}
 		dm["migrationNotices"] = []interface{}{"x"}
 		dm["notices"] = []interface{}{map[string]interface{}{"id": "x", "text": "y"}}
 	}
-	b, _ := json.Marshal(env)
-	if code, resp := c.importFile(b); code != 200 {
+	if code, resp := chooseTables(t, c, v3ExportOf(t, cfg), "keep"); code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
 	if !transientDashboardKeys["notices"] {
 		t.Error("notices is not a transient key")
 	}
-	for id, d := range storedDashboards(storedDoc(t, db)) {
+	ds := exportedDashboards(t, c)
+	if len(ds) != 2 {
+		t.Fatalf("want the dashboard and its imported copy, got %d", len(ds))
+	}
+	for _, d := range ds {
 		for k := range transientDashboardKeys {
 			if _, has := d[k]; has {
-				t.Errorf("dashboard %s stored transient key %q", id, k)
+				t.Errorf("dashboard %v stored transient key %q", d["name"], k)
 			}
 		}
 	}

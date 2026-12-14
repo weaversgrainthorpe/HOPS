@@ -100,7 +100,7 @@ func TestImport_NewerRefused(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	before := tablesDump(t, db)
 	code, resp := newClient(t, h).importFile(data)
-	if code != 400 || !strings.Contains(resp["error"].(string), "Couldn't import the file, nothing was changed: its layout is from a HOPS this one doesn't know (perhaps a newer one).") {
+	if code != 400 || !strings.Contains(resp["error"].(string), "Couldn't import: this file was made by a newer HOPS. Update this HOPS, then import the file again.") {
 		t.Fatalf("import of a newer export: %d %v", code, resp)
 	}
 	if tablesDump(t, db) != before {

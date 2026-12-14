@@ -248,6 +248,9 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 	// As the import leaves them out (runOld), before the count and before any line is made.
 	conv.Changes, _ = leaveOutConverted(conv.Dashboards, &out.Addresses, conv.Changes)
 	for _, d := range conv.Dashboards {
+		if err := importDescriptionsFit(d); err != nil { // refused as the import refuses it (runOld)
+			return err
+		}
 		out.Counts.Add(d)
 	}
 	out.PicturesUnreadable, out.MissingListDamaged = old.picsUnreadable, old.listDamaged

@@ -25,7 +25,7 @@ const (
 	MaxDashboardNameRunes = store.MaxDashboardNameRunes
 	// maxDescriptionRunes caps a tile's or folder's description (a note
 	// tile's body text), on save and import.
-	maxDescriptionRunes = 2000
+	maxDescriptionRunes = store.MaxDescriptionRunes
 )
 
 // decodeBody reads one JSON value from the request, bounded to limit bytes.
