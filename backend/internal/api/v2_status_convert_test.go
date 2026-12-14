@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -74,29 +75,31 @@ func TestV2Conversion_TickedTilesOnOthersOff(t *testing.T) {
 
 // A v2 import converts the same way and raises no notice.
 func TestV2Import_TickedTilesOnOthersOff(t *testing.T) {
-	router, db := setupTestRouter(t)
+	// On the tables (phase 3.9 b12w): each imported dashboard's one tile read from an export, by the dashboard's name.
+	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 	on := map[string]interface{}{"type": "http", "enabled": true}
 	b, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{
 		statusDash("dx", "Imported", nil, ""), statusDash("dy", "Ticked", on, ""),
 	}})
+	// The install's own upgrade notice is there before; the import adds none.
+	before := fmt.Sprint(noticesOf(t, getView(t, c)))
 	if code, resp := c.importFile(b); code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
+	got := map[string]any{}
+	for _, x := range fileDashboards(exportAllOf(t, r)) {
+		d := x.(map[string]any)
+		f := d["tabs"].([]any)[0].(map[string]any)["items"].([]any)[0].(map[string]any)
+		tile := f["folder"].(map[string]any)["items"].([]any)[0].(map[string]any)
+		got[fmt.Sprint(d["name"])] = tile["link"].(map[string]any)["statusCheck"]
 	}
-	for id, wantOn := range map[string]bool{"dx-e": false, "dy-e": true} {
-		_, tile, ok := configdoc.FindTile(doc, id)
-		if !ok {
-			t.Fatalf("tile %s not imported", id)
-		}
-		if sc, _ := tile["statusCheck"].(configdoc.Obj); sc["enabled"] != wantOn {
-			t.Errorf("tile %s: statusCheck %v, want enabled %v", id, tile["statusCheck"], wantOn)
+	for name, wantOn := range map[string]bool{"Imported": false, "Ticked": true} {
+		if got[name] != wantOn {
+			t.Errorf("the tile of %q: status check %v, want %v", name, got[name], wantOn)
 		}
 	}
-	if ns := noticesOf(t, getView(t, c)); len(ns) != 0 {
-		t.Errorf("notices after a v2 import: %v, want none", ns)
+	if ns := fmt.Sprint(noticesOf(t, getView(t, c))); ns != before {
+		t.Errorf("notices after a v2 import: %v, want none added to %v", ns, before)
 	}
 }

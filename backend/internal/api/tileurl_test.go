@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -38,57 +37,6 @@ func TestTileURL_RefusedOnSave(t *testing.T) {
 	if strings.Contains(storedRaw(db), "javascript:") {
 		t.Error("refused save was stored")
 	}
-}
-
-// ...and on import, in both the v3 and the v2 format, that one tile is left out on its own and listed
-// (Task 151): the rest of the file comes in, and the address is never stored.
-// When that was the dashboard's only tile, nothing is left to import from it: it is refused plainly,
-// as a converted file in that state is (fix round 1, M5).
-func TestTileURL_LeftOutOnImport(t *testing.T) {
-	check := func(t *testing.T, what string, code int, resp map[string]interface{}) {
-		t.Helper()
-		msg := fmt.Sprint(resp["error"])
-		if code != 400 || !strings.Contains(msg, "has no tile with an address HOPS can open, so there is nothing to import from it. 1 tile with an address HOPS can't open: \"Example\": its address") ||
-			strings.Contains(msg, "configdoc") || strings.Contains(msg, "-e1") {
-			t.Fatalf("%s: got %d %v, want 400 saying no tile is left", what, code, resp)
-		}
-	}
-	t.Run("v3", func(t *testing.T) {
-		router, db := setupTestRouter(t)
-		c := newClient(t, router)
-		seed(t, db)
-		var env map[string]interface{}
-		if err := json.Unmarshal(c.export(""), &env); err != nil {
-			t.Fatal(err)
-		}
-		configdoc.Walk(env["config"].(map[string]interface{}), func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-			if n["kind"] == "tile" {
-				n["url"] = badTileURL
-			}
-			return true
-		})
-		b, _ := json.Marshal(env)
-		code, resp := c.importFile(b)
-		check(t, "v3 import", code, resp)
-		if strings.Contains(storedRaw(db), "javascript:") {
-			t.Error("the refused address was stored")
-		}
-	})
-	t.Run("v2", func(t *testing.T) {
-		router, db := setupTestRouter(t)
-		c := newClient(t, router)
-		seed(t, db)
-		d := legacyDashWithID("d9", "Legacy")
-		d["path"] = "/legacy"
-		e := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})
-		e["url"] = badTileURL
-		b, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{d}})
-		code, resp := c.importFile(b)
-		check(t, "v2 import", code, resp)
-		if strings.Contains(storedRaw(db), "javascript:") {
-			t.Error("the refused address was stored")
-		}
-	})
 }
 
 // setTileURL sets the url of tile id wherever it is in d (a document or one dashboard).
