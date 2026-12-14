@@ -61,7 +61,6 @@ async function editMode(page: Page) {
 
 test.describe('status checks: tiles On / Off, gates above', () => {
   test('only an On tile under Enabled gates has a badge; the editor names the Disabled gate', async ({ page, context }) => {
-    test.skip(true, 'the status checks still run on the old storage, so they do not see dashboards saved to the new one, until status checks move over (phase 3.10)'); // weakened-test: allow status checks read the old storage until phase 3.10
     await withFixture(page, context, async (f) => {
       const node = (k: string) => page.locator(`[data-node-id="${f.id(k)}"]`);
       const innerStatus = page.waitForResponse((r) => readsStatusOf(r, f.id('in')));

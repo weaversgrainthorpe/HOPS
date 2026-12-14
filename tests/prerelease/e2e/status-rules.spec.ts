@@ -27,7 +27,6 @@ test.afterAll(async () => {
 
 /** Runs a check pass: switching the global gate off and on makes the server probe straight away. */
 async function checkPass(page: Page) {
- test.skip(true, 'the status check reads the old storage, so it never sees a dashboard saved to the new one (phase 3.10)'); // weakened-test: allow status checks read the new storage from phase 3.10
   await setSetting(page, 'status.checks_enabled', 'false');
   await setSetting(page, 'status.checks_enabled', 'true');
 }
