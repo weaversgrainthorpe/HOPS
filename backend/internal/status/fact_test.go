@@ -56,6 +56,14 @@ var changedOnPurpose = map[string]struct{ admin, viewer, dead string }{
 	store.OutcomeRedirectNotWeb: {"it sent HOPS on to an address that isn't a web address, which HOPS can't check",
 		"it sent HOPS on to an address that isn't a web address, which HOPS can't check",
 		"Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check"},
+	// HOPS did connect (phase 3.10 b4b, controller: a viewer's "couldn't connect" wasn't true); the admin's words
+	// carry no address, so a viewer sees them too.
+	store.OutcomeRedirectBlocked: {"it sent HOPS on to an address HOPS never checks",
+		"it sent HOPS on to an address HOPS never checks",
+		"Offline: it sent HOPS on to an address HOPS never checks"},
+	store.OutcomeReadFailed: {"the page started to load, then the connection broke",
+		"the page started to load, then the connection broke",
+		"Offline: the page started to load, then the connection broke"},
 }
 
 // sameWords fails unless the fact's words for each reader are the old path's (or, for a cause changed on purpose,
@@ -375,8 +383,7 @@ func TestFact_NoUntrueWords(t *testing.T) {
 			tile := store.CheckedTile{TimeoutSeconds: 5}
 			for reader, w := range map[string]string{"admin": f.AdminWords(tile), "viewer": f.ViewerWords(tile),
 				"Dead links": f.DeadLinksWords(tile)} {
-				if strings.Contains(w, "couldn't connect") && o != store.OutcomeUnknown && o != store.OutcomeTLS &&
-					o != store.OutcomeRedirectBlocked && o != store.OutcomeReadFailed {
+				if strings.Contains(w, "couldn't connect") && o != store.OutcomeUnknown && o != store.OutcomeTLS {
 					t.Errorf("%+v %s: %q says couldn't connect", f, reader, w)
 				}
 				if f.Status() == "error" && strings.Contains(w, "couldn't connect") {

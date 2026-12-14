@@ -135,7 +135,11 @@ func TestGetStatus_WordsForEachReader(t *testing.T) {
 		{store.OutcomeTextMissing, 0, "down", status.ShownMustContainMiss, ""},
 		{store.OutcomeBlocked, 0, "error", "Not checked: HOPS never contacts this kind of address, for safety.",
 			"Not checked: HOPS doesn't check this tile's address."},
-		{store.OutcomeRedirectBlocked, 0, "down", "it sent HOPS on to an address HOPS never checks", "couldn't connect"},
+		// HOPS connected (phase 3.10 b4b): a viewer sees the admin's words, which carry no address.
+		{store.OutcomeRedirectBlocked, 0, "down", "it sent HOPS on to an address HOPS never checks",
+			"it sent HOPS on to an address HOPS never checks"},
+		{store.OutcomeReadFailed, 0, "down", "the page started to load, then the connection broke",
+			"the page started to load, then the connection broke"},
 		{store.OutcomeUnknown, 0, "down", "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts",
 			"couldn't connect"},
 	} {

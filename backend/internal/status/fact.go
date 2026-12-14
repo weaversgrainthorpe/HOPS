@@ -196,16 +196,17 @@ const shownPublicFailed = "couldn't connect"
 const shownViewerNotChecked = "Not checked: HOPS doesn't check this tile's address."
 
 // ViewerWords is the badge's words for a signed-out viewer: the admin's words when they carry no address or rule
-// (an answer's code, no answer in time, a failed connection's plain cause, a redirect HOPS stopped at for a known
-// cause); none for a "Page must contain" miss (the tile's rule isn't hinted at); "Not checked: …" for a tile HOPS
-// didn't contact; "couldn't connect" for every other failure.
+// (an answer's code, no answer in time, a failed connection's plain cause, a redirect HOPS stopped at, a page that
+// broke off partway: phase 3.10 b4b, HOPS did connect, so "couldn't connect" wasn't true); none for a "Page must
+// contain" miss (the tile's rule isn't hinted at); "Not checked: …" for a tile HOPS didn't contact; "couldn't
+// connect" for a failure whose cause is only in Settings › Logs.
 func (f Fact) ViewerWords(tile store.CheckedTile) string {
 	switch f.Outcome {
 	case store.OutcomeTextMissing:
 		return ""
 	case store.OutcomeOK, store.OutcomeCode, store.OutcomeTimeout, store.OutcomeRefused, store.OutcomeReset,
 		store.OutcomeUnreachable, store.OutcomeName, store.OutcomeNameLookup, store.OutcomeTooManyRedirects,
-		store.OutcomeRedirectNotWeb:
+		store.OutcomeRedirectNotWeb, store.OutcomeRedirectBlocked, store.OutcomeReadFailed:
 		return f.AdminWords(tile)
 	case store.OutcomeNotWeb, store.OutcomeBadAddress, store.OutcomeBlocked:
 		return shownViewerNotChecked
