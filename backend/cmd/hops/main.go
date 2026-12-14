@@ -332,10 +332,11 @@ func run() bool {
 	defer waitSessionCleanup()
 	defer close(sessionCleanupStop)
 
-	// Initialize status checker — interval/timeout come from settings, with
-	// live updates wired so changes apply without a restart.
-	statusChecker := status.NewChecker(db, settingsSvc)
-	lookOnlyChecks(cfg, statusChecker) // the look-only preview (dev builds) asks no site
+	// Initialize status checker, on the tables (storeDB): which tiles, their
+	// interval and wait, and their results (phase 3.10). The global setting's
+	// changes start a pass at once.
+	statusChecker := status.NewChecker(storeDB, settingsSvc)
+	lookOnlyChecks(cfg, statusChecker) // the look-only preview (dev builds) asks no site, except the test server's (this computer only)
 	statusChecker.Start()
 	defer statusChecker.Stop()
 

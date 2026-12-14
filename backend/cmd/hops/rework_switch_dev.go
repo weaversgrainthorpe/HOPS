@@ -260,7 +260,8 @@ func switchFor(ctx context.Context, cfg *config.Config, running string, now int6
 	return sw, err
 }
 
-// lookOnlyChecks: in the look-only preview the status checker asks no site, as the copy holds the owner's sites.
+// lookOnlyChecks: in the look-only preview the status checker asks no site, as the copy holds the owner's sites; only
+// the e2e's test server (--status-loopback-only) runs its checks, and they contact only this computer (Checker.LookOnly).
 func lookOnlyChecks(cfg *config.Config, c *status.Checker) {
 	if api.LookOnly(cfg) {
 		c.LookOnly()

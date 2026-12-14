@@ -14,8 +14,12 @@ const (
 
 // LookOnly makes c ask no site, whoever asks and whatever the copy's Status checks setting says: no check pass runs
 // (and the stored results stay as they are), and every other probe answers "not checked" with the preview's words.
-// Called once, before Start.
+// The one exception is the e2e's test server (--status-loopback-only, OnlyLoopback): its checks run, and contact only
+// this computer (controller, 2026-12-14, Q1). Called once, before Start.
 func (c *Checker) LookOnly() {
+	if c.thisComputerOnly != nil {
+		return // the test server: its checks run, on this computer only
+	}
 	c.skipAll = ShownLookOnly
 	c.skipFrame = frameLookOnly
 }

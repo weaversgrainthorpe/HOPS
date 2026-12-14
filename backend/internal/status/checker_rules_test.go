@@ -18,7 +18,7 @@ import (
 
 // ruleEntry builds a one-tile v3 document (tile "r1" at url) with the given
 // statusCheck extras and dashboard timeout, then returns the checker and the
-// tile's Entry as getEntriesFromConfig produces it.
+// tile's Entry as entriesToCheck produces it.
 func ruleEntry(t *testing.T, url string, dashTimeout int, rules configdoc.Obj) (*Checker, Entry) {
 	t.Helper()
 	v2 := `{"dashboards":[{"id":"d1","name":"D","path":"/d1","tabs":[{"id":"t1","groups":[{"id":"g1","entries":[
@@ -41,7 +41,7 @@ func ruleEntry(t *testing.T, url string, dashTimeout int, rules configdoc.Obj) (
 		t.Fatalf("tile r1 found %d times", n)
 	}
 	c, _, _ := newTestCheckerDoc(t, doc)
-	entries, err := c.getEntriesFromConfig()
+	entries, err := c.entriesToCheck()
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("entries=%v err=%v", entries, err)
 	}
@@ -54,7 +54,7 @@ func mustMigrate(t *testing.T, v2json string) (struct{}, configdoc.Obj) {
 	if err := json.Unmarshal([]byte(v2json), &v2); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := configdoc.MigrateV2(v2)
+	doc, err := migrateV2(v2)
 	if err != nil {
 		t.Fatal(err)
 	}

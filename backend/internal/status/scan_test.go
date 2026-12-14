@@ -2,6 +2,7 @@ package status
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -52,13 +53,22 @@ func scanFixture(t *testing.T, base, closed string) configdoc.Obj {
 	if err := json.Unmarshal([]byte(raw), &v2); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := configdoc.MigrateV2(v2)
+	doc, err := migrateV2(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	root := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)
 	root["children"].([]any)[1].(configdoc.Obj)["statusChecksEnabled"] = false
 	return doc
+}
+
+// scriptTile adds a script tile "script2" (its computer paired) to the fixture's first folder.
+func scriptTile(t *testing.T, db *sql.DB) {
+	t.Helper()
+	mustExec(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`)
+	mustExec(t, db, `INSERT INTO items (id, kind, parent_folder_id, position, name)
+  SELECT 'script2', 'script', parent_folder_id, 100, 'S' FROM items WHERE id = 'up'`)
+	mustExec(t, db, `INSERT INTO script_tiles VALUES ('script2', 'script', 'h1', 'backup.sh', 1, 'run', 5, 1)`)
 }
 
 func scanServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
@@ -78,7 +88,8 @@ func scanServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 
 func TestPlanScan_SortsEveryTile(t *testing.T) {
 	srv, _ := scanServer(t)
-	c, _, _ := newTestCheckerDoc(t, scanFixture(t, srv.URL, closedPort(t)))
+	c, db, _ := newTestCheckerDoc(t, scanFixture(t, srv.URL, closedPort(t)))
+	scriptTile(t, db) // a script tile's computer is paired in HOPS itself, never in an old file: the upgrade drops "script"
 	plan, err := c.PlanScan()
 	if err != nil {
 		t.Fatal(err)
@@ -135,15 +146,16 @@ func TestPlanScan_GlobalOffStillProbes(t *testing.T) {
 	}
 }
 
-func TestPlanScan_UnreadableConfigIsAnError(t *testing.T) {
-	c, _, _ := newTestCheckerRaw(t, `not json`)
+func TestPlanScan_UnreadableTablesAreAnError(t *testing.T) {
+	c, db, _ := newTestCheckerRaw(t, `{"dashboards":[]}`)
+	mustExec(t, db, `ALTER TABLE link_tiles RENAME TO link_tiles_gone`)
 	if _, err := c.PlanScan(); err == nil {
-		t.Fatal("want an error for an unreadable config, got a plan")
+		t.Fatal("want an error for tiles that can't be read, got a plan")
 	}
 }
 
-// LocateTiles finds every tile (any type) with its place, reading order and
-// watched state; an unreadable config is an error, never an empty map.
+// LocateTiles finds every link tile (the only tiles a scan probes) with its place, reading order and
+// watched state; tables that can't be read are an error, never an empty map.
 func TestLocateTiles(t *testing.T) {
 	srv, _ := scanServer(t)
 	c, _, _ := newTestCheckerDoc(t, scanFixture(t, srv.URL, closedPort(t)))
@@ -151,8 +163,8 @@ func TestLocateTiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(now) != 10 {
-		t.Fatalf("tiles = %d, want 10", len(now))
+	if len(now) != 8 || now["note"].ID != "" || now["empty"].ID != "empty" {
+		t.Fatalf("tiles = %+v, want the 8 link tiles, the one with no address too", now)
 	}
 	up, five, hidden := now["up"], now["five"], now["hidden"]
 	if !up.Watched || five.Watched || hidden.StoppedBy != "folder" {
@@ -164,14 +176,15 @@ func TestLocateTiles(t *testing.T) {
 	if !(up.Order < five.Order && five.Order < hidden.Order) {
 		t.Errorf("order: up=%d five=%d hidden=%d", up.Order, five.Order, hidden.Order)
 	}
-	bad, _, _ := newTestCheckerRaw(t, `not json`)
+	bad, db, _ := newTestCheckerRaw(t, `{"dashboards":[]}`)
+	mustExec(t, db, `ALTER TABLE tabs RENAME TO tabs_gone`)
 	if _, err := bad.LocateTiles(); err == nil {
-		t.Fatal("want an error for an unreadable config")
+		t.Fatal("want an error for tiles that can't be read")
 	}
 }
 
 // The scan reports each probe's outcome in plain words and records nothing:
-// no status_cache row, no status_failing row (the dead-link clock never starts).
+// no tile_status row (the dead-link clock never starts).
 func TestRunScan_OutcomesAndNoHistory(t *testing.T) {
 	srv, hidden := scanServer(t)
 	c, db, _ := newTestCheckerDoc(t, scanFixture(t, srv.URL, closedPort(t)))
@@ -204,7 +217,7 @@ func TestRunScan_OutcomesAndNoHistory(t *testing.T) {
 	if hidden.Load() != 1 || !got["hidden"].Up {
 		t.Errorf("a tile in a Disabled folder was not probed (hits %d, %+v)", hidden.Load(), got["hidden"])
 	}
-	for _, table := range []string{"status_cache", "status_failing"} {
+	for _, table := range []string{"tile_status"} {
 		var n int
 		if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil {
 			t.Fatal(err)

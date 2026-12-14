@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 30: a tile's badge never shows a Go error; the plain cause leads.
@@ -67,8 +69,8 @@ func TestLogRawFailures_OncePerChange(t *testing.T) {
 	defer slog.SetDefault(old)
 	c := &Checker{}
 	r := statusCheckResult{entryID: "t1", status: "down", rawLog: "tls: odd failure"}
-	c.logRawFailures([]statusCheckResult{r})
-	c.logRawFailures([]statusCheckResult{r})
+	c.logRawFailures([]probed{{res: r}})
+	c.logRawFailures([]probed{{res: r}})
 	if n := strings.Count(buf.String(), "tls: odd failure"); n != 1 {
 		t.Fatalf("logged %d times: %s", n, buf.String())
 	}
@@ -80,7 +82,8 @@ func TestLogRawFailures_OncePerChange(t *testing.T) {
 // M2 (fix round 1): a tile no longer checked leaves the raw-failure memory.
 func TestPruneForgetsRawLogMemory(t *testing.T) {
 	c, _, _ := newTestCheckerRaw(t, `{}`)
-	c.logRawFailures([]statusCheckResult{{entryID: "gone", status: "down", rawLog: "x"}, {entryID: "kept", status: "down", rawLog: "y"}})
+	c.logRawFailures([]probed{{res: statusCheckResult{entryID: "gone", status: "down", rawLog: "x"}},
+		{res: statusCheckResult{entryID: "kept", status: "down", rawLog: "y"}}})
 	if err := c.pruneResults([]string{"kept"}); err != nil {
 		t.Fatal(err)
 	}
@@ -114,12 +117,8 @@ func TestCheckAllEntries_LogsRawFailureTheBadgePointsTo(t *testing.T) {
 
 	c.checkAllEntries()
 
-	var shown string
-	if err := db.QueryRow(`SELECT detail FROM status_cache WHERE entry_id = 'on'`).Scan(&shown); err != nil {
-		t.Fatal(err)
-	}
-	if shown != shownUnknown {
-		t.Fatalf("badge says %q, want %q", shown, shownUnknown)
+	if o, _ := outcomeOf(t, db, "on"); o != store.OutcomeUnknown {
+		t.Fatalf("stored outcome %q, want %q (the badge then points to Settings › Logs)", o, store.OutcomeUnknown)
 	}
 	if !strings.Contains(logs.String(), "status check failed") || !strings.Contains(logs.String(), "tile=on") {
 		t.Fatalf("the badge points to Settings › Logs but nothing was logged:\n%s", logs.String())

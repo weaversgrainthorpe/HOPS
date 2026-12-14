@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // A tile whose address answers 500 until told otherwise.
@@ -30,16 +32,21 @@ func oneTileConfig(base string) string {
 	]}]}]}]}`
 }
 
-func failingRow(t *testing.T, db *sql.DB, id string) (since, lastErr string, ok bool) {
+// failingRow is tile id's failing-since moment and stored outcome; ok is false when it has no failing clock.
+func failingRow(t *testing.T, db *sql.DB, id string) (since time.Time, outcome string, ok bool) {
 	t.Helper()
-	err := db.QueryRow("SELECT since, last_error FROM status_failing WHERE entry_id = ?", id).Scan(&since, &lastErr)
+	var at sql.NullInt64
+	err := db.QueryRow("SELECT failing_since_at, outcome FROM tile_status WHERE item_id = ?", id).Scan(&at, &outcome)
 	if err == sql.ErrNoRows {
-		return "", "", false
+		return time.Time{}, "", false
 	}
 	if err != nil {
-		t.Fatalf("query status_failing: %v", err)
+		t.Fatalf("query tile_status: %v", err)
 	}
-	return since, lastErr, true
+	if !at.Valid {
+		return time.Time{}, outcome, false
+	}
+	return time.UnixMilli(at.Int64).UTC(), outcome, true
 }
 
 // The "failing since" clock lives in the DB: a new checker (a restart) keeps
@@ -51,15 +58,15 @@ func TestFailingSince_PersistsAcrossCheckerRestart(t *testing.T) {
 	c.now = func() time.Time { return t0 }
 	c.checkAllEntries()
 
-	since, lastErr, ok := failingRow(t, db, "on")
+	since, outcome, ok := failingRow(t, db, "on")
 	if !ok {
-		t.Fatal("a failing tile has no failing-since row")
+		t.Fatal("a failing tile has no failing-since moment")
 	}
-	if since != t0.Format(time.RFC3339) {
-		t.Fatalf("since = %q, want %q", since, t0.Format(time.RFC3339))
+	if !since.Equal(t0) {
+		t.Fatalf("since = %v, want %v", since, t0)
 	}
-	if lastErr != "Offline: the service hit a problem (500)" { // the badge's words (review R27-1)
-		t.Fatalf("last error = %q, want the badge's words", lastErr)
+	if outcome != store.OutcomeCode { // the fact; the words are made from it (fact.go)
+		t.Fatalf("outcome = %q, want %q", outcome, store.OutcomeCode)
 	}
 
 	// Restart: a fresh checker over the same DB, two days later.
@@ -68,8 +75,8 @@ func TestFailingSince_PersistsAcrossCheckerRestart(t *testing.T) {
 	c2.now = func() time.Time { return t1 }
 	c2.checkAllEntries()
 	since2, _, ok := failingRow(t, db, "on")
-	if !ok || since2 != since {
-		t.Fatalf("after restart since = %q (present %v), want the original %q", since2, ok, since)
+	if !ok || !since2.Equal(since) {
+		t.Fatalf("after restart since = %v (present %v), want the original %v", since2, ok, since)
 	}
 }
 
@@ -80,53 +87,28 @@ func TestFailingSince_ClearsOnFirstSuccess(t *testing.T) {
 	c.now = func() time.Time { return clock }
 	c.checkAllEntries()
 	if _, _, ok := failingRow(t, db, "on"); !ok {
-		t.Fatal("expected a failing row")
+		t.Fatal("expected a failing clock")
 	}
 	up.Store(true)
 	clock = clock.Add(24 * time.Hour) // past interval and backoff
 	c.checkAllEntries()
 	if _, _, ok := failingRow(t, db, "on"); ok {
-		t.Fatal("a success left the failing-since row in place")
+		t.Fatal("a success left the failing-since clock in place")
 	}
 }
 
-// A result that is neither up nor a failure (unknown / checking) neither
-// starts nor clears the clock.
-func TestFailingSince_UnknownIsIgnored(t *testing.T) {
-	c, db, _ := newTestChecker(t, oneTileConfig("http://127.0.0.1:1"))
-	t0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
-	c.saveResults([]statusCheckResult{{entryID: "on", status: "unknown"}}, t0)
-	if _, _, ok := failingRow(t, db, "on"); ok {
-		t.Fatal("an unknown result started the clock")
-	}
-	c.saveResults([]statusCheckResult{{entryID: "on", status: "down", shown: shownRefused}}, t0)
-	c.saveResults([]statusCheckResult{{entryID: "on", status: "checking"}}, t0.Add(time.Hour))
-	since, lastErr, ok := failingRow(t, db, "on")
-	if !ok || since != t0.Format(time.RFC3339) || lastErr != "Offline: "+shownRefused {
-		t.Fatalf("a checking result changed the clock: since=%q err=%q present=%v", since, lastErr, ok)
-	}
-}
-
-// Tiles no longer checked (checks off, deleted) lose their row, like the cache.
+// Tiles no longer checked (checks off, deleted) lose their row.
 func TestFailingSince_DroppedWhenTileNoLongerChecked(t *testing.T) {
 	c, db, _ := newTestChecker(t, oneTileConfig("http://127.0.0.1:1"))
 	t0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
-	c.saveResults([]statusCheckResult{{entryID: "gone", status: "down", detail: "x"}}, t0)
 	c.now = func() time.Time { return t0 }
 	c.checkAllEntries()
-	if _, _, ok := failingRow(t, db, "gone"); ok {
-		t.Fatal("an unchecked tile kept its failing row")
+	if _, _, ok := failingRow(t, db, "on"); !ok {
+		t.Fatal("expected a failing clock")
 	}
-}
-
-// saveResults prunes the cache to the given results' tiles and saves them, as
-// a pass does (tests only; a pass saves in batches, checkAllEntries).
-func (c *Checker) saveResults(results []statusCheckResult, now time.Time) {
-	ids := make([]string, len(results))
-	for i, r := range results {
-		ids[i] = r.entryID
+	mustExec(t, db, `UPDATE link_tiles SET status_check = 0 WHERE item_id = 'on'`)
+	c.checkAllEntries()
+	if _, o, _ := failingRow(t, db, "on"); o != "" {
+		t.Fatalf("an unchecked tile kept its result (%q)", o)
 	}
-	c.noteSave(c.pruneResults(ids))
-	c.logRawFailures(results)
-	c.noteSave(c.saveBatch(results, now))
 }

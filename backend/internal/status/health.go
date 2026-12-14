@@ -1,10 +1,13 @@
 package status
 
 import (
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // checkWorkers is how many probes run at once. A probe mostly waits on the
@@ -108,7 +111,7 @@ func (c *Checker) noteSave(err error) {
 	c.health.h.SaveErrorAt = c.now()
 }
 
-// noteLoad records whether a pass could read the dashboards: an error is kept
+// noteLoad records whether a pass could read the tiles to check: an error is kept
 // (and logged), with the moment it began, until a later pass reads them.
 func (c *Checker) noteLoad(err error) {
 	c.health.mu.Lock()
@@ -118,7 +121,13 @@ func (c *Checker) noteLoad(err error) {
 		c.health.h.LoadErrorAt = time.Time{}
 		return
 	}
-	slog.Error("status check pass skipped: cannot load config", "component", "status", "error", err)
+	detail := ""
+	var f *store.Failure
+	if errors.As(err, &f) {
+		detail = f.Detail()
+	}
+	slog.Error("status check pass skipped: couldn't read the tiles to check", "component", "status", "error", err,
+		"detail", detail)
 	if c.health.h.LoadError == "" {
 		c.health.h.LoadErrorAt = c.now()
 	}

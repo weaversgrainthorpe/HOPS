@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // This file is the one-off "Check all links now" scan of Settings ›
@@ -18,8 +18,7 @@ import (
 // (tile, folder, tab, dashboard, Global), with the checker's own guarded
 // client and probe code (checkEntryCtx: same SSRF guard, timeout and rules).
 // The only addresses it never contacts are netguard's fixed refusals. It records nothing:
-// no status_cache row, no status_failing row, no backoff, so a scan never
-// starts or stops the dead-link clock.
+// no tile_status row, no backoff, so a scan never starts or stops the dead-link clock.
 
 // ScanWorkers is how many probes a scan runs at once: small, so a scan on a
 // Pi Zero never competes with the regular checker for the whole machine.
@@ -42,9 +41,9 @@ type ScanTile struct {
 	// Watched: the tile's status check is in effect (its own On and every
 	// gate above it Enabled), so it already feeds the dead-link history.
 	Watched bool
-	// StoppedBy names the Disabled (or wrong-typed) level that stops the
-	// tile's status checks ("global", "dashboard", "tab", "folder",
-	// "invalid"), or "" when nothing above it does. Turning the tile's own
+	// StoppedBy names the Disabled level that stops the
+	// tile's status checks ("global", "dashboard", "tab", "folder"),
+	// or "" when nothing above it does. Turning the tile's own
 	// check On would not make such a tile watched.
 	StoppedBy string
 	// InsideHOPS: the tile is set to open Inside HOPS (a web address). The
@@ -92,33 +91,21 @@ type ScanOutcome struct {
 	Frame *FrameVerdict
 }
 
-// PlanScan reads the stored config and sorts every tile into "probe" or a
-// "not checked" reason. Tiles are in config order. It returns an error when
-// the config cannot be read; it never guesses an empty plan.
+// PlanScan reads the tiles (store.ScanTiles, on the tables) and sorts every
+// tile into "probe" or a "not checked" reason. Tiles are in reading order
+// (dashboard, tab, folders). It returns an error when the tables cannot be
+// read; it never guesses an empty plan.
 func (c *Checker) PlanScan() (ScanPlan, error) {
-	doc, err := configdoc.Load(c.db)
+	read, err := store.ScanTiles(context.Background(), c.db)
 	if err != nil {
 		return ScanPlan{}, err
 	}
-	var plan ScanPlan
-	eff := map[string]configdoc.Effective{}
-	str := func(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
-	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) bool {
-		if node["kind"] != "tile" {
-			return true
-		}
-		switch str(node, "type") {
-		case "note":
-			plan.NotChecked.Notes++
-			return true
-		case "sshScript":
-			plan.NotChecked.SSHScripts++
-			return true
-		}
-		u := strings.TrimSpace(str(node, "url"))
+	plan := ScanPlan{NotChecked: NotChecked{Notes: read.Notes, SSHScripts: read.Scripts}}
+	for i, t := range read.Tiles {
+		u := strings.TrimSpace(t.URL)
 		if u == "" {
 			plan.NotChecked.NoAddress++
-			return true
+			continue
 		}
 		// ssh:// is probed as the checker probes it (a TCP connect to its
 		// port); http(s) with HEAD/GET; anything else has nothing to probe.
@@ -128,14 +115,14 @@ func (c *Checker) PlanScan() (ScanPlan, error) {
 			addr, err := sshTarget(u)
 			if err != nil {
 				plan.NotChecked.NotWeb++
-				return true
+				continue
 			}
 			host, _, _ = net.SplitHostPort(addr)
 		} else {
 			parsed, perr := url.Parse(u)
 			if perr != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
 				plan.NotChecked.NotWeb++
-				return true
+				continue
 			}
 			host = parsed.Hostname()
 		}
@@ -144,25 +131,26 @@ func (c *Checker) PlanScan() (ScanPlan, error) {
 		// stop the scan; they only decide whether the tile is watched.
 		if netguard.CheckHost(host) != nil {
 			plan.NotChecked.Blocked++
-			return true
+			continue
 		}
-		t := c.tileNow(dash, tab, path, node, 0)
+		now := tileNow(t, i)
+		e := entryOf(t)
+		e.URL = u
 		plan.Probe = append(plan.Probe, ScanTile{
-			Entry:       c.entryFor(eff, dash, node),
-			Name:        t.Name,
-			DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.DashboardName,
-			TabID: t.TabID, FolderIDs: t.FolderIDs, Path: t.Path,
-			SSH: isSSH, Watched: t.Watched, StoppedBy: t.StoppedBy,
-			InsideHOPS: !isSSH && t.InsideHOPS,
+			Entry:       e,
+			Name:        now.Name,
+			DashboardID: now.DashboardID, DashboardPath: now.DashboardPath, DashboardName: now.DashboardName,
+			TabID: now.TabID, FolderIDs: now.FolderIDs, Path: now.Path,
+			SSH: isSSH, Watched: now.Watched, StoppedBy: now.StoppedBy,
+			InsideHOPS: !isSSH && now.InsideHOPS,
 		})
-		return true
-	})
+	}
 	return plan, nil
 }
 
-// TileNow is where a tile is in the stored config now, and whether it is
-// watched: what a kept scan's results are compared with, so a tile deleted,
-// moved or given another address since the scan says so.
+// TileNow is where a tile is now, and whether it is watched: what a kept
+// scan's results are compared with, so a tile deleted, moved or given another
+// address since the scan says so.
 type TileNow struct {
 	ID            string
 	Name          string
@@ -181,48 +169,33 @@ type TileNow struct {
 	Order int
 }
 
-// LocateTiles reads the stored config and returns every tile by id. It
-// returns an error when the config cannot be read, never an empty map.
+// LocateTiles reads every link tile (store.ScanTiles; the only tiles a scan
+// probes) by id. It returns an error when the tables cannot be read, never an
+// empty map.
 func (c *Checker) LocateTiles() (map[string]TileNow, error) {
-	doc, err := configdoc.Load(c.db)
+	read, err := store.ScanTiles(context.Background(), c.db)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]TileNow{}
-	n := 0
-	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) bool {
-		if node["kind"] != "tile" {
-			return true
-		}
-		t := c.tileNow(dash, tab, path, node, n)
-		n++
-		if _, dup := out[t.ID]; !dup && t.ID != "" {
-			out[t.ID] = t
-		}
-		return true
-	})
+	out := make(map[string]TileNow, len(read.Tiles))
+	for i, t := range read.Tiles {
+		out[t.ID] = tileNow(t, i)
+	}
 	return out, nil
 }
 
 // tileNow is one tile's place and watched state.
-func (c *Checker) tileNow(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj, order int) TileNow {
-	str := func(o configdoc.Obj, k string) string { s, _ := o[k].(string); return s }
-	on, src, _ := configdoc.EffectiveStatusChecks(c.settings, dash, tab, path, node)
+func tileNow(t store.CheckedTile, order int) TileNow {
 	stoppedBy := ""
-	if src != configdoc.SourceTile {
-		stoppedBy = string(src)
-	}
-	names := []string{str(dash, "name"), str(tab, "name")}
-	folderIDs := []string{}
-	for _, f := range path {
-		names = append(names, str(f, "name"))
-		folderIDs = append(folderIDs, str(f, "id"))
+	if t.Source != store.SourceTile {
+		stoppedBy = string(t.Source)
 	}
 	return TileNow{
-		ID: str(node, "id"), Name: str(node, "name"), URL: strings.TrimSpace(str(node, "url")),
-		DashboardID: str(dash, "id"), DashboardPath: str(dash, "path"), DashboardName: str(dash, "name"),
-		TabID: str(tab, "id"), FolderIDs: folderIDs, Path: names,
-		Watched: on, StoppedBy: stoppedBy, InsideHOPS: str(node, "openMode") == "iframe", Order: order,
+		ID: t.ID, Name: t.Name, URL: strings.TrimSpace(t.URL),
+		DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.Dashboard,
+		TabID: t.TabID, FolderIDs: append([]string{}, t.FolderIDs...),
+		Path:    append([]string{t.Dashboard, t.Tab}, t.Folders...),
+		Watched: t.On, StoppedBy: stoppedBy, InsideHOPS: t.InsideHOPS, Order: order,
 	}
 }
 

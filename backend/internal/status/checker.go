@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -18,9 +19,9 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // tickEvery is how often the loop wakes to look for due entries. Each entry
@@ -55,7 +56,7 @@ const maxFallbackBody = 4 << 10
 // re-checked (URL host in CheckRedirect, resolved IP at dial).
 
 // Entry is one tile to probe. Whether it is probed at all is decided by
-// configdoc.EffectiveStatusChecks in getEntriesFromConfig.
+// store.CheckedTiles (entriesToCheck).
 type Entry struct {
 	ID   string `json:"id"`
 	Type string `json:"type"` // "link" (default), "note" or "sshScript" — notes and SSH scripts are skipped
@@ -86,12 +87,12 @@ type StatusResult struct {
 	LastChecked  string `json:"lastChecked"`
 }
 
-// Checker handles HTTP status checks for entries. Interval and timeout are
-// resolved per dashboard (configdoc.Resolve): a dashboard's own override
-// wins, otherwise the global status.* setting applies. A tile is checked when
-// it is On and every gate above it is Enabled (configdoc.EffectiveStatusChecks).
+// Checker handles HTTP status checks for entries, on the tables (store): which
+// tiles, and the interval and wait in effect for each, come from
+// store.CheckedTiles; results go to tile_status (store.WriteResults). A tile is
+// checked when it is On and every gate above it is Enabled.
 type Checker struct {
-	db       *sql.DB
+	db       *sql.DB // the store's database (the tables)
 	settings settings.Reader
 	stopChan chan struct{}
 	running  bool
@@ -136,6 +137,10 @@ type Checker struct {
 	// skipAll and skipFrame are set only by LookOnly (dev builds: the look-only preview): the words for every probe
 	// this Checker then doesn't make, on the badge and as the Inside HOPS check's reason. "" checks as usual.
 	skipAll, skipFrame string
+
+	// thisComputerOnly is set only in a dev test build (--status-loopback-only; loopback_only_dev.go): every dial is
+	// refused unless it is to this computer. Nil in every release build.
+	thisComputerOnly func(addr netip.Addr) error
 }
 
 // devLookup is the resolver every new Checker starts with: nil (the system
@@ -144,7 +149,13 @@ type Checker struct {
 // up or contacts a public site, such as the Sample's.
 var devLookup netguard.LookupFunc
 
-// NewChecker creates a new status checker driven by the settings service.
+// devThisComputerOnly is the dial check every new Checker starts with: nil in every release build. Only the test
+// server's dev build sets it (loopback_only_dev.go, --status-loopback-only), so even an address typed as numbers is
+// contacted only when it is this computer's.
+var devThisComputerOnly func(addr netip.Addr) error
+
+// NewChecker creates a new status checker over the store's database (the
+// tables), driven by the settings service.
 func NewChecker(db *sql.DB, settingsSvc settings.Reader) *Checker {
 	c := &Checker{
 		db:          db,
@@ -155,6 +166,8 @@ func NewChecker(db *sql.DB, settingsSvc settings.Reader) *Checker {
 		ruleSig:     make(map[string]string),
 		backoff:     make(map[string]*entryBackoff),
 		lookup:      devLookup,
+
+		thisComputerOnly: devThisComputerOnly,
 	}
 	c.client = c.buildClient()
 
@@ -194,7 +207,9 @@ func (c *Checker) buildClient() *http.Client {
 			Proxy: nil, // never via an environment proxy: the guard must see the real target
 			// No dialer timeout of its own: each request's context (the tile's or
 			// dashboard's timeout, up to 120 s) is what bounds the dial.
-			DialContext: c.dialer(0).DialContext,
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				return c.dial(ctx, network, addr, 0)
+			},
 			// A status check asks "is it reachable and answering", not "is
 			// its certificate trusted": self-signed HTTPS (Proxmox, UniFi,
 			// TrueNAS, OPNsense…) is the homelab norm. Discovery does the same.
@@ -208,6 +223,23 @@ func (c *Checker) buildClient() *http.Client {
 // dialer is the SSRF-safe dialer used by HTTP and TCP checks.
 func (c *Checker) dialer(timeout time.Duration) *netguard.Dialer {
 	return &netguard.Dialer{Timeout: timeout, Lookup: c.lookup}
+}
+
+// dial is every probe's connection: the SSRF-safe dialer, after the dev test build's this-computer-only check (an
+// address typed as numbers; a name is held to this computer by devLookup).
+func (c *Checker) dial(ctx context.Context, network, addr string, timeout time.Duration) (net.Conn, error) {
+	if c.thisComputerOnly != nil {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		if a, ok := netguard.ParseIP(host); ok {
+			if err := c.thisComputerOnly(a); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return c.dialer(timeout).DialContext(ctx, network, addr)
 }
 
 // Start begins the background status checking loop
@@ -255,69 +287,38 @@ func (c *Checker) runLoop() {
 	}
 }
 
-// getEntriesFromConfig extracts the entries that should be status-checked:
-// link tiles (at any folder depth, never note or SSH script tiles) with a URL whose
-// own status check is On and whose global, dashboard, tab and folder gates are
-// all Enabled (configdoc.EffectiveStatusChecks), the same rule GET /api/status
-// uses for the badge. Interval and timeout are the owning dashboard's
-// effective settings. It returns an error
-// if the stored config cannot be loaded as a v3 document.
-func (c *Checker) getEntriesFromConfig() ([]Entry, error) {
-	doc, err := configdoc.Load(c.db)
+// entriesToCheck reads which tiles to probe now (store.CheckedTiles, on the tables): link tiles with an address
+// whose own status check is On and whose global, dashboard, tab and folder gates are all Enabled, each with the
+// interval and wait in effect for it. It returns an error (a *store.Failure) when the tables can't be read; never an
+// empty list in its place.
+func (c *Checker) entriesToCheck() ([]Entry, error) {
+	tiles, err := store.CheckedTiles(context.Background(), c.db)
 	if err != nil {
 		return nil, err
 	}
-
 	var entries []Entry
-	eff := map[string]configdoc.Effective{}
-	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, node configdoc.Obj) bool {
-		if node["kind"] != "tile" {
-			return true
+	for _, t := range tiles {
+		if t.On {
+			entries = append(entries, entryOf(t))
 		}
-		// Note and SSH script tiles, and tiles with no URL, have nothing to check.
-		if !configdoc.IsCheckableTile(node) {
-			return true
-		}
-		if id, _ := node["id"].(string); id == "" {
-			return true
-		}
-		if on, _, _ := configdoc.EffectiveStatusChecks(c.settings, dash, tab, path, node); !on {
-			return true
-		}
-		entries = append(entries, c.entryFor(eff, dash, node))
-		return true
-	})
+	}
 	return entries, nil
 }
 
-// entryFor is the probe Entry for a link tile: its address, its dashboard's
-// effective interval and timeout (eff caches Resolve per dashboard), and its
-// own rules (a rule timeout wins over the dashboard's).
-func (c *Checker) entryFor(eff map[string]configdoc.Effective, dash, node configdoc.Obj) Entry {
-	id, _ := node["id"].(string)
-	u, _ := node["url"].(string)
-	dashID, _ := dash["id"].(string)
-	e, ok := eff[dashID]
-	if !ok {
-		e = configdoc.Resolve(c.settings, dash)
-		eff[dashID] = e
-	}
-	interval := e.StatusCheckIntervalMinutes
+// entryOf is the probe Entry for a tile as store.CheckedTiles read it (its wait in effect already has its own wait
+// winning over its dashboard's and the global one).
+func entryOf(t store.CheckedTile) Entry {
+	interval, timeout := t.IntervalMinutes, t.TimeoutSeconds
 	if interval <= 0 {
 		interval = 5
 	}
-	timeout := e.StatusCheckTimeoutSeconds
 	if timeout <= 0 {
 		timeout = 10
 	}
-	rules := configdoc.TileRules(node)
-	if rules.TimeoutSeconds > 0 {
-		timeout = rules.TimeoutSeconds
-	}
 	return Entry{
-		ID: id, Type: "link", URL: u,
-		DashboardID: dashID, IntervalMinutes: interval, TimeoutSeconds: timeout,
-		Rules: rules,
+		ID: t.ID, Type: "link", URL: t.URL,
+		DashboardID: t.DashboardID, IntervalMinutes: interval, TimeoutSeconds: timeout,
+		Rules: t.Rules,
 	}
 }
 
@@ -367,13 +368,13 @@ func (c *Checker) checkAllEntries() {
 	c.passMu.Lock()
 	defer c.passMu.Unlock()
 
-	entries, err := c.getEntriesFromConfig()
+	entries, err := c.entriesToCheck()
 	if err != nil {
-		// The config can't be read (migration failed, unreadable, not v3).
-		// Probe nothing, but leave the cache alone: pruning on an unknown
-		// config would wipe results for tiles that may well still exist.
-		// The stored rows keep their own last_checked so consumers can see
-		// how old they are. The admin is told (Health.LoadError → a notice).
+		// The tiles can't be read. Probe nothing, but leave the stored results
+		// alone: pruning on an unknown list would wipe results for tiles that
+		// may well still exist. The stored rows keep their own checked_at so
+		// consumers can see how old they are. The admin is told
+		// (Health.LoadError → a notice).
 		c.noteLoad(err)
 		return
 	}
@@ -412,7 +413,7 @@ func (c *Checker) checkAllEntries() {
 	// A fixed pool of workers: 16,000 due tiles cost checkWorkers
 	// goroutines, not 16,000 (each holding its stack until its turn).
 	jobs := make(chan Entry)
-	out := make(chan statusCheckResult, checkWorkers)
+	out := make(chan probed, checkWorkers)
 	var wg sync.WaitGroup
 	for i := 0; i < checkWorkers && i < len(due); i++ {
 		wg.Add(1)
@@ -420,9 +421,10 @@ func (c *Checker) checkAllEntries() {
 			defer wg.Done()
 			for e := range jobs {
 				res := c.checkEntry(e)
+				at := c.now() // when this probe's answer came, by HOPS's one clock (tenet 13)
 				c.markChecked(e, now)
 				c.recordOutcome(e, res.status, now)
-				out <- res
+				out <- probed{entry: e, res: res, at: at}
 			}
 		}()
 	}
@@ -438,11 +440,11 @@ func (c *Checker) checkAllEntries() {
 	// Results are saved in batches as they arrive, so a long pass fills the
 	// badges in as it goes instead of leaving every one "unknown" until the
 	// last (unreachable) tile has timed out.
-	batch := make([]statusCheckResult, 0, saveBatch)
+	batch := make([]probed, 0, saveBatch)
 	flush := func() {
 		if len(batch) > 0 {
 			c.logRawFailures(batch)
-			c.noteSave(c.saveBatch(batch, now))
+			c.noteSave(c.saveBatch(batch))
 			c.passProgress(len(batch))
 			batch = batch[:0]
 		}
@@ -840,7 +842,7 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	start := time.Now()
-	conn, err := c.dialer(timeout).DialContext(ctx, "tcp", addr)
+	conn, err := c.dial(ctx, "tcp", addr, timeout)
 	if err != nil {
 		result.failRequest(err, false, timeout)
 		return result
@@ -902,13 +904,14 @@ func errText(err error) string {
 // logRawFailures logs each failure the badge can only call "couldn't connect"
 // (its text points to Settings › Logs), once per change of the error so a
 // tile that stays down doesn't fill the log every pass.
-func (c *Checker) logRawFailures(results []statusCheckResult) {
+func (c *Checker) logRawFailures(results []probed) {
 	c.rawMu.Lock()
 	defer c.rawMu.Unlock()
 	if c.rawLogged == nil {
 		c.rawLogged = map[string]string{}
 	}
-	for _, r := range results {
+	for _, p := range results {
+		r := p.res
 		if r.rawLog == "" {
 			delete(c.rawLogged, r.entryID)
 			continue
@@ -921,18 +924,18 @@ func (c *Checker) logRawFailures(results []statusCheckResult) {
 	}
 }
 
-// pruneResults drops cached rows, and failing-since rows, for tiles that are
-// no longer checked (check switched off, tile deleted) so their last result
-// can't resurface as current. Tiles still checked (due or not) keep theirs.
+// probed is one probe of a pass: the entry as the pass read it (its address and rules, so its result is kept only
+// while they are still the tile's), its result, and when the answer came.
+type probed struct {
+	entry Entry
+	res   statusCheckResult
+	at    time.Time
+}
+
+// pruneResults drops the stored results of tiles that are no longer checked
+// (check switched off, tile deleted) so their last result can't resurface as
+// current. Tiles still checked (due or not) keep theirs.
 func (c *Checker) pruneResults(ids []string) error {
-	tx, err := c.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
 	// The in-memory per-tile log memory goes with the rows (a deleted tile, or
 	// one whose checks are off, never stays in it).
 	keep := make(map[string]bool, len(ids))
@@ -946,67 +949,42 @@ func (c *Checker) pruneResults(ids []string) error {
 		}
 	}
 	c.rawMu.Unlock()
-	prune := "DELETE FROM status_cache"
-	if len(args) > 0 {
-		prune += " WHERE entry_id NOT IN (?" + strings.Repeat(",?", len(args)-1) + ")" // #nosec G202 -- only ? placeholder lists or a fixed/quote-escaped table name, never user input
+	n, err := store.PruneUnchecked(context.Background(), c.db, ids)
+	if err == nil && n > 0 {
+		slog.Debug("status checks: removed the results of tiles no longer checked", "component", "status", "count", n)
 	}
-	if _, err := tx.Exec(prune, args...); err != nil {
-		tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
-		return fmt.Errorf("prune status cache: %w", err)
-	}
-	if _, err := tx.Exec(strings.Replace(prune, "status_cache", "status_failing", 1), args...); err != nil {
-		tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
-		return fmt.Errorf("prune failing-since rows: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit prune: %w", err)
-	}
-	return nil
+	return err
 }
 
-// saveBatch writes probed results in one transaction, and keeps the
-// failing-since clock (status_failing) in the same transaction.
-func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
+// saveBatch writes probed results in one transaction (store.WriteResults), each as its fact (factOf); the
+// failing-since clock is kept by the same write. A result for a tile deleted or changed since its probe is skipped:
+// that is no failure (the next pass checks the tile as it is now), so it is only logged, at debug.
+func (c *Checker) saveBatch(results []probed) error {
 	if len(results) == 0 {
 		return nil
 	}
-	tx, err := c.db.Begin()
+	rows := make([]store.Result, 0, len(results))
+	for _, p := range results {
+		f := factOf(p.res)
+		r := store.Result{ItemID: p.entry.ID, URL: p.entry.URL, Rules: p.entry.Rules, CheckedAt: p.at,
+			Outcome: f.Outcome, HTTPCode: f.HTTPCode}
+		if p.res.status == "up" || p.res.httpCode != 0 {
+			ms := p.res.responseTime
+			r.ResponseMS = &ms
+		}
+		rows = append(rows, r)
+	}
+	w, err := store.WriteResults(context.Background(), c.db, rows)
 	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	at := hopstime.Stamp(now)
-	for _, r := range results {
-		var err error
-		switch {
-		case r.status == "up":
-			_, err = tx.Exec("DELETE FROM status_failing WHERE entry_id = ?", r.entryID)
-		case isFailure(r.status):
-			_, err = tx.Exec(`INSERT INTO status_failing (entry_id, since, last_error, last_checked) VALUES (?, ?, ?, ?)
-				ON CONFLICT(entry_id) DO UPDATE SET last_error = excluded.last_error, last_checked = excluded.last_checked`,
-				r.entryID, at, reportWords(r), at)
+		var f *store.Failure
+		if errors.As(err, &f) {
+			slog.Error("status checks: couldn't save results", "component", "status", "detail", f.Detail())
 		}
-		if err != nil {
-			tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
-			return fmt.Errorf("update failing-since row for %s: %w", r.entryID, err)
-		}
+		return err
 	}
-	stmt, err := tx.Prepare(`
-		INSERT OR REPLACE INTO status_cache (entry_id, status, response_time, last_checked, detail)
-		VALUES (?, ?, ?, ` + hopstime.SQLNow + `, ?)
-	`)
-	if err != nil {
-		tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
-		return fmt.Errorf("prepare: %w", err)
-	}
-	defer stmt.Close()
-	for _, r := range results {
-		if _, err := stmt.Exec(r.entryID, r.status, r.responseTime, r.shown); err != nil {
-			tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
-			return fmt.Errorf("save result for %s: %w", r.entryID, err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
+	if w.Skipped > 0 {
+		slog.Debug("status checks: results skipped, as their tiles were deleted or changed during the check",
+			"component", "status", "skipped", w.Skipped, "saved", w.Written)
 	}
 	return nil
 }

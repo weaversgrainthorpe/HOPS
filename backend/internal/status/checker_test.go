@@ -2,12 +2,16 @@ package status
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -15,31 +19,28 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
-	"github.com/weaversgrainthorpe/HOPS/internal/settings/settingstest"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	_ "modernc.org/sqlite"
 )
 
-// newTestChecker builds a Checker over an in-memory DB holding the given
-// dashboard config JSON. Schema mirrors internal/database (duplicated to
-// avoid importing it).
-// The v2 fixture is converted with configdoc.MigrateV2 so the checker sees a
-// real v3 document.
-func newTestChecker(t *testing.T, configJSON string) (*Checker, *sql.DB, *settingstest.Reader) {
+// newTestChecker builds a Checker over the tables holding the given v2
+// dashboard config JSON, first made a v3 document with configdoc.MigrateV2
+// (newTestCheckerRaw).
+func newTestChecker(t *testing.T, configJSON string) (*Checker, *sql.DB, tableSettings) {
 	t.Helper()
 	var v2 configdoc.Obj
 	if err := json.Unmarshal([]byte(configJSON), &v2); err != nil {
 		t.Fatalf("fixture json: %v", err)
 	}
-	v3, err := configdoc.MigrateV2(v2)
+	v3, err := migrateV2(v2)
 	if err != nil {
 		t.Fatalf("MigrateV2: %v", err)
 	}
 	return newTestCheckerDoc(t, v3)
 }
 
-func newTestCheckerDoc(t *testing.T, doc configdoc.Obj) (*Checker, *sql.DB, *settingstest.Reader) {
+func newTestCheckerDoc(t *testing.T, doc configdoc.Obj) (*Checker, *sql.DB, tableSettings) {
 	t.Helper()
 	b, err := json.Marshal(doc)
 	if err != nil {
@@ -48,24 +49,130 @@ func newTestCheckerDoc(t *testing.T, doc configdoc.Obj) (*Checker, *sql.DB, *set
 	return newTestCheckerRaw(t, string(b))
 }
 
-func newTestCheckerRaw(t *testing.T, configJSON string) (*Checker, *sql.DB, *settingstest.Reader) {
+// newTestCheckerRaw builds a Checker over a new database with the tables as HOPS makes them (store.Create), holding
+// the dashboards of configJSON (any released form), converted and saved as an upgrade would (
+// store.ConvertAndSave). The settings are HOPS's live settings over the same database.
+func newTestCheckerRaw(t *testing.T, configJSON string) (*Checker, *sql.DB, tableSettings) {
 	t.Helper()
-	db, err := sql.Open("sqlite", ":memory:")
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "hops.db")+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
 	}
-	db.SetMaxOpenConns(1) // keep the single in-memory DB shared
+	db.SetMaxOpenConns(1) // one connection, as HOPS keeps it
 	t.Cleanup(func() { db.Close() })
-	// The tables as HOPS makes them (status_cache, status_failing,
-	// status_history, config, app_settings), not a copy that could drift.
-	if err := database.RunMigrations(db); err != nil {
-		t.Fatalf("database.RunMigrations: %v", err)
+	if err := store.Create(ctx, db); err != nil {
+		t.Fatalf("store.Create: %v", err)
 	}
-	if _, err := db.Exec("INSERT OR REPLACE INTO config (id, data) VALUES (1, ?)", configJSON); err != nil {
-		t.Fatalf("insert config: %v", err)
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(configJSON), &doc); err != nil {
+		t.Fatalf("fixture json: %v", err)
 	}
-	svc := settingstest.New()
-	return NewChecker(db, svc), db, svc
+	if ds, _ := doc["dashboards"].([]any); len(ds) > 0 {
+		fillIDs(doc)
+		pics := store.NewPictures(filepath.Join(t.TempDir(), "pictures"))
+		if err := pics.WithPictures(ctx, db, func(tx *sql.Tx, add *store.Adder) error {
+			_, _, err := store.ConvertAndSave(ctx, tx, add, doc, noOldPictures{})
+			return err
+		}); err != nil {
+			t.Fatalf("ConvertAndSave: %v", err)
+		}
+	}
+	svc, err := store.OpenSettings(ctx, db)
+	if err != nil {
+		t.Fatalf("OpenSettings: %v", err)
+	}
+	return NewChecker(db, svc), db, tableSettings{svc}
+}
+
+// migrateV2 is a v2 fixture in the 3.2 form, as the upgrade's first step makes it (configdoc.MigrateV2WithLayout), for
+// a test to change before it is stored.
+func migrateV2(v2 configdoc.Obj) (configdoc.Obj, error) {
+	v3, _, _, _, err := configdoc.MigrateV2WithLayout(v2)
+	if err != nil {
+		return nil, err
+	}
+	return configdoc.JSONForm(v3)
+}
+
+// fillIDs gives each tab and folder of a 3.2 document with no id one (the fixtures name only what the tests
+// look at; HOPS's own data always has them).
+func fillIDs(doc configdoc.Obj) {
+	n := 0
+	var walk func(o configdoc.Obj)
+	walk = func(o configdoc.Obj) {
+		if o["kind"] == "folder" && o["id"] == nil {
+			n++
+			o["id"] = fmt.Sprintf("folder-%d", n)
+		}
+		for _, k := range []string{"root", "content"} {
+			if c, ok := o[k].(configdoc.Obj); ok {
+				walk(c)
+			}
+		}
+		kids, _ := o["children"].([]any)
+		for _, k := range kids {
+			if c, ok := k.(configdoc.Obj); ok {
+				walk(c)
+			}
+		}
+	}
+	ds, _ := doc["dashboards"].([]any)
+	for _, d := range ds {
+		tabs, _ := d.(configdoc.Obj)["tabs"].([]any)
+		for _, tb := range tabs {
+			tab := tb.(configdoc.Obj)
+			if tab["id"] == nil {
+				n++
+				tab["id"] = fmt.Sprintf("tab-%d", n)
+			}
+			walk(tab)
+		}
+	}
+}
+
+// noOldPictures: the fixtures have no pictures.
+type noOldPictures struct{}
+
+func (noOldPictures) Picture(string, string) (store.OldPicture, bool, error) {
+	return store.OldPicture{}, false, nil
+}
+
+// tableSettings is HOPS's live settings over a test's tables, with a test's Set.
+type tableSettings struct{ *store.LiveSettings }
+
+func (s tableSettings) Set(key, value string) error {
+	_, err := s.LiveSettings.Set(context.Background(), key, value)
+	return err
+}
+
+// mustExec runs one statement on a test's tables.
+func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
+	t.Helper()
+	if _, err := db.Exec(q, args...); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+}
+
+// storedResult seeds tile id's stored result as an earlier pass would have left it.
+func storedResult(t *testing.T, db *sql.DB, id, outcome string) {
+	t.Helper()
+	mustExec(t, db, `INSERT INTO tile_status (item_id, checked_at, outcome) VALUES (?, 1, ?)`, id, outcome)
+}
+
+// outcomeOf is tile id's stored outcome and code ("" when it has no result).
+func outcomeOf(t *testing.T, db *sql.DB, id string) (string, int) {
+	t.Helper()
+	var o string
+	var code sql.NullInt64
+	err := db.QueryRow(`SELECT outcome, http_code FROM tile_status WHERE item_id = ?`, id).Scan(&o, &code)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0
+	}
+	if err != nil {
+		t.Fatalf("read tile_status: %v", err)
+	}
+	return o, int(code.Int64)
 }
 
 // hitCounter is an httptest server that records which paths were requested.
@@ -105,13 +212,13 @@ func configWith(base string) string {
 
 // newTwoDash builds two dashboards (tiles a1, b1 both ticked, so On) through MigrateV2 and then sets d2's
 // per-dashboard overrides (MigrateV2 resets settings to all-null).
-func newTwoDash(t *testing.T, base, d2Settings string) (*Checker, *sql.DB, *settingstest.Reader) {
+func newTwoDash(t *testing.T, base, d2Settings string) (*Checker, *sql.DB, tableSettings) {
 	t.Helper()
 	var v2 configdoc.Obj
 	if err := json.Unmarshal([]byte(twoDashConfig(base)), &v2); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := configdoc.MigrateV2(v2)
+	doc, err := migrateV2(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,9 +241,9 @@ func twoDashConfig(base string) string {
 
 func cachedIDs(t *testing.T, db *sql.DB) map[string]bool {
 	t.Helper()
-	rows, err := db.Query("SELECT entry_id FROM status_cache")
+	rows, err := db.Query("SELECT item_id FROM tile_status")
 	if err != nil {
-		t.Fatalf("query status_cache: %v", err)
+		t.Fatalf("query tile_status: %v", err)
 	}
 	defer rows.Close()
 	out := map[string]bool{}
@@ -168,7 +275,7 @@ func TestCheckAllEntries_ProbesOnlyOnTiles(t *testing.T) {
 		}
 	}
 	if ids := cachedIDs(t, db); !ids["on"] || len(ids) != 1 {
-		t.Errorf("status_cache should hold only the On tile, got %v", ids)
+		t.Errorf("tile_status should hold only the On tile, got %v", ids)
 	}
 }
 
@@ -176,15 +283,12 @@ func TestCheckAllEntries_ProbesOnlyOnTiles(t *testing.T) {
 func TestCheckAllEntries_DropsCacheRowsForTilesNoLongerChecked(t *testing.T) {
 	h := newHitCounter(t)
 	c, db, _ := newTestChecker(t, configWith(h.srv.URL))
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status) VALUES ('off','up'), ('gone','down')`); err != nil {
-		t.Fatal(err)
-	}
+	storedResult(t, db, "off", "ok")
 
 	c.checkAllEntries()
 
-	ids := cachedIDs(t, db)
-	if ids["off"] || ids["gone"] {
-		t.Errorf("stale rows for unchecked/deleted tiles survived: %v", ids)
+	if ids := cachedIDs(t, db); ids["off"] {
+		t.Errorf("the stale result of a tile no longer checked survived: %v", ids)
 	}
 }
 
@@ -193,9 +297,8 @@ func TestCheckAllEntries_DropsCacheRowsForTilesNoLongerChecked(t *testing.T) {
 func TestCheckAllEntries_GlobalDisabledChecksNothing(t *testing.T) {
 	h := newHitCounter(t)
 	c, db, svc := newTestChecker(t, configWith(h.srv.URL))
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status) VALUES ('on','up'), ('inh','up')`); err != nil {
-		t.Fatal(err)
-	}
+	storedResult(t, db, "on", "ok")
+	storedResult(t, db, "inh", "ok")
 	if err := svc.Set(settings.KeyStatusChecksEnabled, "false"); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
@@ -208,7 +311,7 @@ func TestCheckAllEntries_GlobalDisabledChecksNothing(t *testing.T) {
 		}
 	}
 	if ids := cachedIDs(t, db); len(ids) != 0 {
-		t.Errorf("status_cache should be empty, got %v", ids)
+		t.Errorf("tile_status should be empty, got %v", ids)
 	}
 }
 
@@ -216,7 +319,7 @@ func TestCheckAllEntries_GlobalDisabledChecksNothing(t *testing.T) {
 func TestCheckAllEntries_TileOnUnderDashboardDisabledIsNotProbed(t *testing.T) {
 	h := newHitCounter(t)
 	c, _, _ := newTwoDash(t, h.srv.URL, `{"statusChecksEnabled":false,"statusCheckIntervalMinutes":7,"statusCheckTimeoutSeconds":3}`)
-	entries, err := c.getEntriesFromConfig()
+	entries, err := c.entriesToCheck()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +341,7 @@ func TestCheckAllEntries_TabDisabledStopsOnTiles(t *testing.T) {
 	if err := json.Unmarshal([]byte(configWith(h.srv.URL)), &v2); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := configdoc.MigrateV2(v2)
+	doc, err := migrateV2(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,28 +356,27 @@ func TestCheckAllEntries_TabDisabledStopsOnTiles(t *testing.T) {
 	}
 }
 
+// nestInOuter puts the folder holding tile "on" inside a new folder "outer" on the same tab, whose status checks
+// stop (stops) or not: a folder nested in a folder, as the tile editor makes it.
+func nestInOuter(t *testing.T, db *sql.DB, stops bool) {
+	t.Helper()
+	var inner, tab string
+	if err := db.QueryRow(`SELECT f.id, f.tab_id FROM items i JOIN items f ON f.id = i.parent_folder_id WHERE i.id = 'on'`).
+		Scan(&inner, &tab); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('outer', 'folder', ?, 1, 0, 20, 'Outer')`, tab)
+	mustExec(t, db, `INSERT INTO folders (item_id, open, open_w, open_h, stops_status_checks) VALUES ('outer', 1, 48, 10, ?)`, stops)
+	mustExec(t, db, `UPDATE folders SET open_w = NULL, open_h = NULL WHERE item_id = ?`, inner)
+	mustExec(t, db, `UPDATE items SET tab_id = NULL, x = NULL, y = NULL, parent_folder_id = 'outer', position = 0 WHERE id = ?`, inner)
+}
+
 // A folder Disabled stops the On tiles inside it, at any depth, even when the
 // dashboard is Enabled.
 func TestCheckAllEntries_FolderDisabledStopsOnTiles(t *testing.T) {
 	h := newHitCounter(t)
-	var v2 configdoc.Obj
-	if err := json.Unmarshal([]byte(configWith(h.srv.URL)), &v2); err != nil {
-		t.Fatal(err)
-	}
-	doc, err := configdoc.MigrateV2(v2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dash := doc["dashboards"].([]any)[0].(configdoc.Obj)
-	dash["settings"].(configdoc.Obj)["statusChecksEnabled"] = true
-	tab := dash["tabs"].([]any)[0].(configdoc.Obj)
-	root := tab["root"].(configdoc.Obj)
-	inner := root["children"].([]any)[0].(configdoc.Obj)
-	root["children"] = []any{configdoc.Obj{
-		"kind": "folder", "id": "outer", "statusChecksEnabled": false,
-		"content": configdoc.Obj{"columns": 12, "children": []any{inner}},
-	}}
-	c, _, _ := newTestCheckerDoc(t, doc)
+	c, db, _ := newTestChecker(t, configWith(h.srv.URL))
+	nestInOuter(t, db, true)
 
 	c.checkAllEntries()
 
@@ -286,23 +388,8 @@ func TestCheckAllEntries_FolderDisabledStopsOnTiles(t *testing.T) {
 // A tile in a folder nested inside a folder is still found and probed.
 func TestCheckAllEntries_NestedFolderTileIsChecked(t *testing.T) {
 	h := newHitCounter(t)
-	var v2 configdoc.Obj
-	if err := json.Unmarshal([]byte(configWith(h.srv.URL)), &v2); err != nil {
-		t.Fatal(err)
-	}
-	doc, err := configdoc.MigrateV2(v2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Hand-edit: wrap the first group folder inside a new outer folder.
-	tab := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)
-	root := tab["root"].(configdoc.Obj)
-	inner := root["children"].([]any)[0]
-	root["children"] = []any{configdoc.Obj{
-		"kind": "folder", "id": "outer",
-		"content": configdoc.Obj{"columns": 12, "children": []any{inner}},
-	}}
-	c, db, _ := newTestCheckerDoc(t, doc)
+	c, db, _ := newTestChecker(t, configWith(h.srv.URL))
+	nestInOuter(t, db, false)
 
 	c.checkAllEntries()
 
@@ -310,7 +397,7 @@ func TestCheckAllEntries_NestedFolderTileIsChecked(t *testing.T) {
 		t.Errorf("nested tile: want 1 request, got %d", got)
 	}
 	if ids := cachedIDs(t, db); !ids["on"] {
-		t.Errorf("nested tile has no cache row: %v", ids)
+		t.Errorf("nested tile has no stored result: %v", ids)
 	}
 }
 
@@ -319,9 +406,7 @@ func TestCheckAllEntries_NestedFolderTileIsChecked(t *testing.T) {
 func TestCheckAllEntries_DashboardOverrideOffChecksNothingThere(t *testing.T) {
 	h := newHitCounter(t)
 	c, db, _ := newTwoDash(t, h.srv.URL, `{"statusChecksEnabled":false}`)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status) VALUES ('b1','up')`); err != nil {
-		t.Fatal(err)
-	}
+	storedResult(t, db, "b1", "ok")
 
 	c.checkAllEntries()
 
@@ -391,15 +476,8 @@ func TestCheckAllEntries_ForgetsRemovedEntries(t *testing.T) {
 	h := newHitCounter(t)
 	c, db, _ := newTwoDash(t, h.srv.URL, `{}`)
 	c.checkAllEntries()
-	// Turn d2 off by rewriting its settings.
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc["dashboards"].([]any)[1].(configdoc.Obj)["settings"] = configdoc.Obj{"statusChecksEnabled": false}
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
+	// Turn d2's status checks off.
+	mustExec(t, db, `UPDATE dashboards SET status_checks_enabled = 0 WHERE id = 'd2'`)
 	c.checkAllEntries()
 	c.lastMu.Lock()
 	_, hasB := c.lastChecked["b1"]
@@ -428,9 +506,8 @@ func TestCheckAllEntries_UsesDashboardTimeout(t *testing.T) {
 	if time.Since(start) > 2500*time.Millisecond {
 		t.Errorf("pass took %v; 1s dashboard timeout not applied", time.Since(start))
 	}
-	var st string
-	if err := db.QueryRow(`SELECT status FROM status_cache WHERE entry_id='b1'`).Scan(&st); err != nil || st != "down" {
-		t.Errorf("b1 status=%q err=%v, want down", st, err)
+	if o, _ := outcomeOf(t, db, "b1"); o != store.OutcomeTimeout {
+		t.Errorf("b1 outcome=%q, want %q", o, store.OutcomeTimeout)
 	}
 }
 
@@ -443,31 +520,24 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// When the config can't be loaded: no probes, cache untouched, error logged.
-func TestCheckAllEntries_ConfigLoadFailureKeepsCacheAndLogsError(t *testing.T) {
+// When the tiles can't be read: no probes, stored results untouched, error logged.
+func TestCheckAllEntries_TableReadFailureKeepsResultsAndLogsError(t *testing.T) {
 	h := newHitCounter(t)
-	for name, raw := range map[string]string{
-		"not v3":  configWith(h.srv.URL), // v2 document
-		"garbage": `{not json`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			buf := captureLogs(t)
-			c, db, _ := newTestCheckerRaw(t, raw)
-			if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status) VALUES ('on','up'), ('x','down')`); err != nil {
-				t.Fatal(err)
-			}
-			c.checkAllEntries()
-			if h.count("/on") != 0 {
-				t.Errorf("probed despite unreadable config")
-			}
-			if ids := cachedIDs(t, db); !ids["on"] || !ids["x"] || len(ids) != 2 {
-				t.Errorf("cache rows must be untouched, got %v", ids)
-			}
-			out := buf.String()
-			if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "cannot load config") {
-				t.Errorf("expected ERROR log, got %q", out)
-			}
-		})
+	buf := captureLogs(t)
+	c, db, _ := newTestChecker(t, configWith(h.srv.URL))
+	storedResult(t, db, "on", "ok")
+	storedResult(t, db, "off", "refused")
+	mustExec(t, db, `ALTER TABLE tabs RENAME TO tabs_gone`)
+	c.checkAllEntries()
+	if h.count("/on") != 0 {
+		t.Errorf("probed despite tiles that couldn't be read")
+	}
+	if ids := cachedIDs(t, db); !ids["on"] || !ids["off"] || len(ids) != 2 {
+		t.Errorf("stored results must be untouched, got %v", ids)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "couldn't read the tiles to check") {
+		t.Errorf("expected ERROR log, got %q", out)
 	}
 }
 
@@ -484,7 +554,7 @@ func TestGetEntries_RealWeaversProbesOnlyTickedTiles(t *testing.T) {
 	if err := json.Unmarshal(raw, &v2); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := configdoc.MigrateV2(v2)
+	doc, err := migrateV2(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,7 +581,7 @@ func TestGetEntries_RealWeaversProbesOnlyTickedTiles(t *testing.T) {
 		t.Fatalf("fixture no longer exercises the case: %d tiles, %d enabled", tiles, len(want))
 	}
 	c, _, svc := newTestCheckerDoc(t, doc)
-	entries, err := c.getEntriesFromConfig()
+	entries, err := c.entriesToCheck()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +603,7 @@ func TestGetEntries_RealWeaversProbesOnlyTickedTiles(t *testing.T) {
 	if err := svc.Set(settings.KeyStatusChecksEnabled, "false"); err != nil {
 		t.Fatal(err)
 	}
-	entries, err = c.getEntriesFromConfig()
+	entries, err = c.entriesToCheck()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -543,29 +613,3 @@ func TestGetEntries_RealWeaversProbesOnlyTickedTiles(t *testing.T) {
 }
 
 func u(n configdoc.Obj) string { s, _ := n["url"].(string); return s }
-
-// A wrong-typed stored value on a tile's path (here its folder)
-// makes the tile off (source "invalid"), even when the tile is switched on.
-func TestCheckAllEntries_InvalidValueOnPathIsNotProbed(t *testing.T) {
-	h := newHitCounter(t)
-	var v2 configdoc.Obj
-	if err := json.Unmarshal([]byte(configWith(h.srv.URL)), &v2); err != nil {
-		t.Fatal(err)
-	}
-	doc, err := configdoc.MigrateV2(v2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tab := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)
-	folder := tab["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
-	folder["statusChecksEnabled"] = "yes"
-	c, _, _ := newTestCheckerDoc(t, doc)
-
-	c.checkAllEntries()
-
-	for _, p := range []string{"/on", "/inh", "/none"} {
-		if got := h.count(p); got != 0 {
-			t.Errorf("tile %s under an invalid folder probed %d time(s)", p, got)
-		}
-	}
-}

@@ -39,7 +39,7 @@ func sampleWith(t *testing.T, edit func(doc configdoc.Obj)) *Checker {
 
 func probedIDs(t *testing.T, c *Checker) []string {
 	t.Helper()
-	entries, err := c.getEntriesFromConfig()
+	entries, err := c.entriesToCheck()
 	if err != nil {
 		t.Fatal(err)
 	}

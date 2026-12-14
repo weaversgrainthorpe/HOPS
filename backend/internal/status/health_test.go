@@ -118,17 +118,13 @@ func TestHealth_Behind(t *testing.T) {
 func TestHealth_SaveErrorIsKeptUntilASaveWorks(t *testing.T) {
 	h := newHitCounter(t)
 	c, db, _ := newTestChecker(t, configWith(h.srv.URL))
-	if _, err := db.Exec("ALTER TABLE status_cache RENAME TO status_cache_gone"); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, db, "ALTER TABLE tile_status RENAME TO tile_status_gone")
 	c.checkAllEntries()
-	// Shown in a notice, so plain words (N11); the raw error ("status_cache") is in the log.
-	if got := c.Health().SaveError; got == "" || strings.Contains(got, "status_cache") {
+	// Shown in a notice, so plain words (N11); the raw error ("tile_status") is in the log.
+	if got := c.Health().SaveError; got == "" || strings.Contains(got, "tile_status") {
 		t.Fatalf("SaveError = %q, want the failure in plain words", got)
 	}
-	if _, err := db.Exec("ALTER TABLE status_cache_gone RENAME TO status_cache"); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, db, "ALTER TABLE tile_status_gone RENAME TO tile_status")
 	c.lastChecked = map[string]time.Time{} // due again
 	c.checkAllEntries()
 	if got := c.Health().SaveError; got != "" {
@@ -136,31 +132,27 @@ func TestHealth_SaveErrorIsKeptUntilASaveWorks(t *testing.T) {
 	}
 }
 
-// Task 162, M3: a pass that can't read the dashboards is recorded (with when it began) for the
+// Task 162, M3: a pass that can't read the tiles is recorded (with when it began) for the
 // admin's notice, never only logged; it clears once a pass reads them again.
-func TestCheckAllEntries_ConfigUnreadableIsRecorded(t *testing.T) {
+func TestCheckAllEntries_TablesUnreadableIsRecorded(t *testing.T) {
 	c, db, _ := newTestChecker(t, manyConfig("http://192.0.2.1", 0))
 	t0 := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	now := t0
 	c.now = func() time.Time { return now }
-	if _, err := db.Exec(`UPDATE config SET data = 'not json'`); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, db, `ALTER TABLE link_tiles RENAME TO link_tiles_gone`)
 	c.checkAllEntries()
 	h := c.Health()
-	if h.LoadError == "" || !h.LoadErrorAt.Equal(t0) {
-		t.Fatalf("an unreadable config: want LoadError since %v, got %+v", t0, h)
+	if h.LoadError == "" || !h.LoadErrorAt.Equal(t0) || strings.Contains(h.LoadError, "link_tiles") {
+		t.Fatalf("tiles that can't be read: want LoadError in plain words since %v, got %+v", t0, h)
 	}
 	now = t0.Add(10 * time.Minute)
 	c.checkAllEntries()
 	if h := c.Health(); !h.LoadErrorAt.Equal(t0) {
 		t.Fatalf("the notice says when it began, not the latest pass: %v", h.LoadErrorAt)
 	}
-	if _, err := db.Exec(`UPDATE config SET data = '{"schemaVersion":3,"dashboards":[]}'`); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, db, `ALTER TABLE link_tiles_gone RENAME TO link_tiles`)
 	c.checkAllEntries()
 	if h := c.Health(); h.LoadError != "" {
-		t.Fatalf("a readable config again: want no LoadError, got %q", h.LoadError)
+		t.Fatalf("readable tiles again: want no LoadError, got %q", h.LoadError)
 	}
 }

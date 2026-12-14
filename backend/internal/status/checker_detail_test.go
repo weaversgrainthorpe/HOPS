@@ -1,6 +1,7 @@
 package status
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,27 +10,39 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-func TestSaveBatch_StoresDetail_AndUpClearsIt(t *testing.T) {
-	c, db, _ := newTestCheckerRaw(t, `{}`)
-	now := time.Now()
-	if err := c.saveBatch([]statusCheckResult{{entryID: "x", status: "down", detail: "unexpected answer 302", shown: "it answered 302"}}, now); err != nil {
+// A batch keeps each result as its fact (factOf), never words, and an ok clears the failing-since clock.
+func TestSaveBatch_StoresTheFact_AndUpClearsTheClock(t *testing.T) {
+	c, db, _ := newTestChecker(t, oneTileConfig("http://192.0.2.1"))
+	e, err := c.entriesToCheck()
+	if err != nil || len(e) != 1 {
+		t.Fatalf("entries %+v, %v", e, err)
+	}
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	if err := c.saveBatch([]probed{{entry: e[0], at: now,
+		res: statusCheckResult{entryID: "on", status: "down", httpCode: 503, shown: "the service is unavailable (503)"}}}); err != nil {
 		t.Fatal(err)
 	}
-	// The badge gets the plain text, and so does the Dead links report, with its status word (review R27-1: never the raw one).
-	var st, d, last string
-	if err := db.QueryRow(`SELECT status, detail FROM status_cache WHERE entry_id='x'`).Scan(&st, &d); err != nil || st != "down" || d != "it answered 302" {
-		t.Fatalf("down row: %q %q %v", st, d, err)
+	var failing sql.NullInt64
+	if o, code := outcomeOf(t, db, "on"); o != store.OutcomeCode || code != 503 {
+		t.Fatalf("down row: %q %d", o, code)
 	}
-	if err := db.QueryRow(`SELECT last_error FROM status_failing WHERE entry_id='x'`).Scan(&last); err != nil || last != "Offline: it answered 302" {
-		t.Fatalf("failing row: %q %v", last, err)
+	if err := db.QueryRow(`SELECT failing_since_at FROM tile_status WHERE item_id = 'on'`).Scan(&failing); err != nil ||
+		failing.Int64 != now.UnixMilli() {
+		t.Fatalf("failing since %v (%v), want %d", failing, err, now.UnixMilli())
 	}
-	if err := c.saveBatch([]statusCheckResult{{entryID: "x", status: "up"}}, now); err != nil {
+	if err := c.saveBatch([]probed{{entry: e[0], at: now.Add(time.Minute),
+		res: statusCheckResult{entryID: "on", status: "up", httpCode: 200}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT status, detail FROM status_cache WHERE entry_id='x'`).Scan(&st, &d); err != nil || st != "up" || d != "" {
-		t.Fatalf("up row kept a stale reason: %q %q %v", st, d, err)
+	if o, code := outcomeOf(t, db, "on"); o != store.OutcomeOK || code != 200 {
+		t.Fatalf("up row: %q %d", o, code)
+	}
+	if err := db.QueryRow(`SELECT failing_since_at FROM tile_status WHERE item_id = 'on'`).Scan(&failing); err != nil ||
+		failing.Valid {
+		t.Fatalf("an ok kept the failing-since clock: %v %v", failing, err)
 	}
 }
 
@@ -52,7 +65,7 @@ func TestRuleChangeRechecksImmediately(t *testing.T) {
 		if err := json.Unmarshal([]byte(docFor(sc)), &v2); err != nil {
 			t.Fatal(err)
 		}
-		doc, err := configdoc.MigrateV2(v2)
+		doc, err := migrateV2(v2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -91,15 +104,12 @@ func TestRuleChangeRechecksImmediately(t *testing.T) {
 		t.Fatalf("unchanged rules should skip, hits = %d", hits)
 	}
 	// Change the rules: next tick probes at once.
-	if _, err := db.Exec(`UPDATE config SET data = ? WHERE id = 1`, mk(`,"upCodes":"404"`)); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, db, `INSERT INTO link_tile_up_codes (item_id, from_code, to_code) VALUES ('r1', 404, 404)`)
 	c.checkAllEntries()
 	if atomic.LoadInt32(&hits) != 3 {
 		t.Fatalf("changed rules should recheck, hits = %d", hits)
 	}
-	var st string
-	if err := db.QueryRow(`SELECT status FROM status_cache WHERE entry_id='r1'`).Scan(&st); err != nil || st != "up" {
-		t.Fatalf("after rule change status = %q %v", st, err)
+	if o, code := outcomeOf(t, db, "r1"); o != store.OutcomeOK || code != 404 {
+		t.Fatalf("after rule change outcome = %q %d, want ok 404", o, code)
 	}
 }
