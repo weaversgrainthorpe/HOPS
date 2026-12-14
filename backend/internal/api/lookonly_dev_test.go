@@ -158,6 +158,8 @@ func TestLookOnlyRefusesEveryChange(t *testing.T) {
 		"POST /api/discovery/categories": true, "PATCH /api/discovery/categories/x": true, "DELETE /api/discovery/categories/x": true,
 		// Phase 3.9 b7: an import and its preview (no picture at another website is fetched: lookOnlyFetchRefusal).
 		"POST /api/config/import": true,
+		// Phase 3.9 b10: the factory reset (it changes only the preview's own data, the tables).
+		"POST /api/config/reset": true,
 	}
 	if fmt.Sprint(opened) != fmt.Sprint(want) {
 		t.Fatalf("open in the preview:\n%v\nwant exactly:\n%v", opened, want)
@@ -272,7 +274,7 @@ func TestLookOnlyBannerForTheAdmin(t *testing.T) {
 	first, _ := notices[0].(map[string]any)
 	// The banner names what works, from the one list (lookOnlyAreas); restoring a backup is part of backups (phase 3.6b).
 	const want = "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying to another " +
-		"dashboard, pictures, settings, backups, Settings › Database, Discovery, HOPS helpers and importing dashboards work; everything else is switched off."
+		"dashboard, pictures, settings, backups, Settings › Database, Discovery, HOPS helpers, importing dashboards and factory reset work; everything else is switched off."
 	if first["id"] != "look-only-preview" || first["text"] != want || first["sticky"] != true {
 		t.Fatalf("%v", first)
 	}
@@ -305,7 +307,7 @@ func TestLookOnlyBannerFollowsTheList(t *testing.T) {
 	lookOnlyAreas = append(append(lookOnlyAreas[:0:0], saved...), saved[0])
 	lookOnlyAreas[len(lookOnlyAreas)-1].words = "a later area"
 	if got := lookOnlyBanner(); got != "Look-only preview: while HOPS moves to its new storage, only saving dashboards, moving or copying "+
-		"to another dashboard, pictures, settings, backups, Settings › Database, Discovery, HOPS helpers, importing dashboards and a later area work; everything else is switched off." {
+		"to another dashboard, pictures, settings, backups, Settings › Database, Discovery, HOPS helpers, importing dashboards, factory reset and a later area work; everything else is switched off." {
 		t.Fatal(got)
 	}
 }

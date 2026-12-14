@@ -298,7 +298,7 @@ func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
 	}
 	b := envelope(t, doc)
 	db, p := created(t), newPictures(t)
-	pv, err := ImportFilePreview(context.Background(), db, b)
+	pv, err := ImportFilePreview(context.Background(), db, b, false)
 	if err != nil {
 		t.Fatal(err)
 	}

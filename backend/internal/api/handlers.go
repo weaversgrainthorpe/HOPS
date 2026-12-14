@@ -1662,10 +1662,12 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.oldDocWriteRefused(w) {
-		return // the new tables hold the dashboards: a reset of the old copy would never show
+	if r.storeDB != nil {
+		r.handleResetTables(w, req) // the tables hold the dashboards (phase 3.9 b10)
+		return
 	}
-	// It replaces every dashboard: refused while any is being edited.
+	// The old copy's reset, for the old copy's tests until phase 3.9 b12. It replaces every dashboard: refused while
+	// any is being edited.
 	if le := r.anyEditLeaseRefusal("Nothing was reset: ", leaseTokenOf(req)); le != nil {
 		writeAPIError(w, le)
 		return

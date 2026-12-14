@@ -128,7 +128,7 @@ func TestPreviewOtherAppChangesNothing(t *testing.T) {
 	}
 	db, p := importDB(t)
 	before := rowsOf(t, db, p)
-	pv, _, _, err := Preview(context.Background(), db, data)
+	pv, _, _, err := Preview(context.Background(), db, data, false)
 	if err != nil {
 		t.Fatalf("Preview: %v", err)
 	}

@@ -217,7 +217,7 @@ func unreadableWords(e *converters.UnreadableError) string {
 // importPreviewTables answers the preview: what kind of file, its dashboards with their match here, what the
 // converter couldn't carry, and the pictures the import would copy in. Nothing is written.
 func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, data []byte, noFetch bool) {
-	p, notes, format, err := converters.Preview(req.Context(), r.storeDB, data)
+	p, notes, format, err := converters.Preview(req.Context(), r.storeDB, data, noFetch)
 	if err != nil {
 		writeAPIError(w, importTablesRefusal(err))
 		return

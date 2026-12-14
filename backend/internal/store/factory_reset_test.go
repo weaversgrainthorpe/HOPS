@@ -193,3 +193,41 @@ func TestFactoryResetOfADamagedDatabaseKeepsACopyAside(t *testing.T) {
 	}
 	wantRows(t, f.db, `SELECT name FROM dashboards ORDER BY position`, "Sample 3.2", "Admin tools 3.2")
 }
+
+// A removed picture's record whose places were on the dashboards the reset deleted names them as they were then, as
+// after deleting a dashboard: never Locate on the Sample put back, whose dashboards, tabs and tiles have the same ids
+// as before (phase 3.9 b10).
+func TestFactoryResetLeavesRemovalRecordsOnNoSampleThing(t *testing.T) {
+	f := resetFixture(t)
+	ctx := context.Background()
+	if _, err := f.s.FactoryReset(ctx, FactoryResetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	var dash, tab, item string
+	if err := f.db.QueryRow(`SELECT d.id, t.id, i.id FROM dashboards d JOIN tabs t ON t.dashboard_id = d.id
+JOIN items i ON i.tab_id = t.id ORDER BY d.position, t.position, i.id LIMIT 1`).Scan(&dash, &tab, &item); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecordRemoval(ctx, f.db, Removal{At: 9, Event: "import", FileName: "lab.json", Pictures: []RemovedPicture{
+		{Kind: "icon", Address: "http://192.0.2.1/a.png", Reason: "unreached", Uses: []RemovedUse{
+			{Dashboard: "Sample 3.2", Place: "the dashboard › background", DashboardID: dash},
+			{Dashboard: "Sample 3.2", Place: `tab "Main"`, TabID: tab},
+			{Dashboard: "Sample 3.2", Place: `tab "Main" › tile "A"`, ItemID: item}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.FactoryReset(ctx, FactoryResetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := RemovalsNow(ctx, f.db)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	for _, u := range list[0].Pictures[0].Uses {
+		if u.Now != nil || u.DashboardID != "" || u.TabID != "" || u.ItemID != "" {
+			t.Errorf("%q after the reset: now %+v, ids %q %q %q (want named as it was then)", u.Place, u.Now, u.DashboardID, u.TabID, u.ItemID)
+		}
+		if u.Dashboard != "Sample 3.2" || u.Place == "" {
+			t.Errorf("the record lost its words: %+v", u)
+		}
+	}
+}

@@ -14,7 +14,7 @@ import (
 
 func previewOf(t *testing.T, f *exportFixture, b []byte) *ImportPreview {
 	t.Helper()
-	p, err := ImportFilePreview(context.Background(), f.db, b)
+	p, err := ImportFilePreview(context.Background(), f.db, b, false)
 	if err != nil {
 		t.Fatalf("ImportFilePreview: %v", err)
 	}

@@ -169,7 +169,7 @@ func TestImportOutsideSkippedAndPreviewFetchNothing(t *testing.T) {
 	srv, hits := pictureSite(t)
 	db, p := created(t), newPictures(t)
 	file := outsideDoc(t, srv.URL)
-	pv, err := ImportFilePreview(context.Background(), db, file)
+	pv, err := ImportFilePreview(context.Background(), db, file, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -565,7 +565,8 @@ func countItems(d *store.Dashboard) int {
 }
 
 // While the tables hold the dashboards, the old code never writes them, whatever route it is reached by: Move
-// to (phase 3.3), removing unrecognised fields, an import, a reset each meet one refusal, and nothing changes.
+// to (phase 3.3) and removing unrecognised fields each meet one refusal, and nothing changes (an import and a factory
+// reset work on the tables since phase 3.9: import_tables_test.go, reset_tables_test.go).
 func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
@@ -574,7 +575,6 @@ func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
 		{http.MethodPost, "/api/dashboards/transfer", `{"mode":"copy","sourceId":"d1","targetId":"d1"}`},
 		{http.MethodPost, "/api/dashboards/transfer/undo", `{}`},
 		{http.MethodPost, "/api/dashboards/d1/unknown-fields/remove", `{"revision":2}`},
-		{http.MethodPost, "/api/config/reset", `{}`},
 	} {
 		code, body := send(t, h, c.method, c.path, c.body, session, csrf)
 		if code == http.StatusOK {

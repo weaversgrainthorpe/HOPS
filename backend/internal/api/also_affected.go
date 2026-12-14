@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"sort"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -67,10 +66,8 @@ func (r *Router) handleAlsoAffected(w http.ResponseWriter, req *http.Request) {
 	live := r.leases.liveLeases()
 	if len(live) > 0 {
 		// A name that can't be read is sent empty (the page says so), never the id as if it were a name.
-		var dashes map[string]configdoc.Obj
-		if stored, err := configdoc.Load(r.db); err == nil {
-			dashes = storedDashboards(stored)
-		} else {
+		dashes, err := r.dashboardsByID(req.Context())
+		if err != nil {
 			slog.Warn("couldn't read the dashboards to name the ones being edited", "component", "settings", "error", err)
 		}
 		for id, l := range live {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Edit leases: HOPS's own record of which dashboards are open in an edit
@@ -366,8 +368,8 @@ func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 	})
 	first := ids[0]
 	name := "" // unknown when the names can't be read or it isn't stored: "a dashboard", never its id
-	if stored, err := configdoc.Load(r.db); err == nil {
-		name = knownDashboardLabel(storedDashboards(stored)[first])
+	if stored, err := r.dashboardsByID(context.Background()); err == nil {
+		name = knownDashboardLabel(stored[first])
 	} else {
 		slog.Warn("edit lease: couldn't read the dashboards' names for a refusal", "component", "edit-lease", "error", err)
 	}
@@ -383,6 +385,27 @@ func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 	e := leaseError(first, name, lead+text, l)
 	e.body["others"] = len(ids) - 1
 	return e
+}
+
+// dashboardsByID is every stored dashboard by its id, each with its name (enough to name it in a message): from the
+// tables when they hold the dashboards (phase 3.9 b10), else from the old copy.
+func (r *Router) dashboardsByID(ctx context.Context) (map[string]configdoc.Obj, error) {
+	if r.storeDB == nil {
+		stored, err := configdoc.Load(r.db)
+		if err != nil {
+			return nil, err
+		}
+		return storedDashboards(stored), nil
+	}
+	index, err := store.Index(ctx, r.storeDB)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]configdoc.Obj, len(index))
+	for _, e := range index {
+		out[e.ID] = configdoc.Obj{"id": e.ID, "name": e.Name}
+	}
+	return out, nil
 }
 
 // handleEditLease: POST takes or renews the lease on dashboard id, DELETE

@@ -63,6 +63,7 @@ var lookOnlyAreas = []struct {
 	{"Discovery", lookOnlyOpenDiscovery},                             // phase 3.7b (every change: start, file check, Cancel, Clear, a result, Add, detectors, categories)
 	{"HOPS helpers", lookOnlyOpenHelpers},                            // phase 3.8 a2 (pairing, reports, unpair, codes, Rename, Remove from HOPS); a3 (runs)
 	{"importing dashboards", importChange},                           // phase 3.9 b7 (its pictures at other websites aren't fetched: lookOnlyFetchRefusal)
+	{"factory reset", resetChange},                                   // phase 3.9 b10 (it changes only this preview's own data)
 }
 
 // lookOnlyOpenHelpers: the HOPS helpers' changes phase 3.8 a2 moved to the tables (store/helpers.go), and only those:

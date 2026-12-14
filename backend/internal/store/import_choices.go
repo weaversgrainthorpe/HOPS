@@ -117,8 +117,9 @@ func choicesDontFit(n int) *Refused {
 
 // ImportFilePreview reads the file b as ImportFile would and says what each of its dashboards matches here, changing
 // nothing: no transaction, no picture written. An older file is read in its current form (CurrentForm, the
-// conversion's first step), never converted.
-func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPreview, error) {
+// conversion's first step), never converted. noFetch: the import will contact no other website (the look-only
+// preview), so its pictures there are counted as removed, as the import removes them.
+func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) (*ImportPreview, error) {
 	file, old, err := readAnyFile(b)
 	if err != nil {
 		return nil, err
@@ -153,7 +154,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 			}
 			out.Dashboards = append(out.Dashboards, row)
 		}
-		if err := previewConversion(ctx, db, out, old); err != nil {
+		if err := previewConversion(ctx, db, out, old, noFetch); err != nil {
 			return nil, err
 		}
 	} else {
@@ -192,8 +193,8 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 // previewConversion is the conversion of the older file old as the import makes it, as a dry run (ConvertAny with no
 // Adder): nothing is brought in or written. It counts what the import brings in, the script tiles whose computer
 // isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
-func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport) error {
-	conv, err := ConvertAny(old.doc, nil, previewPics{file: old.pics})
+func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport, noFetch bool) error {
+	conv, err := ConvertAny(old.doc, nil, previewPics{file: old.pics, noFetch: noFetch})
 	if err != nil {
 		return err
 	}

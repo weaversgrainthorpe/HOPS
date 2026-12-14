@@ -22,10 +22,12 @@ import (
 //     dashboard does (its tabs, folders, tiles, backgrounds, status results and script tiles; a built-in's thin row
 //     nothing else uses); the Sample's dashboards are put back above every revision a page may hold, so any open
 //     page sees the change and an editor's old base revision never matches; the Sample is marked added, so the
-//     upgrade's one-time add never puts a second pair beside it.
+//     upgrade's one-time add never puts a second pair beside it. The records of removed pictures stay, but a place
+//     they name on a deleted dashboard (the dashboard, a tab, a tile or folder) loses its id: it is named as it was
+//     then, as after deleting a dashboard, and never matches the Sample's put back with the same ids (RemovalsNow).
 //
 // Not touched: the password and sign-ins, Global settings, icons and backgrounds of yours and their categories,
-// backups, HOPS helpers, and the record of removed pictures (it is read against today's data, RemovalsNow).
+// backups, HOPS helpers, and a removed picture's place on a Settings page.
 
 // FactoryResetOptions are the factory reset's checks from outside the store.
 type FactoryResetOptions struct {
@@ -120,6 +122,11 @@ func resetTx(ctx context.Context, tx *sql.Tx, add *Adder, now int64) ([]string, 
 			return nil, failure(resetFailed, "reading the built-in "+table+" in use", err)
 		}
 		thin[table] = ids
+	}
+	// Every dashboard goes: no record's place on one may be read against the Sample put back (above).
+	if _, err := tx.ExecContext(ctx, `UPDATE removed_picture_uses SET dashboard_id = NULL, tab_id = NULL, item_id = NULL
+WHERE dashboard_id IS NOT NULL OR tab_id IS NOT NULL OR item_id IS NOT NULL`); err != nil {
+		return nil, failure(resetFailed, "naming the removed pictures' places on the dashboards as they were", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM dashboards`); err != nil {
 		return nil, failure(resetFailed, "deleting the dashboards", err)
