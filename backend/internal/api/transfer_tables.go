@@ -102,6 +102,16 @@ func (r *Router) transferInTables(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	src, dst := sides[0].tree.Dashboard, sides[1].tree.Dashboard
+	// Both dashboards pass the checks their Undo and the editor's Save make (one rule, b13e): a name an upgrade kept
+	// longer than HOPS allows is refused here, naming that dashboard and what to do, rather than letting the move
+	// succeed and its Undo be refused. Checked before anything moves, as stored; nothing is written.
+	for i, d := range []*store.Dashboard{src, dst} {
+		if ae := r.tablesDashboardChecks(req.Context(), d, d, sides[1-i].tree.Dashboard); ae != nil {
+			ae.body["dashboardId"] = d.ID
+			writeAPIError(w, ae)
+			return
+		}
+	}
 	var newIDs []string
 	var kept map[string]store.Placement
 	if len(body.TabIDs) > 0 {
