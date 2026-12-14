@@ -48,6 +48,29 @@ const (
 	AddedByDiscovery = "discovery"
 )
 
+// What a status check found (StatusOutcomes), one cause each; the checker's own words for each are in status.Fact.
+const (
+	OutcomeOK          = "ok"           // it answered with a code that counts as up (the code is kept)
+	OutcomeCode        = "code"         // it answered with a code that doesn't count as up (the code is kept)
+	OutcomeTimeout     = "timeout"      // no answer, or no whole page, within the tile's wait
+	OutcomeRefused     = "refused"      // nothing is listening at that address
+	OutcomeTextMissing = "text-missing" // the page lacks the tile's "Page must contain" text
+	OutcomeTLS         = "tls"          // a certificate problem; today's checker never stops at one (homelab certificates)
+	OutcomeName        = "name"         // the name couldn't be found
+	OutcomeNameLookup  = "name-lookup"  // the name couldn't be looked up (no answer from the name server)
+	OutcomeNotWeb      = "not-web"      // not a web or SSH address, so not checked
+	OutcomeBadAddress  = "bad-address"  // the address isn't valid, so not checked
+	OutcomeBlocked     = "blocked"      // an address HOPS never contacts, for safety, so not checked
+	// OutcomeRedirectBlocked: it answered, sending HOPS on to an address HOPS never contacts.
+	OutcomeRedirectBlocked  = "redirect-blocked"
+	OutcomeTooManyRedirects = "too-many-redirects" // it sent HOPS on more than 5 times
+	OutcomeRedirectNotWeb   = "redirect-not-web"   // it sent HOPS on to an address that isn't a web address
+	OutcomeReadFailed       = "read-failed"        // the page started to load, then the connection broke
+	OutcomeReset            = "reset"              // the site cut the connection off before it answered
+	OutcomeUnreachable      = "unreachable"        // HOPS can't reach that address from the computer it runs on
+	OutcomeUnknown          = "unknown"            // it failed in a way HOPS has no plain words for; the log has why
+)
+
 // The lists written here first. Open modes, background fits and background transitions were typed
 // out only in the browser's code (frontend/src/lib/types/index.ts); they are now written once,
 // here, and the browser's copy is generated from them (design §4.8).
@@ -84,9 +107,13 @@ var (
 	// PictureMediaTypes: the kinds of file a picture of yours may be.
 	PictureMediaTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
 		"video/mp4", "video/webm"}
-	// StatusOutcomes: what a status check found, as a fact; the words come from code. Owner,
-	// 2026-11-28: ok, timed out, refused, wrong code, text missing, certificate problem, name not found.
-	StatusOutcomes = []string{"ok", "timeout", "refused", "code", "text-missing", "tls", "name"}
+	// StatusOutcomes: what a status check found, as a fact; up, down or error and the words come from code
+	// (status.Fact). Owner, 2026-11-28: ok, timed out, refused, wrong code, text missing, certificate problem, name
+	// not found; owner, 2026-12-14 ("yes"): grown to hold every cause the checker tells apart.
+	StatusOutcomes = []string{OutcomeOK, OutcomeTimeout, OutcomeRefused, OutcomeCode, OutcomeTextMissing, OutcomeTLS,
+		OutcomeName, OutcomeNameLookup, OutcomeNotWeb, OutcomeBadAddress, OutcomeBlocked, OutcomeRedirectBlocked,
+		OutcomeTooManyRedirects, OutcomeRedirectNotWeb, OutcomeReadFailed, OutcomeReset, OutcomeUnreachable,
+		OutcomeUnknown}
 	// BackupReasons: why a backup was made.
 	BackupReasons = []string{"startup", "before-save", "by-you", "added", "before-restore",
 		"before-factory-reset", "before-upgrade"}

@@ -430,3 +430,29 @@ func wantRowsEqual(t *testing.T, got, want []string) {
 		t.Errorf("tile_status rows:\n got %q\nwant %q", got, want)
 	}
 }
+
+// Every cause today's checker tells apart is an outcome tile_status holds (owner, 2026-12-14: the list grows to hold
+// them), each written as a fact with no code; the database itself refuses an outcome off the list.
+func TestWriteResults_AcceptsEveryCauseTheCheckerReports(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	statusLayout(t, db, "d", "Home", 0, false, "t", false)
+	statusLink(t, db, "a", "t", "", 0, "http://a.example.lan", true)
+	a := checkedByID(t, db)["a"]
+	at := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	for _, outcome := range []string{OutcomeNotWeb, OutcomeBadAddress, OutcomeBlocked, OutcomeRedirectBlocked,
+		OutcomeTooManyRedirects, OutcomeRedirectNotWeb, OutcomeReadFailed, OutcomeReset, OutcomeUnreachable,
+		OutcomeNameLookup, OutcomeUnknown} {
+		if _, err := WriteResults(ctx, db, []Result{probe(a, at, outcome, 0)}); err != nil {
+			t.Errorf("%s: %v", outcome, err)
+			continue
+		}
+		wantRowsEqual(t, statusRows(t, db), []string{fmt.Sprintf("a|%d|%s|-|%d", at.UnixMilli(), outcome, at.UnixMilli())})
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE tile_status SET outcome = 'maybe'`); err == nil {
+		t.Error("the database took an outcome off the list")
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE tile_status SET outcome = 'reset', http_code = 502`); err == nil {
+		t.Error("the database took a code with an outcome that had no answer")
+	}
+}
