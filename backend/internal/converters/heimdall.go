@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"io/fs"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -256,6 +255,8 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 
 	// Each app's tile, made once (the same tile in each of its folders).
 	var uploaded, noIcon, secondDescriptions, enhanced []string
+	// The colours HOPS can't read, from the export and the database alike (the one rule, importColour).
+	colours := newLeftOut("app", nil, cantReadColours("colour"))
 	tiles := make([]models.Entry, len(apps))
 	for i, a := range apps {
 		description := a.appDescription
@@ -287,21 +288,19 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 				noIcon = append(noIcon, a.title)
 			}
 		}
-		color := ""
-		if strings.HasPrefix(a.colour, "#") {
-			color = a.colour
-		}
+		color, _ := importColour(a.colour)
+		colours.check(map[string]any{"colour": a.colour}, a.title) // one it can't read is listed
 		tiles[i] = models.Entry{
 			Name: a.title, Description: description, URL: a.url, Icon: icon, IconURL: iconURL,
 			Color: color, OpenMode: "newtab", Size: "medium", StatusCheck: statusOff(),
 		}
 	}
 
-	// Each tag's colour by its folder's key (the tag's name, cut as the apps' tags were); only a
-	// colour written as #rgb or #rrggbb (Heimdall's colour picker) is used.
+	// Each tag's colour by its folder's key (the tag's name, cut as the apps' tags were), by the
+	// tiles' one rule (importColour).
 	tagColours := map[string]string{}
 	for t, c := range src.tagColour {
-		if hexColour.MatchString(c) {
+		if c, ok := importColour(c); ok && c != "" {
 			k, _ := capRunes(strings.TrimSpace(t), MaxImportNameRunes)
 			tagColours[k] = c
 		}
@@ -358,6 +357,7 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 		// The tile dialog's Description (EntryEditModal; review 3.6c list r15, R15-1).
 		notes = append(notes, checkNote(fmt.Sprintf("Not brought in: descriptions on %s, because each also had an app description, which HOPS used: %s. To use the other one instead: %s, and change Description.", countNoun(len(secondDescriptions), "app"), noteList(secondDescriptions), tilePencil)))
 	}
+	notes = append(notes, colours.notes()...)
 	notes = append(notes, unusable.notes("app")...)
 	if src.export && hasTags {
 		notes = append(notes, checkNote("A Heimdall export doesn't say which apps were also on Heimdall's home dashboard, so an app in a tag is only in its tag's folder (Home has only the apps with no tag). To bring that in too, import Heimdall's database, app.sqlite, instead."))
@@ -397,9 +397,6 @@ func buildHeimdall(apps []heimdallApp, src heimdallSource) ([]byte, []Note, erro
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
 }
-
-// hexColour is a colour as Heimdall's colour picker writes it.
-var hexColour = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // heimdallExportItem is one app in a Heimdall export (Heimdall's /api/item list).
 type heimdallExportItem struct {
@@ -456,8 +453,6 @@ func ConvertFromHeimdall(jsonData []byte) ([]byte, []Note, error) {
 	// in; the enhanced settings are their own line (buildHeimdall).
 	fields := newLeftOut("app", []string{"title", "colour", "url", "description", "appdescription", "tags", "icon",
 		"pinned", "id", "appid", "class", "type", "order", "pinned_order", "user_id", "created_at", "updated_at", "deleted_at", "role"},
-		leftKind{label: "colours HOPS can't read", keys: []string{"colour"}, advice: colourAdvice,
-			present: func(v any) bool { s := asString(v); return s != "" && !strings.HasPrefix(s, "#") }},
 	)
 	apps := make([]heimdallApp, 0, len(items))
 	for i, it := range items {

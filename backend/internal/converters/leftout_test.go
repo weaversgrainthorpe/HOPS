@@ -50,7 +50,11 @@ func TestHomerLeftOutIsListed(t *testing.T) {
 		t.Errorf("smart cards: %s", n)
 	}
 	noteWith(t, notes, `Not brought in: search keywords on 1 tile: "Keyworded".`)
-	noteWith(t, notes, `Not brought in: background colours on 1 tile: "Keyworded". To set one: open the dashboard, click the pencil in the top bar, then the tile's pencil, and use Colour.`)
+	// Its background is the tile's Colour (b14b), so it isn't listed.
+	if c, ok := colourOf(d, "Keyworded"); !ok || c != "#123456" {
+		t.Errorf("Keyworded: Colour %q (found %v), want #123456", c, ok)
+	}
+	neverShown(t, notes, "background colours", "colours HOPS can't read")
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "class" ("Apps").`)
 	noteWith(t, notes, `opened another way in Homer and now open in a new tab: "Parent" (_parent).`)
 	// Folder icons: drawn ones are carried over; one on the old server is listed, with the folder.
@@ -98,7 +102,12 @@ func TestDashyLeftOutIsListed(t *testing.T) {
 	if n := noteWith(t, notes, `Not brought in: status check settings on 1 tile: "Checked".`); !strings.Contains(n, "Status check") {
 		t.Errorf("status checks: %s", n)
 	}
-	noteWith(t, notes, `Not brought in: colours on 1 tile: "Coloured". To set one: open the dashboard, click the pencil in the top bar, then the tile's pencil, and use Colour.`)
+	// Its backgroundColor is the tile's Colour (b14b); its color was the text colour, which HOPS doesn't have.
+	if c, ok := colourOf(d, "Coloured"); !ok || c != "#00ff00" {
+		t.Errorf("Coloured: Colour %q (found %v), want #00ff00", c, ok)
+	}
+	noteWith(t, notes, `Not brought in: text colours on 1 tile: "Coloured". HOPS picks each tile's text colour itself, so it reads well on the tile's colour. Nothing to do.`)
+	neverShown(t, notes, "colours HOPS can't read")
 	noteWith(t, notes, `Not brought in: keyboard shortcuts on 1 tile: "Coloured".`)
 	noteWith(t, notes, `Not brought in: tile settings HOPS doesn't know: "provider" ("Provided").`)
 	noteWith(t, notes, "Not brought in: the icon for 1 folder")

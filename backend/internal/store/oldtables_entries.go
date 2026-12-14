@@ -218,7 +218,7 @@ func (c *oldConv) keepIconChanges(key, name, cat, colour string, seed *releasedS
 	}
 	if colour != "" {
 		n := strings.ToLower(colour)
-		if isColour(n) {
+		if IsColour(n) {
 			setColour = n
 		} else {
 			c.note(Change{Kind: ChangeEntryFixed, Field: "icons", Old: name, Reason: reasonColourUnreadable})

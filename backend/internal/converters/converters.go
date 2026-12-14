@@ -87,6 +87,9 @@ type HomerItem struct {
 	Tag      string `yaml:"tag"`
 	URL      string `yaml:"url"`
 	Target   string `yaml:"target"`
+	// Background is the tile's colour (Homer's background, any colour a web page can draw): kept when it is one a
+	// save takes (importColour), else listed.
+	Background string `yaml:"background"`
 }
 
 // DashyConfig represents Dashy dashboard config structure
@@ -130,6 +133,9 @@ type DashyItem struct {
 	SubItems    []DashyItem `yaml:"subItems"`
 	// StatusCheck: Dashy's own switch for the tile (nil when the file doesn't say; appConfig's then stands).
 	StatusCheck any `yaml:"statusCheck"`
+	// BackgroundColor is the tile's colour: kept when it is one a save takes (importColour), else listed. Dashy's
+	// color is the tile's text colour, which HOPS doesn't have (listed).
+	BackgroundColor string `yaml:"backgroundColor"`
 }
 
 // convertIcon turns another dashboard's icon reference into HOPS's (icon, iconURL); usable is
@@ -286,6 +292,40 @@ const statusAdvice = "Each tile's status check is On or Off as it was there, and
 // colourAdvice ends a note that lists tile colours (ColourBlock's "Colour").
 const colourAdvice = "To set one: " + tilePencil + ", and use Colour."
 
+// importColour is a tile's or folder's colour from another dashboard (Heimdall's colour, Homer's background, Dashy's
+// backgroundColor), by the one rule a save checks (store.IsColour: #rgb or #rrggbb in lower case), so an import never
+// brings in a colour a save would refuse. One written in capitals or with spaces round it is kept in HOPS's way;
+// anything else ("red", a gradient, a see-through #rrggbbaa) is no colour, and ok is false so it is listed
+// (cantReadColours). No colour at all is ok.
+func importColour(s string) (colour string, ok bool) {
+	n := strings.ToLower(strings.TrimSpace(s))
+	if n == "" {
+		return "", true
+	}
+	if !store.IsColour(n) {
+		return "", false
+	}
+	return n, true
+}
+
+// cantReadColours is the one note kind for the colours importColour can't read, in the fields keys: "Not brought in:
+// colours HOPS can't read on 1 tile: …", with colourAdvice. A value that isn't text (a number) is no colour either.
+func cantReadColours(keys ...string) leftKind {
+	return leftKind{label: "colours HOPS can't read", keys: keys, advice: colourAdvice,
+		present: func(v any) bool {
+			s, isText := v.(string)
+			if !isText {
+				return true
+			}
+			_, ok := importColour(s)
+			return !ok
+		}}
+}
+
+// textColourWords end the note of Dashy tiles that had a text colour (Dashy's color): a HOPS tile has no text colour
+// of its own, it is chosen to read well on the tile's Colour.
+const textColourWords = "HOPS picks each tile's text colour itself, so it reads well on the tile's colour."
+
 // opensAdvice ends the note of tiles that opened another way in the old dashboard.
 const opensAdvice = "To change how one opens: " + tilePencil + "."
 
@@ -333,7 +373,7 @@ func (f *ImportFile) Homer() ([]byte, []Note, error) {
 			keys:   []string{"type", "endpoint", "apikey", "useCredentials", "headers", "updateIntervalMs"},
 			advice: "HOPS shows no live information on a tile, so each is a plain link.", nothing: true},
 		leftKind{label: "search keywords", keys: []string{"keywords"}, advice: "HOPS's search has no keywords.", nothing: true},
-		leftKind{label: "background colours", keys: []string{"background"}, advice: colourAdvice},
+		cantReadColours("background"),
 	)
 	folders := newLeftOut("folder", []string{"name", "items", "icon", "logo"})
 	var otherTargets []string
@@ -411,6 +451,7 @@ func (f *ImportFile) Homer() ([]byte, []Note, error) {
 				URL: strings.TrimSpace(item.URL), Icon: icon, IconURL: iconURL, OpenMode: openMode, Size: "medium", Order: len(group.Entries),
 				StatusCheck: statusOff(),
 			}
+			e.Color, _ = importColour(item.Background) // one it can't read is listed (tiles.check)
 			if err := budget.tile(e); err != nil {
 				return nil, nil, err
 			}
@@ -681,6 +722,7 @@ func dashyOpenMode(name, target string, others *[]string) string {
 func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTargets *[]string, allOn bool) models.Entry {
 	icon, iconURL := icons.tile(item.Title, item.Icon)
 	openMode := dashyOpenMode(item.Title, item.Target, otherTargets)
+	colour, _ := importColour(item.BackgroundColor) // one it can't read is listed (tiles.check)
 	on := allOn
 	if item.StatusCheck != nil {
 		on = truthy(item.StatusCheck)
@@ -688,7 +730,7 @@ func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTarg
 	return models.Entry{
 		ID: id, Name: item.Title, Description: item.Description,
 		URL: item.URL, Icon: icon, IconURL: iconURL, OpenMode: openMode, Size: "medium", Order: order,
-		StatusCheck: statusAs(on),
+		StatusCheck: statusAs(on), Color: colour,
 	}
 }
 
@@ -724,7 +766,8 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	tiles := newLeftOut("tile", []string{"title", "description", "icon", "url", "target", "id", "subItems", "statusCheck"},
 		leftKind{label: "tags", keys: []string{"tags"}, advice: tagsAdvice},
 		leftKind{label: "status check settings", keys: []string{"statusCheckUrl", "statusCheckHeaders", "statusCheckAllowInsecure", "statusCheckAcceptCodes", "statusCheckMaxRedirects"}, present: truthy, advice: statusAdvice},
-		leftKind{label: "colours", keys: []string{"color", "backgroundColor"}, advice: colourAdvice},
+		cantReadColours("backgroundColor"),
+		leftKind{label: "text colours", keys: []string{"color"}, advice: textColourWords, nothing: true},
 		leftKind{label: "keyboard shortcuts", keys: []string{"hotkey"}, advice: "HOPS has no keyboard shortcut for a tile.", nothing: true},
 	)
 	folders := newLeftOut("folder", []string{"name", "items", "widgets", "icon", "id"},

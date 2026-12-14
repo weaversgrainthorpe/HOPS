@@ -313,7 +313,7 @@ func readExport(b []byte) (*Export, error) {
 }
 
 // builtInFits gives a built-in's name and colour from the file a save's checks (EditEntry's CleanName; the colour
-// column's shape, isColour), the name cleaned as a save keeps it. HOPS never writes one that fails them, so one that
+// column's shape, IsColour), the name cleaned as a save keeps it. HOPS never writes one that fails them, so one that
 // does is a damaged file, never a failure to save.
 func builtInFits(e *ExportEntry) error {
 	if _, mine := parseYours(e.Ref); mine {
@@ -326,7 +326,7 @@ func builtInFits(e *ExportEntry) error {
 		}
 		e.Name = n
 	}
-	if e.Colour != "" && !isColour(e.Colour) {
+	if e.Colour != "" && !IsColour(e.Colour) {
 		return importRefused(importDamaged, "the built-in "+trunc(e.Ref)+"'s colour "+trunc(e.Colour))
 	}
 	return nil

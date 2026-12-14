@@ -787,7 +787,7 @@ func (x *rd) colourOf(k, s string) string {
 		return ""
 	}
 	n := strings.ToLower(strings.TrimSpace(s))
-	if !isColour(n) {
+	if !IsColour(n) {
 		ch := x.change(ChangeColourDropped, k)
 		ch.Old = s
 		x.c.note(ch)
@@ -1532,7 +1532,7 @@ func (c *converter) background(x *rd, folder bool) *Background {
 			b.hidden(k, reason, v)
 		}
 	}
-	if kind == "color" && folder && !isColour(strings.ToLower(strings.TrimSpace(value))) {
+	if kind == "color" && folder && !IsColour(strings.ToLower(strings.TrimSpace(value))) {
 		// Ruling "folder colour": one that can't be read can't become the folder's colour; what went with
 		// it is listed too.
 		ch := x.change(ChangeFolderColourDropped, "background")

@@ -31,16 +31,17 @@ func TestStatusAndColourAdviceGiveTheClickPath(t *testing.T) {
 	_, notes := convertFixture(t, "dashy-leftout.yml", ConvertFromDashy)
 	for _, c := range []struct{ prefix, want string }{
 		{"Not brought in: status check settings on", `Not brought in: status check settings on 1 tile: "Checked". ` + r16StatusAdvice},
-		{"Not brought in: colours on", `Not brought in: colours on 1 tile: "Coloured". ` + r16ColourAdvice},
 	} {
 		if got := noteWith(t, notes, c.prefix); got != c.want {
 			t.Errorf("dashy-leftout.yml:\n got %q\nwant %q", got, c.want)
 		}
 	}
-	_, notes = convertFixture(t, "homer-leftout.yml", ConvertFromHomer)
-	if got, want := noteWith(t, notes, "Not brought in: background colours"), `Not brought in: background colours on 1 tile: "Keyworded". `+r16ColourAdvice; got != want {
-		t.Errorf("homer-leftout.yml:\n got %q\nwant %q", got, want)
+	// A colour HOPS can't read (Dashy's own example, a see-through #rrggbbaa) gives the click path (b14b).
+	_, upstream := convertFixture(t, "dashy-upstream.yml", ConvertFromDashy)
+	if got, want := noteWith(t, upstream, "Not brought in: colours HOPS can't read"), `Not brought in: colours HOPS can't read on 1 tile: "Sponsor". `+r16ColourAdvice; got != want {
+		t.Errorf("dashy-upstream.yml:\n got %q\nwant %q", got, want)
 	}
+	_, notes = convertFixture(t, "homer-leftout.yml", ConvertFromHomer)
 	for _, n := range notes {
 		if strings.Contains(n, "dialog in edit mode") {
 			t.Errorf("a note still says \"the tile's dialog in edit mode\": %s", n)

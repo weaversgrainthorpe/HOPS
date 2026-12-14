@@ -671,7 +671,7 @@ func colRefusal(table, column string, value any) (rule, detail string) {
 			rule = "its " + what + " isn't one HOPS knows; choose another"
 		}
 	case ruleColour:
-		if !isColour(s) {
+		if !IsColour(s) {
 			rule = "its " + what + " isn't a colour HOPS can use; choose another"
 		}
 	case ruleRange:
@@ -734,8 +734,9 @@ var shownNumbers = map[string]bool{
 // "one of its values" instead (R29).
 var innerColumns = map[string]bool{"id": true}
 
-// isColour is the colour rule: #rgb or #rrggbb, lower case.
-func isColour(s string) bool {
+// IsColour is the colour rule a save checks: #rgb or #rrggbb, lower case. The imports from other dashboards use it
+// too (converters.importColour), so an import never brings in a colour a save would refuse.
+func IsColour(s string) bool {
 	if len(s) != 4 && len(s) != 7 || s[0] != '#' {
 		return false
 	}

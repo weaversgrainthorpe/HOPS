@@ -3573,7 +3573,12 @@ Good to know:
     together, make a folder for each tag in edit mode), Homer's smart
     cards, Dashy's status check settings other than On or Off (each tile's
     status check is **On** or **Off** as Dashy had it, and **Off** where
-    Dashy didn't say), and tile colours;
+    Dashy didn't say), a tile colour HOPS can't read, and Dashy's text
+    colours (HOPS picks a tile's text colour itself, so it reads well on
+    the tile's colour). A tile colour written as a code such as `#1e90ff`
+    (Homer's *background*, Dashy's *backgroundColor*, Heimdall's colour)
+    comes in as the tile's **Colour**; one written another way, such as a
+    colour name, a gradient or a see-through colour, is listed;
   - folder icons HOPS can't draw (those it can draw are brought in), and
     Dashy's section display settings other than *collapsed*;
   - the other dashboard's theme, colours, logo (a HOPS dashboard has no
