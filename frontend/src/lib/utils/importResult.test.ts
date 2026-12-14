@@ -37,7 +37,7 @@ describe('importProblems', () => {
   // Controller, 2026-12-06 (review 3.6c list r5, R5-4): a folder made bigger needs nothing from the admin, so it is a
   // note shown with the success, never a problem that turns the import amber.
   it('lists every folder made bigger on import as a note, not a problem', () => {
-    const line = 'Dashboard "Home", tab "Apps": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    const line = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     expect(importProblems({ success: true, message: 'ok', foldersEnlarged: [line] })).toEqual([]);
     expect(importNotes({ success: true, message: 'ok', foldersEnlarged: [line] })).toEqual([line]);
     expect(importNotes({ success: true, message: 'ok', foldersEnlarged: null })).toEqual([]);
@@ -58,7 +58,7 @@ describe('importProblems', () => {
   it('sorts each line into Check these, You may want to look at or Nothing to do', () => {
     const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: "mood" (tab "Main"). Nothing you see has changed. Nothing to do.';
     const tile = 'The tile "A" on dashboard "Home" (was "custom") is now Medium.';
-    const folder = 'Dashboard "Home", tab "Apps": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    const folder = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     const r = { success: true, message: 'ok', unknownFields: [unknown], tilesResized: [tile], foldersEnlarged: [folder] };
     expect(importProblems(r)).toEqual([]);
     expect(importNotes(r)).toEqual([tile, folder]);
@@ -172,7 +172,7 @@ describe('ICON_MATCH_FAILED (review R27-3)', () => {
 // an icon (the import's own count).
 describe('import on the tables', () => {
   it('puts the conversion lines in their groups', () => {
-    const look = 'Dashboard "Home", tab "Apps": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider.';
+    const look = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2, so it is now wider.';
     const none = 'Your dashboards: 2 folders inside other folders were closed. Nothing to do.';
     const r = { success: true, message: 'ok', changes: [look], changesNothingToDo: [none] };
     expect(importProblems(r)).toEqual([]);

@@ -617,10 +617,11 @@ func TestConvertLayoutRefusalNamesTheDashboard(t *testing.T) {
 		return s
 	}
 	for _, tc := range []struct{ name, tabs, want, notWant string }{
+		// Grid units only in Detail (R4, phase 3.9 b13b item 7).
 		{"a grid not 24 columns", tabs(`{"columns": 30, "children": []}`, 0),
-			`the dashboard "Home" couldn't be brought up to date for this HOPS, because the grid of its "Main" tab is 30 columns wide, and HOPS 3.0 and 3.1 always made it 24`, ""},
+			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs`, "columns"},
 		{"a grid with no width", tabs(`{"children": []}`, 0),
-			`the dashboard "Home" couldn't be brought up to date for this HOPS, because the grid of its "Main" tab has a width HOPS can't read, and HOPS 3.0 and 3.1 always made it 24`, ""},
+			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs`, "columns"},
 		{"a tab with no grid", tabs(`"none"`, 0),
 			`the dashboard "Home" couldn't be brought up to date for this HOPS, because its "Main" tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs`, ""},
 		{"over the tab limit", tabs(`{"columns": 30, "children": []}`, MaxTabs),
@@ -642,6 +643,9 @@ func TestConvertLayoutRefusalNamesTheDashboard(t *testing.T) {
 			}
 			if tc.notWant != "" && strings.Contains(refused.Plain(), tc.notWant) {
 				t.Errorf("%q says %q", refused.Plain(), tc.notWant)
+			}
+			if strings.HasPrefix(tc.name, "a grid") && !strings.Contains(refused.Detail(), "columns") {
+				t.Errorf("Detail %q doesn't say the grid's width", refused.Detail())
 			}
 			if strings.Contains(refused.Plain(), "tabs[") || strings.Contains(refused.Plain(), "root") {
 				t.Errorf("%q names the data's insides (R29)", refused.Plain())

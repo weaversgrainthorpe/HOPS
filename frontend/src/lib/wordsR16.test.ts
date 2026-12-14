@@ -63,6 +63,6 @@ describe('a nameless thing is "Untitled" everywhere', () => {
 // R15-7 (R4, R6): the two editor messages say no grid units.
 describe('editor messages without grid units', () => {
   it('a copy made bigger', () => {
-    expect(grownCopyText({ id: 'c', name: 'Tools', w: 8, h: 6 } as never)).toBe('The copy of "Tools" was made a little bigger, to fit what\'s in it.');
+    expect(grownCopyText({ id: 'c', name: 'Tools', w: 8, h: 6 } as never)).toBe('The copy of "Tools" was made bigger, to fit what\'s in it.');
   });
 });

@@ -142,7 +142,7 @@ func TestReaderLineFolderGrownNamesWhatMoved(t *testing.T) {
 	grown := func(moved ...MovedItem) Change {
 		return Change{Kind: ChangeFolderGrown, Place: folderPlace, Field: "placement", Old: "8×6", New: "8×8", Moved: moved}
 	}
-	const lead = `Dashboard "Home", tab "Apps": the folder "Tools" was slightly too short for HOPS 3.2, so it is now a little taller, and `
+	const lead = `Dashboard "Home", tab "Apps": the folder "Tools" was too short for HOPS 3.2, so it is now taller, and `
 	const tail = ` moved down to make room. Nothing was lost. Nothing to do, but you may want to look at the tab and tidy it.`
 	wantLine(t, grown(MovedItem{Name: "Router", Kind: KindLink}, MovedItem{Name: "Printers", Kind: KindFolder}),
 		lead+`the tile "Router" and the folder "Printers"`+tail)

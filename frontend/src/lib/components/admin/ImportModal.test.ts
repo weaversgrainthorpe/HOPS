@@ -146,7 +146,7 @@ describe('ImportModal', () => {
   // Controller, 2026-12-06 (review 3.6c list r5, R5-4; R29 severity): an import whose only notes need nothing from the
   // admin (a folder made bigger) is a success, with its notes, never the amber "not everything succeeded" box.
   it('a folder made bigger is a note with the success, not a warning', async () => {
-    const line = 'Dashboard "Garage", tab "Main": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    const line = 'Dashboard "Garage", tab "Main": the folder "Media" was too narrow for HOPS 3.2, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
       message: 'From a HOPS 3 export: added 1 dashboard, "Garage"; skipped 1 dashboard, "Home". 1 folder was made bigger to fit what is in it; it is listed below, under You may want to look at.',
@@ -169,7 +169,7 @@ describe('ImportModal', () => {
   });
 
   it('a folder made bigger beside a real problem is listed under its own heading, not under Check these', async () => {
-    const line = 'Dashboard "Garage", tab "Main": the folder "Media" was slightly too narrow for HOPS 3.2, so it is now a little wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
+    const line = 'Dashboard "Garage", tab "Main": the folder "Media" was too narrow for HOPS 3.2, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
     vi.mocked(api.importConfig).mockResolvedValue({
       success: true,
       message: 'From a HOPS 3 export: added 1 dashboard, "Garage"; skipped 1 dashboard, "Home". 1 folder was made bigger to fit what is in it; it is listed below, under You may want to look at. 1 picture from the file couldn\'t be added; it is listed below, under Check these.',
@@ -185,7 +185,7 @@ describe('ImportModal', () => {
     expect(box).toHaveTextContent('a.png');
     // Review 3.6c list r6, R6-3: a nothing-to-do line is never shown as a problem.
     expect(within(box).getByTestId('import-problems')).toHaveTextContent('a.png');
-    expect(within(box).getByTestId('import-problems')).not.toHaveTextContent('slightly too narrow');
+    expect(within(box).getByTestId('import-problems')).not.toHaveTextContent('too narrow for HOPS 3.2');
     expect(within(box).getByTestId('import-notes')).toHaveTextContent(line);
     expectNotesHeading(box);
     expectGroupHeading(box, 'import-problems', 'Check these');

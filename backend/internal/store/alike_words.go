@@ -161,7 +161,7 @@ func stepForSeveral(c Change, w string) (string, bool) {
 }
 
 // severalBodies are, per kind, the words before a line's step that speak of its one thing as "it", each with its
-// words for several named alike ("so it is now a little taller" → "so each is now a little taller"; review 3.6c list
+// words for several named alike ("so it is now taller" → "so each is now taller"; review 3.6c list
 // r5, R5-3): written out for each kind, as severalSteps are, never a blind "it" → "each" ("it" for a thing's colour or
 // picture stays: "so it was removed"). Each pair is the words for one, then for several.
 var severalBodies = map[string][]string{
@@ -170,7 +170,7 @@ var severalBodies = map[string][]string{
 		"; it moves as", "; each moves as", "; it uses what's behind", "; each uses what's behind", "; it follows", "; each follows"},
 	ChangeNoAddress:     {"; it was kept as it was", "; each was kept as it was"},
 	ChangeAddressHasKey: {"HOPS hasn't changed it", "HOPS hasn't changed them"},
-	ChangeFolderGrown:   {"so it is now a little", "so each is now a little"},
+	ChangeFolderGrown:   {"so it is now", "so each is now"},
 	ChangeTextColourShown: {"HOPS 3.2 shows it, so its text may look different",
 		"HOPS 3.2 shows them, so their text may look different"},
 	ChangeSizeSet: {"so it is now Medium", "so each is now Medium"},

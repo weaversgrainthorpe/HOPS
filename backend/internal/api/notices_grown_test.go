@@ -24,12 +24,12 @@ func TestGrownFoldersNotice(t *testing.T) {
 	s.add(items...)
 	n, ok := s.notice()
 	// Review 3.6c list r5, R5-4: the upgrade list's words, no grid numbers, never the dashboard's id.
-	if !ok || !strings.HasPrefix(n.ID, noticeFoldersGrownPrefix) || !strings.Contains(n.Text, `the folder "Media" on dashboard "Home", now a little bigger`) ||
+	if !ok || !strings.HasPrefix(n.ID, noticeFoldersGrownPrefix) || !strings.Contains(n.Text, `the folder "Media" on dashboard "Home", now bigger`) ||
 		strings.Contains(n.Text, "×") {
 		t.Fatalf("notice %+v", n)
 	}
 	unnamed := grownNoteItems([]configdoc.FolderGrowth{{DashboardID: "gone-id", FolderName: "Media", OldW: 6, OldH: 8, NewW: 7, NewH: 8}}, doc)
-	if len(unnamed) != 1 || strings.Contains(unnamed[0], "gone-id") || !strings.Contains(unnamed[0], "now a little wider") {
+	if len(unnamed) != 1 || strings.Contains(unnamed[0], "gone-id") || !strings.Contains(unnamed[0], "now wider") {
 		t.Fatalf("unnamed dashboard: %q", unnamed)
 	}
 	s.clearIf(n.ID)
@@ -190,8 +190,8 @@ func grownNoticeText(t *testing.T, grown []configdoc.FolderGrowth) string {
 func TestGrownFoldersNoticeIsCountedAndNamesWhatMoved(t *testing.T) {
 	one := grownNoticeText(t, []configdoc.FolderGrowth{{DashboardID: "d1", TabID: "t1", FolderID: "f", FolderName: "Media",
 		OldW: 4, OldH: 8, NewW: 6, NewH: 8, Moved: []configdoc.MovedItem{{ID: "e9", Name: "Router", Kind: "link", X: 0, Y: 8}}}})
-	if want := `1 folder was slightly too small for HOPS 3.2, so it is now a little bigger. Nothing was lost. Nothing to do, ` +
-		`but you may want to look at its tab and tidy it: the folder "Media" on dashboard "First", tab "Tab", now a little ` +
+	if want := `1 folder was too small for HOPS 3.2, so it is now bigger. Nothing was lost. Nothing to do, ` +
+		`but you may want to look at its tab and tidy it: the folder "Media" on dashboard "First", tab "Tab", now ` +
 		`wider, and the tile "Router" moved down to make room.`; one != want {
 		t.Errorf("one folder:\n got %q\nwant %q", one, want)
 	}
@@ -202,11 +202,11 @@ func TestGrownFoldersNoticeIsCountedAndNamesWhatMoved(t *testing.T) {
 			Moved: []configdoc.MovedItem{{Name: "Router", Kind: "link"}, {Name: "Printers", Kind: "folder"}}},
 		{DashboardID: "d1", TabID: "t1", FolderID: "f3", FolderName: "Games", OldW: 4, OldH: 6, NewW: 6, NewH: 8},
 	})
-	if want := `3 folders were slightly too small for HOPS 3.2, so they are now a little bigger. Nothing was lost. Nothing to ` +
+	if want := `3 folders were too small for HOPS 3.2, so they are now bigger. Nothing was lost. Nothing to ` +
 		`do, but you may want to look at their tabs and tidy them: the folder "Media" on dashboard "First", tab "Tab", now ` +
-		`a little wider; the folder "Tools" on dashboard "First", tab "Tab", now a little taller, and the tile "Router" ` +
-		`and the folder "Printers" moved down to make room; the folder "Games" on dashboard "First", tab "Tab", now a ` +
-		`little bigger.`; several != want {
+		`wider; the folder "Tools" on dashboard "First", tab "Tab", now taller, and the tile "Router" ` +
+		`and the folder "Printers" moved down to make room; the folder "Games" on dashboard "First", tab "Tab", now ` +
+		`bigger.`; several != want {
 		t.Errorf("several folders:\n got %q\nwant %q", several, want)
 	}
 	t.Logf("NOTICE folders made bigger at start-up, several folders: %s", several)

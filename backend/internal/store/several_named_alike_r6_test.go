@@ -15,7 +15,7 @@ import (
 // several: "it" as the thing ("it now shows", "it is open", "it was kept as it was"); the thing's own short name is
 // checked apart (thingAloneIn). "it" for a thing's own picture, colour or setting stays ("so it was removed").
 var oneThingInABody = regexp.MustCompile(`\b[Ii]t (now shows|is open|is a link tile|moves as|uses what's behind|follows the|` +
-	`is now a little|looks)\b|; it was kept as it was|so it is now Medium|the slideshow (goes on|looks|already)|HOPS hasn't changed it\b`)
+	`is now (taller|wider|bigger)|looks)\b|; it was kept as it was|so it is now Medium|the slideshow (goes on|looks|already)|HOPS hasn't changed it\b`)
 
 // oneEntryInABody: the same for a line about entries of your lists named alike ("each of your 2 icons named "router"").
 var oneEntryInABody = regexp.MustCompile(`so it (was removed|wasn't kept|now shows|is now|is in|is marked|was shortened)\b|` +

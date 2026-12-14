@@ -747,7 +747,7 @@ func WordsFor(c Change) string {
 			why = emptyFileWords
 		}
 		if c.refusal != "" {
-			why = "HOPS can't use (" + c.refusal + ")"
+			why = "HOPS can't use: " + c.refusal // its reason may hold brackets of its own, so never in brackets
 		}
 		if ownBackground(c) {
 			bg := thingAlone(c.Place) + "'s background " + why
@@ -755,7 +755,7 @@ func WordsFor(c Change) string {
 				bg = thingAlone(c.Place) + "'s background was a file that wasn't a picture HOPS can use"
 			}
 			if c.refusal != "" {
-				bg = thingAlone(c.Place) + "'s background was a picture HOPS can't use (" + c.refusal + ")"
+				bg = thingAlone(c.Place) + "'s background was a picture HOPS can't use: " + c.refusal
 			}
 			return lineAt(c.Place, bg+", so it was removed and "+showsNow(c)+". "+chooseAnother(c))
 		}
@@ -849,7 +849,7 @@ func WordsFor(c Change) string {
 	case ChangeFolderGrown:
 		// Owner, 2026-12-05 (line 7, "yes"); no grid units.
 		short, bigger := grownWords(textOf(c.Old), textOf(c.New))
-		w := thing + " was slightly too " + short + " for HOPS 3.2, so it is now a little " + bigger
+		w := thing + " was too " + short + " for HOPS 3.2, so it is now " + bigger
 		if len(c.Moved) > 0 {
 			w += ", and " + movedWords(c.Moved) + " moved down to make room"
 		}

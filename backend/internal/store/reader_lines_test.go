@@ -77,16 +77,16 @@ func TestReaderLineSignedOut(t *testing.T) {
 			"else to do.")
 }
 
-// Line 7, a folder made a little bigger, and what moved.
+// Line 7, a folder made bigger, and what moved.
 func TestReaderLineFolderGrown(t *testing.T) {
 	p := Place{Kind: KindFolder, Name: "Media", Dashboard: "Home", Tab: "Apps"}
 	wantLine(t, Change{Kind: ChangeFolderGrown, Place: p, Field: "placement", Old: "8×6", New: "8×8",
 		Moved: []MovedItem{{Name: "Router", Kind: KindLink}, {Name: "Printers", Kind: KindFolder}}},
-		`Dashboard "Home", tab "Apps": the folder "Media" was slightly too short for HOPS 3.2, so it is now a little `+
+		`Dashboard "Home", tab "Apps": the folder "Media" was too short for HOPS 3.2, so it is now `+
 			`taller, and the tile "Router" and the folder "Printers" moved down to make room. Nothing was lost. Nothing to do, but you may `+
 			`want to look at the tab and tidy it.`)
 	wantLine(t, Change{Kind: ChangeFolderGrown, Place: p, Field: "placement", Old: "8×6", New: "8×8"},
-		`Dashboard "Home", tab "Apps": the folder "Media" was slightly too short for HOPS 3.2, so it is now a little `+
+		`Dashboard "Home", tab "Apps": the folder "Media" was too short for HOPS 3.2, so it is now `+
 			`taller. Nothing was lost. Nothing to do, but you may want to look at the tab and tidy it.`)
 }
 
@@ -256,5 +256,22 @@ func TestDetectorsOwnPictureIsKept(t *testing.T) {
 	}
 	if w := run.words(ChangePictureUseLost); !strings.HasPrefix(w, `Discovery: your detector "Garden lights" had its own picture, but HOPS couldn't keep it`) {
 		t.Fatalf("%q", w)
+	}
+}
+
+// Phase 3.9 b13b (9): a picture an upload's checks refused gives the reason after a colon, never a bracket holding
+// the reason's own brackets.
+func TestReaderLinePictureRefusedGivesItsReasonAfterAColon(t *testing.T) {
+	const refusal = "its size (5000×5000) is too large: at most 2048 pixels per side and 4.2 megapixels"
+	tile := Place{Kind: KindLink, Name: "Plex", Dashboard: "Home", Tab: "Apps"}
+	for _, c := range []Change{
+		{Kind: ChangePictureUnusable, Place: tile, Field: "iconUrl", Old: "/icons/plex.png", Reason: reasonNotAPicture, refusal: refusal},
+		{Kind: ChangePictureUnusable, Place: Place{Kind: PlaceDashboard, Name: "Home", Dashboard: "Home", Part: PartBackground},
+			Field: "value", Old: "/backgrounds/sea.png", Reason: reasonNotAPicture, refusal: refusal},
+	} {
+		got := shownLine(c)
+		if !strings.Contains(got, "HOPS can't use: "+refusal+", so it was removed") || strings.Contains(got, "use (") {
+			t.Errorf("line %q, want the reason after a colon", got)
+		}
 	}
 }

@@ -119,14 +119,14 @@ func tileSizesTail(n int) string {
 }
 
 // grownLead is the start-up "folders made bigger" notice's words before its n folders: counted, concise, and how
-// much it matters ("Nothing to do"), in the upgrade list's own order (store.ChangeFolderGrown: "was slightly too …
-// for HOPS 3.2, so it is now a little …"; review 3.6c list r6, R6-2; r7, R7-8).
+// much it matters ("Nothing to do"), in the upgrade list's own order (store.ChangeFolderGrown: "was too … for
+// HOPS 3.2, so it is now …"; review 3.6c list r6, R6-2; r7, R7-8).
 func grownLead(n int) string {
 	if n == 1 {
-		return "1 folder was slightly too small for HOPS 3.2, so it is now a little bigger. Nothing was lost. Nothing " +
+		return "1 folder was too small for HOPS 3.2, so it is now bigger. Nothing was lost. Nothing " +
 			"to do, but you may want to look at its tab and tidy it: "
 	}
-	return counted.Text(n) + " folders were slightly too small for HOPS 3.2, so they are now a little bigger. " +
+	return counted.Text(n) + " folders were too small for HOPS 3.2, so they are now bigger. " +
 		"Nothing was lost. Nothing to do, but you may want to look at their tabs and tidy them: "
 }
 
@@ -163,7 +163,7 @@ func grownNoteItems(grown []configdoc.FolderGrowth, doc configdoc.Obj) []string 
 				w += ", tab " + quotedName(tab)
 			}
 		}
-		out = append(out, w+", now a little "+bigger+movedPart(g.Moved))
+		out = append(out, w+", now "+bigger+movedPart(g.Moved))
 	}
 	return out
 }

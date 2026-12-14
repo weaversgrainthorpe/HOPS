@@ -374,15 +374,9 @@ func layoutUpgradeRefusal(doc configdoc.Obj, le *configdoc.LayoutUpgradeError) *
 		tab, _ = tabs[le.Tab].(configdoc.Obj)
 	}
 	why := "it isn't laid out the way HOPS 3.0 and 3.1 wrote their dashboards"
-	switch {
-	case tab != nil && le.ColumnsWrong:
-		width := "has a width HOPS can't read"
-		if le.ColumnsKnown {
-			width = "is " + trunc(fmt.Sprint(le.Columns)) + " columns wide"
-		}
-		why = fmt.Sprintf("the grid of its %q tab %s, and HOPS 3.0 and 3.1 always made it 24", nameOr(rawString(tab, "name")), width)
-	case tab != nil:
-		why = fmt.Sprintf("its %q tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs", nameOr(rawString(tab, "name")))
+	if tab != nil {
+		// A grid of the wrong width too: its columns are grid units, said only in Detail (R4).
+		why = "its " + quotedText(nameOr(rawString(tab, "name"))) + " tab isn't laid out the way HOPS 3.0 and 3.1 wrote their tabs"
 	}
 	return convertRefusal("", rawDashWhere(dash)+" couldn't be brought up to date for this HOPS, because "+why, le.Error())
 }
