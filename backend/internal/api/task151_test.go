@@ -12,23 +12,9 @@ import (
 
 // Task 151: things found importing the big sample files.
 
-// Auto-match gives a note no icon: a note is drawn with none unless one is chosen for it.
-func TestIconMatchSkipsNotes(t *testing.T) {
-	r, _, _ := setupTestRouterInDir(t, t.TempDir())
-	// "Sunny" is a preset icon's name, so a tile called that matches it.
-	dash := configdoc.Obj{"id": "d", "name": "D", "path": "/d", "tabs": []any{configdoc.Obj{"id": "t", "name": "T", "root": configdoc.Obj{"children": []any{
-		configdoc.Obj{"id": "n", "kind": "tile", "type": "note", "name": "Sunny", "icon": "mdi:application"},
-		configdoc.Obj{"id": "l", "kind": "tile", "name": "Sunny", "icon": "mdi:application"},
-	}}}}}
-	n, err := r.applyIconMatching([]configdoc.Obj{dash})
-	if err != nil {
-		t.Fatal(err)
-	}
-	kids := dash["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)
-	if n != 1 || kids[0].(configdoc.Obj)["icon"] != "mdi:application" || kids[1].(configdoc.Obj)["icon"] == "mdi:application" {
-		t.Errorf("matched %d; note %v, tile %v", n, kids[0], kids[1])
-	}
-}
+// TestIconMatchSkipsNotes (the old copy's applyIconMatching) is retired: the one matcher's rule that a note keeps its
+// icon is checked on the tables by store's TestImportMatchIcons ("note Plex" keeps mdi:application, icon_match_test.go;
+// phase 3.9 b12q).
 
 // A Dashy file with one clipboard item whose url is plain text is imported, that item left out and
 // listed in the preview and the result (it refused the whole file, in internal words, before).
