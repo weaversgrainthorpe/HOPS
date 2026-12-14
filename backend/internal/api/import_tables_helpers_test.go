@@ -483,3 +483,30 @@ func wireItemNamed(d map[string]any, name string) map[string]any {
 	}
 	return found
 }
+
+// roundTripFirstTile is the save-then-export-then-import check on the tables (phase 3.9 b12w): change sets the first
+// tile of d1's first folder (the wire's shape), the save must answer 200, then the export is imported as Keep both;
+// it returns that tile as stored after the save and as the imported copy holds it, both read from an export.
+func roundTripFirstTile(t *testing.T, change func(tile map[string]any)) (saved, imported map[string]any) {
+	t.Helper()
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, router)
+	session, csrf := loginTestUserWithCSRF(t, router)
+	first := func(d map[string]any) map[string]any {
+		f := d["tabs"].([]any)[0].(map[string]any)["items"].([]any)[0].(map[string]any)
+		return f["folder"].(map[string]any)["items"].([]any)[0].(map[string]any)
+	}
+	d := wireOf(t, router, session, "d1")
+	change(first(d))
+	if code, resp := send(t, router, http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"]), session, csrf); code != 200 {
+		t.Fatalf("save: %d %v", code, resp)
+	}
+	if code, resp := chooseTables(t, c, c.export("?scope=dashboards"), "keep"); code != 200 {
+		t.Fatalf("import: %d %v", code, resp)
+	}
+	got := exportedDashboards(t, c)
+	if len(got) != 2 {
+		t.Fatalf("want the dashboard and its imported copy, got %d", len(got))
+	}
+	return first(got[0]), first(got[1])
+}

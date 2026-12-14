@@ -12,7 +12,7 @@ import (
 // Importing a HOPS 2 file with all four settings changed lists them in the upgrade list's words (store), each with the
 // same step; only where the style sheet still is, and what the import did with the look, are the import's own.
 func TestImportedHOPS2SettingsReadAsTheUpgradeListSays(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json") // on the tables (phase 3.9 b12w)
 	c := newClient(t, router)
 	code, resp := c.importFile(customGlobals())
 	if code != 200 {

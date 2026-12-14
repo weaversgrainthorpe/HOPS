@@ -117,7 +117,7 @@ func TestImport_FixturesWithIconURLsImport(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			router, _ := setupTestRouter(t)
+			_, router, _ := tablesInstall(t, "v2_basic.v31.json") // on the tables (phase 3.9 b12w)
 			if code, resp := newClient(t, router).importFile(b); code != 200 {
 				t.Fatalf("import %s: %d %v", f, code, resp)
 			}
@@ -133,7 +133,7 @@ func TestImport_FixturesWithIconURLsImport(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg["layoutVersion"] = configdoc.LayoutVersion
-		router, _ := setupTestRouter(t)
+		_, router, _ := tablesInstall(t, "v2_basic.v31.json") // on the tables (phase 3.9 b12w)
 		if code, resp := newClient(t, router).importFile(v3ExportOf(t, cfg)); code != 200 {
 			t.Fatalf("import: %d %v", code, resp)
 		}

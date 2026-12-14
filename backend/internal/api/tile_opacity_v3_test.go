@@ -2,82 +2,56 @@ package api
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// A tile's opacity, textOpacity and iconOpacity survive a dashboard
-// save, export (JSON and YAML) and import unchanged; out-of-range values are kept (the
-// renderer clamps them) and never make a document be refused.
+// A tile's opacity, textOpacity and iconOpacity survive a dashboard save, export and import unchanged. On the tables
+// (phase 3.9 b12w): the export imported as Keep both. Out-of-range values: decided in the data rework, the tables' save
+// refuses them (it names each) and a file's are brought into range as they come in, each listed under You may want to
+// look at (the upgrade's rows); never a refusal of the whole file.
 func TestTileOpacityFields_SaveExportImportRoundTrip(t *testing.T) {
-	cases := []map[string]any{
-		{"opacity": 0.2, "textOpacity": 0.5, "iconOpacity": 0.75},
-		{"opacity": 2.0, "textOpacity": -1.0, "iconOpacity": 7.0},
-	}
-	for _, want := range cases {
-		for _, q := range []string{""} {
-			t.Run("q"+q, func(t *testing.T) {
-				router, db := setupTestRouter(t)
-				c := newClient(t, router)
-				seed(t, db)
-				d := v3Body(t, c, "d1")
-				var tile map[string]any
-				configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-					if n["kind"] == "tile" {
-						tile = n
-						return false
-					}
-					return true
-				})
-				if tile == nil {
-					t.Fatal("seeded dashboard has no tile")
-				}
-				for k, v := range want {
-					tile[k] = v
-				}
-				if code, resp := v3Put(c, "d1", d, 1); code != 200 {
-					t.Fatalf("save: %d %v", code, resp)
-				}
-				check := func(what string, dash configdoc.Obj) {
-					t.Helper()
-					found := false
-					configdoc.Walk(configdoc.Obj{"dashboards": []any{dash}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-						if n["kind"] != "tile" {
-							return true
-						}
-						found = true
-						for k, v := range want {
-							got, ok := n[k].(float64)
-							if !ok {
-								if i, isInt := n[k].(int); isInt {
-									got, ok = float64(i), true
-								}
-							}
-							if !ok || got != v.(float64) {
-								t.Errorf("%s: tile %s = %#v, want %v", what, k, n[k], v)
-							}
-						}
-						return false
-					})
-					if !found {
-						t.Errorf("%s: no tile", what)
-					}
-				}
-				ds := dashList(storedDoc(t, db))
-				check("stored after save", ds[0])
-
-				if code, resp := c.importFile(c.export(q)); code != 200 {
-					t.Fatalf("import: %d %v", code, resp)
-				}
-				ds = dashList(storedDoc(t, db))
-				if len(ds) != 2 {
-					t.Fatalf("dashboards %d, want 2", len(ds))
-				}
-				check("imported copy", ds[1])
-			})
+	want := map[string]any{"opacity": 0.2, "textOpacity": 0.5, "iconOpacity": 0.75}
+	saved, imp := roundTripFirstTile(t, func(tile map[string]any) {
+		for k, v := range want {
+			tile[k] = v
+		}
+	})
+	for what, n := range map[string]map[string]any{"stored after save": saved, "imported copy": imp} {
+		for k, v := range want {
+			if got, ok := n[k].(float64); !ok || got != v.(float64) {
+				t.Errorf("%s: tile %s = %#v, want %v", what, k, n[k], v)
+			}
 		}
 	}
+
+	t.Run("out of range in a file", func(t *testing.T) {
+		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
+		c := newClient(t, router)
+		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		tile := textNode(configdoc.Obj(cfg), 0, "tile")
+		tile["opacity"], tile["textOpacity"], tile["iconOpacity"] = 2.0, -1.0, 7.0
+		code, resp := c.importFile(v3ExportOf(t, cfg))
+		if code != 200 {
+			t.Fatalf("import: %d %v", code, resp)
+		}
+		lines := strings.Join(stringsOf(resp["changes"]), "\n")
+		for _, w := range []string{"had its opacity set to 200%, outside what HOPS allows, so it is now 100%",
+			"had its text opacity set to -100%, outside what HOPS allows, so it is now 0%",
+			"had its icon opacity set to 700%, outside what HOPS allows, so it is now 100%"} {
+			if !strings.Contains(lines, w) {
+				t.Errorf("result lines %q do not hold %q", lines, w)
+			}
+		}
+		ds := fileDashboards(exportAllOf(t, r))
+		f := ds[len(ds)-1].(map[string]any)["tabs"].([]any)[0].(map[string]any)["items"].([]any)[0].(map[string]any)
+		n := f["folder"].(map[string]any)["items"].([]any)[0].(map[string]any)
+		if n["name"] != tile["name"] || n["opacity"] != 1.0 || n["textOpacity"] != 0.0 || n["iconOpacity"] != 1.0 {
+			t.Errorf("imported tile %v, want opacity and icon opacity 100%% and text opacity 0%%", n)
+		}
+	})
 }
 
 // A folder's minimisedIcon survives save, export (JSON and YAML) and import,
