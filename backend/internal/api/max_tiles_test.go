@@ -55,16 +55,49 @@ func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 				}
 			}
 			want("stored", textNode(storedDoc(t, db), 0, "folder")["maxTiles"])
-			code, resp = c.importFile(c.export(q))
-			if code != 200 {
-				t.Fatalf("import: %d %v", code, resp)
-			}
-			if w, ok := resp["warnings"]; ok && strings.Contains(strings.ToLower(toString(w)), "maxtiles") {
-				t.Errorf("import warned about maxTiles: %v", w)
-			}
-			want("imported", textNode(storedDoc(t, db), 1, "folder")["maxTiles"])
+			// The export and import: TestFolderTables_MaxTilesRoundTrips (on the tables, phase 3.9 b12u).
 		})
 	}
+}
+
+// A nested folder's maxTiles survives export and import on the tables, with no warning about it (phase 3.9 b12u; was
+// the export/import half of TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues): the fixture's nested folder holds
+// 5 x 2; the export imported as Keep both keeps it.
+func TestFolderTables_MaxTilesRoundTrips(t *testing.T) {
+	_, router, _ := tablesInstall(t, "v3_full_fields.json")
+	c := newClient(t, router)
+	want := func(where string, d map[string]any) {
+		t.Helper()
+		var got []any
+		folders, _ := wireFolders(d)
+		for _, f := range folders {
+			if m, ok := f["maxTiles"]; ok {
+				got = append(got, m)
+			}
+		}
+		if len(got) != 1 {
+			t.Fatalf("%s: want one folder with maxTiles, got %v", where, got)
+		}
+		m, _ := got[0].(map[string]any)
+		for k, v := range map[string]float64{"cols": 5, "rows": 2} {
+			if n, ok := asFloat(m[k]); !ok || n != v {
+				t.Errorf("%s maxTiles.%s = %v, want %v", where, k, m[k], v)
+			}
+		}
+	}
+	want("stored", exportedDashboards(t, c)[0])
+	code, resp := chooseTables(t, c, c.export("?scope=dashboards"), "keep")
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, resp)
+	}
+	if strings.Contains(strings.ToLower(fmt.Sprint(resp)), "maxtiles") {
+		t.Errorf("import warned about maxTiles: %v", resp)
+	}
+	ds := exportedDashboards(t, c)
+	if len(ds) != 2 {
+		t.Fatalf("dashboards %d, want 2", len(ds))
+	}
+	want("imported", ds[1])
 }
 
 func asFloat(x interface{}) (float64, bool) {

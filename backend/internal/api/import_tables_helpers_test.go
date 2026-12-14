@@ -436,3 +436,25 @@ func saveWire(t *testing.T, h http.Handler, session, csrf string, d map[string]a
 		t.Fatalf("save: %d %v", code, resp)
 	}
 }
+
+// wireFolders is every folder on a dashboard d as the tables send it, each with whether it is inside another folder.
+func wireFolders(d map[string]any) (folders []map[string]any, nested []bool) {
+	var walk func(items []any, in bool)
+	walk = func(items []any, in bool) {
+		for _, x := range items {
+			it, _ := x.(map[string]any)
+			if f, ok := it["folder"].(map[string]any); ok {
+				folders, nested = append(folders, f), append(nested, in)
+				ff, _ := f["items"].([]any)
+				walk(ff, true)
+			}
+		}
+	}
+	tabs, _ := d["tabs"].([]any)
+	for _, t := range tabs {
+		tm, _ := t.(map[string]any)
+		items, _ := tm["items"].([]any)
+		walk(items, false)
+	}
+	return folders, nested
+}
