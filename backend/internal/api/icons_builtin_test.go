@@ -66,31 +66,41 @@ func iconNamed(doc configdoc.Obj, name string) string {
 // Homer and Dashy files with a jsDelivr Dashboard Icons address: the built-in icon, never fetched,
 // never copied into Your icons, never listed as not copied.
 func TestIconBuiltIn_HomerAndDashyImport(t *testing.T) {
+	// On the tables (phase 3.9 b12u; a HOPS with no "Home" or "Lab", so both come in as they are).
 	looked := watchLookups(t)
-	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	r, h, db := tablesInstall(t, "v3_full_fields.json")
+	r.importFetch = noOutsideFetch(t) // a built-in icon is never fetched
 	c := newClient(t, h)
+	yours := countOf(t, db, `SELECT count(*) FROM icons WHERE picture_sha256 IS NOT NULL`)
+	listed := len(removedList(t, c)) // the fixture's own upgrade lists its pictures; the imports add none
 	homer := "title: Home\nservices:\n  - name: Media\n    items:\n      - name: Jellyfin\n        logo: " + jellyfinCDN + "\n        url: http://jellyfin.example.invalid\n"
-	if code, resp := c.importFile([]byte(homer)); code != 200 || resp["success"] != true {
+	if code, resp := chooseTables(t, c, []byte(homer), "add"); code != 200 || resp["success"] != true {
 		t.Fatalf("Homer import: %d %v", code, resp)
 	}
 	dashy := "pageInfo:\n  title: Lab\nsections:\n  - name: Servers\n    items:\n      - title: Proxmox\n        icon: " + proxmoxRaw + "\n        url: https://pve.example.invalid\n"
-	if code, resp := c.importFile([]byte(dashy)); code != 200 || resp["success"] != true {
+	if code, resp := chooseTables(t, c, []byte(dashy), "add"); code != 200 || resp["success"] != true {
 		t.Fatalf("Dashy import: %d %v", code, resp)
 	}
-	doc := storedDoc(t, db)
-	if got := iconNamed(doc, "Jellyfin"); got != jellyfinOwn {
-		t.Errorf("Homer Jellyfin icon %q, want %q", got, jellyfinOwn)
+	icons := map[string]any{}
+	for _, d := range exportedDashboards(t, c) {
+		for _, n := range []string{"Jellyfin", "Proxmox"} {
+			if it := wireItemNamed(d, n); it != nil {
+				icons[n] = it["icon"]
+			}
+		}
 	}
-	if got := iconNamed(doc, "Proxmox"); got != proxmoxOwn {
-		t.Errorf("Dashy Proxmox icon %q, want %q", got, proxmoxOwn)
+	if icons["Jellyfin"] != "app:jellyfin" {
+		t.Errorf("Homer Jellyfin icon %v, want HOPS's own app:jellyfin", icons["Jellyfin"])
+	}
+	if icons["Proxmox"] != "app:proxmox" {
+		t.Errorf("Dashy Proxmox icon %v, want HOPS's own app:proxmox", icons["Proxmox"])
 	}
 	noDashboardIconsFetch(t, looked)
-	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM icons WHERE image_url LIKE '/icons/addr-%'").Scan(&n); err != nil || n != 0 {
-		t.Errorf("copies in Your icons: %d %v", n, err)
+	if n := countOf(t, db, `SELECT count(*) FROM icons WHERE picture_sha256 IS NOT NULL`); n != yours {
+		t.Errorf("copies in Your icons: %d, want %d", n, yours)
 	}
-	if recs := removedList(t, c); len(recs) != 0 {
-		t.Errorf("listed: %v", recs)
+	if recs := removedList(t, c); len(recs) != listed {
+		t.Errorf("listed: %v (want only the %d from before the imports)", recs, listed)
 	}
 }
 
@@ -98,36 +108,40 @@ func TestIconBuiltIn_HomerAndDashyImport(t *testing.T) {
 // puts the built-in icon in place (counted with the icons matched) and never fetches it; another
 // site's address with a shipped name is still copied in, never guessed.
 func TestIconBuiltIn_HOPSFileImport(t *testing.T) {
+	// On the tables (phase 3.9 b12u). The tab's Dashboard Icons address becomes HOPS's own icon and is said once, under
+	// Nothing to do, naming the tab (was the count "1 tile now uses one of HOPS's built-in icons."; iconsMatched is
+	// now Auto-match icons' own count). HOPS 3 has no dashboard icon: the dashboard's own iconUrl isn't kept, said as
+	// the upgrade says it, and never fetched. The preview's count: TestImportTablesPreviewCountsEveryFormOfOutsidePicture.
 	looked := watchLookups(t)
-	_, h, db := setupTestRouterInDir(t, t.TempDir())
-	c := newClient(t, h)
-	seed(t, db)
 	site := newPicSite(t)
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	var asked []string
+	r.importFetch = localSiteFetch(t, site.srv, &asked)
+	c := newClient(t, h)
 	d := v2Dash("a1", "Added one", "/added")
 	d["tabs"].([]interface{})[0].(map[string]interface{})["iconUrl"] = jellyfinCDN
-	d["iconUrl"] = site.srv.URL + "/png/jellyfin.png" // the test site has no such picture: a 404, never the built-in one
-	code, prev := c.importFileWith(v2File(d), map[string]string{"preview": "true"})
-	if ci, _ := prev["copyIn"].(map[string]any); code != 200 || ci["icons"] != float64(1) {
-		t.Errorf("preview: %d %v (want 1 icon to copy: the other site's, not the built-in one)", code, prev["copyIn"])
-	}
+	d["iconUrl"] = site.srv.URL + "/png/jellyfin.png" // the test site has no such picture: never the built-in one
 	code, resp := c.importFile(v2File(d))
 	if code != 200 || resp["success"] != true {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	if m, _ := resp["iconsMatched"].(float64); m < 1 || !strings.Contains(fmt.Sprint(resp["message"]), "1 tile now uses one of HOPS's built-in icons.") {
-		t.Errorf("matched %v, message %v", resp["iconsMatched"], resp["message"])
+	nothing := stringsOf(resp["changesNothingToDo"])
+	if !contains(nothing, `Dashboard "Added one", tab "Main": the tab used a picture from a website as its icon that is one of HOPS's own built-in icons, so HOPS now uses its own. The tab looks exactly as before. Nothing to do.`) {
+		t.Errorf("the built-in icon isn't said: %q", nothing)
 	}
-	doc := storedDoc(t, db)
-	dashes := doc["dashboards"].([]any)
-	imp := dashes[len(dashes)-1].(configdoc.Obj)
-	if tab, _ := imp["tabs"].([]any)[0].(configdoc.Obj)["iconUrl"].(string); tab != jellyfinOwn {
-		t.Errorf("tab icon %q, want %q", tab, jellyfinOwn)
+	if !contains(nothing, `Dashboard "Added one": the dashboard had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do.`) {
+		t.Errorf("the dashboard's own picture address isn't said: %q", nothing)
 	}
-	if own, has := imp["iconUrl"]; has {
-		t.Errorf("the other site's address %v: want it removed (couldn't be copied, Task 195), never the built-in icon", own)
+	ds := exportedDashboards(t, c)
+	imp := ds[len(ds)-1]
+	if tab := imp["tabs"].([]any)[0].(map[string]any)["icon"]; tab != "app:jellyfin" {
+		t.Errorf("tab icon %v, want HOPS's own app:jellyfin", tab)
 	}
-	if !strings.Contains(fmt.Sprint(resp["notCarried"]), site.srv.URL+"/png/jellyfin.png") {
-		t.Errorf("the other site's address isn't reported: %v", resp["notCarried"])
+	if own, has := imp["icon"]; has {
+		t.Errorf("the dashboard kept a picture: %v", own)
+	}
+	if len(asked) != 0 || site.hits.Load() != 0 {
+		t.Errorf("fetched %v (%d hits): nothing here is a picture to copy", asked, site.hits.Load())
 	}
 	noDashboardIconsFetch(t, looked)
 }

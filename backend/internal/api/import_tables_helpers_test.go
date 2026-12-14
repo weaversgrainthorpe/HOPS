@@ -458,3 +458,28 @@ func wireFolders(d map[string]any) (folders []map[string]any, nested []bool) {
 	}
 	return folders, nested
 }
+
+// wireItemNamed is the first item called name on a dashboard d as the tables send it, or nil.
+func wireItemNamed(d map[string]any, name string) map[string]any {
+	var found map[string]any
+	var walk func(items []any)
+	walk = func(items []any) {
+		for _, x := range items {
+			it, _ := x.(map[string]any)
+			if found == nil && it["name"] == name {
+				found = it
+			}
+			if f, ok := it["folder"].(map[string]any); ok {
+				ff, _ := f["items"].([]any)
+				walk(ff)
+			}
+		}
+	}
+	tabs, _ := d["tabs"].([]any)
+	for _, t := range tabs {
+		tm, _ := t.(map[string]any)
+		items, _ := tm["items"].([]any)
+		walk(items)
+	}
+	return found
+}
