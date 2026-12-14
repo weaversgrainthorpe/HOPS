@@ -1,9 +1,11 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -103,5 +105,31 @@ func TestResetTablesOverDamagedRenewsKeysAndSaysSo(t *testing.T) {
 	}
 	if got := indexNames(t, r); !slices.Equal(got, []string{"Sample 3.2", "Admin tools 3.2"}) {
 		t.Fatalf("after the reset: %v", got)
+	}
+}
+
+// A factory reset whose safety backup can't be made is refused in plain words, the reason said (the disk is full,
+// never the system's "no space left"), and nothing is reset; with the backup working again it runs (was
+// TestFactoryResetRefusedWithoutSafetyBackup, on the old copy; phase 3.9 b12r).
+func TestResetTablesRefusedWithoutSafetyBackup(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	before := tablesDump(t, db)
+	r.backups.SetHooks(store.BackupHooks{Create: func(string) error {
+		return fmt.Errorf("simulated disk full: %w", syscall.ENOSPC)
+	}})
+	code, resp := c.do(http.MethodPost, "/api/config/reset", nil)
+	msg, _ := resp["error"].(string)
+	t.Logf("FACTORY RESET refusal (no safety backup): %s", msg)
+	if code != http.StatusInternalServerError || !strings.HasPrefix(msg, "Couldn't make the safety backup before the factory reset, so nothing was reset") ||
+		!strings.Contains(msg, "the disk is full") || strings.Contains(msg, "no space left") || strings.Contains(msg, "simulated") {
+		t.Fatalf("got %d %q", code, msg)
+	}
+	if tablesDump(t, db) != before {
+		t.Fatal("the dashboards were reset without a safety backup")
+	}
+	r.backups.SetHooks(store.BackupHooks{})
+	if code, resp := c.do(http.MethodPost, "/api/config/reset", nil); code != http.StatusOK {
+		t.Fatalf("reset with a working backup: %d %v", code, resp)
 	}
 }

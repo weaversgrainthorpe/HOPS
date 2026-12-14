@@ -218,15 +218,8 @@ func TestDuplicateFaultIsPlain(t *testing.T) {
 	}
 }
 
-// R18-1: Factory reset refused for a damaged Sample says where to report it.
-func TestFactoryResetSampleRefusalSaysWhere(t *testing.T) {
-	got := factoryResetSampleRefusal
-	t.Logf("FACTORY RESET refusal (the Sample fails HOPS's own check): %s", got)
-	const want = "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it in " + r19Where + ", with what Settings › Logs shows (until HOPS next restarts)."
-	if got != want {
-		t.Errorf("got %q\nwant %q", got, want)
-	}
-}
+// TestFactoryResetSampleRefusalSaysWhere (the old copy's reset) is retired: a damaged built-in Sample can't happen
+// (owner, 2026-12-08; TestSample_PassesSaveChecks), and a reset on the tables has no such refusal (phase 3.9 b12r).
 
 // R18-1: the icon sets' notices say where to report, in the one wording.
 func TestIconSetNoticesSayWhereToReport(t *testing.T) {

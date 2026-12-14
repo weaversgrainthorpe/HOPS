@@ -78,16 +78,9 @@ func TestSampleProblem_StickyNotice(t *testing.T) {
 	}
 }
 
-// Factory reset runs the save checks first (the real Sample passes them).
-func TestResetConfig_RunsSaveChecks(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	token, csrf := loginTestUserWithCSRF(t, router)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, authedRequest("POST", "/api/config/reset", nil, token, csrf))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"schemaVersion": 3`) {
-		t.Fatalf("reset = %d %s", w.Code, w.Body.String()[:min(200, w.Body.Len())])
-	}
-}
+// TestResetConfig_RunsSaveChecks (the old copy's reset) is retired: the built-in Sample passes every save check
+// (TestSample_PassesSaveChecks), so a damaged built-in Sample can't happen (owner, 2026-12-08), and a reset on the
+// tables puts it back (TestResetTablesPutsBackTheSample; phase 3.9 b12r).
 
 // The first 3.2 start couldn't add the sample: a sticky warning with the reason, never only the log.
 func TestSampleAddProblem_StickyNotice(t *testing.T) {

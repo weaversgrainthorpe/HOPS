@@ -650,18 +650,8 @@ func TestExportConfigRequiresAuth(t *testing.T) {
 	}
 }
 
-func TestResetConfig(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	token, csrf := loginTestUserWithCSRF(t, router)
-
-	req := authedRequest("POST", "/api/config/reset", nil, token, csrf)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-}
+// TestResetConfig (the old copy's reset) is retired: a reset on the tables answers 200 and puts the Sample back
+// (TestResetTablesPutsBackTheSample; phase 3.9 b12r).
 
 func TestResetConfigRequiresAuth(t *testing.T) {
 	router, _ := setupTestRouter(t)

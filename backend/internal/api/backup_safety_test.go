@@ -179,26 +179,7 @@ func TestBackupNamesValidatedOnRestoreAndDelete(t *testing.T) {
 	}
 }
 
-func TestFactoryResetRefusedWithoutSafetyBackup(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	_, bm, _ := backupsOf(t, c)
-	before := storedRaw(db)
-	bm.SetFailureHooks(failReason("pre-factory-reset"))
-	code, resp := c.do("POST", "/api/config/reset", nil)
-	msg, _ := resp["error"].(string)
-	if code != 500 || !strings.HasPrefix(msg, "Couldn't take a safety backup first, so nothing was reset: the disk is full") || strings.Contains(msg, "no space left") {
-		t.Fatalf("got %d %q", code, msg)
-	}
-	if storedRaw(db) != before {
-		t.Fatal("the config was reset without a safety backup")
-	}
-	bm.SetFailureHooks(database.FailureHooks{})
-	if code, resp := c.do("POST", "/api/config/reset", nil); code != 200 {
-		t.Fatalf("reset with a working backup: %d %v", code, resp)
-	}
-}
+// TestFactoryResetRefusedWithoutSafetyBackup is on the tables: TestResetTablesRefusedWithoutSafetyBackup (phase 3.9 b12r).
 
 func TestStartupBackupFailureNotice(t *testing.T) {
 	router, db := setupTestRouter(t)
