@@ -257,10 +257,13 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 		check = append(check, "HOPS couldn't read its own icons, so it can't say yet how many tiles Auto-match icons "+
 			"gives an icon. It tries again when you click Import, and the result says how it went.")
 	}
-	// What the file has that can't come across, those that need something first (the dialog's one list).
+	// What the file has that can't come across, those that need something first (the dialog's one list), ending with
+	// the settings HOPS doesn't know that the import won't keep (the result's lines for them, worded for before it).
+	nothing = append(nothing, store.ImportPreviewLines(p.NotKept)...)
 	writeJSON(w, map[string]any{
 		"preview":    true,
 		"kind":       kind,
+		"counts":     p.Counts,
 		"dashboards": rows,
 		"notCarried": nonNil(append(check, nothing...)),
 		"copyIn":     map[string]int{"backgrounds": copyBg, "icons": copyIcons},
@@ -332,6 +335,7 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 			said = append(said, s)
 		}
 	}
+	say(broughtInWords(im.Counts.FontAwesome))
 	if im.IconsMatched > 0 {
 		say("Auto-match icons gave " + counted.Words(im.IconsMatched, "tile an icon that matches its name",
 			"tiles an icon that matches their names"))
@@ -358,6 +362,7 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		"imported":              len(names),
 		"dashboards":            nonNil(names),
 		"summary":               sum,
+		"counts":                im.Counts,
 		"iconsMatched":          im.IconsMatched,
 		"notCarried":            nonNil(check),
 		"changes":               nonNil(lookAt),

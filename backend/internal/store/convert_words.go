@@ -180,6 +180,9 @@ type Change struct {
 	// review L3). Never stored: a line that reaches the report is true for its release. An import of a 3.0 or 3.1
 	// file, which can't tell which, keeps it, and its line names both (import_old.go).
 	outline bool
+	// beforeImport marks, in memory only, a line of an import's preview (ImportPreviewLines): worded for what the
+	// import will do, not what it did. Never stored.
+	beforeImport bool
 }
 
 // MovedItem is an item on the same tab moved down to make room for a folder made bigger: its inner
@@ -848,7 +851,15 @@ func WordsFor(c Change) string {
 
 // unknownFieldWords: n settings HOPS doesn't know, saved on the one thing c is about, not kept (one line for them all;
 // review 3.6c list fixes, M1).
+// An import's preview (beforeImport) says the same of what the import will do.
 func unknownFieldWords(c Change, n int) string {
+	if c.beforeImport {
+		has := "a setting saved that HOPS doesn't know, which nothing shows, so it won't be kept"
+		if n > 1 {
+			has = counted.Text(n) + " settings saved that HOPS doesn't know, which nothing shows, so they won't be kept"
+		}
+		return lineAt(c.Place, thingWords(c.Place)+" has "+has+". Nothing you see will change. "+nothingToDo)
+	}
 	had := "a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept"
 	if n > 1 {
 		had = counted.Text(n) + " settings saved that HOPS doesn't know, which nothing showed, so they weren't kept"

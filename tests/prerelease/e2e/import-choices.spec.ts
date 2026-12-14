@@ -137,8 +137,7 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
   await expect(page.locator('.dashboard-info .row-title').filter({ hasText: `${b} (2)` })).toBeVisible();
 });
 
-test('fields HOPS does not recognise are imported, and named before and after', async ({ page }) => {
-  test.skip(true, 'the tables keep no setting HOPS does not know: the result lists them as not kept, but the preview does not say so yet (phase 3.9, needs a ruling)'); // weakened-test: allow old-copy behaviour, preview gap reported to controller
+test('settings HOPS does not recognise are named before and after the import, and not kept', async ({ page }) => {
   const name = uniqueName('Odd fields');
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const file = {
@@ -153,18 +152,24 @@ test('fields HOPS does not recognise are imported, and named before and after', 
   await page.getByTestId('import-file').setInputFiles({
     name: 'odd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))
   });
-  const where = '"mood" (the dashboard); "custom" (tab "Main", folder "Apps", tile "Example")';
-  await expect(page.getByTestId('import-row-unknown')).toHaveText(
-    `2 settings HOPS doesn't know will be kept as they are, though nothing will use them: ${where}`
-  );
+  // Before: in the dialog's list of what it will leave out, each in the result's words for before the import.
+  const dash = `Dashboard "${name}": the dashboard`;
+  const tile = `Dashboard "${name}", tab "Main": the tile "Example" in the folder "Apps"`;
+  const leaveOut = page.getByTestId('import-leave-out');
+  for (const at of [dash, tile]) {
+    await expect(leaveOut).toContainText(`${at} has a setting saved that HOPS doesn't know, which nothing shows, so it won't be kept. Nothing you see will change. Nothing to do.`);
+  }
   await page.getByTestId('import-confirm').click();
   made.push(name);
-  // Kept, nothing the admin sees changed: a success, the line under Nothing to do (review 3.6c list r9, R9-1).
+  // After: nothing the admin sees changed, so a success, each line under Nothing to do (review 3.6c list r9, R9-1).
   const box = page.getByTestId('import-success');
-  await expect(box.getByTestId('import-nothing-to-do')).toContainText(`Dashboard "${name}": 2 settings HOPS doesn't know were kept as they were, though nothing uses them: ${where}. Nothing you see has changed. Nothing to do.`);
+  for (const at of [dash, tile]) {
+    await expect(box.getByTestId('import-nothing-to-do')).toContainText(`${at} had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do.`);
+  }
   await expect(box).toContainText(`added 1 dashboard, "${name}"`);
   const stored = (await config(page)).dashboards.find((d) => d.name === name) as unknown as Record<string, unknown>;
-  expect(stored?.mood).toBe('sunny');
+  expect(stored, 'the dashboard is imported').toBeTruthy();
+  expect(stored.mood, 'the setting HOPS does not know is not kept').toBeUndefined();
 });
 
 test('a backup file is refused by name, and nothing is imported', async ({ page }) => {

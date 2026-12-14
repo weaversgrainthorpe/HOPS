@@ -45,7 +45,6 @@ async function tilesWithoutIcon(page: Page): Promise<string[]> {
 }
 
 test("Homer's own example: every Font Awesome icon draws with every address outside HOPS refused, links and message come across", async ({ page }, testInfo) => {
-  test.skip(true, 'the tables preview sends no counts (tabs, folders, tiles, links, Font Awesome icons) and the result no Font Awesome line yet (phase 3.9, product gap)'); // weakened-test: allow product gap found in b8, reported
   // Font Awesome Free is built into HOPS (Task 144): nothing may come from outside HOPS (Task 171).
   const outside = await refuseOutsideHops(page, String(testInfo.project.use.baseURL));
   await importSample(page, 'homer-upstream.yml');
@@ -106,7 +105,6 @@ for (const file of ['heimdall/heimdall-2.8.4-export.json', 'heimdall/heimdall-2.
 // The Import dialog shows HOPS's reading of a file before anything is imported (Task 144): choose
 // Dashy's own sample, read what it will bring in and leave out, import, and the dashboard is that.
 test("Dashy's sample: the dialog shows what it will bring in before importing, and the import matches", async ({ page }) => {
-  test.skip(true, 'the tables preview sends no counts (tabs, folders, tiles, links, Font Awesome icons) and the result no Font Awesome line yet (phase 3.9, product gap)'); // weakened-test: allow product gap found in b8, reported
   // The sample's own picture is on a public site: nothing leaves this machine in a test.
   await page.route((url) => !['127.0.0.1', 'localhost'].includes(url.hostname), (route) => route.abort());
   await page.goto('/settings/dashboards');
@@ -114,11 +112,11 @@ test("Dashy's sample: the dialog shows what it will bring in before importing, a
   await page.locator('input[type="file"][accept=".json,.yml,.yaml,.sqlite"]').setInputFiles(path.join(SAMPLES, 'dashy-sample.yml'));
   const reading = page.getByTestId('import-preview');
   await expect(page.getByTestId('import-kind')).toHaveText('A Dashy file');
-  await expect(reading).toContainText('1 dashboard: Dashy');
+  await expect(reading).toContainText('1 dashboard: "Dashy"');
   await expect(reading).toContainText('9 tiles, 1 of them a note');
   await expect(reading).toContainText("2 links from the page's header, as tiles in a Links folder");
   await expect(reading).toContainText('icons from Font Awesome, which is built into HOPS');
-  await expect(page.getByTestId('import-leave-out')).toContainText("the regular style isn't in Font Awesome Free: Docs, Support");
+  await expect(page.getByTestId('import-leave-out')).toContainText(`its regular style isn't in Font Awesome Free: "Docs", "Support"`);
   await expect(page.getByTestId('import-chosen-file')).toContainText('dashy-sample.yml');
   for (const keep of await page.getByRole('radio', { name: /Keep both/ }).all()) await keep.check();
   await page.getByTestId('import-confirm').click();

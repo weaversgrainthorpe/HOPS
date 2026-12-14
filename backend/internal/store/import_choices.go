@@ -77,6 +77,11 @@ type ImportPreview struct {
 	Kind string
 	// IconMatchFailed: why the icons couldn't be read to count IconsMatched (technical; "" when they were).
 	IconMatchFailed string
+	// Counts: what the file's dashboards bring in, as the import counts them (ImportCounts).
+	Counts ImportCounts
+	// NotKept: the settings HOPS doesn't know in an older file, which the import won't keep (each the result's line,
+	// worded for before the import: ImportPreviewLines); none for an export of this HOPS.
+	NotKept []Change
 }
 
 // ImportPreviewRow is one dashboard of the file, in the file's order.
@@ -148,9 +153,13 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 			}
 			out.Dashboards = append(out.Dashboards, row)
 		}
+		if err := previewConversion(ctx, db, out, old); err != nil {
+			return nil, err
+		}
 	} else {
 		for _, d := range file.Dashboards {
 			out.Dashboards = append(out.Dashboards, ImportPreviewRow{Name: d.Name, Path: d.Path, Tabs: len(d.Tabs)})
+			out.Counts.Add(d)
 		}
 	}
 	previewMatches(ctx, db, out, file, current)
@@ -178,6 +187,29 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 		}
 	}
 	return out, nil
+}
+
+// previewConversion is the conversion of the older file old as the import makes it, as a dry run (ConvertAny with no
+// Adder): nothing is brought in or written. It counts what the import brings in, the script tiles whose computer
+// isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
+func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport) error {
+	conv, err := ConvertAny(old.doc, nil, previewPics{file: old.pics})
+	if err != nil {
+		return err
+	}
+	for _, d := range conv.Dashboards {
+		if _, err := dropUnpairedScripts(ctx, db, d); err != nil {
+			return err
+		}
+		out.Counts.Add(d)
+	}
+	for _, c := range conv.Changes {
+		if c.Kind == ChangeUnknownField {
+			c.beforeImport = true
+			out.NotKept = append(out.NotKept, c)
+		}
+	}
+	return nil
 }
 
 // matchHere is the first dashboard here (in the list's order) whose name is name, any case, outer spaces not counting.

@@ -71,6 +71,9 @@ type Imported struct {
 	// couldn't run (technical; "" when it ran or wasn't asked for): the import went ahead without it.
 	IconsMatched    int
 	IconMatchFailed string
+	// Counts: what the import brought in, as the file had it (before Auto-match icons): the preview's count of the
+	// dashboards not skipped (ImportCounts).
+	Counts ImportCounts
 	// CopiesLeft: HOPS's own temporary copies of those pictures (in the data folder) it couldn't remove afterwards
 	// (technical; "" when none). The import itself went as the rest of the result says.
 	CopiesLeft string
@@ -685,6 +688,7 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 	for i, d := range ds {
 		p := plan[i]
 		usual := d.Name
+		im.out.Counts.Add(d)
 		fileIDs := idsOf(d)
 		if err := im.freshIDs(d); err != nil {
 			return err

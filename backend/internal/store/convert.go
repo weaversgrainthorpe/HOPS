@@ -155,7 +155,8 @@ func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change
 }
 
 // ConvertAny converts a dashboards document of any released form (2.x, 3.0/3.1, or 3.2's own): the
-// middle step (CurrentForm), then convertDocument. It doesn't change doc.
+// middle step (CurrentForm), then convertDocument. It doesn't change doc. With add nil it is a dry run (an import's
+// preview): no picture is brought in, and each one pics has is taken as there (dryRunRef).
 func ConvertAny(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
 	current, middle, err := CurrentForm(doc)
 	if err != nil {
@@ -1221,6 +1222,10 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		if name == "" || name == "." || name == "/" {
 			name = "Picture"
 		}
+	}
+	if c.add == nil {
+		// A dry run (an import's preview, ImportFilePreview): nothing is brought in, and the thing keeps its picture.
+		return resolved{ref: dryRunRef}
 	}
 	in := NewPicture{Bytes: pic.Bytes, Name: TidyName(name, "Picture"), AddedBy: originOf(list, old)}
 	var added *Added
