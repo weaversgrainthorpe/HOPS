@@ -107,7 +107,7 @@ func (c *Checker) noteSave(err error) {
 		return
 	}
 	slog.Error("failed to save status check results", "component", "status", "error", err)
-	c.health.h.SaveError = plainerr.Reason(err) // shown in a notice: plain words; the raw error is logged above
+	c.health.h.SaveError = plainerr.Reason(err) // marks the notice (api.statusNotices), which never shows it; the raw error is logged above
 	c.health.h.SaveErrorAt = c.now()
 }
 
@@ -131,5 +131,5 @@ func (c *Checker) noteLoad(err error) {
 	if c.health.h.LoadError == "" {
 		c.health.h.LoadErrorAt = c.now()
 	}
-	c.health.h.LoadError = plainerr.Reason(err) // shown in a notice: plain words; the raw error is logged above
+	c.health.h.LoadError = plainerr.Reason(err) // marks the notice (api.statusNotices), which never shows it; the raw error is logged above
 }

@@ -5,7 +5,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+)
+
+// The saving and paused notices' words in full: how much it matters (the status dots), what it means for them, and
+// what to do and where.
+const (
+	statusSaveFailedWant = "Status dots may be out of date: since {when} HOPS couldn't save its status checks, so " +
+		"tiles keep showing their earlier results; HOPS tries again at every check and this notice goes once a save " +
+		"works, but if it stays, restart HOPS from Settings › Global settings, and " + plainerr.IfItKeepsHappening + "."
+	statusPausedWant = "Status dots aren't being updated: since {when} HOPS couldn't read your dashboards to check " +
+		"their tiles, so the dots keep their last results; HOPS tries again at every check and this notice goes once " +
+		"it can read them, but if it stays, restart HOPS from Settings › Global settings, and " +
+		plainerr.IfItKeepsHappening + "."
 )
 
 func TestStatusNotices(t *testing.T) {
@@ -26,9 +39,9 @@ func TestStatusNotices(t *testing.T) {
 		{"a slow pass said in the shared words", status.Health{Took: 6*time.Minute + 30*time.Second, Total: 40, Done: 40, Interval: five}, t0,
 			[]string{"status-checks-behind", "took 6 minutes 30 seconds for 40 tiles"}},
 		{"saving failed", status.Health{SaveError: "database is locked", SaveErrorAt: t0, Took: time.Second, Interval: five}, t0,
-			[]string{"status-save-failed", "database is locked"}},
+			[]string{"status-save-failed", statusSaveFailedWant}},
 		{"the dashboards couldn't be read (Task 162 M3)", status.Health{LoadError: "the database is locked", LoadErrorAt: t0, Took: time.Second, Interval: five}, t0,
-			[]string{"status-checks-paused", "Status checks are paused: HOPS couldn't read your dashboards"}},
+			[]string{"status-checks-paused", statusPausedWant}},
 	}
 	for _, c := range cases {
 		r := &Router{}
@@ -46,6 +59,16 @@ func TestStatusNotices(t *testing.T) {
 		}
 		if len(got) != 1 || got[0].ID != c.want[0] || !strings.Contains(got[0].Text, c.want[1]) || !got[0].Sticky || got[0].Level != "warning" {
 			t.Errorf("%s: got %+v", c.name, got)
+		}
+		// Batch-3 review (phase 3.10 b4b): the saving and paused notices are one sentence of their own, from the
+		// reader's side; the store's sentence and the raw cause go only to the log.
+		if len(got) == 1 && (c.h.SaveError != "" || c.h.LoadError != "") {
+			if got[0].Text != c.want[1] {
+				t.Errorf("%s: text %q, want %q", c.name, got[0].Text, c.want[1])
+			}
+			if strings.Contains(got[0].Text, "locked") || strings.Count(got[0].Text, ". ") > 0 {
+				t.Errorf("%s: the text carries the cause or more than one sentence: %q", c.name, got[0].Text)
+			}
 		}
 	}
 }

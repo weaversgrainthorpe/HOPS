@@ -16,6 +16,18 @@ import (
 // and results that couldn't be saved. Neither is left to the log alone.
 func (r *Router) SetStatusHealth(f func() status.Health) { r.statusHealth = f }
 
+// The status checker's failures, for a signed-in admin.
+const (
+	statusSaveFailedText = "Status dots may be out of date: since " + store.MomentMark + " HOPS couldn't save its " +
+		"status checks, so tiles keep showing their earlier results; HOPS tries again at every check and this notice " +
+		"goes once a save works, but if it stays, restart HOPS from Settings › Global settings, and " +
+		plainerr.IfItKeepsHappening + "."
+	statusPausedText = "Status dots aren't being updated: since " + store.MomentMark + " HOPS couldn't read your " +
+		"dashboards to check their tiles, so the dots keep their last results; HOPS tries again at every check and " +
+		"this notice goes once it can read them, but if it stays, restart HOPS from Settings › Global settings, and " +
+		plainerr.IfItKeepsHappening + "."
+)
+
 var statusSettingsLink = &noticeLink{Href: "/settings/global#status-checks", Label: "Status check settings"}
 
 // statusNotices are the status checker's sticky warnings: they go by
@@ -26,13 +38,14 @@ func (r *Router) statusNotices(now time.Time) []notice {
 	}
 	h := r.statusHealth()
 	var out []notice
+	// The saving and paused notices are one sentence each, from the admin's side: what it means for the status dots
+	// and what to do. Their cause (the store's own sentence, the raw error) is only in HOPS's log, where the checker
+	// wrote it (noteSave, noteLoad).
 	if h.SaveError != "" {
 		// The text marks where the moment goes; the page puts it there in the Date and time style.
-		since := store.MomentMark
 		out = append(out, withMoment(notice{
-			ID: "status-save-failed",
-			Text: fmt.Sprintf("HOPS couldn't save status check results (since %s: %s). Status badges may be out of date. "+
-				"This goes once a save works; "+plainerr.IfItKeepsHappening+".", since, h.SaveError),
+			ID:     "status-save-failed",
+			Text:   statusSaveFailedText,
 			Level:  "warning",
 			Sticky: true,
 		}, h.SaveErrorAt))
@@ -40,11 +53,9 @@ func (r *Router) statusNotices(now time.Time) []notice {
 	// While the startup migration has failed the admin already sees that (and why); the paused
 	// checks follow from it, so this notice stays away (owner ruling, Task 162 Q3).
 	if h.LoadError != "" && !r.migration.Failed {
-		since := store.MomentMark
 		out = append(out, withMoment(notice{
-			ID: "status-checks-paused",
-			Text: fmt.Sprintf("Status checks are paused: HOPS couldn't read your dashboards (since %s: %s). "+
-				"Status dots are not being updated. This goes once HOPS can read them again; "+plainerr.IfItKeepsHappening+".", since, h.LoadError),
+			ID:     "status-checks-paused",
+			Text:   statusPausedText,
 			Level:  "warning",
 			Sticky: true,
 		}, h.LoadErrorAt))
