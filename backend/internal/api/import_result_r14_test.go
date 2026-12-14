@@ -302,20 +302,24 @@ func TestEveryWalkOfPicturesFindsTheSamePlaces(t *testing.T) {
 	}
 }
 
-// R13-10: an index entry with no name is refused without naming it "Untitled".
+// R13-10: an index entry with no name is refused without naming it "Untitled". On the tables a dashboard marked
+// partial is brought in as the upgrade brings it (decision b4; TestImportTablesOldExportPutRightAsTheUpgradeDoes), so
+// one with no name is refused as any nameless dashboard is, in one wording (b12k).
 func TestANamelessIndexEntryIsRefusedPlainly(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	file, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{map[string]interface{}{"id": "dash-inner-77", "partial": true}}})
-	code, res := newClient(t, router).importFile(file)
-	const want = "Not imported: a dashboard in this file is incomplete (only its place in the list was saved). Export it again from Settings › Dashboards."
-	t.Logf("IMPORT refusal (a dashboard with no name, saved only in part): %v", res["error"])
-	if code != 400 || res["error"] != want {
-		t.Errorf("%d:\n got %q\nwant %q", code, res["error"], want)
-	}
-	// Named: unchanged.
-	file, _ = json.Marshal(map[string]interface{}{"dashboards": []interface{}{map[string]interface{}{"id": "x", "name": "Home", "partial": true}}})
-	if _, res = newClient(t, router).importFile(file); res["error"] != `Not imported: "Home" is incomplete in this file (only its name was saved). Export it again from Settings › Dashboards.` {
-		t.Errorf("named: %q", res["error"])
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	for name, d := range map[string]map[string]interface{}{
+		"saved only in part": {"id": "dash-inner-77", "partial": true},
+		"blank name":         {"id": "dash-inner-78", "name": "  ", "path": "/blank", "tabs": []interface{}{}},
+	} {
+		file, _ := json.Marshal(map[string]interface{}{"dashboards": []interface{}{d}})
+		code, res := newClient(t, router).importFile(file)
+		const want = "Couldn't import the file, nothing was changed: a dashboard has no name. Choose another file, or " +
+			"export the dashboards again from the HOPS they came from, then import that file. Settings › Logs has the " +
+			"technical reason, until HOPS next restarts."
+		t.Logf("IMPORT refusal (a dashboard with no name, %s): %v", name, res["error"])
+		if code != 400 || res["error"] != want {
+			t.Errorf("%s: %d:\n got %q\nwant %q", name, code, res["error"], want)
+		}
 	}
 }
 

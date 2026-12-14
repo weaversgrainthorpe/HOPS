@@ -758,7 +758,8 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 	x.take("id")
 	d.Name = x.text("name")
 	if strings.TrimSpace(d.Name) == "" {
-		return nil, 0, convertRefusal(placeWords(p), "it has no name", "dashboard "+trunc(id))
+		// Never named "Untitled": no dashboard is called that (review 3.6c list r13, R13-10).
+		return nil, 0, convertRefusal("", "a dashboard has no name", "dashboard "+trunc(id))
 	}
 	// What a revision is (phase 3.2): how many times the dashboard was saved. The conversion is one more save,
 	// so the new revision is one past the old one: a page that read the dashboard before the upgrade holds an
