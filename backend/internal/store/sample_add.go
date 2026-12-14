@@ -87,13 +87,32 @@ func addSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, now int64) ([]stri
 	if _, added, err := DoneOnce(ctx, tx, onceSampleAdded); err != nil || added {
 		return nil, err
 	}
+	items, names, err := putSampleTx(ctx, tx, add, 0)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := MarkDoneOnce(ctx, tx, onceSampleAdded, now); err != nil {
+		return nil, err
+	}
+	// Lines of the upgrade's (or the restore's) report (round 29: one report); a notice of its own only when there is none.
+	if err := raiseOrReport(ctx, tx, items, NewNotice{Kind: "sample-added", At: now, Items: items}); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+// putSampleTx puts the 3.2 Sample's dashboards (Sample 3.2 and Admin tools 3.2) after the stored ones inside tx, by the
+// name clash rule, and answers the facts for their notice line and their names. Every one is put back at a revision
+// above floor (the highest revision a page may hold of a dashboard it replaces; 0 when none is replaced). The one way
+// they are added: the upgrade's one-time add, a fresh install's first start (through it), and a factory reset.
+func putSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, floor int64) ([]NoticeItem, []string, error) {
 	sample, err := database.SampleDoc()
 	if err != nil {
-		return nil, failure(sampleAddFailed, "reading the built-in Sample", err)
+		return nil, nil, failure(sampleAddFailed, "reading the built-in Sample", err)
 	}
 	taken, position, err := sampleTaken(ctx, tx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	shipped := map[string]bool{}
 	for _, x := range sample["dashboards"].([]any) {
@@ -105,36 +124,30 @@ func addSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, now int64) ([]stri
 	}
 	placed, names, err := database.PlaceSample(sample, taken)
 	if err != nil {
-		return nil, failure(sampleAddFailed, "placing the Sample beside your dashboards", err)
+		return nil, nil, failure(sampleAddFailed, "placing the Sample beside your dashboards", err)
 	}
 	sample["dashboards"] = placed
 	conv, err := ConvertAny(sample, add, noOldPictures{})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(conv.Changes) > 0 {
 		// HOPS's own Sample converts with nothing to say (TestSampleConvertsWithNothingListed): anything else is a
 		// fault in this build, never added half-said.
-		return nil, failure(sampleAddFailed, "converting the built-in Sample", fmt.Errorf("it listed %d changes, the first: %s",
+		return nil, nil, failure(sampleAddFailed, "converting the built-in Sample", fmt.Errorf("it listed %d changes, the first: %s",
 			len(conv.Changes), conv.Changes[0].Words()))
 	}
 	var items []NoticeItem
 	for i, d := range conv.Dashboards {
 		d.Position = position + 1 + i
+		d.Revision = max(d.Revision, floor+1)
 		if _, err := saveConverted(ctx, tx, d); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		kind := sampleItemKind(d.AdminOnly, !shipped[d.Name+"\x00"+d.Path])
 		items = append(items, NoticeItem{Subject: d.Name, Kind: kind})
 	}
-	if _, err := MarkDoneOnce(ctx, tx, onceSampleAdded, now); err != nil {
-		return nil, err
-	}
-	// Lines of the upgrade's (or the restore's) report (round 29: one report); a notice of its own only when there is none.
-	if err := raiseOrReport(ctx, tx, items, NewNotice{Kind: "sample-added", At: now, Items: items}); err != nil {
-		return nil, err
-	}
-	return names, nil
+	return items, names, nil
 }
 
 // sampleTaken is what the stored dashboards hold that the Sample must not repeat, and their highest position.

@@ -1,0 +1,158 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+)
+
+// Factory reset on the tables (phase 3.9 b9; USER_GUIDE "Factory reset"): every dashboard, tab, folder and tile goes,
+// and the Sample 3.2 and Admin tools 3.2 dashboards come back, added as a fresh install adds them (putSampleTx). In
+// order:
+//
+//  1. Refused while any dashboard is being edited (FactoryResetOptions.BeingEdited): nothing is done, no backup made.
+//  2. The safety backup before the reset, pinned from the start (tenet 9). If it can't be made, nothing is reset. A
+//     damaged database can't be backed up: it is copied aside as it is (as a restore does), and the reset goes on.
+//  3. ONE transaction: every dashboard is deleted, and with it everything that hangs only off it, as deleting a
+//     dashboard does (its tabs, folders, tiles, backgrounds, status results and script tiles; a built-in's thin row
+//     nothing else uses); the Sample's dashboards are put back above every revision a page may hold, so any open
+//     page sees the change and an editor's old base revision never matches; the Sample is marked added, so the
+//     upgrade's one-time add never puts a second pair beside it.
+//
+// Not touched: the password and sign-ins, Global settings, icons and backgrounds of yours and their categories,
+// backups, HOPS helpers, and the record of removed pictures (it is read against today's data, RemovalsNow).
+
+// FactoryResetOptions are the factory reset's checks from outside the store.
+type FactoryResetOptions struct {
+	// BeingEdited refuses the reset while any dashboard is being edited (the edit leases are the api's): its error is
+	// answered as it is, before anything is done.
+	BeingEdited func() error
+}
+
+// FactoryResetDone is a factory reset that was done.
+type FactoryResetDone struct {
+	// SafetyBackup is the before-factory-reset backup's file name; "" when the database was damaged and a copy of it
+	// was kept aside instead (DamagedCopy).
+	SafetyBackup string
+	// DamagedCopy is the damaged database's copy kept aside (DamagedCopyWhole: with every change in it).
+	DamagedCopy      string
+	DamagedCopyWhole bool
+	// Dashboards are the names of the dashboards put back.
+	Dashboards []string
+}
+
+// The plain words of a factory reset that couldn't be done.
+const (
+	resetBackupLead = "couldn't make the safety backup before the factory reset, so nothing was reset"
+	resetFailed     = "couldn't factory reset, nothing was changed. Try again; if it keeps happening, restart HOPS from " +
+		"Settings › Global settings"
+)
+
+// FactoryReset deletes every dashboard and puts the Sample's dashboards back (above), after the safety backup.
+func (s *BackupService) FactoryReset(ctx context.Context, opts FactoryResetOptions) (*FactoryResetDone, error) {
+	if opts.BeingEdited != nil {
+		if err := opts.BeingEdited(); err != nil {
+			return nil, err
+		}
+	}
+	done := &FactoryResetDone{}
+	made, err := s.Make(ctx, backupBeforeReset, "")
+	var damaged *DatabaseDamaged
+	switch {
+	case errors.As(err, &damaged):
+		name, whole, cerr := keepDamagedCopy(ctx, s.db, LiveDBPath(s.dataDir))
+		if cerr != nil {
+			return nil, &Failure{What: resetBackupLead + ": HOPS's database is damaged, and a copy of it couldn't be kept " +
+				"aside either. Run Check database on Settings › Database", Technical: "keeping a copy of the damaged database: " +
+				cerr.Error(), Err: errors.Join(err, cerr)}
+		}
+		done.DamagedCopy, done.DamagedCopyWhole = name, whole
+	case err != nil:
+		return nil, resetBackupFailure(err)
+	default:
+		done.SafetyBackup = made.Backup.FileName
+	}
+	pics := NewPictures(filepath.Join(s.dataDir, newPicturesDir))
+	err = pics.withPicturesAs(ctx, s.db, resetFailed, "the factory reset", func(tx *sql.Tx, add *Adder) error {
+		names, err := resetTx(ctx, tx, add, hopstime.NowMillis())
+		done.Dashboards = names
+		return err
+	})
+	if err != nil {
+		var f *Failure
+		if errors.As(err, &f) && f.What == resetFailed {
+			return nil, err
+		}
+		return nil, &Failure{What: resetFailed, Technical: "the factory reset: " + technicalOf(err), Err: err}
+	}
+	return done, nil
+}
+
+// resetBackupFailure is the safety backup's failure err as the reset's: nothing was reset, then why and what to do.
+func resetBackupFailure(err error) *Failure {
+	var f *Failure
+	if !errors.As(err, &f) {
+		return &Failure{What: resetBackupLead + ". Try again; if it keeps happening, restart HOPS from Settings › Global settings",
+			Technical: "the safety backup: " + err.Error(), Err: err}
+	}
+	what := resetBackupLead + ". " + plainerr.Capital(f.What)
+	if rest, ok := strings.CutPrefix(f.What, backupMakeLead); ok {
+		what = resetBackupLead + rest // its cause and what to do, said once
+	}
+	return &Failure{What: what, Technical: "the safety backup: " + f.Technical, Err: err}
+}
+
+// resetTx is the reset's one transaction (above), at now; it answers the names of the dashboards put back.
+func resetTx(ctx context.Context, tx *sql.Tx, add *Adder, now int64) ([]string, error) {
+	var floor int64
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(revision), 0) FROM dashboards`).Scan(&floor); err != nil {
+		return nil, failure(resetFailed, "reading the highest revision", err)
+	}
+	thin := map[string][]int64{}
+	for _, table := range []string{"icons", "backgrounds"} {
+		ids, err := thinIDs(ctx, tx, table)
+		if err != nil {
+			return nil, failure(resetFailed, "reading the built-in "+table+" in use", err)
+		}
+		thin[table] = ids
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM dashboards`); err != nil {
+		return nil, failure(resetFailed, "deleting the dashboards", err)
+	}
+	_, names, err := putSampleTx(ctx, tx, add, floor)
+	if err != nil {
+		return nil, err
+	}
+	for _, table := range []string{"icons", "backgrounds"} {
+		if err := sweepThin(ctx, tx, table, thin[table]...); err != nil {
+			return nil, failure(resetFailed, "sweeping unused built-in "+table, err)
+		}
+	}
+	if _, err := MarkDoneOnce(ctx, tx, onceSampleAdded, now); err != nil {
+		return nil, err
+	}
+	return names, foreignKeysIntact(ctx, tx, resetFailed)
+}
+
+// thinIDs are the ids of table's built-in thin rows (icons or backgrounds).
+func thinIDs(ctx context.Context, q querier, table string) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM `+table+` WHERE builtin_key IS NOT NULL ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close() // already failing; the error returned says why
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, closeRows(rows)
+}
