@@ -19,13 +19,15 @@ import (
 // tileLeftOutForAddress: node, a tile of an older file in the current form, is a tile the import leaves out for its
 // address (leaveOutRefusedAddresses, after the conversion, by the same rule). Its pictures are never fetched
 // (outsideOfDashboards) and never brought in (the conversion's leavesOutRefusedTiles), so a tile that isn't brought
-// in adds nothing to Settings › Icons and nothing to the counts.
+// in adds nothing to Settings › Icons and nothing to the counts. An address that is blank or only spaces is a tile with
+// nothing to open, which released 3.x allows: the conversion makes it no address (converter.link), so
+// leaveOutRefusedAddresses keeps the tile, and so its pictures come in with it (phase 3.9 b13f).
 func tileLeftOutForAddress(node configdoc.Obj) bool {
 	if configdoc.ItemKindOf(node) != KindLink {
 		return false
 	}
 	u, _ := node["url"].(string)
-	return tileAddressRefused(u)
+	return strings.TrimSpace(u) != "" && tileAddressRefused(u)
 }
 
 // leavesOutRefusedTiles is the OldPictures of an import (and its preview): the conversion brings in no picture for a

@@ -287,3 +287,21 @@ func TestCheckableSharedCases(t *testing.T) {
 		}
 	}
 }
+
+// Phase 3.9 b13f (2): the upgrade lists a tile whose address is only spaces once, as a tile with no address, never also
+// as an address set to a value HOPS doesn't know.
+func TestConvertSpaceOnlyAddressHasOneLine(t *testing.T) {
+	got := mustConvert(t, doc3(t, link("a", "0", `"url": "   "`), ""), nil)
+	if it := itemOf(t, got, "a"); it.Kind != KindLink || it.Link.URL != "" {
+		t.Fatalf("%+v", it)
+	}
+	var lines []string
+	for _, c := range got.conv.Changes {
+		if c.ID == "a" && c.Field == "url" {
+			lines = append(lines, c.Kind)
+		}
+	}
+	if len(lines) != 1 || lines[0] != ChangeNoAddress {
+		t.Fatalf("lines %v for the tile, want only %q", lines, ChangeNoAddress)
+	}
+}

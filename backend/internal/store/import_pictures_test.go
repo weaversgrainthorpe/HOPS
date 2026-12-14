@@ -365,3 +365,57 @@ func TestImportCountsOnlyPicturesItReallyCopiedIn(t *testing.T) {
 		t.Fatalf("the picture is in %d icon entries, want 1", n)
 	}
 }
+
+// Phase 3.9 b13f (1, 2): a tile whose address is blank or only spaces is a tile with nothing to open, which released
+// 3.x allows (configdoc's away-address rule): the import keeps it, so it keeps its pictures too. Its own icon from the
+// file comes in with it (and isn't listed as a picture nothing imported uses), its icon at another website is fetched,
+// and its one line says it has no address, never that its address was a value HOPS doesn't know.
+func TestABlankAddressTileKeepsItsPictures(t *testing.T) {
+	srv, hits := pictureSite(t)
+	db, p := created(t), newPictures(t)
+	m := doc3(t, link("a", "0", `"url": "   ", "iconUrl": "/icons/mine.png"`)+", "+
+		link("b", "4", `"url": " ", "iconUrl": "`+srv.URL+`/a.png"`), "")
+	m["assets"] = map[string]any{"/icons/mine.png": map[string]any{"contentType": "image/png",
+		"data": base64.StdEncoding.EncodeToString(pngBytes("mine"))}}
+	file := envelope(t, m)
+	pv, err := ImportFilePreview(context.Background(), db, file, false)
+	if err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	if got := pv.Dashboards[0].Outside; len(got.Icons) != 1 {
+		t.Errorf("the preview would copy %v, want tile B's icon", got.Icons)
+	}
+	im, err := ImportFile(context.Background(), db, p, file, ImportOptions{Fetch: siteFetch(t, srv), FileName: "home.json"})
+	if err != nil {
+		t.Fatalf("%v (%s)", err, technicalOf(err))
+	}
+	if len(im.Addresses.Tiles) != 0 {
+		t.Fatalf("left out %+v, want none", im.Addresses.Tiles)
+	}
+	if len(im.PicturesUnused) != 0 {
+		t.Errorf("listed as unused: %v", im.PicturesUnused)
+	}
+	if n := hits.Load(); n != 1 {
+		t.Errorf("%d fetches, want 1 (tile B's icon)", n)
+	}
+	for _, pic := range []string{"mine", "/a.png"} {
+		if n := count(t, db, `SELECT count(*) FROM items i JOIN icons c ON c.id = i.icon_id WHERE c.picture_sha256 = ?`,
+			fingerprint(pngBytes(pic))); n != 1 {
+			t.Errorf("%d tiles use the icon %s, want 1", n, pic)
+		}
+	}
+	noAddress := 0
+	for _, c := range im.Changes {
+		if c.Field != "url" {
+			continue
+		}
+		if c.Kind == ChangeNoAddress {
+			noAddress++
+			continue
+		}
+		t.Errorf("a wrong line for a blank address: %q", c.Words())
+	}
+	if noAddress != 2 {
+		t.Errorf("%d lines say a tile has no address, want 2", noAddress)
+	}
+}

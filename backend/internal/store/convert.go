@@ -1658,10 +1658,8 @@ func (c *converter) link(x *rd) *Link {
 	if strings.TrimSpace(l.URL) == "" {
 		// Owner, 2026-11-29: "it should stay as a link with empty address, but should be identified by
 		// validation/dbcheck that it is an inconsistency". Kept (NULL, the one spelling), listed, and
-		// found by Check database (LinksWithNoAddress).
-		if l.URL != "" {
-			x.unknown("url", "", l.URL)
-		}
+		// found by Check database (LinksWithNoAddress). An address of only spaces is no address too (phase 3.9
+		// b13f): its one line says so, never that the address was a value HOPS doesn't know.
 		l.URL = ""
 		x.c.note(x.change(ChangeNoAddress, "url"))
 	}
