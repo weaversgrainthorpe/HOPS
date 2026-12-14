@@ -163,6 +163,9 @@ func (im *importer) runOld(o *oldImport) error {
 		return failure(importFailed, "matching the choices to the converted dashboards",
 			fmt.Errorf("%d dashboards converted for %d choices", len(conv.Dashboards), len(im.opts.Choices)))
 	}
+	if im.matcher != nil {
+		im.keepIconsTheConversionChanged(conv.Dashboards, conv.Changes)
+	}
 	if err := im.place(conv.Dashboards, false); err != nil {
 		return err
 	}

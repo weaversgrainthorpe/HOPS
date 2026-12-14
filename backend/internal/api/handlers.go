@@ -1717,163 +1717,31 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	w.Write([]byte(database.SampleConfig)) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
 }
 
-// IconMatch holds the result of an icon lookup
-type IconMatch struct {
-	Icon     string
-	ImageURL string
-	Color    string
-}
-
-// Brand aliases - maps sub-brands or alternative names to their parent/canonical icon
-var brandAliases = map[string]string{
-	// TP-Link family
-	"deco":   "tp-link",
-	"tapo":   "tp-link",
-	"kasa":   "tp-link",
-	"omada":  "tp-link",
-	"archer": "tp-link",
-	"tplink": "tp-link",
-
-	// qBittorrent's own nickname ("qBit Manage")
-	"qbit": "qbittorrent",
-
-	// Ubiquiti family
-	"ubnt":       "ubiquiti",
-	"edgemax":    "ubiquiti",
-	"edgerouter": "ubiquiti",
-	"amplifi":    "ubiquiti",
-
-	// Netgear family
-	"orbi":      "netgear",
-	"nighthawk": "netgear",
-
-	// Google family
-	"nest":       "google-home",
-	"chromecast": "google-chrome",
-
-	// Amazon family
-	"echo":   "alexa",
-	"ring":   "amazon",
-	"kindle": "amazon",
-	"firetv": "amazon",
-
-	// Home Assistant
-	"hass":          "home-assistant",
-	"hassio":        "home-assistant",
-	"homeassistant": "home-assistant",
-
-	// Smart displays/clocks (Ulanzi runs AWTRIX/ESPHome)
-	"ulanzi": "esphome",
-	"awtrix": "esphome",
-
-	// Pi-hole / AdGuard
-	"pihole":  "pi-hole",
-	"adguard": "adguard-home",
-
-	// NAS brands
-	"dsm":       "synology",
-	"freenas":   "truenas-core",
-	"truenas":   "truenas-scale",
-	"xpenology": "synology",
-
-	// Virtualization
-	"pve":     "proxmox",
-	"esxi":    "vmware-esxi",
-	"vcenter": "vmware",
-	"vsphere": "vmware",
-
-	// Container orchestration
-	"k8s":      "kubernetes",
-	"kubectl":  "kubernetes",
-	"microk8s": "kubernetes",
-	"swarm":    "docker",
-
-	// Networking/Firewall
-	"fortigate": "fortinet",
-
-	// VPN
-	"wg": "wireguard",
-
-	// Password managers
-	"keepass": "keepassxc",
-
-	// Reverse proxy
-	"npm": "nginx-proxy-manager",
-
-	// Monitoring
-	"influx": "influxdb",
-
-	// Cloudflare
-	"cloudflared": "cloudflare",
-
-	// Databases
-	"postgres": "postgresql",
-	"mongo":    "mongodb",
-}
-
-// iconRecord holds a pre-loaded icon from the database for in-memory matching
-type iconRecord struct {
-	Name       string // lowercase
-	ID         string // lowercase
-	Normalized string // lowercase with spaces/hyphens/underscores removed
-	Icon       string
-	ImageURL   string
-	Color      string
-	HasImage   bool // true if image_url is non-empty (prioritized in matching)
-}
-
-// loadAllIcons loads all icons from the database into memory for batch matching
-func (r *Router) loadAllIcons() ([]iconRecord, error) {
-	rows, err := r.db.Query(`SELECT id, name, icon, COALESCE(image_url, ''), COALESCE(color, '') FROM icons`)
+// loadAllIcons is the old copy's icons table as the store's matcher reads a library (until phase 3.9 b7 moves the
+// import to the tables): a picture's address, or the set icon's key, is what a tile gets.
+func (r *Router) loadAllIcons() ([]store.MatchIcon, error) {
+	rows, err := r.db.Query(`SELECT id, name, icon, COALESCE(image_url, '') FROM icons`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var icons []iconRecord
+	var icons []store.MatchIcon
 	for rows.Next() {
-		var id, name, icon, imageURL, color string
-		if err := rows.Scan(&id, &name, &icon, &imageURL, &color); err != nil {
+		var id, name, icon, imageURL string
+		if err := rows.Scan(&id, &name, &icon, &imageURL); err != nil {
 			return nil, err
 		}
-		lowerName := strings.ToLower(name)
-		lowerID := strings.ToLower(id)
-		normalized := strings.ReplaceAll(lowerName, " ", "")
-		normalized = strings.ReplaceAll(normalized, "-", "")
-		normalized = strings.ReplaceAll(normalized, "_", "")
-		icons = append(icons, iconRecord{
-			Name:       lowerName,
-			ID:         lowerID,
-			Normalized: normalized,
-			Icon:       icon,
-			ImageURL:   imageURL,
-			Color:      color,
-			HasImage:   imageURL != "",
-		})
+		ref := icon
+		if imageURL != "" {
+			ref = imageURL
+		}
+		icons = append(icons, store.MatchIcon{ID: id, Name: name, Ref: ref, HasPicture: imageURL != ""})
 	}
 	return icons, rows.Err()
 }
 
-// bestMatch returns the icon preferring those with image_url (dashboard SVGs)
-func bestMatch(candidates []iconRecord) (IconMatch, bool) {
-	if len(candidates) == 0 {
-		return IconMatch{}, false
-	}
-	// Prefer icons with image_url
-	for _, c := range candidates {
-		if c.HasImage {
-			return IconMatch{Icon: c.Icon, ImageURL: c.ImageURL, Color: c.Color}, true
-		}
-	}
-	c := candidates[0]
-	if c.Icon != "" || c.ImageURL != "" {
-		return IconMatch{Icon: c.Icon, ImageURL: c.ImageURL, Color: c.Color}, true
-	}
-	return IconMatch{}, false
-}
-
-// applyIconMatching matches icons for the tiles of the given (v3) dashboards.
-// Pre-loads all icons once to avoid N+1 database queries.
+// applyIconMatching matches icons for the tiles of the given (v3) dashboards, by the store's matcher (one copy).
 func (r *Router) applyIconMatching(dashboards []configdoc.Obj) (int, error) {
 	icons, err := r.loadAllIcons()
 	if err != nil {
@@ -1884,7 +1752,7 @@ func (r *Router) applyIconMatching(dashboards []configdoc.Obj) (int, error) {
 	for i, d := range dashboards {
 		list[i] = d
 	}
-	idx := newIconIndex(icons)
+	m := store.NewIconMatcher(icons)
 	matchCount := 0
 	configdoc.Walk(configdoc.Obj{"dashboards": list}, func(_, _ configdoc.Obj, _ []configdoc.Obj, entry configdoc.Obj) bool {
 		// Only tiles that open something: a note is drawn with no icon unless one is chosen for it
@@ -1895,17 +1763,16 @@ func (r *Router) applyIconMatching(dashboards []configdoc.Obj) (int, error) {
 		// Skip tiles that already have a non-plain icon.
 		existingIcon, _ := entry["icon"].(string)
 		existingIconUrl, _ := entry["iconUrl"].(string)
-		if existingIconUrl != "" || (existingIcon != "" && existingIcon != "mdi:application" && existingIcon != "mdi:link" && !strings.HasPrefix(existingIcon, "mdi:help")) {
+		if existingIconUrl != "" || !store.PlainIcon(existingIcon) {
 			return true
 		}
 		name, _ := entry["name"].(string)
-		if match, found := idx.match(name); found {
-			// Prefer image_url (local SVG) over iconify icon
-			if match.ImageURL != "" {
-				entry["iconUrl"] = match.ImageURL
+		if match, found := m.Match(name); found {
+			if match.HasPicture {
+				entry["iconUrl"] = match.Ref
 				entry["icon"] = "" // Clear iconify reference
-			} else if match.Icon != "" {
-				entry["icon"] = match.Icon
+			} else {
+				entry["icon"] = match.Ref
 			}
 			matchCount++
 		}

@@ -58,6 +58,9 @@ type ImportOptions struct {
 	// record.
 	Fetch    Fetch
 	FileName string
+	// MatchIcons: Auto-match icons is ticked: each tile that came in with the plain icon gets the icon its name
+	// matches here (import_icons.go).
+	MatchIcons bool
 }
 
 // ImportMatch is the dashboard here a dashboard of the file matches.
@@ -71,6 +74,8 @@ type ImportPreview struct {
 	Dashboards []ImportPreviewRow
 	// Kind: what kind of file it is ("hops", "hops2" for HOPS 2's, "hops3" for a 3.0, 3.1 or 3.2 export).
 	Kind string
+	// IconMatchFailed: why the icons couldn't be read to count IconsMatched (technical; "" when they were).
+	IconMatchFailed string
 }
 
 // ImportPreviewRow is one dashboard of the file, in the file's order.
@@ -85,6 +90,8 @@ type ImportPreviewRow struct {
 	// Outside: the pictures it shows from other websites that the import would try to copy in, once (none is fetched
 	// for the preview, so whether each can be copied isn't known yet); empty for an export of this HOPS.
 	Outside OutsideAddresses
+	// IconsMatched: the tiles Auto-match icons would give an icon (import_icons.go), were it ticked.
+	IconsMatched int
 }
 
 // ImportPlaced is the name and address a dashboard is added at, and what already had its name or address.
@@ -111,19 +118,21 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 		return nil, err
 	}
 	out := &ImportPreview{Kind: "hops"}
+	var current []any // an older file's dashboards in their current form
 	if old != nil {
 		out.Kind = "hops3"
 		if old.hops2 {
 			out.Kind = "hops2"
 		}
-		current, _, err := CurrentForm(old.doc)
+		form, _, err := CurrentForm(old.doc)
 		if err != nil {
 			if cr, ok := err.(*ConvertRefusal); ok {
 				return nil, importRefused(importRefusedStart+cr.reasons()+". "+importOtherFile, cr.Detail())
 			}
 			return nil, err
 		}
-		list, _ := current["dashboards"].([]any)
+		list, _ := form["dashboards"].([]any)
+		current = list
 		originals, _ := old.doc["dashboards"].([]any)
 		for i, x := range list {
 			d, _ := x.(configdoc.Obj)
@@ -143,6 +152,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 			out.Dashboards = append(out.Dashboards, ImportPreviewRow{Name: d.Name, Path: d.Path, Tabs: len(d.Tabs)})
 		}
 	}
+	previewMatches(ctx, db, out, file, current)
 	index, err := readIndex(ctx, db)
 	if err != nil {
 		return nil, err

@@ -1,4 +1,4 @@
-package api
+package store
 
 import (
 	"sort"
@@ -98,29 +98,42 @@ func sameWord(iconWord, w string) bool {
 	return ok && strings.Trim(rest, "0123456789") == ""
 }
 
-// indexedIcon is a library icon with the words of its id and name.
-type indexedIcon struct {
-	iconRecord
-	idWords, nameWords []string
+// A MatchIcon is one icon of the library the matcher picks from.
+type MatchIcon struct {
+	ID, Name string // as the library has them (any case); ID is "" for an icon of yours (its number names nothing)
+	Ref      string // what a tile gets: a built-in's key or "yours:<id>"
+	// HasPicture: an app icon or one of yours (a picture), preferred over a set icon at the same step.
+	HasPicture bool
 }
 
-// iconIndex is the library prepared once for matching many names.
-type iconIndex []indexedIcon
+// indexedIcon is a library icon in lower case, with the words of its id and name.
+type indexedIcon struct {
+	MatchIcon
+	name, id, normalized string // lower case; normalized: the name with spaces, hyphens and underscores removed
+	idWords, nameWords   []string
+}
 
-func newIconIndex(icons []iconRecord) iconIndex {
-	idx := make(iconIndex, len(icons))
+// An IconMatcher is the library prepared once for matching many names.
+type IconMatcher struct{ idx []indexedIcon }
+
+// NewIconMatcher prepares icons, in the library's order (which decides between two icons found at the same step).
+func NewIconMatcher(icons []MatchIcon) *IconMatcher {
+	m := &IconMatcher{idx: make([]indexedIcon, len(icons))}
 	for i, ic := range icons {
-		idx[i] = indexedIcon{iconRecord: ic, idWords: nameWords(ic.ID), nameWords: nameWords(ic.Name)}
+		name, id := strings.ToLower(ic.Name), strings.ToLower(ic.ID)
+		m.idx[i] = indexedIcon{MatchIcon: ic, name: name, id: id,
+			normalized: strings.NewReplacer(" ", "", "-", "", "_", "").Replace(name),
+			idWords:    nameWords(id), nameWords: nameWords(name)}
 	}
-	return idx
+	return m
 }
 
 // where is the icons for which keep is true, in library order.
-func (idx iconIndex) where(keep func(ic *indexedIcon) bool) []iconRecord {
-	var out []iconRecord
-	for i := range idx {
-		if keep(&idx[i]) {
-			out = append(out, idx[i].iconRecord)
+func (m *IconMatcher) where(keep func(ic *indexedIcon) bool) []MatchIcon {
+	var out []MatchIcon
+	for i := range m.idx {
+		if keep(&m.idx[i]) {
+			out = append(out, m.idx[i].MatchIcon)
 		}
 	}
 	return out
@@ -128,46 +141,48 @@ func (idx iconIndex) where(keep func(ic *indexedIcon) bool) []iconRecord {
 
 // containing is the icons whose id or name holds run as whole words, the closest first (fewest
 // other words, then by id), so "speedtest" prefers "speedtest" to "ookla-speedtest".
-func (idx iconIndex) containing(run []string) []iconRecord {
+func (m *IconMatcher) containing(run []string) []MatchIcon {
 	type hit struct {
-		rec   iconRecord
+		rec   MatchIcon
+		id    string
 		extra int
 	}
 	var hits []hit
-	for i := range idx {
-		ic := &idx[i]
-		if len(ic.Name) < 4 {
+	for i := range m.idx {
+		ic := &m.idx[i]
+		if len(ic.name) < 4 {
 			continue
 		}
 		switch {
 		case containsRun(ic.idWords, run):
-			hits = append(hits, hit{ic.iconRecord, len(ic.idWords) - len(run)})
+			hits = append(hits, hit{ic.MatchIcon, ic.id, len(ic.idWords) - len(run)})
 		case containsRun(ic.nameWords, run):
-			hits = append(hits, hit{ic.iconRecord, len(ic.nameWords) - len(run)})
+			hits = append(hits, hit{ic.MatchIcon, ic.id, len(ic.nameWords) - len(run)})
 		}
 	}
 	sort.SliceStable(hits, func(a, b int) bool {
 		if hits[a].extra != hits[b].extra {
 			return hits[a].extra < hits[b].extra
 		}
-		return hits[a].rec.ID < hits[b].rec.ID
+		return hits[a].id < hits[b].id
 	})
-	out := make([]iconRecord, len(hits))
+	out := make([]MatchIcon, len(hits))
 	for i, h := range hits {
 		out[i] = h.rec
 	}
 	return out
 }
 
-func (idx iconIndex) match(name string) (IconMatch, bool) {
+// Match is the icon for a tile named name, by the steps above; false when none is found.
+func (m *IconMatcher) Match(name string) (MatchIcon, bool) {
 	lower := strings.ToLower(strings.TrimSpace(name))
 	words := nameWords(lower)
 	if len(words) == 0 {
-		return IconMatch{}, false
+		return MatchIcon{}, false
 	}
 	whole := strings.Join(words, "")
-	named := func(key string) []iconRecord {
-		return idx.where(func(ic *indexedIcon) bool { return ic.Name == key || ic.ID == key })
+	named := func(key string) []MatchIcon {
+		return m.where(func(ic *indexedIcon) bool { return ic.name == key || ic.id == key })
 	}
 
 	// 1. Brand aliases: a whole word, two words run together, or the whole name run together.
@@ -180,19 +195,19 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 	keys = append(keys, whole)
 	for _, k := range keys {
 		if canonical, ok := brandAliases[k]; ok {
-			if m, ok := bestMatch(named(canonical)); ok {
-				return m, true
+			if hit, ok := bestMatch(named(canonical)); ok {
+				return hit, true
 			}
 		}
 	}
 
 	// 2. The whole name, as an icon's name or id.
-	if m, ok := bestMatch(named(lower)); ok {
-		return m, true
+	if hit, ok := bestMatch(named(lower)); ok {
+		return hit, true
 	}
 	// 3. The whole name run together.
-	if m, ok := bestMatch(idx.where(func(ic *indexedIcon) bool { return ic.Normalized == whole || ic.ID == whole })); ok {
-		return m, true
+	if hit, ok := bestMatch(m.where(func(ic *indexedIcon) bool { return ic.normalized == whole || ic.id == whole })); ok {
+		return hit, true
 	}
 
 	// The words that can pick an icon on their own.
@@ -203,13 +218,13 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 		}
 	}
 	if !anyDistinctive {
-		return IconMatch{}, false
+		return MatchIcon{}, false
 	}
 
 	// 4. The whole name as whole words of an icon's id or name.
 	if len(whole) >= 4 {
-		if m, ok := bestMatch(idx.containing(words)); ok {
-			return m, true
+		if hit, ok := bestMatch(m.containing(words)); ok {
+			return hit, true
 		}
 	}
 	// 5. One word (or a compound word's front part), as an icon's name or id.
@@ -217,8 +232,8 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 		if !distinctive(w, 3) {
 			continue
 		}
-		if m, ok := bestMatch(named(w)); ok {
-			return m, true
+		if hit, ok := bestMatch(named(w)); ok {
+			return hit, true
 		}
 	}
 	// 6. Two words run together (one of them not a common word).
@@ -227,10 +242,10 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 			continue
 		}
 		joined, hyphened := words[i]+words[i+1], words[i]+"-"+words[i+1]
-		if m, ok := bestMatch(idx.where(func(ic *indexedIcon) bool {
-			return ic.Name == hyphened || ic.ID == hyphened || ic.Name == joined || ic.ID == joined || ic.Normalized == joined
+		if hit, ok := bestMatch(m.where(func(ic *indexedIcon) bool {
+			return ic.name == hyphened || ic.id == hyphened || ic.name == joined || ic.id == joined || ic.normalized == joined
 		})); ok {
-			return m, true
+			return hit, true
 		}
 	}
 	// 7. One word (or a compound word's front part) as a whole word of an icon's id or name.
@@ -238,11 +253,11 @@ func (idx iconIndex) match(name string) (IconMatch, bool) {
 		if !distinctive(w, 4) {
 			continue
 		}
-		if m, ok := bestMatch(idx.containing([]string{w})); ok {
-			return m, true
+		if hit, ok := bestMatch(m.containing([]string{w})); ok {
+			return hit, true
 		}
 	}
-	return IconMatch{}, false
+	return MatchIcon{}, false
 }
 
 // compoundFronts are the front parts of the name's words that end in a common word of 4 letters or
@@ -266,4 +281,104 @@ func compoundFronts(words []string) []string {
 		out = append(out, these...)
 	}
 	return out
+}
+
+// bestMatch is the first icon with a picture, else the first one (as the old matcher chose, in library order).
+func bestMatch(candidates []MatchIcon) (MatchIcon, bool) {
+	for _, c := range candidates {
+		if c.HasPicture {
+			return c, true
+		}
+	}
+	if len(candidates) == 0 || candidates[0].Ref == "" {
+		return MatchIcon{}, false
+	}
+	return candidates[0], true
+}
+
+// brandAliases maps sub-brands and other names to the icon of the brand they belong to (step 1).
+var brandAliases = map[string]string{
+	// TP-Link family
+	"deco":   "tp-link",
+	"tapo":   "tp-link",
+	"kasa":   "tp-link",
+	"omada":  "tp-link",
+	"archer": "tp-link",
+	"tplink": "tp-link",
+
+	// qBittorrent's own nickname ("qBit Manage")
+	"qbit": "qbittorrent",
+
+	// Ubiquiti family
+	"ubnt":       "ubiquiti",
+	"edgemax":    "ubiquiti",
+	"edgerouter": "ubiquiti",
+	"amplifi":    "ubiquiti",
+
+	// Netgear family
+	"orbi":      "netgear",
+	"nighthawk": "netgear",
+
+	// Google family
+	"nest":       "google-home",
+	"chromecast": "google-chrome",
+
+	// Amazon family
+	"echo":   "alexa",
+	"ring":   "amazon",
+	"kindle": "amazon",
+	"firetv": "amazon",
+
+	// Home Assistant
+	"hass":          "home-assistant",
+	"hassio":        "home-assistant",
+	"homeassistant": "home-assistant",
+
+	// Smart displays/clocks (Ulanzi runs AWTRIX/ESPHome)
+	"ulanzi": "esphome",
+	"awtrix": "esphome",
+
+	// Pi-hole / AdGuard
+	"pihole":  "pi-hole",
+	"adguard": "adguard-home",
+
+	// NAS brands
+	"dsm":       "synology",
+	"freenas":   "truenas-core",
+	"truenas":   "truenas-scale",
+	"xpenology": "synology",
+
+	// Virtualization
+	"pve":     "proxmox",
+	"esxi":    "vmware-esxi",
+	"vcenter": "vmware",
+	"vsphere": "vmware",
+
+	// Container orchestration
+	"k8s":      "kubernetes",
+	"kubectl":  "kubernetes",
+	"microk8s": "kubernetes",
+	"swarm":    "docker",
+
+	// Networking/Firewall
+	"fortigate": "fortinet",
+
+	// VPN
+	"wg": "wireguard",
+
+	// Password managers
+	"keepass": "keepassxc",
+
+	// Reverse proxy
+	"npm": "nginx-proxy-manager",
+
+	// Monitoring
+	"influx": "influxdb",
+
+	// Cloudflare
+	"cloudflared": "cloudflare",
+
+	// Databases
+	"postgres": "postgresql",
+	"mongo":    "mongodb",
 }

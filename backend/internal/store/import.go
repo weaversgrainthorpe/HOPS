@@ -67,6 +67,10 @@ type Imported struct {
 	// on Settings › Database › Removed pictures (ID; 0 when only copies were made, which writes no record). nil when
 	// there were none.
 	Removal *Removal
+	// IconsMatched: the tiles Auto-match icons gave an icon (ImportOptions.MatchIcons). IconMatchFailed: why it
+	// couldn't run (technical; "" when it ran or wasn't asked for): the import went ahead without it.
+	IconsMatched    int
+	IconMatchFailed string
 	// CopiesLeft: HOPS's own temporary copies of those pictures (in the data folder) it couldn't remove afterwards
 	// (technical; "" when none). The import itself went as the rest of the result says.
 	CopiesLeft string
@@ -156,6 +160,7 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 	err = pics.withPicturesAs(ctx, db, importFailed, "the import", func(tx *sql.Tx, add *Adder) error {
 		im := &importer{ctx: ctx, q: tx, add: add, file: file, now: hopstime.NowMillis(), out: &Imported{}, opts: opts,
 			outside: outside, offered: map[string]*outsideCopy{}, made: map[string]madeID{}}
+		im.startMatching() // before the file's own icons are added: the library as it is here
 		run := im.run
 		if old != nil {
 			run = func() error { return im.runOld(old) }
@@ -244,6 +249,10 @@ type importer struct {
 	missing            map[string]*ImportMissing // "icons\x00yours:3" → its line
 	// The categories made here, and the file's icon pointer for each, set once the icons are in.
 	madeCats []madeCat
+	// matcher: the icon library, read at the start when Auto-match icons is asked for (nil: not matching); keptPlain:
+	// the tiles it leaves as they are (import_icons.go).
+	matcher   *IconMatcher
+	keptPlain map[*Item]bool
 }
 
 type madeCat struct {
@@ -678,10 +687,12 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 			return err
 		}
 		if fromFile {
+			im.keepIconsNotPlainInFile(d)
 			if err := im.pointHere(d); err != nil {
 				return err
 			}
 		}
+		im.match(d)
 		var base int64
 		did := ImportAdd
 		if p.do == ImportKeepBoth {
