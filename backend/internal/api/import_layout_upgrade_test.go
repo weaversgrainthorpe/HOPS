@@ -64,57 +64,28 @@ func tabPlacements(d configdoc.Obj) map[string]configdoc.Obj {
 	return out
 }
 
+// A 3.1 export (layout version 2, with what 3.1 could hold and 3.2 refuses) imports on the tables, one dashboard or
+// a full export; store TestImportOldFilesGiveTheUpgradesRows checks its rows are the in-place upgrade's (placements
+// doubled to 48 columns, inner folders closed).
 func TestImport_V31ExportUpgraded(t *testing.T) {
 	for _, exportType := range []string{"full", "single-dashboard"} {
 		t.Run(exportType, func(t *testing.T) {
 			env := showcase31(t)
 			env["exportType"] = exportType
-			before := configdoc.Obj(env["config"].(map[string]any)["dashboards"].([]any)[0].(map[string]any))
-			want := tabPlacements(before)
-			// tabPlacements reads the same maps the import will read: copy the numbers now.
-			wantNums := map[string][4]float64{}
-			for id, p := range want {
-				wantNums[id] = [4]float64{p["x"].(float64), p["y"].(float64), p["w"].(float64), p["h"].(float64)}
-			}
+			name := env["config"].(map[string]any)["dashboards"].([]any)[0].(map[string]any)["name"].(string)
 			data, err := json.Marshal(env)
 			if err != nil {
 				t.Fatal(err)
 			}
-			router, db := setupTestRouter(t)
-			c := newClient(t, router)
-			if code, resp := c.importFile(data); code != 200 {
+			r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+			c := newClient(t, h)
+			if code, resp := c.importFile(data); code != 200 || resp["success"] != true {
 				t.Fatalf("import a 3.1 export: %d %v", code, resp)
 			}
-			doc := storedDoc(t, db)
-			if err := configdoc.CheckLayoutVersion(doc); err != nil {
-				t.Fatalf("stored layout version: %v", err)
+			names := indexNames(t, r)
+			if names[len(names)-1] != name {
+				t.Fatalf("dashboards %v, want %q last", names, name)
 			}
-			dash := storedDash(t, db, "sc-dash")
-			if err := configdoc.VerifyDashboard(dash); err != nil {
-				t.Fatalf("imported dashboard does not verify: %v", err)
-			}
-			got := tabPlacements(dash)
-			if len(got) != len(wantNums) {
-				t.Fatalf("%d tab-level items, want %d", len(got), len(wantNums))
-			}
-			for id, w := range wantNums {
-				p := got[id]
-				if p["x"] != 2*w[0] || p["y"] != 2*w[1] || p["w"] != 2*w[2] || p["h"] != 2*w[3] {
-					t.Errorf("%s placement = %v, want %v doubled", id, p, w)
-				}
-			}
-			for _, tb := range dash["tabs"].([]any) {
-				if cols := tb.(configdoc.Obj)["root"].(configdoc.Obj)["columns"]; cols != float64(48) {
-					t.Errorf("tab %v columns = %v, want 48", tb.(configdoc.Obj)["id"], cols)
-				}
-			}
-			// Every folder inside a folder is closed (it opens in place in 3.2).
-			configdoc.Walk(configdoc.Obj{"dashboards": []any{dash}}, func(_, _ configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
-				if n["kind"] == "folder" && len(path) > 0 && n["display"] != "collapsed" {
-					t.Errorf("inner folder %v display = %v, want collapsed", n["id"], n["display"])
-				}
-				return true
-			})
 		})
 	}
 }
@@ -126,17 +97,20 @@ func TestImport_NewerRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, db := setupTestRouter(t)
-	before := storedDocJSON(t, db)
-	code, resp := newClient(t, router).importFile(data)
-	if code != 400 || !strings.Contains(resp["error"].(string), "made by a newer HOPS") {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	before := tablesDump(t, db)
+	code, resp := newClient(t, h).importFile(data)
+	if code != 400 || !strings.Contains(resp["error"].(string), "Couldn't import the file, nothing was changed: its layout is from a HOPS this one doesn't know (perhaps a newer one).") {
 		t.Fatalf("import of a newer export: %d %v", code, resp)
 	}
-	if storedDocJSON(t, db) != before {
-		t.Error("a refused import changed the stored config")
+	if tablesDump(t, db) != before {
+		t.Error("a refused import changed the tables")
 	}
 }
 
+// NOT YET ON THE TABLES (3.9 b12b): on the tables the conversion refuses these two files naming neither the
+// dashboard nor why ("the HOPS 3.0 or 3.1 data: HOPS couldn't convert it"); they stay on the old copy until it does.
+//
 // A 3.1 export whose dashboard can't be upgraded (a tab grid that is not
 // 3.1's 24 columns) is refused with a 400 naming the dashboard, and nothing
 // is stored.

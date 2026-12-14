@@ -162,6 +162,10 @@ func ImportFile(ctx context.Context, db *sql.DB, pics *Pictures, b []byte, opts 
 	if old != nil && opts.Fetch != nil {
 		addrs, err := outsideToFetch(old, opts.Choices)
 		if err != nil {
+			var cr *ConvertRefusal
+			if errors.As(err, &cr) { // an import's words, never the start-up upgrade's
+				return nil, importRefused(importRefusedStart+cr.reasons()+". "+importOtherFile, cr.Detail())
+			}
 			return nil, err
 		}
 		outside = copyOutsideForImport(ctx, filepath.Dir(pics.Dir()), addrs, opts.Fetch)
