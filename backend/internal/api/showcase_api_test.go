@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -122,44 +123,48 @@ func TestDeleteDashboard_RequiresAuth(t *testing.T) {
 }
 
 // Import renames any path clash against every stored dashboard and reports
-// the renamed dashboard by label.
+// the renamed dashboard by label. On the tables (phase 3.9 b12w): an export of a stored dashboard, imported back.
 func TestImport_TakenPathIsRenamed(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	seed(t, db)
-	addShowcase(t, db)
-	s1 := storedDash(t, db, "s1")
-	settings := map[string]interface{}{}
-	for _, k := range settingJSONKeys() {
-		settings[k] = nil
+	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	d := dashOf(cfg)
+	cfg["dashboards"] = []any{d}
+	// the address the stored dashboard has (the fixture's form may give it by its id only)
+	stored := fileDashboards(exportAllOf(t, r))[0].(map[string]any)
+	name, path := fmt.Sprint(d["name"]), fmt.Sprint(stored["path"])
+	if stored["name"] != name || !strings.HasPrefix(path, "/") {
+		t.Fatalf("stored dashboard %v, file's %q", stored, name)
 	}
-	s1["settings"] = settings
-	code, resp := c.importFile(v3ExportOf(t, map[string]interface{}{"layoutVersion": configdoc.LayoutVersion, "dashboards": []interface{}{s1}}))
+	d["path"] = path
+	code, resp := c.importFile(v3ExportOf(t, cfg))
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	if msg, _ := resp["message"].(string); !strings.Contains(msg, "Showcase (Imported)") {
+	if msg, _ := resp["message"].(string); !strings.Contains(msg, fmt.Sprintf("%q (at %s-2, because ", name+" (2)", path)) {
 		t.Fatalf("message does not report the rename: %q", msg)
 	}
-	doc := storedDoc(t, db)
 	paths := map[string]int{}
-	for _, d := range dashList(doc) {
-		paths[d["path"].(string)]++
+	for _, x := range fileDashboards(exportAllOf(t, r)) {
+		paths[fmt.Sprint(x.(map[string]any)["path"])]++
 	}
-	if paths["/showcase"] != 1 || paths["/showcase-1"] != 1 {
+	if paths[path] != 1 || paths[path+"-2"] != 1 {
 		t.Fatalf("stored paths = %v", paths)
 	}
-	assertUniqueIDs(t, doc)
 
 	// The same path without its leading slash routes to the same dashboard,
 	// so it is renamed too.
-	s1["path"] = "showcase"
-	if code, resp = c.importFile(v3ExportOf(t, map[string]interface{}{"layoutVersion": configdoc.LayoutVersion, "dashboards": []interface{}{s1}})); code != 200 {
+	d["path"] = strings.TrimPrefix(path, "/")
+	if code, resp = c.importFile(v3ExportOf(t, cfg)); code != 200 {
 		t.Fatalf("second import: %d %v", code, resp)
 	}
-	for _, d := range dashList(storedDoc(t, db)) {
-		if d["path"] == "showcase" {
-			t.Fatalf("import kept a path that duplicates /showcase: %v", d["id"])
+	paths = map[string]int{}
+	for _, x := range fileDashboards(exportAllOf(t, r)) {
+		paths[strings.ToLower("/"+strings.TrimLeft(fmt.Sprint(x.(map[string]any)["path"]), "/"))]++
+	}
+	for p, n := range paths {
+		if n != 1 {
+			t.Fatalf("import kept a path that duplicates %s: %v", p, paths)
 		}
 	}
 }

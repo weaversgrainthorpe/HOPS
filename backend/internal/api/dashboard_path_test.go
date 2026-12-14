@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -145,7 +146,7 @@ func TestEnsureUniqueDashboardPath_AvoidsReserved(t *testing.T) {
 }
 
 // Importing a dashboard whose path is a HOPS page renames it to the next free path and says so;
-// the same path written directly (PUT) is still refused.
+// the same path written directly (PUT) is still refused. On the tables (phase 3.9 b12w).
 func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 	check := func(t *testing.T, resp map[string]interface{}, want string) {
 		t.Helper()
@@ -168,59 +169,59 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 		}
 		cfg["dashboards"].([]interface{})[0].(map[string]interface{})["path"] = "/settings"
 		data, _ = json.Marshal(cfg)
-		router, db := setupTestRouter(t)
+		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
 		code, resp := c.importFile(data)
 		if code != 200 {
 			t.Fatalf("import: %d %v", code, resp)
 		}
 		check(t, resp, "/settings-2")
-		ds := dashList(storedDoc(t, db))
-		if got := ds[len(ds)-1]["path"]; got != "/settings-2" {
-			t.Errorf("stored path %v", got)
+		if paths := storedPaths(t, r); !paths["/settings-2"] || paths["/settings"] {
+			t.Errorf("stored paths %v", paths)
 		}
-		assertUniqueIDs(t, storedDoc(t, db))
 	})
 
 	t.Run("HOPS export", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
-		seed(t, db)
-		var env map[string]interface{}
-		if err := json.Unmarshal(c.export(""), &env); err != nil {
-			t.Fatal(err)
-		}
-		cfg := env["config"].(map[string]interface{})
+		cfg := v3CfgOf(t, "v2_basic.v31.json")
 		ds := cfg["dashboards"].([]interface{})
 		d := ds[len(ds)-1].(map[string]interface{})
 		d["path"] = "/Admin/x"
 		d["name"] = "Admin Board"
+		pcode, prev := c.importFileWith(v3ExportOf(t, cfg), map[string]string{"preview": "true"})
+		if rows, _ := prev["dashboards"].([]any); pcode != 200 || len(rows) == 0 ||
+			rows[len(rows)-1].(map[string]any)["movesTo"] != "/Admin-2/x" {
+			t.Errorf("preview: %d %v, want the last dashboard to move to /Admin-2/x", pcode, prev)
+		}
 		code, resp := c.importFile(v3ExportOf(t, cfg))
 		if code != 200 {
 			t.Fatalf("import: %d %v", code, resp)
 		}
 		msg := resp["message"].(string)
-		if !strings.Contains(msg, "\"Admin Board\" (at /Admin-2/x, because /admin is a HOPS page)") {
+		if !strings.Contains(msg, "\"Admin Board (2)\" (at /Admin-2/x, because /admin is a HOPS page)") {
 			t.Errorf("message: %q", msg)
 		}
 		if pathMoves(resp) != 1 {
 			t.Errorf("addresses said: %q", msg)
 		}
-		assertUniqueIDs(t, storedDoc(t, db))
+		if paths := storedPaths(t, r); !paths["/Admin-2/x"] || paths["/Admin/x"] {
+			t.Errorf("stored paths %v", paths)
+		}
 	})
 
 	// The Homer/Dashy/Heimdall converters write fixed paths (/home, /heimdall), none reserved, so
 	// they need no rename; the guard is that they still import and report nothing renamed.
 	t.Run("converter (Homer) needs no rename", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
 		homer := []byte("title: Settings\nservices:\n  - name: Media\n    items:\n      - name: Plex\n        url: https://plex.example\n")
 		code, resp := c.importFile(homer)
 		if code != 200 {
 			t.Fatalf("import: %d %v", code, resp)
 		}
-		for _, d := range dashList(storedDoc(t, db)) {
-			if p, _ := d["path"].(string); dashboardPathProblem(p) != "" {
+		for p := range storedPaths(t, r) {
+			if dashboardPathProblem(p) != "" {
 				t.Errorf("stored a reserved path %q", p)
 			}
 		}
@@ -240,6 +241,16 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 			t.Errorf("%d %v", code, resp)
 		}
 	})
+}
+
+// storedPaths is every dashboard address the tables on r hold, read from an export of them all.
+func storedPaths(t *testing.T, r *Router) map[string]bool {
+	t.Helper()
+	paths := map[string]bool{}
+	for _, d := range fileDashboards(exportAllOf(t, r)) {
+		paths[fmt.Sprint(d.(map[string]any)["path"])] = true
+	}
+	return paths
 }
 
 // pathMoves counts the dashboards the import result says are at another address than their own (the address in

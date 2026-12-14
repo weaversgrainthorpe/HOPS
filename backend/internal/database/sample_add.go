@@ -253,13 +253,15 @@ func (t *SampleTaken) Taken(name, path string) (nameTaken, pathTaken bool) {
 // Place is the name and address a dashboard called name at path takes beside what t holds, and records them as
 // taken (the one clash rule, which PlaceSample and the store's import both use): a name or address already used (any
 // case), or an address HOPS's own pages use (configdoc.HOPSPageOf), takes the next free pair, "<name> (2)" and "<path>-2", then "<name> (3)" and "<path>-3", and so on.
+// When the address is under one of HOPS's own pages, the number goes on its first part ("/admin/x" -> "/admin-2/x"):
+// on the end it would still be under that page (phase 3.9 b12w, as the old import did).
 func (t *SampleTaken) Place(name, path string) (string, string, error) {
 	n, p := name, path
 	for i := 2; t.names[strings.ToLower(strings.TrimSpace(n))] || t.paths[pathKey(p)] || configdoc.HOPSPageOf(p) != ""; i++ {
 		if i > 50 {
 			return "", "", fmt.Errorf("every name like %q is taken", name)
 		}
-		n, p = fmt.Sprintf("%s (%d)", name, i), fmt.Sprintf("%s-%d", path, i)
+		n, p = fmt.Sprintf("%s (%d)", name, i), numberedPath(path, i)
 	}
 	t.AddDashboard(n, p)
 	return n, p, nil
@@ -307,6 +309,20 @@ func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, err
 		out = append(out, name)
 	}
 	return added, out, nil
+}
+
+// numberedPath is path with -i on its end, or on its first part when that is one of HOPS's own pages.
+func numberedPath(path string, i int) string {
+	if configdoc.HOPSPageOf(path) == "" {
+		return fmt.Sprintf("%s-%d", path, i)
+	}
+	lead := len(path) - len(strings.TrimLeft(path, "/"))
+	seg, rest, more := strings.Cut(path[lead:], "/")
+	out := path[:lead] + fmt.Sprintf("%s-%d", seg, i)
+	if more {
+		out += "/" + rest
+	}
+	return out
 }
 
 func pathKey(p string) string {
