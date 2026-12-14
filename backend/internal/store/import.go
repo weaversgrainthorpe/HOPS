@@ -92,6 +92,9 @@ type Imported struct {
 	CopiesLeft string
 	// PicturesUnused: an older file's pictures nothing imported uses, by their file names, sorted: not brought in.
 	PicturesUnused []string
+	// FilePictures: an older file's pictures the dashboards imported use that couldn't be added (not in the file, or
+	// its copy unusable), each with where it was used, in the import's own words (ImportFilePicture.Line).
+	FilePictures []ImportFilePicture
 }
 
 // ImportUnknownCategory is a category the file uses that this HOPS doesn't have.

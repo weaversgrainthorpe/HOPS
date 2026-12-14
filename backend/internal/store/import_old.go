@@ -135,7 +135,7 @@ func (p filePictures) Picture(_, ref string) (OldPicture, bool, error) {
 	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(data))
 	switch {
 	case err != nil:
-		return OldPicture{Unusable: reasonNotAPicture}, true, nil
+		return OldPicture{Unusable: reasonUnreadable}, true, nil // its copy in the file is damaged
 	case len(b) == 0:
 		return OldPicture{Unusable: reasonEmptyFile}, true, nil
 	}
@@ -220,7 +220,9 @@ func (im *importer) runOld(o *oldImport) error {
 	// A 3.0 or 3.1 file doesn't say which it is (both wrote schemaVersion 3, layoutVersion 2, and no release), so an
 	// outline folder's text-colour line keeps its outline mark and is worded as one that may look different, naming
 	// both (controller 2026-12-13; WordsFor). A 3.2 file's layout needs no upgrade, so it has no such line.
-	im.out.Changes = changes
+	// The file's own pictures that couldn't be added are said in the import's words (import_file_pictures.go), not the
+	// upgrade's; they are still recorded as removed (recordPictures, from conv.Changes).
+	im.out.Changes, im.out.FilePictures = filePictureChanges(changes)
 	if im.opts.Choices != nil && len(conv.Dashboards) != len(im.opts.Choices) {
 		return failure(importFailed, "matching the choices to the converted dashboards",
 			fmt.Errorf("%d dashboards converted for %d choices", len(conv.Dashboards), len(im.opts.Choices)))

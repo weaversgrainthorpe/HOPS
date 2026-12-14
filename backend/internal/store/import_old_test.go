@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -127,8 +128,14 @@ func TestImportOldFilesGiveTheUpgradesRows(t *testing.T) {
 					gl = append(gl, c)
 				}
 			}
+			// The file's own pictures that couldn't be added are the import's own lines (b12l), the same pictures at the
+			// same places as the upgrade's lines for them.
+			wl, wantPics := filePictureChanges(wl)
 			if a, b := lineKeys(gl), lineKeys(wl); !slices.Equal(a, b) {
 				t.Fatalf("the import's lines\n%s\nwant the upgrade's\n%s", strings.Join(a, "\n"), strings.Join(b, "\n"))
+			}
+			if a, b := fmt.Sprintf("%+v", im.FilePictures), fmt.Sprintf("%+v", wantPics); a != b {
+				t.Fatalf("the import's file pictures\n%s\nwant the upgrade's\n%s", a, b)
 			}
 		})
 	}

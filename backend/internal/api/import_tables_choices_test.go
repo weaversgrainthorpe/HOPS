@@ -396,7 +396,7 @@ func TestImportTablesSkippedDashboardsPicturesAreLeftAlone(t *testing.T) {
 	delete(resp, "message")
 	delete(resp, "summary")
 	said, _ := json.Marshal(resp)
-	if !strings.Contains(string(said), `Dashboard \"Copy 0\": the dashboard's background was a file that wasn't a picture HOPS can use`) {
+	if !strings.Contains(string(said), `The background \"shared.png\" couldn't be added: its copy in the file is damaged. Dashboard \"Copy 0\" now shows what's behind it.`) {
 		t.Errorf("the shared picture wasn't tried and listed: %s", said)
 	}
 	for _, left := range []string{"Copy 1", "Copy 2", "only-skipped"} {

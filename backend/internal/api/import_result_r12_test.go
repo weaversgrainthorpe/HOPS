@@ -185,8 +185,12 @@ func TestImportPictureLinesSayWhereTheyWereUsed(t *testing.T) {
 
 // R11-2 through the import itself: the line names the dashboard as stored, and a picture nothing used is counted under
 // Nothing to do, never Check these.
+//
+// Phase 3.9 b12l: on the tables, an older file's picture that couldn't be added keeps the import's own words (its name,
+// why, where it was used), never the upgrade's "HOPS couldn't find among its files"; the answer's Check these and
+// Nothing to do are notCarried and notCarriedNothingToDo.
 func TestImportResultNamesWhereAPictureWasUsed(t *testing.T) {
-	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	v2 := map[string]any{
 		"dashboards": []any{map[string]any{
 			"id": "imp", "name": "Imported", "path": "/imported",
@@ -205,27 +209,45 @@ func TestImportResultNamesWhereAPictureWasUsed(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
-	failed, unused := stringsOf(res["assetsFailed"]), stringsOf(res["assetsUnused"])
+	failed, unused := stringsOf(res["notCarried"]), stringsOf(res["notCarriedNothingToDo"])
+	for _, l := range append(stringsOf(res["changes"]), stringsOf(res["changesNothingToDo"])...) {
+		if strings.Contains(l, "beefcafe") || strings.Contains(l, "Grafana") || strings.Contains(l, "among its files") {
+			t.Errorf("the picture is also said in the upgrade's words: %q", l)
+		}
+	}
 	for _, l := range failed {
 		t.Logf("IMPORT line (a picture of the file that couldn't be added, from the import, under Check these): %s", l)
 	}
 	want := `The icon "beefcafe.png" couldn't be added: its copy in the file is damaged. Dashboard "Imported", tab "Main": the tile "Grafana" in the folder "G" now shows HOPS's plain icon. ` +
 		iconUpload + "the tile's pencil, and click Edit icon."
 	if len(failed) != 1 || failed[0] != want {
-		t.Errorf("assetsFailed:\n got %q\nwant %q", failed, want)
+		t.Errorf("Check these:\n got %q\nwant %q", failed, want)
 	}
-	if len(unused) != 1 || unused[0] != `The icon "lonely.png" couldn't be added: its copy in the file is damaged.`+usedNowhere {
-		t.Errorf("assetsUnused: %q", unused)
+	// A picture nothing imported uses isn't brought in at all, so its copy is never read (b12b2): the line says why.
+	if len(unused) != 1 || unused[0] != `The picture "lonely.png" in the file wasn't brought in, because nothing you imported uses it. Nothing to do.` {
+		t.Errorf("Nothing to do: %q", unused)
 	}
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (a picture used and one nothing used, neither added): %s", msg)
+	// HOPS 2's leftovers are the upgrade's Tidy-up line (decision b4), counted with what needs nothing; the pictures
+	// are counted by themselves.
 	wantMsg := `From a HOPS 2 export: added 1 dashboard, "Imported". 1 picture from the file couldn't be added; it is listed below, ` +
-		`under Check these. 1 picture from the file couldn't be added, but nothing you imported uses it; it is listed below, under Nothing to do.`
+		`under Check these. 1 part of the file couldn't come across as it was, and needs nothing from you; it is listed below, ` +
+		`under Nothing to do. 1 picture in the file wasn't brought in, because nothing you imported uses it; it is listed below, under Nothing to do.`
 	if msg != wantMsg {
 		t.Errorf("message:\n got %q\nwant %q", msg, wantMsg)
 	}
-	if got := picturesUnusedWords(2, false); got != "2 pictures from the file couldn't be added, but nothing you imported uses them; each is listed below, under Nothing to do" {
-		t.Errorf("picturesUnusedWords(2, false): %q", got)
+	// Two nothing uses: counted as several (was picturesUnusedWords(2, false), the old import's).
+	v2["assets"].(map[string]any)["/icons/lonely2.png"] = map[string]any{"contentType": "image/png", "data": "!!!not base64!!!"}
+	v2["dashboards"].([]any)[0].(map[string]any)["path"] = "/imported-two"
+	v2["dashboards"].([]any)[0].(map[string]any)["name"] = "Imported two"
+	b, _ = json.Marshal(v2)
+	if code, res = newClient(t, h).importFile(b); code != 200 {
+		t.Fatalf("import: %d %v", code, res)
+	}
+	const two = "2 pictures in the file weren't brought in, because nothing you imported uses them; each is listed below, under Nothing to do."
+	if msg := res["message"].(string); !strings.HasSuffix(msg, two) {
+		t.Errorf("two unused pictures:\n got %q\nwant it to end %q", msg, two)
 	}
 }
 

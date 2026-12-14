@@ -354,7 +354,12 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	missing, unused := importMissingLines(im.Missing)
 	check = append(check, missing...)
 	nothing = append(nothing, unused...)
-	check = append(check, importRemovalLines(im.Removal, noFetch)...)
+	var filePics []string
+	for _, p := range im.FilePictures {
+		filePics = append(filePics, p.Line())
+	}
+	check = append(check, filePics...)
+	check = append(check, importRemovalLines(outsideRemoval(im), noFetch)...)
 	lookAt, changesNothing := store.ImportChangeLines(im.Changes, importApps[format])
 	lookAt = append(lookAt, importCategoryLines(im)...)
 	for _, n := range im.PicturesUnused {
@@ -389,16 +394,29 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	if im.IconMatchFailed != "" {
 		slog.Warn("import: Auto-match icons couldn't run", "component", "import", "detail", im.IconMatchFailed)
 	}
-	problems := len(check)
+	problems := len(check) - len(filePics)
 	if im.IconMatchFailed != "" {
 		problems++
 	}
 	say(notCarriedWords(problems, len(v2Check)))
+	if n := len(filePics); n > 0 {
+		// The file's pictures counted by themselves, as the old import said them (review 3.6c list r12, R12-3).
+		say(counted.Words(n, "picture from the file couldn't be added", "pictures from the file couldn't be added") +
+			"; " + listedBelow(n, groupCheckThese))
+	}
 	if n := len(lookAt); n > 0 {
 		say(counted.Words(n, "thing changed as it came in", "things changed as they came in") + "; " + listedBelow(n, groupLookAt))
 	}
 	say(v2NothingWords(len(v2Nothing)))
-	say(notCarriedNothingWords(len(nothing) + len(changesNothing)))
+	unusedPics := len(im.PicturesUnused)
+	say(notCarriedNothingWords(len(nothing) + len(changesNothing) - unusedPics))
+	if unusedPics > 0 {
+		// Counted by themselves, as the old import counted the pictures nothing imported uses (review 3.6c list r11,
+		// R11-2; r12, R12-3).
+		say(counted.Words(unusedPics, "picture in the file wasn't brought in, because nothing you imported uses it",
+			"pictures in the file weren't brought in, because nothing you imported uses them") + "; " +
+			listedBelow(unusedPics, groupNothingToDo))
+	}
 
 	resp := map[string]any{
 		"success":               true,
@@ -503,6 +521,26 @@ func importMissingLines(missing []store.ImportMissing) (out, unused []string) {
 			"then choose it where it was used.", thing, m.Name, uses, now, listPage(m.List)))
 	}
 	return out, unused
+}
+
+// outsideRemoval is the import's record of removed pictures without the file's own (store.Imported.FilePictures), which
+// have a line each: what the summary line counts are the pictures at other websites HOPS couldn't copy.
+func outsideRemoval(im *store.Imported) *store.Removal {
+	if im.Removal == nil || len(im.FilePictures) == 0 {
+		return im.Removal
+	}
+	own := map[string]bool{}
+	for _, p := range im.FilePictures {
+		own[p.Ref] = true
+	}
+	rm := *im.Removal
+	rm.Pictures = nil
+	for _, p := range im.Removal.Pictures {
+		if !own[p.Address] {
+			rm.Pictures = append(rm.Pictures, p)
+		}
+	}
+	return &rm
 }
 
 // importRemovalLines: the pictures an older file held at other websites, or named but didn't carry, that the import

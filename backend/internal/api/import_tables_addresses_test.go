@@ -186,9 +186,11 @@ func TestImportTablesUnsafeAddresses(t *testing.T) {
 				}
 			}
 			// An older file's picture addresses go through the door, as an upload does: the icon and the background
-			// that aren't pictures are removed, and each is listed.
-			if changes := fmt.Sprint(resp["changes"]); kind != "export of this HOPS" && strings.Count(changes, "so it was removed") < 2 {
-				t.Errorf("the icon and the background that aren't pictures aren't both listed: %s", changes)
+			// that aren't pictures are removed, and each is listed (one inside an address as the upgrade says it; one the
+			// file carries in the import's own words, b12l).
+			changes, check := fmt.Sprint(resp["changes"]), fmt.Sprint(resp["notCarried"])
+			if kind != "export of this HOPS" && strings.Count(changes, "so it was removed")+strings.Count(check, "couldn't be added: ") < 2 {
+				t.Errorf("the icon and the background that aren't pictures aren't both listed: %s\n%s", changes, check)
 			}
 		})
 	}
