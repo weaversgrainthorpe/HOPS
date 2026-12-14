@@ -50,13 +50,17 @@ type CheckedTile struct {
 	// Rules are the tile's own rules as stored: its wait (0: none), its "must contain" text and its up codes in
 	// order. A result is kept only while they, and the address, are still the tile's (WriteResults).
 	Rules configdoc.StatusRules
-	// Where it is: the dashboard, the tab and the folders holding it (outermost first).
-	DashboardID string
-	Dashboard   string
-	TabID       string
-	Tab         string
-	FolderIDs   []string
-	Folders     []string
+	// InsideHOPS: the tile opens Inside HOPS (its "When clicked, open").
+	InsideHOPS bool
+	// Where it is: the dashboard (its id, name and address in HOPS), the tab and the folders holding it (outermost
+	// first).
+	DashboardID   string
+	Dashboard     string
+	DashboardPath string
+	TabID         string
+	Tab           string
+	FolderIDs     []string
+	Folders       []string
 }
 
 // Plain words of the status checks' failures. The checker runs on its own, so it says what it couldn't do and that it
@@ -88,11 +92,38 @@ func CheckedTiles(ctx context.Context, db *sql.DB) ([]CheckedTile, error) {
 		return nil, failure(statusTilesReadFailed, "starting the read", err)
 	}
 	defer func() { _ = tx.Rollback() }() // a read: nothing to keep
-	return checkedTiles(ctx, tx)
+	return checkedTiles(ctx, tx, false)
+}
+
+// TilesToScan is what Check all links now (Settings › Dashboards › Dead links) reads: every link tile as
+// CheckedTiles reads it, those with no address too (URL ""), and how many note and script tiles there are, which it
+// never probes.
+type TilesToScan struct {
+	Tiles   []CheckedTile
+	Notes   int
+	Scripts int
+}
+
+// ScanTiles reads TilesToScan in one read-only transaction, as CheckedTiles does.
+func ScanTiles(ctx context.Context, db *sql.DB) (TilesToScan, error) {
+	var out TilesToScan
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return out, failure(statusTilesReadFailed, "starting the read", err)
+	}
+	defer func() { _ = tx.Rollback() }() // a read: nothing to keep
+	if out.Tiles, err = checkedTiles(ctx, tx, true); err != nil {
+		return TilesToScan{}, err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM note_tiles), (SELECT count(*) FROM script_tiles)`).
+		Scan(&out.Notes, &out.Scripts); err != nil {
+		return TilesToScan{}, failure(statusTilesReadFailed, "counting the note and script tiles", err)
+	}
+	return out, nil
 }
 
 type gateDash struct {
-	name              string
+	name, path        string
 	position          int
 	off               bool
 	interval, timeout sql.NullInt64
@@ -115,7 +146,8 @@ type sortedTile struct {
 	key  []int // dashboard position, tab position, then each position down to the tile's
 }
 
-func checkedTiles(ctx context.Context, q querier) ([]CheckedTile, error) {
+// checkedTiles reads the link tiles with an address, and with noAddress those without one too.
+func checkedTiles(ctx context.Context, q querier, noAddress bool) ([]CheckedTile, error) {
 	set, err := readSettingsFrom(ctx, q, settings.Definitions)
 	if err != nil {
 		return nil, err
@@ -125,11 +157,11 @@ func checkedTiles(ctx context.Context, q querier) ([]CheckedTile, error) {
 	globalTimeout := set.Int(settings.KeyStatusCheckTimeoutSeconds)
 
 	dashes := map[string]gateDash{}
-	if err := eachRow(ctx, q, `SELECT id, name, position, status_checks_enabled IS NOT NULL, status_interval_minutes,
+	if err := eachRow(ctx, q, `SELECT id, name, path, position, status_checks_enabled IS NOT NULL, status_interval_minutes,
   status_timeout_seconds FROM dashboards`, func(s scanner) error {
 		var id string
 		var d gateDash
-		if err := s.Scan(&id, &d.name, &d.position, &d.off, &d.interval, &d.timeout); err != nil {
+		if err := s.Scan(&id, &d.name, &d.path, &d.position, &d.off, &d.interval, &d.timeout); err != nil {
 			return err
 		}
 		dashes[id] = d
@@ -178,15 +210,20 @@ func checkedTiles(ctx context.Context, q querier) ([]CheckedTile, error) {
 
 	var out []sortedTile
 	var damaged error
+	addressed := ` WHERE l.url IS NOT NULL AND l.url <> ''`
+	if noAddress {
+		addressed = ""
+	}
 	if err := eachRow(ctx, q, `SELECT i.id, i.name, coalesce(i.tab_id, ''), coalesce(i.parent_folder_id, ''), i.position,
-  l.url, l.status_check, coalesce(l.check_timeout_seconds, 0), coalesce(l.check_must_contain, '')
-  FROM items i JOIN link_tiles l ON l.item_id = i.id WHERE l.url IS NOT NULL AND l.url <> ''`, func(s scanner) error {
+  coalesce(l.url, ''), l.status_check, coalesce(l.check_timeout_seconds, 0), coalesce(l.check_must_contain, ''),
+  l.open_mode IS 'iframe'
+  FROM items i JOIN link_tiles l ON l.item_id = i.id`+addressed, func(s scanner) error {
 		var c CheckedTile
 		var tabID, parent string
 		var position int
 		var on bool
 		if err := s.Scan(&c.ID, &c.Name, &tabID, &parent, &position, &c.URL, &on, &c.Rules.TimeoutSeconds,
-			&c.Rules.MustContain); err != nil {
+			&c.Rules.MustContain, &c.InsideHOPS); err != nil {
 			return err
 		}
 		c.Rules.UpCodes = codes[c.ID]
@@ -201,7 +238,7 @@ func checkedTiles(ctx context.Context, q querier) ([]CheckedTile, error) {
 			damaged = fmt.Errorf("the tile %s is on tab %s of dashboard %s, which isn't there", c.ID, c.TabID, c.DashboardID)
 			return damaged
 		}
-		c.Dashboard = d.name
+		c.Dashboard, c.DashboardPath = d.name, d.path
 		key = append([]int{d.position}, key...)
 
 		c.IntervalMinutes, c.TimeoutSeconds = globalInterval, globalTimeout

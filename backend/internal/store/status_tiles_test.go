@@ -456,3 +456,40 @@ func TestWriteResults_AcceptsEveryCauseTheCheckerReports(t *testing.T) {
 		t.Error("the database took a code with an outcome that had no answer")
 	}
 }
+
+// Check all links now's read: every link tile, those with no address too, with its dashboard's address and whether
+// it opens Inside HOPS; and the note and script tiles counted, never listed.
+func TestScanTiles_EveryLinkTileAndTheOthersCounted(t *testing.T) {
+	db := created(t)
+	statusLayout(t, db, "d", "Home", 0, false, "t", false)
+	statusLink(t, db, "web", "t", "", 0, "https://nas.example.lan/", false)
+	mustSQL(t, db, `UPDATE link_tiles SET open_mode = 'iframe' WHERE item_id = 'web'`)
+	statusLink(t, db, "none", "t", "", 1, "", true)
+	statusItem(t, db, "n", "note", "t", "", 2)
+	mustSQL(t, db, `INSERT INTO note_tiles (item_id) VALUES ('n')`)
+	mustSQL(t, db, `INSERT INTO helpers VALUES ('h1', 'NAS', x'01', 1, 2, 3, 3, 1, 'linux', 'amd64', '1.0.0', 'hops', 0, 0, 0, 0, 0)`)
+	statusItem(t, db, "s", "script", "t", "", 3)
+	mustSQL(t, db, `INSERT INTO script_tiles VALUES ('s', 'script', 'h1', 'backup.sh', 1, 'run', 5, 1)`)
+
+	got, err := ScanTiles(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Notes != 1 || got.Scripts != 1 || len(got.Tiles) != 2 {
+		t.Fatalf("got %d notes, %d scripts, tiles %+v; want 1, 1 and web and none", got.Notes, got.Scripts, got.Tiles)
+	}
+	web, none := got.Tiles[0], got.Tiles[1]
+	if web.ID != "web" || !web.InsideHOPS || web.DashboardPath != "/d" || web.On {
+		t.Errorf("web: %+v", web)
+	}
+	if none.ID != "none" || none.URL != "" || none.InsideHOPS || !none.On {
+		t.Errorf("none: %+v", none)
+	}
+	if only := checkedByID(t, db); len(only) != 1 || only["web"].DashboardPath != "/d" || !only["web"].InsideHOPS {
+		t.Errorf("CheckedTiles: %+v, want web alone, with its dashboard's address and Inside HOPS", only)
+	}
+	mustSQL(t, db, `ALTER TABLE note_tiles RENAME TO note_tiles_gone`)
+	if _, err := ScanTiles(context.Background(), db); err == nil {
+		t.Error("a count that couldn't be read gave no error")
+	}
+}
