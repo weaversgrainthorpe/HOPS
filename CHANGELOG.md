@@ -16,10 +16,11 @@ background picker and message in HOPS look and read the same.
 ### Upgrading
 
 - **Automatic.** Install 3.2 over 3.0 or 3.1 (or 2.x) with the same data
-  folder and start it. Your dashboards move to the finer grid by themselves
-  and look as they did, except a folder whose text colour your old HOPS kept
-  but never showed: HOPS 3.2 shows it, and the report names each such folder
-  and where to check it. A pinned copy is taken first (*Before the upgrade
+  folder and start it. Your dashboards move to the finer grid by themselves.
+  A folder whose text colour your old HOPS kept but never showed may look
+  different: HOPS 3.2 shows that colour, and the report names each such
+  folder and where to check it. Importing an older export lists them the
+  same way. A pinned copy is taken first (*Before the upgrade
   to 3.2.0* on Settings › Backups), and going back to 3.1 is a restore of it
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
@@ -54,11 +55,14 @@ background picker and message in HOPS look and read the same.
   browser on HOPS's own port found nothing there meanwhile.
 - **A 3.2 export can't be imported into 3.1** (3.1 says it is from a newer
   HOPS).
+- **An export carries what its dashboards use.** It is a JSON file with the
+  dashboards and the icons and backgrounds of yours they use, with their
+  categories, so they keep their names and categories in another HOPS.
 - **An import's result says each thing once, by how much it matters.** It
   says what kind of file it was and what it did with each dashboard, then
   lists the rest under *Check these*, *You may want to look at* and *Nothing
   to do*, the headings the upgrade's list uses. Settings HOPS doesn't know,
-  kept as they were (each named with its place, such as *"foo" (tab "Home",
+  which the import doesn't keep (each named with its place, such as *"foo" (tab "Home",
   tile "Plex")*, as edit mode's *Show which* names it), HOPS 2 settings that
   change nothing you see, and what a Homer, Dashy or Heimdall file had that
   HOPS has no place for and that needs nothing from you no longer turn the

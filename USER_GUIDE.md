@@ -3453,8 +3453,10 @@ If an export fails, HOPS says why (*Couldn't export: …*), the same from
 either place.
 
 An export is a HOPS JSON file holding the dashboards with their tabs,
-folders and tiles, and the uploaded icons and backgrounds they
-use, so it can be imported into another HOPS. Settings, the theme and the
+folders and tiles, and the icons and backgrounds of yours they use, with
+their categories, so it can be imported into another HOPS. If a picture of
+yours can't go in the file, the export still downloads and HOPS names each
+one and says what to do. Settings, the theme and the
 icons library are not included: they are in a backup (**Settings ›
 Backups**). The theme is in neither: each browser keeps its own. An export is
 not a backup.
@@ -3539,9 +3541,9 @@ Good to know:
 - **A backup file is not imported here.** HOPS says it is a backup and
   points you to **Settings › Backups**, where you restore it.
 - **Settings HOPS doesn't know.** If a HOPS file has settings this HOPS
-  doesn't know (from a newer or changed version, say), they are still
-  imported, kept as they were, and HOPS lists them for each dashboard before
-  the import and, after it, under *Nothing to do*: nothing you see changes.
+  doesn't know (from a newer or changed version, say), they aren't kept.
+  HOPS lists them for each dashboard before the import, as settings it won't
+  keep, and again in the result: nothing you see changes.
 - **Paths.** Kept where they are free. If a path is taken by a dashboard
   you keep, the new one gets a suffix (`/home` becomes `/home-1`), and the
   result says so beside its name: *"Home" (at /home-1, because /home is
@@ -4373,9 +4375,11 @@ GitHub sees this server's IP address, as with any website it visits.
 
 **Settings › Factory reset** deletes every dashboard, tab, folder and tile,
 and puts the [Sample 3.2](#the-sample) and **Admin tools 3.2** dashboards back. It asks first (**Reset
-everything**; its *Also affected* line says who else is signed in and what
-is being edited). A safety backup is taken first; if that fails, nothing is
-reset. Your password, Global settings, uploaded icons and backups are not
+all dashboards**; its *Also affected* line says who else is signed in and what
+is being edited). A pinned safety backup, *Before a factory reset* on
+**Settings › Backups**, is taken first; if that fails, nothing is reset. To
+get your dashboards back, restore it. Your password, settings, icons and
+backgrounds (with their categories), detectors, scans and backups are not
 touched. While any dashboard is being edited, here or in another browser,
 the reset refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 
