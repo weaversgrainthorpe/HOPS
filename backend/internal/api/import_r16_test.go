@@ -70,10 +70,12 @@ func TestImportNamesUnknownSettingsInTheReadersWords(t *testing.T) {
 	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 
+	// The result names the dashboard as it is called here: "Home" is taken, so the file's comes in as "Home (2)" (phase
+	// 3.9 b12o, importer.nameAsHere); the preview speaks of the file's.
 	result := []string{
-		`Dashboard "Home", tab "Main": the tile "C" in the folder "Full" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do.`,
-		`Dashboard "Home", tab "Main": the folder "Full" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do.`,
-		`Dashboard "Home": the dashboard had 2 settings saved that HOPS doesn't know, which nothing showed, so they weren't kept. Nothing you see has changed. Nothing to do.`,
+		`Dashboard "Home (2)", tab "Main": the tile "C" in the folder "Full" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do.`,
+		`Dashboard "Home (2)", tab "Main": the folder "Full" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do.`,
+		`Dashboard "Home (2)": the dashboard had 2 settings saved that HOPS doesn't know, which nothing showed, so they weren't kept. Nothing you see has changed. Nothing to do.`,
 	}
 	preview := []string{
 		`Dashboard "Home", tab "Main": the tile "C" in the folder "Full" has a setting saved that HOPS doesn't know, which nothing shows, so it won't be kept. Nothing you see will change. Nothing to do.`,

@@ -859,7 +859,45 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 		})
 		im.out.Dashboards = append(im.out.Dashboards, row)
 	}
+	im.nameAsHere()
 	return nil
+}
+
+// nameAsHere makes the result's lines name each dashboard as it is called here now (a Keep both copy, or one the clash
+// rule renamed, by its new name; phase 3.9 b12o), never by the file's name, which may be another dashboard's here. A
+// name the file gave two dashboards that are now called differently is left as the file has it.
+func (im *importer) nameAsHere() {
+	now := map[string]string{}
+	for _, d := range im.out.Dashboards {
+		if n, seen := now[d.Usual]; seen && n != d.Name {
+			now[d.Usual] = d.Usual // two of that name, called differently now: can't tell them apart
+			continue
+		}
+		now[d.Usual] = d.Name
+	}
+	rename := func(name *string) {
+		if n, ok := now[*name]; ok {
+			*name = n
+		}
+	}
+	for i := range im.out.Changes {
+		p := &im.out.Changes[i].Place
+		if p.Kind == PlaceDashboard && p.Name == p.Dashboard {
+			rename(&p.Name)
+		}
+		rename(&p.Dashboard)
+	}
+	for i := range im.out.FilePictures {
+		for j := range im.out.FilePictures[i].Uses {
+			rename(&im.out.FilePictures[i].Uses[j].Place.Dashboard)
+		}
+	}
+	for i := range im.out.Addresses.Tiles {
+		rename(&im.out.Addresses.Tiles[i].Dashboard)
+	}
+	for i := range im.out.Addresses.Away {
+		rename(&im.out.Addresses.Away[i].Dashboard)
+	}
 }
 
 // freshIDs gives the dashboard and everything on it new ids.

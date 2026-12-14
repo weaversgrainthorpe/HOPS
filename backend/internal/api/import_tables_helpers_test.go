@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"mime/multipart"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -267,4 +269,40 @@ func v2File(dashes ...map[string]interface{}) []byte {
 	}
 	b, _ := json.Marshal(map[string]interface{}{"dashboards": l})
 	return b
+}
+
+// fileDash returns the dashboard called name in an export envelope.
+func fileDash(t *testing.T, env map[string]interface{}, name string) configdoc.Obj {
+	t.Helper()
+	for _, d := range env["config"].(map[string]interface{})["dashboards"].([]interface{}) {
+		if dm := d.(map[string]interface{}); dm["name"] == name {
+			return dm
+		}
+	}
+	t.Fatalf("no dashboard %q in the file", name)
+	return nil
+}
+
+// stringsOf is v's items as text (a list in an answer).
+func stringsOf(v interface{}) []string {
+	l, _ := v.([]interface{})
+	out := make([]string, 0, len(l))
+	for _, x := range l {
+		out = append(out, fmt.Sprint(x))
+	}
+	return out
+}
+
+// loadTestdata is the JSON file at path, read as a document.
+func loadTestdata(t *testing.T, path string) configdoc.Obj {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var o configdoc.Obj
+	if err := json.Unmarshal(b, &o); err != nil {
+		t.Fatal(err)
+	}
+	return o
 }
