@@ -350,6 +350,10 @@ background picker and message in HOPS look and read the same.
   **Status check** in its dialog).
 - **A failed check says why, in plain words,** for example *Offline: no
   answer in 10 s*.
+- **Status words only say what happened.** A tile whose address HOPS
+  doesn't check says *Not checked*, and a site that kept redirecting, sent
+  HOPS somewhere it doesn't check, or stopped partway says so, signed in
+  or not, instead of *couldn't connect*.
 - **Blocked status checks** also lists tiles that have their own rules.
 - **A failing tile is still checked at least once an hour** (or at its own
   interval, if that is longer).
