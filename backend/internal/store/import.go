@@ -797,7 +797,11 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 	for i, d := range ds {
 		p := plan[i]
 		usual, usualPath := d.Name, d.Path
-		leaveOutRefusedAddresses(d, &im.out.Addresses) // before the count: a tile left out isn't brought in
+		if fromFile {
+			// Before the count: a tile left out isn't brought in. An older file's were left out as it was converted
+			// (runOld), before its lines were made.
+			leaveOutRefusedAddresses(d, &im.out.Addresses)
+		}
 		im.out.Counts.Add(d)
 		fileIDs := idsOf(d)
 		if err := im.freshIDs(d); err != nil {

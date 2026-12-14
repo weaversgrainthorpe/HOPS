@@ -139,9 +139,10 @@ func TestADashboardWithNoNameIsNeverNamedByItsID(t *testing.T) {
 }
 
 // R12-2: a picture whose only user is a tile the import left out (its address can't be opened) is one nothing you
-// imported uses: under Nothing to do, in those words, and the tile has its own line.
+// imported uses: under Nothing to do, in those words, and the tile has its own line. Phase 3.9 b12o: on the tables
+// (the picture lines are made from what the import brings in, after the tiles it leaves out are gone).
 func TestAPictureOnlyALeftOutTileUsedIsOneNothingYouImportedUses(t *testing.T) {
-	file := v3FileOf(t, func(cfg, tile map[string]interface{}) {
+	file := tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
 		folder := rootOf(cfg["dashboards"].([]interface{})[0].(map[string]interface{}))["children"].([]interface{})[0].(map[string]interface{})
 		content := folder["content"].(map[string]interface{})
 		odd := map[string]interface{}{}
@@ -162,28 +163,58 @@ func TestAPictureOnlyALeftOutTileUsedIsOneNothingYouImportedUses(t *testing.T) {
 		content["children"] = append(content["children"].([]interface{}), odd)
 		cfg["assets"] = map[string]interface{}{"/icons/odd.png": map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}}
 	})
-	res := importInto(t, file, nil)
-	unused, failed := stringsOf(res["assetsUnused"]), stringsOf(res["assetsFailed"])
-	for _, l := range stringsOf(res["notCarried"]) {
-		t.Logf("IMPORT line (left out): %s", l)
+	res := tablesImportOf(t, file)
+	check, nothing := stringsOf(res["notCarried"]), stringsOf(res["notCarriedNothingToDo"])
+	for _, l := range check {
+		t.Logf("IMPORT line (Check these): %s", l)
 	}
-	for _, l := range unused {
-		t.Logf("IMPORT line (a picture only a left-out tile used, under Nothing to do): %s", l)
+	for _, l := range nothing {
+		t.Logf("IMPORT line (Nothing to do): %s", l)
 	}
-	want := `The icon "odd.png" couldn't be added: its copy in the file is damaged. Nothing you imported uses it, so nothing you see is missing. Nothing to do.`
-	if len(failed) != 0 || len(unused) != 1 || unused[0] != want {
-		t.Errorf("failed %q\nunused %q\nwant %q", failed, unused, want)
+	// The tables' one wording for a picture of the file nothing imported uses (review 3.6c list r11, R11-2).
+	want := `The picture "odd.png" in the file wasn't brought in, because nothing you imported uses it. Nothing to do.`
+	if !contains(nothing, want) || strings.Contains(strings.Join(check, "\n"), "odd.png") {
+		t.Errorf("Check these %q\nNothing to do %q\nwant only %q under Nothing to do", check, nothing, want)
 	}
-	if !strings.Contains(strings.Join(stringsOf(res["notCarried"]), "\n"), `"Odd": its address`) {
-		t.Errorf("the left-out tile has no line: %q", res["notCarried"])
+	if !strings.Contains(strings.Join(check, "\n"), `"Odd": its address`) || strings.Contains(strings.Join(check, "\n"), `the tile "Odd" in`) {
+		t.Errorf("the left-out tile has no line of its own, or is named as if it came in: %q", check)
 	}
 	msg := res["message"].(string)
 	t.Logf("IMPORT result (a picture only a left-out tile used): %s", msg)
-	if !strings.Contains(msg, "1 picture from the file couldn't be added, but nothing you imported uses it; it is listed below, under Nothing to do.") {
+	if !strings.Contains(msg, "1 picture in the file wasn't brought in, because nothing you imported uses it; it is listed below, under Nothing to do.") ||
+		strings.Contains(msg, "picture from the file couldn't be added") {
 		t.Errorf("message: %q", msg)
 	}
-	if got := picturesUnusedWords(2, false); got != "2 pictures from the file couldn't be added, but nothing you imported uses them; each is listed below, under Nothing to do" {
-		t.Errorf("picturesUnusedWords(2, false): %q", got)
+	// Two such pictures are counted together.
+	file = tablesV3FileOf(t, func(cfg, tile map[string]interface{}) {
+		content := rootOf(cfg["dashboards"].([]interface{})[0].(map[string]interface{}))["children"].([]interface{})[0].(map[string]interface{})["content"].(map[string]interface{})
+		assets := map[string]interface{}{}
+		for i, n := range []string{"odd", "odder"} {
+			odd := map[string]interface{}{}
+			for k, v := range tile {
+				odd[k] = v
+			}
+			odd["id"], odd["name"], odd["url"], odd["iconUrl"] = n+"1", n, "javascript:alert(1)", "/icons/"+n+".png"
+			if p, ok := odd["placement"].(map[string]interface{}); ok {
+				moved := map[string]interface{}{}
+				for k, v := range p {
+					moved[k] = v
+				}
+				if y, ok := moved["y"].(float64); ok {
+					moved["y"] = y + 10 + 10*float64(i)
+				}
+				odd["placement"] = moved
+			}
+			content["children"] = append(content["children"].([]interface{}), odd)
+			assets["/icons/"+n+".png"] = map[string]interface{}{"contentType": "image/png", "data": "!!!not base64!!!"}
+		}
+		cfg["assets"] = assets
+	})
+	res = tablesImportOf(t, file)
+	msg = res["message"].(string)
+	t.Logf("IMPORT result (two pictures only left-out tiles used): %s", msg)
+	if !strings.Contains(msg, "2 pictures in the file weren't brought in, because nothing you imported uses them; each is listed below, under Nothing to do.") {
+		t.Errorf("message: %q", msg)
 	}
 }
 

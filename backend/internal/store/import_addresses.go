@@ -1,5 +1,7 @@
 package store
 
+import "strings"
+
 // Phase 3.9 b12j (R17): an import never stores an address a save would refuse. A file's tile addresses and away
 // addresses get the save's own rule (tileAddressRefused, the one checker.link uses), whatever kind of file they came
 // in (an export of this HOPS, a 3.x export, HOPS 2's dashboards, and the HOPS 2 dashboards a Homer, Dashy or Heimdall
@@ -27,8 +29,9 @@ type AddressLeftOut struct {
 }
 
 // leaveOutRefusedAddresses takes out of d (a dashboard just read from a file) every tile whose address a save would
-// refuse, and every away address a save would refuse, adding each to out.
-func leaveOutRefusedAddresses(d *Dashboard, out *ImportAddresses) {
+// refuse, and every away address a save would refuse, adding each to out. It returns the ids of the tiles it left out.
+func leaveOutRefusedAddresses(d *Dashboard, out *ImportAddresses) (gone map[string]bool) {
+	gone = map[string]bool{}
 	out.Dashboards++
 	var walk func(items []*Item) []*Item
 	walk = func(items []*Item) []*Item {
@@ -44,6 +47,7 @@ func leaveOutRefusedAddresses(d *Dashboard, out *ImportAddresses) {
 			if l := it.Link; l != nil {
 				if tileAddressRefused(l.URL) {
 					out.Tiles = append(out.Tiles, AddressLeftOut{Dashboard: d.Name, Tile: it.Name, Address: l.URL})
+					gone[it.ID] = true
 					continue
 				}
 				if tileAddressRefused(l.AwayURL) {
@@ -60,4 +64,57 @@ func leaveOutRefusedAddresses(d *Dashboard, out *ImportAddresses) {
 			t.Items = walk(t.Items)
 		}
 	}
+	return gone
+}
+
+// leaveOutConverted leaves out of an older file's converted dashboards every tile whose address a save would refuse
+// (leaveOutRefusedAddresses), and takes out of the conversion's changes the lines about those tiles, before any line
+// is made from them (phase 3.9 b12o; review 3.6c list r12, R12-2): a tile that isn't brought in has only its own line,
+// and a picture only it used is one nothing you imported uses. gone are the lines taken out.
+func leaveOutConverted(ds []*Dashboard, out *ImportAddresses, changes []Change) (kept, gone []Change) {
+	left := map[string]bool{}
+	for _, d := range ds {
+		for id := range leaveOutRefusedAddresses(d, out) {
+			left[id] = true
+		}
+	}
+	for _, c := range changes {
+		switch c.Place.Kind {
+		case "", PlaceDashboard, PlaceTab:
+		default:
+			if left[c.ID] {
+				gone = append(gone, c)
+				continue
+			}
+		}
+		kept = append(kept, c)
+	}
+	return kept, gone
+}
+
+// picturesOnlyLeftOut is the file names of the file's own pictures (pics) that couldn't be added and that only tiles
+// the import left out used (gone, leaveOutConverted's): nothing imported uses them, so they are said as the pictures
+// nothing imported uses are (Imported.PicturesUnused). One a kept line still names is used by what came in.
+func picturesOnlyLeftOut(pics filePictures, gone, kept []Change) []string {
+	stillUsed := map[string]bool{}
+	for _, c := range kept {
+		if c.Kind == ChangePictureUnusable {
+			stillUsed[strings.TrimSpace(textOf(c.Old))] = true
+		}
+	}
+	var only []string
+	for _, c := range gone {
+		ref := strings.TrimSpace(textOf(c.Old))
+		if c.Kind != ChangePictureUnusable || ref == "" || stillUsed[ref] {
+			continue
+		}
+		stillUsed[ref] = true // once
+		for r := range pics {
+			if strings.TrimSpace(r) == ref {
+				only = append(only, r)
+				break
+			}
+		}
+	}
+	return pictureFileNames(only)
 }

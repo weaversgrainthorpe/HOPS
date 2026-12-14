@@ -179,12 +179,21 @@ func (p filePictures) Picture(list, ref string) (OldPicture, bool, error) {
 // dashboard of the file names (inFile: a skipped dashboard's pictures are left alone, unsaid), sorted, each once:
 // nothing uses them, so they aren't brought in.
 func picturesNotAsked(pics filePictures, asked, inFile map[string]bool) []string {
-	seen := map[string]bool{}
-	var out []string
+	var refs []string
 	for ref := range pics {
 		if asked[strings.TrimSpace(ref)] || inFile[strings.TrimSpace(ref)] {
 			continue
 		}
+		refs = append(refs, ref)
+	}
+	return pictureFileNames(refs)
+}
+
+// pictureFileNames is the file names of refs as the import's lines say them, each once, sorted.
+func pictureFileNames(refs []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, ref := range refs {
 		name := path.Base(strings.TrimSpace(shown(ref)))
 		if name == "." || name == "/" || name == "" {
 			name = "a picture with no name"
@@ -237,6 +246,12 @@ func (im *importer) runOld(o *oldImport) error {
 		return err
 	}
 	im.out.PicturesUnused = picturesNotAsked(o.pics, im.asked, inFile)
+	// The tiles the import leaves out go before any line is made, so the lines name only what comes in (b12o).
+	var gone []Change
+	conv.Changes, gone = leaveOutConverted(conv.Dashboards, &im.out.Addresses, conv.Changes)
+	if only := picturesOnlyLeftOut(o.pics, gone, conv.Changes); len(only) > 0 {
+		im.out.PicturesUnused = pictureFileNames(append(im.out.PicturesUnused, only...))
+	}
 	for _, a := range conv.Added { // counted in the lead, as the old import counted them
 		if a.List == "backgrounds" {
 			im.out.Backgrounds.Added = append(im.out.Backgrounds.Added, a.Name)

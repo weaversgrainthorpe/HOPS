@@ -228,7 +228,10 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		if _, err := dropUnpairedScripts(ctx, db, d); err != nil {
 			return err
 		}
-		leaveOutRefusedAddresses(d, &out.Addresses) // as the import leaves them out, before the count
+	}
+	// As the import leaves them out (runOld), before the count and before any line is made.
+	conv.Changes, _ = leaveOutConverted(conv.Dashboards, &out.Addresses, conv.Changes)
+	for _, d := range conv.Dashboards {
 		out.Counts.Add(d)
 	}
 	out.PicturesUnreadable, out.MissingListDamaged = old.picsUnreadable, old.listDamaged
