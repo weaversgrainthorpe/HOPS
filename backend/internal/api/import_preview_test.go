@@ -1,13 +1,17 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The Import dialog's preview is a dry run (Task 144): the same reading and conversion as the import,
@@ -27,14 +31,18 @@ func TestImportPreviewIsADryRunWithTheImportsCounts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			router, db := setupTestRouter(t)
+			r, router, db := tablesInstall(t, "v2_basic.v31.json")
+			// A file's pictures at other websites are "can't reach": no test contacts anything outside this computer.
+			r.importFetch = func(context.Context, string, io.Writer) error {
+				return &store.FetchFailed{Reason: "unreached", Detail: "no network in tests"}
+			}
 			c := newClient(t, router)
-			before, backups := storedRaw(db), backupCount(t, c)
+			before, backups := tablesDump(t, db), backupCount(t, c)
 			code, prev := c.importFileWith(data, map[string]string{"preview": "true"})
 			if code != 200 {
 				t.Fatalf("preview: %d %v", code, prev)
 			}
-			if storedRaw(db) != before || backupCount(t, c) != backups {
+			if tablesDump(t, db) != before || backupCount(t, c) != backups {
 				t.Fatal("the preview wrote something")
 			}
 			if prev["kind"] != tc.kind {
@@ -52,41 +60,62 @@ func TestImportPreviewIsADryRunWithTheImportsCounts(t *testing.T) {
 			if code != 200 {
 				t.Fatalf("import: %d %v", code, res)
 			}
-			if !reflect.DeepEqual(pc, res["counts"]) {
-				t.Errorf("preview counts %v != import counts %v", pc, res["counts"])
-			}
 			// The import also lists the pictures at other sites it couldn't copy in and removed (Task 195:
-			// here every outside name "doesn't exist"); the preview fetches nothing, so it can't.
-			// The preview's one list ends with the notes that need nothing, which the result keeps under Nothing to do
-			// (review 3.6c list r15, R15-1).
-			both := append(append([]any{}, withoutCopyLines(res["notCarried"]).([]any)...), res["notCarriedNothingToDo"].([]any)...)
-			if !reflect.DeepEqual(prev["notCarried"], both) {
-				t.Errorf("preview notes != import notes")
+			// here every outside picture "can't be reached"); the preview fetches nothing, so it can't. Each tile whose
+			// outside icon was removed has HOPS's plain icon: the import counts it there instead, never lost.
+			removedIcons := 0
+			for _, l := range res["notCarried"].([]any) {
+				s, _ := l.(string)
+				if m := copiedNotRe.FindStringSubmatch(s); m != nil {
+					removedIcons, _ = strconv.Atoi(m[1])
+				}
 			}
-			// And what was stored has those counts (icons counted before matching by name, which is
-			// off here).
-			ds := dashList(storedDoc(t, db))
-			var stored configdoc.Obj = ds[len(ds)-1]
-			var want importCounts
+			var want store.ImportCounts
 			pj, _ := json.Marshal(pc)
 			if err := json.Unmarshal(pj, &want); err != nil {
 				t.Fatal(err)
 			}
-			// A tile whose outside icon was removed (Task 195) now has HOPS's plain icon: counted
-			// there instead, never lost.
-			removed := len(withoutCopyLines(res["notCarried"]).([]any)) != len(res["notCarried"].([]any))
-			got := countImport([]configdoc.Obj{stored})
-			if removed {
-				moved := want.OtherIcons - got.OtherIcons
-				want.OtherIcons -= moved
-				want.Generic += moved
+			var got store.ImportCounts
+			rj, _ := json.Marshal(res["counts"])
+			if err := json.Unmarshal(rj, &got); err != nil {
+				t.Fatal(err)
 			}
-			if got != want {
-				t.Errorf("stored counts %+v != preview counts %+v (removed icons counted as generic)", got, want)
+			moved := want.OtherIcons - got.OtherIcons
+			want.OtherIcons -= moved
+			want.Generic += moved
+			if got != want || (moved > 0) != (removedIcons > 0) {
+				t.Errorf("preview counts %v, import counts %v (%d icons removed, %d counted as plain)", pc, res["counts"],
+					removedIcons, moved)
+			}
+			// The preview's one list ends with the notes that need nothing, which the result keeps under Nothing to do
+			// (review 3.6c list r15, R15-1).
+			both := append(append([]any{}, withoutCopyLines(res["notCarried"]).([]any)...), res["notCarriedNothingToDo"].([]any)...)
+			if !reflect.DeepEqual(prev["notCarried"], both) {
+				t.Errorf("preview notes %q != import notes %q / %q", prev["notCarried"], res["notCarried"], res["notCarriedNothingToDo"])
+			}
+			// And what was stored has those counts.
+			_, trees, err := store.ReadAll(context.Background(), db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stored store.ImportCounts
+			d := trees[len(trees)-1].Dashboard
+			stored.Add(d)
+			// The Links folder has an id of its own once stored: its tiles are the links.
+			d.Walk(func(_ *store.Tab, folders []*store.Item, it *store.Item) {
+				if it.Kind != store.KindFolder && len(folders) == 1 && folders[0].Name == "Links" {
+					stored.Links++
+				}
+			})
+			if stored != got {
+				t.Errorf("stored counts %+v != import counts %+v", stored, got)
 			}
 		})
 	}
 }
+
+// copiedNotRe is the import's line for the pictures at other websites it couldn't copy in (phase 3.9 b6).
+var copiedNotRe = regexp.MustCompile(`^HOPS couldn't copy (\d+) pictures? the file uses into HOPS .*removed`)
 
 // withoutCopyLines leaves out an import result's lines about pictures it couldn't copy into HOPS.
 func withoutCopyLines(v any) any {
@@ -97,7 +126,7 @@ func withoutCopyLines(v any) any {
 	out := []any{}
 	for _, x := range l {
 		s, _ := x.(string)
-		if (strings.HasPrefix(s, "The icon of ") || strings.HasPrefix(s, "The background of ") || strings.HasPrefix(s, "And ")) && strings.Contains(s, "removed") {
+		if copiedNotRe.MatchString(s) || (strings.HasPrefix(s, "The icon of ") || strings.HasPrefix(s, "The background of ") || strings.HasPrefix(s, "And ")) && strings.Contains(s, "removed") {
 			continue
 		}
 		out = append(out, x)

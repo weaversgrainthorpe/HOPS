@@ -36,7 +36,7 @@ func TestImportTooBigInAConverterHasTheOneEnding(t *testing.T) {
 		{"Homer", []byte(homer.String()), placements},
 		{"Dashy", []byte(dashy.String()), placements},
 	} {
-		router, _ := setupTestRouter(t)
+		_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		code, res := newClient(t, router).importFile(c.file)
 		t.Logf("IMPORT refusal (%s, too big): %v", c.name, res["error"])
 		if code != 400 || res["error"] != c.want {

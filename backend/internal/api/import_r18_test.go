@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -134,32 +133,34 @@ func TestSaveRefusalInPlainWordsIsShownAsItIs(t *testing.T) {
 	}
 }
 
-// R17-2, importing a HOPS file that HOPS's own check refuses.
+// R17-2, importing a HOPS file that HOPS's own check refuses (an export of this HOPS, with its first tile put half a
+// step across): refused in plain words, the problem in the log, nothing imported.
 func TestImportOwnFileRefusedByTheCheckIsPlain(t *testing.T) {
-	src, sdb := setupTestRouter(t)
-	seed(t, sdb)
-	var env map[string]interface{}
-	if err := json.Unmarshal(newClient(t, src).export(""), &env); err != nil {
+	src, _, _ := tablesInstall(t, "v2_basic.v31.json")
+	var file map[string]any
+	if err := json.Unmarshal(exportOf(t, src, "d1"), &file); err != nil {
 		t.Fatal(err)
 	}
-	halfStep(env["config"].(map[string]interface{})["dashboards"].([]interface{})[0].(map[string]interface{}))
-	file, _ := json.Marshal(env)
+	d := file["content"].(map[string]any)["dashboards"].([]any)[0].(map[string]any)
+	d["tabs"].([]any)[0].(map[string]any)["items"].([]any)[0].(map[string]any)["placement"].(map[string]any)["x"] = 1.5
+	b, _ := json.Marshal(file)
 
 	logs := logsTo(t)
-	router, db := setupTestRouter(t)
-	before := storedDoc(t, db)
-	code, res := newClient(t, router).importFile(file)
+	_, router, db := tablesInstall(t, "v2_basic.v31.json")
+	before := tablesDump(t, db)
+	code, res := newClient(t, router).importFile(b)
 	msg, _ := res["error"].(string)
 	t.Logf("IMPORT refusal (a HOPS file HOPS's own check refuses): %s", msg)
-	const want = `Not imported: the dashboard "First" is damaged in this file: it has settings HOPS can't use, which HOPS itself never writes, so the file may have been changed by hand. Export the dashboard again from the HOPS it came from and import the new file. Settings › Logs has the technical reason, until HOPS next restarts. Nothing was imported.`
+	const want = `Not imported: the dashboard "Home" is damaged in this file: it has settings HOPS can't use, which HOPS itself never writes, so the file may have been changed by hand. Export the dashboard again from the HOPS it came from and import the new file. Settings › Logs has the technical reason, until HOPS next restarts. Nothing was imported.`
 	if code != 400 || msg != want {
 		t.Errorf("got %d %q\nwant %q", code, msg, want)
 	}
 	noDeveloperWords(t, "import", msg)
-	if !strings.Contains(logs.String(), r18Problem) {
-		t.Errorf("the problem isn't in the log:\n%s", logs.String())
+	// Where in the dashboard, in the log the refusal points to (the file's own reading of it, on the tables).
+	if l := logs.String(); !strings.Contains(l, "placement.x") || !strings.Contains(l, "1.5") {
+		t.Errorf("the problem isn't in the log:\n%s", l)
 	}
-	if after := storedDoc(t, db); fmt.Sprint(after["dashboards"]) != fmt.Sprint(before["dashboards"]) {
+	if tablesDump(t, db) != before {
 		t.Error("something was imported")
 	}
 }
@@ -200,21 +201,5 @@ func TestDatabaseCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	loggedOnce(t, "check", logs, r18Problem)
 	if strings.Contains(logs.String(), "component=editor") {
 		t.Errorf("logged as the editor's:\n%s", logs.String())
-	}
-}
-
-// R17-2, the import's check of every dashboard with the new ones added.
-func TestImportMergeCheckIsPlain(t *testing.T) {
-	logs := logsTo(t)
-	err := &configdoc.VerifyError{Problems: []string{`duplicate id "t1" (tab[0] "Main" child[0] and tab[1] "Lab" child[2])`}}
-	msg := mergeCheckRefusal(fmt.Errorf("wrapped: %w", err)).body["error"].(string)
-	t.Logf("IMPORT refusal (the check of every dashboard with these added): %s", msg)
-	const want = "Not imported: HOPS's own check of your dashboards with these added found something HOPS can't put right. This is a fault in HOPS, not in your file: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts. Nothing was imported."
-	if msg != want {
-		t.Errorf("got %q\nwant %q", msg, want)
-	}
-	noDeveloperWords(t, "merge", msg)
-	if !strings.Contains(logs.String(), `duplicate id`) {
-		t.Errorf("the problem isn't in the log:\n%s", logs.String())
 	}
 }

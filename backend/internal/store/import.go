@@ -254,7 +254,7 @@ func readExport(b []byte) (*Export, error) {
 	var file Export
 	dec := json.NewDecoder(bytes.NewReader(b))
 	if err := dec.Decode(&file); err != nil {
-		return nil, importRefused(importDamaged, "reading the file: "+err.Error())
+		return nil, importRefused(damagedDashboardWords(b), "reading the file: "+err.Error())
 	}
 	if len(file.Dashboards) == 0 {
 		return nil, importRefused(importEmpty, "no dashboards")
@@ -268,6 +268,35 @@ func readExport(b []byte) (*Export, error) {
 		}
 	}
 	return &file, nil
+}
+
+// damagedDashboardWords is the refusal of the export file b that couldn't be read whole: when one dashboard of it
+// can't be read (a setting HOPS never writes, such as a tile half a step across), it is named and the reader is sent
+// to Settings › Logs for where in it (the refusal's detail, which the import logs); else the file is damaged.
+func damagedDashboardWords(b []byte) string {
+	var loose struct {
+		Content struct {
+			Dashboards []json.RawMessage `json:"dashboards"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(b, &loose) != nil {
+		return importDamaged
+	}
+	for _, raw := range loose.Content.Dashboards {
+		var d Dashboard
+		if json.Unmarshal(raw, &d) == nil {
+			continue
+		}
+		var named struct {
+			Name string `json:"name"`
+		}
+		_ = json.Unmarshal(raw, &named) // a name that isn't text reads as Untitled
+		return "not imported: the dashboard " + quotedText(nameOr(named.Name)) + " is damaged in this file: it has " +
+			"settings HOPS can't use, which HOPS itself never writes, so the file may have been changed by hand. Export " +
+			"the dashboard again from the HOPS it came from and import the new file. " + plainerr.LogsHaveReason +
+			". Nothing was imported"
+	}
+	return importDamaged
 }
 
 // importNamesFit refuses a dashboard of the file whose name, or a tab's, is longer than a save allows

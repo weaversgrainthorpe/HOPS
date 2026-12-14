@@ -20,7 +20,7 @@ sections:
     items:
       - {title: Docs, url: "https://docs.example", icon: "far fa-book"}
 `)
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 	line := `1 icon is shown in Font Awesome's solid style, because its regular style isn't in Font Awesome Free: "Docs". Nothing to do.`
 
@@ -50,8 +50,11 @@ sections:
 	}
 }
 
-// R15-6 (R29 2, R7): the file's settings HOPS doesn't know are named as the converters name them: the name in quotes,
-// the place in brackets in the list's words, never a › chain or a dotted key; the preview row and the result alike.
+// R15-6 (R29 2, R7): the file's settings HOPS doesn't know are named in the reader's words: the place in the list's
+// words (dashboard, tab, folder, tile, each name in quotes), never a › chain or a dotted key; the preview and the result
+// alike. Since phase 3.9 (b4: an older file gives the same rows as an in-place upgrade; b8b: the preview lists the
+// settings it won't keep) they aren't kept, and the lines are the upgrade's, approved in b8b; a setting's own key is
+// left to the log (R29: no keys in a message).
 func TestImportNamesUnknownSettingsInTheReadersWords(t *testing.T) {
 	var v2 map[string]any
 	if err := json.Unmarshal(unknownSizeV2(t), &v2); err != nil {
@@ -64,28 +67,52 @@ func TestImportNamesUnknownSettingsInTheReadersWords(t *testing.T) {
 	full["extra"] = "keep"
 	full["entries"].([]any)[2].(map[string]any)["custom"] = 7
 	file, _ := json.Marshal(v2)
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 
-	places := `"futureKey" (the dashboard); "slug" (the dashboard); "extra" (tab "Main", folder "Full"); "custom" (tab "Main", folder "Full", tile "C")`
-	rows := previewRows(t, c, file)
-	wantRow := `4 settings HOPS doesn't know will be kept as they are, though nothing will use them: ` + places
-	t.Logf("IMPORT line (settings HOPS doesn't know, preview row): %s", rows[0]["unknownFields"])
-	if rows[0]["unknownFields"] != wantRow {
-		t.Errorf("preview row:\n got %v\nwant %s", rows[0]["unknownFields"], wantRow)
+	result := []string{
+		`Dashboard "Home", tab "Main": the tile "C" in the folder "Full" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do.`,
+		`Dashboard "Home", tab "Main": the folder "Full" had a setting saved that HOPS doesn't know, which nothing showed, so it wasn't kept. Nothing you see has changed. Nothing to do.`,
+		`Dashboard "Home": the dashboard had 2 settings saved that HOPS doesn't know, which nothing showed, so they weren't kept. Nothing you see has changed. Nothing to do.`,
+	}
+	preview := []string{
+		`Dashboard "Home", tab "Main": the tile "C" in the folder "Full" has a setting saved that HOPS doesn't know, which nothing shows, so it won't be kept. Nothing you see will change. Nothing to do.`,
+		`Dashboard "Home", tab "Main": the folder "Full" has a setting saved that HOPS doesn't know, which nothing shows, so it won't be kept. Nothing you see will change. Nothing to do.`,
+		`Dashboard "Home": the dashboard has 2 settings saved that HOPS doesn't know, which nothing shows, so they won't be kept. Nothing you see will change. Nothing to do.`,
+	}
+	code, pre := c.importFileWith(file, map[string]string{"preview": "true"})
+	if code != 200 {
+		t.Fatalf("preview: %d %v", code, pre)
+	}
+	got := stringsOf(pre["notCarried"])
+	t.Logf("IMPORT lines (settings HOPS doesn't know, preview): %q", got)
+	if strings.Join(got, "\n") != strings.Join(preview, "\n") {
+		t.Errorf("preview:\n got %q\nwant %q", got, preview)
 	}
 	code, res := c.importFile(file)
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, res)
 	}
-	want := `Dashboard "Home": 4 settings HOPS doesn't know were kept as they were, though nothing uses them: ` + places +
-		`. Nothing you see has changed. Nothing to do.`
-	if got := stringsOf(res["unknownFields"]); len(got) != 1 || got[0] != want {
-		t.Errorf("result:\n got %q\nwant [%q]", got, want)
+	var lines []string
+	for _, l := range stringsOf(res["changesNothingToDo"]) {
+		if strings.Contains(l, "HOPS doesn't know") {
+			lines = append(lines, l)
+		}
+	}
+	if strings.Join(lines, "\n") != strings.Join(result, "\n") {
+		t.Errorf("result:\n got %q\nwant %q", lines, result)
+	}
+	for _, l := range append(got, lines...) {
+		for _, bad := range []string{"›", "futureKey", "slug", "extra", "custom", "groups.", "entries"} {
+			if strings.Contains(l, bad) {
+				t.Errorf("%q names %q", l, bad)
+			}
+		}
 	}
 }
 
-// R15-6: one nested key, in the words of the place and of what holds it.
+// R15-6: one nested key, in the words of the place and of what holds it (as Settings › Database names it for a stored
+// dashboard; the import no longer keeps such a setting: TestImportNamesUnknownSettingsInTheReadersWords).
 func TestUnknownNestedSettingIsNamedInTheReadersWords(t *testing.T) {
 	d := configdoc.Obj{"id": "d", "name": "Home", "tabs": []any{configdoc.Obj{
 		"id": "t", "name": "Main", "root": configdoc.Obj{"children": []any{configdoc.Obj{
@@ -97,15 +124,12 @@ func TestUnknownNestedSettingIsNamedInTheReadersWords(t *testing.T) {
 	if len(fs) != 1 || fs[0].Where != want {
 		t.Fatalf("got %+v, want %s", fs, want)
 	}
-	if got := unknownFieldsText(fs, true); got != `1 setting HOPS doesn't know was kept as it was, though nothing uses it: `+want+`. Nothing you see has changed. Nothing to do.` {
-		t.Errorf("line: %q", got)
-	}
 }
 
 // R15-4 (R6, R4, tenet 12): a file over the import's size limit is refused in plain words, counted in the one number
 // style.
 func TestImportTooBigSaysSettingsAndValues(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	values := "[" + strings.Repeat("1,", 250_000) + "1]"
 	code, res := newClient(t, router).importFile([]byte(values))
 	want := "Not imported: the file is more than HOPS can import: it holds more than 250,000 settings and values. Nothing was imported. " + r17TooBigNext
