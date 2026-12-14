@@ -129,7 +129,7 @@ func TestUploadedSVGServedSandboxedAndNotSniffed(t *testing.T) {
 }
 
 func TestImportRefusesOversizedDocumentsWithTheReason(t *testing.T) {
-	_, router, _ := setupTestRouterInDir(t, t.TempDir())
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json") // on the tables (phase 3.9 b12u)
 	c := newClient(t, router)
 	var laughs strings.Builder
 	laughs.WriteString("a0: &a0 [lol]\n")
