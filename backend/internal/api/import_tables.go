@@ -262,6 +262,13 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	check = append(v2Check, check...)
 	check = append(check, secretLines(p.Secrets)...) // what won't be kept, in the result's words
 	check = append(check, leftOutAddressLines(p.Addresses)...)
+	// The file's pictures as a whole first, from the file alone (review 3.6c list r13, R13-1), as the old preview said.
+	if p.PicturesUnreadable {
+		check = append(check, previewAssetsUnreadable)
+	}
+	if p.MissingListDamaged {
+		check = append(check, previewListDamaged)
+	}
 	check = append(check, lackingPicturesLine(p.Lacking)...)
 	if noFetch {
 		if n := copyBg + copyIcons; n > 0 {
@@ -354,8 +361,20 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 	missing, unused := importMissingLines(im.Missing)
 	check = append(check, missing...)
 	nothing = append(nothing, unused...)
+	// The file's pictures as a whole first (each by itself), then one line for each picture (review 3.6c list r12,
+	// R12-3), as the old import said them.
 	var filePics []string
+	if im.PicturesUnreadable {
+		filePics = append(filePics, assetsUnreadable)
+	}
+	if im.MissingListDamaged {
+		filePics = append(filePics, assetsListDamaged)
+	}
+	wholeFile := len(filePics)
 	for _, p := range im.FilePictures {
+		if im.PicturesUnreadable {
+			break // the line for the file's pictures as a whole says what shows and what to do
+		}
 		filePics = append(filePics, p.Line())
 	}
 	check = append(check, filePics...)
@@ -399,7 +418,14 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		problems++
 	}
 	say(notCarriedWords(problems, len(v2Check)))
-	if n := len(filePics); n > 0 {
+	if im.PicturesUnreadable {
+		say("HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under " + groupCheckThese)
+	}
+	if im.MissingListDamaged {
+		say("The file's list of the pictures it couldn't include is damaged, so HOPS can't say which are missing; " +
+			"what to do is listed below, under " + groupCheckThese)
+	}
+	if n := len(filePics) - wholeFile; n > 0 {
 		// The file's pictures counted by themselves, as the old import said them (review 3.6c list r12, R12-3).
 		say(counted.Words(n, "picture from the file couldn't be added", "pictures from the file couldn't be added") +
 			"; " + listedBelow(n, groupCheckThese))

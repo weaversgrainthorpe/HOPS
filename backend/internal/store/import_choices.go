@@ -92,6 +92,8 @@ type ImportPreview struct {
 	// Lacking: the file names of the pictures an older file's dashboards show that it doesn't carry (the import
 	// removes each and lists where it was used), each once, in the order first met; none for an export of this HOPS.
 	Lacking []string
+	// PicturesUnreadable, MissingListDamaged: as Imported's, from the file alone.
+	PicturesUnreadable, MissingListDamaged bool
 	// V2Settings: HOPS 2's settings in a HOPS 2 file that HOPS 3 doesn't have (the conversion's ChangeV2Setting), in
 	// the file's order, for the preview's own lines (V2SettingWords, worded as an import's); none for other files.
 	V2Settings []configdoc.V2Global
@@ -222,6 +224,7 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		leaveOutRefusedAddresses(d, &out.Addresses) // as the import leaves them out, before the count
 		out.Counts.Add(d)
 	}
+	out.PicturesUnreadable, out.MissingListDamaged = old.picsUnreadable, old.listDamaged
 	seen := map[string]bool{}
 	for _, c := range conv.Changes {
 		switch c.Kind {
@@ -231,7 +234,7 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 			c.beforeImport = true
 			out.NotKept = append(out.NotKept, c)
 		case ChangePictureMissing:
-			if ref, ok := c.Old.(string); ok && !seen[ref] {
+			if ref, ok := c.Old.(string); ok && !seen[ref] && !old.picsUnreadable {
 				seen[ref] = true
 				out.Lacking = append(out.Lacking, path.Base(ref))
 			}
@@ -511,5 +514,5 @@ func (im *importer) oldOnlyChosen(o *oldImport) (*oldImport, error) {
 		im.opts.Choices = cs
 	}
 	doc["dashboards"] = kept
-	return &oldImport{doc: doc, pics: o.pics, hops2: o.hops2}, nil
+	return &oldImport{doc: doc, pics: o.pics, hops2: o.hops2, picsUnreadable: o.picsUnreadable, listDamaged: o.listDamaged}, nil
 }

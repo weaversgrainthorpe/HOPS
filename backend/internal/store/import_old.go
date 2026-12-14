@@ -22,6 +22,11 @@ type oldImport struct {
 	pics filePictures
 	// hops2: HOPS 2's dashboards (its lines name "your HOPS 2", as the upgrade's do).
 	hops2 bool
+	// picsUnreadable: the file's pictures couldn't be read at all (not an object), so none come in; listDamaged: its
+	// list of the pictures the exporting HOPS couldn't include is damaged. The dashboards still come in, and the
+	// reader is told (Imported, ImportPreview): never a refusal of the whole file, never silent (b12l, as the old
+	// import did; review 3.6c list r11, R11-4).
+	picsUnreadable, listDamaged bool
 }
 
 // The 3.x export file's own keys around its document, and the keys inside it that carried pictures, not dashboards.
@@ -104,22 +109,43 @@ func readOldDoc(b []byte) (*oldImport, error) {
 // oldFromDoc takes the pictures out of doc (they aren't dashboards: a key nobody reads would be listed as a setting
 // HOPS doesn't know) and checks it has dashboards.
 func oldFromDoc(doc configdoc.Obj, hops2 bool) (*oldImport, error) {
-	pics := filePictures{}
+	pics, unreadable := filePictures{}, false
 	if raw, has := doc[oldAssetsKey]; has && raw != nil {
 		m, ok := raw.(map[string]any)
-		if !ok {
-			return nil, importRefused(importDamaged, fmt.Sprintf("its pictures are %T", raw))
+		if ok {
+			pics = filePictures(m)
+		} else {
+			unreadable = true // every picture the dashboards use is then removed, and the result says why
 		}
-		pics = filePictures(m)
 	}
 	// The pictures the exporting HOPS couldn't include are simply not in assets: the conversion lists each as missing.
+	damaged := missingListDamaged(doc[oldMissingKey])
 	delete(doc, oldAssetsKey)
 	delete(doc, oldMissingKey)
 	list, _ := doc["dashboards"].([]any)
 	if len(list) == 0 {
 		return nil, importRefused(importEmpty, "no dashboards")
 	}
-	return &oldImport{doc: doc, pics: pics, hops2: hops2}, nil
+	return &oldImport{doc: doc, pics: pics, hops2: hops2, picsUnreadable: unreadable, listDamaged: damaged}, nil
+}
+
+// missingListDamaged: a 3.x export's list of the pictures it couldn't include (missingAssets) is there but isn't a
+// list, or one of its entries names no picture.
+func missingListDamaged(raw any) bool {
+	if raw == nil {
+		return false
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return true
+	}
+	for _, e := range list {
+		m, _ := e.(map[string]any)
+		if p, _ := m["path"].(string); strings.TrimSpace(p) == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // filePictures is OldPictures over a 3.x export's pictures: the picture's address as the dashboards use it → its
@@ -223,6 +249,7 @@ func (im *importer) runOld(o *oldImport) error {
 	// The file's own pictures that couldn't be added are said in the import's words (import_file_pictures.go), not the
 	// upgrade's; they are still recorded as removed (recordPictures, from conv.Changes).
 	im.out.Changes, im.out.FilePictures = filePictureChanges(changes)
+	im.out.PicturesUnreadable, im.out.MissingListDamaged = o.picsUnreadable, o.listDamaged
 	if im.opts.Choices != nil && len(conv.Dashboards) != len(im.opts.Choices) {
 		return failure(importFailed, "matching the choices to the converted dashboards",
 			fmt.Errorf("%d dashboards converted for %d choices", len(conv.Dashboards), len(im.opts.Choices)))

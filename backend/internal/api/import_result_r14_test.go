@@ -43,7 +43,7 @@ const (
 )
 
 // R13-1: the file's pictures unreadable, or its list of missing pictures damaged (not a list, or an entry with no
-// path), is said by the preview, from the file alone, first among the picture lines.
+// path), is said by the preview, from the file alone, first among the picture lines. Phase 3.9 b12l: on the tables.
 func TestImportPreviewSaysTheFilesPicturesCantBeRead(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -61,7 +61,7 @@ func TestImportPreviewSaysTheFilesPicturesCantBeRead(t *testing.T) {
 		}, []string{wantPreviewListDamaged,
 			`1 picture the dashboards use isn't in the file: "lacking-r14.png". The import lists where it is used and what to do.`}},
 	} {
-		got := previewOf(t, v3FileOf(t, c.change))
+		got := tablesPreviewOf(t, tablesV3FileOf(t, c.change))
 		if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
 		}

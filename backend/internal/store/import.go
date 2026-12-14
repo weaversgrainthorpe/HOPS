@@ -95,6 +95,11 @@ type Imported struct {
 	// FilePictures: an older file's pictures the dashboards imported use that couldn't be added (not in the file, or
 	// its copy unusable), each with where it was used, in the import's own words (ImportFilePicture.Line).
 	FilePictures []ImportFilePicture
+	// PicturesUnreadable: an older file's pictures couldn't be read at all, so none came in; MissingListDamaged: its
+	// list of the pictures the exporting HOPS couldn't include is damaged, so HOPS can't say which they are. With
+	// PicturesUnreadable, FilePictures still names each picture removed, but the one line for the whole file is what
+	// the reader is told.
+	PicturesUnreadable, MissingListDamaged bool
 }
 
 // ImportUnknownCategory is a category the file uses that this HOPS doesn't have.

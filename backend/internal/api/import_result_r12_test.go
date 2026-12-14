@@ -251,30 +251,51 @@ func TestImportResultNamesWhereAPictureWasUsed(t *testing.T) {
 	}
 }
 
-// R11-4: the lines about the file's pictures as a whole say the effect and what to do.
+// R11-4: the lines about the file's pictures as a whole say the effect and what to do. Phase 3.9 b12l: on the tables,
+// through the import itself: a file whose pictures can't be read, or whose list of the pictures it couldn't include is
+// damaged, still brings its dashboards in (it was refused as damaged), and says so once, under Check these, with its
+// own sentence in the lead.
 func TestImportWholePictureLinesSayWhatToDo(t *testing.T) {
-	r, _, _ := setupTestRouterInDir(t, t.TempDir())
-	_, lines := r.restoreAssetsTracked(map[string]interface{}{"assets": "not a map"}, nil, nil)
-	failed := lines.checkThese()
-	want := "The pictures in the file couldn't be read, so none were added. Where the file used them, tiles show HOPS's " +
+	const unreadable = "The pictures in the file couldn't be read, so none were added. Where the file used them, tiles show HOPS's " +
 		"plain icon and backgrounds show what's behind them. To use them, export the dashboards again from the HOPS that " +
 		"made the file, and import that file."
-	for _, l := range failed {
-		t.Logf("IMPORT line (the file's pictures unreadable, under Check these): %s", l)
-	}
-	if len(failed) != 1 || failed[0] != want {
-		t.Errorf("unreadable:\n got %q\nwant %q", failed, want)
-	}
-	want = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they are. Where they " +
+	const listDamaged = "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which they are. Where they " +
 		"were used, HOPS shows its plain icon, or for a background what's behind it. To find them, open each imported " +
 		"dashboard and look for the plain icon; to use one, add it with Upload icons on Settings › Icons or Upload " +
 		"backgrounds on Settings › Backgrounds."
-	got := r.missingFromExport(map[string]interface{}{"missingAssets": "nope"}, nil).checkThese()
-	for _, l := range got {
-		t.Logf("IMPORT line (the file's list of missing pictures damaged, under Check these): %s", l)
-	}
-	if len(got) != 1 || got[0] != want {
-		t.Errorf("damaged list:\n got %q\nwant %q", got, want)
+	for _, c := range []struct {
+		name, want, lead string
+		change           func(cfg, tile map[string]interface{})
+	}{
+		{"the file's pictures unreadable", unreadable, "HOPS couldn't read the file's pictures, so none were added; what to do is listed below, under Check these.",
+			func(cfg, tile map[string]interface{}) {
+				tile["iconUrl"] = "/icons/x-r12.png"
+				cfg["assets"] = "not a map"
+			}},
+		{"the list of missing pictures not a list", listDamaged, "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which are missing; what to do is listed below, under Check these.",
+			func(cfg, _ map[string]interface{}) { cfg["missingAssets"] = "nope" }},
+		{"two entries with no path", listDamaged, "The file's list of the pictures it couldn't include is damaged, so HOPS can't say which are missing; what to do is listed below, under Check these.",
+			func(cfg, _ map[string]interface{}) {
+				cfg["missingAssets"] = []interface{}{map[string]interface{}{}, map[string]interface{}{"reason": "x"}}
+			}},
+	} {
+		_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+		code, res := newClient(t, router).importFile(tablesV3FileOf(t, c.change))
+		if code != 200 {
+			t.Fatalf("%s: import: %d %v", c.name, code, res)
+		}
+		failed := stringsOf(res["notCarried"])
+		for _, l := range failed {
+			t.Logf("IMPORT line (%s, under Check these): %s", c.name, l)
+		}
+		if len(failed) != 1 || failed[0] != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, failed, c.want)
+		}
+		msg := res["message"].(string)
+		t.Logf("IMPORT result (%s): %s", c.name, msg)
+		if !strings.Contains(msg, `added 1 dashboard, "First". `+c.lead) {
+			t.Errorf("%s: lead %q", c.name, msg)
+		}
 	}
 }
 
