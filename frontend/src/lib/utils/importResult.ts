@@ -4,35 +4,25 @@ import { LOGS_HAVE_REASON } from './reportWhere';
 export interface ImportResult {
   success: boolean;
   message: string;
-  /** Each picture of the file that couldn't be added and that the dashboards used, one plain line each (the server
-   * words it: name, why, where it was used and what shows there now, what to do; review 3.6c list r10, R10-7; r11,
-   * R11-2). */
-  assetsFailed?: string[];
   /** Auto-match icons was ticked but couldn't run (the cause is in Settings › Logs, never in the answer). */
   iconMatchFailed?: boolean;
-  /** Folders stored below their smallest open box, made bigger on import (one line each; nothing to do). */
-  foldersEnlarged?: string[] | null;
-  /** Tiles whose size HOPS doesn't know, now Medium (one line each; changed, nothing lost). */
-  tilesResized?: string[] | null;
   /** The pre-import backup failed (the import went through anyway). */
   warning?: string;
-  /** What another dashboard's file had that HOPS couldn't bring in (one line per kind). */
+  /** What didn't come across or needs the admin, one plain line each (the server words them): what the file had
+   * that HOPS couldn't bring in, the file's pictures that couldn't be added, the pictures it couldn't copy in. */
   notCarried?: string[] | null;
-  /** Per imported dashboard, the settings HOPS doesn't know: kept, but nothing uses them (one line each). */
-  unknownFields?: string[] | null;
   /** HOPS 2's settings in the file that need nothing (the server's store says which; review 3.6c list r10, R10-2). */
   v2NothingToDo?: string[] | null;
-  /** What the other dashboard's file had that couldn't come across and needs nothing (review 3.6c list r15, R15-1). */
+  /** What couldn't come across and needs nothing, the pictures of the file that nothing imported uses among them
+   * (review 3.6c list r15, R15-1). */
   notCarriedNothingToDo?: string[] | null;
-  /** Each picture of the file that couldn't be added but that nothing imported shows (the server words it, ending
-   * "Nothing to do."; review 3.6c list r11, R11-2; r12, R12-2; r13, R13-8). */
-  assetsUnused?: string[] | null;
   /** What was added, replaced, kept alongside (renamed) and skipped; the message says it in words, the one place the
    * dialog shows it (review 3.6c list r9, R9-3). */
   summary?: ImportSummary;
-  /** What the conversion of an older file (or another app's) changed that is worth a look (the server words them). */
+  /** What changed as it came in that is worth a look, such as a tile now Medium or a folder made bigger (the server
+   * words them). */
   changes?: string[] | null;
-  /** What the conversion changed that needs nothing (each ends "Nothing to do."). */
+  /** What changed as it came in that needs nothing, such as a setting HOPS doesn't know (each ends "Nothing to do."). */
   changesNothingToDo?: string[] | null;
   /** The tiles Auto-match icons gave an icon. */
   iconsMatched?: number;
@@ -54,8 +44,6 @@ export interface ImportPreviewRow {
   path: string;
   tabs: number;
   clash: ImportClash | null;
-  /** Which of its fields HOPS doesn't recognise (they are imported, but not used); absent when none. */
-  unknownFields?: string;
   /** What it will be called and where once added, and why, when its own name or address is taken or is a HOPS page (one sentence). */
   addsAs?: string;
   /** Its pictures on other sites that will be copied into HOPS as it is imported. */
@@ -226,15 +214,14 @@ export const ICON_MATCH_FAILED =
  * The Import dialog's lines are in three groups, by what each needs from the admin (R29 severity; review 3.6c list r9,
  * R9-1), each under its own heading (app.css .line-group), the same headings the notices use; the server's message
  * counts each group and names its heading:
- * - Check these (importProblems; the amber box): something did not come across or needs the admin: pictures that
- *   couldn't be added, Auto-match icons didn't run, what another file or HOPS 2 had that couldn't come across
- *   (notCarried), and the server's warning.
- * - You may want to look at (importNotes; no colour change): changed, nothing lost, worth a look: tiles whose size
- *   became Medium, folders made bigger.
- * - Nothing to do (importNothingToDo): kept or tidied, nothing the admin sees changed: settings HOPS doesn't know,
- *   kept as they were, HOPS 2's settings that change nothing you see (v2NothingToDo), the other dashboard's notes
- *   that need nothing (notCarriedNothingToDo), and pictures of the file that couldn't be added but that nothing
- *   imported shows (assetsUnused).
+ * - Check these (importProblems; the amber box): something did not come across or needs the admin: Auto-match icons
+ *   didn't run, what didn't come across (notCarried, the file's pictures that couldn't be added among them), and the
+ *   server's warning.
+ * - You may want to look at (importNotes; no colour change): changed, nothing lost, worth a look (changes): tiles
+ *   whose size became Medium, folders made bigger.
+ * - Nothing to do (importNothingToDo): kept or tidied, nothing the admin sees changed: what changed and needs nothing
+ *   (changesNothingToDo), HOPS 2's settings that change nothing you see (v2NothingToDo), and what couldn't come
+ *   across but needs nothing (notCarriedNothingToDo, the pictures nothing imported uses among them).
  * Every line ends with a full stop (review 3.6c list r9, R9-5).
  */
 
@@ -243,19 +230,13 @@ export const ICON_MATCH_FAILED =
  * the import's success, never as a problem (controller, 2026-12-06, review 3.6c list r5, R5-4: R29 severity).
  */
 export function importNotes(r: ImportResult): string[] {
-  return [...(r.tilesResized ?? []), ...(r.foldersEnlarged ?? []), ...(r.changes ?? [])];
+  return [...(r.changes ?? [])];
 }
 
-/** What an import kept as it was, or couldn't keep with nothing the admin sees changed (settings HOPS doesn't know;
- * HOPS 2's settings and the other dashboard's notes that need nothing; pictures nothing used). */
+/** What an import kept as it was, or couldn't keep with nothing the admin sees changed (what changed and needs
+ * nothing; HOPS 2's settings and what couldn't come across that need nothing, pictures nothing used among them). */
 export function importNothingToDo(r: ImportResult): string[] {
-  return [
-    ...(r.unknownFields ?? []),
-    ...(r.changesNothingToDo ?? []),
-    ...(r.v2NothingToDo ?? []),
-    ...(r.notCarriedNothingToDo ?? []),
-    ...(r.assetsUnused ?? [])
-  ];
+  return [...(r.changesNothingToDo ?? []), ...(r.v2NothingToDo ?? []), ...(r.notCarriedNothingToDo ?? [])];
 }
 
 /**
@@ -265,8 +246,6 @@ export function importNothingToDo(r: ImportResult): string[] {
  */
 export function importProblems(r: ImportResult): string[] {
   const out: string[] = [];
-  // One line per picture, as the server words it (review 3.6c list r10, R10-7).
-  for (const line of r.assetsFailed ?? []) out.push(line);
   if (r.iconMatchFailed) {
     out.push(ICON_MATCH_FAILED);
   }

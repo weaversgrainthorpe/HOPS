@@ -24,7 +24,7 @@ describe('more counts over 999', () => {
   // Review 3.6c list r10, R10-7 and R10-8: the server counts the pictures that couldn't be added (counted.Words, with
   // its thousands separator) and words each one; the page lists each line as it is, and nothing is "left out".
   it('1,500 pictures that couldn\'t be added are 1,500 lines, as the server words them', () => {
-    const r = { success: true, message: '', assetsFailed: Array.from({ length: 1500 }, (_, i) => `The icon "p${i}.png" couldn't be added.`) } as unknown as ImportResult;
+    const r = { success: true, message: '', notCarried: Array.from({ length: 1500 }, (_, i) => `The icon "p${i}.png" couldn't be added.`) } as unknown as ImportResult;
     const out = importProblems(r);
     expect(out.filter((l) => /^The icon "p\d+\.png" couldn't be added\.$/.test(l))).toHaveLength(1500);
     expect(out.some((l) => l.startsWith('Left out'))).toBe(false);

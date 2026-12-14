@@ -302,9 +302,6 @@
               <span class="row-name">{row.name}</span>
               <span class="row-meta">{row.path} · {countWords(row.tabs, 'tab')}</span>
             </div>
-            {#if row.unknownFields}
-              <p class="row-unknown" data-testid="import-row-unknown">{row.unknownFields}</p>
-            {/if}
             {#if row.clash}
               <fieldset class="row-choice">
                 <legend>You already have a dashboard called "{row.clash.name}" ({row.clash.path}).</legend>

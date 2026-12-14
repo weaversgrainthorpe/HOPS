@@ -3,32 +3,32 @@ import { importProblems, importNotes, importNothingToDo, previewReading, ICON_MA
 
 describe('importProblems', () => {
   it('is empty for a clean import', () => {
-    expect(importProblems({ success: true, message: 'Imported 1', assetsFailed: [] })).toEqual([]);
+    expect(importProblems({ success: true, message: 'Imported 1', notCarried: [] })).toEqual([]);
   });
 
-  // Review 3.6c list r10, R10-7: each picture that couldn't be added is the server's own plain line, shown as it is;
-  // R10-8: nothing is ever "left out" that way any more.
+  // Review 3.6c list r10, R10-7: each picture that couldn't be added is the server's own plain line, shown as it is
+  // (it comes in notCarried, with what else didn't come across); R10-8: nothing is ever "left out" that way any more.
   it('lists each failed picture as its own line, skipped icon matching and a failed backup', () => {
     const a = 'The icon "a.png" couldn\'t be added: its copy in the file is damaged. Where it was used, HOPS shows its plain icon.';
     const b = 'The background "b.jpg" couldn\'t be added: it isn\'t in the file. Where it was used, HOPS shows what\'s behind it.';
     const p = importProblems({
       success: true,
       message: 'Imported 1',
-      assetsFailed: [a, b],
+      notCarried: [a, b],
       iconMatchFailed: true,
       warning: 'Pre-update backup failed: disk full. Config saved anyway.'
     });
     expect(p).toHaveLength(4);
-    expect(p[0]).toBe(a);
-    expect(p[1]).toBe(b);
+    expect(p[1]).toBe(a);
+    expect(p[2]).toBe(b);
     expect(p.join(' ')).not.toMatch(/Left out|pictures from the file couldn't be added:/);
     // Review 3.6c list r5, R5-1: once, in plain words, with what to do; never the raw error.
-    expect(p[2]).toBe(
+    expect(p[0]).toBe(
       "Auto-match icons didn't run, because HOPS couldn't read its own icons, so the new tiles keep the icons the file gave " +
         "them. To give a tile a better icon: open its dashboard, click the pencil in the top bar, then the tile's pencil, and " +
         "click Edit icon. Settings › Logs has the technical reason, until HOPS next restarts."
     );
-    expect(p[2]).toBe(ICON_MATCH_FAILED);
+    expect(p[0]).toBe(ICON_MATCH_FAILED);
     // Review 3.6c list r9, R9-5: every line the page makes ends with a full stop.
     for (const line of p) expect(line).toMatch(/\.$/);
     expect(p[3]).toBe('Pre-update backup failed: disk full. Config saved anyway.');
@@ -38,9 +38,8 @@ describe('importProblems', () => {
   // note shown with the success, never a problem that turns the import amber.
   it('lists every folder made bigger on import as a note, not a problem', () => {
     const line = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
-    expect(importProblems({ success: true, message: 'ok', foldersEnlarged: [line] })).toEqual([]);
-    expect(importNotes({ success: true, message: 'ok', foldersEnlarged: [line] })).toEqual([line]);
-    expect(importNotes({ success: true, message: 'ok', foldersEnlarged: null })).toEqual([]);
+    expect(importProblems({ success: true, message: 'ok', changes: [line] })).toEqual([]);
+    expect(importNotes({ success: true, message: 'ok', changes: [line] })).toEqual([line]);
   });
 
   it('lists what another dashboard\'s file had that could not be carried over', () => {
@@ -52,26 +51,26 @@ describe('importProblems', () => {
     expect(importProblems({ success: true, message: 'ok', notCarried: null })).toEqual([]);
   });
 
-  // Review 3.6c list r9, R9-1 (R29 severity): three groups by what each line needs from the admin. Settings HOPS
-  // doesn't know were kept and nothing visible changed: Nothing to do, never a problem that turns the import amber.
-  // Tiles whose size HOPS doesn't know became Medium: changed, nothing lost: You may want to look at.
+  // Review 3.6c list r9, R9-1 (R29 severity): three groups by what each line needs from the admin. A setting HOPS
+  // doesn't know, with nothing visible changed: Nothing to do, never a problem that turns the import amber. Tiles
+  // whose size HOPS doesn't know became Medium: changed, nothing lost: You may want to look at.
   it('sorts each line into Check these, You may want to look at or Nothing to do', () => {
-    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: "mood" (tab "Main"). Nothing you see has changed. Nothing to do.';
+    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know wasn\'t kept: "mood" (tab "Main"). Nothing you see has changed. Nothing to do.';
     const tile = 'The tile "A" on dashboard "Home" (was "custom") is now Medium.';
     const folder = 'Dashboard "Home", tab "Apps": the folder "Media" was too narrow for HOPS 3.2, so it is now wider. Nothing was lost. Nothing to do, but you may want to look at its tab and tidy it.';
-    const r = { success: true, message: 'ok', unknownFields: [unknown], tilesResized: [tile], foldersEnlarged: [folder] };
+    const r = { success: true, message: 'ok', changesNothingToDo: [unknown], changes: [tile, folder] };
     expect(importProblems(r)).toEqual([]);
     expect(importNotes(r)).toEqual([tile, folder]);
     expect(importNothingToDo(r)).toEqual([unknown]);
-    expect(importNothingToDo({ success: true, message: 'ok', unknownFields: null })).toEqual([]);
+    expect(importNothingToDo({ success: true, message: 'ok', changesNothingToDo: null })).toEqual([]);
   });
 
   // Review 3.6c list r10, R10-2: a HOPS 2 setting that needs nothing (the server says which) is under Nothing to do,
-  // after the settings HOPS doesn't know, never a problem that turns the import amber.
+  // after what changed and needs nothing, never a problem that turns the import amber.
   it('puts HOPS 2 settings that need nothing under Nothing to do', () => {
-    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know was kept as it was, though nothing uses it: "mood" (the dashboard). Nothing you see has changed. Nothing to do.';
+    const unknown = 'Dashboard "Garage": 1 setting HOPS doesn\'t know wasn\'t kept: "mood" (the dashboard). Nothing you see has changed. Nothing to do.';
     const hotkey = 'Settings: HOPS 2\'s "Search hotkey" was "k". HOPS 3 always opens Search with the / key, so "k" no longer does. Nothing to do.';
-    const r = { success: true, message: 'ok', unknownFields: [unknown], v2NothingToDo: [hotkey], notCarried: [] };
+    const r = { success: true, message: 'ok', changesNothingToDo: [unknown], v2NothingToDo: [hotkey], notCarried: [] };
     expect(importProblems(r)).toEqual([]);
     expect(importNothingToDo(r)).toEqual([unknown, hotkey]);
     expect(importNothingToDo({ success: true, message: 'ok', v2NothingToDo: null })).toEqual([]);
@@ -150,10 +149,10 @@ describe('previewReading', () => {
   it('puts pictures nothing used under Nothing to do', () => {
     const hotkey = 'Settings: HOPS 2\'s "Search hotkey" was "k". HOPS 3 always opens Search with the / key, so "k" no longer does. Nothing to do.';
     const lonely = 'The icon "lonely.png" couldn\'t be added: its copy in the file is damaged. Nothing you imported uses it, so nothing you see is missing. Nothing to do.';
-    const r = { success: true, message: 'ok', v2NothingToDo: [hotkey], assetsUnused: [lonely], assetsFailed: [] };
+    const r = { success: true, message: 'ok', v2NothingToDo: [hotkey], notCarriedNothingToDo: [lonely], notCarried: [] };
     expect(importProblems(r)).toEqual([]);
     expect(importNothingToDo(r)).toEqual([hotkey, lonely]);
-    expect(importNothingToDo({ success: true, message: 'ok', assetsUnused: null })).toEqual([]);
+    expect(importNothingToDo({ success: true, message: 'ok', notCarriedNothingToDo: null })).toEqual([]);
   });
 });
 
