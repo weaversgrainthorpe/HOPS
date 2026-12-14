@@ -6,13 +6,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
-import { seedDashboard } from '../helpers';
+import { seedDashboard, uniquePng } from '../helpers';
 
 // A restore in a REAL browser and server (3.6b browser review S10): a working restore through the dialog, with its
 // pinned safety backup; one refused because the safety backup can't be made (nothing changes, said in red); and
 // one that fails when HOPS restarts (HOPS goes on with its data, says which backup and which step, with Details,
 // and lists the backup's unpacked copy with Download and Delete); and a backup HOPS 3.1 made, added from a file and
-// converted as it is restored (Task 199). It starts its own HOPS on its own data folder (a
+// converted as it is restored (Task 199); and a factory reset pressed on Settings › Factory reset (3.9 b12), whose
+// pinned safety backup is listed the same way. It starts its own HOPS on its own data folder (a
 // restore restarts the server, which the shared test server can't survive). Synthetic data only.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -45,7 +46,7 @@ async function stopServer() {
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('restoring a backup', () => {
+test.describe('restoring a backup, and a factory reset', () => {
 	let ctx: BrowserContext;
 	let page: Page;
 	const backupsDialog = () => page.locator('#backups');
@@ -307,5 +308,42 @@ c.close()
 		} finally {
 			fs.rmSync(dir, { recursive: true });
 		}
+	});
+
+	test('a factory reset leaves only Sample 3.2 and Admin tools 3.2, keeps your icon, and lists its pinned safety backup', async () => {
+		await seedDashboard(page, ctx, 'Gone after the reset', '/gone-after-reset', [{ stopsStatusChecks: false, id: 'gone-tab', name: 'Main', items: [] }]);
+		const up = await page.request.post('/api/icons/upload', {
+			headers: await csrf(),
+			multipart: { name: 'Kept through the reset', file: { name: 'kept.png', mimeType: 'image/png', buffer: uniquePng() } }
+		});
+		expect(up.status(), await up.text()).toBe(200);
+		const iconRef = ((await up.json()) as { entry: { ref: string } }).entry.ref;
+		const before = new Set((await list()).backups.map((b) => b.name));
+
+		await page.goto('/settings/reset');
+		await page.getByRole('button', { name: 'Factory reset', exact: true }).click();
+		const ask = page.getByRole('dialog', { name: 'Reset all dashboards to the starting ones?' });
+		await ask.getByRole('button', { name: 'Reset all dashboards', exact: true }).click();
+		await expect(page.locator('.toast', { hasText: 'Reset the dashboards to Sample 3.2 and Admin tools 3.2' })).toBeVisible();
+
+		// Settings › Dashboards lists only the two starting dashboards (Admin tools 3.2 with its Admin only mark).
+		await page.goto('/settings/dashboards');
+		const rows = page.locator('[data-dashboard-row] .row-title');
+		await expect(rows).toHaveText(['Sample 3.2', 'Admin tools 3.2 Admin only']);
+
+		// Your icon is still on Settings › Icons.
+		await page.goto('/settings/icons');
+		const icons = page.getByRole('list', { name: 'Icons', exact: true });
+		await expect(icons).toBeVisible();
+		await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Kept through the reset');
+		await expect(icons.locator(`:scope > li[data-picture-ref="${iconRef}"]`)).toBeVisible();
+
+		// Settings › Backups lists the pinned "Before a factory reset" backup.
+		const made = (await list()).backups.filter((b) => !before.has(b.name));
+		expect(made.map((b) => b.reason), 'one new backup, the safety backup before the reset').toEqual(['before-factory-reset']);
+		await openBackups();
+		const row = backupsDialog().locator(`[data-backup-name="${made[0].name}"]`);
+		await expect(row.locator('.backup-meta')).toContainText('Before a factory reset');
+		await expect(row.getByTestId('backup-pinned')).toBeVisible();
 	});
 });
