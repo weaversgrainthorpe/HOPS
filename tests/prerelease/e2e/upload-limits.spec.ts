@@ -134,7 +134,6 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 	const big = (name: string, mimeType: string) => ({ name, mimeType, buffer: Buffer.alloc(Math.round(1.5 * MB), 0x20) });
 
 	test('the server refuses each oversize upload (413) with the limit and the size', async ({ page, context }) => {
-		test.skip(true, 'importing a dashboard file is refused in the look-only preview before its size is checked, until import moves over (phase 3.9)'); // weakened-test: allow refused by the look-only preview until phase 3.9
 		for (const k of Object.values(KEYS)) await limitTo1MB(page, k);
 		const csrf = await getCsrfToken(context);
 		const cases: [string, string, string][] = [
