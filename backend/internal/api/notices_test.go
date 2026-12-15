@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -86,11 +87,23 @@ func statusFixture(t *testing.T) string {
 
 // Status checks raise no notice, whatever the gates and tiles say: the
 // model needs no announcement and a blocked tile is reported on the settings
-// page instead.
+// page instead. On the tables, the upgrade of this data raises exactly one
+// notice, the upgrade's report, and none of its lines is about status checks.
 func TestNotices_NoStatusCheckNotice(t *testing.T) {
-	router, _ := setupOldHarnessForB5eSeeded(t, statusFixture(t))
+	router, _ := setupTestRouterSeeded(t, statusFixture(t))
 	c := newClient(t, router)
-	if ns := noticesOf(t, getView(t, c)); len(ns) != 0 {
-		t.Errorf("notices = %v, want none", ns)
+	ns := noticesOf(t, getView(t, c))
+	if len(ns) != 1 || ns[0]["kind"] != "upgrade-changes" || ns[0]["report"] != true {
+		t.Fatalf("notices = %v, want exactly the upgrade's report", ns)
+	}
+	lines, ok := ns[0]["lines"].([]interface{})
+	if !ok || len(lines) == 0 {
+		t.Fatalf("the upgrade's report has no lines: %v", ns[0])
+	}
+	for _, l := range lines {
+		text, _ := l.(map[string]interface{})["text"].(string)
+		if text == "" || strings.Contains(strings.ToLower(text), "status check") {
+			t.Errorf("report line %q: want words, and none about status checks", text)
+		}
 	}
 }
