@@ -32,19 +32,19 @@ func firstTile(t *testing.T, d map[string]interface{}) map[string]interface{} {
 func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	tile := firstTile(t, d)
 	tile["name"] = "Plex"
 	tile["mystery"] = 1
-	before := storedRaw(db)
+	before := storedRawOldForB5e(db)
 	code, resp := v3Put(c, "d1", d, d["revision"])
 	msg, _ := resp["error"].(string)
 	if code != 400 || !strings.Contains(msg, `tile "Plex"`) || !strings.Contains(msg, "mystery") ||
 		!strings.HasPrefix(msg, "Not saved: HOPS doesn't recognise these fields: ") || !strings.HasSuffix(msg, ". Remove them and save again.") {
 		t.Fatalf("got %d %v", code, resp)
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Error("a refused save changed the stored document")
 	}
 }
@@ -52,7 +52,7 @@ func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
 func TestPutDashboard_RefusesSeveralAndCapsList(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	tile := firstTile(t, d)
 	for i := 0; i < 13; i++ {
@@ -69,7 +69,7 @@ func TestPutDashboard_RefusesSeveralAndCapsList(t *testing.T) {
 func TestPutDashboard_TransientKeysNeverTrigger(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	d["notices"] = []any{"x"}
 	d["layout"] = map[string]any{"a": 1}
@@ -84,8 +84,8 @@ func TestPutDashboard_TransientKeysNeverTrigger(t *testing.T) {
 func TestPutDashboard_StoredUnknownDoesNotBlock(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	doc := storedDoc(t, db)
+	seedOldForB5e(t, db)
+	doc := storedDocOldForB5e(t, db)
 	storedDashboards(doc)["d1"]["foo"] = "kept"
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestPutDashboard_StoredUnknownDoesNotBlock(t *testing.T) {
 	if code, resp := v3Put(c, "d1", d, d["revision"]); code != 200 {
 		t.Fatalf("got %d %v", code, resp)
 	}
-	if got := storedDashboards(storedDoc(t, db))["d1"]; got["foo"] != "kept" || got["name"] != "Renamed" {
+	if got := storedDashboards(storedDocOldForB5e(t, db))["d1"]; got["foo"] != "kept" || got["name"] != "Renamed" {
 		t.Errorf("stored = foo %v name %v", got["foo"], got["name"])
 	}
 }
@@ -147,7 +147,7 @@ func TestPutDashboard_UIPayloadRoundTrips(t *testing.T) {
 func TestPutDashboard_UnknownSettingsKeyRefused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	d["settings"] = map[string]any{"nonsense": true}
 	code, resp := v3Put(c, "d1", d, d["revision"])

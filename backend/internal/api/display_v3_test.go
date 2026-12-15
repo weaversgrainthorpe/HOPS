@@ -27,7 +27,7 @@ func displayOf(t *testing.T, view map[string]interface{}, id string) map[string]
 func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 
 	// Inherit: the global default (true).
 	if got := displayOf(t, getView(t, c), "d1")["animatedFolderBackgrounds"]; got != true {
@@ -49,7 +49,7 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("put: %d %v", code, resp)
 	}
-	if _, has := storedDashboards(storedDoc(t, db))["d1"]["display"]; has {
+	if _, has := storedDashboards(storedDocOldForB5e(t, db))["d1"]["display"]; has {
 		t.Fatal("display was stored")
 	}
 	// The write response's layout carries display too (computed, not echoed).
@@ -109,7 +109,7 @@ func TestImport_DropsDisplay(t *testing.T) {
 func TestGetConfig_DisplayAnimationsFollowsTheGlobalSetting(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	if got := displayOf(t, getView(t, c), "d1")["animations"]; got != "on" {
 		t.Fatalf("default: animations = %v, want on", got)
 	}
@@ -130,7 +130,7 @@ func TestGetConfig_DisplayAnimationsFollowsTheGlobalSetting(t *testing.T) {
 func TestGetConfig_DisplayStickyBarsFollowsTheGlobalSetting(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	if got := displayOf(t, getView(t, c), "d1")["stickyBars"]; got != true {
 		t.Fatalf("default: stickyBars = %v, want true", got)
 	}
@@ -160,7 +160,7 @@ func TestGetConfig_DisplayStickyBarsFollowsTheGlobalSetting(t *testing.T) {
 func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	anon := func(path string) map[string]interface{} {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -205,7 +205,7 @@ func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
 func TestPublicConfigCarriesDateStyle(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	anon := func(path string) map[string]interface{} {
 		t.Helper()
 		w := httptest.NewRecorder()

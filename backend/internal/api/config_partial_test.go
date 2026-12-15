@@ -3,7 +3,6 @@ package api
 import (
 	"compress/gzip"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -15,26 +14,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
-
-// seedTwo stores two dashboards, d1 at /first (order 1) and d2 at /second
-// (order 0), plus the showcase: d2 is first in display order.
-func seedTwo(t *testing.T, db *sql.DB) {
-	t.Helper()
-	a, b := legacyDash("First"), legacyDash("Second")
-	a["path"], a["order"] = "/first", 1
-	b["id"], b["path"], b["order"] = "d2", "/second", 0
-	b["tabs"].([]interface{})[0].(map[string]interface{})["id"] = "t2"
-	b["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["id"] = "g2"
-	b["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})["id"] = "e2"
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{a, b}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	addShowcase(t, db)
-}
 
 func anonGet(h http.Handler, path string, hdr map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("GET", path, nil)
@@ -67,7 +46,7 @@ func dashByID(v map[string]interface{}) map[string]map[string]interface{} {
 
 func TestConfigPartial_IndexPlusOne(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
-	seedTwo(t, db)
+	seedTwoOldForB5e(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	code, part := anonJSON(t, router, "/api/config?dashboard=/first")
 	if code != 200 {
@@ -135,7 +114,7 @@ func TestConfigPartial_IndexPlusOne(t *testing.T) {
 
 func TestConfigPartial_SameVisibilityAsFull(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
-	seedTwo(t, db)
+	seedTwoOldForB5e(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	_, part := anonJSON(t, router, "/api/config?dashboard=first")
 	names := func(v map[string]interface{}) map[string]interface{} {
@@ -160,7 +139,7 @@ func TestConfigPartial_SameVisibilityAsFull(t *testing.T) {
 
 func TestConfigPartial_UnknownDashboard(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
-	seedTwo(t, db)
+	seedTwoOldForB5e(t, db)
 	code, v := anonJSON(t, router, "/api/config?dashboard=nope")
 	if code != 200 || v["missing"] != "nope" {
 		t.Fatalf("%d missing=%v", code, v["missing"])
@@ -174,7 +153,7 @@ func TestConfigPartial_UnknownDashboard(t *testing.T) {
 
 func TestConfigDashboard_One(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
-	seedTwo(t, db)
+	seedTwoOldForB5e(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	code, one := anonJSON(t, router, "/api/config/dashboard/d1")
 	if code != 200 {
@@ -240,7 +219,7 @@ func TestConfigDashboard_MatchesIDNotPath(t *testing.T) {
 // the same names, through the light reads as through /api/config.
 func TestConfigPartial_SignedOutSeesTheSameDashboards(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
-	seedTwo(t, db)
+	seedTwoOldForB5e(t, db)
 	code, whole := anonJSON(t, router, "/api/config")
 	if code != 200 {
 		t.Fatalf("/api/config: %d", code)
@@ -278,7 +257,7 @@ func TestConfigPartial_SignedOutSeesTheSameDashboards(t *testing.T) {
 
 func TestConfigPartial_Gzip(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
-	seedTwo(t, db)
+	seedTwoOldForB5e(t, db)
 	for _, p := range []string{"/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
 		w := anonGet(router, p, map[string]string{"Accept-Encoding": "gzip"})
 		if w.Header().Get("Content-Encoding") != "gzip" {
@@ -321,7 +300,7 @@ func TestConfigPartial_MigrationGuard(t *testing.T) {
 // index entry carries it, unchanged.
 func TestConfigIndex_CarriesHeader(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
-	seedTwo(t, db)
+	seedTwoOldForB5e(t, db)
 	c := newClient(t, router)
 	d := v3Body(t, c, "d2")
 	d["header"] = map[string]interface{}{"centerTitle": "Lab bench", "showLeft": false}
@@ -341,7 +320,7 @@ func TestConfigIndex_CarriesHeader(t *testing.T) {
 // taken after the change must not pass as matching an index read before it.
 func TestConfigRevision_FollowsGlobalDisplay(t *testing.T) {
 	r, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
-	seedTwo(t, db)
+	seedTwoOldForB5e(t, db)
 	rev := func() string {
 		_, light := anonJSON(t, h, "/api/config?dashboard=first")
 		_, one := anonJSON(t, h, "/api/config/dashboard/d1")

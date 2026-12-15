@@ -34,7 +34,7 @@ func TestARenamingMigrationShowsNoBanner(t *testing.T) {
 			t.Fatalf("a notice speaks of internal names: %q", text)
 		}
 	}
-	assertUniqueIDs(t, storedDoc(t, db)) // they were told apart
+	assertUniqueIDs(t, storedDocOldForB5e(t, db)) // they were told apart
 }
 
 func TestGetConfig_NoMigrationNoticesWithoutRenames(t *testing.T) {

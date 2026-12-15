@@ -33,7 +33,7 @@ func TestReadmeDashboardPutWorksAsWritten(t *testing.T) {
 
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	code, one := c.do("GET", "/api/config/dashboard/d1", nil)
 	if code != 200 {
 		t.Fatalf("GET /api/config/dashboard/d1: %d %v", code, one)

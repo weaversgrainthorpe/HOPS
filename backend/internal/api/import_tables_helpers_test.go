@@ -67,15 +67,6 @@ func (c *apiClient) export(query string) []byte {
 	return body
 }
 
-func storedDoc(t *testing.T, db *sql.DB) configdoc.Obj {
-	t.Helper()
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return doc
-}
-
 func dashList(doc configdoc.Obj) []configdoc.Obj {
 	var out []configdoc.Obj
 	l, _ := doc["dashboards"].([]any)

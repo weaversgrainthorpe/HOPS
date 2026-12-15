@@ -15,7 +15,7 @@ import (
 func TestPartyCycleFlagFollowsTheBuild(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	v := getView(t, c)
 	got, has := v["partyCycle"]
 	if has != partyCycle {

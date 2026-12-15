@@ -94,7 +94,7 @@ func TestSaveRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	logs := logsTo(t)
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	before := storedDashJSON(t, db, "d1")
 	d := v3Body(t, c, "d1")
 	halfStep(d)
@@ -119,7 +119,7 @@ func TestSaveRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 func TestSaveRefusalInPlainWordsIsShownAsItIs(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 48, "h": 6}

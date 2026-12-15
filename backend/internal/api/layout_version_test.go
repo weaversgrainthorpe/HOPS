@@ -42,8 +42,8 @@ func assertCurrentDashboard(t *testing.T, d configdoc.Obj) {
 func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
 
 	saveBody := func() map[string]interface{} {
 		d := v3Body(t, c, "d1")
@@ -71,7 +71,7 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 		{"save, layoutVersion as a string", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", fmt.Sprint(configdoc.LayoutVersion))},
 		{"save, layoutVersion null", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", nil)},
 	}
-	before := storedRaw(db)
+	before := storedRawOldForB5e(db)
 	for _, tc := range cases {
 		code, resp := c.do(tc.method, tc.path, tc.body)
 		if code != 409 {
@@ -88,7 +88,7 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 		if resp["layoutVersion"] != float64(configdoc.LayoutVersion) {
 			t.Errorf("%s: layoutVersion %v, want %d", tc.name, resp["layoutVersion"], configdoc.LayoutVersion)
 		}
-		if storedRaw(db) != before {
+		if storedRawOldForB5e(db) != before {
 			t.Fatalf("%s: a refused write changed the stored document", tc.name)
 		}
 	}
@@ -101,7 +101,7 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 func TestGetConfig_CarriesLayoutVersion(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	v := getView(t, c)
 	if v["layoutVersion"] != float64(configdoc.LayoutVersion) {
 		t.Errorf("GET /api/config layoutVersion = %v, want %d", v["layoutVersion"], configdoc.LayoutVersion)
@@ -283,7 +283,7 @@ func TestNewDashboard_IsCurrentForm(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("create: %d %v", code, resp)
 	}
-	d := storedDash(t, db, resp["id"].(string))
+	d := storedDashOldForB5e(t, db, resp["id"].(string))
 	assertCurrentDashboard(t, d)
 	tab := d["tabs"].([]any)[0].(configdoc.Obj)
 	if _, has := tab["layout"]; has {

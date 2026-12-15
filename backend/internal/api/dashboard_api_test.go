@@ -82,17 +82,24 @@ func legacyDash(name string) map[string]interface{} {
 	}
 }
 
-// seed replaces the stored dashboards with d1 (revision 1): legacyDash
-// migrated to v3, written straight to the stored document.
+// seed puts dashboard d1 (legacyDash "First", revision 1) into the tables of a test HOPS that has no dashboards
+// yet, converted as an upgrade converts a released document (seedTables).
 func seed(t *testing.T, db *sql.DB) {
 	t.Helper()
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
-	if err != nil {
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM dashboards`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
+	if n != 0 {
+		t.Fatalf("seed is for a HOPS with no dashboards yet; it has %d", n)
 	}
+	seedTables(t, db, configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+}
+
+// addD2 puts dashboard d2 (legacyDashWithID "Second", revision 1) into the tables, after the others.
+func addD2(t *testing.T, db *sql.DB) {
+	t.Helper()
+	seedTables(t, db, configdoc.Obj{"dashboards": []any{legacyDashWithID("d2", "Second")}})
 }
 
 func getView(t *testing.T, c *apiClient) map[string]interface{} {
@@ -107,7 +114,7 @@ func getView(t *testing.T, c *apiClient) map[string]interface{} {
 func TestGetConfig_ReturnsV3Dashboards(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	v := getView(t, c)
 	if v["schemaVersion"] != float64(3) {
 		t.Fatalf("schemaVersion = %v", v["schemaVersion"])
@@ -179,7 +186,7 @@ func TestPutDashboard_MigrationFailedLeavesRowUntouched(t *testing.T) {
 func TestPutDashboard_BumpsRevision(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	d["name"] = "Renamed"
 	code, resp := v3Put(c, "d1", d, 1)
@@ -199,7 +206,7 @@ func TestPutDashboard_BumpsRevision(t *testing.T) {
 func TestPutDashboard_StaleRevisionConflicts(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	first := v3Body(t, c, "d1")
 	first["name"] = "First save"
 	if code, r := v3Put(c, "d1", first, 1); code != 200 {
@@ -226,7 +233,7 @@ func TestPutDashboard_StaleRevisionConflicts(t *testing.T) {
 func TestDashboardSettings_RoundTripAndValidation(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 
 	code, resp := c.do("GET", "/api/dashboards/d1/settings", nil)
 	ov := resp["overrides"].(map[string]interface{})
@@ -290,33 +297,10 @@ func TestUnreadableStoredConfigIs500(t *testing.T) {
 	}
 }
 
-// addD2 appends dashboard d2 (legacyDashWithID migrated to v3, revision 1)
-// to the stored document.
-func addD2(t *testing.T, db *sql.DB) {
-	t.Helper()
-	conv, err := configdoc.ConvertDashboardV2(legacyDashWithID("d2", "Second"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc := storedDoc(t, db)
-	doc["dashboards"] = append(doc["dashboards"].([]any), conv)
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func storedRaw(db interface {
-	QueryRow(string, ...any) *sql.Row
-}) string {
-	var s string
-	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&s)
-	return s
-}
-
 func TestDashboardSettings_MergeAndNullReset(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7, "statusCheckTimeoutSeconds": 3}, 1)
 	code, resp := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 8}, 2)
 	if code != 200 {
@@ -338,7 +322,7 @@ func TestDashboardSettings_MergeAndNullReset(t *testing.T) {
 func TestStoredRevisionUnreadableIs500(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	db.Exec(`UPDATE config SET data = json_remove(data, '$.dashboards[0].revision') WHERE id = 1`)
 	for _, tc := range []struct{ m, p string }{
 		{"GET", "/api/config"}, {"GET", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1"},
@@ -357,7 +341,7 @@ func TestStoredRevisionUnreadableIs500(t *testing.T) {
 func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	long := strings.Repeat("é", MaxDashboardNameRunes+1)
 	ok := strings.Repeat("é", MaxDashboardNameRunes)
 
@@ -390,7 +374,7 @@ func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
 func TestPutDashboard_RefusesLessThanAWholeDashboard(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
 
@@ -420,18 +404,4 @@ func TestPutDashboard_RefusesLessThanAWholeDashboard(t *testing.T) {
 	if code, resp := v3Put(c, "d1", empty, 1); code != 200 {
 		t.Fatalf("tabs: [] refused: %d %v", code, resp)
 	}
-}
-
-// storedDash is dashboard id of the stored old document.
-func storedDash(t *testing.T, db *sql.DB, id string) configdoc.Obj {
-	t.Helper()
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, ok := storedDashboards(doc)[id]
-	if !ok {
-		t.Fatalf("dashboard %s missing", id)
-	}
-	return d
 }

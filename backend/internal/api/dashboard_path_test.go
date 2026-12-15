@@ -39,15 +39,15 @@ func TestNormPath_StripsEveryLeadingSlash(t *testing.T) {
 func TestCreateDashboard_RejectsUnsafePath(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	before := storedRaw(db)
+	seedOldForB5e(t, db)
+	before := storedRawOldForB5e(db)
 	for _, p := range badDashboardPaths {
 		code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Bad Dash", "path": p})
 		if code != 400 || !strings.Contains(resp["error"].(string), "address") {
 			t.Errorf("%q: %d %v", p, code, resp)
 		}
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("rejected creates changed the stored doc")
 	}
 }
@@ -55,7 +55,7 @@ func TestCreateDashboard_RejectsUnsafePath(t *testing.T) {
 func TestPutDashboard_RejectsUnsafePath(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	for _, p := range badDashboardPaths {
 		d := v3Body(t, c, "d1")
 		d["name"] = "Bad Dash"
@@ -233,7 +233,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 	t.Run("direct PUT still refuses", func(t *testing.T) {
 		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
-		seed(t, db)
+		seedOldForB5e(t, db)
 		d := v3Body(t, c, "d1")
 		d["path"] = "/settings"
 		code, resp := v3Put(c, "d1", d, 1)

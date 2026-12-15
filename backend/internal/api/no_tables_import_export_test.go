@@ -11,7 +11,7 @@ import (
 // back to the old copy.
 func TestImportExportResetWithoutTablesArePlain500(t *testing.T) {
 	h, db := setupOldHarnessForB5e(t)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	before := storedDocJSON(t, db)
 	c := newClient(t, h)
 	logs := logsTo(t)

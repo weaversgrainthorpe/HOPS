@@ -196,7 +196,7 @@ func TestImport_UnsafeIconURLRefused(t *testing.T) {
 func TestSave_UnsafeIconURL(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	folder, tile := seededFolderAndTile(d)
 	tile["iconUrl"] = "javascript:alert(1)"
@@ -217,7 +217,7 @@ func TestSave_UnsafeIconURL(t *testing.T) {
 func TestSave_NewWebPictureRefused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 
 	d := v3Body(t, c, "d1")
 	folder, tile := seededFolderAndTile(d)
@@ -234,13 +234,13 @@ func TestSave_NewWebPictureRefused(t *testing.T) {
 	if code != 400 || !strings.Contains(msg, `folder "`+folder["name"].(string)+`"`) || !strings.Contains(msg, "Settings › Backgrounds, click From address") {
 		t.Fatalf("save adding a web-address background: %d %v, want 400 naming the folder and From address", code, resp)
 	}
-	if strings.Contains(fmt.Sprint(storedDoc(t, db)), "cdn.example.com") || strings.Contains(fmt.Sprint(storedDoc(t, db)), "192.0.2.7") {
+	if strings.Contains(fmt.Sprint(storedDocOldForB5e(t, db)), "cdn.example.com") || strings.Contains(fmt.Sprint(storedDocOldForB5e(t, db)), "192.0.2.7") {
 		t.Fatal("a refused save stored the web address")
 	}
 
 	// Task 195: one already stored (put in by hand) is refused too: no "already stored" allowance, so
 	// it can't spread by a save, a move or a copy (Check database finds and removes it).
-	doc := storedDoc(t, db)
+	doc := storedDocOldForB5e(t, db)
 	textNode(doc, 0, "tile")["iconUrl"] = "https://cdn.example.com/kept.png"
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
@@ -257,8 +257,8 @@ func TestSave_NewWebPictureRefused(t *testing.T) {
 func TestSave_UnsafeIconURLKeptWhileUnchanged(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	doc := storedDoc(t, db)
+	seedOldForB5e(t, db)
+	doc := storedDocOldForB5e(t, db)
 	textNode(doc, 0, "tile")["iconUrl"] = "icons/old-relative.png"
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)

@@ -52,7 +52,7 @@ func TestExportImport_KeepsTextColourAndFolderDescription(t *testing.T) {
 func TestSave_RefusesUnknownTextColour(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	kids := d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})["children"].([]interface{})
 	folder := kids[0].(map[string]interface{})

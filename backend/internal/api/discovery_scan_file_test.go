@@ -29,10 +29,11 @@ import (
 // a real DNS server; nothing listens on the loopback ports used, and no test scan sends anything onto the LAN
 // (lan_off_test.go).
 
-// fileCheckRouter is latestScanRouter's test HOPS with its discovery engine as made, and the old discovery database.
+// fileCheckRouter is latestScanRouter's test HOPS with its discovery engine as made, and the harness's own
+// database (hops.db as start-up hands it to the router), where no old scan may be written.
 func fileCheckRouter(t *testing.T) (*Router, *apiClient, store.ScanSink, *sql.DB) {
 	t.Helper()
-	r, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
+	r, h, db := setupTestRouterInDir(t, t.TempDir())
 	t.Cleanup(r.discoveryOrch.Stop)
 	tables := testScanSink(t, r.settings)
 	r.storeDB = tables.DB
@@ -102,9 +103,9 @@ func TestAFileCheckIsStartedByItsRunAndAnswersTheLatestScan(t *testing.T) {
 	if latestRead(t, c)["source"] != "file" {
 		t.Error("the latest scan isn't the check")
 	}
-	// No old scan row: the check is the run's only.
-	if n := countRows(t, old, `SELECT COUNT(*) FROM scans`); n != 0 {
-		t.Errorf("%d old scan rows written", n)
+	// No old scan table, so no old scan row: the check is the run's only, kept where the tables keep scans.
+	if n := countRows(t, old, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'scans'`); n != 0 {
+		t.Errorf("the old scans table was made in hops.db (%d)", n)
 	}
 	// Only POST.
 	if w := c.rawReq(http.MethodGet, "/api/discovery/scan/file", nil, ""); w.Code != http.StatusMethodNotAllowed {

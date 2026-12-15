@@ -49,14 +49,11 @@ func scanRouter(t *testing.T, handler http.HandlerFunc) (*Router, http.Handler, 
 	return r, h, storeDB
 }
 
-// seedScanFixture saves the dashboards of configJSON into the tables of storeDB, converted as an upgrade would
-// (store.ConvertAndSave), so Check all links reads them where HOPS keeps them.
-func seedScanFixture(t *testing.T, storeDB *sql.DB, configJSON string) {
+// seedTables saves the dashboards of doc (a stored document of any released form) into the tables of storeDB,
+// after those already there, converted as an upgrade would (store.ConvertAndSave): the one way a test puts
+// dashboards in after its HOPS has started.
+func seedTables(t *testing.T, storeDB *sql.DB, doc configdoc.Obj) {
 	t.Helper()
-	var doc configdoc.Obj
-	if err := json.Unmarshal([]byte(configJSON), &doc); err != nil {
-		t.Fatalf("fixture json: %v", err)
-	}
 	pics := store.NewPictures(filepath.Join(t.TempDir(), "pictures"))
 	if err := pics.WithPictures(t.Context(), storeDB, func(tx *sql.Tx, add *store.Adder) error {
 		_, _, err := store.ConvertAndSave(t.Context(), tx, add, doc, noScanPictures{})

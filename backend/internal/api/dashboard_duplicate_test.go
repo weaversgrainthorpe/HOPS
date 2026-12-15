@@ -61,8 +61,8 @@ func withoutIDs(t *testing.T, d configdoc.Obj) string {
 func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
 	// d1 gets its own settings too, so there is more to copy.
 	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
@@ -75,7 +75,7 @@ func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.
 		t.Fatalf("response: %v", resp)
 	}
 	id := resp["id"].(string)
-	s := storedDashboards(storedDoc(t, db))
+	s := storedDashboards(storedDocOldForB5e(t, db))
 	src, cp := s["d1"], s[id]
 	if cp == nil {
 		t.Fatal("copy not stored")
@@ -121,7 +121,7 @@ func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.
 	if code != 200 || r3["name"] != "First (Copy 3)" || r3["path"] != "/first-copy-3" {
 		t.Fatalf("third copy: %d %v", code, r3)
 	}
-	s = storedDashboards(storedDoc(t, db))
+	s = storedDashboards(storedDocOldForB5e(t, db))
 	if s[r3["id"].(string)]["order"] != float64(1) || s[id]["order"] != float64(2) || s[r2["id"].(string)]["order"] != float64(3) {
 		t.Fatal("a copy is not right after its original")
 	}
@@ -130,7 +130,7 @@ func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.
 func TestDuplicateDashboard_PathAvoidsTakenAndReserved(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	if code, r := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Squatter", "path": "/first-copy"}); code != 200 {
 		t.Fatalf("create: %d %v", code, r)
 	}
@@ -158,7 +158,7 @@ func TestDuplicateDashboard_LongNameKeepsTheCopyEnding(t *testing.T) {
 func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	if code, r := c.do("POST", "/api/dashboards/ghost/duplicate", nil); code != 404 || !strings.Contains(r["error"].(string), "Not duplicated") {
 		t.Fatalf("missing: %d %v", code, r)
 	}
@@ -166,7 +166,7 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 		t.Fatalf("GET: %d", code)
 	}
 	// Over a limit (an original stored before the limit, e.g. imported long ago): said plainly.
-	doc := storedDoc(t, db)
+	doc := storedDocOldForB5e(t, db)
 	d1 := storedDashboards(doc)["d1"]
 	tabs := d1["tabs"].([]any)
 	for i := len(tabs); i <= configdoc.MaxTabs; i++ {
@@ -179,7 +179,7 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 	logs := logsTo(t)
 	code, r := c.do("POST", "/api/dashboards/d1/duplicate", nil)
 	faultLogged(t, "over the limit", code, r, duplicateFaultText, logs, "tabs")
-	if len(storedDashboards(storedDoc(t, db))) != 1 {
+	if len(storedDashboards(storedDocOldForB5e(t, db))) != 1 {
 		t.Fatal("a refused duplicate wrote something")
 	}
 }
@@ -187,7 +187,7 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 func TestDuplicateDashboard_WhileBeingEditedElsewhereCopiesTheSavedVersion(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	if code, r := c.do("POST", "/api/dashboards/d1/edit-lease", map[string]interface{}{}); code != 200 {
 		t.Fatalf("lease: %d %v", code, r)
 	}

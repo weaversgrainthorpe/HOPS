@@ -10,37 +10,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// addShowcase stores the Showcase dashboard s1 (a grid tab with a Large tile
-// at its root and a folder holding a sub-folder) after the existing ones,
-// directly in the stored document.
-func addShowcase(t *testing.T, db *sql.DB) {
-	t.Helper()
-	doc := storedDoc(t, db)
-	var s1 configdoc.Obj
-	if err := json.Unmarshal([]byte(`{
-		"id": "s1", "name": "Showcase", "path": "/showcase", "revision": 3,
-		"settings": {"statusChecksEnabled": null, "statusCheckIntervalMinutes": null, "statusCheckTimeoutSeconds": null,
-			"editIdleTimeoutMinutes": null, "animatedFolderBackgrounds": null},
-		"tabs": [{"id": "s1-t1", "name": "Grid",
-			"root": {"columns": 48, "children": [
-				{"id": "s1-e1", "kind": "tile", "name": "Big", "url": "http://big", "size": "large", "placement": {"x": 6, "y": 10, "w": 8, "h": 8, "z": 2}},
-				{"id": "s1-f1", "kind": "folder", "name": "Outer", "display": "expanded", "shape": "rounded", "showTitle": true,
-				 "size": "medium", "contentSize": "medium",
-				 "placement": {"x": 20, "y": 0, "w": 16, "h": 12},
-				 "content": {"children": [
-					{"id": "s1-f2", "kind": "folder", "name": "Inner", "size": "medium", "contentSize": "small",
-					 "content": {"children": []}}]}}]}}]}`), &s1); err != nil {
-		t.Fatal(err)
-	}
-	doc["dashboards"] = append(doc["dashboards"].([]any), s1)
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func storedDashJSON(t *testing.T, db *sql.DB, id string) string {
 	t.Helper()
-	b, err := json.Marshal(storedDash(t, db, id))
+	b, err := json.Marshal(storedDashOldForB5e(t, db, id))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,10 +22,10 @@ func storedDashJSON(t *testing.T, db *sql.DB, id string) string {
 func TestDeleteDashboard(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	addShowcase(t, db)
-	before := storedRaw(db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
+	addShowcaseOldForB5e(t, db)
+	before := storedRawOldForB5e(db)
 
 	rejects := []struct {
 		name, path string
@@ -73,7 +45,7 @@ func TestDeleteDashboard(t *testing.T) {
 			t.Fatalf("%s: %v", rc.name, resp)
 		}
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("rejected deletes changed the stored doc")
 	}
 
@@ -86,7 +58,7 @@ func TestDeleteDashboard(t *testing.T) {
 		t.Fatalf("delete s1: %d %v", code, resp)
 	}
 	ids := []string{}
-	for _, d := range dashList(storedDoc(t, db)) {
+	for _, d := range dashList(storedDocOldForB5e(t, db)) {
 		ids = append(ids, d["id"].(string))
 	}
 	if strings.Join(ids, ",") != "d1" {
@@ -108,7 +80,7 @@ func TestDeleteDashboard_MigrationFailed503(t *testing.T) {
 
 func TestDeleteDashboard_RequiresAuth(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	anon := &apiClient{t: t, h: router}
 	if code, _ := anon.do("DELETE", "/api/dashboards/d1?revision=1", nil); code != 401 && code != 403 {
 		t.Fatalf("anonymous delete: %d", code)

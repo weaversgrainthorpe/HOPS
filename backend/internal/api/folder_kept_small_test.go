@@ -20,8 +20,8 @@ import (
 // have left it. It returns the stored box and the minimum.
 func seedSmallFolder(t *testing.T, db *sql.DB) (w, h float64, mw, mh int) {
 	t.Helper()
-	seed(t, db)
-	doc := storedDoc(t, db)
+	seedOldForB5e(t, db)
+	doc := storedDocOldForB5e(t, db)
 	g := findNode(storedDashboards(doc)["d1"], "g1")[0]
 	mw, mh = configdoc.FolderMinCellsOf(g)
 	if mw < 3 || mh < 3 {
@@ -38,7 +38,7 @@ func seedSmallFolder(t *testing.T, db *sql.DB) (w, h float64, mw, mh int) {
 
 func folderBox(t *testing.T, db *sql.DB, dash, id string) (float64, float64) {
 	t.Helper()
-	n := findNode(storedDashboards(storedDoc(t, db))[dash], id)
+	n := findNode(storedDashboards(storedDocOldForB5e(t, db))[dash], id)
 	if len(n) == 0 {
 		t.Fatalf("folder %s not on %s", id, dash)
 	}
@@ -184,7 +184,7 @@ func TestKeptSmallFolder_ReportRowEditSaved(t *testing.T) {
 	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("Status check Off refused: %d %v", code, resp)
 	}
-	n := findNode(storedDashboards(storedDoc(t, db))["d1"], "e1")[0]
+	n := findNode(storedDashboards(storedDocOldForB5e(t, db))["d1"], "e1")[0]
 	if sc, _ := n["statusCheck"].(configdoc.Obj); sc == nil || sc["enabled"] != false {
 		t.Errorf("statusCheck not saved: %v", n["statusCheck"])
 	}

@@ -358,8 +358,8 @@ func TestTablesTransferAfterTheLeaseEnds(t *testing.T) {
 func TestTransferWithoutTheTablesIsSaid(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	before := storedRaw(db)
+	seedOldForB5e(t, db)
+	before := storedRawOldForB5e(db)
 	for _, path := range []string{"/api/dashboards/transfer", "/api/dashboards/transfer/undo"} {
 		code, resp := c.do("POST", path, map[string]interface{}{})
 		if code != http.StatusServiceUnavailable || resp["error"] != "Couldn't move or copy between the dashboards, neither dashboard was "+
@@ -367,7 +367,7 @@ func TestTransferWithoutTheTablesIsSaid(t *testing.T) {
 			t.Errorf("%s: %d %v", path, code, resp)
 		}
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("it changed something")
 	}
 }

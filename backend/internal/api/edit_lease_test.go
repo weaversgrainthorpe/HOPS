@@ -30,8 +30,8 @@ func (c *fakeClock) add(d time.Duration) {
 func leaseSetup(t *testing.T) (*Router, http.Handler, *apiClient, *apiClient, *fakeClock) {
 	t.Helper()
 	r, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
-	seed(t, db)
-	addD2(t, db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
 	clk := &fakeClock{t: time.Date(2026, 11, 13, 10, 42, 0, 0, time.Local)}
 	r.leases.now = clk.now
 	a := newClient(t, h)
@@ -255,13 +255,13 @@ func TestEditLease_WritesRefusedUnderAnotherToken(t *testing.T) {
 				r, _, a, b, clk := leaseSetup(t)
 				take(t, a, "d1", true)
 
-				before := storedRaw(r.db)
+				before := storedRawOldForB5e(r.db)
 				code, resp := wr.do(t, b) // no token
 				assertLeaseRefusal(t, wr.name+" without a token", code, resp, wantRefusal)
 				b.lease = strings.Repeat("cd", 16) // someone else's token
 				code, resp = wr.do(t, b)
 				assertLeaseRefusal(t, wr.name+" under another token", code, resp, wantRefusal)
-				if storedRaw(r.db) != before {
+				if storedRawOldForB5e(r.db) != before {
 					t.Fatalf("%s: a refused write changed the stored document", wr.name)
 				}
 

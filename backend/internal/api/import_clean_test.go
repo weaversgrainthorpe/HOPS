@@ -236,7 +236,7 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 func TestIconNameFromAnotherSet(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 
 	// The import half is TestImportTablesIconNameFromAnotherSet (phase 3.9 b12b3, on the tables).
 	d := v3Body(t, c, "d1")
@@ -263,7 +263,7 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	}
 
 	// Stored before Task 166: kept while unchanged.
-	doc := storedDoc(t, db)
+	doc := storedDocOldForB5e(t, db)
 	textNode(doc, 0, "tile")["icon"] = "logos:docker"
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)

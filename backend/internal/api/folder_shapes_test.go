@@ -36,17 +36,17 @@ func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
-			seed(t, db)
+			seedOldForB5e(t, db)
 			d := v3Body(t, c, "d1")
 			tc.set(firstFolder(d))
-			before := storedRaw(db)
+			before := storedRawOldForB5e(db)
 			logs := problemLog(t)
 			code, resp := v3Put(c, "d1", d, 1)
 			if code != 400 {
 				t.Fatalf("code %d %v, want 400", code, resp)
 			}
 			refusedByTheCheck(t, tc.name, apiErrorText(resp), logs, tc.field)
-			if storedRaw(db) != before {
+			if storedRawOldForB5e(db) != before {
 				t.Error("a refused save changed the stored document")
 			}
 		})
@@ -54,7 +54,7 @@ func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 	// Every listed shape and tab position saves.
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	rev := 1
 	for _, s := range configdoc.FolderShapes {
 		for _, p := range configdoc.FolderTabPositions {

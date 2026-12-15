@@ -63,7 +63,7 @@ func halfStepStored(t *testing.T, db *sql.DB) {
 // R18-6 + R18-3: the one write path's check of every id (computeDoc).
 func TestOldDocumentSaveFaultIsPlain(t *testing.T) {
 	r, _, db := setupOldHarnessForB5eInDir(t, t.TempDir())
-	seed(t, db)
+	seedOldForB5e(t, db)
 	before := storedDocJSON(t, db)
 	logs := logsTo(t)
 	w := httptest.NewRecorder()
@@ -91,7 +91,7 @@ func TestOldDocumentSaveFaultIsPlain(t *testing.T) {
 func TestDuplicateFaultIsPlain(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	halfStepStored(t, db)
 	before := storedDocJSON(t, db)
 	logs := logsTo(t)

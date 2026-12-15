@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -196,4 +197,127 @@ func restartOldRouterInDirForB5e(t *testing.T, db *sql.DB, dir string) (*Router,
 	r, h := NewRouter(db, restartSignIns(t, svc), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc), migration)
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
 	return r, h
+}
+
+// The old harness's seeding and reading of the old single document (Task 3.12 b5f), for the tests still on it.
+
+// seed replaces the stored dashboards with d1 (revision 1): legacyDash
+// migrated to v3, written straight to the stored document.
+func seedOldForB5e(t *testing.T, db *sql.DB) {
+	t.Helper()
+	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// addD2 appends dashboard d2 (legacyDashWithID migrated to v3, revision 1)
+// to the stored document.
+func addD2OldForB5e(t *testing.T, db *sql.DB) {
+	t.Helper()
+	conv, err := configdoc.ConvertDashboardV2(legacyDashWithID("d2", "Second"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := storedDocOldForB5e(t, db)
+	doc["dashboards"] = append(doc["dashboards"].([]any), conv)
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storedRawOldForB5e(db interface {
+	QueryRow(string, ...any) *sql.Row
+}) string {
+	var s string
+	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&s)
+	return s
+}
+
+// storedDash is dashboard id of the stored old document.
+func storedDashOldForB5e(t *testing.T, db *sql.DB, id string) configdoc.Obj {
+	t.Helper()
+	doc, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, ok := storedDashboards(doc)[id]
+	if !ok {
+		t.Fatalf("dashboard %s missing", id)
+	}
+	return d
+}
+
+// seedTwo stores two dashboards, d1 at /first (order 1) and d2 at /second
+// (order 0), plus the showcase: d2 is first in display order.
+func seedTwoOldForB5e(t *testing.T, db *sql.DB) {
+	t.Helper()
+	a, b := legacyDash("First"), legacyDash("Second")
+	a["path"], a["order"] = "/first", 1
+	b["id"], b["path"], b["order"] = "d2", "/second", 0
+	b["tabs"].([]interface{})[0].(map[string]interface{})["id"] = "t2"
+	b["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["id"] = "g2"
+	b["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})["id"] = "e2"
+	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{a, b}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+	addShowcaseOldForB5e(t, db)
+}
+
+// addDash stores one more dashboard (id, name) after the others.
+func addDashOldForB5e(t *testing.T, db *sql.DB, id, name string) {
+	t.Helper()
+	conv, err := configdoc.ConvertDashboardV2(legacyDashWithID(id, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := storedDocOldForB5e(t, db)
+	doc["dashboards"] = append(doc["dashboards"].([]any), conv)
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// addShowcase stores the Showcase dashboard s1 (a grid tab with a Large tile
+// at its root and a folder holding a sub-folder) after the existing ones,
+// directly in the stored document.
+func addShowcaseOldForB5e(t *testing.T, db *sql.DB) {
+	t.Helper()
+	doc := storedDocOldForB5e(t, db)
+	var s1 configdoc.Obj
+	if err := json.Unmarshal([]byte(`{
+		"id": "s1", "name": "Showcase", "path": "/showcase", "revision": 3,
+		"settings": {"statusChecksEnabled": null, "statusCheckIntervalMinutes": null, "statusCheckTimeoutSeconds": null,
+			"editIdleTimeoutMinutes": null, "animatedFolderBackgrounds": null},
+		"tabs": [{"id": "s1-t1", "name": "Grid",
+			"root": {"columns": 48, "children": [
+				{"id": "s1-e1", "kind": "tile", "name": "Big", "url": "http://big", "size": "large", "placement": {"x": 6, "y": 10, "w": 8, "h": 8, "z": 2}},
+				{"id": "s1-f1", "kind": "folder", "name": "Outer", "display": "expanded", "shape": "rounded", "showTitle": true,
+				 "size": "medium", "contentSize": "medium",
+				 "placement": {"x": 20, "y": 0, "w": 16, "h": 12},
+				 "content": {"children": [
+					{"id": "s1-f2", "kind": "folder", "name": "Inner", "size": "medium", "contentSize": "small",
+					 "content": {"children": []}}]}}]}}]}`), &s1); err != nil {
+		t.Fatal(err)
+	}
+	doc["dashboards"] = append(doc["dashboards"].([]any), s1)
+	if err := configdoc.Save(db, doc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storedDocOldForB5e(t *testing.T, db *sql.DB) configdoc.Obj {
+	t.Helper()
+	doc, err := configdoc.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
 }

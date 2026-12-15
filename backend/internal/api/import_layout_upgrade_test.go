@@ -159,7 +159,7 @@ func TestImport_V31BoundsCheckedBeforeUpgrade(t *testing.T) {
 func TestSave_StaleClientLayout2Refused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	before := storedDocJSON(t, db)
 	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": 2})

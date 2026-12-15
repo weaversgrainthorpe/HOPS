@@ -22,8 +22,8 @@ import (
 func TestGetConfig_IsTheV3Document(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addShowcase(t, db)
+	seedOldForB5e(t, db)
+	addShowcaseOldForB5e(t, db)
 	v := getView(t, c)
 	for k := range v {
 		if k != "schemaVersion" && k != "dashboards" && k != "signedOutButtons" && k != "dateStyle" && k != "timeZone" && k != "restartPortWaiting" && k != configdoc.LayoutVersionKey && !(k == "partyCycle" && partyCycle) { // the layout-form marker is served; partyCycle only in the owner's internal builds
@@ -49,7 +49,7 @@ func TestGetConfig_IsTheV3Document(t *testing.T) {
 	// Exactly the stored dashboards (nothing added or left out), apart from
 	// the computed read-only `display` block, which every served
 	// dashboard carries.
-	stored, _ := json.Marshal(storedDoc(t, db)["dashboards"])
+	stored, _ := json.Marshal(storedDocOldForB5e(t, db)["dashboards"])
 	for _, d := range v["dashboards"].([]interface{}) {
 		dm := d.(map[string]interface{})
 		if _, ok := dm["display"].(map[string]interface{}); !ok {
@@ -73,7 +73,7 @@ func TestGetConfig_IsTheV3Document(t *testing.T) {
 func TestGetConfig_ServesOnlyDashboardContent(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	doc := storedDoc(t, db)
+	doc := storedDocOldForB5e(t, db)
 	doc["theme"] = configdoc.Obj{"mode": "dark", "customCss": "secret"}
 	doc["settings"] = configdoc.Obj{"internal": "x"}
 	if err := configdoc.Save(db, doc); err != nil {
@@ -92,13 +92,13 @@ func TestGetConfig_ServesOnlyDashboardContent(t *testing.T) {
 func TestPutConfig_Gone(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	before := storedRaw(db)
+	seedOldForB5e(t, db)
+	before := storedRawOldForB5e(db)
 	code, _ := c.do("PUT", "/api/config", map[string]interface{}{"dashboards": []interface{}{}})
 	if code != 405 {
 		t.Fatalf("PUT /api/config = %d, want 405", code)
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("stored doc changed")
 	}
 }
@@ -107,13 +107,13 @@ func TestPutConfig_Gone(t *testing.T) {
 func TestPutDashboard_LegacyShapeRefused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	before := storedRaw(db)
+	seedOldForB5e(t, db)
+	before := storedRawOldForB5e(db)
 	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"dashboard": legacyDash("X"), "revision": 1})
 	if code != 400 || !strings.Contains(resp["error"].(string), "schema 3") {
 		t.Fatalf("legacy PUT: %d %v", code, resp)
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("stored doc changed")
 	}
 }
@@ -122,15 +122,15 @@ func TestPutDashboard_LegacyShapeRefused(t *testing.T) {
 func TestShowcase_IsEditable(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addShowcase(t, db)
+	seedOldForB5e(t, db)
+	addShowcaseOldForB5e(t, db)
 	d := v3Body(t, c, "s1")
 	d["name"] = "Showcase edited"
 	code, resp := v3Put(c, "s1", d, 3)
 	if code != 200 || resp["revision"] != float64(4) {
 		t.Fatalf("v3 PUT on the Showcase: %d %v", code, resp)
 	}
-	if storedDash(t, db, "s1")["name"] != "Showcase edited" {
+	if storedDashOldForB5e(t, db, "s1")["name"] != "Showcase edited" {
 		t.Fatal("not stored")
 	}
 }

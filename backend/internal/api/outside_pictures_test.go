@@ -135,8 +135,8 @@ func removedList(t *testing.T, c *apiClient) []map[string]any {
 func TestOutsideSave_RefusedEvenWhenStored(t *testing.T) {
 	_, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
 	c := newClient(t, h)
-	seed(t, db)
-	doc := storedDoc(t, db)
+	seedOldForB5e(t, db)
+	doc := storedDocOldForB5e(t, db)
 	firstDash(doc)["iconUrl"] = "https://192.0.2.10/a.png" // put in by hand after the pass
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)

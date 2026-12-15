@@ -14,11 +14,11 @@ func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 		t.Run("q"+q, func(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
-			seed(t, db)
+			seedOldForB5e(t, db)
 			d := v3Body(t, c, "d1")
 			folder, _ := seededFolderAndTile(d)
 
-			before := storedRaw(db)
+			before := storedRawOldForB5e(db)
 			folder["maxTiles"] = map[string]interface{}{"cols": 13, "rows": 2}
 			logs := problemLog(t)
 			code, resp := v3Put(c, "d1", d, 1)
@@ -32,7 +32,7 @@ func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 			if l := logs.String(); !strings.Contains(l, "13") || !strings.Contains(l, folder["id"].(string)) {
 				t.Errorf("the log %q does not name the folder and the value", l)
 			}
-			if storedRaw(db) != before {
+			if storedRawOldForB5e(db) != before {
 				t.Error("refused save changed the stored doc")
 			}
 
@@ -51,7 +51,7 @@ func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 					}
 				}
 			}
-			want("stored", textNode(storedDoc(t, db), 0, "folder")["maxTiles"])
+			want("stored", textNode(storedDocOldForB5e(t, db), 0, "folder")["maxTiles"])
 			// The export and import: TestFolderTables_MaxTilesRoundTrips (on the tables, phase 3.9 b12u).
 		})
 	}

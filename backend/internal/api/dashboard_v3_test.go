@@ -61,7 +61,7 @@ func rootOf(d map[string]interface{}) map[string]interface{} {
 func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	// Give d1 a stored setting via the settings endpoint.
 	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
@@ -78,7 +78,7 @@ func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 	if lay, _ := resp["layout"].(map[string]interface{}); lay == nil || lay["schemaVersion"] != float64(3) || layoutDashName(resp, "d1") != "Renamed" {
 		t.Fatalf("response lacks the fresh layout: %v", resp)
 	}
-	got := storedDashboards(storedDoc(t, db))["d1"]
+	got := storedDashboards(storedDocOldForB5e(t, db))["d1"]
 	if got["name"] != "Renamed" || got["revision"] != float64(3) {
 		t.Fatalf("stored: %v", got)
 	}
@@ -95,7 +95,7 @@ func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
@@ -112,14 +112,14 @@ func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
 	if code, r := put(map[string]interface{}{"nope": true}, 2); code != 400 {
 		t.Fatalf("unknown setting: %d %v", code, r)
 	}
-	if got := storedDashboards(storedDoc(t, db))["d1"]; got["name"] == "Renamed" || got["revision"] != float64(2) {
+	if got := storedDashboards(storedDocOldForB5e(t, db))["d1"]; got["name"] == "Renamed" || got["revision"] != float64(2) {
 		t.Fatalf("a refused save wrote: %v", got)
 	}
 	code, resp := put(map[string]interface{}{"statusChecksEnabled": false, "statusCheckIntervalMinutes": nil}, 2)
 	if code != 200 || resp["revision"] != float64(3) {
 		t.Fatalf("put: %d %v", code, resp)
 	}
-	got := storedDashboards(storedDoc(t, db))["d1"]
+	got := storedDashboards(storedDocOldForB5e(t, db))["d1"]
 	s := got["settings"].(configdoc.Obj)
 	if got["name"] != "Renamed" || s["statusChecksEnabled"] != false || s["statusCheckIntervalMinutes"] != nil {
 		t.Fatalf("stored: %v", got)
@@ -130,7 +130,7 @@ func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
 	if code, r := v3Put(c, "d1", d2, 3); code != 200 {
 		t.Fatalf("put without settings: %d %v", code, r)
 	}
-	if s := storedDashboards(storedDoc(t, db))["d1"]["settings"].(configdoc.Obj); s["statusChecksEnabled"] != false {
+	if s := storedDashboards(storedDocOldForB5e(t, db))["d1"]["settings"].(configdoc.Obj); s["statusChecksEnabled"] != false {
 		t.Fatalf("stored settings lost: %v", s)
 	}
 	// GET settings says what each setting is without the override.
@@ -144,8 +144,8 @@ func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
 func TestV3Put_Rejections(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	before := storedRaw(db)
+	seedOldForB5e(t, db)
+	before := storedRawOldForB5e(db)
 	base := func() map[string]interface{} { return v3Body(t, c, "d1") }
 	many := func(count int) map[string]interface{} {
 		d := base()
@@ -209,7 +209,7 @@ func TestV3Put_Rejections(t *testing.T) {
 			t.Errorf("%s: %d %v", tc.name, code, resp)
 		}
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("a rejected save changed the document")
 	}
 	// An accepted 5000-node save passes the limit.
@@ -221,17 +221,17 @@ func TestV3Put_Rejections(t *testing.T) {
 func TestV3Put_DuplicateIDAcrossDashboards400(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
 	d2 := v3Body(t, c, "d2")
 	d2["path"] = "/d2"
 	kids := rootOf(d2)["children"].([]interface{})
 	rootOf(d2)["children"] = append(kids, tileJSON("e1", 6, 6)) // e1 belongs to d1
-	before := storedRaw(db)
+	before := storedRawOldForB5e(db)
 	logs := logsTo(t)
 	code, resp := v3Put(c, "d2", d2, 1)
 	faultLogged(t, "duplicate id", code, resp, computeDocFaultText, logs, `duplicate id \"e1\"`)
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("document changed")
 	}
 }
@@ -239,8 +239,8 @@ func TestV3Put_DuplicateIDAcrossDashboards400(t *testing.T) {
 func TestV3Put_PathClash409AndSamePathOK(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
 	d2 := v3Body(t, c, "d2")
 	d2["path"] = "d1" // normalises onto /d1
 	code, resp := v3Put(c, "d2", d2, 1)
@@ -256,13 +256,13 @@ func TestV3Put_PathClash409AndSamePathOK(t *testing.T) {
 func TestCreateDashboard(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Fresh", "path": "/fresh"})
 	if code != 200 || resp["revision"] != float64(1) || resp["id"] == nil || resp["id"] == "" {
 		t.Fatalf("create: %d %v", code, resp)
 	}
 	id := resp["id"].(string)
-	d := storedDashboards(storedDoc(t, db))[id]
+	d := storedDashboards(storedDocOldForB5e(t, db))[id]
 	if d == nil || d["name"] != "Fresh" || d["path"] != "/fresh" {
 		t.Fatalf("stored: %v", d)
 	}
@@ -291,7 +291,7 @@ func TestCreateDashboard(t *testing.T) {
 	for _, p := range []string{"/fresh", "fresh", "//d1"} {
 		code, resp = c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Dup", "path": p})
 		if code != 409 || resp["error"] != "path_taken" || resp["dashboardId"] == "" || resp["dashboardId"] == nil ||
-			storedDashboards(storedDoc(t, db))[resp["dashboardId"].(string)] == nil {
+			storedDashboards(storedDocOldForB5e(t, db))[resp["dashboardId"].(string)] == nil {
 			t.Fatalf("clash %q: %d %v", p, code, resp)
 		}
 	}
@@ -308,9 +308,9 @@ func TestCreateDashboard(t *testing.T) {
 func TestOrderDashboards(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	revBefore := storedDashboards(storedDoc(t, db))["d1"]["revision"]
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
+	revBefore := storedDashboards(storedDocOldForB5e(t, db))["d1"]["revision"]
 	for _, bad := range [][]string{{"d1"}, {"d1", "d1"}, {"d1", "d2", "ghost"}, {"d2", "d2"}, {}} {
 		if code, resp := c.do("PUT", "/api/dashboards/order", map[string]interface{}{"order": bad}); code != 400 {
 			t.Fatalf("order %v: %d %v", bad, code, resp)
@@ -320,7 +320,7 @@ func TestOrderDashboards(t *testing.T) {
 	if code != 200 || resp["layout"] == nil {
 		t.Fatalf("order: %d %v", code, resp)
 	}
-	s := storedDashboards(storedDoc(t, db))
+	s := storedDashboards(storedDocOldForB5e(t, db))
 	if s["d2"]["order"] != float64(0) || s["d1"]["order"] != float64(1) {
 		t.Fatalf("orders: d1=%v d2=%v", s["d1"]["order"], s["d2"]["order"])
 	}
@@ -346,7 +346,7 @@ func findNode(d configdoc.Obj, id string) []configdoc.Obj {
 func TestV3Routes_AuthCSRFAndDispatch(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	routes := []struct{ method, path, body string }{
 		{"PUT", "/api/dashboards/d1", `{"schema":3,"dashboard":{},"revision":1}`},
 		{"POST", "/api/dashboards", `{"name":"a","path":"/a"}`},
@@ -431,7 +431,7 @@ func TestReservedIDs_MigrationRenamesAndKeepsTheAddress(t *testing.T) {
 	  {"id":"keep","name":"Keep","path":"/keep","order":1,"tabs":[]}]}`
 	router, db := setupOldHarnessForB5eSeeded(t, v2)
 	c := newClient(t, router)
-	all := storedDashboards(storedDoc(t, db))
+	all := storedDashboards(storedDocOldForB5e(t, db))
 	if all["order"] != nil || all["order-2"] == nil || all["keep"] == nil {
 		t.Fatalf("ids after migration: %v", all)
 	}
@@ -462,10 +462,10 @@ func TestFreeSpace_BudgetFallsBackBelowEverything(t *testing.T) {
 func TestV3Put_ClashChecksOnlyWhenPathChanged(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
 	// Force a pre-existing clash directly in the store.
-	doc := storedDoc(t, db)
+	doc := storedDocOldForB5e(t, db)
 	storedDashboards(doc)["d2"]["path"] = "/d1"
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
@@ -480,10 +480,10 @@ func TestV3Put_ClashChecksOnlyWhenPathChanged(t *testing.T) {
 func TestV3Put_StripsTransientKeysKeepsOthers(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	// customKey is already stored (an older import kept it), so it is exempt
 	// from the unknown-field refusal and stays.
-	stored := storedDoc(t, db)
+	stored := storedDocOldForB5e(t, db)
 	storedDashboards(stored)["d1"]["customKey"] = "keep me"
 	if err := configdoc.Save(db, stored); err != nil {
 		t.Fatal(err)
@@ -495,7 +495,7 @@ func TestV3Put_StripsTransientKeysKeepsOthers(t *testing.T) {
 	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
-	got := storedDashboards(storedDoc(t, db))["d1"]
+	got := storedDashboards(storedDocOldForB5e(t, db))["d1"]
 	for _, k := range []string{"schemaVersion", "layout", "migrationNotices", "notices", "dashboardRevisions", "v3OnlyDashboards"} {
 		if _, has := got[k]; has {
 			t.Errorf("transient key %s stored", k)
@@ -509,7 +509,7 @@ func TestV3Put_StripsTransientKeysKeepsOthers(t *testing.T) {
 func TestV3Put_TabLimit(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	tabs := []interface{}{}
 	for i := 0; i < 201; i++ {
@@ -532,7 +532,7 @@ func TestV3Put_TabLimit(t *testing.T) {
 func TestV3Put_RootPathRefused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	for _, p := range []string{"/", "//", ""} {
 		d := v3Body(t, c, "d1")
 		d["path"] = p
@@ -545,8 +545,8 @@ func TestV3Put_RootPathRefused(t *testing.T) {
 func TestV3Routes_OversizedBody413(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	before := storedRaw(db)
+	seedOldForB5e(t, db)
+	before := storedRawOldForB5e(db)
 	big := strings.Repeat("a", 2<<20) // over the 1 MiB small-body cap
 	if code, _ := c.do("POST", "/api/dashboards", map[string]interface{}{"name": big, "path": "/x"}); code != 413 {
 		t.Errorf("create: %d", code)
@@ -559,7 +559,7 @@ func TestV3Routes_OversizedBody413(t *testing.T) {
 		"dashboard": map[string]interface{}{"id": "d1", "pad": huge}}); code != 413 {
 		t.Errorf("put: %d", code)
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("oversized request changed the document")
 	}
 }

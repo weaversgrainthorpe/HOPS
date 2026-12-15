@@ -53,8 +53,8 @@ func TestImport_V3NodeWithoutPlacementIs400(t *testing.T) {
 func TestGetConfig_UnplacedNodeIsServedNot500(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	doc := storedDoc(t, db)
+	seedOldForB5e(t, db)
+	doc := storedDocOldForB5e(t, db)
 	var d configdoc.Obj
 	if err := json.Unmarshal([]byte(unplacedDash), &d); err != nil {
 		t.Fatal(err)

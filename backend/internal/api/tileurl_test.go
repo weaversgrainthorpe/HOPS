@@ -25,7 +25,7 @@ func wantURLRefused(t *testing.T, what string, code int, resp map[string]interfa
 func TestTileURL_RefusedOnSave(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	d := v3Body(t, c, "d1")
 	n := tileJSON("bad", 0, 9)
 	n["url"] = badTileURL
@@ -34,7 +34,7 @@ func TestTileURL_RefusedOnSave(t *testing.T) {
 	logs := problemLog(t)
 	code, resp := v3Put(c, "d1", d, 1)
 	wantURLRefused(t, "save", code, resp, logs)
-	if strings.Contains(storedRaw(db), "javascript:") {
+	if strings.Contains(storedRawOldForB5e(db), "javascript:") {
 		t.Error("refused save was stored")
 	}
 }
@@ -58,8 +58,8 @@ func setTileURL(d configdoc.Obj, id, u string) {
 func TestTileURL_StoredLegacyURLKeptOnSave(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	doc := storedDoc(t, db)
+	seedOldForB5e(t, db)
+	doc := storedDocOldForB5e(t, db)
 	setTileURL(doc, "e1", "rdp://pc.lan")
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestTileURL_StoredLegacyURLKeptOnSave(t *testing.T) {
 	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
 		t.Fatalf("save with the unchanged rdp: tile: got %d %v, want 200", code, resp)
 	}
-	if !strings.Contains(storedRaw(db), "rdp://pc.lan") {
+	if !strings.Contains(storedRawOldForB5e(db), "rdp://pc.lan") {
 		t.Error("the stored rdp: address was not kept")
 	}
 

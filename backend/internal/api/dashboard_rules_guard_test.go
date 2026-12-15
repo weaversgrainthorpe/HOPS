@@ -41,8 +41,8 @@ func TestDashboardNamePathRules_ServerMatchesSharedTable(t *testing.T) {
 	cases := loadRuleCases(t)
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
 	for _, tc := range cases {
 		d := v3Body(t, c, "d2")
 		rev := d["revision"]

@@ -53,7 +53,7 @@ func TestSshScriptValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
-			seed(t, db)
+			seedOldForB5e(t, db)
 			d := v3Body(t, c, "d1")
 			tile := sshTile(d)
 			tile["type"] = "sshScript"
@@ -89,7 +89,7 @@ func TestSshScriptValidValuesSave(t *testing.T) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
-			seed(t, db)
+			seedOldForB5e(t, db)
 			d := v3Body(t, c, "d1")
 			tile := sshTile(d)
 			tile["type"] = "sshScript"
@@ -177,7 +177,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 			t.Run(typ+"/"+field.k, func(t *testing.T) {
 				router, db := setupOldHarnessForB5e(t)
 				c := newClient(t, router)
-				seed(t, db)
+				seedOldForB5e(t, db)
 				d := v3Body(t, c, "d1")
 				tile := sshTile(d)
 				if typ == "" {
@@ -199,7 +199,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 	t.Run("clean switch saves both ways", func(t *testing.T) {
 		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
-		seed(t, db)
+		seedOldForB5e(t, db)
 		d := v3Body(t, c, "d1")
 		tile := sshTile(d)
 		tile["type"], tile["url"], tile["action"], tile["computer"], tile["signedInOnly"] = "sshScript", "", "backup", "h-test-1", true

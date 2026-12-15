@@ -38,15 +38,15 @@ func backupCount(t *testing.T, c *apiClient) int {
 func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
 	stale := v3Body(t, c, "d2") // browser A: holds d2 at revision 1
 
 	// Browser B deletes d2.
 	if code, r := c.do("DELETE", "/api/dashboards/d2?revision=1", nil); code != 200 {
 		t.Fatalf("B delete: %d %v", code, r)
 	}
-	before := storedRaw(db)
+	before := storedRawOldForB5e(db)
 
 	// A saves its stale copy of d2: refused, never brought back.
 	stale["name"] = "Renamed by A"
@@ -54,10 +54,10 @@ func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
 	if code != 404 {
 		t.Fatalf("stale resurrect: %d %v", code, resp)
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("rejected save changed the stored doc")
 	}
-	for _, d := range dashList(storedDoc(t, db)) {
+	for _, d := range dashList(storedDocOldForB5e(t, db)) {
 		if d["id"] == "d2" {
 			t.Fatal("d2 resurrected")
 		}
@@ -77,9 +77,9 @@ func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
 func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
-	addD2(t, db)
-	before := storedRaw(db)
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
+	before := storedRawOldForB5e(db)
 	logs := logsTo(t)
 
 	// PUT /api/dashboards/d2: d2's tab reuses d1's tab id.
@@ -99,7 +99,7 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 	rootOf(d)["children"].([]interface{})[0].(map[string]interface{})["id"] = "d2-g1"
 	code, resp = v3Put(c, "d1", d, 1)
 	faultLogged(t, "dashboard dup", code, resp, computeDocFaultText, logs, `duplicate id \"d2-g1\"`)
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("a rejected write changed the stored doc")
 	}
 
@@ -113,11 +113,11 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}
-	before = storedRaw(db)
+	before = storedRawOldForB5e(db)
 	logs.Reset()
 	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
 	faultLogged(t, "settings over dup doc", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("a rejected write changed the stored doc")
 	}
 }

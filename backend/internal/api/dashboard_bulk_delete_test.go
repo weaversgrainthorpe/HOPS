@@ -10,25 +10,11 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// addDash stores one more dashboard (id, name) after the others.
-func addDash(t *testing.T, db *sql.DB, id, name string) {
-	t.Helper()
-	conv, err := configdoc.ConvertDashboardV2(legacyDashWithID(id, name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc := storedDoc(t, db)
-	doc["dashboards"] = append(doc["dashboards"].([]any), conv)
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // storedIDs is the stored dashboards' ids, in stored order.
 func storedIDs(t *testing.T, db *sql.DB) []string {
 	t.Helper()
 	var out []string
-	for _, d := range storedDoc(t, db)["dashboards"].([]any) {
+	for _, d := range storedDocOldForB5e(t, db)["dashboards"].([]any) {
 		out = append(out, d.(configdoc.Obj)["id"].(string))
 	}
 	return out
@@ -47,9 +33,9 @@ func bulkDelete(c *apiClient, items ...bulkItem) (int, map[string]interface{}) {
 func bulkSetup(t *testing.T) (http.Handler, *sql.DB, *apiClient) {
 	t.Helper()
 	h, db := setupOldHarnessForB5e(t)
-	seed(t, db)
-	addD2(t, db)
-	addDash(t, db, "d3", "Third")
+	seedOldForB5e(t, db)
+	addD2OldForB5e(t, db)
+	addDashOldForB5e(t, db, "d3", "Third")
 	return h, db, newClient(t, h)
 }
 
@@ -101,12 +87,12 @@ func TestBulkDelete_AllOrNothing(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			_, db, c := bulkSetup(t)
-			before := storedRaw(db)
+			before := storedRawOldForB5e(db)
 			code, resp := bulkDelete(c, tc.items...)
 			if code != tc.code {
 				t.Fatalf("want %d, got %d %v", tc.code, code, resp)
 			}
-			if storedRaw(db) != before {
+			if storedRawOldForB5e(db) != before {
 				t.Fatal("a refused bulk delete changed the stored document")
 			}
 			if msg, _ := resp["error"].(string); msg == "" {
@@ -116,12 +102,12 @@ func TestBulkDelete_AllOrNothing(t *testing.T) {
 	}
 	t.Run("not JSON", func(t *testing.T) {
 		h, db, c := bulkSetup(t)
-		before := storedRaw(db)
+		before := storedRawOldForB5e(db)
 		req := authedRequest("POST", "/api/dashboards/delete", strings.NewReader("{nope"), c.token, c.csrf)
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
-		if w.Code != http.StatusBadRequest || storedRaw(db) != before {
+		if w.Code != http.StatusBadRequest || storedRawOldForB5e(db) != before {
 			t.Fatalf("%d %s", w.Code, w.Body.String())
 		}
 	})
@@ -137,7 +123,7 @@ func TestBulkDelete_AllOrNothing(t *testing.T) {
 // Admin-only and CSRF-checked, like every dashboard write.
 func TestBulkDelete_AdminOnlyAndCSRF(t *testing.T) {
 	h, db, c := bulkSetup(t)
-	before := storedRaw(db)
+	before := storedRawOldForB5e(db)
 	body := `{"dashboards":[{"id":"d1","revision":1}]}`
 	req := httptest.NewRequest("POST", "/api/dashboards/delete", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -154,7 +140,7 @@ func TestBulkDelete_AdminOnlyAndCSRF(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Errorf("without CSRF: %d", w.Code)
 	}
-	if storedRaw(db) != before {
+	if storedRawOldForB5e(db) != before {
 		t.Fatal("a refused request changed the stored document")
 	}
 }
@@ -164,12 +150,12 @@ func TestBulkDelete_AdminOnlyAndCSRF(t *testing.T) {
 func TestBulkDelete_EditLease(t *testing.T) {
 	r, _, a, b, _ := leaseSetup(t)
 	take(t, a, "d1", true)
-	before := storedRaw(r.db)
+	before := storedRawOldForB5e(r.db)
 	items := []bulkItem{{"d2", currentRev(t, b, "d2")}, {"d1", currentRev(t, b, "d1")}}
 
 	code, resp := bulkDelete(b, items...)
 	assertLeaseRefusal(t, "bulk delete", code, resp, "Nothing was deleted: "+wantRefusal)
-	if storedRaw(r.db) != before {
+	if storedRawOldForB5e(r.db) != before {
 		t.Fatal("a refused bulk delete changed the stored document")
 	}
 	b.lease = a.lease
@@ -193,8 +179,8 @@ func TestBulkDelete_AfterRelease(t *testing.T) {
 // A dashboard whose id is "delete" keeps its own routes: only POST is the bulk delete.
 func TestBulkDelete_DashboardCalledDeleteKeepsItsRoutes(t *testing.T) {
 	h, db := setupOldHarnessForB5e(t)
-	seed(t, db)
-	addDash(t, db, "delete", "Called delete")
+	seedOldForB5e(t, db)
+	addDashOldForB5e(t, db, "delete", "Called delete")
 	c := newClient(t, h)
 	if code, resp := c.do("DELETE", "/api/dashboards/delete?revision=1", nil); code != 200 {
 		t.Fatalf("single delete of id \"delete\": %d %v", code, resp)

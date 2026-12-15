@@ -48,7 +48,7 @@ func TestDashboard_NewItemSizeSavesAndRoundTrips(t *testing.T) {
 func TestDashboard_NewItemSizeRefusedWhenNotAKnownSize(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
-	seed(t, db)
+	seedOldForB5e(t, db)
 	for _, bad := range []interface{}{"huge", "", 3, true} {
 		d := v3Body(t, c, "d1")
 		logs := problemLog(t)
