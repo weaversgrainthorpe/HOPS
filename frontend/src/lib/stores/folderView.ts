@@ -38,20 +38,25 @@ function loadViews(dashboardId: string): Views {
   return {};
 }
 
-/** Remove every older build's stored folder views and pages (hops.folderView.*, hops.folderNav.*), quietly; once, at start. */
-function dropStoredViews(): void {
+/**
+ * Remove an older build's leftovers from this browser's storage, quietly (each was a per-browser
+ * convenience, never data): every key `isLeftover` names. The one way to do it, shared by every store
+ * that has a leftover (the folder views and pages here; the signed-out buttons' old copy in config.ts).
+ */
+export function dropStoredLeftovers(isLeftover: (key: string) => boolean): void {
   try {
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && (k.startsWith('hops.folderView.') || k.startsWith('hops.folderNav.'))) keys.push(k);
+      if (k && isLeftover(k)) keys.push(k);
     }
     for (const k of keys) localStorage.removeItem(k);
   } catch {
     /* nsf: allow With storage blocked, nothing was stored to remove. */
   }
 }
-dropStoredViews();
+// Every older build's stored folder views and pages (hops.folderView.*, hops.folderNav.*), once, at start.
+dropStoredLeftovers((k) => k.startsWith('hops.folderView.') || k.startsWith('hops.folderNav.'));
 
 /**
  * A folder's page is for this visit only too (one state for everyone, 2026-11-19): kept in memory, never

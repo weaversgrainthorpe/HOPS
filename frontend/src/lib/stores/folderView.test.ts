@@ -4,7 +4,7 @@ import { get } from 'svelte/store';
 import {
   folderViewFor, setFolderView, clearFolderView, drawnOpen, applyFolderViews, resetFolderViewsForTests,
   folderNavFor, setFolderPage, revealInFolders, revealItemPage, pageReveal, takePageReveal, clearPageReveal, forgetFolderMemory,
-  forgetTemporaryFolderViews
+  forgetTemporaryFolderViews, dropStoredLeftovers
 } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { TreeDashboard } from '$lib/types/layout';
@@ -231,5 +231,26 @@ describe('forgetFolderMemory', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem');
     forgetFolderMemory('d1', ['none']);
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+// One way to remove an older build's leftovers from the browser (tenet 12): the folder views use it,
+// and so does any other store with a leftover (the signed-out buttons' old copy, config.ts).
+describe('dropStoredLeftovers: an older build\'s keys removed quietly', () => {
+  it('removes every key it is told is a leftover, and nothing else', () => {
+    localStorage.setItem('hops.folderView.a', '1');
+    localStorage.setItem('hops_old_hint', '1');
+    localStorage.setItem('hops_theme_keep', 'x');
+    dropStoredLeftovers((k) => k.startsWith('hops.folderView.') || k === 'hops_old_hint');
+    expect(localStorage.getItem('hops.folderView.a')).toBeNull();
+    expect(localStorage.getItem('hops_old_hint')).toBeNull();
+    expect(localStorage.getItem('hops_theme_keep')).toBe('x');
+  });
+  it('with storage blocked, there is nothing stored to remove: no throw', () => {
+    vi.spyOn(Storage.prototype, 'key').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    localStorage.setItem('hops_old_hint', '1');
+    expect(() => dropStoredLeftovers((k) => k === 'hops_old_hint')).not.toThrow();
   });
 });

@@ -28,6 +28,7 @@ import {
 import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
 import { page } from '$app/stores';
 import { toast } from './toast';
+import { dropStoredLeftovers } from './folderView';
 import { isBackendOffline } from './backendStatus';
 import { isOffline } from './network';
 import { logError, errorReason, errorReasonInline } from '$lib/utils/errors';
@@ -264,15 +265,8 @@ export const signedOutButtonsHidden = derived([config, configError], ([$config, 
 );
 
 // An older build kept this answer in the browser too (hops_signed_out_buttons_hidden). It is no
-// longer read: removed quietly, once, at start, as the folder views' leftovers are.
-function dropStoredButtonsHint(): void {
-  try {
-    localStorage.removeItem('hops_signed_out_buttons_hidden');
-  } catch {
-    /* nsf: allow With storage blocked, nothing was stored to remove. */
-  }
-}
-dropStoredButtonsHint();
+// longer read: removed quietly, once, at start, the folder views' way (dropStoredLeftovers).
+dropStoredLeftovers((k) => k === 'hops_signed_out_buttons_hidden');
 
 // Server notices dismissed in this page session. A re-read that began before the dismissal
 // succeeded must not bring one back.
