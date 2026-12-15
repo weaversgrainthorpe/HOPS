@@ -12,20 +12,24 @@ import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 // What we keep, and when a kept copy answers:
 //   - The page itself (the SPA shell), the SvelteKit build and the files in /static, at install, in a cache
 //     named after this build (precacheList: a few large files only once they are used). A new build starts
-//     new caches and deletes the old ones.
+//     new caches and deletes the old ones. A file in that cache answers from it without asking HOPS: it
+//     can't change until a new build.
 //   - Files whose bytes can never change (isUnchanging): your pictures, named by their fingerprint
 //     (/pictures/<sha256>.<ext>), and SvelteKit's build-versioned files (/_app/immutable/). The kept copy
 //     answers first; HOPS is asked only when there is none.
-//   - Every other same-origin file (the built-in backgrounds under /presets/, favicons, the app's other
-//     files): HOPS is asked first, every time (answerStatic). Its answer is what the page gets; a 404
-//     drops the kept copy; a no-store or private answer is never kept. The kept copy answers only when
-//     HOPS can't be reached, marked as every kept answer is (the page looks at the mark only on the
-//     dashboard data, below: a kept picture or file is no reason for the "saved copy" banner).
+//   - Every other same-origin file (the built-in backgrounds under /presets/, the party's pictures, any
+//     file not kept at install): HOPS is asked first, every time (answerStatic). Its answer is what the
+//     page gets; a 404 drops the kept copy; a no-store or private answer is never kept. The kept copy
+//     answers only when HOPS can't be reached (or a proxy in front says it is down: a 502/503/504 without
+//     HOPS's own mark), or is still answering after KEPT_WAIT_MS, marked as every kept answer is (the page
+//     looks at the mark only on the dashboard data, below: a kept picture or file is no reason for the
+//     "saved copy" banner).
 //   - /api/config, its ?dashboard= form and /api/config/dashboard/… — the dashboard data — and the
 //     built-in icons (/api/icons/dashboard/, /api/icons/iconify/): HOPS first, the kept copy when it
 //     can't be reached. When offline, the last-seen dashboard layout still renders (an index-plus-one read with no copy falls
 //     back to the whole config's copy). A kept answer is marked (KEPT_HEADER), so the app can say what
-//     it is showing and read again once the server answers. On a slow link the same marked copy answers
+//     it is showing and read again once the server answers. A proxy's 502/503/504 (no HOPS mark) counts as
+//     can't reach; HOPS's own 503 (its start-up or unavailable page) is passed on. On a slow link the same marked copy answers
 //     a config read still running after KEPT_WAIT_MS, before the app's own limit gives the read up; the
 //     read carries on and refreshes the copy. With no copy it just keeps waiting.
 //
@@ -125,6 +129,8 @@ sw.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3) Other files — the kept copy first only for bytes that never change; otherwise HOPS first (answerStatic).
-  event.respondWith(answerStatic(request, (r) => fetch(r), () => caches.open(RUNTIME), () => caches.match(request)));
+  // 3) Other files — this build's install-time copy first, then the kept copy for bytes that never change; otherwise
+  //    HOPS first (answerStatic).
+  event.respondWith(answerStatic(request, (r) => fetch(r), () => caches.open(RUNTIME), () => caches.match(request),
+    async () => (await caches.open(PRECACHE)).match(request)));
 });

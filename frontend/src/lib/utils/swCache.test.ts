@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ZONE_MAP_FILES } from '$lib/settings/zoneMap';
-import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, keptTime, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging } from './swCache';
+import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, keptTime, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging, HOPS_ANSWER_HEADER } from './swCache';
 
 const res = (ok: boolean, cc?: string) => ({ ok, headers: new Headers(cc ? { 'Cache-Control': cc } : {}) });
 
@@ -284,6 +284,39 @@ describe('networkOrKept', () => {
     expect(res.status).toBe(500);
   });
 
+  // A reverse proxy in front of HOPS answers 502/503/504 itself when HOPS is down: that is "can't reach HOPS", not
+  // HOPS's answer. HOPS's own answers carry HOPS_ANSWER_HEADER, so its own 503 (the start-up or unavailable page,
+  // R2) is still passed on.
+  it.each([502, 503, 504])("a proxy's %i (no HOPS mark) is can't-reach: the kept copy answers, marked", async (status) => {
+    const res = await networkOrKept(Promise.resolve(new Response('Bad gateway', { status })), kept(), KEPT_WAIT_MS);
+    expect(res.headers.get(KEPT_HEADER)).toBe('1');
+    expect(await res.text()).toBe('kept');
+  });
+
+  it("a proxy's 502 with no kept copy is passed on as it came", async () => {
+    const res = await networkOrKept(Promise.resolve(new Response('Bad gateway', { status: 502 })), none, KEPT_WAIT_MS);
+    expect(res.status).toBe(502);
+    expect(res.headers.get(KEPT_HEADER)).toBeNull();
+  });
+
+  it("a proxy's 502 whose kept copy cannot be read is passed on as it came", async () => {
+    const res = await networkOrKept(
+      Promise.resolve(new Response('Bad gateway', { status: 502 })),
+      async () => { throw new Error('cache broken'); },
+      KEPT_WAIT_MS
+    );
+    expect(res.status).toBe(502);
+  });
+
+  it("HOPS's own 503 (marked as HOPS's) is passed on, never swapped for a kept copy", async () => {
+    const own = new Response('{"error":"unavailable"}', { status: 503, headers: { [HOPS_ANSWER_HEADER]: '1' } });
+    const read = vi.fn(kept());
+    const res = await networkOrKept(Promise.resolve(own), read, KEPT_WAIT_MS);
+    expect(res.status).toBe(503);
+    expect(res.headers.get(KEPT_HEADER)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('with no limit (kept icons) it never gives up on the network', async () => {
     const net = deferred();
     const read = vi.fn(kept());
@@ -461,9 +494,14 @@ describe('answerStatic', () => {
       match: vi.fn(async (r: Request) => stored.get(r.url)?.clone())
     };
   }
-  const answer = (cache: ReturnType<typeof keptCache>, url: string, fetcher: (r: Request) => Promise<Response>) => {
+  const answer = (
+    cache: ReturnType<typeof keptCache>,
+    url: string,
+    fetcher: (r: Request) => Promise<Response>,
+    precache: ReturnType<typeof keptCache> = keptCache()
+  ) => {
     const req = new Request(url);
-    return answerStatic(req, fetcher, async () => cache, () => cache.match(req));
+    return answerStatic(req, fetcher, async () => cache, () => cache.match(req), () => precache.match(req));
   };
 
   it('names as unchanging only a picture by its fingerprint and the build-versioned files', () => {
@@ -508,6 +546,77 @@ describe('answerStatic', () => {
     expect(await res.text()).toBe('kept');
     const none = await answer(keptCache(), url, offline);
     expect(none.status).toBe(503);
+  });
+
+  it('the offline fallback for any other file is marked as a kept copy', async () => {
+    const url = `${O}/presets/aurora.jpg`;
+    const res = await answer(keptCache({ [url]: 'kept' }), url, async () => { throw new TypeError('Failed to fetch'); });
+    expect(res.headers.get(KEPT_HEADER)).toBe('1');
+  });
+
+  it('a picture by its fingerprint whose kept copy cannot be read is asked of HOPS, with a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const req = new Request(PICTURE);
+      const cache = keptCache();
+      const fetcher = vi.fn(async () => new Response('server png'));
+      const res = await answerStatic(req, fetcher, async () => cache, async () => { throw new Error('cache broken'); });
+      expect(await res.text()).toBe('server png');
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not read its kept copy'), expect.any(Error));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  // This build's own files, kept at install in the cache named after the build (precacheList: the logo, favicons,
+  // manifest), can't change until a new build, which starts a new cache: answered from it without asking HOPS.
+  it("a file in this build's install-time cache is answered from it without asking HOPS", async () => {
+    const url = `${O}/favicon-32x32.png`;
+    const fetcher = vi.fn(async () => new Response('server'));
+    const res = await answer(keptCache(), url, fetcher, keptCache({ [url]: 'installed' }));
+    expect(await res.text()).toBe('installed');
+    expect(res.headers.get(KEPT_HEADER)).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("a file not in this build's install-time cache still asks HOPS first", async () => {
+    const url = `${O}/presets/aurora.jpg`;
+    const fetcher = vi.fn(async () => new Response('new'));
+    const res = await answer(keptCache({ [url]: 'old' }), url, fetcher, keptCache({ [`${O}/favicon.png`]: 'x' }));
+    expect(await res.text()).toBe('new');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("an install-time cache that cannot be read is no reason to fail: HOPS is asked, with a warning", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const req = new Request(`${O}/favicon.png`);
+      const cache = keptCache();
+      const res = await answerStatic(req, async () => new Response('server'), async () => cache, () => cache.match(req),
+        async () => { throw new Error('cache broken'); });
+      expect(await res.text()).toBe('server');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not read its kept copy'), expect.any(Error));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  // A slow link (a Pi Zero, a busy server): a file asked of HOPS first waits KEPT_WAIT_MS, as the config reads do, then
+  // its kept copy answers, marked, when there is one; with none it keeps waiting for HOPS.
+  it('a slow read of any other file gets its kept copy, marked, after the same wait as the config reads', async () => {
+    vi.useFakeTimers();
+    try {
+      const url = `${O}/presets/aurora.jpg`;
+      const never = () => new Promise<Response>(() => {});
+      const res = answer(keptCache({ [url]: 'kept' }), url, never);
+      await vi.advanceTimersByTimeAsync(KEPT_WAIT_MS);
+      const got = await res;
+      expect(await got.text()).toBe('kept');
+      expect(got.headers.get(KEPT_HEADER)).toBe('1');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("HOPS's 404 for any other file is passed on and drops its kept copy", async () => {

@@ -55,28 +55,39 @@ export function isUnchanging(pathname: string): boolean {
 }
 
 /**
- * The service worker's answer for a same-origin file outside /api/ (not a page). One whose bytes can never change
- * (isUnchanging) is answered from its kept copy when there is one. Every other one (the built-in backgrounds,
- * favicons, the app's other files) asks HOPS first, as the config reads do (fetchAndKeep, networkOrKept): HOPS's
- * answer is what the page gets, a 404 drops the kept copy, a no-store or private answer is never kept, and the kept
- * copy (marked, as every kept answer is) is used only when HOPS can't be reached (R3).
+ * The service worker's answer for a same-origin file outside /api/ (not a page). A file this build kept at install
+ * (`precached`: the cache named after the build, precacheList: the logo, favicons, manifest) can't change until a new
+ * build, which starts a new cache, so that copy answers without asking HOPS. One whose bytes can never change
+ * (isUnchanging) is answered from its kept copy when there is one. Every other one (the built-in backgrounds, the
+ * party's pictures, any file not kept at install) asks HOPS first, as the config reads do (fetchAndKeep,
+ * networkOrKept): HOPS's answer is what the page gets, a 404 drops the kept copy, a no-store or private answer is never
+ * kept, and the kept copy (marked, as every kept answer is) is used only when HOPS can't be reached or is still
+ * answering after KEPT_WAIT_MS (R3).
  */
 export async function answerStatic(
   request: Request,
   fetcher: (request: Request) => Promise<Response>,
   openCache: () => Promise<KeepCache>,
-  keptCopy: () => Promise<Response | undefined>
+  keptCopy: () => Promise<Response | undefined>,
+  precached: () => Promise<Response | undefined> = async () => undefined
 ): Promise<Response> {
+  const installed = await readKept(precached);
+  if (installed) return installed;
   if (isUnchanging(new URL(request.url).pathname)) {
-    let kept: Response | undefined;
-    try {
-      kept = await keptCopy();
-    } catch (e) {
-      console.warn('HOPS could not read its kept copy of a file; it asks HOPS for it instead', e);
-    }
+    const kept = await readKept(keptCopy);
     if (kept) return kept;
   }
-  return networkOrKept(fetchAndKeep(request, fetcher, openCache), keptCopy, null);
+  return networkOrKept(fetchAndKeep(request, fetcher, openCache), keptCopy, KEPT_WAIT_MS);
+}
+
+/** A kept copy, or undefined when there is none or it can't be read (then HOPS is asked, with a warning). */
+async function readKept(read: () => Promise<Response | undefined>): Promise<Response | undefined> {
+  try {
+    return await read();
+  } catch (e) {
+    console.warn('HOPS could not read its kept copy of a file; it asks HOPS for it instead', e);
+    return undefined;
+  }
 }
 
 /** The kept reads that hold the dashboards, as opposed to the kept icons and backgrounds. */
@@ -146,6 +157,17 @@ export async function isAppShell(res: Response): Promise<boolean> {
   return (await res.text()).includes('/_app/immutable/');
 }
 
+/**
+ * Set by HOPS on every answer it gives (the server's middleware). A 502, 503 or 504 without it came from something in
+ * front of HOPS (a reverse proxy whose HOPS is down): that is "can't reach HOPS", not HOPS's answer.
+ */
+export const HOPS_ANSWER_HEADER = 'X-HOPS';
+
+/** Whether `res` is a gateway's "the server behind me is down", not an answer from HOPS (HOPS_ANSWER_HEADER). */
+function fromGatewayNotHops(res: Response): boolean {
+  return (res.status === 502 || res.status === 503 || res.status === 504) && !res.headers.get(HOPS_ANSWER_HEADER);
+}
+
 /** Set by the service worker on an answer it gave from a kept copy, not from the server. */
 export const KEPT_HEADER = 'X-HOPS-Kept-Copy';
 
@@ -174,6 +196,11 @@ export async function networkOrKept(
   });
   try {
     const first = await Promise.race([network, slow]);
+    if (first && fromGatewayNotHops(first)) {
+      // A proxy says HOPS is down: the kept copy, marked, as when HOPS can't be reached; with none, the proxy's answer.
+      const kept = await readKept(keptCopy);
+      return kept ? markKept(kept) : first;
+    }
     if (first) return first;
     // The server may still answer: a copy that can't be read is no reason to stop waiting for it.
     const kept = await keptCopy().catch(() => undefined); // nsf: allow A kept copy that can't be read is the same as none.
