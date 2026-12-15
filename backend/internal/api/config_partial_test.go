@@ -45,8 +45,8 @@ func dashByID(v map[string]interface{}) map[string]map[string]interface{} {
 }
 
 func TestConfigPartial_IndexPlusOne(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	seedTwoOldForB5e(t, db)
+	router, db := setupTestRouter(t)
+	seedTwo(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	code, part := anonJSON(t, router, "/api/config?dashboard=/first")
 	if code != 200 {
@@ -62,7 +62,9 @@ func TestConfigPartial_IndexPlusOne(t *testing.T) {
 	if _, p := pd["d1"]["partial"]; p {
 		t.Fatal("the requested dashboard must not be partial")
 	}
-	allowed := map[string]bool{"id": true, "name": true, "path": true, "order": true, "revision": true, "display": true, "settings": true, "header": true, "partial": true}
+	// The tables' index entry (format 1): its place in the list is "position", and it says whether it is admin-only.
+	allowed := map[string]bool{"id": true, "name": true, "path": true, "position": true, "adminOnly": true, "revision": true,
+		"display": true, "settings": true, "header": true, "partial": true}
 	for id, d := range pd {
 		if id == "d1" {
 			continue
@@ -80,8 +82,8 @@ func TestConfigPartial_IndexPlusOne(t *testing.T) {
 				t.Errorf("%s: %s = %v, want %v", id, k, d[k], fd[id][k])
 			}
 		}
-		if _, has := fd[id]["order"]; has && d["order"] != fd[id]["order"] {
-			t.Errorf("%s: order differs", id)
+		if d["position"] != fd[id]["position"] || d["adminOnly"] != fd[id]["adminOnly"] {
+			t.Errorf("%s: position or adminOnly differs", id)
 		}
 		if _, has := d["tabs"]; has {
 			t.Errorf("%s: index entry carries tabs", id)
@@ -90,11 +92,12 @@ func TestConfigPartial_IndexPlusOne(t *testing.T) {
 	if s, _ := part["configRevision"].(string); s == "" {
 		t.Error("configRevision missing")
 	}
-	if _, has := full["configRevision"]; has {
-		t.Error("plain /api/config must not change shape")
+	// On the tables the whole read carries the same fingerprint (one state, read twice), and the same format.
+	if full["configRevision"] != part["configRevision"] {
+		t.Errorf("configRevision: whole %v, index %v", full["configRevision"], part["configRevision"])
 	}
-	if part["schemaVersion"] != full["schemaVersion"] || part["layoutVersion"] != full["layoutVersion"] {
-		t.Error("top-level keys differ from /api/config")
+	if part["format"] == nil || part["format"] != full["format"] {
+		t.Errorf("format: whole %v, index %v", full["format"], part["format"])
 	}
 	// By id, and the root default (first in display order = d2).
 	_, byID := anonJSON(t, router, "/api/config?dashboard=d2")
@@ -113,8 +116,8 @@ func TestConfigPartial_IndexPlusOne(t *testing.T) {
 }
 
 func TestConfigPartial_SameVisibilityAsFull(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	seedTwoOldForB5e(t, db)
+	router, db := setupTestRouter(t)
+	seedTwo(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	_, part := anonJSON(t, router, "/api/config?dashboard=first")
 	names := func(v map[string]interface{}) map[string]interface{} {
@@ -138,8 +141,8 @@ func TestConfigPartial_SameVisibilityAsFull(t *testing.T) {
 }
 
 func TestConfigPartial_UnknownDashboard(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	seedTwoOldForB5e(t, db)
+	router, db := setupTestRouter(t)
+	seedTwo(t, db)
 	code, v := anonJSON(t, router, "/api/config?dashboard=nope")
 	if code != 200 || v["missing"] != "nope" {
 		t.Fatalf("%d missing=%v", code, v["missing"])
@@ -152,8 +155,8 @@ func TestConfigPartial_UnknownDashboard(t *testing.T) {
 }
 
 func TestConfigDashboard_One(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	seedTwoOldForB5e(t, db)
+	router, db := setupTestRouter(t)
+	seedTwo(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	code, one := anonJSON(t, router, "/api/config/dashboard/d1")
 	if code != 200 {
@@ -180,16 +183,11 @@ func TestConfigDashboard_One(t *testing.T) {
 // id must not answer for it: /api/config/dashboard/<id> matches ids only, while
 // ?dashboard= stays path-or-id (path first). An empty key is 404, not the first.
 func TestConfigDashboard_MatchesIDNotPath(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	moved, taker := legacyDashWithID("sample", "Moved"), legacyDashWithID("other", "Taker")
 	moved["path"], taker["path"] = "/elsewhere", "/sample"
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{moved, taker}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
+	deleteFreshDashboards(t, db, "MatchesIDNotPath")
+	seedTables(t, db, configdoc.Obj{"dashboards": []any{moved, taker}})
 	code, one := anonJSON(t, router, "/api/config/dashboard/sample")
 	if code != 200 {
 		t.Fatalf("by id: %d", code)
@@ -218,8 +216,8 @@ func TestConfigDashboard_MatchesIDNotPath(t *testing.T) {
 // Spec section 3, visibility: a signed-out viewer sees the same dashboards, with
 // the same names, through the light reads as through /api/config.
 func TestConfigPartial_SignedOutSeesTheSameDashboards(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	seedTwoOldForB5e(t, db)
+	router, db := setupTestRouter(t)
+	seedTwo(t, db)
 	code, whole := anonJSON(t, router, "/api/config")
 	if code != 200 {
 		t.Fatalf("/api/config: %d", code)
@@ -256,8 +254,8 @@ func TestConfigPartial_SignedOutSeesTheSameDashboards(t *testing.T) {
 }
 
 func TestConfigPartial_Gzip(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	seedTwoOldForB5e(t, db)
+	router, db := setupTestRouter(t)
+	seedTwo(t, db)
 	for _, p := range []string{"/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
 		w := anonGet(router, p, map[string]string{"Accept-Encoding": "gzip"})
 		if w.Header().Get("Content-Encoding") != "gzip" {
@@ -277,18 +275,19 @@ func TestConfigPartial_Gzip(t *testing.T) {
 // The navbar reads a dashboard's header while it is fetched on its own, so an
 // index entry carries it, unchanged.
 func TestConfigIndex_CarriesHeader(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	seedTwoOldForB5e(t, db)
+	router, db := setupTestRouter(t)
+	seedTwo(t, db)
 	c := newClient(t, router)
-	d := v3BodyOldForB5e(t, c, "d2")
-	d["header"] = map[string]interface{}{"centerTitle": "Lab bench", "showLeft": false}
-	if code, resp := v3PutOldForB5e(c, "d2", d, 1); code != 200 {
+	d := v3Body(t, c, "d2")
+	d["header"] = map[string]interface{}{"title": "own", "titleText": "Lab bench", "left": "none"}
+	if code, resp := v3Put(c, "d2", d, d["revision"]); code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
 	_, full := anonJSON(t, router, "/api/config")
 	_, part := anonJSON(t, router, "/api/config?dashboard=/first")
 	got := dashByID(part)["d2"]
-	if got["partial"] != true || !reflect.DeepEqual(got["header"], dashByID(full)["d2"]["header"]) {
+	if got["partial"] != true || !reflect.DeepEqual(got["header"], dashByID(full)["d2"]["header"]) ||
+		!reflect.DeepEqual(got["header"], d["header"]) {
 		t.Fatalf("index entry header: %v", got)
 	}
 }
@@ -297,8 +296,8 @@ func TestConfigIndex_CarriesHeader(t *testing.T) {
 // revision of its own, so the fingerprint has to follow it: a one-dashboard read
 // taken after the change must not pass as matching an index read before it.
 func TestConfigRevision_FollowsGlobalDisplay(t *testing.T) {
-	r, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
-	seedTwoOldForB5e(t, db)
+	r, h, db := setupTestRouterInDir(t, t.TempDir())
+	seedTwo(t, db)
 	rev := func() string {
 		_, light := anonJSON(t, h, "/api/config?dashboard=first")
 		_, one := anonJSON(t, h, "/api/config/dashboard/d1")
