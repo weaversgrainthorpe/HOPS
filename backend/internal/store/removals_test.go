@@ -79,7 +79,7 @@ func TestRemovalsKeepEveryPictureInOrderAndEachUseOnItsPicture(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RecordRemoval(ctx, db, Removal{At: 9, Event: "check-database", Pictures: []RemovedPicture{
+	if _, err := RecordRemoval(ctx, db, Removal{At: 9, Event: "restore", Pictures: []RemovedPicture{
 		{Kind: "icon", Address: "c.png", Reason: "by-check"}}}); err != nil {
 		t.Fatal(err)
 	}

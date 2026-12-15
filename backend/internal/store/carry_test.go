@@ -614,7 +614,7 @@ func TestAnEarlierMissingPicturesNoticeNeverSurvivesARestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	live := openFile(t, f.live, "")
-	mustExec(t, live, `UPDATE notices SET subject = 'check-database' WHERE kind = 'pictures-missing'`)
+	mustExec(t, live, `UPDATE notices SET subject = 'import' WHERE kind = 'pictures-missing'`)
 	closeDB(t, live)
 	res := mustCarry(t, f)
 	if len(res.MissingPictures) != 0 {

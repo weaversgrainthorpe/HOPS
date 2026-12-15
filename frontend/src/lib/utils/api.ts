@@ -2153,12 +2153,12 @@ export interface RemovedUse {
   now?: UsePlace;
 }
 
-/** One pass's record: when, what brought it (upgrade, restore, import of `file`, check), what it did. */
+/** One pass's record: when, what brought it (upgrade, restore, import of `file`), what it did. */
 export interface RemovedRecord {
   id: number;
   /** UTC with a Z. */
   at: string;
-  event: 'upgrade' | 'restore' | 'import' | 'check';
+  event: 'upgrade' | 'restore' | 'import';
   file?: string;
   copiedIcons: number;
   copiedBackgrounds: number;

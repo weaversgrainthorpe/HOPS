@@ -44,15 +44,6 @@ type removedRecordTables struct {
 	Rows              []removedPictureTables `json:"rows"`
 }
 
-// removalEventWire is a list's event as the page names it (the old lists' "check" for the old Check database's Remove
-// them, which HOPS no longer has: such a list is still shown as it was).
-func removalEventWire(event string) string {
-	if event == "check-database" {
-		return "check"
-	}
-	return event
-}
-
 // handleRemovedPicturesTables: GET /api/pictures/removed, every list, newest first.
 func (r *Router) handleRemovedPicturesTables(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
@@ -67,7 +58,7 @@ func (r *Router) handleRemovedPicturesTables(w http.ResponseWriter, req *http.Re
 	}
 	recs := make([]removedRecordTables, 0, len(list))
 	for _, l := range list {
-		rec := removedRecordTables{ID: l.ID, At: hopstime.Stamp(time.UnixMilli(l.At)), Event: removalEventWire(l.Event), File: l.FileName,
+		rec := removedRecordTables{ID: l.ID, At: hopstime.Stamp(time.UnixMilli(l.At)), Event: l.Event, File: l.FileName,
 			CopiedIcons: l.CopiedIcons, CopiedBackgrounds: l.CopiedBackgrounds, Removed: len(l.Pictures),
 			Rows: make([]removedPictureTables, 0, len(l.Pictures))}
 		for _, p := range l.Pictures {

@@ -24,8 +24,6 @@ export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 			return 'When a backup was restored';
 		case 'import':
 			return rec.file ? `When "${rec.file}" was imported` : 'When a file was imported';
-		case 'check':
-			return 'With Remove them in Check database';
 		default:
 			return 'When HOPS was updated';
 	}

@@ -124,7 +124,7 @@ var (
 	// VersionTries: how the last version check went.
 	VersionTries = []string{"ok", "failed"}
 	// RemovalEvents: what removed outside or missing pictures.
-	RemovalEvents = []string{"upgrade", "restore", "import", "check-database"}
+	RemovalEvents = []string{"upgrade", "restore", "import"}
 	// PictureKinds: an icon or a background.
 	PictureKinds = []string{"icon", "background"}
 	// RemovalReasons: why a picture couldn't be copied in, or was removed. The same values as the

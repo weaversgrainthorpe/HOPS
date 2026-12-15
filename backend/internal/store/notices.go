@@ -385,8 +385,6 @@ func removalEventWords(event string) string {
 		return " when a backup was restored"
 	case "import":
 		return " when a file was imported"
-	case "check-database":
-		return " when Check database removed them"
 	case "":
 		return ""
 	}
