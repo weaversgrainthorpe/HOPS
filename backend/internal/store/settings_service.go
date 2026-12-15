@@ -294,19 +294,28 @@ func settingFor(key string) (string, settings.Definition, error) {
 // SetSetting checks value with the setting's own check (the same plain words as today's Set) and
 // stores it: chosen, even when it equals the default. An empty text is stored as empty: the default.
 func SetSetting(ctx context.Context, db *sql.DB, key, value string) error {
-	col, d, err := settingFor(key)
+	col, arg, err := checkedSetting(key, value)
 	if err != nil {
 		return err
 	}
+	return writeSettingOf(ctx, db, key, col, arg)
+}
+
+// checkedSetting is key's column and value as stored, once value passes the setting's own check (SetSetting's words).
+func checkedSetting(key, value string) (string, any, error) {
+	col, d, err := settingFor(key)
+	if err != nil {
+		return "", nil, err
+	}
 	v, err := settings.CheckValue(key, value)
 	if err != nil {
-		return &Refused{What: err.Error(), Technical: "settings." + col + " (" + key + ")"}
+		return "", nil, &Refused{What: err.Error(), Technical: "settings." + col + " (" + key + ")"}
 	}
 	arg, err := settingArg(d, v)
 	if err != nil {
-		return failure(settingFault, "settings."+col+": the checked value isn't a number", err)
+		return "", nil, failure(settingFault, "settings."+col+": the checked value isn't a number", err)
 	}
-	return writeSettingOf(ctx, db, key, col, arg)
+	return col, arg, nil
 }
 
 // ResetSetting empties a setting, so the running HOPS's default applies (and a later release's).
@@ -321,28 +330,31 @@ func ResetSetting(ctx context.Context, db *sql.DB, key string) error {
 // writeSettingOf writes one setting in one transaction with what goes with it: a syslog setting other
 // than the server needs a server; clearing the server clears the rest of syslog's (owner, 2026-11-28).
 func writeSettingOf(ctx context.Context, db *sql.DB, key, col string, arg any) error {
-	return inTx(ctx, db, func(q querier) error {
-		if arg != nil && slices.Contains(syslogRest, key) {
-			if err := needsSyslogServer(ctx, q, "settings."+col); err != nil {
-				return err
-			}
-		}
-		if err := writeSetting(ctx, q, col, arg); err != nil {
+	return inTx(ctx, db, func(q querier) error { return writeSettingIn(ctx, q, key, col, arg) })
+}
+
+// writeSettingIn is writeSettingOf inside q, a transaction the caller owns.
+func writeSettingIn(ctx context.Context, q querier, key, col string, arg any) error {
+	if arg != nil && slices.Contains(syslogRest, key) {
+		if err := needsSyslogServer(ctx, q, "settings."+col); err != nil {
 			return err
 		}
-		if key != settings.KeySyslogServer || arg != nil {
-			return nil
-		}
-		for _, k := range syslogRest {
-			if err := writeSetting(ctx, q, settingColumns[k], nil); err != nil {
-				return err
-			}
-		}
-		if _, err := q.ExecContext(ctx, "DELETE FROM syslog_certificates"); err != nil {
-			return failure(settingSaveFailed, "clearing syslog_certificates with the server", err)
-		}
+	}
+	if err := writeSetting(ctx, q, col, arg); err != nil {
+		return err
+	}
+	if key != settings.KeySyslogServer || arg != nil {
 		return nil
-	})
+	}
+	for _, k := range syslogRest {
+		if err := writeSetting(ctx, q, settingColumns[k], nil); err != nil {
+			return err
+		}
+	}
+	if _, err := q.ExecContext(ctx, "DELETE FROM syslog_certificates"); err != nil {
+		return failure(settingSaveFailed, "clearing syslog_certificates with the server", err)
+	}
+	return nil
 }
 
 func writeSetting(ctx context.Context, q querier, col string, arg any) error {
