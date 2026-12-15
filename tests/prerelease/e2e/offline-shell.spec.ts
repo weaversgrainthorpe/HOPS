@@ -1,6 +1,7 @@
-import { test, expect, type APIRequestContext, type BrowserContext } from './fixtures';
+import { test, expect, type BrowserContext } from './fixtures';
 import { hopsCommand } from '../hops-bin';
-import { getCsrfToken, closeContext } from '../helpers';
+import { getCsrfToken, closeContext, saveDashboard } from '../helpers';
+import type { WireConfig } from '../../../frontend/src/lib/generated/wire';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -66,14 +67,10 @@ async function signIn(context: BrowserContext) {
   expect(changed.ok(), await changed.text()).toBeTruthy();
 }
 
-async function rename(request: APIRequestContext, context: BrowserContext, name: string) {
-  const cfg = await (await request.get('/api/config')).json();
-  const dashboard = cfg.dashboards[0];
-  const r = await request.put(`/api/dashboards/${encodeURIComponent(dashboard.id)}`, {
-    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-    data: { schema: 3, dashboard: { ...dashboard, name }, revision: dashboard.revision, layoutVersion: cfg.layoutVersion }
-  });
-  expect(r.ok(), await r.text()).toBeTruthy();
+/** Renames the first dashboard the way the editor saves it (helpers' saveDashboard: the current form). */
+async function rename(context: BrowserContext, name: string) {
+  const cfg = (await (await context.request.get('/api/config')).json()) as WireConfig;
+  await saveDashboard(await context.newPage(), context, cfg.dashboards[0].id, { name });
 }
 
 const newContext = (browser: import('@playwright/test').Browser, serviceWorkers: 'allow' | 'block' = 'allow') =>
@@ -102,7 +99,7 @@ test('a page opened with the server down shows the app and the banner, then upda
 
     // Changed somewhere else: this browser's kept copy is now out of date.
     await signIn(admin);
-    await rename(admin.request, admin, 'Renamed while away');
+    await rename(admin, 'Renamed while away');
 
     stopServer();
 

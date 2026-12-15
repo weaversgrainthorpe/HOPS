@@ -546,21 +546,33 @@ export async function visibleWidth(page: Page): Promise<number> {
 export async function seedDashboard(
   page: Page, context: BrowserContext, name: string, urlPath: string, tabs: WireTab[], extra: Partial<WireDashboard> = {}
 ): Promise<{ id: string; path: string }> {
-  const headers = { 'X-CSRF-Token': await getCsrfToken(context) };
-  const made = await page.request.post('/api/dashboards', { headers, data: { name, path: urlPath } });
+  const made = await page.request.post('/api/dashboards', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) }, data: { name, path: urlPath }
+  });
   expect(made.status(), `create ${name}: ${await made.text()}`).toBe(200);
   const { id } = (await made.json()) as { id: string };
+  const stored = await saveDashboard(page, context, id, { ...extra, tabs }, name);
+  return { id, path: stored.path };
+}
+
+/**
+ * Saves `change` into the dashboard `id` as the editor saves it: reads it whole (readDashboard), leaves out what
+ * only the read sends, and PUTs it back in the current form at the revision it read. A refused save fails the test,
+ * saying why; so does a save that drops part of it (decision 4: a fixture that loses part of itself is broken, never
+ * quietly used). Returns the dashboard as it was read. `label` names it in a failure (its id when not given).
+ */
+export async function saveDashboard(
+  page: Page, context: BrowserContext, id: string, change: Partial<WireDashboard>, label = id
+): Promise<WireDashboard> {
+  const headers = { 'X-CSRF-Token': await getCsrfToken(context) };
   const stored = { ...(await readDashboard(page, id)) } as WireDashboard & Record<string, unknown>;
   for (const k of WIRE_DASHBOARD_ANSWER_ONLY) delete stored[k]; // what the read alone sends (generated from Go)
-  const dashboard = { ...stored, ...extra, tabs };
   const saved = await page.request.put(`/api/dashboards/${encodeURIComponent(id)}`, {
-    headers, data: { format: READ_FORMAT, dashboard, revision: stored.revision }
+    headers, data: { format: READ_FORMAT, dashboard: { ...stored, ...change }, revision: stored.revision }
   });
-  expect(saved.status(), `save ${name}: ${await saved.text()}`).toBe(200);
-  // A save drops what another choice hides and says so (decision 4): a seed that loses part of itself is a broken
-  // fixture, never quietly used.
-  expect((await saved.json()).dropped, `save ${name}: dropped from the seed`).toBeUndefined();
-  return { id, path: stored.path };
+  expect(saved.status(), `save ${label}: ${await saved.text()}`).toBe(200);
+  expect((await saved.json()).dropped, `save ${label}: dropped from the save`).toBeUndefined();
+  return stored;
 }
 
 /** One dashboard as the server sends it (GET /api/config/dashboard/{id}): the wire form, whole. */

@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext } from './fixtures';
 import { hopsCommand } from '../hops-bin';
-import { getCsrfToken, closeContext } from '../helpers';
+import { getCsrfToken, closeContext, saveDashboard } from '../helpers';
+import { READ_FORMAT, type WireConfig } from '../../../frontend/src/lib/generated/wire';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -101,17 +102,18 @@ test('a config read slower than the limit shows the marked saved copy, then the 
     });
     expect(keptAddress).not.toBe('');
     const keptText = () => page.evaluate(async (url) => (await (await caches.match(url))?.text()) ?? '', keptAddress);
-    await expect.poll(keptText).toContain('"schemaVersion"');
+    // The kept copy is HOPS's answer in the current form (its format number), not just any text.
+    const keptFormat = async () => {
+      const text = await keptText();
+      return text ? (JSON.parse(text) as WireConfig).format : undefined;
+    };
+    await expect.poll(keptFormat).toBe(READ_FORMAT);
 
     // Changed elsewhere, so the kept copy and the server's answer can be told apart.
     await signIn(admin);
-    const cfg = await (await admin.request.get('/api/config')).json();
-    const dashboard = cfg.dashboards[0];
-    const put = await admin.request.put(`/api/dashboards/${encodeURIComponent(dashboard.id)}`, {
-      headers: { 'X-CSRF-Token': await getCsrfToken(admin) },
-      data: { schema: 3, dashboard: { ...dashboard, name: 'Renamed on the server' }, revision: dashboard.revision, layoutVersion: cfg.layoutVersion }
-    });
-    expect(put.ok(), await put.text()).toBeTruthy();
+    const adminPage = await admin.newPage();
+    const cfg = (await (await admin.request.get('/api/config')).json()) as WireConfig;
+    await saveDashboard(adminPage, admin, cfg.dashboards[0].id, { name: 'Renamed on the server' });
 
     holdFor = SERVER_ANSWERS_AFTER_MS;
     const started = Date.now();
@@ -120,6 +122,8 @@ test('a config read slower than the limit shows the marked saved copy, then the 
     // The worker gives up waiting at its limit, before the server and before the app's 60 s.
     const savedCopy = page.getByRole('status').filter({ hasText: 'saved copy' });
     await expect(savedCopy).toBeVisible({ timeout: KEPT_WAIT_MS + 5_000 });
+    // It says when the copy was taken (R3): the kept answer's own time, through the worker.
+    await expect(savedCopy).toContainText(/This is a saved copy from \S.*, and may be out of date\./);
     expect(Date.now() - started).toBeGreaterThan(KEPT_WAIT_MS - 3_000);
     expect(Date.now() - started).toBeLessThan(SERVER_ANSWERS_AFTER_MS);
     await expect(firstTile).toBeVisible();
