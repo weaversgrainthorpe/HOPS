@@ -326,8 +326,9 @@ func scanFileEntriesTable() Table {
 		noted(choice("file_group", "TEXT NOT NULL", FileGroups),
 			"test-build is a reason in 2 groups, at 2 different moments; only a dev test build writes it"),
 		notEmpty("address", "TEXT NOT NULL"),
-		// D11: a copy is listed in its first occurrence's group, with that group's values; the values tied to the first
-		// occurrence's own reason stay on that row (DDL review 2, #2).
+		// A copy of an address the file already has is listed in its first occurrence's group, with that group's
+		// values: HOPS treats the two as one address, so the copy says what happened to the first. The values tied to
+		// the first occurrence's own reason stay on that row only.
 		noted(choice("reason", "TEXT", FileEntryReasons), "a copy keeps its group's values, not its reason's"),
 		noted(between("http_code", "INTEGER", 100, 999), sentCode),
 		notEmpty("target", "TEXT"),

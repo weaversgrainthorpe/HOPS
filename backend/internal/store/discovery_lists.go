@@ -89,7 +89,8 @@ var fileGroupReasons = []struct {
 }
 
 // FileEntryReasons is every file-entry reason, once: each group's, and the one every group may have, a copy of an
-// address the file already has (scanfacts.FileCopy; phase 3.7c d6, D11), listed with what happened to the first.
+// address the file already has (scanfacts.FileCopy), listed with what happened to the first, as HOPS treats an
+// address the file has more than once as one.
 var FileEntryReasons = func() []string {
 	out := []string{scanfacts.FileCopy}
 	seen := map[string]bool{scanfacts.FileCopy: true}
