@@ -1,10 +1,12 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"image/color"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -126,4 +128,101 @@ func removedList(t *testing.T, c *apiClient) []map[string]any {
 		out = append(out, r.(map[string]any))
 	}
 	return out
+}
+
+// outsideAddresses are the web-address forms a picture pointer could take: none is ever a HOPS picture (Ruling R1).
+var outsideAddresses = []string{"http://pictures.example.com/a.png", "https://pictures.example.com/a.png",
+	"//pictures.example.com/a.png"}
+
+// outsidePlace puts address into one place of the wire dashboard d where a picture is named, and says the save's
+// words for it.
+type outsidePlace struct {
+	what  string
+	put   func(d map[string]any, address string)
+	words string
+}
+
+var outsideSavePlaces = []outsidePlace{
+	{"a tile's icon", func(d map[string]any, a string) { itemByID(d, "e1")["icon"] = a },
+		`the tile "A" on the "Main" tab: its icon isn't one HOPS has or one of yours; choose another`},
+	{"a folder's icon", func(d map[string]any, a string) { itemByID(d, "g2")["icon"] = a },
+		`the folder "Half1" on the "Main" tab: its icon isn't one HOPS has or one of yours; choose another`},
+	{"a tab's icon", func(d map[string]any, a string) { d["tabs"].([]any)[0].(map[string]any)["icon"] = a },
+		`the "Main" tab: its icon isn't one HOPS has or one of yours; choose another`},
+	{"the dashboard's background", func(d map[string]any, a string) {
+		d["background"] = map[string]any{"kind": "picture", "picture": a}
+	}, `it isn't one of HOPS's backgrounds or one of yours; choose another`},
+	{"the dashboard's slideshow", func(d map[string]any, a string) {
+		d["background"] = map[string]any{"kind": "slideshow", "images": []any{a}, "interval": 30}
+	}, `one of its backgrounds isn't one of HOPS's or one of yours; choose another`},
+	{"a tab's background", func(d map[string]any, a string) {
+		d["tabs"].([]any)[0].(map[string]any)["background"] = map[string]any{"kind": "picture", "picture": a}
+	}, `the "Main" tab's background: it isn't one of HOPS's backgrounds or one of yours; choose another`},
+	{"a folder's background", func(d map[string]any, a string) {
+		itemByID(d, "g2")["folder"].(map[string]any)["background"] = map[string]any{"kind": "picture", "picture": a}
+	}, `the folder "Half1" on the "Main" tab's background: it isn't one of HOPS's backgrounds or one of yours; choose another`},
+}
+
+// noOutsideAddressServed fails when any read HOPS serves (the index, and each dashboard, signed in and signed out)
+// names a picture at a web address, or when a picture row holds one.
+func noOutsideAddressServed(t *testing.T, h http.Handler, db *sql.DB, session string) {
+	t.Helper()
+	reads := []string{"/api/config"}
+	for _, e := range tablesTrees(t, db) {
+		reads = append(reads, "/api/config/dashboard/"+e.Dashboard.ID)
+	}
+	for _, path := range reads {
+		for _, who := range []string{session, ""} {
+			code, body, _ := getJSON(t, h, path, who)
+			if code != http.StatusOK && !(who == "" && code == http.StatusNotFound) {
+				t.Fatalf("read %s: %d %v", path, code, body)
+			}
+			b, _ := json.Marshal(body)
+			if strings.Contains(string(b), "pictures.example.com") {
+				t.Fatalf("read %s serves an outside address: %s", path, b)
+			}
+		}
+	}
+	for _, table := range []string{"icons", "backgrounds"} {
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM ` + table + ` WHERE builtin_key LIKE '%example.com%'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Fatalf("%s holds %d outside addresses", table, n)
+		}
+	}
+}
+
+// Ruling R1 (no outside pictures, without exception): a dashboard save, PUT or Save as new, naming a picture at a web
+// address (an icon of a tile, folder or tab, or a background of the dashboard, a tab or a folder) is refused in the
+// save's words, saying what to do. Nothing is stored, no backup is made, and no read serves the address.
+func TestTablesSaveRefusesOutsidePictures(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := tablesDump(t, db)
+	for _, p := range outsideSavePlaces {
+		for _, a := range outsideAddresses {
+			d := wireOf(t, h, session, "d1")
+			p.put(d, a)
+			for _, how := range []struct {
+				name, method, path string
+				body               any
+			}{
+				{"PUT", http.MethodPut, "/api/dashboards/d1", saveBody(d, d["revision"])},
+				{"Save as new", http.MethodPost, "/api/dashboards", saveAsNewBody(d)},
+			} {
+				code, body := send(t, h, how.method, how.path, how.body, session, csrf)
+				msg, _ := body["error"].(string)
+				if code != http.StatusBadRequest || !strings.Contains(msg, p.words) || strings.Contains(msg, "example.com") {
+					t.Errorf("%s with %s at %q: %d %v", how.name, p.what, a, code, body)
+				}
+			}
+		}
+	}
+	assertNothingChanged(t, db, before, "a save naming an outside picture")
+	if rows := backupRows(backupsListed(t, h, session)); len(rows) != 0 {
+		t.Fatalf("a refused save made a backup: %v", rows)
+	}
+	noOutsideAddressServed(t, h, db, session)
 }
