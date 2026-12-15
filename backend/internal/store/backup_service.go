@@ -122,6 +122,9 @@ type BackupFacts struct {
 	Unchecked     *UncheckedFact
 	Rotation      *RotationFact
 	Sweep         *SweepFact
+	// TempsLeft: the start's sweep couldn't remove the temporary files a stopped backup, download or upload left in
+	// the backups folder (SweepBackupTemps). It goes when a later sweep removes them.
+	TempsLeft *BackupFact
 	// StartupPendingSince: the start-up backup is still being made, since then (0: it isn't).
 	StartupPendingSince int64
 	// CleanupWaitUntil: automatic clean-ups wait until then (0: they don't wait).
@@ -143,6 +146,10 @@ func (s *BackupService) Facts() BackupFacts {
 		r := *f.Rotation
 		r.Failed = slices.Clone(r.Failed)
 		f.Rotation = &r
+	}
+	if f.TempsLeft != nil {
+		l := *f.TempsLeft
+		f.TempsLeft = &l
 	}
 	if f.Sweep != nil {
 		w := *f.Sweep

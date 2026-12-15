@@ -596,8 +596,22 @@ func (e *damagedFile) Unwrap() error { return e.err }
 var errTooLarge = errors.New("larger than the limit")
 
 // SweepBackupTemps removes what a stopped backup, download or upload left in the backups folder (the temp
-// files this service makes). What it couldn't remove is returned, for the caller to say.
+// files this service makes). What it couldn't remove is a fact (TempsLeft: Settings › Backups and a notice say it)
+// and is returned, for the log; a sweep that removes them all clears it.
 func (s *BackupService) SweepBackupTemps() error {
+	err := s.sweepBackupTemps()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.facts.TempsLeft = nil
+	if err != nil {
+		s.facts.TempsLeft = &BackupFact{At: s.now(), Why: "HOPS couldn't remove the temporary files an interrupted backup, " +
+			"upload or download left in its backups folder (" + plainerr.Reason(err) + "). They take room but change " +
+			"nothing; HOPS tries again when it next starts. If this stays, " + plainerr.DataFolderCheck, Detail: err.Error()}
+	}
+	return err
+}
+
+func (s *BackupService) sweepBackupTemps() error {
 	entries, err := os.ReadDir(s.Dir())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -606,6 +620,7 @@ func (s *BackupService) SweepBackupTemps() error {
 		return failure("couldn't look for temporary files in the backups folder", "reading the backups folder", err)
 	}
 	var failed []string
+	var errs []error
 	for _, e := range entries {
 		n := e.Name()
 		if !strings.HasPrefix(n, backupTempPrefix) && !strings.HasPrefix(n, archiveTempPrefix) && !strings.HasPrefix(n, uploadTempPrefix) &&
@@ -613,13 +628,14 @@ func (s *BackupService) SweepBackupTemps() error {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(s.Dir(), n)); err != nil {
-			failed = append(failed, n+": "+err.Error())
+			failed = append(failed, n)
+			errs = append(errs, err)
 		}
 	}
 	if len(failed) > 0 {
 		return failure("couldn't remove the temporary files an interrupted backup, upload or download left in the backups "+
 			"folder. They take room but change nothing; HOPS tries again when it next starts",
-			"removing temporary files", errors.New(strings.Join(failed, "; ")))
+			"removing temporary files ("+strings.Join(failed, ", ")+")", errors.Join(errs...))
 	}
 	return nil
 }

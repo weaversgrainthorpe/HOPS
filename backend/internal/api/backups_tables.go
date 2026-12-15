@@ -157,6 +157,7 @@ func backupFactProblems(f store.BackupFacts) []store.BackupProblem {
 	}
 	one(f.Backup, "")
 	one(f.UpgradeBackup, database.ProblemUpgradeBackupFailed)
+	one(f.TempsLeft, database.ProblemTempFilesLeft)
 	if u := f.Unchecked; u != nil {
 		out = append(out, store.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: database.CheckBeforeBackup,
 			At: hopstime.Stamp(time.UnixMilli(u.At)), Reason: u.Why, FileUnchecked: u.FileUnchecked})
@@ -278,10 +279,9 @@ func (r *Router) listBackupsTables(w http.ResponseWriter, req *http.Request) {
 		out.Retention.CleanupWaitUntil = hopstime.MillisText(facts.CleanupWaitUntil)
 		out.Retention.CleanupWaitUnread = r.cleanupWaitUnread
 	}
-	// The database's health (the new tables' check), what the old code still keeps about its own file, and what the
-	// backup service couldn't do, in one list.
+	// The database's health (the new tables' check) and what the backup service couldn't do, in one list.
 	health, _ := r.healthProblems(req.Context()) // health that can't be read: its notice, at the top of the page
-	problems := append(append(health, oldManagerWire(oldManagerStill(r.backupManager.Problems()))...), backupFactProblems(facts)...)
+	problems := append(health, backupFactProblems(facts)...)
 	pending := facts.StartupPendingSince != 0
 	if pending {
 		out.StartupPending = true
@@ -904,10 +904,8 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 		}
 		return
 	}
-	if st.DamagedCopy != "" {
-		// Its own notice, the one the old code's restore raised: the copy is listed on Settings › Backups.
-		r.backupManager.NoteDamagedCopyKept(database.RestoreReason, st.DamagedCopyWhole)
-	}
+	// A damaged database kept aside instead of the safety backup (st.DamagedCopy) is listed on Settings › Backups,
+	// and the restore's carry raises its notice once the restore is applied (store "damaged-before-restore").
 	answer := map[string]interface{}{
 		"success":    true,
 		"restarting": true,

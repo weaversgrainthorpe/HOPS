@@ -425,18 +425,6 @@ func TestTheUpgradesLinesSayTheirGroup(t *testing.T) {
 	t.Fatal("no upgrade notice")
 }
 
-// Only the old manager's facts about what the old code still runs reach the tables path: its own file's start-up
-// facts; never its reports about its copy (a restore, its notices file), and since 3.6d never its health, which the
-// new tables' check keeps.
-func TestOnlyTheOldManagersStillFactsReachTheTablesPath(t *testing.T) {
-	got := oldManagerStill([]database.BackupProblem{{Kind: database.ProblemRestoreFailed}, {Kind: database.ProblemDatabaseDamaged},
-		{Kind: database.ProblemDatabaseProblems}, {Kind: database.ProblemDatabaseUnchecked},
-		{Kind: database.ProblemNoticesUnreadable}, {Kind: database.ProblemTempFilesLeft}, {Kind: database.ProblemVersionNote}})
-	if len(got) != 1 || got[0].Kind != database.ProblemTempFilesLeft {
-		t.Fatalf("%+v", got)
-	}
-}
-
 // Review R5 (round 3): the first clean-up line counts the backups it would delete in the one number style.
 func TestTheFirstCleanUpLineCountsInTheOneNumberStyle(t *testing.T) {
 	for n, want := range map[int]string{0: ". As things are now it deletes none",

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The backup service on the new tables (plan phase 3.6a): a backup is made with its row and its picture
@@ -535,6 +536,35 @@ func TestBackupTempsOfAStoppedBackupAreSwept(t *testing.T) {
 	}
 	if got := backupFilesIn(t, f.s.Dir()); !slices.Equal(got, []string{b.FileName}) {
 		t.Fatalf("after the sweep: %v", got)
+	}
+}
+
+// Phase 3.12 b3c: temporary files the start's sweep couldn't remove are a fact of the backups (Settings › Backups
+// and a notice say it, never only the log), in plain words; the next sweep that removes them clears it.
+func TestBackupTempsTheSweepCouldntRemoveAreAFact(t *testing.T) {
+	f := newBackupFixture(t)
+	stuck := filepath.Join(f.s.Dir(), backupTempPrefix+"stuck")
+	if err := os.MkdirAll(filepath.Join(stuck, "inside"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stuck, 0o500); err != nil { // its contents can't be removed
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o700) })
+	if err := f.s.SweepBackupTemps(); err == nil {
+		t.Fatal("the sweep said nothing about a file it couldn't remove")
+	}
+	left := f.s.Facts().TempsLeft
+	if left == nil || left.At == 0 || left.Why != "HOPS couldn't remove the temporary files an interrupted backup, upload or "+
+		"download left in its backups folder (HOPS isn't allowed to use a file in its data folder). They take room but change "+
+		"nothing; HOPS tries again when it next starts. If this stays, "+plainerr.DataFolderCheck {
+		t.Fatalf("the fact: %+v", left)
+	}
+	if err := os.Chmod(stuck, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SweepBackupTemps(); err != nil || f.s.Facts().TempsLeft != nil {
+		t.Fatalf("a sweep that worked: %v, %+v", err, f.s.Facts().TempsLeft)
 	}
 }
 

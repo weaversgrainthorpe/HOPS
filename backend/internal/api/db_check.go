@@ -689,7 +689,7 @@ func addFileToZip(zw *zip.Writer, path, inside string) error {
 
 // renewKeysAfterDamagedCopy replaces the live server keys (the CSRF key and
 // the helper-update key) and ends every sign-in, so the damaged copy just kept
-// aside holds only ones that no longer work, and says so in its notice. Paired
+// aside holds only ones that no longer work, and says so in the reset's answer. Paired
 // HOPS helpers don't use these keys (they keep working); an update line copied
 // before now carries an update key made with the old one.
 // It returns what the factory reset's answer says, in plain words.
@@ -697,7 +697,6 @@ func (r *Router) renewKeysAfterDamagedCopy() string {
 	// The keys and sign-ins are the store's (hops.db's server_secrets and sessions), which the damaged copy holds too.
 	if err := r.keys.RenewSecretsAndSignOut(); err != nil {
 		slog.Error("couldn't replace the server keys and sign everyone out after keeping a damaged copy", "component", "auth", "error", err)
-		r.backupManager.NoteKeysRenewed("HOPS couldn't replace its secret keys and sign everyone out, so the copy still holds ones that work: don't share it (" + plainerr.LogsHaveReason + ").")
 		return "Factory reset done. HOPS kept a copy of the old, damaged database (Settings › Backups lists it), but it couldn't make new secret keys " +
 			"and sign everyone out, so that copy still holds ones that work: don't share it. " + plainerr.LogsHaveReason + "."
 	}
@@ -707,8 +706,6 @@ func (r *Router) renewKeysAfterDamagedCopy() string {
 	r.helperKeyMu.Lock()
 	r.helperKey = nil
 	r.helperKeyMu.Unlock()
-	r.backupManager.NoteKeysRenewed("So the sign-ins and secret keys in that copy no longer work, HOPS made new keys and signed everyone out: sign in again. " +
-		"Paired HOPS helpers keep working, but an update line for a helper copied before now no longer does: copy a new one from Settings › HOPS helpers.")
 	return "Factory reset done. Everyone was signed out and HOPS made new secret keys, because the old database was damaged (a copy of it is listed in " +
 		"Settings › Backups). Sign in again. Paired HOPS helpers keep working; an update line for a helper copied before now must be copied again from Settings › HOPS helpers."
 }

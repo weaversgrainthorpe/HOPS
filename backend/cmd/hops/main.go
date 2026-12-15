@@ -175,16 +175,10 @@ func run() bool {
 	// The one database the old code opens (and its one backup manager, the router's too: cfg.DBPath).
 	dbPath := cfg.DBPath()
 	backupManager := openBackupManager(dbPath)
-	if err := database.SweepStaleTempFiles(dbPath); err != nil {
-		slog.Warn("startup sweep", "component", "backup", "error", err)
-		backupManager.RecordTempFilesLeft(err) // said on Settings › Backups and as a notice, never only logged
-	}
-	if api.LookOnly(cfg) {
-		// The same for the working files of the new storage's backups (before the start-up backup makes its own).
-		if err := store.SharedBackups(storeDB, cfg.DataDir).SweepBackupTemps(); err != nil {
-			slog.Warn("startup sweep of the backups folder", "component", "backup", "error", err)
-			backupManager.RecordTempFilesLeft(err)
-		}
+	// The working files a stopped backup, download or upload left in the backups folder (before the start-up backup
+	// makes its own). What it couldn't remove is a fact of the backups: Settings › Backups and a notice say it.
+	if err := store.SharedBackups(storeDB, cfg.DataDir).SweepBackupTemps(); err != nil {
+		slog.Warn("startup sweep of the backups folder", "component", "backup", "error", err)
 	}
 	// What the start did with a staged restore: the store's notices (what couldn't be recorded is shown this run).
 	unsavedRestore, journalLeft := reportRestore(storeDB, restored)
@@ -207,7 +201,12 @@ func run() bool {
 	// anything is migrated or converted (Task 199, tenet 9). If it can't be
 	// made, a notice says so for this whole run, the conversions that need it
 	// are refused (below), and the next start tries again.
-	upgrade := takeUpgradeBackup(backupManager, db, version.String())
+	// Not in the look-only preview (dev builds): the old code's database there is the switch's copy, made from the
+	// data the store's upgrade already backed up; a backup of the copy (and its check) is no backup of the data in use.
+	var upgrade upgradeBackup
+	if !api.LookOnly(cfg) {
+		upgrade = takeUpgradeBackup(backupManager, db, version.String())
+	}
 
 	// Bring the tables up to this HOPS's (additive: HOPS can't run without them).
 	if err := database.Migrate(db, dbPath); err != nil {
@@ -238,6 +237,10 @@ func run() bool {
 	// document is NOT fatal: the failure is logged at ERROR and handed to the
 	// router so the UI can say so, and the next start tries again.
 	preMigrationBackup := preMigrationBackupFunc(backupManager, db, upgrade, version.String())
+	if api.LookOnly(cfg) {
+		// The copy is converted as it is: the data in use is the tables', backed up before the store's upgrade.
+		preMigrationBackup = func(string) error { return nil }
+	}
 	migration, backedUp, err := configdoc.MigrateWithBackup(db, preMigrationBackup)
 	if err != nil {
 		slog.Error("config migration could not run", "error", err)
@@ -245,7 +248,9 @@ func run() bool {
 	}
 	// This HOPS has now run on the data (not after a failed safety backup:
 	// the next start tries again).
-	recordVersionRan(backupManager, db, upgrade, version.String())
+	if !api.LookOnly(cfg) {
+		recordVersionRan(backupManager, db, upgrade, version.String())
+	}
 
 	// HOPS 3.2 adds its sample dashboards once to data that already has a
 	// config (a fresh install was seeded with them): only on data in this

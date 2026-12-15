@@ -1190,3 +1190,36 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 		t.Fatalf("gone: %d %q", w.Code, w.Body.String())
 	}
 }
+
+// Phase 3.12 b3c: temporary files the start's sweep couldn't remove from the backups folder are said on Settings ›
+// Backups and as a notice, from the backups' own fact (never the old manager's), in the same words.
+func TestBackupsTablesTempFilesLeftAreSaidOnThePageAndAsANotice(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, _ := loginTestUserWithCSRF(t, h)
+	stuck := filepath.Join(r.backups.Dir(), ".making-stuck")
+	if err := os.MkdirAll(filepath.Join(stuck, "inside"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stuck, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o700) })
+	if err := r.backups.SweepBackupTemps(); err == nil {
+		t.Fatal("setup: the sweep removed the stuck folder")
+	}
+	const lead = "HOPS couldn't remove the temporary files an interrupted backup, upload or download left in its backups folder"
+	var onPage bool
+	for _, p := range listOf(backupsListed(t, h, session), "problems") {
+		onPage = onPage || (p["kind"] == database.ProblemTempFilesLeft && strings.HasPrefix(fmt_(p["reason"]), lead))
+	}
+	if !onPage {
+		t.Fatalf("not on Settings › Backups: %v", backupsListed(t, h, session)["problems"])
+	}
+	var said bool
+	for _, n := range r.backupNotices(true) {
+		said = said || strings.HasPrefix(n.Text, lead)
+	}
+	if !said {
+		t.Fatalf("no notice: %+v", r.backupNotices(true))
+	}
+}

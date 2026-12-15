@@ -293,23 +293,23 @@ func upgradeFailedText(p store.BackupProblem, at string, held bool) string {
 // backupNotices are the backup notices for this request: none unless it
 // comes from a signed-in admin.
 func (r *Router) backupNotices(signedIn bool) []notice {
-	if r.backupManager == nil || !signedIn {
+	if (r.backupManager == nil && r.backups == nil) || !signedIn {
 		return nil
 	}
 	var out []notice
-	problems := oldManagerWire(r.backupManager.Problems())
+	var problems []store.BackupProblem
 	var sweep *notice
-	if r.backups != nil {
-		// The backups of the tables say their own facts; of the old manager's (about its copy of the old data) only
-		// what the old code still runs (oldManagerStill). The picture sweep's is worded for the banner
-		// (sweepFactNotice), not as the page's row.
+	if r.backups == nil {
+		problems = oldManagerWire(r.backupManager.Problems())
+	} else {
+		// The backups of the tables say their own facts, never the old manager's (which are about its copy of the old
+		// data). The picture sweep's is worded for the banner (sweepFactNotice), not as the page's row.
 		facts := r.backups.Facts()
-		problems = oldManagerWire(oldManagerStill(r.backupManager.Problems()))
 		health, unread := r.healthProblems(context.Background())
 		if unread {
 			out = append(out, healthUnreadNotice())
 		}
-		problems = append(health, problems...)
+		problems = health
 		for _, p := range backupFactProblems(facts) {
 			if p.Kind != ProblemPictureSweep {
 				problems = append(problems, p)

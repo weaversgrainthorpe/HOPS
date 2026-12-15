@@ -30,10 +30,10 @@ import (
 //   - stored address keys (Task 166): a line of the upgrade's list (store.ChangeAddressHasKey);
 //   - a dashboard's setting HOPS can't use: the new tables can't hold one (their checks); the upgrade lists what
 //     it clamped or left out;
-//   - the old manager's own reports about its copy of the old data (a restore, its notices file, the HOPS that
-//     last ran it): the store's restore notices say what happened to the data in use. Its database-health facts
-//     aren't shown either: since phase 3.6d the database's health is the new tables' check's (healthProblems); only
-//     its own file's start-up facts are (oldManagerStillKinds).
+//   - anything the old manager keeps about its copy of the old data (a restore, its notices file, the HOPS that
+//     last ran it, its file's journal mode and app icons, its health): the store's restore notices say what
+//     happened to the data in use, the database's health is the new tables' check's (healthProblems), and the
+//     start's sweep of temporary files is the backups' own fact (store.BackupFacts.TempsLeft; phase 3.12 b3c).
 
 // storedNoticePrefix starts the id of a notice that is a row of the store's notices (its number follows).
 const storedNoticePrefix = "stored-"
@@ -249,12 +249,6 @@ func firstCleanupDeletes(n int) string {
 	return ". As things are now it deletes " + counted.Text(n) + " backups, the oldest ones not pinned"
 }
 
-// oldManagerStillKinds are the old manager's facts still shown on the tables path, each about what the old code
-// still runs: its own database file's start-up facts (until phase 3.12 removes it). The database's health is the new
-// tables' check's since phase 3.6d (healthProblems).
-var oldManagerStillKinds = map[string]bool{database.ProblemTempFilesLeft: true, database.ProblemJournalMode: true,
-	database.ProblemAppIcons: true}
-
 // oldManagerWire is the old manager's problems as the notices and Settings › Backups read problems (the one copy of
 // its fields left: the old manager and this go at phase 3.12).
 func oldManagerWire(ps []database.BackupProblem) []store.BackupProblem {
@@ -262,17 +256,6 @@ func oldManagerWire(ps []database.BackupProblem) []store.BackupProblem {
 	for _, p := range ps {
 		out = append(out, store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At), Reason: p.Reason,
 			Count: p.Count, FileUnchecked: p.FileUnchecked, BackupAt: p.BackupAt})
-	}
-	return out
-}
-
-// oldManagerStill keeps the old manager's problems that are still shown on the tables path (oldManagerStillKinds).
-func oldManagerStill(ps []database.BackupProblem) []database.BackupProblem {
-	var out []database.BackupProblem
-	for _, p := range ps {
-		if oldManagerStillKinds[p.Kind] {
-			out = append(out, p)
-		}
 	}
 	return out
 }

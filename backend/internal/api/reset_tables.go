@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -36,10 +36,12 @@ func (r *Router) handleResetTables(w http.ResponseWriter, req *http.Request) {
 	}
 	answer := map[string]any{"success": true, "dashboards": done.Dashboards}
 	if done.DamagedCopy != "" {
-		// Its own notice, as the old code's reset raised (the copy is listed on Settings › Backups); the keys' words
-		// are added to it.
-		if r.backupManager != nil {
-			r.backupManager.NoteDamagedCopyKept(database.FactoryResetReason, done.DamagedCopyWhole)
+		// Its own notice, as the old code's reset raised (the copy is listed on Settings › Backups, with Download and
+		// Delete); the answer says the keys' part. A notice that can't be raised is logged: the answer and the
+		// page's list still say the copy is there.
+		if err := store.RaiseNotice(req.Context(), r.storeDB, store.NewNotice{Kind: "damaged-copy-kept",
+			At: hopstime.NowMillis()}); err != nil {
+			logRaw("factory reset: couldn't raise the notice of the kept damaged copy", err)
 		}
 		answer["resetWarning"] = r.renewKeysAfterDamagedCopy()
 	}

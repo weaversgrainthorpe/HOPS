@@ -3,11 +3,14 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -106,6 +109,18 @@ func TestResetTablesOverDamagedRenewsKeysAndSaysSo(t *testing.T) {
 	if got := indexNames(t, r); !slices.Equal(got, []string{"Sample 3.2", "Admin tools 3.2"}) {
 		t.Fatalf("after the reset: %v", got)
 	}
+	// Phase 3.12 b3c: the kept copy is a notice of the data in use (the store's), never only the old manager's.
+	stored, err := store.ListNotices(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept bool
+	for _, n := range stored {
+		kept = kept || (n.Kind == "damaged-copy-kept" && strings.HasPrefix(n.Words, "HOPS kept a copy of the damaged database"))
+	}
+	if !kept {
+		t.Fatalf("no notice of the kept copy: %+v", stored)
+	}
 }
 
 // A factory reset whose safety backup can't be made is refused in plain words, the reason said (the disk is full,
@@ -131,5 +146,43 @@ func TestResetTablesRefusedWithoutSafetyBackup(t *testing.T) {
 	r.backups.SetHooks(store.BackupHooks{})
 	if code, resp := c.do(http.MethodPost, "/api/config/reset", nil); code != http.StatusOK {
 		t.Fatalf("reset with a working backup: %d %v", code, resp)
+	}
+}
+
+// Phase 3.12 b3c (the bug): Restart HOPS applies the restore the tables staged (hops.db.restore-pending), which
+// replaces every dashboard, so it is refused while a dashboard is being edited; with none waiting a lease never stops
+// it. It looked at the old copy's staged restore, which the tables never make.
+func TestRestartRefusedWhileTheTablesRestoreWaitsAndALeaseIsLive(t *testing.T) {
+	old := restartDelay.Load()
+	restartDelay.Store(int64(time.Hour)) // never actually shut the test router down
+	t.Cleanup(func() { restartDelay.Store(old) })
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	renameInTables(t, r)
+	// As a real start has it, the old code's manager is on the switch's copy of the old data (cmd/hops main.go).
+	r.backupManager = database.NewBackupManager(filepath.Join(r.config.DataDir, "hops-old.db"))
+	c := newClient(t, h)
+	_, made := c.do(http.MethodPost, "/api/backups", nil)
+	name, _ := made["name"].(string)
+	if code, resp := c.do(http.MethodPost, "/api/backups/"+name, map[string]any{"password": "a-new-password-1"}); code != http.StatusOK {
+		t.Fatalf("restore: %d %v", code, resp)
+	}
+	if !r.backups.PendingRestore() {
+		t.Fatal("setup: no restore waits")
+	}
+	editor, csrf := loginTestUserWithCSRF(t, h)
+	if code, lease := send(t, h, http.MethodPost, "/api/dashboards/d1/edit-lease", map[string]any{"token": ""}, editor, csrf); code != http.StatusOK {
+		t.Fatalf("lease: %d %v", code, lease)
+	}
+	b := newClient(t, h)
+	code, resp := b.do(http.MethodPost, "/api/restart", nil)
+	if code != http.StatusConflict || resp["editLease"] != true ||
+		!strings.HasPrefix(errText(resp), `Not restarted, so the waiting restore wasn't applied: "Lab" is being edited in another browser`) {
+		t.Fatalf("restart while a restore waits and a dashboard is edited: %d %v", code, resp)
+	}
+	if err := r.backups.DiscardPendingRestore(); err != nil {
+		t.Fatal(err)
+	}
+	if code, resp := b.do(http.MethodPost, "/api/restart", nil); code != http.StatusOK {
+		t.Fatalf("restart with no restore waiting: %d %v", code, resp)
 	}
 }
