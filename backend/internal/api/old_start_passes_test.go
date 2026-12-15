@@ -7,17 +7,11 @@ import (
 )
 
 // runOldStartPasses runs, for the tests of the old code's own areas still in the tree, the start-up passes
-// NewRouter ran over the old database before phase 3.12 b4a (dismissed notices, the 3.2 background category rename,
-// icon leftovers and adoption, the one-time copy of outside pictures, stored keys, the old migration's notices, the
+// NewRouter ran over the old database before phase 3.12 b4a (dismissed notices, the one-time copy of outside pictures, stored keys, the old migration's notices, the
 // old check at start). HOPS itself no longer runs them (TestNewRouterRunsNoOldStartPasses): the tables have their
 // own. Goes with the old code (phase 3.12 b5).
 func runOldStartPasses(r *Router, migration configdoc.MigrationResult) {
 	r.notices.load(r.db)
-	if err := r.renameUploadedBackgroundCategory(); err != nil {
-		r.bgRenameErr = err
-	}
-	r.sweepIconLeftovers()
-	r.adoptOrphanIcons()
 	if !migration.Failed {
 		r.outsidePicturesAtStart()
 		r.storedKeysOnce()

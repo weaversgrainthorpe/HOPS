@@ -34,7 +34,7 @@ func TestUploadTempFilesAreRemovedWhenTheHandlerIsDone(t *testing.T) {
 	if os.TempDir() != tmp {
 		t.Fatalf("temp folder is %q, want %q", os.TempDir(), tmp)
 	}
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	tok, csrf := loginTestUserWithCSRF(t, router)
 	if w := putSetting(t, router, tok, csrf, settings.KeyUploadMaxBytesBackground, strconv.Itoa(2<<20)); w.Code != http.StatusOK {
 		t.Fatal(w.Body.String())

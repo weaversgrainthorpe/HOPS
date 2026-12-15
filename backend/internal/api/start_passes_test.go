@@ -30,8 +30,9 @@ func TestNewRouterRunsNoOldStartPasses(t *testing.T) {
 	}
 	r, _, _ := setupTestRouterStart(t, "", &migration, nil, dir, nil, nil, false)
 
-	if rows := iconRowsByURL(t, r, "/icons/feedface.svg"); len(rows) != 0 {
-		t.Errorf("the old code's adoption of icon files ran at start: %+v", rows)
+	var adopted int
+	if err := r.db.QueryRow(`SELECT count(*) FROM icons WHERE image_url = '/icons/feedface.svg'`).Scan(&adopted); err != nil || adopted != 0 {
+		t.Errorf("the old code's adoption of icon files ran at start: %d (%v)", adopted, err)
 	}
 	if s := r.backupManager.CheckStatus(); s.Last != nil || s.Running {
 		t.Errorf("the old code's database check ran at start: %+v", s)

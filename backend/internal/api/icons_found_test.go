@@ -2,15 +2,11 @@ package api
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/binary"
-	"image"
 	"image/color"
 	"image/png"
-	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -18,30 +14,6 @@ import (
 // page's own icon: a candidate until a tile is made, then saved once (by its
 // bytes) into the icon library's "Discovered", and the tile uses
 // the library's address, never the device's.
-
-func solidPNG(t *testing.T, c color.Color) []byte {
-	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
-	for x := 0; x < 16; x++ {
-		for y := 0; y < 16; y++ {
-			img.Set(x, y, c)
-		}
-	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
-		t.Fatal(err)
-	}
-	return b.Bytes()
-}
-
-func foundIconCount(t *testing.T, db *sql.DB) int {
-	t.Helper()
-	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM icons WHERE category_id = ?", database.FoundIconsCategoryID).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
 
 // ICO favicons (the usual kind), through the upload's checks a found icon runs (store.IconAsUploaded): a PNG inside
 // is used as it is, a bitmap is read.
@@ -78,21 +50,5 @@ func TestFoundIcon_ICO(t *testing.T) {
 	}
 	if _, err := store.IconAsUploaded("image/x-icon", []byte("not an icon")); err == nil {
 		t.Fatal("garbage accepted")
-	}
-}
-
-func TestFoundIcon_RefusesWhatAnUploadRefuses(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	c := newClient(t, router)
-	for _, tc := range []struct{ data, want string }{
-		{"data:text/html;base64,PGI+", "type HOPS can't use"},
-		{"data:image/png;base64,bm90IGEgcG5n", "isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)"},
-		{"https://example.invalid/x.png", "not an image"},
-	} {
-		code, resp := c.do("POST", "/api/icons/found", map[string]any{"dataUrl": tc.data, "name": "x"})
-		msg, _ := resp["error"].(string)
-		if code != 400 || !strings.Contains(msg, tc.want) || strings.Contains(msg, "image:") || strings.Contains(msg, "unknown format") {
-			t.Errorf("%s: %d %v (want words, never the decoder's text)", tc.data, code, resp)
-		}
 	}
 }

@@ -86,7 +86,7 @@ func TestOversizeUploadsAreRefusedNamingLimitAndSize(t *testing.T) {
 
 func TestUploadJustUnderTheLimitIsAccepted(t *testing.T) {
 	// The cap applies to the file, not the multipart envelope around it.
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	tok, csrf := loginTestUserWithCSRF(t, router)
 	if w := putSetting(t, router, tok, csrf, settings.KeyUploadMaxBytesBackground, strconv.Itoa(1<<20)); w.Code != http.StatusOK {
 		t.Fatal(w.Body.String())

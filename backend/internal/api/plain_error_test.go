@@ -10,8 +10,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -69,47 +67,28 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// C1 (fix round 1): a pictures failure that asks for a report with what Settings › Logs shows has
-// written the raw cause there, and says what was being attempted.
-func TestBackgroundsLoadFailureIsLogged(t *testing.T) {
-	dir := t.TempDir()
-	_, h, _ := setupTestRouterInDir(t, dir)
-	if err := os.Mkdir(filepath.Join(dir, "backgrounds.json"), 0o755); err != nil { // a folder where the file goes: unreadable
-		t.Fatal(err)
-	}
-	buf := captureLog(t)
-	c := newClient(t, h)
-	code, resp := c.do("GET", "/api/backgrounds", nil)
-	msg, _ := resp["error"].(string)
-	if code != 500 || !strings.HasPrefix(msg, "Couldn't load your backgrounds") || !strings.Contains(msg, "if it keeps happening, please report it") {
-		t.Fatalf("%d %q", code, msg)
-	}
-	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "Couldn't load your backgrounds") || !strings.Contains(buf.String(), "is a directory") {
-		t.Fatalf("no log line with the cause: %s", buf.String())
-	}
-}
-
 // N1 (fix round 2): an upload that isn't a readable picture says so in plain
-// words; the decoder's own error ("image: unknown format") goes to the log.
+// words, naming the kinds an icon may be; never the decoder's own words ("image: unknown format").
 func TestUnreadablePictureUploadIsPlain(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 	buf := captureLog(t)
-	w := uploadIconForm(t, c, "x.png", []byte("this is not a picture at all"), map[string]string{"name": "x"})
+	w := uploadPart(t, c, "/api/icons/upload", "x.png", "image/png", []byte("this is not a picture at all"))
 	body := w.Body.String()
-	if w.Code != 400 || !strings.Contains(body, "isn't a picture HOPS can read") || strings.Contains(body, "image:") {
+	if w.Code != 400 || !strings.Contains(body, "isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)") || strings.Contains(body, "image:") {
 		t.Fatalf("%d %s", w.Code, body)
 	}
-	if !strings.Contains(buf.String(), "image: unknown format") {
-		t.Fatalf("the decoder's error is not in the log: %s", buf.String())
+	// The kind is told from the bytes (store.IconKind) before any decoder runs, so no decoder's words exist to log.
+	if strings.Contains(buf.String(), "image: unknown format") {
+		t.Fatalf("a decoder ran on bytes that are no picture: %s", buf.String())
 	}
 }
 
 // Task 32 C5: a picture whose header reads but whose body doesn't decode
-// gets the same plain "This picture can't be used" wording (it once said
+// gets the same plain "This icon can't be used" wording as one that is no picture at all (it once said
 // "Could not decode the image file"); the decoder's error goes to the log.
 func TestUndecodableIconUploadIsPlain(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 	buf := captureLog(t)
 	var png bytes.Buffer
@@ -118,12 +97,12 @@ func TestUndecodableIconUploadIsPlain(t *testing.T) {
 		t.Fatal(err)
 	}
 	cut := png.Bytes()[:len(png.Bytes())-20] // header and size intact, pixel data cut short
-	w := uploadIconForm(t, c, "cut.png", cut, map[string]string{"name": "cut"})
+	w := uploadPart(t, c, "/api/icons/upload", "cut.png", "image/png", cut)
 	body := w.Body.String()
-	if w.Code != 400 || !strings.Contains(body, "This icon can't be used: HOPS couldn't read it as a picture.") || strings.Contains(body, "image file") {
+	if w.Code != 400 || !strings.Contains(body, "This icon can't be used: the icon isn't a picture HOPS can read") || strings.Contains(body, "image file") || strings.Contains(body, "unexpected EOF") {
 		t.Fatalf("%d %s", w.Code, body)
 	}
-	if !strings.Contains(buf.String(), "image decode failed") {
+	if !strings.Contains(buf.String(), "level=WARN") || !strings.Contains(buf.String(), "unexpected EOF") {
 		t.Fatalf("the decoder's error is not in the log: %s", buf.String())
 	}
 }

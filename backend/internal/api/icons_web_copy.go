@@ -14,7 +14,7 @@ import (
 
 // Task 156's icon copy, kept for Task 195's one-time pass (outside_pass.go): an icon picture at an
 // outside address is fetched the icon From address way (icons_found.go: discovery.FetchImage, the icon
-// size limit, saveFoundPicture's checks, the 128×128 re-encode, one icon for the same picture twice)
+// size limit, saveFoundPictureLocked's checks, the 128×128 re-encode, one icon for the same picture twice)
 // into Your icons (Uploads, named after the address). The fetch never holds iconFilesMu.
 
 // nameFromIconAddress names a copied icon after its address ("Icon" last).

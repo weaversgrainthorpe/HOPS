@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -41,21 +40,6 @@ const addressIconPrefix = "addr-"
 // foundIconPrefix starts the file name (and id) of a found icon; the rest is
 // the hash of its bytes.
 const foundIconPrefix = "found-"
-
-// ensureFoundIcon saves a found icon (a data:image address) into the icon
-// library unless the same picture is already there, and returns its library
-// address and whether it was created now. The error is in words.
-func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error) {
-	ct, data, err := decodeImageDataURL(dataURL)
-	if err != nil {
-		return "", false, err
-	}
-	saved, err := r.saveFoundPicture(ct, data, nameHint, pageIconSubject, foundIconPrefix, "")
-	if err != nil {
-		return "", false, err
-	}
-	return saved.URL, saved.Created, nil
-}
 
 // What a found picture is called in a refusal.
 const (
@@ -101,21 +85,9 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 	return out, ".png", nil
 }
 
-// saveFoundPicture saves a found picture into the icon library (category, or
-// "Discovered" when it is "") unless the same picture is already there. The
-// error is in words.
-//
-// prefix is the picture's source (foundIconPrefix or addressIconPrefix). The
-// same picture already saved by either source is that icon, reused with its
-// own source: the first one saved wins.
-func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject, prefix, category string) (savedFound, error) {
-	r.iconFilesMu.Lock()
-	defer r.iconFilesMu.Unlock()
-	return r.saveFoundPictureLocked(ct, data, nameHint, subject, prefix, category)
-}
-
-// saveFoundPictureLocked is saveFoundPicture for a caller that holds iconFilesMu (the copy of an
-// icon from another site takes it with a deadline: icons_web_copy.go).
+// saveFoundPictureLocked keeps a checked picture in the old code's icons table, for a caller that holds iconFilesMu:
+// the old one-time copy of an icon from another site (icons_web_copy.go), which takes it with a deadline and goes
+// with that copy (phase 3.12 b5).
 func (r *Router) saveFoundPictureLocked(ct string, data []byte, nameHint, subject, prefix, category string) (savedFound, error) {
 	if category == "" {
 		category = database.FoundIconsCategoryID
@@ -211,36 +183,6 @@ func decodeImageDataURL(s string) (string, []byte, error) {
 	return ct, data, nil
 }
 
-// POST /api/icons/found {dataUrl, name}: the tile dialog and Add to HOPS save
-// the page's own icon (the lookup's candidate) when the tile is made, and get
-// its library address. Admin-only (protected).
-func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
-	if req.Method != http.MethodPost {
-		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	limit := int64(r.settings.Int(uploadIcon.key))
-	var body struct {
-		DataURL string `json:"dataUrl"`
-		Name    string `json:"name"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, limit*4/3+multipartOverhead)).Decode(&body); err != nil {
-		var mbe *http.MaxBytesError
-		if errors.As(err, &mbe) {
-			writeJSONError(w, uploadTooLargeMessage(uploadIcon, 0, limit), http.StatusRequestEntityTooLarge)
-			return
-		}
-		writeDevRefusal(w, "The icon needs a JSON body: {\"dataUrl\": \"data:image/…\", \"name\": \"…\"}", http.StatusBadRequest)
-		return
-	}
-	url, created, err := r.ensureFoundIcon(body.DataURL, body.Name)
-	if err != nil {
-		writeJSONError(w, "The page's icon couldn't be added to Your icons: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	writeJSON(w, map[string]interface{}{"url": url, "created": created})
-}
-
 // POST /api/icons/from-address: the icon picker's "From address" (tile,
 // folder and tab dialogs, Add to HOPS). Admin-only (protected).
 //
@@ -248,66 +190,14 @@ func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
 //     lookup's fetcher: the shared SSRF policy, bounded redirects, no
 //     credentials), runs an upload's checks on it, and returns it as a
 //     preview {"dataUrl", "contentType", "bytes"}. Nothing is saved.
-//   - {"dataUrl": "data:image/…", "name": "…"}: Add. The previewed picture is
-//     saved into the category sent, else the built-in Uploads (Task 95: every
-//     upload and From address goes into Uploads), with a found icon's de-duplication
-//     (the same picture is one icon) and {"id", "url", "name", "created"} is
-//     returned. The tile then uses the library's address, never the web address.
+//   - {"dataUrl": "data:image/…", "name": "…"}: Add, through the picture door
+//     (pictures_tables.go picturesFromAddress). The tile then uses the
+//     library's address, never the web address.
 //
-// Every refusal says what happened and what to do next.
-func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request) {
-	if req.Method != http.MethodPost {
-		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
+// previewIconAddress is the Preview. Every refusal says what happened and what to do next.
+func (r *Router) previewIconAddress(w http.ResponseWriter, req *http.Request, raw string) {
 	limit := int64(r.settings.Int(uploadIcon.key))
-	var body struct {
-		URL      string `json:"url"`
-		DataURL  string `json:"dataUrl"`
-		Name     string `json:"name"`
-		Category string `json:"category"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, limit*4/3+multipartOverhead)).Decode(&body); err != nil {
-		var mbe *http.MaxBytesError
-		if errors.As(err, &mbe) {
-			writeJSONError(w, uploadTooLargeMessage(uploadIcon, 0, limit), http.StatusRequestEntityTooLarge)
-			return
-		}
-		writeDevRefusal(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch an icon, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\"} to add it", http.StatusBadRequest)
-		return
-	}
-
-	if body.DataURL != "" {
-		ct, data, err := decodeImageDataURL(body.DataURL)
-		if err != nil {
-			writeJSONError(w, "The icon couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Click Preview again.", http.StatusBadRequest)
-			return
-		}
-		// The category sent (HOPS's own pages always send Uploads, Task 95), else Uploads: one that
-		// exists, or the add is refused.
-		if body.Category == "" {
-			body.Category = database.UploadsCategoryID
-		}
-		var n int
-		if err := r.db.QueryRow("SELECT COUNT(*) FROM icon_categories WHERE id = ?", body.Category).Scan(&n); err != nil {
-			slog.Error("icon from address: could not check the category", "component", "icons", "error", err)
-			writeJSONError(w, plainFailure("Couldn't read your icon categories", err), http.StatusInternalServerError)
-			return
-		}
-		if n == 0 {
-			writeJSONError(w, "That category doesn't exist. Reload the page and add the icon again.", http.StatusBadRequest)
-			return
-		}
-		saved, err := r.saveFoundPicture(ct, data, body.Name, pictureSubject, addressIconPrefix, body.Category)
-		if err != nil {
-			writeJSONError(w, "The icon couldn't be added to your icons: "+err.Error()+".", http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, saved)
-		return
-	}
-
-	u, err := discovery.ParseLookupURL(body.URL)
+	u, err := discovery.ParseLookupURL(raw)
 	if err != nil {
 		writeJSONError(w, "Paste the icon's whole web address, starting with http:// or https:// (for example https://example.com/logo.png).", http.StatusBadRequest)
 		return

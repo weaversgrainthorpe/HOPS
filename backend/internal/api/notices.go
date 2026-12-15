@@ -379,12 +379,6 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.iconSetCategoriesNotice(); ok {
 		out = append(out, n)
 	}
-	if n, ok := r.bgRenameNotice(); ok {
-		out = append(out, n)
-	}
-	if n, ok := r.bgUploadsClashNotice(); ok {
-		out = append(out, n)
-	}
 	out = append(out, r.removedNotices()...) // Task 195: what the one-time copy of outside pictures did
 	if n, ok := r.storedKeysProblemNotice(); ok {
 		out = append(out, n)

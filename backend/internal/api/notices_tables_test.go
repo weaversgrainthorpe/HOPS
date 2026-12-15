@@ -162,8 +162,9 @@ func TestAStartNoticeRaisedAfterTheOutcomeIsShownBesideIt(t *testing.T) {
 	}
 }
 
-// The old code's passes over its own icons folder and backgrounds list don't run, and say nothing, while the new
-// tables hold the data (review S10): the upgrade removed those files; the pictures are the store's.
+// The old code's passes over its own icons folder and backgrounds list are gone (phase 3.12 b5a), and nothing
+// speaks of those files while the tables hold the data (review S10): the upgrade removed them; the pictures are the
+// store's.
 func TestTheOldPicturePassesSayNothingOnTheTablesPath(t *testing.T) {
 	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
 	// An icons "folder" HOPS can't look in, and a backgrounds list with a category of yours named like the built-in.
@@ -174,10 +175,8 @@ func TestTheOldPicturePassesSayNothingOnTheTablesPath(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(r.config.DataDir, "backgrounds.json"), []byte(bg), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.sweepIconLeftovers()
-	r.adoptOrphanIcons()
 	for _, n := range r.tablesNoticeList(time.Now()) {
-		if strings.HasPrefix(n.ID, "icon-") || n.ID == noticeBgUploadsTaken || n.ID == noticeBgRename {
+		if strings.HasPrefix(n.ID, "icon-") || strings.HasPrefix(n.ID, "background-uploads-") {
 			t.Fatalf("an old pass's notice on the tables path: %+v", n)
 		}
 	}

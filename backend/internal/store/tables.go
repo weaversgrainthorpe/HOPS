@@ -280,8 +280,7 @@ func pictureFilesTable() Table {
 
 // addedBy is how a picture of yours came in (origins: PictureOrigins for icons, BackgroundOrigins for
 // backgrounds); empty on a built-in. Backgrounds have it too: one of yours comes in two ways today, an
-// upload (api/handlers.go handleUploadBackground, a random id) and From address or the copy of one at
-// another website (api/backgrounds_from_address.go, an addr- id); never by Discovery.
+// upload and From address or the copy of one at another website (api/pictures_tables.go); never by Discovery.
 func addedBy(origins []string) Col { return choice("added_by", "TEXT", origins) }
 
 // originRule keeps built-in vs yours one fact (F2/F3): an origin exactly on a picture of yours.

@@ -815,67 +815,6 @@ func TestChangePasswordRequiresAuth(t *testing.T) {
 
 // --- Icon Category CRUD Tests ---
 
-func TestCreateAndGetIconCategory(t *testing.T) {
-	router, _ := setupTestRouter(t)
-	token, csrf := loginTestUserWithCSRF(t, router)
-
-	// Create category
-	body, _ := json.Marshal(map[string]interface{}{
-		"id":    "test-cat",
-		"name":  "Test Category",
-		"icon":  "mdi:test-tube",
-		"order": 0,
-	})
-	req := authedRequest("POST", "/api/icon-categories", bytes.NewReader(body), token, csrf)
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("create category: expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	// List categories
-	// Admin-only since Task 93 (an icon's name can be a tile's).
-	req = authedRequest("GET", "/api/icon-categories", nil, token, csrf)
-	w = httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("list categories: expected 200, got %d", w.Code)
-	}
-
-	var categories []map[string]interface{}
-	json.Unmarshal(w.Body.Bytes(), &categories)
-	if len(categories) == 0 {
-		t.Fatal("expected at least one category")
-	}
-}
-
-func TestDeleteIconCategory(t *testing.T) {
-	router, db := setupTestRouter(t)
-	token, csrf := loginTestUserWithCSRF(t, router)
-
-	// Insert a category directly
-	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES (?, ?, ?, ?, ?)",
-		"del-cat", "Delete Me", "mdi:trash", 0, false)
-
-	req := authedRequest("DELETE", "/api/icon-categories/del-cat", nil, token, csrf)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("delete category: expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	// Verify deleted
-	var count int
-	db.QueryRow("SELECT COUNT(*) FROM icon_categories WHERE id = 'del-cat'").Scan(&count)
-	if count != 0 {
-		t.Fatal("category was not deleted")
-	}
-}
-
 func TestDeleteIconCategoryRequiresAuth(t *testing.T) {
 	router, db := setupTestRouter(t)
 	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES (?, ?, ?, ?, ?)",
@@ -891,68 +830,6 @@ func TestDeleteIconCategoryRequiresAuth(t *testing.T) {
 }
 
 // --- Icon CRUD Tests ---
-
-func TestListIcons(t *testing.T) {
-	router, db := setupTestRouter(t)
-	token, csrf := loginTestUserWithCSRF(t, router)
-
-	// Create category first
-	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES (?, ?, ?, ?)",
-		"icons-cat", "Icons", "mdi:icon", 0)
-
-	// An icon in the library (added by upload, from an address or from
-	// what Discovery found; the old JSON create address is gone).
-	if _, err := db.Exec("INSERT INTO icons (id, name, icon, category_id, is_preset) VALUES (?, ?, ?, ?, 0)",
-		"test-icon", "Test Icon", "mdi:test", "icons-cat"); err != nil {
-		t.Fatal(err)
-	}
-
-	// List icons
-	// Admin-only since Task 93 (an icon's name can be a tile's).
-	req := authedRequest("GET", "/api/icons", nil, token, csrf)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("list icons: expected 200, got %d", w.Code)
-	}
-
-	var icons []map[string]interface{}
-	if err := json.Unmarshal(w.Body.Bytes(), &icons); err != nil {
-		t.Fatalf("list icons: %v", err)
-	}
-	found := false
-	for _, ic := range icons {
-		found = found || ic["id"] == "test-icon"
-	}
-	if !found {
-		t.Fatalf("test-icon is not in the list of %d icons", len(icons))
-	}
-}
-
-func TestDeleteIcon(t *testing.T) {
-	router, db := setupTestRouter(t)
-	token, csrf := loginTestUserWithCSRF(t, router)
-
-	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES (?, ?, ?, ?)",
-		"del-icon-cat", "Cat", "mdi:cat", 0)
-	db.Exec("INSERT INTO icons (id, name, icon, category_id) VALUES (?, ?, ?, ?)",
-		"del-icon", "Delete Me", "mdi:trash", "del-icon-cat")
-
-	req := authedRequest("DELETE", "/api/icons/del-icon", nil, token, csrf)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("delete icon: expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	var count int
-	db.QueryRow("SELECT COUNT(*) FROM icons WHERE id = 'del-icon'").Scan(&count)
-	if count != 0 {
-		t.Fatal("icon was not deleted")
-	}
-}
 
 func TestDeleteIconRequiresAuth(t *testing.T) {
 	router, db := setupTestRouter(t)
@@ -971,32 +848,6 @@ func TestDeleteIconRequiresAuth(t *testing.T) {
 }
 
 // --- Foreign Key Cascade Tests ---
-
-// Deleting a category never deletes its icons (Settings › Icons): without a
-// destination for them it is refused with 409 and both icons stay.
-func TestCategoryDeleteNeverCascadesIcons(t *testing.T) {
-	router, db := setupTestRouter(t)
-	token, csrf := loginTestUserWithCSRF(t, router)
-
-	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES (?, ?, ?, ?)",
-		"cascade-cat", "Cascade", "mdi:cascade", 0)
-	db.Exec("INSERT INTO icons (id, name, icon, category_id) VALUES (?, ?, ?, ?)",
-		"cascade-icon-1", "Icon 1", "mdi:one", "cascade-cat")
-	db.Exec("INSERT INTO icons (id, name, icon, category_id) VALUES (?, ?, ?, ?)",
-		"cascade-icon-2", "Icon 2", "mdi:two", "cascade-cat")
-
-	req := authedRequest("DELETE", "/api/icon-categories/cascade-cat", nil, token, csrf)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	if w.Code != http.StatusConflict {
-		t.Fatalf("delete non-empty category: expected 409, got %d", w.Code)
-	}
-	var count int
-	db.QueryRow("SELECT COUNT(*) FROM icons WHERE category_id = 'cascade-cat'").Scan(&count)
-	if count != 2 {
-		t.Fatalf("expected both icons kept, %d remain", count)
-	}
-}
 
 // --- Rate Limiter Cleanup Test ---
 

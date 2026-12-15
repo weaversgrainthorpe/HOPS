@@ -1,17 +1,10 @@
 package api
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -25,11 +18,8 @@ import (
 //     credentials), runs a background upload's checks on it (the background
 //     size limit, JPEG/PNG/GIF/WebP, the header check), and returns it as a
 //     preview {"dataUrl", "contentType", "bytes"}. Nothing is saved.
-//   - {"dataUrl": "data:image/…", "name": "…", "category": "…"}: Add. The
-//     previewed picture is saved as one of Your backgrounds in that category
-//     (Uploads when none). The same picture twice is one background (named by
-//     a hash of its bytes); {"id", "url", "name", "category", "created"} is
-//     returned.
+//   - {"dataUrl": "data:image/…", "name": "…", "category": "…"}: Add, through
+//     the picture door (pictures_tables.go picturesFromAddress).
 //
 // Every refusal says what happened and what to do next.
 
@@ -37,43 +27,15 @@ import (
 // From address; the rest is a hash of its bytes.
 const addressBackgroundPrefix = "addr-"
 
-// backgroundTypes are the pictures a background can be, with their file extensions.
-var backgroundTypes = store.BackgroundTypes
-
-const backgroundSubject = "the background"
-
 // checkBackgroundPicture runs a background upload's checks (store.CheckBackground, which an import runs too). The
 // error is words that follow "That picture can't be used: " (what is wrong with it, not what to do).
 var checkBackgroundPicture = store.CheckBackground
 
-func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Request) {
-	if req.Method != http.MethodPost {
-		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
+// previewBackgroundAddress is From address's Preview for a background: it fetches the picture at raw once and
+// returns it as a preview after a background upload's checks. Nothing is saved.
+func (r *Router) previewBackgroundAddress(w http.ResponseWriter, req *http.Request, raw string) {
 	limit := int64(r.settings.Int(uploadBackground.key))
-	var body struct {
-		URL      string `json:"url"`
-		DataURL  string `json:"dataUrl"`
-		Name     string `json:"name"`
-		Category string `json:"category"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, limit*4/3+multipartOverhead)).Decode(&body); err != nil {
-		var mbe *http.MaxBytesError
-		if errors.As(err, &mbe) {
-			writeJSONError(w, uploadTooLargeMessage(uploadBackground, 0, limit), http.StatusRequestEntityTooLarge)
-			return
-		}
-		writeDevRefusal(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch a background, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\", \"category\": \"…\"} to add it", http.StatusBadRequest)
-		return
-	}
-
-	if body.DataURL != "" {
-		r.addBackgroundFromAddress(w, body.DataURL, body.Name, body.Category, limit)
-		return
-	}
-
-	u, err := discovery.ParseLookupURL(body.URL)
+	u, err := discovery.ParseLookupURL(raw)
 	if err != nil {
 		writeJSONError(w, "Paste the background's whole web address, starting with http:// or https:// (for example https://example.com/photo.jpg).", http.StatusBadRequest)
 		return
@@ -108,79 +70,4 @@ func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Re
 		"contentType": img.ContentType,
 		"bytes":       len(img.Data),
 	})
-}
-
-// addBackgroundFromAddress saves a previewed picture (a data: address) as one
-// of Your backgrounds, unless the same picture is already one.
-func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, category string, limit int64) {
-	ct, data, err := decodeImageDataURL(dataURL)
-	if err != nil {
-		writeJSONError(w, "The background couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, backgroundSubject, 1)+". Click Preview again.", http.StatusBadRequest)
-		return
-	}
-	if int64(len(data)) > limit {
-		writeJSONError(w, uploadTooLargeMessage(uploadBackground, int64(len(data)), limit), http.StatusRequestEntityTooLarge)
-		return
-	}
-	ext, err := checkBackgroundPicture(ct, data)
-	if err != nil {
-		writeJSONError(w, "The background couldn't be added: "+err.Error()+". Choose another background.", http.StatusBadRequest)
-		return
-	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		writeJSONError(w, "Give the background a name.", http.StatusBadRequest)
-		return
-	}
-	if len([]rune(name)) > maxIconNameLen {
-		writeJSONError(w, fmt.Sprintf("The name is too long: at most %d characters.", maxIconNameLen), http.StatusBadRequest)
-		return
-	}
-	if category == "" {
-		category = uploadedBackgroundCategoryID // no category given: Uploads
-	}
-	saved, created, status, words, err := r.saveAddressBackground(data, ext, name, category)
-	if status != 0 {
-		if err != nil {
-			writePlainErrorNext(w, status, words, plainerr.TryAgain, err)
-		} else {
-			writeJSONError(w, words, status)
-		}
-		return
-	}
-	writeJSON(w, map[string]interface{}{"id": saved.ID, "url": saved.URL, "name": saved.Name, "category": saved.Category, "created": created})
-}
-
-// saveAddressBackground stores a checked picture (ext from checkBackgroundPicture) as one of Your
-// backgrounds named name in category, unless the same picture already is one (then that one, created
-// false). The one store step of From address and of the copy HOPS makes by itself
-// (backgrounds_web_copy.go). A refusal is a status, its words and (for a server fault) the error.
-func (r *Router) saveAddressBackground(data []byte, ext, name, category string) (BackgroundImage, bool, int, string, error) {
-	id := addressBackgroundPrefix + pictureHash(data)
-
-	dir := filepath.Join(r.config.DataDir, "backgrounds")
-	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		return BackgroundImage{}, false, http.StatusInternalServerError, "Couldn't save the background", err
-	}
-
-	// One step under bgMu: "already one of Your backgrounds" and the store, so two identical Adds
-	// (a double click, two tabs) give one record and one file, and a refused Add never removes a
-	// file another Add recorded.
-	r.bgMu.Lock()
-	defer r.bgMu.Unlock()
-	existing, lerr := r.loadBackgroundData()
-	if lerr != nil {
-		slog.Error("background from address: could not read the backgrounds list", "component", "backgrounds", "error", lerr)
-		return BackgroundImage{}, false, http.StatusInternalServerError, plainFailure("Couldn't read Settings › Backgrounds", lerr), nil
-	}
-	for _, im := range existing.Images {
-		if im.ID == id {
-			return im, false, 0, "", nil // the same picture: that one, not a copy
-		}
-	}
-	saved, status, words, err := r.storeBackgroundLocked(dir, id, id+ext, data, name, category)
-	if status != 0 {
-		return BackgroundImage{}, false, status, words, err
-	}
-	return saved, true, 0, "", nil
 }

@@ -47,9 +47,13 @@ func uploadPart(t *testing.T, c *apiClient, path, filename, contentType string, 
 }
 
 func TestUploadsRefuseImageBombsBeforeDecode(t *testing.T) {
-	dir := t.TempDir()
-	_, router, _ := setupTestRouterInDir(t, dir)
+	r0, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
+	pictures := func() int {
+		ents, _ := os.ReadDir(filepath.Join(r0.config.DataDir, "pictures"))
+		return len(ents)
+	}
+	before := pictures()
 	cases := []struct {
 		name string
 		w, h uint32
@@ -71,11 +75,8 @@ func TestUploadsRefuseImageBombsBeforeDecode(t *testing.T) {
 		}
 	}
 	// Nothing was kept.
-	for _, sub := range []string{"icons", "backgrounds"} {
-		ents, _ := os.ReadDir(filepath.Join(dir, sub))
-		if len(ents) != 0 {
-			t.Fatalf("%s: a refused upload left %d files", sub, len(ents))
-		}
+	if n := pictures(); n != before {
+		t.Fatalf("a refused upload left %d files", n-before)
 	}
 	// The caps themselves are allowed (header-only for a background).
 	if w := uploadPart(t, c, "/api/backgrounds", "edge.png", "image/png", pngClaiming(t, 16384, 2000)); w.Code != 200 {

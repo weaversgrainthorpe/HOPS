@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,7 +22,7 @@ import (
 // Icons, Settings › Backgrounds, the icon and background pickers and Manage categories read and write the tables,
 // and only the tables: the one mixed list (built-ins and yours), where each is used, upload / found / From
 // address through the picture door, Edit… (rename, move to a category) and Delete, and the two category lists.
-// The old code's handlers stay for a HOPS whose start-up didn't convert (storeDB nil) and go at 3.12.
+// They are these routes' only handlers (phase 3.12 b5a removed the old code's).
 
 // pictureRoutes is what differs between the icons' routes and the backgrounds'.
 type pictureRoutes struct {
@@ -38,7 +37,8 @@ var (
 	backgroundRoutes = pictureRoutes{table: "backgrounds", categories: store.BackgroundCategories, upload: uploadBackground, what: "background"}
 )
 
-// tablesOr serves a route from the tables once they hold the data, else the old code's handler.
+// tablesOr serves a route from the tables once they hold the data, else the old code's handler (the routes whose old
+// handlers phase 3.12 b5 hasn't yet removed).
 func (r *Router) tablesOr(tables, old http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		if r.storeDB != nil {
@@ -277,9 +277,9 @@ func (r *Router) foundIconFromTables(w http.ResponseWriter, req *http.Request) {
 	r.picturesAddDataURL(w, req, iconRoutes, store.AddedByDiscovery, body)
 }
 
-// picturesFromAddress: From address's Add (a dataUrl) through the door; its Preview (a url) is the old code's
-// fetch, which stores nothing.
-func (r *Router) picturesFromAddress(k pictureRoutes, preview http.HandlerFunc) http.HandlerFunc {
+// picturesFromAddress: From address's Add (a dataUrl) through the door; its Preview (a url) fetches the picture and
+// stores nothing (previewIconAddress, previewBackgroundAddress).
+func (r *Router) picturesFromAddress(k pictureRoutes, preview func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodPost {
 			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -290,13 +290,7 @@ func (r *Router) picturesFromAddress(k pictureRoutes, preview http.HandlerFunc) 
 			return
 		}
 		if body.DataURL == "" {
-			b, err := json.Marshal(body)
-			if err != nil {
-				writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't read the address", "Try again.", err)
-				return
-			}
-			req.Body = io.NopCloser(bytes.NewReader(b))
-			preview(w, req)
+			preview(w, req, body.URL)
 			return
 		}
 		r.picturesAddDataURL(w, req, k, store.AddedByAddress, body)

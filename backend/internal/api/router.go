@@ -62,10 +62,7 @@ type Router struct {
 	// iconFilesMu, then a database transaction; never take bgMu or iconFilesMu while holding a
 	// transaction (the pool has one connection).
 	bgMu sync.Mutex
-	// iconCatMu serialises adding an icon category, so its count against the
-	// 200 cap and its insert are one step (Task 113, F8).
-	iconCatMu sync.Mutex
-	db        *sql.DB
+	db   *sql.DB
 	// storeDB: once start-up converted the data (data rework phase 3.1), the new tables dashboards are read
 	// from (tables_read.go); nil until SetStore. upgrade: what that start-up's upgrade left to say.
 	storeDB *sql.DB
@@ -110,7 +107,6 @@ type Router struct {
 	outsideProblem   string          // why the one-time copy of outside pictures couldn't finish at start, or "" (outside_pass.go)
 	outsideHeld      bool            // the one-time copy waited: this start's upgrade backup failed (Task 199 review 1, I1)
 	picNotes         pictureNotes    // the pass's leftover notices (outside_pictures_api.go)
-	bgRenameErr      error           // why the Uploaded → Uploads background category rename failed, or nil (backgrounds_rename.go)
 	// cleanupWaitUnread: HOPS couldn't read whether an upgrade's wait before the first backup clean-up applies (the
 	// reason is in HOPS's log): it waits a day to be safe, and says so (backups_tables.go startBackups).
 	cleanupWaitUnread bool
@@ -121,9 +117,7 @@ type Router struct {
 	// storedKeysProblem: the one-time stored-keys check couldn't run (a warning notice; it runs again).
 	storedKeysProblem string
 	v2Notes           v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
-	iconLeftovers     leftoverState        // deleted icon files that couldn't be removed (icons_manage.go)
-	iconFilesMu       sync.Mutex           // an icon file and its icons row are written together under it (icons_adopt.go)
-	iconAdopt         adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
+	iconFilesMu       sync.Mutex           // an icon file and its icons row are written together under it (the old one-time copy, icons_web_copy.go)
 	statusHealth      func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
 	syslog            syslogSender         // the syslog sender (syslog.go); nil until SetSyslog
 	csrfKeyMu         sync.Mutex           // guards csrfKey
@@ -710,20 +704,20 @@ func (r *Router) setupRoutes() {
 	// The icon and picture libraries are admin-only (Task 93): an icon found for a tile is named after the
 	// tile, so a public list would name tiles on Admin only dashboards. Tiles show their pictures through
 	// the file routes below (/icons/, /backgrounds/, /presets/, /api/icons/dashboard/, /api/icons/iconify/), which stay public.
-	// Once the tables hold the data (phase 3.4, pictures_tables.go), every one of these is answered from them only.
-	r.handle("/api/icon-categories", r.adminRead(r.tablesOr(r.categoriesList(iconRoutes), r.handleGetIconCategories), map[string]http.HandlerFunc{
-		http.MethodPost: r.tablesOr(r.categoriesList(iconRoutes), r.handleCreateIconCategory),
+	// Every one of these is answered from the tables (phase 3.4, pictures_tables.go).
+	r.handle("/api/icon-categories", r.adminRead(r.categoriesList(iconRoutes), map[string]http.HandlerFunc{
+		http.MethodPost: r.categoriesList(iconRoutes),
 	}))
-	r.handle("/api/icon-categories/", r.protected(r.tablesOr(r.categoryEntry(iconRoutes, "/api/icon-categories/"), r.handleIconCategoryActions)))
-	r.handle("/api/icons", r.adminRead(r.tablesOr(r.picturesList(iconRoutes), r.handleGetIcons), nil))
-	r.handle("/api/icons/upload", r.protected(r.tablesOr(r.picturesUpload(iconRoutes), r.handleUploadIcon)))
+	r.handle("/api/icon-categories/", r.protected(r.categoryEntry(iconRoutes, "/api/icon-categories/")))
+	r.handle("/api/icons", r.adminRead(r.picturesList(iconRoutes), nil))
+	r.handle("/api/icons/upload", r.protected(r.picturesUpload(iconRoutes)))
 	// A page's own icon (the lookup's candidate) saved to the icon library when a tile is made with it.
-	r.handle("/api/icons/found", r.protected(r.tablesOr(r.foundIconFromTables, r.handleFoundIcon)))
-	r.handle("/api/icons/from-address", r.protected(r.tablesOr(r.picturesFromAddress(iconRoutes, r.handleIconFromAddress), r.handleIconFromAddress)))
+	r.handle("/api/icons/found", r.protected(r.foundIconFromTables))
+	r.handle("/api/icons/from-address", r.protected(r.picturesFromAddress(iconRoutes, r.previewIconAddress)))
 	// Where each uploaded icon is used (admin-only, GET only): Settings › Icons.
-	r.handle("/api/icons/usage", r.protected(r.tablesOr(r.picturesUsage(iconRoutes), r.handleIconUsage)))
+	r.handle("/api/icons/usage", r.protected(r.picturesUsage(iconRoutes)))
 	// What ships with HOPS, counted from the real sources (admin-only, GET only).
-	r.handle("/api/icons/", r.protected(r.tablesOr(r.picturesEntry(iconRoutes, "/api/icons/"), r.handleIconActions)))
+	r.handle("/api/icons/", r.protected(r.picturesEntry(iconRoutes, "/api/icons/")))
 
 	// Serve dashboard icons (from homarr-labs/dashboard-icons)
 	r.handle("/api/icons/dashboard/", r.serveDashboardIcons)
@@ -733,20 +727,20 @@ func (r *Router) setupRoutes() {
 
 	// Background image routes: the list (GET), upload, update and delete are
 	// all admin-only (protected); the picture files are public (/pictures/, /presets/).
-	r.handle("/api/backgrounds", r.adminRead(r.tablesOr(r.picturesList(backgroundRoutes), r.handleListBackgrounds), map[string]http.HandlerFunc{
-		http.MethodPost: r.tablesOr(r.picturesUpload(backgroundRoutes), r.handleUploadBackground),
+	r.handle("/api/backgrounds", r.adminRead(r.picturesList(backgroundRoutes), map[string]http.HandlerFunc{
+		http.MethodPost: r.picturesUpload(backgroundRoutes),
 	}))
 	// Where each background picture is used, and each upload's size (admin-only, GET only): Settings › Backgrounds.
-	r.handle("/api/backgrounds/usage", r.protected(r.tablesOr(r.picturesUsage(backgroundRoutes), r.handleBackgroundUsage)))
-	r.handle("/api/backgrounds/from-address", r.protected(r.tablesOr(r.picturesFromAddress(backgroundRoutes, r.handleBackgroundFromAddress), r.handleBackgroundFromAddress)))
+	r.handle("/api/backgrounds/usage", r.protected(r.picturesUsage(backgroundRoutes)))
+	r.handle("/api/backgrounds/from-address", r.protected(r.picturesFromAddress(backgroundRoutes, r.previewBackgroundAddress)))
 	// Task 195: the pictures HOPS removed because it couldn't copy them in (Settings › Database ›
 	// Removed pictures), and Check database's Remove them (admin-only).
 	r.handle("/api/pictures/removed", r.protected(r.tablesOr(r.handleRemovedPicturesTables, r.handleRemovedPictures)))
 	r.handle("/api/pictures/removed/", r.protected(r.tablesOr(r.handleRemovedPicturesItemTables, r.handleRemovedPicturesItem)))
 	r.handle("/api/pictures/outside/remove", r.protected(r.tablesOr(r.removeOutsideTables, r.handleRemoveOutside)))
-	r.handle("/api/backgrounds/categories", r.protected(r.tablesOr(r.categoriesList(backgroundRoutes), r.handleBackgroundCategories)))
-	r.handle("/api/backgrounds/categories/", r.protected(r.tablesOr(r.categoryEntry(backgroundRoutes, "/api/backgrounds/categories/"), r.handleBackgroundCategoryActions)))
-	r.handle("/api/backgrounds/", r.protected(r.tablesOr(r.picturesEntry(backgroundRoutes, "/api/backgrounds/"), r.handleBackgroundActions)))
+	r.handle("/api/backgrounds/categories", r.protected(r.categoriesList(backgroundRoutes)))
+	r.handle("/api/backgrounds/categories/", r.protected(r.categoryEntry(backgroundRoutes, "/api/backgrounds/categories/")))
+	r.handle("/api/backgrounds/", r.protected(r.picturesEntry(backgroundRoutes, "/api/backgrounds/")))
 
 	// Serve preset background images from data/presets directory
 	r.handle("/presets/", r.servePresets)
@@ -755,18 +749,6 @@ func (r *Router) setupRoutes() {
 
 	// Static file serving (frontend) with SPA support
 	r.handle("/", r.serveSPA)
-}
-
-// handleBackgroundActions routes PUT and DELETE for individual backgrounds
-func (r *Router) handleBackgroundActions(w http.ResponseWriter, req *http.Request) {
-	switch req.Method {
-	case http.MethodPut:
-		r.handleUpdateBackgroundImage(w, req)
-	case http.MethodDelete:
-		r.handleDeleteBackground(w, req)
-	default:
-		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-	}
 }
 
 // setAssetCSP locks down an asset response so that an SVG (uploaded by a user

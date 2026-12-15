@@ -12,7 +12,7 @@ import (
 // Images inside an uploaded backup archive get the same treatment as a
 // normal upload of their kind:
 //   - an icon PNG is decoded, resized to fit 128×128 and re-encoded, exactly
-//     as handleUploadIcon does;
+//     as an icon upload does (store.DecodeIconPNG);
 //   - any other raster image (an icon .jpg/.gif/.webp, every background) has
 //     its header decoded (type matches the extension, dimensions bounded) but
 //     is not fully decoded or re-encoded, like a normal background upload;
@@ -71,6 +71,3 @@ func formatMatchesExt(format, ext string) bool {
 
 // checkImageHeader is the upload's header check with a background's caps (store.CheckImageHeader).
 var checkImageHeader = store.CheckImageHeader
-
-// formatMatchesContentType says whether a decoded format is what the upload's declared Content-Type claims.
-var formatMatchesContentType = store.FormatMatchesContentType

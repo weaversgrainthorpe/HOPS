@@ -302,3 +302,37 @@ func (r *Router) removeCreatedBackgrounds(urls []string) (left []string) {
 	}
 	return left
 }
+
+// saveAddressBackground stores a checked picture (ext from checkBackgroundPicture) as one of Your
+// backgrounds named name in category, unless the same picture already is one (then that one, created
+// false), in the old code's backgrounds.json: the old one-time copy's store step (copyBackgroundIn), which goes
+// with that copy (phase 3.12 b5). A refusal is a status, its words and (for a server fault) the error.
+func (r *Router) saveAddressBackground(data []byte, ext, name, category string) (BackgroundImage, bool, int, string, error) {
+	id := addressBackgroundPrefix + pictureHash(data)
+
+	dir := filepath.Join(r.config.DataDir, "backgrounds")
+	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
+		return BackgroundImage{}, false, http.StatusInternalServerError, "Couldn't save the background", err
+	}
+
+	// One step under bgMu: "already one of Your backgrounds" and the store, so two identical Adds
+	// (a double click, two tabs) give one record and one file, and a refused Add never removes a
+	// file another Add recorded.
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
+	existing, lerr := r.loadBackgroundData()
+	if lerr != nil {
+		slog.Error("background from address: could not read the backgrounds list", "component", "backgrounds", "error", lerr)
+		return BackgroundImage{}, false, http.StatusInternalServerError, plainFailure("Couldn't read Settings › Backgrounds", lerr), nil
+	}
+	for _, im := range existing.Images {
+		if im.ID == id {
+			return im, false, 0, "", nil // the same picture: that one, not a copy
+		}
+	}
+	saved, status, words, err := r.storeBackgroundLocked(dir, id, id+ext, data, name, category)
+	if status != 0 {
+		return BackgroundImage{}, false, status, words, err
+	}
+	return saved, true, 0, "", nil
+}

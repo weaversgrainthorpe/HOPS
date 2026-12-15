@@ -6,12 +6,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
-	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
-
-// checkDataFolder is the one next step for a file HOPS couldn't read or write
-// in its data folder: HOPS's one data-folder sentence, which says where to find the folder (tenet 12).
-const checkDataFolder = plainerr.DataFolderCheckSentence + "."
 
 // plainCause names a Go error's cause in plain words, or "" (plainerr.Cause).
 func plainCause(err error) string { return plainerr.Cause(err) }
@@ -65,9 +60,6 @@ func plainOr(err error, fallback string) string {
 	}
 	return fallback
 }
-
-// contentTypeWord names an upload's declared picture type as a person would ("JPEG" for image/jpeg).
-var contentTypeWord = store.ContentTypeWord
 
 // devRefusalCode marks a refusal only a bug in a page can cause (a body that isn't JSON, a missing id,
 // a bad query parameter): the page shows its own plain sentence ("HOPS refused the change as not
