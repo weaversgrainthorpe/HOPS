@@ -999,36 +999,6 @@ export async function saveDashboardV3(
   return { revision: resp.revision, ...(warning ? { warning } : {}), ...freshOf(resp) };
 }
 
-/**
- * The places in dashboard `id` that hold fields HOPS doesn't recognise (kept from an older
- * import), in words: GET /api/dashboards/{id}/unknown-fields. An empty list means none; a
- * failed request throws, it is never read as none.
- */
-export async function getUnknownFields(id: string): Promise<string[]> {
-  const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/unknown-fields`);
-  if (!resp || !Array.isArray(resp.fields)) {
-    throw new Error("HOPS sent an answer this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
-  }
-  return resp.fields.map((f: { where?: unknown }) => String(f?.where ?? ''));
-}
-
-/**
- * Remove every unrecognised field from dashboard `id` in one revision-checked save:
- * POST /api/dashboards/{id}/unknown-fields/remove. A 409 surfaces as ConflictError.
- * `removed` is how many were deleted (0 = nothing was written).
- */
-export async function removeUnknownFields(id: string, revision: number, leaseToken?: string): Promise<{ removed: number; revision: number }> {
-  const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/unknown-fields/remove`, {
-    method: 'POST',
-    headers: leaseHeaders(leaseToken),
-    body: JSON.stringify({ revision }),
-  });
-  if (!resp || typeof resp.revision !== 'number') {
-    throw new Error("HOPS didn't confirm the delete. Reload the page to check.");
-  }
-  return { removed: typeof resp.removed === 'number' ? resp.removed : 0, revision: resp.revision };
-}
-
 export interface TransferRequest {
   mode: 'move' | 'copy';
   sourceId: string;

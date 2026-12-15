@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { leaseRefusalText } from './editLeaseText';
 import {
 	EditLeaseError, saveDashboardV3, deleteDashboard, addResults, transferNodes, undoTransfer,
-	removeUnknownFields, restoreBackup, resetConfig, importConfig, EDIT_LEASE_HEADER
+	restoreBackup, resetConfig, importConfig, EDIT_LEASE_HEADER
 } from './api';
 import type { TreeDashboard } from '$lib/types/layout';
 
@@ -62,8 +62,7 @@ describe('a 409 edit-lease refusal from each write path', () => {
 		['the dashboard PUT with its settings (Edit dashboard dialog › Settings)', () => saveDashboardV3('lab', { ...d, settings: { statusChecksEnabled: false } } as TreeDashboard, 3)],
 		['Discovery Add', () => addResults({ dashboardId: 'lab', tabId: 't' }, [1])],
 		['a move to another dashboard', () => transferNodes({ mode: 'move', sourceId: 'a', sourceRevision: 1, nodeIds: ['n'], targetId: 'lab', targetRevision: 3, target: { tabId: 't' } })],
-		['a move\'s Undo', () => undoTransfer({ source: { id: 'a', revision: 2, dashboard: d }, target: { id: 'lab', revision: 4, dashboard: d } })],
-		['removing unknown fields', () => removeUnknownFields('lab', 3)]
+		['a move\'s Undo', () => undoTransfer({ source: { id: 'a', revision: 2, dashboard: d }, target: { id: 'lab', revision: 4, dashboard: d } })]
 	];
 	for (const [name, run] of writes) {
 		it(name, async () => {
@@ -89,10 +88,9 @@ describe('a 409 edit-lease refusal from each write path', () => {
 	it('the session\'s own writes carry its lease token; others carry none', async () => {
 		await saveDashboardV3('lab', d, 3, { leaseToken: 'tok' }).catch(() => undefined);
 		await transferNodes({ mode: 'copy', sourceId: 'a', sourceRevision: 1, nodeIds: ['n'], targetId: 'lab', targetRevision: 3, target: { tabId: 't' } }, 'tok').catch(() => undefined);
-		await removeUnknownFields('lab', 3, 'tok').catch(() => undefined);
 		await saveDashboardV3('lab', d, 3).catch(() => undefined);
 		const headers = calls.map((c) => (c.init.headers as Record<string, string>)[EDIT_LEASE_HEADER]);
-		expect(headers).toEqual(['tok', 'tok', 'tok', undefined]);
+		expect(headers).toEqual(['tok', 'tok', undefined]);
 		// A save says which form it is in (the wire's format number, since the data rework's phase 3.2a).
 		expect(JSON.parse(String(calls[0].init.body)).format).toBe(READ_FORMAT);
 	});

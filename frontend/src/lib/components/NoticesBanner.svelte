@@ -107,8 +107,8 @@
         </span>
       {/if}
       {#if notice.lines?.length}
-        <!-- The notice's list (owner, 2026-12-05: in the notice, behind a fold), as the unknown-fields notice
-             shows its list (UnknownFieldsNotice's details.list), each line one sentence. -->
+        <!-- The notice's list (owner, 2026-12-05: in the notice, behind a fold), the shared details.list, each line
+             one sentence. -->
         <details class="list">
           <summary>{notice.report ? 'Show the report' : 'Show the list'}</summary>
           {#if notice.lines.some((l) => l.group)}

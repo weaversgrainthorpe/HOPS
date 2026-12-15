@@ -125,7 +125,7 @@ describe('restart, errors and notices (batch K)', () => {
   });
   it('R2: messages the server writes while it answers say where Restart HOPS is', () => {
     const how = 'restart HOPS (Settings › Global settings › Restart HOPS)';
-    for (const rel of ['internal/api/server_state.go', 'internal/api/backgrounds_rename.go', 'internal/database/backup.go']) {
+    for (const rel of ['internal/api/server_state.go', 'internal/database/backup.go']) {
       const go = readFileSync(resolve(process.cwd(), '../backend', rel), 'utf8');
       expect(go, rel).not.toMatch(/(and|then) restart HOPS\.|restart HOPS to resolve/);
     }

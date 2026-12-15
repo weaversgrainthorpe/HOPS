@@ -30,7 +30,6 @@
   import DashboardEditModal from './editor/DashboardEditModal.svelte';
   import EditToolbar from './editor/EditToolbar.svelte';
   import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
-  import UnknownFieldsNotice from './editor/UnknownFieldsNotice.svelte';
   import EditorDialogs from './editor/EditorDialogs.svelte';
   import EditHandle from './editor/EditHandle.svelte';
   import TickBox from './editor/TickBox.svelte';
@@ -919,9 +918,6 @@
         {tabBackground}
         onReach={onToolbarReach}
       />
-      {#if typeof dashboard.revision === 'number'}
-        <UnknownFieldsNotice dashboardId={dashboard.id} revision={dashboard.revision} />
-      {/if}
       {#if draftTab}
         <!-- data-drop-area: the whole panel is the canvas for a drop, below the last row too. -->
         <div

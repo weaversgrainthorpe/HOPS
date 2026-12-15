@@ -40,7 +40,7 @@ describe('one list fold, and no Details fold on a failure screen (review B7; own
   });
 
   it('every component that draws a list fold keeps no copy of the look', () => {
-    for (const named of ['lib/components/editor/UnknownFieldsNotice.svelte', 'lib/components/NoticesBanner.svelte']) {
+    for (const named of ['lib/components/NoticesBanner.svelte']) {
       expect(users.map((u) => u.rel)).toContain(named);
     }
     const copies = users.flatMap((u) =>

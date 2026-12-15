@@ -12,7 +12,7 @@
 // - The server forgets leases on a restart: the next renewal takes it again with the same token.
 //   If another browser holds it by then, a clean session ends with the reason; a draft with changes
 //   is kept and ConflictBanner says so (leaseLost), until the lease is back.
-// - The session's own writes (its Save, a move's Undo, removing unknown fields, a move to another
+// - The session's own writes (its Save, a move's Undo, a move to another
 //   dashboard) carry the token, so its own lease never refuses them.
 //
 // The same-browser check (editSession.dashboardsBeingEdited) stays as the fast first check; the

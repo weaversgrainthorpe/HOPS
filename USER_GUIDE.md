@@ -1979,14 +1979,12 @@ sees it, and nothing is stored until you click **Save**.
   stays open. A banner says so; sign in, open that dashboard and click Edit
   to get them back, or click **Discard** in the banner.
 - HOPS takes a backup before every save (see [Backups](#backups)).
-- **Fields HOPS doesn't recognise.** If a save contains settings HOPS has
-  no place for (for example from a hand-edited file), it is refused and the
-  message names each one, so nothing is kept silently. Remove the named
-  fields and save again. Settings already stored from an older import don't
-  block saving. Edit mode shows a one-time notice listing them with
-  **Remove them** and **Dismiss**. **Remove them** is available once you
-  have no unsaved changes; save or discard first. If removing fails, the
-  notice stays and says why.
+- **Settings HOPS doesn't know.** HOPS keeps only the settings it knows,
+  so a dashboard never holds one it doesn't. If a save sends one (from a
+  page left open across an upgrade, say), nothing is saved and the message
+  names the setting and where it is: reload the page, then make your change
+  again. Settings HOPS doesn't know in an upgrade or an import aren't kept,
+  and HOPS lists them as they come in (see [Import](#import)).
 
 ### While a dashboard is being edited
 
