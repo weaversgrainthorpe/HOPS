@@ -42,6 +42,7 @@ type helperRig struct {
 func newHelperRig(t *testing.T) *helperRig {
 	t.Helper()
 	rt, h, db := setupTestRouterInDir(t, t.TempDir())
+	deleteFreshDashboards(t, db, "the helper rig") // the rig's dashboards are the only ones (putTiles, saveInTables)
 	g := &helperRig{t: t, rt: rt, h: h, db: db, ticks: make(chan time.Time, 1)}
 	g.sdb = settingsDBOf(t, rt)
 	rt.helperReg.NewTicker = func(d time.Duration) (<-chan time.Time, func()) {

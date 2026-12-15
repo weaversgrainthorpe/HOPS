@@ -91,6 +91,7 @@ func TestTheLatestScanIsNullOnlyWhenNoScanHasBeenRun(t *testing.T) {
 		t.Fatal("Added with no tile")
 	}
 	// "Added" follows the tiles: a tile with the row's address makes it Added; deleting it makes it not.
+	deleteFreshDashboards(t, sink.DB, "this test") // its Home is the only dashboard
 	if _, err := sink.DB.Exec(`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1);
 INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
 INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Plex');

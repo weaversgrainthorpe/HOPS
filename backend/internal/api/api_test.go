@@ -19,6 +19,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
+	"github.com/weaversgrainthorpe/HOPS/internal/version"
 	"golang.org/x/crypto/bcrypt"
 	_ "modernc.org/sqlite"
 )
@@ -103,8 +104,9 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, upgrade *UpgradeOutco
 	return r, router, storeDB
 }
 
-// newTestStoreDB is a new, empty store database: in memory, on one connection (each new connection to
-// ":memory:" would open a database of its own).
+// newTestStoreDB is a new store database, made as a real fresh start makes it (cmd/hops startIn:
+// store.FreshInstall, for this release, now): in memory, on one connection (each new connection to ":memory:"
+// would open a database of its own).
 func newTestStoreDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
@@ -113,10 +115,29 @@ func newTestStoreDB(t *testing.T) *sql.DB {
 	}
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
-	if err := store.Create(context.Background(), db); err != nil {
-		t.Fatalf("store.Create: %v", err)
+	if err := store.FreshInstall(context.Background(), db, t.TempDir(), version.String(), time.Now().UnixMilli()); err != nil {
+		t.Fatalf("store.FreshInstall: %v", err)
 	}
+	index, _, err := store.ReadAll(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := map[string]bool{}
+	for _, e := range index {
+		fresh[e.ID] = true
+	}
+	freshDashboards.Store(db, fresh)
+	t.Cleanup(func() { freshDashboards.Delete(db) })
 	return db
+}
+
+// freshDashboards: the ids of the dashboards each test store database's fresh start made (newTestStoreDB).
+var freshDashboards sync.Map
+
+// freshDashboard: dashboard id is one db's fresh start made.
+func freshDashboard(db *sql.DB, id string) bool {
+	v, ok := freshDashboards.Load(db)
+	return ok && v.(map[string]bool)[id]
 }
 
 // restartRouter is the test's HOPS started again on the same data: a new router on store database db, as
@@ -1160,4 +1181,29 @@ func rawSetting(t *testing.T, storeDB *sql.DB, col, value string) {
 		arg = n
 	}
 	exec(`UPDATE settings SET `+col+` = ? WHERE id = 1`, arg)
+}
+
+// The shared harness starts as a real fresh start does (newTestStoreDB: store.FreshInstall), so a change takes its
+// backup first, as on a real HOPS: a dashboard save answers with no warning, and one backup is made for it.
+func TestHarnessSaveTakesItsBackupWithNoWarning(t *testing.T) {
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	ds, _ := getView(t, c)["dashboards"].([]any)
+	if len(ds) == 0 {
+		t.Fatal("a fresh start shows no dashboards; it has the Sample")
+	}
+	id, _ := ds[0].(map[string]any)["id"].(string)
+	before := backupsMade(t, r)
+	d := v3Body(t, c, id)
+	d["name"] = "Renamed by the harness test"
+	code, resp := v3Put(c, id, d, d["revision"])
+	if code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, resp)
+	}
+	if w, ok := resp["warning"]; ok {
+		t.Errorf("the save answered with a warning: %v", w)
+	}
+	if got := backupsMade(t, r); got != before+1 {
+		t.Errorf("backups made for the save: %d, want 1", got-before)
+	}
 }

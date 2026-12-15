@@ -195,6 +195,7 @@ func TestAnAddedResultIsRefusedNamingItsTile(t *testing.T) {
 	if code, resp := c.do(http.MethodPatch, resultPath(id), map[string]any{"edits": map[string]any{"name": "Films"}}); code != http.StatusOK {
 		t.Fatalf("edit: %d %v", code, resp)
 	}
+	deleteFreshDashboards(t, tables.DB, "this test") // its Home is the only dashboard
 	if _, err := tables.DB.Exec(`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d1', 'Home', '/home', 0, 1);
 INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t1', 'd1', 0, 'Main');
 INSERT INTO items (id, kind, tab_id, position, x, y, name) VALUES ('l1', 'link', 't1', 0, 0, 0, 'Films');

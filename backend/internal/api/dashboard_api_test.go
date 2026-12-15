@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 type apiClient struct {
@@ -82,18 +83,36 @@ func legacyDash(name string) map[string]interface{} {
 	}
 }
 
-// seed puts dashboard d1 (legacyDash "First", revision 2) into the tables of a test HOPS that has no dashboards
-// yet, converted as an upgrade converts a released document (seedTables).
+// seed makes dashboard d1 (legacyDash "First", revision 2) the only one of a freshly started test HOPS (its own
+// dashboards deleted first: deleteFreshDashboards), converted as an upgrade converts a released document (seedTables).
 func seed(t *testing.T, db *sql.DB) {
 	t.Helper()
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM dashboards`).Scan(&n); err != nil {
+	deleteFreshDashboards(t, db, "seed")
+	seedTables(t, db, configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+}
+
+// deleteFreshDashboards deletes the dashboards a fresh start made (the Sample 3.2 and Admin tools 3.2,
+// newTestStoreDB), as the admin deletes them on Settings › Dashboards, so that what helper seeds next is all there
+// is. db must hold those dashboards and nothing else: anything else is a test that seeded twice.
+func deleteFreshDashboards(t *testing.T, db *sql.DB, helper string) {
+	t.Helper()
+	index, _, err := store.ReadAll(t.Context(), db)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 0 {
-		t.Fatalf("seed is for a HOPS with no dashboards yet; it has %d", n)
+	var list []store.IDRevision
+	for _, e := range index {
+		if !freshDashboard(db, e.ID) {
+			t.Fatalf("%s is for a HOPS with only the dashboards a fresh start makes; it also has %q", helper, e.Name)
+		}
+		list = append(list, store.IDRevision{ID: e.ID, Revision: e.Revision})
 	}
-	seedTables(t, db, configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+	if len(list) == 0 {
+		t.Fatalf("%s: this HOPS has none of the dashboards a fresh start makes; it didn't start as one (newTestStoreDB)", helper)
+	}
+	if err := store.DeleteDashboards(t.Context(), db, list); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // addD2 puts dashboard d2 (legacyDashWithID "Second", revision 2) into the tables, after the others.
@@ -102,17 +121,11 @@ func addD2(t *testing.T, db *sql.DB) {
 	seedTables(t, db, configdoc.Obj{"dashboards": []any{legacyDashWithID("d2", "Second")}})
 }
 
-// seedTwo puts two dashboards into the tables of a test HOPS that has none yet, d1 at /first (order 1) and d2 at
+// seedTwo makes two dashboards the only ones of a freshly started test HOPS (deleteFreshDashboards), d1 at /first (order 1) and d2 at
 // /second (order 0), then the Showcase (addShowcase): d2 is first in display order.
 func seedTwo(t *testing.T, db *sql.DB) {
 	t.Helper()
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM dashboards`).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 0 {
-		t.Fatalf("seedTwo is for a HOPS with no dashboards yet; it has %d", n)
-	}
+	deleteFreshDashboards(t, db, "seedTwo")
 	a, b := legacyDash("First"), legacyDash("Second")
 	a["path"], a["order"] = "/first", 1
 	b["id"], b["path"], b["order"] = "d2", "/second", 0
