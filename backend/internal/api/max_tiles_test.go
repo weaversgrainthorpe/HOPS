@@ -9,52 +9,59 @@ import (
 // 3.2 (batch D2, R4): a folder's maxTiles is a known field; it saves and
 // survives export/import in JSON and YAML, and a value outside 1..12 (or not
 // whole) is refused with a 400 naming the folder and the field, never clamped.
+// On the tables: a folder inside a folder (the only one with a most per page: on a tab it is left out and said,
+// decision 4), from the fixture that has one; the refusal names it in plain words, the log the rule and the value.
 func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
-	for _, q := range []string{""} {
-		t.Run("q"+q, func(t *testing.T) {
-			router, db := setupOldHarnessForB5e(t)
-			c := newClient(t, router)
-			seedOldForB5e(t, db)
-			d := v3BodyOldForB5e(t, c, "d1")
-			folder, _ := seededFolderAndTile(d)
-
-			before := storedRawOldForB5e(db)
-			folder["maxTiles"] = map[string]interface{}{"cols": 13, "rows": 2}
-			logs := problemLog(t)
-			code, resp := v3PutOldForB5e(c, "d1", d, 1)
-			msg, _ := resp["error"].(string)
-			if code != 400 {
-				t.Fatalf("save with maxTiles.cols 13: %d %v, want 400", code, resp)
+	_, router, db := tablesInstall(t, "v3_full_fields.json")
+	c := newClient(t, router)
+	id := fmt.Sprint(exportedDashboards(t, c)[0]["id"])
+	nestedOf := func(d map[string]any) map[string]any {
+		folders, nested := wireFolders(d)
+		for i, f := range folders {
+			if nested[i] {
+				return f
 			}
-			// HOPS's own check: the refusal in plain words, the problem (the folder, the field, the value) in the log
-			// (review 3.6c list r17, R17-2).
-			refusedByTheCheck(t, "maxTiles.cols 13", msg, logs, "maxTiles.cols")
-			if l := logs.String(); !strings.Contains(l, "13") || !strings.Contains(l, folder["id"].(string)) {
-				t.Errorf("the log %q does not name the folder and the value", l)
-			}
-			if storedRawOldForB5e(db) != before {
-				t.Error("refused save changed the stored doc")
-			}
-
-			folder["maxTiles"] = map[string]interface{}{"cols": 5, "rows": 2}
-			if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
-				t.Fatalf("save with maxTiles 5 x 2: %d %v", code, resp)
-			}
-			want := func(where string, got interface{}) {
-				m, _ := got.(map[string]interface{})
-				if m == nil {
-					t.Fatalf("%s lost maxTiles: %v", where, got)
-				}
-				for k, v := range map[string]float64{"cols": 5, "rows": 2} {
-					if n, ok := asFloat(m[k]); !ok || n != v {
-						t.Errorf("%s maxTiles.%s = %v, want %v", where, k, m[k], v)
-					}
-				}
-			}
-			want("stored", textNode(storedDocOldForB5e(t, db), 0, "folder")["maxTiles"])
-			// The export and import: TestFolderTables_MaxTilesRoundTrips (on the tables, phase 3.9 b12u).
-		})
+		}
+		t.Fatal("the fixture has no folder inside a folder")
+		return nil
 	}
+	d := v3Body(t, c, id)
+	nestedName := itemNameOfFolder(d, nestedOf(d))
+	before := tablesDump(t, db)
+	for _, tc := range []struct {
+		bad  map[string]any
+		logs string
+	}{
+		{map[string]any{"cols": 13, "rows": 2}, "folders.max_cols: from 1 to 12 (given 13)"},
+		{map[string]any{"cols": 5, "rows": 0}, "folders.max_rows: from 1 to 12 (given 0)"},
+	} {
+		bad := tc.bad
+		nestedOf(d)["maxTiles"] = bad
+		logs := problemLog(t)
+		code, resp := v3Put(c, id, d, d["revision"])
+		msg, _ := resp["error"].(string)
+		what := fmt.Sprintf("maxTiles %v", bad)
+		if code != 400 || !strings.HasPrefix(msg, fmt.Sprintf("Couldn't save the dashboard, nothing was changed: the folder %q ", nestedName)) {
+			t.Fatalf("%s: %d %v, want 400 naming the folder", what, code, resp)
+		}
+		noDeveloperWords(t, what, msg)
+		loggedLine(t, what, logs, "a dashboard change was refused", "dashboard="+id)
+		if l := logs.String(); !strings.Contains(l, tc.logs) {
+			t.Errorf("%s: the log %q does not name the rule and the value (%q)", what, l, tc.logs)
+		}
+		assertNothingChanged(t, db, before, what)
+	}
+	nestedOf(d)["maxTiles"] = map[string]any{"cols": 4, "rows": 3}
+	if code, resp := v3Put(c, id, d, d["revision"]); code != 200 {
+		t.Fatalf("save with maxTiles 4 x 3: %d %v", code, resp)
+	}
+	m, _ := nestedOf(v3Body(t, c, id))["maxTiles"].(map[string]any)
+	for k, v := range map[string]float64{"cols": 4, "rows": 3} {
+		if n, ok := asFloat(m[k]); !ok || n != v {
+			t.Errorf("stored maxTiles.%s = %v, want %v", k, m[k], v)
+		}
+	}
+	// The export and import: TestFolderTables_MaxTilesRoundTrips.
 }
 
 // A nested folder's maxTiles survives export and import on the tables, with no warning about it (phase 3.9 b12u; was
@@ -130,4 +137,29 @@ func TestImport_BadMaxTilesRefused(t *testing.T) {
 	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
 		t.Error("refused import changed the stored dashboards or kept a backup")
 	}
+}
+
+// itemNameOfFolder is the name of the item on d whose folder part is f.
+func itemNameOfFolder(d map[string]any, f map[string]any) string {
+	var name string
+	var walk func(items []any)
+	walk = func(items []any) {
+		for _, x := range items {
+			it, _ := x.(map[string]any)
+			if ff, ok := it["folder"].(map[string]any); ok {
+				if fmt.Sprintf("%p", ff) == fmt.Sprintf("%p", f) {
+					name, _ = it["name"].(string)
+				}
+				inner, _ := ff["items"].([]any)
+				walk(inner)
+			}
+		}
+	}
+	tabs, _ := d["tabs"].([]any)
+	for _, tb := range tabs {
+		tm, _ := tb.(map[string]any)
+		items, _ := tm["items"].([]any)
+		walk(items)
+	}
+	return name
 }

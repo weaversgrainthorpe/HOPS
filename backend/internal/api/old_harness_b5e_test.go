@@ -360,3 +360,12 @@ func currentRevOldForB5e(t *testing.T, c *apiClient, id string) int {
 	n, _ := intRevision(v3BodyOldForB5e(t, c, id)["revision"])
 	return n
 }
+
+// seededFolderAndTileOldForB5e is d1's first folder and the first tile in it, from a v3BodyOldForB5e copy (the old
+// document's shape).
+func seededFolderAndTileOldForB5e(d map[string]interface{}) (folder, tile map[string]interface{}) {
+	kids := d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})["children"].([]interface{})
+	folder = kids[0].(map[string]interface{})
+	tile = folder["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})
+	return folder, tile
+}

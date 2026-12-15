@@ -240,7 +240,7 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 
 	// The import half is TestImportTablesIconNameFromAnotherSet (phase 3.9 b12b3, on the tables).
 	d := v3BodyOldForB5e(t, c, "d1")
-	_, st := seededFolderAndTile(d)
+	_, st := seededFolderAndTileOldForB5e(d)
 	st["icon"] = "twemoji:rocket"
 	delete(st, "iconUrl")
 	code, out := v3PutOldForB5e(c, "d1", d, 1)
@@ -255,7 +255,7 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	}
 	// Iconoir is built in (Task R3.6c-IC, owner 2026-12-09): a save with one of its icons is accepted.
 	d = v3BodyOldForB5e(t, c, "d1")
-	_, st = seededFolderAndTile(d)
+	_, st = seededFolderAndTileOldForB5e(d)
 	st["icon"] = "iconoir:internet"
 	delete(st, "iconUrl")
 	if code, out := v3PutOldForB5e(c, "d1", d, 2); code != 200 {
@@ -269,7 +269,7 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	d = v3BodyOldForB5e(t, c, "d1")
-	folder, _ := seededFolderAndTile(d)
+	folder, _ := seededFolderAndTileOldForB5e(d)
 	folder["name"] = "Renamed again"
 	if code, out := v3PutOldForB5e(c, "d1", d, 3); code != 200 {
 		t.Fatalf("save keeping a stored icon: %d %v", code, out)

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -22,49 +24,59 @@ var badShapeCases = []struct {
 	{"number tabPosition", "tabPosition", func(f map[string]interface{}) { f["tabPosition"] = 1 }},
 }
 
-func firstFolder(d map[string]interface{}) map[string]interface{} {
-	for _, k := range rootOf(d)["children"].([]interface{}) {
-		if m := k.(map[string]interface{}); m["kind"] == "folder" {
-			return m
-		}
-	}
-	return nil
-}
-
+// On the tables a shape or tab position HOPS doesn't know is refused naming the folder and its tab; one that isn't
+// text is a page HOPS can't read. Nothing is stored either way.
 func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
+	const unreadable = "Not saved: HOPS couldn't read what this page sent; reload the page and try again."
+	const lead = `Couldn't save the dashboard, nothing was changed: the folder "Group" on the "Tab" tab: `
+	onTables := map[string]struct{ want, logMsg, logHas string }{
+		"retired folder-tab": {lead + "its shape isn't one HOPS knows; choose another.", "a dashboard change was refused", "folders.shape"},
+		"unknown shape":      {lead + "its shape isn't one HOPS knows; choose another.", "a dashboard change was refused", "folders.shape"},
+		"markup as shape":    {lead + "its shape isn't one HOPS knows; choose another.", "a dashboard change was refused", "folders.shape"},
+		"US spelling":        {lead + "its tab position isn't one HOPS knows; choose another.", "a dashboard change was refused", "folders.tab_position"},
+		"number tabPosition": {unreadable, "dashboard save: unreadable dashboard", "tabPosition"},
+	}
 	for _, tc := range badShapeCases {
 		t.Run(tc.name, func(t *testing.T) {
-			router, db := setupOldHarnessForB5e(t)
+			w, ok := onTables[tc.name]
+			if !ok {
+				t.Fatalf("no answer on the tables written for %q", tc.name)
+			}
+			router, db := setupTestRouter(t)
 			c := newClient(t, router)
-			seedOldForB5e(t, db)
-			d := v3BodyOldForB5e(t, c, "d1")
-			tc.set(firstFolder(d))
-			before := storedRawOldForB5e(db)
+			seed(t, db)
+			d := v3Body(t, c, "d1")
+			tc.set(wireFolderOf(t, d))
+			before := tablesDump(t, db)
 			logs := problemLog(t)
-			code, resp := v3PutOldForB5e(c, "d1", d, 1)
-			if code != 400 {
-				t.Fatalf("code %d %v, want 400", code, resp)
-			}
-			refusedByTheCheck(t, tc.name, apiErrorText(resp), logs, tc.field)
-			if storedRawOldForB5e(db) != before {
-				t.Error("a refused save changed the stored document")
-			}
+			code, resp := v3Put(c, "d1", d, d["revision"])
+			refusedOnTables(t, tc.name, code, resp, logs, "d1", w.want, w.logMsg, w.logHas)
+			assertNothingChanged(t, db, before, tc.name)
 		})
 	}
-	// Every listed shape and tab position saves.
-	router, db := setupOldHarnessForB5e(t)
+	// Every listed shape and tab position saves, and is read back.
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	rev := 1
+	seed(t, db)
 	for _, s := range configdoc.FolderShapes {
 		for _, p := range configdoc.FolderTabPositions {
-			d := v3BodyOldForB5e(t, c, "d1")
-			f := firstFolder(d)
+			d := v3Body(t, c, "d1")
+			f := wireFolderOf(t, d)
 			f["shape"], f["tabPosition"] = s, p
-			if code, resp := v3PutOldForB5e(c, "d1", d, rev); code != 200 {
+			code, resp := v3Put(c, "d1", d, d["revision"])
+			if code != 200 {
 				t.Fatalf("shape %s tabPosition %s: %d %v", s, p, code, resp)
 			}
-			rev++
+			got := wireFolderOf(t, v3Body(t, c, "d1"))
+			if got["shape"] != s {
+				t.Errorf("shape %s read back as %v", s, got["shape"])
+			}
+			// A shape with no tab has no tab position: left out and said (decision 4), never quietly.
+			if got["tabPosition"] != p {
+				if got["tabPosition"] != nil || !strings.Contains(fmt.Sprint(resp["dropped"]), "tab position") {
+					t.Errorf("shape %s tabPosition %s read back as %v, answer %v", s, p, got["tabPosition"], resp)
+				}
+			}
 		}
 	}
 }

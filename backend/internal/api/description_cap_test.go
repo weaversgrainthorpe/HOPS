@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
@@ -14,69 +13,73 @@ import (
 // and import, refused with the item named. A description already stored over
 // the cap (from before the cap) is kept while it is unchanged.
 
-// seededFolderAndTile is d1's first folder and the first tile in it, from a
-// v3Body copy.
+// seededFolderAndTile is d1's first folder and the first tile in it, as the tables send them (wireItemOfKind).
 func seededFolderAndTile(d map[string]interface{}) (folder, tile map[string]interface{}) {
-	kids := d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})["children"].([]interface{})
-	folder = kids[0].(map[string]interface{})
-	tile = folder["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})
-	return folder, tile
+	return wireItemOfKind(d, "folder"), wireItemOfKind(d, "link")
 }
 
+// On the tables.
 func TestSave_DescriptionCap(t *testing.T) {
 	long := strings.Repeat("é", maxDescriptionRunes+1)
 	atCap := strings.Repeat("é", maxDescriptionRunes)
 	for _, kind := range []string{"tile", "folder"} {
 		t.Run(kind, func(t *testing.T) {
-			router, db := setupOldHarnessForB5e(t)
+			router, db := setupTestRouter(t)
 			c := newClient(t, router)
-			seedOldForB5e(t, db)
-			d := v3BodyOldForB5e(t, c, "d1")
+			seed(t, db)
+			d := v3Body(t, c, "d1")
 			folder, tile := seededFolderAndTile(d)
 			item := tile
 			if kind == "folder" {
 				item = folder
 			}
-			before := storedRawOldForB5e(db)
+			before := tablesDump(t, db)
 			item["description"] = long
-			code, resp := v3PutOldForB5e(c, "d1", d, 1)
+			code, resp := v3Put(c, "d1", d, d["revision"])
 			msg, _ := resp["error"].(string)
 			if code != 400 || !strings.Contains(msg, "longer than "+counted.Text(maxDescriptionRunes)+" characters") ||
 				!strings.Contains(msg, fmt.Sprintf("%q", item["name"])) {
 				t.Fatalf("save with a %d-character description: %d %v, want 400 naming the %s", maxDescriptionRunes+1, code, resp, kind)
 			}
-			if storedRawOldForB5e(db) != before {
-				t.Error("refused save changed the stored doc")
-			}
+			assertNothingChanged(t, db, before, "a description over the cap")
 			item["description"] = atCap
-			if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
+			if code, resp := v3Put(c, "d1", d, d["revision"]); code != 200 {
 				t.Fatalf("save at the cap: %d %v", code, resp)
+			}
+			if got := itemByID(v3Body(t, c, "d1"), item["id"].(string))["description"]; got != atCap {
+				t.Errorf("the description at the cap was stored as %d characters", len([]rune(fmt.Sprint(got))))
 			}
 		})
 	}
 }
 
-// Stored before the cap: still saves while unchanged; a new long one is refused.
+// Stored before the cap: still saves while unchanged; a new long one is refused. On the tables the long one is put
+// in the store as an older HOPS could have left it.
 func TestSave_DescriptionOverCapKeptWhileUnchanged(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	long := strings.Repeat("x", maxDescriptionRunes+10)
-	doc := storedDocOldForB5e(t, db)
-	textNode(doc, 0, "tile")["description"] = long
-	if err := configdoc.Save(db, doc); err != nil {
+	if _, err := db.Exec(`UPDATE items SET description = ? WHERE id = 'e1'`, long); err != nil {
 		t.Fatal(err)
 	}
-	d := v3BodyOldForB5e(t, c, "d1")
+	d := v3Body(t, c, "d1")
 	folder, _ := seededFolderAndTile(d)
 	folder["name"] = "Renamed"
-	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
+	if code, resp := v3Put(c, "d1", d, d["revision"]); code != 200 {
 		t.Fatalf("save keeping a stored long description: %d %v", code, resp)
 	}
+	if got := itemByID(v3Body(t, c, "d1"), "e1")["description"]; got != long {
+		t.Error("the stored long description was not kept")
+	}
+	d = v3Body(t, c, "d1")
+	folder, _ = seededFolderAndTile(d)
 	folder["description"] = long + "!"
-	if code, resp := v3PutOldForB5e(c, "d1", d, 2); code != 400 {
+	before := tablesDump(t, db)
+	if code, resp := v3Put(c, "d1", d, d["revision"]); code != 400 {
 		t.Fatalf("save adding a new long description: %d %v, want 400", code, resp)
 	}
+	assertNothingChanged(t, db, before, "a new long description")
 }
 
 // On the tables (phase 3.9 b12v): refused whole, naming the dashboard and tile for a HOPS 2 file, with the limit;

@@ -8,30 +8,29 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// PUT and import refuse a folder box below its minimum (400), naming it, without its grid size.
+// PUT and import refuse a folder box below its minimum (400), naming it, without its grid size. On the tables: the
+// words say where to make it bigger in edit mode; the sizes are in the log only, with the dashboard.
 func TestPut_UndersizedFolderBoxRefused(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
-	g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 48, "h": 6}
-	code, resp := v3PutOldForB5e(c, "d1", d, 1)
-	if code != 400 {
-		t.Fatalf("code %d %v, want 400", code, resp)
-	}
+	seed(t, db)
+	before := tablesDump(t, db)
+	d := v3Body(t, c, "d1")
+	wireItemOfKind(d, "folder")["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 48, "h": 6}
+	logs := problemLog(t)
+	code, resp := v3Put(c, "d1", d, d["revision"])
+	const want = `Couldn't save the dashboard, nothing was changed: the folder "Group" on the "Tab" tab: it is smaller than its ` +
+		`contents need; make it bigger (in edit mode, drag its handles, or right-click it and choose Make this folder big ` +
+		`enough), then save again.`
+	refusedOnTables(t, "a folder below its minimum", code, resp, logs, "d1", want, "a dashboard change was refused", "48×6 cells; the least is 6×8")
 	msg, _ := resp["error"].(string)
-	// It names the folder and its tab, and no grid size (owner 2026-12-07, Ruling R4: the grid's units are never shown).
-	for _, part := range []string{`the folder "Group" on the "Tab" tab is too small for what's in it.`, "Fit to contents"} {
-		if !strings.Contains(msg, part) {
-			t.Errorf("message %q does not say %q", msg, part)
-		}
-	}
+	// No grid size (owner 2026-12-07, Ruling R4: the grid's units are never shown).
 	for _, size := range []string{"48×6", "6×8", "×"} {
 		if strings.Contains(msg, size) {
 			t.Errorf("message %q shows a grid size (%q)", msg, size)
 		}
 	}
+	assertNothingChanged(t, db, before, "a folder below its minimum")
 }
 
 // TestImport_V3UndersizedFolderEnlargedAndListed (the old copy's import) is ported to the tables as

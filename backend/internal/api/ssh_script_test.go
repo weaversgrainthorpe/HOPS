@@ -14,7 +14,7 @@ import (
 // stopAfterMinutes and signedInOnly.
 
 func sshTile(d map[string]interface{}) map[string]interface{} {
-	_, tile := seededFolderAndTile(d)
+	_, tile := seededFolderAndTileOldForB5e(d)
 	return tile
 }
 
