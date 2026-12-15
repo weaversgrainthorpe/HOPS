@@ -11,9 +11,9 @@ describe("a tile badge's tooltip", () => {
     );
   });
 
-  it("a tile not checked says why when HOPS says (the look-only preview's checks are switched off), else Not checked yet", () => {
-    expect(statusTitle({ status: 'unknown', detail: 'Not checked: this preview is look-only, so status checks are switched off.' }, 'Off')).toBe(
-      'Not checked: this preview is look-only, so status checks are switched off.'
+  it('a tile not checked says why when HOPS says, else Not checked yet', () => {
+    expect(statusTitle({ status: 'unknown', detail: "Not checked: HOPS doesn't check this tile's address." }, 'Off')).toBe(
+      "Not checked: HOPS doesn't check this tile's address."
     );
     expect(statusTitle({ status: 'unknown' }, 'Off')).toBe('Not checked yet');
   });

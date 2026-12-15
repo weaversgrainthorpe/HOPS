@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -32,18 +31,11 @@ var trackingSince = time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 // Global settings (and rows), and status tracking begun at trackingSince.
 func deadLinksRouter(t *testing.T, fixture string, on []string, rows map[string]string) (http.Handler, *sql.DB) {
 	t.Helper()
-	return deadLinksRouterCfg(t, fixture, on, rows, nil)
-}
-
-// deadLinksRouterCfg is deadLinksRouter with tweak applied to the HOPS's start-up settings (the look-only preview's
-// switchCopy, in a dev build).
-func deadLinksRouterCfg(t *testing.T, fixture string, on []string, rows map[string]string, tweak func(*config.Config)) (http.Handler, *sql.DB) {
-	t.Helper()
 	all := map[string]string{settings.KeyStatusChecksEnabled: "true"}
 	for k, v := range rows {
 		all[k] = v
 	}
-	r, h, _ := setupTestRouterCfg(t, fixture, nil, all, t.TempDir(), tweak, nil)
+	r, h, _ := setupTestRouterCfg(t, fixture, nil, all, t.TempDir(), nil, nil)
 	storeDB := settingsDBOf(t, r)
 	seedScanFixture(t, storeDB, fixture)
 	mustExecSQL(t, storeDB, `UPDATE link_tiles SET status_check = 0`)
@@ -75,7 +67,7 @@ type deadLinksResp struct {
 	ThresholdHours   int     `json:"thresholdHours"`
 	HistoryStartedAt string  `json:"historyStartedAt"`
 	CheckedTiles     int     `json:"checkedTiles"`
-	ChecksNotRunning *string `json:"checksNotRunning"`
+	ChecksNotRunning *string `json:"checksNotRunning"` // never sent since phase 3.12 b4c (HOPS's checks always run)
 	Links            []struct {
 		ID            string   `json:"id"`
 		Name          string   `json:"name"`
@@ -246,12 +238,12 @@ func TestDeadLinks_NoTrackingRecordIsAFailure(t *testing.T) {
 	}
 }
 
-// Review 3.10 N3: outside the look-only preview (a dev build's) the status checks run, so the report has no words
-// saying they don't: the field is there, and empty.
+// Phase 3.12 b4c: HOPS's status checks always run (the look-only preview, whose checks didn't, is gone), so the report
+// never carries words saying they don't.
 func TestDeadLinks_ChecksRunSoNoNotRunningWords(t *testing.T) {
 	router, _ := deadLinksRouter(t, deadLinksFixture, []string{"nas", "fresh"}, nil)
 	out := getDeadLinks(t, router)
-	if out.ChecksNotRunning == nil || *out.ChecksNotRunning != "" {
-		t.Fatalf("checksNotRunning = %v, want \"\"", out.ChecksNotRunning)
+	if out.ChecksNotRunning != nil {
+		t.Fatalf("checksNotRunning = %q, want no such field", *out.ChecksNotRunning)
 	}
 }

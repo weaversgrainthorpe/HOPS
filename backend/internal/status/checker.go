@@ -134,10 +134,6 @@ type Checker struct {
 	// health is what the checker reports about itself (health.go).
 	health healthState
 
-	// skipAll and skipFrame are set only by LookOnly (dev builds: the look-only preview): the words for every probe
-	// this Checker then doesn't make, on the badge and as the Inside HOPS check's reason. "" checks as usual.
-	skipAll, skipFrame string
-
 	// thisComputerOnly is set only in a dev test build (--status-loopback-only; loopback_only_dev.go): every dial is
 	// refused unless it is to this computer. Nil in every release build.
 	thisComputerOnly func(addr netip.Addr) error
@@ -363,9 +359,6 @@ type entryBackoff struct {
 }
 
 func (c *Checker) checkAllEntries() {
-	if c.skipAll != "" {
-		return // the look-only preview: no site is asked, and the stored results stay as they are
-	}
 	c.passMu.Lock()
 	defer c.passMu.Unlock()
 
@@ -610,10 +603,6 @@ func (c *Checker) checkEntry(entry Entry) statusCheckResult {
 // checkEntryCtx is checkEntry under a parent context (the Dead links "Check
 // all links now" scan cancels its probes through it).
 func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheckResult {
-	if c.skipAll != "" {
-		// The look-only preview: every probe, whoever asks (the passes, Check all links now, the Inside HOPS check).
-		return statusCheckResult{entryID: entry.ID, status: "unknown", shown: c.skipAll, frame: frameUnknown(c.skipFrame)}
-	}
 	result := statusCheckResult{entryID: entry.ID, status: "up"}
 
 	// ssh:// tiles get a TCP connect check (an HTTP request can't work on them).

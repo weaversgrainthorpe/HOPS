@@ -110,9 +110,6 @@ const noticesUnreadableText = "HOPS couldn't read its notices, so some may be mi
 // tablesNoticeList is the admin's notices on the tables path (see above), in the order they show.
 func (r *Router) tablesNoticeList(now time.Time) []notice {
 	var out []notice
-	if n, ok := r.lookOnlyNotice(); ok {
-		out = append(out, n)
-	}
 	stored, err := store.ListNotices(context.Background(), r.storeDB)
 	if err != nil {
 		logRaw("notices: couldn't read the store's notices", err)

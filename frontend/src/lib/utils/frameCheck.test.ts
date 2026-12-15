@@ -26,8 +26,8 @@ describe('Inside HOPS check wording', () => {
   });
 
   it("HOPS couldn't be asked: its own sentence, then what to do", () => {
-    expect(frameAskFailed('This preview is look-only: nothing was changed.').text).toBe(
-      "Couldn't check whether this site opens inside HOPS. This preview is look-only: nothing was changed. If its window stays blank, choose In a new tab or In this tab."
+    expect(frameAskFailed('HOPS is restarting: wait a moment, then try again.').text).toBe(
+      "Couldn't check whether this site opens inside HOPS. HOPS is restarting: wait a moment, then try again. If its window stays blank, choose In a new tab or In this tab."
     );
     expect(frameAskFailed('SESSION_EXPIRED').text).toBe(
       "Couldn't check whether this site opens inside HOPS. You are signed out: sign in again to check it. If its window stays blank, choose In a new tab or In this tab."

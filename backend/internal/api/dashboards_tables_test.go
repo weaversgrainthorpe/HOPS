@@ -596,6 +596,9 @@ func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
 	if !r.oldDocWriteRefused(w) || w.Code != http.StatusConflict {
 		t.Fatalf("oldDocWriteRefused: %d", w.Code)
 	}
+	if body := w.Body.String(); !strings.Contains(body, oldDocWriteText) || strings.Contains(body, "look") {
+		t.Fatalf("oldDocWriteRefused's words: %s", body)
+	}
 	// The tables hold no unrecognised fields: the answer is none, never the old copy's list.
 	if code, body, _ := getJSON(t, h, "/api/dashboards/d1/unknown-fields", session); code != http.StatusOK || len(body["fields"].([]any)) != 0 {
 		t.Fatalf("unknown fields: %d %v", code, body)

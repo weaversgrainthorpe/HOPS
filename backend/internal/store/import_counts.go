@@ -61,11 +61,9 @@ func (c *ImportCounts) Add(d *Dashboard) {
 const dryRunRef = "yours:1"
 
 // previewPics answers a dry run's pictures as the import would find them: those the file carries; one at another
-// website as copied in (the import tries once; the preview contacts nothing), or, with noFetch (an import that
-// contacts no other website: the look-only preview), as not there, since the import removes it; any other isn't there.
+// website as copied in (the import tries once; the preview contacts nothing); any other isn't there.
 type previewPics struct {
-	file    filePictures
-	noFetch bool
+	file filePictures
 }
 
 func (p previewPics) Picture(list, ref string) (OldPicture, bool, error) {
@@ -75,7 +73,7 @@ func (p previewPics) Picture(list, ref string) (OldPicture, bool, error) {
 	if isOutside(ref) && outsideRefused(ref) {
 		return OldPicture{NotCopied: removalRefused}, false, nil // the import refuses it before any fetch
 	}
-	if isOutside(ref) && !p.noFetch {
+	if isOutside(ref) {
 		return OldPicture{Ref: dryRunRef}, true, nil
 	}
 	return OldPicture{}, false, nil

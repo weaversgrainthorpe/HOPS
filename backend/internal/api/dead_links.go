@@ -43,8 +43,7 @@ const (
 // its place (store.CheckedTiles), the checked tiles' last results (store.ReadResults: failing_since_at, checked_at
 // and the fact), and when status tracking began (data_facts). It never answers with a bare empty list: it says
 // whether checks are on globally, how many tiles are checked at all, and when failure tracking began, so the UI
-// can tell "nothing is dead" from "nothing is being watched" (and, in a dev build's look-only preview, that the checks
-// don't run there: checksNotRunning). The route is the signed-in admin's, so a tile on an
+// can tell "nothing is dead" from "nothing is being watched". The route is the signed-in admin's, so a tile on an
 // Admin only dashboard is listed like any other (the badges hide those only from a viewer). Every moment is sent
 // as UTC with a Z (tenet 13).
 func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
@@ -94,13 +93,6 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 	// HOPS's one clock (hopstime), the same one that stamped failing_since_at.
 	cutoff := time.UnixMilli(hopstime.NowMillis()).UTC().Add(-time.Duration(hours) * time.Hour)
 
-	// In a dev build's look-only preview the checks don't run: the page says so (notRunning), and the copy's kept
-	// failures aren't listed as today's (as its badges, lookOnlyStatus). Always "" in a release build.
-	notRunning := lookOnlyDeadLinks(r.config)
-	if notRunning != "" {
-		results = nil
-	}
-
 	links := []deadLink{}
 	for _, row := range results {
 		t, ok := checked[row.ItemID]
@@ -143,7 +135,6 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 		"thresholdHours":   hours,
 		"historyStartedAt": historyStarted,
 		"checkedTiles":     len(ids),
-		"checksNotRunning": notRunning,
 		"links":            links,
 	})
 }

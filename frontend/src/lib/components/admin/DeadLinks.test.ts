@@ -13,8 +13,8 @@ import type { Config } from '$lib/types';
 
 // The gate rule (store.decideCheck): Off in Settings › Global settings stops every tile; a dashboard, tab or folder
 // is only a gate (Off stops the tiles in it, On watches nothing unless the tile is On).
-const report = (checksEnabled: boolean, checkedTiles: number, checksNotRunning = ''): api.DeadLinksReport => ({
-  checksEnabled, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles, checksNotRunning, links: []
+const report = (checksEnabled: boolean, checkedTiles: number): api.DeadLinksReport => ({
+  checksEnabled, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles, links: []
 });
 
 async function stateOf(container: HTMLElement, name: string): Promise<Element> {
@@ -59,16 +59,6 @@ describe('DeadLinks states', () => {
     await screen.findByText(/No dead links among the 2 tiles with a status check on/);
     expect(container.querySelector('[data-state="checks-off"]')).toBeNull();
     expect(container.querySelector('[data-state="history"]')).not.toBeNull();
-  });
-
-  it("review 3.10 N3: the look-only preview's own words, never \"no dead links among\"", async () => {
-    const words = 'This preview is look-only, so status checks are switched off and no tile is watched for dead links.';
-    vi.mocked(api.getDeadLinks).mockResolvedValue(report(true, 2, words));
-    const { container } = render(DeadLinks);
-    const s = await stateOf(container, 'not-running');
-    expect(squash(s.textContent)).toBe(words);
-    expect(container.textContent).not.toMatch(/No dead links among/);
-    expect(container.querySelector('[data-state="history"]')).toBeNull();
   });
 });
 

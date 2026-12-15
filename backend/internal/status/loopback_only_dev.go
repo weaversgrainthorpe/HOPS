@@ -27,7 +27,7 @@ func (loopbackOnlyError) Is(target error) bool { return target == netguard.ErrBl
 // address typed as numbers is dialled only when it is this computer's (a loopback address); the
 // tile's status says why (never silently nothing). For the test server: a test run must not look
 // up or contact a public site (the Sample's status-checked tiles are real public sites), nor any
-// other computer. It also lets a look-only test server's checks run (LookOnly).
+// other computer.
 func OnlyLoopback() {
 	devThisComputerOnly = func(a netip.Addr) error {
 		if netguard.Normalize(a).IsLoopback() {
@@ -42,7 +42,3 @@ func OnlyLoopback() {
 		return nil, errLoopbackOnly
 	}
 }
-
-// ChecksRunInLookOnly: this is the e2e's test server (OnlyLoopback was called), whose status checks run although it is
-// look-only (Checker.LookOnly), so its badges show their results.
-func ChecksRunInLookOnly() bool { return devThisComputerOnly != nil }

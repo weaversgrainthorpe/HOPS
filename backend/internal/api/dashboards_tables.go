@@ -27,7 +27,7 @@ import (
 // tables hold them (oldDocWriteRefused). Move to, Copy to and their Undo (phase 3.3) are in transfer_tables.go.
 
 // dashboardsFromTables serves the routes of /api/dashboards/{id}… the tables take; false for the others (the
-// old code's, which the look-only preview refuses).
+// old code's; its writes meet oldDocWriteRefused).
 func (r *Router) dashboardsFromTables(w http.ResponseWriter, req *http.Request, id, sub string) bool {
 	switch {
 	case id == "delete" && sub == "" && req.Method == http.MethodPost:

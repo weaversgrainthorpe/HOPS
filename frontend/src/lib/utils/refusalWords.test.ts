@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createDashboard, importConfig, mintHelperCode, saveDashboardAsNew, saveDashboardV3, uploadBackup } from './api';
 
-// The look-only preview's refusal (data rework, batch 3; dev builds only) reaches the page through every way the
-// page reads a refusal: fetchAPI, an upload (import, a backup file) and the HOPS helpers' calls (an export is made in
-// the preview too, from the tables, since phase 3.9 b2). Each
-// shows the server's words, never its code (R4). The server sends them in error, message and detail alike
-// (backend/internal/api/dashboard_handlers.go, lookOnlyAnswer).
-const WORDS = 'This preview is look-only: nothing was changed.';
-const BODY = { error: WORDS, message: WORDS, detail: WORDS, code: 'look_only', status: 409 };
+// A refused change (here the server's refusal of a change made the old way: backend/internal/api/dashboard_handlers.go,
+// refusedChange) reaches the page through every way the page reads a refusal: fetchAPI, an upload (import, a backup
+// file) and the HOPS helpers' calls. Each shows the server's words, never its code (R4). The server sends them in
+// error, message and detail alike.
+const WORDS = 'Nothing was changed: HOPS no longer makes this change this way. Reload the page, then try again.';
+const BODY = { error: WORDS, message: WORDS, detail: WORDS, code: 'old_way', status: 409 };
 
 function refuseEverything() {
   const answer = () => {
@@ -24,7 +23,7 @@ function refuseEverything() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('the look-only refusal shows its words on every path', () => {
+describe('a refused change shows its words on every path', () => {
   const file = new File(['{}'], 'x.json', { type: 'application/json' });
   it.each([
     ['fetchAPI (create a dashboard)', () => createDashboard('N', '/n')],
@@ -38,6 +37,6 @@ describe('the look-only refusal shows its words on every path', () => {
     const err = (await call().catch((e: unknown) => e)) as Error;
     expect(err).toBeInstanceOf(Error);
     expect(err.message).toContain(WORDS);
-    expect(err.message).not.toContain('look_only');
+    expect(err.message).not.toContain('old_way');
   });
 });

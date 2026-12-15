@@ -17,7 +17,7 @@ import (
 // nosniff), as the kind its bytes ARE (never the type the site claimed). Each row says whether HOPS holds its
 // picture (ShownResult.pageIconHeld), so the browser asks only then. One HOPS no longer holds (after a restart, past
 // what it holds, or the scan was replaced) is a 404 in plain words: the page shows its placeholder and says so, and
-// Add fetches the picture from the site again. It changes nothing, so the look-only preview serves it as any read.
+// Add fetches the picture from the site again. It changes nothing.
 
 // pageIconSuffix ends the page icon's address under /api/discovery/scan/results/{id}.
 const pageIconSuffix = "/page-icon"

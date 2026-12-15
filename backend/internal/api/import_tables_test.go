@@ -269,7 +269,7 @@ func multipartOf(file []byte) ([]byte, string) {
 	return buf.Bytes(), mw.FormDataContentType()
 }
 
-// Outside the look-only preview, an older file's pictures at other websites are copied in with the router's guarded
+// An older file's pictures at other websites are copied in with the router's guarded
 // fetch (here the test's own, which contacts nothing), and one that can't be copied is removed and listed.
 func TestImportTablesCopiesOutsidePicturesWithTheFetch(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")

@@ -10,8 +10,7 @@ import (
 )
 
 // Phase 3.12 b4a: the router's start runs none of the old code's own start-up passes, whichever database it was
-// handed and whether or not the look-only preview is on (this harness is not the preview, as a release build after
-// the switch is gone). Each has its own on the tables: the store's upgrade and start-up tidy (icons left over or
+// handed. Each has its own on the tables: the store's upgrade and start-up tidy (icons left over or
 // without a library row, outside pictures copied in once, the 3.2 category rename, stored keys, tiles set to Medium,
 // folders made bigger, HOPS 2's settings: lines of the upgrade's list), the store's notices, and the tables' check at
 // start (SetUpgradeOutcome).
@@ -49,7 +48,7 @@ func TestNewRouterRunsNoOldStartPasses(t *testing.T) {
 }
 
 // Phase 3.12 b4a: once the tables hold the backups (SetStore), the old manager's automatic clean-ups wait for good,
-// whether or not the look-only preview is on: it knows no pin of the tables, and would delete files they still list.
+// as it knows no pin of the tables, and would delete files they still list.
 func TestOldBackupCleanupsHeldOnceTheTablesHoldTheBackups(t *testing.T) {
 	r, _, _ := setupTestRouterInDir(t, t.TempDir())
 	if w := r.backupManager.CleanupWait(); !w.IsZero() {

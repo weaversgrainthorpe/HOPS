@@ -7,8 +7,7 @@
   // actions (ReportRowActions): Locate, Edit… (fix the address), Open address and Delete. A deleted
   // row goes at once; an edited one is reloaded, and a changed address says it stays listed until its
   // next status check answers (the failure history is the tile's, not the address's).
-  // Never a bare empty list: it says when checks are off everywhere, when nothing is checked, when they don't run
-  // here (a dev build's look-only preview), and how far back the failure history goes. "Check all links now"
+  // Never a bare empty list: it says when checks are off everywhere, when nothing is checked, and how far back the failure history goes. "Check all links now"
   // (CheckAllLinks) tests every link tile once, on demand.
   import { onMount } from 'svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -78,10 +77,7 @@
   {:else if loadError}
     <LoadError what="the dead-link report" error={loadError} onretry={() => load()} />
   {:else if report}
-    {#if report.checksNotRunning}
-      <!-- A dev build's look-only preview: its checks don't run, so nothing here is today's (the server says why). -->
-      <EmptyState data-state="not-running">{report.checksNotRunning}</EmptyState>
-    {:else if !report.checksEnabled}
+    {#if !report.checksEnabled}
       <!-- The gate rule (store.decideCheck): Off in Global settings stops every tile, whatever a dashboard, tab,
            folder or tile says, so turning it on there is the only way. -->
       <EmptyState data-state="checks-off">
@@ -118,7 +114,7 @@
         </ul>
       </div>
     {/if}
-    {#if !report.checksNotRunning && report.checksEnabled && isKnownTime(report.historyStartedAt)}
+    {#if report.checksEnabled && isKnownTime(report.historyStartedAt)}
       <!-- An unknown start is left out: "started on an unknown time" says nothing useful. -->
       <p class="muted" data-state="history">
         Failure history started on {fmtDay(report.historyStartedAt)}, so a failure older than that may be longer than shown.

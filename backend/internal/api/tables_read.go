@@ -65,8 +65,7 @@ const UpgradeFailedKind = "upgrade"
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
 	// The backups are the tables' (backups_tables.go): the old manager's clean-ups never run beside theirs, in the one
-	// backups folder, as it knows no pin of the tables and would delete files they still list (phase 3.12 b4a; it
-	// was held only in the look-only preview before).
+	// backups folder, as it knows no pin of the tables and would delete files they still list (phase 3.12 b4a).
 	r.backupManager.SetCleanupWait(oldCleanupsNever())
 	// The GitHub version check keeps its last answer in hops.db's version_check row. Made here, before main.go
 	// gives it its client (SetVersionCheckClient).
@@ -119,36 +118,12 @@ func (r *Router) migrationHintFor(kind string) string {
 
 // gate is what every request meets first, for the start-up's outcome: while a start-up upgrade has failed,
 // HOPS serves nothing but the start-up page, signing in, and the backups that page points the admin at
-// (review 1, finding 3: anything else would run on data the next start replaces); in the look-only preview,
-// every change is refused (lookonly_dev.go).
+// (review 1, finding 3: anything else would run on data the next start replaces).
 func (r *Router) gate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
 			if r.upgrade.Failed && !openWhileFailed(req) {
 				r.migrationGuard(w, req)
-				return
-			}
-			if refusal := r.lookOnlyRefusal(req); refusal != nil {
-				// Only the signed-in admin is told about the preview; anyone else is told only that HOPS isn't
-				// available (R2 "Who is told why"; review 2, N9). The refusal comes after the sign-in and CSRF
-				// checks (controller's ruling, 2026-12-02): a refused read (the export, an admin's) with no session
-				// is the sign-in's 401, and the admin's change without its CSRF token is the CSRF check's 403, as
-				// outside the preview, so the security tests still see those checks.
-				admin, err := r.adminState(req)
-				read := req.Method == http.MethodGet || req.Method == http.MethodHead || req.Method == http.MethodOptions
-				switch {
-				case err != nil:
-					writeSessionStoreError(w, err)
-				case !admin && read:
-					writeJSONError(w, "Unauthorized", http.StatusUnauthorized)
-				case admin && !read && !r.checkCSRF(w, req):
-					// checkCSRF has written its 403.
-				case admin:
-					writeAPIError(w, refusal)
-				default:
-					writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: map[string]interface{}{
-						"error": unavailableCode, "status": http.StatusServiceUnavailable}})
-				}
 				return
 			}
 		}

@@ -236,7 +236,7 @@ func TestImportPreviewNamesDamagedPictures(t *testing.T) {
 	}
 	env["config"].(map[string]any)["assets"] = map[string]any{"/icons/bad.png": map[string]any{"contentType": "image/png", "data": "!!!"}}
 	b, _ = json.Marshal(env)
-	p, err := ImportFilePreview(context.Background(), created(t), b, true)
+	p, err := ImportFilePreview(context.Background(), created(t), b)
 	if err != nil {
 		t.Fatal(err)
 	}

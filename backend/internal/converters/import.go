@@ -30,13 +30,13 @@ func Import(ctx context.Context, db *sql.DB, pics *store.Pictures, data []byte, 
 
 // Preview is what Import would do with data, from the file and the dashboards here, changing nothing
 // (store.ImportFilePreview): each dashboard's match here, for the admin's choices; and the converter's notes.
-// format: as Import's. noFetch: the import will contact no other website (store.ImportFilePreview).
-func Preview(ctx context.Context, db *sql.DB, data []byte, noFetch bool) (p *store.ImportPreview, notes []Note, format string, err error) {
+// format: as Import's.
+func Preview(ctx context.Context, db *sql.DB, data []byte) (p *store.ImportPreview, notes []Note, format string, err error) {
 	doc, notes, format, err := hopsFile(data)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	if p, err = store.ImportFilePreview(ctx, db, doc, noFetch); err != nil {
+	if p, err = store.ImportFilePreview(ctx, db, doc); err != nil {
 		return nil, nil, "", err
 	}
 	return p, notes, format, nil

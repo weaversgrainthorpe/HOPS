@@ -202,9 +202,8 @@ func choicesDontFit(n int) *Refused {
 
 // ImportFilePreview reads the file b as ImportFile would and says what each of its dashboards matches here, changing
 // nothing: no transaction, no picture written. An older file's rows are its dashboards as the import converts them
-// (the conversion's dry run: nothing brought in), each paired with its place in the file. noFetch: the import will contact no other website (the look-only
-// preview), so its pictures there are counted as removed, as the import removes them.
-func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) (*ImportPreview, error) {
+// (the conversion's dry run: nothing brought in), each paired with its place in the file.
+func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPreview, error) {
 	file, old, secrets, err := readAnyFile(b)
 	if err != nil {
 		return nil, err
@@ -219,7 +218,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 		if old.hops2 {
 			out.Kind = "hops2"
 		}
-		conv, err := previewConversion(ctx, db, out, old, noFetch)
+		conv, err := previewConversion(ctx, db, out, old)
 		if err != nil {
 			var cr *ConvertRefusal
 			if errors.As(err, &cr) { // the import's words, as the import refuses it; never the start-up upgrade's
@@ -288,8 +287,8 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte, noFetch bool) 
 // previewConversion is the conversion of the older file old as the import makes it, as a dry run (ConvertAny with no
 // Adder): nothing is brought in or written. It counts what the import brings in, the script tiles whose computer
 // isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
-func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport, noFetch bool) (*Converted, error) {
-	conv, err := ConvertAny(old.doc, nil, previewPics{file: old.pics, noFetch: noFetch})
+func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport) (*Converted, error) {
+	conv, err := ConvertAny(old.doc, nil, previewPics{file: old.pics})
 	if err != nil {
 		return nil, err
 	}

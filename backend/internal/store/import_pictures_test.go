@@ -255,7 +255,7 @@ func TestImportOutsideSkippedAndPreviewFetchNothing(t *testing.T) {
 	srv, hits := pictureSite(t)
 	db, p := created(t), newPictures(t)
 	file := outsideDoc(t, srv.URL)
-	pv, err := ImportFilePreview(context.Background(), db, file, false)
+	pv, err := ImportFilePreview(context.Background(), db, file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +376,7 @@ func TestATileLeftOutForItsAddressBringsNoPicture(t *testing.T) {
 	m["assets"] = map[string]any{"/icons/mine.png": map[string]any{"contentType": "image/png",
 		"data": base64.StdEncoding.EncodeToString(pngBytes("mine"))}}
 	file := envelope(t, m)
-	pv, err := ImportFilePreview(context.Background(), db, file, false)
+	pv, err := ImportFilePreview(context.Background(), db, file)
 	if err != nil {
 		t.Fatalf("%v (%s)", err, technicalOf(err))
 	}
@@ -439,7 +439,7 @@ func TestABlankAddressTileKeepsItsPictures(t *testing.T) {
 	m["assets"] = map[string]any{"/icons/mine.png": map[string]any{"contentType": "image/png",
 		"data": base64.StdEncoding.EncodeToString(pngBytes("mine"))}}
 	file := envelope(t, m)
-	pv, err := ImportFilePreview(context.Background(), db, file, false)
+	pv, err := ImportFilePreview(context.Background(), db, file)
 	if err != nil {
 		t.Fatalf("%v (%s)", err, technicalOf(err))
 	}

@@ -580,7 +580,7 @@ func TestCleanupWaitLogSaysAHoldInWords(t *testing.T) {
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	msg, args := cleanupWaitLog(now.AddDate(100, 0, 0), now)
 	if got := fmt.Sprint(args...); strings.Contains(got, "2126") || !strings.Contains(got, "never (held)") ||
-		!strings.Contains(msg, "never run in the look-only preview") {
+		!strings.Contains(msg, "never run while the new tables hold the backups") {
 		t.Fatalf("%s %v", msg, args)
 	}
 	if _, args := cleanupWaitLog(now.Add(24*time.Hour), now); !strings.Contains(fmt.Sprint(args...), "2026-12-06T10:00:00Z") {

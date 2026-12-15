@@ -76,18 +76,13 @@ type importTablesClash struct {
 
 // importOnTables is the import (or its preview) of data, the uploaded file named fileName, on the tables.
 func (r *Router) importOnTables(w http.ResponseWriter, req *http.Request, data []byte, fileName string, matchIcons bool) {
-	// The look-only preview contacts no other website (lookOnlyFetchRefusal): an older file's pictures there are
-	// removed and listed, and the reader is told why.
-	noFetch := r.lookOnlyFetchRefusal() != nil
 	if importPreviewOnly(req) || req.FormValue("preview") == "true" {
 		markNothingChanged(req) // preview=true sent in the form, not the address: the backup made for it goes
-		r.importPreviewTables(w, req, data, noFetch)
+		r.importPreviewTables(w, req, data)
 		return
 	}
 	opts := store.ImportOptions{FileName: fileName, MatchIcons: matchIcons}
-	if !noFetch {
-		opts.Fetch = r.outsideFetch()
-	}
+	opts.Fetch = r.outsideFetch()
 	lease := leaseTokenOf(req)
 	opts.BeingEdited = func(id, name string) error {
 		if le := r.editLeaseRefusal(id, configdoc.Obj{"id": id, "name": name}, lease); le != nil {
@@ -122,7 +117,7 @@ func (r *Router) importOnTables(w http.ResponseWriter, req *http.Request, data [
 		writeAPIError(w, importTablesRefusal(err))
 		return
 	}
-	resp := importTablesResult(im, notes, importKindOf(format, data), noFetch)
+	resp := importTablesResult(im, notes, importKindOf(format, data))
 	if warning := backupWarning(req); warning != "" {
 		resp["warning"] = warning
 	}
@@ -234,8 +229,8 @@ func unreadableWords(e *converters.UnreadableError) string {
 
 // importPreviewTables answers the preview: what kind of file, its dashboards with their match here, what the
 // converter couldn't carry, and the pictures the import would copy in. Nothing is written.
-func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, data []byte, noFetch bool) {
-	p, notes, format, err := converters.Preview(req.Context(), r.storeDB, data, noFetch)
+func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, data []byte) {
+	p, notes, format, err := converters.Preview(req.Context(), r.storeDB, data)
 	if err != nil {
 		writeAPIError(w, importTablesRefusal(err))
 		return
@@ -277,15 +272,6 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	check = append(check, store.RefusedPreviewLines(p.Refused)...)
 	check = append(check, store.RefusedAddressLines(p.RefusedAddresses, true)...)
 	check = append(check, store.ImportPreviewLines(p.NamesTooLong)...) // kept whole; a save then asks for a shorter one
-	if noFetch {
-		if n := copyBg + copyIcons; n > 0 {
-			check = append(check, lookOnlyNotCopiedWords(n))
-		}
-		for i := range rows {
-			rows[i].CopyBackgrounds, rows[i].CopyIcons = 0, 0
-		}
-		copyBg, copyIcons = 0, 0
-	}
 	if p.IconMatchFailed != "" {
 		slog.Warn("import preview: couldn't read the icons to count Auto-match icons", "component", "import", "detail", p.IconMatchFailed)
 		check = append(check, "HOPS couldn't read its own icons, so it can't say yet how many tiles Auto-match icons "+
@@ -328,15 +314,6 @@ func builtInLackingLine(names []string) []string {
 		store.ImportListsWhere(n, "how to choose another")}
 }
 
-// lookOnlyNotCopiedWords says, in the look-only preview, why an older file's n pictures at other websites aren't
-// copied in.
-func lookOnlyNotCopiedWords(n int) string {
-	return counted.Words(n, "picture", "pictures") + " in the file " + wasWere(n, "is", "are") + " at other websites. " +
-		"This look-only preview contacts no other websites, so HOPS doesn't copy " + wasWere(n, "it", "them") +
-		" in: " + wasWere(n, "it is", "they are") + " removed as the file is imported, and listed on Settings › Database › " +
-		"Removed pictures. Nothing else to do."
-}
-
 // wasWere is one for a count of 1, else several.
 func wasWere(n int, one, several string) string {
 	if n == 1 {
@@ -349,7 +326,7 @@ func wasWere(n int, one, several string) string {
 // did with each dashboard, then each group of lines counted with its heading), and the lines by what each needs from
 // the reader: Check these (notCarried), You may want to look at (changes), Nothing to do (changesNothingToDo,
 // notCarriedNothingToDo).
-func importTablesResult(im *store.Imported, notes []converters.Note, format string, noFetch bool) map[string]any {
+func importTablesResult(im *store.Imported, notes []converters.Note, format string) map[string]any {
 	sum := newImportSummary()
 	var names []string
 	for _, d := range im.Dashboards {
@@ -393,7 +370,7 @@ func importTablesResult(im *store.Imported, notes []converters.Note, format stri
 		filePics = append(filePics, p.Line())
 	}
 	check = append(check, filePics...)
-	check = append(check, importRemovalLines(outsideRemoval(im), noFetch)...)
+	check = append(check, importRemovalLines(outsideRemoval(im))...)
 	check = append(check, store.RefusedAddressLines(store.RefusedAddressesOf(outsideRemoval(im)), false)...)
 	lookAt, changesNothing := store.ImportChangeLines(im.Changes, importApps[format])
 	lookAt = append(lookAt, importCategoryLines(im)...)
@@ -686,7 +663,7 @@ func outsideRemoval(im *store.Imported) *store.Removal {
 
 // importRemovalLines: the pictures an older file held at other websites, or named but didn't carry, that the import
 // removed (store.Imported.Removal), counted, with why and where they are listed.
-func importRemovalLines(rm *store.Removal, noFetch bool) []string {
+func importRemovalLines(rm *store.Removal) []string {
 	if rm == nil || len(rm.Pictures) == 0 {
 		return nil
 	}
@@ -699,9 +676,6 @@ func importRemovalLines(rm *store.Removal, noFetch bool) []string {
 	}
 	if why == store.RemovalWhy("other") {
 		why = "" // "HOPS couldn't copy it": nothing more to say
-	}
-	if noFetch && why == "" && rm.Pictures[0].Reason == "other" {
-		why = "this look-only preview contacts no other websites" // none was tried
 	}
 	if why != "" {
 		why = " (" + why + ")"

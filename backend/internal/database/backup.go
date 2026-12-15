@@ -261,7 +261,7 @@ type BackupManager struct {
 	overNumber  *BackupProblem // the backups couldn't be counted, so the clean-up deleted none
 	// cleanupWait: the automatic clean-ups (after a backup, daily) delete
 	// nothing before this moment (until the settings are read at start; for
-	// good in the look-only preview). Clean up now is the admin's own choice
+	// good once the tables hold the backups). Clean up now is the admin's own choice
 	// and doesn't wait. Guarded by mu.
 	cleanupWait time.Time
 	markErr     *BackupProblem // a "made without a check" mark couldn't be written (dismissible)
@@ -2125,16 +2125,16 @@ func (bm *BackupManager) CleanupOldBackups() error {
 // SetCleanupWait makes the automatic clean-ups (after a backup, daily) delete
 // nothing before until (zero: no wait). Start-up sets it to "until the
 // settings are read" before its first backups, and the router then lets the
-// clean-ups go (a normal start) or holds them for good (the look-only
-// preview).
+// clean-ups go (no tables) or holds them for good (the tables hold the
+// backups).
 func (bm *BackupManager) SetCleanupWait(until time.Time) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	bm.cleanupWait = until
 }
 
-// waitsForGood: a wait this far off is a hold with no end (start-up's until the settings are read, the look-only
-// preview's for good), never a real moment.
+// waitsForGood: a wait this far off is a hold with no end (start-up's until the settings are read, the tables'
+// for good), never a real moment.
 const waitsForGood = 50 * 365 * 24 * time.Hour
 
 // cleanupWaitLog is the log line for clean-ups that wait until w: a hold with no end is said in words, never as a
@@ -2142,7 +2142,7 @@ const waitsForGood = 50 * 365 * 24 * time.Hour
 func cleanupWaitLog(w, now time.Time) (string, []any) {
 	if w.Sub(now) > waitsForGood {
 		return "old backups not cleaned up: the automatic clean-ups are held until HOPS has read its settings at start, " +
-			"and never run in the look-only preview", []any{"component", "backup", "until", "never (held)"}
+			"and never run while the new tables hold the backups", []any{"component", "backup", "until", "never (held)"}
 	}
 	return "old backups not cleaned up yet: the automatic clean-ups wait", []any{"component", "backup", "until", hopstime.Stamp(w)}
 }

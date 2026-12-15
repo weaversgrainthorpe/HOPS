@@ -310,7 +310,7 @@ func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
 	}
 	b := envelope(t, doc)
 	db, p := created(t), newPictures(t)
-	pv, err := ImportFilePreview(context.Background(), db, b, false)
+	pv, err := ImportFilePreview(context.Background(), db, b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestImportOldFileKeepsANameLongerThanASaveAllows(t *testing.T) {
 		edit(doc["dashboards"].([]any)[0].(configdoc.Obj))
 		file := envelope(t, doc)
 		db, p := created(t), newPictures(t)
-		pre, err := ImportFilePreview(context.Background(), db, file, false)
+		pre, err := ImportFilePreview(context.Background(), db, file)
 		if err != nil {
 			t.Fatalf("%s: the preview refused the file: %v", what, err)
 		}

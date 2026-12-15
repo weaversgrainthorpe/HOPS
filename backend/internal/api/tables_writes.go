@@ -7,9 +7,8 @@ import (
 
 // Which requests change the data in the tables (dashboards, moving or copying, pictures, Discovery's Add, detectors
 // and categories, an import): HOPS takes its backup before each of them (tablesChange; backups_tables.go: tenet 9,
-// "before each save"), except Discovery's scan changes (discoveryChange: owner, 2026-12-11, D1 "a"). These are in
-// every build: the backup list is made from them, never from the look-only preview's list (dev builds,
-// lookonly_dev.go), which uses them too. A factory reset and a restore make their own safety backup (store), as in
+// "before each save"), except Discovery's scan changes (discoveryChange: owner, 2026-12-11, D1 "a"). The backup list is
+// made from them. A factory reset and a restore make their own safety backup (store), as in
 // 3.1.0; a setting, a HOPS helper or a backup's own change takes none, as in 3.1.0 (tables_writes_test.go).
 
 // dashboardsChange: method and path are one of the dashboards' changes phase 3.2 moved to the new tables

@@ -46,7 +46,7 @@ var causeOutcomes = map[failCause]string{
 // factOf is the one way a probe's result becomes the fact kept of it: a failure's cause, else the answer judged by
 // the tile's codes (ok when it counts as up, code when not, the code kept either way), else ok (an SSH port that
 // took the connection). A failure that names no cause is kept as unknown, never as up. Only a real probe's result is
-// a fact: the look-only preview's "unknown" status isn't one, and is never written.
+// a fact.
 func factOf(res statusCheckResult) Fact {
 	if o, ok := causeOutcomes[res.cause]; ok {
 		return Fact{Outcome: o}

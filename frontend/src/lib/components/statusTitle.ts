@@ -15,7 +15,7 @@ export function statusTitle(s: StatusInfo, disabledText: string): string {
   const timed = s.status === 'up' && s.responseTime ? `${base} (${s.responseTime} ms)` : base;
   const answered = s.status === 'up' || s.status === 'down' || s.status === 'error';
   if (!s.detail) return timed;
-  // A sentence of its own says why, answered or not (the look-only preview's "Not checked: … switched off.").
+  // A sentence of its own says why, answered or not ("Not checked: HOPS doesn't check this tile's address.").
   if (/^[A-Z]/.test(s.detail)) return s.detail;
   return answered ? `${timed}: ${s.detail}` : timed;
 }

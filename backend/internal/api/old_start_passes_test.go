@@ -12,10 +12,6 @@ import (
 // old check at start). HOPS itself no longer runs them (TestNewRouterRunsNoOldStartPasses): the tables have their
 // own. Goes with the old code (phase 3.12 b5).
 func runOldStartPasses(r *Router, migration configdoc.MigrationResult) {
-	// As they were gated before: not on the switch's copy (the look-only preview, dev builds).
-	if tablesHoldData(r.config) {
-		return
-	}
 	r.notices.load(r.db)
 	if err := r.renameUploadedBackgroundCategory(); err != nil {
 		r.bgRenameErr = err

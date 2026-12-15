@@ -130,8 +130,6 @@ func (e *resultsUnreadable) Unwrap() error { return e.err }
 //     a tile not checked yet: no result is read for it, so an Admin only tile's status never reaches a viewer, and
 //     its answer is the same as a made-up id's;
 //   - a tile whose check is off: "disabled", with the level that decided (source, sourceId);
-//   - the look-only preview (dev builds without --status-loopback-only): "unknown" with its own words, as its
-//     checks don't run;
 //   - a tile with no result yet: "unknown" ("Not checked yet"), never up;
 //   - else its last result: up, down or error, when it was checked (UTC, with a Z), how long the answer took, and
 //     the reader's words.
@@ -154,9 +152,8 @@ func (r *Router) statusesOf(ctx context.Context, ids []string, admin bool) (map[
 			checked = append(checked, t.ID)
 		}
 	}
-	lookOnly := lookOnlyStatus(r.config)
 	results := map[string]store.TileStatus{}
-	if lookOnly == "" && len(checked) > 0 {
+	if len(checked) > 0 {
 		rows, err := store.ReadResults(ctx, r.storeDB, checked)
 		if err != nil {
 			return nil, &resultsUnreadable{err}
@@ -180,9 +177,7 @@ func (r *Router) statusesOf(ctx context.Context, ids []string, admin bool) (map[
 		}
 		res := map[string]any{"status": "unknown", "intervalMinutes": t.IntervalMinutes,
 			"source": string(t.Source), "sourceId": t.SourceID}
-		if lookOnly != "" {
-			res["detail"] = lookOnly
-		} else if row, ok := results[id]; ok {
+		if row, ok := results[id]; ok {
 			fact := statuspkg.Fact{Outcome: row.Outcome, HTTPCode: row.HTTPCode}
 			res["status"] = fact.Status()
 			res["lastChecked"] = hopstime.MillisText(row.CheckedAt.UnixMilli())

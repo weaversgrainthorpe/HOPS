@@ -18,8 +18,7 @@ import (
 // each worded by its kind when shown: the dashboards the upgrade added, the pictures it couldn't keep, the pictures a
 // restore made plain and where, what a restore couldn't carry, the damage the database before a restore had. Each
 // line is in one of two groups, To look at and Nothing to do (reportItemLookAt; the listing's own: Change.LookAt).
-// Notices not caused by the event stay notices of their own (the time zone reminder, a database problem found later,
-// the look-only preview's line).
+// Notices not caused by the event stay notices of their own (the time zone reminder, a database problem found later).
 //
 // The same report is written to a file in the data folder's reports folder when the start that made it is done
 // (api's writeReports), named by the shared download namer; the name is kept with the report (ItemReportFile).

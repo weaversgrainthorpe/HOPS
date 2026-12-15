@@ -40,7 +40,7 @@ func TestImportCurrentFilePicturesGetTheUploadChecks(t *testing.T) {
 	swap(file.Backgrounds, "Sea", g.Bytes()) // its entry still says image/jpeg
 	db, p := created(t), newPictures(t)
 	// The preview names each first (phase 3.9 b12q), with the same reason, before anything is changed.
-	pv, err := ImportFilePreview(context.Background(), db, fileBytes(t, file), false)
+	pv, err := ImportFilePreview(context.Background(), db, fileBytes(t, file))
 	if err != nil {
 		t.Fatal(err)
 	}

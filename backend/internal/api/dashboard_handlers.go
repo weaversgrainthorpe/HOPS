@@ -557,23 +557,26 @@ func (r *Router) updateDocWithBackupAfter(w http.ResponseWriter, fn docUpdateFn,
 	}, after, nil)
 }
 
-// oldDocWriteRefused refuses (and answers) a write of the old document while the new tables hold the
-// dashboards (phase 3.1's switch until 3.12): a change there would be one the dashboards shown never see, and
-// the next start's copy would throw it away. Every area not yet moved over meets this one refusal, whatever
-// route it came by. true: refused and answered.
+// oldDocWriteText is the refusal of a change made the old code's way: the tables hold the data, and every screen
+// changes it through them, so only a page from before an update (or a hand-made request) still asks this way.
+const oldDocWriteText = "Nothing was changed: HOPS no longer makes this change this way. Reload the page, then try again."
+
+// oldDocWriteRefused refuses (and answers) a write of the old code's document while the tables hold the dashboards
+// (every build since phase 3.12): a change there would be one the dashboards shown never see. The old code's
+// routes not yet removed meet this one refusal, whatever route they came by. true: refused and answered.
 func (r *Router) oldDocWriteRefused(w http.ResponseWriter) bool {
 	if r.storeDB == nil {
 		return false
 	}
-	writeAPIError(w, lookOnlyAnswer(oldDocWriteText))
+	writeAPIError(w, refusedChange(oldDocWriteText))
 	return true
 }
 
-// lookOnlyAnswer is the one answer to a change refused while HOPS moves to its new storage: its words in every
-// field a page reads a refusal from (error, message, detail), so no page shows a code (R4); the code stays apart.
-func lookOnlyAnswer(words string) *apiError {
+// refusedChange is a refused change's answer: its words in every field a page reads a refusal from (error, message,
+// detail), so no page shows a code (R4); the code stays apart.
+func refusedChange(words string) *apiError {
 	return &apiError{status: http.StatusConflict, body: map[string]interface{}{
-		"error": words, "message": words, "detail": words, "code": "look_only", "status": http.StatusConflict}}
+		"error": words, "message": words, "detail": words, "code": "old_way", "status": http.StatusConflict}}
 }
 
 // joinWarnings appends w to an existing response warning (if any).

@@ -50,8 +50,6 @@ const (
 	// addNoScanText: the scan was cleared since the page was read.
 	addNoScanText = "There is no scan to add results from any more (it was cleared), so nothing was added. Reload " +
 		"the page to see Discovery as it is now."
-	// pageIconPreviewWhy: the preview fetches no picture from a site (lookOnlyFetchRefusal).
-	pageIconPreviewWhy = "this look-only preview fetches no pictures from sites"
 	// pageIconNoneWhy: the row's page has no icon address (a row the tables hold without one).
 	pageIconNoneWhy = "HOPS has no address for its page's icon"
 )
@@ -279,10 +277,6 @@ func (r *Router) pageIconsFor(req *http.Request, rows []store.ShownResult, tiles
 	}
 	switch {
 	case len(fetch) == 0:
-	case r.lookOnlyFetchRefusal() != nil:
-		for _, i := range fetch {
-			note[i] = pageIconNote(tiles[i].Name, pageIconPreviewWhy)
-		}
 	default:
 		got := r.fetchPageIcons(req.Context(), rows, fetch)
 		for _, i := range fetch {

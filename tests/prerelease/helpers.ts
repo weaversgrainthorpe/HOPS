@@ -303,8 +303,7 @@ export async function setSetting(page: Page, key: string, value: string): Promis
   const list = await (await page.request.get('/api/settings')).json();
   const item = (list.settings || []).find((s: { key: string }) => s.key === key);
   expect(item, `setting ${key} exists`).toBeDefined();
-  // Already so: nothing to change, so nothing is sent (the look-only preview refuses every change, even one that
-  // changes nothing).
+  // Already so: nothing to change, so nothing is sent.
   if (String(item.value) === value) return String(item.value);
   const r = await page.request.put(`/api/settings/${key}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' },
@@ -538,7 +537,7 @@ export async function visibleWidth(page: Page): Promise<number> {
 }
 
 /**
- * A test dashboard made through the routes HOPS's look-only preview opens (phase 3.2): POST /api/dashboards
+ * A test dashboard made through HOPS's own routes: POST /api/dashboards
  * makes it, then PUT /api/dashboards/{id} saves `tabs` (and `extra`) into it, in the wire form as the server
  * holds it (generated types). No old-shape fixture and nothing converting one (the no-old-shape rule). Returns
  * the server's id for the dashboard and its address. Either request failing fails the test, saying why.
