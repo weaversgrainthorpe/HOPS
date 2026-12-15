@@ -50,7 +50,7 @@ func TestDashboard_NewItemSizeRefusedWhenNotAKnownSize(t *testing.T) {
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
 	for _, bad := range []interface{}{"huge", "", 3, true} {
-		d := v3Body(t, c, "d1")
+		d := v3BodyOldForB5e(t, c, "d1")
 		logs := problemLog(t)
 		code, resp := putNewItemSize(c, d, bad)
 		if code != 400 {

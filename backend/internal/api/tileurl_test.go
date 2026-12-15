@@ -26,13 +26,13 @@ func TestTileURL_RefusedOnSave(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	n := tileJSON("bad", 0, 9)
 	n["url"] = badTileURL
 	n["openMode"] = "iframe"
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), n)
 	logs := problemLog(t)
-	code, resp := v3Put(c, "d1", d, 1)
+	code, resp := v3PutOldForB5e(c, "d1", d, 1)
 	wantURLRefused(t, "save", code, resp, logs)
 	if strings.Contains(storedRawOldForB5e(db), "javascript:") {
 		t.Error("refused save was stored")
@@ -65,33 +65,33 @@ func TestTileURL_StoredLegacyURLKeptOnSave(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	d["name"] = "Renamed"
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("save with the unchanged rdp: tile: got %d %v, want 200", code, resp)
 	}
 	if !strings.Contains(storedRawOldForB5e(db), "rdp://pc.lan") {
 		t.Error("the stored rdp: address was not kept")
 	}
 
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	setTileURL(d, "e1", "rdp://other.lan")
 	logs := problemLog(t)
-	code, resp := v3Put(c, "d1", d, 2)
+	code, resp := v3PutOldForB5e(c, "d1", d, 2)
 	wantURLRefused(t, "changed to another rdp: address", code, resp, logs)
 
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	setTileURL(d, "e1", badTileURL)
 	logs.Reset()
-	code, resp = v3Put(c, "d1", d, 2)
+	code, resp = v3PutOldForB5e(c, "d1", d, 2)
 	wantURLRefused(t, "changed to javascript:", code, resp, logs)
 
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	n := tileJSON("fresh", 0, 9)
 	n["url"] = "rdp://pc.lan"
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), n)
 	logs.Reset()
-	code, resp = v3Put(c, "d1", d, 2)
+	code, resp = v3PutOldForB5e(c, "d1", d, 2)
 	wantURLRefused(t, "new rdp: tile", code, resp, logs)
 	if !strings.Contains(logs.String(), "fresh") {
 		t.Errorf("the log should name the tile: %v", logs)

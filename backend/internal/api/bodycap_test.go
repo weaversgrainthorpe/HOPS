@@ -76,7 +76,7 @@ func TestOwnCapRoutesTakeMoreThanTheDefault(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	var kids []interface{}
 	for i := 0; i < 1700; i++ {
 		tl := inFolder(tileJSON(fmt.Sprintf("pad-%d", i), 0, 0))

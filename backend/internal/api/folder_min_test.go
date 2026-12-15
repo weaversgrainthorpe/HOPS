@@ -13,10 +13,10 @@ func TestPut_UndersizedFolderBoxRefused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 48, "h": 6}
-	code, resp := v3Put(c, "d1", d, 1)
+	code, resp := v3PutOldForB5e(c, "d1", d, 1)
 	if code != 400 {
 		t.Fatalf("code %d %v, want 400", code, resp)
 	}

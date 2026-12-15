@@ -96,9 +96,9 @@ func TestSaveRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
 	before := storedDashJSON(t, db, "d1")
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	halfStep(d)
-	code, resp := v3Put(c, "d1", d, 1)
+	code, resp := v3PutOldForB5e(c, "d1", d, 1)
 	msg, _ := resp["error"].(string)
 	t.Logf("SAVE refusal (HOPS's own check): %s", msg)
 	const want = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts."
@@ -120,10 +120,10 @@ func TestSaveRefusalInPlainWordsIsShownAsItIs(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 48, "h": 6}
-	_, resp := v3Put(c, "d1", d, 1)
+	_, resp := v3PutOldForB5e(c, "d1", d, 1)
 	msg, _ := resp["error"].(string)
 	if !strings.HasPrefix(msg, `the folder "Group" on the "Tab" tab is too small for what's in it.`) {
 		t.Errorf("got %q", msg)

@@ -54,7 +54,7 @@ func TestSshScriptValidation(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seedOldForB5e(t, db)
-			d := v3Body(t, c, "d1")
+			d := v3BodyOldForB5e(t, c, "d1")
 			tile := sshTile(d)
 			tile["type"] = "sshScript"
 			tile["computer"] = "h-test-1"
@@ -90,7 +90,7 @@ func TestSshScriptValidValuesSave(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seedOldForB5e(t, db)
-			d := v3Body(t, c, "d1")
+			d := v3BodyOldForB5e(t, c, "d1")
 			tile := sshTile(d)
 			tile["type"] = "sshScript"
 			for k, v := range set {
@@ -178,7 +178,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 				router, db := setupOldHarnessForB5e(t)
 				c := newClient(t, router)
 				seedOldForB5e(t, db)
-				d := v3Body(t, c, "d1")
+				d := v3BodyOldForB5e(t, c, "d1")
 				tile := sshTile(d)
 				if typ == "" {
 					delete(tile, "type")
@@ -200,7 +200,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
 		seedOldForB5e(t, db)
-		d := v3Body(t, c, "d1")
+		d := v3BodyOldForB5e(t, c, "d1")
 		tile := sshTile(d)
 		tile["type"], tile["url"], tile["action"], tile["computer"], tile["signedInOnly"] = "sshScript", "", "backup", "h-test-1", true
 		delete(tile, "openMode")
@@ -208,7 +208,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("to sshScript: %d %v", code, resp)
 		}
-		d = v3Body(t, c, "d1")
+		d = v3BodyOldForB5e(t, c, "d1")
 		tile = sshTile(d)
 		tile["type"], tile["url"] = "link", "https://example.com"
 		for _, k := range []string{"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly"} {

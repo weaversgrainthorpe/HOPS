@@ -239,26 +239,26 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	seedOldForB5e(t, db)
 
 	// The import half is TestImportTablesIconNameFromAnotherSet (phase 3.9 b12b3, on the tables).
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	_, st := seededFolderAndTile(d)
 	st["icon"] = "twemoji:rocket"
 	delete(st, "iconUrl")
-	code, out := v3Put(c, "d1", d, 1)
+	code, out := v3PutOldForB5e(c, "d1", d, 1)
 	msg, _ := out["error"].(string)
 	if code != 400 || !strings.Contains(msg, `The icon "twemoji:rocket" of tile "`+st["name"].(string)+`" can't be used`) ||
 		!strings.Contains(msg, "only names starting mdi:") || !strings.Contains(msg, "or iconoir: (Iconoir) can be used") {
 		t.Fatalf("save with another set's icon: %d %v", code, out)
 	}
 	st["icon"] = "fa6-brands:docker"
-	if code, out := v3Put(c, "d1", d, 1); code != 200 {
+	if code, out := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("save with a Font Awesome icon: %d %v", code, out)
 	}
 	// Iconoir is built in (Task R3.6c-IC, owner 2026-12-09): a save with one of its icons is accepted.
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	_, st = seededFolderAndTile(d)
 	st["icon"] = "iconoir:internet"
 	delete(st, "iconUrl")
-	if code, out := v3Put(c, "d1", d, 2); code != 200 {
+	if code, out := v3PutOldForB5e(c, "d1", d, 2); code != 200 {
 		t.Fatalf("save with an Iconoir icon: %d %v", code, out)
 	}
 
@@ -268,10 +268,10 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	folder, _ := seededFolderAndTile(d)
 	folder["name"] = "Renamed again"
-	if code, out := v3Put(c, "d1", d, 3); code != 200 {
+	if code, out := v3PutOldForB5e(c, "d1", d, 3); code != 200 {
 		t.Fatalf("save keeping a stored icon: %d %v", code, out)
 	}
 }

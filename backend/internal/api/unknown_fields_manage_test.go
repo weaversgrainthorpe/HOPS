@@ -76,7 +76,7 @@ func TestRemoveUnknown_BumpsRevisionOnceAndBacksUp(t *testing.T) {
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
 	storeStray(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	rev := d["revision"].(float64)
 	code, resp := c.do("POST", "/api/dashboards/d1/unknown-fields/remove", map[string]interface{}{"revision": rev})
 	if code != 200 || resp["revision"] != rev+1 || resp["removed"] != float64(2) {
@@ -142,7 +142,7 @@ func TestRemoveUnknown_NothingToRemoveIsRefused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	rev := v3Body(t, c, "d1")["revision"]
+	rev := v3BodyOldForB5e(t, c, "d1")["revision"]
 	before := storedRawOldForB5e(db)
 	code, resp := c.do("POST", "/api/dashboards/d1/unknown-fields/remove", map[string]interface{}{"revision": rev})
 	if code != 200 || resp["removed"] != float64(0) {

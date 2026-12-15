@@ -82,7 +82,7 @@ func legacyDash(name string) map[string]interface{} {
 	}
 }
 
-// seed puts dashboard d1 (legacyDash "First", revision 1) into the tables of a test HOPS that has no dashboards
+// seed puts dashboard d1 (legacyDash "First", revision 2) into the tables of a test HOPS that has no dashboards
 // yet, converted as an upgrade converts a released document (seedTables).
 func seed(t *testing.T, db *sql.DB) {
 	t.Helper()
@@ -96,11 +96,67 @@ func seed(t *testing.T, db *sql.DB) {
 	seedTables(t, db, configdoc.Obj{"dashboards": []any{legacyDash("First")}})
 }
 
-// addD2 puts dashboard d2 (legacyDashWithID "Second", revision 1) into the tables, after the others.
+// addD2 puts dashboard d2 (legacyDashWithID "Second", revision 2) into the tables, after the others.
 func addD2(t *testing.T, db *sql.DB) {
 	t.Helper()
 	seedTables(t, db, configdoc.Obj{"dashboards": []any{legacyDashWithID("d2", "Second")}})
 }
+
+// seedTwo puts two dashboards into the tables of a test HOPS that has none yet, d1 at /first (order 1) and d2 at
+// /second (order 0), then the Showcase (addShowcase): d2 is first in display order.
+func seedTwo(t *testing.T, db *sql.DB) {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM dashboards`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("seedTwo is for a HOPS with no dashboards yet; it has %d", n)
+	}
+	a, b := legacyDash("First"), legacyDash("Second")
+	a["path"], a["order"] = "/first", 1
+	b["id"], b["path"], b["order"] = "d2", "/second", 0
+	tab := b["tabs"].([]interface{})[0].(map[string]interface{})
+	tab["id"] = "t2"
+	group := tab["groups"].([]interface{})[0].(map[string]interface{})
+	group["id"] = "g2"
+	group["entries"].([]interface{})[0].(map[string]interface{})["id"] = "e2"
+	seedTables(t, db, configdoc.Obj{"dashboards": []any{a, b}})
+	addShowcase(t, db)
+}
+
+// addDash puts one more dashboard (id, name; legacyDashWithID) into the tables, after the others.
+func addDash(t *testing.T, db *sql.DB, id, name string) {
+	t.Helper()
+	seedTables(t, db, configdoc.Obj{"dashboards": []any{legacyDashWithID(id, name)}})
+}
+
+// addShowcase puts the Showcase dashboard s1 (a grid tab with a Large tile at its root and a folder holding a
+// sub-folder) into the tables, after the others, as a released 3.1 document holds it.
+func addShowcase(t *testing.T, db *sql.DB) {
+	t.Helper()
+	var s1 configdoc.Obj
+	if err := json.Unmarshal([]byte(showcaseJSON), &s1); err != nil {
+		t.Fatal(err)
+	}
+	seedTables(t, db, configdoc.Obj{"schemaVersion": configdoc.SchemaVersion, configdoc.LayoutVersionKey: configdoc.LayoutVersion,
+		"dashboards": []any{s1}})
+}
+
+// showcaseJSON is the Showcase dashboard s1 in the released 3.1 form.
+const showcaseJSON = `{
+		"id": "s1", "name": "Showcase", "path": "/showcase", "revision": 3,
+		"settings": {"statusChecksEnabled": null, "statusCheckIntervalMinutes": null, "statusCheckTimeoutSeconds": null,
+			"editIdleTimeoutMinutes": null, "animatedFolderBackgrounds": null},
+		"tabs": [{"id": "s1-t1", "name": "Grid",
+			"root": {"columns": 48, "children": [
+				{"id": "s1-e1", "kind": "tile", "name": "Big", "url": "http://big", "size": "large", "placement": {"x": 6, "y": 10, "w": 8, "h": 8, "z": 2}},
+				{"id": "s1-f1", "kind": "folder", "name": "Outer", "display": "expanded", "shape": "rounded", "showTitle": true,
+				 "size": "medium", "contentSize": "medium",
+				 "placement": {"x": 20, "y": 0, "w": 16, "h": 12},
+				 "content": {"children": [
+					{"id": "s1-f2", "kind": "folder", "name": "Inner", "size": "medium", "contentSize": "small",
+					 "content": {"children": []}}]}}]}}]}`
 
 func getView(t *testing.T, c *apiClient) map[string]interface{} {
 	t.Helper()
@@ -172,7 +228,7 @@ func TestPutDashboard_MigrationFailedLeavesRowUntouched(t *testing.T) {
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
 	c := newClient(t, router)
-	code, _ := v3Put(c, "d1", map[string]interface{}{"id": "d1", "name": "X", "path": "/d1", "tabs": []interface{}{}}, 1)
+	code, _ := v3PutOldForB5e(c, "d1", map[string]interface{}{"id": "d1", "name": "X", "path": "/d1", "tabs": []interface{}{}}, 1)
 	if code != 503 {
 		t.Fatalf("want 503, got %d", code)
 	}
@@ -187,9 +243,9 @@ func TestPutDashboard_BumpsRevision(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	d["name"] = "Renamed"
-	code, resp := v3Put(c, "d1", d, 1)
+	code, resp := v3PutOldForB5e(c, "d1", d, 1)
 	if code != 200 || resp["revision"] != float64(2) {
 		t.Fatalf("%d %v", code, resp)
 	}
@@ -197,7 +253,7 @@ func TestPutDashboard_BumpsRevision(t *testing.T) {
 	if got["name"] != "Renamed" || got["revision"] != float64(2) {
 		t.Fatalf("not saved: %v", got)
 	}
-	code, resp = v3Put(c, "nope", map[string]interface{}{"id": "nope"}, 1)
+	code, resp = v3PutOldForB5e(c, "nope", map[string]interface{}{"id": "nope"}, 1)
 	if code != 404 {
 		t.Fatalf("unknown dashboard: %d %v", code, resp)
 	}
@@ -207,20 +263,20 @@ func TestPutDashboard_StaleRevisionConflicts(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	first := v3Body(t, c, "d1")
+	first := v3BodyOldForB5e(t, c, "d1")
 	first["name"] = "First save"
-	if code, r := v3Put(c, "d1", first, 1); code != 200 {
+	if code, r := v3PutOldForB5e(c, "d1", first, 1); code != 200 {
 		t.Fatalf("%d %v", code, r)
 	}
-	second := v3Body(t, c, "d1")
+	second := v3BodyOldForB5e(t, c, "d1")
 	second["name"] = "Second save"
-	code, resp := v3Put(c, "d1", second, 1)
+	code, resp := v3PutOldForB5e(c, "d1", second, 1)
 	if code != 409 || resp["error"] != "conflict" || resp["dashboardId"] != "d1" || resp["currentRevision"] != float64(2) {
 		t.Fatalf("%d %v", code, resp)
 	}
 	// Absent and non-numeric revisions conflict too.
 	for _, rev := range []interface{}{nil, "2"} {
-		if code, resp = v3Put(c, "d1", second, rev); code != 409 {
+		if code, resp = v3PutOldForB5e(c, "d1", second, rev); code != 409 {
 			t.Fatalf("revision %v: want 409, got %d %v", rev, code, resp)
 		}
 	}
@@ -248,7 +304,7 @@ func TestDashboardSettings_RoundTripAndValidation(t *testing.T) {
 		t.Fatalf("effective not camelCase numbers: %v", eff)
 	}
 
-	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
+	code, resp = putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
 	if code != 200 || resp["revision"] != float64(2) {
 		t.Fatalf("valid save: %d %v", code, resp)
 	}
@@ -259,11 +315,11 @@ func TestDashboardSettings_RoundTripAndValidation(t *testing.T) {
 
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
-	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 0}, 2)
+	code, resp = putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 0}, 2)
 	if code != 400 || resp["error"] == nil {
 		t.Fatalf("interval 0: %d %v", code, resp)
 	}
-	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 5}, 1)
+	code, resp = putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 5}, 1)
 	if code != 409 || resp["currentRevision"] != float64(2) {
 		t.Fatalf("stale: %d %v", code, resp)
 	}
@@ -301,8 +357,8 @@ func TestDashboardSettings_MergeAndNullReset(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7, "statusCheckTimeoutSeconds": 3}, 1)
-	code, resp := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 8}, 2)
+	putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7, "statusCheckTimeoutSeconds": 3}, 1)
+	code, resp := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 8}, 2)
 	if code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
@@ -311,7 +367,7 @@ func TestDashboardSettings_MergeAndNullReset(t *testing.T) {
 	if ov["statusCheckIntervalMinutes"] != float64(8) || ov["statusCheckTimeoutSeconds"] != float64(3) {
 		t.Fatalf("partial body reset others: %v", ov)
 	}
-	putSettings(t, c, "d1", map[string]interface{}{"statusCheckTimeoutSeconds": nil}, 3)
+	putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckTimeoutSeconds": nil}, 3)
 	_, resp = c.do("GET", "/api/dashboards/d1/settings", nil)
 	ov = resp["overrides"].(map[string]interface{})
 	if ov["statusCheckTimeoutSeconds"] != nil || ov["statusCheckIntervalMinutes"] != float64(8) {
@@ -345,14 +401,14 @@ func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
 	long := strings.Repeat("é", MaxDashboardNameRunes+1)
 	ok := strings.Repeat("é", MaxDashboardNameRunes)
 
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	d["name"] = long
-	if code, resp := v3Put(c, "d1", d, 1); code != 400 || fmt.Sprint(resp["error"]) != `Dashboard "`+strings.Repeat("é", 57)+"…"+`": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click Dashboard in the bar at the bottom), then try again.` {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 400 || fmt.Sprint(resp["error"]) != `Dashboard "`+strings.Repeat("é", 57)+"…"+`": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click Dashboard in the bar at the bottom), then try again.` {
 		t.Fatalf("long dashboard name: %d %v", code, resp)
 	}
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	d["tabs"].([]interface{})[0].(map[string]interface{})["name"] = long
-	if code, resp := v3Put(c, "d1", d, 1); code != 400 || fmt.Sprint(resp["error"]) != `Dashboard "First", tab "`+strings.Repeat("é", 57)+"…"+`": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click the pencil next to the tab's name), then try again.` {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 400 || fmt.Sprint(resp["error"]) != `Dashboard "First", tab "`+strings.Repeat("é", 57)+"…"+`": its name is longer than 200 characters, the most HOPS allows; shorten it to 200 characters or fewer (in edit mode on that dashboard, click the pencil next to the tab's name), then try again.` {
 		t.Fatalf("long tab name: %d %v", code, resp)
 	}
 	got := getView(t, c)["dashboards"].([]interface{})[0].(map[string]interface{})
@@ -360,10 +416,10 @@ func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
 		t.Fatalf("a refused write changed the stored dashboard: %v", got)
 	}
 
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	d["name"] = ok
 	d["tabs"].([]interface{})[0].(map[string]interface{})["name"] = ok
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("names at the limit: %d %v", code, resp)
 	}
 }
@@ -378,15 +434,15 @@ func TestPutDashboard_RefusesLessThanAWholeDashboard(t *testing.T) {
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
 
-	noTabs := v3Body(t, c, "d1")
+	noTabs := v3BodyOldForB5e(t, c, "d1")
 	delete(noTabs, "tabs")
-	nullTabs := v3Body(t, c, "d1")
+	nullTabs := v3BodyOldForB5e(t, c, "d1")
 	nullTabs["tabs"] = nil
-	marked := v3Body(t, c, "d1")
+	marked := v3BodyOldForB5e(t, c, "d1")
 	marked["partial"] = true
 	for name, body := range map[string]map[string]interface{}{"no tabs": noTabs, "null tabs": nullTabs, "partial": marked} {
 		logs := problemLog(t)
-		code, resp := v3Put(c, "d1", body, 1)
+		code, resp := v3PutOldForB5e(c, "d1", body, 1)
 		if code != 400 {
 			t.Errorf("%s: got %d %v", name, code, resp)
 		}
@@ -399,9 +455,9 @@ func TestPutDashboard_RefusesLessThanAWholeDashboard(t *testing.T) {
 	}
 
 	// An empty dashboard is a whole dashboard.
-	empty := v3Body(t, c, "d1")
+	empty := v3BodyOldForB5e(t, c, "d1")
 	empty["tabs"] = []interface{}{}
-	if code, resp := v3Put(c, "d1", empty, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", empty, 1); code != 200 {
 		t.Fatalf("tabs: [] refused: %d %v", code, resp)
 	}
 }

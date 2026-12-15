@@ -46,7 +46,7 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 	addD2OldForB5e(t, db)
 
 	saveBody := func() map[string]interface{} {
-		d := v3Body(t, c, "d1")
+		d := v3BodyOldForB5e(t, c, "d1")
 		d["name"] = "Stale rename"
 		return map[string]interface{}{"schema": 3, "dashboard": d, "revision": 1, "layoutVersion": configdoc.LayoutVersion}
 	}

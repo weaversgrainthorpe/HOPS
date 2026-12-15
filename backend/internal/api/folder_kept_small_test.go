@@ -68,11 +68,11 @@ func TestKeptSmallFolder_UnrelatedTileChangeSaved(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	w, h, _, _ := seedSmallFolder(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	tile := g["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})
 	tile["name"] = "Renamed"
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("unrelated change refused: %d %v", code, resp)
 	}
 	if gw, gh := folderBox(t, db, "d1", "g1"); gw != w || gh != h {
@@ -87,10 +87,10 @@ func TestKeptSmallFolder_ResizeBelowMinimumRefused(t *testing.T) {
 	c := newClient(t, router)
 	w, h, mw, mh := seedSmallFolder(t, db)
 	for _, nw := range []float64{w + 1, w - 1} {
-		d := v3Body(t, c, "d1")
+		d := v3BodyOldForB5e(t, c, "d1")
 		g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 		g["placement"].(map[string]interface{})["w"] = nw
-		code, resp := v3Put(c, "d1", d, 1)
+		code, resp := v3PutOldForB5e(c, "d1", d, 1)
 		if code != 400 {
 			t.Fatalf("resize to %v×%v: %d %v, want 400", nw, h, code, resp)
 		}
@@ -101,11 +101,11 @@ func TestKeptSmallFolder_ResizeBelowMinimumRefused(t *testing.T) {
 		noIDsOrJargon(t, msg)
 	}
 	// Made big enough: saved.
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	g["placement"].(map[string]interface{})["w"] = float64(mw)
 	g["placement"].(map[string]interface{})["h"] = float64(mh)
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("resize to the minimum: %d %v", code, resp)
 	}
 }
@@ -118,7 +118,7 @@ func TestKeptSmallFolder_RaisedMinimumRefused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	w, h, mw, mh := seedSmallFolder(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	delete(g, "itemSizing")
 	g["contentSize"] = "large"
@@ -129,7 +129,7 @@ func TestKeptSmallFolder_RaisedMinimumRefused(t *testing.T) {
 	if gw, _ := g["placement"].(map[string]interface{})["w"].(float64); gw != w {
 		t.Fatalf("the save should keep the stored size %v×%v", w, h)
 	}
-	code, resp := v3Put(c, "d1", d, 1)
+	code, resp := v3PutOldForB5e(c, "d1", d, 1)
 	if code != 400 {
 		t.Fatalf("raised minimum at the stored size: %d %v, want 400", code, resp)
 	}
@@ -145,7 +145,7 @@ func TestKeptSmallFolder_NewUndersizedFolderRefused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	w, h, mw, mh := seedSmallFolder(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	fresh := map[string]interface{}{}
 	for k, v := range g {
@@ -158,7 +158,7 @@ func TestKeptSmallFolder_NewUndersizedFolderRefused(t *testing.T) {
 	fresh["placement"] = map[string]interface{}{"x": 0, "y": 40, "w": w, "h": h}
 	root := rootOf(d)
 	root["children"] = append(root["children"].([]interface{}), fresh)
-	code, resp := v3Put(c, "d1", d, 1)
+	code, resp := v3PutOldForB5e(c, "d1", d, 1)
 	if code != 400 {
 		t.Fatalf("new undersized folder: %d %v, want 400", code, resp)
 	}
@@ -177,11 +177,11 @@ func TestKeptSmallFolder_ReportRowEditSaved(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedSmallFolder(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	tile := g["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})
 	tile["statusCheck"] = map[string]interface{}{"enabled": false}
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("Status check Off refused: %d %v", code, resp)
 	}
 	n := findNode(storedDashboards(storedDocOldForB5e(t, db))["d1"], "e1")[0]
@@ -189,10 +189,10 @@ func TestKeptSmallFolder_ReportRowEditSaved(t *testing.T) {
 		t.Errorf("statusCheck not saved: %v", n["statusCheck"])
 	}
 	// Report-row Delete: the tile removed from the folder, the folder left as stored — saved.
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	g = rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
 	g["content"].(map[string]interface{})["children"] = []interface{}{}
-	if code, resp := v3Put(c, "d1", d, 2); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 2); code != 200 {
 		t.Fatalf("report-row Delete refused: %d %v", code, resp)
 	}
 }

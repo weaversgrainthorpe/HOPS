@@ -37,11 +37,11 @@ func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seedOldForB5e(t, db)
-			d := v3Body(t, c, "d1")
+			d := v3BodyOldForB5e(t, c, "d1")
 			tc.set(firstFolder(d))
 			before := storedRawOldForB5e(db)
 			logs := problemLog(t)
-			code, resp := v3Put(c, "d1", d, 1)
+			code, resp := v3PutOldForB5e(c, "d1", d, 1)
 			if code != 400 {
 				t.Fatalf("code %d %v, want 400", code, resp)
 			}
@@ -58,10 +58,10 @@ func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 	rev := 1
 	for _, s := range configdoc.FolderShapes {
 		for _, p := range configdoc.FolderTabPositions {
-			d := v3Body(t, c, "d1")
+			d := v3BodyOldForB5e(t, c, "d1")
 			f := firstFolder(d)
 			f["shape"], f["tabPosition"] = s, p
-			if code, resp := v3Put(c, "d1", d, rev); code != 200 {
+			if code, resp := v3PutOldForB5e(c, "d1", d, rev); code != 200 {
 				t.Fatalf("shape %s tabPosition %s: %d %v", s, p, code, resp)
 			}
 			rev++

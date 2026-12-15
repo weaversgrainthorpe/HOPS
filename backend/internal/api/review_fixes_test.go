@@ -40,7 +40,7 @@ func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
 	addD2OldForB5e(t, db)
-	stale := v3Body(t, c, "d2") // browser A: holds d2 at revision 1
+	stale := v3BodyOldForB5e(t, c, "d2") // browser A: holds d2 at revision 1
 
 	// Browser B deletes d2.
 	if code, r := c.do("DELETE", "/api/dashboards/d2?revision=1", nil); code != 200 {
@@ -50,7 +50,7 @@ func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
 
 	// A saves its stale copy of d2: refused, never brought back.
 	stale["name"] = "Renamed by A"
-	code, resp := v3Put(c, "d2", stale, 1)
+	code, resp := v3PutOldForB5e(c, "d2", stale, 1)
 	if code != 404 {
 		t.Fatalf("stale resurrect: %d %v", code, resp)
 	}
@@ -83,21 +83,21 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 	logs := logsTo(t)
 
 	// PUT /api/dashboards/d2: d2's tab reuses d1's tab id.
-	d2 := v3Body(t, c, "d2")
+	d2 := v3BodyOldForB5e(t, c, "d2")
 	d2["tabs"].([]interface{})[0].(map[string]interface{})["id"] = "t1"
-	code, resp := v3Put(c, "d2", d2, 1)
+	code, resp := v3PutOldForB5e(c, "d2", d2, 1)
 	faultLogged(t, "tab dup", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
 	// PUT /api/dashboards/d1: an id-less tile.
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), map[string]interface{}{
 		"kind": "tile", "name": "NoID", "url": "http://x", "placement": map[string]interface{}{"x": 0, "y": 9, "w": 1, "h": 1}})
-	if code, resp = v3Put(c, "d1", d, 1); code != 400 {
+	if code, resp = v3PutOldForB5e(c, "d1", d, 1); code != 400 {
 		t.Fatalf("id-less tile: %d %v", code, resp)
 	}
 	// PUT /api/dashboards/d1: a folder reuses d2's folder id.
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	rootOf(d)["children"].([]interface{})[0].(map[string]interface{})["id"] = "d2-g1"
-	code, resp = v3Put(c, "d1", d, 1)
+	code, resp = v3PutOldForB5e(c, "d1", d, 1)
 	faultLogged(t, "dashboard dup", code, resp, computeDocFaultText, logs, `duplicate id \"d2-g1\"`)
 	if storedRawOldForB5e(db) != before {
 		t.Fatal("a rejected write changed the stored doc")
@@ -115,7 +115,7 @@ func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
 	}
 	before = storedRawOldForB5e(db)
 	logs.Reset()
-	code, resp = putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
+	code, resp = putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
 	faultLogged(t, "settings over dup doc", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
 	if storedRawOldForB5e(db) != before {
 		t.Fatal("a rejected write changed the stored doc")

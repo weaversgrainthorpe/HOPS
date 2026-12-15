@@ -321,3 +321,42 @@ func storedDocOldForB5e(t *testing.T, db *sql.DB) configdoc.Obj {
 	}
 	return doc
 }
+
+// The old harness's writes on the old wire (schema 3, layoutVersion, settings beside the dashboard), for the tests
+// still on it (Task 3.12 b5f).
+
+// v3Body returns the stored dashboard id as a plain JSON-decoded map (a deep
+// copy), ready to edit and send as a v3 PUT.
+func v3BodyOldForB5e(t *testing.T, c *apiClient, id string) map[string]interface{} {
+	t.Helper()
+	v := getView(t, c)
+	for _, d := range v["dashboards"].([]interface{}) {
+		if dm := d.(map[string]interface{}); dm["id"] == id {
+			b, _ := json.Marshal(dm)
+			var out map[string]interface{}
+			_ = json.Unmarshal(b, &out)
+			return out
+		}
+	}
+	t.Fatalf("dashboard %s not in GET /api/config", id)
+	return nil
+}
+
+func v3PutOldForB5e(c *apiClient, id string, d map[string]interface{}, rev interface{}) (int, map[string]interface{}) {
+	return c.do("PUT", "/api/dashboards/"+id, map[string]interface{}{"schema": 3, "dashboard": d, "revision": rev, "layoutVersion": configdoc.LayoutVersion})
+}
+
+// putSettings saves a dashboard's own settings the way the editor's Save
+// does: PUT /api/dashboards/{id} with the dashboard as it is and the setting
+// changes beside it (an absent key is unchanged, null resets it to inherit).
+func putSettingsOldForB5e(t *testing.T, c *apiClient, id string, overrides map[string]interface{}, rev interface{}) (int, map[string]interface{}) {
+	t.Helper()
+	return c.do("PUT", "/api/dashboards/"+id, map[string]interface{}{"schema": 3, "dashboard": v3BodyOldForB5e(t, c, id), "revision": rev,
+		"layoutVersion": configdoc.LayoutVersion, "settings": overrides})
+}
+
+func currentRevOldForB5e(t *testing.T, c *apiClient, id string) int {
+	t.Helper()
+	n, _ := intRevision(v3BodyOldForB5e(t, c, id)["revision"])
+	return n
+}

@@ -197,17 +197,17 @@ func TestSave_UnsafeIconURL(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	folder, tile := seededFolderAndTile(d)
 	tile["iconUrl"] = "javascript:alert(1)"
-	code, resp := v3Put(c, "d1", d, 1)
+	code, resp := v3PutOldForB5e(c, "d1", d, 1)
 	msg, _ := resp["error"].(string)
 	if code != 400 || !strings.Contains(msg, "icon") || !strings.Contains(msg, `"`+tile["name"].(string)+`"`) {
 		t.Fatalf("save with a javascript: icon: %d %v, want 400 naming the tile", code, resp)
 	}
 	tile["iconUrl"] = "/icons/ok.png"
 	folder["iconUrl"] = "/api/icons/dashboard/proxmox.svg"
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("save with good icons: %d %v", code, resp)
 	}
 }
@@ -219,17 +219,17 @@ func TestSave_NewWebPictureRefused(t *testing.T) {
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
 
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	folder, tile := seededFolderAndTile(d)
 	tile["iconUrl"] = "https://cdn.example.com/x.png"
-	code, resp := v3Put(c, "d1", d, 1)
+	code, resp := v3PutOldForB5e(c, "d1", d, 1)
 	msg, _ := resp["error"].(string)
 	if code != 400 || !strings.Contains(msg, `tile "`+tile["name"].(string)+`"`) || !strings.Contains(msg, "Settings › Icons, click From address") {
 		t.Fatalf("save adding a web-address icon: %d %v, want 400 naming the tile and From address", code, resp)
 	}
 	delete(tile, "iconUrl")
 	folder["background"] = map[string]any{"type": "image", "value": "http://192.0.2.7/bg.jpg"}
-	code, resp = v3Put(c, "d1", d, 1)
+	code, resp = v3PutOldForB5e(c, "d1", d, 1)
 	msg, _ = resp["error"].(string)
 	if code != 400 || !strings.Contains(msg, `folder "`+folder["name"].(string)+`"`) || !strings.Contains(msg, "Settings › Backgrounds, click From address") {
 		t.Fatalf("save adding a web-address background: %d %v, want 400 naming the folder and From address", code, resp)
@@ -245,10 +245,10 @@ func TestSave_NewWebPictureRefused(t *testing.T) {
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}
-	d = v3Body(t, c, "d1")
+	d = v3BodyOldForB5e(t, c, "d1")
 	folder, _ = seededFolderAndTile(d)
 	folder["name"] = "Renamed"
-	if code, resp := v3Put(c, "d1", d, 1); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "From address") {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "From address") {
 		t.Fatalf("save keeping a stored web-address icon: %d %v, want refused", code, resp)
 	}
 }
@@ -263,10 +263,10 @@ func TestSave_UnsafeIconURLKeptWhileUnchanged(t *testing.T) {
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	folder, _ := seededFolderAndTile(d)
 	folder["name"] = "Renamed"
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("save keeping a stored icon address: %d %v", code, resp)
 	}
 }

@@ -142,16 +142,16 @@ func TestOutsideSave_RefusedEvenWhenStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := firstDash(doc)["id"].(string)
-	body := v3Body(t, c, id)
-	code, resp := v3Put(c, id, body, body["revision"])
+	body := v3BodyOldForB5e(t, c, id)
+	code, resp := v3PutOldForB5e(c, id, body, body["revision"])
 	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "From address") {
 		t.Errorf("save with a stored outside icon: %d %v", code, resp)
 	}
 	for _, form := range []string{"//192.0.2.10/a.png", `https:\\192.0.2.10\a.png`, "https:192.0.2.10/a.png"} {
-		body := v3Body(t, c, id)
+		body := v3BodyOldForB5e(t, c, id)
 		delete(body, "iconUrl")
 		body["background"] = map[string]any{"type": "image", "value": form}
-		if code, resp := v3Put(c, id, body, body["revision"]); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "The background of") {
+		if code, resp := v3PutOldForB5e(c, id, body, body["revision"]); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "The background of") {
 			t.Errorf("background %q: %d %v", form, code, resp)
 		}
 	}

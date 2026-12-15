@@ -15,13 +15,13 @@ func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seedOldForB5e(t, db)
-			d := v3Body(t, c, "d1")
+			d := v3BodyOldForB5e(t, c, "d1")
 			folder, _ := seededFolderAndTile(d)
 
 			before := storedRawOldForB5e(db)
 			folder["maxTiles"] = map[string]interface{}{"cols": 13, "rows": 2}
 			logs := problemLog(t)
-			code, resp := v3Put(c, "d1", d, 1)
+			code, resp := v3PutOldForB5e(c, "d1", d, 1)
 			msg, _ := resp["error"].(string)
 			if code != 400 {
 				t.Fatalf("save with maxTiles.cols 13: %d %v, want 400", code, resp)
@@ -37,7 +37,7 @@ func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 			}
 
 			folder["maxTiles"] = map[string]interface{}{"cols": 5, "rows": 2}
-			if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+			if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 				t.Fatalf("save with maxTiles 5 x 2: %d %v", code, resp)
 			}
 			want := func(where string, got interface{}) {

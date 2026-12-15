@@ -16,11 +16,11 @@ func TestPut_FolderItemSizingOwnOneSaved(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seedOldForB5e(t, db)
-			d := v3Body(t, c, "d1")
+			d := v3BodyOldForB5e(t, c, "d1")
 			f := firstFolder(d)
 			f["itemSizing"] = v
 			f["minimisedIcon"] = "contents9"
-			if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+			if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 				t.Fatalf("save: %d %v", code, resp)
 			}
 			got := findNode(storedDashOldForB5e(t, db, "d1"), f["id"].(string))[0]
@@ -36,11 +36,11 @@ func TestPut_FolderItemSizingOtherValuesRefused(t *testing.T) {
 		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
 		seedOldForB5e(t, db)
-		d := v3Body(t, c, "d1")
+		d := v3BodyOldForB5e(t, c, "d1")
 		firstFolder(d)["itemSizing"] = bad
 		before := storedRawOldForB5e(db)
 		logs := problemLog(t)
-		code, resp := v3Put(c, "d1", d, 1)
+		code, resp := v3PutOldForB5e(c, "d1", d, 1)
 		if code != 400 {
 			t.Fatalf("itemSizing %#v: code %d %v, want 400", bad, code, resp)
 		}

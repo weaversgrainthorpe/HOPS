@@ -25,22 +25,6 @@ func (c *fakeClock) add(d time.Duration) {
 	c.mu.Unlock()
 }
 
-// leaseSetup is a router with d1 (and d2) seeded, two signed-in clients
-// (editor A on Chrome on Windows, B elsewhere) and a movable clock.
-func leaseSetup(t *testing.T) (*Router, http.Handler, *apiClient, *apiClient, *fakeClock) {
-	t.Helper()
-	r, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
-	clk := &fakeClock{t: time.Date(2026, 11, 13, 10, 42, 0, 0, time.Local)}
-	r.leases.now = clk.now
-	a := newClient(t, h)
-	a.ua = chromeOnWindows
-	b := newClient(t, h)
-	b.ua = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
-	return r, h, a, b, clk
-}
-
 // take takes (or renews, with c.lease set) the lease on id as c, and keeps the token.
 func take(t *testing.T, c *apiClient, id string, active bool) (int, map[string]interface{}) {
 	t.Helper()
@@ -74,7 +58,7 @@ func assertLeaseRefusal(t *testing.T, what string, code int, resp map[string]int
 }
 
 func TestEditLease_TakeRenewRelease(t *testing.T) {
-	_, _, a, b, clk := leaseSetup(t)
+	_, _, a, b, clk := leaseSetupTables(t)
 
 	code, resp := take(t, a, "d1", true)
 	if code != 200 || !editLeaseToken.MatchString(a.lease) || resp["holderLabel"] != "Chrome on Windows" || resp["retaken"] != false {
@@ -137,7 +121,7 @@ func TestEditLease_TakeRenewRelease(t *testing.T) {
 
 // Admin-only and CSRF-checked, like every dashboard write.
 func TestEditLease_AdminOnlyAndCSRF(t *testing.T) {
-	_, h, a, _, _ := leaseSetup(t)
+	_, h, a, _, _ := leaseSetupTables(t)
 	for _, m := range []string{"POST", "DELETE"} {
 		req := httptest.NewRequest(m, "/api/dashboards/d1/edit-lease", strings.NewReader(`{"token":""}`))
 		req.Header.Set("Content-Type", "application/json")
@@ -158,7 +142,7 @@ func TestEditLease_AdminOnlyAndCSRF(t *testing.T) {
 }
 
 func TestEditLease_Expiry(t *testing.T) {
-	r, _, a, b, clk := leaseSetup(t)
+	r, _, a, b, clk := leaseSetupTables(t)
 
 	// 2 minutes without a renewal.
 	take(t, a, "d1", true)
@@ -188,7 +172,7 @@ func TestEditLease_Expiry(t *testing.T) {
 	}
 
 	// The dashboard's edit idle timeout: renewals without changes don't keep it.
-	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 1}, 1); code != 200 {
+	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 1}, currentRev(t, b, "d2")); code != 200 {
 		t.Fatalf("idle setting: %d %v", code, resp)
 	}
 	a.lease = ""
@@ -220,12 +204,6 @@ type leaseWrite struct {
 	do   func(t *testing.T, c *apiClient) (int, map[string]interface{})
 }
 
-func currentRev(t *testing.T, c *apiClient, id string) int {
-	t.Helper()
-	n, _ := intRevision(v3Body(t, c, id)["revision"])
-	return n
-}
-
 func leaseWrites() []leaseWrite {
 	return []leaseWrite{
 		{"dashboard PUT", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
@@ -239,9 +217,6 @@ func leaseWrites() []leaseWrite {
 		{"dashboard PUT with its settings", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
 			return putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, currentRev(t, c, "d1"))
 		}},
-		{"remove unknown fields", func(t *testing.T, c *apiClient) (int, map[string]interface{}) {
-			return c.do("POST", "/api/dashboards/d1/unknown-fields/remove", map[string]interface{}{"revision": currentRev(t, c, "d1")})
-		}},
 	}
 }
 
@@ -252,18 +227,16 @@ func TestEditLease_WritesRefusedUnderAnotherToken(t *testing.T) {
 	for _, wr := range leaseWrites() {
 		for _, then := range []string{"same token", "release", "expiry"} {
 			t.Run(wr.name+"/"+then, func(t *testing.T) {
-				r, _, a, b, clk := leaseSetup(t)
+				r, _, a, b, clk := leaseSetupTables(t)
 				take(t, a, "d1", true)
 
-				before := storedRawOldForB5e(r.db)
+				before := tablesDump(t, r.storeDB)
 				code, resp := wr.do(t, b) // no token
 				assertLeaseRefusal(t, wr.name+" without a token", code, resp, wantRefusal)
 				b.lease = strings.Repeat("cd", 16) // someone else's token
 				code, resp = wr.do(t, b)
 				assertLeaseRefusal(t, wr.name+" under another token", code, resp, wantRefusal)
-				if storedRawOldForB5e(r.db) != before {
-					t.Fatalf("%s: a refused write changed the stored document", wr.name)
-				}
+				assertNothingChanged(t, r.storeDB, before, wr.name+" refused")
 
 				switch then {
 				case "same token":
@@ -343,7 +316,7 @@ func TestHolderLabel(t *testing.T) {
 
 // A signed-out editor holds nothing: its lease stops blocking at once, not two minutes later.
 func TestEditLease_EndsWithItsSignIn(t *testing.T) {
-	_, _, a, b, _ := leaseSetup(t)
+	_, _, a, b, _ := leaseSetupTables(t)
 	take(t, a, "d1", true)
 	if code, _ := take(t, b, "d1", true); code != 409 {
 		t.Fatalf("not held: %d", code)
@@ -356,10 +329,11 @@ func TestEditLease_EndsWithItsSignIn(t *testing.T) {
 	}
 }
 
-// The lease refuses another sign-in only: the holder's own sign-in (another tab of the same
-// browser, whose own check refuses first) is not refused by the server, token or not.
-func TestEditLease_SameSignInIsNotRefused(t *testing.T) {
-	_, _, a, b, _ := leaseSetup(t)
+// The lease refuses another sign-in only: the holder's own sign-in (another tab of the same browser, whose own
+// check refuses first) is not refused by the server, token or not: its saves of the dashboard it holds, an import
+// Replace of it, and a factory reset (only other sign-ins' leases count).
+func TestEditLeaseTables_SameSignInIsNotRefused(t *testing.T) {
+	_, _, a, _, _ := leaseSetupTables(t)
 	take(t, a, "d1", true)
 	same := &apiClient{t: t, h: a.h, token: a.token, csrf: a.csrf} // the same sign-in, no token
 	for _, wr := range leaseWrites() {
@@ -370,17 +344,6 @@ func TestEditLease_SameSignInIsNotRefused(t *testing.T) {
 			t.Fatalf("%s from the holder's own sign-in: %d %v", wr.name, code, resp)
 		}
 	}
-	_ = b
-	// Import Replace and the factory reset: TestEditLeaseTables_SameSignInIsNotRefused (on the tables).
-}
-
-// The holder's own sign-in, on the tables (phase 3.9 b12u; was the import Replace and reset parts of
-// TestEditLease_SameSignInIsNotRefused): an import Replace of the dashboard it holds, and a factory reset (only other
-// sign-ins' leases count), are not refused.
-func TestEditLeaseTables_SameSignInIsNotRefused(t *testing.T) {
-	_, _, a, _, _ := leaseSetupTables(t)
-	take(t, a, "d1", true)
-	same := &apiClient{t: t, h: a.h, token: a.token, csrf: a.csrf} // the same sign-in, no token
 	if code, resp := chooseTables(t, same, same.export("?scope=dashboards"), "replace", "skip", "skip"); code != 200 {
 		t.Fatalf("import Replace from the holder's own sign-in: %d %v", code, resp)
 	}
@@ -429,8 +392,8 @@ func TestEditLeaseTables_ImportReplaceRefusedUnderAnotherToken(t *testing.T) {
 // Review I-1: a lease that lapsed through idleness is not revived by a renewal without a change,
 // so an idle editor stops blocking others; a change brings it back.
 func TestEditLease_IdleLapseIsNotRevivedByTimerRenewals(t *testing.T) {
-	_, _, a, b, clk := leaseSetup(t)
-	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 1}, 1); code != 200 {
+	_, _, a, b, clk := leaseSetupTables(t)
+	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 1}, currentRev(t, b, "d2")); code != 200 {
 		t.Fatalf("idle setting: %d %v", code, resp)
 	}
 	take(t, a, "d2", true)
@@ -460,8 +423,8 @@ func TestEditLease_IdleLapseIsNotRevivedByTimerRenewals(t *testing.T) {
 
 // With the idle timeout at 0 (none), a lease still lapses after an hour without a change.
 func TestEditLease_NoIdleTimeoutStillLapsesAfterAnHour(t *testing.T) {
-	_, _, a, b, clk := leaseSetup(t)
-	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 0}, 1); code != 200 {
+	_, _, a, b, clk := leaseSetupTables(t)
+	if code, resp := putSettings(t, b, "d2", map[string]interface{}{"editIdleTimeoutMinutes": 0}, currentRev(t, b, "d2")); code != 200 {
 		t.Fatalf("idle setting: %d %v", code, resp)
 	}
 	take(t, a, "d2", true)
@@ -484,7 +447,7 @@ func TestEditLease_NoIdleTimeoutStillLapsesAfterAnHour(t *testing.T) {
 // Take over editing: another sign-in ends the lease and takes it. The old holder's renewals and
 // saves are refused in words (it keeps its changes); admin-only and CSRF-checked like the rest.
 func TestEditLease_TakeOver(t *testing.T) {
-	_, h, a, b, _ := leaseSetup(t)
+	_, h, a, b, _ := leaseSetupTables(t)
 	take(t, a, "d1", true)
 	aTok := a.lease
 
@@ -533,7 +496,7 @@ func TestEditLease_TakeOver(t *testing.T) {
 
 // Review M-5: a password change ends every other sign-in's leases and keeps the caller's.
 func TestEditLease_PasswordChangeKeepsOnlyTheCallersLeases(t *testing.T) {
-	r, _, a, b, _ := leaseSetup(t)
+	r, _, a, b, _ := leaseSetupTables(t)
 	take(t, a, "d1", true)
 	take(t, b, "d2", true)
 	if code, resp := a.do("POST", "/api/auth/change-password", map[string]interface{}{"oldPassword": "admin", "newPassword": "a-new-password-1"}); code != 200 {

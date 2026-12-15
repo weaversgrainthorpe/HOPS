@@ -31,7 +31,7 @@ func TestSave_DescriptionCap(t *testing.T) {
 			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seedOldForB5e(t, db)
-			d := v3Body(t, c, "d1")
+			d := v3BodyOldForB5e(t, c, "d1")
 			folder, tile := seededFolderAndTile(d)
 			item := tile
 			if kind == "folder" {
@@ -39,7 +39,7 @@ func TestSave_DescriptionCap(t *testing.T) {
 			}
 			before := storedRawOldForB5e(db)
 			item["description"] = long
-			code, resp := v3Put(c, "d1", d, 1)
+			code, resp := v3PutOldForB5e(c, "d1", d, 1)
 			msg, _ := resp["error"].(string)
 			if code != 400 || !strings.Contains(msg, "longer than "+counted.Text(maxDescriptionRunes)+" characters") ||
 				!strings.Contains(msg, fmt.Sprintf("%q", item["name"])) {
@@ -49,7 +49,7 @@ func TestSave_DescriptionCap(t *testing.T) {
 				t.Error("refused save changed the stored doc")
 			}
 			item["description"] = atCap
-			if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+			if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 				t.Fatalf("save at the cap: %d %v", code, resp)
 			}
 		})
@@ -67,14 +67,14 @@ func TestSave_DescriptionOverCapKeptWhileUnchanged(t *testing.T) {
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
 	}
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	folder, _ := seededFolderAndTile(d)
 	folder["name"] = "Renamed"
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("save keeping a stored long description: %d %v", code, resp)
 	}
 	folder["description"] = long + "!"
-	if code, resp := v3Put(c, "d1", d, 2); code != 400 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 2); code != 400 {
 		t.Fatalf("save adding a new long description: %d %v, want 400", code, resp)
 	}
 }

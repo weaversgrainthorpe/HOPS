@@ -160,7 +160,7 @@ func TestSave_StaleClientLayout2Refused(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	before := storedDocJSON(t, db)
 	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": 2})
 	if code != 409 || resp["error"] != "layout_version_mismatch" {

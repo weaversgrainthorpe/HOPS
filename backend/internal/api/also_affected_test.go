@@ -10,7 +10,7 @@ import (
 // GET /api/also-affected: the other sign-ins (this one left out) with when each was last used, and
 // the dashboards being edited, saying whether by this browser. Admin only.
 func TestAlsoAffected(t *testing.T) {
-	r, h, a, b, clk := leaseSetup(t)
+	r, h, a, b, clk := leaseSetupTables(t)
 	_ = r
 	code, resp := a.do("GET", "/api/also-affected", nil)
 	if code != 200 {

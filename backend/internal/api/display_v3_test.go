@@ -35,7 +35,7 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	}
 
 	// Override off.
-	if code, r := putSettings(t, c, "d1", map[string]interface{}{"animatedFolderBackgrounds": false}, 1); code != 200 {
+	if code, r := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"animatedFolderBackgrounds": false}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
 	if got := displayOf(t, getView(t, c), "d1")["animatedFolderBackgrounds"]; got != false {
@@ -43,9 +43,9 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	}
 
 	// Echo the GET body (display included, and a forged value) back as a save.
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	d["display"] = map[string]interface{}{"animatedFolderBackgrounds": true}
-	code, resp := v3Put(c, "d1", d, 2)
+	code, resp := v3PutOldForB5e(c, "d1", d, 2)
 	if code != 200 {
 		t.Fatalf("put: %d %v", code, resp)
 	}
@@ -62,7 +62,7 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	}
 
 	// Override on.
-	if code, r := putSettings(t, c, "d1", map[string]interface{}{"animatedFolderBackgrounds": true}, 3); code != 200 {
+	if code, r := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"animatedFolderBackgrounds": true}, 3); code != 200 {
 		t.Fatalf("settings on: %d %v", code, r)
 	}
 	if got := displayOf(t, getView(t, c), "d1")["animatedFolderBackgrounds"]; got != true {
@@ -187,7 +187,7 @@ func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
 			t.Fatalf("off: GET %s signedOutButtons = %v, want false", path, got)
 		}
 	}
-	code, resp := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
+	code, resp := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
 	if layout, ok := resp["layout"].(map[string]interface{}); !ok || layout["signedOutButtons"] != false {
 		t.Fatalf("write response %d: layout.signedOutButtons missing: %v", code, resp["layout"])
 	}
@@ -232,7 +232,7 @@ func TestPublicConfigCarriesDateStyle(t *testing.T) {
 			t.Fatalf("us: GET %s dateStyle = %v, want us", path, got)
 		}
 	}
-	code, resp := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
+	code, resp := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
 	if layout, ok := resp["layout"].(map[string]interface{}); !ok || layout["dateStyle"] != "us" {
 		t.Fatalf("write response %d: layout.dateStyle missing: %v", code, resp["layout"])
 	}

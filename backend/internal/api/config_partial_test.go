@@ -302,9 +302,9 @@ func TestConfigIndex_CarriesHeader(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	seedTwoOldForB5e(t, db)
 	c := newClient(t, router)
-	d := v3Body(t, c, "d2")
+	d := v3BodyOldForB5e(t, c, "d2")
 	d["header"] = map[string]interface{}{"centerTitle": "Lab bench", "showLeft": false}
-	if code, resp := v3Put(c, "d2", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d2", d, 1); code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
 	_, full := anonJSON(t, router, "/api/config")

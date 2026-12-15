@@ -53,7 +53,7 @@ func TestSave_RefusesUnknownTextColour(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	kids := d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})["children"].([]interface{})
 	folder := kids[0].(map[string]interface{})
 	folder["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})["textColor"] = "white"

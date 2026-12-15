@@ -57,10 +57,10 @@ func TestPutDashboard_RejectsUnsafePath(t *testing.T) {
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
 	for _, p := range badDashboardPaths {
-		d := v3Body(t, c, "d1")
+		d := v3BodyOldForB5e(t, c, "d1")
 		d["name"] = "Bad Dash"
 		d["path"] = p
-		code, resp := v3Put(c, "d1", d, 1)
+		code, resp := v3PutOldForB5e(c, "d1", d, 1)
 		if code != 400 || !strings.Contains(resp["error"].(string), "Bad Dash") {
 			t.Errorf("%q: %d %v", p, code, resp)
 		}
@@ -69,10 +69,10 @@ func TestPutDashboard_RejectsUnsafePath(t *testing.T) {
 		t.Errorf("stored path changed to %v", got)
 	}
 	// A safe path still saves.
-	d := v3Body(t, c, "d1")
+	d := v3BodyOldForB5e(t, c, "d1")
 	d["name"] = "Fine"
 	d["path"] = "/my dash"
-	if code, resp := v3Put(c, "d1", d, 1); code != 200 {
+	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
 		t.Fatalf("safe path: %d %v", code, resp)
 	}
 }
@@ -234,9 +234,9 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
 		seedOldForB5e(t, db)
-		d := v3Body(t, c, "d1")
+		d := v3BodyOldForB5e(t, c, "d1")
 		d["path"] = "/settings"
-		code, resp := v3Put(c, "d1", d, 1)
+		code, resp := v3PutOldForB5e(c, "d1", d, 1)
 		if code != 400 || !strings.Contains(resp["error"].(string), "one of HOPS's own pages") {
 			t.Errorf("%d %v", code, resp)
 		}

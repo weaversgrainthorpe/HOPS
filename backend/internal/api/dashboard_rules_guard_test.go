@@ -44,10 +44,10 @@ func TestDashboardNamePathRules_ServerMatchesSharedTable(t *testing.T) {
 	seedOldForB5e(t, db)
 	addD2OldForB5e(t, db)
 	for _, tc := range cases {
-		d := v3Body(t, c, "d2")
+		d := v3BodyOldForB5e(t, c, "d2")
 		rev := d["revision"]
 		d[tc.Field] = tc.Value
-		code, resp := v3Put(c, "d2", d, rev)
+		code, resp := v3PutOldForB5e(c, "d2", d, rev)
 		got := fmt.Sprint(resp)
 		if tc.Want == "" {
 			if code != 200 {

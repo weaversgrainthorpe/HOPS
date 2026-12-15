@@ -124,9 +124,9 @@ func TestShowcase_IsEditable(t *testing.T) {
 	c := newClient(t, router)
 	seedOldForB5e(t, db)
 	addShowcaseOldForB5e(t, db)
-	d := v3Body(t, c, "s1")
+	d := v3BodyOldForB5e(t, c, "s1")
 	d["name"] = "Showcase edited"
-	code, resp := v3Put(c, "s1", d, 3)
+	code, resp := v3PutOldForB5e(c, "s1", d, 3)
 	if code != 200 || resp["revision"] != float64(4) {
 		t.Fatalf("v3 PUT on the Showcase: %d %v", code, resp)
 	}

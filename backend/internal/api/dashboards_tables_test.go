@@ -22,7 +22,10 @@ func wireOf(t *testing.T, h http.Handler, session, id string) map[string]any {
 	if code != http.StatusOK {
 		t.Fatalf("read %s: %d %v", id, code, body)
 	}
-	d, _ := body["dashboard"].(map[string]any)
+	d, ok := body["dashboard"].(map[string]any)
+	if !ok {
+		t.Fatalf("read %s: no dashboard in the answer: %v", id, body)
+	}
 	return d
 }
 
@@ -49,6 +52,64 @@ func send(t *testing.T, h http.Handler, method, path string, body any, session, 
 
 func saveBody(d map[string]any, revision any) map[string]any {
 	return map[string]any{"format": store.ReadFormat, "dashboard": d, "revision": revision}
+}
+
+// v3Body is dashboard id as c's signed-in read sends it (wireOf), ready to edit and send back with v3Put.
+func v3Body(t *testing.T, c *apiClient, id string) map[string]any {
+	t.Helper()
+	return wireOf(t, c.h, c.token, id)
+}
+
+// v3Put saves dashboard d as c (its lease token and browser too) the way the editor's Save does: the tree read, at
+// this HOPS's wire form, made from stored revision rev (saveBody).
+func v3Put(c *apiClient, id string, d map[string]any, rev any) (int, map[string]any) {
+	return c.do("PUT", "/api/dashboards/"+id, saveBody(d, rev))
+}
+
+// putSettings saves a dashboard's own settings the way the editor's Save does: the dashboard as it is, with the
+// changes made in its settings (an absent key is unchanged, null makes it follow the global setting again).
+func putSettings(t *testing.T, c *apiClient, id string, overrides map[string]any, rev any) (int, map[string]any) {
+	t.Helper()
+	d := v3Body(t, c, id)
+	s, _ := d["settings"].(map[string]any) // absent when every setting follows the global one
+	if s == nil {
+		s = map[string]any{}
+	}
+	for k, v := range overrides {
+		s[k] = v
+	}
+	d["settings"] = s
+	return v3Put(c, id, d, rev)
+}
+
+// currentRev is dashboard id's stored revision, as c's read sends it.
+func currentRev(t *testing.T, c *apiClient, id string) int {
+	t.Helper()
+	n, ok := intRevision(v3Body(t, c, id)["revision"])
+	if !ok {
+		t.Fatalf("dashboard %s: no revision in the read", id)
+	}
+	return n
+}
+
+// tablesTrees is every dashboard as the store holds it, in order (store.ReadAll): the tables' reader in place of the
+// old document's storedDoc. A single dashboard as a read sends it is wireOf (in place of storedDash).
+func tablesTrees(t *testing.T, db *sql.DB) []*store.Tree {
+	t.Helper()
+	_, trees, err := store.ReadAll(t.Context(), db)
+	if err != nil {
+		t.Fatalf("read the dashboards: %v", err)
+	}
+	return trees
+}
+
+// assertNothingChanged fails when the dashboards the store holds now differ from before (a tablesDump taken
+// before the refused write): the tables' "nothing changed" check.
+func assertNothingChanged(t *testing.T, db *sql.DB, before, what string) {
+	t.Helper()
+	if after := tablesDump(t, db); after != before {
+		t.Fatalf("%s changed the dashboards:\nbefore %s\nafter  %s", what, before, after)
+	}
 }
 
 // itemByID finds an item of the wire tree by id.
@@ -79,11 +140,13 @@ func itemByID(d map[string]any, id string) map[string]any {
 // tablesDump is every dashboard as the store holds it, to compare before and after.
 func tablesDump(t *testing.T, db *sql.DB) string {
 	t.Helper()
-	_, trees, err := store.ReadAll(t.Context(), db)
+	b, err := json.Marshal(tablesTrees(t, db))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("write out the dashboards: %v", err)
 	}
-	b, _ := json.Marshal(trees)
+	if len(b) == 0 {
+		t.Fatal("the dashboards wrote out as nothing")
+	}
 	return string(b)
 }
 
