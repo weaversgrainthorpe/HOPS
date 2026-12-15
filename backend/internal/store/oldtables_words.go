@@ -93,7 +93,7 @@ const (
 
 // oldEntryWords names an old table's entry: "the icon", "the detector".
 var oldEntryWords = map[string]string{
-	"users": "the user name", "server_secrets": "HOPS's secret key", "icon_categories": "the icon category",
+	"users": "the user name", "icon_categories": "the icon category",
 	"icons": "the icon", "user_detectors": "the detector",
 	"background_categories": "the background category", "backgrounds": "the background",
 }
@@ -186,8 +186,6 @@ var missingTableWords = map[string]string{
 		"Settings › Icons, click Upload icons",
 	"user_detectors": "Discovery: your old data had no detectors list, so none of yours were carried. To make them " +
 		"again: Settings › Discovery › Detectors, click Add detector",
-	"server_secrets": "Signing in: your old data had none of HOPS's own security keys, so HOPS made new ones. You may " +
-		"have to sign in again. Nothing else to do",
 	"settings_once": "Settings: your old data had no record of HOPS's one-time steps, so HOPS takes them again where " +
 		"they still apply. " + nothingToDo,
 	"dismissed_notices": "Settings: your old data had no record of the notices you had dismissed, so an earlier one " +
@@ -203,7 +201,7 @@ func listArea(table string) string {
 		return "Backgrounds"
 	case "user_detectors", "detectors", DiscoveryCategories:
 		return "Discovery"
-	case "users", "server_secrets", "sessions":
+	case "users", "sessions":
 		return "Signing in"
 	case "app_settings", "settings_once", "dismissed_notices":
 		return "Settings"
@@ -291,9 +289,6 @@ func oldWords(c Change) (string, bool) {
 	named := func() string {
 		if w := releasedOnceIDs[textOf(c.Old)]; c.Field == "settings_once" && w != "" {
 			return "the record of " + w // a one-time step by what it did, never its id (R4)
-		}
-		if c.Field == "server_secrets" {
-			return "one of HOPS's own security keys" // never its name (R29)
 		}
 		if n := textOf(c.Old); n != "" {
 			return entry + " " + quotedText(n)

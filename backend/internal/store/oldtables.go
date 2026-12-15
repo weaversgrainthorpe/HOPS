@@ -14,8 +14,8 @@ import (
 
 // The old tables → the new model (design §5.2 steps 1 and 3; plan phase 2.2). A database a released HOPS
 // (2.x, 3.0, 3.1) or a 3.2 development build made holds, beside its dashboards document (phase 2.1), its
-// settings, icons and their categories, detectors, dismissed notices and one-time records, the admin and the
-// server's secrets in tables of its own form. Only tables a release had are read (owner, 2026-11-29). ReadOldTables reads them, each by
+// settings, icons and their categories, detectors, dismissed notices and one-time records, and the admin in
+// tables of its own form. Only tables a release had are read (owner, 2026-11-29). ReadOldTables reads them, each by
 // name: a table the release didn't have is allowed (listed where that matters), and each table's columns are
 // checked first, so a table that is there but can't be read is a failure naming it, never "nothing there"
 // (R2). Write then puts what they hold into the new tables inside the transaction it is given, with every
@@ -26,7 +26,9 @@ import (
 // and writes, all in its one transaction.
 //
 // Not read: config (the dashboards document: phase 2.1's converter), config_archive (owner: "Drop them"),
-// Discovery's scans (decision 8: cleared, and said), last_run_version (phase 2.4's version check).
+// Discovery's scans (decision 8: cleared, and said), last_run_version (phase 2.4's version check), server_secrets
+// (HOPS's own secret keys are never carried: the first 3.2 start makes new ones, because backups made before 3.2
+// hold the old ones; owner, 2026-11-17, DEPLOY.md "Everyone is signed out once").
 // The start-up upgrade runs it (upgrade.go; wired into HOPS in phase 3.1).
 
 // An OldForm is which HOPS made the old database, as phase 2.4 finds it (design §5.1): it decides the
@@ -59,7 +61,6 @@ type oldTable struct {
 // (NC1).
 var oldTables = []oldTable{
 	{name: "users", need: []string{"id", "username", "password_hash"}, opt: []string{"must_change_password"}},
-	{name: "server_secrets", need: []string{"name", "value", "created_at"}},
 	{name: "app_settings", need: []string{"key", "value"}},
 	{name: "settings_once", need: []string{"id", "detail"}, opt: []string{"applied_at"}},
 	{name: "icon_categories", need: []string{"id", "name", "icon", "order_num", "is_preset"}},
@@ -89,8 +90,8 @@ var expectedOldTables = map[OldForm][]string{
 	// git show v2.2.1:backend/internal/database/database.go (runMigrations); the same from v2.0.0.
 	OldHOPS2: {"users", "app_settings", "icon_categories", "icons", "user_detectors"},
 	// v3.0.0 to v3.1.0: database.go, and settings.go's settings_once (made at every start).
-	OldHOPS3:     {"users", "app_settings", "icon_categories", "icons", "user_detectors", "server_secrets", "settings_once", "dismissed_notices"},
-	OldHOPS32Dev: {"users", "app_settings", "icon_categories", "icons", "user_detectors", "server_secrets", "settings_once", "dismissed_notices"},
+	OldHOPS3:     {"users", "app_settings", "icon_categories", "icons", "user_detectors", "settings_once", "dismissed_notices"},
+	OldHOPS32Dev: {"users", "app_settings", "icon_categories", "icons", "user_detectors", "settings_once", "dismissed_notices"},
 }
 
 // normallyFilledOldTables are the tables a HOPS always fills by itself, so an empty one is listed (R2).
@@ -98,7 +99,7 @@ var normallyFilledOldTables = []string{"users", "app_settings", "icon_categories
 
 // oldTableWords names each old table for the admin: what it held.
 var oldTableWords = map[string]string{
-	"users": "the admin account", "server_secrets": "HOPS's own secret keys", "app_settings": "settings",
+	"users": "the admin account", "app_settings": "settings",
 	"settings_once": "records of one-time steps", "icon_categories": "icon categories", "icons": "icons",
 	"user_detectors":    "detectors",
 	"dismissed_notices": "dismissed notices",
@@ -354,7 +355,7 @@ func (d *OldTables) Write(ctx context.Context, q querier, now int64) (*OldConver
 		catPointers: map[string]string{}, out: &OldConverted{StatusTrackingSince: now}}
 	c.tablesThere()
 	c.out.Release = oldRelease(d)
-	steps := []func() error{c.admin, c.secrets, c.settings, c.iconCategories, c.icons, c.detectors, c.onceRecords}
+	steps := []func() error{c.admin, c.settings, c.iconCategories, c.icons, c.detectors, c.onceRecords}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return nil, err
@@ -454,22 +455,6 @@ func (c *oldConv) admin() error {
 	if len(users) == 0 {
 		if _, there := c.d.rows["users"]; there {
 			c.note(Change{Kind: ChangeNoAdmin})
-		}
-	}
-	return nil
-}
-
-// secrets: HOPS's own secret keys, their moment as a number.
-func (c *oldConv) secrets() error {
-	for _, s := range c.d.rows["server_secrets"] {
-		name, value := s.text("name"), s.bytes("value")
-		if name == "" || value == nil {
-			c.note(Change{Kind: ChangeEntryDropped, Field: "server_secrets", Old: name, Reason: reasonUnreadable})
-			continue
-		}
-		if _, err := c.q.ExecContext(c.ctx, `INSERT INTO server_secrets (name, value, created_at) VALUES (?, ?, ?)`,
-			name, value, c.moment(s.text("created_at"), "server_secrets", name)); err != nil {
-			return writeFailed("writing the secret key "+trunc(name), err)
 		}
 	}
 	return nil

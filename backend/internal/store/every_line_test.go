@@ -104,7 +104,6 @@ var everyLine = []struct {
 	{"category-renamed (release unknown)", Change{Kind: ChangeCategoryRenamed, Field: IconCategories, Old: "Media", New: "Media (older HOPS)", Reason: reasonNameBuiltIn}},
 	{"entry-merged", Change{Kind: ChangeEntryMerged, Field: "icons", Old: "router copy", New: "router"}},
 	{"entry-dropped (second admin)", Change{Kind: ChangeEntryDropped, Field: "users", Old: "helper", New: "jon", Reason: reasonSecondAdmin}},
-	{"entry-dropped (secret key)", Change{Kind: ChangeEntryDropped, Field: "server_secrets", Reason: reasonUnreadable}},
 	{"entry-dropped (detector)", Change{Kind: ChangeEntryDropped, Field: "user_detectors", Old: "Media box", Reason: reasonUnreadable}},
 	{"entry-dropped (detector, no name)", Change{Kind: ChangeEntryDropped, Field: "user_detectors", Reason: reasonNoName}},
 	{"entry-dropped (too many detectors)", Change{Kind: ChangeEntryDropped, Field: "user_detectors", Old: "Media box", Reason: reasonTooMany}},
@@ -136,7 +135,6 @@ var everyLine = []struct {
 	{"old-table-missing (icon categories)", Change{Kind: ChangeOldTableMissing, Field: "icon_categories"}},
 	{"old-table-missing (icons)", Change{Kind: ChangeOldTableMissing, Field: "icons"}},
 	{"old-table-missing (detectors)", Change{Kind: ChangeOldTableMissing, Field: "user_detectors"}},
-	{"old-table-missing (secret keys)", Change{Kind: ChangeOldTableMissing, Field: "server_secrets"}},
 	{"old-table-missing (one-time steps)", Change{Kind: ChangeOldTableMissing, Field: "settings_once"}},
 	{"old-table-missing (dismissed notices)", Change{Kind: ChangeOldTableMissing, Field: "dismissed_notices"}},
 	{"old-table-empty (settings)", Change{Kind: ChangeOldTableEmpty, Field: "app_settings"}},
@@ -378,9 +376,6 @@ var everyMergedLine = []struct {
 	{"setting-dropped (2 unknown)", []Change{
 		{Kind: ChangeSettingDropped, Field: "sparkle.level", Old: "3", Reason: reasonUnknownSetting},
 		{Kind: ChangeSettingDropped, Field: "glow.level", Old: "1", Reason: reasonUnknownSetting}}},
-	{"entry-dropped (2 secret keys)", []Change{
-		{Kind: ChangeEntryDropped, Field: "server_secrets", Reason: reasonUnreadable, ID: "k1"},
-		{Kind: ChangeEntryDropped, Field: "server_secrets", Reason: reasonUnreadable, ID: "k2"}}},
 	{"entry-dropped (2 detectors, no name)", []Change{
 		{Kind: ChangeEntryDropped, Field: "user_detectors", Reason: reasonNoName, ID: "u1"},
 		{Kind: ChangeEntryDropped, Field: "user_detectors", Reason: reasonNoName, ID: "u2"}}},

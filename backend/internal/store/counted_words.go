@@ -185,10 +185,6 @@ func countedWords(c Change, n int) (string, bool) {
 		}
 	case ChangeEntryDropped:
 		switch {
-		case c.Field == "server_secrets":
-			return "Signing in: HOPS couldn't read " + s.of("one", "of its own security keys", "of its own security keys") +
-				" from your old data, so it made " + s.pick("a new one", "new ones") + ". You may have to sign in again. " +
-				"Nothing else to do", true
 		case c.Field == "user_detectors" && c.Reason == reasonNoName:
 			return "Discovery: " + s.of("one", "of your detectors", "of your detectors") + " had no name, so " +
 				s.pick("it wasn't", "they weren't") + " kept. To make " + s.it() + " again: Settings › Discovery › Detectors, " +

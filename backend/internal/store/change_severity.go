@@ -61,7 +61,7 @@ func (c Change) LookAt() bool {
 		if c.Reason == reasonBuiltInGone || (c.Field == "icons" && c.Reason == reasonIconUnknown) {
 			return false // what used it has its own line (reviews L3, L17)
 		}
-		return c.Field != "server_secrets" && !(c.Reason == reasonUnreadable && !detectorOrCategory(c.Field))
+		return !(c.Reason == reasonUnreadable && !detectorOrCategory(c.Field))
 	case ChangeEntryFixed:
 		switch c.Reason {
 		case reasonDateUnreadable, reasonEmptySignature, reasonBuiltInNowYours, reasonPictureColour:
@@ -78,7 +78,7 @@ func (c Change) LookAt() bool {
 		// and is one of those (review 3.6e-h: the level agrees with the words, R29 5).
 		return oldPictureKindOf(textOf(c.Old)) != "picture" || c.Reason == reasonUnsure
 	case ChangeOldTableMissing:
-		return c.Field != "server_secrets" && c.Field != "settings_once" && c.Field != "dismissed_notices"
+		return c.Field != "settings_once" && c.Field != "dismissed_notices"
 	case ChangeOldTableEmpty:
 		return emptyTableNext[c.Field] != ""
 	}

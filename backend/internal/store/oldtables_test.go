@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -507,7 +507,7 @@ func TestOldMissingTables(t *testing.T) {
 	// F1: every table a release always has is said when it is missing, by what it held.
 	for form, tables := range map[string][]string{
 		"v2.2.1": {"user_detectors"},
-		"v3.1.0": {"user_detectors", "server_secrets", "settings_once", "dismissed_notices"},
+		"v3.1.0": {"user_detectors", "settings_once", "dismissed_notices"},
 	} {
 		var drops []string
 		for _, tb := range tables {
@@ -789,11 +789,12 @@ func TestSettingWordsCoverEverySetting(t *testing.T) {
 }
 
 // F10 and F9: the admin account keeps its forced password change (R17); a second account is said; HOPS's secret
-// keys are carried with their dates; a stored date HOPS can't read is said; a 2.0-2.1.1 "24" sign-in time stays
-// chosen (controller, NC2).
+// keys are never carried, so the first 3.2 start makes new ones (owner, 2026-11-17: old backups hold them; DEPLOY.md
+// "Everyone is signed out once"), and nothing about them is listed; a 2.0-2.1.1 "24" sign-in time stays chosen
+// (controller, NC2).
 func TestOldAdminSecretsAndDates(t *testing.T) {
 	db := oldDB(t, "v3.1.0", `INSERT INTO users (username, password_hash, must_change_password) VALUES ('admin', 'hash-one', 1), ('bob', 'hash-two', 0)`,
-		`INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf_hmac', x'0102', '2026-01-02 03:04:05'), ('other', x'03', 'not a date')`,
+		`INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf_hmac', x'0102', '2026-01-02 03:04:05'), ('helper_update_hmac', x'03', 'not a date')`,
 		`UPDATE app_settings SET value = '24' WHERE key = 'auth.session_lifetime_hours'`)
 	out := mustUpgradeOld(t, db, OldHOPS3)
 	wantRows(t, db, `SELECT username || ' ' || must_change_password FROM admin`, "admin 1")
@@ -801,10 +802,19 @@ func TestOldAdminSecretsAndDates(t *testing.T) {
 		`weren't kept. To sign in: use the password of "admin"` {
 		t.Fatalf("%q", c.Words())
 	}
-	wantRows(t, db, `SELECT name || ' ' || hex(value) || ' ' || created_at FROM server_secrets ORDER BY name`,
-		"csrf_hmac 0102 1767323045000", "other 03 "+strconv.FormatInt(oldNow, 10))
-	if c := changeFor(t, out, ChangeEntryFixed, "server_secrets"); !strings.Contains(c.Words(), "Signing in: the date of one of HOPS's own security keys couldn't be read, so it now shows the date of the upgrade. Nothing to do") {
-		t.Fatal(c.Words())
+	wantRows(t, db, `SELECT count(*) FROM server_secrets`, "0")
+	for _, c := range out.Changes {
+		if c.Field == "server_secrets" {
+			t.Errorf("a line about HOPS's secret keys: %+v", c)
+		}
+	}
+	// The key HOPS signs with after the upgrade (the CSRF key and the helper-update key are rows of this table) is a
+	// new one: a key held in the released data, or in a backup of it, is never accepted.
+	for _, name := range []string{"csrf_hmac", "helper_update_hmac"} {
+		key, err := ServerSecret(context.Background(), db, name, []byte{0xfe, 0xed}, oldNow)
+		if err != nil || !bytes.Equal(key, []byte{0xfe, 0xed}) {
+			t.Errorf("%s after the upgrade: %x, %v", name, key, err)
+		}
 	}
 	if v := rowSetting(t, db, "session_lifetime_hours"); v != int64(24) {
 		t.Fatalf("24 hours: %v", v)

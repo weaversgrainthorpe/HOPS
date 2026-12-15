@@ -236,6 +236,8 @@ func TestA31BackupIsConvertedAtItsRestoreWithItsPicturesAndTheNewPassword(t *tes
 	ctx := context.Background()
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
 	mustExec(t, in.db, `UPDATE config SET data = json_set(data, '$.dashboards[0].tabs[0].root.children[0].iconUrl', '/icons/a.png')`)
+	// A 3.1 backup holds HOPS's secret keys (3.1 scrubbed only sign-ins it knew of); the restore never brings them.
+	mustExec(t, in.db, `INSERT OR REPLACE INTO server_secrets (name, value, created_at) VALUES ('csrf_hmac', x'0b0b', '2026-01-02 03:04:05'), ('helper_update_hmac', x'0c0c', '2026-01-02 03:04:05')`)
 	_ = in.db.Close()
 	dbRaw, err := os.ReadFile(in.path("hops.db"))
 	if err != nil {
@@ -265,6 +267,9 @@ func TestA31BackupIsConvertedAtItsRestoreWithItsPicturesAndTheNewPassword(t *tes
 	}
 	if n := count(t, live, `SELECT count(*) FROM admin WHERE password_hash = ?`, database.FreshAdminHash); n != 0 {
 		t.Fatal("a restore of an old backup made admin/admin (C5)")
+	}
+	if n := count(t, live, `SELECT count(*) FROM server_secrets WHERE value IN (x'0b0b', x'0c0c')`); n != 0 {
+		t.Fatal("a restore of an old backup brought its secret keys (owner, 2026-11-17)")
 	}
 	if n := count(t, live, `SELECT count(*) FROM icons WHERE picture_sha256 = ?`, fingerprint(mineIcon)); n != 1 {
 		t.Fatal("the backup's own icon wasn't found by the name its copy carries")

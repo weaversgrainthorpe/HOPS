@@ -10,17 +10,15 @@ import (
 	"time"
 )
 
-// W7 (owner, 2026-11-30): an unreadable old moment is the upgrade's time, in every place but one: a secret key's, a
-// detector's and a one-time record's each become the upgrade's time, said, and never a file's date.
+// W7 (owner, 2026-11-30): an unreadable old moment is the upgrade's time, in every place but one: a detector's and a
+// one-time record's each become the upgrade's time, said, and never a file's date.
 func TestUnreadableOldMomentIsTheUpgradesTime(t *testing.T) {
 	db := oldDB(t, "v3.1.0", adminRow,
-		`INSERT INTO server_secrets (name, value, created_at) VALUES ('other', x'03', 'not a date')`,
 		`INSERT INTO user_detectors (id, name, ports, confidence, created_at, updated_at)
 VALUES ('user/x', 'Mine', '[80]', 'low', 'not a date', 'nor this')`,
 		`INSERT INTO settings_once (id, detail, applied_at) VALUES ('upload-defaults-v3', '[]', 'never')`)
 	out := mustUpgradeOld(t, db, OldHOPS3)
 	now := strconv.FormatInt(oldNow, 10)
-	wantRows(t, db, `SELECT created_at FROM server_secrets WHERE name = 'other'`, now)
 	wantRows(t, db, `SELECT created_at || ' ' || updated_at FROM detectors WHERE builtin_key IS NULL`, now+" "+now)
 	wantRows(t, db, `SELECT done_at FROM once_done WHERE name = 'upload-defaults-v3'`, now)
 	var got []string
@@ -30,7 +28,6 @@ VALUES ('user/x', 'Mine', '[80]', 'low', 'not a date', 'nor this')`,
 		}
 	}
 	want := []string{
-		`Signing in: the date of one of HOPS's own security keys couldn't be read, so it now shows the date of the upgrade. Nothing to do`,
 		`Discovery: the date of the detector "Mine" couldn't be read, so it now shows the date of the upgrade. Nothing to do`,
 		`Discovery: the date of the detector "Mine" couldn't be read, so it now shows the date of the upgrade. Nothing to do`,
 		`Settings: the date of the record of HOPS's one-time change to the upload size limits couldn't be read, so it now shows the date of the upgrade. Nothing to do`,
