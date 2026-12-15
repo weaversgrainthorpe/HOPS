@@ -37,9 +37,10 @@ func Schema() ([]Table, error) {
 	return append(tables, disc...), nil
 }
 
-// noIndex is the note on a foreign key with no index of its own (schema review #15): the tables are small, and only a
-// delete of the row it points at reads the column, so an index would cost every save for nothing a home lab notices.
-const noIndex = "no index on purpose: small tables, read only when a delete checks them"
+// noIndex is the note on a foreign key with no index of its own (schema review #15): the tables are small, and the
+// column is read only to list what uses the row it points at (a picture's uses) or when a delete of that row checks
+// it, so an index would cost every save for nothing a home lab notices.
+const noIndex = "no index on purpose: small tables, read only to list what uses a row or when a delete checks them"
 
 // iconRule: icon_id is filled exactly when the choice is "icon" (decision 3).
 var iconRule = Check{"icon_id set exactly when icon_choice is icon", "(icon_choice IS 'icon') = (icon_id IS NOT NULL)"}

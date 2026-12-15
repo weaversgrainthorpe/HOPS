@@ -328,7 +328,7 @@ func scanFileEntriesTable() Table {
 		notEmpty("address", "TEXT NOT NULL"),
 		// D11: a copy is listed in its first occurrence's group, with that group's values; the values tied to the first
 		// occurrence's own reason stay on that row (DDL review 2, #2).
-		noted(choice("reason", "TEXT", FileEntryReasons), "a copy keeps its group's values, not its reason's (D11)"),
+		noted(choice("reason", "TEXT", FileEntryReasons), "a copy keeps its group's values, not its reason's"),
 		noted(between("http_code", "INTEGER", 100, 999), sentCode),
 		notEmpty("target", "TEXT"),
 		choice("fetch_failure", "TEXT", FetchFailures),
