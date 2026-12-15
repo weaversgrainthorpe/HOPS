@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // One layoutVersion marks the stored layout form. Every write
@@ -39,39 +40,49 @@ func assertCurrentDashboard(t *testing.T, d configdoc.Obj) {
 	})
 }
 
+// The tables' wire form has one format number (store.ReadFormat), in place of the old document's layoutVersion: a
+// dashboard PUT or Save as new from a page that sends another form, or none (a page loaded before HOPS was
+// updated), is refused with a 409 saying HOPS was updated and to reload the page; nothing changes and no backup is
+// made. The same save carrying today's format goes through.
 func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	addDash(t, db, "d2", "Second")
 
-	saveBody := func() map[string]interface{} {
-		d := v3BodyOldForB5e(t, c, "d1")
+	body := func() map[string]any {
+		d := v3Body(t, c, "d1")
 		d["name"] = "Stale rename"
-		return map[string]interface{}{"schema": 3, "dashboard": d, "revision": 1, "layoutVersion": configdoc.LayoutVersion}
+		return saveBody(d, d["revision"])
 	}
-	without := func(b map[string]interface{}) map[string]interface{} {
-		delete(b, "layoutVersion")
+	without := func(b map[string]any) map[string]any {
+		delete(b, "format")
 		return b
 	}
-	with := func(b map[string]interface{}, k string, v interface{}) map[string]interface{} {
-		delete(b, "layoutVersion")
+	with := func(b map[string]any, k string, v any) map[string]any {
+		delete(b, "format")
 		b[k] = v
+		return b
+	}
+	asNew := func(b map[string]any) map[string]any {
+		delete(b, "revision")
 		return b
 	}
 	cases := []struct {
 		name, method, path string
-		body               map[string]interface{}
+		body               map[string]any
 	}{
-		{"save, no layoutVersion", "PUT", "/api/dashboards/d1", without(saveBody())},
-		{"save, old gridUnit only", "PUT", "/api/dashboards/d1", with(saveBody(), "gridUnit", 2)},
-		{"save, layoutVersion 0", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", 0)},
-		{"save, layoutVersion 1", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", 1)},
-		{"save, newer layoutVersion", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", configdoc.LayoutVersion+1)},
-		{"save, layoutVersion as a string", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", fmt.Sprint(configdoc.LayoutVersion))},
-		{"save, layoutVersion null", "PUT", "/api/dashboards/d1", with(saveBody(), "layoutVersion", nil)},
+		{"save, no format", "PUT", "/api/dashboards/d1", without(body())},
+		{"save, the old layoutVersion only", "PUT", "/api/dashboards/d1", with(body(), "layoutVersion", configdoc.LayoutVersion)},
+		{"save, the old gridUnit only", "PUT", "/api/dashboards/d1", with(body(), "gridUnit", 2)},
+		{"save, format 0", "PUT", "/api/dashboards/d1", with(body(), "format", 0)},
+		{"save, a newer format", "PUT", "/api/dashboards/d1", with(body(), "format", store.ReadFormat+1)},
+		{"save, format as a string", "PUT", "/api/dashboards/d1", with(body(), "format", fmt.Sprint(store.ReadFormat))},
+		{"save, format not whole", "PUT", "/api/dashboards/d1", with(body(), "format", float64(store.ReadFormat)+0.5)},
+		{"save, format null", "PUT", "/api/dashboards/d1", with(body(), "format", nil)},
+		{"save as new, no format", "POST", "/api/dashboards", asNew(without(body()))},
+		{"save as new, a newer format", "POST", "/api/dashboards", asNew(with(body(), "format", store.ReadFormat+1))},
 	}
-	before := storedRawOldForB5e(db)
+	before := tablesDump(t, db)
 	for _, tc := range cases {
 		code, resp := c.do(tc.method, tc.path, tc.body)
 		if code != 409 {
@@ -85,29 +96,30 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 		if !strings.Contains(detail, "reload the page") || !strings.Contains(detail, "HOPS was updated") {
 			t.Errorf("%s: detail %q does not say HOPS was updated and to reload", tc.name, detail)
 		}
-		if resp["layoutVersion"] != float64(configdoc.LayoutVersion) {
-			t.Errorf("%s: layoutVersion %v, want %d", tc.name, resp["layoutVersion"], configdoc.LayoutVersion)
-		}
-		if storedRawOldForB5e(db) != before {
-			t.Fatalf("%s: a refused write changed the stored document", tc.name)
-		}
+		assertNothingChanged(t, db, before, tc.name)
 	}
-	// The same writes carrying the current layoutVersion go through.
-	if code, resp := c.do("PUT", "/api/dashboards/d1", saveBody()); code != 200 {
-		t.Fatalf("save with the current layoutVersion: %d %v", code, resp)
+	if rows := backupRows(backupsListed(t, h, c.token)); len(rows) != 0 {
+		t.Fatalf("a refused write made a backup: %v", rows)
+	}
+	// The same save carrying today's format goes through.
+	if code, resp := c.do("PUT", "/api/dashboards/d1", body()); code != 200 {
+		t.Fatalf("save with today's format: %d %v", code, resp)
 	}
 }
 
+// GET /api/config carries the wire form's one format number, and none of the old document's markers.
 func TestGetConfig_CarriesLayoutVersion(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	v := getView(t, c)
-	if v["layoutVersion"] != float64(configdoc.LayoutVersion) {
-		t.Errorf("GET /api/config layoutVersion = %v, want %d", v["layoutVersion"], configdoc.LayoutVersion)
+	if v["format"] != float64(store.ReadFormat) {
+		t.Errorf("GET /api/config format = %v, want %d", v["format"], store.ReadFormat)
 	}
-	if _, has := v["gridUnit"]; has {
-		t.Error("GET /api/config still serves gridUnit")
+	for _, old := range []string{"gridUnit", "layoutVersion", "schemaVersion"} {
+		if _, has := v[old]; has {
+			t.Errorf("GET /api/config still serves %s", old)
+		}
 	}
 }
 
@@ -276,17 +288,30 @@ func firstGroupNames(t *testing.T, source string, data []byte) []string {
 	return out
 }
 
+// A new dashboard is made in the current form: one tab, empty, every item placed (none yet), read back whole.
 func TestNewDashboard_IsCurrentForm(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "New", "path": "/new"})
 	if code != 200 {
 		t.Fatalf("create: %d %v", code, resp)
 	}
-	d := storedDashOldForB5e(t, db, resp["id"].(string))
-	assertCurrentDashboard(t, d)
-	tab := d["tabs"].([]any)[0].(configdoc.Obj)
-	if _, has := tab["layout"]; has {
-		t.Error("new tab has a layout")
+	id, _ := resp["id"].(string)
+	tree, err := store.Assemble(t.Context(), db, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CheckDashboard(tree.Dashboard); err != nil {
+		t.Fatalf("the new dashboard breaks a rule of the tables: %v", err)
+	}
+	if len(tree.Dashboard.Tabs) != 1 || len(tree.Dashboard.Tabs[0].Items) != 0 {
+		t.Fatalf("the new dashboard isn't one empty tab: %+v", tree.Dashboard.Tabs)
+	}
+	d := v3Body(t, c, id)
+	b, _ := json.Marshal(d)
+	for _, old := range []string{`"layout"`, `"groups"`, `"root"`, `"children"`, `"layoutVersion"`} {
+		if strings.Contains(string(b), old) {
+			t.Errorf("the new dashboard's read has the old form's %s: %s", old, b)
+		}
 	}
 }

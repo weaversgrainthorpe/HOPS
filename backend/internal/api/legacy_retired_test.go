@@ -10,61 +10,75 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The legacy (v2-shaped) view and editor are retired. Everything
 // reads and writes the v3 document.
 
-// GET /api/config is the v3 document: exactly schemaVersion and dashboards, plus
-// the viewer's signedOutButtons, dateStyle and timeZone (and notices when there are any), with no groups/entries anywhere
-// and none of the retired view-only keys.
+// GET /api/config is the tables' document (design §4.1): exactly its format, dashboards and configRevision, plus
+// the viewer's signedOutButtons, dateStyle and timeZone (and partyCycle in the owner's internal builds, and
+// the signed-in admin's restartPortWaiting, 0 when no new port waits for a restart), with no
+// groups/entries anywhere and none of the old document's keys (schemaVersion, layoutVersion, the retired view-only
+// ones). Every dashboard is served, each exactly as the tables hold it, apart from what a read adds to each (its
+// computed display, and the pictures it points at).
 func TestGetConfig_IsTheV3Document(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addShowcaseOldForB5e(t, db)
+	seed(t, db)
+	addShowcase(t, db)
 	v := getView(t, c)
+	want := map[string]bool{"format": true, "dashboards": true, "configRevision": true, "signedOutButtons": true,
+		"dateStyle": true, "timeZone": true, "partyCycle": partyCycle}
 	for k := range v {
-		if k != "schemaVersion" && k != "dashboards" && k != "signedOutButtons" && k != "dateStyle" && k != "timeZone" && k != "restartPortWaiting" && k != configdoc.LayoutVersionKey && !(k == "partyCycle" && partyCycle) { // the layout-form marker is served; partyCycle only in the owner's internal builds
+		if !want[k] && k != "restartPortWaiting" { // the signed-in admin's, 0 when no new port waits
 			t.Errorf("unexpected top-level key %q in GET /api/config", k)
 		}
 	}
-	if v["schemaVersion"] != float64(3) {
-		t.Fatalf("schemaVersion = %v", v["schemaVersion"])
+	for k, on := range want {
+		if _, has := v[k]; on && !has && k != "partyCycle" {
+			t.Errorf("GET /api/config has no %q", k)
+		}
+	}
+	if v["format"] != float64(store.ReadFormat) {
+		t.Fatalf("format = %v", v["format"])
 	}
 	b, _ := json.Marshal(v)
-	for _, bad := range []string{`"groups"`, `"entries"`, "v3OnlyDashboards", "dashboardRevisions", `"layout":{`} {
+	for _, bad := range []string{`"groups"`, `"entries"`, "v3OnlyDashboards", "dashboardRevisions", `"layout":{`,
+		`"schemaVersion"`, `"layoutVersion"`, `"theme"`, `"gridUnit"`} {
 		if strings.Contains(string(b), bad) {
 			t.Errorf("GET /api/config contains %s", bad)
 		}
 	}
-	ids := map[string]bool{}
-	for _, d := range v["dashboards"].([]interface{}) {
-		ids[d.(map[string]interface{})["id"].(string)] = true
-	}
-	if !ids["d1"] || !ids["s1"] {
-		t.Fatalf("every dashboard (Showcase included) is served: %v", ids)
-	}
-	// Exactly the stored dashboards (nothing added or left out), apart from
-	// the computed read-only `display` block, which every served
-	// dashboard carries.
-	stored, _ := json.Marshal(storedDocOldForB5e(t, db)["dashboards"])
-	for _, d := range v["dashboards"].([]interface{}) {
-		dm := d.(map[string]interface{})
-		if _, ok := dm["display"].(map[string]interface{}); !ok {
-			t.Fatalf("dashboard %v lacks display", dm["id"])
+	served := map[string]map[string]any{}
+	for _, d := range wireDashboards(v) {
+		id, _ := d["id"].(string)
+		if _, ok := d["display"].(map[string]any); !ok {
+			t.Fatalf("dashboard %v lacks display", id)
 		}
-		delete(dm, "display")
+		if d["partial"] != nil {
+			t.Fatalf("dashboard %v is only an index entry in the whole set", id)
+		}
+		for _, k := range []string{"display", "icons", "backgrounds"} {
+			delete(d, k)
+		}
+		served[id] = d
 	}
-	served, _ := json.Marshal(v["dashboards"])
-	var a, bb interface{}
-	_ = json.Unmarshal(stored, &a)
-	_ = json.Unmarshal(served, &bb)
-	sa, _ := json.Marshal(a)
-	sb, _ := json.Marshal(bb)
-	if string(sa) != string(sb) {
-		t.Fatalf("served dashboards differ from stored:\n%s\n%s", sa, sb)
+	trees := tablesTrees(t, db)
+	if len(served) != len(trees) || served["d1"] == nil || served["s1"] == nil {
+		t.Fatalf("every dashboard (Showcase included) is served: %v", served)
+	}
+	for _, tree := range trees {
+		stored, _ := json.Marshal(tree.Dashboard)
+		got, _ := json.Marshal(served[tree.Dashboard.ID])
+		var a, bb any
+		_ = json.Unmarshal(stored, &a)
+		_ = json.Unmarshal(got, &bb)
+		sa, _ := json.Marshal(a)
+		sb, _ := json.Marshal(bb)
+		if string(sa) != string(sb) {
+			t.Fatalf("dashboard %s served differs from stored:\n%s\n%s", tree.Dashboard.ID, sa, sb)
+		}
 	}
 }
 
@@ -81,19 +95,25 @@ func TestPutConfig_Gone(t *testing.T) {
 	assertNothingChanged(t, db, before, "PUT /api/config")
 }
 
-// A dashboard PUT without schema 3 (the old legacy shape) is refused visibly.
+// A dashboard PUT in the old document's shape (no format, a v2 dashboard) is refused visibly: as a page from before
+// HOPS was updated, saying to reload. The same dashboard sent with today's format is refused by the name of what
+// HOPS doesn't know. Nothing changes either way.
 func TestPutDashboard_LegacyShapeRefused(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	before := storedRawOldForB5e(db)
-	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"dashboard": legacyDash("X"), "revision": 1})
-	if code != 400 || !strings.Contains(resp["error"].(string), "schema 3") {
+	seed(t, db)
+	before := tablesDump(t, db)
+	legacy := legacyDash("X")
+	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"dashboard": legacy, "revision": 1})
+	if detail, _ := resp["detail"].(string); code != 409 || resp["error"] != "layout_version_mismatch" ||
+		!strings.Contains(detail, "reload the page, then make the change again") {
 		t.Fatalf("legacy PUT: %d %v", code, resp)
 	}
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("stored doc changed")
+	code, resp = c.do("PUT", "/api/dashboards/d1", saveBody(legacy, 1))
+	if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "a setting HOPS doesn't know") {
+		t.Fatalf("legacy dashboard at today's format: %d %v", code, resp)
 	}
+	assertNothingChanged(t, db, before, "a legacy-shaped PUT")
 }
 
 // The Showcase (previously "view-only") saves through the v3 PUT.
