@@ -344,7 +344,7 @@ func TestStatusNeverCallsClient(t *testing.T) {
 		t.Fatalf("old answer: %+v", r)
 	}
 	c.mu.Lock()
-	c.rec.Error, c.rec.FailedAt = "x", c.now().Add(-time.Hour)
+	c.rec.Error, c.rec.FailedAt, c.rec.Failed = "x", c.now().Add(-time.Hour), true
 	c.mu.Unlock()
 	if r := c.Status(); r.State != StateFailed || !r.Stale {
 		t.Fatalf("old failure: %+v", r)
@@ -445,5 +445,43 @@ func TestAnUnreadOrUnkeptCheckIsSaid(t *testing.T) {
 	}
 	if got := newTestChecker(t, "3.2.0", db, gh, clk).Status(); got.State != StateNewer || got.Unread || got.NotKept {
 		t.Fatalf("after a restart: %+v", got)
+	}
+}
+
+// A kept check whose time is later than now (the computer's clock went back since) is still shown, with its own time,
+// never dropped as "never checked" (R3: what HOPS knows is said, with when it was found).
+func TestAKeptCheckFromTheFutureIsShownWithItsTime(t *testing.T) {
+	db := memDB(t)
+	clk := startClock()
+	later := clk.now().Add(30 * 24 * time.Hour)
+	if err := store.RecordVersionOK(context.Background(), db, later.UnixMilli(), "3.2.1", "https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	r := newTestChecker(t, "3.2.0", db, &fakeGitHub{answer: release("v3.2.1")}, clk).Status()
+	if r.State != StateNewer || r.Latest != "3.2.1" || r.CheckedAt == nil || !r.CheckedAt.Equal(later) {
+		t.Fatalf("a kept check from later than now: %+v", r)
+	}
+	if err := store.RecordVersionFailed(context.Background(), db, later.Add(time.Hour).UnixMilli(), ErrTextTimeout); err != nil {
+		t.Fatal(err)
+	}
+	r = newTestChecker(t, "3.2.0", db, &fakeGitHub{answer: release("v3.2.1")}, clk).Status()
+	if r.State != StateFailed || r.Error != ErrTextTimeout || r.FailedAt == nil || !r.FailedAt.Equal(later.Add(time.Hour)) || !r.Stale {
+		t.Fatalf("a kept failed check from later than now: %+v", r)
+	}
+	// A try made now goes over it, whichever time is later: one that works is the answer, one that fails is said.
+	gh := &fakeGitHub{answer: release("v3.2.2")}
+	c := newTestChecker(t, "3.2.0", db, gh, clk)
+	if r = settle(t, c); r.State != StateNewer || r.Latest != "3.2.2" || r.Error != "" || r.FailedAt != nil || r.Stale {
+		t.Fatalf("a check that worked, after a failed one from later than now: %+v", r)
+	}
+	if err := store.RecordVersionOK(context.Background(), db, later.UnixMilli(), "3.2.1", ""); err != nil {
+		t.Fatal(err)
+	}
+	gh = &fakeGitHub{answer: func(*http.Request) (*http.Response, error) {
+		return nil, &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	}}
+	c = newTestChecker(t, "3.2.0", db, gh, clk)
+	if r = settle(t, c); r.State != StateFailed || r.FailedAt == nil || !r.FailedAt.Equal(clk.now()) || !r.Stale {
+		t.Fatalf("a check that failed, after one that worked from later than now: %+v", r)
 	}
 }

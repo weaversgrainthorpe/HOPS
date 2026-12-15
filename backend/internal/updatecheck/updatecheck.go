@@ -114,13 +114,9 @@ type record struct {
 	CheckedAt time.Time `json:"checkedAt"`
 	Error     string    `json:"error,omitempty"`
 	FailedAt  time.Time `json:"failedAt"`
-}
-
-func (r record) lastTry() time.Time {
-	if r.FailedAt.After(r.CheckedAt) {
-		return r.FailedAt
-	}
-	return r.CheckedAt
+	// Failed: the last try failed (Error, FailedAt). Said by the record, never worked out by comparing the two times:
+	// a time kept before the computer's clock went back is later than a try made since.
+	Failed bool `json:"failed,omitempty"`
 }
 
 // Checker asks GitHub, remembers the answer and says what it means.
@@ -261,8 +257,9 @@ func (c *Checker) startLocked() chan struct{} {
 		at := c.now()
 		if errText == "" {
 			c.rec.Latest, c.rec.URL, c.rec.CheckedAt = latest, page, at
+			c.rec.Error, c.rec.FailedAt, c.rec.Failed = "", time.Time{}, false
 		} else {
-			c.rec.Error, c.rec.FailedAt = errText, at
+			c.rec.Error, c.rec.FailedAt, c.rec.Failed = errText, at, true
 			slog.Warn("couldn't check GitHub for a newer HOPS", "component", "updatecheck", "error", errText)
 		}
 		c.unread = false
@@ -287,7 +284,7 @@ func (c *Checker) resultLocked() Result {
 	if c.running != nil {
 		return r
 	}
-	if !c.rec.FailedAt.IsZero() && c.rec.FailedAt.After(c.rec.CheckedAt) {
+	if c.rec.Failed {
 		at := c.rec.FailedAt
 		r.State, r.Error, r.FailedAt = StateFailed, c.rec.Error, &at
 		r.Stale = r.CheckedAt != nil
@@ -435,12 +432,10 @@ func (c *Checker) load() {
 		rec.Latest, rec.URL, rec.CheckedAt = v.LatestVersion, v.LatestURL, time.UnixMilli(v.LatestKnownAt).UTC()
 	}
 	if v.LastTry == "failed" {
-		rec.Error, rec.FailedAt = v.FailureDetail, time.UnixMilli(v.LastTryAt).UTC()
+		rec.Error, rec.FailedAt, rec.Failed = v.FailureDetail, time.UnixMilli(v.LastTryAt).UTC(), true
 	}
-	// A record from the future (a clock that went back) would block checks: ask again.
-	if rec.lastTry().After(c.now().Add(time.Minute)) {
-		return
-	}
+	// A record later than now (the clock went back since) is kept with its own time, never dropped as "never
+	// checked" (R3); nothing waits on it: Check now's limit is this run's own (lastManual).
 	c.rec = rec
 }
 
