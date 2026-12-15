@@ -63,6 +63,9 @@ func serveSPADisk(w http.ResponseWriter, req *http.Request) {
 		name = path.Join(name, "index.html")
 	}
 	if fi, err := fsys.Stat(name); err != nil || fi.IsDir() {
+		if notFoundBuildFile(w, req, name) {
+			return
+		}
 		name = "index.html" // a SPA route
 	}
 	if path.Base(name) == "index.html" {

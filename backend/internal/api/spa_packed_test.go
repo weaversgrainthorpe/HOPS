@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -58,13 +59,23 @@ func TestSPAServesPackedFiles(t *testing.T) {
 		t.Fatalf("client without gzip: %d %q %q", w.Code, w.Header().Get("Content-Encoding"), w.Body.String())
 	}
 
-	for _, u := range []string{"/", "/settings/icons", "/_app/immutable/missing.js"} {
+	for _, u := range []string{"/", "/settings/icons", "/home"} {
 		w = get(u, "gzip")
 		if w.Code != 200 || w.Body.String() != "<!doctype html><title>HOPS</title>" {
 			t.Errorf("%s: %d %q; want index.html", u, w.Code, w.Body.String())
 		}
-		if u == "/_app/immutable/missing.js" && w.Header().Get("Cache-Control") != "" {
-			t.Errorf("the index.html fallback must not be cached as immutable")
+	}
+
+	// An unknown build file (an old build's chunk, asked for by a page loaded before an upgrade) answers not found,
+	// with the asset policy, as an old picture folder does: never the page with a 200, which the browser's offline
+	// copy would keep for good under a build file's address (they never change).
+	for _, u := range []string{"/_app/immutable/missing.js", "/_app/immutable/entry/start.0ld.js", "/_app/version.json", "/_app/", "/_app"} {
+		w = get(u, "gzip")
+		if w.Code != 404 || strings.Contains(w.Body.String(), "<title>HOPS") || w.Header().Get("Cache-Control") != "" {
+			t.Errorf("%s: %d %q %q; want not found, not the page, not cached", u, w.Code, w.Body.String(), w.Header().Get("Cache-Control"))
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || !strings.Contains(csp, "default-src 'none'") {
+			t.Errorf("%s: CSP %q, want the sandbox asset policy", u, csp)
 		}
 	}
 }

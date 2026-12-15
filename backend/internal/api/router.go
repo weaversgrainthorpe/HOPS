@@ -921,7 +921,8 @@ func (r *Router) serveSPA(w http.ResponseWriter, req *http.Request) {
 	}
 	// HOPS's old picture folders (removed in 3.11: every picture of yours is at /pictures/<sha256>.<ext>) answer not
 	// found, as an unknown picture does (servePictures), never the page with a 200, which a browser's offline copy
-	// would keep under a picture's address. No dashboard address has a second part, so no page is lost.
+	// would keep under a picture's address. No page is lost: icons and backgrounds are first parts HOPS keeps for
+	// itself (configdoc.ReservedDashboardSegments), so no dashboard's address starts with them.
 	if strings.HasPrefix(req.URL.Path, "/icons/") || strings.HasPrefix(req.URL.Path, "/backgrounds/") {
 		setAssetCSP(w)
 		http.NotFound(w, req)
@@ -956,10 +957,26 @@ func serveSPAFromFS(w http.ResponseWriter, req *http.Request, fsys *packedfs.FS)
 		}
 	}
 
+	if notFoundBuildFile(w, req, name) {
+		return
+	}
 	// Unknown path → SPA client-side route. Serve index.html.
 	if fsys.Serve(w, req, "index.html") != nil {
 		http.Error(w, "This HOPS was built without its web pages (index.html is missing).", http.StatusInternalServerError)
 	}
+}
+
+// notFoundBuildFile answers not found, with the asset policy, for a build file (name, slash-separated, unrooted:
+// under _app/) the UI doesn't hold, such as an old build's chunk a page loaded before an upgrade asks for. Never the
+// page with a 200: the browser's offline copy keeps build files for good, as their bytes never change. _app is a first
+// part HOPS keeps for itself (configdoc.ReservedDashboardSegments), so no page is lost. Reports whether it answered.
+func notFoundBuildFile(w http.ResponseWriter, req *http.Request, name string) bool {
+	if name != "_app" && !strings.HasPrefix(name, "_app/") {
+		return false
+	}
+	setAssetCSP(w)
+	http.NotFound(w, req)
+	return true
 }
 
 // statusWriter wraps http.ResponseWriter to capture the status code
