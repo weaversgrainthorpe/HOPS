@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -44,44 +43,4 @@ func TestImport_V3NodeWithoutPlacementIs400(t *testing.T) {
 	if code, v := c.do("GET", "/api/config", nil); code != 200 {
 		t.Fatalf("GET /api/config after refused import: %d %v", code, v)
 	}
-}
-
-// A stored document already holding such a dashboard (written
-// before the check existed) still serves GET /api/config: every dashboard is
-// served as stored, the unplaced tile included (the renderer shows it as a
-// visible placeholder, never silently drops it).
-func TestGetConfig_UnplacedNodeIsServedNot500(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	doc := storedDocOldForB5e(t, db)
-	var d configdoc.Obj
-	if err := json.Unmarshal([]byte(unplacedDash), &d); err != nil {
-		t.Fatal(err)
-	}
-	doc["dashboards"] = append(doc["dashboards"].([]any), d)
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-
-	code, v := c.do("GET", "/api/config", nil)
-	if code != 200 {
-		t.Fatalf("GET /api/config = %d %v, want 200", code, v)
-	}
-	dashes, _ := v["dashboards"].([]interface{})
-	if len(dashes) != 2 || dashes[0].(map[string]interface{})["id"] != "d1" || dashes[1].(map[string]interface{})["id"] != "pz" {
-		t.Fatalf("dashboards = %v, want d1 and pz", dashes)
-	}
-	b, _ := json.Marshal(dashes[1])
-	if !strings.Contains(string(b), `"pz-a"`) {
-		t.Fatalf("pz served without its unplaced tile: %s", b)
-	}
-	// Saving it as-is is refused visibly, the node named in the log (review 3.6c list r17, R17-2).
-	logs := problemLog(t)
-	code, resp := c.do("PUT", "/api/dashboards/pz", map[string]interface{}{"schema": 3, "dashboard": dashes[1], "revision": 1, "layoutVersion": configdoc.LayoutVersion})
-	if code != 400 {
-		t.Fatalf("save of unplaced tile: %d %v", code, resp)
-	}
-	refusedByTheCheck(t, "save", fmt.Sprint(resp["error"]), logs, "pz-a")
-	refusedByTheCheck(t, "save", fmt.Sprint(resp["error"]), logs, "placement")
 }

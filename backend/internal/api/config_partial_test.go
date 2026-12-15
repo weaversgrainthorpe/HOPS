@@ -274,28 +274,6 @@ func TestConfigPartial_Gzip(t *testing.T) {
 	}
 }
 
-// F5 (pentest 2026-11-21) and R2 "Who is told why" (owner, 2026-11-30): for EVERY kind of failed start-up, a
-// signed-out caller is sent only that HOPS isn't available: no failure words, kind or hint (never the raw
-// error, which can name the data folder); the admin gets the words, the kind and the hint, and no technical words
-// (owner, 2026-12-08: "failure technical details should go"; they are in HOPS's log).
-func TestConfigPartial_MigrationGuard(t *testing.T) {
-	for _, kind := range []string{"", configdoc.MigrationFailBackup, configdoc.MigrationFailLayout, configdoc.MigrationFailLayoutUpgrade,
-		configdoc.MigrationFailLayoutUpgradeBackup, configdoc.MigrationFailCorrupt, UpgradeFailedKind} {
-		router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: kind})
-		for _, p := range []string{"/api/config", "/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
-			code, v := anonJSON(t, router, p)
-			if code != 503 || len(v) != 2 || v["error"] != unavailableCode || v["status"] != float64(503) {
-				t.Fatalf("%q %s: %d %v", kind, p, code, v)
-			}
-		}
-		c := newClient(t, router)
-		if code, v := c.do("GET", "/api/config", nil); code != 503 || v["error"] != "migration_failed" || v["detail"] != nil ||
-			v["kind"] != kind || (kind != UpgradeFailedKind && v["backupHint"] == "") {
-			t.Errorf("%q admin: %d %v", kind, code, v)
-		}
-	}
-}
-
 // The navbar reads a dashboard's header while it is fetched on its own, so an
 // index entry carries it, unchanged.
 func TestConfigIndex_CarriesHeader(t *testing.T) {

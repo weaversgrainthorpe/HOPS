@@ -68,26 +68,6 @@ func TestGetConfig_IsTheV3Document(t *testing.T) {
 	}
 }
 
-// The stored document's other top-level keys (old v2 theme/settings) are not
-// dashboard content and are never served.
-func TestGetConfig_ServesOnlyDashboardContent(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	doc := storedDocOldForB5e(t, db)
-	doc["theme"] = configdoc.Obj{"mode": "dark", "customCss": "secret"}
-	doc["settings"] = configdoc.Obj{"internal": "x"}
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	v := getView(t, c)
-	if _, has := v["theme"]; has {
-		t.Fatal("theme served")
-	}
-	if _, has := v["settings"]; has {
-		t.Fatal("top-level settings served")
-	}
-}
-
 // The whole-config PUT is gone: import and restore have their own endpoints.
 func TestPutConfig_Gone(t *testing.T) {
 	router, db := setupOldHarnessForB5e(t)

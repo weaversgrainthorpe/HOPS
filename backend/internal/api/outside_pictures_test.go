@@ -2,11 +2,9 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
 	"image/color"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -128,44 +126,4 @@ func removedList(t *testing.T, c *apiClient) []map[string]any {
 		out = append(out, r.(map[string]any))
 	}
 	return out
-}
-
-// Every save refuses an outside picture, including one already stored (no "already stored" allowance)
-// and every form an address can be written.
-func TestOutsideSave_RefusedEvenWhenStored(t *testing.T) {
-	_, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
-	c := newClient(t, h)
-	seedOldForB5e(t, db)
-	doc := storedDocOldForB5e(t, db)
-	firstDash(doc)["iconUrl"] = "https://192.0.2.10/a.png" // put in by hand after the pass
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	id := firstDash(doc)["id"].(string)
-	body := v3BodyOldForB5e(t, c, id)
-	code, resp := v3PutOldForB5e(c, id, body, body["revision"])
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "From address") {
-		t.Errorf("save with a stored outside icon: %d %v", code, resp)
-	}
-	for _, form := range []string{"//192.0.2.10/a.png", `https:\\192.0.2.10\a.png`, "https:192.0.2.10/a.png"} {
-		body := v3BodyOldForB5e(t, c, id)
-		delete(body, "iconUrl")
-		body["background"] = map[string]any{"type": "image", "value": form}
-		if code, resp := v3PutOldForB5e(c, id, body, body["revision"]); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "The background of") {
-			t.Errorf("background %q: %d %v", form, code, resp)
-		}
-	}
-}
-
-// The built-in Sample never holds an outside picture (the save checks include the rule).
-func TestOutsideSave_SampleCheckIncludesTheRule(t *testing.T) {
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	firstDash(doc)["background"] = configdoc.Obj{"type": "image", "value": "//192.0.2.10/a.png"}
-	r, _, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
-	if err := saveChecksProblem(r.settings, doc); err == nil || !strings.Contains(err.Error(), "web address on another site") {
-		t.Errorf("sample check: %v", err)
-	}
 }

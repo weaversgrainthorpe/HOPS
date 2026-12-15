@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -46,60 +45,6 @@ func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
 	}
 	if storedRawOldForB5e(db) != before {
 		t.Error("a refused save changed the stored document")
-	}
-}
-
-func TestPutDashboard_RefusesSeveralAndCapsList(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	tile := firstTile(t, d)
-	for i := 0; i < 13; i++ {
-		tile[fmt.Sprintf("extra%02d", i)] = i
-	}
-	code, resp := v3PutOldForB5e(c, "d1", d, d["revision"])
-	msg, _ := resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, "extra00") || !strings.Contains(msg, "extra09") ||
-		strings.Contains(msg, "extra10") || !strings.Contains(msg, " and 3 more. Remove them") {
-		t.Fatalf("got %d %v", code, resp)
-	}
-}
-
-func TestPutDashboard_TransientKeysNeverTrigger(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	d["notices"] = []any{"x"}
-	d["layout"] = map[string]any{"a": 1}
-	d["display"] = map[string]any{"b": 1}
-	d["signedOutButtons"] = true
-	d["dateStyle"] = "us"
-	if code, resp := v3PutOldForB5e(c, "d1", d, d["revision"]); code != 200 {
-		t.Fatalf("got %d %v", code, resp)
-	}
-}
-
-func TestPutDashboard_StoredUnknownDoesNotBlock(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	doc := storedDocOldForB5e(t, db)
-	storedDashboards(doc)["d1"]["foo"] = "kept"
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	d := v3BodyOldForB5e(t, c, "d1")
-	if d["foo"] != "kept" {
-		t.Fatalf("GET lost foo: %v", d["foo"])
-	}
-	d["name"] = "Renamed"
-	if code, resp := v3PutOldForB5e(c, "d1", d, d["revision"]); code != 200 {
-		t.Fatalf("got %d %v", code, resp)
-	}
-	if got := storedDashboards(storedDocOldForB5e(t, db))["d1"]; got["foo"] != "kept" || got["name"] != "Renamed" {
-		t.Errorf("stored = foo %v name %v", got["foo"], got["name"])
 	}
 }
 

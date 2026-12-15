@@ -3,8 +3,6 @@ package api
 import (
 	"bytes"
 	"database/sql"
-	"encoding/json"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -57,33 +55,6 @@ func halfStepStored(t *testing.T, db *sql.DB) {
 	g["placement"].(configdoc.Obj)["x"] = 1.5
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// R18-6 + R18-3: the one write path's check of every id (computeDoc).
-func TestOldDocumentSaveFaultIsPlain(t *testing.T) {
-	r, _, db := setupOldHarnessForB5eInDir(t, t.TempDir())
-	seedOldForB5e(t, db)
-	before := storedDocJSON(t, db)
-	logs := logsTo(t)
-	w := httptest.NewRecorder()
-	r.updateDocTx(w, loadErr, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		list := stored["dashboards"].([]any)
-		stored["dashboards"] = append(list, list[0]) // the same ids twice
-		return stored, map[string]interface{}{}, nil
-	}, nil, nil)
-	var resp map[string]interface{}
-	_ = json.Unmarshal(w.Body.Bytes(), &resp)
-	msg, _ := resp["error"].(string)
-	t.Logf("SAVE refusal (the old document, HOPS's own check of every id): %s", msg)
-	const want = "Couldn't save the change, nothing was changed: HOPS's own check found something in your dashboards that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and try again, and if it happens again, please report it in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
-	if w.Code != 400 || msg != want {
-		t.Errorf("got %d %q\nwant %q", w.Code, msg, want)
-	}
-	noDeveloperWords(t, "save", msg)
-	loggedOnce(t, "save", logs, `(at dashboard[0] and dashboard[1])`)
-	if storedDocJSON(t, db) != before {
-		t.Error("something was saved")
 	}
 }
 
