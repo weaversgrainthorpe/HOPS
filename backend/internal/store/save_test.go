@@ -363,6 +363,10 @@ func runRefusals(t *testing.T, cases []refusalCase) {
 			}
 			for _, p := range r.Problems {
 				if strings.HasPrefix(p.Where, tc.where) && strings.Contains(p.Rule, tc.rule) {
+					// The log's detail names the rule and the value (b5f part 10): never blank.
+					if p.Detail == "" {
+						t.Fatalf("the problem %q at %q has no detail for the log", p.Rule, p.Where)
+					}
 					return
 				}
 			}
@@ -433,6 +437,33 @@ func TestCheckRefusals(t *testing.T) {
 		}, `the folder "F"`, "its icon isn't shown anywhere"},
 		{"script name", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "a/b")} }, `the script tile "S"`, "with no slash or backslash"},
 		{"script name spaces", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "   ")} }, `the script tile "S"`, "not only spaces"},
+		{"script no computer", func(d *Dashboard) {
+			sc := script("s", "S", "x")
+			sc.Script.Computer = ""
+			d.Tabs[1].Items = []*Item{sc}
+		}, `the script tile "S"`, "it needs a computer to run on"},
+		{"script no click choice", func(d *Dashboard) {
+			sc := script("s", "S", "x")
+			sc.Script.WhenClicked = ""
+			d.Tabs[1].Items = []*Item{sc}
+		}, `the script tile "S"`, "it needs what clicking it does"},
+		{"dashboard no name", func(d *Dashboard) { d.Name = " " }, "the dashboard", "it needs a name"},
+		{"tile no address", func(d *Dashboard) { d.Tabs[0].Items[1].Link.URL = "" }, `the tile "B"`, "it needs an address"},
+		{"colour background no colour", func(d *Dashboard) { d.Tabs[1].Background = &Background{Kind: BackgroundColour} },
+			`the "Two" tab's background`, "a colour background needs its colour"},
+		{"too many tabs", func(d *Dashboard) {
+			for i := len(d.Tabs); i <= MaxTabs; i++ {
+				d.Tabs = append(d.Tabs, &Tab{ID: fmt.Sprintf("tx%d", i), Name: "T", Items: []*Item{}})
+			}
+		}, `the dashboard "Home"`, "more than 200 tabs"},
+		{"folders too deep", func(d *Dashboard) {
+			f := d.Tabs[0].Items[2]
+			for i := range MaxNestingDepth {
+				in := &Item{ID: fmt.Sprintf("deep%d", i), Kind: KindFolder, Name: "D", Folder: &Folder{Items: []*Item{}}}
+				f.Folder.Items = append(f.Folder.Items, in)
+				f = in
+			}
+		}, `the dashboard "Home"`, "inside each other more than 12 deep"},
 		{"checks on", func(d *Dashboard) { b := true; d.Settings.StatusChecksEnabled = &b }, `the dashboard "Home"`, "not turned on here"},
 	})
 	// The cases decision 4 allows are allowed.

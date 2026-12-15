@@ -53,6 +53,7 @@ func TestSshScriptValidation(t *testing.T) {
 		refLog   = "a dashboard change was refused"
 		readLog  = "dashboard save: unreadable dashboard"
 		leftLog  = "dashboard save: a required setting left out"
+		nameRule = "detail=script_tiles.script_name: 1 to 200 characters, not only spaces, with no slash or backslash (given "
 	)
 	left := func(field string) string {
 		return `Not saved: this page left out a setting HOPS needs ("` + field + `") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`
@@ -64,19 +65,19 @@ func TestSshScriptValidation(t *testing.T) {
 		logHas       string
 	}{
 		{"missing computer", map[string]interface{}{"computer": nil}, left("computer"), leftLog, "field=computer"},
-		{"empty computer", map[string]interface{}{"computer": ""}, refused + `it needs a computer to run on.`, refLog, ""},
+		{"empty computer", map[string]interface{}{"computer": ""}, refused + `it needs a computer to run on.`, refLog, `detail=script_tiles.helper_id: needed (given "")`},
 		{"spaces computer", map[string]interface{}{"computer": "  "}, notPair, refLog, "detail=no helper"},
 		{"computer too long", map[string]interface{}{"computer": strings.Repeat("h", 65)}, notPair, refLog, "detail=no helper " + strings.Repeat("h", 65)},
 		{"computer not a string", map[string]interface{}{"computer": 7}, unread, readLog, "script.computer"},
 		{"signedInOnly yes", map[string]interface{}{"signedInOnly": "yes"}, unread, readLog, "script.signedInOnly"},
-		{"empty action", map[string]interface{}{"action": ""}, badName, refLog, ""},
+		{"empty action", map[string]interface{}{"action": ""}, badName, refLog, nameRule + `"")`},
 		{"missing action", map[string]interface{}{"action": nil}, left("action"), leftLog, "field=action"},
 		{"action not a string", map[string]interface{}{"action": 3}, unread, readLog, "script.action"},
-		{"only spaces", map[string]interface{}{"action": "   "}, badName, refLog, ""},
-		{"only whitespace", map[string]interface{}{"action": "\t\n"}, badName, refLog, ""},
-		{"slash", map[string]interface{}{"action": "a/b"}, badName, refLog, ""},
-		{"backslash", map[string]interface{}{"action": `a\b`}, badName, refLog, ""},
-		{"too long", map[string]interface{}{"action": strings.Repeat("é", 201)}, badName, refLog, ""},
+		{"only spaces", map[string]interface{}{"action": "   "}, badName, refLog, nameRule + "   )"},
+		{"only whitespace", map[string]interface{}{"action": "\t\n"}, badName, refLog, nameRule + `"\t\n")`},
+		{"slash", map[string]interface{}{"action": "a/b"}, badName, refLog, nameRule + "a/b)"},
+		{"backslash", map[string]interface{}{"action": `a\b`}, badName, refLog, nameRule + `a\b)`},
+		{"too long", map[string]interface{}{"action": strings.Repeat("é", 201)}, badName, refLog, nameRule + strings.Repeat("é", 57) + "…)"},
 		{"whenClicked later", map[string]interface{}{"whenClicked": "later"}, refused + `its click choice isn't one HOPS knows; choose another.`, refLog, "given later"},
 		{"stop 0", map[string]interface{}{"stopAfterMinutes": 0}, stopTime, refLog, "given 0"},
 		{"stop 10081", map[string]interface{}{"stopAfterMinutes": 10081}, stopTime, refLog, "given 10081"},

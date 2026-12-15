@@ -5,8 +5,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -170,11 +172,11 @@ func (c *checker) dashboardAll(d *Dashboard, kept map[string]KeptBox) error {
 		return c.err()
 	}
 	if len(d.Tabs) > MaxTabs {
-		c.add(dashWhere(d), boundRule(configdoc.BoundTabs), "")
+		c.add(dashWhere(d), boundRule(configdoc.BoundTabs), boundDetail(configdoc.BoundTabs, len(d.Tabs)))
 		return c.err()
 	}
-	if msg := boundsProblem(d); msg != "" {
-		c.add(dashWhere(d), msg, "")
+	if msg, detail := boundsProblem(d); msg != "" {
+		c.add(dashWhere(d), msg, detail)
 		return c.err()
 	}
 	c.dashboard(d)
@@ -196,33 +198,49 @@ func (c *checker) dashboardAll(d *Dashboard, kept map[string]KeptBox) error {
 	return c.err()
 }
 
-// boundsProblem is the first bound d crosses, in words, or "".
-func boundsProblem(d *Dashboard) string {
+// boundsProblem is the first bound d crosses, in words, with its detail (boundDetail), or "".
+func boundsProblem(d *Dashboard) (msg, detail string) {
 	count := 0
-	var walk func(items []*Item, depth int) string
-	walk = func(items []*Item, depth int) string {
+	var walk func(items []*Item, depth int) configdoc.Bound
+	walk = func(items []*Item, depth int) configdoc.Bound {
 		for _, it := range items {
 			count++
 			if count > MaxDashboardNodes {
-				return boundRule(configdoc.BoundNodes)
+				detail = boundDetail(configdoc.BoundNodes, count)
+				return configdoc.BoundNodes
 			}
 			if depth > MaxNestingDepth {
-				return boundRule(configdoc.BoundDepth)
+				detail = boundDetail(configdoc.BoundDepth, depth)
+				return configdoc.BoundDepth
 			}
 			if it != nil && it.Folder != nil {
-				if msg := walk(it.Folder.Items, depth+1); msg != "" {
-					return msg
+				if b := walk(it.Folder.Items, depth+1); b != configdoc.BoundNone {
+					return b
 				}
 			}
 		}
-		return ""
+		return configdoc.BoundNone
 	}
 	for _, t := range d.Tabs {
 		if t != nil {
-			if msg := walk(t.Items, 1); msg != "" {
-				return msg
+			if b := walk(t.Items, 1); b != configdoc.BoundNone {
+				return boundRule(b), detail
 			}
 		}
+	}
+	return "", ""
+}
+
+// boundDetail is the log's detail (ruleDetail) for a size limit b that a dashboard crosses, given the count reached:
+// "tabs: at most 200 on one dashboard (given 201)". A count stops where the limit was crossed.
+func boundDetail(b configdoc.Bound, given int) string {
+	switch b {
+	case configdoc.BoundTabs:
+		return ruleDetail(fmt.Sprintf("tabs: at most %d on one dashboard", MaxTabs), given)
+	case configdoc.BoundNodes:
+		return ruleDetail(fmt.Sprintf("items: at most %d on one dashboard", MaxDashboardNodes), given)
+	case configdoc.BoundDepth:
+		return ruleDetail(fmt.Sprintf("items: at most %d folders deep", MaxNestingDepth), given)
 	}
 	return ""
 }
@@ -251,7 +269,7 @@ func dashWhere(d *Dashboard) string {
 func (c *checker) dashboard(d *Dashboard) {
 	w := dashWhere(d)
 	if strings.TrimSpace(d.Name) == "" {
-		c.add(w, "it needs a name", "")
+		c.add(w, "it needs a name", colDetail("dashboards", "name", d.Name))
 	}
 	if !strings.HasPrefix(d.Path, "/") || len(d.Path) < 2 || strings.HasPrefix(d.Path, "//") {
 		c.add(w, "its address must start with one / and have something after it, such as /home", "path "+trunc(d.Path))
@@ -376,14 +394,15 @@ func (c *checker) background(where string, b *Background) {
 	switch b.Kind {
 	case BackgroundColour:
 		if b.Color == "" {
-			c.add(w, "a colour background needs its colour", "")
+			c.add(w, "a colour background needs its colour", ruleDetail("background_choices: colour set exactly for a colour background", b.Color))
 		}
 		hidden("image", b.Picture != "")
 		hidden("slideshow backgrounds", len(b.Images) > 0)
 		hidden("fit", b.Fit != "") // its overlay is its own (owner, 2026-11-30: "Allow it, with sliders")
 	case BackgroundPicture:
 		if b.Picture == "" {
-			c.add(w, "an image background needs a background chosen: choose one, or choose another kind", "")
+			c.add(w, "an image background needs a background chosen: choose one, or choose another kind",
+				ruleDetail("background_choices: picture_id set exactly for a picture background", b.Picture))
 		} else {
 			c.pictureRef(w, b.Picture, false)
 		}
@@ -394,10 +413,12 @@ func (c *checker) background(where string, b *Background) {
 		hidden("single background", b.Picture != "")
 		// A slideshow's pictures are "backgrounds" in every word (owner, 2026-11-21, Task 112), as the editor says them.
 		if len(b.Images) == 0 { // the editor's own words (BackgroundSection); never made by the upgrade (what's behind shows)
-			c.add(w, "a slideshow needs at least "+counted.Words(1, "background", "backgrounds")+": add one, or choose another kind", "")
+			c.add(w, "a slideshow needs at least "+counted.Words(1, "background", "backgrounds")+": add one, or choose another kind",
+				ruleDetail("slideshow_pictures: at least 1 on a slideshow", len(b.Images)))
 		}
 		if len(b.Images) > MaxSlides {
-			c.add(w, "a slideshow can hold at most "+counted.Words(MaxSlides, "background", "backgrounds")+"; it has "+counted.Text(len(b.Images)), "")
+			c.add(w, "a slideshow can hold at most "+counted.Words(MaxSlides, "background", "backgrounds")+"; it has "+counted.Text(len(b.Images)),
+				ruleDetail(fmt.Sprintf("slideshow_pictures: at most %d on a slideshow", MaxSlides), len(b.Images)))
 		}
 		for _, ref := range b.Images {
 			c.pictureRef(w, ref, true)
@@ -468,14 +489,15 @@ func (c *checker) item(w string, folder *Item, it *Item) {
 	case it.Script != nil:
 		s := it.Script
 		if s.Computer == "" {
-			c.add(w, "it needs a computer to run on", "")
+			c.add(w, "it needs a computer to run on", colDetail("script_tiles", "helper_id", s.Computer))
 		}
 		if n := utf8.RuneCountInString(s.Action); n < 1 || n > MaxScriptName || strings.TrimSpace(s.Action) == "" ||
 			strings.ContainsAny(s.Action, `/\`) {
-			c.add(w, fmt.Sprintf("its script's name must be 1 to %d characters, not only spaces, with no slash or backslash", MaxScriptName), "")
+			c.add(w, fmt.Sprintf("its script's name must be 1 to %d characters, not only spaces, with no slash or backslash", MaxScriptName),
+				colDetail("script_tiles", "script_name", s.Action))
 		}
 		if s.WhenClicked == "" {
-			c.add(w, "it needs what clicking it does (run, or ask first)", "")
+			c.add(w, "it needs what clicking it does (run, or ask first)", colDetail("script_tiles", "when_clicked", s.WhenClicked))
 		}
 		c.col(w, "script_tiles", "when_clicked", s.WhenClicked)
 		c.col(w, "script_tiles", "stop_after_minutes", s.StopAfterMinutes)
@@ -531,7 +553,7 @@ func (c *checker) link(w, id string, l *Link) {
 	k, stored := c.kept.links[id]
 	switch {
 	case l.URL == "" && !(stored && k.URL == ""):
-		c.add(w, "it needs an address", "")
+		c.add(w, "it needs an address", colDetail("link_tiles", "url", l.URL))
 	case tileAddressRefused(l.URL) && !(stored && k.URL == l.URL):
 		c.add(w, addressRule("address"), trunc(l.URL))
 	}
@@ -547,10 +569,11 @@ func (c *checker) link(w, id string, l *Link) {
 	c.col(w, "link_tiles", "check_timeout_seconds", l.TimeoutSeconds)
 	if l.MustContain != "" {
 		if strings.TrimSpace(l.MustContain) == "" {
-			c.add(w, `its "must contain" text can't be only spaces`, "")
+			c.add(w, `its "must contain" text can't be only spaces`, ruleDetail("link_tiles.check_must_contain: not only spaces", l.MustContain))
 		}
 		if utf8.RuneCountInString(l.MustContain) > MaxMustContain {
-			c.add(w, fmt.Sprintf(`its "must contain" text can be at most %d characters`, MaxMustContain), "")
+			c.add(w, fmt.Sprintf(`its "must contain" text can be at most %d characters`, MaxMustContain),
+				ruleDetail(fmt.Sprintf("link_tiles.check_must_contain: at most %d characters", MaxMustContain), utf8.RuneCountInString(l.MustContain)))
 		}
 	}
 	from := map[int]bool{}
@@ -707,15 +730,37 @@ func colRefusal(table, column string, value any) (rule, detail string) {
 	if rule == "" {
 		return "", ""
 	}
-	return rule, cl.CheckName(table) + " (given " + trunc(fmt.Sprint(valueText(value))) + ")"
+	return rule, ruleDetail(cl.CheckName(table), value)
 }
 
+// ruleDetail is the one form of a refusal's detail for the log: the rule broken, as the schema names it where it
+// has one ("folders.max_cols: from 1 to 12"), and the value given: "folders.max_cols: from 1 to 12 (given 13)".
+func ruleDetail(rule string, given any) string {
+	return rule + " (given " + trunc(fmt.Sprint(valueText(given))) + ")"
+}
+
+// colDetail is ruleDetail for value against table.column's rule; a column with no rule of its own is one a save
+// needs filled in ("needed").
+func colDetail(table, column string, value any) string {
+	if cl, ok := schemaCol(table, column); ok && cl.Rule != "" {
+		return ruleDetail(cl.CheckName(table), value)
+	}
+	return ruleDetail(table+"."+column+": needed", value)
+}
+
+// valueText is a value as a detail shows it: a number as itself, a text as itself unless it is empty or holds a
+// character that isn't printable (a tab, a line break), which is quoted, so a detail is never blank and never breaks
+// a log line.
 func valueText(v any) any {
 	switch x := v.(type) {
 	case *int:
 		return *x
 	case *float64:
 		return *x
+	case string:
+		if x == "" || strings.IndexFunc(x, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+			return strconv.Quote(x)
+		}
 	}
 	return v
 }

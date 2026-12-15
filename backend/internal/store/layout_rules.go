@@ -191,7 +191,9 @@ func checkOverlaps(t *Tab, boxes []box, c *checker) {
 			b := boxes[j]
 			if a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h {
 				if named < 3 {
-					c.add(itemWhere(t, a.it), fmt.Sprintf("it overlaps the %s %q; move one of them", kindWord(b.it.Kind), nameOr(b.it.Name)), "")
+					c.add(itemWhere(t, a.it), fmt.Sprintf("it overlaps the %s %q; move one of them", kindWord(b.it.Kind), nameOr(b.it.Name)),
+						ruleDetail("tab-level items never overlap", fmt.Sprintf("%s at x %d, y %d, %d×%d and %s at x %d, y %d, %d×%d",
+							a.it.ID, a.x, a.y, a.w, a.h, b.it.ID, b.x, b.y, b.w, b.h)))
 					named++
 				} else {
 					c.more++
@@ -203,17 +205,17 @@ func checkOverlaps(t *Tab, boxes []box, c *checker) {
 
 // checkOneOpen: at most one folder open directly inside a folder.
 func checkOneOpen(t *Tab, f *Item, c *checker) {
-	first := ""
+	var first *Item
 	for _, k := range f.Folder.Items {
 		if k == nil || k.Folder == nil || !k.Folder.Open {
 			continue
 		}
-		if first == "" {
-			first = nameOr(k.Name)
+		if first == nil {
+			first = k
 			continue
 		}
 		c.add(itemWhere(t, f), fmt.Sprintf("more than one folder is open inside it (%q and %q); only one can be open, so close one",
-			first, nameOr(k.Name)), "")
+			nameOr(first.Name), nameOr(k.Name)), ruleDetail("at most one open folder inside a folder", first.ID+" and "+k.ID+" open"))
 		return
 	}
 }

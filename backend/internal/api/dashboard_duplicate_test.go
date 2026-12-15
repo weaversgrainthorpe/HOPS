@@ -204,7 +204,8 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 	code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil)
 	// Today's words (reported, b5f part 9: they say "save" for a Duplicate, and not what to do about it).
 	refusedOnTables(t, "over the limit", code, resp, logs, "d1", `Couldn't save the dashboard, nothing was changed: the dashboard `+
-		`"First (Copy)": it has more than 200 tabs, the most one dashboard can have.`, "a dashboard change was refused", "")
+		`"First (Copy)": it has more than 200 tabs, the most one dashboard can have.`, "a dashboard change was refused",
+		"detail=tabs: at most 200 on one dashboard (given 201)")
 	if len(storedByID(t, db)) != 1 {
 		t.Fatal("a refused duplicate wrote something")
 	}

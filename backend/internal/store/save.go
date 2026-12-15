@@ -174,11 +174,11 @@ func (s *saver) run(base int64) error {
 	case exists && revision != base:
 		return &StaleError{Stored: revision, Base: base}
 	}
-	var clash string
-	err = s.q.QueryRowContext(ctx, `SELECT name FROM dashboards WHERE path = ? AND id <> ?`, d.Path, d.ID).Scan(&clash)
+	var clash, clashID string
+	err = s.q.QueryRowContext(ctx, `SELECT name, id FROM dashboards WHERE path = ? AND id <> ?`, d.Path, d.ID).Scan(&clash, &clashID)
 	if err == nil {
 		return refused(dashWhere(d), fmt.Sprintf("the address %s is already used by the dashboard %q; choose another",
-			trunc(d.Path), nameOr(clash)), "")
+			trunc(d.Path), nameOr(clash)), ruleDetail("dashboards.path: one dashboard each", d.Path+", used by "+clashID))
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return failure(saveFailed, "checking the address", err)
 	}
