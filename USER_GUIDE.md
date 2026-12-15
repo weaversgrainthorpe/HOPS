@@ -3883,8 +3883,7 @@ says when it last checked, runs the full check now, which reads every page
 of the file and checks every backup file too. The line beside it says when the last check ran and which
 kind it was (when HOPS started, before a backup, after a save, or Check
 database), and when the last full check ran. After a save that fixes a
-problem, HOPS checks again at once, so its notice goes. A check never changes anything; only
-**Remove them**, under **Outside pictures**, changes something.
+problem, HOPS checks again at once, so its notice goes. A check never changes anything.
 
 What you may see:
 
@@ -3934,23 +3933,17 @@ whole file was read or only a quick check of it), HOPS's tables, the links
 between records, and your saved data (how many dashboards, tabs, folders
 and tiles it checked, how many of the tiles are notes, and how many
 different icons and pictures they show). After **Check database** a fifth
-line, **Outside pictures**, says whether any icon or background is still at a
-web address on another site (*none found*, or how many, listed below the
-result), and a sixth line, **Backups**, says how many backup files it checked and how many are
+line, **Outside pictures**, says *none found* (HOPS holds no pictures from
+other sites), and a sixth line, **Backups**, says how many backup files it checked and how many are
 damaged (for example *23 checked, 1 damaged: it is marked in the list on
 Settings › Backups*). A part that couldn't run says why, and one that wasn't
 run because the file is damaged says so.
 
-**Outside pictures.** HOPS copies pictures in from other sites only when
-older data arrives, so an icon or background still at a web address on
-another site was put in HOPS's database by hand, or by another program. It
-shows HOPS's plain icon, or what's behind it for a background, and a save
-that keeps it is refused. **Check database** lists each one with where it is
-used (each place with **Locate**, and **Edit…** for a tile). **Remove them**
-first shows, in place, exactly what would be removed, with **Cancel**; then
-**Remove them** takes them out of every place (nothing is fetched) and adds
-them to [Pictures HOPS removed](#pictures-hops-removed). One HOPS couldn't
-look for is said as *couldn't check*, never as *none found*.
+**Outside pictures.** HOPS holds no pictures from other sites: when older
+data arrives, it copies each one in or removes it (see [Pictures HOPS
+removed](#pictures-hops-removed)), so **Check database** lists none and there
+is nothing to do. If HOPS couldn't look, the line says *couldn't check*,
+never *none found*.
 
 While a check runs, a bar shows which part it is on (for example
 *Checking your saved data (part 4 of 6)…*), and **Check database** shows
@@ -3980,18 +3973,13 @@ under **Database**).
 
 If HOPS can't finish (for example, the disk is full), it changes nothing and
 a notice says so, and what, if anything, it couldn't undo. It tries once
-more at the next start, and after that never again by itself: the notice
-then says that **Settings › Logs** has the technical reason: fix that (for
-example, free up disk space), then remove the pictures on
-**Settings › Database** with **Check database** and **Remove them** (which
-fetches nothing). If Your backgrounds can't be changed after the rest was
-saved, the list and a notice name the entries left; **Check database** finds
-them. A list HOPS can't read is shown as damaged, with **Delete**; the others
+more at the next start, and after that never fetches them again by itself:
+the ones it still couldn't copy are removed and listed here. A list HOPS can't read is shown as damaged, with **Delete**; the others
 are shown as usual.
 
 The page has one list for each time it happened, newest first: when, and
 what brought it (*When HOPS was updated*, *When a backup was restored*, *When
-"home.json" was imported*, or *With Remove them in Check database*). Each
+"home.json" was imported*). Each
 picture shows its old address (any password or key in it is left out), why
 it was removed, and where it was used (dashboard › tab › folder › tile, a
 background, an icon category or a detector). A place that is still there is
