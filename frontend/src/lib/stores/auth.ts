@@ -119,13 +119,16 @@ let phoneSigningOut = false;
 // once, and leaves only a page that can't work signed out.
 setSessionExpiredHandler(() => {
   const wasSignedIn = get(isAuthenticated);
+  // Read before signing out: that drops the admin's config (forgetSignedInView), and with it the
+  // answer that says whether the gear is shown.
+  const gearShown = !get(signedOutButtonsHidden) || isInstalledApp();
   authUnknown.set(false);
   authFailure.set(null);
   isAuthenticated.set(false);
   mustChangePassword.set(false);
   const narrow = get(phoneScreen);
   if (!narrow) {
-    toast.info(signedOutMessage(!get(signedOutButtonsHidden) || isInstalledApp()));
+    toast.info(signedOutMessage(gearShown));
   } else if (wasSignedIn && !phoneSigningOut) {
     // A narrow screen (Task 92) says exactly one thing, the phone's words: never the gear or /settings,
     // which aren't there. Said only when a session ended here: while signOutPhone runs it says it itself,

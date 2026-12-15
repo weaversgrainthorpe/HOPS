@@ -10,6 +10,11 @@ vi.mock('$lib/utils/api', () => ({
 	// Added to api.ts in v2.0; auth store registers a handler at module
 	// load time, so this mock must accept the call or the import explodes.
 	setSessionExpiredHandler: vi.fn(),
+	// A session that ends reads the signed-out view (forgetSignedInView): left waiting, so it changes
+	// nothing a test looks at.
+	getConfig: vi.fn(() => new Promise(() => {})),
+	getConfigFor: vi.fn(() => new Promise(() => {})),
+	MigrationFailedError: class MigrationFailedError extends Error {},
 	// auth store does `error instanceof LoginError`, so the mock must export
 	// a real class — mirror the shape of the one in api.ts.
 	LoginError: class LoginError extends Error {
@@ -353,6 +358,24 @@ describe('the signed-out toast (a session that ended)', () => {
 		config.set({ format: 0, configRevision: '', dateStyle: 'named', timeZone: 'UTC', dashboards: [], signedOutButtons: true } as never);
 		handler();
 		expect(info).toHaveBeenLastCalledWith(expect.stringContaining('from the gear'));
+		info.mockRestore();
+		config.set(null);
+	});
+
+	// The admin's config is dropped the moment the session ends (forgetSignedInView): the toast must
+	// follow the answer as it was before that, not the empty store after it.
+	it.each([
+		[true, 'from the gear'],
+		[false, '/settings on your HOPS address']
+	])('a signed-in admin whose session ends: signedOutButtons %s names %s', async (shown, words) => {
+		const { config } = await import('./config');
+		const handler = (api.setSessionExpiredHandler as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void;
+		const info = vi.spyOn(toast, 'info');
+		config.set({ format: 0, configRevision: '', dateStyle: 'named', timeZone: 'UTC', dashboards: [], signedOutButtons: shown } as never);
+		isAuthenticated.set(true);
+		mustChangePassword.set(false);
+		handler();
+		expect(info).toHaveBeenLastCalledWith(expect.stringContaining(words));
 		info.mockRestore();
 		config.set(null);
 	});
