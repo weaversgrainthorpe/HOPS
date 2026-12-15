@@ -197,78 +197,21 @@ func run() bool {
 	defer db.Close()
 	backupManager.SetLiveDB(db)
 
-	// The first start of a newer HOPS takes a pinned safety backup before
-	// anything is migrated or converted (Task 199, tenet 9). If it can't be
-	// made, a notice says so for this whole run, the conversions that need it
-	// are refused (below), and the next start tries again.
-	// Not in the look-only preview (dev builds): the old code's database there is the switch's copy, made from the
-	// data the store's upgrade already backed up; a backup of the copy (and its check) is no backup of the data in use.
-	var upgrade upgradeBackup
-	if !api.LookOnly(cfg) {
-		upgrade = takeUpgradeBackup(backupManager, db, version.String())
-	}
-
-	// Bring the tables up to this HOPS's (additive: HOPS can't run without them).
+	// Bring the old code's database up to its tables (additive: the old code can't run without them).
 	if err := database.Migrate(db, dbPath); err != nil {
 		slog.Error("failed to initialize database", "error", err)
 		os.Exit(1)
 	}
 
-	// Create automatic backup on startup. Run async (once the router is up,
-	// so rotation uses the configured retention) so a large DB or slow
-	// filesystem doesn't block server boot. A failure is recorded by the
-	// backup manager and shown to the admin as a notice until a backup
-	// succeeds; success is logged at INFO.
-	startupBackup := func() error {
-		path, err := backupManager.CreateBackupWithDB(db, database.StartupReason)
-		if err != nil {
-			return err
-		}
-		slog.Info("startup backup created", "component", "backup", "path", path)
-		return nil
-	}
-
-	// Bring the stored config to this build's form (archived + verified,
-	// all-or-nothing). Before anything is converted a protected backup is
-	// taken, so it holds the data as it was (the rollback path to v2.2.1 for
-	// HOPS 2 data, to 3.1.0 for a 3.0/3.1 layout); rotation never deletes it
-	// (see DEPLOY.md). At an upgrade it is the safety backup taken above,
-	// "pre-upgrade-to-<release>", before the tables changed. If that backup fails nothing is converted. A bad
-	// document is NOT fatal: the failure is logged at ERROR and handed to the
-	// router so the UI can say so, and the next start tries again.
-	preMigrationBackup := preMigrationBackupFunc(backupManager, db, upgrade, version.String())
-	if api.LookOnly(cfg) {
-		// The copy is converted as it is: the data in use is the tables', backed up before the store's upgrade.
-		preMigrationBackup = func(string) error { return nil }
-	}
-	migration, backedUp, err := configdoc.MigrateWithBackup(db, preMigrationBackup)
+	// The old code's copy of the stored config, brought to this build's form. It takes no backup and starts no
+	// pass of its own (phase 3.12 b4a): the data in use is the tables', and the store's upgrade took the safety
+	// backup before it changed anything, recorded the HOPS that now runs on the data, and added the 3.2 Sample once
+	// (upgradeAtStart; what it couldn't add is SampleAddProblem). A bad document is NOT fatal: the failure is
+	// handed to the router, as before.
+	migration, _, err := configdoc.MigrateWithBackup(db, func(string) error { return nil })
 	if err != nil {
 		slog.Error("config migration could not run", "error", err)
 		os.Exit(1)
-	}
-	// This HOPS has now run on the data (not after a failed safety backup:
-	// the next start tries again).
-	if !api.LookOnly(cfg) {
-		recordVersionRan(backupManager, db, upgrade, version.String())
-	}
-
-	// HOPS 3.2 adds its sample dashboards once to data that already has a
-	// config (a fresh install was seeded with them): only on data in this
-	// build's form. A failure adds nothing; it is shown as a notice (below)
-	// and the next start tries again.
-	var sampleAddErr error
-	// Not after a failed safety backup before the upgrade either: that start changes no data (Task 199). Nor in
-	// the look-only preview (dev builds; owner, 2026-11-30): the store's upgrade brought the data over, and an
-	// added Sample would show on old-code screens only.
-	if !migration.Failed && upgrade.Err == nil && !api.LookOnly(cfg) {
-		added, err := database.AddSampleOnce(db)
-		switch {
-		case err != nil:
-			slog.Error("could not add the 3.2 sample dashboards; the next start tries again", "component", "config", "error", err)
-			sampleAddErr = err
-		case added.Added:
-			slog.Info("added the 3.2 sample dashboards (once)", "component", "config", "dashboards", added.Names)
-		}
 	}
 
 	// The settings: the one settings row of the new storage, read into memory once (store.LiveSettings). A
@@ -360,10 +303,7 @@ func run() bool {
 	// open does): only the start-page notice, which needs the address HOPS listens on, comes later (openServing;
 	// review 3.6c list r3, P1).
 	apiRouter.SetUpgradeOutcome(upgradeOutcome)
-	if upgradeOutcome.SampleAddProblem != nil { // the store's add (the old add above doesn't run beside it)
-		sampleAddErr = upgradeOutcome.SampleAddProblem
-	}
-	apiRouter.SetSampleAddProblem(sampleAddErr)
+	apiRouter.SetSampleAddProblem(upgradeOutcome.SampleAddProblem) // the store's add (upgradeAtStart)
 	apiRouter.SetStatusHealth(statusChecker.Health)
 	apiRouter.SetSyslog(syslogSender)
 	apiRouter.SetLinkScanner(statusChecker)
@@ -382,38 +322,24 @@ func run() bool {
 			slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
 		}
 	}
-	// The safety backup before an upgrade (or a conversion) made at this start
-	// is this start's backup: one upgrade makes one. An existing copy reused
-	// isn't (review 1, M1): the start-up backup is still made.
-	// Not in the look-only preview (dev builds; owner, 2026-11-30): nothing can change there, and the store's
-	// upgrade took the safety backup before the upgrade; its clean-ups wait too (api.NewRouter), so it deletes
-	// no backup. The banner on Settings says changes are switched off.
-	if api.LookOnly(cfg) {
-		// The preview's data is in the new tables: its start-up backup is the backup service's (phase 3.6a), made
-		// in the background like the old one, and shown on Settings › Backups if it fails.
-		backups := store.SharedBackups(storeDB, cfg.DataDir)
-		switch {
-		case fromSettings:
-			// Restart HOPS changes no data: no start-up backup (logged above).
-		case backups.MadeSinceStart(store.BackupBeforeUpgrade):
-			slog.Info("the safety backup before the upgrade is this start's backup", "component", "backup")
-		default:
-			backups.MarkStartupPending()
-			go func() {
-				made, err := backups.Make(context.Background(), store.BackupStartup, "")
-				if err != nil {
-					slog.Warn("failed to create startup backup", "component", "backup", "error", err)
-					return
-				}
-				slog.Info("startup backup created", "component", "backup", "name", made.Backup.FileName)
-			}()
-		}
-	} else if !(upgrade.Made || (backedUp && upgrade.Reason == "")) && !fromSettings {
-		backupManager.MarkStartupBackupPending() // the Backups page says a backup is being made now
+	// The start-up backup is the backup service's (the tables'; phase 3.6a), made in the background and shown on
+	// Settings › Backups if it fails. The safety backup before an upgrade made at this start is this start's backup:
+	// one upgrade makes one.
+	backups := store.SharedBackups(storeDB, cfg.DataDir)
+	switch {
+	case fromSettings:
+		// Restart HOPS changes no data: no start-up backup (logged above).
+	case backups.MadeSinceStart(store.BackupBeforeUpgrade):
+		slog.Info("the safety backup before the upgrade is this start's backup", "component", "backup")
+	default:
+		backups.MarkStartupPending()
 		go func() {
-			if err := startupBackup(); err != nil {
+			made, err := backups.Make(context.Background(), store.BackupStartup, "")
+			if err != nil {
 				slog.Warn("failed to create startup backup", "component", "backup", "error", err)
+				return
 			}
+			slog.Info("startup backup created", "component", "backup", "name", made.Backup.FileName)
 		}()
 	}
 

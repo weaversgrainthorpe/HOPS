@@ -402,14 +402,9 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 		count, unusable := settingsSvc.Int(settings.KeyBackupCount), settingUnusable(settingsSvc, settings.KeyBackupCount)
 		return database.RetentionPolicy{Count: count, Unusable: unusableWordsIf(unusable, count)}
 	})
-	if LookOnly(cfg) {
-		// The look-only preview deletes no backup (lookonly_dev.go): its clean-ups wait for good.
-		backupManager.SetCleanupWait(time.Now().AddDate(100, 0, 0))
-	} else {
-		// A normal start: the settings are read, so start-up's hold on the automatic clean-ups
-		// (cmd/hops openBackupManager) is released. Nothing waits on a new install.
-		backupManager.SetCleanupWait(time.Time{})
-	}
+	// The settings are read, so start-up's hold on the old manager's automatic clean-ups (cmd/hops
+	// openBackupManager) is released, until the tables hold the backups: then it holds for good (SetStore).
+	backupManager.SetCleanupWait(time.Time{})
 
 	// The attic sweep reads what the running app references.
 	backupManager.SetLiveDB(db)
@@ -477,65 +472,19 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 		}
 	})
 
-	// The old code's dismissed notices and armed lists: not on the new tables' path (notices_tables.go, phase 3.6c),
-	// whose notices are the store's and whose upgrade lists every change itself.
-	oldNotices := !tablesHoldData(cfg)
-	if oldNotices {
-		r.notices.load(db) // a failure is logged and retried on GET /api/config
-	}
 	r.checkSample()                 // a bad built-in Sample is a sticky notice (sample_check.go)
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
 	r.checkIconSetCategories(iconsets.CheckCategories)
-	// The old code's passes over its own icons folder and backgrounds list: not while the new tables hold the data
-	// (the upgrade removed those files, and the pictures are the store's: review S10).
-	if oldNotices {
-		// 3.2: the background category "Uploaded" becomes "Uploads"; a failure is a notice (backgrounds_rename.go).
-		if err := r.renameUploadedBackgroundCategory(); err != nil {
-			slog.Error("could not rename the Uploaded background category", "component", "backgrounds", "error", err)
-			r.bgRenameErr = err
-		}
-		r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
-		r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
-	}
-	// Task 195: when old data has arrived (an upgrade, a restore), each picture at an outside address is
-	// copied in once or removed, before HOPS serves a page (bounded: outsideBgBudget, outsideIconBudget);
-	// never again by itself. What was removed is listed, and the admin's notice links to the list.
-	// Not in the look-only preview (dev builds, lookonly_dev.go): the store's upgrade made the one try (tenet 10).
-	if !migration.Failed && !LookOnly(cfg) {
-		r.outsidePicturesAtStart()
-		r.storedKeysOnce() // Task 166: addresses older imports brought in with a password or key: one notice
-	}
-	if len(migration.SizeChanges) > 0 && oldNotices {
-		// Name each tile's dashboard from the migrated document; if it cannot
-		// be read the dashboard id stands in (the notice is never dropped).
-		doc, err := configdoc.Load(db)
-		if err != nil {
-			slog.Error("notices: cannot read config to name normalised tiles' dashboards", "component", "api", "error", err)
-		}
-		r.sizeNotes.add(sizeNoteItems(migration.SizeChanges, doc)...)
-		r.armList(&r.sizeNotes) // kept until dismissed, across restarts
-	}
-	r.v2Notes.set(v2GlobalLines(migration.V2Globals, v2FromUpgrade()))
-	// Folders the move to 3.2 made bigger (room for the folders inside them to open): said, never log-only.
+	// None of the old code's own start-up passes runs here, whatever database it was handed (phase 3.12 b4a): each
+	// has its own on the tables. The store's upgrade and start-up tidy deal with the icons folder and the
+	// backgrounds list (files left over or without a library row, the 3.2 rename of "Uploaded" to "Uploads"), copy
+	// each outside picture in once (tenet 10) and list what the old migration's notices said (stored keys, tiles set
+	// to Medium, folders made bigger, HOPS 2's settings); the notices are the store's (notices_tables.go); the check
+	// at start is the tables' (SetUpgradeOutcome, startTablesCheck).
 	r.grownNotes.prefix = noticeFoldersGrownPrefix
 	r.grownNotes.lead = grownLead
-	if len(migration.LayoutUpgrade.FoldersGrown) > 0 && oldNotices {
-		doc, err := configdoc.Load(db)
-		if err != nil {
-			slog.Error("notices: cannot read config to name the folders made bigger", "component", "api", "error", err)
-		}
-		r.grownNotes.add(grownNoteItems(migration.LayoutUpgrade.FoldersGrown, doc)...)
-		r.armList(&r.grownNotes) // kept until dismissed, across restarts
-	}
-
-	// Task 169: the database check at every start (the file, the links, HOPS's
-	// own data), after the start-up passes above and before serving: it waits
-	// up to startCheckWait, then carries on while HOPS serves (db_check.go).
 	backupManager.SetDataChecker(r.checkStoredData)
 	backupManager.SetOutsideChecker(r.checkOutsideForDatabase) // Check database's outside pictures (Task 195)
-	if !tablesHoldData(cfg) {
-		r.startDatabaseCheck() // on the new tables, the check at start is the store's (SetUpgradeOutcome; phase 3.6d)
-	}
 
 	// Retention also runs once a day, so a lowered number takes effect even
 	// when no new backup is taken. A failure is recorded as a notice.

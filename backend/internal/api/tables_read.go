@@ -64,12 +64,19 @@ const UpgradeFailedKind = "upgrade"
 // as its problems are, never only drawn as the plain icon.
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
+	// The backups are the tables' (backups_tables.go): the old manager's clean-ups never run beside theirs, in the one
+	// backups folder, as it knows no pin of the tables and would delete files they still list (phase 3.12 b4a; it
+	// was held only in the look-only preview before).
+	r.backupManager.SetCleanupWait(oldCleanupsNever())
 	// The GitHub version check keeps its last answer in hops.db's version_check row. Made here, before main.go
 	// gives it its client (SetVersionCheckClient).
 	r.versionCheck = updatecheck.New(version.String(), db)
 	r.startBackups()
 	r.devMintHelperCode() // -tags dev only (--test-helper-code-file), in the tables; nothing in a release build
 }
+
+// oldCleanupsNever is the old manager's clean-up hold once the tables hold the backups: for good.
+func oldCleanupsNever() time.Time { return time.Now().AddDate(100, 0, 0) }
 
 // SetUpgradeOutcome hands the router what start-up's upgrade did. A failure stops every dashboard read and
 // write on the start-up page, as a failed migration does (migrationGuard).

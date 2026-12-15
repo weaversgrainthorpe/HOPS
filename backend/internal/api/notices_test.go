@@ -73,6 +73,7 @@ func restartRouter(t *testing.T, db *sql.DB) http.Handler {
 	svc := testLiveSettings(t, nil, nil)
 	cfg := &config.Config{DataDir: t.TempDir()}
 	r, h := NewRouter(db, restartSignIns(t, svc), cfg, svc, time.Now(), testOrchestrator(t, svc), migration)
+	runOldStartPasses(r, migration)   // the tests of the old code's own areas (old_start_passes_test.go)
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
 	return h
 }
