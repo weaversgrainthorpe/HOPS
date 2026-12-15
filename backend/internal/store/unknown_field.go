@@ -19,8 +19,8 @@ func UnknownField(raw []byte) (field, where string, ok bool) {
 }
 
 // MissingField finds the first field the model marks `wire:"required"` (a yes/no that is always stored, decision 5,
-// whose absent can't be told from false) that raw leaves out, and says where, as UnknownField does. A save that
-// leaves one out is refused: it is never read as false.
+// whose absent can't be told from false) that raw leaves out or sends as null, and says where, as UnknownField does.
+// A save that leaves one out is refused: it is never read as false, empty or no tabs (an empty list is a value).
 func MissingField(raw []byte) (field, where string, ok bool) {
 	var v any
 	if json.Unmarshal(raw, &v) != nil {
@@ -59,7 +59,8 @@ func unknownIn(v any, t reflect.Type, where string, tab, item map[string]any, mi
 	collect(t, fields)
 	if missing {
 		for _, name := range requiredOf(t) {
-			if _, ok := obj[name]; !ok {
+			// null is left out too: Go reads it as empty, so "tabs": null would save a dashboard with nothing on it.
+			if x, ok := obj[name]; !ok || x == nil {
 				return name, where, true
 			}
 		}

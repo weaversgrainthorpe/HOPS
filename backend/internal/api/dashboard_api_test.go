@@ -350,40 +350,50 @@ func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
 	}
 }
 
-// A body that is not a whole dashboard is refused with the reason, and the
-// stored dashboard is untouched: an index entry saved over it would replace
-// its content with nothing.
+// A body that is not a whole dashboard is refused with the reason, and the stored dashboard is untouched: a save
+// with no tabs, or "tabs": null, would replace its content with nothing (released 3.1 refused both). On the tables
+// both are refused as a setting left out, saying nothing was saved and what to do; a "partial" mark is a setting
+// HOPS doesn't know. The same holds for Save as new. An empty list of tabs is a whole (empty) dashboard, as in 3.1.
 func TestPutDashboard_RefusesLessThanAWholeDashboard(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	var before string
-	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
+	seed(t, db)
+	before := tablesDump(t, db)
 
-	noTabs := v3BodyOldForB5e(t, c, "d1")
+	leftOut := `Not saved: this page left out a setting HOPS needs ("tabs") on the dashboard; reload the page, then make your change again.`
+	noTabs := v3Body(t, c, "d1")
 	delete(noTabs, "tabs")
-	nullTabs := v3BodyOldForB5e(t, c, "d1")
+	nullTabs := v3Body(t, c, "d1")
 	nullTabs["tabs"] = nil
-	marked := v3BodyOldForB5e(t, c, "d1")
+	marked := v3Body(t, c, "d1")
 	marked["partial"] = true
-	for name, body := range map[string]map[string]interface{}{"no tabs": noTabs, "null tabs": nullTabs, "partial": marked} {
-		logs := problemLog(t)
-		code, resp := v3PutOldForB5e(c, "d1", body, 1)
-		if code != 400 {
-			t.Errorf("%s: got %d %v", name, code, resp)
+	for _, x := range []struct {
+		name string
+		body map[string]any
+		want string
+	}{
+		{"no tabs", noTabs, leftOut},
+		{"null tabs", nullTabs, leftOut},
+		{"partial", marked, `Not saved: this page sent a setting HOPS doesn't know ("partial") on the dashboard; reload the page, then make your change again.`},
+	} {
+		code, resp := v3Put(c, "d1", x.body, x.body["revision"])
+		if code != 400 || resp["error"] != x.want {
+			t.Errorf("%s: got %d %v, want 400 %q", x.name, code, resp, x.want)
 		}
-		refusedByTheCheck(t, name, fmt.Sprint(resp["error"]), logs, "not a whole dashboard")
-	}
-	var after string
-	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&after)
-	if before != after {
-		t.Error("config row changed")
+		code, resp = c.do("POST", "/api/dashboards", saveAsNewBody(x.body))
+		if code != 400 || resp["error"] != x.want {
+			t.Errorf("%s, save as new: got %d %v, want 400 %q", x.name, code, resp, x.want)
+		}
+		assertNothingChanged(t, db, before, x.name)
 	}
 
 	// An empty dashboard is a whole dashboard.
-	empty := v3BodyOldForB5e(t, c, "d1")
-	empty["tabs"] = []interface{}{}
-	if code, resp := v3PutOldForB5e(c, "d1", empty, 1); code != 200 {
+	empty := v3Body(t, c, "d1")
+	empty["tabs"] = []any{}
+	if code, resp := v3Put(c, "d1", empty, empty["revision"]); code != 200 {
 		t.Fatalf("tabs: [] refused: %d %v", code, resp)
+	}
+	if tabs := wireOf(t, c.h, c.token, "d1")["tabs"].([]any); len(tabs) != 0 {
+		t.Fatalf("tabs: [] saved %d tabs", len(tabs))
 	}
 }

@@ -49,3 +49,22 @@ func TestMissingFieldSaysWhere(t *testing.T) {
 		t.Error("a folder that says showTitle false was said to leave it out")
 	}
 }
+
+// A required field sent as null is left out (Go reads null as empty, so "tabs": null would save a dashboard with no
+// tabs, and "items": null a tab or folder with nothing in it); an empty list is a value, as released 3.1 had it.
+func TestMissingFieldNullIsLeftOut(t *testing.T) {
+	for _, c := range []struct{ raw, field, where string }{
+		{`{"id":"d","name":"D","path":"/d","position":0,"revision":1,"adminOnly":false,"tabs":null}`, "tabs", "the dashboard"},
+		{`{"id":"d","name":"D","path":"/d","position":0,"revision":1,"adminOnly":false,"tabs":[{"id":"t","name":"Main",
+			"stopsStatusChecks":false,"items":null}]}`, "items", `the "Main" tab`},
+		{`{"id":"d","name":null,"path":"/d","position":0,"revision":1,"adminOnly":false,"tabs":[]}`, "name", "the dashboard"},
+	} {
+		field, where, ok := MissingField([]byte(c.raw))
+		if !ok || field != c.field || where != c.where {
+			t.Errorf("%s: got %q %q %v, want %q on %s", c.raw, field, where, ok, c.field, c.where)
+		}
+	}
+	if f, w, ok := MissingField([]byte(`{"id":"d","name":"D","path":"/d","position":0,"revision":1,"adminOnly":false,"tabs":[]}`)); ok {
+		t.Errorf("tabs [] (an empty dashboard) was said to leave out %q on %s", f, w)
+	}
+}
