@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -92,6 +93,10 @@ func TestSecurityHeadersOnRepresentativeRoutes(t *testing.T) {
 			t.Errorf("%s: Permissions-Policy = %q", label, pp)
 		}
 		checkAppCSP(t, label, w.Header().Get("Content-Security-Policy"))
+		// HOPS's own mark: a 502/503/504 without it came from a proxy in front (the offline copy then answers).
+		if got := w.Header().Get(safemode.AnswerHeader); got != "1" {
+			t.Errorf("%s: %s = %q, want 1", label, safemode.AnswerHeader, got)
+		}
 	}
 }
 

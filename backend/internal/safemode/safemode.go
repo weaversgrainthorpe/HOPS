@@ -181,6 +181,11 @@ const (
 	sessionLifetime = 12 * time.Hour
 )
 
+// AnswerHeader marks every answer HOPS gives (its own server, this page and the updating page), as "1". A
+// browser's offline copy (frontend lib/utils/swCache.ts, HOPS_ANSWER_HEADER) takes a 502, 503 or 504 without it as
+// a proxy in front saying HOPS is down, and answers from its kept copy; HOPS's own 503 is passed on.
+const AnswerHeader = "X-HOPS"
+
 // Handler answers every request with 503. Only the signed-in admin is told why HOPS can't start (owner,
 // 2026-11-30, R2 "Who is told why"; "Read-only sign-in"): anyone else sees only that HOPS isn't available, and
 // a Sign in. The sign-in checks the admin's password in a private copy of the database e.DB names (CheckAdmin:
@@ -237,6 +242,7 @@ func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
 		return err == nil && c.Value != "" && subtle.ConstantTimeCompare([]byte(c.Value), []byte(sent)) == 1
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(AnswerHeader, "1")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Retry-After", "60")
 		w.Header().Set("X-Content-Type-Options", "nosniff")

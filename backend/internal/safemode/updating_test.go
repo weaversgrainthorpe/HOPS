@@ -37,6 +37,10 @@ func TestUpdatingPageAnswersEveryPath(t *testing.T) {
 		if rec.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("%s: may be cached", p)
 		}
+		// HOPS's own 503, marked as HOPS's: the browser's offline copy passes it on (a proxy's has no mark).
+		if rec.Header().Get(AnswerHeader) != "1" {
+			t.Fatalf("%s: not marked as HOPS's answer", p)
+		}
 		for _, want := range []string{
 			"<title>HOPS is updating</title>",
 			"<h1>HOPS is updating</h1>",

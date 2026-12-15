@@ -30,6 +30,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -918,6 +919,14 @@ func (r *Router) serveSPA(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 		return
 	}
+	// HOPS's old picture folders (removed in 3.11: every picture of yours is at /pictures/<sha256>.<ext>) answer not
+	// found, as an unknown picture does (servePictures), never the page with a 200, which a browser's offline copy
+	// would keep under a picture's address. No dashboard address has a second part, so no page is lost.
+	if strings.HasPrefix(req.URL.Path, "/icons/") || strings.HasPrefix(req.URL.Path, "/backgrounds/") {
+		setAssetCSP(w)
+		http.NotFound(w, req)
+		return
+	}
 	if serveSPADev(w, req) {
 		return
 	}
@@ -1067,13 +1076,14 @@ func (r *Router) corsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// securityHeadersMiddleware adds the browser security headers (csp.go) to
-// every response. Asset handlers (servePictures/servePresets/
+// securityHeadersMiddleware adds the browser security headers (csp.go) and
+// HOPS's own mark (safemode.AnswerHeader) to every response. Asset handlers (servePictures/servePresets/
 // serveDashboardIcons) then overwrite the CSP with the stricter setAssetCSP
 // sandbox policy.
 func (r *Router) securityHeadersMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		setSecurityHeaders(w, withOwnHostImages(r.appCSP, req, r.imgSrcPorts()))
+		w.Header().Set(safemode.AnswerHeader, "1") // HOPS's own answer, a 503 included (safemode.AnswerHeader)
 		next.ServeHTTP(w, req)
 	})
 }

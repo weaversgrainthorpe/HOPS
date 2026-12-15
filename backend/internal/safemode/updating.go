@@ -62,6 +62,7 @@ var updatingPage = template.Must(template.New("updating").Parse(`<!doctype html>
 // is HOPS's clock.
 func UpdatingHandler(started time.Time, now func() time.Time) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(AnswerHeader, "1")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Retry-After", updatingReloadSeconds)
 		w.Header().Set("X-Content-Type-Options", "nosniff")

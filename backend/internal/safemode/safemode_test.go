@@ -157,6 +157,12 @@ func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 		DB:    db,
 	}
 	h := Handler(u, Options{})
+	// HOPS's own unavailable page, marked as HOPS's: the browser's offline copy passes it on (a proxy's has no mark).
+	for _, path := range []string{"/", "/api/config"} {
+		if rec := get(t, h, path, nil); rec.Code != http.StatusServiceUnavailable || rec.Header().Get(AnswerHeader) != "1" {
+			t.Fatalf("%s: %d, %s = %q", path, rec.Code, AnswerHeader, rec.Header().Get(AnswerHeader))
+		}
+	}
 	page := get(t, h, "/", signIn(t, h, "the-admin-password")).Body.String()
 	if !strings.Contains(page, "HOPS found its data somewhere else.") ||
 		strings.Contains(page, "A restore was interrupted") || !strings.Contains(page, "--data /srv/old/data") {

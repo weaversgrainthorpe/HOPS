@@ -25,6 +25,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -345,6 +346,10 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 		if w.Code != http.StatusServiceUnavailable || got["error"] != "migration_failed" {
 			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
 		}
+		// HOPS's own 503, marked as HOPS's: the browser's offline copy passes it on, never a kept copy over it.
+		if w.Header().Get(safemode.AnswerHeader) != "1" {
+			t.Fatalf("%s %s: HOPS's 503 not marked as HOPS's", c.method, c.path)
+		}
 	}
 	for _, path := range []string{"/api/backups", "/api/health", "/api/auth/check"} {
 		if code, body, _ := getJSON(t, h, path, session); code != http.StatusOK {
@@ -582,6 +587,22 @@ func TestOldPictureFoldersAreNotServed(t *testing.T) {
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, f.path, nil))
 		if ct := w.Header().Get("Content-Type"); strings.HasPrefix(ct, "image/") || bytes.Equal(w.Body.Bytes(), pngBytes(t)) {
 			t.Fatalf("%s was served as a picture: %d %s", f.path, w.Code, ct)
+		}
+		// Not found, as an unknown picture is (servePictures): never the page with a 200, which a browser's offline
+		// copy would keep under a picture's address.
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s: %d, want 404", f.path, w.Code)
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || !strings.Contains(csp, "default-src 'none'") {
+			t.Fatalf("%s: CSP %q, want the sandbox asset policy", f.path, csp)
+		}
+	}
+	// With nothing left in the old folders, the same.
+	for _, p := range []string{"/icons/gone.png", "/backgrounds/gone.jpg", "/icons/", "/backgrounds/"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, p, nil))
+		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "<html") {
+			t.Fatalf("%s: %d %q, want 404 and no page", p, w.Code, w.Header().Get("Content-Type"))
 		}
 	}
 }
