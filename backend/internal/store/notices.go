@@ -59,7 +59,16 @@ type NoticeKind struct {
 	Info bool
 	// Inline: its list's lines are part of its words (a sentence each), not shown as a list of their own.
 	Inline bool
+	// PicturesRemoved: it tells that HOPS removed pictures (they are on Settings › Database › Removed pictures), so
+	// it links there and the admin is told at sign-in (Task 195).
+	PicturesRemoved bool
 }
+
+// RemovedPicturesHref is Settings › Database › Removed pictures, where every picture HOPS removed is listed.
+const RemovedPicturesHref = "/settings/database/removed-pictures"
+
+// removedPicturesLink is the link a notice that tells of removed pictures shows after its words.
+var removedPicturesLink = NoticeLink{Href: RemovedPicturesHref, Label: removedPicturesPlace}
 
 // The facts a notice's list holds (NoticeItem.Kind): a picture a restore found missing, by the icon or background
 // that uses it (Subject: its name; Detail: the file's name, and why it couldn't be looked for, kept with the notice
@@ -172,13 +181,13 @@ var noticeKinds = map[string]NoticeKind{
 	"pictures-removed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "Some pictures couldn't be kept" + removalEventWords(n.Subject) + inBrackets(n.When) + ". See which, and where they were used, " +
 			"on Settings › Database › Removed pictures"
-	}},
+	}, PicturesRemoved: true},
 	// An import's list (Subject: the file's name as the list records it): one notice per file name, gone with the last
 	// list from that file (DeleteRemoval; phase 3.9 b12y).
 	ImportPicturesRemovedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "Some pictures couldn't be kept when " + importedFileWords(n.Subject) + " was imported" + inBrackets(n.When) +
 			". See which, and where they were used, on Settings › Database › Removed pictures"
-	}},
+	}, PicturesRemoved: true},
 	"picture-not-removed": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS couldn't delete a picture file" + inBrackets(joined(n.Subject, n.When)) + " that nothing uses any more. Delete it on " +
 			"Settings › Backups"
@@ -460,6 +469,11 @@ type ShownNotice struct {
 	// ("" when none was written yet).
 	Report     bool
 	ReportFile string
+	// PicturesRemoved: it tells that HOPS removed pictures still listed on Settings › Database › Removed pictures (a
+	// kind that says so, or a report whose upgrade or restore removed some: ItemPicturesRemoved); Link is then that
+	// list (Task 195: the admin is told at sign-in, with a way there).
+	PicturesRemoved bool
+	Link            *NoticeLink
 }
 
 // noticeDetailLog is the log message of a notice's technical side (LogNoticeDetail).
@@ -618,11 +632,56 @@ FROM notices ORDER BY raised_at, id`)
 		if ok {
 			out[i].Known, out[i].About, out[i].Info, out[i].Inline = true, k.About, k.Info, k.Inline
 			out[i].Words = k.Words(out[i])
+			out[i].PicturesRemoved = out[i].PicturesRemoved || k.PicturesRemoved
 		} else {
 			out[i].Words = unknownKindWords(out[i].Kind, out[i].When)
 		}
 	}
+	if err := stillListed(ctx, q, out); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].PicturesRemoved {
+			l := removedPicturesLink
+			out[i].Link = &l
+		}
+	}
 	return out, nil
+}
+
+// stillListed: a report says pictures were removed only while Settings › Database › Removed pictures still lists some
+// from its kind of event (an upgrade's, a restore's); once the admin has deleted those lists, there is nothing to see.
+// (An import's notice goes with its file's last list: DeleteRemoval.)
+func stillListed(ctx context.Context, q querier, ns []ShownNotice) error {
+	asked := false
+	for _, n := range ns {
+		asked = asked || (n.PicturesRemoved && n.Report)
+	}
+	if !asked {
+		return nil
+	}
+	events := map[string]bool{}
+	if err := eachRow(ctx, q, `SELECT DISTINCT event FROM picture_removals`, func(s scanner) error {
+		var e string
+		if err := s.Scan(&e); err != nil {
+			return err
+		}
+		events[e] = true
+		return nil
+	}); err != nil {
+		return failure(noticeReadFailed, "reading which removed-pictures lists there are", err)
+	}
+	for i, n := range ns {
+		if !n.PicturesRemoved || !n.Report {
+			continue
+		}
+		event := "restore"
+		if n.Kind == upgradeNoticeKind {
+			event = "upgrade"
+		}
+		ns[i].PicturesRemoved = events[event]
+	}
+	return nil
 }
 
 // Shown is n as ListNotices would show it once raised (id 0): for a notice that couldn't be recorded, shown
@@ -637,6 +696,10 @@ func Shown(n NewNotice) ShownNotice {
 	if ok {
 		out.Known, out.About, out.Info, out.Inline = true, k.About, k.Info, k.Inline
 		out.Words = k.Words(out)
+		if k.PicturesRemoved {
+			l := removedPicturesLink
+			out.PicturesRemoved, out.Link = true, &l
+		}
 	} else {
 		out.Words = unknownKindWords(n.Kind, out.When)
 	}

@@ -669,6 +669,7 @@ export interface OldFile {
 /** Go: store.Notice */
 export interface Notice {
   id: string;
+  kind?: string;
   text: string;
   level?: string;
   sticky?: boolean;
@@ -680,6 +681,7 @@ export interface Notice {
   backupAtText?: string;
   lines?: NoticeLine[];
   report?: boolean;
+  picturesRemoved?: boolean;
 }
 
 /** Go: store.NoticeLink */

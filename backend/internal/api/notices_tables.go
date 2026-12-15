@@ -42,7 +42,12 @@ const storedNoticePrefix = "stored-"
 // when its backup was made), and it carries those moments, so the page shows each in the Date and time style and a
 // notice that has waited months never reads as new (review S4, B1).
 func storedNotice(n store.ShownNotice) notice {
-	out := notice{ID: storedNoticePrefix + strconv.FormatInt(n.ID, 10), Text: sentence(n.Words), Report: n.Report}
+	out := notice{ID: storedNoticePrefix + strconv.FormatInt(n.ID, 10), Kind: n.Kind, Text: sentence(n.Words), Report: n.Report,
+		PicturesRemoved: n.PicturesRemoved}
+	if n.Link != nil {
+		l := *n.Link
+		out.Link = &l
+	}
 	if !n.Info {
 		out.Level = "warning"
 	}

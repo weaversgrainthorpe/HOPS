@@ -38,6 +38,11 @@ const ItemReportFile = "report-file"
 // L1: a fact of the upgrade, one place).
 const ItemUpgradedFrom = "upgraded-from"
 
+// ItemPicturesRemoved: the upgrade or the restore removed pictures (its "Some pictures couldn't be kept" notice gave way
+// to the report's own lines, R29-10), kept once with the report so it links to Settings › Database › Removed pictures
+// and the admin is told at sign-in (Task 195); never a line.
+const ItemPicturesRemoved = "pictures-removed-fact"
+
 // reportFolded are the notice kinds an upgrade or a restore raised on their own before round 29: in a report they are
 // items of its list (foldIntoReport), worded by their own kind's words with no moment (the report names it).
 var reportFolded = []string{"restore-facts-lost", "damaged-before-restore", "restore-backgrounds-kept", "pictures-removed",
@@ -117,6 +122,12 @@ func readyReport(n *ShownNotice) {
 		if it.Kind == ItemUpgradedFrom {
 			continue // its lines name it (readChanges)
 		}
+		if it.Kind == ItemPicturesRemoved || it.Kind == "pictures-removed" {
+			n.PicturesRemoved = true
+		}
+		if it.Kind == ItemPicturesRemoved {
+			continue
+		}
 		if it.Kind != "" { // a listing line (no kind) carries its own LookAt
 			it.LookAt = reportItemLookAt[it.Kind]
 			if it.LookAt {
@@ -141,7 +152,7 @@ func appendReportItems(ctx context.Context, q querier, id int64, items []NoticeI
 	}
 	words := reportItemWords()
 	for i, it := range items {
-		if it.Kind != ItemReportFile && it.Kind != ItemUpgradedFrom && words[it.Kind] == nil {
+		if it.Kind != ItemReportFile && it.Kind != ItemUpgradedFrom && it.Kind != ItemPicturesRemoved && words[it.Kind] == nil {
 			return failure(reportFailed, "adding to the report", fmt.Errorf("its fact %q is not one HOPS words", it.Kind))
 		}
 		if _, err := q.ExecContext(ctx, `INSERT INTO notice_items (notice_id, position, subject, kind, detail) VALUES (?, ?, ?, ?, ?)`,
@@ -249,9 +260,14 @@ func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked
 	if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = ?`, upgradeNoticeKind); err != nil {
 		return failure(carryFailed, "removing the backup's upgrade report", err)
 	}
+	removed := false
 	if converted {
-		if _, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = 'pictures-removed' AND subject = 'restore' AND raised_at = ?`,
-			convertedAt); err != nil {
+		r, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = 'pictures-removed' AND subject = 'restore' AND raised_at = ?`,
+			convertedAt)
+		if err != nil {
+			return failure(carryFailed, "replacing the conversion's removed-pictures notice", err)
+		}
+		if removed, err = deletedAny(r); err != nil {
 			return failure(carryFailed, "replacing the conversion's removed-pictures notice", err)
 		}
 	}
@@ -273,8 +289,10 @@ func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked
 			return failure(carryFailed, "dating the restore's report", err)
 		}
 		// The listing stays (the conversion's, and what an earlier carry made plain), and so does the release its data
-		// came from, which its lines name (review L1); the rest is raised again.
-		if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ? AND kind <> ?`, id, ItemUpgradedFrom); err != nil {
+		// came from, which its lines name (review L1), and that its conversion removed pictures (its notice went at the
+		// first carry); the rest is raised again.
+		if _, err := q.ExecContext(ctx, `DELETE FROM notice_items WHERE notice_id = ? AND kind NOT IN (?, ?)`, id, ItemUpgradedFrom,
+			ItemPicturesRemoved); err != nil {
 			return failure(carryFailed, "replacing the restore's report", err)
 		}
 	}
@@ -288,5 +306,16 @@ func writeRestoreReport(ctx context.Context, q querier, made []Change, unchecked
 	if err := appendReportItems(ctx, q, id, unchecked); err != nil {
 		return err
 	}
+	if removed {
+		if err := setReportFact(ctx, q, id, ItemPicturesRemoved, ""); err != nil {
+			return err
+		}
+	}
 	return foldIntoReport(ctx, q, id, `raised_at >= ?`, at)
+}
+
+// deletedAny: the delete r removed a row.
+func deletedAny(r sql.Result) (bool, error) {
+	n, err := r.RowsAffected()
+	return n > 0, err
 }

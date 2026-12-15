@@ -18,7 +18,9 @@ const (
 
 // Notice is one notice for the signed-in admin.
 type Notice struct {
-	ID   string `json:"id"`
+	ID string `json:"id"`
+	// Kind: a stored notice's kind ("" for one worked out each time).
+	Kind string `json:"kind,omitempty"`
 	Text string `json:"text"`
 	// Level is "warning" for a problem, "error" for a failure shown red (a damaged database); empty is information.
 	Level string `json:"level,omitempty"`
@@ -46,6 +48,9 @@ type Notice struct {
 	// ReportFile: the name of the report's file in the reports folder of HOPS's data folder, for the server alone: the
 	// notice's words name it, and the Download is named by the server (review r28-29, R29-8: never a field no page reads).
 	ReportFile string `json:"-"`
+	// PicturesRemoved: it tells that HOPS removed pictures, listed on Settings › Database › Removed pictures (its Link):
+	// signed in outside Settings, the admin is told so by a short message with a button there (Task 195).
+	PicturesRemoved bool `json:"picturesRemoved,omitempty"`
 }
 
 // NoticeLink is a labelled link to a page of HOPS (drawn as text and a link, never from markup in the notice).

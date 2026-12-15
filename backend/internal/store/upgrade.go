@@ -577,9 +577,19 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if !u.restore {
 		// Its "Some pictures couldn't be kept" goes: the listing's own lines name each picture and place (R29-10, for
 		// the upgrade too: controller, 2026-12-08); the Removed pictures list keeps them.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM notices WHERE kind = 'pictures-removed' AND subject = 'upgrade' AND raised_at = ?`,
-			u.now); err != nil {
+		del, err := tx.ExecContext(ctx, `DELETE FROM notices WHERE kind = 'pictures-removed' AND subject = 'upgrade' AND raised_at = ?`,
+			u.now)
+		if err != nil {
 			return nil, failure(reportFailed, "replacing the upgrade's removed-pictures notice", err)
+		}
+		removed, err := deletedAny(del)
+		if err != nil {
+			return nil, failure(reportFailed, "replacing the upgrade's removed-pictures notice", err)
+		}
+		if removed { // the report links to the list instead (Task 195)
+			if err := setReportFact(ctx, tx, u.noticeID, ItemPicturesRemoved, ""); err != nil {
+				return nil, err
+			}
 		}
 		if err := foldIntoReport(ctx, tx, u.noticeID, "1"); err != nil { // the conversion has just raised each
 			return nil, err

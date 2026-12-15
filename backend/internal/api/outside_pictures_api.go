@@ -28,7 +28,7 @@ import (
 
 // removedListPage is where the list is, for the notice's link and the words.
 const (
-	removedListHref  = "/settings/database/removed-pictures"
+	removedListHref  = store.RemovedPicturesHref
 	removedListPlace = "Settings › Database › Removed pictures"
 )
 
