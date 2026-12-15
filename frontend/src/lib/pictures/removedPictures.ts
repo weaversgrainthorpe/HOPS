@@ -17,15 +17,20 @@ import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '$lib/icons/iconManage';
 export const REMOVED_PICTURES_PLACE = 'Settings › Database › Removed pictures';
 export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';
 
-/** What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". */
+/**
+ * What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". A pass whose
+ * event this page doesn't know says so, rather than giving a reason that may be wrong (its time is still shown).
+ */
 export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 	switch (rec.event) {
+		case 'upgrade':
+			return 'When HOPS was updated';
 		case 'restore':
 			return 'When a backup was restored';
 		case 'import':
 			return rec.file ? `When "${rec.file}" was imported` : 'When a file was imported';
 		default:
-			return 'When HOPS was updated';
+			return "For a reason HOPS doesn't know";
 	}
 }
 

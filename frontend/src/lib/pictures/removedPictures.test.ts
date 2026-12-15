@@ -36,6 +36,12 @@ describe('removed pictures', () => {
 		expect(eventWords({ event: 'restore' })).toBe('When a backup was restored');
 	});
 
+	it("says it doesn't know why for an event it doesn't know, never a reason that may be wrong", () => {
+		const odd = { event: 'something-new' } as unknown as Pick<RemovedRecord, 'event' | 'file'>;
+		expect(eventWords(odd)).toBe("For a reason HOPS doesn't know");
+		expect(eventWords(odd)).not.toContain('updated');
+	});
+
 	it('says what was copied in and where it went, and what was removed; a capped list says so', () => {
 		expect(summaryLine(rec)).toBe('Copied 2 pictures into HOPS, to Uploads in Settings › Icons. Removed 2 pictures.');
 		expect(summaryLine({ ...rec, copiedIcons: 1, copiedBackgrounds: 1 })).toBe(
