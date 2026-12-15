@@ -11,7 +11,7 @@ import { getCsrfToken } from '../helpers';
 
 const SHOTS = process.env.HOPS_SHOTS_DIR;
 
-async function importOutside(page: Page, base: string, file: string): Promise<{ status: number; body: { notCarried?: string[] } }> {
+async function importOutside(page: Page, base: string, file: string): Promise<{ status: number; body: { notCarried?: string[]; changes?: string[] } }> {
 	const p = `t195${Date.now().toString(36)}`;
 	const id = (s: string) => `${p}-${s}`;
 	const dash = {
@@ -37,15 +37,16 @@ async function importOutside(page: Page, base: string, file: string): Promise<{ 
 }
 
 test('an import removes what it can\'t copy in; the notice links to the list; Download text and CSV; Delete asks first', async ({ page }, testInfo) => {
-	test.skip(true, 'the subject is a copy attempt that fails at the site, and every dev build (this spec server too) is the look-only preview, which contacts no other website, not even 127.0.0.1, until phase 3.12 removes it'); // weakened-test: allow look-only preview fetches nothing by design
 	test.setTimeout(90_000);
 	const base = String(testInfo.project.use.baseURL).replace(/\/$/, '');
 	const file = `outside-${Date.now().toString(36)}.json`;
 	const { status, body } = await importOutside(page, base, file);
 	expect(status).toBe(200);
-	const lines = (body.notCarried ?? []).join('\n');
-	expect(lines).toContain("was removed: The site said this picture isn't there");
-	expect(lines).toContain("was removed: Couldn't reach the site");
+	// Counted under Check these, and each place under You may want to look at, with why when HOPS knows it.
+	expect((body.notCarried ?? []).join('\n')).toContain("HOPS couldn't copy 2 pictures the file uses into HOPS, so they were removed.");
+	const changes = (body.changes ?? []).join('\n');
+	expect(changes).toContain("used a picture from a website as its background, and HOPS couldn't copy it (HOPS couldn't reach the website), so it was removed");
+	expect(changes).toContain('the tile "Old logo" used a picture from a website as its icon, and HOPS couldn\'t copy it, so it was removed');
 
 	// Signed in on a dashboard (not Settings): a short message with a button straight to the list.
 	await page.goto('/');
@@ -60,17 +61,17 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 		await page.goto('/settings/backups');
 		await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 		// The notice: what happened, and a link straight to the list.
-		const notice = page.locator('.server-notice', { hasText: `When "${file}" was imported` }).first();
+		const notice = page.locator('.server-notice', { hasText: `Some pictures couldn't be kept when "${file}" was imported` }).first();
 		await expect(notice).toBeVisible();
-		await expect(notice).toContainText('removed 2 pictures');
+		await expect(notice).toContainText('See which, and where they were used, on Settings › Database › Removed pictures.');
 		if (SHOTS) await notice.screenshot({ path: path.join(SHOTS, `task-195-notice-${theme}.png`) });
 		await notice.getByRole('link', { name: 'Settings › Database › Removed pictures' }).click();
 		await expect(page).toHaveURL(/\/settings\/database\/removed-pictures$/);
 		const rec = page.locator('section.record', { hasText: `When "${file}" was imported` });
 		await expect(rec).toBeVisible();
 		await expect(rec.locator('[data-removed-row]')).toHaveCount(2);
-		await expect(rec).toContainText("The site said this picture isn't there");
-		await expect(rec).toContainText("Couldn't reach the site");
+		await expect(rec).toContainText("Icon removed: HOPS couldn't copy it. It shows HOPS's plain icon now.");
+		await expect(rec).toContainText("Background removed: HOPS couldn't reach the website. It shows what's behind it now.");
 		await expect(rec.getByRole('button', { name: /^Locate / }).first()).toBeVisible();
 		if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `task-195-list-${theme}.png`), fullPage: true });
 	}
