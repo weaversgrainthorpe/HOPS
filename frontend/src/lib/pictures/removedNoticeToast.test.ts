@@ -11,7 +11,10 @@ describe('tellRemovedPictures', () => {
 		sessionStorage.clear();
 		for (const t of get(toast)) toast.remove(t.id);
 	});
-	const notices = [{ id: 'removed-pictures-4', level: 'warning' }, { id: 'removed-pictures-5' }, { id: 'other', level: 'warning' }];
+	// As GET /api/config sends them (phase 3.12 b4d): the store marks each notice that tells of removed pictures.
+	const removedLink = { href: '/settings/database/removed-pictures', label: 'Settings › Database › Removed pictures' };
+	const imported = { id: 'stored-4', kind: 'import-pictures-removed', level: 'warning', picturesRemoved: true, link: removedLink, at: '2026-12-05T09:00:00Z' };
+	const notices = [imported, { id: 'stored-6', kind: 'restore-recovered', level: 'warning' }];
 
 	it('signed in on a dashboard: one short message with Open the list, once per list', () => {
 		const go = vi.fn();
@@ -53,5 +56,39 @@ describe('tellRemovedPictures', () => {
 		expect(get(toast)).toHaveLength(0);
 		tellRemovedPictures(notices, true, true, '/home', vi.fn());
 		expect(get(toast)).toHaveLength(1);
+	});
+
+	// Phase 3.12 b4d: the import's, the upgrade's and the restore's notices are told by what the store says of them,
+	// never by the shape of their ids.
+	it.each([
+		['an import', imported],
+		['an upgrade', { id: 'stored-2', kind: 'upgrade-changes', report: true, picturesRemoved: true, link: removedLink }],
+		['a restore', { id: 'stored-3', kind: 'restore-report', report: true, picturesRemoved: true, link: removedLink }],
+		['a restore or upgrade raised on its own', { id: 'stored-7', kind: 'pictures-removed', level: 'warning', picturesRemoved: true, link: removedLink }]
+	])('the notice of %s that removed pictures is told', (_what, n) => {
+		tellRemovedPictures([n], true, true, '/home', vi.fn());
+		expect(get(toast)).toHaveLength(1);
+	});
+
+	it('a notice about anything else is not told, whatever its id or kind', () => {
+		tellRemovedPictures(
+			[
+				{ id: 'stored-6', kind: 'restore-recovered', level: 'warning' },
+				{ id: 'stored-2', kind: 'upgrade-changes', report: true },
+				{ id: 'removed-pictures-5', level: 'warning' },
+				{ id: 'stored-8', kind: 'pictures-removed', level: 'warning', picturesRemoved: false }
+			],
+			true,
+			true,
+			'/home',
+			vi.fn()
+		);
+		expect(get(toast)).toHaveLength(0);
+	});
+
+	it('the same notice raised again (a second import of that file) is told again', () => {
+		tellRemovedPictures([imported], true, true, '/home', vi.fn());
+		tellRemovedPictures([{ ...imported, at: '2026-12-06T09:00:00Z' }], true, true, '/home', vi.fn());
+		expect(get(toast)).toHaveLength(2);
 	});
 });

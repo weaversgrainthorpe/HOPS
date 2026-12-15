@@ -8,10 +8,19 @@
  */
 import { toast } from '$lib/stores/toast';
 import { REMOVED_PICTURES_HREF } from './removedPictures';
+import type { Notice } from '$lib/generated/wire';
 
-/** The notices that say pictures were removed (the server's id prefix; not "couldn't read the list"). */
-const isRemovedNotice = (n: { id?: unknown; level?: unknown }) =>
-	typeof n.id === 'string' && /^removed-pictures-\d+$/.test(n.id) && n.level === 'warning';
+/** What this needs of a notice, as GET /api/config sends it (the generated Notice). */
+type ToldNotice = Partial<Notice>;
+
+/**
+ * The notices that say HOPS removed pictures: the store marks each one (an import's, an upgrade's or a restore's
+ * report, by its kind and facts; phase 3.12 b4d), never told apart here by the shape of its id.
+ */
+const isRemovedNotice = (n: ToldNotice) => typeof n.id === 'string' && n.picturesRemoved === true;
+
+/** One notice, once per raise: the same notice raised again (a second import of that file) has a new moment. */
+const toldKey = (n: ToldNotice) => `${n.id}@${typeof n.at === 'string' ? n.at : ''}`;
 
 const STORE_KEY = 'hops_removed_pictures_told';
 let told = new Set<string>();
@@ -55,7 +64,7 @@ let wasSignedIn = false;
  * forgets what was told. `go` opens a page in this tab.
  */
 export function tellRemovedPictures(
-	notices: readonly { id?: unknown; level?: unknown }[],
+	notices: readonly ToldNotice[],
 	signedIn: boolean,
 	checked: boolean,
 	path: string,
@@ -73,9 +82,9 @@ export function tellRemovedPictures(
 	}
 	wasSignedIn = true;
 	if (path === '/settings' || path.startsWith('/settings/')) return; // the notice is there; nothing is used up
-	const fresh = notices.filter((n) => isRemovedNotice(n) && !told.has(n.id as string));
+	const fresh = notices.filter((n) => isRemovedNotice(n) && !told.has(toldKey(n)));
 	if (fresh.length === 0) return;
-	for (const n of fresh) told.add(n.id as string);
+	for (const n of fresh) told.add(toldKey(n));
 	save();
 	toast.add({ type: 'warning', message: REMOVED_TOAST_TEXT, duration: 10000, action: { label: 'Open the list', onClick: () => void go(REMOVED_PICTURES_HREF) } });
 }

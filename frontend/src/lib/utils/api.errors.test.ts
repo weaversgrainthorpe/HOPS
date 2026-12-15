@@ -126,6 +126,16 @@ describe('GET /api/config', () => {
       { id: 'stored-4', text: 'Odd.' }] });
   });
 
+  // Phase 3.12 b4d (Task 195): a stored notice's kind, and that it tells of removed pictures, are kept (the sign-in
+  // message is told by them); anything else in those fields is not.
+  it('keeps a notice\'s kind and that it tells of removed pictures', async () => {
+    respond(200, { ...doc, notices: [{ id: 'stored-5', kind: 'import-pictures-removed', text: 'Removed.', picturesRemoved: true },
+      { id: 'stored-6', kind: 7, text: 'Odd.', picturesRemoved: 'yes' }] });
+    expect(await getConfig()).toEqual({ ...doc, notices: [
+      { id: 'stored-5', kind: 'import-pictures-removed', text: 'Removed.', picturesRemoved: true },
+      { id: 'stored-6', text: 'Odd.' }] });
+  });
+
   // Round 29: a report's Download, named as the server names its file.
   it('downloads a report with the name the server gives it', async () => {
     const blob = new Blob(['the report']);

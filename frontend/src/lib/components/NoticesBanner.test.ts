@@ -127,6 +127,20 @@ describe('NoticesBanner: sticky warnings (backup problems)', () => {
 describe('NoticesBanner: notice link', () => {
   const base = { id: 'example-notice', text: 'Something changed that is worth a look.' };
 
+  // Phase 3.12 b4d (Task 195): a notice that tells of removed pictures links to the list, as the store sends it.
+  it('an import that removed pictures links to Settings › Database › Removed pictures', () => {
+    config.set({
+      format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [],
+      notices: [{
+        id: 'stored-4', kind: 'import-pictures-removed', level: 'warning', picturesRemoved: true,
+        text: 'Some pictures couldn\'t be kept when "hops-export.json" was imported. See which, and where they were used, on Settings › Database › Removed pictures.',
+        link: { href: '/settings/database/removed-pictures', label: 'Settings › Database › Removed pictures' }
+      }]
+    });
+    render(NoticesBanner);
+    expect(screen.getByRole('link', { name: 'Settings › Database › Removed pictures' })).toHaveAttribute('href', '/settings/database/removed-pictures');
+  });
+
   it('renders the link after the text', () => {
     config.set({
       format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC',

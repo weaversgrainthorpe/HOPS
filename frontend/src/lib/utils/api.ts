@@ -642,7 +642,8 @@ function readConfigDocument(resp: any, what: string): Config {
     );
     out.notices = good.map((n) => {
       const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown;
-        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown; report?: unknown };
+        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown; report?: unknown; kind?: unknown;
+        picturesRemoved?: unknown };
       // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
       const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
       let linesGroupUnknown = 0;
@@ -680,6 +681,8 @@ function readConfigDocument(resp: any, what: string): Config {
       ).map((l) => ({ href: l.href, label: l.label }));
       return {
         id: n.id,
+        // A stored notice's kind (phase 3.12 b4d).
+        ...(typeof raw.kind === 'string' ? { kind: raw.kind } : {}),
         text: n.text,
         // 'error' is a failure shown red (a damaged database, Task 169); any other level is information.
         ...(raw.level === 'warning' || raw.level === 'error' ? { level: raw.level } : {}),
@@ -695,6 +698,8 @@ function readConfigDocument(resp: any, what: string): Config {
         ...(linesGroupUnknown > 0 ? { linesGroupUnknown } : {}),
         // An upgrade's or a restore's one report (round 29): Show the report and Download (its file's name is in its words).
         ...(raw.report === true ? { report: true } : {}),
+        // It tells that HOPS removed pictures (Task 195): signed in outside Settings, the admin is told so at once.
+        ...(raw.picturesRemoved === true ? { picturesRemoved: true } : {}),
       };
     });
     const bad = list.length - good.length;
