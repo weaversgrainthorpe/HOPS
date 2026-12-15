@@ -32,11 +32,9 @@ import (
 // says where it is, by name, with Locate and Edit… where the item can be
 // reached. It only reads: nothing is ever fixed by itself.
 //
-// Locks: none. backgrounds.json is read without bgMu (it is only ever
-// replaced whole, by a rename, so a read sees one whole version), and picture
-// files are only looked up (os.Stat); so the check never waits on bgMu or
-// iconFilesMu and can't break their order (bgMu, iconFilesMu, then a
-// transaction), and it holds no lock while it reads the database.
+// Locks: none. backgrounds.json is only read (it was only ever replaced whole,
+// by a rename, so a read sees one whole version), and picture files are only
+// looked up (os.Stat); it holds no lock while it reads the database.
 
 // startCheckWait is how long start-up waits for the start check before
 // serving pages (the rule: no more than ~2 s on a Pi Zero). A check still

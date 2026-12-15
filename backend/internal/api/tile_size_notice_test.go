@@ -6,14 +6,12 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // A v2 tile whose size HOPS does not recognise ("custom", a
 // number, …) becomes Medium. It never blocks start-up or an import, and it is
-// never silent: after start-up a one-time notice lists the tiles until dismissed;
-// after an import the import's result lists each tile (controller 2026-12-14).
+// never silent: after an import the import's result lists each tile (controller 2026-12-14); the upgrade's list
+// says it too (the store's tests).
 
 // unknownSizeV2 is the v2_basic fixture with e1 "custom" and e4 numeric.
 func unknownSizeV2(t *testing.T) []byte {
@@ -34,64 +32,6 @@ func unknownSizeV2(t *testing.T) []byte {
 	groups[1].(map[string]any)["entries"].([]any)[0].(map[string]any)["size"] = 3
 	out, _ := json.Marshal(v2)
 	return out
-}
-
-// sizeNotice returns the tile-size notice in GET /api/config, or nil.
-func sizeNotice(t *testing.T, c *apiClient) map[string]interface{} {
-	t.Helper()
-	list, _ := getView(t, c)["notices"].([]interface{})
-	for _, n := range list {
-		m := n.(map[string]interface{})
-		if strings.HasPrefix(m["id"].(string), "tile-sizes-medium") {
-			return m
-		}
-	}
-	return nil
-}
-
-func assertSizeNoticeText(t *testing.T, text string) {
-	t.Helper()
-	for _, want := range []string{`"A"`, `"D"`, `"custom"`, "Medium", `"Home"`, "doesn't know"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("notice %q does not mention %s", text, want)
-		}
-	}
-	// Review 3.6c list r5, R5-7: never a stored value the admin never saw ("(was 3)").
-	if strings.Contains(text, "(was 3)") || strings.Contains(text, "does not recognise") {
-		t.Errorf("notice %q", text)
-	}
-}
-
-func TestStartup_UnknownTileSizeIsMediumWithNotice(t *testing.T) {
-	router, db := setupTestRouterSeeded(t, string(unknownSizeV2(t)))
-	c := newClient(t, router)
-	doc := storedDoc(t, db)
-	for _, id := range []string{"e1", "e4"} {
-		if _, tile, ok := configdoc.FindTile(doc, id); !ok || tile["size"] != "medium" {
-			t.Errorf("%s = %v, want size medium", id, tile)
-		}
-	}
-	n := sizeNotice(t, c)
-	if n == nil {
-		t.Fatal("no tile-size notice after the migration")
-	}
-	assertSizeNoticeText(t, n["text"].(string))
-	// Review 3.6c list r6, R6-8: counted, and the import result's click path, never "in the editor".
-	// Review 3.6c list r7, R7-9: the import result's own words and order.
-	if want := `2 tiles had a size HOPS doesn't know and are now Medium: "A" on dashboard "Home" (was "custom"); "D" on ` +
-		`dashboard "Home". To change one: open its dashboard, click the pencil in the top bar, then the tile's pencil, ` +
-		`and choose a size.`; n["text"] != want {
-		t.Errorf("notice:\n got %q\nwant %q", n["text"], want)
-	}
-	t.Logf("NOTICE tile sizes HOPS doesn't know, several tiles: %s", n["text"])
-
-	// One-time: dismissed, it is gone.
-	if code, resp := c.do("POST", "/api/notices/"+n["id"].(string)+"/dismiss", nil); code != 200 {
-		t.Fatalf("dismiss: %d %v", code, resp)
-	}
-	if again := sizeNotice(t, c); again != nil {
-		t.Fatalf("notice still shown after dismissal: %v", again)
-	}
 }
 
 // On the tables (phase 3.9 b12w; the old TestImport_UnknownTileSizeIsMediumWithNotice's notice half retired in b12x,

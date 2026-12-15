@@ -8,8 +8,8 @@ import (
 
 // HOPS 2's global theme mode, custom CSS, search shortcut and default
 // dashboard have no HOPS 3 equivalent. A value other than the 2.x default is
-// never dropped silently: the upgrade shows a one-time notice and an import
-// lists it with the things not carried over.
+// never dropped silently: an import lists it with the things not carried over (the upgrade's list says it too:
+// the store's tests).
 
 func v2WithGlobals(theme, settings map[string]interface{}) []byte {
 	var doc map[string]interface{}
@@ -38,83 +38,11 @@ func defaultGlobals() []byte {
 	)
 }
 
-// v2SettingsNotice returns the not-carried notice in GET /api/config, or nil.
-func v2SettingsNotice(t *testing.T, c *apiClient) map[string]interface{} {
-	t.Helper()
-	list, _ := getView(t, c)["notices"].([]interface{})
-	for _, n := range list {
-		m := n.(map[string]interface{})
-		if strings.HasPrefix(m["id"].(string), noticeV2SettingsPrefix) {
-			return m
-		}
-	}
-	return nil
-}
-
 func assertMentions(t *testing.T, what, text string, wants ...string) {
 	t.Helper()
 	for _, want := range wants {
 		if !strings.Contains(text, want) {
 			t.Errorf("%s %q does not mention %q", what, text, want)
-		}
-	}
-}
-
-func TestStartup_V2GlobalsNotCarriedNotice(t *testing.T) {
-	router, _ := setupTestRouterSeeded(t, string(customGlobals()))
-	c := newClient(t, router)
-	n := v2SettingsNotice(t, c)
-	if n == nil {
-		t.Fatal("no notice for the HOPS 2 settings that were not carried over")
-	}
-	text := n["text"].(string)
-	// In the upgrade list's words (review 3.6c list r2, N4: one wording for HOPS 2's settings).
-	assertMentions(t, "notice", text,
-		`HOPS 2's "Theme" was "light"`, "Theme settings (the sun, moon or half-and-half button in the top bar)",
-		`HOPS 2's "Custom CSS"`, `"Before the upgrade to `,
-		`HOPS 2's "Search hotkey" was "k"`, "with the / key",
-		`the dashboard "Work"`, "Settings › Dashboards", "To the top")
-	if strings.Contains(text, "color: red") {
-		t.Errorf("notice %q repeats the CSS itself", text)
-	}
-
-	// One-time: dismissed, it is gone.
-	if code, resp := c.do("POST", "/api/notices/"+n["id"].(string)+"/dismiss", nil); code != 200 {
-		t.Fatalf("dismiss: %d %v", code, resp)
-	}
-	if again := v2SettingsNotice(t, c); again != nil {
-		t.Fatalf("notice still shown after dismissal: %v", again)
-	}
-}
-
-func TestStartup_V2GlobalsAtDefaultsNoNotice(t *testing.T) {
-	for name, data := range map[string][]byte{
-		"defaults": defaultGlobals(),
-		"absent":   v2WithGlobals(nil, nil),
-		"empty":    v2WithGlobals(map[string]interface{}{"mode": "", "customCss": "  "}, map[string]interface{}{"searchHotkey": "", "defaultView": ""}),
-	} {
-		t.Run(name, func(t *testing.T) {
-			router, _ := setupTestRouterSeeded(t, string(data))
-			if n := v2SettingsNotice(t, newClient(t, router)); n != nil {
-				t.Fatalf("notice for default settings: %v", n)
-			}
-		})
-	}
-}
-
-// Only the ones that differ from the default are named.
-func TestStartup_V2GlobalsOnlyChangedNamed(t *testing.T) {
-	data := v2WithGlobals(map[string]interface{}{"mode": "dark"}, map[string]interface{}{"searchHotkey": "/", "defaultView": "/nowhere"})
-	router, _ := setupTestRouterSeeded(t, string(data))
-	n := v2SettingsNotice(t, newClient(t, router))
-	if n == nil {
-		t.Fatal("no notice for a changed default dashboard")
-	}
-	text := n["text"].(string)
-	assertMentions(t, "notice", text, "/nowhere")
-	for _, not := range []string{`"Theme"`, `"Custom CSS"`, `"Search hotkey"`} {
-		if strings.Contains(text, not) {
-			t.Errorf("notice %q names %q, which was at its default", text, not)
 		}
 	}
 }

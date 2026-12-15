@@ -306,19 +306,6 @@ func TestTablesBackgroundCategoriesAndCategoryIcons(t *testing.T) {
 	}
 }
 
-// An uploaded icon's address is one plain file under /icons/ (the old code's rule its outside-pictures pass and
-// database check still use).
-func TestIconImageURLIsOnePlainFile(t *testing.T) {
-	for u, want := range map[string]bool{
-		"/icons/ok-1.png": true, "/icons/../hops.db": false, "/icons/a/b.png": false,
-		"https://evil.example/x.png": false, "javascript:alert(1)": false, "/icons/.x.png": false,
-	} {
-		if got := validIconImageURL(u); got != want {
-			t.Errorf("validIconImageURL(%q) = %v, want %v", u, got, want)
-		}
-	}
-}
-
 // On the tables (phase 3.9 b12x): an icon an older file brings in with no name of its own is named after the tile
 // that uses it ("Grafana", as the old import named it; never its file name "beefcafe"), in Uploads in Settings ›
 // Icons, and the result counts it. The upgrade keeps the same rule: store

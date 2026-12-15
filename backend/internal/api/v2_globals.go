@@ -1,80 +1,13 @@
 package api
 
 import (
-	"fmt"
-	"hash/fnv"
-	"strings"
-	"sync"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/store"
-	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
 // HOPS 2 app-wide settings that HOPS 3 does not use (configdoc.V2Globals):
-// told to the user, never dropped silently. The start-up upgrade shows them
-// as a one-time notice; an import lists them with the things not carried over.
-
-// noticeV2SettingsPrefix starts the id of the upgrade's not-carried notice;
-// the rest is a hash of its text.
-const noticeV2SettingsPrefix = "v2-settings-not-carried-"
-
-// v2GlobalLines is one sentence per setting not carried over, in the upgrade list's words (store.V2SettingWords:
-// one wording for HOPS 2's settings and the Theme settings button; review 3.6c list r2, N4), from where they came.
-func v2GlobalLines(globals []configdoc.V2Global, from store.V2SettingsFrom) []string {
-	out := make([]string, 0, len(globals))
-	for _, g := range globals {
-		out = append(out, store.V2SettingWords(g, from)+".")
-	}
-	return out
-}
-
-// v2FromUpgrade: HOPS 2's settings met by the start-up v2→v3 migration: its safety backup "Before the upgrade to
-// <release>" holds the style sheet (the release by store.ReleaseOf, the store's one rule: review 3.6c list r3, P10).
-func v2FromUpgrade() store.V2SettingsFrom {
-	return store.V2SettingsFrom{UpgradeTo: store.ReleaseOf(version.String())}
-}
-
-// v2NoteState holds, for this process, the upgrade's not-carried notice text
-// until it is dismissed.
-type v2NoteState struct {
-	mu   sync.Mutex
-	text string
-}
-
-func (s *v2NoteState) set(lines []string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.text = strings.Join(lines, " ")
-}
-
-// notice returns the current notice, or false when there is none.
-func (s *v2NoteState) notice() (notice, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.text == "" {
-		return notice{}, false
-	}
-	h := fnv.New32a()
-	h.Write([]byte(s.text)) // #nosec G104 -- hash.Hash.Write never returns an error
-	return notice{ID: fmt.Sprintf("%s%08x", noticeV2SettingsPrefix, h.Sum32()), Text: s.text}, true
-}
-
-func (s *v2NoteState) isCurrent(id string) bool {
-	n, ok := s.notice()
-	return ok && n.ID == id
-}
-
-// clearIf drops the notice when id is still it (dismissed).
-func (s *v2NoteState) clearIf(id string) {
-	if s.isCurrent(id) {
-		s.mu.Lock()
-		s.text = ""
-		s.mu.Unlock()
-	}
-}
+// told to the user, never dropped silently. An import lists them with the things not carried over (the start-up
+// upgrade's list is the store's).
 
 // The Import dialog's three groups of lines, by what each needs from the admin (review 3.6c list r9, R9-1; the
 // page's importProblems, importNotes and importNothingToDo): Check these (something didn't come across or needs the

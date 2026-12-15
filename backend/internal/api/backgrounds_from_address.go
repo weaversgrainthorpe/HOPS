@@ -23,10 +23,6 @@ import (
 //
 // Every refusal says what happened and what to do next.
 
-// addressBackgroundPrefix starts the id (and file name) of a background added
-// From address; the rest is a hash of its bytes.
-const addressBackgroundPrefix = "addr-"
-
 // checkBackgroundPicture runs a background upload's checks (store.CheckBackground, which an import runs too). The
 // error is words that follow "That picture can't be used: " (what is wrong with it, not what to do).
 var checkBackgroundPicture = store.CheckBackground

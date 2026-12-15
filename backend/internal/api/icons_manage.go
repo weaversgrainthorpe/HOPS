@@ -2,32 +2,16 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"path/filepath"
-	"regexp"
-	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The old code's icon helpers that its outside-pictures pass and database check still use (outside_pass.go,
-// db_check.go): where an icon address is used in the stored layout, and the uploaded-icon address rule. Settings ›
-// Icons itself is answered from the tables (pictures_tables.go).
-
-// maxIconNameLen bounds icon and category names (characters).
-const maxIconNameLen = store.MaxNameLen
-
-// An uploaded icon's URL: a plain file name under /icons/ (what uploads produce), never a path, a hidden file or
-// another origin.
-var iconImageURLPattern = regexp.MustCompile(`^/icons/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$`)
-
-func validIconImageURL(u string) bool {
-	return iconImageURLPattern.MatchString(u) && !strings.Contains(u, "..")
-}
+// The old code's icon helpers that its database check and its document saves still use (db_check.go, icon_url.go):
+// where an icon address is used in the stored layout. Settings › Icons itself is answered from the tables
+// (pictures_tables.go).
 
 // iconUse is one place that shows an image: a tile, folder, tab or dashboard.
 // The ids are for Locate and the tile dialog (Settings › Icons lists every
@@ -112,26 +96,6 @@ func iconUsageByURL(doc configdoc.Obj) map[string][]iconUse {
 		return true
 	})
 	return out
-}
-
-// cleanDisplayName is the one name rule (store.CleanName: valid text, at most maxIconNameLen characters, no
-// control characters, the invisible formatting characters removed) for an icon's or background's name, in the
-// words of what is named ("The icon"). Names are stored and shown as text only.
-func cleanDisplayName(s, what string) (string, error) {
-	n, err := store.CleanName(s)
-	if err != nil {
-		return "", fmt.Errorf("%s couldn't be saved: %s", what, err.Error())
-	}
-	return n, nil
-}
-
-// iconFilePath maps an uploaded icon's URL (/icons/<file>) to its file in the
-// data directory, or "" when the URL is not a plain uploaded-icon path.
-func (r *Router) iconFilePath(imageURL string) string {
-	if !validIconImageURL(imageURL) {
-		return ""
-	}
-	return filepath.Join(r.config.DataDir, "icons", strings.TrimPrefix(imageURL, "/icons/"))
 }
 
 // decodeJSONBody decodes a small JSON request body (at most 64 KiB).

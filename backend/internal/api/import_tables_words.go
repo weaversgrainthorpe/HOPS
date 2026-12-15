@@ -83,7 +83,7 @@ func addressLines(tiles, away []addressLeftOut, dashboards int) []string {
 
 func countTiles(n int) string { return counted.Words(n, "tile", "tiles") }
 
-// v2GlobalLinesByNeed is v2GlobalLines split by what each needs from the reader (store.V2SettingNeedsNothing, from the
+// v2GlobalLinesByNeed is one sentence per HOPS 2 setting not carried over (store.V2SettingWords), split by what each needs from the reader (store.V2SettingNeedsNothing, from the
 // branch that words it): those that need something, then those that need nothing (review 3.6c list r11, R11-3).
 func v2GlobalLinesByNeed(globals []configdoc.V2Global, from store.V2SettingsFrom) (need, nothing []string) {
 	need, nothing = []string{}, []string{}

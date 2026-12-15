@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -219,13 +218,11 @@ func mustChange(t *testing.T, g *helperRig) {
 	}
 }
 
+// Notices are for a signed-in admin only, on the tables: a signed-out caller and a session that still owes a
+// password change get none (nor the old banner's list); the admin gets the stored one.
 func TestNoticesOnlyForAdmins(t *testing.T) {
-	b, err := os.ReadFile("../configdoc/testdata/v2_dup_ids.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	router, db := setupTestRouterSeeded(t, string(b))
-	armOneTimeNotice(t, db)
+	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: "upgrade-not-recorded", Detail: "disk I/O error"}}})
 	session, csrf := loginTestUserWithCSRF(t, router)
 	get := func(withSession bool) map[string]any {
 		req := httptest.NewRequest("GET", "/api/config", nil)
@@ -252,19 +249,10 @@ func TestNoticesOnlyForAdmins(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := get(true)
-	ns, _ := v["notices"].([]any)
-	if len(ns) == 0 || v["migrationNotices"] != nil { // no banner about HOPS 2's mixed-up ids (review 3.6c list r4, R4-1)
-		t.Errorf("admin: notices %v, migrationNotices %v", v["notices"], v["migrationNotices"])
+	if v["migrationNotices"] != nil {
+		t.Errorf("admin: migrationNotices %v", v["migrationNotices"])
 	}
-	found := false
-	for _, n := range ns {
-		if m, _ := n.(map[string]any); m["id"] == oneTimeNoticeID {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("admin: no one-time notice in %v", ns)
-	}
+	noticeWithText(t, v, "and it is in use, but it couldn't note what went wrong")
 }
 
 func TestMustChangeSessionIsSignedOutForRuns(t *testing.T) {

@@ -1,22 +1,15 @@
 package api
 
 import (
-	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	_ "golang.org/x/image/bmp" // BMP uploads
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -30,38 +23,11 @@ import (
 // (Settings › Global settings), the image types, the header check and the
 // 128×128 re-encode.
 
-// addressIconPrefix starts the id (and file name) of a picture added From
-// address in the icon picker; the rest is the same hash as a found icon's.
-// Found icons go into "Discovered"; a From address picture goes into the
-// category sent, Uploads when none (Task 95). The prefix is the icon's source
-// tag ("From an address" / "Discovered").
-const addressIconPrefix = "addr-"
-
-// foundIconPrefix starts the file name (and id) of a found icon; the rest is
-// the hash of its bytes.
-const foundIconPrefix = "found-"
-
 // What a found picture is called in a refusal.
 const (
 	pageIconSubject = "the page's icon"
 	pictureSubject  = "the icon"
 )
-
-// savedFound is a found picture in the icon library.
-type savedFound struct {
-	ID      string `json:"id"`
-	URL     string `json:"url"`
-	Name    string `json:"name"`
-	Created bool   `json:"created"`
-}
-
-// pictureHash names a found picture by its bytes, so the same picture twice
-// (a favicon, an address pasted in the picker) is one icon: its id is a
-// source prefix (foundIconPrefix, addressIconPrefix) and this hash.
-func pictureHash(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:16])
-}
 
 // prepareFoundPicture runs an upload's checks on a found picture (the size
 // limit, the types, the header check) and returns the file to store: an SVG
@@ -83,66 +49,6 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 		return out, ".svg", nil
 	}
 	return out, ".png", nil
-}
-
-// saveFoundPictureLocked keeps a checked picture in the old code's icons table, for a caller that holds iconFilesMu:
-// the old one-time copy of an icon from another site (icons_web_copy.go), which takes it with a deadline and goes
-// with that copy (phase 3.12 b5).
-func (r *Router) saveFoundPictureLocked(ct string, data []byte, nameHint, subject, prefix, category string) (savedFound, error) {
-	if category == "" {
-		category = database.FoundIconsCategoryID
-	}
-	hash := pictureHash(data)
-	id := prefix + hash
-
-	for _, p := range []string{foundIconPrefix, addressIconPrefix} {
-		var existing, existingName string
-		switch err := r.db.QueryRow("SELECT image_url, name FROM icons WHERE id = ?", p+hash).Scan(&existing, &existingName); {
-		case err == nil:
-			if _, serr := os.Stat(r.iconFilePath(existing)); serr == nil {
-				return savedFound{ID: p + hash, URL: existing, Name: existingName}, nil
-			}
-			// The row without its file: made again below.
-			if _, derr := r.db.Exec("DELETE FROM icons WHERE id = ?", p+hash); derr != nil {
-				return savedFound{}, foundErr("Your icons couldn't be updated; try again", derr)
-			}
-		case !errors.Is(err, sql.ErrNoRows):
-			return savedFound{}, foundErr("Your icons couldn't be read; try again", err)
-		}
-	}
-
-	out, ext, err := r.prepareFoundPicture(ct, data, subject)
-	if err != nil {
-		return savedFound{}, err
-	}
-	name := strings.TrimSpace(nameHint)
-	if utf8.RuneCountInString(name) > maxIconNameLen {
-		name = string([]rune(name)[:maxIconNameLen])
-	}
-	if cleaned, cerr := cleanDisplayName(name, "The icon"); cerr == nil {
-		name = cleaned
-	} else {
-		name = "Found icon"
-	}
-	dir := filepath.Join(r.config.DataDir, "icons")
-	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds), as uploads
-		return savedFound{}, foundErr("HOPS couldn't make its icons folder (check the HOPS data folder's free space and permissions)", err)
-	}
-	file := id + ext
-	path := filepath.Join(dir, file)
-	if err := os.WriteFile(path, out, 0644); err != nil { // #nosec G306 -- non-secret public asset, as an uploaded icon
-		return savedFound{}, foundErr("HOPS couldn't save the icon file (check the HOPS data folder's free space and permissions)", err)
-	}
-	url := "/icons/" + file
-	if _, err := r.db.Exec(
-		"INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES (?, ?, '', ?, ?, 0)",
-		id, name, category, url,
-	); err != nil {
-		_ = os.Remove(path)
-		return savedFound{}, foundErr("the icon couldn't be added to Your icons; try again", err)
-	}
-	slog.Info("found icon saved to the icon library", "component", "icons", "id", id, "name", name)
-	return savedFound{ID: id, URL: url, Name: name, Created: true}, nil
 }
 
 // unreadable is what an admin is told when the picture can't be read (the

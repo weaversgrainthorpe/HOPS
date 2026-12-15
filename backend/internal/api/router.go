@@ -57,12 +57,7 @@ var spaFS = func() *packedfs.FS {
 type Router struct {
 	// importFetch copies an import's pictures at other websites in (FetchOutsidePicture; a test's own server in tests).
 	importFetch store.Fetch
-	// bgMu serialises every load-change-save of backgrounds.json (pictures and their categories), so
-	// two saves at once never silently drop one of them. Lock order (one for all of HOPS): bgMu, then
-	// iconFilesMu, then a database transaction; never take bgMu or iconFilesMu while holding a
-	// transaction (the pool has one connection).
-	bgMu sync.Mutex
-	db   *sql.DB
+	db          *sql.DB
 	// storeDB: once start-up converted the data (data rework phase 3.1), the new tables dashboards are read
 	// from (tables_read.go); nil until SetStore. upgrade: what that start-up's upgrade left to say.
 	storeDB *sql.DB
@@ -100,24 +95,13 @@ type Router struct {
 	mu               sync.RWMutex    // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
 	trustedProxies   []*net.IPNet    // parsed at construction from settings.proxy.trusted_cidrs
 	trustedListBad   bool            // a saved trusted proxy address couldn't be read: it isn't trusted (trustedListNotice)
-	notices          noticeState     // dismissed one-time notices (notices.go)
 	sampleErr        error           // why the built-in Sample fails the save checks, or nil (sample_check.go)
 	iconSetsBad      iconSetProblems // which built-in icon sets couldn't be read, at start or since (icon_sets_check.go)
 	sampleAddProblem string          // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
-	outsideProblem   string          // why the one-time copy of outside pictures couldn't finish at start, or "" (outside_pass.go)
-	outsideHeld      bool            // the one-time copy waited: this start's upgrade backup failed (Task 199 review 1, I1)
-	picNotes         pictureNotes    // the pass's leftover notices (outside_pictures_api.go)
 	// cleanupWaitUnread: HOPS couldn't read whether an upgrade's wait before the first backup clean-up applies (the
 	// reason is in HOPS's log): it waits a day to be safe, and says so (backups_tables.go startBackups).
 	cleanupWaitUnread bool
-	cleanupStop       chan struct{} // stops the daily backup cleanup
-	sizeNotes         sizeNoteState // tiles whose unknown size became Medium (notices.go)
-	grownNotes        sizeNoteState // folders the move to 3.2 made bigger (notices.go, ruling E)
-	keyNotes          sizeNoteState // tiles whose stored address holds a password or key (stored_keys_notice.go)
-	// storedKeysProblem: the one-time stored-keys check couldn't run (a warning notice; it runs again).
-	storedKeysProblem string
-	v2Notes           v2NoteState          // HOPS 2 settings the upgrade did not carry over (v2_globals.go)
-	iconFilesMu       sync.Mutex           // an icon file and its icons row are written together under it (the old one-time copy, icons_web_copy.go)
+	cleanupStop       chan struct{}        // stops the daily backup cleanup
 	statusHealth      func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
 	syslog            syslogSender         // the syslog sender (syslog.go); nil until SetSyslog
 	csrfKeyMu         sync.Mutex           // guards csrfKey
@@ -475,10 +459,7 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	// each outside picture in once (tenet 10) and list what the old migration's notices said (stored keys, tiles set
 	// to Medium, folders made bigger, HOPS 2's settings); the notices are the store's (notices_tables.go); the check
 	// at start is the tables' (SetUpgradeOutcome, startTablesCheck).
-	r.grownNotes.prefix = noticeFoldersGrownPrefix
-	r.grownNotes.lead = grownLead
 	backupManager.SetDataChecker(r.checkStoredData)
-	backupManager.SetOutsideChecker(r.checkOutsideForDatabase) // Check database's outside pictures (Task 195)
 
 	// Retention also runs once a day, so a lowered number takes effect even
 	// when no new backup is taken. A failure is recorded as a notice.
@@ -734,10 +715,9 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/backgrounds/usage", r.protected(r.picturesUsage(backgroundRoutes)))
 	r.handle("/api/backgrounds/from-address", r.protected(r.picturesFromAddress(backgroundRoutes, r.previewBackgroundAddress)))
 	// Task 195: the pictures HOPS removed because it couldn't copy them in (Settings › Database ›
-	// Removed pictures), and Check database's Remove them (admin-only).
-	r.handle("/api/pictures/removed", r.protected(r.tablesOr(r.handleRemovedPicturesTables, r.handleRemovedPictures)))
-	r.handle("/api/pictures/removed/", r.protected(r.tablesOr(r.handleRemovedPicturesItemTables, r.handleRemovedPicturesItem)))
-	r.handle("/api/pictures/outside/remove", r.protected(r.tablesOr(r.removeOutsideTables, r.handleRemoveOutside)))
+	// Removed pictures; admin-only).
+	r.handle("/api/pictures/removed", r.protected(r.handleRemovedPicturesTables))
+	r.handle("/api/pictures/removed/", r.protected(r.handleRemovedPicturesItemTables))
 	r.handle("/api/backgrounds/categories", r.protected(r.categoriesList(backgroundRoutes)))
 	r.handle("/api/backgrounds/categories/", r.protected(r.categoryEntry(backgroundRoutes, "/api/backgrounds/categories/")))
 	r.handle("/api/backgrounds/", r.protected(r.picturesEntry(backgroundRoutes, "/api/backgrounds/")))

@@ -2,13 +2,10 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/netip"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // Task 157: a Dashboard Icons web address HOPS ships uses HOPS's built-in icon: no fetch, no copy.
@@ -131,73 +128,6 @@ func TestIconBuiltIn_HOPSFileImport(t *testing.T) {
 	}
 	if len(asked) != 0 || site.hits.Load() != 0 {
 		t.Errorf("fetched %v (%d hits): nothing here is a picture to copy", asked, site.hits.Load())
-	}
-	noDashboardIconsFetch(t, looked)
-}
-
-// Task 195's one pass (built on Task 157): when old data arrives, a recognised Dashboard Icons address
-// uses HOPS's built-in icon in the dashboards and in the icons kept outside them (icon, Discovery and
-// background categories, detectors), never fetched and never counted as copied into Your icons; the
-// others are copied in; a later start does nothing.
-func TestIconBuiltIn_OnePass(t *testing.T) {
-	looked := watchLookups(t)
-	site := newPicSite(t)
-	dir := t.TempDir()
-	r, _, db := setupTestRouterInDir(t, dir)
-	seed(t, db)
-	doc := storedDoc(t, db)
-	firstDash(doc)["tabs"].([]any)[0].(configdoc.Obj)["iconUrl"] = jellyfinCDN
-	firstTileOf(doc)["iconUrl"] = site.url("/sky.png")
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		"INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('pets', 'Pets', '" + jellyfinCDN + "', 99, 0)",
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	data, err := r.loadBackgroundData()
-	if err != nil {
-		t.Fatal(err)
-	}
-	data.Categories = append(data.Categories, BackgroundCategory{ID: "trips", Name: "Trips", Icon: jellyfinCDN})
-	if err := r.saveBackgroundData(data); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec("DELETE FROM once_markers WHERE name = 'outside-pictures-pass'"); err != nil {
-		t.Fatal(err)
-	}
-	r2, h := restartRouterInDir(t, db, dir)
-	doc = storedDoc(t, db)
-	if tab, _ := firstDash(doc)["tabs"].([]any)[0].(configdoc.Obj)["iconUrl"].(string); tab != jellyfinOwn {
-		t.Errorf("tab icon %q, want %q", tab, jellyfinOwn)
-	}
-	if tile, _ := firstTileOf(doc)["iconUrl"].(string); !strings.HasPrefix(tile, "/icons/addr-") {
-		t.Errorf("tile icon %q: want the copy", tile)
-	}
-	var a string
-	_ = db.QueryRow("SELECT icon FROM icon_categories WHERE id = 'pets'").Scan(&a)
-	if a != jellyfinOwn {
-		t.Errorf("icon category %q", a)
-	}
-	data, _ = r2.loadBackgroundData()
-	for _, c := range data.Categories {
-		if c.ID == "trips" && c.Icon != jellyfinOwn {
-			t.Errorf("background category icon %q, want %q", c.Icon, jellyfinOwn)
-		}
-	}
-	// Only copied: nothing listed on Removed pictures; the notice says 1 copied (a built-in icon isn't a copy).
-	c := newClient(t, h)
-	if recs := removedList(t, c); len(recs) != 0 {
-		t.Errorf("listed: %v", recs)
-	}
-	if n := noticesWithPrefix(t, c, noticeRemovedPrefix); len(n) != 1 || !strings.Contains(fmt.Sprint(n[0]["text"]), "copied 1 picture") {
-		t.Errorf("notice: %v", n)
-	}
-	if site.hits.Load() != 1 {
-		t.Errorf("fetches %d, want 1", site.hits.Load())
 	}
 	noDashboardIconsFetch(t, looked)
 }

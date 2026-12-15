@@ -4,8 +4,8 @@ import (
 	"strings"
 )
 
-// The background categories of the old code's backgrounds.json, as its outside-pictures pass reads and writes them
-// (loadBackgroundData). Settings › Backgrounds' Manage categories is answered from the tables (pictures_tables.go).
+// The background categories of the old code's backgrounds.json, as its database check reads them
+// (loadBackgroundData, db_check.go). Settings › Backgrounds' Manage categories is answered from the tables (pictures_tables.go).
 
 // isBuiltinBackgroundCategory: one of the categories HOPS ships (defaultCategories).
 func isBuiltinBackgroundCategory(id string) bool {

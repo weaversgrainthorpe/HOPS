@@ -4,8 +4,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// Where each background picture is used in the old code's stored layout, for its outside-pictures pass and
-// database check (outside_pictures.go, db_check.go). Settings › Backgrounds itself is answered from the tables
+// Where each background picture is used in the old code's stored layout, for its database check and its document
+// saves' outside-pictures refusal (db_check.go, icon_url.go). Settings › Backgrounds itself is answered from the tables
 // (pictures_tables.go).
 
 // bgUse is one dashboard, tab or folder whose background shows a picture

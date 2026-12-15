@@ -44,10 +44,11 @@ type removedRecordTables struct {
 	Rows              []removedPictureTables `json:"rows"`
 }
 
-// removalEventWire is a list's event as the page names it (the old lists' "check" for Check database's Remove them).
+// removalEventWire is a list's event as the page names it (the old lists' "check" for the old Check database's Remove
+// them, which HOPS no longer has: such a list is still shown as it was).
 func removalEventWire(event string) string {
 	if event == "check-database" {
-		return eventCheck
+		return "check"
 	}
 	return event
 }

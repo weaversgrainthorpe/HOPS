@@ -18,6 +18,9 @@ import (
 // upgrade's line (store; TestImportTablesIconNameFromAnotherSet). The save's own icon-name check is below.
 
 // removedWords is what was removed, for the result: "X-Plex-Token", "the login part and apikey".
+// tileDialogHow is THE words for opening a tile's dialog (tenet 12).
+const tileDialogHow = "open the dashboard, click the pencil in the top bar, then the tile's own pencil to open its dialog"
+
 func removedWords(names []string) string {
 	shown := make([]string, len(names))
 	for i, n := range names {

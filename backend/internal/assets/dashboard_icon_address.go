@@ -9,8 +9,8 @@ import (
 // Task 157: the one recogniser of a Dashboard Icons web address. Homer, Dashy and other dashboards'
 // files very often point at the Dashboard Icons project's online copy, and HOPS packages that whole
 // set (DashboardIcons), so such an address uses HOPS's own copy: no fetch, no copy into Your icons.
-// The importers (converters.convertIcon, and the HOPS-file import) and the icons' copy pass and Retry
-// (api/icons_web_copy.go) all ask this one function.
+// The importers (converters.convertIcon, and the HOPS-file import) and the store's one-time copy of outside
+// pictures all ask this one function.
 //
 // Recognised (host case ignored; query string and fragment ignored; http or https):
 //

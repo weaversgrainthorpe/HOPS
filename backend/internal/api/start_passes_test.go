@@ -37,15 +37,6 @@ func TestNewRouterRunsNoOldStartPasses(t *testing.T) {
 	if s := r.backupManager.CheckStatus(); s.Last != nil || s.Running {
 		t.Errorf("the old code's database check ran at start: %+v", s)
 	}
-	if n, ok := r.sizeNotes.notice(); ok {
-		t.Errorf("the old migration's tiles-set-to-Medium notice was raised: %+v", n)
-	}
-	if n, ok := r.v2Notes.notice(); ok {
-		t.Errorf("the old migration's HOPS 2 settings notice was raised: %+v", n)
-	}
-	if n, ok := r.grownNotes.notice(); ok {
-		t.Errorf("the old migration's folders-made-bigger notice was raised: %+v", n)
-	}
 }
 
 // Phase 3.12 b4a: once the tables hold the backups (SetStore), the old manager's automatic clean-ups wait for good,

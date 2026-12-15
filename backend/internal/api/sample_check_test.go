@@ -2,8 +2,6 @@ package api
 
 import (
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -105,31 +103,6 @@ func TestSampleAddProblem_StickyNotice(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the failure notice is not in the current notices")
-	}
-}
-
-// The one-time "added" notice is an armed notice: shown on GET /api/config until dismissed, then gone.
-func TestSampleAddedNotice_ShownUntilDismissed(t *testing.T) {
-	router, db := setupTestRouter(t)
-	if _, err := db.Exec(`INSERT INTO armed_notices (id, text) VALUES (?, ?)`, database.SampleAddedNoticeID, "HOPS 3.2 added a new Sample dashboard showing what's new. Delete it any time in Settings › Dashboards."); err != nil {
-		t.Fatal(err)
-	}
-	token, csrf := loginTestUserWithCSRF(t, router)
-	get := func() string {
-		w := httptest.NewRecorder()
-		router.ServeHTTP(w, authedRequest("GET", "/api/config", nil, token, csrf))
-		return w.Body.String()
-	}
-	if !strings.Contains(get(), database.SampleAddedNoticeID) {
-		t.Fatal("the added notice is not shown")
-	}
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, authedRequest("POST", "/api/notices/"+database.SampleAddedNoticeID+"/dismiss", nil, token, csrf))
-	if w.Code != http.StatusOK {
-		t.Fatalf("dismiss = %d %s", w.Code, w.Body.String())
-	}
-	if strings.Contains(get(), database.SampleAddedNoticeID) {
-		t.Fatal("the added notice is still shown after it was dismissed")
 	}
 }
 

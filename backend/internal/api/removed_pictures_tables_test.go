@@ -108,3 +108,18 @@ func TestRemovedPicturesSayTodaysPlaceWhileItIsThere(t *testing.T) {
 		t.Fatalf("today's places unreadable: %d %v", code, body)
 	}
 }
+
+// Phase 3.12 b5c: Check database's Remove them is gone with the old code (the tables hold no picture from another
+// site, so there was never anything for it to remove): its address is one no route claims, and nothing changes.
+func TestRemoveThemForOutsidePicturesIsNoLongerOnHOPS(t *testing.T) {
+	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	before := countRows(t, storeDB, `SELECT count(*) FROM picture_removals`)
+	code, body := send(t, h, http.MethodPost, "/api/pictures/outside/remove", map[string]any{"keys": []string{"k1"}}, session, csrf)
+	if code != http.StatusNotFound {
+		t.Fatalf("POST /api/pictures/outside/remove: %d %v, want 404 (no such route)", code, body)
+	}
+	if after := countRows(t, storeDB, `SELECT count(*) FROM picture_removals`); after != before {
+		t.Fatalf("lists of removed pictures %d → %d", before, after)
+	}
+}

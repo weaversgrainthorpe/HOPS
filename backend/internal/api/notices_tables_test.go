@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -433,4 +434,40 @@ func TestTheFirstCleanUpLineCountsInTheOneNumberStyle(t *testing.T) {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
 	}
+}
+
+// On the tables (ported from the old notices' tests, phase 3.12 b5c): Dismiss takes a notice's id from the address, so
+// one that isn't a notice's shape is refused (400) and one no notice has is said as gone (404), never a hidden one;
+// only POST dismisses, and only for a signed-in admin with the CSRF token. None of these hides the notice.
+func TestDismissRefusesWhatIsntANoticeAndNeedsSignInAndCSRF(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: "upgrade-not-recorded", Detail: "disk I/O error"}}})
+	session, csrf := loginTestUserWithCSRF(t, h)
+	const words = "and it is in use, but it couldn't note what went wrong"
+	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
+	id := fmt.Sprint(noticeWithText(t, body, words)["id"])
+	for path, want := range map[string]int{
+		"/api/notices/no-such-notice/dismiss":                  http.StatusNotFound,
+		"/api/notices/" + storedNoticePrefix + "999/dismiss":   http.StatusNotFound,
+		"/api/notices/" + storedNoticePrefix + "x/dismiss":     http.StatusNotFound,
+		"/api/notices/" + strings.Repeat("a", 65) + "/dismiss": http.StatusBadRequest,
+		"/api/notices/Bad_ID/dismiss":                          http.StatusBadRequest,
+		"/api/notices/" + id:                                   http.StatusNotFound,
+		"/api/notices/" + id + "/dismiss/x":                    http.StatusNotFound,
+	} {
+		if code, resp := send(t, h, http.MethodPost, path, nil, session, csrf); code != want {
+			t.Errorf("POST %s: %d %v, want %d", path, code, resp, want)
+		}
+	}
+	if code, _ := send(t, h, http.MethodGet, "/api/notices/"+id+"/dismiss", nil, session, csrf); code != http.StatusMethodNotAllowed {
+		t.Errorf("GET dismiss: %d, want 405", code)
+	}
+	if code, _ := send(t, h, http.MethodPost, "/api/notices/"+id+"/dismiss", nil, "", ""); code != http.StatusUnauthorized {
+		t.Errorf("signed out: %d, want 401", code)
+	}
+	if code, _ := send(t, h, http.MethodPost, "/api/notices/"+id+"/dismiss", nil, session, ""); code != http.StatusForbidden {
+		t.Errorf("without the CSRF token: %d, want 403", code)
+	}
+	_, body, _ = getJSON(t, h, "/api/config?dashboard=", session)
+	noticeWithText(t, body, words) // still shown: nothing above hid it
 }

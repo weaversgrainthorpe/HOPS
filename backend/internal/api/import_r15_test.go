@@ -101,15 +101,8 @@ func TestEditLeaseRefusalWhenTheNameIsntKnown(t *testing.T) {
 
 // R14-6 (tenet 12): the api's names for a blank name come from the one source, configdoc.Untitled.
 func TestAPINamesABlankNameUntitled(t *testing.T) {
-	d := configdoc.Obj{"tabs": []any{configdoc.Obj{"id": "t1", "name": "   "}}}
-	if got := tabNameOf(d, "t1"); got != "Untitled" {
-		t.Errorf("tabNameOf: %q", got)
-	}
 	if got := itemLabel(&store.Item{Name: " "}); got != "Untitled" {
 		t.Errorf("itemLabel: %q", got)
-	}
-	if got := quotedName("\t"); got != `"Untitled"` {
-		t.Errorf("quotedName: %q", got)
 	}
 	if got := dashboardLabel(configdoc.Obj{"name": " "}); got != "Untitled" {
 		t.Errorf("dashboardLabel: %q", got)

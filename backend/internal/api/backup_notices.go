@@ -141,7 +141,7 @@ func backupProblemWords(p store.BackupProblem) notice {
 	var text string
 	switch p.Kind {
 	case database.ProblemUpgradeBackupFailed:
-		text = upgradeFailedText(p, at, false)
+		text = upgradeFailedText(p, at)
 	case database.ProblemBackupFailed:
 		// The reason already says what to do about the failure (S14: never said twice); the notice adds only what it
 		// means, and where a backup is made by hand.
@@ -279,15 +279,10 @@ func backupProblemWords(p store.BackupProblem) notice {
 }
 
 // upgradeFailedText is the notice for the start's safety backup before an upgrade that couldn't be made
-// (Task 199): a backup made later doesn't stand for it; the next start takes it. held: the start's data
-// changes waited for it (review 1, I1), and the notice says which.
-func upgradeFailedText(p store.BackupProblem, at string, held bool) string {
-	also := ""
-	if held {
-		also = ", so HOPS didn't copy in or remove pictures from other sites either; it does once a backup is made"
-	}
-	return fmt.Sprintf("%s (%s): %s%s. HOPS tries again each time it starts. Check the free disk space and that HOPS can write "+
-		"to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).", backupFailedWhat(p.Trigger), at, p.Reason, also)
+// (Task 199): a backup made later doesn't stand for it; the next start takes it.
+func upgradeFailedText(p store.BackupProblem, at string) string {
+	return fmt.Sprintf("%s (%s): %s. HOPS tries again each time it starts. Check the free disk space and that HOPS can write "+
+		"to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).", backupFailedWhat(p.Trigger), at, p.Reason)
 }
 
 // backupNotices are the backup notices for this request: none unless it
@@ -320,11 +315,7 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 		}
 	}
 	for _, p := range problems {
-		n := backupProblemNotice(p)
-		if p.Kind == database.ProblemUpgradeBackupFailed && r.outsideHeld {
-			n.Text = upgradeFailedText(p, store.MomentMark, true)
-		}
-		out = append(out, n)
+		out = append(out, backupProblemNotice(p))
 	}
 	if sweep != nil {
 		out = append(out, *sweep)
@@ -385,12 +376,9 @@ func writeSessionStoreError(w http.ResponseWriter, err error) {
 	writeJSONError(w, sessionStoreText(), http.StatusServiceUnavailable)
 }
 
-// isBackupNoticeID reports whether id names a backup notice.
-func isBackupNoticeID(id string) bool { return strings.HasPrefix(id, noticeBackupPrefix) }
-
 // dismissibleBackupNotice reports whether id names a dismissible backup
-// notice (a restore that couldn't be applied, and the other reports of what
-// happened), and its kind.
+// notice of the old code's backups (a restore that couldn't be applied, and the other reports of what
+// happened), and its kind. Only before the tables hold the data (handleNotices; phase 3.12 b5d removes it).
 func dismissibleBackupNotice(id string) (string, bool) {
 	for _, kind := range []string{database.ProblemCeilingDeleted, database.ProblemRestoreFailed,
 		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages, database.ProblemRestoreBackgrounds,

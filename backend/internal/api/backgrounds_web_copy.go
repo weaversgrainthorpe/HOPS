@@ -2,14 +2,9 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
-	"os"
-	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -17,14 +12,12 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// The fetching shared by the one-time copy of outside pictures (Task 195, outside_pass.go) and its
-// import: one address is fetched the From address way (discovery.FetchImage: the shared SSRF policy,
-// bounded redirects, no credentials, 5 seconds a picture), within the size limit, and kept as one of
-// Your backgrounds or Your icons (Uploads). Nothing here fetches by itself: only the pass calls it.
+// The fetching Discovery's Add uses for a page's own icon (discovery_scan_add.go): one address is fetched the From
+// address way (discovery.FetchImage: the shared SSRF policy, bounded redirects, no credentials, 5 seconds a picture),
+// within the size limit, a few at a time within the reply's time. Nothing here fetches by itself.
 
 // pictureCopyLookup resolves host names for the copies (nil: the system resolver, as From address).
 // The api package's tests set one that answers every name "doesn't exist", so a test never looks up
@@ -45,32 +38,6 @@ const (
 	copyReplyMargin = 10 * time.Second
 )
 
-// nameFromBackgroundAddress names a copied background after its address: the file name without its
-// extension, else the site's name (the frontend's nameFromAddress, with "Background" last).
-func nameFromBackgroundAddress(raw string) string {
-	name := "Background"
-	if u, err := url.Parse(strings.TrimSpace(raw)); err == nil {
-		base := path.Base(strings.TrimRight(u.Path, "/"))
-		if dec, err := url.PathUnescape(base); err == nil {
-			base = dec
-		}
-		if base == "." || base == "/" {
-			base = ""
-		}
-		base = strings.TrimSpace(strings.TrimSuffix(base, path.Ext(base)))
-		switch {
-		case base != "":
-			name = base
-		case u.Hostname() != "":
-			name = u.Hostname()
-		}
-	}
-	if r := []rune(name); len(r) > maxIconNameLen {
-		name = string(r[:maxIconNameLen])
-	}
-	return name
-}
-
 // Why a picture couldn't be copied, by kind (the list's "why", and the tests'). The words are each
 // outcome's Reason, in plain words for the admin (Task 195: "couldn't reach" ≠ "the site said it
 // isn't there" ≠ "not a picture" ≠ "ran out of time").
@@ -82,7 +49,7 @@ const (
 	whyUnreached  = "unreached"   // no network, a refused connection, no route
 	whyTimeout    = "timeout"     // the time allowed ran out
 	whySave       = "save"        // HOPS couldn't save its copy
-	whyByCheck    = "by-check"    // found by Check database and removed with Remove them
+	whyByCheck    = "by-check"    // an older list: removed with the old Check database's Remove them (no longer in HOPS)
 	whyRefused    = "refused"     // an address HOPS never connects to (store: refused before any fetch)
 	whyOther      = "other"       // anything else the fetch said (an address HOPS refuses, a name that doesn't exist)
 )
@@ -119,32 +86,6 @@ func fetchFailure(err error, largest string, limit int64) copyOutcome {
 		}
 	}
 	return copyOutcome{Kind: whyOther, Reason: "The site didn't answer properly"}
-}
-
-// copyBackgroundIn fetches one web address the From address way and keeps it as one of Your
-// backgrounds (Uploads).
-func (r *Router) copyBackgroundIn(ctx context.Context, raw string) copyOutcome {
-	u, err := discovery.ParseLookupURL(raw)
-	if err != nil {
-		return copyOutcome{Kind: whyNotPicture, Reason: whyNotAddress}
-	}
-	limit := int64(r.settings.Int(uploadBackground.key))
-	img, err := discovery.FetchImage(ctx, u, limit, pictureCopyLookup)
-	if err != nil {
-		return fetchFailure(err, uploadBackground.largest, limit)
-	}
-	ext, err := checkBackgroundPicture(img.ContentType, img.Data)
-	if err != nil {
-		return copyOutcome{Kind: whyNotPicture, Reason: "That address isn't a picture HOPS can use as a background: " + strings.TrimSuffix(err.Error(), ".")}
-	}
-	saved, created, status, words, serr := r.saveAddressBackground(img.Data, ext, nameFromBackgroundAddress(raw), uploadedBackgroundCategoryID)
-	if status != 0 {
-		if serr != nil {
-			slog.Error("background copy: could not save the picture", "component", "backgrounds", "host", u.Hostname(), "error", serr)
-		}
-		return copyOutcome{Kind: whySave, Reason: "HOPS couldn't save its copy (" + strings.TrimSuffix(words, ".") + "; " + plainerr.LogsHaveReason + ")"}
-	}
-	return copyOutcome{URL: saved.URL, Created: created}
 }
 
 // copyBatch is what copying several addresses did.
@@ -228,11 +169,6 @@ func sortedAddrs[V any](m map[string]V) []string {
 	return out
 }
 
-// rowsQuerier is satisfied by *sql.DB and *sql.Tx.
-type rowsQuerier interface {
-	Query(string, ...any) (*sql.Rows, error)
-}
-
 // joinNames is "a", "a and b", "a, b and c".
 func joinNames(n []string) string {
 	switch len(n) {
@@ -242,97 +178,4 @@ func joinNames(n []string) string {
 		return n[0]
 	}
 	return strings.Join(n[:len(n)-1], ", ") + " and " + n[len(n)-1]
-}
-
-// undoCopyHook is a test seam: when set, its error stands for a copy's file that couldn't be removed.
-// Nil in the product.
-var undoCopyHook func(path string) error
-
-// removeFile removes a copy's file HOPS made (#nosec: a name HOPS made, addr-<hash>.<ext>).
-func removeFile(p string) error {
-	if undoCopyHook != nil {
-		if err := undoCopyHook(p); err != nil {
-			return err
-		}
-	}
-	if err := os.Remove(p); err != nil && !os.IsNotExist(err) { // #nosec G304 -- a name HOPS made (addr-<hash>.<ext>)
-		return err
-	}
-	return nil
-}
-
-// removeCreatedBackgrounds removes the copies a pass or an import made when its write didn't happen
-// (their record and their file). A copy that was already one of Your backgrounds is never in the list
-// (created is false for it). It returns the copies that stayed (Task 195 F3: said, never only logged).
-func (r *Router) removeCreatedBackgrounds(urls []string) (left []string) {
-	if len(urls) == 0 {
-		return nil
-	}
-	r.bgMu.Lock()
-	defer r.bgMu.Unlock()
-	data, err := r.loadBackgroundData()
-	if err != nil {
-		slog.Error("pictures: couldn't remove the backgrounds just copied in (nothing was saved); they stay in Your backgrounds › Uploads", "component", "pictures", "error", err)
-		return urls
-	}
-	gone := map[string]bool{}
-	for _, u := range urls {
-		gone[u] = true
-	}
-	kept := data.Images[:0]
-	for _, im := range data.Images {
-		if gone[im.URL] {
-			continue
-		}
-		kept = append(kept, im)
-	}
-	data.Images = kept
-	if err := r.saveBackgroundData(data); err != nil {
-		slog.Error("pictures: couldn't remove the backgrounds just copied in (nothing was saved); they stay in Your backgrounds › Uploads", "component", "pictures", "error", err)
-		return urls
-	}
-	for _, u := range urls {
-		p := filepath.Join(r.config.DataDir, "backgrounds", filepath.Base(strings.TrimPrefix(u, "/backgrounds/")))
-		if err := removeFile(p); err != nil {
-			slog.Error("pictures: couldn't remove a background file just copied in; it stays in Your backgrounds", "component", "pictures", "path", p, "error", err)
-			left = append(left, u)
-		} else {
-			slog.Info("pictures: removed a background just copied in (nothing was saved)", "component", "pictures", "path", p)
-		}
-	}
-	return left
-}
-
-// saveAddressBackground stores a checked picture (ext from checkBackgroundPicture) as one of Your
-// backgrounds named name in category, unless the same picture already is one (then that one, created
-// false), in the old code's backgrounds.json: the old one-time copy's store step (copyBackgroundIn), which goes
-// with that copy (phase 3.12 b5). A refusal is a status, its words and (for a server fault) the error.
-func (r *Router) saveAddressBackground(data []byte, ext, name, category string) (BackgroundImage, bool, int, string, error) {
-	id := addressBackgroundPrefix + pictureHash(data)
-
-	dir := filepath.Join(r.config.DataDir, "backgrounds")
-	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		return BackgroundImage{}, false, http.StatusInternalServerError, "Couldn't save the background", err
-	}
-
-	// One step under bgMu: "already one of Your backgrounds" and the store, so two identical Adds
-	// (a double click, two tabs) give one record and one file, and a refused Add never removes a
-	// file another Add recorded.
-	r.bgMu.Lock()
-	defer r.bgMu.Unlock()
-	existing, lerr := r.loadBackgroundData()
-	if lerr != nil {
-		slog.Error("background from address: could not read the backgrounds list", "component", "backgrounds", "error", lerr)
-		return BackgroundImage{}, false, http.StatusInternalServerError, plainFailure("Couldn't read Settings › Backgrounds", lerr), nil
-	}
-	for _, im := range existing.Images {
-		if im.ID == id {
-			return im, false, 0, "", nil // the same picture: that one, not a copy
-		}
-	}
-	saved, status, words, err := r.storeBackgroundLocked(dir, id, id+ext, data, name, category)
-	if status != 0 {
-		return BackgroundImage{}, false, status, words, err
-	}
-	return saved, true, 0, "", nil
 }
