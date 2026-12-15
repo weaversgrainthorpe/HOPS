@@ -21,7 +21,7 @@ import (
 // The admin's notices while the new tables hold the data (phase 3.6c; design §2.9). Each notice is either a row of
 // the store's notices (raised once, with its list, worded when shown, gone when dismissed: Dismiss deletes the
 // row) or worked out each time from a fact that lasts (backups and the database's health, settings, the status
-// checks, syslog, the built-in sets, the preview's banner): those are sticky and go when their cause does. Nothing
+// checks, syslog, the built-in sets): those are sticky and go when their cause does. Nothing
 // here reads or writes the old code's armed_notices, dismissed_notices or once_markers.
 //
 // Not on this path, and why:

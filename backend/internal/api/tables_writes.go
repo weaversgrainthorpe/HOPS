@@ -51,7 +51,7 @@ func transferChange(method, path string) bool {
 // picturesChange: method and path are one of the pictures' changes phase 3.4 moved to the new tables
 // (pictures_tables.go), and only those: an upload, a found icon and From address's Add; Edit… and Delete of an
 // icon or background; and Add, Edit… and Delete of an icon or background category. Not the tile dialog's lookup
-// (/api/lookup): it would ask a site in the copy of the owner's data, and the preview contacts none of them.
+// (/api/lookup): it changes no data.
 func picturesChange(method, path string) bool {
 	switch path {
 	case "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",

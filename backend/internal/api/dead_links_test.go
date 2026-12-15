@@ -238,7 +238,7 @@ func TestDeadLinks_NoTrackingRecordIsAFailure(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b4c: HOPS's status checks always run (the look-only preview, whose checks didn't, is gone), so the report
+// Phase 3.12 b4c: HOPS's status checks always run (no build has a mode where they don't), so the report
 // never carries words saying they don't.
 func TestDeadLinks_ChecksRunSoNoNotRunningWords(t *testing.T) {
 	router, _ := deadLinksRouter(t, deadLinksFixture, []string{"nas", "fresh"}, nil)
