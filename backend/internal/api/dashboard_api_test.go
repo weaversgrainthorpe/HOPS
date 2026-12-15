@@ -192,7 +192,7 @@ func TestGetConfig_MigrationFailed503(t *testing.T) {
 	for _, tc := range []struct{ m, p string }{
 		{"GET", "/api/config"}, {"POST", "/api/dashboards"}, {"PUT", "/api/dashboards/order"},
 		{"GET", "/api/dashboards/d1/settings"}, {"PUT", "/api/dashboards/d1"},
-		{"POST", "/api/config/reset"},
+		{"POST", "/api/config/reset"}, {"POST", "/api/dashboards/transfer"},
 	} {
 		code, resp := c.do(tc.m, tc.p, map[string]interface{}{"dashboards": []interface{}{}})
 		if code != 503 || resp["error"] != "migration_failed" || resp["detail"] != nil || resp["kind"] != UpgradeFailedKind ||

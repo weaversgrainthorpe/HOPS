@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // inFolder strips n's placement: folder contents are an ordered list.
@@ -27,244 +28,211 @@ func rootOf(d map[string]interface{}) map[string]interface{} {
 	return d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})
 }
 
+// tablesTile is a Small tab-level link tile at cell x, y, in the tables' wire form (§4.1).
+func tablesTile(id string, x, y int) map[string]any {
+	return map[string]any{"id": id, "kind": "link", "name": id, "size": "small",
+		"placement": map[string]any{"x": x, "y": y}, // a tile's box is its size's square
+		"link":      map[string]any{"url": "http://x.example", "statusCheck": false}}
+}
+
+// firstTab is the first tab of wire dashboard d.
+func firstTab(d map[string]any) map[string]any {
+	return d["tabs"].([]any)[0].(map[string]any)
+}
+
 func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	// Give d1 a stored setting via the settings endpoint.
-	if code, r := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
+	seed(t, db)
+	rev := float64(currentRev(t, c, "d1"))
+	// Give d1 a stored setting.
+	if code, r := putSettings(t, c, "d1", map[string]any{"statusChecksEnabled": false}, rev); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
-	d := v3BodyOldForB5e(t, c, "d1")
+	d := v3Body(t, c, "d1")
 	d["name"] = "Renamed"
-	kids := rootOf(d)["children"].([]interface{})
-	rootOf(d)["children"] = append(kids, tileJSON("tile-new", 5, 6))    // below the seeded folder
-	d["settings"] = map[string]interface{}{"statusChecksEnabled": true} // must be ignored
-	code, resp := v3PutOldForB5e(c, "d1", d, 2)
-	if code != 200 || resp["revision"] != float64(3) {
+	kids := firstTab(d)["items"].([]any)
+	firstTab(d)["items"] = append(kids, tablesTile("tile-new", 0, 10)) // below the seeded folder
+	code, resp := v3Put(c, "d1", d, d["revision"])
+	if code != 200 || resp["revision"] != rev+2 {
 		t.Fatalf("put: %d %v", code, resp)
 	}
-	if lay, _ := resp["layout"].(map[string]interface{}); lay == nil || lay["schemaVersion"] != float64(3) || layoutDashName(resp, "d1") != "Renamed" {
+	if layoutDashName(resp, "d1") != "Renamed" {
 		t.Fatalf("response lacks the fresh layout: %v", resp)
 	}
-	got := storedDashboards(storedDocOldForB5e(t, db))["d1"]
-	if got["name"] != "Renamed" || got["revision"] != float64(3) {
+	got := wireOf(t, c.h, c.token, "d1")
+	if got["name"] != "Renamed" || got["revision"] != rev+2 {
 		t.Fatalf("stored: %v", got)
 	}
-	if s := got["settings"].(configdoc.Obj); s["statusChecksEnabled"] != false {
-		t.Fatalf("body settings leaked / stored settings lost: %v", s)
+	if s, _ := got["settings"].(map[string]any); s["statusChecksEnabled"] != false {
+		t.Fatalf("stored settings lost: %v", got["settings"])
 	}
-	if len(rootOf(map[string]interface{}{"tabs": got["tabs"]})["children"].([]interface{})) != len(kids)+1 {
+	if len(firstTab(got)["items"].([]any)) != len(kids)+1 || itemByID(got, "tile-new") == nil {
 		t.Fatal("tile not stored")
 	}
 }
 
-// The editor's draft saves its settings changes in the same write (request-level "settings":
-// absent key unchanged, null resets), at one revision; a bad value refuses the whole save.
-func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	if code, r := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7}, 1); code != 200 {
-		t.Fatalf("settings: %d %v", code, r)
-	}
-	d := v3BodyOldForB5e(t, c, "d1")
-	d["name"] = "Renamed"
-	put := func(settings map[string]interface{}, rev int) (int, map[string]interface{}) {
-		return c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": rev,
-			"layoutVersion": configdoc.LayoutVersion, "settings": settings})
-	}
-	// A refused value: nothing is written (name, settings and revision stay).
-	if code, r := put(map[string]interface{}{"statusCheckTimeoutSeconds": "soon"}, 2); code != 400 || !strings.Contains(fmt.Sprint(r["error"]), "Not saved") {
-		t.Fatalf("bad setting: %d %v", code, r)
-	}
-	if code, r := put(map[string]interface{}{"nope": true}, 2); code != 400 {
-		t.Fatalf("unknown setting: %d %v", code, r)
-	}
-	if got := storedDashboards(storedDocOldForB5e(t, db))["d1"]; got["name"] == "Renamed" || got["revision"] != float64(2) {
-		t.Fatalf("a refused save wrote: %v", got)
-	}
-	code, resp := put(map[string]interface{}{"statusChecksEnabled": false, "statusCheckIntervalMinutes": nil}, 2)
-	if code != 200 || resp["revision"] != float64(3) {
-		t.Fatalf("put: %d %v", code, resp)
-	}
-	got := storedDashboards(storedDocOldForB5e(t, db))["d1"]
-	s := got["settings"].(configdoc.Obj)
-	if got["name"] != "Renamed" || s["statusChecksEnabled"] != false || s["statusCheckIntervalMinutes"] != nil {
-		t.Fatalf("stored: %v", got)
-	}
-	// Without "settings" the stored ones are kept, as before.
-	d2 := v3BodyOldForB5e(t, c, "d1")
-	d2["settings"] = map[string]interface{}{"statusChecksEnabled": true}
-	if code, r := v3PutOldForB5e(c, "d1", d2, 3); code != 200 {
-		t.Fatalf("put without settings: %d %v", code, r)
-	}
-	if s := storedDashboards(storedDocOldForB5e(t, db))["d1"]["settings"].(configdoc.Obj); s["statusChecksEnabled"] != false {
-		t.Fatalf("stored settings lost: %v", s)
-	}
-	// GET settings says what each setting is without the override.
-	_, gs := c.do("GET", "/api/dashboards/d1/settings", nil)
-	inh, _ := gs["inherited"].(map[string]interface{})
-	if inh == nil || inh["statusChecksEnabled"] != true {
-		t.Fatalf("inherited: %v", gs)
-	}
-}
+// TestV3Put_SettingsChangesSavedInTheSameWrite (the old document's request-level "settings" beside the dashboard)
+// is gone: on the tables a dashboard's settings are part of the dashboard sent (putSettings), saved in the same
+// write, and a refused value refuses the whole save with nothing changed: TestDashboardSettings_RoundTripAndValidation.
 
 func TestV3Put_Rejections(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	before := storedRawOldForB5e(db)
-	base := func() map[string]interface{} { return v3BodyOldForB5e(t, c, "d1") }
-	many := func(count int) map[string]interface{} {
+	seed(t, db)
+	rev := currentRev(t, c, "d1")
+	before := tablesDump(t, db)
+	base := func() map[string]any { return v3Body(t, c, "d1") }
+	many := func(count int) map[string]any {
 		d := base()
-		kids := make([]interface{}, count)
+		kids := make([]any, count)
 		for i := range kids {
-			kids[i] = tileJSON(fmt.Sprintf("m%d", i), 0, i)
+			kids[i] = tablesTile(fmt.Sprintf("m%d", i), 2*(i%24), 2*(i/24))
 		}
-		rootOf(d)["children"] = kids
+		firstTab(d)["items"] = kids
 		return d
 	}
-	deep := func(depth int) map[string]interface{} {
+	deep := func(depth int) map[string]any {
 		d := base()
-		var node interface{} = tileJSON("leaf", 0, 0)
-		for i := depth - 1; i >= 1; i-- {
-			node = map[string]interface{}{"id": fmt.Sprintf("f%d", i), "kind": "folder", "name": "f", "display": "expanded",
-				"placement": map[string]interface{}{"x": 0, "y": 0, "w": 1, "h": 1},
-				"content":   map[string]interface{}{"columns": 1, "children": []interface{}{node}}}
+		var node map[string]any
+		for i := depth; i >= 1; i-- {
+			inner := []any{}
+			if node != nil {
+				inner = []any{node}
+			}
+			node = map[string]any{"id": fmt.Sprintf("f%d", i), "kind": "folder", "name": "f", "size": "medium",
+				"folder": map[string]any{"open": i == 1, "contentSize": "medium", "shape": "rounded", "showTitle": true, // closed inside: only the depth is tested
+					"stopsStatusChecks": false, "items": inner}}
 		}
-		rootOf(d)["children"] = []interface{}{node}
+		node["placement"] = map[string]any{"x": 0, "y": 0, "w": 48, "h": 48} // room for eleven folders inside each other
+		firstTab(d)["items"] = []any{node}
 		return d
 	}
 	noPlacement := base()
-	delete(rootOf(noPlacement)["children"].([]interface{})[0].(map[string]interface{}), "placement")
+	delete(firstTab(noPlacement)["items"].([]any)[0].(map[string]any), "placement")
 	badPath := base()
 	badPath["path"] = "/a\\b"
 	otherID := base()
 	otherID["id"] = "zzz"
+	unknown := base()
+	unknown["id"] = "nope"
 	cases := []struct {
 		name string
-		d    map[string]interface{}
-		rev  interface{}
+		d    map[string]any
+		rev  any
 		url  string
 		code int
 		msg  string
 	}{
-		{"stale", base(), 7, "d1", 409, "conflict"},
-		{"missing revision", base(), nil, "d1", 409, "conflict"},
-		{"unknown", base(), 1, "nope", 404, ""},
-		{"id mismatch", otherID, 1, "d1", 400, "does not match"},
-		// HOPS's own check's problems are in the log, the refusal in plain words (review 3.6c list r17, R17-2).
-		{"5001 nodes", many(5001), 1, "d1", 400, "log:5000"},
-		{"depth 13", deep(13), 1, "d1", 400, "log:12"},
-		{"no placement", noPlacement, 1, "d1", 400, "log:placement"},
-		{"unsafe path", badPath, 1, "d1", 400, "address"},
+		{"stale", base(), rev + 5, "d1", 409, "conflict"},
+		// No revision is a malformed request (controller's ruling N1, 2026-12-15): 400, nothing changed.
+		{"missing revision", base(), nil, "d1", 400, devRefusalCode},
+		{"unknown", unknown, rev, "nope", 404, ""},
+		{"id mismatch", otherID, rev, "d1", 400, "does not match"},
+		{"5001 tiles", many(5001), rev, "d1", 400, "more than 5,000 tiles and folders"},
+		{"depth 13", deep(13), rev, "d1", 400, "more than 12 deep"},
+		{"no placement", noPlacement, rev, "d1", 400, "has no place on it"},
+		{"unsafe path", badPath, rev, "d1", 400, "address"},
 	}
 	for _, tc := range cases {
-		logs := problemLog(t)
-		code, resp := v3PutOldForB5e(c, tc.url, tc.d, tc.rev)
-		if tc.url == "nope" {
-			tc.d["id"] = "nope"
-			code, resp = v3PutOldForB5e(c, "nope", tc.d, tc.rev)
-		}
-		if logged, ok := strings.CutPrefix(tc.msg, "log:"); ok {
-			if code != tc.code {
-				t.Errorf("%s: %d %v", tc.name, code, resp)
-			}
-			refusedByTheCheck(t, tc.name, fmt.Sprint(resp["error"]), logs, logged)
-			continue
-		}
+		code, resp := v3Put(c, tc.url, tc.d, tc.rev)
 		if code != tc.code || !strings.Contains(fmt.Sprint(resp), tc.msg) {
-			t.Errorf("%s: %d %v", tc.name, code, resp)
+			t.Errorf("%s: %d %.300v", tc.name, code, resp)
+		}
+		if msg, _ := resp["error"].(string); tc.code == 400 && resp["code"] != devRefusalCode {
+			noDeveloperWords(t, tc.name, msg)
 		}
 	}
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("a rejected save changed the document")
+	assertNothingChanged(t, db, before, "a refused save")
+	// 5000 tiles and folders, and folders 12 deep, are within the limits.
+	if code, resp := v3Put(c, "d1", many(5000), rev); code != 200 {
+		t.Fatalf("5000 tiles: %d %.300v", code, resp)
 	}
-	// An accepted 5000-node save passes the limit.
-	if code, resp := v3PutOldForB5e(c, "d1", many(5000), 1); code != 200 {
-		t.Fatalf("5000 nodes: %d %.200v", code, resp)
+	if code, resp := v3Put(c, "d1", deep(12), rev+1); code != 200 {
+		t.Fatalf("12 deep: %d %.300v", code, resp)
 	}
 }
 
 func TestV3Put_DuplicateIDAcrossDashboards400(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
-	d2 := v3BodyOldForB5e(t, c, "d2")
+	seed(t, db)
+	addD2(t, db)
+	d2 := v3Body(t, c, "d2")
 	d2["path"] = "/d2"
-	kids := rootOf(d2)["children"].([]interface{})
-	rootOf(d2)["children"] = append(kids, tileJSON("e1", 6, 6)) // e1 belongs to d1
-	before := storedRawOldForB5e(db)
-	logs := logsTo(t)
-	code, resp := v3PutOldForB5e(c, "d2", d2, 1)
-	faultLogged(t, "duplicate id", code, resp, computeDocFaultText, logs, `duplicate id \"e1\"`)
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("document changed")
+	kids := firstTab(d2)["items"].([]any)
+	firstTab(d2)["items"] = append(kids, tablesTile("e1", 0, 10)) // e1 belongs to d1
+	before := tablesDump(t, db)
+	code, resp := v3Put(c, "d2", d2, d2["revision"])
+	if code != 400 {
+		t.Fatalf("duplicate id: %d %v", code, resp)
 	}
+	noDeveloperWords(t, "duplicate id", fmt.Sprint(resp["error"]))
+	assertNothingChanged(t, db, before, "a save reusing another dashboard's tile id")
 }
 
 func TestV3Put_PathClash409AndSamePathOK(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
-	d2 := v3BodyOldForB5e(t, c, "d2")
+	seed(t, db)
+	addD2(t, db)
+	d2 := v3Body(t, c, "d2")
 	d2["path"] = "d1" // normalises onto /d1
-	code, resp := v3PutOldForB5e(c, "d2", d2, 1)
-	if code != 409 || resp["error"] != "path_taken" || resp["dashboardId"] != "d1" || resp["path"] != "d1" {
+	before := tablesDump(t, db)
+	code, resp := v3Put(c, "d2", d2, d2["revision"])
+	// The answer names the address in its stored form (released 3.1 echoed it as sent, "d1"; the page shows only the
+	// detail: reported to the controller, b5f part 5).
+	if code != 409 || resp["error"] != "path_taken" || resp["dashboardId"] != "d1" || resp["path"] != "/d1" ||
+		resp["detail"] != `/d1 is already the address of "First"; choose another.` {
 		t.Fatalf("v3 put clash: %d %v", code, resp)
 	}
+	assertNothingChanged(t, db, before, "a clashing address")
 	d2["path"] = "/d2"
-	if code, resp := v3PutOldForB5e(c, "d2", d2, 1); code != 200 {
+	if code, resp := v3Put(c, "d2", d2, d2["revision"]); code != 200 {
 		t.Fatalf("own path: %d %v", code, resp)
 	}
 }
 
 func TestCreateDashboard(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Fresh", "path": "/fresh"})
+	seed(t, db)
+	code, resp := c.do("POST", "/api/dashboards", map[string]any{"name": "Fresh", "path": "/fresh"})
 	if code != 200 || resp["revision"] != float64(1) || resp["id"] == nil || resp["id"] == "" {
 		t.Fatalf("create: %d %v", code, resp)
 	}
 	id := resp["id"].(string)
-	d := storedDashboards(storedDocOldForB5e(t, db))[id]
-	if d == nil || d["name"] != "Fresh" || d["path"] != "/fresh" {
+	d := wireOf(t, c.h, c.token, id)
+	if d["name"] != "Fresh" || d["path"] != "/fresh" {
 		t.Fatalf("stored: %v", d)
 	}
-	assertCurrentDashboard(t, d)
 	tabs := d["tabs"].([]any)
-	tab := tabs[0].(configdoc.Obj)
-	if len(tabs) != 1 || tab["name"] != "Home" {
+	if len(tabs) != 1 || tabs[0].(map[string]any)["name"] != "Home" {
 		t.Fatalf("tabs: %v", tabs)
 	}
-	for _, v := range d["settings"].(configdoc.Obj) {
-		if v != nil {
-			t.Fatalf("settings not all-null: %v", d["settings"])
-		}
+	if _, has := d["settings"]; has { // every setting follows the global one
+		t.Fatalf("settings not all following the global ones: %v", d["settings"])
 	}
 	// GET shows it.
 	found := false
-	for _, dd := range getView(t, c)["dashboards"].([]interface{}) {
-		if dd.(map[string]interface{})["id"] == id {
+	for _, dd := range getView(t, c)["dashboards"].([]any) {
+		if dd.(map[string]any)["id"] == id {
 			found = true
 		}
 	}
 	if !found {
 		t.Fatal("GET does not show the created dashboard")
 	}
-	// Clash (also after normalisation) -> 409 path_taken; nothing added, no backup.
+	// Clash (also after normalisation) -> 409 path_taken; nothing added.
+	before := tablesDump(t, db)
 	for _, p := range []string{"/fresh", "fresh", "//d1"} {
-		code, resp = c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Dup", "path": p})
-		if code != 409 || resp["error"] != "path_taken" || resp["dashboardId"] == "" || resp["dashboardId"] == nil ||
-			storedDashboards(storedDocOldForB5e(t, db))[resp["dashboardId"].(string)] == nil {
+		code, resp = c.do("POST", "/api/dashboards", map[string]any{"name": "Dup", "path": p})
+		other, _ := resp["dashboardId"].(string)
+		if code != 409 || resp["error"] != "path_taken" || other == "" || wireOf(t, c.h, c.token, other) == nil {
 			t.Fatalf("clash %q: %d %v", p, code, resp)
 		}
 	}
-	for _, bad := range []map[string]interface{}{
+	for _, bad := range []map[string]any{
 		{"name": "X", "path": "/a\\b"}, {"name": "X", "path": ""}, {"name": "", "path": "/ok"},
 		{"name": strings.Repeat("n", 300), "path": "/ok"}, {"name": "X", "path": " /pad"},
 	} {
@@ -272,28 +240,31 @@ func TestCreateDashboard(t *testing.T) {
 			t.Fatalf("bad create %v: %d %v", bad, code, resp)
 		}
 	}
+	assertNothingChanged(t, db, before, "a refused create")
 }
 
 func TestOrderDashboards(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
-	revBefore := storedDashboards(storedDocOldForB5e(t, db))["d1"]["revision"]
+	seed(t, db)
+	addD2(t, db)
+	revBefore := currentRev(t, c, "d1")
+	before := tablesDump(t, db)
 	for _, bad := range [][]string{{"d1"}, {"d1", "d1"}, {"d1", "d2", "ghost"}, {"d2", "d2"}, {}} {
-		if code, resp := c.do("PUT", "/api/dashboards/order", map[string]interface{}{"order": bad}); code != 400 {
+		if code, resp := c.do("PUT", "/api/dashboards/order", map[string]any{"order": bad}); code != 400 {
 			t.Fatalf("order %v: %d %v", bad, code, resp)
 		}
 	}
-	code, resp := c.do("PUT", "/api/dashboards/order", map[string]interface{}{"order": []string{"d2", "d1"}})
+	assertNothingChanged(t, db, before, "a refused order")
+	code, resp := c.do("PUT", "/api/dashboards/order", map[string]any{"order": []string{"d2", "d1"}})
 	if code != 200 || resp["layout"] == nil {
 		t.Fatalf("order: %d %v", code, resp)
 	}
-	s := storedDashboards(storedDocOldForB5e(t, db))
-	if s["d2"]["order"] != float64(0) || s["d1"]["order"] != float64(1) {
-		t.Fatalf("orders: d1=%v d2=%v", s["d1"]["order"], s["d2"]["order"])
+	trees := tablesTrees(t, db)
+	if len(trees) != 2 || trees[0].Dashboard.ID != "d2" || trees[1].Dashboard.ID != "d1" {
+		t.Fatalf("order now: %v", trees)
 	}
-	if s["d1"]["revision"] != revBefore {
+	if currentRev(t, c, "d1") != revBefore {
 		t.Fatal("order bumped a content revision")
 	}
 }
@@ -313,9 +284,10 @@ func findNode(d configdoc.Obj, id string) []configdoc.Obj {
 // Route classification: every new route is protected (auth + CSRF) and the
 // literal segments order/transfer are not mistaken for dashboard ids.
 func TestV3Routes_AuthCSRFAndDispatch(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
+	before := tablesDump(t, db)
 	routes := []struct{ method, path, body string }{
 		{"PUT", "/api/dashboards/d1", `{"schema":3,"dashboard":{},"revision":1}`},
 		{"POST", "/api/dashboards", `{"name":"a","path":"/a"}`},
@@ -356,19 +328,11 @@ func TestV3Routes_AuthCSRFAndDispatch(t *testing.T) {
 	if code, _ := c.do("GET", "/api/dashboards", nil); code != 405 {
 		t.Errorf("GET /api/dashboards: %d", code)
 	}
+	assertNothingChanged(t, db, before, "refused requests")
 }
 
-func TestV3Routes_MigrationFailed503(t *testing.T) {
-	router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true})
-	c := newClient(t, router)
-	for _, rt := range []struct{ method, path string }{
-		{"POST", "/api/dashboards"}, {"PUT", "/api/dashboards/order"}, {"POST", "/api/dashboards/transfer"},
-	} {
-		if code, _ := c.do(rt.method, rt.path, map[string]interface{}{}); code != 503 {
-			t.Errorf("%s %s: %d", rt.method, rt.path, code)
-		}
-	}
-}
+// TestV3Routes_MigrationFailed503 (the old start's failure kinds) is gone: only the upgrade's outcome is left, and
+// every dashboard write answers 503 while the upgrade has failed, transfer included: TestGetConfig_MigrationFailed503.
 
 func TestReservedIDs_ImportRenames(t *testing.T) {
 	// On the tables (phase 3.9 b12w): every imported dashboard gets an id of HOPS's own, never the file's.
@@ -394,24 +358,35 @@ func TestReservedIDs_ImportRenames(t *testing.T) {
 }
 
 // A HOPS 2 dashboard whose id is one HOPS keeps for itself is told apart, and keeps its address (its path), so a
-// bookmark to it still opens it; nothing of the admin's changed, so no banner says so (review 3.6c list r4, R4-1).
+// bookmark to it still opens it; nothing of the admin's changed, so no notice says so (review 3.6c list r4, R4-1).
 func TestReservedIDs_MigrationRenamesAndKeepsTheAddress(t *testing.T) {
-	v2 := `{"dashboards":[{"id":"order","name":"Ord","path":"/ord","order":0,"tabs":[]},
-	  {"id":"keep","name":"Keep","path":"/keep","order":1,"tabs":[]}]}`
-	router, db := setupOldHarnessForB5eSeeded(t, v2)
+	router, db := setupTestRouter(t)
+	deleteFreshDashboards(t, db, "this test")
+	seedTables(t, db, configdoc.Obj{"dashboards": []any{
+		map[string]any{"id": "order", "name": "Ord", "path": "/ord", "order": 0, "tabs": []any{}},
+		map[string]any{"id": "keep", "name": "Keep", "path": "/keep", "order": 1, "tabs": []any{}}}})
 	c := newClient(t, router)
-	all := storedDashboards(storedDocOldForB5e(t, db))
-	if all["order"] != nil || all["order-2"] == nil || all["keep"] == nil {
-		t.Fatalf("ids after migration: %v", all)
+	all := map[string]*store.Dashboard{}
+	for _, tr := range tablesTrees(t, db) {
+		all[tr.Dashboard.ID] = tr.Dashboard
 	}
-	if p := all["order-2"]["path"]; p != "/ord" {
-		t.Fatalf("its address changed: %v", p)
+	if all["order"] != nil || all["transfer"] != nil || all["keep"] == nil || len(all) != 2 {
+		t.Fatalf("ids after the upgrade: %v", all)
+	}
+	var renamed *store.Dashboard
+	for id, d := range all {
+		if id != "keep" {
+			renamed = d
+		}
+	}
+	if renamed.Path != "/ord" || renamed.Name != "Ord" {
+		t.Fatalf("its address changed: %+v", renamed)
 	}
 	if v := getView(t, c); v["migrationNotices"] != nil {
-		t.Fatalf("a banner about it: %v", v["migrationNotices"])
+		t.Fatalf("a notice about it: %v", v["migrationNotices"])
 	}
 	// And the dashboard is reachable for editing.
-	if code, resp := c.do("GET", "/api/dashboards/order-2/settings", nil); code != 200 {
+	if code, resp := c.do("GET", "/api/dashboards/"+renamed.ID+"/settings", nil); code != 200 {
 		t.Fatalf("%d %v", code, resp)
 	}
 }
@@ -428,94 +403,56 @@ func TestFreeSpace_BudgetFallsBackBelowEverything(t *testing.T) {
 	}
 }
 
-func TestV3Put_ClashChecksOnlyWhenPathChanged(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
-	// Force a pre-existing clash directly in the store.
-	doc := storedDocOldForB5e(t, db)
-	storedDashboards(doc)["d2"]["path"] = "/d1"
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	d2 := v3BodyOldForB5e(t, c, "d2")
-	d2["name"] = "Renamed only"
-	if code, resp := v3PutOldForB5e(c, "d2", d2, 1); code != 200 {
-		t.Fatalf("unchanged clashing path blocked an unrelated save: %d %v", code, resp)
-	}
-}
+// TestV3Put_ClashChecksOnlyWhenPathChanged (a clash already stored must not block an unrelated save) is gone: the
+// tables hold each address once (dashboards.path is UNIQUE), so a stored clash can't happen.
 
-func TestV3Put_StripsTransientKeysKeepsOthers(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	// customKey is already stored (an older import kept it), so it is exempt
-	// from the unknown-field refusal and stays.
-	stored := storedDocOldForB5e(t, db)
-	storedDashboards(stored)["d1"]["customKey"] = "keep me"
-	if err := configdoc.Save(db, stored); err != nil {
-		t.Fatal(err)
-	}
-	d := v3BodyOldForB5e(t, c, "d1")
-	for _, k := range []string{"schemaVersion", "layout", "migrationNotices", "notices", "dashboardRevisions", "v3OnlyDashboards"} {
-		d[k] = "junk"
-	}
-	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	got := storedDashboards(storedDocOldForB5e(t, db))["d1"]
-	for _, k := range []string{"schemaVersion", "layout", "migrationNotices", "notices", "dashboardRevisions", "v3OnlyDashboards"} {
-		if _, has := got[k]; has {
-			t.Errorf("transient key %s stored", k)
-		}
-	}
-	if got["customKey"] != "keep me" {
-		t.Error("ordinary key dropped")
-	}
-}
+// TestV3Put_StripsTransientKeysKeepsOthers (the old document's own keys dropped, a stored unknown key kept) is gone:
+// on the tables what the read alone sends comes back and is dropped (TestReadSaveReadIsTheSameTree), and any other key
+// is refused by name with nothing saved (TestPutDashboard_RefusesLessThanAWholeDashboard's "partial").
 
 func TestV3Put_TabLimit(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	tabs := []interface{}{}
+	seed(t, db)
+	d := v3Body(t, c, "d1")
+	tabs := []any{}
 	for i := 0; i < 201; i++ {
-		tabs = append(tabs, map[string]interface{}{"id": fmt.Sprintf("tab%d", i), "name": "T",
-			"root": map[string]interface{}{"columns": configdoc.RootColumns, "children": []interface{}{}}})
+		tabs = append(tabs, map[string]any{"id": fmt.Sprintf("tab%d", i), "name": "T", "stopsStatusChecks": false, "items": []any{}})
 	}
 	d["tabs"] = tabs
-	logs := problemLog(t)
-	code, resp := v3PutOldForB5e(c, "d1", d, 1)
-	if code != 400 {
+	before := tablesDump(t, db)
+	code, resp := v3Put(c, "d1", d, d["revision"])
+	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "more than 200 tabs") {
 		t.Fatalf("%d %v", code, resp)
 	}
-	refusedByTheCheck(t, "201 tabs", fmt.Sprint(resp["error"]), logs, "200")
+	noDeveloperWords(t, "201 tabs", fmt.Sprint(resp["error"]))
+	assertNothingChanged(t, db, before, "201 tabs")
 	d["tabs"] = tabs[:200]
-	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
+	if code, resp := v3Put(c, "d1", d, d["revision"]); code != 200 {
 		t.Fatalf("200 tabs: %d %.200v", code, resp)
 	}
 }
 
 func TestV3Put_RootPathRefused(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
+	before := tablesDump(t, db)
 	for _, p := range []string{"/", "//", ""} {
-		d := v3BodyOldForB5e(t, c, "d1")
+		d := v3Body(t, c, "d1")
 		d["path"] = p
-		if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 400 {
+		if code, resp := v3Put(c, "d1", d, d["revision"]); code != 400 {
 			t.Errorf("path %q: %d %v", p, code, resp)
 		}
 	}
+	assertNothingChanged(t, db, before, "a save at the root address")
 }
 
 func TestV3Routes_OversizedBody413(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	before := storedRawOldForB5e(db)
+	seed(t, db)
+	before := tablesDump(t, db)
 	big := strings.Repeat("a", 2<<20) // over the 1 MiB small-body cap
 	if code, _ := c.do("POST", "/api/dashboards", map[string]interface{}{"name": big, "path": "/x"}); code != 413 {
 		t.Errorf("create: %d", code)
@@ -524,55 +461,19 @@ func TestV3Routes_OversizedBody413(t *testing.T) {
 		t.Errorf("order: %d", code)
 	}
 	huge := strings.Repeat("a", 17<<20)
-	if code, _ := c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "revision": 1,
-		"dashboard": map[string]interface{}{"id": "d1", "pad": huge}}); code != 413 {
+	if code, _ := v3Put(c, "d1", map[string]any{"id": "d1", "pad": huge}, 1); code != 413 {
 		t.Errorf("put: %d", code)
 	}
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("oversized request changed the document")
+	if code, _ := c.do("POST", "/api/dashboards", saveAsNewBody(map[string]any{"id": "d1", "pad": huge})); code != 413 {
+		t.Errorf("save as new: %d", code)
 	}
+	assertNothingChanged(t, db, before, "an oversized request")
 }
 
-func TestPutDashboardV3_UnchangedAfterRefactor(t *testing.T) {
-	stored, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	prev := storedDashboards(stored)["d1"]
-	prev["settings"].(configdoc.Obj)["statusChecksEnabled"] = false
-	cur, _ := intRevision(prev["revision"])
-	in, err := deepCopyObj(prev)
-	if err != nil {
-		t.Fatal(err)
-	}
-	in["name"] = "B"
-	in["display"] = configdoc.Obj{}
-	in["order"] = float64(7)
-	in["settings"] = configdoc.Obj{"statusChecksEnabled": true}
-	nd, rev, err := prepareDashboardWrite(stored, "d1", in, float64(cur))
-	if err != nil || rev != cur+1 {
-		t.Fatalf("prepare: %v %d", err, rev)
-	}
-	if nd["revision"] != cur+1 || nd["order"] != prev["order"] || nd["name"] != "B" || nd["display"] != nil {
-		t.Fatalf("prepared: %v", nd)
-	}
-	if s := nd["settings"].(configdoc.Obj); s["statusChecksEnabled"] != false {
-		t.Fatalf("settings not kept: %v", s)
-	}
-	if _, _, err := prepareDashboardWrite(stored, "d1", in, float64(cur-1)); err == nil {
-		t.Fatal("stale revision accepted")
-	}
-	if _, _, err := prepareDashboardWrite(stored, "ghost", in, float64(cur)); err == nil {
-		t.Fatal("unknown dashboard accepted")
-	}
-	in["mystery"] = 1
-	if _, _, err := prepareDashboardWrite(stored, "d1", in, float64(cur)); err == nil || !strings.Contains(err.Error(), "mystery") {
-		t.Fatalf("unknown field: %v", err)
-	}
-	if prev["name"] != "First" {
-		t.Fatal("prepare changed the stored document")
-	}
-}
+// TestPutDashboardV3_UnchangedAfterRefactor (the old document's prepareDashboardWrite) is gone with it; what the
+// reader sees of the same rules on the tables: a stale revision (TestPutDashboard_StaleRevisionConflicts), an unknown
+// dashboard (TestPutDashboard_BumpsRevision), an unknown setting refused by name
+// (TestPutDashboard_RefusesLessThanAWholeDashboard), stored settings kept (TestV3Put_RoundTripKeepsSettingsAndBumpsRevision).
 
 // clone deep-copies a JSON-decoded dashboard body.
 func clone(t *testing.T, m map[string]interface{}) map[string]interface{} {
