@@ -117,6 +117,15 @@ background picker and message in HOPS look and read the same.
   times: `hops-log-2026-11-22-054400.txt`, and a downloaded backup carries
   the time it was made, to the second, as its row shows it
   (`hops-backup-2026-12-05-062311.zip`).
+- For scripts that call HOPS's server addresses directly: dashboards are
+  read and saved in a new form. `GET /api/config` and
+  `GET /api/config/dashboard/{id}` give them with `format: 1`, and
+  `PUT /api/dashboards/{id}` takes one back as `{format: 1, dashboard,
+  revision}`, with `dashboard` and `revision` as
+  `GET /api/config/dashboard/{id}` gives them. A save in 3.1's form
+  (`{schema: 3, dashboard, revision}`) is refused (409) and changes nothing:
+  read the dashboard again and send it back in the new form.
+  backend/README.md describes each address.
 
 ### Highlights
 

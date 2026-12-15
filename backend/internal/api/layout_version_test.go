@@ -74,6 +74,7 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 		{"save, no format", "PUT", "/api/dashboards/d1", without(body())},
 		{"save, the old layoutVersion only", "PUT", "/api/dashboards/d1", with(body(), "layoutVersion", configdoc.LayoutVersion)},
 		{"save, the old gridUnit only", "PUT", "/api/dashboards/d1", with(body(), "gridUnit", 2)},
+		{"save, 3.1's schema 3 only (the CHANGELOG's case)", "PUT", "/api/dashboards/d1", with(body(), "schema", 3)},
 		{"save, format 0", "PUT", "/api/dashboards/d1", with(body(), "format", 0)},
 		{"save, a newer format", "PUT", "/api/dashboards/d1", with(body(), "format", store.ReadFormat+1)},
 		{"save, format as a string", "PUT", "/api/dashboards/d1", with(body(), "format", fmt.Sprint(store.ReadFormat))},

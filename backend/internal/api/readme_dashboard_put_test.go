@@ -80,3 +80,49 @@ func TestReadmeDashboardPutWorksAsWritten(t *testing.T) {
 		t.Fatalf("the README's call saved, but not its settings: %v", s)
 	}
 }
+
+// backend/README.md's rows for reading the dashboards (GET /api/config and GET /api/config/dashboard/{id}) are what
+// the CHANGELOG sends 3.1 scripts to: every field each row names is in its answer, and neither answer carries 3.1's
+// markers in their place.
+func TestReadmeDashboardReadsGiveWhatTheirRowsSay(t *testing.T) {
+	raw, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	for path, get := range map[string]string{"/api/config": "/api/config", "/api/config/dashboard/{id}": "/api/config/dashboard/d1"} {
+		var row string
+		for _, l := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(l, "| `GET` | `"+path+"` |") {
+				row = l
+			}
+		}
+		if row == "" {
+			t.Fatalf("backend/README.md has no row for GET %s", path)
+		}
+		m := regexp.MustCompile("`\\{([^}`]*)\\}`").FindStringSubmatch(row)
+		if m == nil {
+			t.Fatalf("the README row for %s shows no answer: %s", path, row)
+		}
+		code, got := c.do("GET", get, nil)
+		if code != 200 {
+			t.Fatalf("GET %s: %d %v", get, code, got)
+		}
+		for _, f := range strings.Split(m[1], ",") {
+			f = strings.TrimSpace(f)
+			if strings.HasSuffix(f, "?") {
+				continue // there only when it has something
+			}
+			if _, ok := got[f]; !ok {
+				t.Errorf("GET %s: the README names %q, the answer has no such field: %v", get, f, got)
+			}
+		}
+		for _, old := range []string{"schema", "schemaVersion", "layoutVersion"} {
+			if _, ok := got[old]; ok {
+				t.Errorf("GET %s still carries 3.1's %q", get, old)
+			}
+		}
+	}
+}
