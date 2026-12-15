@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -20,7 +19,7 @@ import (
 // Task 162, H2: when HOPS can't read its sign-ins, every caller says so (503, plain words), never
 // "signed out" (401, authenticated:false) and never a quietly reduced signed-out view.
 func TestSessionStoreFailureIsNeverSignedOut(t *testing.T) {
-	router, _ := setupOldHarnessForB5e(t)
+	router, _ := setupTestRouter(t)
 	token := loginTestUser(t, router)
 	if _, err := signInDB(t).Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
 		t.Fatal(err)
@@ -56,7 +55,7 @@ func TestSessionStoreFailureIsNeverSignedOut(t *testing.T) {
 
 // An admin row that can't be read while checking a forced password change: not "owes none".
 func TestAuthCheckMustChangeReadFailure(t *testing.T) {
-	router, _ := setupOldHarnessForB5e(t)
+	router, _ := setupTestRouter(t)
 	token := loginTestUser(t, router)
 	if _, err := signInDB(t).Exec("ALTER TABLE admin RENAME TO admin_gone"); err != nil {
 		t.Fatal(err)
@@ -75,7 +74,7 @@ func TestAuthCheckMustChangeReadFailure(t *testing.T) {
 // Task 162, M1: a valid setting the database won't take is HOPS's failure (500, plain words), never
 // a 400 that frames it as the user's value, and never the raw database text.
 func TestSettingPersistFailureIsNotAnInvalidValue(t *testing.T) {
-	r, router, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
+	r, router, _ := setupTestRouterInDir(t, t.TempDir())
 	db := settingsDBOf(t, r)
 	token, csrf := loginTestUserWithCSRF(t, router)
 	for _, trig := range []string{"INSERT", "UPDATE"} {
@@ -178,31 +177,10 @@ func TestVersionSaysBusyWhenTheConnectionIsHeld(t *testing.T) {
 	}
 }
 
-// Task 162, M4: a dashboard's stored setting that isn't allowed any more is told to the admin, with
-// where to fix it, never only logged while the global value quietly applies.
-func TestDashboardOverrideNoLongerAllowedIsNoticed(t *testing.T) {
-	router, db := setupOldHarnessForB5eSeeded(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`)
-	if _, err := db.Exec(`UPDATE config SET data = json_set(data, '$.dashboards[0].settings', json('{"statusCheckIntervalMinutes":0}'))`); err != nil {
-		t.Fatal(err)
-	}
-	c := newClient(t, router)
-	var found string
-	list, _ := getView(t, c)["notices"].([]interface{})
-	for _, raw := range list {
-		n, _ := raw.(map[string]interface{})
-		if text, _ := n["text"].(string); strings.HasPrefix(text, `Dashboard "Home":`) {
-			found = text
-			if n["sticky"] != true || n["level"] != "warning" {
-				t.Errorf("want a sticky warning: %v", n)
-			}
-		}
-	}
-	want := `Dashboard "Home": its "Check every" setting (0 minutes) isn't allowed any more, so HOPS uses the global value (5 minutes). ` +
-		`To fix it: in Settings › Dashboards, click the pencil (Edit dashboard) on its row, open its Settings tab and save a new value.`
-	if found != want {
-		t.Fatalf("notice:\n got %q\nwant %q", found, want)
-	}
-}
+// TestDashboardOverrideNoLongerAllowedIsNoticed (a stored dashboard setting HOPS no longer allows, in the old
+// document) is deleted (Task 3.12 b5f part 9): the tables can't hold one (each setting's column takes only what HOPS
+// allows); an upgrade removes such a setting and says the dashboard follows the global one (store
+// TestConvertDashboardSettings, TestRound1UnknownValueReadAsBefore).
 
 // Task 162, L2, on the backups table: an empty list is said to be suspect, unless a failed backup already explains
 // it, and never while the start-up backup is still being made.
@@ -282,7 +260,7 @@ func TestStartupBackupPendingIsListed(t *testing.T) {
 // text), change-password, and the migration guard. Every answer carries the one fixed restart
 // sentence (Q1).
 func TestSessionStoreFailureOtherCallers(t *testing.T) {
-	rt, router, _ := setupOldHarnessForB5eCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
+	rt, router, _ := setupTestRouterCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
 	token, csrf := loginTestUserWithCSRF(t, router)
 	if _, err := signInDB(t).Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
 		t.Fatal(err)
@@ -319,20 +297,16 @@ func TestSessionStoreFailureOtherCallers(t *testing.T) {
 	check("helper download", serve(authedRequest(http.MethodGet, helperDownloadPrefix+"hops-helper-linux-amd64", nil, token, "")), "")
 	check("change-password", serve(authedRequest(http.MethodPost, "/api/auth/change-password", strings.NewReader(`{"oldPassword":"admin","newPassword":"something-new"}`), token, csrf)), "error")
 
-	// The migration guard (a failed migration): the same 503, never the viewer's text.
-	rt.migration = configdoc.MigrationResult{Failed: true, Kind: "unreadable"}
-	gw := httptest.NewRecorder()
-	gr := authedRequest(http.MethodGet, "/api/config", nil, token, "")
-	if rt.migrationGuard(gw, gr) {
-		t.Fatal("migration guard: want refused")
-	}
-	check("migration guard", gw, "error")
+	// The migration guard (an upgrade that failed: the one start-failure kind left): the same 503, never the
+	// viewer's text.
+	rt.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The upgrade stopped and changed nothing"})
+	check("migration guard", serve(authedRequest(http.MethodGet, "/api/config", nil, token, "")), "error")
 }
 
 // M-b: a session whose admin is gone is signed out at the auth check, as everywhere else, never the
 // "couldn't read its database" 503.
 func TestAuthCheckSessionUserGoneIsSignedOut(t *testing.T) {
-	router, _ := setupOldHarnessForB5e(t)
+	router, _ := setupTestRouter(t)
 	token := loginTestUser(t, router)
 	if _, err := signInDB(t).Exec("DELETE FROM admin"); err != nil {
 		t.Fatal(err)
