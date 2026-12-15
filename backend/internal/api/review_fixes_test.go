@@ -1,9 +1,8 @@
 package api
 
 import (
+	"fmt"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // legacyDashWithID is legacyDash for dashboard id, with child ids derived from
@@ -36,29 +35,28 @@ func backupCount(t *testing.T, c *apiClient) int {
 // --- I1: a dashboard deleted elsewhere must not silently come back ---------
 
 func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
-	stale := v3BodyOldForB5e(t, c, "d2") // browser A: holds d2 at revision 1
+	seed(t, db)
+	addD2(t, db)
+	stale := v3Body(t, c, "d2") // browser A: holds d2 at its stored revision
+	rev := stale["revision"]
 
 	// Browser B deletes d2.
-	if code, r := c.do("DELETE", "/api/dashboards/d2?revision=1", nil); code != 200 {
+	if code, r := c.do("DELETE", fmt.Sprintf("/api/dashboards/d2?revision=%v", rev), nil); code != 200 {
 		t.Fatalf("B delete: %d %v", code, r)
 	}
-	before := storedRawOldForB5e(db)
+	before := tablesDump(t, db)
 
 	// A saves its stale copy of d2: refused, never brought back.
 	stale["name"] = "Renamed by A"
-	code, resp := v3PutOldForB5e(c, "d2", stale, 1)
+	code, resp := v3Put(c, "d2", stale, rev)
 	if code != 404 {
 		t.Fatalf("stale resurrect: %d %v", code, resp)
 	}
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("rejected save changed the stored doc")
-	}
-	for _, d := range dashList(storedDocOldForB5e(t, db)) {
-		if d["id"] == "d2" {
+	assertNothingChanged(t, db, before, "a stale save of a deleted dashboard")
+	for _, tr := range tablesTrees(t, db) {
+		if tr.Dashboard.ID == "d2" {
 			t.Fatal("d2 resurrected")
 		}
 	}
@@ -72,52 +70,43 @@ func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
 
 // (I2, a rejected change takes no backup: TestBackupsTablesRefusedChangeTakesNoBackup.)
 
-// --- I5: every stored-doc writer refuses a document with bad ids ------------
+// --- I5: every dashboard save refuses ids used twice or left out ------------
+// On the tables. The old document's last case (a stored document already holding an id twice, written back by a
+// settings save) is gone: the tables can't hold an id twice (each tab's and item's id is its table's primary key).
 
 func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
-	before := storedRawOldForB5e(db)
-	logs := logsTo(t)
+	seed(t, db)
+	addD2(t, db)
+	before := tablesDump(t, db)
+	const same = `it is the same as a tab, tile or folder on another dashboard; reload the page and make the change again.`
 
 	// PUT /api/dashboards/d2: d2's tab reuses d1's tab id.
-	d2 := v3BodyOldForB5e(t, c, "d2")
-	d2["tabs"].([]interface{})[0].(map[string]interface{})["id"] = "t1"
-	code, resp := v3PutOldForB5e(c, "d2", d2, 1)
-	faultLogged(t, "tab dup", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
+	d2 := v3Body(t, c, "d2")
+	firstTab(d2)["id"] = "t1"
+	logs := problemLog(t)
+	code, resp := v3Put(c, "d2", d2, d2["revision"])
+	refusedOnTables(t, "tab dup", code, resp, logs, "d2", `Couldn't save the dashboard, nothing was changed: the "Tab" tab: `+same,
+		"a dashboard change was refused", `id "t1" is already used`)
 	// PUT /api/dashboards/d1: an id-less tile.
-	d := v3BodyOldForB5e(t, c, "d1")
-	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), map[string]interface{}{
-		"kind": "tile", "name": "NoID", "url": "http://x", "placement": map[string]interface{}{"x": 0, "y": 9, "w": 1, "h": 1}})
-	if code, resp = v3PutOldForB5e(c, "d1", d, 1); code != 400 {
-		t.Fatalf("id-less tile: %d %v", code, resp)
+	d := v3Body(t, c, "d1")
+	n := tablesTile("x", 0, 18)
+	delete(n, "id")
+	addToFirstTab(d, n)
+	logs = problemLog(t)
+	code, resp = v3Put(c, "d1", d, d["revision"])
+	const left = `Not saved: this page left out a setting HOPS needs ("id") on the tile "x" on the "Tab" tab; reload the page, then make your change again.`
+	if code != 400 || resp["error"] != left {
+		t.Fatalf("id-less tile: %d %v, want 400 %q", code, resp, left)
 	}
+	loggedLine(t, "id-less tile", logs, "dashboard save: a required setting left out", "dashboard=d1", "field=id")
 	// PUT /api/dashboards/d1: a folder reuses d2's folder id.
-	d = v3BodyOldForB5e(t, c, "d1")
-	rootOf(d)["children"].([]interface{})[0].(map[string]interface{})["id"] = "d2-g1"
-	code, resp = v3PutOldForB5e(c, "d1", d, 1)
-	faultLogged(t, "dashboard dup", code, resp, computeDocFaultText, logs, `duplicate id \"d2-g1\"`)
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("a rejected write changed the stored doc")
-	}
-
-	// A stored doc that already holds a duplicate: a settings save refuses to write it back.
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sd2 := storedDashboards(doc)["d2"]
-	sd2["tabs"].([]interface{})[0].(configdoc.Obj)["id"] = "t1"
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	before = storedRawOldForB5e(db)
-	logs.Reset()
-	code, resp = putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
-	faultLogged(t, "settings over dup doc", code, resp, computeDocFaultText, logs, `duplicate id \"t1\"`)
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("a rejected write changed the stored doc")
-	}
+	d = v3Body(t, c, "d1")
+	wireItemOfKind(d, "folder")["id"] = "d2-g1"
+	logs = problemLog(t)
+	code, resp = v3Put(c, "d1", d, d["revision"])
+	refusedOnTables(t, "folder dup", code, resp, logs, "d1", `Couldn't save the dashboard, nothing was changed: the folder "Group" on the "Tab" tab: `+same,
+		"a dashboard change was refused", `id "d2-g1" is already used`)
+	assertNothingChanged(t, db, before, "a refused save")
 }
