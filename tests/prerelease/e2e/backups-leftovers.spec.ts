@@ -3,7 +3,6 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getCsrfToken } from '../helpers';
-import { RELEASE } from '../hops-bin';
 
 // Nothing in the backups folder is hidden, on a REAL HOPS (its list, its leftover Delete with CSRF and body, and the
 // page reading them), not only with a mocked list:
@@ -97,29 +96,5 @@ test.describe('backups: files with no details and backups whose file is gone', (
 		expect(after.backups.some((b) => b.name === gone)).toBe(false);
 		expect(after.backups.some((b) => b.name === kept)).toBe(true);
 		expect(after.leftovers.backupFiles.some((f) => f.name === COPY)).toBe(false);
-	});
-});
-
-// The look-only preview (a -tags dev build: the shared test server is one) says at the top of Settings › Backups that
-// backups work, restoring one too since phase 3.6b (owner checkpoint 2026-12-05: proved in a real browser), and Settings › Database since 3.6d. A release
-// build has no look-only preview, so there the banner must not be shown at all.
-test.describe('backups: the look-only banner', () => {
-	test('the banner at the top of Settings › Backups says backups work', async ({ page }) => {
-		await page.goto('/settings/backups');
-		const panel = page.locator('#backups');
-		await expect(panel).toBeVisible();
-		const banner = page.locator('[data-notice-id="look-only-preview"]');
-		if (RELEASE) {
-			await expect(banner).toHaveCount(0);
-			return;
-		}
-		await expect(banner).toBeVisible();
-		await expect(banner).toContainText('Look-only preview: while HOPS moves to its new storage, only ');
-		await expect(banner).toContainText('settings, backups and Settings › Database work; everything else is switched off.');
-		// At the top: above the backups panel, and on screen without scrolling.
-		const b = (await banner.boundingBox())!;
-		const p = (await panel.boundingBox())!;
-		expect(b.y + b.height, 'the banner is above the backups panel').toBeLessThanOrEqual(p.y);
-		expect(b.y, 'the banner is on screen when the page opens').toBeLessThan(page.viewportSize()!.height);
 	});
 });

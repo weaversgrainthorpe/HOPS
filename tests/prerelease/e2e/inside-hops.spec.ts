@@ -5,11 +5,11 @@ import { getCsrfToken, seedDashboard } from '../helpers';
 import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // R3.6-IH: a tile set to open Inside HOPS whose site doesn't let other pages show it: said in Check all links now,
-// in the tile's dialog and in the Inside HOPS window. The look-only preview (every dev build on this branch) refuses
-// both checks, as it contacts none of the sites in its copy of the owner's data, so their answers are mocked here, as
-// in dead-links.spec.ts;
-// the server's side is proved by internal/status/frame_test.go and internal/api/frame_check_test.go. The window
-// opens a local test site. Nothing leaves this machine.
+// in the tile's dialog and in the Inside HOPS window. The tile dialog's check is the real one, against a test site
+// this spec starts on 127.0.0.1 (the test server checks only this computer: --status-loopback-only). Check all links
+// now's answer is mocked, as in dead-links.spec.ts: on the shared test server it would check every other spec's tiles
+// too. The server's side is proved by internal/status/frame_test.go and internal/api/frame_check_test.go. Nothing
+// leaves this machine.
 
 let site: Server;
 let base = '';
@@ -76,14 +76,6 @@ async function mockCheck(page: Page, f: Awaited<ReturnType<typeof setup>>) {
     insideHops: { checked: 2, refused: [row('refuser', 'Refuser', `${base}/deny`, '')], unknown: [], unanswered: 1 },
     startedAt: new Date().toISOString(), finishedAt: new Date().toISOString()
   };
-  // The tile dialog's check: Refuser's site refuses; Faraway can't be reached.
-  await page.route('**/api/frame-check', (r) => {
-    const url = (r.request().postDataJSON() as { url: string }).url;
-    const body = url.endsWith('/deny')
-      ? { state: 'refuses' }
-      : { state: 'unknown', reason: "the site didn't answer, as nothing is listening at that address" };
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-  });
   await page.route('**/api/dead-links/check-all**', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r.request().method() === 'GET' && !r.request().url().includes('id=') ? { last: null } : answer) })
   );
