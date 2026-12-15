@@ -2,11 +2,8 @@ package api
 
 import (
 	"bytes"
-	"database/sql"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // Review 3.6c list r18.
@@ -27,65 +24,17 @@ func loggedOnce(t *testing.T, what string, logs *bytes.Buffer, problem string) {
 	}
 }
 
-// faultLogged fails unless the answer is a 400 with HOPS's own check's fault sentence (fault), with no developer words,
-// and the problem (want, as the log writes it) is in the log since it was last reset: the tests that once found an id in
-// the refusal find it in the log (review 3.6c list r18, R18-6).
-func faultLogged(t *testing.T, what string, code int, resp map[string]interface{}, fault string, logs *bytes.Buffer, want string) {
-	t.Helper()
-	msg, _ := resp["error"].(string)
-	if code != 400 || msg != fault {
-		t.Errorf("%s: got %d %q\nwant %q", what, code, msg, fault)
-	}
-	noDeveloperWords(t, what, msg)
-	if !strings.Contains(logs.String(), want) {
-		t.Errorf("%s: the log doesn't have %q:\n%s", what, want, logs.String())
-	}
-	logs.Reset()
-}
-
-// halfStepStored stores d1 with its first thing half a step across (as HOPS never writes it).
-func halfStepStored(t *testing.T, db *sql.DB) {
-	t.Helper()
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := storedDashboards(doc)["d1"]
-	g := d["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
-	g["placement"].(configdoc.Obj)["x"] = 1.5
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// R18-6 + R18-3: Duplicate of a dashboard whose copy fails HOPS's own check.
-func TestDuplicateFaultIsPlain(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	halfStepStored(t, db)
-	before := storedDocJSON(t, db)
-	logs := logsTo(t)
-	code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil)
-	msg, _ := resp["error"].(string)
-	t.Logf("DUPLICATE refusal (HOPS's own check): %s", msg)
-	const want = "Not duplicated: HOPS's own check found something in the copy that HOPS can't put right, so no copy was made. This is a fault in HOPS, not something you did: please report it in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
-	if code != 400 || msg != want {
-		t.Errorf("got %d %q\nwant %q", code, msg, want)
-	}
-	noDeveloperWords(t, "duplicate", msg)
-	loggedOnce(t, "duplicate", logs, r18Problem)
-	if storedDocJSON(t, db) != before {
-		t.Error("a copy was made")
-	}
-}
+// TestDuplicateFaultIsPlain (R18-6 + R18-3: Duplicate of a dashboard stored with its first thing half a step across,
+// in the old document) is deleted (Task 3.12 b5f part 9): the tables can't hold that (a place is a whole number in
+// its column). A Duplicate whose copy HOPS refuses is said, with nothing written, in
+// TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing; the store's copy is store TestDuplicateDashboard.
 
 // TestFactoryResetSampleRefusalSaysWhere (the old copy's reset) is retired: a damaged built-in Sample can't happen
 // (owner, 2026-12-08; TestSample_PassesSaveChecks), and a reset on the tables has no such refusal (phase 3.9 b12r).
 
 // R18-1: the icon sets' notices say where to report, in the one wording.
 func TestIconSetNoticesSayWhereToReport(t *testing.T) {
-	r, _, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
+	r, _, _ := setupTestRouterInDir(t, t.TempDir())
 	r.iconSetsBad.add("mdi")
 	r.iconSetsBad.mu.Lock()
 	r.iconSetsBad.cats = true

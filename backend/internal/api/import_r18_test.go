@@ -80,52 +80,42 @@ func noDeveloperWords(t *testing.T, where, msg string) {
 	}
 }
 
-// r18Problem is the check's own words for the half-step placement, as they go to the log.
-const r18Problem = "placement.x is 1.5, want a whole number"
-
-// halfStep puts the first thing on d's first tab half a step across.
+// halfStep puts the first thing on d's first tab (as wireOf read it) half a step across.
 func halfStep(d map[string]interface{}) {
-	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
-	g["placement"].(map[string]interface{})["x"] = 1.5
+	firstTab(d)["items"].([]any)[0].(map[string]any)["placement"].(map[string]any)["x"] = 1.5
 }
 
-// R17-2, the editor's save.
+// R17-2, the editor's save. On the tables a place that isn't a whole number is a page HOPS couldn't read (b5f part
+// 8 F5: nothing changed, reload), with the dashboard and the reason in the log.
 func TestSaveRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
-	logs := logsTo(t)
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	before := storedDashJSON(t, db, "d1")
-	d := v3BodyOldForB5e(t, c, "d1")
+	seed(t, db)
+	before := tablesDump(t, db)
+	d := v3Body(t, c, "d1")
 	halfStep(d)
-	code, resp := v3PutOldForB5e(c, "d1", d, 1)
+	logs := problemLog(t)
+	code, resp := v3Put(c, "d1", d, d["revision"])
 	msg, _ := resp["error"].(string)
 	t.Logf("SAVE refusal (HOPS's own check): %s", msg)
-	const want = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. This is a fault in HOPS, not something you did: reload the page and make the change again, and if it happens again, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts."
-	if code != 400 || msg != want {
-		t.Errorf("got %d %q\nwant %q", code, msg, want)
-	}
-	noDeveloperWords(t, "save", msg)
-	loggedOnce(t, "save", logs, r18Problem)
+	const want = "Not saved: HOPS couldn't read what this page sent; reload the page and try again."
+	refusedOnTables(t, "save", code, resp, logs, "d1", want, "dashboard save: unreadable dashboard", "placement.x")
 	if strings.Contains(logs.String(), "component=editor") {
 		t.Errorf("logged as the editor's:\n%s", logs.String())
 	}
-	if after := storedDashJSON(t, db, "d1"); after != before {
-		t.Error("something was saved")
-	}
+	assertNothingChanged(t, db, before, "a refused save")
 }
 
-// R17-2: a folder too small for what's in it is a refusal in plain words already, and is shown as it is.
+// R17-2: a folder too small for what's in it is a refusal in plain words already, and is shown as it is (today's
+// words: TestPut_UndersizedFolderBoxRefused).
 func TestSaveRefusalInPlainWordsIsShownAsItIs(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
-	g["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 48, "h": 6}
-	_, resp := v3PutOldForB5e(c, "d1", d, 1)
-	msg, _ := resp["error"].(string)
-	if !strings.HasPrefix(msg, `the folder "Group" on the "Tab" tab is too small for what's in it.`) {
+	seed(t, db)
+	d := v3Body(t, c, "d1")
+	wireItemOfKind(d, "folder")["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 48, "h": 6}
+	_, resp := v3Put(c, "d1", d, d["revision"])
+	if msg, _ := resp["error"].(string); msg != tooSmallText("Group", "Tab") {
 		t.Errorf("got %q", msg)
 	}
 }
