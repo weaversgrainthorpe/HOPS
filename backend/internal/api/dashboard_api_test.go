@@ -227,29 +227,32 @@ func TestPutDashboard_BumpsRevision(t *testing.T) {
 }
 
 func TestPutDashboard_StaleRevisionConflicts(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	first := v3BodyOldForB5e(t, c, "d1")
+	seed(t, db)
+	first := v3Body(t, c, "d1")
 	first["name"] = "First save"
-	if code, r := v3PutOldForB5e(c, "d1", first, 1); code != 200 {
+	if code, r := v3Put(c, "d1", first, first["revision"]); code != 200 {
 		t.Fatalf("%d %v", code, r)
 	}
-	second := v3BodyOldForB5e(t, c, "d1")
+	second := v3Body(t, c, "d1")
 	second["name"] = "Second save"
-	code, resp := v3PutOldForB5e(c, "d1", second, 1)
-	if code != 409 || resp["error"] != "conflict" || resp["dashboardId"] != "d1" || resp["currentRevision"] != float64(2) {
+	code, resp := v3Put(c, "d1", second, first["revision"])
+	if code != 409 || resp["error"] != "conflict" || resp["dashboardId"] != "d1" || resp["currentRevision"] != second["revision"] {
 		t.Fatalf("%d %v", code, resp)
 	}
-	// Absent and non-numeric revisions conflict too.
-	for _, rev := range []interface{}{nil, "2"} {
-		if code, resp = v3PutOldForB5e(c, "d1", second, rev); code != 409 {
-			t.Fatalf("revision %v: want 409, got %d %v", rev, code, resp)
+	// An absent or non-numeric revision is a malformed request (a page bug, never a user's doing), not a conflict:
+	// 400 developer_refusal, and nothing changes (controller's ruling N1, 2026-12-15, Task 3.12 b5f part 4).
+	before := tablesDump(t, db)
+	for _, rev := range []any{nil, "2"} {
+		if code, resp = v3Put(c, "d1", second, rev); code != 400 || resp["code"] != devRefusalCode {
+			t.Fatalf("revision %v: want 400 %s, got %d %v", rev, devRefusalCode, code, resp)
 		}
+		assertNothingChanged(t, db, before, fmt.Sprintf("a save with revision %v", rev))
 	}
-	got := getView(t, c)["dashboards"].([]interface{})[0].(map[string]interface{})
-	if got["name"] != "First save" || got["revision"] != float64(2) {
-		t.Fatalf("stored doc changed by conflicting save: %v", got)
+	got := wireOf(t, c.h, c.token, "d1")
+	if got["name"] != "First save" || got["revision"] != second["revision"] {
+		t.Fatalf("stored dashboard changed by conflicting save: %v", got)
 	}
 }
 
