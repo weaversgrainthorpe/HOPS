@@ -30,11 +30,7 @@ import (
 // this list: Delete is the admin's.
 //
 // Which files: the released HOPS's own names (datafolder.go), wherever they still are, and only while nothing reads
-// them. A dev build's batch-3 switch keeps the old code running on them (keepOldFiles: the old database package's
-// backup manager on hops-old.db reads attic/, backups/.notices.json, backups/.images/ and the backups' .images.json
-// records; the api's /icons/ and /backgrounds/ addresses, Settings › Icons and › Backgrounds' old handlers and
-// backgrounds.json are read by the old code too), so there only the temporary copies are listed, until phase 3.12
-// removes the switch and that code.
+// them.
 
 // OldFile is one old file (or an empty old folder) in the data folder.
 // Sent as it is in Settings › Backups' list (BackupLeftovers.OldFiles).
@@ -106,18 +102,6 @@ func oldPictureKindOf(rel string) string {
 var oldFileRoots = []string{oldBackgroundsList, oldIconsDir, oldBackgroundsDir, oldAtticDir,
 	oldBackupsDir + "/" + oldNoticesFile, oldBackupsDir + "/" + oldStagedImages}
 
-// Test seam (tenet 2: nil, and doing nothing, unless a test sets it): oldFilesInUseForTest stands in for keepOldFiles,
-// so the store's tests (which run as a release build) can check a dev build's list too.
-var oldFilesInUseForTest func() bool
-
-// oldFilesInUse: the old code still reads the old data folder's files (a dev build's batch-3 switch).
-func oldFilesInUse() bool {
-	if oldFilesInUseForTest != nil {
-		return oldFilesInUseForTest()
-	}
-	return keepOldFiles
-}
-
 // oldFilesFailed: the old files couldn't be looked for (the page's can't-load message, never "none").
 // It names HOPS (review 3.6e F5: no "its" with nothing before it) and says HOPS's one data-folder sentence.
 const oldFilesFailed = "HOPS couldn't look in its data folder for the old files it no longer uses. " +
@@ -140,29 +124,27 @@ func (s *BackupService) OldFiles(ctx context.Context) ([]OldFile, error) {
 			out = append(out, *f)
 		}
 	}
-	if !oldFilesInUse() {
-		for _, root := range oldFileRoots {
-			if err := ctx.Err(); err != nil {
-				return nil, failure(oldFilesFailed, "looking for the old files", err)
-			}
-			got, err := s.oldFilesUnder(root)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, got...)
+	for _, root := range oldFileRoots {
+		if err := ctx.Err(); err != nil {
+			return nil, failure(oldFilesFailed, "looking for the old files", err)
 		}
-		records, err := filepath.Glob(filepath.Join(s.dataDir, oldBackupsDir, "*"+oldImageRecord))
+		got, err := s.oldFilesUnder(root)
 		if err != nil {
-			return nil, failure(oldFilesFailed, "looking for the backups' old picture records", err)
+			return nil, err
 		}
-		for _, p := range records {
-			f, err := s.oldFileAt(oldBackupsDir + "/" + filepath.Base(p))
-			if err != nil {
-				return nil, err
-			}
-			if f != nil {
-				out = append(out, *f)
-			}
+		out = append(out, got...)
+	}
+	records, err := filepath.Glob(filepath.Join(s.dataDir, oldBackupsDir, "*"+oldImageRecord))
+	if err != nil {
+		return nil, failure(oldFilesFailed, "looking for the backups' old picture records", err)
+	}
+	for _, p := range records {
+		f, err := s.oldFileAt(oldBackupsDir + "/" + filepath.Base(p))
+		if err != nil {
+			return nil, err
+		}
+		if f != nil {
+			out = append(out, *f)
 		}
 	}
 	dropped, err := s.droppedByUpgrade(ctx)
@@ -524,7 +506,7 @@ func OldFolderUnreachableAnswer(err error, download bool) string {
 }
 
 // isOldFilePath: rel (forward slashes, as OldFiles gives it) is a path OldFiles may list: a temporary copy at the top of
-// the data folder, or (while nothing reads them) a file or folder in one of the old roots or a backup's old record.
+// the data folder, or a file or folder in one of the old roots or a backup's old record.
 func isOldFilePath(rel string) bool {
 	if rel == "" || strings.Contains(rel, "\\") || path.Clean(rel) != rel || path.IsAbs(rel) || rel == "." ||
 		rel == ".." || strings.HasPrefix(rel, "../") {
@@ -532,9 +514,6 @@ func isOldFilePath(rel string) bool {
 	}
 	if !strings.Contains(rel, "/") && strings.HasPrefix(rel, outsideTempPrefix) {
 		return true
-	}
-	if oldFilesInUse() {
-		return false
 	}
 	for _, root := range oldFileRoots {
 		if rel == root || strings.HasPrefix(rel, root+"/") {

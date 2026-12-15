@@ -1,13 +1,8 @@
 package main
 
 import (
-	"compress/gzip"
-	"database/sql"
-	"io"
-	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
@@ -39,63 +34,4 @@ func olderData(t *testing.T, config string) string {
 	}
 	db.Close()
 	return dbPath
-}
-
-// openAsAtStart opens the data as main does before the migrations (Open), with
-// the start's backup manager.
-func openAsAtStart(t *testing.T, dbPath string) (*sql.DB, *database.BackupManager) {
-	t.Helper()
-	db, err := database.Open(dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	bm := database.NewBackupManager(dbPath)
-	bm.SetCleanupWait(farFuture())
-	return db, bm
-}
-
-// farFuture holds every clean-up, as main does until the settings are read.
-func farFuture() time.Time { return time.Now().AddDate(100, 0, 0) }
-
-func listed(t *testing.T, bm *database.BackupManager) []database.BackupInfo {
-	t.Helper()
-	list, err := bm.ListBackups()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return list
-}
-
-// backupHasTable says whether the (compressed) backup at path holds table.
-func backupHasTable(t *testing.T, path, table string) bool {
-	t.Helper()
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	zr, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain := filepath.Join(t.TempDir(), "plain.db")
-	out, err := os.Create(plain)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(out, zr); err != nil {
-		t.Fatal(err)
-	}
-	out.Close()
-	bdb, err := sql.Open("sqlite", plain)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer bdb.Close()
-	var n int
-	if err := bdb.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n == 1
 }

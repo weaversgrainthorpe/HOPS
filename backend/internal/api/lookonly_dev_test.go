@@ -25,7 +25,8 @@ import (
 // The look-only preview (owner, 2026-11-30; dev builds only, removed at phase 3.12): run with
 // `go test -tags dev ./internal/api`.
 
-func switchCopy(cfg *config.Config) { cfg.DBName = store.SwitchCopy }
+// switchCopy marks cfg as the look-only preview's (previews).
+func switchCopy(cfg *config.Config) { previews.Store(cfg, struct{}{}) }
 
 // ONE refusal for every change, on every route: the dashboards' saves, a restore (named, or uploaded), Check
 // database and its Remove them, settings, icons, backups, discovery, helpers, scripts: each answers the one

@@ -179,23 +179,6 @@ func TestOldFilesThatCantBeReadAreNeverNone(t *testing.T) {
 	}
 }
 
-// While the old code still reads the old data folder's files (a dev build's batch-3 switch, until phase 3.12), they
-// are never offered for Delete; HOPS's temporary copies still are.
-func TestOldFilesTheOldCodeStillReadsAreNotListed(t *testing.T) {
-	f := newBackupFixture(t)
-	putOld(t, f.dir, "icons/router.png", "1")
-	putOld(t, f.dir, ".outside-copy-9", "t")
-	oldFilesInUseForTest = func() bool { return true }
-	t.Cleanup(func() { oldFilesInUseForTest = nil })
-	list, err := f.s.OldFiles(context.Background())
-	if err != nil || !slices.Equal(oldPaths(list), []string{".outside-copy-9"}) {
-		t.Fatalf("%+v %v", list, err)
-	}
-	if err := f.s.DeleteOldFile(context.Background(), "icons/router.png"); !errors.Is(err, ErrNoLeftover) {
-		t.Fatalf("Delete of a file the old code reads = %v", err)
-	}
-}
-
 // Review 3.6e F3: an old picture file the upgrade kept because HOPS's own copy is missing or damaged, or because the
 // file changed or couldn't be read, may be the only copy of a picture the admin uploaded. The list says so on that
 // row (checking the bytes itself); a file whose picture HOPS holds a sound copy of, and a file that isn't a picture, are

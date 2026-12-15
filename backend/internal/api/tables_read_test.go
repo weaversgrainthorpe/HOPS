@@ -672,20 +672,6 @@ func putOldPictures(t *testing.T, dir, doc string) {
 	}
 }
 
-// One backup manager, on the database the old code opens (cfg.DBPath): the router's is main's (review 1,
-// finding 1). With the batch-3 switch's copy named, a restore, the start-up backup's failure and every other
-// record reach the one manager the pages read; hops.db (the new tables) is never given one.
-func TestRouterBackupManagerIsOnTheOldCodesDatabase(t *testing.T) {
-	dir := t.TempDir()
-	r, _, _ := setupTestRouterCfg(t, "", nil, nil, dir, func(cfg *config.Config) { cfg.DBName = "the-old-codes.db" }, nil)
-	if r.backupManager != database.SharedBackupManager(filepath.Join(dir, "the-old-codes.db")) {
-		t.Fatal("the router's backup manager isn't the one on the old code's database")
-	}
-	if r.backupManager == database.SharedBackupManager(filepath.Join(dir, "hops.db")) {
-		t.Fatal("the router's backup manager is on hops.db")
-	}
-}
-
 // oldPictureBytes is the picture putOldPictures puts at rel: each name's own, so no two are the same.
 func oldPictureBytes(t *testing.T, rel string) []byte {
 	t.Helper()

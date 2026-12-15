@@ -13,7 +13,7 @@ import (
 // restoreAtStart is what this start did with a restore staged on Settings › Backups (store.ApplyRestore, run
 // before the database is opened; plan phase 3.6b), for the admin.
 type restoreAtStart struct {
-	// Applied: the apply's own answer (nil when the start ran none, as a build without the dev tag).
+	// Applied: the apply's own answer (nil when the start ran none).
 	Applied *store.RestoreApplied
 	// Err: the restore couldn't be applied; HOPS runs on the data it had (store.RaiseRestoreFailed).
 	Err error

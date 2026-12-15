@@ -1,0 +1,226 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/internal/config"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
+	"github.com/weaversgrainthorpe/HOPS/internal/version"
+)
+
+// HOPS's start, the same in every build (phase 3.12 b4b): a restore staged on Settings › Backups is applied first,
+// before hops.db is opened (store.ApplyRestore); then the data's form decides the rest. An empty data folder (or one
+// given only a few settings before its first start, as the test harness writes the port) becomes a new install
+// (store.FreshInstall); data an older HOPS left is upgraded (upgradeAtStart: the safety backup, then the conversion, all
+// or nothing); data already in this HOPS's form has its version checked (newFormVersionCheck) and its start-up tidy
+// (store.Upgrade's tidyAtStart). Data HOPS can't read, data a newer HOPS wrote and a build with no release number are
+// refused on the "can't start" page, nothing changed. hops.db is the one database: nothing else is copied or opened.
+
+// startData runs the start for cfg's data folder: the open database, and what the upgrade left to say. ok false: HOPS
+// can't start safely and has served the page that says why until it was stopped.
+func startData(cfg *config.Config) (storeDB *sql.DB, out api.UpgradeOutcome, restored restoreAtStart, ok bool) {
+	ctx := context.Background()
+	restored, unsafe := applyRestoreAtStart(ctx, cfg.DataDir, version.String(), fetchOutsidePicture)
+	if unsafe != nil {
+		slog.Error("refusing to start", "component", "backup", "error", unsafe.Msg)
+		runSafeMode(cfg, unsafe)
+		return nil, out, restored, false
+	}
+	st, err := startIn(ctx, cfg.DataDir, version.String(), hopstime.NowMillis(), fetchOutsidePicture)
+	if err != nil {
+		slog.Error("failed to initialize database", "error", err)
+		os.Exit(1)
+	}
+	if st.Unsafe != nil {
+		slog.Error("refusing to start", "component", "upgrade", "error", st.Unsafe.Msg)
+		if st.Store != nil {
+			_ = st.Store.Close() // HOPS stops here: nothing to keep open
+		}
+		runSafeMode(cfg, st.Unsafe)
+		return nil, out, restored, false
+	}
+	// The restored database is checked by the check at start (api SetUpgradeOutcome), and what it finds is a line of
+	// the restore's report.
+	return st.Store, st.Outcome, restored, true
+}
+
+// The start-up steps slowStepAhead names, for the log while the "HOPS is updating" page is shown.
+const (
+	stepRestore       = "applying the restore waiting on Settings › Backups"
+	stepConvert       = "converting data an older HOPS left"
+	stepReleaseChange = "the safety backup before the upgrade to this release"
+)
+
+// slowStepAhead names the start-up step ahead that can take noticeable time, "" when none (a normal start never
+// shows the "HOPS is updating" page): a restore staged on Settings › Backups (an older backup is converted first,
+// and fetches its pictures from other addresses), data in an older form (converted, with the same fetches), or
+// data a different release last ran (its safety backup first; Task 199). Read only, changing nothing: data it
+// can't read is "" (the start then refuses at once, on the "can't start safely" page).
+func slowStepAhead(ctx context.Context, dir, running string) string {
+	live := store.LiveDBPath(dir)
+	if exists(database.PendingRestorePath(live)) {
+		return stepRestore
+	}
+	if !exists(live) {
+		return ""
+	}
+	uri, err := database.SQLiteFileURI(live, "mode=ro")
+	if err != nil {
+		return ""
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = db.Close() }() // only read
+	form, err := store.FindForm(ctx, db)
+	switch {
+	case err != nil || form == store.FormEmpty:
+		return ""
+	case form != store.FormNew:
+		return stepConvert
+	case version.Release(running) == "":
+		return "" // a build with no release number takes no safety backup (upgradeAtStart)
+	}
+	f, err := store.ReadDataFacts(ctx, db)
+	if err != nil {
+		return ""
+	}
+	if c, err := version.CompareRelease(running, f.LastRunVersion); err != nil || c > 0 {
+		return stepReleaseChange
+	}
+	return ""
+}
+
+// applyRestoreAtStart applies a restore staged in dir (store.ApplyRestore). The restored data brings its admin
+// row, with the password chosen for the restore, which signing in reads.
+//
+// unsafe: HOPS must not start (the files can't be resolved with certainty).
+func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.Fetch) (restoreAtStart, *database.UnsafeStartError) {
+	var out restoreAtStart
+	a, err := store.ApplyRestore(ctx, dir, running, fetch)
+	var unsafe *database.UnsafeStartError
+	if errors.As(err, &unsafe) {
+		return out, unsafe
+	}
+	out.Applied, out.Err = a, err
+	return out, nil
+}
+
+// started is what the start did.
+type started struct {
+	Store   *sql.DB
+	Outcome api.UpgradeOutcome
+	// Unsafe: HOPS can't use the data (it couldn't be read, a newer HOPS wrote it, or its upgrade or new install was
+	// refused), so it serves only the page that says why.
+	Unsafe *database.UnsafeStartError
+}
+
+// startIn is the start in dir, for running at now. err: hops.db can't be opened (main stops, as for any database that
+// can't be opened).
+func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fetch) (started, error) {
+	path := store.LiveDBPath(dir)
+	var st started
+	db, err := database.Open(path)
+	if err != nil {
+		return st, err
+	}
+	st.Store = db
+	form, err := store.FindForm(ctx, db)
+	if (err == nil && form == store.FormEmpty) || (err != nil && store.SettingsFirst(ctx, db)) {
+		// A new install, with the settings written before the first start kept. One that can't be made changes
+		// nothing, and the page says why.
+		if ferr := store.FreshInstall(ctx, db, dir, running, now); ferr != nil {
+			st.Unsafe = refusedStart(dir, path, failedOutcome(ferr))
+			return st, nil
+		}
+		slog.Info("made a new install", "component", "upgrade", "release", version.Release(running))
+		form, err = store.FindForm(ctx, db)
+	}
+	if err != nil {
+		// Data HOPS can't read or doesn't know: refused, nothing changed.
+		st.Unsafe = refusedStart(dir, path, failedOutcome(err))
+		return st, nil
+	}
+	st.Outcome = upgradeAtStart(ctx, db, dir, running, safetyBackupFor(db, path, running), fetch, now)
+	if st.Outcome.Failed && form != store.FormNew {
+		// The upgrade of older data was rejected, so the data is still in its older form, with no settings this HOPS
+		// can start on: the start ends here, on the page, in the upgrade's own words (review R26-1: never "HOPS couldn't
+		// read its settings", which is what opening them would say). Data in this HOPS's form starts, and the page the
+		// router serves says why its dashboards aren't shown (api SetUpgradeOutcome).
+		st.Unsafe = refusedStart(dir, path, st.Outcome)
+	}
+	return st, nil
+}
+
+// safetyBackupFor is the upgrade's safety backup of older data in db (at path) before the upgrade to running: pinned,
+// made once (a stopped try's is used again), every automatic clean-up held while it is made.
+func safetyBackupFor(db *sql.DB, path, running string) store.SafetyBackup {
+	return func(context.Context) (string, error) {
+		bm := database.NewBackupManager(path)
+		bm.SetCleanupWait(time.Now().AddDate(100, 0, 0))
+		made, _, err := bm.CreateBackupUnlessCurrent(db, upgradeReason(running))
+		return filepath.Base(made), err
+	}
+}
+
+// upgradeReason is the safety backup's reason before the upgrade to running: its release number
+// ("pre-upgrade-to-3.2.0" for 3.2.0-dev.12.…).
+func upgradeReason(running string) string {
+	if r := version.Release(running); r != "" {
+		return database.UpgradeReason(r)
+	}
+	return database.UpgradeReason(running)
+}
+
+// How the "can't start" page says to stop or restart HOPS (as the page for settings HOPS couldn't read says it).
+const (
+	stopHOPS    = "Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops)"
+	restartHOPS = "Restart HOPS the way you installed it (for a service on Linux: sudo systemctl restart hops)"
+)
+
+// refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path): what
+// happened as its lead, and its step, then the request for a report when the outcome asks for one. Settings isn't open
+// on that page, so it names no Settings page, and the report says where HOPS's log is.
+func refusedStart(dir, path string, out api.UpgradeOutcome) *database.UnsafeStartError {
+	why, todo := out.Plain, ""
+	f := out.Failure
+	if f != nil {
+		why, todo = f.What, f.ToDo
+	}
+	step := "1. " + restartHOPS + "."
+	switch {
+	case f != nil && f.Kind == store.UpgradeFailNewer:
+		// Never "replace" data a newer HOPS wrote (review 2, N7).
+		step = "1. " + stopHOPS + ", then start the newer HOPS that last used this data folder (" + dir +
+			") again. Nothing in it was changed."
+	case todo != "":
+		step = "1. " + stopHOPS + ". " + strings.TrimSuffix(todo, ".") + "."
+	}
+	steps := []string{step}
+	if out.Report {
+		steps = append(steps, "2. "+plainerr.ReportOnStartPage+".")
+	}
+	return &database.UnsafeStartError{
+		Msg:   out.Plain, // its technical words are logged by failedOutcome
+		Lead:  "HOPS can't start: " + strings.TrimSuffix(why, ".") + ".",
+		Files: []string{path},
+		Steps: steps,
+	}
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}

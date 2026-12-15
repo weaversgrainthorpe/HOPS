@@ -5,28 +5,41 @@ package api
 import (
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
-	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The look-only preview (owner, 2026-11-30: "Look-only preview (Recommended)"; dev builds only; REMOVED AT
 // PHASE 3.12 with the batch-3 switch). While HOPS's areas move over to the new storage one phase at a time,
-// a dev build whose old code runs on the switch's copy of the old database (cfg.DBName) refuses every change
+// a dev build whose old code runs on the switch's copy of the old database (previews) refuses every change
 // with ONE refusal, here, for every area: a change written to the copy would be where the switched reads no
 // longer look, and the next copy would throw it away. Reads go on; the admin sees a banner saying so. Each
 // later phase lifts the refusal for its own area only, by adding its routes to lookOnlyOpen.
 
+// previews are the start-up settings marked as the look-only preview's. Since phase 3.12 b4b removed the batch-3 switch
+// (and its copy of the old database), HOPS itself marks none: only this package's tests do (lookonly_dev_test.go's
+// switchCopy), until phase 3.12 b4c removes the preview.
+var previews sync.Map // *config.Config → struct{}
+
 // LookOnly: cfg is the batch-3 preview's (the old code on the switch's copy), so every change is refused
 // and old code's own writes at start-up (the 3.2 Sample add, the one-time copy of outside pictures) don't
 // run (tenet 10: the store's upgrade made the one try).
-func LookOnly(cfg *config.Config) bool { return cfg != nil && cfg.DBName == store.SwitchCopy }
+func LookOnly(cfg *config.Config) bool { return isPreview(cfg) }
 
-// tablesHoldData: the new tables hold the data, and the old code runs on the switch's copy (cfg.DBName), so its
-// own start-up passes and stored notices are not this HOPS's (review S17 a: said apart from LookOnly, which a later
-// phase lifts while the tables still hold the data).
-func tablesHoldData(cfg *config.Config) bool { return cfg != nil && cfg.DBName == store.SwitchCopy }
+// tablesHoldData: the new tables hold the data, and the old code runs on the switch's copy, so its own start-up passes
+// and stored notices are not this HOPS's (review S17 a: said apart from LookOnly, which a later phase lifts while the
+// tables still hold the data).
+func tablesHoldData(cfg *config.Config) bool { return isPreview(cfg) }
+
+func isPreview(cfg *config.Config) bool {
+	if cfg == nil {
+		return false
+	}
+	_, ok := previews.Load(cfg)
+	return ok
+}
 
 // lookOnlyOpen are the changes the preview allows, by route (a route ending in / covers the routes under it):
 // signing in and out, changing the password, Restart HOPS (it changes no data; owner, 2026-11-30) and

@@ -46,7 +46,7 @@ func freshFolder(t *testing.T, seeds string) (string, *sql.DB) {
 	return dir, db
 }
 
-// freshThroughConvert is today's fresh start (cmd/hops reworkSwitch's fresh path): the old form's fresh data, then the
+// freshThroughConvert is the fresh start before phase 3.12 b4b (the batch-3 switch's): the old form's fresh data, then the
 // start-up upgrade with its safety backup, then the Sample's add when due.
 func freshThroughConvert(t *testing.T, seeds string) (string, *sql.DB) {
 	t.Helper()

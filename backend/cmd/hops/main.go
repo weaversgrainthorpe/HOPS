@@ -161,20 +161,15 @@ func run() bool {
 		showUpdatingPage(cfg, step)
 	}
 
-	// The data rework (phase 3.1): in a dev build, the batch-3 switch converts hops.db to the new tables
-	// (dashboards are read from them) and hands the areas not yet switched a copy of the old database; any
-	// other build shows the page saying it can't run yet, until phase 3.12 (rework_switch_*.go). Before it, a
-	// restore staged by the Backups page is applied (store.ApplyRestore, phase 3.6b), before the database is
-	// opened (never under an open connection); a failure leaves the current data in place and is shown to the
-	// admin (reportRestore, below).
-	storeDB, upgradeOutcome, restored, started := reworkStart(cfg)
+	// The start (start.go), the same in every build: a restore staged by the Backups page is applied first
+	// (store.ApplyRestore), before the database is opened (never under an open connection); a failure leaves the
+	// current data in place and is shown to the admin (reportRestore, below). Then hops.db, the one database, becomes a
+	// new install, is upgraded from an older HOPS's data, or has its version checked.
+	storeDB, upgradeOutcome, restored, started := startData(cfg)
 	if !started {
 		return false
 	}
 	defer storeDB.Close()
-	// The one database the old code opens (and its one backup manager, the router's too: cfg.DBPath).
-	dbPath := cfg.DBPath()
-	backupManager := openBackupManager(dbPath)
 	// The working files a stopped backup, download or upload left in the backups folder (before the start-up backup
 	// makes its own). What it couldn't remove is a fact of the backups: Settings › Backups and a notice say it.
 	if err := store.SharedBackups(storeDB, cfg.DataDir).SweepBackupTemps(); err != nil {
@@ -186,32 +181,6 @@ func run() bool {
 	upgradeOutcome.RestoreJournalLeft = journalLeft
 	if restored.applied() {
 		upgradeOutcome.Reported = true // the restore's report (the check at start is a line of it)
-	}
-
-	// Open the database, changing none of its data yet.
-	db, err := database.Open(dbPath)
-	if err != nil {
-		slog.Error("failed to initialize database", "error", err)
-		os.Exit(1)
-	}
-	defer db.Close()
-	backupManager.SetLiveDB(db)
-
-	// Bring the old code's database up to its tables (additive: the old code can't run without them).
-	if err := database.Migrate(db, dbPath); err != nil {
-		slog.Error("failed to initialize database", "error", err)
-		os.Exit(1)
-	}
-
-	// The old code's copy of the stored config, brought to this build's form. It takes no backup and starts no
-	// pass of its own (phase 3.12 b4a): the data in use is the tables', and the store's upgrade took the safety
-	// backup before it changed anything, recorded the HOPS that now runs on the data, and added the 3.2 Sample once
-	// (upgradeAtStart; what it couldn't add is SampleAddProblem). A bad document is NOT fatal: the failure is
-	// handed to the router, as before.
-	migration, _, err := configdoc.MigrateWithBackup(db, func(string) error { return nil })
-	if err != nil {
-		slog.Error("config migration could not run", "error", err)
-		os.Exit(1)
 	}
 
 	// The settings: the one settings row of the new storage, read into memory once (store.LiveSettings). A
@@ -283,7 +252,6 @@ func run() bool {
 	// interval and wait, and their results (phase 3.10). The global setting's
 	// changes start a pass at once.
 	statusChecker := status.NewChecker(storeDB, settingsSvc)
-	lookOnlyChecks(cfg, statusChecker) // the look-only preview (dev builds) asks no site, except the test server's (this computer only)
 	statusChecker.Start()
 	defer statusChecker.Stop()
 
@@ -297,7 +265,9 @@ func run() bool {
 
 	// Initialize API router
 	startTime := time.Now()
-	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryOrch, migration)
+	// hops.db is the router's one database. A failed start-up upgrade stops the dashboards' reads and writes through
+	// the upgrade's outcome (SetUpgradeOutcome), so the router is given no migration of its own.
+	apiRouter, router := api.NewRouter(storeDB, authService, cfg, settingsSvc, startTime, discoveryOrch, configdoc.MigrationResult{})
 	apiRouter.SetStore(storeDB)
 	// Everything start-up has to say is recorded now, before anything can end this start (a listener that can't
 	// open does): only the start-page notice, which needs the address HOPS listens on, comes later (openServing;

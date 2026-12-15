@@ -1,5 +1,3 @@
-//go:build dev
-
 package main
 
 import (
@@ -17,7 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Phase 3.6b: a restore staged on Settings › Backups is applied at the next start, before the switch opens
+// Phase 3.6b: a restore staged on Settings › Backups is applied at the next start, before the start opens
 // hops.db. Signing in reads hops.db's admin row (phase 3.12 b2b), so the password chosen for the restore comes
 // with the restored data, and nothing else follows it.
 
@@ -33,11 +31,11 @@ var restoredHash = func() string {
 	return string(h)
 }()
 
-// switchedInstall is a data folder the switch has converted, with its store closed again (as at a stop).
-func switchedInstall(t *testing.T) string {
+// startedInstall is a data folder the start has converted, with its store closed again (as at a stop).
+func startedInstall(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
-	sw := runSwitch(t, dir, "3.2.0")
+	sw := runStart(t, dir, "3.2.0")
 	if sw.Unsafe != nil || sw.Outcome.Failed {
 		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
 	}
@@ -107,7 +105,7 @@ func setPasswordAt(t *testing.T, dir, password string) {
 // the restore signs in, the one before it doesn't, and no sign-in from before the restore lasts; the next start
 // goes on.
 func TestARestoreOfAnOlderBackupSignsInWithTheRestoredPassword(t *testing.T) {
-	dir := switchedInstall(t)
+	dir := startedInstall(t)
 	setPasswordAt(t, dir, "the-password-before")
 	before, ok := signInAt(t, dir, "the-password-before")
 	if !ok {
@@ -130,8 +128,8 @@ func TestARestoreOfAnOlderBackupSignsInWithTheRestoredPassword(t *testing.T) {
 	if sessionAt(t, dir, before) {
 		t.Fatal("a sign-in from before the restore lasted")
 	}
-	// The next start: the switch finds the new form and goes on, and the restored password still signs in.
-	sw := runSwitch(t, dir, "3.2.0")
+	// The next start: it finds the new form and goes on, and the restored password still signs in.
+	sw := runStart(t, dir, "3.2.0")
 	if sw.Unsafe != nil || sw.Outcome.Failed {
 		t.Fatalf("the next start: %+v %+v", sw.Unsafe, sw.Outcome)
 	}
@@ -144,7 +142,7 @@ func TestARestoreOfAnOlderBackupSignsInWithTheRestoredPassword(t *testing.T) {
 // A backup in this HOPS's form: the password chosen for the restore signs in, the one before it doesn't, and no
 // sign-in from before the restore lasts.
 func TestARestoreOfANewBackupSignsInWithTheRestoredPassword(t *testing.T) {
-	dir := switchedInstall(t)
+	dir := startedInstall(t)
 	setPasswordAt(t, dir, "the-password-before")
 	before, ok := signInAt(t, dir, "the-password-before")
 	if !ok {
@@ -174,13 +172,13 @@ func TestARestoreOfANewBackupSignsInWithTheRestoredPassword(t *testing.T) {
 
 // Signing in lasts across a restart: the session made on one start's hops.db still signs in on the next.
 func TestASignInLastsAcrossARestart(t *testing.T) {
-	dir := switchedInstall(t)
+	dir := startedInstall(t)
 	setPasswordAt(t, dir, "the-password")
 	session, ok := signInAt(t, dir, "the-password")
 	if !ok {
 		t.Fatal("couldn't sign in")
 	}
-	sw := runSwitch(t, dir, "3.2.0") // the restart
+	sw := runStart(t, dir, "3.2.0") // the restart
 	if sw.Unsafe != nil || sw.Outcome.Failed {
 		t.Fatalf("the restart: %+v %+v", sw.Unsafe, sw.Outcome)
 	}
@@ -191,7 +189,7 @@ func TestASignInLastsAcrossARestart(t *testing.T) {
 
 // Nothing staged: nothing happens, and nothing is said.
 func TestAStartWithNoRestoreStagedDoesNothing(t *testing.T) {
-	dir := switchedInstall(t)
+	dir := startedInstall(t)
 	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
 	if unsafe != nil || r.Err != nil || r.applied() {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
@@ -201,7 +199,7 @@ func TestAStartWithNoRestoreStagedDoesNothing(t *testing.T) {
 // `hops unpack-backup` (putting a backup back by hand) unpacks a backup in this HOPS's form: it is checked as Settings ›
 // Backups checks one, never refused for lacking the old form's tables.
 func TestUnpackBackupTakesABackupInThisHOPSsForm(t *testing.T) {
-	dir := switchedInstall(t)
+	dir := startedInstall(t)
 	db, err := database.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +224,7 @@ func TestUnpackBackupTakesABackupInThisHOPSsForm(t *testing.T) {
 // whose staged file is spoilt is a restore-failed notice kept by its cause, with its unpacked copy's fact and the
 // technical cause behind Details; nothing is left unsaved.
 func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
-	dir := switchedInstall(t)
+	dir := startedInstall(t)
 	stageIn(t, dir, func(s *store.BackupService) string {
 		m, err := s.Make(context.Background(), store.BackupByYou, "")
 		if err != nil {

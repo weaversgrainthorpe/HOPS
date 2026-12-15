@@ -1,44 +1,37 @@
-//go:build dev
-
 package main
 
 import (
 	"context"
 	"database/sql"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/api"
-	"github.com/weaversgrainthorpe/HOPS/internal/config"
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The batch-3 switch (dev builds only; removed at phase 3.12): run with `go test -tags dev ./cmd/hops`.
+// HOPS's start (start.go), in every build.
 
-const switchNow = int64(1_800_000_000_000)
+const startNow = int64(1_800_000_000_000)
 
 // noFetch: a test never touches the network; an outside picture is "couldn't reach it".
 func noFetch(context.Context, string, io.Writer) error { return io.ErrUnexpectedEOF }
 
-func runSwitch(t *testing.T, dir, running string) switched {
+// runStart runs the start in dir for running, its database closed at the test's end.
+func runStart(t *testing.T, dir, running string) started {
 	t.Helper()
-	bm := database.NewBackupManager(filepath.Join(dir, oldDBName))
-	bm.SetCleanupWait(farFuture())
-	sw, err := reworkSwitch(context.Background(), dir, running, switchNow, bm, noFetch)
+	st, err := startIn(context.Background(), dir, running, startNow, noFetch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sw.Store != nil {
-		t.Cleanup(func() { _ = sw.Store.Close() })
+	if st.Store != nil {
+		t.Cleanup(func() { _ = st.Store.Close() })
 	}
-	return sw
+	return st
 }
 
 // safetyBackups are the backups before an upgrade in dir.
@@ -71,6 +64,35 @@ func fixtureDoc(t *testing.T, name string) string {
 	return string(b)
 }
 
+// dashboardNames are db's dashboards' names, in order.
+func dashboardNames(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+	index, err := store.Index(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, d := range index {
+		out = append(out, d.Name)
+	}
+	return out
+}
+
+// dashboardsInFile: dir's hops.db holds the new form's dashboards table (a fresh install was made in it).
+func dashboardsInFile(t *testing.T, dir string) bool {
+	t.Helper()
+	db, err := database.Open(store.LiveDBPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'data_facts'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
+}
+
 func dashboardsIn(t *testing.T, db *sql.DB) int {
 	t.Helper()
 	index, err := store.Index(context.Background(), db)
@@ -80,9 +102,9 @@ func dashboardsIn(t *testing.T, db *sql.DB) int {
 	return len(index)
 }
 
-// Old data: copied for the old code, then converted; the old code's copy holds the old data, the new tables
-// the same dashboards; one safety backup; the old files stay for the old code.
-func TestSwitchConvertsOldData(t *testing.T) {
+// Old data: converted to the new form, after one safety backup; the old files go (their pictures are HOPS's own
+// now). A later start converts nothing and takes no second backup.
+func TestStartConvertsOldData(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
 	if err := os.MkdirAll(filepath.Join(dir, "icons"), 0o755); err != nil {
 		t.Fatal(err)
@@ -90,49 +112,57 @@ func TestSwitchConvertsOldData(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "icons", "mine.png"), []byte("\x89PNG\r\n\x1a\nmine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sw := runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe != nil || sw.Outcome.Failed {
-		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
+	st := runStart(t, dir, "3.2.0")
+	if st.Unsafe != nil || st.Outcome.Failed || !st.Outcome.Reported {
+		t.Fatalf("%+v %+v", st.Unsafe, st.Outcome)
 	}
-	if sw.OldPath != filepath.Join(dir, oldDBName) || formOf(t, sw.OldPath) != string(store.OldHOPS3) {
-		t.Fatalf("the old code's copy: %s", sw.OldPath)
-	}
-	if n := dashboardsIn(t, sw.Store); n == 0 {
+	if n := dashboardsIn(t, st.Store); n == 0 {
 		t.Fatal("no dashboards converted")
 	}
 	if got := safetyBackups(t, dir); len(got) != 1 {
 		t.Fatalf("safety backups %v", got)
 	}
-	if !exists(filepath.Join(dir, "icons", "mine.png")) {
-		t.Fatal("the old code's files were removed")
+	if exists(filepath.Join(dir, "icons", "mine.png")) {
+		t.Fatal("the old icons folder's file was kept")
+	}
+	_ = st.Store.Close()
+	if formOf(t, store.LiveDBPath(dir)) != store.FormNew {
+		t.Fatal("hops.db isn't in the new form")
+	}
+	again := runStart(t, dir, "3.2.0")
+	if again.Unsafe != nil || again.Outcome.Failed || again.Outcome.Reported {
+		t.Fatalf("a later start: %+v %+v", again.Unsafe, again.Outcome)
+	}
+	if got := safetyBackups(t, dir); len(got) != 1 {
+		t.Fatalf("a later start's safety backups %v", got)
 	}
 }
 
-// A fresh install: old code's normal fresh data first, then copied and converted, so both start the same.
-func TestSwitchFreshInstall(t *testing.T) {
+// A fresh install: the new form made directly (store.FreshInstall), with the Sample 3.2 and Admin tools 3.2
+// dashboards, the fresh admin and the release that ran; no backup (there was no data to keep).
+func TestStartFreshInstall(t *testing.T) {
 	dir := t.TempDir()
-	sw := runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe != nil || sw.Outcome.Failed {
-		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
+	st := runStart(t, dir, "3.2.0")
+	if st.Unsafe != nil || st.Outcome.Failed {
+		t.Fatalf("%+v %+v", st.Unsafe, st.Outcome)
 	}
-	old, err := database.Open(sw.OldPath)
-	if err != nil {
-		t.Fatal(err)
+	if got := strings.Join(dashboardNames(t, st.Store), "|"); got != "Sample 3.2|Admin tools 3.2" {
+		t.Fatalf("dashboards %q", got)
 	}
-	defer old.Close()
-	doc, err := configdoc.Load(old)
-	if err != nil {
-		t.Fatal(err)
+	var admins int
+	var last string
+	if err := st.Store.QueryRow(`SELECT (SELECT count(*) FROM admin), (SELECT last_run_version FROM data_facts)`).Scan(&admins, &last); err != nil ||
+		admins != 1 || last != "3.2.0" {
+		t.Fatalf("admin rows %d, last run %q: %v", admins, last, err)
 	}
-	dashes, _ := doc["dashboards"].([]any)
-	if n := dashboardsIn(t, sw.Store); n == 0 || n != len(dashes) {
-		t.Fatalf("new %d, old %d", n, len(dashes))
+	if got, _ := filepath.Glob(filepath.Join(dir, "backups", "*")); len(got) != 0 {
+		t.Fatalf("a fresh install made backups: %v", got)
 	}
 }
 
 // A data folder given only a few settings before its first start (the test harness's port): a fresh install,
-// its settings kept.
-func TestSwitchFreshInstallWithSettingsFirst(t *testing.T) {
+// its settings kept, their old table gone.
+func TestStartFreshInstallWithSettingsFirst(t *testing.T) {
 	dir := t.TempDir()
 	db, err := database.Open(filepath.Join(dir, "hops.db"))
 	if err != nil {
@@ -143,64 +173,30 @@ INSERT INTO app_settings (key, value) VALUES ('server.port', '18123')`); err != 
 		t.Fatal(err)
 	}
 	db.Close()
-	sw := runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe != nil || sw.Outcome.Failed || dashboardsIn(t, sw.Store) == 0 {
-		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
+	st := runStart(t, dir, "3.2.0")
+	if st.Unsafe != nil || st.Outcome.Failed || dashboardsIn(t, st.Store) == 0 {
+		t.Fatalf("%+v %+v", st.Unsafe, st.Outcome)
 	}
-	old, err := database.Open(sw.OldPath)
-	if err != nil {
-		t.Fatal(err)
+	s, err := store.ReadSettings(context.Background(), st.Store)
+	if err != nil || s.Int(settings.KeyServerPort) != 18123 {
+		t.Fatalf("the setting written first wasn't kept: %v", err)
 	}
-	defer old.Close()
-	var port string
-	if err := old.QueryRow(`SELECT value FROM app_settings WHERE key = 'server.port'`).Scan(&port); err != nil || port != "18123" {
-		t.Fatalf("the old code's copy lost the setting: %q %v", port, err)
-	}
-}
-
-// A later start on converted data copies nothing (the old code keeps what it wrote) and converts nothing.
-func TestSwitchLaterStartKeepsTheOldCopy(t *testing.T) {
-	dir := t.TempDir()
-	first := runSwitch(t, dir, "3.2.0")
-	_ = first.Store.Close()
-	old, err := database.Open(first.OldPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := old.Exec(`CREATE TABLE written_by_old_code (x)`); err != nil {
-		t.Fatal(err)
-	}
-	old.Close()
-	sw := runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe != nil || sw.Outcome.Failed {
-		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
-	}
-	old, err = database.Open(sw.OldPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer old.Close()
 	var n int
-	if err := old.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'written_by_old_code'`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("the old code's copy was replaced: %d %v", n, err)
-	}
-	if got := safetyBackups(t, dir); len(got) != 1 {
-		t.Fatalf("safety backups %v", got)
+	if err := st.Store.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'app_settings'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the old settings table is still there: %d %v", n, err)
 	}
 }
 
 // A stopped try reuses its first safety backup: the next start takes no second one. The state a start
 // killed after its backup leaves: the backup made, the try recorded in the old database, nothing converted.
-func TestSwitchStoppedTryReusesItsSafetyBackup(t *testing.T) {
+func TestStartStoppedTryReusesItsSafetyBackup(t *testing.T) {
 	dbPath := olderData(t, fixtureDoc(t, "v2_basic.v31.json"))
 	dir := filepath.Dir(dbPath)
 	db, err := database.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bm := database.NewBackupManager(filepath.Join(dir, oldDBName))
-	bm.SetCleanupWait(farFuture())
-	if _, _, err := bm.CreateBackupUnlessCurrent(db, upgradeReason("3.2.0")); err != nil {
+	if _, err := safetyBackupFor(db, dbPath, "3.2.0")(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`CREATE TABLE ` + store.OutsideTriesTable + ` (attempt INTEGER PRIMARY KEY CHECK (attempt IN (1, 2)),
@@ -208,7 +204,7 @@ func TestSwitchStoppedTryReusesItsSafetyBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	sw := runSwitch(t, dir, "3.2.0")
+	sw := runStart(t, dir, "3.2.0")
 	if sw.Outcome.Failed {
 		t.Fatalf("%+v", sw.Outcome)
 	}
@@ -220,9 +216,9 @@ func TestSwitchStoppedTryReusesItsSafetyBackup(t *testing.T) {
 // On the new form, Task 199's check reads data_facts: a release change (or a record HOPS can't read) first takes
 // the safety backup of the new-form data, pinned, with its row, and goes ahead only when it was made (tenet 9); a
 // newer HOPS's data is refused, nothing touched; another build of the same release goes ahead and is recorded.
-func TestSwitchNewFormVersionCheck(t *testing.T) {
+func TestStartNewFormVersionCheck(t *testing.T) {
 	dir := t.TempDir()
-	first := runSwitch(t, dir, "3.2.0")
+	first := runStart(t, dir, "3.2.0")
 	set := func(db *sql.DB, v string) {
 		if _, err := db.Exec(`UPDATE data_facts SET last_run_version = ?`, v); err != nil {
 			t.Fatal(err)
@@ -253,7 +249,7 @@ func TestSwitchNewFormVersionCheck(t *testing.T) {
 	// A newer HOPS's data: refused, nothing touched, no backup.
 	backups := len(safetyBackups(t, dir))
 	set(db, "9.0.0")
-	sw := runSwitch(t, dir, "3.2.0")
+	sw := runStart(t, dir, "3.2.0")
 	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "This data was last used by a newer HOPS (9.0.0), so this HOPS (3.2.0) didn't change it") {
 		t.Fatalf("newer: %+v", sw.Outcome)
 	}
@@ -265,13 +261,16 @@ func TestSwitchNewFormVersionCheck(t *testing.T) {
 	set(db, "3.1.9")
 	blocked := filepath.Join(dir, "backups")
 	aside := filepath.Join(dir, "backups-aside")
+	if err := os.MkdirAll(blocked, 0o755); err != nil { // a new install has made no backup yet
+		t.Fatal(err)
+	}
 	if err := os.Rename(blocked, aside); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(blocked, []byte("not a folder"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sw = runSwitch(t, dir, "3.2.0")
+	sw = runStart(t, dir, "3.2.0")
 	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "that backup couldn't be made") ||
 		!strings.Contains(sw.Outcome.Plain, "HOPS didn't change your data") {
 		t.Fatalf("a failed safety backup: %+v", sw.Outcome)
@@ -291,7 +290,7 @@ func TestSwitchNewFormVersionCheck(t *testing.T) {
 	for _, last := range []string{"3.1.9", "nonsense"} {
 		set(db, last)
 		backups = len(safetyBackups(t, dir))
-		sw = runSwitch(t, dir, "3.2.0")
+		sw = runStart(t, dir, "3.2.0")
 		if sw.Outcome.Failed {
 			t.Fatalf("%s: %+v", last, sw.Outcome)
 		}
@@ -319,7 +318,7 @@ func TestSwitchNewFormVersionCheck(t *testing.T) {
 		t.Fatalf("a start that stopped before the record: %d safety backups, want %d", got, backups+1)
 	}
 	set(db, "3.2.0-dev.4")
-	sw = runSwitch(t, dir, "3.2.0")
+	sw = runStart(t, dir, "3.2.0")
 	if sw.Outcome.Failed || len(sw.Outcome.Notices) != 0 {
 		t.Fatalf("%+v", sw.Outcome)
 	}
@@ -332,7 +331,7 @@ func TestSwitchNewFormVersionCheck(t *testing.T) {
 
 // Data HOPS doesn't know: refused, nothing touched, and HOPS serves only the page that says why. A copy from an
 // earlier start is never used in its place (R3; review 1, finding 5): it is removed, with its SQLite files.
-func TestSwitchRefusesUnknownData(t *testing.T) {
+func TestStartRefusesUnknownData(t *testing.T) {
 	dir := t.TempDir()
 	db, err := database.Open(filepath.Join(dir, "hops.db"))
 	if err != nil {
@@ -342,27 +341,18 @@ func TestSwitchRefusesUnknownData(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	sw := runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Lead, "doesn't know") || exists(filepath.Join(dir, oldDBName)) {
+	sw := runStart(t, dir, "3.2.0")
+	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Lead, "HOPS can't start: ") || !strings.Contains(sw.Unsafe.Lead, "doesn't know") {
 		t.Fatalf("%+v", sw.Unsafe)
 	}
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		if err := os.WriteFile(filepath.Join(dir, oldDBName+suffix), []byte("an earlier start's"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	sw = runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Lead, "doesn't know") {
-		t.Fatalf("an earlier copy stood in: %+v %+v", sw.Unsafe, sw.Outcome)
-	}
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		if exists(filepath.Join(dir, oldDBName+suffix)) {
-			t.Fatalf("the earlier %s%s is still there", oldDBName, suffix)
-		}
+	var n int
+	if err := sw.Store.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the data was changed: %d tables, %v", n, err)
 	}
 	// The lead is plain: the technical words are in the log's line only. Data a newer HOPS wrote is never to be
-	// replaced: the step says to start that HOPS again (review 2, N7).
-	if strings.Contains(sw.Unsafe.Lead, "SQL") || strings.Contains(sw.Unsafe.Lead, "preview build not yet moved over") ||
+	// replaced: the step says how to stop HOPS and to start that HOPS again (review 2, N7).
+	if strings.Contains(sw.Unsafe.Lead, "SQL") || strings.Contains(sw.Unsafe.Lead, "preview") ||
+		strings.Contains(sw.Unsafe.Steps[0], "preview") || !strings.Contains(sw.Unsafe.Steps[0], "sudo systemctl stop hops") ||
 		len(sw.Unsafe.Steps) != 1 || !strings.Contains(sw.Unsafe.Steps[0], dir) ||
 		!strings.Contains(sw.Unsafe.Steps[0], "start the newer HOPS") || strings.Contains(sw.Unsafe.Steps[0], "replacing") ||
 		strings.Contains(sw.Unsafe.Lead, "Start the newer HOPS again") {
@@ -370,63 +360,9 @@ func TestSwitchRefusesUnknownData(t *testing.T) {
 	}
 }
 
-// Old data with a copy from an earlier start: that copy (and its -wal and -shm) is removed first, so the old
-// code's copy is this start's (R3; review 1, finding 9).
-func TestSwitchReplacesAnEarlierCopy(t *testing.T) {
-	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
-	old, err := database.Open(filepath.Join(dir, oldDBName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := old.Exec(`CREATE TABLE an_earlier_copy (x)`); err != nil {
-		t.Fatal(err)
-	}
-	old.Close()
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if err := os.WriteFile(filepath.Join(dir, oldDBName+suffix), []byte("an earlier start's"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	sw := runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe != nil || sw.Outcome.Failed {
-		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
-	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if exists(filepath.Join(dir, oldDBName+suffix)) {
-			t.Fatalf("the earlier %s%s is still there", oldDBName, suffix)
-		}
-	}
-	old, err = database.Open(sw.OldPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer old.Close()
-	var n int
-	if err := old.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'an_earlier_copy'`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("the earlier copy stood in: %d %v", n, err)
-	}
-}
-
-// A copy that can't be made leaves no file behind, and HOPS serves only the page that says why.
-func TestSwitchFailedCopyLeavesNothing(t *testing.T) {
-	dbPath := olderData(t, fixtureDoc(t, "v2_basic.v31.json"))
-	db, err := database.Open(dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	where := filepath.Join(t.TempDir(), "no-such-folder", oldDBName)
-	if err := copyForOldCode(context.Background(), db, where); err == nil {
-		t.Fatal("the copy was made")
-	}
-	if exists(where) {
-		t.Fatal("a part-made copy was left")
-	}
-}
-
 // A damaged install that lost its tables is no fresh install: refused as the store says, never filled with
 // fresh data (review 1, finding 14). Only settings written before the first start count as fresh.
-func TestSwitchOnlySettingsFirstIsFresh(t *testing.T) {
+func TestStartOnlySettingsFirstIsFresh(t *testing.T) {
 	for _, c := range []struct {
 		tables string
 		fresh  bool
@@ -443,15 +379,12 @@ func TestSwitchOnlySettingsFirstIsFresh(t *testing.T) {
 		if _, err := db.Exec(c.tables); err != nil {
 			t.Fatal(err)
 		}
-		if got := onlySettingsFirst(db); got != c.fresh {
-			t.Fatalf("%s: fresh %v", c.tables, got)
-		}
 		db.Close()
-		sw := runSwitch(t, dir, "3.2.0")
+		sw := runStart(t, dir, "3.2.0")
 		if c.fresh != (sw.Unsafe == nil && !sw.Outcome.Failed) {
 			t.Fatalf("%s: %+v %+v", c.tables, sw.Unsafe, sw.Outcome)
 		}
-		if !c.fresh && exists(filepath.Join(dir, oldDBName)) {
+		if !c.fresh && dashboardsInFile(t, dir) {
 			t.Fatalf("%s: given fresh data", c.tables)
 		}
 	}
@@ -459,7 +392,7 @@ func TestSwitchOnlySettingsFirstIsFresh(t *testing.T) {
 
 // The upgrade's listing is kept (review 1, finding 6; shown in the upgrade's notice since phase 3.6c): stored in the new tables at the
 // conversion, and still there at a later start.
-func TestSwitchKeepsTheListing(t *testing.T) {
+func TestStartKeepsTheListing(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_messy.v31.json")))
 	count := func(db *sql.DB) int {
 		var n int
@@ -468,82 +401,14 @@ func TestSwitchKeepsTheListing(t *testing.T) {
 		}
 		return n
 	}
-	first := runSwitch(t, dir, "3.2.0")
+	first := runStart(t, dir, "3.2.0")
 	n := count(first.Store)
 	if n == 0 {
 		t.Fatal("nothing listed")
 	}
 	_ = first.Store.Close()
-	if again := runSwitch(t, dir, "3.2.0"); count(again.Store) != n {
+	if again := runStart(t, dir, "3.2.0"); count(again.Store) != n {
 		t.Fatalf("the listing changed at a later start: %d → %d", n, count(again.Store))
-	}
-}
-
-// A start that converts, and a later start, point the old code at the switch's copy (cfg.DBPath: main's
-// database and the router's backup manager) and make the preview look-only; a start that can't go ahead
-// leaves the config alone (review 2, N3).
-func TestSwitchPointsTheOldCodeAtItsCopy(t *testing.T) {
-	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
-	start := func() *config.Config {
-		cfg := &config.Config{DataDir: dir}
-		bm := database.NewBackupManager(filepath.Join(dir, oldDBName))
-		bm.SetCleanupWait(farFuture())
-		sw, err := switchFor(context.Background(), cfg, "3.2.0", switchNow, bm, noFetch)
-		if err != nil || sw.Unsafe != nil || sw.Outcome.Failed {
-			t.Fatalf("%v %+v %+v", err, sw.Unsafe, sw.Outcome)
-		}
-		_ = sw.Store.Close()
-		return cfg
-	}
-	for _, which := range []string{"converting", "later"} {
-		cfg := start()
-		if cfg.DBPath() != filepath.Join(dir, oldDBName) || !api.LookOnly(cfg) {
-			t.Fatalf("%s start: %s, look-only %v", which, cfg.DBPath(), api.LookOnly(cfg))
-		}
-	}
-	if err := os.Remove(filepath.Join(dir, oldDBName)); err != nil {
-		t.Fatal(err)
-	}
-	cfg := &config.Config{DataDir: dir}
-	sw, err := switchFor(context.Background(), cfg, "3.2.0", switchNow, database.NewBackupManager(filepath.Join(dir, oldDBName)), noFetch)
-	if err != nil || sw.Unsafe == nil || cfg.DBName != "" {
-		t.Fatalf("no copy: %v %+v %q", err, sw.Unsafe, cfg.DBName)
-	}
-	if sw.Store != nil {
-		_ = sw.Store.Close()
-	}
-}
-
-// No old code ever opens hops.db by name (review 1, finding 1): every old-code path to the database is
-// cfg.DBPath (the switch's copy) or a backup manager's own. Only start-up's own files name it: the switch,
-// the release twin, the data-folder finders and the messages that name the file; and `hops reset-password`, which
-// resets the store's admin row.
-func TestNoOldCodeNamesTheNewDatabase(t *testing.T) {
-	join := regexp.MustCompile(`Join\([^)]*"hops\.db"\)`)
-	allowed := map[string]bool{
-		"cmd/hops/rework_switch_dev.go": true, "cmd/hops/rework_switch_release.go": true, "cmd/hops/data_dir.go": true,
-		"cmd/hops/datafind.go": true, "cmd/hops/main.go": true, "internal/config/config.go": true,
-		"cmd/hops/reset_password.go": true, // the admin row signing in reads (phase 3.12 b2b), not old code
-	}
-	var looked int
-	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return err
-		}
-		rel, _ := filepath.Rel(filepath.Join("..", ".."), path)
-		rel = filepath.ToSlash(rel)
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		looked++
-		if join.Match(b) && !allowed[rel] {
-			t.Errorf("%s opens hops.db by name", rel)
-		}
-		return nil
-	})
-	if err != nil || looked < 100 {
-		t.Fatalf("looked at %d files: %v", looked, err)
 	}
 }
 
@@ -555,7 +420,7 @@ func TestResetPasswordChangesTheAdminRowSigningInReads(t *testing.T) {
 	if code := runResetPassword(dir, nil, &out, &errb); code != 1 || !strings.Contains(errb.String(), "hasn't been upgraded yet, so nothing was changed") {
 		t.Fatalf("before the first start: exit %d: %s", code, errb.String())
 	}
-	sw := runSwitch(t, dir, "3.2.0")
+	sw := runStart(t, dir, "3.2.0")
 	_ = sw.Store.Close()
 	out.Reset()
 	errb.Reset()
@@ -567,47 +432,31 @@ func TestResetPasswordChangesTheAdminRowSigningInReads(t *testing.T) {
 	}
 }
 
-// Converted data with no copy for the old code: the page says so; nothing is served.
-func TestSwitchNewFormWithoutTheOldCopy(t *testing.T) {
-	dir := t.TempDir()
-	first := runSwitch(t, dir, "3.2.0")
-	_ = first.Store.Close()
-	if err := os.Remove(first.OldPath); err != nil {
-		t.Fatal(err)
-	}
-	sw := runSwitch(t, dir, "3.2.0")
-	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Lead, oldDBName) {
-		t.Fatalf("%+v", sw.Unsafe)
-	}
-}
-
 // A version with no release number: the upgrade refuses before anything, said on the start-up page.
-func TestSwitchNeedsAReleaseNumber(t *testing.T) {
+func TestStartNeedsAReleaseNumber(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
-	sw := runSwitch(t, dir, "dev")
+	sw := runStart(t, dir, "dev")
 	if !sw.Outcome.Failed || !strings.Contains(sw.Outcome.Plain, "doesn't know its own version") || len(safetyBackups(t, dir)) != 0 {
 		t.Fatalf("%+v", sw.Outcome)
+	}
+	if sw.Unsafe == nil || !strings.Contains(sw.Unsafe.Lead, "doesn't know its own version") {
+		t.Fatalf("older data isn't refused on the page: %+v", sw.Unsafe)
+	}
+	// An empty data folder: no new install is made, and the page says why.
+	empty := t.TempDir()
+	fresh := runStart(t, empty, "dev")
+	if fresh.Unsafe == nil || !strings.Contains(fresh.Unsafe.Lead, "doesn't know its own version") || dashboardsInFile(t, empty) {
+		t.Fatalf("a new install without a release number: %+v", fresh.Unsafe)
 	}
 }
 
 // R3.6c fix round 2 (S9): older data's first start on the new tables adds the 3.2 Sample once, beside the
 // admin's dashboards; the next start adds nothing again. A fresh install is seeded with the Sample, so nothing
 // is added beside it.
-func TestSwitchAddsTheSampleOnce(t *testing.T) {
+func TestStartAddsTheSampleOnce(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
-	names := func(db *sql.DB) []string {
-		t.Helper()
-		index, err := store.Index(context.Background(), db)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []string
-		for _, d := range index {
-			out = append(out, d.Name)
-		}
-		return out
-	}
-	sw := runSwitch(t, dir, "3.2.0")
+	names := func(db *sql.DB) []string { return dashboardNames(t, db) }
+	sw := runStart(t, dir, "3.2.0")
 	if sw.Unsafe != nil || sw.Outcome.Failed || sw.Outcome.SampleAddProblem != nil {
 		t.Fatalf("%+v %+v", sw.Unsafe, sw.Outcome)
 	}
@@ -616,12 +465,12 @@ func TestSwitchAddsTheSampleOnce(t *testing.T) {
 		t.Fatalf("dashboards after the first start: %q", first)
 	}
 	_ = sw.Store.Close()
-	again := runSwitch(t, dir, "3.2.0")
+	again := runStart(t, dir, "3.2.0")
 	if again.Outcome.Failed || again.Outcome.SampleAddProblem != nil || len(names(again.Store)) != len(first) {
 		t.Fatalf("the second start: %+v %q", again.Outcome, names(again.Store))
 	}
 
-	fresh := runSwitch(t, t.TempDir(), "3.2.0")
+	fresh := runStart(t, t.TempDir(), "3.2.0")
 	if got := strings.Join(names(fresh.Store), "|"); got != "Sample 3.2|Admin tools 3.2" {
 		t.Fatalf("a fresh install has %q, want its one Sample 3.2 and Admin tools 3.2", got)
 	}
@@ -629,9 +478,9 @@ func TestSwitchAddsTheSampleOnce(t *testing.T) {
 
 // A Sample that can't be added is carried to the page (SetSampleAddProblem's notice), never only logged, and HOPS
 // still starts on the converted data; the next start tries again.
-func TestSwitchSaysWhenTheSampleCantBeAdded(t *testing.T) {
+func TestStartSaysWhenTheSampleCantBeAdded(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
-	sw := runSwitch(t, dir, "3.2.0")
+	sw := runStart(t, dir, "3.2.0")
 	// As if the first start's add had failed: not added yet, and adding a dashboard fails.
 	for _, q := range []string{
 		`DELETE FROM dashboards WHERE name IN ('Sample 3.2', 'Admin tools 3.2')`,
@@ -643,7 +492,7 @@ func TestSwitchSaysWhenTheSampleCantBeAdded(t *testing.T) {
 		}
 	}
 	_ = sw.Store.Close()
-	again := runSwitch(t, dir, "3.2.0")
+	again := runStart(t, dir, "3.2.0")
 	if again.Outcome.Failed || again.Outcome.SampleAddProblem == nil ||
 		!strings.Contains(again.Outcome.SampleAddProblem.Error(), "disk on fire") || dashboardsIn(t, again.Store) != 1 {
 		t.Fatalf("%+v", again.Outcome)
@@ -652,7 +501,7 @@ func TestSwitchSaysWhenTheSampleCantBeAdded(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = again.Store.Close()
-	if third := runSwitch(t, dir, "3.2.0"); third.Outcome.SampleAddProblem != nil || dashboardsIn(t, third.Store) != 3 {
+	if third := runStart(t, dir, "3.2.0"); third.Outcome.SampleAddProblem != nil || dashboardsIn(t, third.Store) != 3 {
 		t.Fatalf("the next start: %+v", third.Outcome)
 	}
 }

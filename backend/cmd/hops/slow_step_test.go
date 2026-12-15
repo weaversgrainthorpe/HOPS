@@ -1,5 +1,3 @@
-//go:build dev
-
 package main
 
 import (
@@ -17,7 +15,7 @@ import (
 func TestSlowStepAhead(t *testing.T) {
 	ctx := context.Background()
 	// A normal start of converted data: the same release (any build of it), or a build with no release number.
-	dir := switchedInstall(t)
+	dir := startedInstall(t)
 	for _, running := range []string{"3.2.0", "3.2.0-dev.12.0a1b2c3d", "dev"} {
 		if step := slowStepAhead(ctx, dir, running); step != "" {
 			t.Errorf("%s on data 3.2.0 last ran: %q, want no page", running, step)

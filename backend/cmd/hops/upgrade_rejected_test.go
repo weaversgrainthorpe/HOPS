@@ -1,5 +1,3 @@
-//go:build dev
-
 package main
 
 import (
@@ -12,8 +10,7 @@ import (
 )
 
 // The owner's rule (2026-12-08): an upgrade that can't be made is rejected; the data is left as it was, and the HOPS
-// the admin had before still opens it. In this preview build such a start ends on the "can't start" page, in the
-// upgrade's own words (review R26-1: never "HOPS couldn't read its settings", which is what main said when it went on
+// the admin had before still opens it. Such a start ends on the "can't start" page, in the upgrade's own words (review R26-1: never "HOPS couldn't read its settings", which is what main said when it went on
 // to open the settings of data still in its older form).
 
 // pageText is everything the "can't start" page shows for u.
@@ -30,7 +27,7 @@ func TestAFailedUpgradeOfOlderDataShowsTheUpgradesOwnWords(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "backups"), []byte("not a folder"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sw := runSwitch(t, dir, "3.2.0")
+	sw := runStart(t, dir, "3.2.0")
 	if sw.Unsafe == nil {
 		t.Fatalf("not refused: the start goes on to open the settings of unconverted data: %+v", sw.Outcome)
 	}
@@ -53,7 +50,7 @@ func TestAFailedUpgradeOfOlderDataShowsTheUpgradesOwnWords(t *testing.T) {
 // Dashboards in no form any HOPS wrote: rejected on the "can't start" page, where nothing is served: its words never
 // send the admin to a Settings page or to Restore; they say the HOPS the admin had before still opens the data, and
 // ask for a report with where HOPS's log is (owner, 2026-12-08).
-func TestThePreviewsRejectionOfUnknownDataSaysWhatToDo(t *testing.T) {
+func TestTheRejectionOfUnknownDataSaysWhatToDo(t *testing.T) {
 	dir := t.TempDir()
 	db, err := database.Open(filepath.Join(dir, "hops.db"))
 	if err != nil {
@@ -63,7 +60,7 @@ func TestThePreviewsRejectionOfUnknownDataSaysWhatToDo(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	sw := runSwitch(t, dir, "3.2.0")
+	sw := runStart(t, dir, "3.2.0")
 	if sw.Unsafe == nil {
 		t.Fatalf("not refused: %+v", sw.Outcome)
 	}

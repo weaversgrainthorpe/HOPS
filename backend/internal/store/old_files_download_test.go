@@ -93,9 +93,4 @@ func TestOnlyAListedOldPictureCanBeDownloaded(t *testing.T) {
 			t.Errorf("OpenOldPicture(%q) = %v, want ErrNoLeftover", rel, err)
 		}
 	}
-	oldFilesInUseForTest = func() bool { return true }
-	t.Cleanup(func() { oldFilesInUseForTest = nil })
-	if _, _, _, _, err := f.s.OpenOldPicture(ctx, "icons/mine.png"); !errors.Is(err, ErrNoLeftover) {
-		t.Errorf("a file the old code still reads = %v", err)
-	}
 }
