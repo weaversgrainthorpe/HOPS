@@ -118,9 +118,9 @@ Mutation methods (POST/PUT/PATCH/DELETE) on protected routes require both:
 |--------|------|-------------|
 | `GET` | `/api/health` | Health check + version + uptime + DB connectivity |
 | `GET` | `/api/version` | Version info |
-| `GET` | `/api/config` | The dashboards (v3 document): `{schemaVersion, dashboards, notices?}` |
+| `GET` | `/api/config` | The dashboards: `{format, dashboards, configRevision, signedOutButtons, dateStyle, timeZone, notices?}` |
 | `GET` | `/api/config?dashboard={pathOrId}` | The same document with only that dashboard in full (path first, then id; empty = the first in display order). The others are index entries (`partial: true`, no tabs); adds `configRevision`, and `missing` when nothing matches |
-| `GET` | `/api/config/dashboard/{id}` | One dashboard in full, by id only: `{dashboard, revision, configRevision}`. 404 when unknown |
+| `GET` | `/api/config/dashboard/{id}` | One dashboard in full, by id only: `{format, dashboard, revision, configRevision}`. 404 when unknown |
 | `GET` | `/api/status/{entryId}` | Cached status check result for one tile |
 | `POST` | `/api/auth/login` | Admin login (rate-limited 20/min/IP). Sets `hops_session` + `hops_csrf` cookies. |
 | `GET` | `/api/auth/check` | Returns `{authenticated, mustChangePassword}`. Also re-issues a CSRF cookie if missing (handles upgrade path for old sessions). |
@@ -128,8 +128,7 @@ Mutation methods (POST/PUT/PATCH/DELETE) on protected routes require both:
 | `GET` | `/api/icons` | List icons (optionally `?category=<id>`) |
 | `GET` | `/api/icons/dashboard/{filename}` | Serve from the homarr-labs/dashboard-icons collection |
 | `GET` | `/api/backgrounds` | List background images |
-| `GET` | `/icons/{filename}` | Serve uploaded custom icon |
-| `GET` | `/backgrounds/{filename}` | Serve uploaded background |
+| `GET` | `/pictures/{sha256}.{ext}` | Serve one of your pictures (an uploaded icon or background), named by its fingerprint; 404 when no icon or background uses it |
 | `GET` | `/presets/{filename}` | Serve preset background |
 
 ### Protected Endpoints (require login + CSRF token for mutations)
