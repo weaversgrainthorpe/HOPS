@@ -103,9 +103,10 @@ func TestSettingPersistFailureIsNotAnInvalidValue(t *testing.T) {
 	}
 }
 
-// Task 162, M2: the version answer the top-bar dot polls says when HOPS can't read its database.
+// Task 162, M2: the version answer the top-bar dot polls says when HOPS can't read its database: hops.db, the
+// store (phase 3.12 b3a). The old copy is irrelevant: closed, the answer is still "connected".
 func TestVersionSaysWhenTheDatabaseCantBeRead(t *testing.T) {
-	router, db := setupTestRouter(t)
+	r, router, db := tablesInstall(t, "v2_basic.v31.json")
 	read := func() (bool, bool) {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/version", nil))
@@ -123,6 +124,10 @@ func TestVersionSaysWhenTheDatabaseCantBeRead(t *testing.T) {
 	if ok, _ := read(); !ok {
 		t.Fatal("a readable database: want connected true")
 	}
+	r.db.Close()
+	if ok, _ := read(); !ok {
+		t.Fatal("the old copy closed: want connected true (it isn't HOPS's database)")
+	}
 	db.Close()
 	if ok, _ := read(); ok {
 		t.Fatal("a closed database: want connected false")
@@ -135,7 +140,7 @@ func TestVersionSaysBusyWhenTheConnectionIsHeld(t *testing.T) {
 	prev := databaseReadTimeout
 	databaseReadTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { databaseReadTimeout = prev })
-	router, db := setupTestRouter(t) // one connection, as in production
+	_, router, db := tablesInstall(t, "v2_basic.v31.json") // hops.db, one connection, as in production
 	tx, err := db.Begin()
 	if err != nil {
 		t.Fatal(err)

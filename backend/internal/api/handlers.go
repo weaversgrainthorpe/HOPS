@@ -75,7 +75,7 @@ func (r *Router) handleGetVersion(w http.ResponseWriter, req *http.Request) {
 // databaseReadTimeout bounds databaseState's read (a variable so tests can shorten it).
 var databaseReadTimeout = 3 * time.Second
 
-// databaseState says whether HOPS can read its database now: a real read (the
+// databaseState says whether HOPS can read its database (hops.db, the store's tables) now: a real read (the
 // schema's first page), not only a ping, which an open SQLite handle passes
 // even when the file can't be read. {"connected": true} when it could;
 // {"connected": false} when the read failed; {"connected": false, "busy":
@@ -83,10 +83,14 @@ var databaseReadTimeout = 3 * time.Second
 // connection is busy (a backup's VACUUM INTO, a save), not that the database
 // is unreadable: the page counts those separately (Task 162 fix round, M2).
 func (r *Router) databaseState(parent context.Context) map[string]interface{} {
+	if r.storeDB == nil {
+		slog.Warn("HOPS has no database open", "component", "api")
+		return map[string]interface{}{"connected": false}
+	}
 	ctx, cancel := context.WithTimeout(parent, databaseReadTimeout)
 	defer cancel()
 	var n int
-	err := r.db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&n)
+	err := r.storeDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&n)
 	switch {
 	case err == nil:
 		return map[string]interface{}{"connected": true}
