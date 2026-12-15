@@ -499,6 +499,10 @@ export interface LatestVersion {
   failedAt?: string;
   /** The last good answer is older than the most recent failed try. */
   stale: boolean;
+  /** HOPS couldn't read, at start, what its last check found (state is then 'failed', never 'never'). */
+  unread?: boolean;
+  /** The latest check's answer couldn't be saved: after a restart About HOPS won't show it. */
+  notKept?: boolean;
 }
 
 /** A GET /api/version/latest answer, or a visible error: never read as an answer it isn't. */
@@ -517,7 +521,9 @@ function readLatestVersion(resp: any): LatestVersion {
     checkedAt: str(resp.checkedAt),
     error: str(resp.error),
     failedAt: str(resp.failedAt),
-    stale: resp.stale === true
+    stale: resp.stale === true,
+    unread: resp.unread === true,
+    notKept: resp.notKept === true
   };
 }
 

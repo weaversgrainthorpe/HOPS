@@ -17,6 +17,7 @@ import {
 	whenChecked,
 	ABOUT_LABEL,
 	ABOUT_LABEL_NEWER,
+	NEVER_CHECKED,
 	type LatestView
 } from './latestVersion';
 
@@ -73,6 +74,23 @@ describe('About HOPS: every latest-version state has its words', () => {
 		expect(tried.text).toBe(`Couldn't check GitHub for a newer HOPS: GitHub is limiting how often it can be asked. Try again in an hour. Tried ${whenChecked(TODAY, NOW)}.`);
 		expect(l.lastKnown).toBe(`Last known: 3.2.1, checked ${whenChecked(EARLIER, NOW, true)} (old)`);
 		expect(l.lastKnown).toBe('Last known: 3.2.1, checked 12 Nov 2026, 09:05 (old)'); // the date, not only a time
+	});
+	it("a last check HOPS couldn't read is said as such, never as \"never checked\" (R3)", () => {
+		const l = latestLine(answer({ state: 'failed', unread: true, error: "HOPS couldn't read what its last check found" }), NOW);
+		expect(l.tone).toBe('error');
+		expect(l.text).toBe("Couldn't read what HOPS's last check for a newer version found. To ask GitHub again: click Check now.");
+		expect(l.text).not.toContain(NEVER_CHECKED);
+	});
+	it("an answer HOPS couldn't save says so beside it, whatever it is", () => {
+		for (const a of [
+			{ state: 'newer' as const, latest: '3.2.1', checkedAt: TODAY },
+			{ state: 'current' as const, latest: '3.2.0', checkedAt: TODAY },
+			{ state: 'failed' as const, error: 'GitHub had a problem (error 500). Try again later', failedAt: TODAY }
+		]) {
+			const l = latestLine(answer({ ...a, notKept: true }), NOW);
+			expect(l.notKept).toBe("HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again.");
+			expect(latestLine(answer(a), NOW).notKept).toBeUndefined();
+		}
 	});
 	it('HOPS not answering is its own error, never "no newer version"', () => {
 		const l = latestLine({ kind: 'unreachable', message: 'Failed to fetch' }, NOW);

@@ -415,3 +415,35 @@ func TestKeptInTheStoresVersionCheckRow(t *testing.T) {
 		t.Fatalf("after a restart: %+v, want %+v", got, want)
 	}
 }
+
+// Phase 3.12 b3c (R3): a last check HOPS can't read at start is never shown as "never checked": it is the failed
+// state, marked Unread (About HOPS says HOPS couldn't read its last check, and to click Check now). A check whose
+// answer couldn't be kept says so (NotKept), beside the answer, not only in the log; a check whose answer is kept
+// clears both.
+func TestAnUnreadOrUnkeptCheckIsSaid(t *testing.T) {
+	db := memDB(t)
+	clk := startClock()
+	if _, err := db.Exec(`ALTER TABLE version_check RENAME TO version_check_aside`); err != nil {
+		t.Fatal(err)
+	}
+	gh := &fakeGitHub{answer: release("v3.2.1")}
+	c := newTestChecker(t, "3.2.0", db, gh, clk)
+	r := c.Status()
+	if r.State != StateFailed || !r.Unread || r.Error != ErrTextUnread || r.FailedAt != nil || r.NotKept {
+		t.Fatalf("a last check that can't be read: %+v", r)
+	}
+	r = settle(t, c)
+	if r.State != StateNewer || r.Latest != "3.2.1" || r.Unread || !r.NotKept {
+		t.Fatalf("a check whose answer couldn't be kept: %+v", r)
+	}
+	if _, err := db.Exec(`ALTER TABLE version_check_aside RENAME TO version_check`); err != nil {
+		t.Fatal(err)
+	}
+	r = settle(t, c)
+	if r.State != StateNewer || r.Unread || r.NotKept {
+		t.Fatalf("a check whose answer was kept: %+v", r)
+	}
+	if got := newTestChecker(t, "3.2.0", db, gh, clk).Status(); got.State != StateNewer || got.Unread || got.NotKept {
+		t.Fatalf("after a restart: %+v", got)
+	}
+}

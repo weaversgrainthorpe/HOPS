@@ -103,12 +103,23 @@ export interface LatestLine {
 	note?: string;
 	/** A failed check's older answer, marked as old. */
 	lastKnown?: string;
+	/** The answer couldn't be saved (drawn in the error look under the line). */
+	notKept?: string;
 }
 
 export const NEVER_CHECKED =
 	"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address.";
 
+export const NOT_KEPT =
+	"HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again.";
+export const UNREAD = "Couldn't read what HOPS's last check for a newer version found. To ask GitHub again: click Check now.";
+
 export function latestLine(view: LatestView, now: Date = new Date(hopsNow()), style?: DateStyle): LatestLine {
+	const line = answerLine(view, now, style);
+	return view.kind === 'answer' && view.answer.notKept && view.answer.state !== 'checking' ? { ...line, notKept: NOT_KEPT } : line;
+}
+
+function answerLine(view: LatestView, now: Date, style?: DateStyle): LatestLine {
 	if (view.kind === 'loading') return { tone: 'normal', text: 'Loading what HOPS last found…' };
 	if (view.kind === 'unreachable') return { tone: 'error', text: `Couldn't ask HOPS about newer versions: ${view.message}` };
 	const a = view.answer;
@@ -137,6 +148,7 @@ export function latestLine(view: LatestView, now: Date = new Date(hopsNow()), st
 		case 'checking':
 			return { tone: 'normal', text: 'Checking GitHub…' };
 		case 'failed': {
+			if (a.unread) return { tone: 'error', text: UNREAD };
 			const err = (a.error || NO_REASON).replace(/\.$/, '');
 			const failed = whenChecked(a.failedAt, now, false, style);
 			return {

@@ -149,6 +149,9 @@
         {#if latest.lastKnown && !checkingNow}
           <p class="last-known">{latest.lastKnown}</p>
         {/if}
+        {#if latest.notKept && !checkingNow}
+          <p class="not-kept" data-testid="latest-not-kept"><Icon icon="mdi:alert-circle-outline" width="16" class="latest-icon" />{latest.notKept}</p>
+        {/if}
         <p class="check-now-row">
           <Button variant="secondary" size="small" icon="mdi:update" loading={checkingNow} onclick={checkNow}>Check now</Button>
           {#if checkNowRefused}<span class="check-now-refused" role="status">{checkNowRefused}</span>{/if}
@@ -323,7 +326,8 @@
     margin: 0;
   }
 
-  .latest.error > p:first-child {
+  .latest.error > p:first-child,
+  .latest .not-kept {
     color: var(--color-error-text);
   }
 

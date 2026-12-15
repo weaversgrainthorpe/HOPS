@@ -76,6 +76,8 @@ const (
 	ErrTextRateLimited = "GitHub is limiting how often it can be asked. Try again in an hour"
 	ErrTextUnreadable  = "GitHub's answer couldn't be read"
 	ErrTextNoClient    = "this HOPS has no way to reach GitHub (a fault in HOPS)"
+	// ErrTextUnread is a failed state's detail when HOPS couldn't read, at start, what its last check found (Unread).
+	ErrTextUnread = "HOPS couldn't read what its last check found"
 )
 
 // ErrTooSoon is returned by CheckNow within CheckNowEvery of the last one.
@@ -98,6 +100,11 @@ type Result struct {
 	// Stale is true when the last good answer is older than the most recent
 	// failed try: Latest is then only the last known version.
 	Stale bool `json:"stale"`
+	// Unread: HOPS couldn't read, at start, what its last check found, and no check has been made since (State is
+	// then "failed", never "never": R3).
+	Unread bool `json:"unread,omitempty"`
+	// NotKept: the latest check's answer couldn't be saved, so after a restart About HOPS shows the one before it.
+	NotKept bool `json:"notKept,omitempty"`
 }
 
 // record is what is kept between checks (in memory; the database keeps it as the store's version_check row).
@@ -127,6 +134,8 @@ type Checker struct {
 	mu         sync.Mutex
 	client     *http.Client
 	rec        record
+	unread     bool          // the last check couldn't be read at start, and none has been made since
+	notKept    bool          // the latest check's answer couldn't be saved
 	running    chan struct{} // closed when the check under way ends; nil when none is
 	lastManual time.Time
 	base       context.Context // cancelled by Stop: a check under way gives up
@@ -256,9 +265,11 @@ func (c *Checker) startLocked() chan struct{} {
 			c.rec.Error, c.rec.FailedAt = errText, at
 			slog.Warn("couldn't check GitHub for a newer HOPS", "component", "updatecheck", "error", errText)
 		}
+		c.unread = false
 		c.mu.Unlock()
-		c.save(at, latest, page, errText) // before the waiters wake, so a restart right after keeps it
+		kept := c.save(at, latest, page, errText) // before the waiters wake, so a restart right after keeps it
 		c.mu.Lock()
+		c.notKept = !kept
 		c.running = nil
 		close(done)
 		c.mu.Unlock()
@@ -268,7 +279,7 @@ func (c *Checker) startLocked() chan struct{} {
 
 // resultLocked says what the record means. c.mu is held.
 func (c *Checker) resultLocked() Result {
-	r := Result{State: StateChecking, Current: c.current}
+	r := Result{State: StateChecking, Current: c.current, NotKept: c.notKept}
 	if !c.rec.CheckedAt.IsZero() {
 		at := c.rec.CheckedAt
 		r.Latest, r.URL, r.CheckedAt = c.rec.Latest, c.rec.URL, &at
@@ -280,6 +291,10 @@ func (c *Checker) resultLocked() Result {
 		at := c.rec.FailedAt
 		r.State, r.Error, r.FailedAt = StateFailed, c.rec.Error, &at
 		r.Stale = r.CheckedAt != nil
+		return r
+	}
+	if c.unread {
+		r.State, r.Error, r.Unread = StateFailed, ErrTextUnread, true // never "never checked" (R3)
 		return r
 	}
 	if r.CheckedAt == nil {
@@ -410,7 +425,9 @@ func (c *Checker) load() {
 	}
 	v, err := store.ReadVersionCheck(context.Background(), c.db)
 	if err != nil {
-		slog.Error("couldn't read the last GitHub version check; HOPS will ask again", "component", "updatecheck", "error", err)
+		// About HOPS says so (Unread), never "never checked".
+		slog.Error("couldn't read the last GitHub version check", "component", "updatecheck", "error", err)
+		c.unread = true
 		return
 	}
 	var rec record
@@ -428,10 +445,11 @@ func (c *Checker) load() {
 }
 
 // save keeps one try's outcome in the store's version_check row: a check that worked with the latest release it
-// found, or a failure with its words (the last answer that worked is kept beside it).
-func (c *Checker) save(at time.Time, latest, page, errText string) {
+// found, or a failure with its words (the last answer that worked is kept beside it). It says whether it was kept
+// (About HOPS says when it wasn't: NotKept).
+func (c *Checker) save(at time.Time, latest, page, errText string) bool {
 	if c.db == nil {
-		return
+		return true
 	}
 	ctx := context.Background()
 	var err error
@@ -441,6 +459,8 @@ func (c *Checker) save(at time.Time, latest, page, errText string) {
 		err = store.RecordVersionFailed(ctx, c.db, at.UnixMilli(), errText)
 	}
 	if err != nil {
-		slog.Error("couldn't keep the GitHub version check; HOPS will ask again after a restart", "component", "updatecheck", "error", err)
+		slog.Error("couldn't keep the GitHub version check", "component", "updatecheck", "error", err)
+		return false
 	}
+	return true
 }

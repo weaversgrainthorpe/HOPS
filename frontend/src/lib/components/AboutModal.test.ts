@@ -278,6 +278,22 @@ describe('AboutModal latest version line', () => {
     isAuthenticated.set(false);
   });
 
+  it("an answer HOPS couldn't save: said under the line, in the error look", async () => {
+    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'current', current: '3.0.0', latest: '3.0.0', checkedAt: now, stale: false, notKept: true });
+    render(AboutModal, { onClose: () => {} });
+    const note = await screen.findByTestId('latest-not-kept');
+    expect(note.textContent).toBe("HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again.");
+    expect(line().textContent).toMatch(/^\s*You have the latest HOPS \(checked /);
+  });
+
+  it("a last check HOPS couldn't read: the error look, never \"doesn't check by itself\"", async () => {
+    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'failed', current: '3.0.0', error: "HOPS couldn't read what its last check found", stale: false, unread: true });
+    render(AboutModal, { onClose: () => {} });
+    await waitFor(() => expect(line().textContent).toContain("Couldn't read what HOPS's last check for a newer version found. To ask GitHub again: click Check now."));
+    expect(line().classList.contains('error')).toBe(true);
+    expect(line().textContent).not.toContain("doesn't check by itself");
+  });
+
   it('signed out: no newer-version line and no Check now, and HOPS is never asked about newer versions', async () => {
     isAuthenticated.set(false);
     vi.mocked(getLatestVersion).mockClear();
