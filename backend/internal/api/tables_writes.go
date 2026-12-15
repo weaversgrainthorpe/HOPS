@@ -5,16 +5,18 @@ import (
 	"strings"
 )
 
-// Which requests change the data in the new tables (dashboards, moving or copying, pictures, Discovery's latest
-// scan, detectors and categories): the routes each phase moved over. The look-only preview lets exactly these through (dev
-// builds), and HOPS takes its backup before each of them (backups_tables.go: tenet 9, "before each save"), except
-// Discovery's scan changes (lookOnlyOpenDiscovery: owner, 2026-12-11, D1 "a"), which tablesChange leaves out.
+// Which requests change the data in the tables (dashboards, moving or copying, pictures, Discovery's Add, detectors
+// and categories, an import): HOPS takes its backup before each of them (tablesChange; backups_tables.go: tenet 9,
+// "before each save"), except Discovery's scan changes (discoveryChange: owner, 2026-12-11, D1 "a"). These are in
+// every build: the backup list is made from them, never from the look-only preview's list (dev builds,
+// lookonly_dev.go), which uses them too. A factory reset and a restore make their own safety backup (store), as in
+// 3.1.0; a setting, a HOPS helper or a backup's own change takes none, as in 3.1.0 (tables_writes_test.go).
 
-// lookOnlyOpenDashboards: method and path are one of the dashboards' changes phase 3.2 moved to the new tables
+// dashboardsChange: method and path are one of the dashboards' changes phase 3.2 moved to the new tables
 // (dashboards_tables.go), and only those: Save, create, duplicate, delete (one or several), reorder, and the
-// edit lease Edit takes and gives back. Move to, Copy to and their Undo are phase 3.3's (lookOnlyOpenTransfer), and
+// edit lease Edit takes and gives back. Move to, Copy to and their Undo are phase 3.3's (transferChange), and
 // removing unrecognised fields has nothing to remove in the new tables.
-func lookOnlyOpenDashboards(method, path string) bool {
+func dashboardsChange(method, path string) bool {
 	if path == "/api/dashboards" {
 		return method == http.MethodPost // create
 	}
@@ -29,7 +31,7 @@ func lookOnlyOpenDashboards(method, path string) bool {
 	case id == "delete" && sub == "":
 		return method == http.MethodPost
 	case id == "transfer":
-		return false // phase 3.3's own area: lookOnlyOpenTransfer
+		return false // phase 3.3's own area: transferChange
 	case sub == "":
 		return method == http.MethodPut || method == http.MethodDelete
 	case sub == "duplicate":
@@ -40,18 +42,18 @@ func lookOnlyOpenDashboards(method, path string) bool {
 	return false
 }
 
-// lookOnlyOpenTransfer: method and path are Move to / Copy to another dashboard or its Undo, which phase 3.3 moved
+// transferChange: method and path are Move to / Copy to another dashboard or its Undo, which phase 3.3 moved
 // to the new tables (transfer_tables.go), and only those. Discovery's Add, which also writes tiles, is Discovery's
-// own (lookOnlyOpenDiscovery, discoveryAdd).
-func lookOnlyOpenTransfer(method, path string) bool {
+// own (discoveryChange, discoveryAdd).
+func transferChange(method, path string) bool {
 	return method == http.MethodPost && (path == "/api/dashboards/transfer" || path == "/api/dashboards/transfer/undo")
 }
 
-// lookOnlyOpenPictures: method and path are one of the pictures' changes phase 3.4 moved to the new tables
+// picturesChange: method and path are one of the pictures' changes phase 3.4 moved to the new tables
 // (pictures_tables.go), and only those: an upload, a found icon and From address's Add; Edit… and Delete of an
 // icon or background; and Add, Edit… and Delete of an icon or background category. Not the tile dialog's lookup
 // (/api/lookup): it would ask a site in the copy of the owner's data, and the preview contacts none of them.
-func lookOnlyOpenPictures(method, path string) bool {
+func picturesChange(method, path string) bool {
 	switch path {
 	case "/api/icons/upload", "/api/icons/found", "/api/icons/from-address", "/api/icon-categories",
 		"/api/backgrounds", "/api/backgrounds/from-address", "/api/backgrounds/categories":
@@ -74,7 +76,7 @@ func lookOnlyOpenPictures(method, path string) bool {
 	return false
 }
 
-// lookOnlyOpenDiscovery: method and path are one of Discovery's changes phase 3.7b moved to the latest-scan tables
+// discoveryChange: method and path are one of Discovery's changes phase 3.7b moved to the latest-scan tables
 // (discovery_scan.go, discovery_scan_result.go, discovery_scan_add.go) and the tables (discovery_detectors.go,
 // discovery_categories.go), and only those: starting a scan (which also remembers its domain for the next New scan
 // form), a check of the addresses in a file, Cancel, Clear, a change to one of its results (tick, ignore, category,
@@ -83,7 +85,7 @@ func lookOnlyOpenPictures(method, path string) bool {
 // no backup first (owner, 2026-12-11, D1 "a": the scan's own working data is the latest scan only, made again by
 // scanning, and a backup for each would push useful backups out of the number kept); Add writes tiles, and a
 // detector or a category is yours, which you made.
-func lookOnlyOpenDiscovery(method, path string) bool {
+func discoveryChange(method, path string) bool {
 	if discoveryDetectors(method, path) || discoveryCategories(method, path) {
 		return true
 	}
@@ -144,7 +146,7 @@ func tablesChange(method, path string) bool {
 	if strings.HasSuffix(path, "/edit-lease") {
 		return false
 	}
-	return lookOnlyOpenDashboards(method, path) || lookOnlyOpenTransfer(method, path) || lookOnlyOpenPictures(method, path) ||
+	return dashboardsChange(method, path) || transferChange(method, path) || picturesChange(method, path) ||
 		discoveryAdd(method, path) || discoveryDetectors(method, path) || discoveryCategories(method, path) ||
 		importChange(method, path)
 }

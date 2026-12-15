@@ -458,23 +458,23 @@ func TestDiscoveryScanChangesMakeNoBackup(t *testing.T) {
 		if tablesChange(mp[0], mp[1]) {
 			t.Errorf("%s %s takes a backup first", mp[0], mp[1])
 		}
-		if !lookOnlyOpenDiscovery(mp[0], mp[1]) {
+		if !discoveryChange(mp[0], mp[1]) {
 			t.Errorf("%s %s isn't one of Discovery's changes", mp[0], mp[1])
 		}
 	}
 	// Add writes tiles, which you made: HOPS backs up first, and the preview lets it through (b9).
-	if !tablesChange(http.MethodPost, "/api/discovery/scan/add") || !lookOnlyOpenDiscovery(http.MethodPost, "/api/discovery/scan/add") {
+	if !tablesChange(http.MethodPost, "/api/discovery/scan/add") || !discoveryChange(http.MethodPost, "/api/discovery/scan/add") {
 		t.Error("Add from the latest scan isn't a change HOPS backs up first, or isn't one of Discovery's changes")
 	}
 	for _, mp := range [][2]string{{http.MethodGet, "/api/discovery/scan/add"}, {http.MethodPut, "/api/discovery/scan/add"}} {
-		if tablesChange(mp[0], mp[1]) || lookOnlyOpenDiscovery(mp[0], mp[1]) {
+		if tablesChange(mp[0], mp[1]) || discoveryChange(mp[0], mp[1]) {
 			t.Errorf("%s %s is a change", mp[0], mp[1])
 		}
 	}
 	for _, mp := range [][2]string{{http.MethodGet, "/api/discovery/scan"}, {http.MethodPut, "/api/discovery/scan"},
 		{http.MethodDelete, "/api/discovery/scan/cancel"}, {http.MethodPost, "/api/discovery/scan/results/12"},
 		{http.MethodPatch, "/api/discovery/scan/results/"}, {http.MethodPatch, "/api/discovery/scan/results/12/x"}} {
-		if lookOnlyOpenDiscovery(mp[0], mp[1]) {
+		if discoveryChange(mp[0], mp[1]) {
 			t.Errorf("%s %s is open as one of Discovery's moved changes", mp[0], mp[1])
 		}
 	}

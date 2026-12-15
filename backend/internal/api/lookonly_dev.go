@@ -54,16 +54,16 @@ var lookOnlyAreas = []struct {
 	words string
 	open  func(method, path string) bool
 }{
-	{"saving dashboards", lookOnlyOpenDashboards},                    // phase 3.2
-	{"moving or copying to another dashboard", lookOnlyOpenTransfer}, // phase 3.3
-	{"pictures", lookOnlyOpenPictures},                               // phase 3.4
-	{"settings", lookOnlyOpenSettings},                               // phase 3.5
-	{"backups", lookOnlyOpenBackups},                                 // phase 3.6a (restoring one: 3.6b)
-	{"Settings › Database", lookOnlyOpenDatabase},                    // phase 3.6d
-	{"Discovery", lookOnlyOpenDiscovery},                             // phase 3.7b (every change: start, file check, Cancel, Clear, a result, Add, detectors, categories)
-	{"HOPS helpers", lookOnlyOpenHelpers},                            // phase 3.8 a2 (pairing, reports, unpair, codes, Rename, Remove from HOPS); a3 (runs)
-	{"importing dashboards", importChange},                           // phase 3.9 b7 (its pictures at other websites aren't fetched: lookOnlyFetchRefusal)
-	{"factory reset", resetChange},                                   // phase 3.9 b10 (it changes only this preview's own data)
+	{"saving dashboards", dashboardsChange},                    // phase 3.2
+	{"moving or copying to another dashboard", transferChange}, // phase 3.3
+	{"pictures", picturesChange},                               // phase 3.4
+	{"settings", lookOnlyOpenSettings},                         // phase 3.5
+	{"backups", lookOnlyOpenBackups},                           // phase 3.6a (restoring one: 3.6b)
+	{"Settings › Database", lookOnlyOpenDatabase},              // phase 3.6d
+	{"Discovery", discoveryChange},                             // phase 3.7b (every change: start, file check, Cancel, Clear, a result, Add, detectors, categories)
+	{"HOPS helpers", lookOnlyOpenHelpers},                      // phase 3.8 a2 (pairing, reports, unpair, codes, Rename, Remove from HOPS); a3 (runs)
+	{"importing dashboards", importChange},                     // phase 3.9 b7 (its pictures at other websites aren't fetched: lookOnlyFetchRefusal)
+	{"factory reset", resetChange},                             // phase 3.9 b10 (it changes only this preview's own data)
 }
 
 // lookOnlyOpenHelpers: the HOPS helpers' changes phase 3.8 a2 moved to the tables (store/helpers.go), and only those:
@@ -148,7 +148,7 @@ func lookOnlyOpenDatabase(method, path string) bool {
 // lookOnlyOpenSettings: method and path are one of the settings' changes phase 3.5 moved to the one settings row
 // (settings_handlers.go), and only those: saving one setting (PUT) and its Reset (DELETE). Also syslog's Send a
 // test line: it changes nothing, and goes to the server those settings name. Discovery's remembered domain is
-// saved by starting a scan (lookOnlyOpenDiscovery, phase 3.7b). And the HOPS address for helpers (Settings › HOPS
+// saved by starting a scan (discoveryChange, phase 3.7b). And the HOPS address for helpers (Settings › HOPS
 // helpers), on the settings row since phase 3.8 a1.
 func lookOnlyOpenSettings(method, path string) bool {
 	if path == "/api/syslog/test" {
