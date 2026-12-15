@@ -260,10 +260,11 @@ func dashboardBounds(d, prev *store.Dashboard, where store.NameWhere, also ...*s
 	if strings.TrimLeft(d.Path, "/") == "" {
 		return newAPIError(http.StatusBadRequest, "Give the dashboard an address, e.g. /home")
 	}
-	d.Path = normPath(d.Path)
+	sent := d.Path
+	d.Path = normPath(sent)
 	if prev == nil || d.Path != prev.Path {
-		if why := dashboardPathProblem(d.Path); why != "" {
-			return newAPIError(http.StatusBadRequest, why+".")
+		if ae := pathRefusal(d.Name, sent); ae != nil {
+			return ae
 		}
 	}
 	if (prev == nil || d.Name != prev.Name) && strings.TrimSpace(d.Name) == "" {

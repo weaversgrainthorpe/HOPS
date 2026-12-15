@@ -242,8 +242,15 @@ func unsafePathError(d map[string]interface{}) *apiError {
 	if !ok {
 		return nil
 	}
+	return pathRefusal(dashboardLabel(d), p)
+}
+
+// pathRefusal is the 400 for a save that would give the dashboard called name the address p, when the shared rule
+// (dashboardPathProblem) refuses it, or nil. p is checked as it was sent, before it is stored in its one form
+// (normPath): " /x" would otherwise be stored as "/ /x".
+func pathRefusal(name, p string) *apiError {
 	if why := dashboardPathProblem(p); why != "" {
-		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: the address of the dashboard %q can't be used. %s.", dashboardLabel(d), why))
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: the address of the dashboard %q can't be used. %s.", untitled(name), why))
 	}
 	return nil
 }
