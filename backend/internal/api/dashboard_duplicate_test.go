@@ -1,13 +1,14 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // idsIn is every "id" anywhere under v.
@@ -28,12 +29,16 @@ func idsIn(v any, out map[string]bool) map[string]bool {
 	return out
 }
 
-// withoutIDs is d as JSON with every id, the name, path, order and revision taken out: what a
-// deep copy must keep exactly.
-func withoutIDs(t *testing.T, d configdoc.Obj) string {
+// withoutIDs is dashboard d as the tables hold it, as JSON with every id, the name, path, position and revision
+// taken out: what a deep copy must keep exactly.
+func withoutIDs(t *testing.T, d *store.Dashboard) string {
 	t.Helper()
-	c, err := deepCopyObj(d)
+	b, err := json.Marshal(d)
 	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]any
+	if err := json.Unmarshal(b, &c); err != nil {
 		t.Fatal(err)
 	}
 	var strip func(v any)
@@ -51,22 +56,33 @@ func withoutIDs(t *testing.T, d configdoc.Obj) string {
 		}
 	}
 	strip(c)
-	for _, k := range []string{"name", "path", "order", "revision"} {
+	for _, k := range []string{"name", "path", "position", "revision"} {
 		delete(c, k)
 	}
-	b, _ := json.Marshal(c)
-	return string(b)
+	out, _ := json.Marshal(c)
+	return string(out)
+}
+
+// storedByID is every dashboard the tables hold, by id.
+func storedByID(t *testing.T, db *sql.DB) map[string]*store.Dashboard {
+	t.Helper()
+	out := map[string]*store.Dashboard{}
+	for _, tr := range tablesTrees(t, db) {
+		out[tr.Dashboard.ID] = tr.Dashboard
+	}
+	return out
 }
 
 func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addD2OldForB5e(t, db)
+	seed(t, db)
+	addD2(t, db)
 	// d1 gets its own settings too, so there is more to copy.
-	if code, r := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
+	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, currentRev(t, c, "d1")); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
+	srcRev := currentRev(t, c, "d1")
 	code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil)
 	if code != 200 {
 		t.Fatalf("duplicate: %d %v", code, resp)
@@ -75,41 +91,40 @@ func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.
 		t.Fatalf("response: %v", resp)
 	}
 	id := resp["id"].(string)
-	s := storedDashboards(storedDocOldForB5e(t, db))
+	s := storedByID(t, db)
 	src, cp := s["d1"], s[id]
 	if cp == nil {
 		t.Fatal("copy not stored")
 	}
-	assertCurrentDashboard(t, cp)
 	if withoutIDs(t, src) != withoutIDs(t, cp) {
 		t.Fatalf("not a deep copy:\nsrc %s\ncopy %s", withoutIDs(t, src), withoutIDs(t, cp))
 	}
-	if cp["settings"].(configdoc.Obj)["statusChecksEnabled"] != false {
-		t.Fatalf("own settings not copied: %v", cp["settings"])
+	if cs, _ := v3Body(t, c, id)["settings"].(map[string]any); cs["statusChecksEnabled"] != false {
+		t.Fatalf("own settings not copied: %v", cs)
 	}
-	// Fresh ids everywhere: none of the copy's ids is used anywhere else in the document.
+	// Fresh ids everywhere: none of the copy's ids is used anywhere else.
 	others := map[string]bool{}
 	for oid, d := range s {
 		if oid != id {
-			idsIn(d, others)
+			idsIn(asJSONTree(t, d), others)
 		}
 	}
-	for cid := range idsIn(cp, map[string]bool{}) {
+	for cid := range idsIn(asJSONTree(t, cp), map[string]bool{}) {
 		if others[cid] {
 			t.Fatalf("copy reuses id %s", cid)
 		}
 	}
 	// Right after the original; the others renumbered after it; no revision bumped on them.
-	if src["order"] != float64(0) || cp["order"] != float64(1) || s["d2"]["order"] != float64(2) {
-		t.Fatalf("orders: d1=%v copy=%v d2=%v", src["order"], cp["order"], s["d2"]["order"])
+	if src.Position != 0 || cp.Position != 1 || s["d2"].Position != 2 {
+		t.Fatalf("positions: d1=%v copy=%v d2=%v", src.Position, cp.Position, s["d2"].Position)
 	}
-	if src["revision"] != float64(2) {
-		t.Fatalf("original changed revision: %v", src["revision"])
+	if src.Revision != int64(srcRev) {
+		t.Fatalf("original changed revision: %v, was %v", src.Revision, srcRev)
 	}
-	// Changing the copy leaves the original alone (no shared structure).
-	tile := rootOf(cp)["children"].([]any)[0].(configdoc.Obj)["content"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
-	if tile["id"] == "e1" || tile["url"] != "https://example.com" {
-		t.Fatalf("copied tile: %v", tile)
+	// The copy's tile is a tile of its own with the same address.
+	tile := cp.Tabs[0].Items[0].Folder.Items[0]
+	if tile.ID == "e1" || tile.Link == nil || tile.Link.URL != "https://example.com" {
+		t.Fatalf("copied tile: %+v", tile)
 	}
 
 	// A copy of the copy, and a second copy of the original, are numbered; paths never clash.
@@ -121,16 +136,30 @@ func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.
 	if code != 200 || r3["name"] != "First (Copy 3)" || r3["path"] != "/first-copy-3" {
 		t.Fatalf("third copy: %d %v", code, r3)
 	}
-	s = storedDashboards(storedDocOldForB5e(t, db))
-	if s[r3["id"].(string)]["order"] != float64(1) || s[id]["order"] != float64(2) || s[r2["id"].(string)]["order"] != float64(3) {
+	s = storedByID(t, db)
+	if s[r3["id"].(string)].Position != 1 || s[id].Position != 2 || s[r2["id"].(string)].Position != 3 {
 		t.Fatal("a copy is not right after its original")
 	}
 }
 
+// asJSONTree is v as plain decoded JSON (maps and lists), for idsIn.
+func asJSONTree(t *testing.T, v any) any {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out any
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 func TestDuplicateDashboard_PathAvoidsTakenAndReserved(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	if code, r := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Squatter", "path": "/first-copy"}); code != 200 {
 		t.Fatalf("create: %d %v", code, r)
 	}
@@ -156,38 +185,36 @@ func TestDuplicateDashboard_LongNameKeepsTheCopyEnding(t *testing.T) {
 }
 
 func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	r, router, db := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	if code, r := c.do("POST", "/api/dashboards/ghost/duplicate", nil); code != 404 || !strings.Contains(r["error"].(string), "Not duplicated") {
 		t.Fatalf("missing: %d %v", code, r)
 	}
 	if code, _ := c.do("GET", "/api/dashboards/d1/duplicate", nil); code != 405 {
 		t.Fatalf("GET: %d", code)
 	}
-	// Over a limit (an original stored before the limit, e.g. imported long ago): said plainly.
-	doc := storedDocOldForB5e(t, db)
-	d1 := storedDashboards(doc)["d1"]
-	tabs := d1["tabs"].([]any)
-	for i := len(tabs); i <= configdoc.MaxTabs; i++ {
-		tabs = append(tabs, newTab(fmt.Sprintf("tab-x%d", i), "T"))
+	// Over a limit (an original stored before the limit, e.g. imported long ago): said plainly. On the tables the
+	// extra tabs are put straight in their rows.
+	for i := 1; i <= store.MaxTabs; i++ {
+		setStored(t, r, fmt.Sprintf(`INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('tab-x%d', 'd1', %d, 'T')`, i, i))
 	}
-	d1["tabs"] = tabs
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	logs := logsTo(t)
-	code, r := c.do("POST", "/api/dashboards/d1/duplicate", nil)
-	faultLogged(t, "over the limit", code, r, duplicateFaultText, logs, "tabs")
-	if len(storedDashboards(storedDocOldForB5e(t, db))) != 1 {
+	before := tablesDump(t, db)
+	logs := problemLog(t)
+	code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil)
+	// Today's words (reported, b5f part 9: they say "save" for a Duplicate, and not what to do about it).
+	refusedOnTables(t, "over the limit", code, resp, logs, "d1", `Couldn't save the dashboard, nothing was changed: the dashboard `+
+		`"First (Copy)": it has more than 200 tabs, the most one dashboard can have.`, "a dashboard change was refused", "")
+	if len(storedByID(t, db)) != 1 {
 		t.Fatal("a refused duplicate wrote something")
 	}
+	assertNothingChanged(t, db, before, "a refused duplicate")
 }
 
 func TestDuplicateDashboard_WhileBeingEditedElsewhereCopiesTheSavedVersion(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	if code, r := c.do("POST", "/api/dashboards/d1/edit-lease", map[string]interface{}{}); code != 200 {
 		t.Fatalf("lease: %d %v", code, r)
 	}

@@ -23,11 +23,11 @@ func displayOf(t *testing.T, view map[string]interface{}, id string) map[string]
 }
 
 // GET /api/config carries each dashboard's effective
-// animatedFolderBackgrounds (read-only, computed), and a save never stores it.
+// animatedFolderBackgrounds (read-only, computed), and a save never stores it (on the tables).
 func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 
 	// Inherit: the global default (true).
 	if got := displayOf(t, getView(t, c), "d1")["animatedFolderBackgrounds"]; got != true {
@@ -35,7 +35,7 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	}
 
 	// Override off.
-	if code, r := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"animatedFolderBackgrounds": false}, 1); code != 200 {
+	if code, r := putSettings(t, c, "d1", map[string]interface{}{"animatedFolderBackgrounds": false}, currentRev(t, c, "d1")); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
 	if got := displayOf(t, getView(t, c), "d1")["animatedFolderBackgrounds"]; got != false {
@@ -43,14 +43,15 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	}
 
 	// Echo the GET body (display included, and a forged value) back as a save.
-	d := v3BodyOldForB5e(t, c, "d1")
+	d := v3Body(t, c, "d1")
 	d["display"] = map[string]interface{}{"animatedFolderBackgrounds": true}
-	code, resp := v3PutOldForB5e(c, "d1", d, 2)
+	code, resp := v3Put(c, "d1", d, d["revision"])
 	if code != 200 {
 		t.Fatalf("put: %d %v", code, resp)
 	}
-	if _, has := storedDashboards(storedDocOldForB5e(t, db))["d1"]["display"]; has {
-		t.Fatal("display was stored")
+	// Nothing of it is stored: the tables have no place for it, and the read still computes it (below).
+	if got := displayOf(t, getView(t, c), "d1")["animatedFolderBackgrounds"]; got != false {
+		t.Fatalf("after the forged echo: animatedFolderBackgrounds = %v, want false", got)
 	}
 	// The write response's layout carries display too (computed, not echoed).
 	lay, _ := resp["layout"].(map[string]interface{})
@@ -62,7 +63,7 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	}
 
 	// Override on.
-	if code, r := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"animatedFolderBackgrounds": true}, 3); code != 200 {
+	if code, r := putSettings(t, c, "d1", map[string]interface{}{"animatedFolderBackgrounds": true}, currentRev(t, c, "d1")); code != 200 {
 		t.Fatalf("settings on: %d %v", code, r)
 	}
 	if got := displayOf(t, getView(t, c), "d1")["animatedFolderBackgrounds"]; got != true {
@@ -107,9 +108,9 @@ func TestImport_DropsDisplay(t *testing.T) {
 // setting (display.animations), so the editor can read it; a Settings save
 // changes it for every dashboard. It has no per-dashboard override.
 func TestGetConfig_DisplayAnimationsFollowsTheGlobalSetting(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	if got := displayOf(t, getView(t, c), "d1")["animations"]; got != "on" {
 		t.Fatalf("default: animations = %v, want on", got)
 	}
@@ -128,9 +129,9 @@ func TestGetConfig_DisplayAnimationsFollowsTheGlobalSetting(t *testing.T) {
 // used at the top while scrolling" setting (display.sticky_bars), to every viewer
 // (signed out too); a Settings save changes it for every dashboard.
 func TestGetConfig_DisplayStickyBarsFollowsTheGlobalSetting(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	if got := displayOf(t, getView(t, c), "d1")["stickyBars"]; got != true {
 		t.Fatalf("default: stickyBars = %v, want true", got)
 	}
@@ -158,9 +159,9 @@ func TestGetConfig_DisplayStickyBarsFollowsTheGlobalSetting(t *testing.T) {
 // top level, to a viewer with no session, so the navbar can follow it; the
 // settings list itself stays admin-only. A write's `layout` carries it too.
 func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	anon := func(path string) map[string]interface{} {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -187,7 +188,7 @@ func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
 			t.Fatalf("off: GET %s signedOutButtons = %v, want false", path, got)
 		}
 	}
-	code, resp := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
+	code, resp := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, currentRev(t, c, "d1"))
 	if layout, ok := resp["layout"].(map[string]interface{}); !ok || layout["signedOutButtons"] != false {
 		t.Fatalf("write response %d: layout.signedOutButtons missing: %v", code, resp["layout"])
 	}
@@ -203,9 +204,9 @@ func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
 // top level, to a viewer with no session too, so dates on a public dashboard
 // follow it; a write's `layout` carries it as well.
 func TestPublicConfigCarriesDateStyle(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	anon := func(path string) map[string]interface{} {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -232,7 +233,7 @@ func TestPublicConfigCarriesDateStyle(t *testing.T) {
 			t.Fatalf("us: GET %s dateStyle = %v, want us", path, got)
 		}
 	}
-	code, resp := putSettingsOldForB5e(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, 1)
+	code, resp := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 9}, currentRev(t, c, "d1"))
 	if layout, ok := resp["layout"].(map[string]interface{}); !ok || layout["dateStyle"] != "us" {
 		t.Fatalf("write response %d: layout.dateStyle missing: %v", code, resp["layout"])
 	}
