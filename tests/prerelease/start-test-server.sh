@@ -115,7 +115,9 @@ fi
 # The failed sign-in limit starts raised (1000 a minute): the specs that sign in through the page
 # (some with a wrong password on purpose) need it, and their setSetting(…, '1000') then has nothing
 # to change, so it sends nothing; api/boundaries.spec lowers it for its own burst and puts it back.
-# The schema match must stay in sync with database.go.
+# These are the one thing a data folder may hold before HOPS's first start: HOPS keeps each as if saved on
+# Settings › Global settings, through the setting's own check, and refuses to start on one it can't keep (store
+# fresh_install.go, settingsFirst).
 log "Pre-seeding port=$PORT"
 python3 - <<EOF
 import sqlite3
@@ -132,38 +134,10 @@ conn.commit()
 conn.close()
 EOF
 
-# Release mode has no --status-loopback-only (a dev flag), and the status checker checks at once on
-# start, so the Sample's three status-checked public sites (its Tiles tab) would be looked up. So in
-# release mode this data folder starts with the Sample already in it (the shipped sample.json) with
-# that tab's status checks set to Disabled, and the "sample added" record a fresh install writes.
-# The schemas match database.go (CREATE TABLE IF NOT EXISTS there leaves these as they are).
-if [[ $RELEASE == 1 ]]; then
-  log "Release mode: seeding the Sample with its Tiles tab's status checks off (no public site is checked)"
-  python3 - "$DB" "$REPO_DIR/backend/internal/database/sample.json" <<'PYEOF'
-import json, sqlite3, sys
-doc = json.load(open(sys.argv[2]))
-tiles = [t for d in doc["dashboards"] for t in d["tabs"] if t["name"] == "Tiles"]
-if not tiles:
-    sys.exit("start-test-server: the shipped Sample has no Tiles tab; update this seeding")
-for t in tiles:
-    t["statusChecksEnabled"] = False
-conn = sqlite3.connect(sys.argv[1])
-conn.execute("""CREATE TABLE IF NOT EXISTS config (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    data TEXT NOT NULL,
-    updated_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-)""")
-conn.execute("""CREATE TABLE IF NOT EXISTS once_markers (
-    name       TEXT PRIMARY KEY,
-    state      TEXT NOT NULL,
-    updated_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-)""")
-conn.execute("INSERT OR REPLACE INTO config (id, data) VALUES (1, ?)", (json.dumps(doc),))
-conn.execute("INSERT OR REPLACE INTO once_markers (name, state) VALUES ('sample-3.2-added', 'done')")
-conn.commit()
-conn.close()
-PYEOF
-fi
+# Release mode has no --status-loopback-only (a dev flag), so nothing here may make HOPS check a public site at
+# start. Nothing does: the fresh install HOPS makes from this data folder (store.FreshInstall, with the settings
+# above kept) adds the Sample with its status checks Off at the dashboard, so no Sample tile contacts anything by
+# itself (Ruling R16; TestSample_StatusChecks). Nothing else is seeded: a fresh install refuses any other table.
 
 # Dev build: HOPS mints one HOPS helper pairing code at start (--test-helper-code-file, a -tags dev
 # flag; a release binary mints codes only for a signed-in admin), which the helper below pairs with.
