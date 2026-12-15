@@ -18,6 +18,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
+	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
+	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
 // Reading dashboards from the new tables (the data rework, phase 3.1; design §4.1, §4.2). Once start-up has
@@ -62,6 +64,9 @@ const UpgradeFailedKind = "upgrade"
 // as its problems are, never only drawn as the plain icon.
 func (r *Router) SetStore(db *sql.DB) {
 	r.storeDB = db
+	// The GitHub version check keeps its last answer in hops.db's version_check row. Made here, before main.go
+	// gives it its client (SetVersionCheckClient).
+	r.versionCheck = updatecheck.New(version.String(), db)
 	r.startBackups()
 	r.devMintHelperCode() // -tags dev only (--test-helper-code-file), in the tables; nothing in a release build
 }

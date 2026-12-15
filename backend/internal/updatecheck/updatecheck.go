@@ -36,8 +36,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The address asked, and where a release's page is.
@@ -100,7 +100,7 @@ type Result struct {
 	Stale bool `json:"stale"`
 }
 
-// record is what is kept between checks (and in the database).
+// record is what is kept between checks (in memory; the database keeps it as the store's version_check row).
 type record struct {
 	Latest    string    `json:"latest,omitempty"`
 	URL       string    `json:"url,omitempty"`
@@ -134,7 +134,8 @@ type Checker struct {
 	stopped    bool
 }
 
-// New makes a Checker for this HOPS's version. db (may be nil in tests) keeps the answer across restarts. The HTTP client
+// New makes a Checker for this HOPS's version. db, HOPS's database (hops.db; nil keeps nothing, in tests), keeps
+// the answer across restarts. The HTTP client
 // is set with SetClient: until then every check fails visibly, so a test can
 // never reach GitHub by accident.
 func New(current string, db *sql.DB) *Checker {
@@ -255,9 +256,8 @@ func (c *Checker) startLocked() chan struct{} {
 			c.rec.Error, c.rec.FailedAt = errText, at
 			slog.Warn("couldn't check GitHub for a newer HOPS", "component", "updatecheck", "error", errText)
 		}
-		rec := c.rec
 		c.mu.Unlock()
-		c.save(rec) // before the waiters wake, so a restart right after keeps it
+		c.save(at, latest, page, errText) // before the waiters wake, so a restart right after keeps it
 		c.mu.Lock()
 		c.running = nil
 		close(done)
@@ -402,35 +402,23 @@ func transportError(err error) string {
 	return ErrTextUnreachable
 }
 
-// The database row: one, holding the record as JSON.
-const schema = `CREATE TABLE IF NOT EXISTS version_check (
-	id         INTEGER PRIMARY KEY CHECK (id = 1),
-	data       TEXT NOT NULL,
-	updated_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
-)`
-
+// load reads the last answer from the store's version_check row (store.ReadVersionCheck): the last try (ok or
+// failed, with its words) and the last answer that worked, with when it was known.
 func (c *Checker) load() {
 	if c.db == nil {
 		return
 	}
-	if _, err := c.db.Exec(schema); err != nil {
-		slog.Error("couldn't make the table that keeps the GitHub version check; HOPS will ask GitHub again after each restart",
-			"component", "updatecheck", "error", err)
-		return
-	}
-	var data string
-	err := c.db.QueryRow(`SELECT data FROM version_check WHERE id = 1`).Scan(&data)
-	if errors.Is(err, sql.ErrNoRows) {
-		return
-	}
+	v, err := store.ReadVersionCheck(context.Background(), c.db)
 	if err != nil {
 		slog.Error("couldn't read the last GitHub version check; HOPS will ask again", "component", "updatecheck", "error", err)
 		return
 	}
 	var rec record
-	if err := json.Unmarshal([]byte(data), &rec); err != nil {
-		slog.Error("the last GitHub version check is unreadable; HOPS will ask again", "component", "updatecheck", "error", err)
-		return
+	if v.LatestVersion != "" {
+		rec.Latest, rec.URL, rec.CheckedAt = v.LatestVersion, v.LatestURL, time.UnixMilli(v.LatestKnownAt).UTC()
+	}
+	if v.LastTry == "failed" {
+		rec.Error, rec.FailedAt = v.FailureDetail, time.UnixMilli(v.LastTryAt).UTC()
 	}
 	// A record from the future (a clock that went back) would block checks: ask again.
 	if rec.lastTry().After(c.now().Add(time.Minute)) {
@@ -439,14 +427,18 @@ func (c *Checker) load() {
 	c.rec = rec
 }
 
-func (c *Checker) save(rec record) {
+// save keeps one try's outcome in the store's version_check row: a check that worked with the latest release it
+// found, or a failure with its words (the last answer that worked is kept beside it).
+func (c *Checker) save(at time.Time, latest, page, errText string) {
 	if c.db == nil {
 		return
 	}
-	data, err := json.Marshal(rec)
-	if err == nil {
-		_, err = c.db.Exec(`INSERT INTO version_check (id, data, updated_at) VALUES (1, ?, `+hopstime.SQLNow+`)
-			ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, string(data))
+	ctx := context.Background()
+	var err error
+	if errText == "" {
+		err = store.RecordVersionOK(ctx, c.db, at.UnixMilli(), latest, page)
+	} else {
+		err = store.RecordVersionFailed(ctx, c.db, at.UnixMilli(), errText)
 	}
 	if err != nil {
 		slog.Error("couldn't keep the GitHub version check; HOPS will ask again after a restart", "component", "updatecheck", "error", err)

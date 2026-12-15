@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // fakeGitHubAPI answers in place of GitHub: no test sends a real request.
@@ -138,5 +141,24 @@ func TestVersionLatestRateLimited(t *testing.T) {
 	}
 	if last != http.StatusTooManyRequests {
 		t.Fatalf("read %d over the limit: %d, want 429", versionLatestPerMinute+1, last)
+	}
+}
+
+// Phase 3.12 b3a: Check now's answer is kept in hops.db's version_check row (the store's), never in the old copy,
+// so a restart shows it again.
+func TestVersionCheckKeptInTheStore(t *testing.T) {
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
+	r.SetVersionCheckClient(&http.Client{Transport: &fakeGitHubAPI{tag: "v99.0.0"}})
+	token, csrf := loginTestUserWithCSRF(t, h)
+	if code, a := getLatest(t, h, authedRequest("POST", "/api/version/latest", nil, token, csrf)); code != 200 || a.State != "newer" {
+		t.Fatalf("Check now: %d %+v", code, a)
+	}
+	v, err := store.ReadVersionCheck(context.Background(), storeDB)
+	if err != nil || v.LastTry != "ok" || v.LatestVersion != "99.0.0" {
+		t.Fatalf("hops.db's version check: %+v %v", v, err)
+	}
+	var n int
+	if err := r.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'version_check'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the old copy has a version_check table (%d, %v)", n, err)
 	}
 }

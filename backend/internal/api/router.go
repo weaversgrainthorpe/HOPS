@@ -451,8 +451,9 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 		streamsPerClient: map[string]int{},
 		leases:           newEditLeases(),
 	}
-	// No HTTP client until main.go sets one (SetVersionCheckClient): a test router never reaches GitHub.
-	r.versionCheck = updatecheck.New(version.String(), db)
+	// No HTTP client until main.go sets one (SetVersionCheckClient): a test router never reaches GitHub. It keeps
+	// nothing until SetStore makes it on hops.db.
+	r.versionCheck = updatecheck.New(version.String(), nil)
 	r.helperReg = helpers.NewRegistry()
 	r.helperRuns = helpers.NewRuns(tableComputers{r}, r.helperReg) // the computers are the tables' (SetStore)
 	r.helperBundle = helperbundle.Current(version.String())

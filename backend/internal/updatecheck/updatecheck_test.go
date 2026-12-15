@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -70,6 +71,7 @@ func newTestChecker(t *testing.T, current string, db *sql.DB, gh *fakeGitHub, cl
 	return c
 }
 
+// memDB is HOPS's database as the store makes it (hops.db's tables, its version_check row among them).
 func memDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
@@ -78,6 +80,9 @@ func memDB(t *testing.T) *sql.DB {
 	}
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
+	if err := store.Create(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 
@@ -377,5 +382,36 @@ func TestStopEndsCheck(t *testing.T) {
 	}
 	if r, _, _ := c.CheckNow(context.Background()); r.State == StateChecking || gh.n() != 1 {
 		t.Fatalf("after Stop: %+v (%d requests)", r, gh.n())
+	}
+}
+
+// Phase 3.12 b3a: the answer is kept in the store's version_check row (store.ReadVersionCheck reads what the
+// checker wrote): a check that worked, then a failure that keeps the last answer that worked, with its time.
+func TestKeptInTheStoresVersionCheckRow(t *testing.T) {
+	db := memDB(t)
+	clk := startClock()
+	gh := &fakeGitHub{answer: release("v3.2.1")}
+	c := newTestChecker(t, "3.2.0", db, gh, clk)
+	settle(t, c)
+	okAt := clk.now()
+	v, err := store.ReadVersionCheck(context.Background(), db)
+	if err != nil || v.LastTry != "ok" || v.LatestVersion != "3.2.1" || v.LatestURL != releasePagePrefix+"v3.2.1" ||
+		v.LastTryAt != okAt.UnixMilli() || v.LatestKnownAt != okAt.UnixMilli() {
+		t.Fatalf("after a check that worked: %+v %v", v, err)
+	}
+	clk.add(2 * time.Hour)
+	gh.answer = tagAnswer(500, "")
+	settle(t, c)
+	v, err = store.ReadVersionCheck(context.Background(), db)
+	if err != nil || v.LastTry != "failed" || v.FailureDetail != "GitHub had a problem (error 500). Try again later" ||
+		v.LastTryAt != clk.now().UnixMilli() || v.LatestVersion != "3.2.1" || v.LatestKnownAt != okAt.UnixMilli() {
+		t.Fatalf("after a failure: %+v %v", v, err)
+	}
+	// What a restart reads back says the same as the checker said (failed, the older answer stale).
+	want := c.Status()
+	got := newTestChecker(t, "3.2.0", db, &fakeGitHub{answer: release("v9.9.9")}, clk).Status()
+	if got.State != want.State || got.Error != want.Error || got.Latest != want.Latest || got.URL != want.URL ||
+		!got.CheckedAt.Equal(*want.CheckedAt) || !got.FailedAt.Equal(*want.FailedAt) || got.Stale != want.Stale {
+		t.Fatalf("after a restart: %+v, want %+v", got, want)
 	}
 }
