@@ -13,91 +13,110 @@ import (
 // SSH script tiles (3.2): type "sshScript" with computer, action, showOutput, whenClicked,
 // stopAfterMinutes and signedInOnly.
 
-func sshTile(d map[string]interface{}) map[string]interface{} {
-	_, tile := seededFolderAndTileOldForB5e(d)
+// scriptRig is a helper rig (a script tile runs on a paired computer: the rig pairs one) whose dashboard "home" has
+// one link tile "A" (e1).
+func scriptRig(t *testing.T) (g *helperRig, computer string) {
+	t.Helper()
+	g = newHelperRig(t)
+	computer = g.newHelper().id
+	g.putTiles(configdoc.Obj{"id": "e1", "name": "A", "url": "https://a.example.com"})
+	return g, computer
+}
+
+// asScript makes tile e1 of wire dashboard d a script tile on computer, with set's changes (nil leaves a field out).
+func asScript(d map[string]any, computer string, set map[string]any) map[string]any {
+	tile := itemByID(d, "e1")
+	delete(tile, "link")
+	tile["kind"] = "script"
+	sc := map[string]any{"computer": computer, "action": "x", "showOutput": false, "whenClicked": "run", "signedInOnly": true}
+	for k, v := range set {
+		if v == nil {
+			delete(sc, k)
+		} else {
+			sc[k] = v
+		}
+	}
+	tile["script"] = sc
 	return tile
 }
 
-func putTile(c *apiClient, d map[string]interface{}) (int, map[string]interface{}) {
-	return c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": 1, "layoutVersion": configdoc.LayoutVersion})
-}
-
+// On the tables: each refused value is a refusal in plain words naming the script tile and its tab, with nothing
+// changed and the dashboard on the log's line (review 3.6c list r17, R17-2); a value of the wrong type is "couldn't
+// read… reload" (b5f part 8 F5).
 func TestSshScriptValidation(t *testing.T) {
-	cases := []struct {
-		name   string
-		set    map[string]interface{}
-		wantIn string
-	}{
-		{"missing computer", map[string]interface{}{"computer": nil, "action": "x"}, "computer is null, want the computer's id (1 to 64 characters)"},
-		{"empty computer", map[string]interface{}{"computer": "", "action": "x"}, `computer is "", want the computer's id (1 to 64 characters)`},
-		{"spaces computer", map[string]interface{}{"computer": "  ", "action": "x"}, `computer is "  ", want the computer's id (1 to 64 characters)`},
-		{"computer too long", map[string]interface{}{"computer": strings.Repeat("h", 65), "action": "x"}, "want the computer's id (1 to 64 characters)"},
-		{"computer not a string", map[string]interface{}{"computer": 7, "action": "x"}, "computer is 7, want the computer's id (1 to 64 characters)"},
-		{"signedInOnly yes", map[string]interface{}{"action": "x", "signedInOnly": "yes"}, `signedInOnly is "yes", want true or false (or absent)`},
-		{"empty action", map[string]interface{}{"action": ""}, "action is 0 characters, want 1 to 200"},
-		{"missing action", map[string]interface{}{}, "action is null, want a script name of 1 to 200 characters"},
-		{"action not a string", map[string]interface{}{"action": 3}, "action is 3, want a script name of 1 to 200 characters"},
-		{"only spaces", map[string]interface{}{"action": "   "}, `action is "   ", want a script name, not only spaces`},
-		{"only whitespace", map[string]interface{}{"action": "\t\n"}, "want a script name, not only spaces"},
-		{"slash", map[string]interface{}{"action": "a/b"}, "want a script name with no slash or backslash"},
-		{"backslash", map[string]interface{}{"action": `a\b`}, "want a script name with no slash or backslash"},
-		{"too long", map[string]interface{}{"action": strings.Repeat("é", 201)}, "action is 201 characters, want 1 to 200"},
-		{"whenClicked later", map[string]interface{}{"action": "x", "whenClicked": "later"}, `whenClicked is "later", want "run" or "confirm" (or absent)`},
-		{"stop 0", map[string]interface{}{"action": "x", "stopAfterMinutes": 0}, "stopAfterMinutes is 0, want a whole number from 1 to 10080"},
-		{"stop 10081", map[string]interface{}{"action": "x", "stopAfterMinutes": 10081}, "stopAfterMinutes is 10081, want a whole number from 1 to 10080"},
-		{"stop 1.5", map[string]interface{}{"action": "x", "stopAfterMinutes": 1.5}, "stopAfterMinutes is 1.5, want a whole number from 1 to 10080"},
-		{"stop string", map[string]interface{}{"action": "x", "stopAfterMinutes": "5"}, `stopAfterMinutes is "5", want a whole number from 1 to 10080`},
-		{"showOutput yes", map[string]interface{}{"action": "x", "showOutput": "yes"}, `showOutput is "yes", want true or false (or absent)`},
+	const (
+		refused  = `Couldn't save the dashboard, nothing was changed: the script tile "A" on the "Main" tab: `
+		badName  = refused + `its script's name must be 1 to 200 characters, not only spaces, with no slash or backslash.`
+		notPair  = refused + `the computer it runs on isn't paired with HOPS any more; choose another, or pair it again.`
+		stopTime = refused + `its stop-after time must be from 1 minute to 7 days.`
+		unread   = `Not saved: HOPS couldn't read what this page sent; reload the page and try again.`
+		refLog   = "a dashboard change was refused"
+		readLog  = "dashboard save: unreadable dashboard"
+		leftLog  = "dashboard save: a required setting left out"
+	)
+	left := func(field string) string {
+		return `Not saved: this page left out a setting HOPS needs ("` + field + `") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`
 	}
+	cases := []struct {
+		name         string
+		set          map[string]interface{}
+		want, logMsg string
+		logHas       string
+	}{
+		{"missing computer", map[string]interface{}{"computer": nil}, left("computer"), leftLog, "field=computer"},
+		{"empty computer", map[string]interface{}{"computer": ""}, refused + `it needs a computer to run on.`, refLog, ""},
+		{"spaces computer", map[string]interface{}{"computer": "  "}, notPair, refLog, "detail=no helper"},
+		{"computer too long", map[string]interface{}{"computer": strings.Repeat("h", 65)}, notPair, refLog, "detail=no helper " + strings.Repeat("h", 65)},
+		{"computer not a string", map[string]interface{}{"computer": 7}, unread, readLog, "script.computer"},
+		{"signedInOnly yes", map[string]interface{}{"signedInOnly": "yes"}, unread, readLog, "script.signedInOnly"},
+		{"empty action", map[string]interface{}{"action": ""}, badName, refLog, ""},
+		{"missing action", map[string]interface{}{"action": nil}, left("action"), leftLog, "field=action"},
+		{"action not a string", map[string]interface{}{"action": 3}, unread, readLog, "script.action"},
+		{"only spaces", map[string]interface{}{"action": "   "}, badName, refLog, ""},
+		{"only whitespace", map[string]interface{}{"action": "\t\n"}, badName, refLog, ""},
+		{"slash", map[string]interface{}{"action": "a/b"}, badName, refLog, ""},
+		{"backslash", map[string]interface{}{"action": `a\b`}, badName, refLog, ""},
+		{"too long", map[string]interface{}{"action": strings.Repeat("é", 201)}, badName, refLog, ""},
+		{"whenClicked later", map[string]interface{}{"whenClicked": "later"}, refused + `its click choice isn't one HOPS knows; choose another.`, refLog, "given later"},
+		{"stop 0", map[string]interface{}{"stopAfterMinutes": 0}, stopTime, refLog, "given 0"},
+		{"stop 10081", map[string]interface{}{"stopAfterMinutes": 10081}, stopTime, refLog, "given 10081"},
+		{"stop 1.5", map[string]interface{}{"stopAfterMinutes": 1.5}, unread, readLog, "script.stopAfterMinutes"},
+		{"stop string", map[string]interface{}{"stopAfterMinutes": "5"}, unread, readLog, "script.stopAfterMinutes"},
+		{"showOutput yes", map[string]interface{}{"showOutput": "yes"}, unread, readLog, "script.showOutput"},
+		{"a computer not paired", map[string]interface{}{"computer": "h-test-1"}, notPair, refLog, "detail=no helper h-test-1"},
+	}
+	g, computer := scriptRig(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			router, db := setupOldHarnessForB5e(t)
-			c := newClient(t, router)
-			seedOldForB5e(t, db)
-			d := v3BodyOldForB5e(t, c, "d1")
-			tile := sshTile(d)
-			tile["type"] = "sshScript"
-			tile["computer"] = "h-test-1"
-			for k, v := range tc.set {
-				if v == nil {
-					delete(tile, k)
-				} else {
-					tile[k] = v
-				}
-			}
+			before := tablesDump(t, g.db)
+			d := wireOf(t, g.h, g.session, "home")
+			asScript(d, computer, tc.set)
 			logs := problemLog(t)
-			code, resp := putTile(c, d)
-			if code != 400 {
-				t.Fatalf("want 400, got %d %v", code, resp)
-			}
-			// HOPS's own check: the refusal in plain words, the dashboard, tile and problem in the log (review 3.6c list
-			// r17, R17-2).
-			id, _ := tile["id"].(string)
-			for _, want := range []string{`dashboard "d1"`, fmt.Sprintf("tile %q", id), tc.wantIn} {
-				refusedByTheCheck(t, tc.wantIn, fmt.Sprint(resp["error"]), logs, want)
-			}
+			code, resp := send(t, g.h, http.MethodPut, "/api/dashboards/home", saveBody(d, d["revision"]), g.session, g.csrf)
+			refusedOnTables(t, tc.name, code, resp, logs, "home", tc.want, tc.logMsg, tc.logHas)
+			assertNothingChanged(t, g.db, before, tc.name)
 		})
 	}
 }
 
 func TestSshScriptValidValuesSave(t *testing.T) {
+	g, computer := scriptRig(t)
 	for i, set := range []map[string]interface{}{
-		{"computer": "h", "action": "x"},
-		{"computer": strings.Repeat("h", 64), "action": strings.Repeat("é", 200), "stopAfterMinutes": 1, "whenClicked": "run", "showOutput": false, "signedInOnly": false},
-		{"computer": "h-test-1", "action": "backup nightly", "stopAfterMinutes": 10080, "whenClicked": "confirm", "showOutput": true, "signedInOnly": true},
+		{"action": "x"},
+		{"action": strings.Repeat("é", 200), "stopAfterMinutes": 1, "whenClicked": "run", "showOutput": false, "signedInOnly": false},
+		{"action": "backup nightly", "stopAfterMinutes": 10080, "whenClicked": "confirm", "showOutput": true, "signedInOnly": true},
 	} {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
-			router, db := setupOldHarnessForB5e(t)
-			c := newClient(t, router)
-			seedOldForB5e(t, db)
-			d := v3BodyOldForB5e(t, c, "d1")
-			tile := sshTile(d)
-			tile["type"] = "sshScript"
-			for k, v := range set {
-				tile[k] = v
-			}
-			if code, resp := putTile(c, d); code != 200 {
+			d := wireOf(t, g.h, g.session, "home")
+			asScript(d, computer, set)
+			if code, resp := send(t, g.h, http.MethodPut, "/api/dashboards/home", saveBody(d, d["revision"]), g.session, g.csrf); code != 200 {
 				t.Fatalf("%v: %d %v", set, code, resp)
+			}
+			sc := itemByID(wireOf(t, g.h, g.session, "home"), "e1")["script"].(map[string]any)
+			for k, v := range set {
+				if fmt.Sprint(sc[k]) != fmt.Sprint(v) {
+					t.Errorf("%s saved as %v, want %v", k, sc[k], v)
+				}
 			}
 		})
 	}
@@ -168,55 +187,75 @@ func TestSshScriptNotStatusChecked(t *testing.T) {
 }
 
 // A type change either way: leftovers are refused by name (never dropped quietly), and a clean tile saves.
+// On the tables a tile's kind has its own part: a link or a note carrying a script part, or a script field beside it,
+// is refused naming the tile, with nothing changed.
 func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
-	for _, typ := range []string{"link", "note", ""} {
+	g, computer := scriptRig(t)
+	scriptPart := func() map[string]any {
+		return map[string]any{"computer": computer, "action": "backup", "showOutput": false, "whenClicked": "confirm", "signedInOnly": true}
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(tile map[string]any)
+		want string
+	}{
+		{"a link with a script part", func(tile map[string]any) { tile["script"] = scriptPart() },
+			`Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: it is a tile but carries a script tile's settings; reload the page and make the change again.`},
+		{"a note with a script part", func(tile map[string]any) {
+			delete(tile, "link")
+			tile["kind"], tile["note"], tile["script"] = "note", map[string]any{"noteDroop": false}, scriptPart()
+		}, `Couldn't save the dashboard, nothing was changed: the note "A" on the "Main" tab: it is a note but carries a script tile's settings; reload the page and make the change again.`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := tablesDump(t, g.db)
+			d := wireOf(t, g.h, g.session, "home")
+			tc.edit(itemByID(d, "e1"))
+			code, resp := send(t, g.h, http.MethodPut, "/api/dashboards/home", saveBody(d, d["revision"]), g.session, g.csrf)
+			if code != 400 || resp["error"] != tc.want {
+				t.Fatalf("%d %v, want 400 %q", code, resp, tc.want)
+			}
+			assertNothingChanged(t, g.db, before, tc.name)
+		})
+	}
+	for _, kind := range []string{"link", "note"} {
 		for _, field := range []struct {
 			k string
 			v interface{}
 		}{{"computer", "h-test-1"}, {"action", "backup"}, {"showOutput", false}, {"whenClicked", "confirm"}, {"stopAfterMinutes", 30}, {"signedInOnly", true}} {
-			t.Run(typ+"/"+field.k, func(t *testing.T) {
-				router, db := setupOldHarnessForB5e(t)
-				c := newClient(t, router)
-				seedOldForB5e(t, db)
-				d := v3BodyOldForB5e(t, c, "d1")
-				tile := sshTile(d)
-				if typ == "" {
-					delete(tile, "type")
-				} else {
-					tile["type"] = typ
+			t.Run(kind+"/"+field.k, func(t *testing.T) {
+				before := tablesDump(t, g.db)
+				d := wireOf(t, g.h, g.session, "home")
+				tile := itemByID(d, "e1")
+				what := "tile"
+				if kind == "note" {
+					delete(tile, "link")
+					tile["kind"], tile["note"], what = "note", map[string]any{"noteDroop": false}, "note"
 				}
 				tile[field.k] = field.v
-				logs := problemLog(t)
-				code, resp := putTile(c, d)
-				if code != 400 {
-					t.Fatalf("want 400, got %d %v", code, resp)
+				code, resp := send(t, g.h, http.MethodPut, "/api/dashboards/home", saveBody(d, d["revision"]), g.session, g.csrf)
+				want := fmt.Sprintf(`Not saved: this page sent a setting HOPS doesn't know (%q) on the %s "A" on the "Main" tab; reload the page, then make your change again.`, field.k, what)
+				if code != 400 || resp["error"] != want {
+					t.Fatalf("%d %v, want 400 %q", code, resp, want)
 				}
-				want := fmt.Sprintf(`dashboard "d1": tile %q: %s is only for SSH script tiles (this tile is `, tile["id"], field.k)
-				refusedByTheCheck(t, field.k, fmt.Sprint(resp["error"]), logs, want)
+				assertNothingChanged(t, g.db, before, kind+" with "+field.k)
 			})
 		}
 	}
 	t.Run("clean switch saves both ways", func(t *testing.T) {
-		router, db := setupOldHarnessForB5e(t)
-		c := newClient(t, router)
-		seedOldForB5e(t, db)
-		d := v3BodyOldForB5e(t, c, "d1")
-		tile := sshTile(d)
-		tile["type"], tile["url"], tile["action"], tile["computer"], tile["signedInOnly"] = "sshScript", "", "backup", "h-test-1", true
-		delete(tile, "openMode")
-		code, resp := putTile(c, d)
-		if code != 200 {
-			t.Fatalf("to sshScript: %d %v", code, resp)
+		d := wireOf(t, g.h, g.session, "home")
+		asScript(d, computer, map[string]any{"action": "backup"})
+		if code, resp := send(t, g.h, http.MethodPut, "/api/dashboards/home", saveBody(d, d["revision"]), g.session, g.csrf); code != 200 {
+			t.Fatalf("to a script tile: %d %v", code, resp)
 		}
-		d = v3BodyOldForB5e(t, c, "d1")
-		tile = sshTile(d)
-		tile["type"], tile["url"] = "link", "https://example.com"
-		for _, k := range []string{"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly"} {
-			delete(tile, k)
+		d = wireOf(t, g.h, g.session, "home")
+		tile := itemByID(d, "e1")
+		delete(tile, "script")
+		tile["kind"], tile["link"] = "link", map[string]any{"url": "https://example.com", "statusCheck": false}
+		if code, resp := send(t, g.h, http.MethodPut, "/api/dashboards/home", saveBody(d, d["revision"]), g.session, g.csrf); code != 200 {
+			t.Fatalf("back to a link: %d %v", code, resp)
 		}
-		code, resp = c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": configdoc.LayoutVersion})
-		if code != 200 {
-			t.Fatalf("back to link: %d %v", code, resp)
+		if got := itemByID(wireOf(t, g.h, g.session, "home"), "e1"); got["kind"] != "link" || got["script"] != nil {
+			t.Errorf("after the switch back: %v", got)
 		}
 	})
 }
