@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"strconv"
@@ -65,10 +66,39 @@ func uploadTooLargeMessage(kind uploadKind, size, limit int64) string {
 // memory; the rest goes to temp files.
 const uploadMaxMemory = 1 << 20
 
+// uploadedFile is the "file" part of a parsed upload form. Its Close also
+// removes the form's temp files, so they never outlive the handler: net/http's
+// server would remove them when the request ends, but nothing does when a
+// handler is called directly (tests), and a second RemoveAll is harmless.
+type uploadedFile struct {
+	multipart.File
+	form *multipart.Form
+}
+
+func (f uploadedFile) Close() error {
+	err := f.File.Close()
+	removeUploadTempFiles(f.form)
+	return err
+}
+
+// removeUploadTempFiles removes a parsed form's temp files. A failure is
+// logged: the upload's own answer has already been given, and a temp file
+// left in the system's temp folder harms nothing the admin made.
+func removeUploadTempFiles(form *multipart.Form) {
+	if form == nil {
+		return
+	}
+	if err := form.RemoveAll(); err != nil {
+		slog.Warn("couldn't remove an upload's temp files", "component", "uploads", "error", err)
+	}
+}
+
 // readLimitedUpload caps the request body, parses the multipart form and
 // returns the "file" part. A file over the limit is refused with 413 and a
 // message naming the limit and the file's size; a malformed form is a 400.
-// ok is false when a response has already been written.
+// ok is false when a response has already been written (and the form's temp
+// files are already removed). When ok, the caller must Close the file when it
+// is done with it: that also removes the form's temp files.
 func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kind uploadKind) (multipart.File, *multipart.FileHeader, bool) {
 	limit := int64(r.settings.Int(kind.key))
 	bodyCap := limit + multipartOverhead
@@ -85,9 +115,10 @@ func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kin
 	}
 	allowLongTransfer(w, expect)
 	req.Body = http.MaxBytesReader(w, req.Body, bodyCap)
-	// A small in-memory budget: a larger file part spills to a temp file (removed
-	// by net/http when the request ends), so an upload near its limit never
-	// sits in RAM whole before the handler reads it (Pi Zero; batch review Minor 3).
+	// A small in-memory budget: a larger file part spills to a temp file
+	// (removed when the caller closes the file, or here on a refusal; a form
+	// that fails to parse removes its own), so an upload near its limit never
+	// sits in RAM whole before the handler reads it (Pi Zero).
 	if err := req.ParseMultipartForm(uploadMaxMemory); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
@@ -99,20 +130,23 @@ func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kin
 	}
 	// One file per request: a second one would otherwise be ignored silently.
 	if n := countFileParts(req.MultipartForm); n > 1 {
+		removeUploadTempFiles(req.MultipartForm)
 		writeJSONError(w, fmt.Sprintf("Send one file at a time: this request had %d files, so none of them was used.", n), http.StatusBadRequest)
 		return nil, nil, false
 	}
 	file, header, err := req.FormFile("file")
 	if err != nil {
+		removeUploadTempFiles(req.MultipartForm)
 		writeJSONError(w, "Choose a file first.", http.StatusBadRequest)
 		return nil, nil, false
 	}
 	if header.Size > limit {
 		file.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
+		removeUploadTempFiles(req.MultipartForm)
 		writeJSONError(w, uploadTooLargeMessage(kind, header.Size, limit), http.StatusRequestEntityTooLarge)
 		return nil, nil, false
 	}
-	return file, header, true
+	return uploadedFile{File: file, form: req.MultipartForm}, header, true
 }
 
 // countFileParts is how many files a parsed multipart form holds, under any

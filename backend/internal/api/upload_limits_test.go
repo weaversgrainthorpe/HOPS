@@ -182,11 +182,10 @@ func TestLargeUploadSpillsToDiskNotMemory(t *testing.T) {
 		t.Fatalf("a 3 MB import under the limit was refused: %d %s", w.Code, w.Body.String())
 	}
 	defer file.Close()
-	defer req.MultipartForm.RemoveAll()
 	if header.Size != 3<<20 {
 		t.Fatalf("size %d", header.Size)
 	}
-	if _, onDisk := file.(*os.File); !onDisk {
+	if _, onDisk := file.(uploadedFile).File.(*os.File); !onDisk {
 		t.Fatalf("the 3 MB file part is held in memory (%T); it should spill to a temp file", file)
 	}
 }
