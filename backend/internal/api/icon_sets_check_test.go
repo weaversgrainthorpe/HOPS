@@ -6,14 +6,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 )
 
 // Task 171: the built-in icon sets are checked at start. Whole sets show no notice.
 func TestIconSetsCheck_WholeSetsNoNotice(t *testing.T) {
-	r, _, _ := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
+	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	if _, ok := r.iconSetsNotice(); ok {
 		t.Fatal("whole icon sets show a notice")
 	}
@@ -41,7 +41,7 @@ func checkIconSetNotice(t *testing.T, r *Router, wantSets string) {
 }
 
 func TestIconSetsCheck_DamagedSetIsAStickyNotice(t *testing.T) {
-	r, _, db := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
+	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	r.checkIconSets(func() []iconsets.Problem {
 		return []iconsets.Problem{
 			{Prefix: "simple-icons", Err: errors.New("the simple-icons icon pack is damaged in this build (its checksum doesn't match)")},
@@ -51,12 +51,8 @@ func TestIconSetsCheck_DamagedSetIsAStickyNotice(t *testing.T) {
 		}
 	})
 	checkIconSetNotice(t, r, "the Material Design icons, the Simple Icons and the Font Awesome icons")
-	stored, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
 	found := false
-	for _, c := range r.currentNotices(stored) {
+	for _, c := range r.tablesNoticeList(time.Now()) { // what the admin's config read carries (tablesNotices)
 		found = found || c.ID == noticeIconSetsDamaged
 	}
 	if !found {
@@ -93,14 +89,10 @@ func TestIconRouteFailure_RaisesTheNotice(t *testing.T) {
 // Phase 3.4: the sets' own categories can't be read at start → a sticky notice for the admin, never an empty
 // category list passed off as "none".
 func TestIconSetCategoriesUnreadableIsAStickyNotice(t *testing.T) {
-	r, _, db := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
+	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	r.checkIconSetCategories(func() error { return errors.New("read the icon sets' categories: gzip: invalid header") })
-	stored, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var got *notice
-	for _, c := range r.currentNotices(stored) {
+	for _, c := range r.tablesNoticeList(time.Now()) { // what the admin's config read carries (tablesNotices)
 		if c.ID == noticeIconSetCategories {
 			got = &c
 		}
@@ -113,10 +105,9 @@ func TestIconSetCategoriesUnreadableIsAStickyNotice(t *testing.T) {
 		!strings.Contains(got.Text, "the Material Design, Font Awesome and Iconoir icons") {
 		t.Errorf("notice text %q", got.Text)
 	}
-	r2, _, db2 := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
+	r2, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	r2.checkIconSetCategories(func() error { return nil })
-	stored2, _ := configdoc.Load(db2)
-	for _, c := range r2.currentNotices(stored2) {
+	for _, c := range r2.tablesNoticeList(time.Now()) {
 		if c.ID == noticeIconSetCategories {
 			t.Fatal("a notice when the categories read")
 		}
