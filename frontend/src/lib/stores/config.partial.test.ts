@@ -839,9 +839,9 @@ describe('showing a kept copy', () => {
 
 // "Show the edit and Settings buttons when signed out" comes from HOPS's answer only:
 // the config held (a fresh read, or the kept copy when HOPS can't be reached, which carries the
-// value as it carries everything else). Before any answer the buttons stay hidden, so an off
-// dashboard never flashes them; a first read that fails with nothing held shows them, so the
-// visitor is never left with no visible way in. Nothing is kept in this browser's storage.
+// value as it carries everything else). Owner, 2026-12-15 ("show"): with nothing held (the first
+// answer on its way, or a first read that failed) the buttons show, so no visitor waits with no
+// way in; they hide only once a held answer says off. Nothing is kept in this browser's storage.
 describe('the signed-out buttons', () => {
   const off = (): Config => ({ ...doc(full('a', 1)), signedOutButtons: false });
   const on = (): Config => ({ ...doc(full('a', 1)), signedOutButtons: true });
@@ -855,15 +855,15 @@ describe('the signed-out buttons', () => {
     configLoading.set(true);
   });
 
-  it('stay hidden while no answer has come yet', async () => {
-    expect(get(signedOutButtonsHidden)).toBe(true);
+  it('show while no answer has come yet, and hide once the answer says off', async () => {
+    expect(get(signedOutButtonsHidden)).toBe(false);
     const read = deferred<Config>();
     vi.mocked(api.getConfig).mockReturnValue(read.promise);
     const load = loadConfig();
-    expect(get(signedOutButtonsHidden)).toBe(true);
-    read.resolve(on());
+    expect(get(signedOutButtonsHidden)).toBe(false);
+    read.resolve(off());
     await load;
-    expect(get(signedOutButtonsHidden)).toBe(false); // they appear once the answer says so
+    expect(get(signedOutButtonsHidden)).toBe(true); // hidden only once a held answer says so
   });
 
   it('show when the answer says on, or says nothing (an older server)', async () => {

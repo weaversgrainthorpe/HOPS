@@ -257,12 +257,10 @@ export const noticesStale = writable<string | null>(null);
 // it is a tidy-up only: /settings still asks for the password and the server's auth never reads it.
 // It comes from HOPS's answer only: the config held, a fresh read or, when HOPS can't be reached,
 // the kept copy (marked, showingKept), which carries it as it carries everything else. A later read
-// that fails leaves the last answer standing. Before any answer the buttons stay hidden, so an off
-// dashboard never flashes them; a first read that fails with nothing held shows them (the can't-load
-// card says why), so a read failure never leaves the visitor with no visible way in.
-export const signedOutButtonsHidden = derived([config, configError], ([$config, $error]) =>
-  $config === null ? $error === null : $config.signedOutButtons === false
-);
+// that fails leaves the last answer standing. With nothing held (the first answer on its way, or a
+// first read that failed) the buttons show (owner, 2026-12-15: "show"), so no visitor waits with no
+// visible way in; they hide only once a held answer says off.
+export const signedOutButtonsHidden = derived(config, ($config) => $config !== null && $config.signedOutButtons === false);
 
 // An older build kept this answer in the browser too (hops_signed_out_buttons_hidden). It is no
 // longer read: removed quietly, once, at start, the folder views' way (dropStoredLeftovers).

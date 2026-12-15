@@ -357,7 +357,7 @@ describe('Navbar with the signed-out buttons off', () => {
 		expect(get(config)?.signedOutView).toBe(true);
 	});
 
-	it('on, both show; before HOPS has answered, neither; a first read that failed, both (the way in stays)', async () => {
+	it('on, both show; before HOPS has answered, both (owner 2026-12-15: "show"); a first read that failed, both', async () => {
 		config.set({ ...doc(), signedOutButtons: true });
 		render(Navbar, {});
 		expect(pencil()).toBeTruthy();
@@ -365,11 +365,11 @@ describe('Navbar with the signed-out buttons off', () => {
 		config.set({ ...doc(), signedOutButtons: false });
 		await tick();
 		expect(gear()).toBeNull();
-		// No answer yet: no flash of buttons that may be off.
+		// No answer yet: both show, so no visitor waits with no way in.
 		config.set(null);
 		await tick();
-		expect(pencil()).toBeNull();
-		expect(gear()).toBeNull();
+		expect(pencil()).toBeTruthy();
+		expect(gear()).toBeTruthy();
 		// The first read failed, nothing held: the can't-load card says so, and both buttons show.
 		configError.set('The server did not answer');
 		await tick();
