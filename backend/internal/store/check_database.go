@@ -600,15 +600,7 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(data
 // unchanged allows), finds its link tiles with no address, and counts what it holds.
 func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(database.CheckFinding), counts *database.DataCounts, use func(string)) {
 	dash := UsePlace{Kind: UseDashboard, ID: d.ID, Name: d.Name, DashboardID: d.ID, DashboardPath: d.Path, Dashboard: d.Name}
-	kept := map[string]Placement{}
-	for _, t := range d.Tabs {
-		for _, it := range t.Items {
-			if it.Folder != nil && it.Placement != nil {
-				kept[it.ID] = *it.Placement
-			}
-		}
-	}
-	if err := checkDashboardWith(d, kept, keptIn(d)); err != nil {
+	if err := checkDashboardWith(d, TabFolderBoxes(d), keptIn(d)); err != nil {
 		var r *Refusal
 		if errors.As(err, &r) {
 			for _, p := range r.Problems {

@@ -118,7 +118,7 @@ func (r *Router) transferInTables(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	var newIDs []string
-	var kept map[string]store.Placement
+	var kept map[string]store.KeptBox
 	if len(body.TabIDs) > 0 {
 		newIDs, kept, ae = transferTabsOn(src, dst, body, want)
 	} else {
@@ -158,8 +158,9 @@ func (r *Router) transferInTables(w http.ResponseWriter, req *http.Request) {
 }
 
 // copyOf is a deep copy of item it with fresh ids for it and everything it holds; kept gains, by the copy's id, the
-// open box of a tab-level folder stored below its minimum (the copy at that size is kept so, as its original).
-func copyOf(it *store.Item, kept map[string]store.Placement, stored map[string]store.Placement) (*store.Item, *apiError) {
+// open box and minimum of a tab-level folder stored below its minimum (the copy at that size is kept so, as its
+// original).
+func copyOf(it *store.Item, kept map[string]store.KeptBox, stored map[string]store.KeptBox) (*store.Item, *apiError) {
 	b, err := json.Marshal(it)
 	if err != nil {
 		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tiles and folders", err)
@@ -197,19 +198,6 @@ func copyOf(it *store.Item, kept map[string]store.Placement, stored map[string]s
 	return &c, nil
 }
 
-// tabFolderBoxes is every tab-level folder's stored open box in d, by id.
-func tabFolderBoxes(d *store.Dashboard) map[string]store.Placement {
-	out := map[string]store.Placement{}
-	for _, t := range d.Tabs {
-		for _, it := range t.Items {
-			if it.Folder != nil && it.Placement != nil {
-				out[it.ID] = *it.Placement
-			}
-		}
-	}
-	return out
-}
-
 // nameKind is what a copy's name clashes with: folders with folders, tiles with tiles (copyname.go).
 func nameKind(it *store.Item) string {
 	if it.Kind == store.KindFolder {
@@ -221,7 +209,7 @@ func nameKind(it *store.Item) string {
 // transferItemsOn moves or copies the items want of src (in the caller's order) into dst's target tab (below
 // everything there with atEnd, else the first free cells) or folder (at the end of its list, a folder closed), in
 // place. The answer is the copies' ids, in the caller's order, and the copies' folders kept below their minimum.
-func transferItemsOn(src, dst *store.Dashboard, body transferRequest, want map[string]bool) ([]string, map[string]store.Placement, *apiError) {
+func transferItemsOn(src, dst *store.Dashboard, body transferRequest, want map[string]bool) ([]string, map[string]store.KeptBox, *apiError) {
 	// The ticked items, each with the list it is in.
 	found := map[string]*store.Item{}
 	from := map[string]*[]*store.Item{}
@@ -293,8 +281,8 @@ func transferItemsOn(src, dst *store.Dashboard, body transferRequest, want map[s
 	for _, it := range *list {
 		namer.addName(nameKind(it), it.Name)
 	}
-	kept := map[string]store.Placement{}
-	stored := tabFolderBoxes(src)
+	kept := map[string]store.KeptBox{}
+	stored := store.TabFolderBoxes(src)
 	var newIDs []string
 	for _, id := range body.NodeIDs {
 		n := found[id]
@@ -360,7 +348,7 @@ func itemLabel(it *store.Item) string {
 // transferTabsOn moves or copies the tabs want of src (in src's order) to the end of dst's tabs, in place. A copy
 // gets fresh ids for the tab and everything on it, and "(Copy)" when dst has a tab by its name. A move that would
 // leave src with no tab is refused (a dashboard keeps at least one, as Delete's rule).
-func transferTabsOn(src, dst *store.Dashboard, body transferRequest, want map[string]bool) ([]string, map[string]store.Placement, *apiError) {
+func transferTabsOn(src, dst *store.Dashboard, body transferRequest, want map[string]bool) ([]string, map[string]store.KeptBox, *apiError) {
 	var picked, left []*store.Tab
 	for _, t := range src.Tabs {
 		if want[t.ID] {
@@ -380,8 +368,8 @@ func transferTabsOn(src, dst *store.Dashboard, body transferRequest, want map[st
 	for _, t := range dst.Tabs {
 		namer.addName("", t.Name)
 	}
-	kept := map[string]store.Placement{}
-	stored := tabFolderBoxes(src)
+	kept := map[string]store.KeptBox{}
+	stored := store.TabFolderBoxes(src)
 	var newIDs []string
 	for _, t := range picked {
 		n := t

@@ -119,7 +119,7 @@ type saver struct {
 	old         *stored
 	// copyKept: a copy's tab-level folders the source kept below their minimum, by the copy's ids
 	// (DuplicateDashboard): kept so in the copy, as in the source.
-	copyKept map[string]Placement
+	copyKept map[string]KeptBox
 	// keep: what may stay as it is though it isn't stored on this dashboard: a copy's, as in its source
 	// (DuplicateDashboard), and the old data's addresses (saveConverted).
 	keep keptChoices
@@ -194,16 +194,9 @@ func (s *saver) run(base int64) error {
 		old, s.old = t.Dashboard, st
 	}
 	// Every rule, now that the stored copy is known (a folder kept at its stored size is allowed).
-	kept := map[string]Placement{}
-	for id, p := range s.copyKept {
-		kept[id] = p
-	}
-	for _, t := range old.Tabs {
-		for _, it := range t.Items {
-			if it.Folder != nil && it.Placement != nil {
-				kept[it.ID] = *it.Placement
-			}
-		}
+	kept := TabFolderBoxes(old)
+	for id, k := range s.copyKept {
+		kept[id] = k
 	}
 	// What is stored (a link tile's address, a picture HOPS can't draw) may stay so while unchanged (owner,
 	// 2026-11-29: one old tile never blocks a save); a new or changed one is checked.

@@ -1,13 +1,11 @@
 package api
 
 import (
-	"database/sql"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -117,54 +115,63 @@ func TestKeptSmallFolder_ResizeBelowMinimumRefused(t *testing.T) {
 
 // (b2) Task 32 (Task 41 review M1): a save that keeps the folder's id and
 // stored size but gives it contents that need more room (here: the contents
-// size raised to Large) made it worse, so it is refused like a resize. Only
-// a minimum no larger than the stored one keeps the size.
-// PARKED on the old harness (Task 3.12 b5f part 9, reported): the tables' save keeps a folder stored below its
-// minimum whenever its box is unchanged (store checkFolderMinimum), even when the save raised the minimum, so this
-// rule of released 3.1 (configdoc keptSmall) is not on the tables yet. It moves when the controller rules on it.
+// size raised to Large) made it worse, so it is refused like a resize, and
+// nothing is changed. Only a minimum no larger than the stored one keeps the
+// size (released 3.1's rule, configdoc keptSmall).
 func TestKeptSmallFolder_RaisedMinimumRefused(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	r, router, w, h, mw, mh := seedSmallFolder(t)
 	c := newClient(t, router)
-	w, h, mw, mh := seedSmallFolderOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
-	delete(g, "itemSizing")
-	g["contentSize"] = "large"
-	nw, nh := configdoc.FolderMinCellsOf(g)
-	if nw <= mw && nh <= mh {
+	before := tablesDump(t, r.storeDB)
+	d := v3Body(t, c, "d1")
+	g := wireItemOfKind(d, "folder")
+	f := g["folder"].(map[string]any)
+	delete(f, "itemSizing")
+	f["contentSize"] = "large"
+	it := assembled(t, r, "d1").Tabs[0].Items[0]
+	it.Folder.ItemSizing, it.Folder.ContentSize = "", "large"
+	if nw, nh := store.FolderMinCells(it); nw <= mw && nh <= mh {
 		t.Fatalf("Large contents need %d×%d, not more than the stored %d×%d: the test needs a bigger minimum", nw, nh, mw, mh)
 	}
-	if gw, _ := g["placement"].(map[string]interface{})["w"].(float64); gw != w {
-		t.Fatalf("the save should keep the stored size %v×%v", w, h)
+	p := g["placement"].(map[string]any)
+	if gw, gh := p["w"], p["h"]; gw != float64(w) || gh != float64(h) {
+		t.Fatalf("the save should keep the stored size %v×%v, sends %v×%v", w, h, gw, gh)
 	}
-	code, resp := v3PutOldForB5e(c, "d1", d, 1)
+	code, resp := v3Put(c, "d1", d, d["revision"])
 	if code != 400 {
 		t.Fatalf("raised minimum at the stored size: %d %v, want 400", code, resp)
 	}
 	msg, _ := resp["error"].(string)
-	if want := configdoc.FolderTooSmallText(configdoc.Obj{"name": "Group"}, configdoc.Obj{"name": "Tab"}); msg != want {
+	if want := tooSmallText("Group", "Tab"); msg != want {
 		t.Errorf("refusal\n %q\nwant\n %q", msg, want)
 	}
 	noIDsOrJargon(t, msg)
+	assertNothingChanged(t, r.storeDB, before, "a raised minimum at the stored size")
 }
 
-// seedSmallFolderOldForB5e is seedSmallFolder on the old harness's stored document (for the one test still parked).
-func seedSmallFolderOldForB5e(t *testing.T, db *sql.DB) (w, h float64, mw, mh int) {
-	t.Helper()
-	seedOldForB5e(t, db)
-	doc := storedDocOldForB5e(t, db)
-	g := findNode(storedDashboards(doc)["d1"], "g1")[0]
-	mw, mh = configdoc.FolderMinCellsOf(g)
-	if mw < 3 || mh < 3 {
-		t.Fatalf("seed folder minimum %d×%d too small to go below", mw, mh)
+// (b3) A save that lowers the minimum of a folder kept small (here: its contents size made Small, so it needs less room)
+// keeps it at its stored size: it didn't make it worse.
+func TestKeptSmallFolder_LoweredMinimumKept(t *testing.T) {
+	r, router, w, h, mw, mh := seedSmallFolder(t)
+	// One cell smaller each way than seedSmallFolder leaves it, so that it is still below the lowered minimum.
+	w, h = w-1, h-1
+	setStored(t, r, fmt.Sprintf(`UPDATE folders SET open_w = %d, open_h = %d WHERE item_id = 'g1'`, w, h))
+	c := newClient(t, router)
+	d := v3Body(t, c, "d1")
+	f := wireFolderOf(t, d)
+	f["contentSize"] = "small"
+	it := assembled(t, r, "d1").Tabs[0].Items[0]
+	it.Folder.ContentSize = "small"
+	if nw, nh := store.FolderMinCells(it); nw > mw || nh > mh || (nw == mw && nh == mh) {
+		t.Fatalf("Small contents need %d×%d, not less than the stored %d×%d: the test needs a smaller minimum", nw, nh, mw, mh)
+	} else if nw <= w && nh <= h {
+		t.Fatalf("Small contents need %d×%d, which the stored %d×%d already holds: not a folder kept small", nw, nh, w, h)
 	}
-	w, h = float64(mw-2), float64(mh-2)
-	p := g["placement"].(configdoc.Obj)
-	p["w"], p["h"] = w, h
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
+	if code, resp := v3Put(c, "d1", d, d["revision"]); code != 200 {
+		t.Fatalf("lowered minimum at the stored size: %d %v, want 200", code, resp)
 	}
-	return w, h, mw, mh
+	if gw, gh := folderBox(t, r, "d1", "g1"); gw != w || gh != h {
+		t.Errorf("folder box %v×%v after save, want its stored %v×%v (never grown on save)", gw, gh, w, h)
+	}
 }
 
 // (c) A new folder below its minimum is refused, while the stored undersized one is not named.

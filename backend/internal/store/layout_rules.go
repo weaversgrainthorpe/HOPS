@@ -19,7 +19,8 @@ import (
 //   - at most one open folder inside any folder     ← verify.go checkOneOpen
 //   - a tab-level folder's open box is at least its
 //     minimum, unless it was stored that size and
-//     is left that size (Task 41)                   ← verify.go checkFolderMinimums, keptSmall;
+//     is left that size, with a minimum this save
+//     didn't raise (Task 41, Task 32)               ← verify.go checkFolderMinimums, keptSmall;
 //                                                     layout.go FolderMinCellsOf
 //   - at most 200 backgrounds in a slideshow          ← design §2.5 (slideshow_pictures.position);
 //                                                     checked with the background (check.go)
@@ -84,15 +85,41 @@ func FolderMinCells(f *Item) (w, h int) {
 	return iw + minWidthPadCells, ih + configdoc.MinHeightChromeCells
 }
 
+// KeptBox is a tab-level folder's stored open box (W×H) and the minimum it was stored with (MinW×MinH,
+// FolderMinCells), for the Task 41 rule: a folder stored below its minimum may stay at that box while the save
+// doesn't raise that minimum (Task 32; released 3.1's rule, configdoc keptSmall).
+type KeptBox struct {
+	W, H, MinW, MinH int
+}
+
+// KeptBoxOf is tab-level folder f's open box and minimum, as it is now.
+func KeptBoxOf(f *Item) KeptBox {
+	mw, mh := FolderMinCells(f)
+	return KeptBox{W: f.Placement.W, H: f.Placement.H, MinW: mw, MinH: mh}
+}
+
+// TabFolderBoxes is every tab-level folder's open box and minimum in d (KeptBoxOf), by id.
+func TabFolderBoxes(d *Dashboard) map[string]KeptBox {
+	out := map[string]KeptBox{}
+	for _, t := range d.Tabs {
+		for _, it := range t.Items {
+			if it != nil && it.Folder != nil && it.Placement != nil {
+				out[it.ID] = KeptBoxOf(it)
+			}
+		}
+	}
+	return out
+}
+
 // box is a tab-level item's cells.
 type box struct {
 	it         *Item
 	x, y, w, h int
 }
 
-// checkLayout checks the layout rules above. kept is the stored open box of each tab-level folder (by
-// id), for the Task 41 rule; nil for a dashboard with nothing stored.
-func checkLayout(d *Dashboard, c *checker, kept map[string]Placement) {
+// checkLayout checks the layout rules above. kept is the stored open box and minimum of each tab-level
+// folder (by id), for the Task 41 rule; nil for a dashboard with nothing stored.
+func checkLayout(d *Dashboard, c *checker, kept map[string]KeptBox) {
 	for _, t := range d.Tabs {
 		if t == nil {
 			continue
@@ -192,8 +219,9 @@ func checkOneOpen(t *Tab, f *Item, c *checker) {
 }
 
 // checkFolderMinimum: a tab-level folder's open box is at least its minimum, unless it was stored at
-// that same box (Task 41: refused only when this save made it so).
-func checkFolderMinimum(t *Tab, f *Item, c *checker, kept map[string]Placement) {
+// that same box and this save didn't raise its minimum either way (Task 41: refused only when this save made it
+// so; Task 32: contents that need more room at the stored box made it so too, as released 3.1 refused it).
+func checkFolderMinimum(t *Tab, f *Item, c *checker, kept map[string]KeptBox) {
 	p := f.Placement
 	if p.W == 0 {
 		return
@@ -202,7 +230,7 @@ func checkFolderMinimum(t *Tab, f *Item, c *checker, kept map[string]Placement) 
 	if p.W >= mw && p.H >= mh {
 		return
 	}
-	if k, ok := kept[f.ID]; ok && k.W == p.W && k.H == p.H {
+	if k, ok := kept[f.ID]; ok && k.W == p.W && k.H == p.H && mw <= k.MinW && mh <= k.MinH {
 		return
 	}
 	// One sentence, plain words with no grid sizes (owner K2; controller, 2026-12-01): the sizes are in the detail.

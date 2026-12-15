@@ -126,20 +126,20 @@ func DuplicateDashboard(ctx context.Context, db *sql.DB, srcID string, makeCopy 
 		}
 		d := src.Dashboard
 		srcPos := d.Position
-		boxes := map[*Item]Placement{}
+		boxes := map[*Item]KeptBox{}
 		for _, t := range d.Tabs {
 			for _, it := range t.Items {
 				if it.Folder != nil && it.Placement != nil {
-					boxes[it] = *it.Placement
+					boxes[it] = KeptBoxOf(it)
 				}
 			}
 		}
 		if err := makeCopy(d, index); err != nil {
 			return err
 		}
-		kept := map[string]Placement{}
-		for it, p := range boxes {
-			kept[it.ID] = p
+		kept := map[string]KeptBox{}
+		for it, k := range boxes {
+			kept[it.ID] = k
 		}
 		d.Revision, d.Position = 1, 0
 		s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{},
@@ -226,7 +226,7 @@ func SaveAsNewDashboard(ctx context.Context, db *sql.DB, d *Dashboard, place fun
 			}
 		}
 		keep := keptChoices{links: map[string]Link{}, pictures: map[string]bool{}}
-		copyKept := map[string]Placement{}
+		copyKept := map[string]KeptBox{}
 		if src != nil {
 			k := keptIn(src)
 			for old, l := range k.links {
@@ -238,7 +238,7 @@ func SaveAsNewDashboard(ctx context.Context, db *sql.DB, d *Dashboard, place fun
 			for _, t := range src.Tabs {
 				for _, it := range t.Items {
 					if id, ok := fresh[it.ID]; ok && it.Folder != nil && it.Placement != nil {
-						copyKept[id] = *it.Placement
+						copyKept[id] = KeptBoxOf(it)
 					}
 				}
 			}

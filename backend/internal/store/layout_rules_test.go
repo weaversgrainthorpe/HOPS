@@ -88,6 +88,55 @@ func TestFolderBelowMinimumKeptWhenUnchanged(t *testing.T) {
 	}
 }
 
+// A folder stored below its minimum and saved at that same box with contents that need more room (its contents
+// size raised) is refused in the same words, and nothing is stored: the save made it worse (Task 32; released
+// 3.1's rule, configdoc keptSmall). Saved at that box with contents that need less room (still more than the
+// box), it is kept; resized to its new minimum, it saves.
+func TestFolderBelowMinimumRefusedWhenMinimumRaised(t *testing.T) {
+	db := created(t)
+	d := sample()
+	mustSave(t, db, d, 0)
+	f := d.Tabs[0].Items[2]
+	mw, mh := FolderMinCells(f)
+	f.Folder.ContentSize = "large"
+	lw, lh := FolderMinCells(f)
+	f.Folder.ContentSize = "small"
+	sw, sh := FolderMinCells(f)
+	f.Folder.ContentSize = ""
+	if lw <= mw && lh <= mh {
+		t.Fatalf("Large contents need %d×%d, not more than %d×%d: the test needs a bigger minimum", lw, lh, mw, mh)
+	}
+	if sw > mw || sh > mh || (sw == mw && sh == mh) || sw < 2 {
+		t.Fatalf("Small contents need %d×%d, not less than %d×%d: the test needs a smaller minimum", sw, sh, mw, mh)
+	}
+	w := sw - 1 // below both minimums, as old data might be
+	if _, err := db.Exec(`UPDATE folders SET open_w = ? WHERE item_id = 'f'`, w); err != nil {
+		t.Fatal(err)
+	}
+	f.Placement.W = w
+	before := dump(t, db)
+	f.Folder.ContentSize = "large"
+	var r *Refusal
+	_, err := SaveDashboard(bg, db, d, 1)
+	if !errors.As(err, &r) || len(r.Problems) != 1 || r.Problems[0].Where != `the folder "F" on the "One" tab` ||
+		r.Problems[0].Rule != "it is smaller than its contents need; make it bigger (in edit mode, drag its handles, or right-click it and choose Make this folder big enough), then save again" {
+		t.Fatalf("raised minimum at the stored box: got %v, want the folder refused as too small", err)
+	}
+	if want := fmt.Sprintf("%d×14 cells; the least is %d×%d", w, lw, lh); r.Detail() != want {
+		t.Errorf("detail %q, want %q", r.Detail(), want)
+	}
+	if after := dump(t, db); after != before {
+		t.Errorf("the refused save changed what is stored:\n%s", after)
+	}
+	// Contents that need less room, at the stored box: kept.
+	f.Folder.ContentSize = "small"
+	mustSave(t, db, d, 1)
+	// Made big enough for Large: saved.
+	f.Folder.ContentSize = "large"
+	f.Placement.W, f.Placement.H = lw, max(lh, f.Placement.H)
+	mustSave(t, db, d, 2)
+}
+
 // The model's copy of the open-folder minimum passes the shared case file, in the wire form (the same file the
 // browser's twin passes).
 func TestFolderMinimumSharedCases(t *testing.T) {

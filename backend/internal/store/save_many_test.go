@@ -156,7 +156,7 @@ func TestSaveDashboardsKeepsACopiedSmallFolder(t *testing.T) {
 	f.ID, f.Folder.Items[0].ID, f.Folder.Items[1].ID = "f2", "n2", "c2"
 	f.Placement = &Placement{X: 4, Y: 4, W: 3, H: 3}
 	dst.Tabs[0].Items = append(dst.Tabs[0].Items, f)
-	if _, err := SaveDashboards(bg, db, MoveOrCopy, []Write{{Dashboard: dst, Base: 1, CopyKept: map[string]Placement{"f2": {W: 3, H: 3}}}},
+	if _, err := SaveDashboards(bg, db, MoveOrCopy, []Write{{Dashboard: dst, Base: 1, CopyKept: map[string]KeptBox{"f2": KeptBoxOf(f)}}},
 		[]IDRevision{{ID: "d", Revision: 1}}); err != nil {
 		t.Fatalf("a copied small folder: %v", err)
 	}

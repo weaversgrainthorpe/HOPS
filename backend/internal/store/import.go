@@ -899,14 +899,7 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 			d.Name, d.Path, d.Position = p.name, p.path, 0 // a new one goes last (the save's rule)
 		}
 		d.Revision = 0
-		boxes := map[string]Placement{}
-		for _, t := range d.Tabs {
-			for _, it := range t.Items {
-				if it != nil && it.Folder != nil && it.Placement != nil {
-					boxes[it.ID] = *it.Placement
-				}
-			}
-		}
+		boxes := TabFolderBoxes(d)
 		// The file's dashboards were stored so: a folder kept below a minimum wider than the tab (the others were
 		// made big enough, above) and a link tile kept with no address stay so, as in the HOPS they came from (as a
 		// duplicate). Every address is checked as a new one is:

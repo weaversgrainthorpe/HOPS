@@ -147,7 +147,7 @@ const reloadAndRetry = "reload the page and make the change again"
 func CheckDashboard(d *Dashboard) error { return checkDashboard(d, nil) }
 
 // checkDashboardWith is checkDashboard where what may stays as it is (keptChoices).
-func checkDashboardWith(d *Dashboard, kept map[string]Placement, choices keptChoices) error {
+func checkDashboardWith(d *Dashboard, kept map[string]KeptBox, choices keptChoices) error {
 	return (&checker{kept: choices}).dashboardAll(d, kept)
 }
 
@@ -158,13 +158,13 @@ func addressRule(what string) string {
 		"name or address; javascript: and data: addresses are refused"
 }
 
-// checkDashboard is CheckDashboard; kept is the stored open box of each tab-level folder, for the
+// checkDashboard is CheckDashboard; kept is the stored open box and minimum of each tab-level folder, for the
 // layout rule that keeps a folder left at the size it was stored (layout_rules.go).
-func checkDashboard(d *Dashboard, kept map[string]Placement) error {
+func checkDashboard(d *Dashboard, kept map[string]KeptBox) error {
 	return (&checker{}).dashboardAll(d, kept)
 }
 
-func (c *checker) dashboardAll(d *Dashboard, kept map[string]Placement) error {
+func (c *checker) dashboardAll(d *Dashboard, kept map[string]KeptBox) error {
 	if d == nil {
 		c.add("the dashboard", "there is no dashboard to save; "+reloadAndRetry, "nil dashboard")
 		return c.err()

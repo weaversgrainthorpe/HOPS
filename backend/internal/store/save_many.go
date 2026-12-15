@@ -42,7 +42,7 @@ func (c TwoWayChange) Failed() string {
 type Write struct {
 	Dashboard *Dashboard
 	Base      int64
-	CopyKept  map[string]Placement
+	CopyKept  map[string]KeptBox
 }
 
 // SaveDashboards stores several dashboards in ONE transaction, all or nothing (design §4.3: Move to, Copy to and
@@ -122,7 +122,7 @@ func saveManyTx(ctx context.Context, db *sql.DB, writes []Write, unchanged []IDR
 	// What every one of them holds now, before anything is written: what may stay as it is wherever it lands, the
 	// tab-level folders' stored boxes, and each tile's status result with what it is a result of.
 	keep := keptChoices{links: map[string]Link{}, pictures: map[string]bool{}}
-	kept := map[string]Placement{}
+	kept := map[string]KeptBox{}
 	storedLinks := map[string]*Link{}
 	storedOn := map[string]string{}
 	for _, w := range writes {
@@ -134,12 +134,8 @@ func saveManyTx(ctx context.Context, db *sql.DB, writes []Write, unchanged []IDR
 			return nil, failure(saveFailed, "reading the stored copy", err)
 		}
 		keep = keep.with(keptIn(t.Dashboard))
-		for _, tab := range t.Dashboard.Tabs {
-			for _, it := range tab.Items {
-				if it.Folder != nil && it.Placement != nil {
-					kept[it.ID] = *it.Placement
-				}
-			}
+		for id, k := range TabFolderBoxes(t.Dashboard) {
+			kept[id] = k
 		}
 		t.Dashboard.Walk(func(_ *Tab, _ []*Item, it *Item) {
 			storedOn[it.ID] = w.Dashboard.ID
@@ -161,7 +157,7 @@ func saveManyTx(ctx context.Context, db *sql.DB, writes []Write, unchanged []IDR
 		return nil, err
 	}
 	for _, w := range writes {
-		boxes := map[string]Placement{}
+		boxes := map[string]KeptBox{}
 		for id, p := range kept {
 			boxes[id] = p
 		}
