@@ -155,20 +155,20 @@ func TestImport_V31BoundsCheckedBeforeUpgrade(t *testing.T) {
 
 // Review Focus 1: a 3.1 page left open after the server upgraded saves with
 // layoutVersion 2. It is refused with 409 (reload), and nothing is written,
-// so nothing is doubled twice or stored at the old scale.
+// so nothing is doubled twice or stored at the old scale. On the tables: the 3.1 page's whole body (schema 3,
+// layoutVersion 2, the dashboard as that page read it).
 func TestSave_StaleClientLayout2Refused(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	before := storedDocJSON(t, db)
+	seed(t, db)
+	d := v3Body(t, c, "d1")
+	before := tablesDump(t, db)
 	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]any{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": 2})
-	if code != 409 || resp["error"] != "layout_version_mismatch" {
+	if code != 409 || resp["error"] != "layout_version_mismatch" || resp["detail"] != "HOPS was updated since this page was "+
+		"loaded, so this change was not saved; reload the page, then make the change again." {
 		t.Fatalf("save with layoutVersion 2: %d %v", code, resp)
 	}
-	if storedDocJSON(t, db) != before {
-		t.Error("a refused save changed the stored config")
-	}
+	assertNothingChanged(t, db, before, "a save from a 3.1 page")
 }
 
 // storedDocJSON is the raw stored config row.
@@ -197,9 +197,6 @@ func TestMigrationHint_LayoutUpgrade(t *testing.T) {
 			t.Errorf("hint points at HOPS 2: %q", h)
 		}
 	}
-	router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailLayoutUpgrade})
-	code, resp := newClient(t, router).do("GET", "/api/config", nil)
-	if code != 503 || resp["kind"] != "layout-upgrade" || resp["backupHint"] != up || resp["detail"] != nil {
-		t.Fatalf("GET /api/config: %d %v", code, resp)
-	}
+	// The read while such a start failed is gone with the old start-failure kinds (Task 3.12 b5f part 9): an upgrade
+	// that failed answers every read 503 in its own words (TestGetConfig_MigrationFailed503).
 }
