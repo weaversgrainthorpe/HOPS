@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ZONE_MAP_FILES } from '$lib/settings/zoneMap';
-import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep, dropKeptConfigReads, keepIconFamily } from './swCache';
+import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging } from './swCache';
 
 const res = (ok: boolean, cc?: string) => ({ ok, headers: new Headers(cc ? { 'Cache-Control': cc } : {}) });
 
@@ -53,11 +53,14 @@ describe('isCacheableApiPath / offlineFallbackFor', () => {
   });
   it('keeps the built-in Font Awesome icons a page drew, so its tiles look right offline', () => {
     expect(isCacheableApiPath('/api/icons/iconify/fa6-solid.json')).toBe(true);
+    expect(isCacheableApiPath('/api/icons/dashboard/proxmox.svg')).toBe(true);
   });
-  it('keeps the pictures of yours a page drew, as /icons/ and /backgrounds/ (review 1, finding 12)', () => {
-    expect(isCacheableApiPath('/icons/a.png')).toBe(true);
-    expect(isCacheableApiPath('/pictures/' + 'ab'.repeat(32) + '.png')).toBe(true);
-    expect(isCacheableApiPath('/picturesX')).toBe(false);
+  it('keeps no other /api/icons/ read: HOPS serves no /api/icons/uploaded/, and the rest are admin-only answers', () => {
+    expect(isCacheableApiPath('/api/icons/uploaded/x.png')).toBe(false);
+    expect(isCacheableApiPath('/api/icons/usage')).toBe(false);
+  });
+  it('names only reads under /api/: pictures and other files are the static rules (answerStatic)', () => {
+    for (const p of ['/icons/a.png', '/backgrounds/b.jpg', '/pictures/' + 'ab'.repeat(32) + '.png']) expect(isCacheableApiPath(p)).toBe(false);
   });
   it('never keeps /api/version: it is how the app learns the server is down', () => {
     expect(isCacheableApiPath('/api/version')).toBe(false);
@@ -428,5 +431,89 @@ describe('keepIconFamily', () => {
     await expect(keepIconFamily(new URL(`${D}pigallery2.svg`), async () => { throw new Error('offline'); }, async () => cache)).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+// Phase 3.11 b1: what the service worker does with a same-origin file outside /api/ (not a page). Only an
+// address whose bytes can never change is answered from the kept copy first; every other one asks HOPS first,
+// so a kept copy never stands in for HOPS's own answer (R3).
+describe('answerStatic', () => {
+  const O = 'http://hops.example.lan';
+  const PICTURE = `${O}/pictures/${'ab'.repeat(32)}.png`;
+  function keptCache(kept: Record<string, string> = {}) {
+    const stored = new Map<string, Response>(Object.entries(kept).map(([u, b]) => [u, new Response(b)]));
+    return {
+      stored,
+      put: vi.fn(async (r: Request, res: Response) => void stored.set(r.url, res)),
+      delete: vi.fn(async (r: Request) => stored.delete(r.url)),
+      match: vi.fn(async (r: Request) => stored.get(r.url)?.clone())
+    };
+  }
+  const answer = (cache: ReturnType<typeof keptCache>, url: string, fetcher: (r: Request) => Promise<Response>) => {
+    const req = new Request(url);
+    return answerStatic(req, fetcher, async () => cache, () => cache.match(req));
+  };
+
+  it('names as unchanging only a picture by its fingerprint and the build-versioned files', () => {
+    expect(isUnchanging(new URL(PICTURE).pathname)).toBe(true);
+    expect(isUnchanging('/_app/immutable/chunks/app.1a2b3c.js')).toBe(true);
+    for (const p of ['/pictures/abc.png', '/pictures/' + 'AB'.repeat(32) + '.png', '/pictures/' + 'ab'.repeat(32), '/presets/aurora.jpg',
+      '/icons/a.png', '/backgrounds/b.jpg', '/favicon.png', '/manifest.webmanifest', '/_app/version.json']) {
+      expect(isUnchanging(p), p).toBe(false);
+    }
+  });
+
+  it('a picture by its fingerprint is answered from the kept copy without asking HOPS', async () => {
+    const cache = keptCache({ [PICTURE]: 'kept png' });
+    const fetcher = vi.fn(async () => new Response('server png'));
+    const res = await answer(cache, PICTURE, fetcher);
+    expect(await res.text()).toBe('kept png');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('a picture by its fingerprint not kept yet is read from HOPS and kept', async () => {
+    const cache = keptCache();
+    const res = await answer(cache, PICTURE, async () => new Response('server png'));
+    expect(await res.text()).toBe('server png');
+    expect(await cache.stored.get(PICTURE)!.text()).toBe('server png');
+  });
+
+  it("any other file is HOPS's answer even when a copy is kept, and the copy is refreshed", async () => {
+    for (const path of ['/presets/aurora.jpg', '/favicon.png', '/pictures/abc.png', '/_app/version.json']) {
+      const url = O + path;
+      const cache = keptCache({ [url]: 'old' });
+      const res = await answer(cache, url, async () => new Response('new'));
+      expect(await res.text(), path).toBe('new');
+      expect(res.headers.get(KEPT_HEADER), path).toBeNull();
+      expect(await cache.stored.get(url)!.text(), path).toBe('new');
+    }
+  });
+
+  it('when HOPS cannot be reached, any other file falls back to its kept copy; with none, the offline answer', async () => {
+    const url = `${O}/presets/aurora.jpg`;
+    const offline = async () => { throw new TypeError('Failed to fetch'); };
+    const res = await answer(keptCache({ [url]: 'kept' }), url, offline);
+    expect(await res.text()).toBe('kept');
+    const none = await answer(keptCache(), url, offline);
+    expect(none.status).toBe(503);
+  });
+
+  it("HOPS's 404 for any other file is passed on and drops its kept copy", async () => {
+    const url = `${O}/presets/gone.jpg`;
+    const cache = keptCache({ [url]: 'old' });
+    const res = await answer(cache, url, async () => new Response('not found', { status: 404 }));
+    expect(res.status).toBe(404);
+    expect(cache.stored.has(url)).toBe(false);
+  });
+
+  it('a no-store or private answer is passed on, never kept, and drops the copy kept earlier', async () => {
+    for (const cc of ['no-store', 'private']) {
+      const url = `${O}/favicon.png`;
+      const cache = keptCache({ [url]: 'old' });
+      const res = await answer(cache, url, async () => new Response('fresh', { headers: { 'Cache-Control': cc } }));
+      expect(await res.text(), cc).toBe('fresh');
+      expect(cache.put, cc).not.toHaveBeenCalled();
+      expect(cache.stored.has(url), cc).toBe(false);
+    }
   });
 });

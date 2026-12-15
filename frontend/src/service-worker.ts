@@ -4,35 +4,40 @@
 /// <reference lib="webworker" />
 
 import { build, files, version } from '$service-worker';
-import { isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, networkOrKept, fetchAndKeep, precacheList, shellRequest, isAppShell, KEPT_WAIT_MS, SHELL_PATH, keepIconFamily } from '$lib/utils/swCache';
+import { isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, networkOrKept, fetchAndKeep, precacheList, shellRequest, isAppShell, KEPT_WAIT_MS, SHELL_PATH, keepIconFamily, answerStatic } from '$lib/utils/swCache';
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 
 // HOPS PWA service worker.
 //
-// What we cache:
-//   - The SvelteKit build output (JS, CSS, fonts) and the HTML page — the SPA shell.
-//   - Static files (favicons, icons, backgrounds) referenced from /static.
-//   - /api/config, its ?dashboard= form and /api/config/dashboard/… — the
-//     dashboard data. When offline, the last-seen dashboard layout still
-//     renders (an index-plus-one read with no copy falls back to the whole
-//     config's copy). A kept answer is marked (KEPT_HEADER), so the app can
-//     say what it is showing and read again once the server answers. On a
-//     slow link the same marked copy answers a config read still running
-//     after KEPT_WAIT_MS, before the app's own limit gives the read up; the
-//     read carries on and refreshes the copy. With no copy it just keeps
-//     waiting.
-//   - The dashboard's tile icons — so tiles look right offline rather than
-//     going blank.
+// What we keep, and when a kept copy answers:
+//   - The page itself (the SPA shell), the SvelteKit build and the files in /static, at install, in a cache
+//     named after this build (precacheList: a few large files only once they are used). A new build starts
+//     new caches and deletes the old ones.
+//   - Files whose bytes can never change (isUnchanging): your pictures, named by their fingerprint
+//     (/pictures/<sha256>.<ext>), and SvelteKit's build-versioned files (/_app/immutable/). The kept copy
+//     answers first; HOPS is asked only when there is none.
+//   - Every other same-origin file (the built-in backgrounds under /presets/, favicons, the app's other
+//     files): HOPS is asked first, every time (answerStatic). Its answer is what the page gets; a 404
+//     drops the kept copy; a no-store or private answer is never kept. The kept copy answers only when
+//     HOPS can't be reached, marked as every kept answer is (the page looks at the mark only on the
+//     dashboard data, below: a kept picture or file is no reason for the "saved copy" banner).
+//   - /api/config, its ?dashboard= form and /api/config/dashboard/… — the dashboard data — and the
+//     built-in icons (/api/icons/dashboard/, /api/icons/iconify/): HOPS first, the kept copy when it
+//     can't be reached. When offline, the last-seen dashboard layout still renders (an index-plus-one read with no copy falls
+//     back to the whole config's copy). A kept answer is marked (KEPT_HEADER), so the app can say what
+//     it is showing and read again once the server answers. On a slow link the same marked copy answers
+//     a config read still running after KEPT_WAIT_MS, before the app's own limit gives the read up; the
+//     read carries on and refreshes the copy. With no copy it just keeps waiting.
 //
-// What we don't cache:
+// What we don't keep:
 //   - Auth calls (/api/auth/*) — stale auth is worse than no auth.
 //   - /api/version — the app's reachability probe. A kept copy would say the
 //     server is up when it isn't, and old data would show with no banner.
 //   - Status checks (/api/status/* and the batch /api/status?id=…) — would freeze indicators at last
 //     known state, which the UI already does via the navigator.onLine
 //     hook on top of the SW, so the SW staying out of the way is right.
-//   - Anything mutating (POST/PUT/DELETE) — let those fail loudly when
-//     offline so the user knows the change didn't go through.
+//   - Every other /api/ read, and anything mutating (POST/PUT/DELETE) — let those
+//     fail loudly when offline so the user knows the change didn't go through.
 //
 // Navigation (HTML) requests get the SPA shell when offline, so deep links
 // like /my-dashboard still work — client-side routing takes over once the
@@ -120,21 +125,6 @@ sw.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3) Static assets — cache-first, fall through to network.
-  event.respondWith(
-    (async () => {
-      const cached = await caches.match(request);
-      if (cached) return cached;
-      try {
-        const fresh = await fetch(request);
-        if (fresh.ok) {
-          const cache = await caches.open(RUNTIME);
-          cache.put(request, fresh.clone());
-        }
-        return fresh;
-      } catch {
-        return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
-      }
-    })(),
-  );
+  // 3) Other files — the kept copy first only for bytes that never change; otherwise HOPS first (answerStatic).
+  event.respondWith(answerStatic(request, (r) => fetch(r), () => caches.open(RUNTIME), () => caches.match(request)));
 });

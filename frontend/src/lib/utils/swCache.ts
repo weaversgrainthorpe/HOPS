@@ -36,14 +36,47 @@ export function isCacheableApiPath(pathname: string): boolean {
     pathname === '/api/config' ||
     pathname.startsWith('/api/config/dashboard/') ||
     pathname.startsWith('/api/icons/dashboard/') ||
-    pathname.startsWith('/api/icons/iconify/') ||
-    pathname.startsWith('/api/icons/uploaded/') ||
-    pathname.startsWith('/icons/') ||
-    pathname.startsWith('/backgrounds/') ||
-    // The admin's own icons and backgrounds by fingerprint (data rework phase 3.1), kept as /icons/ and
-    // /backgrounds/ are, so they still show offline.
-    pathname.startsWith('/pictures/')
+    pathname.startsWith('/api/icons/iconify/')
   );
+}
+
+/**
+ * A picture of yours, named by its fingerprint (`/pictures/<sha256>.<ext>`, design §4.6): a replaced picture has a
+ * new address, so the bytes at this one never change.
+ */
+const FINGERPRINTED_PICTURE = /^\/pictures\/[0-9a-f]{64}\.[a-z0-9]+$/;
+
+/** SvelteKit's build files, named after their contents by each build. */
+const BUILD_VERSIONED = '/_app/immutable/';
+
+/** Whether the bytes at this address can never change, so a kept copy may answer before HOPS is asked. */
+export function isUnchanging(pathname: string): boolean {
+  return FINGERPRINTED_PICTURE.test(pathname) || pathname.startsWith(BUILD_VERSIONED);
+}
+
+/**
+ * The service worker's answer for a same-origin file outside /api/ (not a page). One whose bytes can never change
+ * (isUnchanging) is answered from its kept copy when there is one. Every other one (the built-in backgrounds,
+ * favicons, the app's other files) asks HOPS first, as the config reads do (fetchAndKeep, networkOrKept): HOPS's
+ * answer is what the page gets, a 404 drops the kept copy, a no-store or private answer is never kept, and the kept
+ * copy (marked, as every kept answer is) is used only when HOPS can't be reached (R3).
+ */
+export async function answerStatic(
+  request: Request,
+  fetcher: (request: Request) => Promise<Response>,
+  openCache: () => Promise<KeepCache>,
+  keptCopy: () => Promise<Response | undefined>
+): Promise<Response> {
+  if (isUnchanging(new URL(request.url).pathname)) {
+    let kept: Response | undefined;
+    try {
+      kept = await keptCopy();
+    } catch (e) {
+      console.warn('HOPS could not read its kept copy of a file; it asks HOPS for it instead', e);
+    }
+    if (kept) return kept;
+  }
+  return networkOrKept(fetchAndKeep(request, fetcher, openCache), keptCopy, null);
 }
 
 /** The kept reads that hold the dashboards, as opposed to the kept icons and backgrounds. */
@@ -207,7 +240,7 @@ export async function dropGoneDashboardCopies(cache: KeepCache, fresh: Set<strin
  * so networkOrKept answers from the kept copy rather than handing the app a body that then fails.
  * A copy that can't be kept drops the older one, so a later outage can never show a copy older
  * than the last one seen; the app still gets its answer. A no-store or private answer (a
- * signed-in admin's) is never kept and drops any copy kept earlier, and so does a 404 for a config read.
+ * signed-in admin's) is never kept and drops any copy kept earlier, and so does a 404.
  * A fresh config answer also drops the kept copies of dashboards it no longer lists (dropGoneDashboardCopies).
  */
 export async function fetchAndKeep(
@@ -247,9 +280,9 @@ export async function fetchAndKeep(
     }
     return answer();
   }
-  // A no-store answer, or a dashboard HOPS says isn't there (404: deleted, or Admin only to this viewer):
-  // the copy kept earlier goes.
-  if (fresh.ok || (fresh.status === 404 && isKeptConfigRead(new URL(request.url).pathname))) {
+  // A no-store answer, or a read HOPS says isn't there (404: a dashboard deleted, or Admin only to this viewer; a
+  // file gone): the copy kept earlier goes.
+  if (fresh.ok || fresh.status === 404) {
     try {
       await (await openCache()).delete(request);
     } catch (e) {
