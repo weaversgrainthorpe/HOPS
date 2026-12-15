@@ -26,7 +26,7 @@ func TestIconUploadOverCapRefusedBeforeDecode(t *testing.T) {
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "too large") || !strings.Contains(w.Body.String(), "2048") {
 		t.Fatalf("over-cap icon: %d %s", w.Code, w.Body.String())
 	}
-	if _, err := checkImageHeader(pngClaiming(t, 3000, 3000)); err != nil {
+	if _, err := store.CheckImageHeader(pngClaiming(t, 3000, 3000)); err != nil {
 		t.Fatalf("3000×3000 must still pass the background cap: %v", err)
 	}
 	// At the cap it is accepted (a real 2048×2048 image).

@@ -757,34 +757,6 @@ func TestBackupsTablesUncheckedBackupIsSaid(t *testing.T) {
 	}
 }
 
-// The daily clean-up is the tables' alone: the old code's clean-up (which knows no pin of the tables and works in
-// the same backups folder) never runs beside it, even once it is free to: with the old number at 1 and the
-// tables' at 100, every backup and its file are still there afterwards.
-func TestBackupsTablesDailyCleanupNeverRunsTheOldOne(t *testing.T) {
-	r, _, db := tablesInstall(t, "v2_basic.v31.json")
-	r.backups.SetKeep(func() store.BackupKeep { return store.BackupKeep{Count: 100} })
-	var names []string
-	for range 4 {
-		made, err := r.backups.Make(t.Context(), store.BackupStartup, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		names = append(names, made.Backup.FileName)
-	}
-	r.backupManager.SetRetention(func() database.RetentionPolicy { return database.RetentionPolicy{Count: 1} })
-	r.backupManager.SetCleanupWait(time.Time{})
-	r.backupCleanupOnce()
-	dir := filepath.Join(r.config.DataDir, "backups")
-	for _, n := range names {
-		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
-			t.Fatalf("the daily clean-up deleted %s, which the tables keep: %v", n, err)
-		}
-	}
-	if n := tableCount(t, db, `SELECT count(*) FROM backups WHERE reason = 'startup'`); n < 4 {
-		t.Fatalf("%d start-up backups listed", n)
-	}
-}
-
 // Task 172 (R3.5 MUST): a new install's automatic clean-ups don't wait; an upgrade that moved 3.0/3.1's three
 // backup settings to one number makes the first one wait a day after it, and Settings › Backups says until when.
 func TestBackupsTablesFirstCleanUpWaitsADayOnlyAfterTheMove(t *testing.T) {

@@ -1,157 +1,91 @@
 package api
 
 import (
-	"bytes"
-	"compress/gzip"
-	"database/sql"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"syscall"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Backups never fail silently: a restore or factory reset that cannot take
-// its safety backup first is refused with a reason the UI shows; a failed
-// automatic backup (startup, before a save) and a rotation that cannot
-// delete old backups become a visible admin notice, until fixed.
+// Backups never fail silently, on the backups table: a failed automatic backup is a visible admin notice until a
+// backup works, a name that isn't a backup's is refused on every action, and a restore without a usable new admin
+// password is refused saying why. (The safety backup before a restore: TestBackupsTablesRestoreIsRefusedWhenTheSafetyBackupFails;
+// a clean-up that can't delete: TestBackupsTablesCleanupFailureIsSaid; the backup before a change: TestTablesPictureWritesSayNoBackup.)
 
-// backupsOf creates a backup and returns the router's backups dir and its
-// (shared) manager, for injecting failures.
-func backupsOf(t *testing.T, c *apiClient) (string, *database.BackupManager, string) {
+// restoreBody is a restore's request: the new admin password (Task 187).
+var restoreBody = map[string]interface{}{"password": "restored-pass"}
+
+// backupFailedNotice is the signed-in admin's notice of a backup that failed, or nil.
+func backupFailedNotice(t *testing.T, h http.Handler, session string) map[string]any {
 	t.Helper()
-	code, resp := c.do("POST", "/api/backups", map[string]string{"reason": "manual"})
-	if code != 200 {
-		t.Fatalf("create backup: %d %v", code, resp)
-	}
-	p, _ := resp["path"].(string)
-	dir := filepath.Dir(p)
-	bm := database.SharedBackupManager(filepath.Join(filepath.Dir(dir), "hops.db"))
-	t.Cleanup(func() { bm.SetFailureHooks(database.FailureHooks{}) })
-	return dir, bm, filepath.Base(p)
-}
-
-func failReason(reason string) database.FailureHooks {
-	return database.FailureHooks{Create: func(r string) error {
-		if r == reason {
-			return fmt.Errorf("simulated disk full: %w", syscall.ENOSPC)
-		}
-		return nil
-	}}
-}
-
-func backupNotice(t *testing.T, c *apiClient) map[string]interface{} {
-	t.Helper()
-	for _, n := range noticesOf(t, getView(t, c)) {
-		if id, _ := n["id"].(string); strings.HasPrefix(id, "backup-") {
+	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
+	list, _ := body["notices"].([]any)
+	for _, raw := range list {
+		if n, ok := raw.(map[string]any); ok && strings.HasPrefix(fmt.Sprint(n["id"]), "backup-backup-failed") {
 			return n
 		}
 	}
 	return nil
 }
 
-func TestRestoreRefusedWithoutSafetyBackup(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	_, bm, name := backupsOf(t, c)
-	bm.SetFailureHooks(failReason("pre-restore"))
-
-	code, resp := c.do("POST", "/api/backups/"+name, restoreBody)
-	if code != http.StatusInternalServerError {
-		t.Fatalf("want 500, got %d %v", code, resp)
+// A backup at start that failed is a sticky warning for the admin, with its reason in plain words and its time; a
+// visitor never sees it, it can't be dismissed, and it goes once a backup works.
+func TestStartupBackupFailureNotice(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	r.backups.SetHooks(store.BackupHooks{Create: func(reason string) error {
+		if reason == store.BackupStartup {
+			return fmt.Errorf("simulated disk full: %w", syscall.ENOSPC)
+		}
+		return nil
+	}})
+	if _, err := r.backups.Make(t.Context(), store.BackupStartup, ""); err == nil {
+		t.Fatal("the start-up backup didn't fail")
 	}
-	msg, _ := resp["error"].(string)
-	if !strings.HasPrefix(msg, "Couldn't take a safety backup first, so nothing was restored: the disk is full") || strings.Contains(msg, "no space left") {
-		t.Fatalf("message: %q", msg)
+	n := backupFailedNotice(t, h, session)
+	if n == nil {
+		t.Fatal("no notice for the failed start-up backup")
 	}
-	if _, err := os.Stat(database.PendingRestorePath(filepath.Join(filepath.Dir(filepath.Dir(bmDir(t, c))), "hops.db"))); !os.IsNotExist(err) {
-		t.Fatal("a refused restore was staged")
+	text := fmt.Sprint(n["text"])
+	if !strings.Contains(text, "when HOPS started") || !strings.Contains(text, "the disk is full") || strings.Contains(text, "simulated") ||
+		n["level"] != "warning" || n["sticky"] != true {
+		t.Fatalf("the notice lacks what, why or its level: %v", n)
 	}
-	// The failed safety backup is also a visible admin notice.
-	n := backupNotice(t, c)
-	if n == nil || !strings.Contains(n["text"].(string), "nothing was restored") || n["sticky"] != true {
-		t.Fatalf("no sticky notice for the failed safety backup: %v", n)
+	// Never shown to a visitor (GET /api/config is public).
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+	if strings.Contains(w.Body.String(), "when HOPS started") {
+		t.Fatal("the backup notice reached a visitor")
 	}
-}
-
-func bmDir(t *testing.T, c *apiClient) string {
-	t.Helper()
-	_, resp := c.do("GET", "/api/backups", nil)
-	l, _ := resp["backups"].([]interface{})
-	if len(l) == 0 {
-		t.Fatal("no backups")
+	// It can't be dismissed (it stays until a backup works)…
+	if code, _ := send(t, h, http.MethodPost, "/api/notices/"+fmt.Sprint(n["id"])+"/dismiss", nil, session, csrf); code == http.StatusOK {
+		t.Fatal("a backup-failure notice was dismissed")
 	}
-	return l[0].(map[string]interface{})["path"].(string)
-}
-
-func TestRestoreRefusedWithUnwritableBackupsDir(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
+	if backupFailedNotice(t, h, session) == nil {
+		t.Fatal("the notice went without a backup that worked")
 	}
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	dir, _, name := backupsOf(t, c)
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
+	// …and goes once one does.
+	r.backups.SetHooks(store.BackupHooks{})
+	if code, b := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": "by-you"}, session, csrf); code != http.StatusOK {
+		t.Fatalf("create: %d %v", code, b)
 	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-	code, resp := c.do("POST", "/api/backups/"+name, restoreBody)
-	msg, _ := resp["error"].(string)
-	if code != 500 || !strings.HasPrefix(msg, "Couldn't take a safety backup first, so nothing was restored") {
-		t.Fatalf("got %d %q", code, msg)
+	if n := backupFailedNotice(t, h, session); n != nil {
+		t.Fatalf("the notice stayed after a backup that worked: %v", n)
 	}
 }
 
-func TestRestoreStagesAndRequestsRestart(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	dir, _, name := backupsOf(t, c)
-	code, resp := c.do("POST", "/api/backups/"+name, restoreBody)
-	if code != 200 || resp["restarting"] != true {
-		t.Fatalf("restore: %d %v", code, resp)
-	}
-	// The page waits for /api/health to answer with another boot id (Task 62).
-	_, health := c.do("GET", "/api/health", nil)
-	if id, _ := resp["bootId"].(string); id == "" || id != health["bootId"] {
-		t.Fatalf("restore answered boot id %v, want this start's %v", resp["bootId"], health["bootId"])
-	}
-	if _, err := os.Stat(database.PendingRestorePath(filepath.Join(filepath.Dir(dir), "hops.db"))); err != nil {
-		t.Fatalf("restore not staged: %v", err)
-	}
-}
-
-func TestRestoreRefusesNonHOPSBackup(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	dir, _, _ := backupsOf(t, c)
-	bad := "hops-backup-2026-01-01_00-00-00_manual.db"
-	if err := os.WriteFile(filepath.Join(dir, bad), []byte("plain text, not sqlite"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	code, resp := c.do("POST", "/api/backups/"+bad, restoreBody)
-	msg, _ := resp["error"].(string)
-	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, "not a HOPS backup") || !strings.Contains(msg, "nothing was restored") {
-		t.Fatalf("got %d %q", code, msg)
-	}
-}
-
+// A name that isn't a backup's (another file, a path) is refused on restore, pin and delete; one shaped like a
+// backup's that no backup has is "no longer there".
 func TestBackupNamesValidatedOnRestoreAndDelete(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	backupsOf(t, c)
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	if code, b := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": "by-you"}, session, csrf); code != http.StatusOK {
+		t.Fatalf("create: %d %v", code, b)
+	}
 	for _, p := range []string{
 		"/api/backups/hops.db",
 		"/api/backups/..%2Fhops.db",
@@ -159,219 +93,55 @@ func TestBackupNamesValidatedOnRestoreAndDelete(t *testing.T) {
 		"/api/backups/hops-backup-..%5C..%5Cx.db",
 		"/api/backups/.hops-backup-x.db",
 	} {
-		for _, m := range []string{"POST", "PATCH", "DELETE"} {
-			var body interface{}
-			if m == "PATCH" {
+		for _, m := range []string{http.MethodPost, http.MethodPatch, http.MethodDelete} {
+			var body any = restoreBody
+			if m == http.MethodPatch {
 				body = map[string]bool{"pinned": true}
 			}
-			code, resp := c.do(m, p, body)
-			if code != 400 && code != 404 && code != 301 {
+			code, resp := send(t, h, m, p, body, session, csrf)
+			if code != http.StatusBadRequest && code != http.StatusNotFound && code != http.StatusMovedPermanently {
 				t.Errorf("%s %s: %d %v", m, p, code, resp)
-			}
-			if code == 200 {
-				t.Errorf("%s %s accepted", m, p)
 			}
 		}
 	}
-	code, _ := c.do("POST", "/api/backups/hops-backup-2099-01-01_00-00-00_none.db", restoreBody)
-	if code != 404 {
+	if code, _ := send(t, h, http.MethodPost, "/api/backups/hops-backup-2099-01-01_00-00-00Z_manual.db.gz", restoreBody, session, csrf); code != http.StatusNotFound {
 		t.Errorf("missing backup: %d", code)
 	}
 }
 
-// TestFactoryResetRefusedWithoutSafetyBackup is on the tables: TestResetTablesRefusedWithoutSafetyBackup (phase 3.9 b12r).
-
-func TestStartupBackupFailureNotice(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	_, bm, _ := backupsOf(t, c)
-	bm.SetFailureHooks(failReason("startup"))
-	if _, err := bm.CreateBackupWithDB(db, "startup"); err == nil {
-		t.Fatal("startup backup did not fail")
-	}
-	n := backupNotice(t, c)
-	if n == nil {
-		t.Fatal("no notice for the failed startup backup")
-	}
-	text, _ := n["text"].(string)
-	if !strings.Contains(text, "when HOPS started") || !strings.Contains(text, "the disk is full") || strings.Contains(text, "no space left") || n["level"] != "warning" || n["sticky"] != true {
-		t.Fatalf("notice lacks what/why/level: %v", n)
-	}
-	// It carries the time.
-	if !strings.Contains(text, " at ") {
-		t.Fatalf("notice has no time: %q", text)
-	}
-	// Never shown to a signed-out viewer (GET /api/config is public).
-	req := httptest.NewRequest("GET", "/api/config", nil)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	if strings.Contains(w.Body.String(), "simulated disk full") {
-		t.Fatal("the backup notice leaked to an anonymous viewer")
-	}
-	// It cannot be dismissed (it stays until a backup succeeds)…
-	id := n["id"].(string)
-	if code, _ := c.do("POST", "/api/notices/"+id+"/dismiss", nil); code == 200 {
-		t.Fatal("a backup-failure notice was dismissed")
-	}
-	if backupNotice(t, c) == nil {
-		t.Fatal("notice gone without a successful backup")
-	}
-	// …and goes once one does.
-	bm.SetFailureHooks(database.FailureHooks{})
-	if code, resp := c.do("POST", "/api/backups", map[string]string{"reason": "manual"}); code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	if n := backupNotice(t, c); n != nil {
-		t.Fatalf("notice stayed after a successful backup: %v", n)
-	}
-}
-
-func TestRotationFailureNotice(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	dir, bm, _ := backupsOf(t, c)
-	if code, r := c.do("PUT", "/api/settings/backup.count", map[string]string{"value": "10"}); code != 200 {
-		t.Fatalf("backup.count: %d %v", code, r)
-	}
-	for i := 0; i < 12; i++ {
-		os.WriteFile(filepath.Join(dir, "hops-backup-2020-01-01_00-00-"+twoDigits(i)+"_startup.db"), []byte("x"), 0o644)
-	}
-	bm.SetFailureHooks(database.FailureHooks{Remove: func(string) error { return errors.New("read-only file system") }})
-	if code, resp := c.do("POST", "/api/backups", map[string]string{"reason": "manual"}); code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	n := backupNotice(t, c)
-	if n == nil || !strings.Contains(n["text"].(string), "couldn't delete old backups") || !strings.Contains(n["text"].(string), "HOPS's data folder is read-only") ||
-		!strings.Contains(n["text"].(string), "hops-backup-2020-01-01_00-00-00_startup.db") {
-		t.Fatalf("no rotation notice: %v", n)
-	}
-	// The list carries the problem too, for the Backups dialog.
-	_, resp := c.do("GET", "/api/backups", nil)
-	if probs, _ := resp["problems"].([]interface{}); len(probs) == 0 {
-		t.Fatalf("GET /api/backups has no problems: %v", resp["problems"])
-	}
-}
-
-func twoDigits(i int) string {
-	return string(rune('0'+i/10)) + string(rune('0'+i%10))
-}
-
-func TestPreUpdateBackupFailureStillSavesAndWarns(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	_, bm, _ := backupsOf(t, c)
-	bm.SetFailureHooks(failReason("pre-config-update"))
-	code, resp := v3Put(c, "d1", v3Body(t, c, "d1"), 1)
-	if code != 200 {
-		t.Fatalf("save blocked by a failed backup: %d %v", code, resp)
-	}
-	if w, _ := resp["warning"].(string); !strings.Contains(w, "the disk is full") || strings.Contains(w, "no space left") {
-		t.Fatalf("no warning in the response: %v", resp)
-	}
-	if n := backupNotice(t, c); n == nil || !strings.Contains(n["text"].(string), "saved anyway") {
-		t.Fatalf("no notice for the failed pre-save backup: %v", n)
-	}
-}
-
-func TestManualBackupReasonSanitisedAndReservedRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	code, resp := c.do("POST", "/api/backups", map[string]string{"reason": "pre-v3-migration"})
-	if code != 400 {
-		t.Fatalf("reserved reason: %d %v", code, resp)
-	}
-	code, resp = c.do("POST", "/api/backups", map[string]string{"reason": "../../x y"})
-	if code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	if p, _ := resp["path"].(string); !strings.HasSuffix(p, "_------x-y.db.gz") {
-		t.Fatalf("reason not sanitised: %q", p)
-	}
-}
-
-// A backup holding an index entry for a dashboard is refused where the user can
-// read why, and the live dashboards stay exactly as they are.
-func TestRestoreRefusesPartialDashboard(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	dir, _, name := backupsOf(t, c)
-	raw := plainBackupBytes(t, filepath.Join(dir, name))
-	crafted := "hops-backup-2026-01-01_00-00-00_manual.db"
-	if err := os.WriteFile(filepath.Join(dir, crafted), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cdb, err := sql.Open("sqlite", filepath.Join(dir, crafted))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cdb.Close()
-	if _, err := cdb.Exec(`UPDATE config SET data = '{"schemaVersion":3,"dashboards":[{"id":"x","path":"/x","partial":true}]}' WHERE id = 1`); err != nil {
-		t.Fatal(err)
-	}
-	cdb.Close()
-	_, before := anonJSON(t, router, "/api/config")
-
-	logs := problemLog(t)
-	code, resp := c.do("POST", "/api/backups/"+crafted, restoreBody)
-	msg, _ := resp["error"].(string)
-	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, "nothing was restored") {
-		t.Fatalf("got %d %q", code, msg)
-	}
-	// HOPS's own check's problem is in the log, the refusal in plain words (review 3.6c list r17, R17-2).
-	refusedByTheCheck(t, "restore", msg, logs, `dashboard "x"`)
-	if _, err := os.Stat(database.PendingRestorePath(filepath.Join(filepath.Dir(dir), "hops.db"))); !os.IsNotExist(err) {
-		t.Fatalf("a refused restore was staged: %v", err)
-	}
-	if _, after := anonJSON(t, router, "/api/config"); !reflect.DeepEqual(before, after) {
-		t.Fatal("the live config changed")
-	}
-}
-
-// plainBackupBytes is the backup at path as a plain database's bytes: unpacked
-// when it is stored compressed (Task 187).
-func plainBackupBytes(t *testing.T, path string) []byte {
-	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasSuffix(path, ".gz") {
-		return raw
-	}
-	zr, err := gzip.NewReader(bytes.NewReader(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := io.ReadAll(zr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-// restoreBody is a restore's request: the new admin password (Task 187).
-var restoreBody = map[string]interface{}{"password": "restored-pass"}
-
-// A restore without a usable new admin password is refused, saying why, and
-// nothing is staged (Task 187).
+// A restore without a usable new admin password is refused, saying why, and nothing is staged (Task 187).
 func TestRestoreNeedsANewPassword(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	_, bm, name := backupsOf(t, c)
-	for _, body := range []interface{}{nil, map[string]interface{}{"password": "short"}, map[string]interface{}{"password": strings.Repeat("😀", 19)}} {
-		code, resp := c.do("POST", "/api/backups/"+name, body)
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	_, made := send(t, h, http.MethodPost, "/api/backups", map[string]any{"reason": "by-you"}, session, csrf)
+	name, _ := made["name"].(string)
+	for _, body := range []any{nil, map[string]any{"password": "short"}, map[string]any{"password": strings.Repeat("😀", 19)}} {
+		code, resp := send(t, h, http.MethodPost, "/api/backups/"+name, body, session, csrf)
 		// The owner's words for the rule (2026-11-28): the 72 is bytes, so fewer fit with accents or emoji.
 		if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(resp["error"]), "new admin password of 8 to 72 characters (fewer if it has accents or emoji)") {
 			t.Errorf("body %v: %d %v; want 400 naming the new admin password", body, code, resp)
 		}
-		if bm.PendingRestore() {
+		if r.backups.PendingRestore() {
 			t.Fatalf("body %v: a restore was staged", body)
 		}
+	}
+}
+
+// With no backups open (a start that couldn't use its data), Settings › Backups is told so in plain words (503),
+// never a bare "Internal server error"; Check database says its own.
+func TestNoBackupsOpenIsSaid(t *testing.T) {
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	if r.backups != nil {
+		t.Fatal("setup: this router has backups open")
+	}
+	c := newClient(t, h)
+	for _, p := range []string{"/api/backups", "/api/backups/hops-backup-2099-01-01_00-00-00Z_manual.db.gz"} {
+		if code, resp := c.do(http.MethodGet, p, nil); code != http.StatusServiceUnavailable || resp["error"] != noBackupsText {
+			t.Errorf("GET %s: %d %v", p, code, resp)
+		}
+	}
+	if code, resp := c.do(http.MethodGet, "/api/backups/check", nil); code != http.StatusServiceUnavailable ||
+		!strings.HasPrefix(fmt.Sprint(resp["error"]), "HOPS has no database to check.") {
+		t.Errorf("GET check: %d %v", code, resp)
 	}
 }

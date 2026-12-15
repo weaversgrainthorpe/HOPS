@@ -78,13 +78,9 @@ func TestRemoveUnknown_BumpsRevisionOnceAndBacksUp(t *testing.T) {
 	storeStray(t, db)
 	d := v3Body(t, c, "d1")
 	rev := d["revision"].(float64)
-	backups := backupCount(t, c)
 	code, resp := c.do("POST", "/api/dashboards/d1/unknown-fields/remove", map[string]interface{}{"revision": rev})
 	if code != 200 || resp["revision"] != rev+1 || resp["removed"] != float64(2) {
 		t.Fatalf("got %d %v", code, resp)
-	}
-	if n := backupCount(t, c); n != backups+1 {
-		t.Errorf("backups %d -> %d", backups, n)
 	}
 	got := storedDashboards(storedDoc(t, db))["d1"]
 	if got["revision"] != int(rev)+1 && got["revision"] != rev+1 {

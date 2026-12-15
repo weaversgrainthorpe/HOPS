@@ -259,10 +259,7 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 
 // restoreWaits: a restore is staged, to be applied at the next start.
 func (r *Router) restoreWaits() bool {
-	if r.backups != nil {
-		return r.backups.PendingRestore()
-	}
-	return r.backupManager != nil && r.backupManager.PendingRestore()
+	return r.backups != nil && r.backups.PendingRestore()
 }
 
 // restartDelay is how long after answering a Restart HOPS request the server
@@ -283,8 +280,7 @@ func (r *Router) handleRestart(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	// A waiting restore is applied by this restart and replaces every dashboard: refused, like Restore
-	// itself, while any dashboard is being edited. The restore waiting is the tables' (hops.db.restore-pending);
-	// the old code's manager is only asked on the old path, with no tables open.
+	// itself, while any dashboard is being edited. The restore waiting is the tables' (hops.db.restore-pending).
 	if r.restoreWaits() {
 		if le := r.anyEditLeaseRefusal("Not restarted, so the waiting restore wasn't applied: ", leaseTokenOf(req)); le != nil {
 			writeAPIError(w, le)

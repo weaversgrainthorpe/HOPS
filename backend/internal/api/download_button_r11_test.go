@@ -9,9 +9,9 @@ import (
 )
 
 // Review 3.6c list r10, R10-3: a damaged copy that can't be cleaned for download tells the admin to try the icon-only
-// Download again by its look (database.DownloadButton), on both of its routes.
+// Download again by its look (database.DownloadButton), on its route.
 func TestDamagedCopyDownloadRefusalNamesTheDownArrowButton(t *testing.T) {
-	for _, f := range []string{"db_check.go", "backups_tables.go"} {
+	for _, f := range []string{"backups_tables.go"} {
 		src, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

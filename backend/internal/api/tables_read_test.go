@@ -41,6 +41,13 @@ func tablesInstall(t *testing.T, fixture string) (*Router, http.Handler, *sql.DB
 // tablesInstallCfg is tablesInstall with the bootstrap config changed by tweak first (when not nil).
 func tablesInstallCfg(t *testing.T, fixture string, tweak func(*config.Config)) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
+	return tablesInstallRows(t, fixture, tweak, nil)
+}
+
+// tablesInstallRows is tablesInstallCfg with the settings rows written into hops.db before the router starts
+// (testLiveSettings; a key with rawSettingPrefix is written as it is, past the settings' own checks).
+func tablesInstallRows(t *testing.T, fixture string, tweak func(*config.Config), rows map[string]string) (*Router, http.Handler, *sql.DB) {
+	t.Helper()
 	doc := fixtureDocument(t, fixture)
 	raw, _ := json.Marshal(doc)
 	dir := t.TempDir()
@@ -50,7 +57,7 @@ func tablesInstallCfg(t *testing.T, fixture string, tweak func(*config.Config)) 
 		t.Fatal(err)
 	}
 	cur, _ := json.Marshal(current)
-	r, h, _ := setupTestRouterCfg(t, string(cur), nil, nil, dir, tweak, storeDB)
+	r, h, _ := setupTestRouterCfg(t, string(cur), nil, rows, dir, tweak, storeDB)
 	r.SetStore(storeDB)
 	return r, h, storeDB
 }

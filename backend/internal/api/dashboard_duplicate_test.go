@@ -67,13 +67,9 @@ func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.
 	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusChecksEnabled": false}, 1); code != 200 {
 		t.Fatalf("settings: %d %v", code, r)
 	}
-	n := backupCount(t, c)
 	code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil)
 	if code != 200 {
 		t.Fatalf("duplicate: %d %v", code, resp)
-	}
-	if backupCount(t, c) != n+1 {
-		t.Fatal("duplicate took no pre-update backup")
 	}
 	if resp["name"] != "First (Copy)" || resp["path"] != "/first-copy" || resp["revision"] != float64(1) || resp["layout"] == nil {
 		t.Fatalf("response: %v", resp)
@@ -163,7 +159,6 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	n := backupCount(t, c)
 	if code, r := c.do("POST", "/api/dashboards/ghost/duplicate", nil); code != 404 || !strings.Contains(r["error"].(string), "Not duplicated") {
 		t.Fatalf("missing: %d %v", code, r)
 	}
@@ -184,7 +179,7 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 	logs := logsTo(t)
 	code, r := c.do("POST", "/api/dashboards/d1/duplicate", nil)
 	faultLogged(t, "over the limit", code, r, duplicateFaultText, logs, "tabs")
-	if len(storedDashboards(storedDoc(t, db))) != 1 || backupCount(t, c) != n {
+	if len(storedDashboards(storedDoc(t, db))) != 1 {
 		t.Fatal("a refused duplicate wrote something")
 	}
 }

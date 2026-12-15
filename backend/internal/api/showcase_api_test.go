@@ -53,7 +53,6 @@ func TestDeleteDashboard(t *testing.T) {
 	seed(t, db)
 	addD2(t, db)
 	addShowcase(t, db)
-	n := backupCount(t, c)
 	before := storedRaw(db)
 
 	rejects := []struct {
@@ -73,9 +72,6 @@ func TestDeleteDashboard(t *testing.T) {
 		if rc.want == 409 && (resp["error"] != "conflict" || resp["dashboardId"] != "d2" || resp["currentRevision"] != float64(1)) {
 			t.Fatalf("%s: %v", rc.name, resp)
 		}
-		if backupCount(t, c) != n {
-			t.Fatalf("%s: rejected delete took a backup", rc.name)
-		}
 	}
 	if storedRaw(db) != before {
 		t.Fatal("rejected deletes changed the stored doc")
@@ -84,9 +80,6 @@ func TestDeleteDashboard(t *testing.T) {
 	code, resp := c.do("DELETE", "/api/dashboards/d2?revision=1", nil)
 	if code != 200 || resp["status"] != "ok" {
 		t.Fatalf("delete d2: %d %v", code, resp)
-	}
-	if backupCount(t, c) != n+1 {
-		t.Fatal("accepted delete took no pre-update backup")
 	}
 	// Works for the Showcase (nested folders) too.
 	if code, resp := c.do("DELETE", "/api/dashboards/s1?revision=3", nil); code != 200 {

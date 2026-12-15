@@ -37,18 +37,6 @@ var (
 	backgroundRoutes = pictureRoutes{table: "backgrounds", categories: store.BackgroundCategories, upload: uploadBackground, what: "background"}
 )
 
-// tablesOr serves a route from the tables once they hold the data, else the old code's handler (the routes whose old
-// handlers phase 3.12 b5 hasn't yet removed).
-func (r *Router) tablesOr(tables, old http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, req *http.Request) {
-		if r.storeDB != nil {
-			tables(w, req)
-			return
-		}
-		old(w, req)
-	}
-}
-
 func (r *Router) pictureStore() *store.Pictures {
 	return store.NewPictures(filepath.Join(r.config.DataDir, "pictures"))
 }

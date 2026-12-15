@@ -176,19 +176,3 @@ func (r *Router) handleUploadLimits(w http.ResponseWriter, req *http.Request) {
 		"backup":     r.settings.Int(settings.KeyUploadMaxBytesBackup),
 	})
 }
-
-// archivedPictureLimit is the largest picture of a kind ("icons" or
-// "backgrounds") HOPS takes from inside an import or an uploaded backup: the
-// highest its upload setting can be set to, so a picture HOPS accepted under
-// any setting is never refused when it comes back in a backup or an export.
-// "Largest background" and "Largest icon" govern only the
-// pictures you upload one at a time; the import or backup file's own limit
-// still bounds the whole file.
-func (r *Router) archivedPictureLimit(kind string) int64 {
-	key := settings.KeyUploadMaxBytesBackground
-	if kind == "icons" {
-		key = settings.KeyUploadMaxBytesIcon
-	}
-	def, _ := settings.Lookup(key)
-	return int64(def.Max)
-}

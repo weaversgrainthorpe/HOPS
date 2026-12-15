@@ -24,7 +24,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
@@ -82,7 +81,6 @@ type Router struct {
 	// are picked out; a body sent without its length, up to about twice that
 	// while it is read: discovery.ReadAddresses).
 	fileUploadSlot chan struct{}
-	backupManager  *database.BackupManager
 	startTime      time.Time
 	bootID         string // random per start (GET /api/health): tells a restart from a long uptime
 	discoveryOrch  *discovery.Orchestrator
@@ -208,11 +206,8 @@ func (r *Router) Stop() {
 		close(r.cleanupStop)
 		r.cleanupStop = nil
 	}
-	if r.backupManager != nil {
-		r.backupManager.StopChecks() // a running database check ends before the database closes
-	}
 	if c := r.dbChecks(); c != nil {
-		c.Stop() // the new tables' check too (phase 3.6d)
+		c.Stop() // a running database check ends before the database closes
 	}
 	r.stopLinkScan()
 }
@@ -231,18 +226,15 @@ func (r *Router) dailyBackupCleanup(interval time.Duration, stop <-chan struct{}
 	}
 }
 
-// backupCleanupOnce is one round of the daily clean-up.
+// backupCleanupOnce is one round of the daily clean-up: the clean-up, then the pictures nothing needs any more. What
+// either couldn't do is kept as a fact and shown on Settings › Backups (never only logged). With no backups (a start
+// that couldn't use its data serves only the page that says why) there is nothing to clean up.
 func (r *Router) backupCleanupOnce() {
-	if r.backups != nil {
-		// The backups of the tables: the clean-up, then the pictures nothing needs any more. What either
-		// couldn't do is kept as a fact and shown on Settings › Backups (never only logged). The old
-		// manager's clean-up never runs beside it: both work in the one backups folder, and the old one
-		// knows no pin of the tables, so it would delete files the tables still list.
-		_, _ = r.backups.Rotate(context.Background()) // what it couldn't do is a fact, and logged once there (noteRotation)
-		r.backups.Sweep(context.Background())
-	} else if err := r.backupManager.CleanupOldBackups(); err != nil {
-		slog.Warn("daily backup cleanup could not delete everything", "component", "backup", "error", err)
+	if r.backups == nil {
+		return
 	}
+	_, _ = r.backups.Rotate(context.Background()) // what it couldn't do is a fact, and logged once there (noteRotation)
+	r.backups.Sweep(context.Background())
 }
 
 // RateLimiter provides simple rate limiting for login attempts
@@ -372,24 +364,6 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	// The trusted proxy list, as it was at this start (a change applies after a restart).
 	trustedList := settingsSvc.TrustedProxies()
 
-	// The backup manager is shared with main.go (startup backup, restore at
-	// start), so the failures it records reach the UI.
-	// It is on the database the old code opens (cfg.DBPath): one manager, the same one main.go uses.
-	backupManager := database.SharedBackupManager(cfg.DBPath())
-	backupManager.SetRetention(func() database.RetentionPolicy {
-		count, unusable := settingsSvc.Int(settings.KeyBackupCount), settingUnusable(settingsSvc, settings.KeyBackupCount)
-		return database.RetentionPolicy{Count: count, Unusable: unusableWordsIf(unusable, count)}
-	})
-	// The settings are read, so start-up's hold on the old manager's automatic clean-ups (cmd/hops
-	// openBackupManager) is released, until the tables hold the backups: then it holds for good (SetStore).
-	backupManager.SetCleanupWait(time.Time{})
-
-	// The attic sweep reads what the running app references.
-	backupManager.SetLiveDB(db)
-	// A change to Number of backups kept counts the backups again at once, so
-	// the over-the-number notice appears or goes with it (Task 169, U1).
-	settingsSvc.Subscribe(settings.KeyBackupCount, func() { backupManager.NoteOverNumber() })
-
 	r := &Router{
 		db:               db,
 		migration:        migration,
@@ -402,7 +376,6 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 		lookupLimiter:    NewRateLimiter(lookupPerMinute, time.Minute),
 		lookupSlots:      make(chan struct{}, lookupAtOnce),
 		fileUploadSlot:   make(chan struct{}, 1),
-		backupManager:    backupManager,
 		startTime:        startTime,
 		bootID:           newBootID(),
 		discoveryOrch:    discoveryOrch,
@@ -459,7 +432,6 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	// each outside picture in once (tenet 10) and list what the old migration's notices said (stored keys, tiles set
 	// to Medium, folders made bigger, HOPS 2's settings); the notices are the store's (notices_tables.go); the check
 	// at start is the tables' (SetUpgradeOutcome, startTablesCheck).
-	backupManager.SetDataChecker(r.checkStoredData)
 
 	// Retention also runs once a day, so a lowered number takes effect even
 	// when no new backup is taken. A failure is recorded as a notice.
@@ -596,11 +568,11 @@ func (r *Router) setupRoutes() {
 	//   POST /api/backups/{name}     → RESTORE the named backup
 	//   GET  /api/backups/{name}     → download it
 	//   GET/POST /api/backups/cleanup, POST /api/backups/upload are
-	//   sentinels (never valid backup names), see handleBackupActions.
+	//   sentinels (never valid backup names), see handleBackupActionsTables.
 	// Splitting the restore into /api/backups/{name}/restore is the kind
 	// of "tidy" that breaks every client. Leave it alone.
-	r.handle("/api/backups", r.protected(r.tablesOr(r.handleBackupsTables, r.handleBackups)))
-	r.handle("/api/backups/", r.protected(r.tablesOr(r.handleBackupActionsTables, r.handleBackupActions)))
+	r.handle("/api/backups", r.protected(r.handleBackupsTables))
+	r.handle("/api/backups/", r.protected(r.handleBackupActionsTables))
 
 	// App settings routes (admin-only). GET lists every setting with its
 	// definition + current value; PUT /api/settings/{key} updates one.

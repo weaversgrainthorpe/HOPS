@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
@@ -28,26 +27,10 @@ func TestNewRouterRunsNoOldStartPasses(t *testing.T) {
 		SizeChanges: []configdoc.SizeChange{{Path: "home", DashboardID: "home", TileID: "t1", TileName: "Router"}},
 		V2Globals:   []configdoc.V2Global{{Setting: configdoc.V2CustomCSS, Value: "body{}"}},
 	}
-	r, _, _ := setupTestRouterStart(t, "", &migration, nil, dir, nil, nil, false)
+	r, _, _ := setupTestRouterCfg(t, "", &migration, nil, dir, nil, nil)
 
 	var adopted int
 	if err := r.db.QueryRow(`SELECT count(*) FROM icons WHERE image_url = '/icons/feedface.svg'`).Scan(&adopted); err != nil || adopted != 0 {
 		t.Errorf("the old code's adoption of icon files ran at start: %d (%v)", adopted, err)
-	}
-	if s := r.backupManager.CheckStatus(); s.Last != nil || s.Running {
-		t.Errorf("the old code's database check ran at start: %+v", s)
-	}
-}
-
-// Phase 3.12 b4a: once the tables hold the backups (SetStore), the old manager's automatic clean-ups wait for good,
-// as it knows no pin of the tables, and would delete files they still list.
-func TestOldBackupCleanupsHeldOnceTheTablesHoldTheBackups(t *testing.T) {
-	r, _, _ := setupTestRouterInDir(t, t.TempDir())
-	if w := r.backupManager.CleanupWait(); !w.IsZero() {
-		t.Fatalf("with no tables, the old manager's clean-ups are released: they wait until %v", w)
-	}
-	tr, _, _ := tablesInstall(t, "v2_basic.v31.json")
-	if w := tr.backupManager.CleanupWait(); w.Before(time.Now().AddDate(50, 0, 0)) {
-		t.Errorf("on the tables, the old manager's clean-ups must wait for good: they wait until %v", w)
 	}
 }

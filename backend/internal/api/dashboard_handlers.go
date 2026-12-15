@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -516,21 +515,14 @@ func (r *Router) updateDocTx(w http.ResponseWriter, onLoadErr func(error) *apiEr
 	if onCommit != nil {
 		onCommit()
 	}
-	r.recheckAfterSave() // a fixed problem's notice goes at once (Task 169, M3)
 	if m, ok := resp.(map[string]interface{}); ok {
 		r.attachLayout(m, committed)
 	}
 	writeJSON(w, resp)
 }
 
-// updateDocWithBackup is the one write path (updateDocTx) preceded by the pre-update backup, which is
-// taken only for a save that will be accepted: fn first runs in a rolled-back
-// dry run, so a 400/404/409 takes no backup (and so cannot rotate older
-// backups away). The backup runs outside any transaction (with one pooled
-// connection, VACUUM INTO would otherwise wait on the open tx), then the
-// update runs for real, re-checking everything against the stored doc. A
-// backup failure never blocks the save; it is attached to a map response as
-// "warning" so the UI shows it.
+// updateDocWithBackup is the one write path of the old code's document (updateDocTx), used only before the tables
+// hold the data (oldDocWriteRefused). The backups are the tables' (backups_tables.go), so it takes none.
 func (r *Router) updateDocWithBackup(w http.ResponseWriter, fn docUpdateFn) {
 	r.updateDocWithBackupAfter(w, fn, nil)
 }
@@ -539,22 +531,9 @@ func (r *Router) updateDocWithBackup(w http.ResponseWriter, fn docUpdateFn) {
 // the write transaction once the new document is saved.
 func (r *Router) updateDocWithBackupAfter(w http.ResponseWriter, fn docUpdateFn, after docAfterFn) {
 	if r.oldDocWriteRefused(w) {
-		return // before the backup too: nothing is changed, so nothing is backed up or cleaned up
-	}
-	if err := r.dryRunDoc(fn); err != nil {
-		writeAPIError(w, err)
 		return
 	}
-	warning := r.preUpdateBackup()
-	r.updateDocTx(w, loadErr, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		next, resp, err := fn(stored)
-		if err == nil && warning != "" {
-			if m, ok := resp.(map[string]interface{}); ok {
-				m["warning"] = joinWarnings(m["warning"], warning)
-			}
-		}
-		return next, resp, err
-	}, after, nil)
+	r.updateDocTx(w, loadErr, fn, after, nil)
 }
 
 // oldDocWriteText is the refusal of a change made the old code's way: the tables hold the data, and every screen
@@ -577,50 +556,6 @@ func (r *Router) oldDocWriteRefused(w http.ResponseWriter) bool {
 func refusedChange(words string) *apiError {
 	return &apiError{status: http.StatusConflict, body: map[string]interface{}{
 		"error": words, "message": words, "detail": words, "code": "old_way", "status": http.StatusConflict}}
-}
-
-// joinWarnings appends w to an existing response warning (if any).
-func joinWarnings(existing any, w string) string {
-	if s, _ := existing.(string); s != "" {
-		return s + " " + w
-	}
-	return w
-}
-
-// dryRunDoc runs fn (and the id check) against the stored config in a
-// transaction that is always rolled back.
-func (r *Router) dryRunDoc(fn docUpdateFn) error {
-	tx, err := r.db.Begin()
-	if err != nil {
-		return plainAPIError(http.StatusInternalServerError, "Not saved: HOPS couldn't start saving", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // read-only check
-	_, _, err = computeDoc(tx, loadErr, fn)
-	return err
-}
-
-// preUpdateBackup takes the pre-update backup. A failure is returned as a
-// warning string for the response; it never blocks the save. It must run
-// before any transaction is opened.
-func (r *Router) preUpdateBackup() string {
-	if r.backupManager == nil {
-		return ""
-	}
-	if _, err := r.backupManager.CreateBackupWithDB(r.db, database.ConfigUpdateReason); err != nil {
-		var damaged *database.DamagedError
-		if errors.As(err, &damaged) {
-			// Not made on purpose (Task 169): say why, and what to do.
-			return "Saved, but no backup was made first: HOPS's database is damaged (" + damaged.Reason + "). " +
-				"Restore a recent backup in Settings › Backups (the red notice there says which)."
-		}
-		var busy *database.BackupBusyError
-		if errors.As(err, &busy) {
-			return "Saved, but HOPS didn't make a backup before this save: " + busy.Error() + ", so the save went ahead without one. The next save makes one."
-		}
-		slog.Warn("failed to create pre-update backup", "component", "backup", "error", err)
-		return plainFailure("Saved, but the backup HOPS takes before each change failed", err)
-	}
-	return ""
 }
 
 // handleDashboards dispatches /api/dashboards/{id}, /api/dashboards/{id}/settings and

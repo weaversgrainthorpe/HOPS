@@ -38,7 +38,6 @@ func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
 	tile["name"] = "Plex"
 	tile["mystery"] = 1
 	before := storedRaw(db)
-	backups := backupCount(t, c)
 	code, resp := v3Put(c, "d1", d, d["revision"])
 	msg, _ := resp["error"].(string)
 	if code != 400 || !strings.Contains(msg, `tile "Plex"`) || !strings.Contains(msg, "mystery") ||
@@ -47,9 +46,6 @@ func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
 	}
 	if storedRaw(db) != before {
 		t.Error("a refused save changed the stored document")
-	}
-	if n := backupCount(t, c); n != backups {
-		t.Errorf("refused save took %d backups", n-backups)
 	}
 }
 

@@ -70,43 +70,7 @@ func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
 	}
 }
 
-// --- I2: rejected saves take no pre-update backup ---------------------------
-
-func TestRejectedSavesTakeNoBackup(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	n := backupCount(t, c)
-
-	rejects := []struct {
-		name, method, path string
-		body               interface{}
-		want               int
-	}{
-		{"stale dashboard", "PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": v3Body(t, c, "d1"), "revision": 99, "layoutVersion": configdoc.LayoutVersion}, 409},
-		{"unknown dashboard", "PUT", "/api/dashboards/nope", map[string]interface{}{"schema": 3, "dashboard": map[string]interface{}{"id": "nope"}, "revision": 1, "layoutVersion": configdoc.LayoutVersion}, 404},
-		{"legacy shape", "PUT", "/api/dashboards/d1", map[string]interface{}{"dashboard": legacyDash("X"), "revision": 1}, 400},
-		{"path taken", "POST", "/api/dashboards", map[string]interface{}{"name": "Dup", "path": "/d1"}, 409},
-		{"bad order", "PUT", "/api/dashboards/order", map[string]interface{}{"order": []string{"nope"}}, 400},
-		{"stale delete", "DELETE", "/api/dashboards/d1?revision=99", nil, 409},
-	}
-	for _, rc := range rejects {
-		if code, resp := c.do(rc.method, rc.path, rc.body); code != rc.want {
-			t.Fatalf("%s: got %d %v, want %d", rc.name, code, resp, rc.want)
-		}
-		if got := backupCount(t, c); got != n {
-			t.Fatalf("%s: rejected save took a backup (%d -> %d)", rc.name, n, got)
-		}
-	}
-
-	// An accepted save still takes its backup before writing.
-	if code, resp := v3Put(c, "d1", v3Body(t, c, "d1"), 1); code != 200 {
-		t.Fatalf("accepted save: %d %v", code, resp)
-	}
-	if got := backupCount(t, c); got != n+1 {
-		t.Fatalf("accepted save: backups %d -> %d, want +1", n, got)
-	}
-}
+// (I2, a rejected change takes no backup: TestBackupsTablesRefusedChangeTakesNoBackup.)
 
 // --- I5: every stored-doc writer refuses a document with bad ids ------------
 

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -213,6 +214,9 @@ func sentenceOrEmpty(s string) string {
 }
 
 func (r *Router) handleBackupsTables(w http.ResponseWriter, req *http.Request) {
+	if r.noBackups(w) {
+		return
+	}
 	switch req.Method {
 	case http.MethodGet:
 		r.listBackupsTables(w, req)
@@ -357,6 +361,9 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 	name, ok := backupNameFromPath(req.URL.Path)
 	if !ok {
 		writeJSONError(w, "That isn't the name of a backup. Reload the page and pick one from the list.", http.StatusBadRequest)
+		return
+	}
+	if name != "check" && r.noBackups(w) { // Check database says its own (handleDatabaseCheckTables)
 		return
 	}
 	switch name {
@@ -1012,3 +1019,82 @@ func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Reques
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
 }
+
+// noBackupsText: a start that couldn't use its data has no backups open (only its own page is served, which says why).
+const noBackupsText = "HOPS has no backups open, so Settings › Backups can't be shown. Restart HOPS from Settings › Global settings."
+
+// noBackups answers (503) a backups request when HOPS has no backups open; true: answered.
+func (r *Router) noBackups(w http.ResponseWriter) bool {
+	if r.backups != nil {
+		return false
+	}
+	writeJSONError(w, noBackupsText, http.StatusServiceUnavailable)
+	return true
+}
+
+// ProblemNoBackups is the listing's own problem when it is empty, which is suspect because HOPS takes a backup at
+// every start and before every change (Task 162, L2). Not stored: it is worked out again with every listing.
+const ProblemNoBackups = "no-backups"
+
+// startupBackupSlow is how long the start-up backup may take before the Backups page says since when
+// it has been running, and where to look.
+const startupBackupSlow = 5 * time.Minute
+
+// startupBackupLate: the start-up backup began at since and, at now (both HOPS's own clock), has taken
+// longer than startupBackupSlow.
+func startupBackupLate(since, now time.Time) bool { return now.Sub(since) > startupBackupSlow }
+
+// cleanupHeldText is why Clean up now deletes nothing now (review M1, N6):
+// the database is damaged (the only hold since Task 172).
+func cleanupHeldText(error) string {
+	return "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). " +
+		"Restore a recent backup first: in the list below, click " + database.RestoreButton + " on the row of the one you want."
+}
+
+// backupNameFromPath takes the {name} of /api/backups/{name}. A name with
+// any further path is refused here; the name itself is checked strictly by
+// the backup service.
+func backupNameFromPath(p string) (string, bool) {
+	name := strings.TrimPrefix(p, "/api/backups/")
+	if name == "" || strings.ContainsAny(name, "/\\\x00") {
+		return "", false
+	}
+	return name, true
+}
+
+// restorePasswordText is the refusal of a restore without a usable new admin
+// password (Task 187).
+var restorePasswordText = fmt.Sprintf("Choose a new admin password of %d to %d characters (fewer if it has accents or emoji) in the Restore dialog. Nothing was restored.",
+	auth.MinPasswordLength, auth.MaxPasswordBytes)
+
+// restorePasswordHash is the hash of the new admin password the Restore dialog gave (Task 187: a backup never
+// holds one, so the restored HOPS takes this one); "" when none was given (the restore then refuses, saying so).
+// ok false: the answer is written.
+func restorePasswordHash(w http.ResponseWriter, req *http.Request) (hash string, ok bool) {
+	var body struct {
+		Password string `json:"password"`
+	}
+	if req.ContentLength != 0 {
+		if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+			writeAPIError(w, ae)
+			return "", false
+		}
+	}
+	if body.Password == "" {
+		return "", true
+	}
+	h, herr := auth.HashNewPassword(body.Password)
+	if errors.Is(herr, auth.ErrPasswordTooShort) || errors.Is(herr, auth.ErrPasswordTooLong) {
+		writeJSONError(w, restorePasswordText, http.StatusBadRequest)
+		return "", false
+	}
+	if herr != nil {
+		writePlainError(w, http.StatusInternalServerError, "Couldn't set the new admin password, so nothing was restored", herr)
+		return "", false
+	}
+	return h, true
+}
+
+// handleRestoreBackup stages a restore (database.BackupManager.RestoreBackup)
+// and restarts the server so it is applied before the database is opened.
+// It is refused, with nothing changed, when the backup is not a HOPS

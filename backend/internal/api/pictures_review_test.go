@@ -115,7 +115,10 @@ func TestTablesDeleteSaysAFileLeftBehind(t *testing.T) {
 		t.Fatalf("delete with the file left behind: %d %q", code, msg)
 	}
 	file := filepath.Base(e["address"].(string))
-	res := r.backupManager.CheckDatabase(context.Background(), r.db, false, database.CheckByButton)
+	res, err := r.dbChecks().Run(context.Background(), false, database.CheckByButton)
+	if err != nil {
+		t.Fatal(err)
+	}
 	found := false
 	for _, f := range res.Findings {
 		found = found || strings.Contains(f.Text, file) && strings.Contains(f.Text, "nothing uses")

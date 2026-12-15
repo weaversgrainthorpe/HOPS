@@ -7,13 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
-	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -21,7 +18,6 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
@@ -637,36 +633,6 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	writeJSONSuccess(w)
 }
 
-// bundledAsset reports whether urlPath names a picture packaged inside HOPS
-// (a dashboard icon or a background preset), and whether this build has it.
-// Such a picture is never exported as an asset or restored from one: every
-// HOPS serves it from its own binary.
-func bundledAsset(urlPath string) (bundled, present bool) {
-	filename := path.Base(urlPath)
-	switch {
-	case strings.HasPrefix(urlPath, "/api/icons/dashboard/"):
-		_, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+filename)
-		return true, err == nil && "/api/icons/dashboard/"+filename == urlPath
-	case strings.HasPrefix(urlPath, "/presets/"):
-		_, ok := assets.PresetFile(filename)
-		return true, ok && "/presets/"+filename == urlPath
-	}
-	return false, false
-}
-
-// userAssetKindName splits an imported asset path into its kind ("icons" or
-// "backgrounds") and file name. Bundled assets (dashboard icons, presets) and
-// anything with more path after the kind ("/icons/a/b.png",
-// "/backgrounds/../x") return ok=false; the name itself is checked by the caller.
-func userAssetKindName(urlPath string) (kind, name string, ok bool) {
-	for _, k := range []string{"icons", "backgrounds"} {
-		if rest, found := strings.CutPrefix(urlPath, "/"+k+"/"); found {
-			return k, rest, true
-		}
-	}
-	return "", "", false
-}
-
 // MissingAssetsHeader carries an export's missing pictures to the page that
 // asked for the download: a URL-escaped JSON array of exportMissing.
 const MissingAssetsHeader = "X-HOPS-Missing-Assets"
@@ -955,74 +921,6 @@ func writeJSONError(w http.ResponseWriter, message string, statusCode int) {
 	}); err != nil {
 		slog.Error("failed to encode error response", "error", err)
 	}
-}
-
-// BackgroundImage represents a background image with metadata
-type BackgroundImage struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	URL      string `json:"url"`
-	Category string `json:"category"`
-	Source   string `json:"source"` // "preset" or "uploaded"
-}
-
-// BackgroundCategory represents a user-defined category
-type BackgroundCategory struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Icon string `json:"icon"`
-}
-
-// BackgroundData stores all background metadata
-type BackgroundData struct {
-	Categories []BackgroundCategory `json:"categories"`
-	Images     []BackgroundImage    `json:"images"`
-}
-
-// The built-in background categories (they can't be renamed or deleted; loadBackgroundData merges
-// any missing from the stored file back in): the twelve every built-in background is in, written once
-// in assets.BuiltInBackgroundCategories, then Uploads. Uploads is where an upload goes when no
-// category is given, and where the background picker always uploads (Task 90); its icon is the icon
-// Uploads category's (database/icon_seeds.go).
-var defaultCategories = builtInBackgroundCategories()
-
-func builtInBackgroundCategories() []BackgroundCategory {
-	out := make([]BackgroundCategory, 0, len(assets.BuiltInBackgroundCategories)+1)
-	for _, c := range append(append([]assets.BuiltInBackgroundCategory(nil), assets.BuiltInBackgroundCategories...), assets.UploadsBackgroundCategory) {
-		out = append(out, BackgroundCategory{ID: c.ID, Name: c.Name, Icon: c.Icon})
-	}
-	return out
-}
-
-// getBackgroundDataPath returns the path to the backgrounds metadata file
-func (r *Router) getBackgroundDataPath() string {
-	return filepath.Join(r.config.DataDir, "backgrounds.json")
-}
-
-// loadBackgroundData loads background metadata from file
-func (r *Router) loadBackgroundData() (*BackgroundData, error) {
-	dataPath := r.getBackgroundDataPath()
-
-	data, err := os.ReadFile(dataPath) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
-	if os.IsNotExist(err) {
-		// Return default data with preset categories
-		// A copy: a change to the list must never change the shared defaults.
-		return &BackgroundData{
-			Categories: append([]BackgroundCategory(nil), defaultCategories...),
-			Images:     []BackgroundImage{},
-		}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	var bgData BackgroundData
-	if err := json.Unmarshal(data, &bgData); err != nil {
-		return nil, err
-	}
-	mergeBuiltinBackgroundCategories(&bgData)
-
-	return &bgData, nil
 }
 
 // reservedPath reports whether p's first segment is one HOPS itself serves.

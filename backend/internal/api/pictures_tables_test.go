@@ -364,7 +364,10 @@ func TestTablesCheckDatabasePictures(t *testing.T) {
 WHERE id = (SELECT min(id) FROM tabs)`); err != nil {
 		t.Fatal(err)
 	}
-	res := r.backupManager.CheckDatabase(context.Background(), r.db, false, database.CheckByButton)
+	res, err := r.dbChecks().Run(context.Background(), false, database.CheckByButton)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var missing, unknown bool
 	for _, f := range res.Findings {
 		text := strings.ToLower(f.Text)

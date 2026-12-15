@@ -3,14 +3,12 @@ package api
 import (
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -158,8 +156,6 @@ func TestRestartRefusedWhileTheTablesRestoreWaitsAndALeaseIsLive(t *testing.T) {
 	t.Cleanup(func() { restartDelay.Store(old) })
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	renameInTables(t, r)
-	// As a real start has it, the old code's manager is on the switch's copy of the old data (cmd/hops main.go).
-	r.backupManager = database.NewBackupManager(filepath.Join(r.config.DataDir, "hops-old.db"))
 	c := newClient(t, h)
 	_, made := c.do(http.MethodPost, "/api/backups", nil)
 	name, _ := made["name"].(string)

@@ -848,7 +848,7 @@
         : `HOPS couldn't clear out the picture files it no longer needs (${at}): ${p.reason}.`;
     }
     // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
-    if (p.kind === BACKUP_PROBLEMS.backupsUnreadable || p.kind === BACKUP_PROBLEMS.noBackups) return p.reason;
+    if (p.kind === BACKUP_PROBLEMS.noBackups) return p.reason;
     // What HOPS couldn't read or record about the HOPS that last ran (Task 199): HOPS's own sentence.
     if (p.kind === BACKUP_PROBLEMS.versionNote) return `${p.reason} (${at}).`;
     // The safety backup before an upgrade (Task 199): the next start takes it, so no Create backup.

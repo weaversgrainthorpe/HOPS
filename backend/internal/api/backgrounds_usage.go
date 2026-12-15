@@ -30,35 +30,6 @@ type bgUse struct {
 	Slideshow bool `json:"slideshow,omitempty"`
 }
 
-// backgroundURLs returns the picture URLs a background object shows (its
-// single picture, or its slideshow's, each once) and whether it is off.
-func backgroundURLs(raw any) (urls []string, off bool) {
-	bg, ok := raw.(configdoc.Obj)
-	if !ok {
-		return nil, false
-	}
-	off, _ = bg["inherit"].(bool)
-	seen := map[string]bool{}
-	add := func(u string) {
-		if u != "" && !seen[u] {
-			seen[u] = true
-			urls = append(urls, u)
-		}
-	}
-	switch bg["type"] {
-	case "image":
-		s, _ := bg["value"].(string)
-		add(s)
-	case "slideshow":
-		imgs, _ := bg["images"].([]any)
-		for _, im := range imgs {
-			s, _ := im.(string)
-			add(s)
-		}
-	}
-	return urls, off
-}
-
 // backgroundUsageWith is backgroundUsageByURL with the pictures each background holds read by urlsOf
 // (Task 195's outside pictures read every stored one, whatever the type draws).
 func backgroundUsageWith(doc configdoc.Obj, urlsOf func(any) ([]string, bool)) map[string][]bgUse {

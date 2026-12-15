@@ -293,3 +293,13 @@ func TestCheckDatabaseOnAFileSQLiteFindsDamagedSaysItIsDamaged(t *testing.T) {
 		t.Fatalf("full: %q, data %+v", full.Outcome, partOf(t, full, database.PartData))
 	}
 }
+
+// Task 178 on the tables: with no dashboards saved, the data part says 0, never leaves the count out.
+func TestCheckDatabaseWithNoDashboardsCountsThemAsZero(t *testing.T) {
+	f := newBackupFixture(t)
+	res := runCheck(f, false)
+	c := partOf(t, res, database.PartData).Counts
+	if c == nil || c.Dashboards != 0 || c.DashboardsTotal != 0 || !c.Read {
+		t.Fatalf("zero dashboards is said as 0, not left out: %+v", c)
+	}
+}

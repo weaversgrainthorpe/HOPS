@@ -71,16 +71,12 @@ func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 	kids := rootOf(d)["children"].([]interface{})
 	rootOf(d)["children"] = append(kids, tileJSON("tile-new", 5, 6))    // below the seeded folder
 	d["settings"] = map[string]interface{}{"statusChecksEnabled": true} // must be ignored
-	n := backupCount(t, c)
 	code, resp := v3Put(c, "d1", d, 2)
 	if code != 200 || resp["revision"] != float64(3) {
 		t.Fatalf("put: %d %v", code, resp)
 	}
 	if lay, _ := resp["layout"].(map[string]interface{}); lay == nil || lay["schemaVersion"] != float64(3) || layoutDashName(resp, "d1") != "Renamed" {
 		t.Fatalf("response lacks the fresh layout: %v", resp)
-	}
-	if backupCount(t, c) != n+1 {
-		t.Fatal("accepted save took no backup")
 	}
 	got := storedDashboards(storedDoc(t, db))["d1"]
 	if got["name"] != "Renamed" || got["revision"] != float64(3) {
@@ -149,7 +145,6 @@ func TestV3Put_Rejections(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	n := backupCount(t, c)
 	before := storedRaw(db)
 	base := func() map[string]interface{} { return v3Body(t, c, "d1") }
 	many := func(count int) map[string]interface{} {
@@ -217,9 +212,6 @@ func TestV3Put_Rejections(t *testing.T) {
 	if storedRaw(db) != before {
 		t.Fatal("a rejected save changed the document")
 	}
-	if backupCount(t, c) != n {
-		t.Fatal("a rejected save took a backup")
-	}
 	// An accepted 5000-node save passes the limit.
 	if code, resp := v3Put(c, "d1", many(5000), 1); code != 200 {
 		t.Fatalf("5000 nodes: %d %.200v", code, resp)
@@ -265,13 +257,9 @@ func TestCreateDashboard(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
-	n := backupCount(t, c)
 	code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Fresh", "path": "/fresh"})
 	if code != 200 || resp["revision"] != float64(1) || resp["id"] == nil || resp["id"] == "" {
 		t.Fatalf("create: %d %v", code, resp)
-	}
-	if backupCount(t, c) != n+1 {
-		t.Fatal("create took no backup")
 	}
 	id := resp["id"].(string)
 	d := storedDashboards(storedDoc(t, db))[id]
@@ -300,7 +288,6 @@ func TestCreateDashboard(t *testing.T) {
 		t.Fatal("GET does not show the created dashboard")
 	}
 	// Clash (also after normalisation) -> 409 path_taken; nothing added, no backup.
-	n = backupCount(t, c)
 	for _, p := range []string{"/fresh", "fresh", "//d1"} {
 		code, resp = c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Dup", "path": p})
 		if code != 409 || resp["error"] != "path_taken" || resp["dashboardId"] == "" || resp["dashboardId"] == nil ||
@@ -315,9 +302,6 @@ func TestCreateDashboard(t *testing.T) {
 		if code, resp = c.do("POST", "/api/dashboards", bad); code != 400 {
 			t.Fatalf("bad create %v: %d %v", bad, code, resp)
 		}
-	}
-	if backupCount(t, c) != n {
-		t.Fatal("rejected creates took a backup")
 	}
 }
 

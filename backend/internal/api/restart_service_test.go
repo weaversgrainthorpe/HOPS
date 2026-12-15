@@ -38,8 +38,7 @@ func TestRestartRuntimeNamesTheService(t *testing.T) {
 		unit := u.Name
 		old := systemdUnit
 		systemdUnit = func() serviceUnit { return u }
-		router, db := setupTestRouter(t)
-		seed(t, db)
+		_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
 		for _, path := range []string{"/api/settings", "/api/backups"} {
 			code, resp := c.do("GET", path, nil)

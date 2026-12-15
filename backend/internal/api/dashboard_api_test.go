@@ -55,6 +55,18 @@ func (c *apiClient) do(method, path string, body interface{}) (int, map[string]i
 	return w.Code, out
 }
 
+// rawReq is a signed-in request with body sent as it is (contentType when given).
+func (c *apiClient) rawReq(method, path string, body []byte, contentType string) *httptest.ResponseRecorder {
+	c.t.Helper()
+	req := authedRequest(method, path, bytes.NewReader(body), c.token, c.csrf)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, req)
+	return w
+}
+
 func legacyDash(name string) map[string]interface{} {
 	return map[string]interface{}{
 		"id": "d1", "name": name, "path": "/d1", "order": 0,

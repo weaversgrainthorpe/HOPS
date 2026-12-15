@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -205,44 +204,5 @@ func TestBulkDelete_DashboardCalledDeleteKeepsItsRoutes(t *testing.T) {
 	}
 	if code, _ := c.do("GET", "/api/dashboards/delete", nil); code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET: %d", code)
-	}
-}
-
-// A refused bulk delete takes no pre-update backup (the checks run in a dry run first).
-func TestBulkDelete_RefusalTakesNoBackup(t *testing.T) {
-	_, h, db := setupTestRouterInDir(t, t.TempDir())
-	seed(t, db)
-	addD2(t, db)
-	c := newClient(t, h)
-	dir, _, _ := backupsOf(t, c)
-	count := func() int {
-		es, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		n := 0
-		for _, e := range es {
-			if strings.HasSuffix(e.Name(), ".db") || strings.HasSuffix(e.Name(), ".db.gz") {
-				n++
-			}
-		}
-		return n
-	}
-	before := count()
-	if code, resp := bulkDelete(c, bulkItem{"d1", 1}, bulkItem{"d2", 9}); code != http.StatusConflict {
-		t.Fatalf("stale: %d %v", code, resp)
-	}
-	if code, resp := bulkDelete(c, bulkItem{"d1", 1}, bulkItem{"gone", 1}); code != http.StatusNotFound {
-		t.Fatalf("gone: %d %v", code, resp)
-	}
-	if n := count(); n != before {
-		t.Fatalf("a refused bulk delete took a backup: %d files, was %d", n, before)
-	}
-	// One that goes through takes exactly one.
-	if code, resp := bulkDelete(c, bulkItem{"d1", 1}, bulkItem{"d2", 1}); code != 200 {
-		t.Fatalf("%d %v", code, resp)
-	}
-	if n := count(); n != before+1 {
-		t.Fatalf("want one backup for the bulk delete, got %d new", n-before)
 	}
 }

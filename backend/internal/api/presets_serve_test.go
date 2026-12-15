@@ -29,10 +29,6 @@ func TestOldPresetPathsStillServe(t *testing.T) {
 			t.Errorf("%s: %d, want 404", u, w.Code)
 		}
 	}
-	// Bundled pictures are never exported; an old preset URL is still one.
-	if bundled, present := bundledAsset("/presets/storage-cloud.jpg"); !bundled || !present {
-		t.Errorf("bundledAsset(old preset URL) = %v, %v", bundled, present)
-	}
 }
 
 // Task 32 fix round 1 (I1): Orange glow and Raspberry Pi changed picture under

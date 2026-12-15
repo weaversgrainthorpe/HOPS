@@ -10,9 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -62,14 +60,8 @@ func TestAnOldPicturesDownloadFailsWhenItsNameCantBeRead(t *testing.T) {
 // Review 3.6e-j L5 (R29, R5): "(About HOPS, ⓘ in the top bar, shows where)" sits straight after "data folder", so it
 // says where the data folder is, not where the backups are.
 func TestTheBackupsFolderNoticesSayWhereTheDataFolderIs(t *testing.T) {
-	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	const missing = "HOPS's backups folder is missing from its data folder (About HOPS, ⓘ in the top bar, shows where), so " +
 		"there are no backups. Create backup, above, makes the folder again with a new backup."
-	got := listingProblems(nil, database.BackupListing{FolderMissing: true}, nil, false, now)
-	if len(got) != 1 || got[0].Reason != missing {
-		t.Errorf("the old list, folder missing: %+v", got)
-	}
-
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	session, _ := loginTestUserWithCSRF(t, h)
 	reasons := func() []string {

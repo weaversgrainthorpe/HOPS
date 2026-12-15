@@ -135,7 +135,7 @@ func lists(f *file) error {
 	f.line("/** The icon sets HOPS includes, in the order the icon lists show them. (Go: iconsets.Prefixes) */")
 	f.line("export const ICON_NAME_SETS = %s as const;", js(iconsets.Prefixes))
 
-	problems := map[string]string{"backupsUnreadable": api.ProblemBackupsUnreadable, "noBackups": api.ProblemNoBackups,
+	problems := map[string]string{"noBackups": api.ProblemNoBackups,
 		"pictureSweep": api.ProblemPictureSweep}
 	for k, v := range database.BackupProblemKinds {
 		if _, dup := problems[k]; dup {
@@ -143,7 +143,7 @@ func lists(f *file) error {
 		}
 		problems[k] = v
 	}
-	if err := f.nameMap("database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups, api.ProblemPictureSweep",
+	if err := f.nameMap("database.BackupProblemKinds, api.ProblemNoBackups, api.ProblemPictureSweep",
 		"Every kind of problem Settings › Backups can show, by a short name.", "BACKUP_PROBLEMS", problems); err != nil {
 		return err
 	}

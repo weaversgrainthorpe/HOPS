@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,11 +40,9 @@ func (s *slowBody) Read(p []byte) (int, error) {
 // read and write timeouts is not cut off; an ordinary request that slow
 // still is (the protection stays for everything else).
 func TestSlowBackupUploadIsNotCutOff(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	_, _, name := backupsOf(t, c)
-	good := c.rawReq("GET", "/api/backups/"+name, nil, "").Body.Bytes()
+	good := downloadedThenDeleted(t, router, c.token, c.csrf)
 	if len(good) == 0 {
 		t.Fatal("no backup to upload")
 	}
@@ -68,7 +67,19 @@ func TestSlowBackupUploadIsNotCutOff(t *testing.T) {
 		return srv.Client().Do(req)
 	}
 
-	body, ct := backupMultipart(t, "mine.zip", good)
+	var mp bytes.Buffer
+	mw := multipart.NewWriter(&mp)
+	fw, err := mw.CreateFormFile("file", "mine.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write(good); err != nil {
+		t.Fatal(err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	body, ct := mp.Bytes(), mw.FormDataContentType()
 	start := time.Now()
 	resp, err := send("POST", "/api/backups/upload", body, ct, 10)
 	if err != nil {
@@ -79,7 +90,7 @@ func TestSlowBackupUploadIsNotCutOff(t *testing.T) {
 	if took := time.Since(start); took < time.Second {
 		t.Fatalf("the upload took only %v: the test didn't send it slowly", took)
 	}
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(out), "_uploaded") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(out), `"success":true`) {
 		t.Fatalf("slow upload: %d %s", resp.StatusCode, out)
 	}
 

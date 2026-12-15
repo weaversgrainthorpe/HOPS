@@ -71,13 +71,6 @@ func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.
 // setupTestRouterCfg is setupTestRouterCore with the bootstrap config changed by tweak first (when not nil).
 func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string, tweak func(*config.Config), storeDB *sql.DB) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
-	return setupTestRouterStart(t, storedConfig, override, settingsRows, dataDir, tweak, storeDB, true)
-}
-
-// setupTestRouterStart is setupTestRouterCfg; oldPasses false starts the router as HOPS does, with none of the old
-// code's own start-up passes (runOldStartPasses) run after it.
-func setupTestRouterStart(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string, tweak func(*config.Config), storeDB *sql.DB, oldPasses bool) (*Router, http.Handler, *sql.DB) {
-	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -190,9 +183,6 @@ func setupTestRouterStart(t *testing.T, storedConfig string, override *configdoc
 	discoveryOrch := discovery.NewOrchestrator(testScanSink(t, settingsSvc), settingsSvc)
 	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
 	r, router := NewRouter(db, authService, cfg, settingsSvc, time.Now(), discoveryOrch, migration)
-	if oldPasses {
-		runOldStartPasses(r, migration) // the tests of the old code's own areas (old_start_passes_test.go)
-	}
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
 
 	return r, router, db

@@ -158,7 +158,7 @@ export const TILE_SAFE_SCHEMES: readonly string[] = ["http://","https://","ftp:/
 /** The icon sets HOPS includes, in the order the icon lists show them. (Go: iconsets.Prefixes) */
 export const ICON_NAME_SETS = ["mdi","simple-icons","fa6-solid","fa6-regular","fa6-brands","iconoir"] as const;
 
-/** Every kind of problem Settings › Backups can show, by a short name. (Go: database.BackupProblemKinds, api.ProblemBackupsUnreadable, api.ProblemNoBackups, api.ProblemPictureSweep) */
+/** Every kind of problem Settings › Backups can show, by a short name. (Go: database.BackupProblemKinds, api.ProblemNoBackups, api.ProblemPictureSweep) */
 export const BACKUP_PROBLEMS = {
   appIcons: "app-icons",
   atticBlocked: "attic-blocked",
@@ -168,7 +168,6 @@ export const BACKUP_PROBLEMS = {
   backupFailed: "backup-failed",
   backupRefused: "backup-refused-damaged",
   backupSkippedBusy: "backup-skipped-busy",
-  backupsUnreadable: "backups-unreadable",
   ceilingDeleted: "ceiling-deleted",
   damagedCopyKept: "damaged-copy-kept",
   databaseDamaged: "database-damaged",

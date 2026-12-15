@@ -210,19 +210,14 @@ describe('BackupsPanel', () => {
     expect(screen.getByText((t) => t.startsWith(`${note} (`) && t.endsWith(').'))).toBeTruthy();
   });
 
-  it("Task 162 L1/L2: the listing's own problems show as the server words them, as alerts", async () => {
+  it("Task 162 L2: the listing's own problem shows as the server words it, as an alert", async () => {
     const none = "There are no backups, though HOPS takes one every time it starts and before every save. If you didn't delete them all, check that its backups folder is still in its data folder.";
-    const unread = "1 backup file couldn't be read, so it isn't listed: hops-backup-x.db.";
     listed({
       backups: [],
-      problems: [
-        { kind: 'no-backups', at: '2026-10-25T09:00:00Z', reason: none },
-        { kind: 'backups-unreadable', at: '2026-10-25T09:00:00Z', reason: unread }
-      ]
+      problems: [{ kind: 'no-backups', at: '2026-10-25T09:00:00Z', reason: none }]
     });
     render(BackupsPanel);
     expect((await screen.findByText(none)).closest('[role="alert"]')).toBeTruthy();
-    expect(screen.getByText(unread).closest('[role="alert"]')).toBeTruthy();
   });
 
   it('Task 162 Q2: while the start-up backup is being made, says so, never "No backups yet"', async () => {

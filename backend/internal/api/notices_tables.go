@@ -30,8 +30,8 @@ import (
 //   - stored address keys (Task 166): a line of the upgrade's list (store.ChangeAddressHasKey);
 //   - a dashboard's setting HOPS can't use: the new tables can't hold one (their checks); the upgrade lists what
 //     it clamped or left out;
-//   - anything the old manager keeps about its copy of the old data (a restore, its notices file, the HOPS that
-//     last ran it, its file's journal mode and app icons, its health): the store's restore notices say what
+//   - what the old code's backups kept about the old data (a restore, its notices file, the HOPS that last ran
+//     it, its file's journal mode and app icons, its health): gone with them (phase 3.12); the store's restore notices say what
 //     happened to the data in use, the database's health is the new tables' check's (healthProblems), and the
 //     start's sweep of temporary files is the backups' own fact (store.BackupFacts.TempsLeft; phase 3.12 b3c).
 
@@ -249,17 +249,6 @@ func firstCleanupDeletes(n int) string {
 		return ". As things are now it deletes 1 backup, the oldest one not pinned"
 	}
 	return ". As things are now it deletes " + counted.Text(n) + " backups, the oldest ones not pinned"
-}
-
-// oldManagerWire is the old manager's problems as the notices and Settings › Backups read problems (the one copy of
-// its fields left: the old manager and this go at phase 3.12).
-func oldManagerWire(ps []database.BackupProblem) []store.BackupProblem {
-	out := make([]store.BackupProblem, 0, len(ps))
-	for _, p := range ps {
-		out = append(out, store.BackupProblem{Kind: p.Kind, Trigger: p.Trigger, At: hopstime.Stamp(p.At), Reason: p.Reason,
-			Count: p.Count, FileUnchecked: p.FileUnchecked, BackupAt: p.BackupAt})
-	}
-	return out
 }
 
 // storedRestoreProblems are the store's restore notices as Settings › Backups lists them (as it always has): the

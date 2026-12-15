@@ -46,7 +46,7 @@ func TestSettingsUnusableNotice_NamesEachSettingAndGoesWhenSaved(t *testing.T) {
 		t.Fatalf("still said after both were saved: %+v", n)
 	}
 	// Number of backups kept is still unusable, and still has its own notice only.
-	if noticeByID(r.backupNotices(true), "backup-count-unreadable") == nil {
+	if _, ok := r.backupCountUnreadableNotice(); !ok {
 		t.Fatal("the backup count's own notice is gone")
 	}
 }

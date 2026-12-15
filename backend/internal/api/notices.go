@@ -74,12 +74,6 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if r.storeDB == nil {
-		// The old code's backups (phase 3.12 b5d removes them): their reports of what happened are dismissed in
-		// the old manager; nothing else of the old code's can be dismissed any more.
-		if kind, ok := dismissibleBackupNotice(id); ok && r.backupManager != nil && r.backupManager.DismissProblem(kind) {
-			writeJSONSuccess(w)
-			return
-		}
 		writeJSONError(w, noticeGoneText, http.StatusNotFound)
 		return
 	}

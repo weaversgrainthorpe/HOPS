@@ -288,31 +288,24 @@ func upgradeFailedText(p store.BackupProblem, at string) string {
 // backupNotices are the backup notices for this request: none unless it
 // comes from a signed-in admin.
 func (r *Router) backupNotices(signedIn bool) []notice {
-	if (r.backupManager == nil && r.backups == nil) || !signedIn {
+	if r.backups == nil || !signedIn {
 		return nil
 	}
 	var out []notice
-	var problems []store.BackupProblem
 	var sweep *notice
-	if r.backups == nil {
-		problems = oldManagerWire(r.backupManager.Problems())
-	} else {
-		// The backups of the tables say their own facts, never the old manager's (which are about its copy of the old
-		// data). The picture sweep's is worded for the banner (sweepFactNotice), not as the page's row.
-		facts := r.backups.Facts()
-		health, unread := r.healthProblems(context.Background())
-		if unread {
-			out = append(out, healthUnreadNotice())
+	// The backups' own facts; the picture sweep's is worded for the banner (sweepFactNotice), not as the page's row.
+	facts := r.backups.Facts()
+	problems, unread := r.healthProblems(context.Background())
+	if unread {
+		out = append(out, healthUnreadNotice())
+	}
+	for _, p := range backupFactProblems(facts) {
+		if p.Kind != ProblemPictureSweep {
+			problems = append(problems, p)
 		}
-		problems = health
-		for _, p := range backupFactProblems(facts) {
-			if p.Kind != ProblemPictureSweep {
-				problems = append(problems, p)
-			}
-		}
-		if n, ok := sweepFactNotice(facts); ok {
-			sweep = &n
-		}
+	}
+	if n, ok := sweepFactNotice(facts); ok {
+		sweep = &n
 	}
 	for _, p := range problems {
 		out = append(out, backupProblemNotice(p))
@@ -374,20 +367,6 @@ const restartByHand = "restart HOPS on the computer it runs on (if it was instal
 func writeSessionStoreError(w http.ResponseWriter, err error) {
 	slog.Error("couldn't check a sign-in: the database didn't answer", "component", "auth", "error", err)
 	writeJSONError(w, sessionStoreText(), http.StatusServiceUnavailable)
-}
-
-// dismissibleBackupNotice reports whether id names a dismissible backup
-// notice of the old code's backups (a restore that couldn't be applied, and the other reports of what
-// happened), and its kind. Only before the tables hold the data (handleNotices; phase 3.12 b5d removes it).
-func dismissibleBackupNotice(id string) (string, bool) {
-	for _, kind := range []string{database.ProblemCeilingDeleted, database.ProblemRestoreFailed,
-		database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable, database.ProblemRestoreImages, database.ProblemRestoreBackgrounds,
-		database.ProblemAtticIndexRebuilt, database.ProblemDamagedCopyKept, database.ProblemMarkUnwritten, database.ProblemVersionNote} {
-		if strings.HasPrefix(id, noticeBackupPrefix+kind+"-") {
-			return kind, true
-		}
-	}
-	return "", false
 }
 
 // capitalize upper-cases the first letter of a sentence (ASCII).

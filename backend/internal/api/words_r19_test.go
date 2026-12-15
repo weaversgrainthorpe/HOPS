@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
-	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -60,86 +57,6 @@ func halfStepStored(t *testing.T, db *sql.DB) {
 	g["placement"].(configdoc.Obj)["x"] = 1.5
 	if err := configdoc.Save(db, doc); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// R18-4 + R18-3: a restore of a backup whose dashboards fail HOPS's own check.
-func TestRestoreRefusalOfHOPSsOwnCheckSaysWhatNext(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	dir, _, name := backupsOf(t, c)
-	raw := plainBackupBytes(t, filepath.Join(dir, name))
-	crafted := "hops-backup-2026-01-01_00-00-00_manual.db"
-	if err := os.WriteFile(filepath.Join(dir, crafted), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	markPartial(t, filepath.Join(dir, crafted))
-	before := storedDocJSON(t, db)
-	logs := logsTo(t)
-	code, resp := c.do("POST", "/api/backups/"+crafted, restoreBody)
-	msg, _ := resp["error"].(string)
-	t.Logf("RESTORE refusal (HOPS's own check): %s", msg)
-	const want = "This backup can't be restored (its dashboards don't pass HOPS's own check), so nothing was restored. Choose another backup to restore, and please report this one in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
-	if code != http.StatusUnprocessableEntity || msg != want {
-		t.Errorf("got %d %q\nwant %q", code, msg, want)
-	}
-	noDeveloperWords(t, "restore", msg)
-	for _, bad := range []string{`"d1"`, `"x"`, "partial"} {
-		if strings.Contains(msg, bad) {
-			t.Errorf("the refusal shows %q", bad)
-		}
-	}
-	loggedOnce(t, "restore", logs, "marked partial")
-	if storedDocJSON(t, db) != before {
-		t.Error("something was restored")
-	}
-}
-
-// markPartial marks the backup database at path's only dashboard as an index entry (HOPS's own check refuses it).
-func markPartial(t *testing.T, path string) {
-	t.Helper()
-	cdb, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cdb.Close()
-	if _, err := cdb.Exec(`UPDATE config SET data = '{"schemaVersion":3,"dashboards":[{"id":"x","path":"/x","partial":true}]}' WHERE id = 1`); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// R18-4 + R18-3: an uploaded backup whose dashboards fail HOPS's own check.
-func TestUploadRefusalOfHOPSsOwnCheckSaysWhatNext(t *testing.T) {
-	router, db := setupTestRouter(t)
-	seed(t, db)
-	c := newClient(t, router)
-	dir, _, name := backupsOf(t, c)
-	path := filepath.Join(t.TempDir(), "mine.db")
-	if err := os.WriteFile(path, plainBackupBytes(t, filepath.Join(dir, name)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	markPartial(t, path)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n := backupCount(t, c)
-	logs := logsTo(t)
-	body, ct := backupMultipart(t, "mine.db", data)
-	w := c.rawReq("POST", "/api/backups/upload", body, ct)
-	var resp map[string]interface{}
-	_ = json.Unmarshal(w.Body.Bytes(), &resp)
-	msg, _ := resp["error"].(string)
-	t.Logf("UPLOAD refusal (HOPS's own check): %s", msg)
-	const want = "This file can't be used as a backup: its dashboards don't pass HOPS's own check. Nothing was stored. Please report it in " + r19Where + ". Settings › Logs has the technical reason, until HOPS next restarts."
-	if w.Code != http.StatusUnprocessableEntity || msg != want {
-		t.Errorf("got %d %q\nwant %q", w.Code, msg, want)
-	}
-	noDeveloperWords(t, "upload", msg)
-	loggedOnce(t, "upload", logs, "marked partial")
-	if backupCount(t, c) != n {
-		t.Error("something was stored")
 	}
 }
 

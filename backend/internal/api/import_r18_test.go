@@ -9,9 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Review 3.6c list r17.
@@ -162,44 +159,5 @@ func TestImportOwnFileRefusedByTheCheckIsPlain(t *testing.T) {
 	}
 	if tablesDump(t, db) != before {
 		t.Error("something was imported")
-	}
-}
-
-// R17-2, Settings › Database check: one sentence, the problems behind its Details and in the log.
-func TestDatabaseCheckOfHOPSsOwnCheckIsPlain(t *testing.T) {
-	logs := logsTo(t)
-	r, _, db := setupTestRouterInDir(t, t.TempDir())
-	seed(t, db)
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(doc)
-	var m map[string]interface{}
-	_ = json.Unmarshal(b, &m)
-	d := m["dashboards"].([]interface{})[0].(map[string]interface{})
-	halfStep(d)
-	var found []database.CheckFinding
-	ck := &docCheck{r: r, emit: func(f database.CheckFinding) { found = append(found, f) }, dataDir: r.config.DataDir,
-		pictures: map[string]string{}, counts: &database.DataCounts{}}
-	ck.dashboard(configdoc.Obj(m), configdoc.Obj(d))
-	const want = "This dashboard couldn't be saved as it is now: HOPS's own check found something in it that HOPS can't put right, so any change you make to it will be refused. This is a fault in HOPS, not something you did: please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts."
-	var got *database.CheckFinding
-	for i := range found {
-		if strings.Contains(found[i].Text, "couldn't be saved") {
-			got = &found[i]
-		}
-	}
-	if got == nil {
-		t.Fatalf("no finding: %+v", found)
-	}
-	t.Logf("FINDING (a dashboard HOPS's own check refuses): %s", got.Text)
-	if got.Text != want {
-		t.Errorf("got %q\nwant %q", got.Text, want)
-	}
-	noDeveloperWords(t, "check", got.Text)
-	loggedOnce(t, "check", logs, r18Problem)
-	if strings.Contains(logs.String(), "component=editor") {
-		t.Errorf("logged as the editor's:\n%s", logs.String())
 	}
 }

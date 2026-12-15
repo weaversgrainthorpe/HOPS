@@ -5,14 +5,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 162, H2: when HOPS can't read its sign-ins, every caller says so (503, plain words), never
@@ -203,56 +205,57 @@ func TestDashboardOverrideNoLongerAllowedIsNoticed(t *testing.T) {
 	}
 }
 
-// Task 162, L1/L2: backup files left out of the list are named; an empty list is said to be suspect,
-// unless a failed backup already explains it.
+// Task 162, L2, on the backups table: an empty list is said to be suspect, unless a failed backup already explains
+// it, and never while the start-up backup is still being made.
 func TestListingProblems(t *testing.T) {
-	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
-	one := []database.BackupInfo{{Name: "hops-backup-a.db"}}
-	if got := listingProblems(one, database.BackupListing{}, nil, false, now); len(got) != 0 {
-		t.Fatalf("a normal list: %+v", got)
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session := loginTestUser(t, h)
+	if p := problemOf(backupsListed(t, h, session), ProblemNoBackups); p != nil {
+		t.Fatalf("a normal list: %v", p)
 	}
-	got := listingProblems(one, database.BackupListing{Unreadable: []string{"hops-backup-b.db", "hops-backup-c.db"}}, nil, false, now)
-	if len(got) != 1 || got[0].Kind != ProblemBackupsUnreadable || !strings.HasPrefix(got[0].Reason, "2 backup files couldn't be read, so they aren't listed: hops-backup-b.db, hops-backup-c.db.") {
-		t.Fatalf("unreadable files: %+v", got)
+	mustExecT(t, db, `DELETE FROM backups`)
+	noBackupFiles(t, r)
+	p := problemOf(backupsListed(t, h, session), ProblemNoBackups)
+	if p == nil || !strings.HasPrefix(fmt_(p["reason"]), "There are no backups, though HOPS takes one every time it starts") {
+		t.Fatalf("an empty list: %v", p)
 	}
-	// HOPS's one data-folder sentence (tenet 12; schema batch leftovers).
-	if !strings.HasSuffix(got[0].Reason, ". "+plainerr.DataFolderCheckSentence+".") {
-		t.Errorf("unreadable files don't end with the one data-folder sentence: %q", got[0].Reason)
+	r.backups.MarkStartupPending()
+	if p := problemOf(backupsListed(t, h, session), ProblemNoBackups); p != nil {
+		t.Fatalf("start-up backup pending: %v", p)
 	}
-	got = listingProblems(nil, database.BackupListing{}, nil, false, now)
-	if len(got) != 1 || got[0].Kind != ProblemNoBackups || !strings.HasPrefix(got[0].Reason, "There are no backups, though HOPS takes one every time it starts") {
-		t.Fatalf("an empty list: %+v", got)
+	r.backups.SetHooks(store.BackupHooks{Create: func(string) error { return fmt.Errorf("simulated disk full: %w", syscall.ENOSPC) }})
+	if _, err := r.backups.Make(t.Context(), store.BackupStartup, ""); err == nil {
+		t.Fatal("the start-up backup didn't fail")
 	}
-	got = listingProblems(nil, database.BackupListing{FolderMissing: true}, nil, false, now)
-	if len(got) != 1 || !strings.HasPrefix(got[0].Reason, "HOPS's backups folder is missing from its data folder") {
-		t.Fatalf("a missing folder: %+v", got)
-	}
-	failed := []database.BackupProblem{{Kind: database.ProblemBackupFailed}}
-	if got := listingProblems(nil, database.BackupListing{}, failed, false, now); len(got) != 0 {
-		t.Fatalf("a failed backup already explains an empty list: %+v", got)
-	}
-	// Q2: while the start-up backup is still being made, never "There are no backups".
-	if got := listingProblems(nil, database.BackupListing{}, nil, true, now); len(got) != 0 {
-		t.Fatalf("start-up backup pending: %+v", got)
+	list := backupsListed(t, h, session)
+	if p := problemOf(list, ProblemNoBackups); p != nil || problemOf(list, "backup-failed") == nil {
+		t.Fatalf("a failed backup already explains an empty list: %v", list["problems"])
 	}
 }
 
-// Q2: the start-up backup's pending mark is set before it runs and ends when it finishes, and the
-// Backups list says so.
-func TestStartupBackupPendingIsListed(t *testing.T) {
-	r, router, _ := setupTestRouterInDir(t, t.TempDir())
-	r.backupManager.MarkStartupBackupPending()
-	token := loginTestUser(t, router)
-	read := func() map[string]interface{} {
-		w := httptest.NewRecorder()
-		router.ServeHTTP(w, authedRequest(http.MethodGet, "/api/backups", nil, token, ""))
-		var out map[string]interface{}
-		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-			t.Fatalf("%d %s", w.Code, w.Body.String())
-		}
-		return out
+// noBackupFiles empties r's backups folder (the folder stays).
+func noBackupFiles(t *testing.T, r *Router) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(r.config.DataDir, "backups", "*"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	out := read()
+	for _, f := range files {
+		if err := os.RemoveAll(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Q2, on the backups table: the start-up backup's pending mark is set before it runs and ends when it finishes, and
+// the Backups list says so, with since when in UTC, and whether it is late by HOPS's own clock.
+func TestStartupBackupPendingIsListed(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	mustExecT(t, db, `DELETE FROM backups`)
+	noBackupFiles(t, r)
+	r.backups.MarkStartupPending()
+	session := loginTestUser(t, h)
+	out := backupsListed(t, h, session)
 	if since, _ := out["startupPendingSince"].(string); !strings.HasSuffix(since, "Z") {
 		t.Fatalf("pending: want since when, in UTC: %v", out["startupPendingSince"])
 	}
@@ -260,26 +263,18 @@ func TestStartupBackupPendingIsListed(t *testing.T) {
 		t.Fatalf("pending: %v", out)
 	}
 	// Task 170: whether it is late is the server's to say (its own start, its own now).
-	if _, late := out["startupPendingLate"]; late {
+	if late, _ := out["startupPendingLate"].(bool); late {
 		t.Fatalf("a start-up backup that has just begun is said to be late: %v", out)
 	}
 	at := time.Date(2026, 11, 25, 4, 20, 0, 0, time.UTC)
 	if startupBackupLate(at, at.Add(5*time.Minute)) || !startupBackupLate(at, at.Add(5*time.Minute+time.Second)) {
 		t.Fatal("late is after five minutes, by HOPS's own clock")
 	}
-	if _, err := r.backupManager.CreateBackupWithDB(r.db, "startup"); err != nil {
+	if _, err := r.backups.Make(t.Context(), store.BackupStartup, ""); err != nil {
 		t.Fatal(err)
 	}
-	if out := read(); out["startupPending"] != false {
+	if out := backupsListed(t, h, session); out["startupPending"] == true {
 		t.Fatalf("after the start-up backup: %v", out["startupPending"])
-	}
-}
-
-func TestListBackupsCheckedFolderMissing(t *testing.T) {
-	bm := database.NewBackupManager(t.TempDir() + "/hops.db") // no backups folder beside it
-	list, listing, err := bm.ListBackupsChecked()
-	if err != nil || len(list) != 0 || !listing.FolderMissing {
-		t.Fatalf("got %v %+v %v", list, listing, err)
 	}
 }
 
