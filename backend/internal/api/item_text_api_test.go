@@ -1,7 +1,7 @@
 package api
 
 import (
-	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -49,18 +49,24 @@ func TestExportImport_KeepsTextColourAndFolderDescription(t *testing.T) {
 	}
 }
 
+// A text colour HOPS doesn't know is refused by name, in the save's words saying what to do, with the dashboard and
+// the field in the log. Nothing changes.
 func TestSave_RefusesUnknownTextColour(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	kids := d["tabs"].([]interface{})[0].(map[string]interface{})["root"].(map[string]interface{})["children"].([]interface{})
-	folder := kids[0].(map[string]interface{})
-	folder["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})["textColor"] = "white"
+	seed(t, db)
+	before := tablesDump(t, db)
+	d := v3Body(t, c, "d1")
+	wireItemOfKind(d, "link")["textColor"] = "white"
 	logs := problemLog(t)
-	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"schema": 3, "dashboard": d, "revision": 1, "layoutVersion": configdoc.LayoutVersion})
-	if code != 400 {
-		t.Fatalf("save with textColor white: %d %v, want 400", code, resp)
+	code, resp := v3Put(c, "d1", d, d["revision"])
+	want := `Couldn't save the dashboard, nothing was changed: the tile "Example" on the "Tab" tab: its text colour isn't one HOPS knows; choose another.`
+	if code != 400 || resp["error"] != want {
+		t.Fatalf("save with textColor white: %d %v, want 400 %q", code, resp, want)
 	}
-	refusedByTheCheck(t, "textColor white", fmt.Sprint(resp["error"]), logs, "textColor")
+	noDeveloperWords(t, "textColor white", want)
+	if !strings.Contains(logs.String(), "text_colour") || !strings.Contains(logs.String(), "d1") {
+		t.Errorf("the log must name the dashboard and the field: %s", logs)
+	}
+	assertNothingChanged(t, db, before, "a text colour HOPS doesn't know")
 }
