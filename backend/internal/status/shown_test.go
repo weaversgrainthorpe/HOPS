@@ -51,6 +51,11 @@ func TestShownCode_WordsFirstNumberInBrackets(t *testing.T) {
 		{404, "error", false, "page not found (404)"},
 		{503, "down", false, "the service says it's unavailable (503)"},
 		{418, "error", true, `it answered 418, which isn't in this tile's "Only these answer codes" list`},
+		{599, "down", true, `it answered 599, which isn't in this tile's "Only these answer codes" list`},
+		// A code over 599 can't be put in the list (its codes run to 599), so the words never point there (DDL
+		// review 2, #5): the plain words, as for a tile with no list of its own.
+		{600, "down", true, "it answered with error code 600"},
+		{999, "down", true, "it answered with error code 999"},
 	} {
 		if got := shownCode(tc.code, tc.status, tc.custom); got != tc.want {
 			t.Errorf("%d: got %q, want %q", tc.code, got, tc.want)

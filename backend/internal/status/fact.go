@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -159,10 +160,11 @@ func (f Fact) AdminWords(tile store.CheckedTile) string {
 	return shownUnknown
 }
 
-// codeWords is an answer's words when its code doesn't count as up.
+// codeWords is an answer's words when its code doesn't count as up. The tile's own list is named only for a code the
+// list could hold: a code over 599 can't be added to it, so its words don't point there (DDL review 2, #5).
 func codeWords(code int, custom bool) string {
 	c := strconv.Itoa(code)
-	if custom {
+	if custom && code <= configdoc.MaxUpCode {
 		return "it answered " + c + `, which isn't in this tile's "Only these answer codes" list`
 	}
 	switch code {
