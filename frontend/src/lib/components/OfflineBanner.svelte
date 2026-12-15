@@ -3,7 +3,7 @@
   import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
   import { backendStatus } from '$lib/stores/backendStatus';
   import { configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '$lib/stores/config';
-  import { dateStyle, formatTimeOrDateTime, hopsNow, isKnownTime } from '$lib/utils/dateTime';
+  import { dateStyle, formatTimeOrDateTime, hopsMinute, hopsNow, isKnownTime } from '$lib/utils/dateTime';
   import { pageUnsaved, session } from '$lib/stores/editSession';
 
   async function retry() {
@@ -17,10 +17,11 @@
   }
 
   // When the copy was taken (R3), in the HOPS time zone and the Date and time style (tenet 13). Not known (a copy whose
-  // answer had no time): the sentence without one, never a made-up time.
+  // answer had no time): the sentence without one, never a made-up time. "Today" moves with HOPS's minute (the shared
+  // minute store), so a copy from before midnight gains its date when the day turns while the banner shows.
   const keptTitle = $derived(
     $keptAt && isKnownTime($keptAt)
-      ? `This is a saved copy from ${formatTimeOrDateTime($keptAt, new Date(hopsNow()), $dateStyle)}, and may be out of date.`
+      ? `This is a saved copy from ${formatTimeOrDateTime($keptAt, new Date($hopsMinute ?? hopsNow()), $dateStyle)}, and may be out of date.`
       : 'This is a saved copy, and may be out of date.'
   );
 

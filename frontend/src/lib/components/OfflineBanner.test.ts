@@ -4,7 +4,7 @@ import { tick } from 'svelte';
 import { isOffline } from '$lib/stores/network';
 import * as configStore from '$lib/stores/config';
 import { keptAt, keptFailure, showingKept } from '$lib/stores/config';
-import { dateStyle, setHopsTimeZone, formatTimeOrDateTime, UNKNOWN_TIME } from '$lib/utils/dateTime';
+import { dateStyle, setHopsTimeZone, formatTimeOrDateTime, UNKNOWN_TIME, noteServerClock, forgetServerClock } from '$lib/utils/dateTime';
 import { pageUnsaved } from '$lib/stores/editSession';
 import * as network from '$lib/stores/network';
 import { backendStatus } from '$lib/stores/backendStatus';
@@ -84,6 +84,29 @@ describe('OfflineBanner', () => {
     expect(status).toHaveTextContent(`This is a saved copy from ${formatTimeOrDateTime(at)}, and may be out of date.`);
     expect(status).toHaveTextContent('This is a saved copy from 1 Dec 2026, 13:20, and may be out of date.');
     setHopsTimeZone('UTC');
+  });
+
+  // The words follow the clock while the banner stays up: a copy from before midnight gives its date once
+  // HOPS's day has turned (the shared minute store, one timer for the page).
+  it('a saved copy\'s time gains its date when HOPS\'s day turns while it shows', async () => {
+    vi.useFakeTimers();
+    try {
+      setHopsTimeZone('UTC');
+      dateStyle.set('iso');
+      vi.setSystemTime(new Date('2026-12-01T23:55:00.000Z'));
+      noteServerClock(Date.now());
+      keptAt.set('2026-12-01T23:50:00.000Z');
+      showingKept.set(true);
+      render(OfflineBanner);
+      const status = screen.getByRole('status');
+      expect(status).toHaveTextContent('This is a saved copy from 23:50, and may be out of date.');
+      vi.advanceTimersByTime(10 * 60_000); // 00:05 on 2 Dec
+      await tick();
+      expect(status).toHaveTextContent('This is a saved copy from 2026-12-01 23:50, and may be out of date.');
+    } finally {
+      forgetServerClock();
+      vi.useRealTimers();
+    }
   });
 
   it('a saved copy with no time known says the sentence without one', () => {
