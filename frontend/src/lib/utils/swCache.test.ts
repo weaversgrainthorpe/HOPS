@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ZONE_MAP_FILES } from '$lib/settings/zoneMap';
-import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, keptTime, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging, HOPS_ANSWER_HEADER } from './swCache';
+import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, keptTime, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging, HOPS_ANSWER_HEADER, answerNavigation, fromGatewayNotHops, installRequests } from './swCache';
 
 const res = (ok: boolean, cc?: string) => ({ ok, headers: new Headers(cc ? { 'Cache-Control': cc } : {}) });
 
@@ -112,6 +112,67 @@ describe('shellRequest', () => {
   it('takes the page from the server, never an old copy in the browser cache', () => {
     // An old page names old chunks, which this version does not keep.
     expect(shellRequest('http://h:1/').cache).toBe('reload');
+  });
+});
+
+describe('installRequests', () => {
+  it('takes every file whose name is not build-versioned from the server, never a copy in a browser or proxy cache', () => {
+    const reqs = installRequests(['/_app/immutable/entry/app.1a2b.js', '/_app/version.json', '/favicon.svg', '/manifest.webmanifest'], 'http://h:1');
+    expect(reqs.map((r) => [new URL(r.url).pathname, r.cache])).toEqual([
+      ['/_app/immutable/entry/app.1a2b.js', 'default'],
+      ['/_app/version.json', 'reload'],
+      ['/favicon.svg', 'reload'],
+      ['/manifest.webmanifest', 'reload']
+    ]);
+  });
+});
+
+describe('answerNavigation', () => {
+  const shell = () => new Response('<html>kept shell</html>', { headers: { 'Content-Type': 'text/html' } });
+  it("HOPS's page is passed on", async () => {
+    const res = await answerNavigation(async () => new Response('fresh page'), async () => shell());
+    expect(await res.text()).toBe('fresh page');
+  });
+  it("a proxy's 502/503/504 (no HOPS mark) gets the kept page, as when HOPS can't be reached", async () => {
+    for (const status of [502, 503, 504]) {
+      const res = await answerNavigation(async () => new Response('Bad Gateway', { status }), async () => shell());
+      expect(res.status, String(status)).toBe(200);
+      expect(await res.text(), String(status)).toBe('<html>kept shell</html>');
+    }
+  });
+  it("HOPS's own 503 page (marked) is passed on, never swapped for the kept page", async () => {
+    const res = await answerNavigation(
+      async () => new Response('HOPS is starting', { status: 503, headers: { [HOPS_ANSWER_HEADER]: '1' } }),
+      async () => shell()
+    );
+    expect(res.status).toBe(503);
+    expect(await res.text()).toBe('HOPS is starting');
+  });
+  it("HOPS can't be reached: the kept page", async () => {
+    const res = await answerNavigation(async () => { throw new TypeError('Failed to fetch'); }, async () => shell());
+    expect(await res.text()).toBe('<html>kept shell</html>');
+  });
+  it("no kept page: the proxy's answer, or the offline 503 when HOPS can't be reached", async () => {
+    const proxied = await answerNavigation(async () => new Response('Bad Gateway', { status: 502 }), async () => undefined);
+    expect(proxied.status).toBe(502);
+    expect(await proxied.text()).toBe('Bad Gateway');
+    const offline = await answerNavigation(async () => { throw new TypeError('Failed to fetch'); }, async () => undefined);
+    expect(offline.status).toBe(503);
+  });
+  it('a kept page that cannot be read is the same as none, with a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const res = await answerNavigation(async () => new Response('Bad Gateway', { status: 504 }), async () => { throw new Error('cache broken'); });
+      expect(res.status).toBe(504);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not read its kept copy'), expect.any(Error));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+  it('fromGatewayNotHops: only an unmarked 502/503/504', () => {
+    expect(fromGatewayNotHops(new Response('', { status: 502 }))).toBe(true);
+    expect(fromGatewayNotHops(new Response('', { status: 503, headers: { [HOPS_ANSWER_HEADER]: '1' } }))).toBe(false);
+    expect(fromGatewayNotHops(new Response('', { status: 500 }))).toBe(false);
   });
 });
 

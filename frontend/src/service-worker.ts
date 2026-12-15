@@ -4,7 +4,7 @@
 /// <reference lib="webworker" />
 
 import { build, files, version } from '$service-worker';
-import { isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, networkOrKept, fetchAndKeep, precacheList, shellRequest, isAppShell, KEPT_WAIT_MS, SHELL_PATH, keepIconFamily, answerStatic } from '$lib/utils/swCache';
+import { isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, networkOrKept, fetchAndKeep, precacheList, installRequests, shellRequest, isAppShell, KEPT_WAIT_MS, SHELL_PATH, keepIconFamily, answerStatic, answerNavigation } from '$lib/utils/swCache';
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 
 // HOPS PWA service worker.
@@ -43,9 +43,9 @@ import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 //   - Every other /api/ read, and anything mutating (POST/PUT/DELETE) — let those
 //     fail loudly when offline so the user knows the change didn't go through.
 //
-// Navigation (HTML) requests get the SPA shell when offline, so deep links
-// like /my-dashboard still work — client-side routing takes over once the
-// shell loads.
+// Navigation (HTML) requests get the SPA shell when offline, or when a proxy in front answers 502/503/504 without
+// HOPS's mark, so deep links like /my-dashboard still work — client-side routing takes over once the shell loads.
+// HOPS's own 503 page is passed on.
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
@@ -68,7 +68,7 @@ sw.addEventListener('install', (event) => {
       const shell = await fetch(shellRequest(sw.location.origin));
       if (!(await isAppShell(shell.clone()))) throw new Error("The server's answer is not the HOPS page");
       const cache = await caches.open(PRECACHE);
-      await cache.addAll(precacheList(build, files));
+      await cache.addAll(installRequests(precacheList(build, files), sw.location.origin));
       await cache.put(shellRequest(sw.location.origin), shell);
     })(),
   );
@@ -97,20 +97,10 @@ sw.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== sw.location.origin) return;
 
-  // 1) Navigation requests — try network, fall back to the SPA shell.
+  // 1) Navigation requests — HOPS first; the SPA shell when HOPS can't be reached or a proxy says it is down
+  //    (answerNavigation).
   if (request.mode === 'navigate') {
-    event.respondWith(
-      (async () => {
-        try {
-          return await fetch(request);
-        } catch {
-          const cache = await caches.open(PRECACHE);
-          const shell = await cache.match(SHELL_PATH);
-          if (shell) return shell;
-          return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
-        }
-      })(),
-    );
+    event.respondWith(answerNavigation(() => fetch(request), async () => (await caches.open(PRECACHE)).match(SHELL_PATH)));
     return;
   }
 

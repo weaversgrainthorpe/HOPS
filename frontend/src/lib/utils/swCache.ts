@@ -149,6 +149,16 @@ export function shellRequest(origin: string): Request {
 }
 
 /**
+ * The install-time requests for precacheList's files. A file whose name is build-versioned (isUnchanging: the bytes at
+ * its name never change) may come from the browser's cache. Every other one (the logo, favicons, manifest, version
+ * file) is taken from the server (`reload`), as the page is (shellRequest): a copy a browser or proxy cache still holds
+ * could be an older one, kept for good in this build's cache.
+ */
+export function installRequests(files: string[], origin: string): Request[] {
+  return files.map((f) => new Request(new URL(f, origin), isUnchanging(f) ? {} : { cache: 'reload' }));
+}
+
+/**
  * Whether `res` really is HOPS's page. A proxy in front can answer 200 with its own sign-in page,
  * which must never be kept and shown as the app during an outage.
  */
@@ -164,8 +174,30 @@ export async function isAppShell(res: Response): Promise<boolean> {
 export const HOPS_ANSWER_HEADER = 'X-HOPS';
 
 /** Whether `res` is a gateway's "the server behind me is down", not an answer from HOPS (HOPS_ANSWER_HEADER). */
-function fromGatewayNotHops(res: Response): boolean {
+export function fromGatewayNotHops(res: Response): boolean {
   return (res.status === 502 || res.status === 503 || res.status === 504) && !res.headers.get(HOPS_ANSWER_HEADER);
+}
+
+/**
+ * The service worker's answer to a page load (a navigation). HOPS's answer is passed on, its own 503 page (start-up,
+ * unavailable) included. When HOPS can't be reached, or a proxy in front says it is down (fromGatewayNotHops), the
+ * page kept at install (`shell`, SHELL_PATH) answers, so a deep link still opens and the app shows its own offline
+ * banner and saved copy. It is not marked (KEPT_HEADER): a page can't read its own load's headers, and the app learns
+ * it is offline from its own reads. With no kept page: the proxy's answer, or the 503 "Offline" when HOPS can't be
+ * reached. A kept page that can't be read is the same as none (with a warning).
+ */
+export async function answerNavigation(
+  fetcher: () => Promise<Response>,
+  shell: () => Promise<Response | undefined>
+): Promise<Response> {
+  let answer: Response;
+  try {
+    answer = await fetcher();
+  } catch {
+    return (await readKept(shell)) ?? new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+  }
+  if (!fromGatewayNotHops(answer)) return answer;
+  return (await readKept(shell)) ?? answer;
 }
 
 /** Set by the service worker on an answer it gave from a kept copy, not from the server. */
