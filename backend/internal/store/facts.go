@@ -9,8 +9,11 @@ import (
 )
 
 // One-row facts, the admin, sign-ins, secrets and the version check (design §2.10; plan phase 1.6).
-// Unwired: today's last_run_version, users, sessions, server_secrets and version_check tables stay in
-// use until phase 3.x switches each over.
+// In use since phase 3.12 (b2, b3): signing in (the admin and sessions: SignIns), HOPS's secret keys (server_secrets:
+// the CSRF key and the helper-update key) and the GitHub version check (version_check) are these tables' alone;
+// no reader of the old form's users, sessions, server_secrets, version_check or last_run_version is left for them.
+// An upgrade never carries a released HOPS's secret keys (oldtables.go; owner, 2026-11-17): the first start makes
+// new ones.
 //
 // What a restore does with each (decision 10, R17): data_facts rolls back with the data (restoring an
 // older HOPS's data means it is old, and it is converted); admin, sessions and server_secrets are never
