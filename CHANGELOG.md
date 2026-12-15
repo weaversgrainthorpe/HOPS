@@ -1188,6 +1188,8 @@ for a reason:
   updates the copy. With no copy, it keeps waiting as before.
 - **When the saved copy can't be updated, you're told why,** with **Retry**,
   instead of a general notice.
+- **The saved copy says when it was taken,** for example *This is a saved
+  copy from 14:05, and may be out of date*, so you can tell how old it is.
 - **The status tick in the header now agrees with the offline banner,**
   instead of staying green for up to 30 seconds after HOPS went down.
 - **A sign-in page from a proxy in front of HOPS can no longer be kept as the

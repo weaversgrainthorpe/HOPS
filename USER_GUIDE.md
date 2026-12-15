@@ -4508,8 +4508,9 @@ minimising or paging one while you look lasts only for that visit.
 A browser that has opened HOPS before keeps an **offline copy** of it. If
 HOPS can't be reached (the server is down, or your phone is away from
 home), that browser still opens your dashboards as last seen, with a banner
-saying so: *Can't reach the HOPS server*, or *This is a saved copy, and may
-be out of date*. **Retry** looks again at once. Tiles show their last known status. When HOPS is back, the page
+saying so: *Can't reach the HOPS server*, or *This is a saved copy from
+14:05, and may be out of date*, with the time the copy was taken (in the HOPS
+time zone). **Retry** looks again at once. Tiles show their last known status. When HOPS is back, the page
 updates by itself, unless you are editing. The status tick in the header
 agrees with the banner.
 
