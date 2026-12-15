@@ -1,21 +1,10 @@
 package api
 
 import (
-	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 )
-
-func storedDashJSON(t *testing.T, db *sql.DB, id string) string {
-	t.Helper()
-	b, err := json.Marshal(storedDashOldForB5e(t, db, id))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
 
 func TestDeleteDashboard(t *testing.T) {
 	router, db := setupTestRouter(t)

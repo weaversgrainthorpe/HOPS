@@ -11,41 +11,23 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// firstTile returns the first tile of dashboard body d (a GET payload).
-func firstTile(t *testing.T, d map[string]interface{}) map[string]interface{} {
-	t.Helper()
-	var found map[string]interface{}
-	configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["kind"] == "tile" {
-			found = n
-			return false
-		}
-		return true
-	})
-	if found == nil {
-		t.Fatal("no tile in dashboard")
-	}
-	return found
-}
-
+// On the tables: the unknown field is refused naming it and the tile, with nothing changed.
 func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	tile := firstTile(t, d)
+	seed(t, db)
+	d := v3Body(t, c, "d1")
+	tile := itemByID(d, "e1")
 	tile["name"] = "Plex"
 	tile["mystery"] = 1
-	before := storedRawOldForB5e(db)
-	code, resp := v3PutOldForB5e(c, "d1", d, d["revision"])
-	msg, _ := resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, `tile "Plex"`) || !strings.Contains(msg, "mystery") ||
-		!strings.HasPrefix(msg, "Not saved: HOPS doesn't recognise these fields: ") || !strings.HasSuffix(msg, ". Remove them and save again.") {
-		t.Fatalf("got %d %v", code, resp)
+	before := tablesDump(t, db)
+	code, resp := v3Put(c, "d1", d, d["revision"])
+	const want = `Not saved: this page sent a setting HOPS doesn't know ("mystery") on the tile "Plex" on the "Tab" tab; reload ` +
+		`the page, then make your change again.`
+	if code != 400 || resp["error"] != want {
+		t.Fatalf("got %d %v, want 400 %q", code, resp, want)
 	}
-	if storedRawOldForB5e(db) != before {
-		t.Error("a refused save changed the stored document")
-	}
+	assertNothingChanged(t, db, before, "a save with an unknown field")
 }
 
 // The UI echoes the dashboard it was given: that never trips the refusal. On the tables (phase 3.9 b12y): each
@@ -90,15 +72,19 @@ func TestPutDashboard_UIPayloadRoundTrips(t *testing.T) {
 }
 
 func TestPutDashboard_UnknownSettingsKeyRefused(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
+	seed(t, db)
+	d := v3Body(t, c, "d1")
 	d["settings"] = map[string]any{"nonsense": true}
-	code, resp := v3PutOldForB5e(c, "d1", d, d["revision"])
-	if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, `"nonsense" (the dashboard, its settings)`) {
-		t.Fatalf("got %d %v", code, resp)
+	before := tablesDump(t, db)
+	code, resp := v3Put(c, "d1", d, d["revision"])
+	const want = `Not saved: this page sent a setting HOPS doesn't know ("nonsense") on the dashboard; reload the page, then ` +
+		`make your change again.`
+	if code != 400 || resp["error"] != want {
+		t.Fatalf("got %d %v, want 400 %q", code, resp, want)
 	}
+	assertNothingChanged(t, db, before, "a save with an unknown setting")
 }
 
 // On the tables (phase 3.9 b12w): a setting HOPS doesn't know on a dashboard of an older HOPS 3 export is listed, by
