@@ -22,7 +22,8 @@ import (
 //     their types, NOT NULL, DEFAULTs and primary key; the same foreign keys with their ON DELETE and
 //     ON UPDATE; the same indexes (named ones and those UNIQUE and PRIMARY KEY make, with their columns
 //     and any WHERE); the same named rules; and, as a last catch, the same CREATE TABLE text (an
-//     unnamed rule or anything else not listed here) — so a list changed without a table rebuild
+//     unnamed rule, a note's words — so the database's own text never keeps an old note — or anything else
+//     not listed here; a note is never read as a rule) — so a list changed without a table rebuild
 //     fails (design §8 risk 3). The Go schema's side is read from a database made from it in memory,
 //     so both sides are SQLite's own reading;
 //   - there is no trigger and no view (the Go schema makes none).
@@ -378,15 +379,36 @@ func triggersAndViews(db *sql.DB) ([]string, error) {
 }
 
 // hasCheckOn: some CHECK in the table's text names the column. The schema writes each column, key
-// and rule on its own line, so a rule is read to the end of its line.
+// and rule on its own line, so a rule is read to the end of its line, its note ("-- …") left out: a note
+// naming a column is no rule on it.
 func hasCheckOn(tableSQL, col string) bool {
 	word := regexp.MustCompile(`\b` + regexp.QuoteMeta(col) + `\b`)
 	for _, line := range strings.Split(tableSQL, "\n") {
+		line = withoutNote(line)
 		if i := strings.Index(line, "CHECK ("); i >= 0 && word.MatchString(line[i:]) {
 			return true
 		}
 	}
 	return false
+}
+
+// withoutNote is a line of SQL up to its "--" comment, if it has one: a "--" inside quotes ('-----BEGIN …',
+// a quoted rule name) is part of the SQL.
+func withoutNote(line string) string {
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '-' && i+1 < len(line) && line[i+1] == '-':
+			return line[:i]
+		}
+	}
+	return line
 }
 
 // sourceFindings is every line of Go source (comments aside) that reads the database's clock.
@@ -445,6 +467,8 @@ func TestGuardSchemaShape(t *testing.T) {
 		{"a choice-named column with no CHECK", []string{`CREATE TABLE canary (state TEXT) STRICT`}, nil, "no CHECK"},
 		{"a choice-named column whose CHECK is on another column",
 			[]string{"CREATE TABLE canary (\n  open_mode TEXT,\n  n INTEGER CHECK (n > 0)\n) STRICT"}, nil, "no CHECK"},
+		{"a choice-named column named only in another rule's note",
+			[]string{"CREATE TABLE canary (\n  open_mode TEXT,\n  n INTEGER CHECK (n > 0) -- not open_mode's rule\n) STRICT"}, nil, "no CHECK"},
 		{"a choice column named …_at, as text", []string{"CREATE TABLE note_tiles (\n  pin_at TEXT CHECK (pin_at IN ('left'))\n) STRICT"}, nil, "not INTEGER"},
 		{"the pin's place with no CHECK", []string{`CREATE TABLE note_tiles (pin_place TEXT) STRICT`}, nil, "no CHECK"},
 		{"a JSON list default", []string{`CREATE TABLE canary (tags TEXT DEFAULT '[]') STRICT`}, nil, "never JSON"},
@@ -490,6 +514,10 @@ func TestGuardSchemaShape(t *testing.T) {
 		{"a table with keys and an index, as the Go schema makes it", keyed.DDL(), []Table{keyed}},
 		{"the same table after a rebuild (made under a working name, then renamed)",
 			append([]string{keyed.create("rebuild_canary"), "ALTER TABLE rebuild_canary RENAME TO canary"}, keyed.Indexes...), []Table{keyed}},
+		{"a rule with a note, and a quoted rule holding dashes",
+			[]string{"CREATE TABLE canary ( -- the table's note\n  open_mode TEXT CHECK (open_mode IN ('a')), -- its note\n" +
+				"  pem TEXT CHECK (pem GLOB '-----BEGIN*'),\n  pin_place TEXT CONSTRAINT \"x--y\" CHECK (pin_place IN ('left'))\n) STRICT"},
+			nil},
 		{"a moment, a pin place and a notice kind done right",
 			[]string{"CREATE TABLE note_tiles (\n  pin_place TEXT CHECK (pin_place IN ('left'))\n) STRICT",
 				"CREATE TABLE notices (\n  kind TEXT NOT NULL CHECK (kind GLOB '[a-z]*'),\n  raised_at INTEGER NOT NULL,\n  title TEXT CHECK (length(title) > 0)\n) STRICT"},
