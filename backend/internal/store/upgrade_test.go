@@ -1078,7 +1078,9 @@ func TestUpgradeKilledAtEachStep(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(os.Args[0], "-test.run=^TestUpgradeKilledAtEachStep$", "-test.count=1")
-			cmd.Env = append(os.Environ(), killChild+"="+step+" "+in.dir)
+			// The child is killed, so its own clean-up never runs: its temp folders go inside this test's, which
+			// this test's clean-up removes (the last TMPDIR in Env is the one used).
+			cmd.Env = append(os.Environ(), killChild+"="+step+" "+in.dir, "TMPDIR="+t.TempDir())
 			out, err := cmd.CombinedOutput()
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 7 {
