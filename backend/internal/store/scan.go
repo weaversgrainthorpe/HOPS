@@ -966,6 +966,11 @@ func AddWarning(ctx context.Context, db *sql.DB, run Run, w Warning) (bool, erro
 	if _, ok := warningKinds[w.Kind]; !ok || w.Count < 0 || w.Total < 0 {
 		return false, refusedScan(scanBadValue, "warning kind "+strconv.Quote(w.Kind))
 	}
+	// A count is part of its total (the table's rule "count no more than total"): refused, never cut to fit (R2).
+	if w.Count > 0 && w.Total > 0 && w.Count > w.Total {
+		return false, refusedScan(scanBadValue, "warning "+strconv.Quote(w.Kind)+" counts "+strconv.Itoa(w.Count)+
+			" of a total of "+strconv.Itoa(w.Total))
+	}
 	added := false
 	err := inRun(ctx, db, run, false, func(q querier) error {
 		var n int

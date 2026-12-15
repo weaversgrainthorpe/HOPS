@@ -121,11 +121,13 @@ func scanResultsTable() Table {
 	cols := []Col{
 		// A result's id never repeats, also across scans and Clear (AUTOINCREMENT): an id from an earlier scan
 		// is never taken for one of the latest scan's results (R3).
-		col("id", "INTEGER PRIMARY KEY AUTOINCREMENT"),
+		noted(col("id", "INTEGER PRIMARY KEY AUTOINCREMENT"),
+			"AUTOINCREMENT: an id is never reused, so a page still showing an older scan can't act on a new result"),
 		col("host", "TEXT NOT NULL REFERENCES scan_hosts(address) ON DELETE CASCADE"),
 		between("port", "INTEGER", 1, 65535), // empty: a passive answer with no port (SNMP, SSDP; ruling A)
 		notEmpty("url", "TEXT NOT NULL"),
-		col("detector_id", "INTEGER NOT NULL REFERENCES detectors(id) ON DELETE RESTRICT"), // built-ins by thin row (decision 2)
+		// built-ins by thin row (decision 2)
+		noted(col("detector_id", "INTEGER NOT NULL REFERENCES detectors(id) ON DELETE RESTRICT"), noIndex),
 		choice("confidence", "TEXT NOT NULL", Confidences),
 		col("category_id", "INTEGER REFERENCES discovery_categories(id) ON DELETE RESTRICT"), // empty = Other
 		col("name", "TEXT NOT NULL"),
@@ -137,7 +139,7 @@ func scanResultsTable() Table {
 		// and saved through the one door only at Add (owner, 2026-11-28).
 		notEmpty("page_icon_url", "TEXT"),
 		// What the screens read of today's raw_fingerprint (ruling C).
-		between("http_code", "INTEGER", 100, 999),
+		noted(between("http_code", "INTEGER", 100, 999), sentCode),
 		col("server", "TEXT"),
 		choice("name_source", "TEXT", NameSources),
 		notEmpty("file_address", "TEXT"), // a file check's row: the file's address as written
@@ -155,7 +157,7 @@ func scanResultsTable() Table {
 		notEmpty("edit_url", "TEXT"),
 		col("edit_description", "TEXT"),
 		choice("edit_icon_choice", "TEXT", EditIconChoices), // "page": the page's own icon (page_icon_url)
-		col("edit_icon_id", "INTEGER REFERENCES icons(id) ON DELETE RESTRICT"),
+		noted(col("edit_icon_id", "INTEGER REFERENCES icons(id) ON DELETE RESTRICT"), noIndex),
 		colour("edit_colour"),
 		opacity("edit_opacity"), opacity("edit_text_opacity"), opacity("edit_icon_opacity"),
 		choice("edit_text_colour", "TEXT", TextColours),
@@ -164,7 +166,7 @@ func scanResultsTable() Table {
 		choice("edit_size", "TEXT", Sizes),
 		notEmpty("edit_away_url", "TEXT"),
 		yesNo("edit_status_check", "INTEGER"),
-		between("edit_check_timeout_seconds", "INTEGER", 1, configdoc.MaxTileTimeoutSeconds),
+		noted(between("edit_check_timeout_seconds", "INTEGER", 1, configdoc.MaxTileTimeoutSeconds), waitNote),
 		notEmpty("edit_check_must_contain", "TEXT"),
 		// The check of the row's link on Your domain (ruling F); the name tried is domain_url's host.
 		choice("domain_check", "TEXT", DomainChecks),
@@ -225,8 +227,8 @@ func scanResultBehindTable() Table {
 func scanResultUpCodesTable() Table {
 	return Table{Name: "scan_result_up_codes", Cols: []Col{
 		col("result_id", "INTEGER NOT NULL REFERENCES scan_results(id) ON DELETE CASCADE"),
-		between("from_code", "INTEGER NOT NULL", 100, 599),
-		between("to_code", "INTEGER NOT NULL", 100, 599),
+		noted(between("from_code", "INTEGER NOT NULL", 100, configdoc.MaxUpCode), typedCodes),
+		between("to_code", "INTEGER NOT NULL", 100, configdoc.MaxUpCode),
 	},
 		Checks: []Check{{"from_code no more than to_code", "from_code <= to_code"}},
 		Keys:   []string{"PRIMARY KEY (result_id, from_code)"}}
@@ -237,8 +239,10 @@ func scanLeftOutTable() Table {
 		col("host", "TEXT NOT NULL REFERENCES scan_hosts(address) ON DELETE CASCADE"),
 		between("port", "INTEGER NOT NULL", 1, 65535),
 		col("path", "TEXT NOT NULL DEFAULT ''"),
-		choice("reason", "TEXT NOT NULL", LeftOutReasons),
-		between("http_code", "INTEGER", 100, 999),
+		// isIn's coalesce does nothing on a NOT NULL column; one helper for "is one of" everywhere (schema review #11).
+		noted(choice("reason", "TEXT NOT NULL", LeftOutReasons),
+			"never empty, yet the rules below use the same empty-safe test as columns that may be empty"),
+		noted(between("http_code", "INTEGER", 100, 999), sentCode),
 		notEmpty("target", "TEXT"), // where it sends visitors: host and port only, or the same machine's link
 		between("target_port", "INTEGER", 1, 65535),
 		choice("fetch_failure", "TEXT", FetchFailures),
@@ -317,10 +321,15 @@ func fileReasonRule() string {
 func scanFileEntriesTable() Table {
 	return Table{Name: "scan_file_entries", Cols: []Col{
 		atLeast("position", "INTEGER PRIMARY KEY", 0),
-		choice("file_group", "TEXT NOT NULL", FileGroups),
+		// test-build: in not-checked the address was off this computer; in not-page, where it sent HOPS on to; only a
+		// dev test build writes it (DDL review 2, #4).
+		noted(choice("file_group", "TEXT NOT NULL", FileGroups),
+			"test-build is a reason in 2 groups, at 2 different moments; only a dev test build writes it"),
 		notEmpty("address", "TEXT NOT NULL"),
-		choice("reason", "TEXT", FileEntryReasons),
-		between("http_code", "INTEGER", 100, 999),
+		// D11: a copy is listed in its first occurrence's group, with that group's values; the values tied to the first
+		// occurrence's own reason stay on that row (DDL review 2, #2).
+		noted(choice("reason", "TEXT", FileEntryReasons), "a copy keeps its group's values, not its reason's (D11)"),
+		noted(between("http_code", "INTEGER", 100, 999), sentCode),
 		notEmpty("target", "TEXT"),
 		choice("fetch_failure", "TEXT", FetchFailures),
 		choice("no_answer", "TEXT", NoAnswerCauses),
@@ -331,7 +340,8 @@ func scanFileEntriesTable() Table {
 		Checks: []Check{
 			{"a reason from its group's list, and none in a group without one", fileReasonRule()},
 			{"http_code set exactly for an answer that isn't a page", exactlyFor("http_code", "reason IS 'status'")},
-			{"target set exactly for a redirect", exactlyFor("target", isIn("reason", fileTargetReasons))},
+			// favourite-other's target is how its address starts (mailto:, …), not where a page sends you.
+			{"target set exactly for a redirect or a favourite that isn't a website", exactlyFor("target", isIn("reason", fileTargetReasons))},
 			{"fetch_failure set exactly for a page that stopped loading", exactlyFor("fetch_failure", "reason IS 'unfinished'")},
 			{"no_answer set exactly for an address, or a redirect's page, that gave no answer",
 				exactlyFor("no_answer", "file_group = 'no-answer' OR reason IS 'redirect-no-answer'")},
@@ -350,7 +360,9 @@ func scanWarningsTable() Table {
 		atLeast("count", "INTEGER", 1), // empty = none (nullCount), never 0
 		atLeast("total", "INTEGER", 1),
 		col("detail", "TEXT"), // a cause the warning's words name (warningWordsIn)
-	}}
+	},
+		// As scan's progress: a warning's count is part of its total ("3 of 10 addresses"; DDL review 2, #7).
+		Checks: []Check{{"count no more than total", "count IS NULL OR total IS NULL OR count <= total"}}}
 }
 
 // detectorsTable: a built-in that is used or switched off (a thin row: its key, and Off when you switched it off,
@@ -368,7 +380,8 @@ func detectorsTable() Table {
 		col("category_id", "INTEGER REFERENCES discovery_categories(id) ON DELETE RESTRICT"),
 		notEmpty("url_path", "TEXT"),
 		choice("confidence", "TEXT", Confidences),
-		yesNo("enabled", "INTEGER NOT NULL DEFAULT 1"),
+		noted(yesNo("enabled", "INTEGER NOT NULL DEFAULT 1"),
+			"a built-in you only switched off is a thin row: its key and Off, no definition"),
 		yesNo("changed", "INTEGER NOT NULL DEFAULT 0"), // 1 = holds its own definition
 		custom("based_on_fingerprint", "TEXT", "16 lower-case hex digits",
 			"length(based_on_fingerprint) = 16 AND based_on_fingerprint NOT GLOB '*[^0-9a-f]*'"),

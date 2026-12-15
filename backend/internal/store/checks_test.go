@@ -310,8 +310,8 @@ var tableCases = []badCase{
 	{"scan_file_entries: a reason from its group's list, and none in a group without one", "scan_file_entries", "position = 1", "reason = 'not-checked'"},
 	{"scan_file_entries: http_code set exactly for an answer that isn't a page", "scan_file_entries", "position = 0", "http_code = NULL"},
 	{"scan_file_entries: http_code set exactly for an answer that isn't a page", "scan_file_entries", "position = 5", "http_code = 500"},
-	{"scan_file_entries: target set exactly for a redirect", "scan_file_entries", "position = 4", "target = NULL"},
-	{"scan_file_entries: target set exactly for a redirect", "scan_file_entries", "position = 0", "target = 'x'"},
+	{"scan_file_entries: target set exactly for a redirect or a favourite that isn't a website", "scan_file_entries", "position = 4", "target = NULL"},
+	{"scan_file_entries: target set exactly for a redirect or a favourite that isn't a website", "scan_file_entries", "position = 0", "target = 'x'"},
 	{"scan_file_entries: fetch_failure set exactly for a page that stopped loading", "scan_file_entries", "position = 5", "fetch_failure = NULL"},
 	{"scan_file_entries: fetch_failure set exactly for a page that stopped loading", "scan_file_entries", "position = 0", "fetch_failure = 'tls'"},
 	{"scan_file_entries: no_answer set exactly for an address, or a redirect's page, that gave no answer", "scan_file_entries", "position = 2", "no_answer = NULL"},
@@ -322,6 +322,7 @@ var tableCases = []badCase{
 	{"scan_file_entries: link set exactly for an address that shares a result", "scan_file_entries", "position = 3", "link = NULL"},
 	{"scan_file_entries: link set exactly for an address that shares a result", "scan_file_entries", "position = 0", "link = 'x'"},
 	{"scan_warnings.kind: a kind HOPS's code names, starting with a lower-case letter", "scan_warnings", "", "kind = 'Names'"},
+	{"scan_warnings: count no more than total", "scan_warnings", "", "count = 11"},
 	{"scan_warnings.kind: a kind HOPS's code names, starting with a lower-case letter", "scan_warnings", "", "kind = ''"},
 	{"detectors.builtin_key: a namespace and a name, e.g. core/plex", "detectors", "id = 1", "builtin_key = 'plex'"},
 	{"detectors.builtin_key: a namespace and a name, e.g. core/plex", "detectors", "id = 1", "builtin_key = 'core/'"},
@@ -461,8 +462,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// only a path word's finds, each checked).
 	// 414: scan's file_proxy_local and its "at least 0" went (Task R3.7c d3b: one line counts the names checked by
 	// their names only, file_proxy_no_address).
-	if len(names) != 414 {
-		t.Errorf("the schema has %d named rules, the design 414", len(names))
+	// 415: scan_warnings' count no more than its total, as scan's progress is (DDL review 2, #7).
+	if len(names) != 415 {
+		t.Errorf("the schema has %d named rules, the design 415", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

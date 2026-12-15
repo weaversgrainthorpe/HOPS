@@ -9,6 +9,7 @@ import (
 // its keys and its indexes. Every table is STRICT (the database refuses a value of the wrong type).
 type Table struct {
 	Name    string
+	Note    string // a deliberate choice the whole table makes, as a comment on its first line (noted)
 	Cols    []Col
 	Checks  []Check  // rules over more than one column
 	Keys    []string // table keys: PRIMARY KEY (…), UNIQUE (…), FOREIGN KEY (…) REFERENCES …
@@ -24,6 +25,7 @@ type Col struct {
 	Choices []string // a choice column: the list its CHECK is built from
 	Rule    string   // the rule in words, for the CHECK's name: "<table>.<column>: <rule>"
 	Expr    string   // the rule as SQL
+	Note    string   // a deliberate choice, as a comment beside the column (noted)
 	kind    ruleKind
 	lo, hi  float64
 }
@@ -63,20 +65,53 @@ func (t Table) DDL() []string { return append([]string{t.create(t.Name)}, t.Inde
 
 // create is the CREATE TABLE text under the given name (a rebuild makes the new table under a
 // working name first); the rules keep the table's own name.
+//
+// A note is written after its line's comma, as an SQL comment ("-- …"), which SQLite keeps in the schema as written,
+// so the database's own text says why (owner, 2026-12-15). A comment is no rule: it changes nothing SQLite checks.
 func (t Table) create(as string) string {
-	var lines []string
+	var lines, notes []string
 	for _, c := range t.Cols {
 		l := c.Name + " " + c.Decl
 		if c.Expr != "" {
 			l += " CONSTRAINT " + quoteName(c.CheckName(t.Name)) + " CHECK (" + c.Expr + ")"
 		}
 		lines = append(lines, l)
+		notes = append(notes, c.Note)
 	}
-	lines = append(lines, t.Keys...)
+	for _, k := range t.Keys {
+		lines = append(lines, k)
+		notes = append(notes, "")
+	}
 	for _, k := range t.Checks {
 		lines = append(lines, "CONSTRAINT "+quoteName(k.Name(t.Name))+" CHECK ("+k.Expr+")")
+		notes = append(notes, "")
 	}
-	return "CREATE TABLE " + as + " (\n  " + strings.Join(lines, ",\n  ") + "\n) STRICT"
+	var b strings.Builder
+	b.WriteString("CREATE TABLE " + as + " (" + comment(t.Note))
+	for i, l := range lines {
+		b.WriteString("\n  " + l)
+		if i < len(lines)-1 {
+			b.WriteString(",")
+		}
+		b.WriteString(comment(notes[i]))
+	}
+	b.WriteString("\n) STRICT")
+	return b.String()
+}
+
+// comment is a note as an SQL comment to the end of its line, or nothing. A line break would end the comment and run
+// the rest as SQL, so it is made a space (the notes test refuses one anyway).
+func comment(note string) string {
+	if note == "" {
+		return ""
+	}
+	return " -- " + strings.NewReplacer("\r", " ", "\n", " ").Replace(note)
+}
+
+// noted is c with its note.
+func noted(c Col, note string) Col {
+	c.Note = note
+	return c
 }
 
 func quoteName(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
@@ -129,6 +164,8 @@ func length(name, decl string, lo, hi int) Col {
 		Expr: "length(" + name + ") BETWEEN " + strconv.Itoa(lo) + " AND " + strconv.Itoa(hi)}
 }
 
+// notEmpty and notBlank follow one rule (schema review #5d): a value HOPS reads from elsewhere (a machine's name, an
+// address, a server's text) is kept as sent, only never empty; a name the admin types must not be blank either.
 func notEmpty(name, decl string) Col {
 	return Col{Name: name, Decl: decl, kind: ruleNotEmpty, Rule: "not empty", Expr: "length(" + name + ") > 0"}
 }

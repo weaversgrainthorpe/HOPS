@@ -1,6 +1,8 @@
 package store
 
 import (
+	"strconv"
+
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -35,13 +37,17 @@ func Schema() ([]Table, error) {
 	return append(tables, disc...), nil
 }
 
+// noIndex is the note on a foreign key with no index of its own (schema review #15): the tables are small, and only a
+// delete of the row it points at reads the column, so an index would cost every save for nothing a home lab notices.
+const noIndex = "no index on purpose: small tables, read only when a delete checks them"
+
 // iconRule: icon_id is filled exactly when the choice is "icon" (decision 3).
 var iconRule = Check{"icon_id set exactly when icon_choice is icon", "(icon_choice IS 'icon') = (icon_id IS NOT NULL)"}
 
 func iconCols() []Col {
 	return []Col{
 		choice("icon_choice", "TEXT", IconChoices), // empty = nothing chosen: the plain icon
-		col("icon_id", "INTEGER REFERENCES icons(id) ON DELETE RESTRICT"),
+		noted(col("icon_id", "INTEGER REFERENCES icons(id) ON DELETE RESTRICT"), noIndex),
 	}
 }
 
@@ -61,7 +67,8 @@ func dashboardsTable() (Table, error) {
 	cols := []Col{
 		length("id", "TEXT PRIMARY KEY", 1, 100),
 		notBlank("name", "TEXT NOT NULL"),
-		custom("path", "TEXT NOT NULL UNIQUE", "one leading slash, then the rest", "path GLOB '/?*' AND path NOT GLOB '//*'"),
+		noted(custom("path", "TEXT NOT NULL UNIQUE", "one leading slash, then the rest", "path GLOB '/?*' AND path NOT GLOB '//*'"),
+			`"/" is HOPS's own home; paths of several parts are allowed, as released`),
 		atLeast("position", "INTEGER NOT NULL UNIQUE", 0),
 		atLeast("revision", "INTEGER NOT NULL", 1),
 		yesNo("admin_only", "INTEGER NOT NULL DEFAULT 0"),
@@ -71,8 +78,9 @@ func dashboardsTable() (Table, error) {
 		choice("header_title", "TEXT", HeaderTitles),
 		notEmpty("header_title_text", "TEXT"), // only with header_title own (decision 4); empty would be a second form of the name
 		// The dashboard's own settings: empty = the global setting (decision 7 for the first).
-		custom("status_checks_enabled", "INTEGER", "empty to follow the global setting, or 0 to turn checks off",
+		noted(custom("status_checks_enabled", "INTEGER", "empty to follow the global setting, or 0 to turn checks off",
 			"status_checks_enabled IS NULL OR status_checks_enabled = 0"),
+			"empty or 0 only: a dashboard can turn checks off, never on against the global setting"),
 	}
 	for _, o := range dashboardOverrides {
 		d, ok := definitionFor(o.key)
@@ -108,7 +116,7 @@ func tabsTable() Table {
 		length("id", "TEXT PRIMARY KEY", 1, 100), // one id space with the dashboard's tiles and folders
 		col("dashboard_id", "TEXT NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE"),
 		atLeast("position", "INTEGER NOT NULL", 0),
-		col("name", "TEXT NOT NULL"),
+		noted(col("name", "TEXT NOT NULL"), untitledNote),
 	}
 	cols = append(cols, lookCols()...)
 	cols = append(cols, yesNo("stops_status_checks", "INTEGER NOT NULL DEFAULT 0")) // decision 7
@@ -120,14 +128,16 @@ func tabsTable() Table {
 func itemsTable() Table {
 	cols := []Col{
 		length("id", "TEXT PRIMARY KEY", 1, 100),
-		choice("kind", "TEXT NOT NULL", ItemKinds),
+		noted(choice("kind", "TEXT NOT NULL", ItemKinds),
+			"its own kind's row is written in the same save; reading refuses an item without one"),
 		col("tab_id", "TEXT REFERENCES tabs(id) ON DELETE CASCADE"),
-		col("parent_folder_id", "TEXT REFERENCES folders(item_id) ON DELETE CASCADE"),
+		noted(col("parent_folder_id", "TEXT REFERENCES folders(item_id) ON DELETE CASCADE"),
+			"no loop rule here: the save writes the tree as nested, and Check database finds a loop"),
 		atLeast("position", "INTEGER NOT NULL", 0),
 		between("x", "INTEGER", 0, 47), // the tab's 48-column grid: tab level only
 		atLeast("y", "INTEGER", 0),
 		choice("size", "TEXT", Sizes), // empty = Medium (decision 5)
-		col("name", "TEXT NOT NULL"),
+		noted(col("name", "TEXT NOT NULL"), untitledNote),
 		col("description", "TEXT"),
 	}
 	cols = append(cols, lookCols()...)
@@ -185,17 +195,29 @@ func linkTilesTable() Table {
 		notEmpty("away_url", "TEXT"),
 		choice("open_mode", "TEXT", OpenModes), // empty = a new tab
 		yesNo("status_check", "INTEGER NOT NULL DEFAULT 0"),
-		between("check_timeout_seconds", "INTEGER", 1, configdoc.MaxTileTimeoutSeconds), // empty = the global
+		// empty = the global
+		noted(between("check_timeout_seconds", "INTEGER", 1, configdoc.MaxTileTimeoutSeconds), waitNote),
 		notEmpty("check_must_contain", "TEXT"),
 	}, Keys: []string{kindKey}}
 }
+
+// untitledNote is the note on a tab's, tile's and folder's name (schema review #5b): released data has nameless ones
+// (icon-only tiles, notes), shown as configdoc.Untitled; only a dashboard needs a name.
+var untitledNote = `blank allowed: shown as "` + configdoc.Untitled("") + `", as in 3.1`
+
+// typedCodes and sentCode are the notes on the two kinds of answer code (schema review #6a): a code the admin types
+// follows the released up-codes rule; a code a server sent is kept as sent.
+const (
+	typedCodes = "typed codes run 100 to 599, as released; a code a server sent may be 100 to 999"
+	sentCode   = "a code a server sent: 100 to 999 (typed up codes stop at 599)"
+)
 
 // upCodesTable: a link tile's "up" status codes ("200-299, 404") as rows.
 func upCodesTable() Table {
 	return Table{Name: "link_tile_up_codes", Cols: []Col{
 		col("item_id", "TEXT NOT NULL REFERENCES link_tiles(item_id) ON DELETE CASCADE"),
-		between("from_code", "INTEGER NOT NULL", 100, 599),
-		between("to_code", "INTEGER NOT NULL", 100, 599),
+		noted(between("from_code", "INTEGER NOT NULL", 100, configdoc.MaxUpCode), typedCodes),
+		between("to_code", "INTEGER NOT NULL", 100, configdoc.MaxUpCode),
 	},
 		Checks: []Check{{"from_code no more than to_code", "from_code <= to_code"}},
 		Keys:   []string{"PRIMARY KEY (item_id, from_code)"}}
@@ -235,7 +257,7 @@ func scriptTilesTable() Table {
 	return Table{Name: "script_tiles", Cols: []Col{
 		col("item_id", "TEXT PRIMARY KEY"),
 		always("script"),
-		col("helper_id", "TEXT NOT NULL REFERENCES helpers(id) ON DELETE RESTRICT"),
+		noted(col("helper_id", "TEXT NOT NULL REFERENCES helpers(id) ON DELETE RESTRICT"), noIndex),
 		custom("script_name", "TEXT NOT NULL", "1 to 200 characters, not only spaces, with no slash or backslash",
 			`length(script_name) BETWEEN 1 AND 200 AND length(trim(script_name)) > 0 AND instr(script_name, '/') = 0 AND instr(script_name, '\') = 0`),
 		yesNo("show_output", "INTEGER NOT NULL DEFAULT 1"),
@@ -270,7 +292,8 @@ func iconsTable() Table {
 		custom("builtin_key", "TEXT UNIQUE", "a set and a name, e.g. mdi:home", "builtin_key GLOB '?*:?*'"),
 		col("picture_sha256", "TEXT UNIQUE REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
 		notBlank("name", "TEXT"), // empty on a built-in = HOPS's name
-		col("category_id", "INTEGER REFERENCES icon_categories(id) ON DELETE RESTRICT"), // empty on a built-in = HOPS's
+		// empty on a built-in = HOPS's
+		noted(col("category_id", "INTEGER REFERENCES icon_categories(id) ON DELETE RESTRICT"), iconCategoryCycle),
 		colour("colour"), // a set icon's colour only
 		addedBy(PictureOrigins),
 		col("added_at", "INTEGER NOT NULL"),
@@ -300,6 +323,14 @@ func backgroundsTable() Table {
 		}}
 }
 
+// iconCategoryCycle is the note on both sides of the one RESTRICT cycle (schema review #4): an icon's category, and
+// an icon category's icon. Delete category moves what is in it first, and Delete icon clears its uses first, so
+// neither delete meets the RESTRICT.
+const iconCategoryCycle = "RESTRICT both ways with icon_categories.icon_id: a delete moves or clears first"
+
+// waitNote is the note on a tile's own wait (schema review #7): the same limit as the dashboard's and the global one.
+var waitNote = "1 to " + strconv.Itoa(configdoc.MaxTileTimeoutSeconds) + " seconds, the same limit as the dashboard's and the global wait"
+
 // CategoryLists names the three category tables (decision 15): the same shape, one definition.
 var CategoryLists = []string{IconCategories, BackgroundCategories, DiscoveryCategories}
 
@@ -309,15 +340,21 @@ func categoryTables() []Table {
 	for _, name := range CategoryLists {
 		cols := []Col{
 			col("id", "INTEGER PRIMARY KEY"),
-			col("builtin_key", "TEXT UNIQUE"), // a built-in you changed or use; empty = yours
+			// a built-in you changed or use; empty = yours
+			noted(col("builtin_key", "TEXT UNIQUE"), "a key from HOPS's own list, written only for a key HOPS knows: no shape rule"),
 			notBlank("name", "TEXT"),
 		}
-		cols = append(cols, iconCols()...)
+		icon := iconCols()
+		if name == IconCategories {
+			icon[1].Note = "RESTRICT both ways with icons.category_id: a delete moves or clears first; no index on purpose"
+		}
+		cols = append(cols, icon...)
 		cols = append(cols, atLeast("position", "INTEGER UNIQUE", 0)) // yours only; built-ins keep HOPS's order
-		out = append(out, Table{Name: name, Cols: cols, Checks: []Check{
-			iconRule,
-			{"yours always has a name and a place", "builtin_key IS NOT NULL OR (name IS NOT NULL AND position IS NOT NULL)"},
-		}})
+		out = append(out, Table{Name: name, Note: "one definition for all 3 category lists, so each foreign key points at its own list",
+			Cols: cols, Checks: []Check{
+				iconRule,
+				{"yours always has a name and a place", "builtin_key IS NOT NULL OR (name IS NOT NULL AND position IS NOT NULL)"},
+			}})
 	}
 	return out
 }
@@ -329,12 +366,13 @@ func backgroundChoicesTable() Table {
 		col("dashboard_id", "TEXT UNIQUE REFERENCES dashboards(id) ON DELETE CASCADE"),
 		col("tab_id", "TEXT UNIQUE REFERENCES tabs(id) ON DELETE CASCADE"),
 		col("folder_id", "TEXT UNIQUE REFERENCES folders(item_id) ON DELETE CASCADE"),
-		choice("kind", "TEXT NOT NULL", BackgroundKinds),
+		noted(choice("kind", "TEXT NOT NULL", BackgroundKinds),
+			"a slideshow's pictures are rows in slideshow_pictures; the save refuses a slideshow with none"),
 		colour("colour"),
-		col("picture_id", "INTEGER REFERENCES backgrounds(id) ON DELETE RESTRICT"),
+		noted(col("picture_id", "INTEGER REFERENCES backgrounds(id) ON DELETE RESTRICT"), noIndex),
 		opacity("opacity"),
 		choice("fit", "TEXT", BackgroundFits),
-		opacity("overlay_opacity"),
+		noted(opacity("overlay_opacity"), "overlay and blur are allowed on a colour background too (owner ruling 2026-11-30)"),
 		between("overlay_blur", "INTEGER", 0, 20),
 		atLeast("slide_seconds", "INTEGER", 1),
 		choice("transition", "TEXT", BackgroundTransitions),
@@ -356,7 +394,7 @@ func slideshowPicturesTable() Table {
 	return Table{Name: "slideshow_pictures", Cols: []Col{
 		col("choice_id", "INTEGER NOT NULL REFERENCES background_choices(id) ON DELETE CASCADE"),
 		between("position", "INTEGER NOT NULL", 0, 199), // at most 200 backgrounds
-		col("picture_id", "INTEGER NOT NULL REFERENCES backgrounds(id) ON DELETE RESTRICT"),
+		noted(col("picture_id", "INTEGER NOT NULL REFERENCES backgrounds(id) ON DELETE RESTRICT"), noIndex),
 	}, Keys: []string{"PRIMARY KEY (choice_id, position)"}}
 }
 
@@ -369,7 +407,7 @@ func tileStatusTable() Table {
 		atLeast("response_ms", "INTEGER", 0),
 		choice("outcome", "TEXT NOT NULL", StatusOutcomes),
 		// A code a server sent: any three digits, as the scan tables keep them (a typed up-code range is 100 to 599).
-		between("http_code", "INTEGER", 100, 999),
+		noted(between("http_code", "INTEGER", 100, 999), sentCode),
 		col("failing_since_at", "INTEGER"), // empty while it isn't failing
 	},
 		Checks: []Check{
@@ -380,7 +418,8 @@ func tileStatusTable() Table {
 }
 
 func trustedProxiesTable() Table {
-	return Table{Name: "trusted_proxies", Cols: []Col{length("cidr", "TEXT PRIMARY KEY", 3, 49)}}
+	return Table{Name: "trusted_proxies", Cols: []Col{noted(length("cidr", "TEXT PRIMARY KEY", 3, 49),
+		"only its length here: the setting checks each range before the list is saved")}}
 }
 
 func syslogCertificatesTable() Table {
@@ -438,7 +477,8 @@ func backupPictureNamesTable() Table {
 		notBlank("path", "TEXT NOT NULL"),
 		// The picture's fingerprint as the record named it; it may not be in HOPS's pictures folder (restoring the
 		// backup then lists it as missing, as the upgrade's listing already says).
-		custom("picture_sha256", "TEXT NOT NULL", "64 lower-case hex digits", "length(picture_sha256) = 64 AND picture_sha256 NOT GLOB '*[^0-9a-f]*'"),
+		noted(custom("picture_sha256", "TEXT NOT NULL", "64 lower-case hex digits", "length(picture_sha256) = 64 AND picture_sha256 NOT GLOB '*[^0-9a-f]*'"),
+			"no foreign key: it may name a picture not in HOPS, which a restore lists as missing"),
 	}, Keys: []string{"PRIMARY KEY (backup_id, path)"}}
 }
 
@@ -499,7 +539,7 @@ func upgradeChangesTable() Table {
 			// A documented exception to typed columns: the value as text in one canonical, language-free form
 			// (upgrade_changes.go), whatever its type was; its kind, beside it, says how to read it back, and the
 			// table's CHECKs hold each kind to its form.
-			col(name+"_value", "TEXT"),
+			noted(col(name+"_value", "TEXT"), "written by HOPS only, in one form; its kind's rule is a light check of that form"),
 			choice(name+"_kind", "TEXT", ValueKinds),
 		}
 	}
@@ -692,12 +732,12 @@ func removedPictureUsesTable() Table {
 		col("dashboard", "TEXT NOT NULL"),
 		col("place", "TEXT NOT NULL"), // made from names at the time
 		// The thing it was: a dashboard, a tab, or a tile or folder (its own id; empty = none of these).
-		col("dashboard_id", "TEXT"),
+		noted(col("dashboard_id", "TEXT"), "these ids have no foreign key: hints for Locate, read against today's data"),
 		col("tab_id", "TEXT"),
 		col("item_id", "TEXT"),
 		// Or a row on a Settings page (an icon category, a background category, a detector).
 		choice("row_table", "TEXT", removedUseRows),
-		col("row_id", "INTEGER"),
+		noted(col("row_id", "INTEGER"), "no foreign key: a hint for Locate, read against today's data"),
 	}, Checks: []Check{
 		{"at most one thing", "(dashboard_id IS NOT NULL) + (tab_id IS NOT NULL) + (item_id IS NOT NULL) + (row_id IS NOT NULL) <= 1"},
 		{"row_table and row_id set together", "(row_table IS NULL) = (row_id IS NULL)"},

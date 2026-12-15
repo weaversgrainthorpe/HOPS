@@ -492,6 +492,11 @@ func TestAWriteTheDatabaseWouldRefuseIsRefusedInPlainWords(t *testing.T) {
 			return AddFileEntries(ctx, db, run, []FileEntry{{Group: "lookup", Address: "a", Reason: "lookup-failed"}, {Group: "lookup", Address: "b", Reason: "status", HTTPCode: 404}})
 		},
 		"a warning HOPS doesn't name": func() error { _, err := AddWarning(ctx, db, run, Warning{Kind: "gremlins"}); return err },
+		// Refused in HOPS's code first, as the database's rule would (DDL review 2, #7): never clamped to fit.
+		"a warning counting more than its total": func() error {
+			_, err := AddWarning(ctx, db, run, Warning{Kind: "names-missing", Count: 5, Total: 2})
+			return err
+		},
 		"a gateway problem on a checked gateway": func() error {
 			return SetGateway(ctx, db, run, Gateway{Address: "192.168.1.1", State: "checked", Problem: "no-route"})
 		},

@@ -13,6 +13,9 @@ import (
 const (
 	MaxTileTimeoutSeconds = 120
 	MaxMustContainRunes   = 200
+	// MaxUpCode is the highest code a tile's own "Only these answer codes" list holds (the released rule, each 100
+	// to 599). A server may send a higher one; such a code can't be listed.
+	MaxUpCode = 599
 )
 
 // CodeRange is an inclusive range of HTTP status codes.
@@ -51,8 +54,8 @@ func ParseUpCodes(s string) ([]CodeRange, error) {
 		if !ok {
 			return nil, fmt.Errorf("%q isn't a code or range: use numbers like 404 or 200-299", tok)
 		}
-		if lo < 100 || hi < 100 || lo > 599 || hi > 599 {
-			return nil, fmt.Errorf("%q isn't a code: codes run from 100 to 599", tok)
+		if lo < 100 || hi < 100 || lo > MaxUpCode || hi > MaxUpCode {
+			return nil, fmt.Errorf("%q isn't a code: codes run from 100 to %d", tok, MaxUpCode)
 		}
 		if lo > hi {
 			return nil, fmt.Errorf("%q: the first number must not be bigger than the second", tok)
