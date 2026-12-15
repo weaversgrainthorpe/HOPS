@@ -48,13 +48,15 @@ func TestDashboard_NewItemSizeRefusedWhenNotAKnownSize(t *testing.T) {
 	seed(t, db)
 	before := tablesDump(t, db)
 	for _, tc := range []struct {
-		bad         any
-		words, logs string
+		bad              any
+		words, logs, msg string
 	}{
 		{"huge", `Couldn't save the dashboard, nothing was changed: the dashboard "First": its size for new tiles isn't one HOPS knows; choose another.`,
-			"new_item_size"},
-		{3, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.", "newItemSize"},
-		{true, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.", "newItemSize"},
+			"new_item_size", "a dashboard change was refused"},
+		{3, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.", "newItemSize",
+			"dashboard save: unreadable dashboard"},
+		{true, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.", "newItemSize",
+			"dashboard save: unreadable dashboard"},
 	} {
 		d := v3Body(t, c, "d1")
 		d["newItemSize"] = tc.bad
@@ -64,9 +66,10 @@ func TestDashboard_NewItemSizeRefusedWhenNotAKnownSize(t *testing.T) {
 			t.Fatalf("%v: want 400 %q, got %d %v", tc.bad, tc.words, code, resp)
 		}
 		noDeveloperWords(t, fmt.Sprint(tc.bad), fmt.Sprint(resp["error"]))
-		if !strings.Contains(logs.String(), tc.logs) || !strings.Contains(logs.String(), "d1") {
-			t.Errorf("%v: the log must name the dashboard and the field: %s", tc.bad, logs)
+		if !strings.Contains(logs.String(), tc.logs) {
+			t.Errorf("%v: the log must name the field: %s", tc.bad, logs)
 		}
+		loggedLine(t, fmt.Sprint(tc.bad), logs, tc.msg, "dashboard=d1")
 		assertNothingChanged(t, db, before, fmt.Sprintf("a new item size of %v", tc.bad))
 	}
 	d := v3Body(t, c, "d1")

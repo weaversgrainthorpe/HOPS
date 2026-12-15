@@ -65,8 +65,9 @@ func TestSave_RefusesUnknownTextColour(t *testing.T) {
 		t.Fatalf("save with textColor white: %d %v, want 400 %q", code, resp, want)
 	}
 	noDeveloperWords(t, "textColor white", want)
-	if !strings.Contains(logs.String(), "text_colour") || !strings.Contains(logs.String(), "d1") {
-		t.Errorf("the log must name the dashboard and the field: %s", logs)
+	if !strings.Contains(logs.String(), "text_colour") {
+		t.Errorf("the log must name the field: %s", logs)
 	}
+	loggedLine(t, "textColor white", logs, "a dashboard change was refused", "dashboard=d1")
 	assertNothingChanged(t, db, before, "a text colour HOPS doesn't know")
 }

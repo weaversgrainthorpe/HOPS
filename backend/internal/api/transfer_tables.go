@@ -72,7 +72,12 @@ func namedConflict(id, name string, cur int) *apiError {
 
 // sideRefusal is a store error as the answer, a conflict naming its dashboard.
 func sideRefusal(err error, names map[string]string, gone string) *apiError {
-	ae := tablesRefusal(err, "", gone)
+	ids := make([]string, 0, len(names))
+	for id := range names {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	ae := tablesRefusal(err, "", gone, ids...)
 	if id, _ := ae.body["dashboardId"].(string); ae.status == http.StatusConflict && id != "" {
 		ae.body["dashboardName"] = names[id]
 	}
@@ -446,7 +451,7 @@ func (r *Router) undoInTables(w http.ResponseWriter, req *http.Request) {
 	sent := [2]wireUndoSide{body.Source, body.Target}
 	var in [2]*store.Dashboard
 	for i, side := range sent {
-		d, ae := decodeWireDashboard(side.Dashboard)
+		d, ae := decodeWireDashboard(side.Dashboard, side.ID)
 		if ae != nil {
 			writeAPIError(w, ae)
 			return

@@ -51,3 +51,30 @@ func refusedByTheCheck(t *testing.T, what, msg string, logs *bytes.Buffer, want 
 		t.Errorf("%s: the log doesn't have %q:\n%s", what, want, logs.String())
 	}
 }
+
+// loggedLine fails unless the log has a line whose message is msg and that carries each of attrs ("key=value", as
+// rawLog writes them) in that same line: a dashboard's id seen only on another line (the request's own, with its
+// address) doesn't count (review R17-2: the refusal's own line names the dashboard).
+func loggedLine(t *testing.T, what string, logs *bytes.Buffer, msg string, attrs ...string) {
+	t.Helper()
+	for _, line := range strings.Split(logs.String(), "\n") {
+		if line != msg && !strings.HasPrefix(line, msg+" ") {
+			continue
+		}
+		fields := strings.Fields(strings.TrimPrefix(line, msg))
+		has := map[string]bool{}
+		for _, f := range fields {
+			has[f] = true
+		}
+		all := true
+		for _, a := range attrs {
+			if !has[a] {
+				all = false
+			}
+		}
+		if all {
+			return
+		}
+	}
+	t.Errorf("%s: no log line %q with %q:\n%s", what, msg, attrs, logs.String())
+}

@@ -68,8 +68,13 @@ const unknownFieldsNoneOnTables = "Nothing was removed: HOPS keeps only the sett
 
 // tablesRefusal is a store error as the answer: a refusal says which part and why, a stale save is the
 // conflict, a dashboard that is gone is the 404, anything else a plain failure. Nothing was changed in any case.
-// The technical words go to the log only (R4).
-func tablesRefusal(err error, id, gone string) *apiError {
+// The technical words go to the log only (R4), with the dashboard's id in its own field (review R17-2): id, or, when
+// the change was of several dashboards (id empty), named, their ids.
+func tablesRefusal(err error, id, gone string, named ...string) *apiError {
+	logged := id
+	if len(named) > 0 {
+		logged = strings.Join(named, ",")
+	}
 	var stale *store.StaleError
 	var refusal *store.Refusal
 	var failure *store.Failure
@@ -83,17 +88,26 @@ func tablesRefusal(err error, id, gone string) *apiError {
 	case errors.Is(err, store.ErrNoDashboard):
 		return newAPIError(http.StatusNotFound, gone)
 	case errors.As(err, &refusal):
-		slog.Info("a dashboard change was refused", "component", "dashboards", "detail", refusal.Detail())
+		slog.Info("a dashboard change was refused", "component", "dashboards", "dashboard", logged, "detail", refusal.Detail())
 		return newAPIError(http.StatusBadRequest, sentence(refusal.Plain()))
 	case errors.As(err, &order):
 		slog.Info("a new order of the dashboards was refused", "component", "dashboards", "detail", order.Error())
 		return newAPIError(http.StatusBadRequest, "Couldn't move the dashboards, nothing was changed: the list on this page "+
 			"isn't the dashboards HOPS has now. Reload the page and try again.")
 	case errors.As(err, &failure):
-		slog.Error("a dashboard change failed", "component", "dashboards", "detail", failure.Detail())
+		slog.Error("a dashboard change failed", "component", "dashboards", "dashboard", logged, "detail", failure.Detail())
 		return newAPIError(http.StatusInternalServerError, sentence(failure.Plain()))
 	}
 	return plainAPIError(http.StatusInternalServerError, "Couldn't change the dashboard, nothing was changed", err)
+}
+
+// idsOf is the ids of list, for a log line naming the dashboards of a change of several.
+func idsOf(list []store.IDRevision) []string {
+	ids := make([]string, len(list))
+	for i, x := range list {
+		ids[i] = x.ID
+	}
+	return ids
 }
 
 // sentence is s with a capital first letter and a full stop.
@@ -161,7 +175,7 @@ func (r *Router) saveDashboardInTables(w http.ResponseWriter, req *http.Request,
 		writeDevRefusal(w, "a revision (a whole number from 1) and the dashboard are required", http.StatusBadRequest)
 		return
 	}
-	d, ae := decodeWireDashboard(body.Dashboard)
+	d, ae := decodeWireDashboard(body.Dashboard, id)
 	if ae != nil {
 		writeAPIError(w, ae)
 		return
@@ -204,11 +218,16 @@ func (r *Router) saveDashboardInTables(w http.ResponseWriter, req *http.Request,
 }
 
 // decodeWireDashboard reads the §4.1 tree, refusing anything not in the model by name (design §4.3 step 1) and a
-// dashboard taken from the signed-out view.
-func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
+// dashboard taken from the signed-out view. id is the dashboard the request names (its address's, or its side's), for
+// the log lines (review R17-2); empty (save as new), the id the tree itself gives.
+func decodeWireDashboard(raw json.RawMessage, id string) (*store.Dashboard, *apiError) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
+		slog.Warn("dashboard save: unreadable dashboard", "component", "dashboards", "dashboard", id, "error", err)
 		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.")
+	}
+	if id == "" {
+		_ = json.Unmarshal(top["id"], &id) // only the log's: a tree with no id, or not a text one, is logged with none
 	}
 	if _, ok := top["signedOutView"]; ok {
 		return nil, newAPIError(http.StatusBadRequest, signedOutViewWriteText)
@@ -227,17 +246,17 @@ func decodeWireDashboard(raw json.RawMessage) (*store.Dashboard, *apiError) {
 			if !found { // the decoder and the model disagree: the place isn't known, so it says only "this dashboard"
 				field, where = strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`), "this dashboard"
 			}
-			slog.Warn("dashboard save: a field HOPS doesn't know", "component", "dashboards", "field", field, "where", where)
+			slog.Warn("dashboard save: a field HOPS doesn't know", "component", "dashboards", "dashboard", id, "field", field, "where", where)
 			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: this page sent a setting HOPS doesn't know (%q) "+
 				"on %s; reload the page, then make your change again.", field, where))
 		}
-		slog.Warn("dashboard save: unreadable dashboard", "component", "dashboards", "error", err)
+		slog.Warn("dashboard save: unreadable dashboard", "component", "dashboards", "dashboard", id, "error", err)
 		return nil, newAPIError(http.StatusBadRequest, "Not saved: HOPS couldn't read what this page sent; reload the page and try again.")
 	}
 	// A yes/no that is always stored, left out, is refused by name: never read as false (its absent and its false
 	// would both mean "hidden", while the table's own default is "shown").
 	if field, where, ok := store.MissingField(clean); ok {
-		slog.Warn("dashboard save: a required setting left out", "component", "dashboards", "field", field, "where", where)
+		slog.Warn("dashboard save: a required setting left out", "component", "dashboards", "dashboard", id, "field", field, "where", where)
 		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: this page left out a setting HOPS needs (%q) "+
 			"on %s; reload the page, then make your change again.", field, where))
 	}
@@ -397,7 +416,7 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 		writeAPIError(w, formatRefusal())
 		return
 	}
-	d, ae := decodeWireDashboard(raw)
+	d, ae := decodeWireDashboard(raw, "")
 	if ae != nil {
 		writeAPIError(w, ae)
 		return
@@ -444,7 +463,7 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 			writeAPIError(w, ae)
 			return
 		}
-		writeAPIError(w, tablesRefusal(err, "", dashboardGoneText))
+		writeAPIError(w, tablesRefusal(err, "", dashboardGoneText, d.ID))
 		return
 	}
 	nd := tree.Dashboard
@@ -581,7 +600,7 @@ func (r *Router) deleteInTables(w http.ResponseWriter, req *http.Request, list [
 		}
 	}
 	if err := store.DeleteDashboards(req.Context(), r.storeDB, list); err != nil {
-		writeAPIError(w, tablesRefusal(err, "", gone))
+		writeAPIError(w, tablesRefusal(err, "", gone, idsOf(list)...))
 		return
 	}
 	resp := map[string]interface{}{"status": "ok"}
