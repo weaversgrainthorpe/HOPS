@@ -1,9 +1,7 @@
 // Task 125: the top bar's right side reads Search, Text down, Text up, Theme, Export, Help, About, Edit, Settings, Sign out
 // (each only where it shows); Edit sits with Settings, and keyboard Tab order follows the same order.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/svelte';
-import { get } from 'svelte/store';
-import { tick } from 'svelte';
+import { render, cleanup } from '@testing-library/svelte';
 
 vi.mock('$app/stores', async () => {
 	const { readable, writable } = await import('svelte/store');
