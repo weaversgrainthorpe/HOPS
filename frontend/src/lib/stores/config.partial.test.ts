@@ -793,22 +793,36 @@ describe('showing a kept copy', () => {
   });
 });
 
-// "Show the edit and Settings buttons when signed out": hidden only when a read from the server
-// said so. Anything else (no answer yet with nothing remembered, a failed read, a kept copy, a
-// server that doesn't send it) keeps them on show, so nobody is left with no visible way in.
+// "Show the edit and Settings buttons when signed out" comes from HOPS's answer only:
+// the config held (a fresh read, or the kept copy when HOPS can't be reached, which carries the
+// value as it carries everything else). Before any answer the buttons stay hidden, so an off
+// dashboard never flashes them; a first read that fails with nothing held shows them, so the
+// visitor is never left with no visible way in. Nothing is kept in this browser's storage.
 describe('the signed-out buttons', () => {
   const off = (): Config => ({ ...doc(full('a', 1)), signedOutButtons: false });
   const on = (): Config => ({ ...doc(full('a', 1)), signedOutButtons: true });
-  const HINT = 'hops_signed_out_buttons_hidden';
+  const LEFTOVER = 'hops_signed_out_buttons_hidden';
 
   beforeEach(() => {
-    localStorage.removeItem(HINT);
+    config.set(null);
+    configError.set(null);
     showingKept.set(false);
     noticesStale.set(null);
     configLoading.set(true);
   });
 
-  it('stay on show when the server says on, or says nothing (an older server)', async () => {
+  it('stay hidden while no answer has come yet', async () => {
+    expect(get(signedOutButtonsHidden)).toBe(true);
+    const read = deferred<Config>();
+    vi.mocked(api.getConfig).mockReturnValue(read.promise);
+    const load = loadConfig();
+    expect(get(signedOutButtonsHidden)).toBe(true);
+    read.resolve(on());
+    await load;
+    expect(get(signedOutButtonsHidden)).toBe(false); // they appear once the answer says so
+  });
+
+  it('show when the answer says on, or says nothing (an older server)', async () => {
     vi.mocked(api.getConfig).mockResolvedValue(on());
     await loadConfig();
     expect(get(signedOutButtonsHidden)).toBe(false);
@@ -817,61 +831,71 @@ describe('the signed-out buttons', () => {
     expect(get(signedOutButtonsHidden)).toBe(false);
   });
 
-  it('hide when a read from the server says off', async () => {
+  it('hide when the answer says off', async () => {
     vi.mocked(api.getConfig).mockResolvedValue(off());
     await loadConfig();
     expect(get(signedOutButtonsHidden)).toBe(true);
   });
 
-  it('come back when the read fails, first load or a later one', async () => {
+  it('a first read that fails with nothing held shows them: the visitor keeps a way in', async () => {
     vi.mocked(api.getConfig).mockRejectedValue(new Error('down'));
     await loadConfig();
     expect(get(config)).toBeNull();
-    expect(get(signedOutButtonsHidden)).toBe(false);
-
-    vi.mocked(api.getConfig).mockResolvedValue(off());
-    await loadConfig();
-    expect(get(signedOutButtonsHidden)).toBe(true);
-    vi.mocked(api.getConfig).mockRejectedValue(new Error('down'));
-    await loadConfig({ background: true });
-    expect(get(config)).not.toBeNull(); // the held page stays, and the buttons with it
+    expect(get(configError)).not.toBeNull(); // the can't-load card says so
     expect(get(signedOutButtonsHidden)).toBe(false);
   });
 
-  it('come back on a kept copy: it is not an answer from the server', async () => {
+  it('a later read that fails leaves the last answer standing', async () => {
+    vi.mocked(api.getConfig).mockResolvedValue(off());
+    await loadConfig();
+    vi.mocked(api.getConfig).mockRejectedValue(new Error('down'));
+    await loadConfig({ background: true });
+    expect(get(config)).not.toBeNull();
+    expect(get(signedOutButtonsHidden)).toBe(true);
+  });
+
+  it('the kept copy (HOPS not reached) carries the value, on or off', async () => {
     vi.mocked(api.getConfig).mockResolvedValue(noteKept(off()));
     await loadConfig();
     expect(get(showingKept)).toBe(true);
-    expect(get(signedOutButtonsHidden)).toBe(false);
-    // ...and it is not remembered for the next page load either.
-    expect(localStorage.getItem(HINT)).toBeNull();
-  });
-
-  it('while the first read runs, follow what this browser last heard; a failure then shows them', async () => {
-    expect(get(signedOutButtonsHidden)).toBe(false); // nothing remembered: as today
-    vi.mocked(api.getConfig).mockResolvedValue(off());
-    await loadConfig();
-    expect(localStorage.getItem(HINT)).toBe('1');
-
-    config.set(null);
-    configLoading.set(true);
-    expect(get(signedOutButtonsHidden)).toBe(true); // no flash of buttons on the next page load
-
-    const read = deferred<Config>();
-    vi.mocked(api.getConfig).mockReturnValue(read.promise);
-    const load = loadConfig();
     expect(get(signedOutButtonsHidden)).toBe(true);
-    read.reject(new Error('down'));
-    await load;
+    vi.mocked(api.getConfig).mockResolvedValue(noteKept(on()));
+    await loadConfig();
     expect(get(signedOutButtonsHidden)).toBe(false);
   });
 
-  it('turning it back on forgets the remembered off', async () => {
-    vi.mocked(api.getConfig).mockResolvedValue(off());
-    await loadConfig();
-    vi.mocked(api.getConfig).mockResolvedValue(on());
-    await loadConfig();
-    expect(localStorage.getItem(HINT)).toBeNull();
+  it('nothing about them is read from or written to this browser\'s storage', async () => {
+    const getItem = vi.spyOn(Storage.prototype, 'getItem');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+    try {
+      localStorage.setItem(LEFTOVER, '1');
+      setItem.mockClear();
+      get(signedOutButtonsHidden);
+      vi.mocked(api.getConfig).mockResolvedValue(off());
+      await loadConfig();
+      get(signedOutButtonsHidden);
+      vi.mocked(api.getConfig).mockResolvedValue(on());
+      await loadConfig();
+      expect(get(signedOutButtonsHidden)).toBe(false); // a leftover "hidden" has no say
+      const touched = [...getItem.mock.calls, ...setItem.mock.calls, ...removeItem.mock.calls].filter(([k]) => k === LEFTOVER);
+      expect(touched).toEqual([]);
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+      removeItem.mockRestore();
+      localStorage.removeItem(LEFTOVER);
+    }
+  });
+
+  it("an older build's leftover copy is removed from the browser once, on load", async () => {
+    localStorage.setItem(LEFTOVER, '1');
+    localStorage.setItem('hops_theme_keep', 'x'); // anything else stays
+    vi.resetModules();
+    await import('./config');
+    expect(localStorage.getItem(LEFTOVER)).toBeNull();
+    expect(localStorage.getItem('hops_theme_keep')).toBe('x');
+    localStorage.removeItem('hops_theme_keep');
   });
 
   it('a Settings save takes effect in this tab: the held value follows the re-read', async () => {
@@ -881,12 +905,6 @@ describe('the signed-out buttons', () => {
     vi.mocked(api.getConfig).mockResolvedValue(off());
     await saveGlobalSetting('display.signed_out_buttons', 'false');
     expect(get(signedOutButtonsHidden)).toBe(true);
-    expect(localStorage.getItem(HINT)).toBe('1');
-
-    // A re-read that fails: the value on hand may be old, so the buttons show.
-    vi.mocked(api.getConfig).mockRejectedValue(new Error('down'));
-    await saveGlobalSetting('display.signed_out_buttons', 'false');
-    expect(get(signedOutButtonsHidden)).toBe(false);
   });
 
   it('a write keeps the value: its fresh layout carries it', async () => {

@@ -1,7 +1,7 @@
 // Task 125: the top bar's right side reads Search, Text down, Text up, Theme, Export, Help, About, Edit, Settings, Sign out
 // (each only where it shows); Edit sits with Settings, and keyboard Tab order follows the same order.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/svelte';
+import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { tick } from 'svelte';
 
@@ -123,17 +123,22 @@ describe('top bar order (Task 125)', () => {
 
 	// Task 193 (owner 2026-11-27): "help and about should always be visible", signed in or not, in the same
 	// places as signed in: …Theme, Help, About, then the pencil (here the way to sign in).
-	it('signed out on a dashboard: Help and About follow Theme, before the pencil', () => {
+	it('signed out on a dashboard: Help and About follow Theme, before the pencil', async () => {
 		isAuthenticated.set(false);
 		render(Navbar, {});
+		// Signing out drops the admin's config; the buttons come back with the signed-out view's answer.
+		await waitFor(() => expect(get(config)?.signedOutView).toBe(true));
+		await tick();
 		const n = after(names(), 'Theme settings');
 		expect(n.slice(0, 4)).toEqual(['Theme settings', 'Help', 'About HOPS', 'Enter edit mode']);
 	});
 
-	it('signed out at a view-only width (600 px): Help and About are in the bar, before Sign in', () => {
+	it('signed out at a view-only width (600 px): Help and About are in the bar, before Sign in', async () => {
 		isAuthenticated.set(false);
 		setWidth(600);
 		render(Navbar, {});
+		await waitFor(() => expect(get(config)?.signedOutView).toBe(true));
+		await tick();
 		const n = after(names(), 'Theme settings');
 		expect(n.slice(0, 4)).toEqual(['Theme settings', 'Help', 'About HOPS', 'Sign in']);
 	});

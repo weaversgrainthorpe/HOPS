@@ -229,41 +229,25 @@ export const noticesStale = writable<string | null>(null);
 
 // "Show the edit and Settings buttons when signed out", off. This is what the navbar hides by, and
 // it is a tidy-up only: /settings still asks for the password and the server's auth never reads it.
-// The buttons hide only on the server's own word. A failed read, a kept copy (the server did not
-// answer) or a re-read that failed all show them: a read failure never leaves someone with no
-// visible way in. While the first read runs there is no answer either way, so this browser's last
-// one stands in, which spares an off dashboard a flash of buttons on every page load; with nothing
-// remembered they show, as they always have.
-// A failed re-read on a return to the tab (refreshSettingsOnReturn) is the exception: it sets
-// settingsStale, not noticesStale, so the server's last word stands and a short network blip never
-// brings back buttons the admin hid on a wall dashboard; the lasting settings-stale line says it.
-const BUTTONS_HINT_KEY = 'hops_signed_out_buttons_hidden';
-
-function rememberedButtonsHidden(): boolean {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(BUTTONS_HINT_KEY) === '1';
-  } catch {
-    return false; // storage blocked: as with nothing remembered
-  }
-}
-
-function rememberButtons(c: Config): void {
-  try {
-    if (c.signedOutButtons === false) localStorage.setItem(BUTTONS_HINT_KEY, '1');
-    else localStorage.removeItem(BUTTONS_HINT_KEY);
-  } catch {
-    // nsf: allow This isn't remembered in this browser, so the next page load may show the buttons until its read lands.
-  }
-}
-
-export const signedOutButtonsHidden = derived(
-  [config, configLoading, configError, showingKept, noticesStale],
-  ([$config, $loading, $error, $kept, $stale]) => {
-    if ($error !== null || $kept || $stale !== null) return false;
-    if ($config === null) return $loading && rememberedButtonsHidden();
-    return $config.signedOutButtons === false;
-  }
+// It comes from HOPS's answer only: the config held, a fresh read or, when HOPS can't be reached,
+// the kept copy (marked, showingKept), which carries it as it carries everything else. A later read
+// that fails leaves the last answer standing. Before any answer the buttons stay hidden, so an off
+// dashboard never flashes them; a first read that fails with nothing held shows them (the can't-load
+// card says why), so a read failure never leaves the visitor with no visible way in.
+export const signedOutButtonsHidden = derived([config, configError], ([$config, $error]) =>
+  $config === null ? $error === null : $config.signedOutButtons === false
 );
+
+// An older build kept this answer in the browser too (hops_signed_out_buttons_hidden). It is no
+// longer read: removed quietly, once, at start, as the folder views' leftovers are.
+function dropStoredButtonsHint(): void {
+  try {
+    localStorage.removeItem('hops_signed_out_buttons_hidden');
+  } catch {
+    /* nsf: allow With storage blocked, nothing was stored to remove. */
+  }
+}
+dropStoredButtonsHint();
 
 // Server notices dismissed in this page session. A re-read that began before the dismissal
 // succeeded must not bring one back.
@@ -508,7 +492,6 @@ function adoptLoaded(data: Config): void {
   // The app's page loaded with this port waiting (the first fresh admin read notes it; later ones don't).
   if (!isKept(data) && typeof data.restartPortWaiting === 'number') notePortAtLoad(data.restartPortWaiting > 0 ? data.restartPortWaiting : null);
   showingKept.set(isKept(data));
-  if (!isKept(data)) rememberButtons(data);
   keptFailure.set(isKept(data) ? KEPT_READ_FAILED : null);
   configError.set(null);
   noticesStale.set(null);
@@ -905,7 +888,6 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       showingKept.set(true);
       keptFailure.set(KEPT_READ_FAILED);
     } else {
-      rememberButtons(fresh);
       // A viewer's page holds a dashboard HOPS no longer sends (deleted, or now Admin only: Task 93): read
       // the dashboards again, as a load does, so it leaves the switcher and, if it is the one on screen,
       // the page says there's no dashboard at this address. Only the signed-out view: an admin's page

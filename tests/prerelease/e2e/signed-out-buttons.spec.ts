@@ -3,7 +3,8 @@ import { getCsrfToken, signInDialog, setSetting, uniqueName, closeContext } from
 
 // "Show the edit and Settings buttons when signed out" (Global settings › General): off, a viewer's
 // navbar has no pencil and no gear; signed in, both are back. The /settings address always asks for
-// the password, on or off: it is the way back in. A failed read of the setting shows the buttons.
+// the password, on or off: it is the way back in. A first read that fails (nothing held: no service
+// worker here, so no kept copy) shows the buttons, so the visitor keeps a way in.
 // In a REAL browser: the signed-out session, the setting's public read and the sign-in dialog.
 
 const KEY = 'display.signed_out_buttons';
@@ -148,7 +149,7 @@ test.describe('the signed-out buttons', () => {
     }
   });
 
-  test('a read that fails shows both buttons, even in a browser that remembers them hidden', async ({ page, context, browser }) => {
+  test('a first read that fails shows both buttons, even after HOPS last said hide them', async ({ page, context, browser }) => {
     const d = await newDashboard(page, context);
     await setSetting(page, KEY, 'false');
     const { page: anon, ctx } = await signedOutPage(browser);

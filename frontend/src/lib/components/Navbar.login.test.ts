@@ -265,6 +265,8 @@ describe('Navbar gear and Sign out', () => {
 	it('signed out: the gear is "Settings", with no dot', () => {
 		isAuthenticated.set(false);
 		authUnknown.set(false);
+		// The signed-out view's answer, with the buttons on (signing out dropped the admin's config).
+		config.set({ ...doc(), signedOutView: true } as Config);
 		render(Navbar, {});
 		expect(screen.getByRole('link', { name: 'Settings' })).toBe(gearLink());
 		expect(gearLink().getAttribute('title')).toBe('Settings');
@@ -355,7 +357,7 @@ describe('Navbar with the signed-out buttons off', () => {
 		expect(get(config)?.signedOutView).toBe(true);
 	});
 
-	it('on, or when the setting could not be read, both show', async () => {
+	it('on, both show; before HOPS has answered, neither; a first read that failed, both (the way in stays)', async () => {
 		config.set({ ...doc(), signedOutButtons: true });
 		render(Navbar, {});
 		expect(pencil()).toBeTruthy();
@@ -363,21 +365,43 @@ describe('Navbar with the signed-out buttons off', () => {
 		config.set({ ...doc(), signedOutButtons: false });
 		await tick();
 		expect(gear()).toBeNull();
+		// No answer yet: no flash of buttons that may be off.
+		config.set(null);
+		await tick();
+		expect(pencil()).toBeNull();
+		expect(gear()).toBeNull();
+		// The first read failed, nothing held: the can't-load card says so, and both buttons show.
 		configError.set('The server did not answer');
 		await tick();
 		expect(pencil()).toBeTruthy();
 		expect(gear()).toBeTruthy();
+		// A later read that failed over a held answer: that answer stands.
+		config.set({ ...doc(), signedOutButtons: false });
+		await tick();
+		expect(gear()).toBeNull();
 	});
 
-	it('both show on a kept copy, and while the session could not be checked', async () => {
+	it('a kept copy carries the value; both show while the session could not be checked', async () => {
 		showingKept.set(true);
 		render(Navbar, {});
-		expect(gear()).toBeTruthy();
+		expect(gear()).toBeNull(); // the kept copy says off
+		config.set({ ...doc(), signedOutButtons: true });
+		await tick();
+		expect(gear()).toBeTruthy(); // ...or on
+		config.set({ ...doc(), signedOutButtons: false });
 		showingKept.set(false);
 		await tick();
 		expect(gear()).toBeNull();
 		authUnknown.set(true);
 		await tick();
+		expect(pencil()).toBeTruthy();
+		expect(gear()).toBeTruthy();
+	});
+
+	it('signed in, both show even before HOPS has answered', async () => {
+		config.set(null);
+		isAuthenticated.set(true);
+		render(Navbar, {});
 		expect(pencil()).toBeTruthy();
 		expect(gear()).toBeTruthy();
 	});
