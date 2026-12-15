@@ -556,11 +556,11 @@ func TestResetPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(temp) != tempPasswordLength {
+	if len(temp) != TempPasswordLength {
 		t.Fatalf("temp=%q", temp)
 	}
 	for _, c := range temp {
-		if !strings.ContainsRune(tempPasswordAlphabet, c) {
+		if !strings.ContainsRune(TempPasswordAlphabet, c) {
 			t.Fatalf("temp password has %q outside the alphabet", c)
 		}
 	}

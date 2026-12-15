@@ -144,6 +144,27 @@ func DeleteSession(ctx context.Context, q querier, tokenHash []byte) error {
 	return nil
 }
 
+// DeleteAllSessions signs every browser out (a password change or a reset).
+func DeleteAllSessions(ctx context.Context, q querier) error {
+	if _, err := q.ExecContext(ctx, `DELETE FROM sessions`); err != nil {
+		return failure(factsWriteFailed, "signing every browser out", err)
+	}
+	return nil
+}
+
+// PruneIdleSessions deletes the sign-ins last used before usedBefore (the idle sign-out), and says how many.
+func PruneIdleSessions(ctx context.Context, q querier, usedBefore int64) (int64, error) {
+	r, err := q.ExecContext(ctx, `DELETE FROM sessions WHERE last_used_at < ?`, usedBefore)
+	if err != nil {
+		return 0, failure(factsWriteFailed, "deleting unused sign-ins", err)
+	}
+	n, err := r.RowsAffected()
+	if err != nil {
+		return 0, failure(factsWriteFailed, "deleting unused sign-ins: reading how many went", err)
+	}
+	return n, nil
+}
+
 // PruneSessions deletes the sign-ins that expired by now (the keep rule), and says how many.
 func PruneSessions(ctx context.Context, q querier, now int64) (int64, error) {
 	r, err := q.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now)

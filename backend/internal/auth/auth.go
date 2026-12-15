@@ -181,7 +181,7 @@ func (s *Service) LoginReplacing(password string, lifetimeHours int, priorSessio
 
 // insertSession creates a session row with a fresh random id.
 func insertSession(tx *sql.Tx, userID, lifetimeHours int, now time.Time) (string, error) {
-	sessionID, err := generateSessionID()
+	sessionID, err := NewSessionToken()
 	if err != nil {
 		return "", fmt.Errorf("failed to generate session: %w", err)
 	}
@@ -414,12 +414,18 @@ func (s *Service) ChangePassword(userID int, oldPassword, newPassword string, li
 // SHA-256 is enough (no salt or slow hash needed), and a lookup by the hashed
 // primary key leaks nothing useful through timing.
 func HashSessionToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(SessionTokenSum(token))
 }
 
-// generateSessionID creates a random session ID
-func generateSessionID() (string, error) {
+// SessionTokenSum is the SHA-256 of a session token, as the new form's sessions table keeps it (token_hash, a
+// BLOB): the one hash rule, of which HashSessionToken is the old form's hex text.
+func SessionTokenSum(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+// NewSessionToken makes a fresh random session token (32 random bytes, in hex): the cookie's value.
+func NewSessionToken() (string, error) {
 	bytes := make([]byte, 32)
 	if _, err := rand.Read(bytes); err != nil {
 		return "", err
@@ -509,20 +515,22 @@ func (s *Service) StartCleanupRoutine(interval time.Duration, stop <-chan struct
 // ErrNoUser means the database has no admin to reset.
 var ErrNoUser = errors.New("there is no user in the database")
 
-// tempPasswordAlphabet leaves out characters that are easy to misread
+// TempPasswordAlphabet leaves out characters that are easy to misread
 // (0/O, 1/l/I) so a password read off a screen can be typed back.
 const (
-	tempPasswordAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
-	tempPasswordLength   = 16
+	TempPasswordAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+	TempPasswordLength   = 16
 )
 
-func generateTempPassword() (string, error) {
-	n := len(tempPasswordAlphabet)
+// NewTempPassword is a random temporary password from TempPasswordAlphabet, TempPasswordLength long: the one
+// the forgotten-password reset prints.
+func NewTempPassword() (string, error) {
+	n := len(TempPasswordAlphabet)
 	// Reject bytes past the largest multiple of n so every character is equally likely.
 	limit := 256 - 256%n
-	out := make([]byte, 0, tempPasswordLength)
+	out := make([]byte, 0, TempPasswordLength)
 	buf := make([]byte, 32)
-	for len(out) < tempPasswordLength {
+	for len(out) < TempPasswordLength {
 		if _, err := rand.Read(buf); err != nil {
 			return "", fmt.Errorf("failed to generate a password: %w", err)
 		}
@@ -530,8 +538,8 @@ func generateTempPassword() (string, error) {
 			if int(b) >= limit {
 				continue
 			}
-			out = append(out, tempPasswordAlphabet[int(b)%n])
-			if len(out) == tempPasswordLength {
+			out = append(out, TempPasswordAlphabet[int(b)%n])
+			if len(out) == TempPasswordLength {
 				break
 			}
 		}
@@ -559,7 +567,7 @@ func ResetPassword(db *sql.DB) (temp string, err error) {
 		return "", fmt.Errorf("failed to read the admin: %w", err)
 	}
 
-	temp, err = generateTempPassword()
+	temp, err = NewTempPassword()
 	if err != nil {
 		return "", err
 	}
