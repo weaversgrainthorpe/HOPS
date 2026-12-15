@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -31,29 +29,21 @@ const noticeBackupPrefix = "backup-"
 // every kind HOPS makes (Task 187), and plain words for any other.
 func backupFailedWhat(trigger string) string {
 	switch trigger {
-	case database.StartupReason: // the same word as store.BackupStartup
+	case store.BackupStartup:
 		return "The automatic backup taken when HOPS started failed"
-	case database.ConfigUpdateReason, store.BackupBeforeSave:
+	case store.BackupBeforeSave:
 		return "The safety backup before a save failed (the change was saved anyway)"
-	case database.RestoreReason, store.BackupBeforeRestore:
+	case store.BackupBeforeRestore:
 		return "The safety backup before a restore failed, so nothing was restored"
-	case database.FactoryResetReason, store.BackupBeforeReset:
+	case store.BackupBeforeReset:
 		return "The safety backup before a factory reset failed, so nothing was reset"
-	case database.ManualReason, store.BackupByYou:
+	case store.BackupByYou:
 		return "The backup you asked for (Create backup) failed"
-	case database.UploadedReason, store.BackupFromFile:
+	case store.BackupFromFile:
 		return "Adding a backup from a file failed"
-	// Every upgrade backup has one name (owner, 2026-11-28): older names on disk read the same way.
-	case database.PreV3MigrationReason:
-		return "The safety backup before the upgrade to HOPS 3 failed"
-	case database.PreLayoutUpgradeReason:
-		return "The safety backup before the upgrade to 3.2 failed"
 	case store.BackupBeforeUpgrade:
 		return "The safety backup before the upgrade failed"
 	default:
-		if v, ok := strings.CutPrefix(trigger, database.UpgradeReasonPrefix); ok && v != "" {
-			return "The safety backup before the upgrade to " + v + " failed"
-		}
 		return "A backup failed"
 	}
 }
@@ -98,25 +88,18 @@ func damagedBackupText() string {
 // backupRefusedWhat names the backup that wasn't made.
 func backupRefusedWhat(trigger string) string {
 	switch trigger {
-	case database.StartupReason: // the same word as store.BackupStartup
+	case store.BackupStartup:
 		return "The automatic backup HOPS takes when it starts"
-	case database.ConfigUpdateReason, store.BackupBeforeSave:
+	case store.BackupBeforeSave:
 		return "The backup HOPS takes before each save (the change was saved)"
-	case database.ManualReason, store.BackupByYou:
+	case store.BackupByYou:
 		return "The backup you asked for"
-	case database.RestoreReason, store.BackupBeforeRestore:
+	case store.BackupBeforeRestore:
 		return "The safety backup before a restore"
-	case database.FactoryResetReason, store.BackupBeforeReset:
+	case store.BackupBeforeReset:
 		return "The safety backup before a factory reset"
-	case database.PreV3MigrationReason:
-		return "The safety backup before the upgrade to HOPS 3"
-	case database.PreLayoutUpgradeReason:
-		return "The safety backup before the upgrade to 3.2"
 	case store.BackupBeforeUpgrade:
 		return "The safety backup before the upgrade"
-	}
-	if v, ok := strings.CutPrefix(trigger, database.UpgradeReasonPrefix); ok && v != "" {
-		return "The safety backup before the upgrade to " + v
 	}
 	return "A backup"
 }
@@ -150,53 +133,7 @@ func backupProblemWords(p store.BackupProblem) notice {
 	case database.ProblemRotationFailed:
 		text = fmt.Sprintf("HOPS couldn't delete old backups at %s: %s. Old backups will keep piling up and may fill the disk. "+
 			"Delete them in Settings › Backups, or check that HOPS can write to its backups folder.", at, p.Reason)
-	case database.ProblemRestoreFailed:
-		// A report of what happened (the stage is set aside, not retried): dismissible.
-		return notice{
-			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
-			Text: fmt.Sprintf("The restore you asked for couldn't be applied when HOPS restarted (%s): %s. HOPS is still running on "+
-				"the data it had before the restore. You can try the restore again from Settings › Backups.", at, p.Reason),
-			Level: "warning",
-		}
-	case database.ProblemCeilingDeleted:
-		// A 3.0/3.1 report carried across the upgrade (Task 172 review #5): dismissible.
-		return notice{
-			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
-			Text: fmt.Sprintf("%s (%s). That was under the old backup settings, before HOPS kept one number, Number of backups kept.",
-				capitalize(p.Reason), at),
-			Level: "warning",
-		}
-	case database.ProblemVersionNote:
-		// What HOPS couldn't read or record about the HOPS that last ran (Task 199): dismissible.
-		return notice{
-			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
-			Text:  fmt.Sprintf("%s (%s).", p.Reason, at),
-			Level: "warning",
-			Link:  backupsPageLink,
-		}
-	case database.ProblemRestoreRecovered, database.ProblemNoticesUnreadable:
-		// Reports of what happened: dismissible.
-		return notice{
-			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
-			Text:  fmt.Sprintf("%s (%s).", capitalize(p.Reason), at),
-			Level: "warning",
-		}
-	case database.ProblemRestoreImages, database.ProblemAtticIndexRebuilt, database.ProblemRestoreBackgrounds:
-		// A report of what a restore found: dismissible.
-		return notice{
-			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
-			Text:  fmt.Sprintf("%s (%s).", p.Reason, at),
-			Level: "warning",
-		}
-	case database.ProblemAtticBlocked:
-		text = fmt.Sprintf("Deleted pictures kept for older backups couldn't be cleaned up (%s): %s. Nothing was deleted; HOPS tries again after "+
-			"the next backup and once a day. Delete or replace the unreadable backup in Settings › Backups.", at, p.Reason)
-	case database.ProblemAtticDeleteFailed:
-		text = fmt.Sprintf("HOPS couldn't clean up deleted pictures (%s): %s. It tries again after the next backup and once a day; if this stays, "+
-			"%s.", at, p.Reason, plainerr.DataFolderCheck)
-	case database.ProblemAtticLarge:
-		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
-	case database.ProblemJournalLeft, database.ProblemJournalMode, database.ProblemAppIcons, database.ProblemTempFilesLeft:
+	case database.ProblemTempFilesLeft:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
 	case database.ProblemDatabaseDamaged:
 		// Red (Task 169): HOPS keeps running, so the admin can reach the restore.
@@ -246,27 +183,11 @@ func backupProblemWords(p store.BackupProblem) notice {
 	case database.ProblemBackupSkippedBusy:
 		text = fmt.Sprintf("HOPS didn't make a backup before a save (%s): %s, so the save went ahead without one. The next save makes one.", at, p.Reason)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
-	case database.ProblemMarkUnwritten:
-		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: fmt.Sprintf("%s (%s).", p.Reason, at), Level: "warning", Link: backupsPageLink}
-	case database.ProblemOverNumber:
-		// A state now (not a moment): HOPS couldn't count its backups.
-		text = p.Reason
-		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
-	case database.ProblemDamagedCopyKept:
-		// A report of what was done: dismissible (the copy itself stays listed on the page).
-		return notice{
-			ID:    fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
-			Text:  fmt.Sprintf("%s (%s)", p.Reason, at),
-			Level: "warning",
-			Link:  backupsPageLink,
-		}
 	case database.ProblemBackupRefused:
 		// What the check found is in HOPS's log, not here (review R26-3).
 		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged. HOPS kept every older backup. "+
 			"Restore a recent one: on Settings › Backups, click "+database.RestoreButton+" on the row of the one you want.", backupRefusedWhat(p.Trigger), at)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "error", Sticky: true, Link: backupsPageLink}
-	case database.ProblemNoticesUnsaved:
-		text = fmt.Sprintf("%s (%s). Check that HOPS can write to its backups folder.", capitalize(p.Reason), at)
 	default:
 		text = fmt.Sprintf("A backup problem at %s: %s.", at, p.Reason)
 	}

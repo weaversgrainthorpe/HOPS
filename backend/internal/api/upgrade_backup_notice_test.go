@@ -16,10 +16,7 @@ import (
 func TestUpgradeBackupFailedNotice(t *testing.T) {
 	at := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
 	for trigger, names := range map[string]string{
-		"pre-upgrade-to-3.2.1": "The safety backup before the upgrade to 3.2.1 failed",
-		// Older names on disk read with the one name (owner, 2026-11-28).
-		database.PreLayoutUpgradeReason: "The safety backup before the upgrade to 3.2 failed",
-		database.PreV3MigrationReason:   "The safety backup before the upgrade to HOPS 3 failed",
+		store.BackupBeforeUpgrade: "The safety backup before the upgrade failed",
 	} {
 		n := backupProblemWords(store.BackupProblem{Kind: database.ProblemUpgradeBackupFailed, Trigger: trigger, At: hopstime.Stamp(at), Reason: "the disk is full"})
 		for _, want := range []string{names, "the disk is full", "tries again each time it starts", "Settings › Global settings", "Restart HOPS"} {
@@ -34,25 +31,8 @@ func TestUpgradeBackupFailedNotice(t *testing.T) {
 			t.Errorf("%s: not sticky", trigger)
 		}
 	}
-	if got := backupRefusedWhat("pre-upgrade-to-3.2.1"); got != "The safety backup before the upgrade to 3.2.1" {
+	if got := backupRefusedWhat(store.BackupBeforeUpgrade); got != "The safety backup before the upgrade" {
 		t.Errorf("refused: %q", got)
-	}
-}
-
-// Task 199: what HOPS couldn't read or record about the version that last ran
-// is a notice in its own words, not a sticky one.
-func TestVersionNoteNotice(t *testing.T) {
-	at := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
-	reason := "HOPS couldn't read which HOPS last used this data (the file is damaged), so it treated this start as an upgrade and made a safety backup first, pinned in Settings › Backups"
-	n := backupProblemNotice(store.BackupProblem{Kind: database.ProblemVersionNote, At: hopstime.Stamp(at), Reason: reason})
-	if !strings.HasPrefix(n.Text, reason+" (") || !strings.HasSuffix(n.Text, ").") {
-		t.Fatalf("text %q", n.Text)
-	}
-	if strings.Contains(n.Text, "A backup problem") {
-		t.Fatalf("generic words: %q", n.Text)
-	}
-	if n.Sticky {
-		t.Fatalf("sticky: %+v", n)
 	}
 }
 

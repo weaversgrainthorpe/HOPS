@@ -149,26 +149,3 @@ func tablesChange(method, path string) bool {
 		discoveryAdd(method, path) || discoveryDetectors(method, path) || discoveryCategories(method, path) ||
 		importChange(method, path)
 }
-
-// backupsSentinels are the names under /api/backups/ that are routes of their own, never a backup's name.
-var backupsSentinels = map[string]bool{"pending-restore": true, "cleanup": true, "check": true, "damaged-copy": true,
-	"attic-unknown": true, "upload": true, "leftover": true}
-
-// backupsChange: the request is one of the backups' changes that work on the backups table (phase 3.6a): Create
-// backup, Add a backup from a file, Clean up now, Delete of a leftover file, and pin, unpin and Delete of one
-// backup; and since phase 3.6b restoring one (POST /api/backups/{name}), cancelling the restore waiting for a
-// restart, and Delete of a copy of a damaged database kept aside. Check database is not among them: it only reads
-// (a damaged backup's mark aside), so it takes no backup before it.
-func backupsChange(method, path string) bool {
-	switch path {
-	case "/api/backups", "/api/backups/upload", "/api/backups/cleanup":
-		return method == http.MethodPost
-	case "/api/backups/leftover", "/api/backups/pending-restore", "/api/backups/damaged-copy":
-		return method == http.MethodDelete
-	}
-	name, ok := strings.CutPrefix(path, "/api/backups/")
-	if !ok || name == "" || strings.Contains(name, "/") || backupsSentinels[name] {
-		return false
-	}
-	return method == http.MethodPatch || method == http.MethodDelete || method == http.MethodPost
-}
