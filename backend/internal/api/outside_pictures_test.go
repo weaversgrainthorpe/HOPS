@@ -828,3 +828,23 @@ func TestOutsideCheck_PartStates(t *testing.T) {
 		}
 	}
 }
+
+// Phase 3.12 b3c: on the tables, Check database's "Remove them" has nothing to remove (the tables hold only HOPS's
+// own pictures, so the check never lists one from another site): the old route is refused in plain words, and the
+// old copy of the data is never read or written by it.
+func TestOutsideRemoveOnTheTablesIsRefusedAndLeavesTheOldCopy(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	const site = "https://pictures.example.com/a.png"
+	if _, err := r.db.Exec(`UPDATE config SET data = json_set(data, '$.dashboards[0].tabs[0].root.children[0].iconUrl', ?)`, site); err != nil {
+		t.Fatal(err)
+	}
+	before := storedDocJSON(t, r.db)
+	c := newClient(t, h)
+	code, resp := c.do(http.MethodPost, "/api/pictures/outside/remove", map[string]any{"keys": []string{outsideKey("icon", site)}})
+	if code != http.StatusConflict || errText(resp) != outsideNoneOnTables {
+		t.Fatalf("Remove them on the tables: %d %v", code, resp)
+	}
+	if storedDocJSON(t, r.db) != before {
+		t.Fatal("Remove them changed the old copy")
+	}
+}

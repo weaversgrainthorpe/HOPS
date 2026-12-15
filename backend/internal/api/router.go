@@ -794,7 +794,7 @@ func (r *Router) setupRoutes() {
 	// Removed pictures), and Check database's Remove them (admin-only).
 	r.handle("/api/pictures/removed", r.protected(r.tablesOr(r.handleRemovedPicturesTables, r.handleRemovedPictures)))
 	r.handle("/api/pictures/removed/", r.protected(r.tablesOr(r.handleRemovedPicturesItemTables, r.handleRemovedPicturesItem)))
-	r.handle("/api/pictures/outside/remove", r.protected(r.handleRemoveOutside))
+	r.handle("/api/pictures/outside/remove", r.protected(r.tablesOr(r.removeOutsideTables, r.handleRemoveOutside)))
 	r.handle("/api/backgrounds/categories", r.protected(r.tablesOr(r.categoriesList(backgroundRoutes), r.handleBackgroundCategories)))
 	r.handle("/api/backgrounds/categories/", r.protected(r.tablesOr(r.categoryEntry(backgroundRoutes, "/api/backgrounds/categories/"), r.handleBackgroundCategoryActions)))
 	r.handle("/api/backgrounds/", r.protected(r.tablesOr(r.picturesEntry(backgroundRoutes, "/api/backgrounds/"), r.handleBackgroundActions)))

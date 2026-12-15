@@ -309,6 +309,21 @@ func (r *Router) checkOutsideForDatabase(ctx context.Context) ([]any, int, error
 	return listed, len(rows), nil
 }
 
+// outsideNoneOnTables is Remove them's refusal on the tables: they hold only HOPS's own pictures (store
+// check_database.go: Check database never lists one from another site), so there is nothing to remove.
+const outsideNoneOnTables = "Nothing was removed: HOPS holds no pictures from other sites (every icon and background " +
+	"is its own copy). Nothing to do."
+
+// removeOutsideTables answers POST /api/pictures/outside/remove on the tables: refused (outsideNoneOnTables), and
+// the old copy of the data is never touched (phase 3.12 b3c).
+func (r *Router) removeOutsideTables(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	writeJSONError(w, outsideNoneOnTables, http.StatusConflict)
+}
+
 // handleRemoveOutside: POST /api/pictures/outside/remove {"keys": […]}: Remove them. Only the pictures
 // the admin saw listed are removed (by key); one no longer there is counted, never a surprise. A
 // Dashboard Icon HOPS ships uses HOPS's own copy instead (no fetch). Nothing is fetched.
