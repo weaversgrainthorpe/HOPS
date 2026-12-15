@@ -516,12 +516,14 @@ func TestSwitchPointsTheOldCodeAtItsCopy(t *testing.T) {
 
 // No old code ever opens hops.db by name (review 1, finding 1): every old-code path to the database is
 // cfg.DBPath (the switch's copy) or a backup manager's own. Only start-up's own files name it: the switch,
-// the release twin, the data-folder finders and the messages that name the file.
+// the release twin, the data-folder finders and the messages that name the file; and `hops reset-password`, which
+// resets the store's admin row.
 func TestNoOldCodeNamesTheNewDatabase(t *testing.T) {
 	join := regexp.MustCompile(`Join\([^)]*"hops\.db"\)`)
 	allowed := map[string]bool{
 		"cmd/hops/rework_switch_dev.go": true, "cmd/hops/rework_switch_release.go": true, "cmd/hops/data_dir.go": true,
 		"cmd/hops/datafind.go": true, "cmd/hops/main.go": true, "internal/config/config.go": true,
+		"cmd/hops/reset_password.go": true, // the admin row signing in reads (phase 3.12 b2b), not old code
 	}
 	var looked int
 	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
@@ -545,24 +547,23 @@ func TestNoOldCodeNamesTheNewDatabase(t *testing.T) {
 	}
 }
 
-// `hops reset-password` in a dev build changes the database the old code reads the sign-in from: the switch's
-// copy once it is made, hops.db (still old data) before; converted data with no copy is refused in plain words
-// (review 1, finding 13).
-func TestResetPasswordUsesTheSwitchCopy(t *testing.T) {
+// `hops reset-password` changes hops.db's admin row, the one signing in reads (phase 3.12 b2b): before the first
+// start on older data it refuses, changing nothing; after it, the temporary password signs in.
+func TestResetPasswordChangesTheAdminRowSigningInReads(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
-	if p, err := resetPasswordDB(dir); err != nil || p != filepath.Join(dir, "hops.db") {
-		t.Fatalf("before the switch: %s %v", p, err)
+	var out, errb strings.Builder
+	if code := runResetPassword(dir, nil, &out, &errb); code != 1 || !strings.Contains(errb.String(), "hasn't been upgraded yet, so nothing was changed") {
+		t.Fatalf("before the first start: exit %d: %s", code, errb.String())
 	}
 	sw := runSwitch(t, dir, "3.2.0")
 	_ = sw.Store.Close()
-	if p, err := resetPasswordDB(dir); err != nil || p != filepath.Join(dir, oldDBName) {
-		t.Fatalf("after the switch: %s %v", p, err)
+	out.Reset()
+	errb.Reset()
+	if code := runResetPassword(dir, nil, &out, &errb); code != 0 {
+		t.Fatalf("after the first start: exit %d: %s", code, errb.String())
 	}
-	if err := os.Remove(filepath.Join(dir, oldDBName)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := resetPasswordDB(dir); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
-		t.Fatalf("converted, no copy: %v", err)
+	if _, ok := signInAt(t, dir, temporaryPassword(t, out.String())); !ok {
+		t.Fatal("the temporary password doesn't sign in")
 	}
 }
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -59,16 +58,10 @@ var notRoot = accountOps{
 
 func mustChange(t *testing.T, dir string) int {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "hops.db"))
-	if err != nil {
-		t.Fatal(err)
+	if _, must, _ := adminRow(t, dir); must {
+		return 1
 	}
-	defer db.Close()
-	var must int
-	if err := db.QueryRow("SELECT must_change_password FROM users").Scan(&must); err != nil {
-		t.Fatal(err)
-	}
-	return must
+	return 0
 }
 
 func TestFindDataDefaultOnly(t *testing.T) {

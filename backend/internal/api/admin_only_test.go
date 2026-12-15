@@ -246,13 +246,13 @@ func TestAdminOnlyExpiredAndPasswordOwingSessionsAreViewers(t *testing.T) {
 
 	mustChange(t, g)
 	viewerChecks(t, g, "password owed", admin, runID)
-	if _, err := g.db.Exec("UPDATE users SET must_change_password = 0"); err != nil {
+	if _, err := signInDB(t).Exec("UPDATE admin SET must_change_password = 0"); err != nil {
 		t.Fatal(err)
 	}
 	if w := g.viewerAs(admin, "GET", "/api/config", ""); !strings.Contains(w.Body.String(), hiddenName) {
 		t.Fatalf("signed in again: %s", w.Body)
 	}
-	if _, err := g.db.Exec("UPDATE sessions SET expires_at = '2000-01-01 00:00:00'"); err != nil {
+	if _, err := signInDB(t).Exec("UPDATE sessions SET expires_at = 0"); err != nil {
 		t.Fatal(err)
 	}
 	if w := g.viewerAs(admin, "GET", "/api/config", ""); w.Code != 200 {

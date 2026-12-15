@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
@@ -73,7 +72,7 @@ func restartRouter(t *testing.T, db *sql.DB) http.Handler {
 	}
 	svc := testLiveSettings(t, nil, nil)
 	cfg := &config.Config{DataDir: t.TempDir()}
-	r, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), testOrchestrator(t, svc), migration)
+	r, h := NewRouter(db, restartSignIns(t, svc), cfg, svc, time.Now(), testOrchestrator(t, svc), migration)
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
 	return h
 }

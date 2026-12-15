@@ -18,9 +18,9 @@ import (
 // Task 162, H2: when HOPS can't read its sign-ins, every caller says so (503, plain words), never
 // "signed out" (401, authenticated:false) and never a quietly reduced signed-out view.
 func TestSessionStoreFailureIsNeverSignedOut(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, _ := setupTestRouter(t)
 	token := loginTestUser(t, router)
-	if _, err := db.Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
+	if _, err := signInDB(t).Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -52,11 +52,11 @@ func TestSessionStoreFailureIsNeverSignedOut(t *testing.T) {
 	}
 }
 
-// A users table that can't be read while checking a forced password change: not "owes none".
+// An admin row that can't be read while checking a forced password change: not "owes none".
 func TestAuthCheckMustChangeReadFailure(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, _ := setupTestRouter(t)
 	token := loginTestUser(t, router)
-	if _, err := db.Exec("ALTER TABLE users RENAME TO users_gone"); err != nil {
+	if _, err := signInDB(t).Exec("ALTER TABLE admin RENAME TO admin_gone"); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/api/auth/check", "/api/settings", "/api/config"} {
@@ -283,9 +283,9 @@ func TestListBackupsCheckedFolderMissing(t *testing.T) {
 // text), change-password, and the migration guard. Every answer carries the one fixed restart
 // sentence (Q1).
 func TestSessionStoreFailureOtherCallers(t *testing.T) {
-	rt, router, db := setupTestRouterCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
+	rt, router, _ := setupTestRouterCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
 	token, csrf := loginTestUserWithCSRF(t, router)
-	if _, err := db.Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
+	if _, err := signInDB(t).Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
 		t.Fatal(err)
 	}
 	const restart = "restart HOPS on the computer it runs on (if it was installed as a service: sudo systemctl restart hops)."
@@ -330,15 +330,12 @@ func TestSessionStoreFailureOtherCallers(t *testing.T) {
 	check("migration guard", gw, "error")
 }
 
-// M-b: a session whose user is gone is signed out at the auth check, as everywhere else, never the
+// M-b: a session whose admin is gone is signed out at the auth check, as everywhere else, never the
 // "couldn't read its database" 503.
 func TestAuthCheckSessionUserGoneIsSignedOut(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, _ := setupTestRouter(t)
 	token := loginTestUser(t, router)
-	if _, err := db.Exec("PRAGMA foreign_keys=OFF"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec("DELETE FROM users"); err != nil {
+	if _, err := signInDB(t).Exec("DELETE FROM admin"); err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/api/auth/check", nil)

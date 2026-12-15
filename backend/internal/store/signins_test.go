@@ -12,32 +12,14 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Twins of internal/auth's tests (phase 3.12 b2a): the same inputs, outcomes and words, on the new form's admin
 // row and sessions table. A test of the old form with no new-form case says so beside its twin.
 
-// signInsAPI is what HOPS's server asks of a sign-in service (the old auth.Service's methods), so the new one
-// can take its place without a change at the callers (b2b).
-type signInsAPI interface {
-	Login(password string, lifetimeHours int) (auth.LoginResult, error)
-	LoginReplacing(password string, lifetimeHours int, priorSessionID string) (auth.LoginResult, error)
-	MustChangePassword(userID int) (bool, error)
-	ValidateSession(sessionID string) (int, error)
-	ValidateSessionActivity(sessionID string) (int, error)
-	Logout(sessionID string) error
-	ChangePassword(userID int, oldPassword, newPassword string, lifetimeHours int) (string, error)
-	CleanupExpiredSessions() error
-	StartCleanupRoutine(interval time.Duration, stop <-chan struct{}) (wait func())
-	OtherSignIns(sessionID string) ([]time.Time, error)
-	SetClock(now func() time.Time)
-	SetIdleLimit(f func() time.Duration)
-}
-
-var (
-	_ signInsAPI = (*auth.Service)(nil)
-	_ signInsAPI = (*SignIns)(nil)
-)
+// The store's SignIns is the server's sign-in service (auth.SignInService), as the old auth.Service was.
+var _ auth.SignInService = (*SignIns)(nil)
 
 // signInDB is the new form with the admin "admin", password "testpass".
 func signInDB(t *testing.T) *sql.DB {
@@ -594,22 +576,38 @@ func TestSignIns_ResetAdminPassword(t *testing.T) {
 	}
 }
 
-// Twin of TestResetPasswordNoUser: no admin to reset, on an empty database or on new-form data missing its
-// admin row (no HOPS writes that), is ErrNoUser, and nothing changes.
+// Twin of TestResetPasswordNoUser: an empty database has no admin to reset: ErrNoUser, and nothing changes.
 func TestSignIns_ResetNoAdmin(t *testing.T) {
 	ctx := context.Background()
-	if _, err := ResetAdminPassword(ctx, openTest(t)); !errors.Is(err, auth.ErrNoUser) {
+	db := openTest(t)
+	if _, err := ResetAdminPassword(ctx, db); !errors.Is(err, auth.ErrNoUser) {
 		t.Fatalf("an empty database: err = %v, want ErrNoUser", err)
 	}
+	if n := count(t, db, "SELECT count(*) FROM sqlite_master"); n != 0 {
+		t.Fatalf("the reset made %d things in an empty database", n)
+	}
+}
+
+// New-form data with no admin row is a backup put back by hand (a backup holds no admin: Scrub; DEPLOY.md ›
+// Database problems ends with hops reset-password): the reset makes the admin, named "admin", whose temporary
+// password signs in and asks for a new one.
+func TestSignIns_ResetMakesTheAdminOfABackupPutBackByHand(t *testing.T) {
+	ctx := context.Background()
 	db := signInDB(t)
 	if _, err := db.Exec("DELETE FROM admin"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ResetAdminPassword(ctx, db); !errors.Is(err, auth.ErrNoUser) {
-		t.Fatalf("no admin row: err = %v, want ErrNoUser", err)
+	temp, err := ResetAdminPassword(ctx, db)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if n := count(t, db, "SELECT count(*) FROM admin"); n != 0 {
-		t.Fatalf("the reset made an admin row: %d", n)
+	a, err := ReadAdmin(ctx, db)
+	if err != nil || a.Username != database.FreshAdminName || !a.MustChangePassword {
+		t.Fatalf("the admin made: %+v %v", a, err)
+	}
+	res, err := NewSignIns(db).Login(temp, 24)
+	if err != nil || !res.MustChangePassword {
+		t.Fatalf("the temporary password: %+v %v", res, err)
 	}
 }
 

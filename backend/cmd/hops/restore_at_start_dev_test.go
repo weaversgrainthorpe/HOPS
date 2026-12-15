@@ -4,20 +4,34 @@ package main
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Phase 3.6b: a restore staged on Settings › Backups is applied at the next start, before the switch opens
-// hops.db, and the old code's copy follows it (sign-in still reads it until phase 3.12).
+// hops.db. Signing in reads hops.db's admin row (phase 3.12 b2b), so the password chosen for the restore comes
+// with the restored data, and nothing else follows it.
 
-const restoredHash = "$2a$10$restoredrestoredrestoredrestoredrestoredrestored12"
+// restoredPassword is the admin password chosen for a restore (Settings › Backups asks for a new one: R17).
+const restoredPassword = "the-restored-password"
+
+// restoredHash is restoredPassword's hash, as the Backups page stages it.
+var restoredHash = func() string {
+	h, err := bcrypt.GenerateFromPassword([]byte(restoredPassword), bcrypt.MinCost)
+	if err != nil {
+		panic(err)
+	}
+	return string(h)
+}()
 
 // switchedInstall is a data folder the switch has converted, with its store closed again (as at a stop).
 func switchedInstall(t *testing.T) string {
@@ -44,60 +58,98 @@ func stageIn(t *testing.T, dir string, pick func(s *store.BackupService) string)
 	}
 }
 
-func oldCopyRow(t *testing.T, dir, q string) string {
+// signInAt signs in with password on dir's hops.db, through the sign-in HOPS runs (newSignIns), and says
+// whether it was let in.
+func signInAt(t *testing.T, dir, password string) (session string, ok bool) {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, oldDBName)+"?mode=ro")
+	db, err := database.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	var v sql.NullString
-	if err := db.QueryRow(q).Scan(&v); err != nil {
-		t.Fatalf("%s: %v", q, err)
+	res, err := newSignIns(db).Login(password, 24)
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		return "", false
 	}
-	return v.String
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.SessionID, true
 }
 
-// An older backup (the upgrade's own safety backup, old form): converted into hops.db; the old code's copy
-// becomes that backup's own old data, with the new admin password and no sign-ins; the next start goes on.
-func TestARestoreOfAnOlderBackupGivesTheOldCodesCopyItsOldData(t *testing.T) {
+// sessionAt: session is still signed in on dir's hops.db.
+func sessionAt(t *testing.T, dir, session string) bool {
+	t.Helper()
+	db, err := database.Open(store.LiveDBPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = newSignIns(db).ValidateSession(session)
+	return err == nil
+}
+
+// setPasswordAt gives dir's admin password (as Change password does).
+func setPasswordAt(t *testing.T, dir, password string) {
+	t.Helper()
+	db, err := database.Open(store.LiveDBPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	h, _ := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+	if err := store.SetAdmin(context.Background(), db, store.Admin{Username: "admin", PasswordHash: string(h)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An older backup (the upgrade's own safety backup, old form): converted into hops.db, and the password chosen for
+// the restore signs in, the one before it doesn't, and no sign-in from before the restore lasts; the next start
+// goes on.
+func TestARestoreOfAnOlderBackupSignsInWithTheRestoredPassword(t *testing.T) {
 	dir := switchedInstall(t)
+	setPasswordAt(t, dir, "the-password-before")
+	before, ok := signInAt(t, dir, "the-password-before")
+	if !ok {
+		t.Fatal("couldn't sign in before the restore")
+	}
 	stageIn(t, dir, func(*store.BackupService) string { return filepath.Base(safetyBackups(t, dir)[0]) })
 	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
 	if unsafe != nil || r.Err != nil || !r.applied() || r.Applied.Converted == nil {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
-	if len(r.Notes) != 0 {
-		t.Fatalf("notes: %v", r.Notes)
+	if formOf(t, store.LiveDBPath(dir)) != store.FormNew {
+		t.Fatal("hops.db isn't in the new form after the restore")
 	}
-	if got := oldCopyRow(t, dir, `SELECT password_hash FROM users ORDER BY id LIMIT 1`); got != restoredHash {
-		t.Fatalf("the old copy's admin password: %q", got)
+	if _, ok := signInAt(t, dir, restoredPassword); !ok {
+		t.Fatal("the restored password doesn't sign in")
 	}
-	if exists(filepath.Join(dir, oldDBName+restoredOldSuffix)) {
-		t.Fatal("the waiting copy is left")
+	if _, ok := signInAt(t, dir, "the-password-before"); ok {
+		t.Fatal("the password from before the restore still signs in")
 	}
-	if formOf(t, filepath.Join(dir, oldDBName)) == store.FormNew || formOf(t, store.LiveDBPath(dir)) != store.FormNew {
-		t.Fatal("the forms are wrong after the restore")
+	if sessionAt(t, dir, before) {
+		t.Fatal("a sign-in from before the restore lasted")
 	}
-	// The next start: the switch finds the new form and the old code's copy, and goes on.
+	// The next start: the switch finds the new form and goes on, and the restored password still signs in.
 	sw := runSwitch(t, dir, "3.2.0")
 	if sw.Unsafe != nil || sw.Outcome.Failed {
 		t.Fatalf("the next start: %+v %+v", sw.Unsafe, sw.Outcome)
 	}
+	_ = sw.Store.Close()
+	if _, ok := signInAt(t, dir, restoredPassword); !ok {
+		t.Fatal("the restored password doesn't sign in after the next start")
+	}
 }
 
-// A backup in this HOPS's form: the old code's copy keeps its data, takes the new admin password, and
-// loses its sign-ins.
-func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
+// A backup in this HOPS's form: the password chosen for the restore signs in, the one before it doesn't, and no
+// sign-in from before the restore lasts.
+func TestARestoreOfANewBackupSignsInWithTheRestoredPassword(t *testing.T) {
 	dir := switchedInstall(t)
-	odb, err := database.Open(filepath.Join(dir, oldDBName))
-	if err != nil {
-		t.Fatal(err)
+	setPasswordAt(t, dir, "the-password-before")
+	before, ok := signInAt(t, dir, "the-password-before")
+	if !ok {
+		t.Fatal("couldn't sign in before the restore")
 	}
-	if _, err := odb.Exec(`INSERT INTO sessions (id, user_id, expires_at) VALUES ('t1', (SELECT min(id) FROM users), '2999-01-01')`); err != nil {
-		t.Fatal(err)
-	}
-	odb.Close()
 	stageIn(t, dir, func(s *store.BackupService) string {
 		m, err := s.Make(context.Background(), store.BackupByYou, "")
 		if err != nil {
@@ -109,16 +161,31 @@ func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
 	if unsafe != nil || r.Err != nil || !r.applied() || r.Applied.Converted != nil {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
-	// Only signing in reads the old copy, and it takes the new password: nothing of the admin's is stale, so
-	// nothing is said (R29; phase 3.10 b5c).
-	if len(r.Notes) != 0 {
-		t.Fatalf("notes: %+v", r.Notes)
+	if _, ok := signInAt(t, dir, restoredPassword); !ok {
+		t.Fatal("the restored password doesn't sign in")
 	}
-	if got := oldCopyRow(t, dir, `SELECT password_hash FROM users ORDER BY id LIMIT 1`); got != restoredHash {
-		t.Fatalf("the old copy's admin password: %q", got)
+	if _, ok := signInAt(t, dir, "the-password-before"); ok {
+		t.Fatal("the password from before the restore still signs in")
 	}
-	if got := oldCopyRow(t, dir, `SELECT count(*) FROM sessions`); got != "0" {
-		t.Fatalf("%s sign-ins left in the old copy", got)
+	if sessionAt(t, dir, before) {
+		t.Fatal("a sign-in from before the restore lasted")
+	}
+}
+
+// Signing in lasts across a restart: the session made on one start's hops.db still signs in on the next.
+func TestASignInLastsAcrossARestart(t *testing.T) {
+	dir := switchedInstall(t)
+	setPasswordAt(t, dir, "the-password")
+	session, ok := signInAt(t, dir, "the-password")
+	if !ok {
+		t.Fatal("couldn't sign in")
+	}
+	sw := runSwitch(t, dir, "3.2.0") // the restart
+	if sw.Unsafe != nil || sw.Outcome.Failed {
+		t.Fatalf("the restart: %+v %+v", sw.Unsafe, sw.Outcome)
+	}
+	if _, err := newSignIns(sw.Store).ValidateSession(session); err != nil {
+		t.Fatalf("the sign-in didn't last across the restart: %v", err)
 	}
 }
 
@@ -126,7 +193,7 @@ func TestARestoreOfANewBackupGivesTheOldCodesCopyTheNewPassword(t *testing.T) {
 func TestAStartWithNoRestoreStagedDoesNothing(t *testing.T) {
 	dir := switchedInstall(t)
 	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
-	if unsafe != nil || r.Err != nil || r.applied() || len(r.Notes) != 0 {
+	if unsafe != nil || r.Err != nil || r.applied() {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
 }
@@ -174,11 +241,6 @@ func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
 	if unsafe != nil || r.Err == nil {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
-	// The staged file's form couldn't be read, but the restore didn't happen: signing in is as it was, so the old
-	// copy has nothing to say (R29; phase 3.10 b5c).
-	if len(r.Notes) != 0 {
-		t.Fatalf("notes: %+v", r.Notes)
-	}
 	db, err := database.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
@@ -203,30 +265,5 @@ func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
 		!strings.Contains(failed.Words, "HOPS is still running on the data it had before") ||
 		!strings.Contains(failed.Words, `as "Restore that failed", with the down-arrow button (Download) and the bin button (Delete)`) {
 		t.Fatalf("%+v", ns)
-	}
-}
-
-// An older backup whose old data couldn't be kept for the old code's copy: the copy keeps its data from before, takes
-// the restored admin password and loses its sign-ins, so signing in is right and nothing is said (R29; phase 3.10
-// b5c). Something left where the kept data goes is never used as the copy.
-func TestARestoreWhoseOldDataCouldntBeKeptStillGivesTheNewPassword(t *testing.T) {
-	dir := switchedInstall(t)
-	stageIn(t, dir, func(*store.BackupService) string { return filepath.Base(safetyBackups(t, dir)[0]) })
-	waiting := filepath.Join(dir, oldDBName+restoredOldSuffix)
-	if err := os.MkdirAll(filepath.Join(waiting, "in-the-way"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)
-	if unsafe != nil || r.Err != nil || !r.applied() {
-		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
-	}
-	if len(r.Notes) != 0 {
-		t.Fatalf("notes: %+v", r.Notes)
-	}
-	if got := oldCopyRow(t, dir, `SELECT password_hash FROM users ORDER BY id LIMIT 1`); got != restoredHash {
-		t.Fatalf("the old copy's admin password: %q", got)
-	}
-	if got := oldCopyRow(t, dir, `SELECT count(*) FROM sessions`); got != "0" {
-		t.Fatalf("%s sign-ins left in the old copy", got)
 	}
 }

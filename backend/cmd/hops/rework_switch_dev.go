@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
-	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -119,144 +118,19 @@ func slowStepAhead(ctx context.Context, dir, running string) string {
 	return ""
 }
 
-// restoredOldSuffix names, beside the old code's copy, the restored backup's own old-form data waiting to become
-// that copy once the restore is in place.
-const restoredOldSuffix = ".restored"
-
-// applyRestoreAtStart applies a restore staged in dir (store.ApplyRestore). The switch's copy for the old code
-// (hops-old.db) follows it, so signing in (the copy's only reader until phase 3.12) takes the restored password:
-//   - a backup in an older form is that old data itself: copied before its conversion, it becomes the copy once
-//     the restore is in place;
-//   - a backup in this HOPS's form holds no old-form data, and an older one whose data couldn't be kept: the copy
-//     keeps its data from before the restore, takes the restored admin password, and loses its sign-ins.
-//
-// Only signing in still reads the copy (phase 3.10 b5c), so the admin is told only when signing in doesn't take the
-// restored password; the copy's other data is nothing the admin uses, and a kept copy that couldn't be made is logged.
+// applyRestoreAtStart applies a restore staged in dir (store.ApplyRestore). The restored data brings its admin
+// row, with the password chosen for the restore, which signing in reads.
 //
 // unsafe: HOPS must not start (the files can't be resolved with certainty).
 func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.Fetch) (restoreAtStart, *database.UnsafeStartError) {
 	var out restoreAtStart
-	old := filepath.Join(dir, oldDBName)
-	waiting := old + restoredOldSuffix
-	pending := database.PendingRestorePath(store.LiveDBPath(dir))
-	kept := false
-	if exists(pending) {
-		if form, err := stagedForm(ctx, pending); err != nil {
-			slog.Warn("couldn't read the staged backup's form, so its old data isn't kept for signing in; the old copy takes the restored admin password",
-				"component", "backup", "error", err)
-		} else if form != store.FormNew && form != store.FormEmpty {
-			if err := copyStagedForOldCode(ctx, pending, waiting); err != nil {
-				slog.Warn("couldn't keep the restored backup's old data for signing in; the old copy takes the restored admin password",
-					"component", "backup", "error", err)
-			} else {
-				kept = true
-			}
-		}
-	}
 	a, err := store.ApplyRestore(ctx, dir, running, fetch)
 	var unsafe *database.UnsafeStartError
 	if errors.As(err, &unsafe) {
 		return out, unsafe
 	}
 	out.Applied, out.Err = a, err
-	if !out.applied() {
-		if err := removeCopy(waiting); err != nil {
-			slog.Warn("couldn't remove the restored backup's old data kept for the old code", "component", "backup", "error", err)
-		}
-		return out, nil
-	}
-	if n, ok := oldCopyFollows(ctx, dir, old, waiting, kept); ok {
-		out.Notes = append(out.Notes, n)
-	}
 	return out, nil
-}
-
-// stagedForm is the form of the staged file at path.
-func stagedForm(ctx context.Context, path string) (string, error) {
-	uri, err := database.SQLiteFileURI(path, "mode=ro")
-	if err != nil {
-		return "", err
-	}
-	db, err := sql.Open("sqlite", uri)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = db.Close() }() // only read
-	return store.FindForm(ctx, db)
-}
-
-// copyStagedForOldCode copies the staged old-form file to to (a fresh copy; an earlier one removed first).
-func copyStagedForOldCode(ctx context.Context, staged, to string) error {
-	if err := removeCopy(to); err != nil {
-		return err
-	}
-	uri, err := database.SQLiteFileURI(staged, "mode=ro")
-	if err != nil {
-		return err
-	}
-	db, err := sql.Open("sqlite", uri)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = db.Close() }() // only read
-	if _, err := db.ExecContext(ctx, `VACUUM INTO '`+strings.ReplaceAll(to, "'", "''")+`'`); err != nil {
-		_ = removeCopy(to) // a part-made copy is never used
-		return fmt.Errorf("making the copy: %w", err)
-	}
-	return nil
-}
-
-// oldCopyFollows makes the old code's copy follow an applied restore (see applyRestoreAtStart); kept: this start
-// made waiting (anything else there is never used as the copy). ok: the admin's notice, when signing in doesn't take
-// the restored admin password.
-func oldCopyFollows(ctx context.Context, dir, old, waiting string, kept bool) (n store.NewNotice, ok bool) {
-	note := func(which string, err error) (store.NewNotice, bool) {
-		n := store.NewNotice{Kind: "old-copy-restore", Subject: which}
-		if err != nil {
-			n.Detail = err.Error()
-		}
-		return n, true
-	}
-	if kept {
-		if err := removeCopy(old); err != nil {
-			return note("not-given", err)
-		}
-		if err := os.Rename(waiting, old); err != nil {
-			return note("not-given", err)
-		}
-		return n, false
-	}
-	if !exists(old) {
-		return n, false
-	}
-	if err := oldCopyTakesAdmin(ctx, dir, old); err != nil {
-		return note("password-not-given", err)
-	}
-	return n, false
-}
-
-// oldCopyTakesAdmin gives the old code's copy the restored admin password, and ends its sign-ins.
-func oldCopyTakesAdmin(ctx context.Context, dir, old string) error {
-	live, err := database.Open(store.LiveDBPath(dir))
-	if err != nil {
-		return err
-	}
-	a, err := store.ReadAdmin(ctx, live)
-	_ = live.Close() // only read
-	if err != nil {
-		return err
-	}
-	odb, err := database.Open(old)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = odb.Close() }() // the writes below say whether they took
-	if _, err := odb.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = (SELECT id `+auth.TheAdmin+`)`,
-		a.PasswordHash); err != nil {
-		return err
-	}
-	_, err = odb.ExecContext(ctx, `DELETE FROM sessions`)
-	return err
 }
 
 // switchFor runs the switch for cfg's data folder and, when HOPS can start, points the old code at its copy
@@ -445,40 +319,4 @@ func onlySettingsFirst(db *sql.DB) bool {
 	err := db.QueryRow(`SELECT count(*) FILTER (WHERE name = 'app_settings'), count(*) FILTER (WHERE name <> 'app_settings')
 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).Scan(&settings, &other)
 	return err == nil && settings == 1 && other == 0
-}
-
-// resetPasswordDB is the database `hops reset-password` changes: the one that holds the admin's sign-in the old
-// code reads (review 1, finding 13). Once the switch has run, that is its copy; before, hops.db is still old
-// data, and holds it. Converted data with no copy holds no sign-in the old code reads: it refuses in plain
-// words, changing nothing.
-func resetPasswordDB(dataDir string) (string, error) {
-	if p := filepath.Join(dataDir, oldDBName); exists(p) {
-		return p, nil
-	}
-	p := filepath.Join(dataDir, "hops.db")
-	if converted(p) {
-		return "", fmt.Errorf("this preview build keeps the admin's sign-in in %s, which isn't in %s, so nothing was changed. "+
-			"Copy the data folder of the HOPS you had before into %s, start this preview build once, stop it, then run this again",
-			oldDBName, dataDir, dataDir)
-	}
-	return p, nil
-}
-
-// converted: the database at p is in the new form (it has the new tables' facts). Read only, creating nothing.
-func converted(p string) bool {
-	if !exists(p) {
-		return false
-	}
-	dsn, err := database.SQLiteFileURI(p, "mode=ro")
-	if err != nil {
-		return false
-	}
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return false
-	}
-	defer db.Close()
-	var n int
-	err = db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'data_facts'`).Scan(&n)
-	return err == nil && n == 1
 }

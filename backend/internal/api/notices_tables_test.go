@@ -109,8 +109,8 @@ func TestNoticesThatCouldntBeSavedAreEachShown(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
 	mustExecT(t, storeDB, `CREATE TRIGGER no_notices BEFORE INSERT ON notices BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
 	now := hopstime.NowMillis()
-	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: "old-copy-restore", Subject: "not-given", At: now},
-		{Kind: "old-copy-restore", Subject: "password-not-given", At: now}}})
+	r.SetUpgradeOutcome(UpgradeOutcome{Notices: []store.NewNotice{{Kind: "restore-recovered", Subject: "applied", At: now},
+		{Kind: "restore-recovered", Subject: "undone", At: now}}})
 	session := loginTestUser(t, h)
 	_, body, _ := getJSON(t, h, "/api/config?dashboard=", session)
 	ids := map[string]bool{}

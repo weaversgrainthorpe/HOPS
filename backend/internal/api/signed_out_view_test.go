@@ -214,7 +214,7 @@ func TestSignedOutConfigLeavesAdminViewWhole(t *testing.T) {
 // stays valid).
 func mustChange(t *testing.T, g *helperRig) {
 	t.Helper()
-	if _, err := g.db.Exec("UPDATE users SET must_change_password = 1"); err != nil {
+	if _, err := signInDB(t).Exec("UPDATE admin SET must_change_password = 1"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -242,13 +242,13 @@ func TestNoticesOnlyForAdmins(t *testing.T) {
 	if v := get(false); v["notices"] != nil || v["migrationNotices"] != nil {
 		t.Errorf("signed out: notices %v, migrationNotices %v", v["notices"], v["migrationNotices"])
 	}
-	if _, err := db.Exec("UPDATE users SET must_change_password = 1"); err != nil {
+	if _, err := signInDB(t).Exec("UPDATE admin SET must_change_password = 1"); err != nil {
 		t.Fatal(err)
 	}
 	if v := get(true); v["notices"] != nil || v["migrationNotices"] != nil {
 		t.Errorf("must-change session: notices %v, migrationNotices %v", v["notices"], v["migrationNotices"])
 	}
-	if _, err := db.Exec("UPDATE users SET must_change_password = 0"); err != nil {
+	if _, err := signInDB(t).Exec("UPDATE admin SET must_change_password = 0"); err != nil {
 		t.Fatal(err)
 	}
 	v := get(true)

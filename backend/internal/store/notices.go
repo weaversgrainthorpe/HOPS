@@ -123,11 +123,6 @@ var noticeKinds = map[string]NoticeKind{
 			"keeps today's list, and any background the restored dashboards use that wasn't in it is added in the " +
 			"Uploads category"
 	}, Info: true},
-	// The dev build's switch (REMOVED AT PHASE 3.12): what a restore couldn't do for the old code's copy. Subject:
-	// which; Detail: why.
-	"old-copy-restore": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return oldCopyRestoreWords(n.Subject, n.When)
-	}},
 	// Start-up's records after a committed upgrade (Detail, logged: why; Subject of version-not-recorded: the release).
 	"upgrade-not-recorded": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS converted your data" + inBrackets(n.When) + " and it is in use, but it couldn't note what went wrong after the conversion, " +
@@ -278,22 +273,6 @@ func lostOutcome(group string) string {
 			"before the restore, reload that page before you save"
 	}
 	return "they are as the restored backup had them"
-}
-
-// oldCopyRestoreWords: a restore that signing in, in the dev build, didn't follow (its copy of the old data; REMOVED AT
-// 3.12). Only signing in still reads that copy (phase 3.10 b5c).
-func oldCopyRestoreWords(which, when string) string {
-	const lead = "Signing in still takes the admin password you had before the restore"
-	switch which {
-	case "not-given":
-		return lead + inBrackets(when) + ": HOPS couldn't move signing in over to the restored backup. Use that password, " +
-			"not the new one you chose, when you sign in. " + plainerr.LogsHaveReason
-	case "password-not-given":
-		return lead + inBrackets(when) + ": HOPS couldn't give signing in the new one you chose. Use that password, not " +
-			"the new one, when you sign in. " + plainerr.LogsHaveReason
-	}
-	return "A restore couldn't finish something for signing in" + inBrackets(joined(quotedOrNone(which), when)) + ": if your new " +
-		"admin password is refused, sign in with the admin password you had before the restore. " + plainerr.LogsHaveReason
 }
 
 // unknownKindWords: a kind this HOPS doesn't know (decision 12).

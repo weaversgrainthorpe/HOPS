@@ -361,12 +361,12 @@ func TestTablesUpgradeFailureIsTheStartPage(t *testing.T) {
 // After `hops reset-password` the admin must change the password before being told anything: while the upgrade
 // has failed, signing in with the temporary password, changing it, then reading gives the reason (review 2, N2).
 func TestTablesUpgradeFailureAfterAPasswordReset(t *testing.T) {
-	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
 	temp, err := auth.HashNewPassword("a-temporary-password")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.db.Exec(`UPDATE users SET password_hash = ?, must_change_password = 1 WHERE username = 'admin'`, temp); err != nil {
+	if _, err := storeDB.Exec(`UPDATE admin SET password_hash = ?, must_change_password = 1`, temp); err != nil {
 		t.Fatal(err)
 	}
 	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The upgrade stopped and changed nothing"})

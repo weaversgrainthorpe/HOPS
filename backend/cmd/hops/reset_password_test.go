@@ -2,35 +2,144 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
+// makeResetDB makes dir's hops.db: a fresh install in this HOPS's form with its admin (password "oldpass") when
+// withUser, else an empty database (no admin to reset).
 func makeResetDB(t *testing.T, dir string, withUser bool) {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "hops.db"))
+	ctx := context.Background()
+	db := openResetDB(t, dir, "_pragma=foreign_keys(1)")
+	defer db.Close()
+	if !withUser {
+		if _, err := db.Exec(`VACUUM`); err != nil { // the file, with nothing in it
+			t.Fatal(err)
+		}
+		return
+	}
+	if err := store.FreshInstall(ctx, db, dir, "3.2.0", 1_800_000_000_000); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := bcrypt.GenerateFromPassword([]byte("oldpass"), bcrypt.MinCost)
+	if err := store.SetAdmin(ctx, db, store.Admin{Username: "admin", PasswordHash: string(h)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// openResetDB opens dir's hops.db with query (a #, ? or % in the folder name stays a name).
+func openResetDB(t *testing.T, dir, query string) *sql.DB {
+	t.Helper()
+	uri, err := database.SQLiteFileURI(filepath.Join(dir, "hops.db"), query)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	for _, s := range []string{
-		`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, must_change_password INTEGER NOT NULL DEFAULT 0)`,
-		`CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at DATETIME NOT NULL)`,
-	} {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatal(err)
-		}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if withUser {
-		h, _ := bcrypt.GenerateFromPassword([]byte("oldpass"), bcrypt.MinCost)
-		if _, err := db.Exec("INSERT INTO users (username, password_hash) VALUES ('admin', ?)", string(h)); err != nil {
-			t.Fatal(err)
-		}
+	return db
+}
+
+// adminRow is dir's admin row: its password hash and whether a new password is required, and its sign-ins.
+func adminRow(t *testing.T, dir string) (hash string, must bool, sessions int) {
+	t.Helper()
+	db := openResetDB(t, dir, "mode=ro")
+	defer db.Close()
+	a, err := store.ReadAdmin(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM sessions`).Scan(&sessions); err != nil {
+		t.Fatal(err)
+	}
+	return a.PasswordHash, a.MustChangePassword, sessions
+}
+
+// temporaryPassword is the password `hops reset-password` printed.
+func temporaryPassword(t *testing.T, out string) string {
+	t.Helper()
+	m := regexp.MustCompile(`Temporary password: (\S+)`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("no temporary password in %q", out)
+	}
+	return m[1]
+}
+
+// On data in this HOPS's form, the temporary password signs in (on the admin row HOPS signs in with), a new one is
+// then required, the old password no longer works, and every browser was signed out.
+func TestResetPasswordThenSignInWithTheTemporaryPassword(t *testing.T) {
+	dir := t.TempDir()
+	makeResetDB(t, dir, true)
+	db := openResetDB(t, dir, "")
+	defer db.Close()
+	signIns := newSignIns(db)
+	before, err := signIns.Login("oldpass", 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := runResetPassword(dir, nil, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	temp := temporaryPassword(t, out.String())
+	if _, err := signIns.ValidateSession(before.SessionID); err == nil {
+		t.Fatal("a browser signed in before the reset is still signed in")
+	}
+	if _, err := signIns.Login("oldpass", 24); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatalf("the old password: %v", err)
+	}
+	res, err := signIns.Login(temp, 24)
+	if err != nil {
+		t.Fatalf("the temporary password doesn't sign in: %v", err)
+	}
+	if !res.MustChangePassword {
+		t.Fatal("signing in with the temporary password doesn't ask for a new one")
+	}
+	if must, err := signIns.MustChangePassword(store.AdminID); err != nil || !must {
+		t.Fatalf("must change: %v %v", must, err)
+	}
+}
+
+// Data an older HOPS left, not yet upgraded: refused in plain words, as the command's other refusals are, and
+// nothing in the database changes.
+func TestResetPasswordOnOlderDataRefusesAndChangesNothing(t *testing.T) {
+	dbPath := olderData(t, "")
+	dir := filepath.Dir(dbPath)
+	before, err := os.ReadFile(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := runResetPassword(dir, nil, &out, &errb); code != 1 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	want := (&store.ResetNeedsUpgrade{}).Error() + ".\n"
+	if errb.String() != want {
+		t.Fatalf("stderr %q, want %q", errb.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout %q", out.String())
+	}
+	after, err := os.ReadFile(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("the older data changed")
 	}
 }
 
@@ -84,11 +193,8 @@ func TestResetPasswordFlagBeforeAndAfter(t *testing.T) {
 				!strings.Contains(out.String(), "Sign in with this password, then choose a new one.") {
 				t.Errorf("output: %q", out.String())
 			}
-			var must int
-			db, _ := sql.Open("sqlite", filepath.Join(dir, "hops.db"))
-			defer db.Close()
-			if err := db.QueryRow("SELECT must_change_password FROM users").Scan(&must); err != nil || must != 1 {
-				t.Errorf("must=%d err=%v", must, err)
+			if _, must, _ := adminRow(t, dir); !must {
+				t.Error("a new password isn't required")
 			}
 		})
 	}
@@ -111,11 +217,8 @@ func TestResetPasswordOddFolderName(t *testing.T) {
 	if len(entries) != 1 || entries[0].Name() != "data #1 50%" {
 		t.Errorf("files next to the data folder: %v (want only the folder)", entries)
 	}
-	var must int
-	db, _ := sql.Open("sqlite", filepath.Join(dir, "hops.db"))
-	defer db.Close()
-	if err := db.QueryRow("SELECT must_change_password FROM users").Scan(&must); err != nil || must != 1 {
-		t.Errorf("must=%d err=%v", must, err)
+	if _, must, _ := adminRow(t, dir); !must {
+		t.Error("a new password isn't required")
 	}
 }
 

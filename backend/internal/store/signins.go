@@ -12,6 +12,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
@@ -322,9 +323,11 @@ func (e *ResetNeedsUpgrade) Error() string {
 
 // ResetAdminPassword is the forgotten-password recovery (`hops reset-password`) on the new form: it gives the
 // admin a new random temporary password (hashed like any password), requires a new one at the next sign-in, and
-// ends every session, in one transaction. It touches only the database, so it also works while HOPS runs. Data
-// with no admin (an empty database, or no admin row) is auth.ErrNoUser; old-form data is *ResetNeedsUpgrade; a
-// form HOPS doesn't know is FindForm's *UpgradeFailure. Nothing is changed unless it returns the password.
+// ends every session, in one transaction. It touches only the database, so it also works while HOPS runs. New-form
+// data with no admin row is a backup put back by hand (a backup holds no admin: Scrub), the steps of which end with
+// this reset (DEPLOY.md › Database problems): the admin is made, named "admin" (as a restore names one). An empty
+// database is auth.ErrNoUser; old-form data is *ResetNeedsUpgrade; a form HOPS doesn't know is FindForm's
+// *UpgradeFailure. Nothing is changed unless it returns the password.
 func ResetAdminPassword(ctx context.Context, db *sql.DB) (temp string, err error) {
 	form, err := FindForm(ctx, db)
 	if err != nil {
@@ -346,14 +349,15 @@ func ResetAdminPassword(ctx context.Context, db *sql.DB) (temp string, err error
 		return "", err
 	}
 	err = inTxAs(ctx, db, factsWriteFailed, func(q querier) error {
+		name := database.FreshAdminName
 		a, err := ReadAdmin(ctx, q)
-		if errors.Is(err, ErrNoAdmin) {
-			return errors.Join(auth.ErrNoUser, err)
-		}
-		if err != nil {
+		switch {
+		case err == nil:
+			name = a.Username
+		case !errors.Is(err, ErrNoAdmin):
 			return err
 		}
-		if err := SetAdmin(ctx, q, Admin{Username: a.Username, PasswordHash: hash, MustChangePassword: true}); err != nil {
+		if err := SetAdmin(ctx, q, Admin{Username: name, PasswordHash: hash, MustChangePassword: true}); err != nil {
 			return err
 		}
 		return DeleteAllSessions(ctx, q)

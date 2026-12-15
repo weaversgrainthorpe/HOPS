@@ -22,8 +22,8 @@ func postPasswordOnly(router http.Handler, password string) *httptest.ResponseRe
 // The sign-in takes only the password and signs in the one admin, whatever its name (an upgrader may have kept
 // another name than "admin"; owner, 2026-12-13).
 func TestLoginPasswordOnlySignsInTheAdminNotNamedAdmin(t *testing.T) {
-	router, db := setupTestRouter(t)
-	if _, err := db.Exec("UPDATE users SET username = 'keeper'"); err != nil {
+	router, _ := setupTestRouter(t)
+	if _, err := signInDB(t).Exec("UPDATE admin SET username = 'keeper'"); err != nil {
 		t.Fatal(err)
 	}
 	w := postPasswordOnly(router, "admin")

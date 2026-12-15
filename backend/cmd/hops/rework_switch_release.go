@@ -34,10 +34,6 @@ func reworkStart(cfg *config.Config) (*sql.DB, api.UpgradeOutcome, restoreAtStar
 // reworkStart, when every build runs the dev build's.
 func slowStepAhead(context.Context, string, string) string { return "" }
 
-// resetPasswordDB is the database `hops reset-password` changes: hops.db (a build without the dev tag has no
-// switch).
-func resetPasswordDB(dataDir string) (string, error) { return filepath.Join(dataDir, "hops.db"), nil }
-
 // releasesPage is where HOPS's releases are downloaded.
 const releasesPage = "https://github.com/weaversgrainthorpe/HOPS/releases"
 

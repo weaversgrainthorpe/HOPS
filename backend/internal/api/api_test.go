@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -150,22 +149,9 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 	// user_detectors) that the hand-rolled list above doesn't cover.
 	// Without this, smoke tests against discovery routes would 500
 	// because the tables don't exist.
-	//
-	// Migrations also seed a default `admin` user with
-	// must_change_password=1 — we override that here so test logins
-	// don't have to go through the password-change flow first.
+	// (Their seeded admin isn't used: signing in is the store's, testSignIns.)
 	if err := database.RunMigrations(db); err != nil {
 		t.Fatalf("database.RunMigrations: %v", err)
-	}
-	// Replace the migration-seeded admin's bcrypt hash with one we
-	// know the password for ("admin") and clear must_change_password
-	// so login succeeds without the password-change ceremony.
-	hash, _ := bcrypt.GenerateFromPassword([]byte("admin"), bcrypt.MinCost)
-	if _, err := db.Exec(
-		"UPDATE users SET password_hash = ?, must_change_password = 0 WHERE username = ?",
-		string(hash), "admin",
-	); err != nil {
-		t.Fatalf("update test admin: %v", err)
 	}
 
 	// Create default config
@@ -193,13 +179,63 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 
 	settingsSvc := testLiveSettings(t, storeDB, settingsRows)
 
-	authService := auth.NewService(db)
+	authService := testSignIns(t, settingsSvc)
 	discoveryOrch := discovery.NewOrchestrator(testScanSink(t, settingsSvc), settingsSvc)
 	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
 	r, router := NewRouter(db, authService, cfg, settingsSvc, time.Now(), discoveryOrch, migration)
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
 
 	return r, router, db
+}
+
+// testAdminPassword is the test admin's password (loginTestUser signs in with it).
+const testAdminPassword = "admin"
+
+// testSignIns is a test HOPS's sign-in, as HOPS runs it: the store's, on the admin row and sessions table of the
+// store database svc's settings are in (testLiveSettings). That admin is set to "admin", password
+// testAdminPassword, no new password required, so a test signs in at once (loginTestUser).
+func testSignIns(t *testing.T, svc settings.Reader) *store.SignIns {
+	t.Helper()
+	v, ok := liveStoreDBs.Load(svc)
+	if !ok {
+		t.Fatal("this settings service wasn't made by testLiveSettings")
+	}
+	db := v.(*sql.DB)
+	hash, err := bcrypt.GenerateFromPassword([]byte(testAdminPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetAdmin(context.Background(), db, store.Admin{Username: "admin", PasswordHash: string(hash)}); err != nil {
+		t.Fatalf("the test admin: %v", err)
+	}
+	signInDBs.Store(t, db)
+	t.Cleanup(func() { signInDBs.Delete(t) })
+	return store.NewSignIns(db)
+}
+
+// restartSignIns is the sign-in of a test's HOPS started again on the same data: the store database the test's
+// HOPS already signs in on, as it is (its admin and sign-ins kept, as across a restart); a test with none gets
+// testSignIns on svc's.
+func restartSignIns(t *testing.T, svc settings.Reader) *store.SignIns {
+	t.Helper()
+	if db, ok := signInDBs.Load(t); ok {
+		return store.NewSignIns(db.(*sql.DB))
+	}
+	return testSignIns(t, svc)
+}
+
+// signInDBs: the store database each test's HOPS signs in on (testSignIns; the latest, for a test that starts
+// HOPS again on it).
+var signInDBs sync.Map
+
+// signInDB is the store database this test's HOPS signs in on: its admin row and sessions table.
+func signInDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, ok := signInDBs.Load(t)
+	if !ok {
+		t.Fatal("this test's HOPS wasn't started by the test harness (testSignIns)")
+	}
+	return db.(*sql.DB)
 }
 
 // loginTestUser logs in the default test user and returns just the session token.
@@ -670,10 +706,10 @@ func TestChangePasswordWrongOld(t *testing.T) {
 }
 
 func TestLoginReturnsMustChangePasswordFlag(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, _ := setupTestRouter(t)
 
-	// Mark user as needing password change
-	db.Exec("UPDATE users SET must_change_password = 1 WHERE id = 1")
+	// Mark the admin as needing a password change
+	mustExecT(t, signInDB(t), "UPDATE admin SET must_change_password = 1")
 
 	body, _ := json.Marshal(map[string]string{"password": "admin"})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
@@ -693,11 +729,11 @@ func TestLoginReturnsMustChangePasswordFlag(t *testing.T) {
 }
 
 func TestAuthCheckReturnsMustChangePasswordFlag(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, _ := setupTestRouter(t)
 	token := loginTestUser(t, router)
 
-	// Mark user as needing password change after login
-	db.Exec("UPDATE users SET must_change_password = 1 WHERE id = 1")
+	// Mark the admin as needing a password change after login
+	mustExecT(t, signInDB(t), "UPDATE admin SET must_change_password = 1")
 
 	req := httptest.NewRequest("GET", "/api/auth/check", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -719,10 +755,11 @@ func TestAuthCheckReturnsMustChangePasswordFlag(t *testing.T) {
 }
 
 func TestChangePasswordClearsMustChangeFlag(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, _ := setupTestRouter(t)
+	db := signInDB(t)
 
 	// Set must_change_password before login
-	db.Exec("UPDATE users SET must_change_password = 1 WHERE id = 1")
+	mustExecT(t, db, "UPDATE admin SET must_change_password = 1")
 
 	token, csrf := loginTestUserWithCSRF(t, router)
 
@@ -741,7 +778,9 @@ func TestChangePasswordClearsMustChangeFlag(t *testing.T) {
 
 	// Verify flag is cleared
 	var mustChange int
-	db.QueryRow("SELECT must_change_password FROM users WHERE id = 1").Scan(&mustChange)
+	if err := db.QueryRow("SELECT must_change_password FROM admin").Scan(&mustChange); err != nil {
+		t.Fatal(err)
+	}
 	if mustChange != 0 {
 		t.Errorf("expected must_change_password=0 after change, got %d", mustChange)
 	}

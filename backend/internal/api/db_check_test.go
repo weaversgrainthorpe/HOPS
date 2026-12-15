@@ -447,6 +447,9 @@ func TestFactoryResetOverDamaged_RenewsAfterSuccessAndSaysSo(t *testing.T) {
 	if n := countKeysAndSignIns(t, db); n != 0 {
 		t.Fatalf("keys and sign-ins must be renewed after the reset: %d", n)
 	}
+	if sessionWorks(t, h, session) {
+		t.Fatal("the sign-in from before the reset still works: everyone must be signed out")
+	}
 }
 
 // On the tables (phase 3.9 b12u): the dashboards are what a reset writes.
@@ -468,6 +471,9 @@ func TestFactoryResetOverDamaged_RefusedChangesNothing(t *testing.T) {
 	}
 	if after := countKeysAndSignIns(t, db); after != before {
 		t.Fatalf("a refused reset must change nothing (keys and sign-ins %d → %d)", before, after)
+	}
+	if !sessionWorks(t, h, session) {
+		t.Fatal("a refused reset signed the admin out")
 	}
 	if tablesDump(t, storeDB) != dashboards {
 		t.Fatal("a refused reset changed the dashboards")

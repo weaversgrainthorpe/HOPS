@@ -88,10 +88,10 @@ func TestLogoutEndsSessionServerSide(t *testing.T) {
 
 // A failed server-side logout is reported, never a silent "logged out".
 func TestLogoutFailureIsVisible(t *testing.T) {
-	h, db := setupTestRouter(t)
+	h, _ := setupTestRouter(t)
 	s, csrf := loginTestUserWithCSRF(t, h)
 	// Make the DELETE fail after authentication has succeeded.
-	if _, err := db.Exec(`CREATE TRIGGER no_delete BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
+	if _, err := signInDB(t).Exec(`CREATE TRIGGER no_delete BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
 		t.Fatal(err)
 	}
 	w := postJSON(h, "/api/auth/logout", nil, s, csrf)
@@ -173,21 +173,26 @@ func TestPasswordChangeEndsAllSessionsAndRotatesCurrent(t *testing.T) {
 }
 
 func TestSessionCookieLifetimeFromSetting(t *testing.T) {
-	h, db := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{"auth.session_lifetime_hours": "2"})
+	h, _ := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{"auth.session_lifetime_hours": "2"})
+	db := signInDB(t)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, loginReq("", nil))
 	s, c := cookieNamed(w, "hops_session"), cookieNamed(w, "hops_csrf")
 	if s.MaxAge != 7200 || c.MaxAge != 7200 {
 		t.Fatalf("cookie MaxAge session=%d csrf=%d, want 7200", s.MaxAge, c.MaxAge)
 	}
-	var exp time.Time
-	db.QueryRow("SELECT expires_at FROM sessions WHERE id = ?", auth.HashSessionToken(s.Value)).Scan(&exp)
-	if d := time.Until(exp); d < 2*time.Hour-time.Minute || d > 2*time.Hour+time.Minute {
+	var expMs int64
+	if err := db.QueryRow("SELECT expires_at FROM sessions WHERE token_hash = ?", auth.SessionTokenSum(s.Value)).Scan(&expMs); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Until(time.UnixMilli(expMs)); d < 2*time.Hour-time.Minute || d > 2*time.Hour+time.Minute {
 		t.Fatalf("server-side expiry in %v, want ~2h", d)
 	}
 	// Enforced server-side: past expires_at the session is refused even
 	// though the browser would still send the cookie.
-	db.Exec("UPDATE sessions SET expires_at = ? WHERE id = ?", time.Now().Add(-time.Second), auth.HashSessionToken(s.Value))
+	if _, err := db.Exec("UPDATE sessions SET expires_at = ? WHERE token_hash = ?", time.Now().Add(-time.Second).UnixMilli(), auth.SessionTokenSum(s.Value)); err != nil {
+		t.Fatal(err)
+	}
 	if sessionWorks(t, h, s.Value) {
 		t.Fatal("an expired session was accepted")
 	}

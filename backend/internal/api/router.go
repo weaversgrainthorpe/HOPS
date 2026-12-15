@@ -76,7 +76,7 @@ type Router struct {
 	upgrade         UpgradeOutcome
 	upgradeUnsaved  []notice                  // start-up notices the store couldn't record, shown this run (SetUpgradeOutcome)
 	migration       configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
-	authService     *auth.Service
+	authService     auth.SignInService
 	config          *config.Config
 	settings        *store.LiveSettings
 	mux             *http.ServeMux
@@ -382,7 +382,7 @@ func (rl *RateLimiter) Refund(ip string) {
 // admin-tunable knobs (login rate limit, trusted proxies, etc.) come from
 // the settings service, not the static config — those are now configurable
 // via the GUI in /api/settings.
-func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryOrch *discovery.Orchestrator, migration configdoc.MigrationResult) (*Router, http.Handler) {
+func NewRouter(db *sql.DB, authService auth.SignInService, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryOrch *discovery.Orchestrator, migration configdoc.MigrationResult) (*Router, http.Handler) {
 	// Login rate limit comes from settings (default 20/min, validated by the
 	// settings service so it's always sane here).
 	rateLimit := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin)

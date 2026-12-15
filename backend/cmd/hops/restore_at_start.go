@@ -17,9 +17,6 @@ type restoreAtStart struct {
 	Applied *store.RestoreApplied
 	// Err: the restore couldn't be applied; HOPS runs on the data it had (store.RaiseRestoreFailed).
 	Err error
-	// Notes: what else the admin must know about this start's restore (the dev switch's copy for the old code),
-	// as notices to raise.
-	Notes []store.NewNotice
 }
 
 // applied: this start put a restored database in place.
@@ -68,11 +65,6 @@ func reportRestore(db *sql.DB, r restoreAtStart) (unsaved []store.NewNotice, jou
 				"detail", a.Detail)
 			raise(store.NewNotice{Kind: "restore-recovered", Subject: "undone", At: now, Detail: a.Detail})
 		}
-	}
-	for _, n := range r.Notes {
-		n.At = now
-		store.LogNoticeDetail("restore", n) // the notice says it in plain words; its technical side is for the log
-		raise(n)
 	}
 	return unsaved, journalLeft
 }

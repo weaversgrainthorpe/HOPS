@@ -320,8 +320,8 @@ func run() bool {
 		settingsSvc.Subscribe(key, func() { syslogSender.Apply(api.SyslogConfig(settingsSvc)) })
 	}
 
-	// Initialize auth service
-	authService := auth.NewService(db)
+	// The admin's sign-in: the admin row and sessions of hops.db.
+	authService := newSignIns(storeDB)
 
 	// Start session cleanup routine (every hour). The returned `wait`
 	// blocks until the goroutine actually exits — defer it AFTER the
@@ -614,3 +614,6 @@ func settingsUnreadableAtStart(dataDir, program string) *database.UnsafeStartErr
 		},
 	}
 }
+
+// newSignIns is the admin's sign-in, on storeDB (hops.db): its admin row and sessions table.
+func newSignIns(storeDB *sql.DB) auth.SignInService { return store.NewSignIns(storeDB) }

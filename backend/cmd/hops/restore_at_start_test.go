@@ -29,7 +29,7 @@ func TestARestoreOutcomeThatCouldntBeRecordedIsShownUnderItsOwnKind(t *testing.T
 	}
 	failed := &database.StagedNotUsable{Err: &store.RestoreStepFailed{Step: store.RestoreStepSwap, Err: errors.New("rename: permission denied")}}
 	unsaved, _ := reportRestore(db, restoreAtStart{Err: failed,
-		Notes: []store.NewNotice{{Kind: "restore-recovered", Subject: "applied", Detail: "NULL value in t.a; recording this notice: disk I/O error"}}})
+		Applied: &store.RestoreApplied{RestoreResult: database.RestoreResult{Outcome: database.OutcomeRecoveredApplied}}})
 	kinds := map[string]store.ShownNotice{}
 	for _, n := range unsaved {
 		kinds[n.Kind] = store.Shown(n)
@@ -43,8 +43,7 @@ func TestARestoreOutcomeThatCouldntBeRecordedIsShownUnderItsOwnKind(t *testing.T
 		t.Errorf("restore-failed: %q", w)
 	}
 	d := kinds["restore-recovered"]
-	if !strings.HasPrefix(d.Words, "A restore was interrupted, and HOPS finished it") ||
-		strings.Contains(d.Words, "NULL value in t.a") || d.RaisedAt == 0 {
+	if !strings.HasPrefix(d.Words, "A restore was interrupted, and HOPS finished it") || d.RaisedAt == 0 {
 		t.Errorf("restore-recovered: %+v", d)
 	}
 }

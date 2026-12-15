@@ -3,13 +3,15 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
-	"database/sql"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 187: `hops unpack-backup` puts a compressed backup's database beside it,
@@ -77,21 +79,21 @@ func TestUnpackBackupCommand(t *testing.T) {
 	}
 }
 
-// Task 187: a backup holds no admin password, so the hand-restore steps
-// (unpack it, put it in place as hops.db) end with `hops reset-password`,
-// which must still give a working temporary password on that file.
+// Task 187: a backup holds no admin (store.Scrub), so the hand-restore steps (unpack it, put it in place as hops.db;
+// DEPLOY.md › Database problems) end with `hops reset-password`, which must give a temporary password that signs in
+// on that file and asks for a new one.
 func TestResetPasswordWorksOnAnUnpackedBackup(t *testing.T) {
+	ctx := context.Background()
 	src := t.TempDir()
-	dbPath := filepath.Join(src, "hops.db")
-	db, err := database.Initialize(dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := database.NewBackupManager(dbPath).CreateBackupWithDB(db, "manual")
+	makeResetDB(t, src, true)
+	db := openResetDB(t, src, "")
+	s := store.NewBackupService(db, src, store.NewPictures(filepath.Join(src, "pictures")), nil)
+	m, err := s.Make(ctx, store.BackupByYou, "")
 	db.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
+	p := filepath.Join(s.Dir(), m.Backup.FileName)
 	var out, errOut bytes.Buffer
 	if code := runUnpackBackup([]string{p}, &out, &errOut); code != 0 {
 		t.Fatalf("unpack: exit %d: %s", code, errOut.String())
@@ -104,25 +106,18 @@ func TestResetPasswordWorksOnAnUnpackedBackup(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "hops.db"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	check, err := sql.Open("sqlite", filepath.Join(dir, "hops.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	check := openResetDB(t, dir, "")
 	defer check.Close()
-	var hash string
-	if err := check.QueryRow("SELECT password_hash FROM users WHERE username = 'admin'").Scan(&hash); err != nil || hash != "" {
-		t.Fatalf("the backup holds a password hash (%q, %v)", hash, err)
+	if _, err := store.ReadAdmin(ctx, check); !errors.Is(err, store.ErrNoAdmin) {
+		t.Fatalf("the backup holds an admin (%v)", err)
 	}
 	out.Reset()
 	errOut.Reset()
 	if code := runResetPassword(dir, nil, &out, &errOut); code != 0 {
 		t.Fatalf("reset-password: exit %d: %s", code, errOut.String())
 	}
-	var must int
-	if err := check.QueryRow("SELECT password_hash, must_change_password FROM users WHERE username = 'admin'").Scan(&hash, &must); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(hash, "$2") || must != 1 {
-		t.Fatalf("after reset-password: hash %q, must change %d", hash, must)
+	res, err := newSignIns(check).Login(temporaryPassword(t, out.String()), 24)
+	if err != nil || !res.MustChangePassword {
+		t.Fatalf("the temporary password: %+v %v", res, err)
 	}
 }

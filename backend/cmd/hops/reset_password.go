@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"flag"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 
 	_ "modernc.org/sqlite"
 )
@@ -134,13 +136,8 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		}
 	}
 
-	// The database that holds the admin's sign-in (rework_switch_*.go: the batch-3 switch's copy in a dev
-	// build, removed at phase 3.12).
-	dbPath, err := resetPasswordDB(dataDir)
-	if err != nil {
-		fmt.Fprintln(stderr, err.Error()+".")
-		return 1
-	}
+	// The database that holds the admin's sign-in: hops.db's admin row.
+	dbPath := filepath.Join(dataDir, "hops.db")
 	if st, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) || (err == nil && !st.Mode().IsRegular()) {
 		fmt.Fprintf(stderr, "no HOPS database (hops.db) in %s, so nothing was changed.\nIf your data is in another folder, run it again with --data <folder>.\n", dataDir)
 		return 1
@@ -195,11 +192,15 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		return 1
 	}
 
-	temp, err := auth.ResetPassword(db)
+	temp, err := store.ResetAdminPassword(context.Background(), db)
 	if err != nil {
-		if errors.Is(err, auth.ErrNoUser) {
+		var older *store.ResetNeedsUpgrade
+		switch {
+		case errors.Is(err, auth.ErrNoUser):
 			fmt.Fprintf(stderr, "the database in %s has no admin, so nothing was changed.\n", dataDir)
-		} else {
+		case errors.As(err, &older):
+			fmt.Fprintln(stderr, older.Error()+".")
+		default:
 			fmt.Fprintf(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
 		}
 		return 1

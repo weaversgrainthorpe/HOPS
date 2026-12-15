@@ -461,16 +461,3 @@ func TestNoNoticeWritesATimeInItsWords(t *testing.T) {
 		}
 	}
 }
-
-// Phase 3.10 b5c: in a dev build only signing in still reads the old copy, so a restore's notice about that copy
-// names signing in (never a list of screens, which all read the tables now) and says which password to use.
-func TestARestoresOldCopyNoticesNameSigningIn(t *testing.T) {
-	for _, which := range []string{"not-given", "password-not-given", "something-new"} {
-		w := Shown(NewNotice{Kind: "old-copy-restore", Subject: which, At: 4}).Words
-		if strings.Contains(w, "screens") || strings.Contains(w, "Discovery") || strings.Contains(w, "data from before") ||
-			!strings.Contains(strings.ToLower(w), "signing in") || !strings.Contains(w, "the admin password you had before the restore") ||
-			!strings.Contains(w, "Settings › Logs") {
-			t.Fatalf("%s: %q", which, w)
-		}
-	}
-}
