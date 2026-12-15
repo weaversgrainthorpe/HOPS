@@ -1026,3 +1026,29 @@ func TestUninstallPs1IsFixedAndPublic(t *testing.T) {
 		t.Errorf("POST: %d", w.Code)
 	}
 }
+
+// Phase 3.12 b3a: the helper-update key is the store's (hops.db's server_secrets), made once and kept: a new HOPS
+// on the same data (a restart) signs with the same key, so an update line copied before a restart still works.
+func TestHelperUpdateKeyIsTheStoresAndSurvivesARestart(t *testing.T) {
+	g := newHelperRig(t)
+	secret, err := g.rt.helperUpdateSecret()
+	if err != nil || len(secret) != 32 {
+		t.Fatalf("the key: %d bytes, %v", len(secret), err)
+	}
+	var stored []byte
+	if err := signInDB(t).QueryRow("SELECT value FROM server_secrets WHERE name = ?", helperKeySecret).Scan(&stored); err != nil ||
+		string(stored) != string(secret) {
+		t.Fatalf("the store holds %x (%v), want the key in use", stored, err)
+	}
+	var n int
+	if err := g.db.QueryRow("SELECT COUNT(*) FROM server_secrets").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the old copy holds %d keys (%v), want none", n, err)
+	}
+	g.rt.helperKeyMu.Lock()
+	g.rt.helperKey = nil // as a restart starts with none loaded
+	g.rt.helperKeyMu.Unlock()
+	again, err := g.rt.helperUpdateSecret()
+	if err != nil || string(again) != string(secret) {
+		t.Fatalf("after a restart the key changed (%v)", err)
+	}
+}

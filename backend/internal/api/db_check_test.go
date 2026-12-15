@@ -394,22 +394,22 @@ func TestDatabaseCheck_SaveThatFixesClearsNotice(t *testing.T) {
 }
 
 // Review M2: after a factory reset over a damaged database, the live keys and sign-ins
-// are replaced, and the router's loaded keys dropped.
+// are replaced, and the router's loaded keys dropped. They are the store's (hops.db's server_secrets and
+// sessions, phase 3.12 b3a), never the old copy's.
 func TestRenewKeysAfterDamagedCopy(t *testing.T) {
-	r, _, db := setupTestRouterInDir(t, t.TempDir())
-	for _, q := range []string{
-		`CREATE TABLE IF NOT EXISTS server_secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL)`,
-		`INSERT INTO server_secrets (name, value) VALUES ('csrf_hmac', randomblob(32)), ('helper_update_hmac', randomblob(32))`,
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
+	r, h, _ := setupTestRouterInDir(t, t.TempDir())
+	loginTestUser(t, h) // a sign-in, and the CSRF key it makes
+	db := signInDB(t)
+	if _, err := db.Exec(`INSERT INTO server_secrets (name, value, created_at) VALUES ('helper_update_hmac', randomblob(32), 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if n := countKeysAndSignIns(t, db); n != 3 {
+		t.Fatalf("setup: want two keys and a sign-in in the store, got %d", n)
 	}
 	r.csrfKey, r.helperKey = []byte("old"), []byte("old")
 	r.renewKeysAfterDamagedCopy()
-	var n int
-	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM server_secrets) + (SELECT COUNT(*) FROM sessions)`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("keys and sign-ins must be gone: %d %v", n, err)
+	if n := countKeysAndSignIns(t, db); n != 0 {
+		t.Fatalf("keys and sign-ins must be gone: %d", n)
 	}
 	if r.csrfKey != nil || r.helperKey != nil {
 		t.Fatal("the loaded keys must be dropped")
@@ -429,7 +429,7 @@ func countKeysAndSignIns(t *testing.T, db *sql.DB) int {
 // out only once the reset has succeeded, and its answer says so; a refused reset changes nothing.
 // On the tables (phase 3.9 b12u).
 func TestFactoryResetOverDamaged_RenewsAfterSuccessAndSaysSo(t *testing.T) {
-	_, h, db, _, session, csrf := damagedResetRigTables(t)
+	_, h, _, db, session, csrf := damagedResetRigTables(t)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedRequest("POST", "/api/config/reset", nil, session, csrf))
 	if w.Code != http.StatusOK {
@@ -454,8 +454,8 @@ func TestFactoryResetOverDamaged_RenewsAfterSuccessAndSaysSo(t *testing.T) {
 
 // On the tables (phase 3.9 b12u): the dashboards are what a reset writes.
 func TestFactoryResetOverDamaged_RefusedChangesNothing(t *testing.T) {
-	_, h, db, storeDB, session, csrf := damagedResetRigTables(t)
-	before := countKeysAndSignIns(t, db)
+	_, h, _, storeDB, session, csrf := damagedResetRigTables(t)
+	before := countKeysAndSignIns(t, storeDB)
 	if before == 0 {
 		t.Fatal("setup: there must be keys and a sign-in")
 	}
@@ -469,7 +469,7 @@ func TestFactoryResetOverDamaged_RefusedChangesNothing(t *testing.T) {
 	if w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "nothing was changed") {
 		t.Fatalf("the reset must fail and say nothing was changed: %d %s", w.Code, w.Body.String())
 	}
-	if after := countKeysAndSignIns(t, db); after != before {
+	if after := countKeysAndSignIns(t, storeDB); after != before {
 		t.Fatalf("a refused reset must change nothing (keys and sign-ins %d → %d)", before, after)
 	}
 	if !sessionWorks(t, h, session) {

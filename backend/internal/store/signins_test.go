@@ -840,3 +840,80 @@ func TestSignIns_SessionTimesAsMoments(t *testing.T) {
 		t.Errorf("a live session was refused: %v", err)
 	}
 }
+
+// HOPS's own keys (the CSRF key, the helper-update key) are the sign-in's database's server_secrets rows (phase
+// 3.12 b3a): made at random the first time, 32 bytes, the same one from then on, and still the same after a
+// restart (a new SignIns on the same database).
+func TestSignIns_ServerSecretMadeOnceAndKeptAcrossRestart(t *testing.T) {
+	db := signInDB(t)
+	first, err := NewSignIns(db).ServerSecret("csrf_hmac")
+	if err != nil || len(first) != 32 {
+		t.Fatalf("first: %d bytes, %v", len(first), err)
+	}
+	again, err := NewSignIns(db).ServerSecret("csrf_hmac")
+	if err != nil || string(again) != string(first) {
+		t.Fatalf("after a restart the key changed (%v)", err)
+	}
+	other, err := NewSignIns(db).ServerSecret("helper_update_hmac")
+	if err != nil || len(other) != 32 || string(other) == string(first) {
+		t.Fatalf("a second name: %d bytes, %v", len(other), err)
+	}
+	if c := count(t, db, `SELECT count(*) FROM server_secrets`); c != 2 {
+		t.Fatalf("%d rows, want 2", c)
+	}
+}
+
+// A key row shorter than 32 bytes is refused, never used.
+func TestSignIns_ServerSecretTooShortIsRefused(t *testing.T) {
+	db := signInDB(t)
+	if _, err := db.Exec(`INSERT INTO server_secrets (name, value, created_at) VALUES ('csrf_hmac', x'0102', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := NewSignIns(db).ServerSecret("csrf_hmac"); err == nil {
+		t.Fatalf("a 2-byte key was used: %x", k)
+	}
+}
+
+// RenewSecretsAndSignOut deletes every key and every sign-in together; the next key asked for is a new one.
+func TestSignIns_RenewSecretsAndSignOut(t *testing.T) {
+	db := signInDB(t)
+	s := NewSignIns(db)
+	old, err := s.ServerSecret("csrf_hmac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Login("testpass", 24); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RenewSecretsAndSignOut(); err != nil {
+		t.Fatal(err)
+	}
+	if c := count(t, db, `SELECT (SELECT count(*) FROM server_secrets) + (SELECT count(*) FROM sessions)`); c != 0 {
+		t.Fatalf("%d keys and sign-ins left", c)
+	}
+	fresh, err := s.ServerSecret("csrf_hmac")
+	if err != nil || string(fresh) == string(old) {
+		t.Fatalf("the key wasn't renewed (%v)", err)
+	}
+}
+
+// A renewal that can't finish changes nothing: the keys and sign-ins are all kept.
+func TestSignIns_RenewSecretsAndSignOutIsAllOrNothing(t *testing.T) {
+	db := signInDB(t)
+	s := NewSignIns(db)
+	if _, err := s.ServerSecret("csrf_hmac"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Login("testpass", 24); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER no_sign_out BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RenewSecretsAndSignOut(); err == nil {
+		t.Fatal("a renewal that failed partway said it worked")
+	}
+	if c := count(t, db, `SELECT (SELECT count(*) FROM server_secrets) + (SELECT count(*) FROM sessions)`); c != 2 {
+		t.Fatalf("%d keys and sign-ins left, want both kept", c)
+	}
+}

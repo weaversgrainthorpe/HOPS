@@ -128,7 +128,7 @@ func (r *Router) helperUpdateSecret() ([]byte, error) {
 	r.helperKeyMu.Lock()
 	defer r.helperKeyMu.Unlock()
 	if r.helperKey == nil {
-		key, err := loadServerSecret(r.db, helperKeySecret)
+		key, err := r.keys.ServerSecret(helperKeySecret)
 		if err != nil {
 			return nil, err
 		}

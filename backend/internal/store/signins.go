@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -366,4 +367,33 @@ func ResetAdminPassword(ctx context.Context, db *sql.DB) (temp string, err error
 		return "", err
 	}
 	return temp, nil
+}
+
+// serverSecretSize is the length of each of HOPS's own keys; a shorter stored one is refused, never used.
+const serverSecretSize = 32
+
+// ServerSecret is HOPS's own key called name (the CSRF key, the helper-update key), kept in this database's
+// server_secrets table: made at random the first time it is asked for, then the same one, across restarts too.
+// The keys live with the sign-ins because renewing them signs everyone out with them (RenewSecretsAndSignOut). A
+// key that can't be read or made is an error, never a stand-in key.
+func (s *SignIns) ServerSecret(name string) ([]byte, error) {
+	fresh := make([]byte, serverSecretSize)
+	if _, err := rand.Read(fresh); err != nil {
+		return nil, failure(factsWriteFailed, "making the server secret "+name, err)
+	}
+	key, err := ServerSecret(context.Background(), s.db, name, fresh, s.now())
+	if err != nil {
+		return nil, err
+	}
+	if len(key) < serverSecretSize {
+		return nil, failure(factsReadFailed, "reading the server secret "+name,
+			fmt.Errorf("it is %d bytes, want %d", len(key), serverSecretSize))
+	}
+	return key, nil
+}
+
+// RenewSecretsAndSignOut deletes every one of HOPS's own keys and every sign-in, together (see the store's
+// RenewSecretsAndSignOut); each key is made afresh when next asked for.
+func (s *SignIns) RenewSecretsAndSignOut() error {
+	return RenewSecretsAndSignOut(context.Background(), s.db)
 }

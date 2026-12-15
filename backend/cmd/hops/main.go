@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
-	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -616,4 +615,4 @@ func settingsUnreadableAtStart(dataDir, program string) *database.UnsafeStartErr
 }
 
 // newSignIns is the admin's sign-in, on storeDB (hops.db): its admin row and sessions table.
-func newSignIns(storeDB *sql.DB) auth.SignInService { return store.NewSignIns(storeDB) }
+func newSignIns(storeDB *sql.DB) *store.SignIns { return store.NewSignIns(storeDB) }

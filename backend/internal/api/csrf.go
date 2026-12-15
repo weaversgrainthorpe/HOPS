@@ -2,10 +2,8 @@ package api
 
 import (
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -35,32 +33,12 @@ const csrfSecretName = "csrf_hmac" // #nosec G101 -- a row name, not a secret; t
 // errNoSession is returned when a CSRF token is asked for without a session.
 var errNoSession = errors.New("no session")
 
-// loadCSRFKey returns the install's CSRF HMAC key, creating it on first use.
-func loadCSRFKey(db *sql.DB) ([]byte, error) {
-	key, err := loadServerSecret(db, csrfSecretName)
+// loadCSRFKey returns the install's CSRF HMAC key, creating it on first use: the store's server_secrets row
+// (store.SignIns.ServerSecret), kept across restarts.
+func (r *Router) loadCSRFKey() ([]byte, error) {
+	key, err := r.keys.ServerSecret(csrfSecretName)
 	if err != nil {
 		return nil, fmt.Errorf("CSRF key: %w", err)
-	}
-	return key, nil
-}
-
-// loadServerSecret returns the 32-byte server_secrets row called name,
-// creating it (random) on first use. INSERT OR IGNORE then SELECT, so two
-// processes racing on a fresh database agree on one key.
-func loadServerSecret(db *sql.DB, name string) ([]byte, error) {
-	fresh := make([]byte, 32)
-	if _, err := rand.Read(fresh); err != nil {
-		return nil, fmt.Errorf("generate %s: %w", name, err)
-	}
-	if _, err := db.Exec(`INSERT OR IGNORE INTO server_secrets (name, value) VALUES (?, ?)`, name, fresh); err != nil {
-		return nil, fmt.Errorf("store %s: %w", name, err)
-	}
-	var key []byte
-	if err := db.QueryRow(`SELECT value FROM server_secrets WHERE name = ?`, name).Scan(&key); err != nil {
-		return nil, fmt.Errorf("read %s: %w", name, err)
-	}
-	if len(key) < 32 {
-		return nil, fmt.Errorf("%s is %d bytes, want 32", name, len(key))
 	}
 	return key, nil
 }
@@ -76,7 +54,7 @@ func (r *Router) csrfTokenFor(sessionID string) (string, error) {
 	}
 	r.csrfKeyMu.Lock()
 	if r.csrfKey == nil {
-		key, err := loadCSRFKey(r.db)
+		key, err := r.loadCSRFKey()
 		if err != nil {
 			r.csrfKeyMu.Unlock()
 			return "", err

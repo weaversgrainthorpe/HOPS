@@ -369,10 +369,7 @@ func damagedResetRigTables(t *testing.T) (*Router, http.Handler, *sql.DB, *sql.D
 		t.Fatal(err)
 	}
 	session, csrf := loginTestUserWithCSRF(t, h)
-	if _, err := r.db.Exec(`CREATE TABLE IF NOT EXISTS server_secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.db.Exec(`INSERT OR REPLACE INTO server_secrets (name, value) VALUES ('helper_update_hmac', randomblob(32))`); err != nil {
+	if _, err := storeDB.Exec(`INSERT OR REPLACE INTO server_secrets (name, value, created_at) VALUES ('helper_update_hmac', randomblob(32), 1)`); err != nil {
 		t.Fatal(err)
 	}
 	return r, h, r.db, storeDB, session, csrf

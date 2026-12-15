@@ -19,7 +19,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
-	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 169: HOPS's own data, the third part of the database check
@@ -695,12 +694,8 @@ func addFileToZip(zw *zip.Writer, path, inside string) error {
 // before now carries an update key made with the old one.
 // It returns what the factory reset's answer says, in plain words.
 func (r *Router) renewKeysAfterDamagedCopy() string {
-	err := database.RenewSecretsAndSignOut(r.db)
-	if err == nil && r.storeDB != nil {
-		// The sign-ins are the store's (hops.db's sessions table), which the damaged copy holds too.
-		err = store.DeleteAllSessions(context.Background(), r.storeDB)
-	}
-	if err != nil {
+	// The keys and sign-ins are the store's (hops.db's server_secrets and sessions), which the damaged copy holds too.
+	if err := r.keys.RenewSecretsAndSignOut(); err != nil {
 		slog.Error("couldn't replace the server keys and sign everyone out after keeping a damaged copy", "component", "auth", "error", err)
 		r.backupManager.NoteKeysRenewed("HOPS couldn't replace its secret keys and sign everyone out, so the copy still holds ones that work: don't share it (" + plainerr.LogsHaveReason + ").")
 		return "Factory reset done. HOPS kept a copy of the old, damaged database (Settings › Backups lists it), but it couldn't make new secret keys " +

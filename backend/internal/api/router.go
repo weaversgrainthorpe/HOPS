@@ -77,6 +77,7 @@ type Router struct {
 	upgradeUnsaved  []notice                  // start-up notices the store couldn't record, shown this run (SetUpgradeOutcome)
 	migration       configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
 	authService     auth.SignInService
+	keys            *store.SignIns // HOPS's own keys (CSRF, helper update): the store's server_secrets, kept with the sign-ins
 	config          *config.Config
 	settings        *store.LiveSettings
 	mux             *http.ServeMux
@@ -382,7 +383,7 @@ func (rl *RateLimiter) Refund(ip string) {
 // admin-tunable knobs (login rate limit, trusted proxies, etc.) come from
 // the settings service, not the static config — those are now configurable
 // via the GUI in /api/settings.
-func NewRouter(db *sql.DB, authService auth.SignInService, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryOrch *discovery.Orchestrator, migration configdoc.MigrationResult) (*Router, http.Handler) {
+func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, settingsSvc *store.LiveSettings, startTime time.Time, discoveryOrch *discovery.Orchestrator, migration configdoc.MigrationResult) (*Router, http.Handler) {
 	// Login rate limit comes from settings (default 20/min, validated by the
 	// settings service so it's always sane here).
 	rateLimit := settingsSvc.Int(settings.KeyAuthLoginRateLimitPerMin)
@@ -420,6 +421,7 @@ func NewRouter(db *sql.DB, authService auth.SignInService, cfg *config.Config, s
 		db:               db,
 		migration:        migration,
 		authService:      authService,
+		keys:             authService,
 		config:           cfg,
 		settings:         settingsSvc,
 		mux:              http.NewServeMux(),

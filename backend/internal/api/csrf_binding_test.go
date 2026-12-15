@@ -77,7 +77,8 @@ func TestCSRF_AuthCheckReissuesUnboundCookie(t *testing.T) {
 // them) and the process has restarted: a new CSRF key is made on first use,
 // and sign-in and a CSRF-checked change work.
 func TestCSRF_KeyMadeAfreshWhenSecretsAreGone(t *testing.T) {
-	h, db := setupTestRouter(t)
+	h, _ := setupTestRouter(t)
+	db := signInDB(t) // the store's (hops.db), where the keys are kept (phase 3.12 b3a)
 	if _, err := db.Exec("DELETE FROM server_secrets"); err != nil {
 		t.Fatal(err)
 	}
@@ -117,5 +118,23 @@ func TestSignInNoticeShownUntilFirstSignIn(t *testing.T) {
 	loginTestUser(t, h)
 	if got := notice(); got != "" {
 		t.Fatalf("after the first sign-in the notice is still shown: %q", got)
+	}
+}
+
+// Phase 3.12 b3a: the CSRF key is kept in the store (hops.db's server_secrets), never in the old copy, and a
+// restart (a new HOPS on the same data) keeps it: a page signed in before the restart can still make changes.
+func TestCSRF_KeyIsTheStoresAndSurvivesARestart(t *testing.T) {
+	h, old := setupTestRouter(t)
+	s, csrf := loginTestUserWithCSRF(t, h)
+	var n int
+	if err := signInDB(t).QueryRow("SELECT COUNT(*) FROM server_secrets WHERE name = 'csrf_hmac' AND length(value) = 32").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the store's csrf_hmac rows = %d (%v), want 1", n, err)
+	}
+	if err := old.QueryRow("SELECT COUNT(*) FROM server_secrets").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the old copy holds %d keys (%v), want none", n, err)
+	}
+	again := restartRouter(t, old)
+	if w := postJSON(again, "/api/auth/logout", nil, s, csrf); w.Code != http.StatusOK {
+		t.Fatalf("a CSRF-checked change after a restart: %d %s", w.Code, w.Body.String())
 	}
 }

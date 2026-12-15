@@ -91,7 +91,7 @@ func TestResetTablesOverDamagedRenewsKeysAndSaysSo(t *testing.T) {
   ON CONFLICT (id) DO UPDATE SET last_full_check = 'damaged', damaged_at = 55, damaged_found_by = 'full-check', damage_detail = 'page 7'`); err != nil {
 		t.Fatal(err)
 	}
-	if countKeysAndSignIns(t, r.db) == 0 {
+	if countKeysAndSignIns(t, db) == 0 {
 		t.Fatal("setup: there must be a sign-in")
 	}
 	code, resp := c.do(http.MethodPost, "/api/config/reset", nil)
@@ -100,7 +100,7 @@ func TestResetTablesOverDamagedRenewsKeysAndSaysSo(t *testing.T) {
 		"because the old database was damaged") {
 		t.Fatalf("reset over a damaged database: %d %v", code, resp)
 	}
-	if n := countKeysAndSignIns(t, r.db); n != 0 {
+	if n := countKeysAndSignIns(t, db); n != 0 {
 		t.Fatalf("keys and sign-ins left: %d", n)
 	}
 	if got := indexNames(t, r); !slices.Equal(got, []string{"Sample 3.2", "Admin tools 3.2"}) {

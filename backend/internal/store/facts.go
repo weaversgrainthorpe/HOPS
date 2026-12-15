@@ -197,6 +197,18 @@ func ServerSecret(ctx context.Context, db *sql.DB, name string, fresh []byte, at
 	return out, err
 }
 
+// RenewSecretsAndSignOut deletes every server secret and every sign-in, in one transaction (a factory reset over
+// damaged data: the damaged copy kept aside then holds only keys and sign-ins that no longer work). Each key is
+// made afresh the next time it is asked for (ServerSecret). A failure changes nothing.
+func RenewSecretsAndSignOut(ctx context.Context, db *sql.DB) error {
+	return inTxAs(ctx, db, factsWriteFailed, func(q querier) error {
+		if _, err := q.ExecContext(ctx, `DELETE FROM server_secrets`); err != nil {
+			return failure(factsWriteFailed, "deleting the server secrets", err)
+		}
+		return DeleteAllSessions(ctx, q)
+	})
+}
+
 // VersionCheck is the version check's last answer; the zero value is "never checked".
 type VersionCheck struct {
 	LastTryAt     int64
