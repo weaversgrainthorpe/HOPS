@@ -39,10 +39,8 @@ func statusRouterWith(t *testing.T, tweak func(*config.Config)) (*Router, http.H
 	r, h, _ := setupTestRouterCfg(t, badgeFixture, nil, map[string]string{settings.KeyStatusChecksEnabled: "true"},
 		t.TempDir(), tweak, nil)
 	storeDB := settingsDBOf(t, r)
-	seedScanFixture(t, storeDB, badgeFixture)
 	mustExecSQL(t, storeDB, `UPDATE link_tiles SET status_check = (item_id IN ('e1', 'secret'))`)
 	mustExecSQL(t, storeDB, `UPDATE link_tiles SET check_timeout_seconds = 5 WHERE item_id = 'e1'`)
-	r.storeDB = storeDB // as start-up's SetStore, without its backups
 	return r, h, storeDB
 }
 

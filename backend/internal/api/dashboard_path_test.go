@@ -37,7 +37,7 @@ func TestNormPath_StripsEveryLeadingSlash(t *testing.T) {
 }
 
 func TestCreateDashboard_RejectsUnsafePath(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	before := storedRaw(db)
@@ -53,7 +53,7 @@ func TestCreateDashboard_RejectsUnsafePath(t *testing.T) {
 }
 
 func TestPutDashboard_RejectsUnsafePath(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	for _, p := range badDashboardPaths {
@@ -231,7 +231,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 	})
 
 	t.Run("direct PUT still refuses", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
 		seed(t, db)
 		d := v3Body(t, c, "d1")

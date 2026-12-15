@@ -36,7 +36,7 @@ func backupCount(t *testing.T, c *apiClient) int {
 // --- I1: a dashboard deleted elsewhere must not silently come back ---------
 
 func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
@@ -75,7 +75,7 @@ func TestDashboardDeletedElsewhereIsNotResurrected(t *testing.T) {
 // --- I5: every stored-doc writer refuses a document with bad ids ------------
 
 func TestWriters_RefuseDuplicateOrMissingIDs(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)

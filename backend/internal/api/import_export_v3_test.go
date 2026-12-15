@@ -7,7 +7,7 @@ import (
 )
 
 func TestExportImport_MigrationFailed503(t *testing.T) {
-	router, db := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
+	router, db := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)

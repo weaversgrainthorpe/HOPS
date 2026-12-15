@@ -10,7 +10,7 @@ import (
 
 // PUT and import refuse a folder box below its minimum (400), naming it, without its grid size.
 func TestPut_UndersizedFolderBoxRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")

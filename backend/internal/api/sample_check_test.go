@@ -11,7 +11,7 @@ import (
 
 // The shipped Sample passes every check a dashboard save applies.
 func TestSample_PassesSaveChecks(t *testing.T) {
-	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	r, _, _ := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
 	if err := sampleSaveProblem(r.settings); err != nil {
 		t.Fatalf("the built-in Sample fails the save checks: %v", err)
 	}
@@ -26,7 +26,7 @@ func TestSample_PassesSaveChecks(t *testing.T) {
 // The checks are the save checks: a reserved path, an over-long name, a bad
 // settings override or a path clash is refused with a reason.
 func TestSaveChecksProblem_RefusesWhatASaveRefuses(t *testing.T) {
-	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	r, _, _ := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
 	cases := map[string]func(d configdoc.Obj, doc configdoc.Obj){
 		"own pages":   func(d, _ configdoc.Obj) { d["path"] = "/settings" },
 		"longer":      func(d, _ configdoc.Obj) { d["name"] = strings.Repeat("x", MaxDashboardNameRunes+1) },
@@ -53,7 +53,7 @@ func TestSaveChecksProblem_RefusesWhatASaveRefuses(t *testing.T) {
 // A Sample that fails the checks is never silent: a sticky warning notice on
 // GET /api/config (the reset handler re-runs the checks and refuses).
 func TestSampleProblem_StickyNotice(t *testing.T) {
-	r, _, db := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	r, _, db := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
 	r.sampleErr = errors.New("sample dashboard \"sample\": injected")
 	n, ok := r.sampleNotice()
 	// Review 3.6c list r7, R7-4: plain words, never the raw error (it is in HOPS's log: fix round 25), and where to report it.
@@ -82,7 +82,7 @@ func TestSampleProblem_StickyNotice(t *testing.T) {
 
 // The first 3.2 start couldn't add the sample: a sticky warning with the reason, never only the log.
 func TestSampleAddProblem_StickyNotice(t *testing.T) {
-	r, _, db := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	r, _, db := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
 	r.SetSampleAddProblem(nil)
 	if _, ok := r.sampleAddNotice(); ok {
 		t.Fatal("no failure shows a notice")
@@ -110,7 +110,7 @@ func TestSampleAddProblem_StickyNotice(t *testing.T) {
 // /sample-3-2-2 …), and once more beside those ("Sample 3.2 (3)", /sample-3-2-3 …), passes every
 // check a save applies, on every dashboard of the document.
 func TestSampleAddedBesideOldSample_PassesSaveChecks(t *testing.T) {
-	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	r, _, _ := setupOldHarnessForB5eCore(t, "", nil, nil, t.TempDir())
 	doc, err := database.SampleDoc() // the pair already there: Sample 3.2 and Admin tools 3.2
 	if err != nil {
 		t.Fatal(err)

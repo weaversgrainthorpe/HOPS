@@ -23,7 +23,7 @@ func wantURLRefused(t *testing.T, what string, code int, resp map[string]interfa
 
 // A tile url outside the allow-list is refused on save.
 func TestTileURL_RefusedOnSave(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -56,7 +56,7 @@ func setTileURL(d configdoc.Obj, id, u string) {
 // unsaveable: unchanged it is kept; a changed or new refused address, and any
 // javascript: one, is still refused.
 func TestTileURL_StoredLegacyURLKeptOnSave(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	doc := storedDoc(t, db)

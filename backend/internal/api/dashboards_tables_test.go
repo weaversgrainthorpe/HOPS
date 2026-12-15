@@ -92,7 +92,6 @@ func tablesDump(t *testing.T, db *sql.DB) string {
 func TestTablesSave(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
-	oldDoc := storedDocJSON(t, r.db)
 	d := wireOf(t, h, session, "d1")
 	rev := d["revision"]
 	tile := itemByID(d, "e1")
@@ -136,9 +135,7 @@ func TestTablesSave(t *testing.T) {
 		settings["revision"] != body["revision"] {
 		t.Fatalf("settings: %d %v", code, settings)
 	}
-	if storedDocJSON(t, r.db) != oldDoc {
-		t.Fatal("the save wrote the old code's copy")
-	}
+	noOldCopy(t, r.db)
 	// Sending back what was stored changes nothing but the revision.
 	again := wireOf(t, h, session, "d1")
 	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(again, again["revision"]), session, csrf); code != http.StatusOK {
@@ -505,7 +502,6 @@ func TestTablesVisitorsCantSave(t *testing.T) {
 func TestTablesCreateDuplicateReorderDelete(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
-	oldDoc := storedDocJSON(t, r.db)
 	code, body := send(t, h, http.MethodPost, "/api/dashboards", map[string]any{"name": "Media", "path": "media"}, session, csrf)
 	if code != http.StatusOK || body["revision"] != float64(1) {
 		t.Fatalf("create: %d %v", code, body)
@@ -560,9 +556,7 @@ func TestTablesCreateDuplicateReorderDelete(t *testing.T) {
 	if index, _ = store.Index(t.Context(), db); len(index) != 0 {
 		t.Fatalf("left: %+v", index)
 	}
-	if storedDocJSON(t, r.db) != oldDoc {
-		t.Fatal("a change wrote the old code's copy")
-	}
+	noOldCopy(t, r.db)
 }
 
 func countItems(d *store.Dashboard) int {
@@ -577,7 +571,7 @@ func countItems(d *store.Dashboard) int {
 func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
-	oldDoc, before := storedDocJSON(t, r.db), tablesDump(t, db)
+	before := tablesDump(t, db)
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPost, "/api/dashboards/transfer", `{"mode":"copy","sourceId":"d1","targetId":"d1"}`},
 		{http.MethodPost, "/api/dashboards/transfer/undo", `{}`},
@@ -588,7 +582,8 @@ func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
 			t.Errorf("%s %s went ahead: %v", c.method, c.path, body)
 		}
 	}
-	if storedDocJSON(t, r.db) != oldDoc || tablesDump(t, db) != before {
+	noOldCopy(t, r.db)
+	if tablesDump(t, db) != before {
 		t.Fatal("the old code changed the dashboards")
 	}
 	// The one write path of the old document refuses by itself.
@@ -675,7 +670,6 @@ func fmtNum(f float64) string {
 func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
-	oldDoc := storedDocJSON(t, r.db)
 	gate := func(id string) (any, any, any) {
 		t.Helper()
 		code, s, _ := getJSON(t, h, "/api/dashboards/"+id+"/settings", session)
@@ -720,9 +714,7 @@ func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
 	if own, eff, got := gate(id); own != false || eff != false || got != rev {
 		t.Fatalf("a new dashboard turned off: own %v, effective %v, revision %v", own, eff, got)
 	}
-	if storedDocJSON(t, r.db) != oldDoc {
-		t.Fatal("the old code's copy was written")
-	}
+	noOldCopy(t, r.db)
 }
 
 // Phase 3.12 b4c: the tables hold only what HOPS knows, so "remove unrecognised settings" has nothing to remove: on
@@ -731,12 +723,23 @@ func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
 func TestUnknownFieldsRemoveOnTheTablesIsRefusedAndChangesNothing(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
-	oldDoc, before := storedDocJSON(t, r.db), tablesDump(t, db)
+	before := tablesDump(t, db)
 	code, body := send(t, h, http.MethodPost, "/api/dashboards/d1/unknown-fields/remove", `{"revision":2}`, session, csrf)
 	if code != http.StatusConflict || errText(body) != unknownFieldsNoneOnTables {
 		t.Fatalf("remove unrecognised settings on the tables: %d %v", code, body)
 	}
-	if storedDocJSON(t, r.db) != oldDoc || tablesDump(t, db) != before {
+	noOldCopy(t, r.db)
+	if tablesDump(t, db) != before {
 		t.Fatal("the refused removal changed something")
+	}
+}
+
+// noOldCopy fails the test when the store database holds the old code's copy: its single document (config) or
+// its notices (armed_notices, dismissed_notices). HOPS keeps everything in the tables, and no start makes or opens
+// the old copy (phase 3.12 b4b).
+func noOldCopy(t *testing.T, db *sql.DB) {
+	t.Helper()
+	if n := countRows(t, db, `SELECT count(*) FROM sqlite_master WHERE name IN ('config', 'armed_notices', 'dismissed_notices')`); n != 0 {
+		t.Fatalf("hops.db holds %d of the old code's tables", n)
 	}
 }

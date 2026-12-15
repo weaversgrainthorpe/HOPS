@@ -44,7 +44,6 @@ func newHelperRig(t *testing.T) *helperRig {
 	rt, h, db := setupTestRouterInDir(t, t.TempDir())
 	g := &helperRig{t: t, rt: rt, h: h, db: db, ticks: make(chan time.Time, 1)}
 	g.sdb = settingsDBOf(t, rt)
-	rt.storeDB = g.sdb // as start-up's SetStore, without its backups
 	rt.helperReg.NewTicker = func(d time.Duration) (<-chan time.Time, func()) {
 		if d != 25*time.Second {
 			t.Errorf("the link pings every %s, want 25s", d)

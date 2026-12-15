@@ -145,7 +145,6 @@ func TestCheckAll_ListsInsideHOPSTilesThatWontOpen(t *testing.T) {
 	fixture := insideFixtureJSON(srv.URL, closed)
 	r, h, _ := setupTestRouterCore(t, fixture, nil, nil, t.TempDir())
 	storeDB := settingsDBOf(t, r)
-	seedScanFixture(t, storeDB, fixture)
 	r.SetLinkScanner(status.NewChecker(storeDB, r.settings))
 	t.Cleanup(r.stopLinkScan)
 	tok, csrf := loginTestUserWithCSRF(t, h)

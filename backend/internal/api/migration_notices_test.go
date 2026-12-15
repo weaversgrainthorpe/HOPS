@@ -13,7 +13,7 @@ func dupIDsRouter(t *testing.T) (*apiClient, *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, db := setupTestRouterSeeded(t, string(b))
+	router, db := setupOldHarnessForB5eSeeded(t, string(b))
 	return newClient(t, router), db
 }
 
@@ -38,7 +38,7 @@ func TestARenamingMigrationShowsNoBanner(t *testing.T) {
 }
 
 func TestGetConfig_NoMigrationNoticesWithoutRenames(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	router, _ := setupOldHarnessForB5e(t)
 	v := getView(t, newClient(t, router))
 	if _, has := v["migrationNotices"]; has {
 		t.Fatalf("migrationNotices present without renames: %v", v["migrationNotices"])

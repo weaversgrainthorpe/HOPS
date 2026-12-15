@@ -194,7 +194,7 @@ func TestImport_UnsafeIconURLRefused(t *testing.T) {
 }
 
 func TestSave_UnsafeIconURL(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -215,7 +215,7 @@ func TestSave_UnsafeIconURL(t *testing.T) {
 // Task 166: a save never adds a picture at a web address on another site (an icon or a background),
 // and says where to copy it in instead; one already stored is kept while unchanged (Retry copies it).
 func TestSave_NewWebPictureRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 
@@ -255,7 +255,7 @@ func TestSave_NewWebPictureRefused(t *testing.T) {
 
 // Stored before the check: still saves while unchanged.
 func TestSave_UnsafeIconURLKeptWhileUnchanged(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	doc := storedDoc(t, db)

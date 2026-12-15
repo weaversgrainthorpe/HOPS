@@ -13,7 +13,7 @@ import (
 func TestPut_FolderItemSizingOwnOneSaved(t *testing.T) {
 	for _, v := range []string{"own", "one"} {
 		t.Run(v, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seed(t, db)
 			d := v3Body(t, c, "d1")
@@ -33,7 +33,7 @@ func TestPut_FolderItemSizingOwnOneSaved(t *testing.T) {
 
 func TestPut_FolderItemSizingOtherValuesRefused(t *testing.T) {
 	for _, bad := range []interface{}{"each", "", 2, "<b>"} {
-		router, db := setupTestRouter(t)
+		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
 		seed(t, db)
 		d := v3Body(t, c, "d1")

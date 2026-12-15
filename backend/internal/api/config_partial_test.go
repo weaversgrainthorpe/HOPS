@@ -66,7 +66,7 @@ func dashByID(v map[string]interface{}) map[string]map[string]interface{} {
 }
 
 func TestConfigPartial_IndexPlusOne(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	seedTwo(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	code, part := anonJSON(t, router, "/api/config?dashboard=/first")
@@ -134,7 +134,7 @@ func TestConfigPartial_IndexPlusOne(t *testing.T) {
 }
 
 func TestConfigPartial_SameVisibilityAsFull(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	seedTwo(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	_, part := anonJSON(t, router, "/api/config?dashboard=first")
@@ -159,7 +159,7 @@ func TestConfigPartial_SameVisibilityAsFull(t *testing.T) {
 }
 
 func TestConfigPartial_UnknownDashboard(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	seedTwo(t, db)
 	code, v := anonJSON(t, router, "/api/config?dashboard=nope")
 	if code != 200 || v["missing"] != "nope" {
@@ -173,7 +173,7 @@ func TestConfigPartial_UnknownDashboard(t *testing.T) {
 }
 
 func TestConfigDashboard_One(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	seedTwo(t, db)
 	_, full := anonJSON(t, router, "/api/config")
 	code, one := anonJSON(t, router, "/api/config/dashboard/d1")
@@ -201,7 +201,7 @@ func TestConfigDashboard_One(t *testing.T) {
 // id must not answer for it: /api/config/dashboard/<id> matches ids only, while
 // ?dashboard= stays path-or-id (path first). An empty key is 404, not the first.
 func TestConfigDashboard_MatchesIDNotPath(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	moved, taker := legacyDashWithID("sample", "Moved"), legacyDashWithID("other", "Taker")
 	moved["path"], taker["path"] = "/elsewhere", "/sample"
 	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{moved, taker}})
@@ -239,7 +239,7 @@ func TestConfigDashboard_MatchesIDNotPath(t *testing.T) {
 // Spec section 3, visibility: a signed-out viewer sees the same dashboards, with
 // the same names, through the light reads as through /api/config.
 func TestConfigPartial_SignedOutSeesTheSameDashboards(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	seedTwo(t, db)
 	code, whole := anonJSON(t, router, "/api/config")
 	if code != 200 {
@@ -277,7 +277,7 @@ func TestConfigPartial_SignedOutSeesTheSameDashboards(t *testing.T) {
 }
 
 func TestConfigPartial_Gzip(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	seedTwo(t, db)
 	for _, p := range []string{"/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
 		w := anonGet(router, p, map[string]string{"Accept-Encoding": "gzip"})
@@ -302,7 +302,7 @@ func TestConfigPartial_Gzip(t *testing.T) {
 func TestConfigPartial_MigrationGuard(t *testing.T) {
 	for _, kind := range []string{"", configdoc.MigrationFailBackup, configdoc.MigrationFailLayout, configdoc.MigrationFailLayoutUpgrade,
 		configdoc.MigrationFailLayoutUpgradeBackup, configdoc.MigrationFailCorrupt, UpgradeFailedKind} {
-		router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: kind})
+		router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: kind})
 		for _, p := range []string{"/api/config", "/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
 			code, v := anonJSON(t, router, p)
 			if code != 503 || len(v) != 2 || v["error"] != unavailableCode || v["status"] != float64(503) {
@@ -320,7 +320,7 @@ func TestConfigPartial_MigrationGuard(t *testing.T) {
 // The navbar reads a dashboard's header while it is fetched on its own, so an
 // index entry carries it, unchanged.
 func TestConfigIndex_CarriesHeader(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	seedTwo(t, db)
 	c := newClient(t, router)
 	d := v3Body(t, c, "d2")
@@ -340,7 +340,7 @@ func TestConfigIndex_CarriesHeader(t *testing.T) {
 // revision of its own, so the fingerprint has to follow it: a one-dashboard read
 // taken after the change must not pass as matching an index read before it.
 func TestConfigRevision_FollowsGlobalDisplay(t *testing.T) {
-	r, h, db := setupTestRouterInDir(t, t.TempDir())
+	r, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
 	seedTwo(t, db)
 	rev := func() string {
 		_, light := anonJSON(t, h, "/api/config?dashboard=first")

@@ -1,13 +1,9 @@
 package api
 
 import (
-	"database/sql"
 	"encoding/json"
-	"net/http"
 	"testing"
-	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
@@ -58,21 +54,6 @@ func statusDoc(t *testing.T, dashes []map[string]interface{}, gates map[string]i
 	return string(b)
 }
 
-// restartRouter builds a fresh Router over the same database, as a process
-// restart would (the startup migration is a no-op on a v3 document).
-func restartRouter(t *testing.T, db *sql.DB) http.Handler {
-	t.Helper()
-	migration, err := configdoc.MigrateOnStartup(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc := testLiveSettings(t, nil, nil)
-	cfg := &config.Config{DataDir: t.TempDir()}
-	r, h := NewRouter(db, restartSignIns(t, svc), cfg, svc, time.Now(), testOrchestrator(t, svc), migration)
-	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
-	return h
-}
-
 func noticesOf(t *testing.T, v map[string]interface{}) []map[string]interface{} {
 	t.Helper()
 	if _, has := v["notices"]; !has {
@@ -107,7 +88,7 @@ func statusFixture(t *testing.T) string {
 // model needs no announcement and a blocked tile is reported on the settings
 // page instead.
 func TestNotices_NoStatusCheckNotice(t *testing.T) {
-	router, _ := setupTestRouterSeeded(t, statusFixture(t))
+	router, _ := setupOldHarnessForB5eSeeded(t, statusFixture(t))
 	c := newClient(t, router)
 	if ns := noticesOf(t, getView(t, c)); len(ns) != 0 {
 		t.Errorf("notices = %v, want none", ns)

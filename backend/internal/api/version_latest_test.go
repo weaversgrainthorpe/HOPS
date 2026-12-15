@@ -157,8 +157,5 @@ func TestVersionCheckKeptInTheStore(t *testing.T) {
 	if err != nil || v.LastTry != "ok" || v.LatestVersion != "99.0.0" {
 		t.Fatalf("hops.db's version check: %+v %v", v, err)
 	}
-	var n int
-	if err := r.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'version_check'`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("the old copy has a version_check table (%d, %v)", n, err)
-	}
+	noOldCopy(t, r.db)
 }

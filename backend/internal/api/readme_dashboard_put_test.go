@@ -31,7 +31,7 @@ func TestReadmeDashboardPutWorksAsWritten(t *testing.T) {
 		t.Fatalf("the README row shows no body: %s", row)
 	}
 
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	code, one := c.do("GET", "/api/config/dashboard/d1", nil)

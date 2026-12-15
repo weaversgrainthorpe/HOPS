@@ -65,7 +65,7 @@ func noIDsOrJargon(t *testing.T, msg string) {
 // (a) An unrelated tile change on a dashboard with an untouched undersized folder is saved,
 // and the folder keeps its stored size (never grown on save).
 func TestKeptSmallFolder_UnrelatedTileChangeSaved(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	w, h, _, _ := seedSmallFolder(t, db)
 	d := v3Body(t, c, "d1")
@@ -83,7 +83,7 @@ func TestKeptSmallFolder_UnrelatedTileChangeSaved(t *testing.T) {
 // (b) Resizing the folder to a size still below its minimum is refused in plain words;
 // shrinking it further too.
 func TestKeptSmallFolder_ResizeBelowMinimumRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	w, h, mw, mh := seedSmallFolder(t, db)
 	for _, nw := range []float64{w + 1, w - 1} {
@@ -115,7 +115,7 @@ func TestKeptSmallFolder_ResizeBelowMinimumRefused(t *testing.T) {
 // size raised to Large) made it worse, so it is refused like a resize. Only
 // a minimum no larger than the stored one keeps the size.
 func TestKeptSmallFolder_RaisedMinimumRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	w, h, mw, mh := seedSmallFolder(t, db)
 	d := v3Body(t, c, "d1")
@@ -142,7 +142,7 @@ func TestKeptSmallFolder_RaisedMinimumRefused(t *testing.T) {
 
 // (c) A new folder below its minimum is refused, while the stored undersized one is not named.
 func TestKeptSmallFolder_NewUndersizedFolderRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	w, h, mw, mh := seedSmallFolder(t, db)
 	d := v3Body(t, c, "d1")
@@ -174,7 +174,7 @@ func TestKeptSmallFolder_NewUndersizedFolderRefused(t *testing.T) {
 // (d) The owner's case: a report row's Edit… (Blocked status checks) saves the whole dashboard
 // through PUT with only one tile's Status check turned Off — saved.
 func TestKeptSmallFolder_ReportRowEditSaved(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seedSmallFolder(t, db)
 	d := v3Body(t, c, "d1")
@@ -201,7 +201,7 @@ func TestKeptSmallFolder_ReportRowEditSaved(t *testing.T) {
 // Duplicate here; Move to and Copy to in TestTablesTransferKeptSmallFolder.
 func TestKeptSmallFolder_OtherSavePaths(t *testing.T) {
 	t.Run("duplicate", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
 		seedSmallFolder(t, db)
 		if code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil); code != 200 {

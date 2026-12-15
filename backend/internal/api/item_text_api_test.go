@@ -50,7 +50,7 @@ func TestExportImport_KeepsTextColourAndFolderDescription(t *testing.T) {
 }
 
 func TestSave_RefusesUnknownTextColour(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")

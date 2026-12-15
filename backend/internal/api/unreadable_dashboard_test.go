@@ -51,7 +51,7 @@ func TestImport_V3NodeWithoutPlacementIs400(t *testing.T) {
 // served as stored, the unplaced tile included (the renderer shows it as a
 // visible placeholder, never silently drops it).
 func TestGetConfig_UnplacedNodeIsServedNot500(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	doc := storedDoc(t, db)

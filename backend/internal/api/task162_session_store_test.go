@@ -20,7 +20,7 @@ import (
 // Task 162, H2: when HOPS can't read its sign-ins, every caller says so (503, plain words), never
 // "signed out" (401, authenticated:false) and never a quietly reduced signed-out view.
 func TestSessionStoreFailureIsNeverSignedOut(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	router, _ := setupOldHarnessForB5e(t)
 	token := loginTestUser(t, router)
 	if _, err := signInDB(t).Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestSessionStoreFailureIsNeverSignedOut(t *testing.T) {
 
 // An admin row that can't be read while checking a forced password change: not "owes none".
 func TestAuthCheckMustChangeReadFailure(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	router, _ := setupOldHarnessForB5e(t)
 	token := loginTestUser(t, router)
 	if _, err := signInDB(t).Exec("ALTER TABLE admin RENAME TO admin_gone"); err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestAuthCheckMustChangeReadFailure(t *testing.T) {
 // Task 162, M1: a valid setting the database won't take is HOPS's failure (500, plain words), never
 // a 400 that frames it as the user's value, and never the raw database text.
 func TestSettingPersistFailureIsNotAnInvalidValue(t *testing.T) {
-	r, router, _ := setupTestRouterInDir(t, t.TempDir())
+	r, router, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
 	db := settingsDBOf(t, r)
 	token, csrf := loginTestUserWithCSRF(t, router)
 	for _, trig := range []string{"INSERT", "UPDATE"} {
@@ -126,9 +126,8 @@ func TestVersionSaysWhenTheDatabaseCantBeRead(t *testing.T) {
 	if ok, _ := read(); !ok {
 		t.Fatal("a readable database: want connected true")
 	}
-	r.db.Close()
-	if ok, _ := read(); !ok {
-		t.Fatal("the old copy closed: want connected true (it isn't HOPS's database)")
+	if r.db != db {
+		t.Fatal("the router's database isn't hops.db")
 	}
 	db.Close()
 	if ok, _ := read(); ok {
@@ -182,7 +181,7 @@ func TestVersionSaysBusyWhenTheConnectionIsHeld(t *testing.T) {
 // Task 162, M4: a dashboard's stored setting that isn't allowed any more is told to the admin, with
 // where to fix it, never only logged while the global value quietly applies.
 func TestDashboardOverrideNoLongerAllowedIsNoticed(t *testing.T) {
-	router, db := setupTestRouterSeeded(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`)
+	router, db := setupOldHarnessForB5eSeeded(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`)
 	if _, err := db.Exec(`UPDATE config SET data = json_set(data, '$.dashboards[0].settings', json('{"statusCheckIntervalMinutes":0}'))`); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +282,7 @@ func TestStartupBackupPendingIsListed(t *testing.T) {
 // text), change-password, and the migration guard. Every answer carries the one fixed restart
 // sentence (Q1).
 func TestSessionStoreFailureOtherCallers(t *testing.T) {
-	rt, router, _ := setupTestRouterCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
+	rt, router, _ := setupOldHarnessForB5eCore(t, `{"dashboards":[{"id":"home","name":"Home","path":"/home","order":0,"tabs":[]}]}`, nil, nil, t.TempDir())
 	token, csrf := loginTestUserWithCSRF(t, router)
 	if _, err := signInDB(t).Exec("ALTER TABLE sessions RENAME TO sessions_gone"); err != nil {
 		t.Fatal(err)
@@ -333,7 +332,7 @@ func TestSessionStoreFailureOtherCallers(t *testing.T) {
 // M-b: a session whose admin is gone is signed out at the auth check, as everywhere else, never the
 // "couldn't read its database" 503.
 func TestAuthCheckSessionUserGoneIsSignedOut(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	router, _ := setupOldHarnessForB5e(t)
 	token := loginTestUser(t, router)
 	if _, err := signInDB(t).Exec("DELETE FROM admin"); err != nil {
 		t.Fatal(err)

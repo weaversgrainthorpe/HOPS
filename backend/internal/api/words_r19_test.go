@@ -62,7 +62,7 @@ func halfStepStored(t *testing.T, db *sql.DB) {
 
 // R18-6 + R18-3: the one write path's check of every id (computeDoc).
 func TestOldDocumentSaveFaultIsPlain(t *testing.T) {
-	r, _, db := setupTestRouterInDir(t, t.TempDir())
+	r, _, db := setupOldHarnessForB5eInDir(t, t.TempDir())
 	seed(t, db)
 	before := storedDocJSON(t, db)
 	logs := logsTo(t)
@@ -89,7 +89,7 @@ func TestOldDocumentSaveFaultIsPlain(t *testing.T) {
 
 // R18-6 + R18-3: Duplicate of a dashboard whose copy fails HOPS's own check.
 func TestDuplicateFaultIsPlain(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	halfStepStored(t, db)
@@ -114,7 +114,7 @@ func TestDuplicateFaultIsPlain(t *testing.T) {
 
 // R18-1: the icon sets' notices say where to report, in the one wording.
 func TestIconSetNoticesSayWhereToReport(t *testing.T) {
-	r, _, _ := setupTestRouterInDir(t, t.TempDir())
+	r, _, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
 	r.iconSetsBad.add("mdi")
 	r.iconSetsBad.mu.Lock()
 	r.iconSetsBad.cats = true

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"image/color"
@@ -11,9 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
@@ -133,23 +130,10 @@ func removedList(t *testing.T, c *apiClient) []map[string]any {
 	return out
 }
 
-// restartRouterInDir is restartRouter over the same data folder, also returning the *Router.
-func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Handler) {
-	t.Helper()
-	migration, err := configdoc.MigrateOnStartup(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc := testLiveSettings(t, nil, nil)
-	r, h := NewRouter(db, restartSignIns(t, svc), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc), migration)
-	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
-	return r, h
-}
-
 // Every save refuses an outside picture, including one already stored (no "already stored" allowance)
 // and every form an address can be written.
 func TestOutsideSave_RefusedEvenWhenStored(t *testing.T) {
-	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	_, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
 	c := newClient(t, h)
 	seed(t, db)
 	doc := storedDoc(t, db)
@@ -180,7 +164,7 @@ func TestOutsideSave_SampleCheckIncludesTheRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	firstDash(doc)["background"] = configdoc.Obj{"type": "image", "value": "//192.0.2.10/a.png"}
-	r, _, _ := setupTestRouterInDir(t, t.TempDir())
+	r, _, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
 	if err := saveChecksProblem(r.settings, doc); err == nil || !strings.Contains(err.Error(), "web address on another site") {
 		t.Errorf("sample check: %v", err)
 	}

@@ -362,7 +362,7 @@ func TestDiscoveryCategoriesThatCantBeReadAreSaid(t *testing.T) {
 
 // Without the tables (a router built without them) every route says so, never an empty list.
 func TestDiscoveryCategoriesWithoutTheTablesAreSaid(t *testing.T) {
-	h, _ := setupTestRouter(t)
+	h, _ := setupOldHarnessForB5e(t)
 	c := newClient(t, h)
 	for _, p := range []struct{ method, path string }{{http.MethodGet, dcPath}, {http.MethodPost, dcPath}, {http.MethodPatch, dcItem("yours:1")}} {
 		code, out := c.do(p.method, p.path, map[string]any{"name": "Lab"})

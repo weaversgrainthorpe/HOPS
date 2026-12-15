@@ -51,7 +51,7 @@ func TestSshScriptValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seed(t, db)
 			d := v3Body(t, c, "d1")
@@ -87,7 +87,7 @@ func TestSshScriptValidValuesSave(t *testing.T) {
 		{"computer": "h-test-1", "action": "backup nightly", "stopAfterMinutes": 10080, "whenClicked": "confirm", "showOutput": true, "signedInOnly": true},
 	} {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seed(t, db)
 			d := v3Body(t, c, "d1")
@@ -175,7 +175,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 			v interface{}
 		}{{"computer", "h-test-1"}, {"action", "backup"}, {"showOutput", false}, {"whenClicked", "confirm"}, {"stopAfterMinutes", 30}, {"signedInOnly", true}} {
 			t.Run(typ+"/"+field.k, func(t *testing.T) {
-				router, db := setupTestRouter(t)
+				router, db := setupOldHarnessForB5e(t)
 				c := newClient(t, router)
 				seed(t, db)
 				d := v3Body(t, c, "d1")
@@ -197,7 +197,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 		}
 	}
 	t.Run("clean switch saves both ways", func(t *testing.T) {
-		router, db := setupTestRouter(t)
+		router, db := setupOldHarnessForB5e(t)
 		c := newClient(t, router)
 		seed(t, db)
 		d := v3Body(t, c, "d1")

@@ -59,7 +59,7 @@ func rootOf(d map[string]interface{}) map[string]interface{} {
 }
 
 func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	// Give d1 a stored setting via the settings endpoint.
@@ -93,7 +93,7 @@ func TestV3Put_RoundTripKeepsSettingsAndBumpsRevision(t *testing.T) {
 // The editor's draft saves its settings changes in the same write (request-level "settings":
 // absent key unchanged, null resets), at one revision; a bad value refuses the whole save.
 func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	if code, r := putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7}, 1); code != 200 {
@@ -142,7 +142,7 @@ func TestV3Put_SettingsChangesSavedInTheSameWrite(t *testing.T) {
 }
 
 func TestV3Put_Rejections(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	before := storedRaw(db)
@@ -219,7 +219,7 @@ func TestV3Put_Rejections(t *testing.T) {
 }
 
 func TestV3Put_DuplicateIDAcrossDashboards400(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
@@ -237,7 +237,7 @@ func TestV3Put_DuplicateIDAcrossDashboards400(t *testing.T) {
 }
 
 func TestV3Put_PathClash409AndSamePathOK(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
@@ -254,7 +254,7 @@ func TestV3Put_PathClash409AndSamePathOK(t *testing.T) {
 }
 
 func TestCreateDashboard(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Fresh", "path": "/fresh"})
@@ -306,7 +306,7 @@ func TestCreateDashboard(t *testing.T) {
 }
 
 func TestOrderDashboards(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
@@ -344,7 +344,7 @@ func findNode(d configdoc.Obj, id string) []configdoc.Obj {
 // Route classification: every new route is protected (auth + CSRF) and the
 // literal segments order/transfer are not mistaken for dashboard ids.
 func TestV3Routes_AuthCSRFAndDispatch(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	routes := []struct{ method, path, body string }{
@@ -390,7 +390,7 @@ func TestV3Routes_AuthCSRFAndDispatch(t *testing.T) {
 }
 
 func TestV3Routes_MigrationFailed503(t *testing.T) {
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
+	router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	for _, rt := range []struct{ method, path string }{
 		{"POST", "/api/dashboards"}, {"PUT", "/api/dashboards/order"}, {"POST", "/api/dashboards/transfer"},
@@ -429,7 +429,7 @@ func TestReservedIDs_ImportRenames(t *testing.T) {
 func TestReservedIDs_MigrationRenamesAndKeepsTheAddress(t *testing.T) {
 	v2 := `{"dashboards":[{"id":"order","name":"Ord","path":"/ord","order":0,"tabs":[]},
 	  {"id":"keep","name":"Keep","path":"/keep","order":1,"tabs":[]}]}`
-	router, db := setupTestRouterSeeded(t, v2)
+	router, db := setupOldHarnessForB5eSeeded(t, v2)
 	c := newClient(t, router)
 	all := storedDashboards(storedDoc(t, db))
 	if all["order"] != nil || all["order-2"] == nil || all["keep"] == nil {
@@ -460,7 +460,7 @@ func TestFreeSpace_BudgetFallsBackBelowEverything(t *testing.T) {
 }
 
 func TestV3Put_ClashChecksOnlyWhenPathChanged(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
@@ -478,7 +478,7 @@ func TestV3Put_ClashChecksOnlyWhenPathChanged(t *testing.T) {
 }
 
 func TestV3Put_StripsTransientKeysKeepsOthers(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	// customKey is already stored (an older import kept it), so it is exempt
@@ -507,7 +507,7 @@ func TestV3Put_StripsTransientKeysKeepsOthers(t *testing.T) {
 }
 
 func TestV3Put_TabLimit(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -530,7 +530,7 @@ func TestV3Put_TabLimit(t *testing.T) {
 }
 
 func TestV3Put_RootPathRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	for _, p := range []string{"/", "//", ""} {
@@ -543,7 +543,7 @@ func TestV3Put_RootPathRefused(t *testing.T) {
 }
 
 func TestV3Routes_OversizedBody413(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	before := storedRaw(db)

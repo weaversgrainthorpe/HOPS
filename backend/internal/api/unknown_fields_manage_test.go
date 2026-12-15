@@ -29,7 +29,7 @@ func storeStray(t *testing.T, db *sql.DB) {
 }
 
 func TestGetUnknownFields_ListsWhere(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	storeStray(t, db)
@@ -49,7 +49,7 @@ func TestGetUnknownFields_ListsWhere(t *testing.T) {
 }
 
 func TestGetUnknownFields_NoneIsEmptyList(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	code, resp := c.do("GET", "/api/dashboards/d1/unknown-fields", nil)
@@ -60,7 +60,7 @@ func TestGetUnknownFields_NoneIsEmptyList(t *testing.T) {
 }
 
 func TestGetUnknownFields_MissingDashboard404(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	if code, _ := c.do("GET", "/api/dashboards/nope/unknown-fields", nil); code != 404 {
@@ -72,7 +72,7 @@ func TestGetUnknownFields_MissingDashboard404(t *testing.T) {
 }
 
 func TestRemoveUnknown_BumpsRevisionOnceAndBacksUp(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	storeStray(t, db)
@@ -99,7 +99,7 @@ func TestRemoveUnknown_BumpsRevisionOnceAndBacksUp(t *testing.T) {
 }
 
 func TestRemoveUnknown_StaleRevision409(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	storeStray(t, db)
@@ -114,7 +114,7 @@ func TestRemoveUnknown_StaleRevision409(t *testing.T) {
 }
 
 func TestRemoveUnknown_FailureLeavesStored(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	storeStray(t, db)
@@ -139,7 +139,7 @@ func TestRemoveUnknown_FailureLeavesStored(t *testing.T) {
 }
 
 func TestRemoveUnknown_NothingToRemoveIsRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	rev := v3Body(t, c, "d1")["revision"]
@@ -154,7 +154,7 @@ func TestRemoveUnknown_NothingToRemoveIsRefused(t *testing.T) {
 }
 
 func TestUnknownFieldsRoutes_RequireAuth(t *testing.T) {
-	router, _ := setupTestRouter(t)
+	router, _ := setupOldHarnessForB5e(t)
 	for _, tc := range [][2]string{{"GET", "/api/dashboards/d1/unknown-fields"}, {"POST", "/api/dashboards/d1/unknown-fields/remove"}} {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(tc[0], tc[1], strings.NewReader("{}")))

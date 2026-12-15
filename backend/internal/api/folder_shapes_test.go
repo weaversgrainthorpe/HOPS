@@ -34,7 +34,7 @@ func firstFolder(d map[string]interface{}) map[string]interface{} {
 func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 	for _, tc := range badShapeCases {
 		t.Run(tc.name, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seed(t, db)
 			d := v3Body(t, c, "d1")
@@ -52,7 +52,7 @@ func TestPut_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 		})
 	}
 	// Every listed shape and tab position saves.
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	rev := 1

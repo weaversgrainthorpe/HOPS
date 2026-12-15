@@ -19,7 +19,6 @@ import (
 func TestResetTablesPutsBackTheSample(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
-	oldDoc := storedDocJSON(t, r.db)
 	settings := tableCount(t, db, `SELECT count(*) FROM settings`)
 	code, resp := c.do(http.MethodPost, "/api/config/reset", nil)
 	if code != http.StatusOK || resp["success"] != true || resp["resetWarning"] != nil {
@@ -35,9 +34,7 @@ func TestResetTablesPutsBackTheSample(t *testing.T) {
 	if n := tableCount(t, db, `SELECT count(*) FROM settings`); n != settings {
 		t.Fatalf("settings rows %d → %d", settings, n)
 	}
-	if storedDocJSON(t, r.db) != oldDoc {
-		t.Fatal("the reset wrote the old copy")
-	}
+	noOldCopy(t, r.db)
 }
 
 // renameInTables names the dashboard d1 "Lab" in the tables only: the old copy still calls it "Home".

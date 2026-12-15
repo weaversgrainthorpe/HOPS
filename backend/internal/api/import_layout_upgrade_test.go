@@ -157,7 +157,7 @@ func TestImport_V31BoundsCheckedBeforeUpgrade(t *testing.T) {
 // layoutVersion 2. It is refused with 409 (reload), and nothing is written,
 // so nothing is doubled twice or stored at the old scale.
 func TestSave_StaleClientLayout2Refused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -197,7 +197,7 @@ func TestMigrationHint_LayoutUpgrade(t *testing.T) {
 			t.Errorf("hint points at HOPS 2: %q", h)
 		}
 	}
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailLayoutUpgrade})
+	router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailLayoutUpgrade})
 	code, resp := newClient(t, router).do("GET", "/api/config", nil)
 	if code != 503 || resp["kind"] != "layout-upgrade" || resp["backupHint"] != up || resp["detail"] != nil {
 		t.Fatalf("GET /api/config: %d %v", code, resp)

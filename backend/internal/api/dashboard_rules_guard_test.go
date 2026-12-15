@@ -39,7 +39,7 @@ func loadRuleCases(t *testing.T) []ruleCase {
 
 func TestDashboardNamePathRules_ServerMatchesSharedTable(t *testing.T) {
 	cases := loadRuleCases(t)
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)

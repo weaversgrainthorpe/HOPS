@@ -46,7 +46,7 @@ func bulkDelete(c *apiClient, items ...bulkItem) (int, map[string]interface{}) {
 // d1, d2 and d3 stored; a signed-in client.
 func bulkSetup(t *testing.T) (http.Handler, *sql.DB, *apiClient) {
 	t.Helper()
-	h, db := setupTestRouter(t)
+	h, db := setupOldHarnessForB5e(t)
 	seed(t, db)
 	addD2(t, db)
 	addDash(t, db, "d3", "Third")
@@ -192,7 +192,7 @@ func TestBulkDelete_AfterRelease(t *testing.T) {
 
 // A dashboard whose id is "delete" keeps its own routes: only POST is the bulk delete.
 func TestBulkDelete_DashboardCalledDeleteKeepsItsRoutes(t *testing.T) {
-	h, db := setupTestRouter(t)
+	h, db := setupOldHarnessForB5e(t)
 	seed(t, db)
 	addDash(t, db, "delete", "Called delete")
 	c := newClient(t, h)

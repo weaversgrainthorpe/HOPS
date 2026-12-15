@@ -20,7 +20,7 @@ import (
 // the viewer's signedOutButtons, dateStyle and timeZone (and notices when there are any), with no groups/entries anywhere
 // and none of the retired view-only keys.
 func TestGetConfig_IsTheV3Document(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addShowcase(t, db)
@@ -71,7 +71,7 @@ func TestGetConfig_IsTheV3Document(t *testing.T) {
 // The stored document's other top-level keys (old v2 theme/settings) are not
 // dashboard content and are never served.
 func TestGetConfig_ServesOnlyDashboardContent(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	doc := storedDoc(t, db)
 	doc["theme"] = configdoc.Obj{"mode": "dark", "customCss": "secret"}
@@ -90,7 +90,7 @@ func TestGetConfig_ServesOnlyDashboardContent(t *testing.T) {
 
 // The whole-config PUT is gone: import and restore have their own endpoints.
 func TestPutConfig_Gone(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	before := storedRaw(db)
@@ -105,7 +105,7 @@ func TestPutConfig_Gone(t *testing.T) {
 
 // A dashboard PUT without schema 3 (the old legacy shape) is refused visibly.
 func TestPutDashboard_LegacyShapeRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	before := storedRaw(db)
@@ -120,7 +120,7 @@ func TestPutDashboard_LegacyShapeRefused(t *testing.T) {
 
 // The Showcase (previously "view-only") saves through the v3 PUT.
 func TestShowcase_IsEditable(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addShowcase(t, db)

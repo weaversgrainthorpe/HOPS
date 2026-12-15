@@ -48,7 +48,7 @@ func storedDashJSON(t *testing.T, db *sql.DB, id string) string {
 }
 
 func TestDeleteDashboard(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
@@ -98,7 +98,7 @@ func TestDeleteDashboard(t *testing.T) {
 }
 
 func TestDeleteDashboard_MigrationFailed503(t *testing.T) {
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
+	router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	code, resp := c.do("DELETE", "/api/dashboards/d1?revision=1", nil)
 	if code != 503 || resp["error"] != "migration_failed" {
@@ -107,7 +107,7 @@ func TestDeleteDashboard_MigrationFailed503(t *testing.T) {
 }
 
 func TestDeleteDashboard_RequiresAuth(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	seed(t, db)
 	anon := &apiClient{t: t, h: router}
 	if code, _ := anon.do("DELETE", "/api/dashboards/d1?revision=1", nil); code != 401 && code != 403 {

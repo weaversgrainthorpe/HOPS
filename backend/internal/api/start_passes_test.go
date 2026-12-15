@@ -27,7 +27,7 @@ func TestNewRouterRunsNoOldStartPasses(t *testing.T) {
 		SizeChanges: []configdoc.SizeChange{{Path: "home", DashboardID: "home", TileID: "t1", TileName: "Router"}},
 		V2Globals:   []configdoc.V2Global{{Setting: configdoc.V2CustomCSS, Value: "body{}"}},
 	}
-	r, _, _ := setupTestRouterCfg(t, "", &migration, nil, dir, nil, nil)
+	r, _, _ := setupOldHarnessForB5eCfg(t, "", &migration, nil, dir, nil, nil)
 
 	var adopted int
 	if err := r.db.QueryRow(`SELECT count(*) FROM icons WHERE image_url = '/icons/feedface.svg'`).Scan(&adopted); err != nil || adopted != 0 {

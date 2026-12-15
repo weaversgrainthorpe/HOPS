@@ -642,10 +642,7 @@ func TestHelperAddressIsTheSettingsRows(t *testing.T) {
 	if a, err := store.HelpersAddress(t.Context(), tables); err != nil || a != "http://hops.example.lan:8080" {
 		t.Fatalf("the settings row holds %q %v", a, err)
 	}
-	var old int
-	if err := g.db.QueryRow(`SELECT count(*) FROM app_settings WHERE key = 'helpers.address'`).Scan(&old); err != nil || old != 0 {
-		t.Errorf("the old copy holds the address too: %d %v", old, err)
-	}
+	noOldCopy(t, g.db)
 	// What the row holds is what the scripts carry.
 	if _, err := store.SetHelpersAddress(t.Context(), tables, "https://hops.example.lan/hops"); err != nil {
 		t.Fatal(err)
@@ -1040,10 +1037,7 @@ func TestHelperUpdateKeyIsTheStoresAndSurvivesARestart(t *testing.T) {
 		string(stored) != string(secret) {
 		t.Fatalf("the store holds %x (%v), want the key in use", stored, err)
 	}
-	var n int
-	if err := g.db.QueryRow("SELECT COUNT(*) FROM server_secrets").Scan(&n); err != nil || n != 0 {
-		t.Fatalf("the old copy holds %d keys (%v), want none", n, err)
-	}
+	noOldCopy(t, g.db)
 	g.rt.helperKeyMu.Lock()
 	g.rt.helperKey = nil // as a restart starts with none loaded
 	g.rt.helperKeyMu.Unlock()

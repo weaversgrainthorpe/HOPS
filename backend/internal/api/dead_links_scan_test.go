@@ -44,7 +44,6 @@ func scanRouter(t *testing.T, handler http.HandlerFunc) (*Router, http.Handler, 
 	fixture := scanFixtureJSON(srv.URL, closed)
 	r, h, _ := setupTestRouterCore(t, fixture, nil, nil, t.TempDir())
 	storeDB := settingsDBOf(t, r)
-	seedScanFixture(t, storeDB, fixture)
 	r.SetLinkScanner(status.NewChecker(storeDB, r.settings))
 	t.Cleanup(r.stopLinkScan)
 	return r, h, storeDB

@@ -32,7 +32,7 @@ import (
 // fileCheckRouter is latestScanRouter's test HOPS with its discovery engine as made, and the old discovery database.
 func fileCheckRouter(t *testing.T) (*Router, *apiClient, store.ScanSink, *sql.DB) {
 	t.Helper()
-	r, h, db := setupTestRouterInDir(t, t.TempDir())
+	r, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
 	t.Cleanup(r.discoveryOrch.Stop)
 	tables := testScanSink(t, r.settings)
 	r.storeDB = tables.DB

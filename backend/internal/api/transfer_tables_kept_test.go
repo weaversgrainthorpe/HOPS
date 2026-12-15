@@ -356,7 +356,7 @@ func TestTablesTransferAfterTheLeaseEnds(t *testing.T) {
 // Without the tables (never while HOPS serves: start-up stops first) Move to, Copy to and Undo have no old code
 // to fall back on: each is said to have failed, nothing changed, never a quiet 404.
 func TestTransferWithoutTheTablesIsSaid(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	before := storedRaw(db)

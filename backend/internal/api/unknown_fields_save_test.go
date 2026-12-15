@@ -30,7 +30,7 @@ func firstTile(t *testing.T, d map[string]interface{}) map[string]interface{} {
 }
 
 func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -50,7 +50,7 @@ func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
 }
 
 func TestPutDashboard_RefusesSeveralAndCapsList(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -67,7 +67,7 @@ func TestPutDashboard_RefusesSeveralAndCapsList(t *testing.T) {
 }
 
 func TestPutDashboard_TransientKeysNeverTrigger(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -82,7 +82,7 @@ func TestPutDashboard_TransientKeysNeverTrigger(t *testing.T) {
 }
 
 func TestPutDashboard_StoredUnknownDoesNotBlock(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	doc := storedDoc(t, db)
@@ -145,7 +145,7 @@ func TestPutDashboard_UIPayloadRoundTrips(t *testing.T) {
 }
 
 func TestPutDashboard_UnknownSettingsKeyRefused(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")

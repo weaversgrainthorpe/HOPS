@@ -29,7 +29,7 @@ func (c *fakeClock) add(d time.Duration) {
 // (editor A on Chrome on Windows, B elsewhere) and a movable clock.
 func leaseSetup(t *testing.T) (*Router, http.Handler, *apiClient, *apiClient, *fakeClock) {
 	t.Helper()
-	r, h, db := setupTestRouterInDir(t, t.TempDir())
+	r, h, db := setupOldHarnessForB5eInDir(t, t.TempDir())
 	seed(t, db)
 	addD2(t, db)
 	clk := &fakeClock{t: time.Date(2026, 11, 13, 10, 42, 0, 0, time.Local)}

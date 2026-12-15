@@ -25,7 +25,7 @@ func displayOf(t *testing.T, view map[string]interface{}, id string) map[string]
 // GET /api/config carries each dashboard's effective
 // animatedFolderBackgrounds (read-only, computed), and a save never stores it.
 func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 
@@ -107,7 +107,7 @@ func TestImport_DropsDisplay(t *testing.T) {
 // setting (display.animations), so the editor can read it; a Settings save
 // changes it for every dashboard. It has no per-dashboard override.
 func TestGetConfig_DisplayAnimationsFollowsTheGlobalSetting(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	if got := displayOf(t, getView(t, c), "d1")["animations"]; got != "on" {
@@ -128,7 +128,7 @@ func TestGetConfig_DisplayAnimationsFollowsTheGlobalSetting(t *testing.T) {
 // used at the top while scrolling" setting (display.sticky_bars), to every viewer
 // (signed out too); a Settings save changes it for every dashboard.
 func TestGetConfig_DisplayStickyBarsFollowsTheGlobalSetting(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	if got := displayOf(t, getView(t, c), "d1")["stickyBars"]; got != true {
@@ -158,7 +158,7 @@ func TestGetConfig_DisplayStickyBarsFollowsTheGlobalSetting(t *testing.T) {
 // top level, to a viewer with no session, so the navbar can follow it; the
 // settings list itself stays admin-only. A write's `layout` carries it too.
 func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	anon := func(path string) map[string]interface{} {
@@ -203,7 +203,7 @@ func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
 // top level, to a viewer with no session too, so dates on a public dashboard
 // follow it; a write's `layout` carries it as well.
 func TestPublicConfigCarriesDateStyle(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	anon := func(path string) map[string]interface{} {

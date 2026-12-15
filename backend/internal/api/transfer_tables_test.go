@@ -84,7 +84,6 @@ func TestTablesTransferMoveItems(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	seedTransfer(t, r)
 	session, csrf := loginTestUserWithCSRF(t, h)
-	oldDoc := storedDocJSON(t, r.db)
 	code, body := send(t, h, http.MethodPost, "/api/dashboards/transfer", wireMoveBody("move", []string{"b", "hf"}, ""), session, csrf)
 	if code != http.StatusOK || body["sourceRevision"] != float64(2) || body["targetRevision"] != float64(2) {
 		t.Fatalf("move: %d %v", code, body)
@@ -113,9 +112,7 @@ func TestTablesTransferMoveItems(t *testing.T) {
 	if f := labItems[5]; f.Folder == nil || len(f.Folder.Items) != 1 || f.Folder.Items[0].ID != "hf1" || f.Placement.W != 14 {
 		t.Fatalf("the moved folder: %+v", f)
 	}
-	if storedDocJSON(t, r.db) != oldDoc {
-		t.Fatal("the move wrote the old code's copy")
-	}
+	noOldCopy(t, r.db)
 }
 
 // Copy: fresh ids for everything copied (the folder's contents too), a name that is taken there gets "(Copy)",

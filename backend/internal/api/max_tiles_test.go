@@ -12,7 +12,7 @@ import (
 func TestFolder_MaxTilesSavesRoundTripsAndRefusesBadValues(t *testing.T) {
 	for _, q := range []string{""} {
 		t.Run("q"+q, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seed(t, db)
 			d := v3Body(t, c, "d1")

@@ -234,7 +234,7 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 // P4: an imported icon name from a set HOPS doesn't include is left out (never fetched) and listed; a
 // save never adds one, naming the sets that can be used; one already stored is kept while unchanged.
 func TestIconNameFromAnotherSet(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 

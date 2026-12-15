@@ -105,7 +105,7 @@ func getView(t *testing.T, c *apiClient) map[string]interface{} {
 }
 
 func TestGetConfig_ReturnsV3Dashboards(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	v := getView(t, c)
@@ -128,7 +128,7 @@ func TestGetConfig_ReturnsV3Dashboards(t *testing.T) {
 }
 
 func TestGetConfig_MigrationFailed503(t *testing.T) {
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
+	router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	c := newClient(t, router)
 	for _, tc := range []struct{ m, p string }{
 		{"GET", "/api/config"}, {"POST", "/api/dashboards"}, {"PUT", "/api/dashboards/order"},
@@ -153,7 +153,7 @@ func TestMigrationHint_Kinds(t *testing.T) {
 	if migrationHint(configdoc.MigrationFailConvert) != migrationBackupHint {
 		t.Error("convert should keep the pre-v3 backup hint")
 	}
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailCorrupt})
+	router, _ := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailCorrupt})
 	code, resp := newClient(t, router).do("GET", "/api/config", nil)
 	if code != 503 || resp["kind"] != "corrupt" || resp["backupHint"] != corrupt {
 		t.Fatalf("GET /api/config: %d %v", code, resp)
@@ -161,7 +161,7 @@ func TestMigrationHint_Kinds(t *testing.T) {
 }
 
 func TestPutDashboard_MigrationFailedLeavesRowUntouched(t *testing.T) {
-	router, db := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true})
+	router, db := setupOldHarnessForB5eWithMigration(t, &configdoc.MigrationResult{Failed: true})
 	var before string
 	db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before)
 	c := newClient(t, router)
@@ -177,7 +177,7 @@ func TestPutDashboard_MigrationFailedLeavesRowUntouched(t *testing.T) {
 }
 
 func TestPutDashboard_BumpsRevision(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -197,7 +197,7 @@ func TestPutDashboard_BumpsRevision(t *testing.T) {
 }
 
 func TestPutDashboard_StaleRevisionConflicts(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	first := v3Body(t, c, "d1")
@@ -224,7 +224,7 @@ func TestPutDashboard_StaleRevisionConflicts(t *testing.T) {
 }
 
 func TestDashboardSettings_RoundTripAndValidation(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 
@@ -268,7 +268,7 @@ func TestDashboardSettings_RoundTripAndValidation(t *testing.T) {
 }
 
 func TestUnreadableStoredConfigIs500(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	db.Exec(`UPDATE config SET data = '{"dashboards":[]}' WHERE id = 1`) // v2 doc: not v3
 	for _, tc := range []struct {
@@ -314,7 +314,7 @@ func storedRaw(db interface {
 }
 
 func TestDashboardSettings_MergeAndNullReset(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	putSettings(t, c, "d1", map[string]interface{}{"statusCheckIntervalMinutes": 7, "statusCheckTimeoutSeconds": 3}, 1)
@@ -336,7 +336,7 @@ func TestDashboardSettings_MergeAndNullReset(t *testing.T) {
 }
 
 func TestStoredRevisionUnreadableIs500(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	db.Exec(`UPDATE config SET data = json_remove(data, '$.dashboards[0].revision') WHERE id = 1`)
@@ -355,7 +355,7 @@ func TestStoredRevisionUnreadableIs500(t *testing.T) {
 // Final review Minor 7: the v3 PUT bounds dashboard and tab names exactly as
 // create/promote do (runes, not bytes), with a visible 400 and nothing stored.
 func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	long := strings.Repeat("é", MaxDashboardNameRunes+1)
@@ -388,7 +388,7 @@ func TestPutDashboard_BoundsDashboardAndTabNames(t *testing.T) {
 // stored dashboard is untouched: an index entry saved over it would replace
 // its content with nothing.
 func TestPutDashboard_RefusesLessThanAWholeDashboard(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	var before string

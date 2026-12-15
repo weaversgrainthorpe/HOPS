@@ -37,14 +37,12 @@ func deadLinksRouter(t *testing.T, fixture string, on []string, rows map[string]
 	}
 	r, h, _ := setupTestRouterCfg(t, fixture, nil, all, t.TempDir(), nil, nil)
 	storeDB := settingsDBOf(t, r)
-	seedScanFixture(t, storeDB, fixture)
 	mustExecSQL(t, storeDB, `UPDATE link_tiles SET status_check = 0`)
 	for _, id := range on {
 		mustExecSQL(t, storeDB, `UPDATE link_tiles SET status_check = 1 WHERE item_id = ?`, id)
 	}
 	mustExecSQL(t, storeDB, `INSERT OR REPLACE INTO data_facts (id, last_run_version, status_tracking_since_at) VALUES (1, 'v3.2.0', ?)`,
 		trackingSince.UnixMilli())
-	r.storeDB = storeDB // as start-up's SetStore, without its backups
 	return h, storeDB
 }
 

@@ -35,7 +35,7 @@ func v2StatusDoc(t *testing.T) string {
 // On, every other tile Off, and no gate key is written anywhere. No notice is
 // raised.
 func TestV2Conversion_TickedTilesOnOthersOff(t *testing.T) {
-	router, db := setupTestRouterSeeded(t, v2StatusDoc(t))
+	router, db := setupOldHarnessForB5eSeeded(t, v2StatusDoc(t))
 	doc, err := configdoc.Load(db)
 	if err != nil {
 		t.Fatal(err)

@@ -118,16 +118,14 @@ func TestAuthCheckCarriesNoSignInNotice(t *testing.T) {
 // Phase 3.12 b3a: the CSRF key is kept in the store (hops.db's server_secrets), never in the old copy, and a
 // restart (a new HOPS on the same data) keeps it: a page signed in before the restart can still make changes.
 func TestCSRF_KeyIsTheStoresAndSurvivesARestart(t *testing.T) {
-	h, old := setupTestRouter(t)
+	h, db := setupTestRouter(t)
 	s, csrf := loginTestUserWithCSRF(t, h)
 	var n int
 	if err := signInDB(t).QueryRow("SELECT COUNT(*) FROM server_secrets WHERE name = 'csrf_hmac' AND length(value) = 32").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("the store's csrf_hmac rows = %d (%v), want 1", n, err)
 	}
-	if err := old.QueryRow("SELECT COUNT(*) FROM server_secrets").Scan(&n); err != nil || n != 0 {
-		t.Fatalf("the old copy holds %d keys (%v), want none", n, err)
-	}
-	again := restartRouter(t, old)
+	noOldCopy(t, db)
+	again := restartRouter(t, db)
 	if w := postJSON(again, "/api/auth/logout", nil, s, csrf); w.Code != http.StatusOK {
 		t.Fatalf("a CSRF-checked change after a restart: %d %s", w.Code, w.Body.String())
 	}

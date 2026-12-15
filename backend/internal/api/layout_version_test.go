@@ -40,7 +40,7 @@ func assertCurrentDashboard(t *testing.T, d configdoc.Obj) {
 }
 
 func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
@@ -99,7 +99,7 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 }
 
 func TestGetConfig_CarriesLayoutVersion(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	v := getView(t, c)
@@ -277,7 +277,7 @@ func firstGroupNames(t *testing.T, source string, data []byte) []string {
 }
 
 func TestNewDashboard_IsCurrentForm(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "New", "path": "/new"})
 	if code != 200 {

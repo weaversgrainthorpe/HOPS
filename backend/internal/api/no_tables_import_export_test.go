@@ -10,7 +10,7 @@ import (
 // says it is a fault in HOPS and where to report it, logs why, and changes nothing. It never panics, and never falls
 // back to the old copy.
 func TestImportExportResetWithoutTablesArePlain500(t *testing.T) {
-	h, db := setupTestRouter(t)
+	h, db := setupOldHarnessForB5e(t)
 	seed(t, db)
 	before := storedDocJSON(t, db)
 	c := newClient(t, h)

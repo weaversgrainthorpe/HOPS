@@ -59,7 +59,7 @@ func withoutIDs(t *testing.T, d configdoc.Obj) string {
 }
 
 func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	addD2(t, db)
@@ -128,7 +128,7 @@ func TestDuplicateDashboard_DeepCopyFreshIDsNameAndPathAfterOriginal(t *testing.
 }
 
 func TestDuplicateDashboard_PathAvoidsTakenAndReserved(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	if code, r := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Squatter", "path": "/first-copy"}); code != 200 {
@@ -156,7 +156,7 @@ func TestDuplicateDashboard_LongNameKeepsTheCopyEnding(t *testing.T) {
 }
 
 func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	if code, r := c.do("POST", "/api/dashboards/ghost/duplicate", nil); code != 404 || !strings.Contains(r["error"].(string), "Not duplicated") {
@@ -185,7 +185,7 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 }
 
 func TestDuplicateDashboard_WhileBeingEditedElsewhereCopiesTheSavedVersion(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	if code, r := c.do("POST", "/api/dashboards/d1/edit-lease", map[string]interface{}{}); code != 200 {

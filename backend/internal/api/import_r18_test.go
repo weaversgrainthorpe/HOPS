@@ -92,7 +92,7 @@ func halfStep(d map[string]interface{}) {
 // R17-2, the editor's save.
 func TestSaveRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 	logs := logsTo(t)
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	before := storedDashJSON(t, db, "d1")
@@ -117,7 +117,7 @@ func TestSaveRefusalOfHOPSsOwnCheckIsPlain(t *testing.T) {
 
 // R17-2: a folder too small for what's in it is a refusal in plain words already, and is shown as it is.
 func TestSaveRefusalInPlainWordsIsShownAsItIs(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")

@@ -28,7 +28,7 @@ func TestSave_DescriptionCap(t *testing.T) {
 	atCap := strings.Repeat("é", maxDescriptionRunes)
 	for _, kind := range []string{"tile", "folder"} {
 		t.Run(kind, func(t *testing.T) {
-			router, db := setupTestRouter(t)
+			router, db := setupOldHarnessForB5e(t)
 			c := newClient(t, router)
 			seed(t, db)
 			d := v3Body(t, c, "d1")
@@ -58,7 +58,7 @@ func TestSave_DescriptionCap(t *testing.T) {
 
 // Stored before the cap: still saves while unchanged; a new long one is refused.
 func TestSave_DescriptionOverCapKeptWhileUnchanged(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	long := strings.Repeat("x", maxDescriptionRunes+10)

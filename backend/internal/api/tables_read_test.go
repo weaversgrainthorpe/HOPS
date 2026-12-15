@@ -32,7 +32,7 @@ import (
 // The data rework, phase 3.1: dashboards read from the new tables.
 
 // tablesInstall is a HOPS whose dashboards are read from the tables made by upgrading fixture (a stored
-// document of any released form) as start-up does, and whose old code holds the same document in today's form.
+// document of any released form) as start-up does.
 func tablesInstall(t *testing.T, fixture string) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
 	return tablesInstallCfg(t, fixture, nil)
@@ -52,13 +52,7 @@ func tablesInstallRows(t *testing.T, fixture string, tweak func(*config.Config),
 	raw, _ := json.Marshal(doc)
 	dir := t.TempDir()
 	storeDB := upgradedFrom(t, dir, string(raw))
-	current, _, err := store.CurrentForm(fixtureDocument(t, fixture))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cur, _ := json.Marshal(current)
-	r, h, _ := setupTestRouterCfg(t, string(cur), nil, rows, dir, tweak, storeDB)
-	r.SetStore(storeDB)
+	r, h, _ := setupTestRouterCfg(t, "", nil, rows, dir, tweak, storeDB)
 	return r, h, storeDB
 }
 
@@ -428,8 +422,7 @@ func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	if !strings.HasPrefix(fmt.Sprint(n["id"]), storedNoticePrefix) || n["detail"] != nil || n["sticky"] == true {
 		t.Fatalf("%v", n)
 	}
-	again, h2 := restartRouterInDir(t, r.db, r.config.DataDir)
-	again.SetStore(storeDB)
+	_, h2 := restartRouterInDir(t, r.db, r.config.DataDir)
 	_, body, _ = getJSON(t, h2, "/api/config?dashboard=", session)
 	noticeWithText(t, body, "and it is in use, but it couldn't note what went wrong")
 	w := httptest.NewRecorder()
@@ -444,11 +437,7 @@ func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	if strings.Contains(jsonText(t, body["notices"]), "HOPS converted your data") {
 		t.Fatalf("still shown after Dismiss: %v", body["notices"])
 	}
-	for _, table := range []string{"armed_notices", "dismissed_notices"} {
-		if c := countRows(t, r.db, `SELECT count(*) FROM `+table); c != 0 {
-			t.Fatalf("%d rows written to the old code's %s", c, table)
-		}
-	}
+	noOldCopy(t, r.db) // nor the old code's armed or dismissed notices: hops.db holds no old copy
 	w = httptest.NewRecorder()
 	h2.ServeHTTP(w, authedRequest(http.MethodPost, "/api/notices/"+fmt.Sprint(n["id"])+"/dismiss", nil, session, csrf))
 	if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), noticeGoneText) {

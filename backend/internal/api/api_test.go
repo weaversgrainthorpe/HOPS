@@ -16,7 +16,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -26,33 +25,33 @@ import (
 
 func setupTestRouter(t *testing.T) (http.Handler, *sql.DB) {
 	t.Helper()
-	return setupTestRouterWithMigration(t, nil)
+	return setupTestRouterFull(t, "", nil)
 }
 
-// setupTestRouterWithMigration is setupTestRouter, optionally replacing the
-// startup migration outcome (to exercise the migration-failed state).
-func setupTestRouterWithMigration(t *testing.T, override *configdoc.MigrationResult) (http.Handler, *sql.DB) {
+// setupTestRouterWithUpgrade is setupTestRouter whose start-up upgrade had outcome o (SetUpgradeOutcome), as
+// start-up hands it over: e.g. a refused or failed upgrade, which serves no dashboard.
+func setupTestRouterWithUpgrade(t *testing.T, o UpgradeOutcome) (http.Handler, *sql.DB) {
 	t.Helper()
-	return setupTestRouterFull(t, "", override)
+	return setupTestRouterFull(t, "", &o)
 }
 
-// setupTestRouterSeeded is setupTestRouter with the stored config replaced by
-// storedConfig (e.g. a v2 document) before the startup migration runs.
+// setupTestRouterSeeded is setupTestRouter on the tables an upgrade of an install holding storedConfig (a stored
+// document of any released form) makes, as start-up makes them.
 func setupTestRouterSeeded(t *testing.T, storedConfig string) (http.Handler, *sql.DB) {
 	t.Helper()
 	return setupTestRouterFull(t, storedConfig, nil)
 }
 
-func setupTestRouterFull(t *testing.T, storedConfig string, override *configdoc.MigrationResult) (http.Handler, *sql.DB) {
+func setupTestRouterFull(t *testing.T, storedConfig string, upgrade *UpgradeOutcome) (http.Handler, *sql.DB) {
 	t.Helper()
-	return setupTestRouterWithSettingsRows(t, storedConfig, override, nil)
+	return setupTestRouterWithSettingsRows(t, storedConfig, upgrade, nil)
 }
 
-// setupTestRouterWithSettingsRows also stores settingsRows in app_settings
-// before the settings service loads (e.g. a value saved under older bounds).
-func setupTestRouterWithSettingsRows(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string) (http.Handler, *sql.DB) {
+// setupTestRouterWithSettingsRows also stores settingsRows in the store's settings before they load (e.g. a value
+// saved under older bounds).
+func setupTestRouterWithSettingsRows(t *testing.T, storedConfig string, upgrade *UpgradeOutcome, settingsRows map[string]string) (http.Handler, *sql.DB) {
 	t.Helper()
-	_, h, db := setupTestRouterCore(t, storedConfig, override, settingsRows, t.TempDir())
+	_, h, db := setupTestRouterCore(t, storedConfig, upgrade, settingsRows, t.TempDir())
 	return h, db
 }
 
@@ -63,111 +62,23 @@ func setupTestRouterInDir(t *testing.T, dataDir string) (*Router, http.Handler, 
 	return setupTestRouterCore(t, "", nil, nil, dataDir)
 }
 
-func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string) (*Router, http.Handler, *sql.DB) {
+func setupTestRouterCore(t *testing.T, storedConfig string, upgrade *UpgradeOutcome, settingsRows map[string]string, dataDir string) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
-	return setupTestRouterCfg(t, storedConfig, override, settingsRows, dataDir, nil, nil)
+	return setupTestRouterCfg(t, storedConfig, upgrade, settingsRows, dataDir, nil, nil)
 }
 
-// setupTestRouterCfg is setupTestRouterCore with the bootstrap config changed by tweak first (when not nil).
-func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.MigrationResult, settingsRows map[string]string, dataDir string, tweak func(*config.Config), storeDB *sql.DB) (*Router, http.Handler, *sql.DB) {
+// setupTestRouterCfg is the test HOPS, built as start-up builds it (cmd/hops): its router on the store database
+// (storeDB, or a new one: an upgrade of an install holding storedConfig, when given, else an empty one), handed
+// the tables (SetStore). The bootstrap config is changed by tweak first (when not nil); settingsRows are written
+// into the store's settings before they load (testLiveSettings). upgrade, when given, is what start-up's upgrade
+// did (SetUpgradeOutcome; a failed one serves no dashboard). The *sql.DB returned is the store database.
+func setupTestRouterCfg(t *testing.T, storedConfig string, upgrade *UpgradeOutcome, settingsRows map[string]string, dataDir string, tweak func(*config.Config), storeDB *sql.DB) (*Router, http.Handler, *sql.DB) {
 	t.Helper()
-	db, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
+	if storeDB == nil && storedConfig != "" {
+		storeDB = upgradedFrom(t, dataDir, storedConfig)
 	}
-	t.Cleanup(func() { db.Close() })
-
-	// Pin to a single connection. With an in-memory SQLite the
-	// connection pool can hand a goroutine a fresh empty DB because
-	// each new `:memory:` connection opens its own database. The
-	// discovery orchestrator fires a background goroutine on Submit
-	// that hits a different pooled connection — without this cap it
-	// sees "no such table: scans" intermittently. Production uses a
-	// file path so the pool is safe; tests are the only place this
-	// matters.
-	db.SetMaxOpenConns(1)
-
-	// Enable foreign keys
-	db.Exec("PRAGMA foreign_keys=ON")
-
-	schema := []string{
-		`CREATE TABLE users (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			username TEXT UNIQUE NOT NULL,
-			password_hash TEXT NOT NULL,
-			must_change_password INTEGER NOT NULL DEFAULT 0,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		)`,
-		`CREATE TABLE sessions (
-			id TEXT PRIMARY KEY,
-			user_id INTEGER NOT NULL,
-			expires_at DATETIME NOT NULL,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-		)`,
-		`CREATE TABLE config (
-			id INTEGER PRIMARY KEY CHECK (id = 1),
-			data TEXT NOT NULL,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		)`,
-		`CREATE TABLE icon_categories (
-			id TEXT PRIMARY KEY,
-			name TEXT NOT NULL,
-			icon TEXT NOT NULL,
-			order_num INTEGER NOT NULL,
-			is_preset BOOLEAN NOT NULL DEFAULT 0,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		)`,
-		`CREATE TABLE icons (
-			id TEXT PRIMARY KEY,
-			name TEXT NOT NULL,
-			icon TEXT NOT NULL,
-			category_id TEXT NOT NULL,
-			color TEXT,
-			image_url TEXT,
-			is_preset BOOLEAN NOT NULL DEFAULT 0,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (category_id) REFERENCES icon_categories(id) ON DELETE CASCADE
-		)`,
-		// The built-in Uploads category, as database.seedIconData makes it.
-		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('uploads', 'Uploads', 'mdi:cloud-upload-outline', -1, 1)`,
-		`CREATE TABLE app_settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		)`,
-	}
-	for _, s := range schema {
-		if _, err := db.Exec(s); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	// Run the production migrations on top of the hand-rolled minimal
-	// schema. CREATE TABLE IF NOT EXISTS is idempotent so this is
-	// safe; the migrations add discovery tables (scans, scan_results,
-	// user_detectors) that the hand-rolled list above doesn't cover.
-	// Without this, smoke tests against discovery routes would 500
-	// because the tables don't exist.
-	// (Their seeded admin isn't used: signing in is the store's, testSignIns.)
-	if err := database.RunMigrations(db); err != nil {
-		t.Fatalf("database.RunMigrations: %v", err)
-	}
-
-	// Create default config
-	db.Exec(`INSERT INTO config (id, data) VALUES (1, '{"dashboards":[],"theme":{"mode":"dark"}}')`)
-	if storedConfig != "" {
-		if _, err := db.Exec(`INSERT OR REPLACE INTO config (id, data) VALUES (1, ?)`, storedConfig); err != nil {
-			t.Fatalf("seed stored config: %v", err)
-		}
-	}
-
-	migration, err := configdoc.MigrateOnStartup(db)
-	if err != nil {
-		t.Fatalf("configdoc.MigrateOnStartup: %v", err)
-	}
-	if override != nil {
-		migration = *override
+	if storeDB == nil {
+		storeDB = newTestStoreDB(t)
 	}
 
 	cfg := &config.Config{
@@ -182,10 +93,48 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, override *configdoc.M
 	authService := testSignIns(t, settingsSvc)
 	discoveryOrch := discovery.NewOrchestrator(testScanSink(t, settingsSvc), settingsSvc)
 	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
-	r, router := NewRouter(db, authService, cfg, settingsSvc, time.Now(), discoveryOrch, migration)
+	r, router := NewRouter(storeDB, authService, cfg, settingsSvc, time.Now(), discoveryOrch, configdoc.MigrationResult{})
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
+	r.SetStore(storeDB)
+	if upgrade != nil {
+		r.SetUpgradeOutcome(*upgrade)
+	}
 
-	return r, router, db
+	return r, router, storeDB
+}
+
+// newTestStoreDB is a new, empty store database: in memory, on one connection (each new connection to
+// ":memory:" would open a database of its own).
+func newTestStoreDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	if err := store.Create(context.Background(), db); err != nil {
+		t.Fatalf("store.Create: %v", err)
+	}
+	return db
+}
+
+// restartRouter is the test's HOPS started again on the same data: a new router on store database db, as
+// start-up builds it (setupTestRouterCfg), its admin and sign-ins kept (restartSignIns).
+func restartRouter(t *testing.T, db *sql.DB) http.Handler {
+	t.Helper()
+	_, h := restartRouterInDir(t, db, t.TempDir())
+	return h
+}
+
+// restartRouterInDir is restartRouter over data folder dir, also returning the *Router.
+func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Handler) {
+	t.Helper()
+	svc := testLiveSettings(t, db, nil)
+	r, h := NewRouter(db, restartSignIns(t, svc), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc), configdoc.MigrationResult{})
+	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
+	r.SetStore(db)
+	return r, h
 }
 
 // testAdminPassword is the test admin's password (loginTestUser signs in with it).
@@ -807,10 +756,12 @@ func TestChangePasswordRequiresAuth(t *testing.T) {
 
 func TestDeleteIconCategoryRequiresAuth(t *testing.T) {
 	router, db := setupTestRouter(t)
-	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES (?, ?, ?, ?, ?)",
-		"auth-cat", "Auth Test", "mdi:lock", 0, false)
+	cat, err := store.AddCategory(context.Background(), db, "icon_categories", "Auth Test", "mdi:lock")
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	req := httptest.NewRequest("DELETE", "/api/icon-categories/auth-cat", nil)
+	req := httptest.NewRequest("DELETE", "/api/icon-categories/"+cat.Ref, nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -822,13 +773,9 @@ func TestDeleteIconCategoryRequiresAuth(t *testing.T) {
 // --- Icon CRUD Tests ---
 
 func TestDeleteIconRequiresAuth(t *testing.T) {
-	router, db := setupTestRouter(t)
-	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES (?, ?, ?, ?)",
-		"auth-icon-cat", "Cat", "mdi:cat", 0)
-	db.Exec("INSERT INTO icons (id, name, icon, category_id) VALUES (?, ?, ?, ?)",
-		"auth-icon", "Auth Test", "mdi:lock", "auth-icon-cat")
+	router, _ := setupTestRouter(t)
 
-	req := httptest.NewRequest("DELETE", "/api/icons/auth-icon", nil)
+	req := httptest.NewRequest("DELETE", "/api/icons/mdi:lock", nil) // a built-in icon: every HOPS holds it
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -1056,14 +1003,8 @@ func TestAuthCheckIssuesCSRFIfMissing(t *testing.T) {
 }
 
 func TestAllMutationMethodsRequireCSRF(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, _ := setupTestRouter(t)
 	token := loginTestUser(t, router)
-
-	// Seed an icon to test PUT/DELETE
-	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES (?, ?, ?, ?)",
-		"csrf-cat", "Cat", "mdi:cat", 0)
-	db.Exec("INSERT INTO icons (id, name, icon, category_id) VALUES (?, ?, ?, ?)",
-		"csrf-icon", "Test", "mdi:test", "csrf-cat")
 
 	tests := []struct {
 		method string
@@ -1075,8 +1016,8 @@ func TestAllMutationMethodsRequireCSRF(t *testing.T) {
 		{"POST", "/api/dashboards", bytes.NewReader([]byte(`{"name":"x","path":"/x"}`))},
 		{"PUT", "/api/dashboards/order", bytes.NewReader([]byte(`{"order":[]}`))},
 		{"PUT", "/api/dashboards/d1", bytes.NewReader([]byte(`{"schema":3,"dashboard":{"id":"d1"},"revision":1}`))},
-		{"PUT", "/api/icons/csrf-icon", bytes.NewReader([]byte(`{"name":"x"}`))},
-		{"DELETE", "/api/icons/csrf-icon", nil},
+		{"PUT", "/api/icons/mdi:lock", bytes.NewReader([]byte(`{"name":"x"}`))}, // a built-in icon: every HOPS holds it
+		{"DELETE", "/api/icons/mdi:lock", nil},
 	}
 
 	for _, tt := range tests {
@@ -1134,17 +1075,7 @@ func testLiveSettings(t *testing.T, storeDB *sql.DB, rows map[string]string) *st
 	t.Helper()
 	ctx := context.Background()
 	if storeDB == nil {
-		var err error
-		// In memory, one connection (a test's name can hold characters a file address can't).
-		storeDB, err = sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
-		if err != nil {
-			t.Fatal(err)
-		}
-		storeDB.SetMaxOpenConns(1)
-		t.Cleanup(func() { storeDB.Close() })
-		if err := store.Create(ctx, storeDB); err != nil {
-			t.Fatalf("store.Create: %v", err)
-		}
+		storeDB = newTestStoreDB(t)
 	}
 	for k, v := range rows {
 		var err error

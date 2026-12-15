@@ -13,7 +13,7 @@ import (
 )
 
 func TestLoginBodyOver4KiBRefused(t *testing.T) {
-	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	_, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
 	post := func(pw string) *httptest.ResponseRecorder {
 		b, _ := json.Marshal(map[string]string{"password": pw})
 		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(b))
@@ -39,7 +39,7 @@ func TestLoginBodyOver4KiBRefused(t *testing.T) {
 }
 
 func TestDefaultCapOnEveryOtherRoute(t *testing.T) {
-	rt, h, _ := setupTestRouterInDir(t, t.TempDir())
+	rt, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
 	session, csrf := loginTestUserWithCSRF(t, h)
 	big := bytes.Repeat([]byte("a"), 2<<20)
 	n := 0
@@ -73,7 +73,7 @@ func TestDefaultCapOnEveryOtherRoute(t *testing.T) {
 }
 
 func TestOwnCapRoutesTakeMoreThanTheDefault(t *testing.T) {
-	router, db := setupTestRouter(t)
+	router, db := setupOldHarnessForB5e(t)
 	c := newClient(t, router)
 	seed(t, db)
 	d := v3Body(t, c, "d1")
@@ -109,7 +109,7 @@ func TestOwnCapRoutesTakeMoreThanTheDefault(t *testing.T) {
 }
 
 func TestOwnBodyCapListMatchesRoutes(t *testing.T) {
-	rt, _, _ := setupTestRouterInDir(t, t.TempDir())
+	rt, _, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
 	registered := map[string]bool{}
 	for _, p := range rt.routes {
 		registered[p] = true
@@ -125,7 +125,7 @@ func TestOwnBodyCapListMatchesRoutes(t *testing.T) {
 }
 
 func TestChangePasswordBodyCapped(t *testing.T) {
-	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	_, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
 	session, csrf := loginTestUserWithCSRF(t, h)
 	b, _ := json.Marshal(map[string]string{"oldPassword": "admin", "newPassword": strings.Repeat("n", 5000)})
 	req := authedRequest("POST", "/api/auth/change-password", bytes.NewReader(b), session, csrf)
@@ -163,7 +163,7 @@ func TestClientBucketIPv6Slash64(t *testing.T) {
 }
 
 func TestLoginLimitSharedAcrossOneSlash64(t *testing.T) {
-	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	_, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
 	try := func(i int) int {
 		b, _ := json.Marshal(map[string]string{"password": "wrong"})
 		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(b))
