@@ -746,8 +746,6 @@ export interface AuthStatus {
   unknown?: boolean;
   /** Something answered, but not with the session's state: what went wrong, in words for the user. */
   failure?: string;
-  /** Once, after the 3.2 upgrade signed everyone out: why, for the sign-in dialog (until the first sign-in). */
-  signInNotice?: string;
 }
 
 const AUTH_CHECK_UNREADABLE =
@@ -790,7 +788,7 @@ async function readAuthCheck(signal: AbortSignal): Promise<AuthStatus> {
   try {
     body = JSON.parse(text);
   } catch { /* nsf: allow An answer that isn't JSON is a proxy's page, which is handled below. */ }
-  const fields = (body && typeof body === 'object' ? body : {}) as { authenticated?: unknown; mustChangePassword?: unknown; error?: unknown; signInNotice?: unknown };
+  const fields = (body && typeof body === 'object' ? body : {}) as { authenticated?: unknown; mustChangePassword?: unknown; error?: unknown };
   // A proxy's 502/503/504 page: HOPS can't be reached. HOPS's own 503 (it couldn't read its database
   // to check the sign-in, Task 162 H2) carries its words, and is a failure with them, not "can't reach".
   if (!response.ok && isBackendDownStatus(response.status) && !(typeof fields.error === 'string' && fields.error)) {
@@ -801,9 +799,7 @@ async function readAuthCheck(signal: AbortSignal): Promise<AuthStatus> {
   }
   // A 200 that isn't the check's answer (a redirect to a proxy's login page, say) says nothing.
   if (typeof fields.authenticated !== 'boolean') return { ...none, failure: AUTH_CHECK_UNREADABLE };
-  const status: AuthStatus = { authenticated: fields.authenticated, mustChangePassword: fields.mustChangePassword === true };
-  if (typeof fields.signInNotice === 'string' && fields.signInNotice) status.signInNotice = fields.signInNotice;
-  return status;
+  return { authenticated: fields.authenticated, mustChangePassword: fields.mustChangePassword === true };
 }
 
 export class LoginError extends Error {

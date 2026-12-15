@@ -16,9 +16,6 @@ export const isLoggingIn = writable(false);
 export const loginError = writable('');
 // True when the current user must change their password before doing anything else
 export const mustChangePassword = writable(false);
-// Once, after the 3.2 upgrade signed everyone out: why, shown in the sign-in dialog until the first
-// sign-in (the server stops sending it then).
-export const signInNotice = writable('');
 // True once initAuth() has resolved at least once. Protected pages should
 // wait for this before deciding to redirect on !isAuthenticated — otherwise
 // they race the initial /api/auth/check call and bounce the user back to / .
@@ -164,7 +161,6 @@ async function runAuthCheck() {
     if (status.unknown || status.failure !== undefined) return; // what was known stays; checked again later
     isAuthenticated.set(status.authenticated);
     mustChangePassword.set(status.mustChangePassword);
-    signInNotice.set(status.signInNotice ?? '');
   } finally {
     // Whether the call succeeded or failed, the check has resolved —
     // protected pages can stop waiting and act on isAuthenticated now.
@@ -229,7 +225,6 @@ export async function login(password: string, opts: { quietErrors?: boolean } = 
     authFailure.set(null);
     isAuthenticated.set(true);
     mustChangePassword.set(result.mustChangePassword);
-    signInNotice.set('');
     if (result.mustChangePassword) {
       toast.warning('Change the starting password before you go on: Settings › Password.');
     } else {

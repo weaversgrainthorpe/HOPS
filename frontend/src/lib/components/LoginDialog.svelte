@@ -5,7 +5,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
-  import { login, loginError, isLoggingIn, signInNotice } from '$lib/stores/auth';
+  import { login, loginError, isLoggingIn } from '$lib/stores/auth';
 
   // Sign in without leaving the page: the dashboard pencil, and Settings (the gear). The password
   // goes through the auth store's login(), so the session cookie + CSRF flow is the same everywhere.
@@ -73,12 +73,6 @@
   initialFocus={`#${passwordId}`}
 >
   <p class="intro">{intro}</p>
-  {#if $signInNotice}
-    <p class="sign-in-notice status-banner boxed tone-info" role="status">
-      <Icon icon="mdi:information-outline" width="18" />
-      <span>{$signInNotice}</span>
-    </p>
-  {/if}
   <form id={formId} onsubmit={handleSubmit}>
     <input type="text" name="username" value={passwordManagerName} autocomplete="username" hidden />
 
@@ -123,14 +117,6 @@
 </Modal>
 
 <style>
-  /* The look is app.css .status-banner (boxed, information): the theme's colours. */
-  .sign-in-notice {
-    align-items: flex-start;
-    margin: 0 0 1rem 0;
-    padding: 0.625rem 0.75rem;
-    font-size: var(--font-small);
-  }
-
   .intro {
     margin: 0 0 1rem 0;
     color: var(--text-secondary);

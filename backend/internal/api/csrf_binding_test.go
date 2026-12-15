@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // The CSRF token is bound to its session (HMAC of the session id
@@ -96,28 +95,24 @@ func TestCSRF_KeyMadeAfreshWhenSecretsAreGone(t *testing.T) {
 	}
 }
 
-// After the 3.2 upgrade signed everyone out, the signed-out auth check says
-// why, until the first sign-in; never again after it.
-func TestSignInNoticeShownUntilFirstSignIn(t *testing.T) {
-	h, _ := setupTestRouter(t) // its sessions table predates token_hashed: an upgraded install
-	notice := func() string {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/check", nil))
-		var body struct {
-			Authenticated bool   `json:"authenticated"`
-			SignInNotice  string `json:"signInNotice"`
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
-		}
-		return body.SignInNotice
+// Phase 3.12 b3a: the sign-in dialog's own "HOPS 3.2 signed everyone out once" line is gone. It was the old
+// copy's (once_markers), and the upgrade already says the same on its list of what it changed (store, the
+// sessions not carried: "Signing in: the upgrade signed everyone out once, which is why you had to sign in
+// again…"). So the signed-out auth check carries no notice, even with the old copy's marker still pending (this
+// harness's old copy is an upgraded install's: its marker is armed).
+func TestAuthCheckCarriesNoSignInNotice(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/check", nil))
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
 	}
-	if got := notice(); got != database.SignInNoticeText {
-		t.Fatalf("before the first sign-in: notice %q, want %q", got, database.SignInNoticeText)
+	if w.Code != http.StatusOK || body["authenticated"] != false {
+		t.Fatalf("signed-out auth check: %d %v", w.Code, body)
 	}
-	loginTestUser(t, h)
-	if got := notice(); got != "" {
-		t.Fatalf("after the first sign-in the notice is still shown: %q", got)
+	if n, has := body["signInNotice"]; has {
+		t.Fatalf("the signed-out auth check carries a sign-in notice: %q", n)
 	}
 }
 

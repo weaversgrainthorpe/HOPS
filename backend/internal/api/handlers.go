@@ -367,11 +367,6 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// The first sign-in after the 3.2 upgrade: its sign-in notice is done.
-	if err := database.ClearSignInNotice(r.db); err != nil {
-		slog.Warn("could not record that the 3.2 sign-in notice was seen; it may show once more", "component", "auth", "error", err)
-	}
-
 	// The session id travels only in the HttpOnly cookie: it is never put in
 	// a response body, where script could read it.
 	writeJSON(w, map[string]interface{}{
@@ -590,15 +585,6 @@ func (r *Router) handleAuthCheck(w http.ResponseWriter, req *http.Request) {
 	out := map[string]any{
 		"authenticated":      authenticated,
 		"mustChangePassword": mustChangePassword,
-	}
-	// Once, after the 3.2 upgrade signed everyone out: the sign-in dialog
-	// says why, until the first sign-in.
-	if !authenticated {
-		if pending, err := database.SignInNoticePending(r.db); err != nil {
-			slog.Warn("auth check: could not read whether to explain the 3.2 sign-out", "component", "auth", "error", err)
-		} else if pending {
-			out["signInNotice"] = database.SignInNoticeText
-		}
 	}
 	writeJSON(w, out)
 }

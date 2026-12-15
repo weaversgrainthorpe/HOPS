@@ -9,7 +9,7 @@ vi.mock('$lib/utils/api', async () => ({
 
 import * as api from '$lib/utils/api';
 import { LoginError } from '$lib/utils/api';
-import { isAuthenticated, loginError, signInNotice } from '$lib/stores/auth';
+import { isAuthenticated, loginError } from '$lib/stores/auth';
 import { toast } from '$lib/stores/toast';
 import LoginDialog from './LoginDialog.svelte';
 
@@ -33,16 +33,6 @@ describe('LoginDialog', () => {
 		isAuthenticated.set(false);
 	});
 	afterEach(() => vi.restoreAllMocks());
-
-	it('says why everyone was signed out, only while the server says so', async () => {
-		signInNotice.set("HOPS 3.2 signed everyone out once, so sign-ins kept in older backups can't be used. Sign in again.");
-		open();
-		expect(screen.getByText("HOPS 3.2 signed everyone out once, so sign-ins kept in older backups can't be used. Sign in again.")).toBeTruthy();
-		document.body.innerHTML = '';
-		signInNotice.set('');
-		open();
-		expect(screen.queryByText(/signed everyone out/)).toBeNull();
-	});
 
 	it('asks only for the password, which gets focus; a hidden name is there for password managers', async () => {
 		const { dialog } = open();

@@ -708,7 +708,7 @@ changes on screen: every tile and folder keeps its place and size.
 - **Everyone is signed out once.** Backups made before 3.2 hold sign-ins,
   so the first 3.2 start ends every sign-in and renews HOPS's secret keys:
   sign-ins kept in older backups, on the HOPS computer or downloaded, can't
-  be used. The sign-in dialog says so until you sign in again.
+  be used. Once you sign in again, the upgrade's report says so.
 
 #### Rolling back from 3.2 to 3.1.0
 

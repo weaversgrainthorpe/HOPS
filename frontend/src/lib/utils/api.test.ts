@@ -129,10 +129,9 @@ describe('checkAuth', () => {
 		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false, failure: words });
 		expect(expired).not.toHaveBeenCalled();
 	});
-	it('passes on the one-time sign-in notice, and leaves it out when there is none', async () => {
-		answer(200, { authenticated: false, mustChangePassword: false, signInNotice: "HOPS 3.2 signed everyone out once, so sign-ins kept in older backups can't be used. Sign in again." });
-		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false, signInNotice: "HOPS 3.2 signed everyone out once, so sign-ins kept in older backups can't be used. Sign in again." });
-		answer(200, { authenticated: false, mustChangePassword: false });
+	it('passes on only the sign-in state: the sign-in dialog has no notice of its own any more', async () => {
+		// The upgrade says why everyone was signed out on its own list; the check never carries it.
+		answer(200, { authenticated: false, mustChangePassword: false, signInNotice: 'Why you were signed out.' });
 		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false });
 	});
 	it("HOPS's own 500: its sentence, and not called unreachable", async () => {
