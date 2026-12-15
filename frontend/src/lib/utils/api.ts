@@ -2159,14 +2159,10 @@ export async function previewBackgroundFromAddress(url: string): Promise<{ dataU
   return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ url }) });
 }
 
-/**
- * One picture HOPS removed because it couldn't copy it in (Task 195), or (Check database) one found at an
- * outside address. `address` never holds a password or key; `key` (Check database only) names it for
- * Remove them.
- */
+/** One picture HOPS removed because it couldn't copy it in (Task 195). `address` never holds a password or key. */
 export interface RemovedPicture {
   address: string;
-  /** Why it was removed, in plain words (absent for one Check database found). */
+  /** Why it was removed, in plain words. */
   why?: string;
   /** The kind of why: missing, site-error, not-picture, too-big, unreached, timeout, save, by-check, refused, other. */
   reason?: string;
@@ -2175,7 +2171,6 @@ export interface RemovedPicture {
   backgroundUses?: BackgroundUse[];
   /** Where it was used (the new tables' lists): named as it was then, and today's place while it is still there. */
   uses?: RemovedUse[];
-  key?: string;
 }
 
 /**
@@ -2214,11 +2209,6 @@ export async function getRemovedPictures(): Promise<{ records: RemovedRecord[]; 
 /** DELETE /api/pictures/removed/{id}: delete one record (the admin's choice). */
 export async function deleteRemovedPictures(id: number): Promise<void> {
   await fetchAPI(`/pictures/removed/${id}`, { method: 'DELETE' });
-}
-
-/** POST /api/pictures/outside/remove: Check database's Remove them, for the pictures it listed (by key). */
-export async function removeOutsidePictures(keys: string[]): Promise<{ removed: number; builtIn: number; gone: number; recordId: number }> {
-  return fetchAPI('/pictures/outside/remove', { method: 'POST', body: JSON.stringify({ keys }) });
 }
 
 // ---- Settings › Discovery › Detectors (on the tables since phase 3.7b b12) ----

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords, checkView, outsideFound, uncheckedList } from './databaseCheck';
+import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords, checkView, uncheckedList } from './databaseCheck';
 import { formatDate, backupTime } from './dateTime';
 
 // Task 178: what HOPS sends about each part of the database check, read strictly: anything this page
@@ -63,26 +63,13 @@ describe('databaseCheck parts', () => {
     expect(lines.find((l) => l.part === 'data')?.text).toBe("no problems (its counts couldn't be read)");
   });
 
-  // Task 195: Check database's outside-pictures part: "none found", what it found (listed below), or
-  // "couldn't check" (never "none found"); one this page can't read is left out, never guessed.
+  // Task 195: Check database's outside-pictures part: "none found", how many it found (the tables can't hold one, so
+  // the page lists none: phase 3.12 b5c), or "couldn't check" (never "none found").
   it('the outside pictures part: none found, found, couldn\'t check', () => {
     const ok = parseCheckStatus({ running: false, last: last({ parts: [{ part: 'outside', state: 'ok', problems: 0, outside: [] }] }) });
     expect(checkedLines(ok.last!).find((l) => l.part === 'outside')).toMatchObject({ name: 'Outside pictures', text: 'none found', tone: 'ok' });
-    const found = parseCheckStatus({
-      running: false,
-      last: last({
-        parts: [
-          {
-            part: 'outside', state: 'problems', problems: 2,
-            outside: [{ address: 'https://192.0.2.10/a.png', picture: 'icon', key: 'k1', iconUses: [] }, { address: 7, picture: 'icon', key: 'k2' }]
-          }
-        ]
-      })
-    });
-    const part = found.last!.parts!.find((p) => p.part === 'outside')!;
-    expect(part.outside).toEqual([{ address: 'https://192.0.2.10/a.png', picture: 'icon', key: 'k1', iconUses: [] }]);
-    expect(outsideFound(found.last!)).toBe(2);
-    expect(checkedLines(found.last!).find((l) => l.part === 'outside')).toMatchObject({ text: '2 pictures at a web address on another site (listed below)', tone: 'warning' });
+    const found = parseCheckStatus({ running: false, last: last({ parts: [{ part: 'outside', state: 'problems', problems: 2 }] }) });
+    expect(checkedLines(found.last!).find((l) => l.part === 'outside')).toMatchObject({ text: '2 pictures at a web address on another site', tone: 'warning' });
     const couldnt = parseCheckStatus({ running: false, last: last({ parts: [{ part: 'outside', state: 'couldnt', problems: 0, reason: 'HOPS couldn\'t look for them: the disk' }] }) });
     expect(checkedLines(couldnt.last!).find((l) => l.part === 'outside')?.text).toBe("couldn't check: HOPS couldn't look for them: the disk");
     expect(uncheckedList(couldnt.last!)).toContain("the pictures at other sites' addresses: HOPS couldn't look for them: the disk");

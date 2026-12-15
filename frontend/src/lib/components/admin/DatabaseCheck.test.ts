@@ -3,13 +3,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('$lib/utils/api', async (orig) => ({
   ...(await orig<typeof import('$lib/utils/api')>()),
   getDatabaseCheck: vi.fn(),
-  startDatabaseCheck: vi.fn(),
-  removeOutsidePictures: vi.fn()
+  startDatabaseCheck: vi.fn()
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import DatabaseCheck from './DatabaseCheck.svelte';
-import { getDatabaseCheck, startDatabaseCheck, removeOutsidePictures } from '$lib/utils/api';
+import { getDatabaseCheck, startDatabaseCheck } from '$lib/utils/api';
 import type { CheckPart, CheckResult, CheckStatus } from '$lib/utils/databaseCheck';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -42,34 +41,21 @@ describe('DatabaseCheck', () => {
     vi.useRealTimers();
   });
 
-  // Task 195: pictures at outside addresses left in HOPS's data (put in by hand) are listed with where
-  // they are used; Remove them first shows what would go, in place, with Cancel (rulebook 32), then
-  // removes exactly those (by key), says so, and checks again.
-  it('outside pictures: listed, then Remove them shows what would go, and removes exactly those', async () => {
-    const outside: CheckPart = {
-      part: 'outside',
-      state: 'problems',
-      problems: 1,
-      outside: [{ address: 'https://192.0.2.10/a.png', picture: 'icon', key: 'k1', iconUses: [{ kind: 'dashboard', id: 'd1', name: 'Home', dashboard: 'Home', dashboardId: 'd1', dashboardPath: '/home' }] }]
-    };
-    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [outside] })));
-    vi.mocked(startDatabaseCheck).mockResolvedValue({ started: true, status: idle(result({ parts: [{ part: 'outside', state: 'ok', problems: 0, outside: [] }] })) });
-    vi.mocked(removeOutsidePictures).mockResolvedValue({ removed: 1, builtIn: 0, gone: 0, recordId: 4 });
+  // Phase 3.12 b5c: HOPS's tables can't hold a picture from another site, so the outside-pictures part says "none
+  // found" in What was checked, and the page offers no Remove them (its route is gone), whatever the part says.
+  it('outside pictures: "none found" in What was checked, and never a Remove them', async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [{ part: 'outside', state: 'ok', problems: 0 }] })));
+    const { unmount } = render(DatabaseCheck);
+    const line = (await screen.findByTestId('database-check-checked')).querySelector('[data-part="outside"]');
+    expect(line?.textContent?.replace(/\s+/g, ' ')).toContain('Outside pictures: none found');
+    expect(screen.getByTestId('database-check-ok')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove them' })).toBeNull();
+    unmount();
+    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [{ part: 'outside', state: 'problems', problems: 1 }] })));
     render(DatabaseCheck);
-    const box = await screen.findByTestId('database-check-outside');
-    expect(box.textContent?.replace(/\s+/g, ' ')).toContain('1 picture is at a web address on another site.');
-    expect(screen.getByTestId('database-check-outside-found').textContent?.replace(/\s+/g, ' ')).toContain("HOPS's database is sound, but 1 picture is at a web address on another site");
-    expect(screen.queryByTestId('database-check-ok')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Locate Home' })).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'Remove them' }));
-    const panel = screen.getByRole('region', { name: 'Remove them preview' });
-    expect(panel.textContent?.replace(/\s+/g, ' ')).toContain('This picture would be removed from every place');
-    expect(panel.textContent).toContain('https://192.0.2.10/a.png');
-    expect(removeOutsidePictures).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole('button', { name: 'Remove them' }));
-    expect(removeOutsidePictures).toHaveBeenCalledWith(['k1']);
-    const done = await screen.findByTestId('database-check-outside-removed');
-    expect(done.textContent?.replace(/\s+/g, ' ')).toContain('Removed 1 picture. They are listed on Settings › Database › Removed pictures.');
+    const found = (await screen.findByTestId('database-check-checked')).querySelector('[data-part="outside"]');
+    expect(found?.getAttribute('data-tone')).toBe('warning');
+    expect(screen.queryByRole('button', { name: 'Remove them' })).toBeNull();
     expect(screen.queryByTestId('database-check-outside')).toBeNull();
   });
 

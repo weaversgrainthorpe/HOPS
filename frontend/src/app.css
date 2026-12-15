@@ -1137,7 +1137,7 @@ details.list ul {
 
 /* The clean-up preview panel (rulebook 32): what an action would delete or remove, listed before it
    runs, with its buttons at the bottom right. One look: Backups' Clean up now (and its leftover
-   pictures) and Check database's Remove them (Task 199, W4). */
+   pictures) (Task 199, W4). */
 .cleanup-preview {
   padding: 0.75rem 1rem;
   border: 1px solid var(--border);

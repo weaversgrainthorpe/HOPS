@@ -1345,7 +1345,7 @@
     line-height: 1.55;
   }
 
-  /* .cleanup-preview and .preview-actions: the shared panel in app.css (also Check database's Remove them). */
+  /* .cleanup-preview and .preview-actions: the shared panel in app.css. */
 
   .kept {
     font-style: italic;

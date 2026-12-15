@@ -98,7 +98,7 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 	await expect(rec).toHaveCount(0);
 });
 
-test('Check database: Outside pictures says none found; found ones are listed with Remove them (shown with HOPS\'s answer mocked)', async ({ page }) => {
+test('Check database: Outside pictures says none found, and the page offers no Remove them', async ({ page }) => {
 	test.setTimeout(90_000);
 	for (const theme of ['light', 'dark'] as const) {
 		await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
@@ -110,33 +110,8 @@ test('Check database: Outside pictures says none found; found ones are listed wi
 		// The check has finished (the line says when it ran), so the result stays drawn.
 		await expect(page.getByTestId('database-check-last')).toContainText('Last checked');
 		await expect(page.getByTestId('database-check-ok')).toBeVisible();
+		// HOPS's tables can't hold a picture from another site, so there is nothing to remove (phase 3.12 b5c).
+		await expect(page.getByRole('button', { name: 'Remove them' })).toHaveCount(0);
 		if (SHOTS) await page.getByTestId('database-check-checked').screenshot({ path: path.join(SHOTS, `task-195-check-none-${theme}.png`) });
-	}
-	// What a found one looks like: the page drawn from a check result with one (mocked for the picture only).
-	const status = {
-		running: false,
-		last: {
-			outcome: 'ok', full: true, trigger: 'button', startedAt: '2026-11-27T10:00:00Z', checkedAt: '2026-11-27T10:00:02Z', tookMs: 2000,
-			physical: 'sound', count: 0, findings: [], dataChecked: true,
-			parts: [
-				{ part: 'file', state: 'ok', problems: 0, sizeBytes: 1048576 },
-				{ part: 'tables', state: 'ok', problems: 0, required: 3, requiredFound: 3, inFile: 30 },
-				{ part: 'links', state: 'ok', problems: 0, linkKinds: 6 },
-				{ part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 2, dashboards: 2, tabs: 3, folders: 4, tiles: 20, notes: 1, pictures: 9 } },
-				{ part: 'outside', state: 'problems', problems: 1, outside: [{ address: 'https://pics.example.invalid/logo.png', picture: 'icon', key: 'k1', iconUses: [{ kind: 'dashboard', id: 'x', name: 'Home', dashboard: 'Home', dashboardId: 'x', dashboardPath: '/home' }] }] },
-				{ part: 'backups', state: 'ok', problems: 0, backupsChecked: 4 }
-			]
-		}
-	};
-	await page.route('**/api/backups/check', (route) => route.request().method() === 'GET' ? route.fulfill({ json: status }) : route.continue());
-	for (const theme of ['light', 'dark'] as const) {
-		await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
-		await page.goto('/settings/database');
-		const box = page.getByTestId('database-check-outside');
-		await expect(box).toContainText('1 picture is at a web address on another site.');
-		await box.getByRole('button', { name: 'Remove them' }).click();
-		await expect(page.getByRole('region', { name: 'Remove them preview' })).toContainText('This picture would be removed');
-		if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `task-195-check-found-${theme}.png`), fullPage: true });
-		await page.getByRole('region', { name: 'Remove them preview' }).getByRole('button', { name: 'Cancel' }).click();
 	}
 });
