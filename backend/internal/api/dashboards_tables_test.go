@@ -721,3 +721,19 @@ func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
 		t.Fatal("the old code's copy was written")
 	}
 }
+
+// Phase 3.12 b4c: the tables hold only what HOPS knows, so "remove unrecognised settings" has nothing to remove: on
+// the tables POST /api/dashboards/{id}/unknown-fields/remove is refused in plain words, and it reaches neither the
+// old code's document nor the tables (both unchanged), in every build.
+func TestUnknownFieldsRemoveOnTheTablesIsRefusedAndChangesNothing(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	oldDoc, before := storedDocJSON(t, r.db), tablesDump(t, db)
+	code, body := send(t, h, http.MethodPost, "/api/dashboards/d1/unknown-fields/remove", `{"revision":2}`, session, csrf)
+	if code != http.StatusConflict || errText(body) != unknownFieldsNoneOnTables {
+		t.Fatalf("remove unrecognised settings on the tables: %d %v", code, body)
+	}
+	if storedDocJSON(t, r.db) != oldDoc || tablesDump(t, db) != before {
+		t.Fatal("the refused removal changed something")
+	}
+}

@@ -50,6 +50,8 @@ func (r *Router) dashboardsFromTables(w http.ResponseWriter, req *http.Request, 
 		// The tables hold only what HOPS knows: an unrecognised field is refused at Save and listed at the
 		// upgrade, never stored. So the answer is "none", and it is true (not the old copy's list).
 		writeJSON(w, map[string]interface{}{"fields": []any{}})
+	case sub == "unknown-fields/remove" && req.Method == http.MethodPost:
+		writeJSONError(w, unknownFieldsNoneOnTables, http.StatusConflict) // reads and writes nothing (phase 3.12 b4c)
 	case sub == "duplicate" && req.Method == http.MethodPost:
 		r.duplicateDashboardInTables(w, req, id)
 	default:
@@ -57,6 +59,12 @@ func (r *Router) dashboardsFromTables(w http.ResponseWriter, req *http.Request, 
 	}
 	return true
 }
+
+// unknownFieldsNoneOnTables is the refusal of "remove unrecognised settings" on the tables: they hold only what HOPS
+// knows (an unrecognised setting is refused at Save and listed at the upgrade, never stored), so there is nothing
+// to remove.
+const unknownFieldsNoneOnTables = "Nothing was removed: HOPS keeps only the settings it knows, so this dashboard " +
+	"has no unrecognised settings. Nothing to do."
 
 // tablesRefusal is a store error as the answer: a refusal says which part and why, a stale save is the
 // conflict, a dashboard that is gone is the 404, anything else a plain failure. Nothing was changed in any case.
