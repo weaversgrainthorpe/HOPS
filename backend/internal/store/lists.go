@@ -131,5 +131,5 @@ var (
 	// picture copy's why* kinds (api/backgrounds_web_copy.go); a test there reads every why* kind from
 	// api's source and fails if they differ, until the phase that moves the picture copy onto this package.
 	RemovalReasons = []string{"missing", "site-error", "not-picture", "too-big", "unreached", "timeout",
-		"save", "by-check", "refused", "other"}
+		"save", "refused", "other"}
 )

@@ -49,7 +49,6 @@ const (
 	whyUnreached  = "unreached"   // no network, a refused connection, no route
 	whyTimeout    = "timeout"     // the time allowed ran out
 	whySave       = "save"        // HOPS couldn't save its copy
-	whyByCheck    = "by-check"    // an older list: removed with the old Check database's Remove them (no longer in HOPS)
 	whyRefused    = "refused"     // an address HOPS never connects to (store: refused before any fetch)
 	whyOther      = "other"       // anything else the fetch said (an address HOPS refuses, a name that doesn't exist)
 )
