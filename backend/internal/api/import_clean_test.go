@@ -233,46 +233,48 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 
 // P4: an imported icon name from a set HOPS doesn't include is left out (never fetched) and listed; a
 // save never adds one, naming the sets that can be used; one already stored is kept while unchanged.
+// On the tables: the stored one is set straight in the tile's icon row, as an older version could have left it.
 func TestIconNameFromAnotherSet(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	r, router, db := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 
 	// The import half is TestImportTablesIconNameFromAnotherSet (phase 3.9 b12b3, on the tables).
-	d := v3BodyOldForB5e(t, c, "d1")
-	_, st := seededFolderAndTileOldForB5e(d)
-	st["icon"] = "twemoji:rocket"
-	delete(st, "iconUrl")
-	code, out := v3PutOldForB5e(c, "d1", d, 1)
-	msg, _ := out["error"].(string)
-	if code != 400 || !strings.Contains(msg, `The icon "twemoji:rocket" of tile "`+st["name"].(string)+`" can't be used`) ||
-		!strings.Contains(msg, "only names starting mdi:") || !strings.Contains(msg, "or iconoir: (Iconoir) can be used") {
-		t.Fatalf("save with another set's icon: %d %v", code, out)
+	before := tablesDump(t, db)
+	d := v3Body(t, c, "d1")
+	itemByID(d, "e1")["icon"] = "twemoji:rocket"
+	code, out := v3Put(c, "d1", d, d["revision"])
+	// Today's words name the tile and say what to do; the sets that can be used are in the icon picker (released 3.1
+	// listed them here: reported, b5f part 9).
+	const want = `Couldn't save the dashboard, nothing was changed: the tile "Example" on the "Tab" tab: its icon isn't one ` +
+		`HOPS has or one of yours; choose another.`
+	if code != 400 || out["error"] != want {
+		t.Fatalf("save with another set's icon: %d %v, want 400 %q", code, out, want)
 	}
-	st["icon"] = "fa6-brands:docker"
-	if code, out := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
+	assertNothingChanged(t, db, before, "a save with another set's icon")
+	itemByID(d, "e1")["icon"] = "fa6-brands:docker"
+	if code, out := v3Put(c, "d1", d, d["revision"]); code != 200 {
 		t.Fatalf("save with a Font Awesome icon: %d %v", code, out)
 	}
 	// Iconoir is built in (Task R3.6c-IC, owner 2026-12-09): a save with one of its icons is accepted.
-	d = v3BodyOldForB5e(t, c, "d1")
-	_, st = seededFolderAndTileOldForB5e(d)
-	st["icon"] = "iconoir:internet"
-	delete(st, "iconUrl")
-	if code, out := v3PutOldForB5e(c, "d1", d, 2); code != 200 {
+	d = v3Body(t, c, "d1")
+	itemByID(d, "e1")["icon"] = "iconoir:internet"
+	if code, out := v3Put(c, "d1", d, d["revision"]); code != 200 {
 		t.Fatalf("save with an Iconoir icon: %d %v", code, out)
 	}
 
 	// Stored before Task 166: kept while unchanged.
-	doc := storedDocOldForB5e(t, db)
-	textNode(doc, 0, "tile")["icon"] = "logos:docker"
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
+	setStored(t, r, `UPDATE icons SET builtin_key = 'logos:docker' WHERE builtin_key = 'iconoir:internet'`)
+	d = v3Body(t, c, "d1")
+	if got := itemByID(d, "e1")["icon"]; got != "logos:docker" {
+		t.Fatalf("the stored icon reads as %v", got)
 	}
-	d = v3BodyOldForB5e(t, c, "d1")
-	folder, _ := seededFolderAndTileOldForB5e(d)
-	folder["name"] = "Renamed again"
-	if code, out := v3PutOldForB5e(c, "d1", d, 3); code != 200 {
+	itemByID(d, "g1")["name"] = "Renamed again"
+	if code, out := v3Put(c, "d1", d, d["revision"]); code != 200 {
 		t.Fatalf("save keeping a stored icon: %d %v", code, out)
+	}
+	if got := v3Body(t, c, "d1"); itemByID(got, "e1")["icon"] != "logos:docker" || itemByID(got, "g1")["name"] != "Renamed again" {
+		t.Errorf("after the save: icon %v, folder %v", itemByID(got, "e1")["icon"], itemByID(got, "g1")["name"])
 	}
 }
 

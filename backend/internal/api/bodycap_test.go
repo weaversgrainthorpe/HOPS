@@ -8,12 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 func TestLoginBodyOver4KiBRefused(t *testing.T) {
-	_, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
 	post := func(pw string) *httptest.ResponseRecorder {
 		b, _ := json.Marshal(map[string]string{"password": pw})
 		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(b))
@@ -39,7 +37,7 @@ func TestLoginBodyOver4KiBRefused(t *testing.T) {
 }
 
 func TestDefaultCapOnEveryOtherRoute(t *testing.T) {
-	rt, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
+	rt, h, _ := setupTestRouterInDir(t, t.TempDir())
 	session, csrf := loginTestUserWithCSRF(t, h)
 	big := bytes.Repeat([]byte("a"), 2<<20)
 	n := 0
@@ -73,22 +71,23 @@ func TestDefaultCapOnEveryOtherRoute(t *testing.T) {
 }
 
 func TestOwnCapRoutesTakeMoreThanTheDefault(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	var kids []interface{}
+	seed(t, db)
+	d := v3Body(t, c, "d1")
+	var kids []any
 	for i := 0; i < 1700; i++ {
-		tl := inFolder(tileJSON(fmt.Sprintf("pad-%d", i), 0, 0))
+		tl := tablesTile(fmt.Sprintf("pad-%d", i), 0, 0)
+		delete(tl, "placement") // an item inside a folder has no place of its own
 		tl["description"] = strings.Repeat("d", 1900)
 		kids = append(kids, tl)
 	}
-	folder := map[string]interface{}{"id": "pad-folder", "kind": "folder", "name": "Pad", "display": "expanded",
-		"size": "medium", "contentSize": "medium",
-		"placement": map[string]interface{}{"x": 0, "y": 18, "w": 6, "h": 12},
-		"content":   map[string]interface{}{"children": kids}}
-	rootOf(d)["children"] = append(rootOf(d)["children"].([]interface{}), folder)
-	b, _ := json.Marshal(map[string]interface{}{"schema": 3, "dashboard": d, "revision": d["revision"], "layoutVersion": configdoc.LayoutVersion})
+	folder := map[string]any{"id": "pad-folder", "kind": "folder", "name": "Pad", "size": "medium",
+		"placement": map[string]any{"x": 0, "y": 18, "w": 6, "h": 12},
+		"folder": map[string]any{"open": true, "contentSize": "medium", "showTitle": true, "stopsStatusChecks": false,
+			"items": kids}}
+	addToFirstTab(d, folder)
+	b, _ := json.Marshal(saveBody(d, d["revision"]))
 	if len(b) < 3<<20 {
 		t.Fatalf("test body is only %d bytes", len(b))
 	}
@@ -98,6 +97,9 @@ func TestOwnCapRoutesTakeMoreThanTheDefault(t *testing.T) {
 	}
 	if code != 200 {
 		t.Fatalf("3 MiB dashboard PUT answered %d, want 200: %.300s", code, body)
+	}
+	if got := len(itemByID(v3Body(t, c, "d1"), "pad-folder")["folder"].(map[string]any)["items"].([]any)); got != 1700 {
+		t.Fatalf("the saved folder holds %d tiles, want 1700", got)
 	}
 
 	// The import's own cap, on the tables (phase 3.9 b12y): the old copy's import is gone.
@@ -109,7 +111,7 @@ func TestOwnCapRoutesTakeMoreThanTheDefault(t *testing.T) {
 }
 
 func TestOwnBodyCapListMatchesRoutes(t *testing.T) {
-	rt, _, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
+	rt, _, _ := setupTestRouterInDir(t, t.TempDir())
 	registered := map[string]bool{}
 	for _, p := range rt.routes {
 		registered[p] = true
@@ -125,7 +127,7 @@ func TestOwnBodyCapListMatchesRoutes(t *testing.T) {
 }
 
 func TestChangePasswordBodyCapped(t *testing.T) {
-	_, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
 	session, csrf := loginTestUserWithCSRF(t, h)
 	b, _ := json.Marshal(map[string]string{"oldPassword": "admin", "newPassword": strings.Repeat("n", 5000)})
 	req := authedRequest("POST", "/api/auth/change-password", bytes.NewReader(b), session, csrf)
@@ -163,7 +165,7 @@ func TestClientBucketIPv6Slash64(t *testing.T) {
 }
 
 func TestLoginLimitSharedAcrossOneSlash64(t *testing.T) {
-	_, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
 	try := func(i int) int {
 		b, _ := json.Marshal(map[string]string{"password": "wrong"})
 		req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(b))

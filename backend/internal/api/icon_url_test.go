@@ -193,80 +193,36 @@ func TestImport_UnsafeIconURLRefused(t *testing.T) {
 	})
 }
 
+// On the tables: an icon is named as HOPS's own key or one of yours; a javascript: one is refused naming the tile,
+// with nothing changed, and good ones save.
 func TestSave_UnsafeIconURL(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "d1")
-	folder, tile := seededFolderAndTileOldForB5e(d)
-	tile["iconUrl"] = "javascript:alert(1)"
-	code, resp := v3PutOldForB5e(c, "d1", d, 1)
-	msg, _ := resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, "icon") || !strings.Contains(msg, `"`+tile["name"].(string)+`"`) {
-		t.Fatalf("save with a javascript: icon: %d %v, want 400 naming the tile", code, resp)
+	seed(t, db)
+	before := tablesDump(t, db)
+	d := v3Body(t, c, "d1")
+	itemByID(d, "e1")["icon"] = "javascript:alert(1)"
+	code, resp := v3Put(c, "d1", d, d["revision"])
+	const want = `Couldn't save the dashboard, nothing was changed: the tile "Example" on the "Tab" tab: ` +
+		`its icon isn't one HOPS has or one of yours; choose another.`
+	if code != 400 || resp["error"] != want {
+		t.Fatalf("save with a javascript: icon: %d %v, want 400 %q", code, resp, want)
 	}
-	tile["iconUrl"] = "/icons/ok.png"
-	folder["iconUrl"] = "/api/icons/dashboard/proxmox.svg"
-	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
+	assertNothingChanged(t, db, before, "a save with a javascript: icon")
+	itemByID(d, "e1")["icon"] = "mdi:home"
+	itemByID(d, "g1")["icon"] = "mdi:server"
+	if code, resp := v3Put(c, "d1", d, d["revision"]); code != 200 {
 		t.Fatalf("save with good icons: %d %v", code, resp)
 	}
-}
-
-// Task 166: a save never adds a picture at a web address on another site (an icon or a background),
-// and says where to copy it in instead; one already stored is kept while unchanged (Retry copies it).
-func TestSave_NewWebPictureRefused(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-
-	d := v3BodyOldForB5e(t, c, "d1")
-	folder, tile := seededFolderAndTileOldForB5e(d)
-	tile["iconUrl"] = "https://cdn.example.com/x.png"
-	code, resp := v3PutOldForB5e(c, "d1", d, 1)
-	msg, _ := resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, `tile "`+tile["name"].(string)+`"`) || !strings.Contains(msg, "Settings › Icons, click From address") {
-		t.Fatalf("save adding a web-address icon: %d %v, want 400 naming the tile and From address", code, resp)
-	}
-	delete(tile, "iconUrl")
-	folder["background"] = map[string]any{"type": "image", "value": "http://192.0.2.7/bg.jpg"}
-	code, resp = v3PutOldForB5e(c, "d1", d, 1)
-	msg, _ = resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, `folder "`+folder["name"].(string)+`"`) || !strings.Contains(msg, "Settings › Backgrounds, click From address") {
-		t.Fatalf("save adding a web-address background: %d %v, want 400 naming the folder and From address", code, resp)
-	}
-	if strings.Contains(fmt.Sprint(storedDocOldForB5e(t, db)), "cdn.example.com") || strings.Contains(fmt.Sprint(storedDocOldForB5e(t, db)), "192.0.2.7") {
-		t.Fatal("a refused save stored the web address")
-	}
-
-	// Task 195: one already stored (put in by hand) is refused too: no "already stored" allowance, so
-	// it can't spread by a save, a move or a copy (Check database finds and removes it).
-	doc := storedDocOldForB5e(t, db)
-	textNode(doc, 0, "tile")["iconUrl"] = "https://cdn.example.com/kept.png"
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	d = v3BodyOldForB5e(t, c, "d1")
-	folder, _ = seededFolderAndTileOldForB5e(d)
-	folder["name"] = "Renamed"
-	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "From address") {
-		t.Fatalf("save keeping a stored web-address icon: %d %v, want refused", code, resp)
+	if got := v3Body(t, c, "d1"); itemByID(got, "e1")["icon"] != "mdi:home" || itemByID(got, "g1")["icon"] != "mdi:server" {
+		t.Errorf("the icons saved: %v %v", itemByID(got, "e1")["icon"], itemByID(got, "g1")["icon"])
 	}
 }
 
-// Stored before the check: still saves while unchanged.
-func TestSave_UnsafeIconURLKeptWhileUnchanged(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	doc := storedDocOldForB5e(t, db)
-	textNode(doc, 0, "tile")["iconUrl"] = "icons/old-relative.png"
-	if err := configdoc.Save(db, doc); err != nil {
-		t.Fatal(err)
-	}
-	d := v3BodyOldForB5e(t, c, "d1")
-	folder, _ := seededFolderAndTileOldForB5e(d)
-	folder["name"] = "Renamed"
-	if code, resp := v3PutOldForB5e(c, "d1", d, 1); code != 200 {
-		t.Fatalf("save keeping a stored icon address: %d %v", code, resp)
-	}
-}
+// TestSave_NewWebPictureRefused (the old document's iconUrl and background value) is deleted (Task 3.12 b5f part 9):
+// a save naming a picture at a web address, in every place and form, is TestTablesSaveRefusesOutsidePictures
+// (outside_pictures_test.go). Its "one already stored is refused too" case can't be set up on the tables, which hold a
+// picture as HOPS's own copy, never its address.
+// TestSave_UnsafeIconURLKeptWhileUnchanged (an old relative icon address kept by a save) is deleted with it: the
+// tables hold no icon address; an upgrade makes each old one a picture of yours, or removes and lists it (store
+// TestConvertPictures), and a save keeps what is stored (TestReadSaveReadIsTheSameTree).
