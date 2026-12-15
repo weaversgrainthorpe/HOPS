@@ -70,6 +70,14 @@ func TidyName(s, fallback string) string {
 	return s
 }
 
+// RefusedAddName is nil when s meets the one name rule, else the door's own refusal of it (as an add answers it),
+// for a caller whose name must be checked even when the picture is already there: the door then uses that entry
+// and never reads the name (From address: a blank name is refused, as the page refuses it, never filled in).
+func RefusedAddName(s string) error {
+	_, err := cleanNameOr(s, refusedAdd)
+	return err
+}
+
 // cleanNameOr is CleanName as a store refusal (refuse makes it one: refusedAdd or refusedChange).
 func cleanNameOr(s string, refuse func(what, detail string) *Refused) (string, error) {
 	n, err := CleanName(s)

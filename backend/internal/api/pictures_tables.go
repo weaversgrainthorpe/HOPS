@@ -96,6 +96,7 @@ func (r *Router) picturesList(k pictureRoutes) http.HandlerFunc {
 			pictureError(w, err, "read the "+k.what+"s")
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store") // each change makes it out of date (as Removed pictures)
 		writeJSON(w, list)
 	}
 }
@@ -111,6 +112,7 @@ func (r *Router) picturesUsage(k pictureRoutes) http.HandlerFunc {
 			pictureError(w, err, "read where each "+k.what+" is used")
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, u)
 	}
 }
@@ -234,9 +236,14 @@ func (r *Router) picturesAddDataURL(w http.ResponseWriter, req *http.Request, k 
 		writeJSONError(w, sentence("The background couldn't be added: "+err.Error()), http.StatusBadRequest)
 		return
 	}
-	name := uploadName(body.Name, "", "Found "+k.what)
+	// From address's name is the one the admin typed (the page fills it from the address): held to the one name
+	// rule and refused in its words when blank, never named for them, even for a picture already there.
+	name := body.Name
 	if by == store.AddedByDiscovery { // a found icon's name is a tile's or a page's: HOPS's, tidied, never refused
 		name = store.TidyName(body.Name, "Found "+k.what)
+	} else if err := store.RefusedAddName(name); err != nil {
+		pictureError(w, err, "add the "+k.what)
+		return
 	}
 	r.addPicture(w, req, k, store.NewPicture{Bytes: data, Name: name, Category: body.Category, AddedBy: by})
 }
@@ -402,6 +409,7 @@ func (r *Router) categoriesList(k pictureRoutes) http.HandlerFunc {
 				pictureError(w, err, "read the "+k.what+" categories")
 				return
 			}
+			w.Header().Set("Cache-Control", "no-store")
 			writeJSON(w, store.CategoryList{Categories: list, Max: store.MaxCategories})
 		case http.MethodPost:
 			var c store.CategoryChange

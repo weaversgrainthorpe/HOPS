@@ -75,6 +75,7 @@ func (r *Router) handleDiscoveryCategoriesCollection(w http.ResponseWriter, req 
 		if list.UsesDetail != "" {
 			slog.Error("discovery: what uses each category couldn't be counted", "component", "discovery", "detail", list.UsesDetail)
 		}
+		w.Header().Set("Cache-Control", "no-store") // as the icon and background category lists
 		writeJSON(w, list)
 	case http.MethodPost:
 		var c store.CategoryChange

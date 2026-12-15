@@ -22,10 +22,10 @@ var ownBodyCap = map[string]string{
 	"/api/config/import":            "limited by the upload.max_bytes_import setting (upload_limits.go)",
 	"/api/backups/":                 "backup upload limited by the upload.max_bytes_backup setting (upload_limits.go)",
 	"/api/icons/upload":             "limited by the upload.max_bytes_icon setting (upload_limits.go)",
-	"/api/icons/found":              "a data: address of up to the upload.max_bytes_icon setting (icons_found.go)",
-	"/api/icons/from-address":       "a data: address of up to the upload.max_bytes_icon setting (icons_found.go)",
+	"/api/icons/found":              "a data: address of up to the upload.max_bytes_icon setting (pictures_tables.go readDataBody)",
+	"/api/icons/from-address":       "a data: address of up to the upload.max_bytes_icon setting (pictures_tables.go readDataBody)",
 	"/api/backgrounds":              "limited by the upload.max_bytes_background setting (upload_limits.go)",
-	"/api/backgrounds/from-address": "a data: address of up to the upload.max_bytes_background setting (backgrounds_from_address.go)",
+	"/api/backgrounds/from-address": "a data: address of up to the upload.max_bytes_background setting (pictures_tables.go readDataBody)",
 	"/api/helpers/report":           "its own 1 MiB limit and its report-too-large code (helpers_link.go)",
 	"/api/discovery/scan/file":      "limited by the upload.max_bytes_import setting (file_sites_handlers.go's readUploadedFile)",
 }
