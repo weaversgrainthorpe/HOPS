@@ -70,17 +70,15 @@ func TestGetConfig_IsTheV3Document(t *testing.T) {
 
 // The whole-config PUT is gone: import and restore have their own endpoints.
 func TestPutConfig_Gone(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	before := storedRawOldForB5e(db)
+	seed(t, db)
+	before := tablesDump(t, db)
 	code, _ := c.do("PUT", "/api/config", map[string]interface{}{"dashboards": []interface{}{}})
 	if code != 405 {
 		t.Fatalf("PUT /api/config = %d, want 405", code)
 	}
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("stored doc changed")
-	}
+	assertNothingChanged(t, db, before, "PUT /api/config")
 }
 
 // A dashboard PUT without schema 3 (the old legacy shape) is refused visibly.
@@ -100,17 +98,18 @@ func TestPutDashboard_LegacyShapeRefused(t *testing.T) {
 
 // The Showcase (previously "view-only") saves through the v3 PUT.
 func TestShowcase_IsEditable(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	addShowcaseOldForB5e(t, db)
-	d := v3BodyOldForB5e(t, c, "s1")
+	seed(t, db)
+	addShowcase(t, db)
+	rev := currentRev(t, c, "s1")
+	d := v3Body(t, c, "s1")
 	d["name"] = "Showcase edited"
-	code, resp := v3PutOldForB5e(c, "s1", d, 3)
-	if code != 200 || resp["revision"] != float64(4) {
+	code, resp := v3Put(c, "s1", d, rev)
+	if code != 200 || resp["revision"] != float64(rev+1) {
 		t.Fatalf("v3 PUT on the Showcase: %d %v", code, resp)
 	}
-	if storedDashOldForB5e(t, db, "s1")["name"] != "Showcase edited" {
+	if v3Body(t, c, "s1")["name"] != "Showcase edited" {
 		t.Fatal("not stored")
 	}
 }

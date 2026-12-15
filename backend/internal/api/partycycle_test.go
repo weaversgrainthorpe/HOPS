@@ -13,9 +13,9 @@ import (
 // The party themes (the edit-mode logo easter egg) come in order only in the owner's internal builds:
 // GET /api/config says `partyCycle: true` there, and has no such key in a release build.
 func TestPartyCycleFlagFollowsTheBuild(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	v := getView(t, c)
 	got, has := v["partyCycle"]
 	if has != partyCycle {
