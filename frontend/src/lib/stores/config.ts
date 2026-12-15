@@ -1,4 +1,4 @@
-import { isKept, dropKeptConfigReads } from '$lib/utils/swCache';
+import { isKept, keptTime, dropKeptConfigReads } from '$lib/utils/swCache';
 import { notePortAtLoad } from '$lib/settings/restartHops';
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { Config, DashboardSettings } from '$lib/types';
@@ -126,7 +126,7 @@ export function sortedDashboards<T extends ConfigDashboard>(list: readonly T[] |
 // Every dashboard, in display order.
 export const dashboards = derived(config, ($config) => sortedDashboards($config?.dashboards));
 
-// The stored v3 document (the config itself), for the renderer and editor.
+// HOPS's answer about the dashboards (the config itself, in the wire form), for the renderer and editor.
 export const layoutDoc = derived(config, ($config): TreeConfig | null => $config ?? null);
 
 // The current page's dashboard, resolved exactly as the [dashboard] route
@@ -191,6 +191,31 @@ export const showingKept = writable(false);
 export const keptFailure = writable<string | null>(null);
 
 const KEPT_READ_FAILED = 'the server did not answer with your dashboards';
+
+/**
+ * When the saved copy on show was taken (UTC with a Z, R3): the banner says it. Null when that isn't known (a copy
+ * whose answer had no time) or the page holds HOPS's own answer.
+ */
+export const keptAt = writable<string | null>(null);
+
+/**
+ * The page now shows `answer`, a kept copy: all of it (`joining` false), or joining what the page holds (one
+ * dashboard, or a refresh's settings). A page made of two kept copies is as old as the older; when either's time
+ * isn't known, the page's isn't.
+ */
+function showKept(answer: object, joining: boolean): void {
+  const at = keptTime(answer);
+  const held = joining && get(showingKept) ? get(keptAt) : at;
+  keptAt.set(at && held ? (Date.parse(held) <= Date.parse(at) ? held : at) : null);
+  showingKept.set(true);
+  keptFailure.set(KEPT_READ_FAILED);
+}
+
+/** The page holds HOPS's own answer, or nothing: no saved copy on show. */
+function showFresh(): void {
+  showingKept.set(false);
+  keptAt.set(null);
+}
 
 // Loading state
 export const configLoading = writable(true);
@@ -454,7 +479,7 @@ async function runLoad(seq: number, light: boolean, opts: LoadOptions) {
     if (error instanceof MigrationFailedError) {
       // Never keep showing an old config as if it were current.
       config.set(null);
-      showingKept.set(false);
+      showFresh();
       noteMigrationFailure(error);
     }
     logError('Config load', error);
@@ -491,8 +516,11 @@ function adoptLoaded(data: Config): void {
   config.set(withoutDismissed(data));
   // The app's page loaded with this port waiting (the first fresh admin read notes it; later ones don't).
   if (!isKept(data) && typeof data.restartPortWaiting === 'number') notePortAtLoad(data.restartPortWaiting > 0 ? data.restartPortWaiting : null);
-  showingKept.set(isKept(data));
-  keptFailure.set(isKept(data) ? KEPT_READ_FAILED : null);
+  if (isKept(data)) showKept(data, false);
+  else {
+    showFresh();
+    keptFailure.set(null);
+  }
   configError.set(null);
   noticesStale.set(null);
   // A fresh whole read brings the settings too (N1); a kept copy is not fresh, so the line stays.
@@ -622,7 +650,7 @@ export async function forgetSignedInView(): Promise<void> {
   inFlight = null;
   rest = null;
   config.set(null);
-  showingKept.set(false);
+  showFresh();
   try {
     await dropKeptConfigReads();
   } catch (error) {
@@ -695,10 +723,7 @@ export async function fetchDashboard(id: string): Promise<void> {
       // A signed-out copy of one dashboard makes the whole store the signed-out view.
       ...(answer.signedOutView ? { signedOutView: true } : {})
     });
-    if (isKept(answer)) {
-      showingKept.set(true);
-      keptFailure.set(KEPT_READ_FAILED);
-    }
+    if (isKept(answer)) showKept(answer, true);
   } catch (error) {
     if (seq !== loadSeq) {
       settle();
@@ -727,7 +752,7 @@ export function applySavedLayout(fresh: FreshLayout | undefined): void {
       ...(serverNotices ? { notices: serverNotices } : {}),
       ...(held?.noticesUnreadable ? { noticesUnreadable: held.noticesUnreadable } : {})
     });
-    showingKept.set(false); // the write's own answer: the server's document
+    showFresh(); // the write's own answer: the server's document
     // Server notices are computed per GET from the document, so any write can
     // change them (a listed dashboard switched on or deleted, or a new one): read them again.
     void refreshNotices();
@@ -885,8 +910,7 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       return;
     }
     if (isKept(fresh)) {
-      showingKept.set(true);
-      keptFailure.set(KEPT_READ_FAILED);
+      showKept(fresh, true);
     } else {
       // A viewer's page holds a dashboard HOPS no longer sends (deleted, or now Admin only: Task 93): read
       // the dashboards again, as a load does, so it leaves the switcher and, if it is the one on screen,
@@ -1031,7 +1055,7 @@ export async function createDashboard(name: string, path: string): Promise<strin
  * The Edit dashboard dialog's Save from Settings › Dashboards (no edit session): the stored
  * dashboard with the dialog's name, address, header, background and New item size applied
  * (withLook, as the editor's draft applies them), saved at the revision THIS STORE holds (PUT
- * schema 3), so a change made elsewhere is a visible 409, never overwritten. Resolves true when it
+ * in the current form), so a change made elsewhere is a visible 409, never overwritten. Resolves true when it
  * saved, false when nothing had changed (nothing is sent). A failure is shown and rethrown.
  */
 export async function saveDashboardDetails(id: string, look: DashboardLook): Promise<boolean> {

@@ -18,6 +18,7 @@ import {
 	formatTimeOrDateTime,
 	isoStamp,
 	nowStamp,
+	momentStamp,
 	isKnownTime,
 	UNKNOWN_TIME,
 	formatElapsed,
@@ -211,6 +212,14 @@ describe('the one date module: every shape in every style', () => {
 		setHopsTimeZone('Asia/Kolkata');
 		expect(isoStamp('2026-11-18T14:02:33.999Z')).toBe('2026-11-18T19:32:33.999+05:30');
 		expect(nowStamp()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+	});
+	it('a moment HOPS sent (an HTTP Date header) is kept as UTC with a Z; none or unreadable is null, never made up', () => {
+		setHopsTimeZone('Asia/Tokyo');
+		expect(momentStamp('Tue, 15 Dec 2026 04:20:57 GMT')).toBe('2026-12-15T04:20:57.000Z');
+		expect(momentStamp(null)).toBeNull();
+		expect(momentStamp('')).toBeNull();
+		expect(momentStamp('not a date')).toBeNull();
+		expect(momentStamp('Thu, 01 Jan 1970 00:00:00 GMT')).toBeNull(); // a zero moment
 	});
 });
 

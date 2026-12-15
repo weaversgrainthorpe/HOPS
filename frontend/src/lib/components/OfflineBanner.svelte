@@ -2,7 +2,8 @@
   import { isOffline, offlineSinceLabel, checkConnectionNow } from '$lib/stores/network';
   import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
   import { backendStatus } from '$lib/stores/backendStatus';
-  import { configReadRunning, keptFailure, retryLoadForPage, showingKept } from '$lib/stores/config';
+  import { configReadRunning, keptAt, keptFailure, retryLoadForPage, showingKept } from '$lib/stores/config';
+  import { dateStyle, formatTimeOrDateTime, hopsNow, isKnownTime } from '$lib/utils/dateTime';
   import { pageUnsaved, session } from '$lib/stores/editSession';
 
   async function retry() {
@@ -14,6 +15,14 @@
   async function reach() {
     await Promise.all([checkConnectionNow(), backendStatus.check()]);
   }
+
+  // When the copy was taken (R3), in the HOPS time zone and the Date and time style (tenet 13). Not known (a copy whose
+  // answer had no time): the sentence without one, never a made-up time.
+  const keptTitle = $derived(
+    $keptAt && isKnownTime($keptAt)
+      ? `This is a saved copy from ${formatTimeOrDateTime($keptAt, new Date(hopsNow()), $dateStyle)}, and may be out of date.`
+      : 'This is a saved copy, and may be out of date.'
+  );
 
   const offlineDetail = $derived(
     `${$offlineSinceLabel ? `Last reachable ${$offlineSinceLabel}. ` : ''}Tiles below show their last known status.`
@@ -28,7 +37,7 @@
   <ConnectionNotice
     bar
     role="status"
-    title="This is a saved copy, and may be out of date."
+    title={keptTitle}
     detail={$keptFailure ? `Couldn't update it: ${$keptFailure}.` : 'HOPS will update it when it can.'}
     onretry={$keptFailure && $session === null && !$pageUnsaved ? retry : undefined}
   />

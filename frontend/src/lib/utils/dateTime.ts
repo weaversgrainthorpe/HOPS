@@ -413,6 +413,14 @@ export function nowStamp(): string {
 	return new Date().toISOString();
 }
 
+/**
+ * A moment HOPS sent (an answer's HTTP Date header, say) as an RFC 3339 instant in UTC with a Z, for data kept (never
+ * shown); null when there is none or it can't be read as a moment (toMoment), never a made-up one.
+ */
+export function momentStamp(when: string | number | Date | null | undefined): string | null {
+	return toMoment(when)?.toISOString() ?? null;
+}
+
 /** Whether two moments fall on the same day in the HOPS time zone. */
 export function sameDay(a: Date, b: Date): boolean {
 	return dayNumber(a) === dayNumber(b);

@@ -20,12 +20,12 @@ import { isIconUse, ICON_UPLOAD_TYPES, type IconUse } from '$lib/icons/iconManag
 import type { BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '$lib/helper/computers';
-import { KEPT_HEADER, isKept, noteKept } from './swCache';
+import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
 import { IF_IT_KEEPS_HAPPENING_WITH_LOG_FILE } from './reportWhere';
-import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, noteServerDateHeader } from './dateTime';
+import { dateStyleValue, formatDuration, formatTimeOrDateTime, isKnownTime, momentStamp, noteServerDateHeader } from './dateTime';
 import { formatCount } from '$lib/utils/formatCount';
 import { downloadName } from './download';
 import { notDeletedWords, alreadyHadWords, BackupAlreadyHadError } from './backupRetention';
@@ -325,8 +325,9 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         if (!(EDIT_LEASE_HEADER in headers) && !/\/edit-lease$/.test(endpoint) && !lease.takenOver) editLeaseRefused?.(lease);
         throw lease;
       }
-      // A placement-carrying write at another layoutVersion (this page predates the server's
-      // layout) is refused; never a revision conflict, and always says to reload.
+      // A save in another form than this HOPS reads (the page was loaded before HOPS was updated: its
+      // format number differs, or an old file's layoutVersion) is refused; never a revision conflict,
+      // and always says to reload.
       if (response.status === 409 && parsedBody?.error === 'layout_version_mismatch') {
         throw new Error(typeof parsedBody.detail === 'string' && parsedBody.detail ? parsedBody.detail : LAYOUT_VERSION_REFUSED);
       }
@@ -383,7 +384,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   if (!text) return null;
   try {
     const answer = JSON.parse(text);
-    return response.headers?.get(KEPT_HEADER) ? noteKept(answer) : answer;
+    return response.headers?.get(KEPT_HEADER) ? noteKept(answer, momentStamp(response.headers.get('Date'))) : answer;
   } catch {
     return null;
   }
@@ -531,8 +532,8 @@ export async function checkLatestVersionNow(): Promise<LatestVersion> {
 }
 
 /**
- * GET /api/config: the stored v3 document. Anything that is not a schema-3
- * document with a dashboards list is a visible error, never shown as an
+ * GET /api/config: every dashboard in full, in the wire form (WireConfig). Anything that is not
+ * that form (its format number) with a dashboards list is a visible error, never shown as an
  * empty or partial dashboard set.
  */
 export async function getConfig(opts: { timeoutMs?: number } = {}): Promise<Config> {
@@ -542,7 +543,7 @@ export async function getConfig(opts: { timeoutMs?: number } = {}): Promise<Conf
   if (out.dashboards.some((d) => d?.partial === true)) {
     throw new Error("HOPS sent dashboards this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
-  return isKept(resp) ? noteKept(out) : out;
+  return isKept(resp) ? noteKept(out, keptTime(resp)) : out;
 }
 
 /** GET /api/config?dashboard=…: the index of every dashboard plus the requested one in full. */
@@ -572,7 +573,7 @@ export async function getConfigFor(dashboard: string): Promise<IndexPlusOne> {
   if (bad || (!revision && config.dashboards.some((d) => d.partial === true))) {
     throw new Error("HOPS sent dashboards this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
-  if (isKept(resp)) noteKept(config);
+  if (isKept(resp)) noteKept(config, keptTime(resp));
   return {
     config,
     configRevision: revision,
@@ -601,7 +602,7 @@ export async function getDashboard(
     // The signed-out view of this dashboard: the store marks itself so, and is reloaded before editing.
     ...(resp.signedOutView === true ? { signedOutView: true as const } : {})
   };
-  return isKept(resp) ? noteKept(answer) : answer;
+  return isKept(resp) ? noteKept(answer, keptTime(resp)) : answer;
 }
 
 /** The config answer both config reads share (WireConfig: the dashboards and the read's facts; notices). */

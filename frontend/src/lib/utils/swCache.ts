@@ -292,18 +292,27 @@ export async function fetchAndKeep(
   return fresh;
 }
 
-// The answers that came from a kept copy. Beside the data, not in it: a config can be saved back
-// or exported, and the mark must never go with it.
-const keptAnswers = new WeakSet<object>();
+// The answers that came from a kept copy, each with the moment it was taken (UTC with a Z; null: not known). Beside
+// the data, not in it: a config can be saved back or exported, and the mark must never go with it.
+const keptAnswers = new WeakMap<object, string | null>();
 
-/** Note `answer` as read from a kept copy. Returns it. */
-export function noteKept<T>(answer: T): T {
-  if (typeof answer === 'object' && answer !== null) keptAnswers.add(answer);
+/**
+ * Note `answer` as read from a kept copy, taken at `at` (UTC with a Z: the kept answer's own Date header, the moment
+ * HOPS made it on HOPS's clock, tenet 13; api.ts reads it with momentStamp). Left out or null: the moment isn't
+ * known, and none is made up. Returns the answer.
+ */
+export function noteKept<T>(answer: T, at: string | null = null): T {
+  if (typeof answer === 'object' && answer !== null) keptAnswers.set(answer, at);
   return answer;
 }
 
 export function isKept(answer: unknown): boolean {
   return typeof answer === 'object' && answer !== null && keptAnswers.has(answer);
+}
+
+/** When a kept answer was taken (UTC with a Z), or null: not a kept answer, or its time isn't known. */
+export function keptTime(answer: unknown): string | null {
+  return (typeof answer === 'object' && answer !== null && keptAnswers.get(answer)) || null;
 }
 
 /**

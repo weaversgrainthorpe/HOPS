@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError, getHelperActions, removeHelperComputer, ComputerInUseError } from './api';
-import { KEPT_HEADER, isKept } from './swCache';
+import { KEPT_HEADER, isKept, keptTime } from './swCache';
 
 describe('getCSRFToken', () => {
 	beforeEach(() => {
@@ -243,6 +243,20 @@ describe('kept answers from the service worker', () => {
 		expect(isKept(one)).toBe(true);
 		serve({ format: 1, dashboards: [wireDash], configRevision: 'r' }, false);
 		expect(isKept(await getConfig())).toBe(false);
+	});
+	it('every config read carries the time its kept copy was taken (its Date header)', async () => {
+		const at = 'Tue, 15 Dec 2026 04:20:57 GMT';
+		const serveAt = (body: unknown) =>
+			vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { [KEPT_HEADER]: '1', Date: at } })));
+		serveAt(doc);
+		expect(keptTime(await getConfig())).toBe('2026-12-15T04:20:57.000Z');
+		expect(keptTime((await getConfigFor('a')).config)).toBe('2026-12-15T04:20:57.000Z');
+		serveAt({ dashboard: dash, revision: 1, configRevision: 'r' });
+		expect(keptTime(await getDashboard('a'))).toBe('2026-12-15T04:20:57.000Z');
+		serve(doc, true); // no Date header: kept, time unknown
+		const noTime = await getConfig();
+		expect(isKept(noTime)).toBe(true);
+		expect(keptTime(noTime)).toBeNull();
 	});
 	it("the server's own answers are not kept", async () => {
 		serve(doc, false);

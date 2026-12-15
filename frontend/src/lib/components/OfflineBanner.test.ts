@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { isOffline } from '$lib/stores/network';
 import * as configStore from '$lib/stores/config';
-import { keptFailure, showingKept } from '$lib/stores/config';
+import { keptAt, keptFailure, showingKept } from '$lib/stores/config';
+import { dateStyle, setHopsTimeZone, formatTimeOrDateTime, UNKNOWN_TIME } from '$lib/utils/dateTime';
 import { pageUnsaved } from '$lib/stores/editSession';
 import * as network from '$lib/stores/network';
 import { backendStatus } from '$lib/stores/backendStatus';
@@ -14,6 +15,7 @@ describe('OfflineBanner', () => {
     isOffline.set(false);
     showingKept.set(false);
     keptFailure.set(null);
+    keptAt.set(null);
     pageUnsaved.set(false);
   });
 
@@ -61,6 +63,35 @@ describe('OfflineBanner', () => {
     showingKept.set(true);
     render(OfflineBanner);
     expect(screen.getByRole('status').textContent).toContain('saved copy');
+  });
+
+  // R3: a saved copy says when it was taken, in the HOPS time zone and the Date and time style (tenet 13: the one
+  // shared formatter), and keeps its second sentence.
+  it('a saved copy with a known time says when it was taken, in the shared formatter\'s words', async () => {
+    const at = '2026-12-01T04:20:00.000Z';
+    setHopsTimeZone('Asia/Tokyo');
+    dateStyle.set('iso');
+    keptAt.set(at);
+    showingKept.set(true);
+    render(OfflineBanner);
+    const status = screen.getByRole('status');
+    // The HOPS time zone (Tokyo, UTC+9) and the Date and time style (iso), never the browser's own.
+    expect(status).toHaveTextContent('This is a saved copy from 2026-12-01 13:20, and may be out of date.');
+    expect(status).toHaveTextContent('HOPS will update it when it can.');
+    // The style changes the words, as everywhere the shared formatter is used.
+    dateStyle.set('named');
+    await tick();
+    expect(status).toHaveTextContent(`This is a saved copy from ${formatTimeOrDateTime(at)}, and may be out of date.`);
+    expect(status).toHaveTextContent('This is a saved copy from 1 Dec 2026, 13:20, and may be out of date.');
+    setHopsTimeZone('UTC');
+  });
+
+  it('a saved copy with no time known says the sentence without one', () => {
+    showingKept.set(true);
+    render(OfflineBanner);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('This is a saved copy, and may be out of date.');
+    expect(status.textContent).not.toContain(UNKNOWN_TIME);
   });
 
   it('offline: Retry looks at once (the banner and the navbar dot together), busy until both answer (review M6)', async () => {

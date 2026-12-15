@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ZONE_MAP_FILES } from '$lib/settings/zoneMap';
-import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging } from './swCache';
+import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, isOnOpenOnly, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, keptTime, fetchAndKeep, dropKeptConfigReads, keepIconFamily, answerStatic, isUnchanging } from './swCache';
 
 const res = (ok: boolean, cc?: string) => ({ ok, headers: new Headers(cc ? { 'Cache-Control': cc } : {}) });
 
@@ -154,6 +154,18 @@ describe('kept answers', () => {
     expect(isKept({ dashboards: [] })).toBe(false);
     expect(isKept(null)).toBe(false);
     expect(noteKept(null)).toBeNull();
+  });
+  // R3: a saved copy says when it was taken (api.ts reads the kept answer's Date header into UTC with a Z).
+  it('a kept answer carries the time it was taken, beside it and never in it', () => {
+    const answer = noteKept({ dashboards: [] }, '2026-12-15T04:20:57.000Z');
+    expect(isKept(answer)).toBe(true);
+    expect(keptTime(answer)).toBe('2026-12-15T04:20:57.000Z');
+    expect(JSON.stringify(answer)).toBe('{"dashboards":[]}');
+  });
+  it('no time given: not known, never made up', () => {
+    expect(keptTime(noteKept({ a: 1 }))).toBeNull();
+    expect(keptTime(noteKept({ a: 1 }, null))).toBeNull();
+    expect(keptTime({ a: 1 })).toBeNull(); // not kept at all
   });
 });
 

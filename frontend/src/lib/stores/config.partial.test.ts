@@ -43,6 +43,7 @@ import {
   layoutStale,
   showingKept,
   keptFailure,
+  keptAt,
   configReadRunning,
   retryLoadForPage,
   applySavedLayout,
@@ -674,6 +675,49 @@ describe('showing a kept copy', () => {
     await fetchDashboard('b');
     await flush();
     expect(get(config)!.dashboards.find((d) => d.id === 'b')!.partial).toBe(true);
+  });
+
+  // R3: the banner says when the copy on show was taken.
+  const at1 = '2026-12-15T04:20:00.000Z';
+  const at2 = '2026-12-15T05:30:00.000Z';
+  it('a kept copy brings the time it was taken; a read from the server clears it', async () => {
+    getConfig.mockResolvedValue(noteKept(doc(full('a', 1)), at2));
+    await loadConfig();
+    expect(get(keptAt)).toBe('2026-12-15T05:30:00.000Z');
+    getConfig.mockResolvedValue(doc(full('a', 2)));
+    await loadConfig({ background: true });
+    expect(get(showingKept)).toBe(false);
+    expect(get(keptAt)).toBeNull();
+  });
+
+  it('a kept copy with no time known says none, even after one that had a time', async () => {
+    getConfig.mockResolvedValue(noteKept(doc(full('a', 1)), at2));
+    await loadConfig();
+    getConfig.mockResolvedValue(keptWhole());
+    await loadConfig({ background: true });
+    expect(get(showingKept)).toBe(true);
+    expect(get(keptAt)).toBeNull();
+  });
+
+  it('a kept dashboard joining a kept index: the older of the two times (the page is as old as its oldest part)', async () => {
+    getConfigFor.mockResolvedValue({ config: noteKept(doc(full('a', 1), index('b', 4)), at2), configRevision: 'r1' });
+    getConfig.mockImplementation(() => new Promise(() => {}));
+    await loadConfig({ dashboard: 'a' });
+    expect(get(keptAt)).toBe('2026-12-15T05:30:00.000Z');
+    getDashboard.mockResolvedValue(noteKept({ dashboard: full('b', 4), revision: 4, configRevision: 'r1' }, at1));
+    await fetchDashboard('b');
+    await flush();
+    expect(get(keptAt)).toBe('2026-12-15T04:20:00.000Z');
+  });
+
+  it('a kept dashboard joining a fresh index: its own time', async () => {
+    getConfigFor.mockResolvedValue(idx('r1', full('a', 1), index('b', 1)));
+    getConfig.mockImplementation(() => new Promise(() => {}));
+    await loadConfig({ dashboard: 'a' });
+    expect(get(keptAt)).toBeNull();
+    getDashboard.mockResolvedValue(noteKept({ dashboard: full('b', 1), revision: 1, configRevision: 'r1' }, at1));
+    await fetchDashboard('b');
+    expect(get(keptAt)).toBe('2026-12-15T04:20:00.000Z');
   });
 
   it('stays on through a failed read, and only a read from the server ends it', async () => {
