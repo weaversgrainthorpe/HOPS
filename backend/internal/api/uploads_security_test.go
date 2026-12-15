@@ -95,12 +95,15 @@ func TestUploadsRefuseImageBombsBeforeDecode(t *testing.T) {
 }
 
 func TestUploadedSVGServedSandboxedAndNotSniffed(t *testing.T) {
-	dir := t.TempDir()
-	_, router, _ := setupTestRouterInDir(t, dir)
-	c := newClient(t, router)
+	_, router, _ := tablesInstall(t, "v2_basic.v31.json") // on the tables: pictures are served from /pictures/ (phase 3.11 b1)
+	session, csrf := loginTestUserWithCSRF(t, router)
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>`)
-	_, url := uploadedID(t, uploadPart(t, c, "/api/icons/upload", "evil.svg", "image/svg+xml", svg))
-	if !strings.HasPrefix(url, "/icons/") || !strings.HasSuffix(url, ".svg") {
+	code, body := uploadTo(t, router, "/api/icons/upload", "evil.svg", "image/svg+xml", svg, nil, session, csrf)
+	if code != 200 {
+		t.Fatalf("upload: %d %v", code, body)
+	}
+	url, _ := entryOf(t, body)["address"].(string)
+	if !strings.HasPrefix(url, "/pictures/") || !strings.HasSuffix(url, ".svg") {
 		t.Fatalf("url %q", url)
 	}
 	w := httptest.NewRecorder()

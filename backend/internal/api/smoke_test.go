@@ -103,9 +103,8 @@ func TestSmokeRoutesNoFiveHundred(t *testing.T) {
 
 		// Static asset routes — request a non-existent file. Should
 		// 404, not 500.
-		{method: "GET", path: "/icons/nonexistent.svg"},
+		{method: "GET", path: "/pictures/" + strings.Repeat("ab", 32) + ".png"},
 		{method: "GET", path: "/api/icons/dashboard/nonexistent.svg"},
-		{method: "GET", path: "/backgrounds/nonexistent.png"},
 		{method: "GET", path: "/presets/nonexistent.json"},
 	}
 

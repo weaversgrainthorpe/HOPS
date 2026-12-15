@@ -6,6 +6,8 @@ import (
 	"image/color"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -188,10 +190,11 @@ func TestIconFromAddress_FaviconFirstWins(t *testing.T) {
 	}
 }
 
-// An SVG fetched From address is kept as SVG and served like an uploaded SVG
-// (the sandbox asset CSP); an XML answer that is not an SVG is not a picture.
+// An SVG fetched From address is kept as SVG (served like an uploaded SVG, with the sandbox asset CSP:
+// TestUploadedSVGServedSandboxedAndNotSniffed); an XML answer that is not an SVG is not a picture.
 func TestIconFromAddress_SVG(t *testing.T) {
-	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	dir := t.TempDir()
+	_, h, _ := setupTestRouterInDir(t, dir)
 	c := newClient(t, h)
 	svg := `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>`
 	mux := http.NewServeMux()
@@ -215,11 +218,8 @@ func TestIconFromAddress_SVG(t *testing.T) {
 	if code != 200 || !strings.HasSuffix(url, ".svg") {
 		t.Fatalf("svg add: %d %v", code, saved)
 	}
-	req := httptest.NewRequest("GET", url, nil)
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	if w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") || w.Header().Get("X-Content-Type-Options") != "nosniff" {
-		t.Fatalf("served svg: %d %v", w.Code, w.Header())
+	if kept, err := os.ReadFile(filepath.Join(dir, "icons", filepath.Base(url))); err != nil || !strings.Contains(string(kept), "<svg") {
+		t.Fatalf("kept svg: %v %q", err, kept)
 	}
 
 	code, resp := c.do("POST", "/api/icons/from-address", map[string]any{"url": srv.URL + "/feed.xml"})

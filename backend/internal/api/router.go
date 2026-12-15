@@ -772,9 +772,6 @@ func (r *Router) setupRoutes() {
 	// What ships with HOPS, counted from the real sources (admin-only, GET only).
 	r.handle("/api/icons/", r.protected(r.tablesOr(r.picturesEntry(iconRoutes, "/api/icons/"), r.handleIconActions)))
 
-	// Serve uploaded icons from data directory
-	r.handle("/icons/", r.serveIcons)
-
 	// Serve dashboard icons (from homarr-labs/dashboard-icons)
 	r.handle("/api/icons/dashboard/", r.serveDashboardIcons)
 	// Every built-in icon set's icons (Material Design, Simple Icons, Font Awesome, Iconoir), in the Iconify API's form (icons_iconify.go). Public, like
@@ -782,7 +779,7 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/icons/iconify/", r.serveIconifySet)
 
 	// Background image routes: the list (GET), upload, update and delete are
-	// all admin-only (protected); the picture files are public (/backgrounds/).
+	// all admin-only (protected); the picture files are public (/pictures/, /presets/).
 	r.handle("/api/backgrounds", r.adminRead(r.tablesOr(r.picturesList(backgroundRoutes), r.handleListBackgrounds), map[string]http.HandlerFunc{
 		http.MethodPost: r.tablesOr(r.picturesUpload(backgroundRoutes), r.handleUploadBackground),
 	}))
@@ -797,8 +794,6 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/backgrounds/categories", r.protected(r.tablesOr(r.categoriesList(backgroundRoutes), r.handleBackgroundCategories)))
 	r.handle("/api/backgrounds/categories/", r.protected(r.tablesOr(r.categoryEntry(backgroundRoutes, "/api/backgrounds/categories/"), r.handleBackgroundCategoryActions)))
 	r.handle("/api/backgrounds/", r.protected(r.tablesOr(r.picturesEntry(backgroundRoutes, "/api/backgrounds/"), r.handleBackgroundActions)))
-	// Serve uploaded backgrounds from data directory
-	r.handle("/backgrounds/", r.serveBackgrounds)
 
 	// Serve preset background images from data/presets directory
 	r.handle("/presets/", r.servePresets)
@@ -828,27 +823,6 @@ func (r *Router) handleBackgroundActions(w http.ResponseWriter, req *http.Reques
 // event handlers; inline styles are kept so icons still render correctly.
 func setAssetCSP(w http.ResponseWriter) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-}
-
-// serveBackgrounds serves uploaded background images from the data directory
-func (r *Router) serveBackgrounds(w http.ResponseWriter, req *http.Request) {
-	// Extract filename from path
-	filename := filepath.Base(req.URL.Path)
-
-	// Construct path to backgrounds directory
-	backgroundsDir := filepath.Join(r.config.DataDir, "backgrounds")
-	filePath := filepath.Join(backgroundsDir, filename)
-	// Only image files are served: anything else on disk (e.g. planted by an
-	// older import) is never served as text/html.
-	if !database.AllowedImageExt("backgrounds", strings.ToLower(filepath.Ext(filename))) {
-		http.NotFound(w, req)
-		return
-	}
-
-	setAssetCSP(w)
-
-	// Serve the file
-	http.ServeFile(w, req, filePath)
 }
 
 // servePresets serves preset background images from the embedded
@@ -897,29 +871,6 @@ func presetETag(stored string) (string, bool) {
 	tag := `"` + hex.EncodeToString(sum[:12]) + `"`
 	presetETags.Store(stored, tag)
 	return tag, true
-}
-
-// serveIcons serves uploaded icon images from the data/icons directory
-func (r *Router) serveIcons(w http.ResponseWriter, req *http.Request) {
-	// Extract filename from path
-	filename := filepath.Base(req.URL.Path)
-
-	// Construct path to icons directory
-	iconsDir := filepath.Join(r.config.DataDir, "icons")
-	filePath := filepath.Join(iconsDir, filename)
-	// Only image files are served: anything else on disk (e.g. planted by an
-	// older import) is never served as text/html.
-	if !database.AllowedImageExt("icons", strings.ToLower(filepath.Ext(filename))) {
-		http.NotFound(w, req)
-		return
-	}
-
-	// Set cache headers for uploaded icons
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	setAssetCSP(w)
-
-	// Serve the file
-	http.ServeFile(w, req, filePath)
 }
 
 // serveDashboardIcons serves SVG icons from the embedded dashboard-icons
@@ -1117,7 +1068,7 @@ func (r *Router) corsMiddleware(next http.Handler) http.Handler {
 }
 
 // securityHeadersMiddleware adds the browser security headers (csp.go) to
-// every response. Asset handlers (serveIcons/serveBackgrounds/servePresets/
+// every response. Asset handlers (servePictures/servePresets/
 // serveDashboardIcons) then overwrite the CSP with the stricter setAssetCSP
 // sandbox policy.
 func (r *Router) securityHeadersMiddleware(next http.Handler) http.Handler {

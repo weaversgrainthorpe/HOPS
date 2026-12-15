@@ -5,8 +5,6 @@ import (
 	"image"
 	"image/gif"
 	"image/png"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,30 +13,6 @@ import (
 
 // TestRestoreAssetsAppliesTheUploadChecks (the old copy's restoreAssetsTracked) is ported to the tables as
 // TestImportTablesPicturesGetTheUploadChecks (asset_import_tables_test.go; phase 3.9 b12p).
-
-// Files already on disk that aren't images are never served (e.g. planted
-// by an import before this check existed).
-func TestAssetRoutesServeOnlyImages(t *testing.T) {
-	dir := t.TempDir()
-	_, h, _ := setupTestRouterInDir(t, dir)
-	for _, k := range []string{"icons", "backgrounds"} {
-		if err := os.MkdirAll(filepath.Join(dir, k), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, k, "x.html"), []byte("<html>"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, k, "x.png"), pngBytes(t), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if code := served(t, h, "/"+k+"/x.html"); code != 404 {
-			t.Errorf("/%s/x.html: %d, want 404", k, code)
-		}
-		if code := served(t, h, "/"+k+"/x.png"); code != 200 {
-			t.Errorf("/%s/x.png: %d, want 200", k, code)
-		}
-	}
-}
 
 // A raster icon over the icon cap is refused with a
 // clear 400 from its header alone, before any decode.

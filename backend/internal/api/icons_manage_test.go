@@ -259,7 +259,8 @@ func uploadIconForm(t *testing.T, c *apiClient, filename string, data []byte, fi
 }
 
 func TestUploadRegistersTheIconInOneStep(t *testing.T) {
-	router, db := setupTestRouter(t)
+	dir := t.TempDir()
+	_, router, db := setupTestRouterInDir(t, dir)
 	c := newClient(t, router)
 	seedIconRows(t, db)
 
@@ -278,22 +279,17 @@ func TestUploadRegistersTheIconInOneStep(t *testing.T) {
 	if name != "My server" || cat != "mine" || img != r["url"] || preset {
 		t.Errorf("row: %q %q %q %v (resp %v)", name, cat, img, preset, r)
 	}
-	// The file is served.
-	req := httptest.NewRequest("GET", img, nil)
-	rw := httptest.NewRecorder()
-	router.ServeHTTP(rw, req)
-	if rw.Code != 200 {
-		t.Fatalf("GET %s: %d", img, rw.Code)
+	// The file is kept.
+	if !iconFileKept(t, dir, img) {
+		t.Fatalf("%s: no file", img)
 	}
 
 	// Deleting the (unused) icon removes the file too.
 	if code, body := c.do("DELETE", "/api/icons/"+id, nil); code != 200 {
 		t.Fatalf("delete: %d %v", code, body)
 	}
-	rw = httptest.NewRecorder()
-	router.ServeHTTP(rw, httptest.NewRequest("GET", img, nil))
-	if rw.Code != http.StatusNotFound {
-		t.Errorf("file still served after delete: %d", rw.Code)
+	if iconFileKept(t, dir, img) {
+		t.Errorf("file still kept after delete")
 	}
 }
 

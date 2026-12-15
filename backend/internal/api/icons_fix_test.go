@@ -87,15 +87,19 @@ func uploadedID(t *testing.T, w *httptest.ResponseRecorder) (string, string) {
 	return r["id"].(string), r["url"].(string)
 }
 
-func served(t *testing.T, h http.Handler, path string) int {
+// iconFileKept: the old code's icon file an address names ("/icons/a.png") is still in dir's icons folder.
+func iconFileKept(t *testing.T, dir, url string) bool {
 	t.Helper()
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-	return w.Code
+	_, err := os.Stat(filepath.Join(dir, "icons", filepath.Base(url)))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return err == nil
 }
 
 func TestDeleteKeepsAFileAnotherIconShares(t *testing.T) {
-	router, db := setupTestRouter(t)
+	dir := t.TempDir()
+	_, router, db := setupTestRouterInDir(t, dir)
 	c := newClient(t, router)
 	seedIconRows(t, db)
 	id, url := uploadedID(t, uploadIconForm(t, c, "shared.png", pngBytes(t), map[string]string{"categoryId": "mine"}))
@@ -105,14 +109,14 @@ func TestDeleteKeepsAFileAnotherIconShares(t *testing.T) {
 	if code, b := c.do("DELETE", "/api/icons/"+id, nil); code != 200 {
 		t.Fatalf("delete first: %d %v", code, b)
 	}
-	if got := served(t, router, url); got != 200 {
-		t.Fatalf("shared file removed while another icon uses it: %d", got)
+	if !iconFileKept(t, dir, url) {
+		t.Fatalf("shared file removed while another icon uses it")
 	}
 	if code, b := c.do("DELETE", "/api/icons/twin", nil); code != 200 {
 		t.Fatalf("delete twin: %d %v", code, b)
 	}
-	if got := served(t, router, url); got != http.StatusNotFound {
-		t.Fatalf("last user deleted, file kept: %d", got)
+	if iconFileKept(t, dir, url) {
+		t.Fatalf("last user deleted, file kept")
 	}
 }
 

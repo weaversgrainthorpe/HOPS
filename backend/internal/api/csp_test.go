@@ -95,10 +95,10 @@ func TestSecurityHeadersOnRepresentativeRoutes(t *testing.T) {
 	}
 }
 
-// Uploaded assets keep the stricter sandbox CSP.
+// Built-in assets keep the stricter sandbox CSP, even on a 404. (Pictures of yours, /pictures/: TestServePictures.)
 func TestAssetRoutesKeepSandboxCSP(t *testing.T) {
 	_, h, _ := setupTestRouterInDir(t, t.TempDir())
-	for _, p := range []string{"/icons/x.svg", "/backgrounds/x.png", "/presets/x.png", "/api/icons/dashboard/x.svg"} {
+	for _, p := range []string{"/presets/x.png", "/api/icons/dashboard/x.svg"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
 		csp := w.Header().Get("Content-Security-Policy")

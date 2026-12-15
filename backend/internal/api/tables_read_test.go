@@ -566,6 +566,26 @@ INSERT INTO icons (picture_sha256, name, category_id, added_by, added_at) VALUES
 	}
 }
 
+// Phase 3.11 b1: HOPS's old /icons/ and /backgrounds/ addresses are gone. Every picture of yours is served from
+// /pictures/<sha256>.<ext>, and nothing HOPS sends names the old addresses, so a file left in the old folders (a dev
+// build keeps them for the code not yet moved over) is never served as a picture: the address is the page's own.
+func TestOldPictureFoldersAreNotServed(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	for _, f := range []struct{ dir, name, path string }{{"icons", "old.png", "/icons/old.png"}, {"backgrounds", "old.png", "/backgrounds/old.png"}} {
+		if err := os.MkdirAll(filepath.Join(r.config.DataDir, f.dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(r.config.DataDir, f.dir, f.name), pngBytes(t), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, f.path, nil))
+		if ct := w.Header().Get("Content-Type"); strings.HasPrefix(ct, "image/") || bytes.Equal(w.Body.Bytes(), pngBytes(t)) {
+			t.Fatalf("%s was served as a picture: %d %s", f.path, w.Code, ct)
+		}
+	}
+}
+
 // A background of yours is served too; deleting it leaves its file for the backup that uses it, and its address
 // answers not found again.
 func TestServePicturesOnlyWhileAnIconOrBackgroundUsesIt(t *testing.T) {
