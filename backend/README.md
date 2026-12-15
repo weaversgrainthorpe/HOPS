@@ -139,7 +139,7 @@ Mutation methods (POST/PUT/PATCH/DELETE) on protected routes require both:
 | `POST` | `/api/auth/change-password` | Change admin password; clears the `must_change_password` flag |
 | `POST` | `/api/dashboards` | Create a dashboard `{name, path}` |
 | `PUT` | `/api/dashboards/order` | Reorder dashboards `{order: [ids]}` |
-| `PUT` | `/api/dashboards/{id}` | Save one dashboard `{schema: 3, layoutVersion: 3, dashboard, revision, settings?}`: `dashboard` and `revision` as `GET /api/config/dashboard/{id}` gives them, with your changes made to `dashboard` (409 when changed elsewhere, or when `layoutVersion` isn't this HOPS's); `settings` holds changes to its own setting overrides (an absent one is unchanged, null resets one) |
+| `PUT` | `/api/dashboards/{id}` | Save one dashboard `{format: 1, dashboard, revision}`: `format`, `dashboard` and `revision` as `GET /api/config/dashboard/{id}` gives them, with your changes made to `dashboard`; its own setting overrides are in `dashboard.settings` (a setting left out follows the global one). 409 when it was changed elsewhere, or when `format` isn't this HOPS's |
 | `DELETE` | `/api/dashboards/{id}?revision=n` | Delete one dashboard |
 | `POST` | `/api/dashboards/delete` | Delete several dashboards at once, all or none `{dashboards: [{id, revision}]}` |
 | `GET` | `/api/dashboards/{id}/settings` | Per-dashboard setting overrides |

@@ -3,10 +3,11 @@ package api
 import (
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // backend/README.md's row for PUT /api/dashboards/{id} is where the CHANGELOG sends scripts that used the
@@ -31,18 +32,25 @@ func TestReadmeDashboardPutWorksAsWritten(t *testing.T) {
 		t.Fatalf("the README row shows no body: %s", row)
 	}
 
-	router, db := setupOldHarnessForB5e(t)
+	router, db := setupTestRouter(t)
 	c := newClient(t, router)
-	seedOldForB5e(t, db)
+	seed(t, db)
 	code, one := c.do("GET", "/api/config/dashboard/d1", nil)
 	if code != 200 {
 		t.Fatalf("GET /api/config/dashboard/d1: %d %v", code, one)
 	}
-	// What each named field holds, as the README says to fill it.
+	// What each named field holds, as the README says to fill it: the dashboard with a change made to its own
+	// setting overrides (its settings).
+	d, _ := one["dashboard"].(map[string]interface{})
+	own, _ := d["settings"].(map[string]interface{})
+	if own == nil {
+		own = map[string]interface{}{}
+	}
+	own["statusCheckIntervalMinutes"] = 9
+	d["settings"] = own
 	values := map[string]interface{}{
-		"dashboard": one["dashboard"],
+		"dashboard": d,
 		"revision":  one["revision"],
-		"settings":  map[string]interface{}{"statusCheckIntervalMinutes": 9},
 	}
 	body := map[string]interface{}{}
 	for _, f := range strings.Split(m[1], ",") {
@@ -51,10 +59,10 @@ func TestReadmeDashboardPutWorksAsWritten(t *testing.T) {
 		name = strings.TrimSuffix(strings.TrimSpace(name), "?")
 		if hasLit {
 			lit = strings.TrimSpace(lit)
-			if lit != "3" {
-				t.Fatalf("the README row gives %s the value %q; this test knows only 3", name, lit)
+			if name != "format" || lit != strconv.Itoa(store.ReadFormat) {
+				t.Fatalf("the README row gives %s the value %q; it must give format this HOPS's %d", name, lit, store.ReadFormat)
 			}
-			body[name] = 3
+			body[name] = store.ReadFormat
 			continue
 		}
 		v, ok := values[name]
@@ -62,9 +70,6 @@ func TestReadmeDashboardPutWorksAsWritten(t *testing.T) {
 			t.Fatalf("the README row names a field this test can't fill: %q", name)
 		}
 		body[name] = v
-	}
-	if configdoc.LayoutVersion != 3 {
-		t.Fatalf("LayoutVersion is %d: the README row's layoutVersion: 3 must follow it", configdoc.LayoutVersion)
 	}
 	code, resp := c.do("PUT", "/api/dashboards/d1", body)
 	if code != 200 {
