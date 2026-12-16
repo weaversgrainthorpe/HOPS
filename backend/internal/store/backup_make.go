@@ -18,6 +18,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
@@ -598,7 +599,8 @@ func (e *damagedFile) Unwrap() error { return e.err }
 var errTooLarge = errors.New("larger than the limit")
 
 // SweepBackupTemps removes what a stopped backup, download or upload left in the backups folder (HOPS's own
-// temporary files, this HOPS's and a released HOPS's: ownBackupTemps), and what a stopped restore's staging left in the data folder (sweepRestoreStaging).
+// temporary files, this HOPS's and a released HOPS's: ownTemps), and what a stopped restore left in the data folder
+// (sweepRestoreStaging).
 // What it couldn't remove is a fact (TempsLeft: Settings › Backups and a notice say it) and is returned, for the log;
 // a sweep that removes them all clears it.
 func (s *BackupService) SweepBackupTemps() error {
@@ -628,31 +630,29 @@ func tempsLeftWords(backups, restore error) string {
 		"They take room but change nothing; HOPS tries again when it next starts. If this stays, " + plainerr.DataFolderCheck
 }
 
-// sweepRestoreStaging removes what a restore stopped while it was being got ready (StageRestore) left in the data
-// folder: the file it unpacks the backup into and what SQLite keeps beside it (stagingFiles). Only when no restore
-// waits: hops.db.restore-pending, a restore that waits, is never touched. (At a start none waits by then: the start
-// applies it, or sets it aside, before the sweep; a staging the admin starts later clears these files itself.)
+// sweepRestoreStaging removes what a stopped restore left in the data folder: HOPS's own temporary files there
+// (ownTemps: a journal being written, never read, so it goes whatever else is there), and what a restore stopped while
+// it was being got ready (StageRestore) left: the file it unpacks the backup into and what SQLite keeps beside it
+// (stagingFiles). Those only when no restore waits: hops.db.restore-pending, a restore that waits, is never touched.
+// (At a start none waits by then: the start applies it, or sets it aside, before the sweep, and its recovery is done;
+// a staging the admin starts later clears these files itself.)
 func (s *BackupService) sweepRestoreStaging() error {
-	pending := s.PendingRestorePath()
-	if _, err := os.Lstat(pending); err == nil {
-		return nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return failure("couldn't look for what an interrupted restore left in the data folder", "looking for a restore that waits", err)
-	}
+	paths, lookErr := sweptRestoreTemps(s.dataDir)
 	var failed []string
 	var errs []error
-	for _, p := range stagingFiles(pending) {
+	for _, p := range paths {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			failed = append(failed, filepath.Base(p))
 			errs = append(errs, err)
 		}
 	}
+	var removeErr error
 	if len(failed) > 0 {
-		return failure("couldn't remove the temporary files an interrupted restore left in the data folder. They take "+
+		removeErr = failure("couldn't remove the temporary files an interrupted restore left in the data folder. They take "+
 			"room but change nothing; HOPS tries again when it next starts",
 			"removing temporary files ("+strings.Join(failed, ", ")+")", errors.Join(errs...))
 	}
-	return nil
+	return errors.Join(lookErr, removeErr)
 }
 
 func (s *BackupService) sweepBackupTemps() error {
@@ -689,26 +689,38 @@ const (
 	uploadTempPrefix  = ".upload-"
 )
 
-// ownBackupTemps match the names of HOPS's own temporary files in the backups folder: this HOPS's, and those a
-// released HOPS (3.0, 3.1) made there. The start's sweep removes every one (sweepBackupTemps), so the upgrade's list
-// never names one (listUnknown: it would name a file the same start deletes); one the sweep can't remove is said
-// (TempsLeft). The one list of them: a new temporary file in the backups folder gets its name here.
-var ownBackupTemps = []string{
-	backupTempPrefix + "*",           // a backup being made or compared, the upgrade's work copy (upgradePrintWork)
-	archiveTempPrefix + "*",          // a download, or a damaged copy's work folder; 3.1's download
-	uploadTempPrefix + "*",           // Add from a file; 3.1's upload (a file, or a folder for a compressed one)
-	checkTempPrefix + "*",            // a backup unpacked for Check database
-	oldSafetyTempPrefix + "*",        // the safety backup before an upgrade, being made
-	".*" + oldImageRecord + "-*.tmp", // a backup's record of its pictures being written (that safety backup's; 3.1's)
-	oldNoticesFile + ".tmp",          // 3.1's backup notices being written
+// ownTemps match the names of HOPS's own temporary files, by the folder of the data folder they are in ("" the data
+// folder itself): this HOPS's, and those a released HOPS (3.0, 3.1) made. The one list of them: a new temporary file
+// gets its name here. The upgrade's list never names one (listUnknown, readPictureFolders, tidyOldFiles: it would
+// call HOPS's own file unknown, or name a file that is gone). The start's sweep removes those in the data folder
+// (sweepRestoreStaging) and the backups folder (sweepBackupTemps), and says one it can't remove (TempsLeft); those in
+// the old pictures folders and the attic, which only a released HOPS's data has, go with their folder (tidyOldFiles).
+var ownTemps = map[string][]string{
+	"": {filepath.Base(restoreswap.RestoreJournalTempPath(liveDBName))}, // a restore's journal being written; 3.1's too
+	BackupsFolder: {
+		backupTempPrefix + "*",           // a backup being made or compared, the upgrade's work copy (upgradePrintWork)
+		archiveTempPrefix + "*",          // a download, or a damaged copy's work folder; 3.1's download
+		uploadTempPrefix + "*",           // Add from a file; 3.1's upload (a file, or a folder for a compressed one)
+		checkTempPrefix + "*",            // a backup unpacked for Check database
+		oldSafetyTempPrefix + "*",        // the safety backup before an upgrade, being made
+		".*" + oldImageRecord + "-*.tmp", // a backup's record of its pictures being written (that safety backup's; 3.1's)
+		oldNoticesFile + ".tmp",          // 3.1's backup notices being written
+	},
+	oldIconsDir:       {".install-*.tmp"},               // 3.0/3.1: a picture being put in place
+	oldBackgroundsDir: {".install-*.tmp"},               // 3.0/3.1: a picture being put in place
+	oldAtticDir:       {"." + oldAtticIndex + "-*.tmp"}, // 3.0/3.1: the attic's list being written
 }
 
-// isOwnBackupTemp: name, in the backups folder, is one of HOPS's own temporary files (ownBackupTemps).
-func isOwnBackupTemp(name string) bool {
-	for _, p := range ownBackupTemps {
+// isOwnTemp: name, in folder of the data folder ("" the data folder itself), is one of HOPS's own temporary files
+// (ownTemps).
+func isOwnTemp(folder, name string) bool {
+	for _, p := range ownTemps[folder] {
 		if ok, err := path.Match(p, name); err == nil && ok { // the patterns are fixed: TestOwnBackupTempPatternsAreValid
 			return true
 		}
 	}
 	return false
 }
+
+// isOwnBackupTemp: name, in the backups folder, is one of HOPS's own temporary files (ownTemps).
+func isOwnBackupTemp(name string) bool { return isOwnTemp(BackupsFolder, name) }

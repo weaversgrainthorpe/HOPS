@@ -299,7 +299,8 @@ func (df *DataFolder) readBackgroundsList() error {
 }
 
 // readPictureFolders fingerprints every file in icons/ and backgrounds/ (a folder inside them isn't a
-// picture: listed, never read as one).
+// picture: listed, never read as one). A released HOPS's own temporary file there (ownTemps) isn't a picture either:
+// never read, never listed, and removed with its folder (tidyOldFiles).
 func (df *DataFolder) readPictureFolders() error {
 	for _, d := range []struct {
 		dir   string
@@ -311,6 +312,9 @@ func (df *DataFolder) readPictureFolders() error {
 		}
 		for _, e := range entries {
 			rel := d.dir + "/" + e.Name()
+			if e.Type().IsRegular() && isOwnTemp(d.dir, e.Name()) {
+				continue
+			}
 			if !e.Type().IsRegular() {
 				df.note(Change{Kind: ChangeFileNotKept, Field: d.dir, Old: e.Name(), Reason: reasonNotAFile})
 				continue
@@ -525,15 +529,14 @@ var releasedNoticeFields = map[string]bool{"restore": true, "ceiling": true, "re
 // releasedTopNames are the names a released HOPS keeps at the top of its data folder: what this phase reads,
 // the database and its SQLite files, the safe-mode port file (a named exception) and a restore's working files
 // (left where they are: a restore staged by the old HOPS is applied by the restore code). pictures/ is read
-// on its own (readNewPictures); what a stopped restore's staging left (hops.db.restore-pending.tmp and SQLite's files
-// beside it) is swept by this start (sweptStagingNames).
+// on its own (readNewPictures); what a stopped restore left (a journal being written, hops.db.restore-pending.tmp and
+// SQLite's files beside it) is swept by this start (sweptStagingNames).
 var releasedTopNames = map[string]bool{
 	"hops.db": true, "hops.db-wal": true, "hops.db-shm": true, "hops.db-journal": true,
 	oldBackgroundsList: true, oldIconsDir: true, oldBackgroundsDir: true, oldAtticDir: true, oldBackupsDir: true,
 	".last-port":              true, // and HOPS's own copies' temporary files (outsideTempPrefix); pictures/ is read on its own
 	"hops.db.restore-pending": true, "hops.db.restore-pending.restore-images": true,
 	"hops.db.restore-failed": true, "hops.db.pre-apply": true, "hops.db.restore-journal": true,
-	"hops.db.restore-journal.tmp": true,
 }
 
 // newPicturesDir is the new form's pictures folder. No released HOPS wrote it, so in old data it holds only what
@@ -629,8 +632,9 @@ const notCarriedMany = 10
 // listUnknown lists by name every file or folder in the parts of the data folder this phase reads that no
 // released HOPS wrote there (a 3.2 build's backup marks and compressed backups, a file put there by hand, a
 // leftover): it isn't carried, and that is said (R2), one line each, or one line for many. HOPS's own temporary
-// files that this start's sweep removes (isOwnBackupTemp, sweptStagingNames) are never listed: the line would name a
-// file that is gone; one the sweep can't remove is said by the sweep (TempsLeft).
+// files are never listed (ownTemps): those this start's sweep removes (isOwnBackupTemp, sweptStagingNames) would be
+// named after they are gone, and one the sweep can't remove is said by the sweep (TempsLeft); those in the attic go
+// with it.
 func (df *DataFolder) listUnknown() error {
 	swept := sweptStagingNames(df.dir)
 	known := map[string]bool{}
@@ -650,7 +654,8 @@ func (df *DataFolder) listUnknown() error {
 				(isDir(e) && (e.Name() == newPicturesDir || e.Name() == ReportsFolder))
 		}},
 		{oldAtticDir, func(e os.DirEntry) bool {
-			return (isDir(e) && (e.Name() == oldIconsDir || e.Name() == oldBackgroundsDir)) || e.Name() == oldAtticIndex
+			return (isDir(e) && (e.Name() == oldIconsDir || e.Name() == oldBackgroundsDir)) || e.Name() == oldAtticIndex ||
+				(e.Type().IsRegular() && isOwnTemp(oldAtticDir, e.Name()))
 		}},
 		{oldBackupsDir, func(e os.DirEntry) bool {
 			n := e.Name()

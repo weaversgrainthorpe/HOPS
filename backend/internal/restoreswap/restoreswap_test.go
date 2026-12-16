@@ -568,3 +568,46 @@ func TestLstatFailureIsNotAbsence(t *testing.T) {
 		t.Errorf("moveAsideBack with nothing moved aside = %v, want nil", err)
 	}
 }
+
+// Phase 3.12 b6d: the journal is written to a temporary file and renamed over the journal in one step
+// (writeJournal), so a temporary file a crash left was never the journal: the next start's recovery goes by the
+// journal alone, whatever the temporary file holds (it only ever writes a new one over it); what is left is the
+// start's sweep's (the store's SweepBackupTemps), which runs after the recovery.
+func TestARestoreJournalTempLeftByACrashChangesNothingInTheRecovery(t *testing.T) {
+	for _, step := range []string{"journal", "aside", "rename-in", "mark-applied", "cleanup"} {
+		t.Run(step, func(t *testing.T) {
+			dbPath := restoreFixture(t)
+			crashAfter = func(s string) bool { return s == step }
+			if _, err := recoverAndApply(dbPath); !errors.Is(err, ErrSimulatedCrash) {
+				t.Fatalf("no crash at %s: %v", step, err)
+			}
+			crashAfter = nil
+			tmp := RestoreJournalTempPath(dbPath)
+			if err := os.WriteFile(tmp, []byte(`{"stageSha256":"0000","state":"appl`), 0o600); err != nil { // a write cut short
+				t.Fatal(err)
+			}
+			res, err := recoverAndApply(dbPath)
+			if err != nil {
+				t.Fatalf("restart after a crash at %s: %v", step, err)
+			}
+			want := map[string]Outcome{"journal": OutcomeUndone, "aside": OutcomeUndone, "rename-in": OutcomeRecoveredApplied,
+				"mark-applied": OutcomeRecoveredApplied, "cleanup": OutcomeNone}[step]
+			if res.Outcome != want {
+				t.Fatalf("outcome %v, want %v (as with no temporary file: TestRestoreCrashAfterEachStep)", res.Outcome, want)
+			}
+			val := map[Outcome]string{OutcomeUndone: "current-in-wal", OutcomeRecoveredApplied: "restored", OutcomeNone: "restored"}[want]
+			if v := configValue(t, dbPath); !strings.Contains(v, val) {
+				t.Fatalf("data %q, want %q", v, val)
+			}
+			if _, err := os.Stat(dbPath + restoreJournalSuffix); !os.IsNotExist(err) {
+				t.Fatal("journal left behind")
+			}
+		})
+	}
+}
+
+func TestTheRestoreJournalsTempIsBesideTheJournal(t *testing.T) {
+	if got := RestoreJournalTempPath("/d/hops.db"); got != RestoreJournalPath("/d/hops.db")+".tmp" {
+		t.Fatal(got)
+	}
+}

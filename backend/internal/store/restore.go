@@ -95,16 +95,30 @@ func stagingFiles(pending string) []string {
 	return []string{tmp, tmp + "-journal", tmp + "-wal", tmp + "-shm"}
 }
 
-// sweptStagingNames are the names, in the data folder dir, of what the start's sweep removes for a restore stopped
-// while it was being got ready (stagingFiles, sweepRestoreStaging): none while a restore waits, or when that can't be
-// told, as the sweep then leaves them. The upgrade's list never names these (listUnknown).
-func sweptStagingNames(dir string) map[string]bool {
-	pending := restoreswap.PendingRestorePath(LiveDBPath(dir))
-	if _, err := os.Lstat(pending); !errors.Is(err, fs.ErrNotExist) {
-		return nil
+// sweptRestoreTemps are the files, in the data folder dir, that the start's sweep removes for a stopped restore
+// (sweepRestoreStaging): HOPS's own temporary files there (ownTemps), and what a restore stopped while it was being
+// got ready left (stagingFiles), those only when no restore waits. err: whether a restore waits can't be told; the
+// staging files are then left (and that is said by the sweep).
+func sweptRestoreTemps(dir string) ([]string, error) {
+	var paths []string
+	for _, p := range ownTemps[""] {
+		paths = append(paths, filepath.Join(dir, p)) // fixed names, no pattern: TestOwnBackupTempPatternsAreValid
 	}
+	pending := restoreswap.PendingRestorePath(LiveDBPath(dir))
+	if _, err := os.Lstat(pending); err == nil {
+		return paths, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return paths, failure("couldn't look for what an interrupted restore left in the data folder", "looking for a restore that waits", err)
+	}
+	return append(paths, stagingFiles(pending)...), nil
+}
+
+// sweptStagingNames are the names, in the data folder dir, of what the start's sweep removes for a stopped restore
+// (sweptRestoreTemps). The upgrade's list never names these (listUnknown).
+func sweptStagingNames(dir string) map[string]bool {
+	paths, _ := sweptRestoreTemps(dir) // can't tell whether a restore waits: the sweep leaves the staging files, and says so
 	names := map[string]bool{}
-	for _, p := range stagingFiles(pending) {
+	for _, p := range paths {
 		names[filepath.Base(p)] = true
 	}
 	return names

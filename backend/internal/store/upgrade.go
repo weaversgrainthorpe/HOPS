@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -1019,10 +1020,10 @@ func tidyOldFiles(ctx context.Context, q querier, dir string, read *DataFolder, 
 				return err
 			}
 			switch {
-			case v.reason == "-" && read == nil && rel != oldAtticDir+"/"+oldAtticIndex:
+			case v.reason == "-" && read == nil && rel != oldAtticDir+"/"+oldAtticIndex && !isOwnTemp(path.Dir(rel), d.Name()):
 				// A file HOPS keeps no picture of, met by a later start (a picture or not): 2.3 may have listed it as
 				// not kept, or it may have come after; HOPS can't tell, so it is kept and listed (review r2, N4). Only
-				// HOPS's own list of deleted pictures goes unsaid.
+				// HOPS's own list of deleted pictures, and a released HOPS's own temporary file (ownTemps), go unsaid.
 				kept(rel, "", reasonUnsure, "HOPS keeps no picture with these bytes")
 			case v.reason != "" && v.reason != "-":
 				kept(rel, newPicturesDir+"/"+sha, v.reason, v.cause)

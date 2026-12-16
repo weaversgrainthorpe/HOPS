@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path"
@@ -11,7 +12,7 @@ import (
 )
 
 // ownTempsLeft are HOPS's own temporary files a stopped HOPS (3.1, or this one) can leave in the backups folder of a
-// data folder an upgrade reads: the start's sweep removes every one (ownBackupTemps).
+// data folder an upgrade reads: the start's sweep removes every one (ownTemps).
 var ownTempsLeft = []string{
 	".upload-1.tmp", ".download-2.tmp", // 3.1's (and this HOPS's) upload and download
 	".b.db.images.json-3.tmp",          // 3.1's record of a backup's pictures, being written
@@ -112,11 +113,28 @@ func TestStagingFilesBesideARestoreThatWaitsAreNotHidden(t *testing.T) {
 	}
 }
 
-// Every name of HOPS's own temporary files is a pattern path.Match can use (a bad one would match nothing).
+// Every name of HOPS's own temporary files is a pattern path.Match can use (a bad one would match nothing); those
+// in the data folder itself are plain names (the sweep removes them by name: sweptRestoreTemps).
 func TestOwnBackupTempPatternsAreValid(t *testing.T) {
-	for _, p := range ownBackupTemps {
-		if _, err := path.Match(p, ""); errors.Is(err, path.ErrBadPattern) {
-			t.Errorf("%q: %v", p, err)
+	for folder, patterns := range ownTemps {
+		for _, p := range patterns {
+			if _, err := path.Match(p, ""); errors.Is(err, path.ErrBadPattern) {
+				t.Errorf("%s: %q: %v", folder, p, err)
+			}
+			if folder == "" && strings.ContainsAny(p, `*?[\`) {
+				t.Errorf("%q in the data folder is a pattern, not a name", p)
+			}
+		}
+	}
+	for _, rel := range releasedFolderTemps {
+		if !isOwnTemp(folderOf(rel), path.Base(rel)) {
+			t.Errorf("%s isn't one of HOPS's own temporary files", rel)
+		}
+	}
+	for _, rel := range []string{"icons/notes.txt", "icons/.install.png", "attic/index.json", "attic/icons/.index.json-1.tmp",
+		"hops.db.restore-journal", "hops.db"} {
+		if isOwnTemp(folderOf(rel), path.Base(rel)) {
+			t.Errorf("%s is taken for a temporary file", rel)
 		}
 	}
 	for _, n := range ownTempsLeft {
@@ -129,4 +147,93 @@ func TestOwnBackupTempPatternsAreValid(t *testing.T) {
 			t.Errorf("%s is taken for a temporary file", n)
 		}
 	}
+}
+
+// releasedFolderTemps are the temporary files 3.0 and 3.1 made in their pictures folders and the attic (a picture
+// being put in place, the attic's list being written), and the restore journal's at the top of the data folder: a
+// stopped 3.x left them, and they are HOPS's own.
+var releasedFolderTemps = []string{"icons/.install-1.tmp", "backgrounds/.install-2.tmp", "attic/.index.json-3.tmp",
+	"hops.db.restore-journal.tmp"}
+
+// Phase 3.12 b6d (R29 accuracy): the upgrade never lists a temporary file HOPS itself made (it would call HOPS's own
+// file unknown, or a picture not kept): those in the old pictures folders and the attic go with their folder, and the
+// restore journal's is removed by the start's sweep. A file there that isn't HOPS's is listed exactly as before.
+func TestTheUpgradeNeverListsReleasedHOPSsOwnTemporaryFiles(t *testing.T) {
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	for _, rel := range releasedFolderTemps {
+		in.put(rel, []byte("left"))
+	}
+	in.put("icons/notes.txt", []byte("mine"))
+	in.put("attic/junk", []byte("mine"))
+	in.mustUpgrade()
+	var all []string
+	for _, c := range storedChanges(t, in.db) {
+		all = append(all, c.Kind+": "+c.Words()+" ("+c.Detail()+")")
+	}
+	got := strings.Join(all, "\n")
+	for _, rel := range releasedFolderTemps {
+		if strings.Contains(got, path.Base(rel)) {
+			t.Errorf("the list names %s, HOPS's own temporary file:\n%s", rel, got)
+		}
+	}
+	if !listedWith(t, in.db, "HOPS's data folder: a file that isn't a picture in HOPS's old icons folder wasn't kept", "notes.txt") ||
+		!listedWith(t, in.db, "a file in the folder of deleted pictures HOPS kept for backups isn't one HOPS knows, so HOPS "+
+			"doesn't use it; HOPS removes it with that folder", "junk") {
+		t.Fatalf("a file that isn't HOPS's isn't listed as before:\n%s", got)
+	}
+	for _, rel := range releasedFolderTemps[:3] {
+		if in.exists(rel) {
+			t.Errorf("%s wasn't removed with its folder", rel)
+		}
+	}
+	s := SharedBackups(in.db, in.dir)
+	if err := s.SweepBackupTemps(); err != nil || s.Facts().TempsLeft != nil {
+		t.Fatalf("the sweep: %v %+v", err, s.Facts().TempsLeft)
+	}
+	if in.exists(releasedFolderTemps[3]) {
+		t.Errorf("%s is still there after the sweep", releasedFolderTemps[3])
+	}
+}
+
+// An upgrade stopped after its commit tidies the old folders at a later start (tidyOldFiles with nothing read): a 3.x
+// temporary file still there goes with its folder unsaid, while a file HOPS can't be sure of is kept and listed.
+func TestAResumedTidyRemovesReleasedHOPSsOwnTemporaryFilesUnsaid(t *testing.T) {
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	upgradeStepForTest = func(s string, _ querier) error {
+		if s == stepCommit {
+			return errors.New("stopped")
+		}
+		return nil
+	}
+	t.Cleanup(func() { upgradeStepForTest = nil })
+	in.mustUpgrade()
+	upgradeStepForTest = nil
+	for _, rel := range releasedFolderTemps[:3] {
+		in.put(rel, []byte("left"))
+	}
+	in.mustUpgrade()
+	ns, err := ListNotices(context.Background(), in.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range ns {
+		for _, it := range n.Items {
+			if strings.Contains(it.Words, "can't tell whether it chose not to keep it") {
+				t.Errorf("a temporary file of HOPS's own is listed: %+v", it)
+			}
+		}
+	}
+	for _, rel := range releasedFolderTemps[:3] {
+		if in.exists(rel) {
+			t.Errorf("%s wasn't removed with its folder", rel)
+		}
+	}
+}
+
+// folderOf is the folder of the data folder rel is in ("" the data folder itself).
+func folderOf(rel string) string {
+	if d := path.Dir(rel); d != "." {
+		return d
+	}
+	return ""
 }

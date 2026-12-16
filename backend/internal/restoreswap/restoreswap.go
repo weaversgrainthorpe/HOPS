@@ -69,6 +69,11 @@ const restoreJournalSuffix = ".restore-journal"
 // is finished and tidied up).
 func RestoreJournalPath(dbPath string) string { return dbPath + restoreJournalSuffix }
 
+// RestoreJournalTempPath is where the journal is written before it is renamed over the journal in one step
+// (writeJournal): a leftover was never the journal, so nothing reads it; the start's sweep removes it, after the
+// recovery at start (the store's SweepBackupTemps).
+func RestoreJournalTempPath(dbPath string) string { return RestoreJournalPath(dbPath) + ".tmp" }
+
 type restoreJournal struct {
 	StageSHA256 string `json:"stageSha256"` // the staged file: proves hops.db IS the restored file
 	State       string `json:"state"`       // "moving" until the stage is in place, then "applied"
@@ -199,7 +204,7 @@ func RecoverAndApplyRestoreWith(dbPath string, prepare func(pending string) erro
 		return RestoreResult{}, setAside(fmt.Errorf("cannot read the staged restore: %w", err))
 	}
 	if err := writeJournal(dbPath, restoreJournal{StageSHA256: sum, State: "moving"}); err != nil {
-		os.Remove(dbPath + restoreJournalSuffix) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+		os.Remove(dbPath + restoreJournalSuffix) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged); a leftover temporary file (RestoreJournalTempPath) is removed by the start's sweep
 		return RestoreResult{}, setAside(fmt.Errorf("cannot start the restore: %w", err))
 	}
 	if crashed("journal") {
@@ -500,7 +505,7 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 
 func writeJournal(dbPath string, j restoreJournal) error {
 	raw, _ := json.Marshal(j)
-	tmp := dbPath + restoreJournalSuffix + ".tmp"
+	tmp := RestoreJournalTempPath(dbPath)
 	f, err := os.Create(tmp) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
 	if err != nil {
 		return err
