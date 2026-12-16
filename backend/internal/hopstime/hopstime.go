@@ -60,8 +60,8 @@ func StampMilli(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000Z07:00")
 }
 
-// storedLayouts are the forms a stored moment may be in, newest first. The ones without a zone are
-// SQLite's own (datetime('now'), CURRENT_TIMESTAMP), which are UTC.
+// storedLayouts are the forms a stored moment may be in (a released HOPS's data), newest first. The
+// ones without a zone are SQLite's own unmarked text, which is UTC.
 var storedLayouts = []string{
 	time.RFC3339Nano,
 	"2006-01-02 15:04:05.999999999Z07:00",
