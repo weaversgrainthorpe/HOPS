@@ -1,27 +1,24 @@
-// Package settings is the single source of truth for HOPS's admin-configurable
-// runtime settings — port, log level, trusted proxies, rate limits, upload
-// caps, status-check interval and timeouts, session lifetime, and HTTP server
-// timeouts. Values are persisted in the app_settings DB table and exposed
-// through typed accessors. Subscribers can be notified on change for settings
-// that take effect live (rate limiter, status checker, etc.); other settings
-// require a restart and are documented as such in their Definition.
+// Package settings is the one list of HOPS's admin-configurable runtime
+// settings — port, log level, trusted proxies, rate limits, upload caps,
+// status-check interval and timeouts, session lifetime, and HTTP server
+// timeouts: each setting's key, kind, default, range and words (Definitions),
+// and the one check of a value (CheckValue). It touches no database: the
+// store keeps the values (store.LiveSettings, the one settings row of hops.db),
+// and the upgrade reads an older release's app_settings table by these
+// definitions.
 //
-// This package replaces the previous LOG_LEVEL and HOPS_TRUSTED_PROXIES
-// environment variables and the --port CLI flag, which were dropped in v1.6.0
-// in favour of GUI configuration via /api/settings.
+// Every setting is GUI-set (Settings): the LOG_LEVEL and HOPS_TRUSTED_PROXIES
+// environment variables and the --port CLI flag were dropped in v1.6.0.
 package settings
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -232,8 +229,8 @@ var Definitions = []Definition{
 	// Upload limits: the largest file each upload accepts. Shown and
 	// typed in MB in the admin UI. The ceilings are sized for the Pi Zero
 	// tenet, because import reads the whole file into memory; the floor is
-	// 1 MB. A stored value outside the bounds is clamped on load (see
-	// clampOnLoad) and reported through Adjustments. Pictures inside an
+	// 1 MB. A stored value outside the bounds is never used quietly: the
+	// store says so (store.Settings.Unusable). Pictures inside an
 	// import or an uploaded backup are limited by the background and icon
 	// ceilings (Max), not by these settings (api.archivedPictureLimit).
 	{
@@ -267,8 +264,8 @@ var Definitions = []Definition{
 	},
 	// Backup retention: one number (Task 172; since Task 187, how many
 	// backups that aren't pinned HOPS keeps). The bounds are 3.1's "Never
-	// keep more than" range; 3.0/3.1's three settings are moved to it once
-	// (moveRetention).
+	// keep more than" range; the upgrade from 3.0/3.1 sets it from their
+	// three settings (OldBackupNumber).
 	{
 		Key: KeyBackupCount, Type: "int", Default: "100",
 		Description: "How many backups HOPS keeps, not counting pinned ones. Pin a backup on Settings › Backups to keep it until " +
@@ -435,437 +432,6 @@ var defByKey = func() map[string]Definition {
 	}
 	return m
 }()
-
-// Service holds the in-memory cache of settings and notifies subscribers when
-// a value changes. The cache is loaded from the DB on construction and kept in
-// sync on every Set; reads are O(1) and lock-cheap.
-type Service struct {
-	db        *sql.DB
-	mu        sync.RWMutex
-	cache     map[string]string
-	listeners map[string][]func(value string)
-	// adjusted maps a key to the out-of-range value stored for it, for each
-	// setting clamped on load. The clamp is not written back, so the admin is
-	// told (Adjustments) until they save the setting themselves.
-	adjusted map[string]string
-	// moves is what the one-time default move changed, read
-	// back from settings_once on every start so the notice can be shown
-	// until it is dismissed.
-	moves []DefaultMove
-	// backupMove is what the one-time move to one backup number did (Task 172).
-	backupMove BackupCountMove
-}
-
-// DefaultMove is a setting that was still at its previous default and was
-// moved to the new one. From and To are byte counts.
-type DefaultMove struct {
-	Key  string `json:"key"`
-	From int    `json:"from"`
-	To   int    `json:"to"`
-}
-
-// previousDefaults lists, per setting, the default an older build seeded
-// (v2.2.1 and earlier v3 builds). A stored value exactly equal to it has
-// never been changed, so it moves to the new default once.
-// Import stays 50 MB, so it is not listed.
-var previousDefaults = []struct {
-	Key  string
-	From int
-}{
-	{KeyUploadMaxBytesBackground, 50 * MB},
-	{KeyUploadMaxBytesIcon, 8 * MB},
-}
-
-// defaultMoveID marks, in settings_once, that the upload-default move has
-// run on this database. It runs once: an admin who later chooses the old
-// value on purpose keeps it.
-const defaultMoveID = "upload-defaults-v3"
-
-// New constructs a Service: ensures the app_settings table is seeded with
-// defaults for any missing keys, then loads every value into the cache.
-// runMigrations must already have created the app_settings table.
-func New(db *sql.DB) (*Service, error) {
-	s := &Service{
-		db:        db,
-		cache:     make(map[string]string, len(Definitions)),
-		listeners: make(map[string][]func(string)),
-		adjusted:  make(map[string]string),
-	}
-	if err := s.seedAndLoad(); err != nil {
-		return nil, fmt.Errorf("settings init: %w", err)
-	}
-	return s, nil
-}
-
-func (s *Service) seedAndLoad() error {
-	// Move untouched old defaults first (before seeding, so a fresh
-	// install's rows are never mistaken for an old install's).
-	if err := s.moveOldDefaults(); err != nil {
-		return fmt.Errorf("move old defaults: %w", err)
-	}
-	// The three backup settings become one (Task 172); after moveOldDefaults,
-	// which makes settings_once.
-	if err := s.moveRetention(); err != nil {
-		return fmt.Errorf("move the backup settings: %w", err)
-	}
-	// "Animations" was a bool; keep the saved choice (true → on,
-	// false → off). Idempotent, so it runs on every start.
-	for from, to := range map[string]string{"true": AnimationsOn, "false": AnimationsOff} {
-		if _, err := s.db.Exec(
-			`UPDATE app_settings SET value = ?, updated_at = `+hopstime.SQLNow+` WHERE key = ? AND value = ?`,
-			to, KeyDisplayAnimations, from,
-		); err != nil {
-			return fmt.Errorf("migrate %q: %w", KeyDisplayAnimations, err)
-		}
-	}
-	// Insert any missing defaults idempotently.
-	for _, d := range Definitions {
-		if _, err := s.db.Exec(
-			"INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)",
-			d.Key, d.Default,
-		); err != nil {
-			return fmt.Errorf("seed %q: %w", d.Key, err)
-		}
-	}
-	// Load every row into the cache.
-	rows, err := s.db.Query("SELECT key, value FROM app_settings")
-	if err != nil {
-		return fmt.Errorf("load: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
-			return err
-		}
-		if _, known := defByKey[k]; !known {
-			continue // a stored key no definition knows is ignored: never listed, never an error
-		}
-		s.cache[k] = s.clampOnLoad(k, v)
-	}
-	return rows.Err()
-}
-
-// moveOldDefaults runs the one-time default move: each setting in
-// previousDefaults whose stored value is exactly its previous default goes to
-// the current default. The changed values and the record of what moved (for
-// the notice) are written in one transaction, so a move is never made
-// without its notice, nor recorded without being made. Later starts only
-// read the record back.
-func (s *Service) moveOldDefaults() error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS settings_once (
-		id         TEXT PRIMARY KEY,
-		detail     TEXT NOT NULL DEFAULT '[]',
-		applied_at DATETIME DEFAULT ` + hopstime.SQLNowDefault + `
-	)`); err != nil {
-		return err
-	}
-	var detail string
-	err = tx.QueryRow(`SELECT detail FROM settings_once WHERE id = ?`, defaultMoveID).Scan(&detail)
-	switch {
-	case err == nil:
-		if err := json.Unmarshal([]byte(detail), &s.moves); err != nil {
-			return fmt.Errorf("read the record of moved defaults: %w", err)
-		}
-		return tx.Commit()
-	case err != sql.ErrNoRows:
-		return err
-	}
-	moves := []DefaultMove{}
-	for _, p := range previousDefaults {
-		to, err := strconv.Atoi(defByKey[p.Key].Default)
-		if err != nil {
-			return fmt.Errorf("default of %q: %w", p.Key, err)
-		}
-		res, err := tx.Exec(
-			`UPDATE app_settings SET value = ?, updated_at = `+hopstime.SQLNow+` WHERE key = ? AND value = ?`,
-			strconv.Itoa(to), p.Key, strconv.Itoa(p.From))
-		if err != nil {
-			return fmt.Errorf("move %q: %w", p.Key, err)
-		}
-		if n, err := res.RowsAffected(); err != nil {
-			return err
-		} else if n > 0 {
-			moves = append(moves, DefaultMove{Key: p.Key, From: p.From, To: to})
-		}
-	}
-	b, err := json.Marshal(moves)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`INSERT INTO settings_once (id, detail) VALUES (?, ?)`, defaultMoveID, string(b)); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	for _, m := range moves {
-		slog.Info("setting was at its previous default; moved to the new default",
-			"component", "settings", "key", m.Key, "from", m.From, "to", m.To)
-	}
-	s.moves = moves
-	return nil
-}
-
-// DefaultMoves returns the settings the one-time default move changed on this
-// database (empty when nothing was at an old default).
-func (s *Service) DefaultMoves() []DefaultMove {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return append([]DefaultMove(nil), s.moves...)
-}
-
-// clampOnLoad brings a stored byte-size setting that is outside its bounds
-// (e.g. a limit saved under an older, higher ceiling) back inside them, and a
-// stored choice that is not one of an enum's to its default, and records the
-// stored value so the admin UI can say what was changed.
-func (s *Service) clampOnLoad(key, value string) string {
-	def, ok := defByKey[key]
-	if !ok {
-		return value
-	}
-	// A stored choice this HOPS doesn't offer (saved by a newer or older HOPS) is used as the
-	// default, and reported the same way, until the admin saves the setting.
-	if def.Type == "enum" && len(def.Enum) > 0 && !slices.Contains(def.Enum, value) {
-		s.adjusted[key] = value
-		slog.Warn("stored setting is not one of its choices; using the default until it is saved",
-			"component", "settings", "key", key, "stored", value, "using", def.Default)
-		return def.Default
-	}
-	// A stored value that can't be read at all (a hand-edited database, an old backup) would make
-	// GetInt/GetBool/GetStringList quietly use the default: use it openly and report it the same way
-	// (Task 162, L3).
-	if unreadableStored(def, value) {
-		s.adjusted[key] = value
-		slog.Warn("stored setting can't be read; using the default until it is saved",
-			"component", "settings", "key", key, "stored", value, "using", def.Default)
-		return def.Default
-	}
-	// Number of backups kept outside its range (a hand-edited database): never
-	// quietly brought inside it; the default is used and said, like an
-	// unreadable one (Task 172).
-	if key == KeyBackupCount {
-		if v, _ := strconv.Atoi(value); v < def.Min || v > def.Max {
-			s.adjusted[key] = value
-			slog.Warn("stored Number of backups kept is outside its range; using the default until it is saved",
-				"component", "settings", "stored", value, "using", def.Default)
-			return def.Default
-		}
-	}
-	if def.Type != "bytes" {
-		return value
-	}
-	v, err := strconv.Atoi(value)
-	if err != nil {
-		return value
-	}
-	clamped := v
-	if def.Max != 0 && v > def.Max {
-		clamped = def.Max
-	} else if def.Min != 0 && v < def.Min {
-		clamped = def.Min
-	}
-	if clamped == v {
-		return value
-	}
-	s.adjusted[key] = value
-	slog.Warn("stored setting outside its bounds; using the nearest allowed value until it is saved",
-		"component", "settings", "key", key, "stored", v, "using", clamped)
-	return strconv.Itoa(clamped)
-}
-
-// unreadableStored reports whether a stored value can't be parsed as its type
-// at all (not merely out of range): a number that isn't one, a bool that isn't
-// true/false, a list that isn't a JSON list of strings.
-func unreadableStored(def Definition, value string) bool {
-	switch def.Type {
-	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
-		_, err := strconv.Atoi(value)
-		return err != nil
-	case "bool":
-		_, err := strconv.ParseBool(value)
-		return err != nil
-	case "time_zone":
-		// Empty: nothing saved yet (the computer's zone is used). A name this HOPS doesn't know is
-		// reported like any unreadable value, and hopstime.Apply says it on every page (a notice).
-		return value != "" && !hopstime.Valid(value)
-	case "cidr_list":
-		if value == "" {
-			return false
-		}
-		var out []string
-		return json.Unmarshal([]byte(value), &out) != nil
-	}
-	return false
-}
-
-// Adjustments returns, for each setting clamped on load, the out-of-range
-// value that was stored. A key leaves the map when the setting is saved.
-func (s *Service) Adjustments() map[string]string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make(map[string]string, len(s.adjusted))
-	for k, v := range s.adjusted {
-		out[k] = v
-	}
-	return out
-}
-
-// Definition returns the definition for a key, or false if the key is unknown.
-func (s *Service) Definition(key string) (Definition, bool) {
-	d, ok := defByKey[key]
-	return d, ok
-}
-
-// AllDefinitions returns the full list of setting definitions in declaration
-// order. Used by the API to surface the schema to the admin UI.
-func (s *Service) AllDefinitions() []Definition {
-	return Definitions
-}
-
-// Get returns the cached raw string value for a key. Returns the empty string
-// if the key is unknown (which shouldn't happen — keys come from Definitions).
-func (s *Service) Get(key string) string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.cache[key]
-}
-
-// All returns a snapshot of every cached setting.
-func (s *Service) All() map[string]string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make(map[string]string, len(s.cache))
-	for k, v := range s.cache {
-		out[k] = v
-	}
-	return out
-}
-
-// ErrPersist: a valid value that couldn't be written to the database. Not the
-// user's mistake, so it is never shown as a refused value (Task 162, M1).
-var ErrPersist = errors.New("couldn't write the setting to the database")
-
-// Set validates, persists, and caches a new value for a key, then notifies
-// any subscribers. Returns an error if the key is unknown or the value fails
-// validation, or one wrapping ErrPersist if the database write failed.
-func (s *Service) Set(key, value string) error {
-	value, err := CheckValue(key, value)
-	if err != nil {
-		return err
-	}
-	if err := s.crossCheck(key, value); err != nil {
-		return err
-	}
-
-	s.mu.Lock()
-	if _, err := s.db.Exec(
-		"INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, "+hopstime.SQLNow+") "+
-			"ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-		key, value,
-	); err != nil {
-		s.mu.Unlock()
-		return fmt.Errorf("%w %q: %w", ErrPersist, key, err)
-	}
-	s.cache[key] = value
-	delete(s.adjusted, key)
-	listeners := append([]func(string){}, s.listeners[key]...)
-	s.mu.Unlock()
-
-	for _, fn := range listeners {
-		fn(value)
-	}
-	return nil
-}
-
-// Validate checks value against the definition for key without persisting it.
-// Returns an error for an unknown key or an invalid value.
-func (s *Service) Validate(key, value string) error {
-	value, err := CheckValue(key, value)
-	if err != nil {
-		return err
-	}
-	return s.crossCheck(key, value)
-}
-
-// crossCheck enforces rules between settings: syslog sending is never on
-// without a server.
-func (s *Service) crossCheck(key, value string) error {
-	switch key {
-	case KeySyslogEnabled:
-		if value == "true" {
-			if why := syslogsend.CheckEnable(s.Get(KeySyslogServer)); why != "" {
-				return errors.New(why)
-			}
-		}
-	case KeySyslogServer:
-		if value == "" && s.GetBool(KeySyslogEnabled) {
-			return errors.New("Sending is on, so it needs a server. Turn \"Send logs\" off first, or type a server.")
-		}
-	}
-	return nil
-}
-
-// Subscribe registers a callback that is invoked synchronously after every
-// successful Set for the given key. Use this for live-applied settings (rate
-// limiter, status checker, log level).
-func (s *Service) Subscribe(key string, fn func(value string)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.listeners[key] = append(s.listeners[key], fn)
-}
-
-// --- typed accessors ---
-
-// GetInt parses an integer setting. Returns the Definition default on parse
-// failure (shouldn't happen — Set validates).
-func (s *Service) GetInt(key string) int {
-	if v, err := strconv.Atoi(s.Get(key)); err == nil {
-		return v
-	}
-	if d, ok := defByKey[key]; ok {
-		v, _ := strconv.Atoi(d.Default)
-		return v
-	}
-	return 0
-}
-
-// Bool is GetBool under the name every settings reader has (Reader), so code that reads only a yes/no
-// setting runs on this service too, until it goes.
-func (s *Service) Bool(key string) bool { return s.GetBool(key) }
-
-// GetBool parses a bool setting ("true"/"false"). Returns the Definition
-// default on parse failure (shouldn't happen — Set validates).
-func (s *Service) GetBool(key string) bool {
-	if v, err := strconv.ParseBool(s.Get(key)); err == nil {
-		return v
-	}
-	if d, ok := defByKey[key]; ok {
-		v, _ := strconv.ParseBool(d.Default)
-		return v
-	}
-	return false
-}
-
-// GetStringList parses a JSON string array setting (e.g. trusted CIDRs). A value that isn't a JSON
-// list of strings is an error, never a quiet empty list: the caller says so (R2). (A damaged stored
-// value is normally already used as the default at load and reported through Adjustments.)
-func (s *Service) GetStringList(key string) ([]string, error) {
-	raw := s.Get(key)
-	if raw == "" {
-		return nil, nil
-	}
-	var out []string
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil, fmt.Errorf("the saved %s isn't a list HOPS can read: %w", key, err)
-	}
-	return out, nil
-}
 
 // --- validation ---
 

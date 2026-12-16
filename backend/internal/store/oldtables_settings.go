@@ -234,8 +234,8 @@ func oldNumber(d settings.Definition, v string) (int, bool) {
 }
 
 // backupCount: 3.0 and 3.1's three backup settings → Number of backups kept, the number the old settings actually
-// kept (owner, 2026-12-05: "what it actually had"; settings.OldBackupNumber, the one rule, shared with the old
-// code's own move): one line says it all, with the number HOPS keeps (the same number the old settings kept) and any
+// kept (owner, 2026-12-05: "what it actually had"; settings.OldBackupNumber, the one
+// rule): one line says it all, with the number HOPS keeps (the same number the old settings kept) and any
 // keeping by age that has gone; the three old settings have no lines of their own.
 func (c *oldConv) backupCount(old map[string]string, set map[string]any) error {
 	moved := false

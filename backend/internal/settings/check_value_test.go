@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// CheckValue is the one check of a value, shared by today's Set and the rework's settings row
-// (store.SetSetting): the same normalised value and the same plain refusal as Set gives.
-func TestCheckValueIsSetsCheck(t *testing.T) {
+// CheckValue is the one check of a value (store.SetSetting and the upgrade use it): the normalised value, or the
+// plain refusal.
+func TestCheckValue(t *testing.T) {
 	cases := []struct {
 		key, value, want, refusal string
 	}{
@@ -27,25 +27,16 @@ func TestCheckValueIsSetsCheck(t *testing.T) {
 		{KeyTimeZone, "Europe/London", "Europe/London", ""},
 		{KeyTimeZone, "Nowhere/Atlantis", "", "HOPS doesn't know that time zone."},
 	}
-	s := newTestService(t)
 	for _, c := range cases {
 		got, err := CheckValue(c.key, c.value)
-		setErr := s.Validate(c.key, c.value)
 		if c.refusal == "" {
 			if err != nil || got != c.want {
 				t.Errorf("CheckValue(%s, %q) = %q, %v; want %q", c.key, c.value, got, err, c.want)
-			}
-			if setErr != nil {
-				t.Errorf("Set's check refuses %s %q (%v) but CheckValue takes it", c.key, c.value, setErr)
 			}
 			continue
 		}
 		if err == nil || !strings.Contains(err.Error(), c.refusal) {
 			t.Errorf("CheckValue(%s, %q) = %q, %v; want the refusal %q", c.key, c.value, got, err, c.refusal)
-			continue
-		}
-		if setErr == nil || setErr.Error() != err.Error() {
-			t.Errorf("%s %q: Set's words %v differ from CheckValue's %v", c.key, c.value, setErr, err)
 		}
 	}
 	if _, err := CheckValue("no.such.setting", "1"); err == nil {

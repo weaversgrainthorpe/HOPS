@@ -3,10 +3,10 @@ package settings
 import "fmt"
 
 // CheckValue is the one check of a setting's value, in plain words: the value as it is kept
-// (normalised: a domain lower-cased, say), or the refusal. Set and Validate run it; so does the
-// rework's settings row (store.SetSetting), so a value is refused there with exactly the words it is
-// refused with here. It doesn't run Set's cross-check between syslog's On/Off and its server, which
-// the settings row has no need of (decision 4: syslog is On exactly when a server is set).
+// (normalised: a domain lower-cased, say), or the refusal. The settings row (store.SetSetting), a
+// dashboard's own value and the upgrade all run it, so a value is refused everywhere with the same
+// words. Syslog's On/Off has no check against its server here: sending is On exactly while a server
+// is saved (the store's rule).
 func CheckValue(key, value string) (string, error) {
 	def, ok := defByKey[key]
 	if !ok {

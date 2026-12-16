@@ -8,24 +8,17 @@ import (
 // Task 138: Your domain (discovery.domain) is a bare domain, stored
 // lower-cased; empty is off; a bad value says what is wrong and how to fix it.
 func TestDiscoveryDomainSetting(t *testing.T) {
-	svc := newTestService(t)
-	if got := svc.Get(KeyDiscoveryDomain); got != "" {
+	if got := defByKey[KeyDiscoveryDomain].Default; got != "" {
 		t.Fatalf("default = %q, want empty (off)", got)
 	}
-	if err := svc.Set(KeyDiscoveryDomain, "  Example.COM. "); err != nil {
-		t.Fatalf("Set: %v", err)
+	if got, err := CheckValue(KeyDiscoveryDomain, "  Example.COM. "); err != nil || got != "example.com" {
+		t.Fatalf("kept as %q (%v), want example.com (trimmed, lower-cased, no final dot)", got, err)
 	}
-	if got := svc.Get(KeyDiscoveryDomain); got != "example.com" {
-		t.Fatalf("stored %q, want example.com (trimmed, lower-cased, no final dot)", got)
-	}
-	if err := svc.Set(KeyDiscoveryDomain, ""); err != nil {
-		t.Fatalf("emptying it (off): %v", err)
-	}
-	if got := svc.Get(KeyDiscoveryDomain); got != "" {
-		t.Fatalf("after emptying: %q", got)
+	if got, err := CheckValue(KeyDiscoveryDomain, ""); err != nil || got != "" {
+		t.Fatalf("emptying it (off): %q, %v", got, err)
 	}
 	for _, ok := range []string{"example.com", "home.example.org", "my-lab.internal", "lan"} {
-		if err := svc.Validate(KeyDiscoveryDomain, ok); err != nil {
+		if err := refused(KeyDiscoveryDomain, ok); err != nil {
 			t.Errorf("%q refused: %v", ok, err)
 		}
 	}
@@ -45,16 +38,13 @@ func TestDiscoveryDomainSetting(t *testing.T) {
 		strings.Repeat("a", 64) + ".com": "63 characters",
 	}
 	for v, want := range bad {
-		err := svc.Validate(KeyDiscoveryDomain, v)
+		err := refused(KeyDiscoveryDomain, v)
 		if err == nil {
 			t.Errorf("%q accepted, want refused", v)
 			continue
 		}
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %q, want it to say %q", v, err, want)
-		}
-		if err := svc.Set(KeyDiscoveryDomain, v); err == nil {
-			t.Errorf("Set(%q) saved a bad value", v)
 		}
 	}
 }
