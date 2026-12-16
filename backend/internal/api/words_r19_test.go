@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 )
@@ -15,14 +14,6 @@ import (
 // R18-6 (no internal id reaches a reader): the three old-document places say one plain sentence.
 
 const r19Where = "About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue"
-
-// loggedOnce fails unless problem is in the log exactly once.
-func loggedOnce(t *testing.T, what string, logs *bytes.Buffer, problem string) {
-	t.Helper()
-	if n := strings.Count(logs.String(), problem); n != 1 {
-		t.Errorf("%s: %q is in the log %d times, want once:\n%s", what, problem, n, logs.String())
-	}
-}
 
 // TestDuplicateFaultIsPlain (R18-6 + R18-3: Duplicate of a dashboard stored with its first thing half a step across,
 // in the old document) is deleted (Task 3.12 b5f part 9): the tables can't hold that (a place is a whole number in

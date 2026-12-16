@@ -84,9 +84,6 @@ func (s importSummary) line() string {
 	return strings.ToUpper(line[:1]) + line[1:]
 }
 
-// maxUnknownListed caps how many unrecognised fields one dashboard's line names.
-const maxUnknownListed = 10
-
 func quoted(ss []string) []string {
 	out := make([]string, len(ss))
 	for i, s := range ss {

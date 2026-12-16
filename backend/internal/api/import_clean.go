@@ -2,10 +2,8 @@ package api
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -82,62 +80,4 @@ func secretLines(s store.ImportSecrets) []string {
 			counted.Words(n, "picture", "pictures"), listPlaces(pictures)))
 	}
 	return out
-}
-
-// forEachIconName calls fn with each dashboard's, tab's, folder's and tile's icon name in doc.
-func forEachIconName(doc configdoc.Obj, fn func(kind, name, icon string) bool) {
-	dashes, _ := doc["dashboards"].([]any)
-	for _, d := range dashes {
-		dm, _ := d.(configdoc.Obj)
-		tabs, _ := dm["tabs"].([]any)
-		for _, t := range tabs {
-			tm, _ := t.(configdoc.Obj)
-			if s, ok := tm["icon"].(string); ok {
-				name, _ := tm["name"].(string)
-				if !fn("tab", name, s) {
-					return
-				}
-			}
-		}
-	}
-	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		s, ok := n["icon"].(string)
-		if !ok {
-			return true
-		}
-		kind := "tile"
-		if n["kind"] == "folder" {
-			kind = "folder"
-		}
-		name, _ := n["name"].(string)
-		return fn(kind, name, s)
-	})
-}
-
-// storedIconNames is every icon name stored in doc: one from another set, stored before Task 166, is
-// kept while unchanged (it shows HOPS's plain icon).
-func storedIconNames(doc configdoc.Obj) map[string]bool {
-	kept := map[string]bool{}
-	forEachIconName(doc, func(_, _, icon string) bool {
-		kept[icon] = true
-		return true
-	})
-	return kept
-}
-
-// iconNameBoundsError refuses a save that sets an icon name from a set HOPS doesn't include, naming
-// the place and the sets that can be used; one of kept is allowed. A visible 400, nothing stored.
-func iconNameBoundsError(d configdoc.Obj, kept map[string]bool) *apiError {
-	var ae *apiError
-	forEachIconName(configdoc.Obj{"dashboards": []any{d}}, func(kind, name, icon string) bool {
-		if kept[icon] {
-			return true
-		}
-		if why := iconNameProblem(icon); why != "" {
-			ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The icon %q of %s %q can't be used: %s. Click Edit icon, then Browse, to pick one. Nothing was saved.", trunc(icon, 80), kind, name, why))
-			return false
-		}
-		return true
-	})
-	return ae
 }

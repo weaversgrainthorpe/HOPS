@@ -74,10 +74,6 @@ var databaseReadTimeout = 3 * time.Second
 // connection is busy (a backup's VACUUM INTO, a save), not that the database
 // is unreadable: the page counts those separately (Task 162 fix round, M2).
 func (r *Router) databaseState(parent context.Context) map[string]interface{} {
-	if r.storeDB == nil {
-		slog.Warn("HOPS has no database open", "component", "api")
-		return map[string]interface{}{"connected": false}
-	}
 	ctx, cancel := context.WithTimeout(parent, databaseReadTimeout)
 	defer cancel()
 	var n int
@@ -149,68 +145,10 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 	r.handleGetConfig(w, req)
 }
 
-// handleGetConfig returns the stored v3 document as {schemaVersion,
-// dashboards, notices?}. It is public (dashboards are public,
-// SECURITY.md, except Admin only ones, which only a signed-in admin is sent:
-// admin_only.go), so it carries the dashboards' own content and nothing else
-// from the stored document. Every dashboard's revision must be readable: a
-// client saves against it, so an unreadable one is a visible 500, never a
-// silent 0.
+// handleGetConfig serves GET /api/config (public; Admin only dashboards only to a signed-in admin: admin_only.go)
+// from the tables (handleGetConfigFromTables).
 func (r *Router) handleGetConfig(w http.ResponseWriter, req *http.Request) {
-	if r.storeDB != nil {
-		r.handleGetConfigFromTables(w, req)
-		return
-	}
-	stored, view, signedIn, ok := r.loadPublicView(w, req)
-	if !ok {
-		return
-	}
-	r.attachNotices(w, stored, view, signedIn)
-	if q, has := req.URL.Query()["dashboard"]; has {
-		shapeIndexPlusOne(view, q[0])
-	}
-	writeJSON(w, view)
-}
-
-// loadPublicView is the one pipeline behind every public config read
-// (GET /api/config, its ?dashboard= form, and GET /api/config/dashboard/{id}):
-// the migration guard, the stored document, a readable revision on every
-// dashboard, and publicDoc's public shape (the signed-out view unless the
-// caller is fully signed in). Every answer varies by session (Vary: Cookie);
-// an admin's is private. On failure it has already written the error
-// (without internal text for a signed-out caller) and returns ok=false. A
-// sign-in that couldn't be checked is that failure (503), never the
-// signed-out view (Task 162, H2).
-func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (stored configdoc.Obj, view map[string]interface{}, signedIn bool, ok bool) {
-	w.Header().Add("Vary", "Cookie")
-	signedIn, err := r.adminState(req)
-	if err != nil {
-		writeSessionStoreError(w, err)
-		return nil, nil, false, false
-	}
-	if signedIn {
-		w.Header().Set("Cache-Control", "private")
-	}
-	if !r.migrationGuard(w, req) {
-		return nil, nil, false, false
-	}
-	stored, err = configdoc.Load(r.db)
-	if err != nil {
-		writeAPIError(w, publicLoadErr(err, signedIn))
-		return nil, nil, false, false
-	}
-	// A viewer's read checks only the dashboards it is sent (visibleDoc), and its failure names none:
-	// an Admin only dashboard's id never reaches it, not even in an error (Task 93).
-	for id, d := range storedDashboards(visibleDoc(stored, signedIn)) {
-		if _, rerr := storedRevision(id, d); rerr != nil {
-			if !signedIn {
-				rerr = publicLoadErr(errors.New(rerr.Error()), false)
-			}
-			writeAPIError(w, rerr)
-			return nil, nil, false, false
-		}
-	}
-	return stored, r.publicDoc(stored, signedIn), signedIn, true
+	r.handleGetConfigFromTables(w, req)
 }
 
 // adminNoticeParts are what an admin's config read carries beside the dashboards: the port a saved change waits
@@ -222,57 +160,6 @@ type adminNoticeParts struct {
 	Notices            []notice `json:"notices,omitempty"`
 }
 
-// attachNotices adds the notices to a config view (the old document's read), as noticeParts.
-func (r *Router) attachNotices(w http.ResponseWriter, stored configdoc.Obj, view map[string]interface{}, signedIn bool) {
-	p := r.noticeParts(w, stored, signedIn)
-	if p.RestartPortWaiting != nil {
-		view["restartPortWaiting"] = *p.RestartPortWaiting
-	}
-	if p.Notices != nil {
-		view["notices"] = p.Notices
-	}
-}
-
-// noticeParts is what a config read carries beside the dashboards, for a signed-in admin only (a signed-out
-// caller, or a session that still owes a password change, gets none); it marks the response no-store when it
-// carries admin-only notices.
-func (r *Router) noticeParts(w http.ResponseWriter, stored configdoc.Obj, signedIn bool) adminNoticeParts {
-	var out adminNoticeParts
-	if !signedIn {
-		return out
-	}
-	// The port a saved change waits to move to (0: none), read when the app's page loads: the only new
-	// port that page's picture rule lets Restart HOPS check (csp.go img-src; restartHops.ts).
-	port := r.restartPortWaiting()
-	out.RestartPortWaiting = &port
-	// One-time notices (notices.go), only when any;
-	// backup problems first, and only for a signed-in admin (backup_notices.go).
-	adminNotices := r.backupNotices(signedIn)
-	if n, ok := r.trustedListNotice(); ok {
-		adminNotices = append(adminNotices, n)
-	}
-	if n, ok := r.timeZoneNotice(); ok {
-		adminNotices = append(adminNotices, n)
-	}
-	if n, ok := r.settingsUnusableNotice(); ok {
-		adminNotices = append(adminNotices, n)
-	}
-	adminNotices = append(adminNotices, r.statusNotices(time.Now())...)
-	if n, ok := r.syslogNotice(time.Now()); ok {
-		adminNotices = append(adminNotices, n)
-	}
-	if len(adminNotices) > 0 {
-		// Admin-only content: never stored by the service worker (which
-		// skips no-store responses). loadPublicView set Vary: Cookie.
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Add("Vary", "Authorization")
-	}
-	if ns := append(adminNotices, r.currentNotices(stored)...); len(ns) > 0 {
-		out.Notices = ns
-	}
-	return out
-}
-
 // handleConfigDashboard serves GET /api/config/dashboard/{id} (public): one
 // dashboard in full, from the same pipeline and with the same visibility as
 // GET /api/config. {id} is a dashboard id, never a path: the client asks by id,
@@ -282,24 +169,7 @@ func (r *Router) handleConfigDashboard(w http.ResponseWriter, req *http.Request)
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.storeDB != nil {
-		r.handleConfigDashboardFromTables(w, req)
-		return
-	}
-	_, view, _, ok := r.loadPublicView(w, req)
-	if !ok {
-		return
-	}
-	d := findDashboardByID(view, strings.TrimPrefix(req.URL.Path, "/api/config/dashboard/"))
-	if d == nil {
-		writeJSONError(w, "Dashboard not found", http.StatusNotFound)
-		return
-	}
-	resp := map[string]interface{}{"dashboard": d, "revision": d["revision"], "configRevision": configRevision(view)}
-	if v, ok := view["signedOutView"]; ok {
-		resp["signedOutView"] = v
-	}
-	writeJSON(w, resp)
+	r.handleConfigDashboardFromTables(w, req)
 }
 
 // handleLogin signs in HOPS's one admin with its password (the only thing the sign-in asks for), with rate limiting
@@ -706,11 +576,6 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		writeDevRefusal(w, "HOPS exports JSON only: leave out format, or use format=json", http.StatusBadRequest)
 		return
 	}
-	if r.storeDB == nil {
-		slog.Error("export: asked of a router without its tables", "component", "export")
-		writeJSONError(w, scanNoTablesWords("Couldn't export the dashboards"), http.StatusInternalServerError)
-		return
-	}
 	r.exportFromTables(w, req)
 }
 
@@ -799,11 +664,6 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	if !r.migrationGuard(w, req) {
 		return
 	}
-	if r.storeDB == nil {
-		slog.Error("factory reset: asked of a router without its tables", "component", "api")
-		writeJSONError(w, scanNoTablesWords("Couldn't do the factory reset"), http.StatusInternalServerError)
-		return
-	}
 	r.handleResetTables(w, req) // the tables hold the dashboards (reset_tables.go)
 }
 
@@ -871,11 +731,6 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// A backup or other archive is named as such, never "unknown format".
 	if why := notADashboardFile(fileData); why != "" {
 		writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
-		return
-	}
-	if r.storeDB == nil {
-		slog.Error("import: asked of a router without its tables", "component", "import")
-		writeJSONError(w, scanNoTablesWords("Couldn't import the file"), http.StatusInternalServerError)
 		return
 	}
 	r.importOnTables(w, req, fileData, importFileName, autoMatchIcons) // the tables hold the dashboards (import_tables.go)

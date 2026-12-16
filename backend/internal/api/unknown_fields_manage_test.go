@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// The unrecognised-settings routes answer only a signed-in admin. On the tables they hold nothing (GET answers none,
-// remove is refused: TestTablesOldCodeNeverWritesDashboards, TestUnknownFieldsRemoveOnTheTablesIsRefusedAndChangesNothing).
+// The removed unrecognised-settings routes still answer only a signed-in admin: a caller who isn't signed in learns
+// nothing, not even that they are gone (signed in, they are gone: TestUnknownFieldsRoutesAreGone).
 func TestUnknownFieldsRoutes_RequireAuth(t *testing.T) {
 	router, _ := setupTestRouter(t)
 	for _, tc := range [][2]string{{"GET", "/api/dashboards/d1/unknown-fields"}, {"POST", "/api/dashboards/d1/unknown-fields/remove"}} {

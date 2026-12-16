@@ -75,7 +75,7 @@ func TestEditLeaseRefusalWhenTheNameIsntKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	r.db = db
+	r.db, r.storeDB = db, db // the tables, on a closed database
 	for _, c := range []struct {
 		name, want string
 		more       bool

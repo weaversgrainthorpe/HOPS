@@ -59,11 +59,6 @@ const fileCheckNotReadBackText = "HOPS is checking the addresses in your file, b
 // refused in the engine's words (500: the last scan still there, or the check didn't start). The file's text is
 // never kept: only the addresses, in memory for the check.
 func (r *Router) handleStartFileCheck(w http.ResponseWriter, req *http.Request) {
-	if r.storeDB == nil || r.discoveryOrch == nil {
-		slog.Error("discovery: a file check was started on a router without its tables or scan engine", "component", "discovery")
-		writeJSONError(w, scanNoTablesWords("Couldn't check the addresses in your file"), http.StatusInternalServerError)
-		return
-	}
 	ex, done, ok := r.readUploadedFile(w, req)
 	if !ok {
 		return
@@ -191,13 +186,6 @@ const (
 		"again next time. " + plainerr.LogsHaveReason + "."
 )
 
-// scanNoTablesWords: a request for the latest scan (lead: what couldn't be done, "Couldn't start the scan") on a
-// router without its tables or its scan engine, which no running HOPS is (a fault in HOPS).
-func scanNoTablesWords(lead string) string {
-	return lead + ": " + plainerr.FaultInHOPS + ": please report it in " + plainerr.ReportWhere + ". " +
-		plainerr.LogsHaveReason + "."
-}
-
 // handleStartScan: POST /api/discovery/scan, startScanBody, answers store.ScanStartAnswer (201). The scan is
 // started by its run (StartScan), synchronously: the previous scan is gone and this one is running in the tables
 // before the answer (M1). Refused, with nothing changed: a field HOPS can't scan (400; a bad domain under its own
@@ -206,11 +194,6 @@ func scanNoTablesWords(lead string) string {
 // scan form (cleared when empty); if it can't be, the scan still runs and the answer says so. It makes no backup
 // first (owner, 2026-12-11, D1 "a").
 func (r *Router) handleStartScan(w http.ResponseWriter, req *http.Request) {
-	if r.storeDB == nil || r.discoveryOrch == nil {
-		slog.Error("discovery: a scan was started on a router without its tables or scan engine", "component", "discovery")
-		writeJSONError(w, scanNoTablesWords("Couldn't start the scan"), http.StatusInternalServerError)
-		return
-	}
 	var body startScanBody
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
@@ -325,11 +308,6 @@ func (r *Router) handleScanCancel(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.storeDB == nil || r.discoveryOrch == nil {
-		slog.Error("discovery: a scan was cancelled on a router without its tables or scan engine", "component", "discovery")
-		writeJSONError(w, scanNoTablesWords("Couldn't cancel the scan"), http.StatusInternalServerError)
-		return
-	}
 	scan, err := store.ReadScan(req.Context(), r.storeDB)
 	if err != nil {
 		slog.Error("discovery: couldn't read the latest scan to cancel it", "component", "discovery", "detail", storeDetail(err))
@@ -406,11 +384,6 @@ func clearBusyWords(job string) string {
 // read answers no scan. Refused while a scan or check runs (409: cancel it first). A clear that fails changes
 // nothing (500). It makes no backup first (D1 "a").
 func (r *Router) handleClearScan(w http.ResponseWriter, req *http.Request) {
-	if r.storeDB == nil || r.discoveryOrch == nil {
-		slog.Error("discovery: a scan was cleared on a router without its tables or scan engine", "component", "discovery")
-		writeJSONError(w, scanNoTablesWords("Couldn't clear the scan"), http.StatusInternalServerError)
-		return
-	}
 	if err := r.discoveryOrch.ClearScan(req.Context()); err != nil {
 		if errors.Is(err, discovery.ErrScanBusy) {
 			writeJSONError(w, clearBusyWords(r.runningJob(req)), http.StatusConflict)
@@ -428,11 +401,6 @@ func (r *Router) handleClearScan(w http.ResponseWriter, req *http.Request) {
 // read whole from the tables; what this HOPS is doing on it right now, and its warnings the tables couldn't take,
 // come from memory, for its run only. A read that fails is the can't-load answer, never "no scan has been run".
 func (r *Router) handleGetLatestScan(w http.ResponseWriter, req *http.Request) {
-	if r.storeDB == nil || r.discoveryOrch == nil {
-		slog.Error("discovery: the latest scan was read on a router without its tables or scan engine", "component", "discovery")
-		writeJSONError(w, scanNoTablesWords("Couldn't load the latest scan"), http.StatusInternalServerError)
-		return
-	}
 	var problems []string
 	if p := r.settleTables(); p != "" {
 		problems = append(problems, p)
@@ -463,11 +431,6 @@ func (r *Router) handleGetLatestScan(w http.ResponseWriter, req *http.Request) {
 func (r *Router) handleScanDiagnostics(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if r.storeDB == nil || r.discoveryOrch == nil {
-		slog.Error("discovery: the diagnostics were read on a router without its tables or scan engine", "component", "discovery")
-		writeJSONError(w, scanNoTablesWords("Couldn't load the diagnostics"), http.StatusInternalServerError)
 		return
 	}
 	var problems []string

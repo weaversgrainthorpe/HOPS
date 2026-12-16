@@ -25,7 +25,7 @@ import (
 )
 
 // Settings › Backups on the backups table (the data rework, phase 3.6a; design §2.8, §4.5). Once the tables
-// hold the data (SetStore), the list, Create backup, pin, Delete, the download archive, Add a backup from a
+// hold the data, the list, Create backup, pin, Delete, the download archive, Add a backup from a
 // file, Clean up now and the leftovers are answered by store.BackupService, on hops.db and its backups
 // folder. HOPS backs the tables up when it starts, before each change to them (gate), and cleans up after
 // each backup and once a day. Restoring a backup (since 3.6b) and Check database (since 3.6d: db_check_tables.go)
@@ -70,7 +70,7 @@ func backupWarning(req *http.Request) string {
 // change that went ahead runs the clean-up; a refused one (400 and up) deletes the backup made for it, so a
 // refused change leaves no backup and deletes no older one (as before the rework).
 func (r *Router) withBackupBefore(req *http.Request) (*http.Request, func(ctx context.Context, status int)) {
-	if r.backups == nil || r.storeDB == nil || !tablesChange(req.Method, req.URL.Path) || importPreviewOnly(req) {
+	if !tablesChange(req.Method, req.URL.Path) || importPreviewOnly(req) {
 		return req, nil
 	}
 	warning := ""
@@ -214,9 +214,6 @@ func sentenceOrEmpty(s string) string {
 }
 
 func (r *Router) handleBackupsTables(w http.ResponseWriter, req *http.Request) {
-	if r.noBackups(w) {
-		return
-	}
 	switch req.Method {
 	case http.MethodGet:
 		r.listBackupsTables(w, req)
@@ -361,9 +358,6 @@ func (r *Router) handleBackupActionsTables(w http.ResponseWriter, req *http.Requ
 	name, ok := backupNameFromPath(req.URL.Path)
 	if !ok {
 		writeJSONError(w, "That isn't the name of a backup. Reload the page and pick one from the list.", http.StatusBadRequest)
-		return
-	}
-	if name != "check" && r.noBackups(w) { // Check database says its own (handleDatabaseCheckTables)
 		return
 	}
 	switch name {
@@ -1018,18 +1012,6 @@ func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Reques
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
-}
-
-// noBackupsText: a start that couldn't use its data has no backups open (only its own page is served, which says why).
-const noBackupsText = "HOPS has no backups open, so Settings › Backups can't be shown. Restart HOPS from Settings › Global settings."
-
-// noBackups answers (503) a backups request when HOPS has no backups open; true: answered.
-func (r *Router) noBackups(w http.ResponseWriter) bool {
-	if r.backups != nil {
-		return false
-	}
-	writeJSONError(w, noBackupsText, http.StatusServiceUnavailable)
-	return true
 }
 
 // ProblemNoBackups is the listing's own problem when it is empty, which is suspect because HOPS takes a backup at

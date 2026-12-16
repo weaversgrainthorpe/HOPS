@@ -352,22 +352,3 @@ func TestTablesTransferAfterTheLeaseEnds(t *testing.T) {
 		})
 	}
 }
-
-// Without the tables (never while HOPS serves: start-up stops first) Move to, Copy to and Undo have no old code
-// to fall back on: each is said to have failed, nothing changed, never a quiet 404.
-func TestTransferWithoutTheTablesIsSaid(t *testing.T) {
-	router, db := setupOldHarnessForB5e(t)
-	c := newClient(t, router)
-	seedOldForB5e(t, db)
-	before := storedRawOldForB5e(db)
-	for _, path := range []string{"/api/dashboards/transfer", "/api/dashboards/transfer/undo"} {
-		code, resp := c.do("POST", path, map[string]interface{}{})
-		if code != http.StatusServiceUnavailable || resp["error"] != "Couldn't move or copy between the dashboards, neither dashboard was "+
-			"changed. Try again; if it keeps happening, restart HOPS from Settings › Global settings." {
-			t.Errorf("%s: %d %v", path, code, resp)
-		}
-	}
-	if storedRawOldForB5e(db) != before {
-		t.Fatal("it changed something")
-	}
-}

@@ -41,7 +41,6 @@ func TestAnEmptyDataFolderStartsAndServesHOPS(t *testing.T) {
 	orch := discovery.NewOrchestrator(store.ScanSink{DB: storeDB}, settingsSvc)
 	r, h := api.NewRouter(storeDB, newSignIns(storeDB), cfg, settingsSvc, time.Now(), orch, configdoc.MigrationResult{})
 	t.Cleanup(r.Stop)
-	r.SetStore(storeDB)
 	r.SetUpgradeOutcome(out)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))

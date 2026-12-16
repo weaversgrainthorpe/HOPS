@@ -1,7 +1,6 @@
 package api
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -169,16 +168,6 @@ func TestSave_StaleClientLayout2Refused(t *testing.T) {
 		t.Fatalf("save with layoutVersion 2: %d %v", code, resp)
 	}
 	assertNothingChanged(t, db, before, "a save from a 3.1 page")
-}
-
-// storedDocJSON is the raw stored config row.
-func storedDocJSON(t *testing.T, db *sql.DB) string {
-	t.Helper()
-	var s string
-	if err := db.QueryRow(`SELECT data FROM config WHERE id = 1`).Scan(&s); err != nil {
-		t.Fatal(err)
-	}
-	return s
 }
 
 // A failed layout upgrade names its copy; a failed backup before it never

@@ -121,11 +121,6 @@ func (r *Router) handleScanAdd(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.storeDB == nil || r.discoveryOrch == nil {
-		slog.Error("discovery: Add was asked of a router without its tables or scan engine", "component", "discovery")
-		writeAPIError(w, newAPIError(http.StatusInternalServerError, addTilesNoTablesText))
-		return
-	}
 	if !r.migrationGuard(w, req) {
 		return
 	}

@@ -126,22 +126,3 @@ func TestRestoreNeedsANewPassword(t *testing.T) {
 		}
 	}
 }
-
-// With no backups open (a start that couldn't use its data), Settings › Backups is told so in plain words (503),
-// never a bare "Internal server error"; Check database says its own.
-func TestNoBackupsOpenIsSaid(t *testing.T) {
-	r, h, _ := setupOldHarnessForB5eInDir(t, t.TempDir())
-	if r.backups != nil {
-		t.Fatal("setup: this router has backups open")
-	}
-	c := newClient(t, h)
-	for _, p := range []string{"/api/backups", "/api/backups/hops-backup-2099-01-01_00-00-00Z_manual.db.gz"} {
-		if code, resp := c.do(http.MethodGet, p, nil); code != http.StatusServiceUnavailable || resp["error"] != noBackupsText {
-			t.Errorf("GET %s: %d %v", p, code, resp)
-		}
-	}
-	if code, resp := c.do(http.MethodGet, "/api/backups/check", nil); code != http.StatusServiceUnavailable ||
-		!strings.HasPrefix(fmt.Sprint(resp["error"]), "HOPS has no database to check.") {
-		t.Errorf("GET check: %d %v", code, resp)
-	}
-}

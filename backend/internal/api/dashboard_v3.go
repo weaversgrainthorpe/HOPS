@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -96,30 +95,6 @@ func pathClash(stored configdoc.Obj, selfID, p string) *apiError {
 	return nil
 }
 
-// checkFaultSaveText is the save's refusal when HOPS's own check finds something that isn't in plain words: a fault in
-// HOPS (or a hand-made request), never something the admin did in the editor. The check's own problems (ids, keys,
-// placements) go to the log, never on screen (review 3.6c list r17, R17-2; R29, R4).
-const checkFaultSaveText = "Couldn't save the dashboard, nothing was changed: HOPS's own check found something in it that HOPS can't put right. " + plainerr.FaultInHOPS + ": reload the page and make the change again, and if it happens again, please report it in " + plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
-
-// verifyErr maps a VerifyDashboard failure to a visible 400 (checkRefusal).
-func verifyErr(err error) *apiError {
-	return checkRefusal(err, "", checkFaultSaveText)
-}
-
-// checkRefusal is the 400 for a write HOPS's own check refuses. Problems already in plain words (a folder made too
-// small, Task 41) are shown as they are, after lead: "the folder …". Any other is fault, one plain sentence; the
-// problems are the apiError's cause, which writeAPIError logs once (review 3.6c list r18, R18-3 and R18-6), never on
-// screen. A caller that doesn't answer through writeAPIError (Settings › Database check) logs them itself.
-func checkRefusal(err error, lead, fault string) *apiError {
-	var ve *configdoc.VerifyError
-	if errors.As(err, &ve) && ve.PlainWords() {
-		return newAPIError(http.StatusBadRequest, lead+strings.Join(ve.Problems, " "))
-	}
-	e := newAPIError(http.StatusBadRequest, fault)
-	e.cause = err
-	return e
-}
-
 // transientDashboardKeys are top-level keys of a GET /api/config or write
 // response (or the document) that a client may echo back inside a dashboard;
 // they are never dashboard content and are dropped rather than stored. The
@@ -143,134 +118,6 @@ var transientDashboardKeys = map[string]bool{
 // signed-out view.
 const signedOutViewWriteText = "Not saved: this is the signed-out view of the dashboard, which leaves out some tile settings; reload the page while signed in, then make your change again."
 
-// handlePutDashboardV3 saves a dashboard written by the v3 editor. The
-// dashboard's own settings field is ignored (the stored one is kept) and so is
-// its revision beyond the conflict check: the stored one is bumped. Settings
-// changes come apart, in `settings` (already validated; nil = none), and are
-// merged in the same write, so the editor's draft saves them with everything
-// else at one revision. The caller has already refused a request without the
-// current layoutVersion (layoutVersionError).
-func (r *Router) handlePutDashboardV3(w http.ResponseWriter, id string, in configdoc.Obj, revision any, settings configdoc.Obj, leaseToken leaseWriter) {
-	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		// Being edited elsewhere: only the lease holder's own session saves.
-		if d, ok := storedDashboards(stored)[id]; ok {
-			if le := r.editLeaseRefusal(id, d, leaseToken); le != nil {
-				return nil, nil, le
-			}
-		}
-		nd, rev, err := prepareDashboardWrite(stored, id, in, revision)
-		if err != nil {
-			return nil, nil, err
-		}
-		if len(settings) > 0 {
-			nd["settings"] = mergedSettings(nd, settings)
-		}
-		return replaceDashboard(stored, id, nd), map[string]interface{}{"revision": rev}, nil
-	})
-}
-
-// prepareDashboardWrite runs every per-dashboard check of a whole-dashboard
-// save (PUT) of in over the stored dashboard id: the revision,
-// the path, the name, description and icon bounds, the verifier keeping
-// stored tile addresses, and unrecognised fields. It returns the dashboard to
-// store (transient keys dropped, the stored settings and order kept, the
-// revision bumped) and that new revision. Nothing is written.
-func prepareDashboardWrite(stored configdoc.Obj, id string, in configdoc.Obj, revision any) (configdoc.Obj, int, error) {
-	prev, ok := storedDashboards(stored)[id]
-	if !ok {
-		return nil, 0, newAPIError(http.StatusNotFound, dashboardGoneText)
-	}
-	if ce := checkRevision(id, prev, revision); ce != nil {
-		return nil, 0, ce
-	}
-	// A dashboard from the signed-out view lacks settings it really has
-	// (publicDoc): saving it would erase them.
-	if _, ok := in["signedOutView"]; ok {
-		return nil, 0, newAPIError(http.StatusBadRequest, signedOutViewWriteText)
-	}
-	if pathChanged(prev, in) {
-		p, _ := in["path"].(string)
-		if strings.TrimLeft(p, "/") == "" {
-			return nil, 0, newAPIError(http.StatusBadRequest, "Give the dashboard an address, e.g. /home")
-		}
-		if pe := unsafePathError(in); pe != nil {
-			return nil, 0, pe
-		}
-		if ce := pathClash(stored, id, p); ce != nil {
-			return nil, 0, ce
-		}
-	}
-	// A name being set must not be blank (as create requires); an older stored one never blocks.
-	pn, _ := prev["name"].(string)
-	if n, _ := in["name"].(string); n != pn && strings.TrimSpace(n) == "" {
-		return nil, 0, newAPIError(http.StatusBadRequest, "A dashboard name is required")
-	}
-	cur, rerr := storedRevision(id, prev)
-	if rerr != nil {
-		return nil, 0, rerr
-	}
-	nd := make(configdoc.Obj, len(in))
-	for k, v := range in {
-		if !transientDashboardKeys[k] {
-			nd[k] = v
-		}
-	}
-	// Fields HOPS doesn't recognise are refused by name (settings included,
-	// before it is replaced below); ones already stored don't block.
-	// The refusal is returned after the verifier's, which has more specific
-	// reasons for some markers (a "partial" body is not a whole dashboard).
-	keepUnknown, keepURLs := prev, configdoc.StoredTileURLs(prev)
-	unknown := configdoc.UnknownFieldsOnSave(nd, keepUnknown)
-	nd["settings"] = prev["settings"]
-	nd["revision"] = cur + 1
-	if o, has := prev["order"]; has { // order has its own endpoint
-		nd["order"] = o
-	} else {
-		delete(nd, "order")
-	}
-	if ne := nameBoundsError(nd); ne != nil {
-		return nil, 0, ne
-	}
-	if de := descriptionBoundsError(nd, storedLongDescriptions(stored)); de != nil {
-		return nil, 0, de
-	}
-	// Outside pictures first: refused with what to do instead (Task 195), whatever form they take.
-	if we := outsidePictureError(nd); we != nil {
-		return nil, 0, we
-	}
-	if ie := iconURLBoundsError(nd, storedIconURLs(stored)); ie != nil {
-		return nil, 0, ie
-	}
-	if ne := iconNameBoundsError(nd, storedIconNames(stored)); ne != nil {
-		return nil, 0, ne
-	}
-	// A stored tile address v3 refuses (a v2 rdp: tile, say) is kept while unchanged.
-	if err := configdoc.VerifyDashboardKeeping(nd, keepURLs); err != nil {
-		return nil, 0, verifyErr(err)
-	}
-	if len(unknown) > 0 {
-		return nil, 0, unknownRefusal(unknown)
-	}
-	return nd, cur + 1, nil
-}
-
-// unknownRefusal is the 400 for a save carrying fields HOPS doesn't recognise:
-// each named by where it is, the first maxUnknownListed, then "and N more".
-func unknownRefusal(fs []configdoc.UnknownField) *apiError {
-	var names []string
-	for i, f := range fs {
-		if i == maxUnknownListed {
-			break
-		}
-		names = append(names, f.Where)
-	}
-	list := strings.Join(names, "; ")
-	if len(fs) > maxUnknownListed {
-		list += " and " + counted.Text(len(fs)-maxUnknownListed) + " more"
-	}
-	return newAPIError(http.StatusBadRequest, "Not saved: HOPS doesn't recognise these fields: "+list+". Remove them and save again.")
-}
-
 // nameBoundsError bounds the dashboard's name and its tabs' names to
 // MaxDashboardNameRunes, the same limit create and promote enforce. A visible
 // 400, nothing stored. (Names that are not strings are left to VerifyDashboard.)
@@ -287,19 +134,6 @@ func nameBoundsError(d configdoc.Obj) *apiError {
 		}
 	}
 	return nil
-}
-
-// storedLongDescriptions is every description in doc over
-// maxDescriptionRunes: stored before the cap, each is kept while unchanged.
-func storedLongDescriptions(doc configdoc.Obj) map[string]bool {
-	kept := map[string]bool{}
-	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if s, ok := n["description"].(string); ok && utf8.RuneCountInString(s) > maxDescriptionRunes {
-			kept[s] = true
-		}
-		return true
-	})
-	return kept
 }
 
 // descriptionBoundsError bounds every tile's and folder's description in d to
@@ -357,8 +191,6 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 		switch {
 		case body.Name != "" || body.Path != "":
 			writeDevRefusal(w, "a new dashboard is a name and an address, or a whole dashboard: not both", http.StatusBadRequest)
-		case r.storeDB == nil:
-			writeDevRefusal(w, "a whole dashboard is saved as a new one only on the new tables", http.StatusBadRequest)
 		default:
 			r.saveAsNewInTables(w, req, body.Format, body.Dashboard)
 		}
@@ -380,85 +212,7 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, why+".", http.StatusBadRequest)
 		return
 	}
-	if r.storeDB != nil {
-		r.createDashboardInTables(w, req, name, body.Path) // the new tables (phase 3.2)
-		return
-	}
-	id, ae := newNodeID("dashboard")
-	if ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	tabID, ae := newNodeID("tab")
-	if ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		if ce := pathClash(stored, id, body.Path); ce != nil {
-			return nil, nil, ce
-		}
-		settings := configdoc.Obj{}
-		for _, k := range settingJSONKeys() {
-			settings[k] = nil
-		}
-		nd := configdoc.Obj{
-			"id": id, "name": name, "path": body.Path, "revision": 1,
-			"order":    nextOrder(stored),
-			"settings": settings,
-			"tabs":     []any{newTab(tabID, "Home")},
-		}
-		if err := configdoc.VerifyDashboard(nd); err != nil {
-			return nil, nil, verifyErr(err)
-		}
-		list, _ := stored["dashboards"].([]any)
-		stored["dashboards"] = append(list, nd)
-		return stored, map[string]interface{}{"id": id, "revision": 1}, nil
-	})
-}
-
-// nextOrder is one past the largest stored dashboard order (0 when none).
-func nextOrder(stored configdoc.Obj) int {
-	next := 0
-	for _, d := range storedDashboards(stored) {
-		if n, ok := toFloat(d["order"]); ok && int(n)+1 > next {
-			next = int(n) + 1
-		}
-	}
-	return next
-}
-
-// handleOrderDashboards rewrites every dashboard's `order` from the given id
-// list. Order is not draft content, so no content revision is bumped.
-func (r *Router) handleOrderDashboards(w http.ResponseWriter, req *http.Request) {
-	var body struct {
-		Order []string `json:"order"`
-	}
-	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		all := storedDashboards(stored)
-		seen := map[string]bool{}
-		for _, id := range body.Order {
-			if _, ok := all[id]; !ok {
-				return nil, nil, newAPIError(http.StatusBadRequest, "Unknown dashboard in order: "+id+". Reload and try again.")
-			}
-			if seen[id] {
-				return nil, nil, newAPIError(http.StatusBadRequest, "Dashboard listed twice in order: "+id)
-			}
-			seen[id] = true
-		}
-		if len(seen) != len(all) {
-			return nil, nil, newAPIError(http.StatusBadRequest,
-				fmt.Sprintf("Order must list every dashboard exactly once (%d given, %d stored). Reload and try again.", len(seen), len(all)))
-		}
-		for i, id := range body.Order {
-			all[id]["order"] = i
-		}
-		return stored, map[string]interface{}{"status": "ok"}, nil
-	})
+	r.createDashboardInTables(w, req, name, body.Path)
 }
 
 // deleteDashboardsRequest is POST /api/dashboards/delete: the dashboards to
@@ -468,165 +222,6 @@ type deleteDashboardsRequest struct {
 		ID       string `json:"id"`
 		Revision any    `json:"revision"`
 	} `json:"dashboards"`
-}
-
-// handleDeleteDashboards deletes several dashboards at once (Settings ›
-// Dashboards, the ticked rows' Delete). All or nothing: every one is checked
-// as the single DELETE checks it (still there, not being edited under another
-// sign-in's lease, at the revision the page holds) before any is removed, and
-// the whole delete is one write, so a refusal leaves every dashboard in place.
-// The pre-update backup is taken once, after the checks pass.
-//
-// Only POST is taken here: POST /api/dashboards/{id} is no per-dashboard
-// route, so a dashboard whose id is "delete" keeps every route of its own.
-func (r *Router) handleDeleteDashboards(w http.ResponseWriter, req *http.Request) {
-	var body deleteDashboardsRequest
-	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	if len(body.Dashboards) == 0 {
-		writeJSONError(w, "Not deleted: no dashboards were named. Tick the dashboards to delete, then try again.", http.StatusBadRequest)
-		return
-	}
-	seen := map[string]bool{}
-	for _, d := range body.Dashboards {
-		if d.ID == "" {
-			writeDevRefusal(w, "Every dashboard needs an id: {\"dashboards\": [{\"id\": \"...\", \"revision\": n}]}", http.StatusBadRequest)
-			return
-		}
-		if seen[d.ID] {
-			writeDevRefusal(w, "Dashboard listed twice: "+d.ID, http.StatusBadRequest)
-			return
-		}
-		// As the single DELETE: a missing or non-integer revision is a bad request, not a conflict.
-		if _, ok := intRevision(d.Revision); !ok {
-			writeDevRefusal(w, "Every dashboard needs its revision as an integer: {\"dashboards\": [{\"id\": \"...\", \"revision\": n}]}", http.StatusBadRequest)
-			return
-		}
-		seen[d.ID] = true
-	}
-	lw := leaseTokenOf(req)
-	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		all := storedDashboards(stored)
-		for _, d := range body.Dashboards {
-			prev, ok := all[d.ID]
-			if !ok {
-				return nil, nil, newAPIError(http.StatusNotFound, "Nothing was deleted: one of those dashboards is no longer on HOPS. Reload the page.")
-			}
-			if le := r.editLeaseRefusal(d.ID, prev, lw); le != nil {
-				// Said as a whole: none of the others went either.
-				text := "Nothing was deleted: " + fmt.Sprint(le.body["error"])
-				le.body["error"], le.body["detail"] = text, text
-				return nil, nil, le
-			}
-			if ce := checkRevision(d.ID, prev, d.Revision); ce != nil {
-				return nil, nil, ce
-			}
-		}
-		l, _ := stored["dashboards"].([]any)
-		kept := make([]any, 0, len(l))
-		for _, d := range l {
-			if m, ok := d.(configdoc.Obj); ok {
-				if id, _ := m["id"].(string); seen[id] {
-					continue
-				}
-			}
-			kept = append(kept, d)
-		}
-		stored["dashboards"] = kept
-		return stored, map[string]interface{}{"status": "ok", "deleted": len(body.Dashboards)}, nil
-	})
-}
-
-// cloneTabWithNewIDs deep-copies a tab, giving it a fresh `tab-<uuid>` id and
-// every item on it (any depth) a fresh id too.
-func cloneTabWithNewIDs(t configdoc.Obj) (configdoc.Obj, *apiError) {
-	b, err := json.Marshal(t)
-	if err != nil {
-		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tab", err)
-	}
-	var c configdoc.Obj
-	if err := json.Unmarshal(b, &c); err != nil {
-		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tab", err)
-	}
-	id, ae := newNodeID("tab")
-	if ae != nil {
-		return nil, ae
-	}
-	c["id"] = id
-	root, _ := c["root"].(configdoc.Obj)
-	kids, _ := root["children"].([]any)
-	for i, k := range kids {
-		km, ok := k.(configdoc.Obj)
-		if !ok {
-			continue
-		}
-		nc, ae := cloneWithNewIDs(km)
-		if ae != nil {
-			return nil, ae
-		}
-		kids[i] = nc
-	}
-	return c, nil
-}
-
-// newTab is an empty tab in the current layout form: a RootColumns grid.
-func newTab(id, name string) configdoc.Obj {
-	return configdoc.Obj{
-		"id": id, "name": name,
-		"root": configdoc.Obj{"columns": configdoc.RootColumns, "children": []any{}},
-	}
-}
-
-// cloneWithNewIDs deep-copies a node, giving it and every descendant a fresh
-// `${kind}-<uuid>` id.
-func cloneWithNewIDs(n configdoc.Obj) (configdoc.Obj, *apiError) {
-	b, err := json.Marshal(n)
-	if err != nil {
-		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tiles and folders", err)
-	}
-	var c configdoc.Obj
-	if err := json.Unmarshal(b, &c); err != nil {
-		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tiles and folders", err)
-	}
-	var rename func(x configdoc.Obj) *apiError
-	rename = func(x configdoc.Obj) *apiError {
-		kind, _ := x["kind"].(string)
-		id, ae := newNodeID(kind)
-		if ae != nil {
-			return ae
-		}
-		x["id"] = id
-		if kind == "folder" {
-			content, _ := x["content"].(configdoc.Obj)
-			kids, _ := content["children"].([]any)
-			for _, k := range kids {
-				if km, ok := k.(configdoc.Obj); ok {
-					if ae := rename(km); ae != nil {
-						return ae
-					}
-				}
-			}
-		}
-		return nil
-	}
-	if ae := rename(c); ae != nil {
-		return nil, ae
-	}
-	return c, nil
-}
-
-func toFloat(v any) (float64, bool) {
-	switch n := v.(type) {
-	case float64:
-		return n, !math.IsNaN(n) && !math.IsInf(n, 0)
-	case int:
-		return float64(n), true
-	case int64:
-		return float64(n), true
-	}
-	return 0, false
 }
 
 // freeCellBudget is the total number of box comparisons one request may spend
@@ -685,69 +280,6 @@ search:
 	b := box{x, y, cw, chh}
 	fs.add(b)
 	return b
-}
-
-// handleGetUnknownFields lists, in words, the fields a dashboard stores that
-// HOPS doesn't recognise (kept from an older import). None is an empty list,
-// a load failure is a visible 5xx.
-func (r *Router) handleGetUnknownFields(w http.ResponseWriter, id string) {
-	stored, err := configdoc.Load(r.db)
-	if err != nil {
-		writeAPIError(w, loadErr(err))
-		return
-	}
-	d, ok := storedDashboards(stored)[id]
-	if !ok {
-		writeAPIError(w, newAPIError(http.StatusNotFound, dashboardGoneText))
-		return
-	}
-	fields := []map[string]string{}
-	for _, f := range configdoc.UnknownFields(d) {
-		fields = append(fields, map[string]string{"where": f.Where})
-	}
-	writeJSON(w, map[string]interface{}{"fields": fields})
-}
-
-// handleRemoveUnknownFields removes every stored unrecognised field of one
-// dashboard in a single revision-checked write, with the pre-update backup. The
-// result is verified before it is stored; a failure stores nothing.
-func (r *Router) handleRemoveUnknownFields(w http.ResponseWriter, req *http.Request, id string) {
-	var body struct {
-		Revision any `json:"revision"`
-	}
-	if ae := decodeBody(w, req, 1<<16, &body); ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
-		prev, ok := storedDashboards(stored)[id]
-		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, dashboardGoneText)
-		}
-		if le := r.editLeaseRefusal(id, prev, leaseTokenOf(req)); le != nil {
-			return nil, nil, le
-		}
-		if ce := checkRevision(id, prev, body.Revision); ce != nil {
-			return nil, nil, ce
-		}
-		cur, rerr := storedRevision(id, prev)
-		if rerr != nil {
-			return nil, nil, rerr
-		}
-		nd, err := deepCopyObj(prev)
-		if err != nil {
-			return nil, nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the dashboard", err)
-		}
-		removed := configdoc.RemoveUnknownFields(nd)
-		if removed == 0 { // nothing to do: keep the document and its revision
-			return stored, map[string]interface{}{"revision": cur, "removed": 0}, nil
-		}
-		nd["revision"] = cur + 1
-		if err := configdoc.VerifyDashboardKeeping(nd, configdoc.StoredTileURLs(prev)); err != nil {
-			return nil, nil, verifyErr(err)
-		}
-		return replaceDashboard(stored, id, nd), map[string]interface{}{"revision": cur + 1, "removed": removed}, nil
-	})
 }
 
 // deepCopyObj copies a dashboard so removal never edits the stored document the

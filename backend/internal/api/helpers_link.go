@@ -101,11 +101,6 @@ func (r *Router) helperAuth(w http.ResponseWriter, req *http.Request) (store.Hel
 		writeCode(w, http.StatusUnauthorized, "helper-removed", "")
 		return store.Helper{}, false
 	}
-	if r.storeDB == nil {
-		slog.Error("helper credential check failed: HOPS has no tables open", "component", "helpers")
-		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check the helper's credential. "+plainerr.TryAgain)
-		return store.Helper{}, false
-	}
 	h, err := store.HelperAuth(req.Context(), r.storeDB, id, secret)
 	if errors.Is(err, store.ErrHelperCredential) {
 		writeCode(w, http.StatusUnauthorized, "helper-removed", "")
@@ -117,16 +112,6 @@ func (r *Router) helperAuth(w http.ResponseWriter, req *http.Request) (store.Hel
 		return h, false
 	}
 	return h, true
-}
-
-// noTables answers when start-up hasn't handed HOPS its tables (SetStore): plain words, never an empty answer.
-func (r *Router) noTables(w http.ResponseWriter, what, words string) bool {
-	if r.storeDB != nil {
-		return false
-	}
-	slog.Error("HOPS has no tables open", "component", "helpers", "what", what)
-	writeCode(w, http.StatusInternalServerError, "server-error", words)
-	return true
 }
 
 // handleHelperPair exchanges a one-time code for a helper id and secret.
@@ -147,9 +132,7 @@ func (r *Router) handleHelperPair(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusBadRequest, "bad-request", "The pairing request isn't readable JSON.")
 		return
 	}
-	if r.noTables(w, "pairing", "HOPS couldn't store the pairing. "+plainerr.TryAgain) {
-		return
-	}
+
 	paired, err := store.PairHelper(req.Context(), r.storeDB, body.Code, store.HelperPairing{
 		Name: body.Name, HelperID: body.HelperID, MoveProof: body.MoveProof,
 		Facts: store.HelperFacts{OS: body.OS, Arch: body.Arch, Version: body.Version, Account: body.Account},
@@ -404,10 +387,7 @@ func (u *unsavedSeen) forget(id string) {
 // moment is kept in memory and the list says it couldn't be saved.
 func (r *Router) noteHelperSeen(id string, now time.Time) {
 	now = now.UTC() // kept and sent as UTC with a Z (tenet 13)
-	err := errNoTables
-	if r.storeDB != nil {
-		err = store.HelperSeen(context.Background(), r.storeDB, id, now.UnixMilli())
-	}
+	err := store.HelperSeen(context.Background(), r.storeDB, id, now.UnixMilli())
 	r.helperSeen.mu.Lock()
 	defer r.helperSeen.mu.Unlock()
 	if err == nil || errors.Is(err, store.ErrNoHelper) {
@@ -449,9 +429,7 @@ func (r *Router) handleHelpersList(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	const words = "HOPS couldn't read its list of computers. " + plainerr.ReloadAgain
-	if r.noTables(w, "listing the computers", words) {
-		return
-	}
+
 	list, err := store.ListHelpers(req.Context(), r.storeDB)
 	if err != nil {
 		slog.Error("couldn't list helpers", "component", "helpers", "detail", storeDetail(err))
@@ -497,9 +475,7 @@ func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 
 func (r *Router) handleHelperCode(w http.ResponseWriter, req *http.Request) {
 	const words = "HOPS couldn't make a pairing code. " + plainerr.TryAgain
-	if r.noTables(w, "making a pairing code", words) {
-		return
-	}
+
 	nowMs := hopstime.NowMillis()
 	code, expMs, err := store.MintHelperCode(req.Context(), r.storeDB, nowMs)
 	if err != nil {
@@ -521,9 +497,7 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 		writeCode(w, http.StatusBadRequest, "bad-request", `Send {"name": "…"}.`)
 		return
 	}
-	if r.noTables(w, "renaming a computer", "HOPS couldn't rename it. "+plainerr.TryAgain) {
-		return
-	}
+
 	switch err := store.RenameHelper(req.Context(), r.storeDB, id, *body.Name); {
 	case errors.Is(err, store.ErrHelperName):
 		writeCode(w, http.StatusBadRequest, "bad-name", "A computer's name is 1 to 64 characters.")
@@ -550,9 +524,7 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 // (uses: its dashboard and place; at most the store's listed, moreUses the rest). There is no Remove anyway
 // (owner ruling 1.8): a force=1 is ignored. Nothing is changed on any refusal.
 func (r *Router) handleHelperRemove(w http.ResponseWriter, req *http.Request, id string) {
-	if r.noTables(w, "removing a computer", "HOPS couldn't remove it. "+plainerr.TryAgain) {
-		return
-	}
+
 	if r.removeHelperWith(w, id, func(id string) error { return store.RemoveHelper(req.Context(), r.storeDB, id) }) {
 		slog.Info("helper removed", "component", "helpers", "helper", id)
 		w.WriteHeader(http.StatusNoContent)
@@ -647,9 +619,7 @@ func couldntReach(name, why string) string {
 // listWait. Not connected, an older helper, and no answer in time are each a problem of their own; a listing
 // with no scripts, or with folderError, is a listing (reached), never a problem.
 func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, id string) {
-	if r.noTables(w, "reading a computer", "HOPS couldn't read that computer. "+plainerr.ReloadAgain) {
-		return
-	}
+
 	h, err := store.GetHelper(req.Context(), r.storeDB, id)
 	if errors.Is(err, store.ErrNoHelper) {
 		writeCode(w, http.StatusNotFound, "computer-unknown", runErrorText(helpers.CodeUnknown, ""))

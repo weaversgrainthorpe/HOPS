@@ -116,9 +116,6 @@ func psQuote(s string) string {
 // settings row's (Settings › HOPS helpers sets it; store.SetHelpersAddress).
 // A row that can't be read is an error, never "none".
 func (r *Router) helperAddress(ctx context.Context) (string, error) {
-	if r.storeDB == nil {
-		return "", errors.New("reading the HOPS address for helpers: HOPS has no tables open")
-	}
 	return store.HelpersAddress(ctx, r.storeDB)
 }
 
@@ -184,10 +181,6 @@ func (r *Router) checkLine(a lineAuth) (status int, why string) {
 	case a.code != "" && a.key != "":
 		return http.StatusBadRequest, helperBothText
 	case a.code != "":
-		if r.storeDB == nil {
-			slog.Error("couldn't check a pairing code: HOPS has no tables open", "component", "helpers")
-			return http.StatusInternalServerError, helperCheckFailText
-		}
 		ok, err := store.CheckHelperCode(context.Background(), r.storeDB, a.code, hopstime.NowMillis())
 		if err != nil {
 			slog.Error("couldn't check a pairing code", "component", "helpers", "detail", storeDetail(err))
@@ -491,11 +484,7 @@ func (r *Router) handleHelperAddress(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	// The check is the settings service's (one rule): a refusal comes back in its words, and nothing is stored.
-	var addr string
-	err := errors.New("saving the HOPS address for helpers: HOPS has no tables open")
-	if r.storeDB != nil {
-		addr, err = store.SetHelpersAddress(req.Context(), r.storeDB, *body.HelperAddress)
-	}
+	addr, err := store.SetHelpersAddress(req.Context(), r.storeDB, *body.HelperAddress)
 	var refused *store.Refused
 	if errors.As(err, &refused) {
 		slog.Info("an address for helpers was refused", "component", "helpers", "detail", refused.Detail())

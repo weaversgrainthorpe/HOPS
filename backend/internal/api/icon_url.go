@@ -76,17 +76,6 @@ func hasDotDotSegment(p string) bool {
 	return false
 }
 
-// storedIconURLs is every tab, folder and tile iconUrl in doc: one stored
-// before the check is kept while it is unchanged.
-func storedIconURLs(doc configdoc.Obj) map[string]bool {
-	kept := map[string]bool{}
-	forEachIconURL(doc, func(_, _, u string) bool {
-		kept[u] = true
-		return true
-	})
-	return kept
-}
-
 // forEachIconURL calls fn with each tab's, folder's and tile's iconUrl in doc,
 // with the item's kind and name; fn returning false stops.
 func forEachIconURL(doc configdoc.Obj, fn func(kind, name, u string) bool) {

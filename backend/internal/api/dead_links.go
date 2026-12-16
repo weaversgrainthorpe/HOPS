@@ -51,11 +51,6 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.storeDB == nil {
-		slog.Error("dead links: cannot read the dashboards", "component", "api", "error", errNoTables)
-		writeJSONError(w, deadLinksTilesUnreadable, http.StatusServiceUnavailable)
-		return
-	}
 	ctx := req.Context()
 	tiles, err := store.CheckedTiles(ctx, r.storeDB)
 	if err != nil {

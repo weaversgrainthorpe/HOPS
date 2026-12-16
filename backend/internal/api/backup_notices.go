@@ -209,7 +209,7 @@ func upgradeFailedText(p store.BackupProblem, at string) string {
 // backupNotices are the backup notices for this request: none unless it
 // comes from a signed-in admin.
 func (r *Router) backupNotices(signedIn bool) []notice {
-	if r.backups == nil || !signedIn {
+	if !signedIn {
 		return nil
 	}
 	var out []notice

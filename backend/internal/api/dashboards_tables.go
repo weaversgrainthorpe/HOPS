@@ -19,52 +19,11 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Saving dashboards to the new tables (the data rework, phase 3.2a; design §4.3). Once start-up has converted
-// the data (SetStore), every write of a whole dashboard goes to the store, in ONE transaction each: Save (PUT
+// Saving dashboards to the new tables (the data rework, phase 3.2a; design §4.3). Every write of a whole dashboard goes to the store, in ONE transaction each: Save (PUT
 // /api/dashboards/{id}, the design §4.1 tree only, with the dashboard's own settings in it), create, duplicate,
 // delete (one or several) and reorder; the dashboard's own settings and the edit lease are read from the
 // tables. Decision 4's drops are made at Save and said back. The old code never writes dashboards while the
 // tables hold them (oldDocWriteRefused). Move to, Copy to and their Undo (phase 3.3) are in transfer_tables.go.
-
-// dashboardsFromTables serves the routes of /api/dashboards/{id}… the tables take; false for the others (the
-// old code's; its writes meet oldDocWriteRefused).
-func (r *Router) dashboardsFromTables(w http.ResponseWriter, req *http.Request, id, sub string) bool {
-	switch {
-	case id == "delete" && sub == "" && req.Method == http.MethodPost:
-		r.deleteDashboardsInTables(w, req)
-	case id == "order" && sub == "" && req.Method == http.MethodPut:
-		r.reorderDashboardsInTables(w, req)
-	case id == "transfer" && sub == "" && req.Method == http.MethodPost:
-		r.transferInTables(w, req)
-	case id == "transfer" && sub == "undo" && req.Method == http.MethodPost:
-		r.undoInTables(w, req)
-	case id == "order" || id == "transfer":
-		return false
-	case sub == "" && req.Method == http.MethodPut:
-		r.saveDashboardInTables(w, req, id)
-	case sub == "" && req.Method == http.MethodDelete:
-		r.deleteDashboardInTables(w, req, id)
-	case sub == "settings" && req.Method == http.MethodGet:
-		r.dashboardSettingsFromTables(w, req, id)
-	case sub == "unknown-fields" && req.Method == http.MethodGet:
-		// The tables hold only what HOPS knows: an unrecognised field is refused at Save and listed at the
-		// upgrade, never stored. So the answer is "none", and it is true (not the old copy's list).
-		writeJSON(w, map[string]interface{}{"fields": []any{}})
-	case sub == "unknown-fields/remove" && req.Method == http.MethodPost:
-		writeJSONError(w, unknownFieldsNoneOnTables, http.StatusConflict) // reads and writes nothing (phase 3.12 b4c)
-	case sub == "duplicate" && req.Method == http.MethodPost:
-		r.duplicateDashboardInTables(w, req, id)
-	default:
-		return false // edit-lease reads its dashboard through leaseDashboard; the rest is the old code's
-	}
-	return true
-}
-
-// unknownFieldsNoneOnTables is the refusal of "remove unrecognised settings" on the tables: they hold only what HOPS
-// knows (an unrecognised setting is refused at Save and listed at the upgrade, never stored), so there is nothing
-// to remove.
-const unknownFieldsNoneOnTables = "Nothing was removed: HOPS keeps only the settings it knows, so this dashboard " +
-	"has no unrecognised settings. Nothing to do."
 
 // tablesRefusal is a store error as the answer: a refusal says which part and why, a stale save is the
 // conflict, a dashboard that is gone is the 404, anything else a plain failure. Nothing was changed in any case.
@@ -682,17 +641,6 @@ func settingsObj(s store.DashSettings) configdoc.Obj {
 // leaseDashboard is what the edit lease needs of dashboard id: its name and its edit idle timeout, from the
 // tables once they hold the dashboards, else from the old document. A dashboard that isn't there is the 404.
 func (r *Router) leaseDashboard(req *http.Request, id string) (configdoc.Obj, time.Duration, *apiError) {
-	if r.storeDB == nil {
-		stored, err := configdoc.Load(r.db)
-		if err != nil {
-			return nil, 0, loadErr(err)
-		}
-		d, ok := storedDashboards(stored)[id]
-		if !ok {
-			return nil, 0, newAPIError(http.StatusNotFound, dashboardGoneText)
-		}
-		return d, time.Duration(configdoc.Resolve(r.settings, d).EditIdleTimeoutMinutes) * time.Minute, nil
-	}
 	index, err := store.Index(req.Context(), r.storeDB)
 	if err != nil {
 		return nil, 0, tablesRefusal(err, id, dashboardGoneText)

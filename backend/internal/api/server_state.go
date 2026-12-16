@@ -259,7 +259,7 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 
 // restoreWaits: a restore is staged, to be applied at the next start.
 func (r *Router) restoreWaits() bool {
-	return r.backups != nil && r.backups.PendingRestore()
+	return r.backups.PendingRestore()
 }
 
 // restartDelay is how long after answering a Restart HOPS request the server

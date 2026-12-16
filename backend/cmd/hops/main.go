@@ -268,7 +268,6 @@ func run() bool {
 	// hops.db is the router's one database. A failed start-up upgrade stops the dashboards' reads and writes through
 	// the upgrade's outcome (SetUpgradeOutcome), so the router is given no migration of its own.
 	apiRouter, router := api.NewRouter(storeDB, authService, cfg, settingsSvc, startTime, discoveryOrch, configdoc.MigrationResult{})
-	apiRouter.SetStore(storeDB)
 	// Everything start-up has to say is recorded now, before anything can end this start (a listener that can't
 	// open does): only the start-page notice, which needs the address HOPS listens on, comes later (openServing;
 	// review 3.6c list r3, P1).

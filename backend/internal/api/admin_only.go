@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -35,53 +34,6 @@ import (
 // /presets/, /api/icons/dashboard/), which carry no names. A viewer's open run stream ends once its
 // dashboard is hidden (runStillVisible).
 
-// isAdminOnly reports whether a stored dashboard is for the admin only. It fails closed: any value
-// but absent or false hides it (the verifier refuses anything but true or false on a save).
-func isAdminOnly(d configdoc.Obj) bool {
-	v, has := d["adminOnly"]
-	return has && v != nil && v != false
-}
-
-// visibleDoc is the stored document as the caller may see it: itself for a signed-in admin; for
-// anyone else a shallow copy without the admin-only dashboards. The stored document is never
-// changed.
-func visibleDoc(stored configdoc.Obj, admin bool) configdoc.Obj {
-	if admin || stored == nil {
-		return stored
-	}
-	raw, _ := stored["dashboards"].([]any)
-	kept := make([]any, 0, len(raw))
-	for _, d := range raw {
-		if dm, ok := d.(configdoc.Obj); ok && isAdminOnly(dm) {
-			continue
-		}
-		kept = append(kept, d)
-	}
-	out := make(configdoc.Obj, len(stored))
-	for k, v := range stored {
-		out[k] = v
-	}
-	out["dashboards"] = kept
-	return out
-}
-
-// everyDashboardAdminOnly is true when there are dashboards and every one is admin only: a viewer
-// is then told "The dashboards here are for the admin only." rather than "No dashboards yet" (the
-// one hint the owner's ruling allows).
-func everyDashboardAdminOnly(stored configdoc.Obj) bool {
-	raw, _ := stored["dashboards"].([]any)
-	if len(raw) == 0 {
-		return false
-	}
-	for _, d := range raw {
-		dm, ok := d.(configdoc.Obj)
-		if !ok || !isAdminOnly(dm) {
-			return false
-		}
-	}
-	return true
-}
-
 // dashboardHiddenFromViewer reports whether a caller who is not signed in must be answered as if
 // dashboardID did not exist (script runs: their list and a run's events and Stop). The tables decide: a
 // dashboard they don't hold, or hold as Admin only, is hidden. Signed in: never (no read). When the
@@ -102,9 +54,6 @@ func (r *Router) dashboardHiddenFromViewer(w http.ResponseWriter, dashboardID st
 // hiddenFromViewer: dashboardID is not one the tables hold open to anyone (unknown there, or Admin only). err:
 // the tables couldn't be read (never "visible").
 func (r *Router) hiddenFromViewer(dashboardID string) (bool, error) {
-	if r.storeDB == nil {
-		return false, errNoTables
-	}
 	index, err := store.Index(context.Background(), r.storeDB)
 	if err != nil {
 		return false, err

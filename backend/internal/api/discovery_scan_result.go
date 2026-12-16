@@ -159,11 +159,6 @@ func (r *Router) handleScanResult(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.storeDB == nil {
-		slog.Error("discovery: a result was changed on a router without its tables", "component", "discovery")
-		writeJSONError(w, scanNoTablesWords("Couldn't change the result"), http.StatusInternalServerError)
-		return
-	}
 	id, err := strconv.ParseInt(strings.TrimPrefix(req.URL.Path, "/api/discovery/scan/results/"), 10, 64)
 	if err != nil || id <= 0 {
 		writeJSONError(w, resultGoneText, http.StatusNotFound)

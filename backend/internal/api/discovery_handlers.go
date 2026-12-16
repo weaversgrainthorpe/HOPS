@@ -81,10 +81,6 @@ type newNamedInput struct {
 	Name string `json:"name"`
 }
 
-// addTilesNoTablesText: Add on a router without its tables, which no running HOPS is (a fault in HOPS).
-const addTilesNoTablesText = "Couldn't add the tiles, nothing was added: " + plainerr.FaultInHOPS + ": please report it in " +
-	plainerr.ReportWhere + ". " + plainerr.LogsHaveReason + "."
-
 // promoteTilesPerRow is how many Medium tiles wide the box of a folder that
 // promote creates is.
 const promoteTilesPerRow = 4

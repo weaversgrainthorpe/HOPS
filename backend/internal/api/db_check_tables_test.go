@@ -422,7 +422,6 @@ func TestTheStartCheckOfARestoreIsALineOfItsReport(t *testing.T) {
 	}
 	cur, _ := json.Marshal(current)
 	r2, h2, _ := setupTestRouterCfg(t, string(cur), nil, nil, dir, nil, live)
-	r2.SetStore(live)
 	r2.SetUpgradeOutcome(UpgradeOutcome{Reported: true}) // the start that applied the restore
 	found := r2.dbChecks().Facts().Problems
 	if found < 2 {

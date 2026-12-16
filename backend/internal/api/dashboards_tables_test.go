@@ -628,9 +628,9 @@ func countItems(d *store.Dashboard) int {
 	return n
 }
 
-// While the tables hold the dashboards, the old code never writes them, whatever route it is reached by: Move
-// to (phase 3.3) and removing unrecognised fields each meet one refusal, and nothing changes (an import and a factory
-// reset work on the tables since phase 3.9: import_tables_test.go, reset_tables_test.go).
+// The tables are the only place dashboards are written, whatever route a request comes by: a Move to that can't go
+// ahead and the removed "remove unrecognised settings" route change nothing (an import and a factory reset work on
+// the tables since phase 3.9: import_tables_test.go, reset_tables_test.go).
 func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
@@ -648,18 +648,6 @@ func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
 	noOldCopy(t, r.db)
 	if tablesDump(t, db) != before {
 		t.Fatal("the old code changed the dashboards")
-	}
-	// The one write path of the old document refuses by itself.
-	w := httptest.NewRecorder()
-	if !r.oldDocWriteRefused(w) || w.Code != http.StatusConflict {
-		t.Fatalf("oldDocWriteRefused: %d", w.Code)
-	}
-	if body := w.Body.String(); !strings.Contains(body, oldDocWriteText) || strings.Contains(body, "look") {
-		t.Fatalf("oldDocWriteRefused's words: %s", body)
-	}
-	// The tables hold no unrecognised fields: the answer is none, never the old copy's list.
-	if code, body, _ := getJSON(t, h, "/api/dashboards/d1/unknown-fields", session); code != http.StatusOK || len(body["fields"].([]any)) != 0 {
-		t.Fatalf("unknown fields: %d %v", code, body)
 	}
 }
 
@@ -780,16 +768,27 @@ func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
 	noOldCopy(t, r.db)
 }
 
-// Phase 3.12 b4c: the tables hold only what HOPS knows, so "remove unrecognised settings" has nothing to remove: on
-// the tables POST /api/dashboards/{id}/unknown-fields/remove is refused in plain words, and it reaches neither the
-// old code's document nor the tables (both unchanged), in every build.
-func TestUnknownFieldsRemoveOnTheTablesIsRefusedAndChangesNothing(t *testing.T) {
+// Phase 3.12 b5e: the tables hold only what HOPS knows (an unrecognised setting is refused at Save and listed at the
+// upgrade, never stored), so the unrecognised-settings list and its "remove" are gone: no page asks for them. Each
+// answers as every removed route does (404, in plain words), and nothing is read or changed, in every build.
+func TestUnknownFieldsRoutesAreGone(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
 	before := tablesDump(t, db)
-	code, body := send(t, h, http.MethodPost, "/api/dashboards/d1/unknown-fields/remove", `{"revision":2}`, session, csrf)
-	if code != http.StatusConflict || errText(body) != unknownFieldsNoneOnTables {
-		t.Fatalf("remove unrecognised settings on the tables: %d %v", code, body)
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/dashboards/d1/unknown-fields", ""},
+		{http.MethodPost, "/api/dashboards/d1/unknown-fields/remove", `{"revision":2}`},
+	} {
+		var code int
+		var body map[string]any
+		if c.method == http.MethodGet {
+			code, body, _ = getJSON(t, h, c.path, session)
+		} else {
+			code, body = send(t, h, c.method, c.path, c.body, session, csrf)
+		}
+		if code != http.StatusNotFound || errText(body) != "That's no longer on HOPS. Reload the page." {
+			t.Errorf("%s %s: %d %v", c.method, c.path, code, body)
+		}
 	}
 	noOldCopy(t, r.db)
 	if tablesDump(t, db) != before {

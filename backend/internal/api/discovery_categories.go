@@ -61,10 +61,6 @@ func discoveryCategoryError(w http.ResponseWriter, err error, what string) {
 
 // handleDiscoveryCategoriesCollection: GET (the list) and POST (Add category) on /api/discovery/categories.
 func (r *Router) handleDiscoveryCategoriesCollection(w http.ResponseWriter, req *http.Request) {
-	if r.storeDB == nil {
-		writeJSONError(w, scanNoTablesWords("Couldn't load the discovery categories"), http.StatusInternalServerError)
-		return
-	}
 	switch req.Method {
 	case http.MethodGet:
 		list, err := store.ReadDiscoveryCategories(req.Context(), r.storeDB)
@@ -106,10 +102,6 @@ func (r *Router) handleDiscoveryCategoriesItem(w http.ResponseWriter, req *http.
 	ref := strings.TrimPrefix(req.URL.Path, discoveryCategoriesPrefix)
 	if ref == "" || strings.Contains(ref, "/") {
 		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
-		return
-	}
-	if r.storeDB == nil {
-		writeJSONError(w, scanNoTablesWords("Couldn't change the category"), http.StatusInternalServerError)
 		return
 	}
 	ctx := req.Context()

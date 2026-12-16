@@ -22,8 +22,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-// Reading dashboards from the new tables (the data rework, phase 3.1; design §4.1, §4.2). Once start-up has
-// converted the data (SetStore), GET /api/config and GET /api/config/dashboard/{id} are written from the
+// Reading dashboards from the new tables (the data rework, phase 3.1; design §4.1, §4.2). GET /api/config and GET /api/config/dashboard/{id} are written from the
 // tables by the store's Assemble, in the wire form of design §4.1 (store/wire.go), with the same visibility
 // as before: an Admin only dashboard is never sent to a viewer, and a viewer gets the signed-out view
 // (R17). Everything else HOPS does still runs on the old code until its own phase.
@@ -59,10 +58,10 @@ type UpgradeOutcome struct {
 // upgrade's own (backupHint).
 const UpgradeFailedKind = "upgrade"
 
-// SetStore makes the dashboard reads come from the new tables in db (start-up converted the data) and starts their
-// backups. The paired computers are the tables' too (phase 3.8 a2). A picture whose file is missing is found by the check at start (SetUpgradeOutcome; phase 3.6d) and said
+// useStore makes the dashboard reads come from the tables in db and starts their backups (NewRouter, once; a test
+// may call it again for a later start). The paired computers are the tables' too (phase 3.8 a2). A picture whose file is missing is found by the check at start (SetUpgradeOutcome; phase 3.6d) and said
 // as its problems are, never only drawn as the plain icon.
-func (r *Router) SetStore(db *sql.DB) {
+func (r *Router) useStore(db *sql.DB) {
 	r.storeDB = db
 	// The GitHub version check keeps its last answer in hops.db's version_check row. Made here, before main.go
 	// gives it its client (SetVersionCheckClient).
@@ -79,10 +78,8 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 		r.migration = configdoc.MigrationResult{Failed: true, Kind: UpgradeFailedKind} // its technical side is logged where it failed
 	}
 	r.RaiseStartNotices(o.Notices)
-	if r.storeDB != nil {
-		r.reportOrWaitStartCheck(r.startTablesCheck())
-		r.writeReports() // everything this start says is raised: its reports are whole (round 29)
-	}
+	r.reportOrWaitStartCheck(r.startTablesCheck())
+	r.writeReports() // everything this start says is raised: its reports are whole (round 29)
 }
 
 // RaiseStartNotices records notices start-up has to say in the store; one it can't record is shown for this run. Start
@@ -90,16 +87,7 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 // loses them; the start-page notice, which needs the address HOPS listens on, comes after (review 3.6c list r3, P1).
 // Called only before HOPS serves (main.go).
 func (r *Router) RaiseStartNotices(ns []store.NewNotice) {
-	if r.storeDB != nil {
-		r.upgradeUnsaved = append(r.upgradeUnsaved, r.raiseStartNotices(ns, len(r.upgradeUnsaved))...)
-		return
-	}
-	for _, n := range ns {
-		if n.At == 0 {
-			n.At = hopstime.NowMillis()
-		}
-		r.upgradeUnsaved = append(r.upgradeUnsaved, unsavedNotice(n, errors.New("HOPS has no database for its notices"), len(r.upgradeUnsaved)))
-	}
+	r.upgradeUnsaved = append(r.upgradeUnsaved, r.raiseStartNotices(ns, len(r.upgradeUnsaved))...)
 }
 
 // migrationHintFor is what will help for kind: the upgrade's own words for a failed upgrade.
@@ -415,10 +403,6 @@ func (r *Router) servePictures(w http.ResponseWriter, req *http.Request) {
 	// Only a picture an icon or background of yours uses: a deleted one's file is kept on disk for the backups that
 	// use it, but nothing serves it until a restore brings its icon or background back (owner, 2026-12-05: "No,
 	// 'not found', as 3.1"). A read that fails is a 500, never served as if it were in use.
-	if r.storeDB == nil {
-		http.NotFound(w, req) // no new tables: nothing of yours to serve
-		return
-	}
 	used, err := store.PictureServed(req.Context(), r.storeDB, sha)
 	if err != nil {
 		slog.Error("couldn't look up whether a picture is in use", "component", "pictures", "error", err)

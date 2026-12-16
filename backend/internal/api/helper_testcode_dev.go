@@ -22,17 +22,13 @@ var devHelperCodeFile string
 func SetDevHelperCodeFile(path string) { devHelperCodeFile = path }
 
 // devMintHelperCode mints the test pairing code, in the tables, when asked
-// to (SetStore calls it once start-up has handed them over). A failure is
+// to (useStore calls it as NewRouter opens the tables). A failure is
 // logged as an error and leaves no file, so the harness stops loudly.
 func (r *Router) devMintHelperCode() {
 	if devHelperCodeFile == "" {
 		return
 	}
 	_ = os.Remove(devHelperCodeFile) // never a stale code from an earlier run
-	if r.storeDB == nil {
-		slog.Error("DEV BUILD: couldn't mint the test pairing code: HOPS has no tables open")
-		return
-	}
 	code, _, err := store.MintHelperCode(context.Background(), r.storeDB, hopstime.NowMillis())
 	if err != nil {
 		slog.Error("DEV BUILD: couldn't mint the test pairing code", "error", err)

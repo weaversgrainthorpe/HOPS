@@ -182,7 +182,7 @@ func writeReportFile(dir, name, text string) error {
 func (r *Router) serveReport(w http.ResponseWriter, req *http.Request, id string) {
 	num, ok := strings.CutPrefix(id, storedNoticePrefix)
 	n64, err := strconv.ParseInt(num, 10, 64)
-	if !ok || err != nil || r.storeDB == nil {
+	if !ok || err != nil {
 		writeJSONError(w, noticeGoneText, http.StatusNotFound)
 		return
 	}

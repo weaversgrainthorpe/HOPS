@@ -57,10 +57,10 @@ type Router struct {
 	// importFetch copies an import's pictures at other websites in (FetchOutsidePicture; a test's own server in tests).
 	importFetch store.Fetch
 	db          *sql.DB
-	// storeDB: once start-up converted the data (data rework phase 3.1), the new tables dashboards are read
-	// from (tables_read.go); nil until SetStore. upgrade: what that start-up's upgrade left to say.
+	// storeDB: hops.db, the tables everything is read from and saved to (tables_read.go). A router is only ever
+	// built on it (NewRouter): never nil. upgrade: what that start-up's upgrade left to say.
 	storeDB *sql.DB
-	backups *store.BackupService // Settings › Backups on the backups table (backups_tables.go); nil until SetStore
+	backups *store.BackupService // Settings › Backups on the backups table (backups_tables.go); made by NewRouter
 	// reportedCheckAt is when the check at start that this start's report says ended (zero: none reported); its
 	// result is the report's, not the notices' (reportOrWaitStartCheck).
 	reportedCheckAt time.Time
@@ -227,12 +227,8 @@ func (r *Router) dailyBackupCleanup(interval time.Duration, stop <-chan struct{}
 }
 
 // backupCleanupOnce is one round of the daily clean-up: the clean-up, then the pictures nothing needs any more. What
-// either couldn't do is kept as a fact and shown on Settings › Backups (never only logged). With no backups (a start
-// that couldn't use its data serves only the page that says why) there is nothing to clean up.
+// either couldn't do is kept as a fact and shown on Settings › Backups (never only logged).
 func (r *Router) backupCleanupOnce() {
-	if r.backups == nil {
-		return
-	}
 	_, _ = r.backups.Rotate(context.Background()) // what it couldn't do is a fact, and logged once there (noteRotation)
 	r.backups.Sweep(context.Background())
 }
@@ -397,11 +393,10 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 		streamsPerClient: map[string]int{},
 		leases:           newEditLeases(),
 	}
-	// No HTTP client until main.go sets one (SetVersionCheckClient): a test router never reaches GitHub. It keeps
-	// nothing until SetStore makes it on hops.db.
-	r.versionCheck = updatecheck.New(version.String(), nil)
+	// No HTTP client until main.go sets one (SetVersionCheckClient): a test router never reaches GitHub. useStore
+	// makes it on hops.db.
 	r.helperReg = helpers.NewRegistry()
-	r.helperRuns = helpers.NewRuns(tableComputers{r}, r.helperReg) // the computers are the tables' (SetStore)
+	r.helperRuns = helpers.NewRuns(tableComputers{r}, r.helperReg) // the computers are the tables' (useStore)
 	r.helperBundle = helperbundle.Current(version.String())
 	switch r.helperBundle.State {
 	case helperbundle.Absent:
@@ -432,6 +427,10 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	// each outside picture in once (tenet 10) and list what the old migration's notices said (stored keys, tiles set
 	// to Medium, folders made bigger, HOPS 2's settings); the notices are the store's (notices_tables.go); the check
 	// at start is the tables' (SetUpgradeOutcome, startTablesCheck).
+
+	// hops.db is the router's one database: everything is read from and saved to its tables, and its backups start
+	// here, before anything can run.
+	r.useStore(db)
 
 	// Retention also runs once a day, so a lowered number takes effect even
 	// when no new backup is taken. A failure is recorded as a notice.

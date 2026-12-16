@@ -82,10 +82,6 @@ func readDetectorSave(w http.ResponseWriter, req *http.Request) (store.DetectorS
 
 // handleDiscoveryDetectorsCollection: GET (the list) and POST (Add detector) on /api/discovery/detectors.
 func (r *Router) handleDiscoveryDetectorsCollection(w http.ResponseWriter, req *http.Request) {
-	if r.storeDB == nil {
-		writeJSONError(w, scanNoTablesWords("Couldn't load the detectors"), http.StatusInternalServerError)
-		return
-	}
 	switch req.Method {
 	case http.MethodGet:
 		list, err := store.ReadDetectorList(req.Context(), r.storeDB)
@@ -140,10 +136,6 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 	ref, sub, ok := detectorAddress(req)
 	if !ok || (sub != "" && sub != "keep") {
 		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
-		return
-	}
-	if r.storeDB == nil {
-		writeJSONError(w, scanNoTablesWords("Couldn't change the detector"), http.StatusInternalServerError)
 		return
 	}
 	ctx := req.Context()

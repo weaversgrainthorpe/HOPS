@@ -80,7 +80,7 @@ type servingRouter interface {
 
 // openServing opens HOPS's listener (openListener) and tells the router where HOPS answers, then raises the
 // start-page notice, which needs that address, beside start-up's others (startPageNotices). Start-up's own notices
-// are handed to the router before this (main.go, SetUpgradeOutcome straight after SetStore), so a listener that
+// are handed to the router before this (main.go, SetUpgradeOutcome straight after NewRouter), so a listener that
 // can't open, which ends the start, never loses them (review 3.6c list r3, P1). Nothing is served before it returns.
 func openServing(r servingRouter, dataDir, hostOverride string, port int, listen string) (net.Listener, error) {
 	ln, serving, err := openListener(dataDir, hostOverride, port, listen)

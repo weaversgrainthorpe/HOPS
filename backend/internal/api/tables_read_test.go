@@ -509,7 +509,7 @@ func TestTablesMissingPictureIsSaid(t *testing.T) {
 	if err := os.Remove(files[0]); err != nil {
 		t.Fatal(err)
 	}
-	r.SetStore(storeDB) // the next start
+	r.useStore(storeDB) // the next start
 	laterStart(r)
 	<-waitChecks(r)
 	if n := noticeStarting(noticesByText(t, h, session), "HOPS found 1 problem in your saved data on "); n == nil {

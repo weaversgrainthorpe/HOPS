@@ -194,7 +194,7 @@ func (r *Router) journalLeftNotice() (notice, bool) {
 // cleanupWaitUnreadNotice: HOPS couldn't read whether an upgrade's one-day wait applies, so the automatic clean-ups
 // wait a day to be safe; said until the wait is over (review S5).
 func (r *Router) cleanupWaitUnreadNotice(now time.Time) (notice, bool) {
-	if !r.cleanupWaitUnread || r.backups == nil {
+	if !r.cleanupWaitUnread {
 		return notice{}, false
 	}
 	until := r.backups.Facts().CleanupWaitUntil
@@ -213,7 +213,7 @@ func (r *Router) cleanupWaitUnreadNotice(now time.Time) (notice, bool) {
 // the list's own lines are the upgrade's facts), from the reader's side (R29). lookAt: it will delete some, or HOPS
 // couldn't work out how many, so the reader may want to pin a backup first.
 func (r *Router) firstCleanupLine(now time.Time) (line noticeLine, lookAt, ok bool) {
-	if r.backups == nil || r.cleanupWaitUnread {
+	if r.cleanupWaitUnread {
 		return noticeLine{}, false, false // a wait HOPS couldn't read is its own notice (cleanupWaitUnreadNotice)
 	}
 	until := r.backups.Facts().CleanupWaitUntil
@@ -284,7 +284,7 @@ func (r *Router) storedRestoreProblems(ctx context.Context) []store.BackupProble
 // dismissStored deletes the stored notice id names (storedNoticePrefix). handled false: id isn't one.
 func (r *Router) dismissStored(w http.ResponseWriter, req *http.Request, id string) (handled bool) {
 	num, ok := strings.CutPrefix(id, storedNoticePrefix)
-	if !ok || r.storeDB == nil {
+	if !ok {
 		return false
 	}
 	n, err := strconv.ParseInt(num, 10, 64)

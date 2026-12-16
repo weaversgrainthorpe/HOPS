@@ -70,7 +70,7 @@ func setupTestRouterCore(t *testing.T, storedConfig string, upgrade *UpgradeOutc
 
 // setupTestRouterCfg is the test HOPS, built as start-up builds it (cmd/hops): its router on the store database
 // (storeDB, or a new one: an upgrade of an install holding storedConfig, when given, else an empty one), handed
-// the tables (SetStore). The bootstrap config is changed by tweak first (when not nil); settingsRows are written
+// the tables (NewRouter). The bootstrap config is changed by tweak first (when not nil); settingsRows are written
 // into the store's settings before they load (testLiveSettings). upgrade, when given, is what start-up's upgrade
 // did (SetUpgradeOutcome; a failed one serves no dashboard). The *sql.DB returned is the store database.
 func setupTestRouterCfg(t *testing.T, storedConfig string, upgrade *UpgradeOutcome, settingsRows map[string]string, dataDir string, tweak func(*config.Config), storeDB *sql.DB) (*Router, http.Handler, *sql.DB) {
@@ -96,7 +96,6 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, upgrade *UpgradeOutco
 	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
 	r, router := NewRouter(storeDB, authService, cfg, settingsSvc, time.Now(), discoveryOrch, configdoc.MigrationResult{})
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
-	r.SetStore(storeDB)
 	if upgrade != nil {
 		r.SetUpgradeOutcome(*upgrade)
 	}
@@ -154,7 +153,6 @@ func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Han
 	svc := testLiveSettings(t, db, nil)
 	r, h := NewRouter(db, restartSignIns(t, svc), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc), configdoc.MigrationResult{})
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
-	r.SetStore(db)
 	return r, h
 }
 

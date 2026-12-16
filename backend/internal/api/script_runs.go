@@ -227,11 +227,6 @@ func (r *Router) handleRunStart(w http.ResponseWriter, req *http.Request) {
 // dashboard's tile is unknown to a viewer: the answer a made-up dashboard gets (admin_only.go). On a refusal it
 // has answered.
 func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, signedIn bool) (helpers.TileRef, bool) {
-	if r.storeDB == nil {
-		slog.Error("script run: can't read the dashboards: HOPS has no tables open", "component", "helpers")
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", runTablesUnreadable)
-		return helpers.TileRef{}, false
-	}
 	at, err := store.ScriptTileOn(context.Background(), r.storeDB, dashboardID, tileID)
 	if err != nil {
 		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", storeDetail(err))
@@ -355,11 +350,6 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	dashboardID := req.URL.Query().Get("dashboardId")
 	if dashboardID == "" {
 		writeCode(w, http.StatusBadRequest, "bad-request", "Say which dashboard: ?dashboardId=…")
-		return
-	}
-	if r.storeDB == nil {
-		slog.Error("script tile dots: can't read the dashboards: HOPS has no tables open", "component", "helpers")
-		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", dashboardsUnreadable)
 		return
 	}
 	found, err := store.ScriptTilesOf(req.Context(), r.storeDB, dashboardID)

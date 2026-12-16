@@ -17,11 +17,8 @@ import (
 // start, and the quick check again after a change while problems are on record, all through the one runner of the
 // store's database (store.DatabaseChecks). The answer keeps the page's shape (database.CheckStatus).
 
-// dbChecks is the database check of the new tables (nil before SetStore).
+// dbChecks is the database check of the tables (made with their backups by NewRouter).
 func (r *Router) dbChecks() *store.DatabaseChecks {
-	if r.backups == nil {
-		return nil
-	}
 	return r.backups.Checks()
 }
 
@@ -34,10 +31,6 @@ const healthUnreadText = "HOPS couldn't read its record of whether its database 
 // says.
 func (r *Router) handleDatabaseCheckTables(w http.ResponseWriter, req *http.Request) {
 	c := r.dbChecks()
-	if c == nil {
-		writeJSONError(w, "HOPS has no database to check. Restart HOPS from Settings › Global settings.", http.StatusServiceUnavailable)
-		return
-	}
 	switch req.Method {
 	case http.MethodGet:
 		st, err := c.Status(req.Context())
@@ -67,9 +60,6 @@ func (r *Router) handleDatabaseCheckTables(w http.ResponseWriter, req *http.Requ
 // this version's form, so the check says that, part by part.
 func (r *Router) startTablesCheck() <-chan struct{} {
 	c := r.dbChecks()
-	if c == nil {
-		return nil
-	}
 	c.SetNotUpgraded(r.upgrade.Failed)
 	_, done := c.Start(c.StartNeedsFull(context.Background()), database.CheckAtStart)
 	return done
@@ -125,7 +115,7 @@ func (r *Router) reportOrWaitStartCheck(done <-chan struct{}) {
 // check starts again once that one ends (the runner's StartAfter; none once HOPS is stopping).
 func (r *Router) recheckTablesAfterChange() {
 	c := r.dbChecks()
-	if c == nil || !c.HasDataProblems() {
+	if !c.HasDataProblems() {
 		return
 	}
 	c.StartAfter(false, database.CheckAfterSave)
@@ -139,9 +129,6 @@ func (r *Router) recheckTablesAfterChange() {
 // whether it is damaged can't be said (its own notice; never "not damaged").
 func (r *Router) healthProblems(ctx context.Context) (ps []store.BackupProblem, unread bool) {
 	c := r.dbChecks()
-	if c == nil {
-		return nil, false
-	}
 	st, err := c.Status(ctx)
 	if err != nil {
 		logRaw("notices: couldn't read the database's health", err)
