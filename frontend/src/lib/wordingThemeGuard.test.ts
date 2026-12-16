@@ -125,10 +125,17 @@ describe('restart, errors and notices (batch K)', () => {
   });
   it('R2: messages the server writes while it answers say where Restart HOPS is', () => {
     const how = 'restart HOPS (Settings › Global settings › Restart HOPS)';
-    for (const rel of ['internal/api/server_state.go', 'internal/database/backup.go']) {
-      const go = readFileSync(resolve(process.cwd(), '../backend', rel), 'utf8');
-      expect(go, rel).not.toMatch(/(and|then) restart HOPS\.|restart HOPS to resolve/);
-    }
+    // Every product Go file (owner, 2026-12-16: "Every server file"), not only two named ones; it fails over none.
+    const bare = /(and|then) restart HOPS\.|restart HOPS to resolve/;
+    const goFiles = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) return goFiles(p);
+        return name.endsWith('.go') && !name.endsWith('_test.go') ? [p] : [];
+      });
+    const server = ['internal', 'cmd'].flatMap((d) => goFiles(resolve(process.cwd(), '../backend', d)));
+    expect(server.length, 'server Go files read').toBeGreaterThan(300);
+    for (const p of server) expect(readFileSync(p, 'utf8'), p).not.toMatch(bare);
     expect(readFileSync(resolve(process.cwd(), '../backend/internal/api/server_state.go'), 'utf8')).toContain(`const restartHow = "${how}"`);
     expect(read('routes/settings/+layout.svelte')).toMatch(/<OtherRestartWays\b/);
   });
