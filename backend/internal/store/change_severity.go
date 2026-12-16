@@ -53,7 +53,7 @@ func (c Change) LookAt() bool {
 		return c.Field != configdoc.V2SearchHotkey // the others changed what the reader sees, and say how (review L5)
 	case ChangeSettingDropped:
 		switch c.Reason {
-		case reasonTestBuildAddress, reasonSyslogOff, reasonUnknownSetting, reasonSameNetwork:
+		case reasonUnknownSetting, reasonSameNetwork:
 			return false
 		}
 		return true

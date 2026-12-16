@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -358,6 +360,59 @@ func TestStartRefusesUnknownData(t *testing.T) {
 		strings.Contains(sw.Unsafe.Lead, "Start the newer HOPS again") {
 		t.Fatalf("%+v", sw.Unsafe)
 	}
+}
+
+// What a 3.2 development build left (phase 3.12 b8; R22, owner 2026-12-08: never handle the unreleased 3.2 shapes): the
+// old tables with a dashboards document already in this HOPS's layout. No release wrote it, so the start meets the
+// "newer HOPS" refusal: the page says HOPS can't start and what to do, no safety backup is taken, and nothing in the
+// data folder is changed.
+func TestStartRefusesA32DevelopmentBuildsData(t *testing.T) {
+	dir := released310(t, fixtureDoc(t, "v3_full_fields.json"))
+	before := folderBytes(t, dir)
+	sw := runStart(t, dir, "3.2.0")
+	if sw.Unsafe == nil {
+		t.Fatalf("not refused: %+v", sw.Outcome)
+	}
+	const lead = "HOPS can't start: This data was last used by a HOPS this one doesn't know (perhaps a newer one), so " +
+		"HOPS didn't change it."
+	step := "1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops), then start the " +
+		"newer HOPS that last used this data folder (" + dir + ") again. Nothing in it was changed."
+	if sw.Unsafe.Lead != lead || len(sw.Unsafe.Steps) != 1 || sw.Unsafe.Steps[0] != step {
+		t.Fatalf("lead %q, steps %q", sw.Unsafe.Lead, sw.Unsafe.Steps)
+	}
+	if got := safetyBackups(t, dir); len(got) != 0 {
+		t.Fatalf("a safety backup was taken: %v", got)
+	}
+	if sw.Store != nil {
+		_ = sw.Store.Close()
+	}
+	if after := folderBytes(t, dir); after != before {
+		t.Fatalf("the data folder changed:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+// folderBytes is every file in dir (SQLite's own side files left out: opening the database to read it may make them)
+// with a fingerprint of its bytes, one per line, in name order.
+func folderBytes(t *testing.T, dir string) string {
+	t.Helper()
+	var b strings.Builder
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasSuffix(path, "-wal") || strings.HasSuffix(path, "-shm") ||
+			strings.HasSuffix(path, "-journal") {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		b.WriteString(fmt.Sprintf("%s %x\n", rel, sha256.Sum256(raw)))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
 }
 
 // A damaged install that lost its tables is no fresh install: refused as the store says, never filled with

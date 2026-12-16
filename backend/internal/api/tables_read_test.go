@@ -59,8 +59,8 @@ func tablesInstallRows(t *testing.T, fixture string, tweak func(*config.Config),
 // taken off).
 func fixtureDocument(t *testing.T, name string) configdoc.Obj {
 	t.Helper()
-	// The api package's own fixtures first (a 3.2 development build's data), then configdoc's (every released
-	// form).
+	// The api package's own fixtures first (testdata/v32_dev.json, in this HOPS's layout), then configdoc's (every
+	// released form, and v3_full_fields.json in this HOPS's layout).
 	b, err := os.ReadFile(filepath.Join("testdata", name))
 	if errors.Is(err, fs.ErrNotExist) {
 		b, err = os.ReadFile(filepath.Join("..", "configdoc", "testdata", name))
@@ -85,11 +85,72 @@ func fixtureDocument(t *testing.T, name string) configdoc.Obj {
 }
 
 // upgradedFrom is the store's database in dir after start-up's upgrade of an old install holding doc: the tables of the
-// HOPS that stored doc's form, filled as it fills itself at its first start (oldInstallFor).
+// HOPS that stored doc's form, filled as it fills itself at its first start (oldInstallFor). A document already in this
+// HOPS's layout is no release's data (R22: the upgrade refuses it, phase 3.12 b8), so it is put on the tables of an
+// upgraded 3.1.0 install that held no dashboards (currentLayoutInstall).
 func upgradedFrom(t *testing.T, dir, doc string) *sql.DB {
 	t.Helper()
+	var parsed configdoc.Obj
+	if err := json.Unmarshal([]byte(doc), &parsed); err != nil {
+		t.Fatalf("test set-up: the document isn't JSON: %v", err)
+	}
+	if v, ok := configdoc.LayoutVersionOf(parsed); configdoc.IsV3(parsed) && ok && v == configdoc.LayoutVersion {
+		return currentLayoutInstall(t, dir, parsed)
+	}
 	db := oldInstallFor(t, dir, doc)
 	putOldPictures(t, dir, doc)
+	upgradeOldInstall(t, db, dir)
+	return db
+}
+
+// currentLayoutInstall is the store's database in dir holding doc, a document in this HOPS's layout: an upgraded 3.1.0
+// install with no dashboards, then doc's dashboards saved after it as a conversion saves them (store.ConvertAndSave,
+// as seedTables), each computer its script tiles name paired first (a script tile runs only on a paired computer),
+// and each uploaded icon and background it points at brought in as an upgrade brings one in (putOldPictures).
+func currentLayoutInstall(t *testing.T, dir string, doc configdoc.Obj) *sql.DB {
+	t.Helper()
+	db := oldInstallFor(t, dir, `{"schemaVersion": 3, "layoutVersion": 2, "dashboards": []}`)
+	upgradeOldInstall(t, db, dir)
+	raw := jsonText(t, doc)
+	for _, m := range scriptComputer.FindAllStringSubmatch(raw, -1) {
+		if _, err := db.Exec(`INSERT OR IGNORE INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES (?, ?, x'00', 1, 1)`,
+			m[1], "Computer "+m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := t.TempDir()
+	putOldPictures(t, src, raw)
+	pics := store.NewPictures(filepath.Join(dir, "pictures"))
+	if err := pics.WithPictures(t.Context(), db, func(tx *sql.Tx, add *store.Adder) error {
+		_, _, err := store.ConvertAndSave(t.Context(), tx, add, doc, folderPictures{dir: src})
+		return err
+	}); err != nil {
+		t.Fatalf("test set-up: saving the document's dashboards: %v", err)
+	}
+	return db
+}
+
+// scriptComputer is the computer a script tile of a document names.
+var scriptComputer = regexp.MustCompile(`"computer":"([^"]+)"`)
+
+// folderPictures is the old pictures of a document that putOldPictures put in dir: an uploaded icon or background by its
+// address; a picture at another website isn't there.
+type folderPictures struct{ dir string }
+
+func (p folderPictures) Picture(_, ref string) (store.OldPicture, bool, error) {
+	if !strings.HasPrefix(ref, "/") {
+		return store.OldPicture{}, false, nil
+	}
+	b, err := os.ReadFile(filepath.Join(p.dir, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(ref, "/api"), "/"))))
+	if errors.Is(err, fs.ErrNotExist) {
+		return store.OldPicture{}, false, nil
+	}
+	return store.OldPicture{Bytes: b}, err == nil, err
+}
+
+// upgradeOldInstall runs start-up's upgrade on the old install db in dir, with no network.
+func upgradeOldInstall(t *testing.T, db *sql.DB, dir string) {
+	t.Helper()
 	const safety = "hops-backup-2026-11-30_06-00-00Z_pre-upgrade-to-3.2.0.db.gz"
 	backup := func(context.Context) (string, error) {
 		if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
@@ -101,7 +162,6 @@ func upgradedFrom(t *testing.T, dir, doc string) *sql.DB {
 	if _, err := store.Upgrade(context.Background(), db, dir, "3.2.0", backup, fetch, 1_800_000_000_000); err != nil {
 		t.Fatal(err)
 	}
-	return db
 }
 
 func getJSON(t *testing.T, h http.Handler, path, session string) (int, map[string]any, http.Header) {

@@ -13,7 +13,7 @@ import (
 // will make of the old settings; after it, today's settings row: the two agree, for every old release.
 func TestSavedListenIsWhereHOPSWillListen(t *testing.T) {
 	ctx := context.Background()
-	for _, rel := range []string{"v2.2.1", "v3.0.1", "v3.1.0", "3.2-dev"} {
+	for _, rel := range []string{"v2.2.1", "v3.0.1", "v3.1.0"} {
 		for _, raw := range []string{"18094", "8080", "70000", "not a port"} {
 			t.Run(rel+" "+raw, func(t *testing.T) {
 				testClock(t)
@@ -46,11 +46,6 @@ func TestSavedListenIsWhereHOPSWillListen(t *testing.T) {
 				}
 			})
 		}
-	}
-	// 3.2-dev builds saved Listen on too.
-	in := oldInstall(t, "3.2-dev", "configdoc/testdata/v2_basic.v31.json", `UPDATE app_settings SET value = 'local' WHERE key = 'server.listen'`)
-	if _, l, err := SavedListen(ctx, in.db); err != nil || l != settings.ListenLocal {
-		t.Errorf("3.2-dev Listen on %q %v, want local", l, err)
 	}
 	// A fresh install (no tables yet): HOPS's defaults.
 	if p, l, err := SavedListen(ctx, openIn(t, t.TempDir())); err != nil || p != 8080 || l != settings.ListenAll {

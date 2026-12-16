@@ -22,12 +22,15 @@ import (
 // import saves (fresh ids, the clash rule, after the dashboards here, one transaction). Its dashboards are the rows the
 // in-place upgrade of the same data makes, and the conversion's lines come back with the result.
 
-// upgradedRows is what the upgrade's document step (ConvertAndSave, upgrade.go) makes of doc in an empty HOPS: its
-// export, and the conversion's lines.
-func upgradedRows(t *testing.T, doc configdoc.Obj, pics OldPictures) (*Export, []Change) {
+// upgradedRows is what the upgrade's document step (ConvertAndSave, upgrade.go) makes of doc in an empty HOPS (after
+// the statements setup): its export, and the conversion's lines.
+func upgradedRows(t *testing.T, doc configdoc.Obj, pics OldPictures, setup ...string) (*Export, []Change) {
 	t.Helper()
 	ctx := context.Background()
 	db, p := created(t), newPictures(t)
+	for _, s := range setup {
+		mustExec(t, db, s)
+	}
 	var changes []Change
 	err := p.WithPictures(ctx, db, func(tx *sql.Tx, add *Adder) error {
 		conv, _, err := ConvertAndSave(ctx, tx, add, doc, pics)
@@ -46,9 +49,12 @@ func upgradedRows(t *testing.T, doc configdoc.Obj, pics OldPictures) (*Export, [
 	return e.File, changes
 }
 
-func importedRows(t *testing.T, b []byte) (*Export, *Imported) {
+func importedRows(t *testing.T, b []byte, setup ...string) (*Export, *Imported) {
 	t.Helper()
 	db, p := created(t), newPictures(t)
+	for _, s := range setup {
+		mustExec(t, db, s)
+	}
 	got := importFile(t, db, p, b)
 	e, err := ExportFile(context.Background(), db, p, ExportScope{}, exportAt)
 	if err != nil {
@@ -96,20 +102,26 @@ func lineKeys(cs []Change) []string {
 var revisionRe = regexp.MustCompile(`"revision":\d+`)
 
 func TestImportOldFilesGiveTheUpgradesRows(t *testing.T) {
+	// A 3.2 file is no upgrade's data (the upgrade reads released data only, R22), but its dashboards are converted the
+	// same way, ConvertAndSave's: compared with that, its script tile's computer paired in both (a script tile is kept
+	// only when it is; TestImportScriptTileWithNoPairedComputer).
+	const paired = `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('h-full-0000', 'Media box', x'00', 1, 1)`
 	for _, tc := range []struct {
-		name string
-		file []byte
-		doc  configdoc.Obj
+		name  string
+		file  []byte
+		doc   configdoc.Obj
+		setup []string
 	}{
-		{"HOPS 2 dashboards", fixtureBytes(t, "configdoc/testdata/v2_basic.json"), rawFixture(t, "configdoc/testdata/v2_basic.json")},
-		{"HOPS 2, messy", fixtureBytes(t, "configdoc/testdata/v2_messy.json"), rawFixture(t, "configdoc/testdata/v2_messy.json")},
-		{"3.1 export", fixtureBytes(t, "configdoc/testdata/v3_showcase_export.json"), rawFixture(t, "configdoc/testdata/v3_showcase_export.json")},
-		{"3.0/3.1 export", envelope(t, rawFixture(t, "configdoc/testdata/v2_basic.v31.json")), rawFixture(t, "configdoc/testdata/v2_basic.v31.json")},
-		{"3.2 export", envelope(t, rawFixture(t, "configdoc/testdata/v3_full_fields.json")), rawFixture(t, "configdoc/testdata/v3_full_fields.json")},
+		{"HOPS 2 dashboards", fixtureBytes(t, "configdoc/testdata/v2_basic.json"), rawFixture(t, "configdoc/testdata/v2_basic.json"), nil},
+		{"HOPS 2, messy", fixtureBytes(t, "configdoc/testdata/v2_messy.json"), rawFixture(t, "configdoc/testdata/v2_messy.json"), nil},
+		{"3.1 export", fixtureBytes(t, "configdoc/testdata/v3_showcase_export.json"), rawFixture(t, "configdoc/testdata/v3_showcase_export.json"), nil},
+		{"3.0/3.1 export", envelope(t, rawFixture(t, "configdoc/testdata/v2_basic.v31.json")), rawFixture(t, "configdoc/testdata/v2_basic.v31.json"), nil},
+		{"3.2 export", envelope(t, rawFixture(t, "configdoc/testdata/v3_full_fields.json")), rawFixture(t, "configdoc/testdata/v3_full_fields.json"),
+			[]string{paired}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			want, wantLines := upgradedRows(t, tc.doc, noOldPictures{})
-			got, im := importedRows(t, tc.file)
+			want, wantLines := upgradedRows(t, tc.doc, noOldPictures{}, tc.setup...)
+			got, im := importedRows(t, tc.file, tc.setup...)
 			if a, b := revisionRe.ReplaceAllString(canonical(t, want), ""), revisionRe.ReplaceAllString(canonical(t, got), ""); a != b {
 				t.Fatalf("the import's rows differ from the upgrade's:\n got %s\nwant %s", b, a)
 			}

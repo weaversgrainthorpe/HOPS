@@ -4713,6 +4713,9 @@
      },
      {
       "ref": "mdi:home"
+     },
+     {
+      "ref": "mdi:plex"
      }
     ],
     "id": "full",
@@ -4740,6 +4743,32 @@
       "iconOpacity": 0.85,
       "id": "full-t1",
       "items": [
+       {
+        "color": "#aa3300",
+        "description": "Films",
+        "icon": "mdi:plex",
+        "iconBgColor": "#000000",
+        "iconOpacity": 0.8,
+        "id": "full-a",
+        "kind": "script",
+        "name": "Plex",
+        "opacity": 0.95,
+        "placement": {
+         "x": 0,
+         "y": 0
+        },
+        "script": {
+         "action": "backup",
+         "computer": "h-full-0000",
+         "showOutput": true,
+         "signedInOnly": true,
+         "stopAfterMinutes": 60,
+         "whenClicked": "run"
+        },
+        "size": "medium",
+        "textColor": "dark",
+        "textOpacity": 1
+       },
        {
         "color": "#335533",
         "description": "Everyday apps",
@@ -4839,8 +4868,8 @@
     "background": {
      "fit": "cover",
      "images": [
-      "yours:2",
-      "yours:3"
+      "yours:1",
+      "yours:2"
      ],
      "interval": 20,
      "kind": "slideshow",
@@ -4848,23 +4877,23 @@
     },
     "backgrounds": [
      {
-      "address": "/pictures/fa1e91cdb155ce922dbee0353ac71af455f9a0412b14bf44be34d83e20375aff.png",
-      "name": "Uploaded Image 1",
+      "address": "/pictures/2be8108d227160bd702a4657bd1ac0d4e33731b3de99e41b7b0a3a8b4f41abd8.png",
+      "name": "slide-one",
       "ref": "yours:1"
      },
      {
-      "address": "/pictures/2be8108d227160bd702a4657bd1ac0d4e33731b3de99e41b7b0a3a8b4f41abd8.png",
-      "name": "Uploaded Image 2",
+      "address": "/pictures/62401454be7152a887e918cec04fd0f6c079554e6b1cd3bc12caabc91472b90f.png",
+      "name": "slide-two",
       "ref": "yours:2"
      },
      {
-      "address": "/pictures/62401454be7152a887e918cec04fd0f6c079554e6b1cd3bc12caabc91472b90f.png",
-      "name": "Uploaded Image 3",
+      "address": "/pictures/f001d580557bc1d21d1b586b688f04c6a6badb6ed349092dbdcac349d96d86e7.png",
+      "name": "tab-own",
       "ref": "yours:3"
      },
      {
-      "address": "/pictures/f001d580557bc1d21d1b586b688f04c6a6badb6ed349092dbdcac349d96d86e7.png",
-      "name": "Uploaded Image 4",
+      "address": "/pictures/fa1e91cdb155ce922dbee0353ac71af455f9a0412b14bf44be34d83e20375aff.png",
+      "name": "folder-own",
       "ref": "yours:4"
      }
     ],
@@ -4874,6 +4903,12 @@
      "stickyBars": true
     },
     "icons": [
+     {
+      "ref": "mdi:backup-restore"
+     },
+     {
+      "ref": "mdi:server"
+     },
      {
       "address": "/pictures/75a79985bec837eaed1f323865a838aaf01fccd7c5a05e6f12f60a452c084516.png",
       "name": "Main",
@@ -4905,7 +4940,7 @@
       "background": {
        "fit": "cover",
        "kind": "picture",
-       "picture": "yours:4"
+       "picture": "yours:3"
       },
       "icon": "yours:1",
       "id": "dev-t1",
@@ -4975,11 +5010,48 @@
         "size": "medium"
        },
        {
+        "icon": "mdi:backup-restore",
+        "id": "dev-script-signed-in",
+        "kind": "script",
+        "name": "Back up",
+        "placement": {
+         "x": 0,
+         "y": 8
+        },
+        "script": {
+         "action": "backup",
+         "computer": "h-dev-0001",
+         "showOutput": true,
+         "signedInOnly": true,
+         "stopAfterMinutes": 30,
+         "whenClicked": "run"
+        },
+        "size": "medium"
+       },
+       {
+        "icon": "mdi:server",
+        "id": "dev-script-anyone",
+        "kind": "script",
+        "name": "Wake",
+        "placement": {
+         "x": 4,
+         "y": 8
+        },
+        "script": {
+         "action": "wake",
+         "computer": "h-dev-0001",
+         "showOutput": false,
+         "signedInOnly": false,
+         "whenClicked": "run"
+        },
+        "size": "medium"
+       },
+       {
         "folder": {
          "background": {
           "fit": "contain",
           "kind": "picture",
-          "picture": "yours:1"
+          "picture": "yours:4"
          },
          "contentSize": "small",
          "items": [

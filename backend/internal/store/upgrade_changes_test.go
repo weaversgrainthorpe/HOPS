@@ -245,11 +245,13 @@ func TestARestoreDropsAnyUpgradeReport(t *testing.T) {
 // the dashboards alike; one spelling per reason; what shows now in its own column, never in reason or new_value.
 func TestOneWordingAndOneReasonList(t *testing.T) {
 	testClock(t)
-	in := oldInstall(t, "3.2-dev", "")
+	in := oldInstall(t, "v3.1.0", "")
 	const lost = "https://fail.example.com/lost.png"
 	execScript(t, in.db, `UPDATE icons SET image_url = '`+lost+`' WHERE id = 'upload-2'`)
-	raw, err := json.Marshal(docJSON(t, `{"schemaVersion": 3, "layoutVersion": 3, "dashboards": [{"id": "d", "name": "Home",
-		"path": "/home", "tabs": [{"id": "t", "name": "Main", "iconUrl": "`+lost+`", "root": {"columns": 48, "children": []}}]}]}`))
+	raw, err := json.Marshal(docJSON(t, `{"schemaVersion": 3, "layoutVersion": 2, "dashboards": [{"id": "d", "name": "Home",
+		"path": "/home", "tabs": [{"id": "t", "name": "Main", "root": {"columns": 24, "children": [{"id": "a", "kind": "tile",
+		"type": "link", "name": "Router", "url": "https://router.example.lan/", "iconUrl": "`+lost+`", "order": 0,
+		"placement": {"x": 0, "y": 0, "w": 2, "h": 2}}]}}]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}

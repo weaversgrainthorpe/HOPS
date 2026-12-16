@@ -236,22 +236,19 @@ func TestReaderLineNamesTheOldRelease(t *testing.T) {
 	wantLine(t, shown("3.1"), folderHad+"HOPS 3.1"+nowShown)
 	wantLine(t, shown("3.0"), folderHad+"HOPS 3.0"+nowShown)
 	wantLine(t, shown(""), folderHad+"your older HOPS"+nowShown)
-	// Q2: HOPS 2's data is "your HOPS 2"; M6: a 3.2 development build's is "an earlier build of HOPS 3.2", never "HOPS 3.2
-	// never used … HOPS 3.2 would use it".
+	// Q2: HOPS 2's data is "your HOPS 2".
 	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Release: "2"}, closed+"your HOPS 2 showed it as its folder tile anyway). Nothing to do.")
-	wantLine(t, Change{Kind: ChangeInnerClosed, Count: 2, Release: "3.2"}, closed+"an earlier build of HOPS 3.2 showed it as its folder tile anyway). Nothing to do.")
-	wantLine(t, shown("3.2"), folderHad+"an earlier build of HOPS 3.2"+nowShown)
 	wantLine(t, shown("2"), folderHad+"your HOPS 2"+nowShown)
 }
 
 // L14: which release old data came from: 3.1 seeds "display.signed_out_buttons" at every start, 3.0 doesn't have it;
-// HOPS 2's releases can't be told apart, but its data is HOPS 2's (Q2); a 3.2 build's data is 3.2.
+// HOPS 2's releases can't be told apart, but its data is HOPS 2's (Q2).
 func TestTheOldReleaseIsToldApart(t *testing.T) {
 	for _, tc := range []struct {
 		release string
 		form    OldForm
 		want    string
-	}{{"v2.2.1", OldHOPS2, "2"}, {"v3.0.1", OldHOPS3, "3.0"}, {"v3.1.0", OldHOPS3, "3.1"}, {"3.2-dev", OldHOPS32Dev, "3.2"}} {
+	}{{"v2.2.1", OldHOPS2, "2"}, {"v3.0.1", OldHOPS3, "3.0"}, {"v3.1.0", OldHOPS3, "3.1"}} {
 		out := mustUpgradeOld(t, oldDB(t, tc.release, adminRow), tc.form)
 		if out.Release != tc.want {
 			t.Errorf("%s: release %q, want %q", tc.release, out.Release, tc.want)

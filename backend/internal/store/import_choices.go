@@ -284,6 +284,56 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 	return out, nil
 }
 
+// dropUnpairedScripts removes from d, a dashboard of an older file being imported, each script tile whose computer
+// isn't paired with this HOPS, and lists it (the import's preview counts as the import leaves out). Owner,
+// 2026-11-29: "helpers are new in 3.2 so will not need conversion as no previous release had such a concept": a
+// file's script tiles come without their computers, so one this HOPS hasn't paired can't be kept. Only a file of
+// this HOPS's layout has script tiles; the start-up upgrade reads released data only, which has none.
+func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change, error) {
+	paired := map[string]bool{}
+	var changes []Change
+	var walk func(items []*Item, tab *Tab, folder string) ([]*Item, error)
+	walk = func(items []*Item, tab *Tab, folder string) ([]*Item, error) {
+		kept := items[:0:0]
+		for _, it := range items {
+			if it.Folder != nil {
+				inner, err := walk(it.Folder.Items, tab, it.Name)
+				if err != nil {
+					return nil, err
+				}
+				it.Folder.Items = inner
+			}
+			if it.Script != nil {
+				ok, seen := paired[it.Script.Computer]
+				if !seen {
+					var one int
+					err := q.QueryRowContext(ctx, `SELECT 1 FROM helpers WHERE id = ?`, it.Script.Computer).Scan(&one)
+					if err != nil && !errors.Is(err, sql.ErrNoRows) {
+						return nil, failure(convertFailed, "looking for the computer of the script tile "+trunc(it.Name), err)
+					}
+					ok = err == nil
+					paired[it.Script.Computer] = ok
+				}
+				if !ok {
+					changes = append(changes, Change{Kind: ChangeScriptNoComputer, ID: it.ID, Old: it.Script.Computer,
+						Place: Place{Kind: KindScript, Name: it.Name, Dashboard: d.Name, Tab: tab.Name, Folder: folder}})
+					continue
+				}
+			}
+			kept = append(kept, it)
+		}
+		return kept, nil
+	}
+	for _, tab := range d.Tabs {
+		items, err := walk(tab.Items, tab, "")
+		if err != nil {
+			return nil, err
+		}
+		tab.Items = items
+	}
+	return changes, nil
+}
+
 // previewConversion is the conversion of the older file old as the import makes it, as a dry run (ConvertAny with no
 // Adder): nothing is brought in or written. It counts what the import brings in, the script tiles whose computer
 // isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.

@@ -30,7 +30,7 @@ var releases = []struct {
 	file string
 	form OldForm
 }{
-	{"v2.2.1", OldHOPS2}, {"v3.0.1", OldHOPS3}, {"v3.1.0", OldHOPS3}, {"3.2-dev", OldHOPS32Dev},
+	{"v2.2.1", OldHOPS2}, {"v3.0.1", OldHOPS3}, {"v3.1.0", OldHOPS3},
 }
 
 var alterAdd = regexp.MustCompile(`(?s)^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
@@ -313,26 +313,20 @@ func TestSettingsKeptLineCountsOnlySettingsLeftAsTheyWere(t *testing.T) {
 	}
 }
 
-// A value HOPS can't use is never kept quietly: a number outside today's limits is brought inside them, the
-// number of backups outside its range follows the default (today's rule), an unreadable value and a setting
-// HOPS doesn't know are dropped, each listed; the log level is kept in small letters.
+// A value HOPS can't use is never kept quietly: a number outside today's limits is brought inside them, an
+// unreadable value and a setting HOPS doesn't know are dropped, each listed; the log level is kept in small letters.
 func TestOldSettingsOutOfRangeUnreadableAndUnknown(t *testing.T) {
-	db := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = '52428800' WHERE key = 'upload.max_bytes_icon';
-UPDATE app_settings SET value = '2' WHERE key = 'backup.count';
+	db := oldDB(t, "v3.1.0", adminRow, `UPDATE app_settings SET value = '52428800' WHERE key = 'upload.max_bytes_icon';
 UPDATE app_settings SET value = 'soon' WHERE key = 'status.check_timeout_seconds';
 UPDATE app_settings SET value = 'WARN' WHERE key = 'log.level';
 INSERT INTO app_settings (key, value) VALUES ('layout.default_mode', 'grid')`)
-	out := mustUpgradeOld(t, db, OldHOPS32Dev)
+	out := mustUpgradeOld(t, db, OldHOPS3)
 	if v := rowSetting(t, db, "upload_max_icon_bytes"); v != int64(10<<20) {
 		t.Fatalf("icon limit %v", v)
 	}
 	if c := changeFor(t, out, ChangeSettingClamped, "upload.max_bytes_icon"); !strings.Contains(c.Words(), `Settings: "Largest icon" was 50 MB, outside what HOPS 3.2 allows, so it is now 10 MB. To change it:`) {
 		t.Fatal(c.Words())
 	}
-	if v := rowSetting(t, db, "backup_count"); v != nil {
-		t.Fatalf("backup count %v", v)
-	}
-	changeFor(t, out, ChangeSettingDropped, "backup.count")
 	if v := rowSetting(t, db, "status_timeout_seconds"); v != nil {
 		t.Fatalf("timeout %v", v)
 	}
@@ -347,55 +341,18 @@ INSERT INTO app_settings (key, value) VALUES ('layout.default_mode', 'grid')`)
 	}
 }
 
-// Decision 4 and the owner's "Cleared with the server": a server kept while syslog was Off is not kept (said);
-// with syslog On its settings are. Trusted proxies become one row per network; the same network twice and one
-// HOPS can't read are not kept (said).
-func TestOldSyslogAndTrustedProxies(t *testing.T) {
-	off := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'logs.example.lan' WHERE key = 'syslog.server';
-UPDATE app_settings SET value = '1514' WHERE key = 'syslog.port';
-UPDATE app_settings SET value = '["192.0.2.0/24", "192.0.2.5/24", "not-a-range", "2001:db8::/32"]' WHERE key = 'proxy.trusted_cidrs'`)
-	out := mustUpgradeOld(t, off, OldHOPS32Dev)
-	if v := rowSetting(t, off, "syslog_server"); v != nil {
-		t.Fatalf("server kept while syslog was off: %v", v)
-	}
-	if c := changeFor(t, out, ChangeSettingDropped, "syslog.server"); !strings.Contains(c.Words(), "sending logs was off") {
-		t.Fatal(c.Words())
-	}
-	changeFor(t, out, ChangeSettingDropped, "syslog.port")
-	wantRows(t, off, `SELECT cidr FROM trusted_proxies ORDER BY cidr`, "192.0.2.0/24", "2001:db8::/32")
-	if n := len(changesOf(out, ChangeSettingDropped)); n != 4 {
+// Trusted proxies become one row per network; the same network twice and one HOPS can't read are not kept (said).
+func TestOldTrustedProxies(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow, `UPDATE app_settings SET value = '["192.0.2.0/24", "192.0.2.5/24", "not-a-range", "2001:db8::/32"]' WHERE key = 'proxy.trusted_cidrs'`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	wantRows(t, db, `SELECT cidr FROM trusted_proxies ORDER BY cidr`, "192.0.2.0/24", "2001:db8::/32")
+	if n := len(changesOf(out, ChangeSettingDropped)); n != 2 {
 		t.Fatalf("%d dropped: %+v", n, out.Changes)
 	}
-
-	// F3: syslog on, but with a server HOPS can't use: syslog is off, and all of it goes, said once as off.
-	bad := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'true' WHERE key = 'syslog.enabled';
-UPDATE app_settings SET value = 'not a host!' WHERE key = 'syslog.server';
-UPDATE app_settings SET value = '1514' WHERE key = 'syslog.port';
-UPDATE app_settings SET value = 'tcp' WHERE key = 'syslog.protocol'`)
-	out = mustUpgradeOld(t, bad, OldHOPS32Dev)
-	if rowSetting(t, bad, "syslog_server") != nil || rowSetting(t, bad, "syslog_port") != nil || rowSetting(t, bad, "syslog_protocol") != nil {
-		t.Fatal("syslog's settings kept with no usable server")
-	}
-	if c := changeFor(t, out, ChangeSettingDropped, "syslog.server"); !strings.Contains(c.Words(), "logs were sent to a syslog server HOPS 3.2 can't use, so they are no longer sent") {
-		t.Fatal(c.Words())
-	}
-	changeFor(t, out, ChangeSettingDropped, "syslog.protocol")
-
-	// F10 (p27): certificates go with syslog off.
-	certs := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'logs.example.lan' WHERE key = 'syslog.server'`,
-		`UPDATE app_settings SET value = '`+strings.Join(testCerts(t, 1), "")+`' WHERE key = 'syslog.tls_certificate'`)
-	out = mustUpgradeOld(t, certs, OldHOPS32Dev)
-	if n := count(t, certs, `SELECT count(*) FROM syslog_certificates`); n != 0 {
-		t.Fatal("certificates kept while syslog was off")
-	}
-	changeFor(t, out, ChangeSettingDropped, "syslog.tls_certificate")
-
-	on := oldDB(t, "3.2-dev", adminRow, `UPDATE app_settings SET value = 'true' WHERE key = 'syslog.enabled';
-UPDATE app_settings SET value = 'logs.example.lan' WHERE key = 'syslog.server';
-UPDATE app_settings SET value = '1514' WHERE key = 'syslog.port'`)
-	mustUpgradeOld(t, on, OldHOPS32Dev)
-	if rowSetting(t, on, "syslog_server") != "logs.example.lan" || rowSetting(t, on, "syslog_port") != int64(1514) {
-		t.Fatal("syslog's settings not kept while it was on")
+	for _, c := range changesOf(out, ChangeSettingDropped) {
+		if c.Field != settings.KeyProxyTrustedCIDRs {
+			t.Fatalf("%+v", c)
+		}
 	}
 }
 
@@ -614,16 +571,16 @@ FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.buil
 // as rows; a changed built-in is given 3.1.0's fingerprint (today's rule), or none when that isn't known; a
 // list HOPS can't read drops the detector, a port that isn't one is left out, each said.
 func TestOldDetectors(t *testing.T) {
-	db := oldDB(t, "3.2-dev", adminRow,
-		`INSERT INTO user_detectors (id, name, icon, category, ports, paths, body_contains, header_keys, confidence, enabled, base_hash)
-VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '["/"]', '["Synology", ""]', '["X-Nas"]', 'HIGH', 0, '')`,
-		`INSERT INTO user_detectors (id, name, ports, paths, confidence, base_hash) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', '["/web"]', 'medium', '0123456789abcdef')`,
+	db := oldDB(t, "v3.1.0", adminRow,
+		`INSERT INTO user_detectors (id, name, icon, category, ports, paths, body_contains, header_keys, confidence, enabled)
+VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '["/"]', '["Synology", ""]', '["X-Nas"]', 'HIGH', 0)`,
+		`INSERT INTO user_detectors (id, name, ports, paths, confidence) VALUES ('core/pihole', 'Pi-hole (mine)', '[32400]', '["/web"]', 'medium')`,
 		`INSERT INTO user_detectors (id, name, ports, confidence) VALUES ('user/broken', 'Broken', 'not json', 'low')`)
 	legacy, err := discovery.Hashes310()
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := mustUpgradeOld(t, db, OldHOPS32Dev)
+	out := mustUpgradeOld(t, db, OldHOPS3)
 	ds, err := ReadDetectors(context.Background(), db)
 	if err != nil {
 		t.Fatal(err)
@@ -639,7 +596,7 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 				t.Fatalf("%+v", d)
 			}
 		case "Pi-hole (mine)":
-			// A 3.2 build's own record (base_hash) isn't read: the copy is given 3.1.0's, as an older one is.
+			// Releases kept no record of what it was changed from: the copy is given 3.1.0's.
 			if d.BuiltinKey != "core/pihole" || d.BasedOn != legacy["core/pihole"] {
 				t.Fatalf("%+v", d)
 			}
@@ -682,38 +639,13 @@ VALUES ('user/nas', 'My NAS', 'mdi:nas', 'media', '[5000, 99999, 5000, 5001]', '
 	}
 }
 
-// Owner, 2026-11-29: "helpers are new in 3.2 so will not need conversion as no previous release had such a
-// concept". A table only a 3.2 build has is never read: its rows (a category of Discovery's, a notice, a one-time
-// record) come to nothing and nothing about them is said; a detector in a category only a 3.2 build had is in
-// Other, said. Only what released tables hold converts.
-func TestOld32DevOnlyTablesAreNotRead(t *testing.T) {
-	db := oldDB(t, "3.2-dev", adminRow,
-		`INSERT INTO discovery_categories (slug, name, icon) VALUES ('my-media', 'My media', 'mdi:movie')`,
-		`INSERT INTO user_detectors (id, name, category, ports, confidence) VALUES ('user/nas', 'My NAS', 'my-media', '[5000]', 'high')`,
-		`INSERT INTO armed_notices (id, text) VALUES ('sample-added', 'HOPS added the sample dashboard.')`,
-		`INSERT INTO once_markers (name, state) VALUES ('sample-3.2-added', 'done')`,
-		`INSERT INTO settings_once (id, detail) VALUES ('backup-count-v1', '{"upgraded":false}')`,
-		`INSERT INTO version_check (id, data) VALUES (1, '{}')`,
-		`INSERT INTO removed_pictures (at, event) VALUES ('2026-11-01T00:00:00Z', 'upgrade')`,
-		`INSERT INTO app_settings (key, value) VALUES ('helpers.address', 'http://192.168.1.5:8080')`)
-	out := mustUpgradeOld(t, db, OldHOPS32Dev)
-	if n := count(t, db, `SELECT count(*) FROM discovery_categories`) + count(t, db, `SELECT count(*) FROM once_done`) +
-		count(t, db, `SELECT count(*) FROM notices`) + count(t, db, `SELECT count(*) FROM version_check`) +
-		count(t, db, `SELECT count(*) FROM picture_removals`) + count(t, db, `SELECT count(*) FROM settings WHERE helpers_address IS NOT NULL`); n != 0 {
-		t.Fatalf("%d rows from tables only a 3.2 build has", n)
-	}
-	for _, c := range out.Changes {
-		if c.Kind == ChangeNoticeDropped || c.Kind == ChangeNotCarried && c.Field != "sessions" {
-			t.Errorf("said: %q", c.Words())
-		}
-	}
+// A detector of yours in a category HOPS doesn't have is put in Other, and that is said.
+func TestOldDetectorInACategoryHOPSDoesntHave(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow,
+		`INSERT INTO user_detectors (id, name, category, ports, confidence) VALUES ('user/nas', 'My NAS', 'my-media', '[5000]', 'high')`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
 	if c := changeFor(t, out, ChangeEntryFixed, "user_detectors"); c.Reason != reasonCategoryUnknown {
 		t.Fatalf("%+v", c)
-	}
-	// F4: in plain words, never its key.
-	if c := changeFor(t, out, ChangeSettingDropped, "helpers.address"); c.Words() != "Settings: the address computers use to reach HOPS came from a test build, so it wasn't kept; HOPS sets "+
-		"it again when you add a computer on Settings › Helpers. Nothing to do" {
-		t.Fatal(c.Words())
 	}
 }
 

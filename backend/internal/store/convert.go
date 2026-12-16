@@ -28,7 +28,7 @@ import (
 //   - The middle step is today's in-memory pipeline, unchanged: 2.x through
 //     configdoc.MigrateV2WithLayout (MigrateV2Full with its closing layout report), 3.0/3.1 (layout 2)
 //     through configdoc.UpgradeLayout, each checked by its own verifier, to today's 3.2 form (layout
-//     3). 3.2 development data enters there (decision 11). R22: no other form has code of its own.
+//     3). An import's file of this HOPS's layout enters there. R22: no other form has code of its own.
 //   - The last step (convertDocument) turns that one form into the model: kinds; icons and
 //     backgrounds to pointers, a picture of yours through the one door (pictures.go); backgrounds to
 //     choices; decision 4's hidden values dropped; the 2.x leftovers removed; an old folder colour
@@ -109,11 +109,6 @@ func ConvertAndSave(ctx context.Context, tx *sql.Tx, add *Adder, doc configdoc.O
 	}
 	var trees []*Tree
 	for _, d := range conv.Dashboards {
-		gone, err := dropUnpairedScripts(ctx, tx, d)
-		if err != nil {
-			return nil, nil, err
-		}
-		conv.Changes = append(conv.Changes, gone...)
 		tree, err := saveConverted(ctx, tx, d)
 		if err != nil {
 			var refused *Refusal
@@ -125,54 +120,6 @@ func ConvertAndSave(ctx context.Context, tx *sql.Tx, add *Adder, doc configdoc.O
 		trees = append(trees, tree)
 	}
 	return conv, trees, nil
-}
-
-// dropUnpairedScripts removes from d each script tile whose computer HOPS hasn't paired, and lists it. Owner,
-// 2026-11-29: "helpers are new in 3.2 so will not need conversion as no previous release had such a concept":
-// a 3.2 build's data brings its script tiles but not their computers (dev data only, not promised).
-func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change, error) {
-	paired := map[string]bool{}
-	var changes []Change
-	var walk func(items []*Item, tab *Tab, folder string) ([]*Item, error)
-	walk = func(items []*Item, tab *Tab, folder string) ([]*Item, error) {
-		kept := items[:0:0]
-		for _, it := range items {
-			if it.Folder != nil {
-				inner, err := walk(it.Folder.Items, tab, it.Name)
-				if err != nil {
-					return nil, err
-				}
-				it.Folder.Items = inner
-			}
-			if it.Script != nil {
-				ok, seen := paired[it.Script.Computer]
-				if !seen {
-					var one int
-					err := q.QueryRowContext(ctx, `SELECT 1 FROM helpers WHERE id = ?`, it.Script.Computer).Scan(&one)
-					if err != nil && !errors.Is(err, sql.ErrNoRows) {
-						return nil, failure(convertFailed, "looking for the computer of the script tile "+trunc(it.Name), err)
-					}
-					ok = err == nil
-					paired[it.Script.Computer] = ok
-				}
-				if !ok {
-					changes = append(changes, Change{Kind: ChangeScriptNoComputer, ID: it.ID, Old: it.Script.Computer,
-						Place: Place{Kind: KindScript, Name: it.Name, Dashboard: d.Name, Tab: tab.Name, Folder: folder}})
-					continue
-				}
-			}
-			kept = append(kept, it)
-		}
-		return kept, nil
-	}
-	for _, tab := range d.Tabs {
-		items, err := walk(tab.Items, tab, "")
-		if err != nil {
-			return nil, err
-		}
-		tab.Items = items
-	}
-	return changes, nil
 }
 
 // ConvertAny converts a dashboards document of any released form (2.x, 3.0/3.1, or 3.2's own): the
@@ -1017,8 +964,8 @@ func (c *converter) items(container *rd, tab *Tab, folder *Item) ([]*Item, error
 			return nil, err
 		}
 		if it.Script != nil && strings.TrimSpace(it.Script.Computer) == "" {
-			// A script tile that names no computer: removed and listed, as one whose computer isn't paired
-			// (dropUnpairedScripts; owner, 2026-11-29, F6).
+			// A script tile that names no computer (only an imported file of this HOPS's layout has script tiles):
+			// removed and listed, as one whose computer isn't paired here (dropUnpairedScripts; owner, 2026-11-29, F6).
 			c.note(Change{Kind: ChangeScriptNoComputer, Place: c.placeOf[it.ID], ID: it.ID})
 			continue
 		}
@@ -1814,8 +1761,8 @@ func (c *converter) script(x *rd, where string) (*Script, error) {
 	if s.WhenClicked == "" {
 		s.WhenClicked = "run" // today's default when absent; a behaviour, so always stored (decision 5)
 	}
-	// One with no computer is removed and listed by items, as one whose computer isn't paired is when the
-	// dashboards are saved (dropUnpairedScripts; owner, 2026-11-29: a 3.2 build's script tiles; F6).
+	// One with no computer is removed and listed by items, as an import removes one whose computer isn't paired here
+	// (dropUnpairedScripts; owner, 2026-11-29, F6).
 	return s, nil
 }
 

@@ -979,8 +979,8 @@ func TestFindOutsideIsWhatTheConverterAsks(t *testing.T) {
 	}
 }
 
-// Every file or folder no released HOPS wrote in the parts of the data folder read here (a 3.2 build's backup
-// marks and compressed backups, a record or pictures of a backup that isn't there, a file put there by hand) is
+// Every file or folder no released HOPS wrote in the parts of the data folder read here (marks beside a backup, a
+// compressed backup, a record or pictures of a backup that isn't there, a file put there by hand) is
 // listed by name as not carried, many in one line; so is a part of the backup notices no release wrote.
 func TestDataFolderUnknownFilesListed(t *testing.T) {
 	o := newOldFolder(t)

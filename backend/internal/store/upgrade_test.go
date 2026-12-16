@@ -38,7 +38,6 @@ var upgradeReleases = []struct {
 	{"v2.2.1", "configdoc/testdata/v2_basic.json", OldHOPS2},
 	{"v3.0.1", "configdoc/testdata/v2_basic.v31.json", OldHOPS3},
 	{"v3.1.0", "configdoc/testdata/v3_showcase_export.json", OldHOPS3},
-	{"3.2-dev", "configdoc/testdata/v3_full_fields.json", OldHOPS32Dev},
 }
 
 const (
@@ -763,6 +762,29 @@ func TestUpgradeRefusesNewerData(t *testing.T) {
 			}
 		})
 	}
+	// What a 3.2 development build left (phase 3.12 b8; R22, owner 2026-12-08: never handle the unreleased 3.2 shapes):
+	// the old tables with a dashboards document already in this HOPS's layout. No release wrote it, so it meets the
+	// same refusal as a newer HOPS's data, in the same words, and nothing in the data folder is touched.
+	t.Run("3.2 development build", func(t *testing.T) {
+		in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_full_fields.json")
+		if v, ok := configdoc.LayoutVersionOf(rawFixture(t, "configdoc/testdata/v3_full_fields.json")); !ok || v != configdoc.LayoutVersion {
+			t.Fatalf("test set-up: the fixture is at layout %v, want this HOPS's %d", v, configdoc.LayoutVersion)
+		}
+		db, folder := dumpDB(t, in.db), dumpFolder(t, in.dir, true)
+		_, err := in.upgrade()
+		var f *UpgradeFailure
+		if !errors.As(err, &f) || f.Kind != UpgradeFailNewer || f.BackupHolds {
+			t.Fatalf("%v", err)
+		}
+		const words = "This data was last used by a HOPS this one doesn't know (perhaps a newer one), so HOPS didn't " +
+			"change it. Start the HOPS that last used this data again"
+		if f.Plain() != words || f.Detail() != fmt.Sprintf("layoutVersion %d", configdoc.LayoutVersion) {
+			t.Fatalf("%q (%q)", f.Plain(), f.Detail())
+		}
+		if in.backups != 0 || in.fetch.calls.Load() != 0 || dumpDB(t, in.db) != db || dumpFolder(t, in.dir, true) != folder {
+			t.Fatal("something was done to data HOPS refused")
+		}
+	})
 	// New tables without their facts: no HOPS writes that.
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `CREATE TABLE dashboards (id TEXT)`)
 	if _, err := in.upgrade(); err == nil || in.backups != 0 {
@@ -1368,19 +1390,26 @@ func TestListingValueOutOfFormIsRefused(t *testing.T) {
 	}
 }
 
-// Design §5.4 and review 1, #18: every converter fixture, end to end through the upgrade, with its release's schema.
+// Design §5.4 and review 1, #18: every converter fixture of a released form, end to end through the upgrade, with its
+// release's schema. One already in this HOPS's layout is no release's data (R22; phase 3.12 b8): refused, as a newer
+// HOPS's is (TestUpgradeRefusesNewerData).
 func TestUpgradeEveryFixture(t *testing.T) {
 	testClock(t)
 	for _, name := range convertFixtures {
 		t.Run(filepath.Base(name), func(t *testing.T) {
 			doc := rawFixture(t, name)
-			release := "3.2-dev"
-			if v, ok := configdoc.LayoutVersionOf(doc); !configdoc.IsV3(doc) {
-				release = "v2.2.1"
-			} else if ok && v == configdoc.UpgradesFromLayoutVersion {
+			release := "v2.2.1"
+			if configdoc.IsV3(doc) {
 				release = "v3.1.0"
 			}
 			in := oldInstall(t, release, name)
+			if v, ok := configdoc.LayoutVersionOf(doc); configdoc.IsV3(doc) && (!ok || v != configdoc.UpgradesFromLayoutVersion) {
+				var f *UpgradeFailure
+				if _, err := in.upgrade(); !errors.As(err, &f) || f.Kind != UpgradeFailNewer {
+					t.Fatalf("layout %v: %v", v, err)
+				}
+				return
+			}
 			if res := in.mustUpgrade(); !res.Converted {
 				t.Fatalf("%+v", res)
 			}
@@ -1389,21 +1418,22 @@ func TestUpgradeEveryFixture(t *testing.T) {
 	}
 }
 
-// Batch-2 review, W1: a background on a picture Discovery found (an /icons/found-… file) comes in as an upload,
-// in the dashboards as in the backgrounds list: one origin rule, never a refused upgrade.
-func TestUpgradeBackgroundOnAFoundPicture(t *testing.T) {
-	testClock(t)
-	in := oldInstall(t, "3.2-dev", "")
+// Batch-2 review, W1: a background on a picture Discovery found (an /icons/found-… file) comes in as an upload, in
+// the dashboards as in the backgrounds list: one origin rule (originOf), never a refusal. Only a file of this HOPS's
+// layout can hold such a picture (no release had Discovery's pictures), so it is converted as an import converts it.
+func TestConvertBackgroundOnAFoundPicture(t *testing.T) {
 	found := pngBytes("found by Discovery")
-	in.put("icons/found-x.png", found)
-	raw, err := json.Marshal(bgDoc(t, "/icons/found-x.png", "/icons/found-x.png", ""))
-	if err != nil {
+	pics := &dirPictures{dir: t.TempDir()}
+	pics.put(t, "/icons/found-x.png", found)
+	db := created(t)
+	door := NewPictures(filepath.Join(t.TempDir(), "pictures"))
+	if err := door.WithPictures(context.Background(), db, func(tx *sql.Tx, add *Adder) error {
+		_, _, err := ConvertAndSave(context.Background(), tx, add, bgDoc(t, "/icons/found-x.png", "/icons/found-x.png", ""), pics)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, in.db, `INSERT INTO config (id, data) VALUES (1, ?)`, string(raw))
-	in.mustUpgrade()
-	wantRows(t, in.db, `SELECT added_by FROM backgrounds WHERE picture_sha256 = '`+fingerprint(found)+`'`, "upload")
-	checkUpgraded(t, in)
+	wantRows(t, db, `SELECT added_by FROM backgrounds WHERE picture_sha256 = '`+fingerprint(found)+`'`, "upload")
 }
 
 // Phase 3.9 b14 (1): the start-up upgrade gives a copy from another website the import's picture check, so a damaged

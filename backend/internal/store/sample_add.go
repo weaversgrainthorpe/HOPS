@@ -15,9 +15,8 @@ import (
 // The 3.2 Sample once (R3.6c fix round 2; owner, 2026-12-09: always "Sample 3.2" and "Admin tools 3.2", the next free
 // name when one is taken, said in one line), on the tables:
 //   - The upgrade of a released form (HOPS 2, 3.0, 3.1: none had the 3.2 Sample) records onceSampleDue in its own
-//     transaction, from the old data, the one moment HOPS can tell. A 3.2 build's data already has it (a fresh install
-//     is seeded with it, and a 3.2 build added it once at its first start), so nothing is due; a new install's tables
-//     have no upgrade, so nothing is due either.
+//     transaction, from the old data, the one moment HOPS can tell. A new install's tables are seeded with it and have
+//     no upgrade, so nothing is due.
 //   - AddSampleIfDue, at every start after the upgrade, adds the Sample and Admin tools dashboards when they are due
 //     and not yet added, in a transaction of their own with onceSampleAdded and the sample-added notice: all or
 //     nothing. It runs apart from the upgrade's transaction so that a Sample that can't be added never stops HOPS
@@ -46,11 +45,8 @@ var sampleItemKinds = map[string]bool{itemSampleDashboard: true, itemSampleRenam
 // sampleAddFailed: the add couldn't be done; nothing was added. (The page's notice adds when HOPS tries again.)
 const sampleAddFailed = "HOPS couldn't add its Sample dashboards; your own dashboards are unchanged"
 
-// markSampleDue records, inside the upgrade's transaction, that data of form needs the 3.2 Sample.
-func markSampleDue(ctx context.Context, q querier, form OldForm, now int64) error {
-	if form == OldHOPS32Dev {
-		return nil // a 3.2 build's data has it already
-	}
+// markSampleDue records, inside the upgrade's transaction, that the released data being upgraded needs the 3.2 Sample.
+func markSampleDue(ctx context.Context, q querier, now int64) error {
 	_, err := MarkDoneOnce(ctx, q, onceSampleDue, now)
 	return err
 }

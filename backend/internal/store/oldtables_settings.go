@@ -9,7 +9,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
-	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
 // The old app_settings → the one settings row and its two lists (design §2.7; the
@@ -17,16 +16,13 @@ import (
 // in small letters, trusted proxies by address).
 //
 //   - Decision 6 ("Equal to old default = not chosen"): a value equal to the default of the release that
-//     wrote it (releasedSettingDefaults; a 3.2 build's are today's) is stored empty, so HOPS's default (and
+//     wrote it (releasedSettingDefaults) is stored empty, so HOPS's default (and
 //     a later release's better one) applies. Each one whose default has changed is listed with the old and
 //     the new value; the rest are counted in one line.
 //   - Any other value is chosen and kept, checked with the setting's own check: a number outside today's
-//     limits is brought inside them (listed), except Number of backups kept, which then follows the default
-//     (as HOPS does today, Task 172; listed); a value HOPS can't use is dropped (listed).
+//     limits is brought inside them (listed); a value HOPS can't use is dropped (listed).
 //   - 3.0 and 3.1's three backup settings become Number of backups kept: what they actually kept, "Always keep
 //     the newest" capped by "Never keep more than" (owner, 2026-12-05: "what it actually had").
-//   - Decision 4: syslog is On exactly when its server is set. A server kept while syslog was Off, and
-//     syslog's other settings with no server, are not kept (listed when they weren't the defaults).
 //   - A setting this HOPS doesn't know is not kept (listed).
 
 // The 3.0 and 3.1 backup settings (git show v3.1.0:backend/internal/settings/settings.go, lines 195-210),
@@ -37,10 +33,6 @@ const (
 	oldKeyBackupMaxCount  = "backup.max_count"
 )
 
-// testBuildHelpersAddress is the address computers use to reach HOPS, which a 3.2 build wrote straight into
-// app_settings: not carried (owner, 2026-11-29: helpers are new in 3.2), said in plain words (F4).
-const testBuildHelpersAddress = "helpers.address"
-
 // retiredSettingLabels name the settings HOPS no longer has, as their rows did.
 var retiredSettingLabels = map[string]string{
 	oldKeyBackupKeepCount: "Always keep the newest",
@@ -50,12 +42,6 @@ var retiredSettingLabels = map[string]string{
 
 // oldDefault is the default the form's release seeded for key, and whether it had the setting.
 func oldDefault(form OldForm, key string) (string, bool) {
-	if form == OldHOPS32Dev {
-		if d, ok := definitionFor(key); ok {
-			return d.Default, true
-		}
-		return "", false
-	}
 	v, ok := releasedSettingDefaults[form][key]
 	return v, ok
 }
@@ -89,31 +75,10 @@ func (c *oldConv) settings() error {
 	// kept: settings the admin had changed, left as they were (a value brought inside today's limits wasn't, and
 	// has its own line); the one settings line says so (owner, 2026-12-05, line 2).
 	kept := 0
-	syslogOn := strings.EqualFold(strings.TrimSpace(old[settings.KeySyslogEnabled]), "true")
-	server := strings.TrimSpace(old[settings.KeySyslogServer])
-	if syslogOn && server != "" {
-		if _, err := settings.CheckValue(settings.KeySyslogServer, server); err != nil {
-			// A server HOPS can't use: syslog is Off, and all of it goes with the server (decision 4; F3).
-			c.note(Change{Kind: ChangeSettingDropped, Field: settings.KeySyslogServer, Old: server, Reason: reasonSyslogUnusable})
-			syslogOn, server = false, ""
-		}
-	}
 	for _, d := range settings.Definitions {
 		raw, had := old[d.Key]
 		col, hasCol := settingColumns[d.Key]
 		if !had || !hasCol {
-			continue
-		}
-		if d.Key == settings.KeySyslogServer && !syslogOn {
-			if server != "" {
-				c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: server, Reason: reasonSyslogOff})
-			}
-			continue
-		}
-		if contains(syslogRest, d.Key) && (!syslogOn || server == "") {
-			if def, ok := oldDefault(c.d.Form, d.Key); !ok || !sameSetting(d, raw, def) {
-				c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonSyslogOff})
-			}
 			continue
 		}
 		v, how := carrySetting(c.d.Form, d, raw)
@@ -124,10 +89,6 @@ func (c *oldConv) settings() error {
 			} else {
 				c.note(Change{Kind: ChangeSettingDefault, Field: d.Key, Old: def, New: d.Default})
 			}
-			continue
-		case carriedOutOfRange:
-			// Today's rule (Task 172): outside its range it follows the default, and that is said.
-			c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonOutOfRange})
 			continue
 		case carriedUnreadable:
 			c.note(Change{Kind: ChangeSettingDropped, Field: d.Key, Old: raw, Reason: reasonUnreadable})
@@ -154,10 +115,6 @@ func (c *oldConv) settings() error {
 		if _, known := definitionFor(k); known || retiredSettingLabels[k] != "" {
 			continue
 		}
-		if k == testBuildHelpersAddress {
-			c.note(Change{Kind: ChangeSettingDropped, Field: k, Reason: reasonTestBuildAddress})
-			continue
-		}
 		c.note(Change{Kind: ChangeSettingDropped, Field: k, Old: old[k], Reason: reasonUnknownSetting})
 	}
 	for col, v := range set {
@@ -167,13 +124,6 @@ func (c *oldConv) settings() error {
 	}
 	if err := c.trustedProxies(old); err != nil {
 		return err
-	}
-	if syslogOn && server != "" {
-		if err := c.syslogCertificates(old); err != nil {
-			return err
-		}
-	} else if strings.TrimSpace(old[settings.KeySyslogCertificate]) != "" {
-		c.note(Change{Kind: ChangeSettingDropped, Field: settings.KeySyslogCertificate, Reason: reasonSyslogOff})
 	}
 	// The one settings line (owner, 2026-12-05, line 2: "Settings at default" and "left as they were" as one line,
 	// information only): how many were at a default that hasn't changed, how many the admin had changed and were kept,
@@ -195,7 +145,6 @@ const (
 	carriedKept       carried = iota // today's check takes it as it is
 	carriedOldDefault                // at its release's default: today's default (listed when that changed)
 	carriedClamped                   // a number outside today's limits, brought inside them (listed)
-	carriedOutOfRange                // a number outside its range that follows the default instead (listed)
 	carriedUnreadable                // a value HOPS can't use: the default (listed)
 )
 
@@ -215,9 +164,6 @@ func carrySetting(form OldForm, d settings.Definition, raw string) (string, carr
 	}
 	// A number outside the limits; anything else HOPS can't use.
 	if n, isNumber := oldNumber(d, v); isNumber {
-		if d.Key == settings.KeyBackupCount {
-			return d.Default, carriedOutOfRange
-		}
 		return strconv.Itoa(min(max(n, d.Min), d.Max)), carriedClamped
 	}
 	return d.Default, carriedUnreadable
@@ -293,26 +239,6 @@ func (c *oldConv) trustedProxies(old map[string]string) error {
 		seen[p.Masked()] = cidr
 		if _, err := c.q.ExecContext(c.ctx, `INSERT INTO trusted_proxies (cidr) VALUES (?)`, cidr); err != nil {
 			return writeFailed("writing the trusted proxy "+trunc(cidr), err)
-		}
-	}
-	return nil
-}
-
-// syslogCertificates: the pasted certificates → one row each, in their order; ones HOPS can't read are not
-// kept (listed).
-func (c *oldConv) syslogCertificates(old map[string]string) error {
-	raw := strings.TrimSpace(old[settings.KeySyslogCertificate])
-	if raw == "" {
-		return nil
-	}
-	certs, err := syslogsend.ParseCerts(raw)
-	if err != nil {
-		c.note(Change{Kind: ChangeSettingDropped, Field: settings.KeySyslogCertificate, Reason: reasonUnreadable})
-		return nil
-	}
-	for i, cert := range certs {
-		if _, err := c.q.ExecContext(c.ctx, `INSERT INTO syslog_certificates (position, pem) VALUES (?, ?)`, i, pemOf(cert.Raw)); err != nil {
-			return writeFailed("writing a syslog certificate", err)
 		}
 	}
 	return nil

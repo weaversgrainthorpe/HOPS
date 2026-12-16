@@ -64,9 +64,7 @@ const (
 
 // The reasons of this file's changes.
 const (
-	reasonSyslogOff        = "syslog-off"
 	reasonUnknownSetting   = "unknown-setting"
-	reasonOutOfRange       = "out-of-range"
 	reasonNoLongerUsed     = "no-longer-used"
 	reasonSameNetwork      = "same-network"
 	reasonSecondAdmin      = "second-admin"
@@ -83,8 +81,6 @@ const (
 	reasonFaviconGone      = "favicon-gone"
 	reasonBaseUnknown      = "base-unknown"
 	reasonEmptySignature   = "empty-signature"
-	reasonSyslogUnusable   = "syslog-unusable"
-	reasonTestBuildAddress = "test-build-address"
 	reasonDateUnreadable   = "date-unreadable"
 	reasonNameBuiltIn      = "name-built-in"
 	reasonNameTwice        = "name-twice"
@@ -313,23 +309,11 @@ func oldWords(c Change) (string, bool) {
 			def = settingValueWords(c.Field, d.Default)
 		}
 		switch c.Reason {
-		case reasonSyslogUnusable:
-			return "Settings: logs were sent to a syslog server HOPS 3.2 can't use, so they are no longer sent, and the " +
-				"other syslog settings went back to their defaults. To send them again: " + globalSetting(settings.KeySyslogServer), true
-		case reasonTestBuildAddress:
-			return "Settings: the address computers use to reach HOPS came from a test build, so it wasn't kept; HOPS sets " +
-				"it again when you add a computer on Settings › Helpers. " + nothingToDo, true
-		case reasonSyslogOff:
-			return "Settings: " + settingLabel(c.Field) + " for sending logs was filled in, but sending logs was off, so it " +
-				"wasn't kept. Logs still aren't sent anywhere. " + nothingToDo, true
-		case reasonOutOfRange:
-			return "Settings: " + settingLabel(c.Field) + " was outside what HOPS 3.2 allows, so it now has HOPS's default, " +
-				def + ". To change it: " + globalSetting(c.Field), true
 		case reasonSameNetwork:
 			return "Settings: " + settingLabel(c.Field) + " named the same network twice, so it is kept once. Nothing you " +
 				"see has changed. " + nothingToDo, true
 		}
-		if c.Field == settings.KeySyslogCertificate || def == "" {
+		if def == "" {
 			return "Settings: " + settingLabel(c.Field) + " held something HOPS couldn't read, so it wasn't kept. To set it " +
 				"again: " + globalSetting(c.Field), true
 		}

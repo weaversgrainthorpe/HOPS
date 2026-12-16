@@ -2,7 +2,6 @@ package store
 
 import (
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
 	"path"
 	"sort"
@@ -25,11 +24,6 @@ import (
 //   - A detector of yours, or a built-in you changed, is stored whole (decision 9), a changed built-in with
 //     the fingerprint of the built-in it was made from: 3.1.0's, as today's StampLegacyOverrideBases gives
 //     (releases kept none), or none when that isn't known (NC3: "origin not known", shown out of date).
-
-// pemOf is one certificate's PEM text.
-func pemOf(der []byte) string {
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-}
 
 // iconPointer is an old icon text as a pointer: a set icon's or an app icon's key HOPS has, or "" (with ok
 // false) when HOPS can't use it.
@@ -249,8 +243,7 @@ func (c *oldConv) keepIconChanges(key, name, cat, colour string, seed *releasedS
 // detectorLists: each old JSON list column → its rule kind.
 var detectorLists = []struct{ col, kind string }{
 	{"paths", "path"}, {"body_contains", "body-contains"}, {"title_contains", "title-contains"},
-	{"header_keys", "header-key"}, {"body_patterns", "body-pattern"}, {"title_patterns", "title-pattern"},
-	{"header_patterns", "header-pattern"}, {"cert_names", "cert-name"}, {"cert_patterns", "cert-pattern"},
+	{"header_keys", "header-key"},
 }
 
 func (c *oldConv) detectors() error {
@@ -422,8 +415,8 @@ func isFingerprint(s string) bool {
 
 // ---- one-time records and notices ------------------------------------------------------------------
 
-// onceRecords: settings_once's released records → once_done names (design §5.2 step 3); a 3.2 build's own
-// (backup-count-v1) aren't carried.
+// onceRecords: settings_once's released records → once_done names (design §5.2 step 3); any other record isn't
+// carried.
 func (c *oldConv) onceRecords() error {
 	for _, r := range c.d.rows["settings_once"] {
 		if releasedOnceIDs[r.text("id")] == "" {
@@ -443,7 +436,6 @@ func (c *oldConv) onceRecords() error {
 //     tile-sizes-medium-<hash> (sizes set to Medium, in memory only). Not carried: what they said is either
 //     said again by this listing (decision 6's settings) or was never stored. The upload move, if it was
 //     never dismissed, is listed here with what it moved, so it isn't lost unread.
-//   - A 3.2 build's armed_notices: not read (only released tables are).
 const uploadMoveNotice = "upload-defaults-moved-v3"
 
 func (c *oldConv) notices() {

@@ -95,8 +95,8 @@ const (
 	ChangeFolderGrown = "folder-grown"
 	// ChangeInnerClosed: folders inside folders closed (configdoc's layout upgrade; a count).
 	ChangeInnerClosed = "inner-folders-closed"
-	// ChangeScriptNoComputer: a script tile whose computer HOPS hasn't paired, removed (owner, 2026-11-29:
-	// helpers aren't carried from a 3.2 build's data).
+	// ChangeScriptNoComputer: a script tile of an imported file whose computer this HOPS hasn't paired, or that names
+	// none, removed (owner, 2026-11-29: helpers are new in 3.2, and a file doesn't carry them; dropUnpairedScripts).
 	ChangeScriptNoComputer = "script-no-computer"
 	// ChangeTextColourShown: a folder whose saved Light or Dark text colour the older HOPS never showed, kept so HOPS
 	// 3.2 shows it (configdoc's layout upgrade; one per folder; owner, 2026-12-09): one with no colour of its own, not
@@ -922,7 +922,7 @@ func unknownFieldWords(c Change, n int) string {
 }
 
 // olderHOPS names the release the old data came from (Release; controller, 2026-12-06, review L14 and Q2): "HOPS
-// 3.0"; "your HOPS 2"; "an earlier build of HOPS 3.2"; "your older HOPS" when HOPS couldn't tell which.
+// 3.0"; "your HOPS 2"; "your older HOPS" when HOPS couldn't tell which.
 func olderHOPS(c Change) string {
 	if app := otherApp(c); app != "" {
 		return app // a Homer, Dashy or Heimdall file you imported (ImportChangeLines)
@@ -932,8 +932,6 @@ func olderHOPS(c Change) string {
 		return "your older HOPS"
 	case releaseHOPS2:
 		return "your HOPS 2" // its 2.x release can't be told, but it is HOPS 2 (controller, 2026-12-06, Q2)
-	case releaseHOPS32Dev:
-		return "an earlier build of HOPS 3.2" // the owner's dev data: never "HOPS 3.2 never used … HOPS 3.2 would" (M6)
 	default:
 		return "HOPS " + r
 	}

@@ -36,9 +36,6 @@ func TestUpgradeKeepsANameTooLongAndSaysSo(t *testing.T) {
 		t.Fatal("the fixture's names fit")
 	}
 	for _, r := range upgradeReleases {
-		if r.form == OldHOPS32Dev {
-			continue // never released
-		}
 		t.Run(r.file, func(t *testing.T) {
 			in := oldInstall(t, r.file, "")
 			doc := longNamed(t, r.doc, dash, tab)

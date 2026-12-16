@@ -630,7 +630,7 @@ func (df *DataFolder) snapshot() error {
 const notCarriedMany = 10
 
 // listUnknown lists by name every file or folder in the parts of the data folder this phase reads that no
-// released HOPS wrote there (a 3.2 build's backup marks and compressed backups, a file put there by hand, a
+// released HOPS wrote there (marks beside a backup, a compressed backup, a file put there by hand, a
 // leftover): it isn't carried, and that is said (R2), one line each, or one line for many. HOPS's own temporary
 // files are never listed (ownTemps): those this start's sweep removes (isOwnBackupTemp, sweptStagingNames) would be
 // named after they are gone, and one the sweep can't remove is said by the sweep (TempsLeft); those in the attic go

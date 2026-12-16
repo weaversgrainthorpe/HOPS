@@ -502,7 +502,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 		}
 	}
 	// The 3.2 Sample is due for data a released HOPS made: added at once after this transaction (sample_add.go).
-	if err := markSampleDue(ctx, tx, u.form, u.now); err != nil {
+	if err := markSampleDue(ctx, tx, u.now); err != nil {
 		return nil, err
 	}
 	if u.restore {
@@ -556,7 +556,7 @@ func (u *upgrade) write(tx *sql.Tx, add *Adder) ([]Change, error) {
 	if err := upgradeStepIn(stepSaved, tx); err != nil {
 		return nil, err
 	}
-	if err := checkConverted(ctx, tx, u.doc, changes); err != nil {
+	if err := checkConverted(ctx, tx, u.doc); err != nil {
 		return nil, err
 	}
 	if err := WriteDataFacts(ctx, tx, DataFacts{LastRunVersion: u.release, StatusTrackingSinceAt: oc.StatusTrackingSince}); err != nil {
@@ -686,9 +686,9 @@ func findForm(ctx context.Context, db *sql.DB) (string, configdoc.Obj, error) {
 	switch {
 	case ok && v == configdoc.UpgradesFromLayoutVersion:
 		return string(OldHOPS3), doc, nil
-	case ok && v == configdoc.LayoutVersion:
-		return string(OldHOPS32Dev), doc, nil
 	}
+	// Any other layout, this HOPS's own included (what a 3.2 development build left: no release wrote it, R22), is
+	// from a HOPS this one doesn't know.
 	return "", nil, newer("layoutVersion " + trunc(fmt.Sprint(doc[configdoc.LayoutVersionKey])))
 }
 
@@ -789,9 +789,9 @@ func keysSound(ctx context.Context, q querier) error {
 }
 
 // checkConverted is the conversion's own check (design §5.2 step 5): every dashboard, tab, tile, folder and note
-// of the old document has its row, unless a listing line says it was dropped; and no row is there that the
-// document didn't hold.
-func checkConverted(ctx context.Context, q querier, doc configdoc.Obj, changes []Change) error {
+// of the old document has its row (no released HOPS had anything the conversion leaves out: script tiles are new in
+// 3.2), and no row is there that the document didn't hold.
+func checkConverted(ctx context.Context, q querier, doc configdoc.Obj) error {
 	clone, err := cloneDoc(doc)
 	if err != nil {
 		return err
@@ -840,12 +840,6 @@ func checkConverted(ctx context.Context, q querier, doc configdoc.Obj, changes [
 			walk(children)
 		}
 	}
-	dropped := map[string]bool{}
-	for _, c := range changes {
-		if c.Kind == ChangeScriptNoComputer && c.ID != "" {
-			dropped[c.ID] = true
-		}
-	}
 	var problems []string
 	for _, table := range []string{"dashboards", "tabs", "items"} {
 		have := map[string]bool{}
@@ -866,7 +860,7 @@ func checkConverted(ctx context.Context, q querier, doc configdoc.Obj, changes [
 			return writeFailed("checking the converted "+table, err)
 		}
 		for _, id := range sortedKeys(want[table]) {
-			if !have[id] && !dropped[id] {
+			if !have[id] {
 				problems = append(problems, table+" "+trunc(id)+" has no row")
 			}
 		}

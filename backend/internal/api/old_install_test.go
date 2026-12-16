@@ -17,8 +17,8 @@ import (
 // oldInstallFor is dir's hops.db as the HOPS that stored doc left it after its first start: that release's tables
 // word for word and what it seeds by itself (the store's fixtures, testdata/oldtables), the admin it made (admin,
 // with the password "admin" to change at the first sign-in), and doc as its dashboards. A HOPS 2 document is in
-// 2.2.1's tables, a 3.0/3.1 one in 3.1.0's, one in this HOPS's layout in the 3.2 development form's (phase 3.12 b8
-// settles that form). Its settings rows are left out, so the upgraded install runs on HOPS's defaults and a test
+// 2.2.1's tables, a 3.0/3.1 one in 3.1.0's; one in this HOPS's layout is no release's (upgradedFrom puts it on the
+// tables itself: currentLayoutInstall). Its settings rows are left out, so the upgraded install runs on HOPS's defaults and a test
 // sets only the ones it is about (testLiveSettings): carrying an older release's settings over (3.1's three backup
 // settings moved to Number of backups kept, and the first clean-up's wait after that move) is the store's upgrade,
 // tested there (TestOldTablesOfEachReleaseConvert) and in TestBackupsTablesFirstCleanUpWaitsADayOnlyAfterTheMove.
@@ -31,8 +31,8 @@ func oldInstallFor(t *testing.T, dir, doc string) *sql.DB {
 	release := "v2.2.1"
 	if configdoc.IsV3(parsed) {
 		release = "v3.1.0"
-		if v, ok := configdoc.LayoutVersionOf(parsed); ok && v == configdoc.LayoutVersion {
-			release = "3.2-dev"
+		if v, ok := configdoc.LayoutVersionOf(parsed); !ok || v != configdoc.UpgradesFromLayoutVersion {
+			t.Fatalf("test set-up: no release stored a document at layout %v", parsed[configdoc.LayoutVersionKey])
 		}
 	}
 	db, err := sqlitefile.Open(filepath.Join(dir, "hops.db"))

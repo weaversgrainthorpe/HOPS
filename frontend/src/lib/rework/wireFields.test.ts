@@ -80,7 +80,7 @@ describe('every field a save sends is one the server knows (the generated wire t
 
 // Review #9 (phase 3.2b step 16): the editor's own output, over every dashboard of the fixtures as the server reads
 // them (backend/internal/api/testdata/read_cases.generated.json, made by Go from configdoc's fixtures of every
-// released form, the Sample and a 3.2 development build). The draft is the read as received plus the editor's
+// released form, the Sample and two in this HOPS's layout). The draft is the read as received plus the editor's
 // changes: it may hold the read's own fields (WIRE_DASHBOARD_ANSWER_ONLY) and nothing else outside the generated
 // types; what a save sends holds no key outside them at all.
 const fixtureDashboards: [string, TreeDashboard][] = (cases as { fixture: string; wire: unknown[] }[]).flatMap((c) =>

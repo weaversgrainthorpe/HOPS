@@ -13,7 +13,7 @@ import (
 )
 
 // The old tables → the new model (design §5.2 steps 1 and 3; plan phase 2.2). A database a released HOPS
-// (2.x, 3.0, 3.1) or a 3.2 development build made holds, beside its dashboards document (phase 2.1), its
+// (2.x, 3.0, 3.1) made holds, beside its dashboards document (phase 2.1), its
 // settings, icons and their categories, detectors, dismissed notices and one-time records, and the admin in
 // tables of its own form. Only tables a release had are read (owner, 2026-11-29). ReadOldTables reads them, each by
 // name: a table the release didn't have is allowed (listed where that matters), and each table's columns are
@@ -40,10 +40,10 @@ const (
 	OldHOPS2 OldForm = "2.x"
 	// OldHOPS3: HOPS 3.0.x and 3.1.x (schemaVersion 3, layoutVersion 2): one schema.
 	OldHOPS3 OldForm = "3.0-3.1"
-	// OldHOPS32Dev: a 3.2 development build (layoutVersion 3, no dashboards table): accepted, not promised
-	// (decision 11, "Accept, no extra code").
-	OldHOPS32Dev OldForm = "3.2-dev"
 )
+
+// No other form is read (R22: no code for a form that was never released). What a 3.2 development build left (the
+// old tables with a document already in this HOPS's layout) meets the "newer HOPS" refusal (findForm; phase 3.12 b8).
 
 // oldTable is one old table as it is read: the columns read (each must be there) and the ones read when
 // they are (added by a later release).
@@ -54,23 +54,17 @@ type oldTable struct {
 }
 
 // oldTables are every old table the conversion reads, in reading order: only tables a released HOPS (2.2.1,
-// 3.0.1, 3.1.0) has. A table only a 3.2 development build has (helpers, helper_codes, helper_move_keys,
-// discovery_categories, armed_notices, once_markers, version_check, removed_pictures, last_run_version, the
-// scan tables) is never read (owner, 2026-11-29: "helpers are new in 3.2 so will not need conversion as no
-// previous release had such a concept"; R22). status_history is released but not read: tracking starts again
-// (NC1).
+// 3.0.1, 3.1.0) has, and only their released columns (R22). status_history is released but not read: tracking
+// starts again (NC1).
 var oldTables = []oldTable{
 	{name: "users", need: []string{"id", "username", "password_hash"}, opt: []string{"must_change_password"}},
 	{name: "app_settings", need: []string{"key", "value"}},
 	{name: "settings_once", need: []string{"id", "detail"}, opt: []string{"applied_at"}},
 	{name: "icon_categories", need: []string{"id", "name", "icon", "order_num", "is_preset"}},
 	{name: "icons", need: []string{"id", "name", "icon", "category_id", "color", "image_url", "is_preset"}},
-	// The pattern and certificate lists are a 3.2 build's columns of a released table: read when there, as the
-	// same signatures (a 3.2 build's own base_hash bookkeeping is not read: its copies are given 3.1.0's).
 	{name: "user_detectors", need: []string{"id", "name", "icon", "category", "description", "ports", "paths",
 		"url_path", "body_contains", "title_contains", "header_keys", "confidence", "enabled", "created_at",
-		"updated_at"}, opt: []string{"favicon_hashes", "body_patterns", "title_patterns", "header_patterns",
-		"cert_names", "cert_patterns"}},
+		"updated_at"}, opt: []string{"favicon_hashes"}},
 	{name: "dismissed_notices", need: []string{"id"}},
 	// Only counted: what they held isn't carried, and the count is what is said.
 	{name: "sessions", count: true},
@@ -81,7 +75,7 @@ var oldTables = []oldTable{
 
 // releasedOnceIDs are the one-time records a released HOPS wrote in settings_once (git show
 // v3.1.0:backend/internal/settings/settings.go, line 324: defaultMoveID), each with what it did as the admin
-// knows it (its id is for HOPS's log only, R4); a 3.2 build's own aren't carried.
+// knows it (its id is for HOPS's log only, R4); any other id isn't carried.
 var releasedOnceIDs = map[string]string{"upload-defaults-v3": "HOPS's one-time change to the upload size limits"}
 
 // expectedOldTables are the tables each form always has and whose absence matters, so a missing one is
@@ -90,8 +84,7 @@ var expectedOldTables = map[OldForm][]string{
 	// git show v2.2.1:backend/internal/database/database.go (runMigrations); the same from v2.0.0.
 	OldHOPS2: {"users", "app_settings", "icon_categories", "icons", "user_detectors"},
 	// v3.0.0 to v3.1.0: database.go, and settings.go's settings_once (made at every start).
-	OldHOPS3:     {"users", "app_settings", "icon_categories", "icons", "user_detectors", "settings_once", "dismissed_notices"},
-	OldHOPS32Dev: {"users", "app_settings", "icon_categories", "icons", "user_detectors", "settings_once", "dismissed_notices"},
+	OldHOPS3: {"users", "app_settings", "icon_categories", "icons", "user_detectors", "settings_once", "dismissed_notices"},
 }
 
 // normallyFilledOldTables are the tables a HOPS always fills by itself, so an empty one is listed (R2).
@@ -369,24 +362,19 @@ func (d *OldTables) Write(ctx context.Context, q querier, now int64) (*OldConver
 // release31Key is a setting HOPS 3.1 added and seeds at every start, so 3.1's data always holds it and 3.0's never does.
 const release31Key = "display.signed_out_buttons"
 
-// The release lines oldRelease names that aren't a release number of their own: HOPS 2 (its 2.x releases share one
-// form and can't be told apart, but it is HOPS 2: controller, 2026-12-06, Q2) and a 3.2 development build.
-const (
-	releaseHOPS2     = "2"
-	releaseHOPS32Dev = "3.2"
-)
+// releaseHOPS2 is the release line oldRelease names that isn't a release number of its own: HOPS 2 (its 2.x releases
+// share one form and can't be told apart, but it is HOPS 2: controller, 2026-12-06, Q2).
+const releaseHOPS2 = "2"
 
 // release30 is HOPS 3.0's release line (3.0.0 and 3.0.1), as oldRelease names it.
 const release30 = "3.0"
 
-// oldRelease tells which release line old data came from (review L14): HOPS 2's form is HOPS 2; a 3.2 build's form is
-// 3.2; 3.0 and 3.1 share one form, told apart by release31Key, when the settings are there to tell ("" when not).
+// oldRelease tells which release line old data came from (review L14): HOPS 2's form is HOPS 2; 3.0 and 3.1 share one
+// form, told apart by release31Key, when the settings are there to tell ("" when not).
 func oldRelease(d *OldTables) string {
 	switch d.Form {
 	case OldHOPS2:
 		return releaseHOPS2
-	case OldHOPS32Dev:
-		return releaseHOPS32Dev
 	case OldHOPS3:
 		rows := d.rows["app_settings"]
 		if len(rows) == 0 {

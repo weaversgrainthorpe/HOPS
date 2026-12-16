@@ -17,7 +17,7 @@ import (
 //     it (design §5.2 step 3). Where releases seeded different words, every one is listed.
 
 // releasedSettingDefaults are the defaults each released form seeded into app_settings, by key, in the
-// text form app_settings holds. A 3.2 development build's are today's (settings.Definitions): decision 11.
+// text form app_settings holds.
 var releasedSettingDefaults = map[OldForm]map[string]string{
 	// git show v2.2.1:backend/internal/settings/settings.go, lines 82-169 (Definitions). HOPS 2.0.0 to 2.1.1
 	// seeded auth.session_lifetime_hours as "24", 2.1.2 to 2.2.1 as "8760": a stored "24" stays chosen (the
@@ -60,12 +60,8 @@ type releasedSeed struct {
 }
 
 // releasedIconCategorySeeds: git show <tag>:backend/internal/database/icon_seeds.go (seedIconData's
-// categories) for every tag from v2.0.0 to v3.1.0, and the 3.2 development builds' (uploads' icon,
-// found, other-apps: builtinicons.BuiltInIconCategories, icon_seeds.go's repairs).
+// categories) for every tag from v2.0.0 to v3.1.0.
 var releasedIconCategorySeeds = map[string]releasedSeed{
-	// 3.2 development builds only.
-	"found":          {names: []string{"Discovered", "Found on your network"}, icons: []string{"mdi:lan"}},
-	"other-apps":     {names: []string{"Other apps"}, icons: []string{"mdi:apps"}},
 	"containers":     {names: []string{"Containers"}, icons: []string{"mdi:docker"}},
 	"media":          {names: []string{"Media & Streaming"}, icons: []string{"mdi:play-circle"}},
 	"downloads":      {names: []string{"Downloads"}, icons: []string{"mdi:download"}},
@@ -84,11 +80,10 @@ var releasedIconCategorySeeds = map[string]releasedSeed{
 	"audio":          {names: []string{"Audio"}, icons: []string{"mdi:waveform"}},
 	"cameras":        {names: []string{"Cameras & Surveillance"}, icons: []string{"mdi:cctv"}},
 	"sensors":        {names: []string{"Smart Home & Sensors"}, icons: []string{"mdi:home-thermometer"}},
-	"uploads":        {names: []string{"Uploads"}, icons: []string{"mdi:cloud-upload-outline", "mdi:upload"}},
+	"uploads":        {names: []string{"Uploads"}, icons: []string{"mdi:cloud-upload-outline"}},
 }
 
-// releasedIconSeeds: the same files' generic icons (seedIconData's icons), v2.0.0 to v3.1.0, and the 3.2 development
-// builds' repair of the Workflow icon.
+// releasedIconSeeds: the same files' generic icons (seedIconData's icons), v2.0.0 to v3.1.0.
 var releasedIconSeeds = map[string]releasedSeed{
 	"containers-generic":        {names: []string{"Container"}, icons: []string{"mdi:package-variant-closed"}, category: "containers"},
 	"media-generic":             {names: []string{"Media"}, icons: []string{"mdi:filmstrip"}, category: "media"},
@@ -128,7 +123,7 @@ var releasedIconSeeds = map[string]releasedSeed{
 	"communication-video":       {names: []string{"Video Call"}, icons: []string{"mdi:video"}, category: "communication"},
 	"automation-generic":        {names: []string{"Automation"}, icons: []string{"mdi:home-automation"}, category: "automation"},
 	"automation-robot":          {names: []string{"Robot"}, icons: []string{"mdi:robot"}, category: "automation"},
-	"automation-workflow":       {names: []string{"Workflow"}, icons: []string{"mdi:sitemap", "mdi:workflow"}, category: "automation"},
+	"automation-workflow":       {names: []string{"Workflow"}, icons: []string{"mdi:workflow"}, category: "automation"},
 	"automation-script":         {names: []string{"Script"}, icons: []string{"mdi:script-text"}, category: "automation"},
 	"os-generic":                {names: []string{"Operating System"}, icons: []string{"mdi:desktop-tower"}, category: "os"},
 	"os-linux":                  {names: []string{"Linux"}, icons: []string{"mdi:linux"}, category: "os"},

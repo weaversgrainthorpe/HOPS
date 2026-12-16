@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -509,37 +508,44 @@ func TestConvertHOPS2Settings(t *testing.T) {
 	// TestTheUpgradeListSaysNothingOfRepeatedIDs.
 }
 
-// Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): a script tile whose computer HOPS
-// hasn't paired (a 3.2 build's data, whose helpers aren't carried), or that names none, is removed and listed,
-// never refused; one whose computer is paired is kept.
-func TestConvertScriptTileWithNoPairedComputer(t *testing.T) {
+// Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): an imported file's script tile whose
+// computer this HOPS hasn't paired, or that names none, is left out and listed, never refused; one whose computer is
+// paired is kept. The preview says the same. (No released HOPS had script tiles, so the start-up upgrade has none.)
+func TestImportScriptTileWithNoPairedComputer(t *testing.T) {
 	script := func(id, computer, x string) string {
 		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Backup ` + id + `", "computer": "` + computer +
 			`", "action": "x", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
 	}
-	doc := doc3(t, link("a", "0", "")+", "+script("s1", "gone", "4")+", "+script("s2", "paired", "8")+", "+script("s3", "", "12"), "")
+	file := envelope(t, doc3(t, link("a", "0", "")+", "+script("s1", "gone", "4")+", "+script("s2", "paired", "8")+", "+script("s3", "", "12"), ""))
 	db := created(t)
 	mustExec(t, db, `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('paired', 'Desk', x'00', 1, 1)`)
-	pics := NewPictures(filepath.Join(t.TempDir(), "pictures"))
-	var conv *Converted
-	err := pics.WithPictures(context.Background(), db, func(tx *sql.Tx, add *Adder) (err error) {
-		conv, _, err = ConvertAndSave(context.Background(), tx, add, doc, &dirPictures{dir: t.TempDir()})
-		return err
-	})
+	said := func(changes []Change) string {
+		var lines []string
+		for _, c := range changes {
+			if c.Kind == ChangeScriptNoComputer {
+				lines = append(lines, c.Words())
+			}
+		}
+		all := strings.Join(lines, " | ")
+		if len(lines) != 2 || !strings.Contains(all, `"Backup s1"`) || !strings.Contains(all, `"Backup s3"`) {
+			t.Fatalf("%q", lines)
+		}
+		return all
+	}
+	pv, err := ImportFilePreview(context.Background(), db, file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantRows(t, db, `SELECT item_id FROM script_tiles`, "s2")
-	var said []string
-	for _, c := range conv.Changes {
-		if c.Kind == ChangeScriptNoComputer {
-			said = append(said, c.Words())
-		}
+	if pv.Counts.Tiles != 2 { // the link and the paired script tile: the preview leaves out what the import leaves out
+		t.Fatalf("the preview counts %+v", pv.Counts)
 	}
-	all := strings.Join(said, " | ")
-	if len(said) != 2 || !strings.Contains(all, `"Backup s1"`) || !strings.Contains(all, `"Backup s3"`) ||
-		strings.Count(all, "the computer it ran its script on isn't paired with HOPS. To get it back:") != 2 {
-		t.Fatalf("%q", said)
+	im, err := ImportFile(context.Background(), db, newPictures(t), file, ImportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRows(t, db, `SELECT i.name FROM script_tiles s JOIN items i ON i.id = s.item_id`, "Backup s2")
+	if all := said(im.Changes); strings.Count(all, "the computer it ran its script on isn't paired with HOPS. To get it back:") != 2 {
+		t.Fatalf("%q", all)
 	}
 }
 

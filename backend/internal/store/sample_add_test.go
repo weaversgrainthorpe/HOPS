@@ -130,16 +130,9 @@ func TestTheSampleLineForms(t *testing.T) {
 	}
 }
 
-// Data a 3.2 build made already has the Sample (a fresh install is seeded with it; a 3.2 build added it once at its
-// first start), and a new install's tables have no upgrade: nothing is due, nothing is added.
+// A new install's tables have no upgrade: nothing is due, nothing is added.
 func TestNoSampleIsAddedWhenNoneIsDue(t *testing.T) {
-	testClock(t)
 	ctx := context.Background()
-	in := oldInstall(t, "3.2-dev", "configdoc/testdata/v3_full_fields.json")
-	in.mustUpgrade()
-	if names, err := AddSampleIfDue(ctx, in.db, in.dir, oldNow+1); err != nil || len(names) != 0 {
-		t.Fatalf("3.2-dev data: %q %v", names, err)
-	}
 	db := created(t)
 	if names, err := AddSampleIfDue(ctx, db, t.TempDir(), oldNow+1); err != nil || len(names) != 0 {
 		t.Fatalf("new tables: %q %v", names, err)

@@ -54,7 +54,7 @@ var everyLine = []struct {
 	{"built-in-missing (background)", Change{Kind: ChangeBuiltInMissing, Place: dashPlace, Field: "value", Old: "/presets/old-sky.jpg", ShowsNow: reasonBehind}},
 	{"unknown-value", Change{Kind: ChangeUnknownValue, Place: tilePlace, Field: "openMode", Old: "sideways"}},
 	{"unknown-value (read as before)", Change{Kind: ChangeUnknownValue, Place: folderPlace, Field: "display", Old: "sideways", Reason: reasonReadOpen}},
-	{"script-no-computer (3.2-dev only)", Change{Kind: ChangeScriptNoComputer, Place: Place{Kind: KindScript, Name: "Back up", Dashboard: "Home", Tab: "Apps"}}},
+	{"script-no-computer (an imported file only)", Change{Kind: ChangeScriptNoComputer, Place: Place{Kind: KindScript, Name: "Back up", Dashboard: "Home", Tab: "Apps"}}},
 	{"no-address", Change{Kind: ChangeNoAddress, Place: tilePlace, Field: "url"}},
 	{"address-has-key", Change{Kind: ChangeAddressHasKey, Place: tilePlace, Field: "url"}},
 	{"name-too-long", Change{Kind: ChangeNameTooLong, Place: dashPlace}},
@@ -82,23 +82,16 @@ var everyLine = []struct {
 	{"inner-closed (3.1)", Change{Kind: ChangeInnerClosed, Count: 2, Release: "3.1"}},
 	{"inner-closed (release unknown)", Change{Kind: ChangeInnerClosed, Count: 2}},
 	{"inner-closed (HOPS 2)", Change{Kind: ChangeInnerClosed, Count: 2, Release: "2"}},
-	{"inner-closed (3.2-dev only)", Change{Kind: ChangeInnerClosed, Count: 2, Release: "3.2"}},
 	{"text-colour-shown (3.1)", Change{Kind: ChangeTextColourShown, Place: folderPlace, Field: "textColor", Release: "3.1"}},
 	{"text-colour-shown (HOPS 2)", Change{Kind: ChangeTextColourShown, Place: folderPlace, Field: "textColor", Release: "2"}},
-	{"text-colour-shown (3.2-dev only)", Change{Kind: ChangeTextColourShown, Place: folderPlace, Field: "textColor", Release: "3.2"}},
 	// The old tables.
 	{"setting-default", Change{Kind: ChangeSettingDefault, Field: "upload.max_bytes_icon", Old: "8388608", New: "2097152"}},
 	{"settings-at-default", Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: false}},
 	{"settings-at-default (other setting lines)", Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: true}},
 	{"setting-clamped", Change{Kind: ChangeSettingClamped, Field: "status.check_interval_minutes", Old: "0", New: "1"}},
 	{"setting-dropped (unreadable)", Change{Kind: ChangeSettingDropped, Field: "status.check_timeout_seconds", Old: "soon", Reason: reasonUnreadable}},
-	{"setting-dropped (out of range)", Change{Kind: ChangeSettingDropped, Field: settings.KeyBackupCount, Old: "5000", Reason: reasonOutOfRange}},
 	{"setting-dropped (unknown)", Change{Kind: ChangeSettingDropped, Field: "sparkle.level", Old: "3", Reason: reasonUnknownSetting}},
 	{"setting-dropped (same network)", Change{Kind: ChangeSettingDropped, Field: settings.KeyProxyTrustedCIDRs, Old: "10.0.0.0/8", Reason: reasonSameNetwork}},
-	{"setting-dropped (syslog unusable, 3.2-dev only)", Change{Kind: ChangeSettingDropped, Field: settings.KeySyslogServer, Old: "x", Reason: reasonSyslogUnusable}},
-	{"setting-dropped (syslog off, 3.2-dev only)", Change{Kind: ChangeSettingDropped, Field: settings.KeySyslogServer, Old: "x", Reason: reasonSyslogOff}},
-	{"setting-dropped (certificate unreadable, 3.2-dev only)", Change{Kind: ChangeSettingDropped, Field: settings.KeySyslogCertificate, Reason: reasonUnreadable}},
-	{"setting-dropped (test build, 3.2-dev only)", Change{Kind: ChangeSettingDropped, Field: testBuildHelpersAddress, Reason: reasonTestBuildAddress}},
 	{"backup-number", Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: "10", Release: "3.1"}},
 	{"backup-number (by age)", Change{Kind: ChangeBackupNumber, Field: settings.KeyBackupCount, New: "10", Count: 30, Release: "3.1"}},
 	{"built-in-kept", Change{Kind: ChangeBuiltInKept, Field: "icon_categories", Old: "Network", New: "My network"}},
@@ -274,54 +267,6 @@ func TestEveryLineAsTheReaderSeesIt(t *testing.T) {
 		if !covered[k] {
 			t.Errorf("kind %s has no fixture here", k)
 		}
-	}
-}
-
-// devOnly says whether a line is about something only the 3.2 development build had (helpers, syslog, script
-// tiles): such a line keeps plain words but must never reach a real user, so no released HOPS's data makes one.
-func devOnly(kind, reason string) bool {
-	if kind == ChangeScriptNoComputer {
-		return true
-	}
-	if kind == ChangeSettingDropped {
-		switch reason {
-		case reasonSyslogUnusable, reasonSyslogOff, reasonTestBuildAddress:
-			return true
-		}
-	}
-	return false
-}
-
-// R3.6c item 2: the 3.2-dev-only lines are never shown on released data. Each released HOPS (2.2.1, 3.0.1, 3.1.0),
-// with its fixture data, upgrades with none of them; its old settings hold none of the keys they come from. The
-// 3.2-dev fixture is the control: the check finds such a line there.
-func TestDevOnlyLinesNeverOnReleasedData(t *testing.T) {
-	testClock(t)
-	for _, r := range upgradeReleases {
-		t.Run(r.file, func(t *testing.T) {
-			in := oldInstall(t, r.file, r.doc)
-			if r.form != OldHOPS32Dev {
-				if n := count(t, in.db, `SELECT count(*) FROM app_settings WHERE key LIKE 'syslog.%' OR key LIKE 'helpers.%'`); n != 0 {
-					t.Fatalf("a released HOPS's settings hold %d 3.2-dev keys", n)
-				}
-			} else {
-				execScript(t, in.db, `INSERT OR REPLACE INTO app_settings (key, value) VALUES ('syslog.server', 'logs.example.lan')`)
-			}
-			in.mustUpgrade()
-			found := 0
-			for _, row := range rowsText(t, in.db, `SELECT kind || '|' || coalesce(reason, '') FROM upgrade_changes`) {
-				kind, reason, _ := strings.Cut(row, "|")
-				if devOnly(kind, reason) {
-					found++
-				}
-			}
-			switch {
-			case r.form != OldHOPS32Dev && found != 0:
-				t.Fatalf("%d 3.2-dev-only lines on %s's data", found, r.file)
-			case r.form == OldHOPS32Dev && found == 0:
-				t.Fatal("the control found no 3.2-dev-only line: the check would pass on anything")
-			}
-		})
 	}
 }
 

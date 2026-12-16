@@ -365,8 +365,8 @@ func loadBuiltInRules() error {
 	return builtInRulesErr
 }
 
-// OldAppIconRow is a row of the icons table of a released HOPS (2.x, 3.0, 3.1) or a 3.2 development
-// build, as the data rework's upgrade reads it (store's old-tables conversion).
+// OldAppIconRow is a row of the icons table of a released HOPS (2.x, 3.0, 3.1), as the data rework's upgrade reads
+// it (store's old-tables conversion).
 type OldAppIconRow struct {
 	ID, Name, Icon, Category, Color, ImageURL string
 	Preset                                    bool
