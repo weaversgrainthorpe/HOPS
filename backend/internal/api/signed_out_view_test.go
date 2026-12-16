@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,24 @@ func topLevel(t *testing.T, body []byte) map[string]any {
 	return v
 }
 
+// configRevisionPart is the dashboards' fingerprint in a config answer: 16 hex digits.
+var configRevisionPart = regexp.MustCompile(`"configRevision":"[0-9a-f]{16}"`)
+
+// withoutChanceParts is body with the parts made by chance taken out: the public computer's id (made at random when it
+// pairs; the test checks it is exactly that id) and the dashboards' fingerprint, each where it must be, once. What is
+// left is the same on every run, so a check of it can't fail by chance (a random id once held "206").
+func withoutChanceParts(t *testing.T, body, publicComputer string) string {
+	t.Helper()
+	if n := strings.Count(body, `"computer":"`+publicComputer+`"`); n != 1 || strings.Count(body, publicComputer) != 1 {
+		t.Fatalf("the public computer's id isn't once, where it belongs: %s", body)
+	}
+	if n := len(configRevisionPart.FindAllString(body, -1)); n != 1 {
+		t.Fatalf("the dashboards' fingerprint isn't once, as 16 hex digits (%d): %s", n, body)
+	}
+	body = strings.Replace(body, `"computer":"`+publicComputer+`"`, `"computer":"<public computer>"`, 1)
+	return configRevisionPart.ReplaceAllString(body, `"configRevision":"<fingerprint>"`)
+}
+
 func TestSignedOutConfigHidesScriptAndCheckSecrets(t *testing.T) {
 	g := newHelperRig(t)
 	secretComputer, publicComputer := seedSecrets(t, g)
@@ -112,9 +131,16 @@ func TestSignedOutConfigHidesScriptAndCheckSecrets(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 		}
 		body := w.Body.String()
-		for _, s := range []string{secretAction, secretComputer, secretText, `"upCodes"`, "203", "206"} {
+		for _, s := range []string{secretAction, secretComputer, secretText, `"upCodes"`} {
 			if strings.Contains(body, s) {
 				t.Errorf("%s: signed-out answer carries %q: %s", path, s, body)
+			}
+		}
+		// The up codes in any form: everywhere but the two parts made by chance (the public computer's id and the
+		// fingerprint of the dashboards), which may hold these digits by chance and can carry nothing else.
+		for _, s := range []string{"203", "206"} {
+			if rest := withoutChanceParts(t, body, publicComputer); strings.Contains(rest, s) {
+				t.Errorf("%s: signed-out answer carries %q: %s", path, s, rest)
 			}
 		}
 		sio := tileIn(t, w.Body.Bytes(), "sio")
