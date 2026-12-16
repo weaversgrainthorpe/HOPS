@@ -78,7 +78,7 @@ type ImportMatch struct {
 // ImportPreview is what an import of a file would do, read without changing anything.
 type ImportPreview struct {
 	Dashboards []ImportPreviewRow
-	// Kind: what kind of file it is ("hops", "hops2" for HOPS 2's, "hops3" for a 3.0, 3.1 or 3.2 export).
+	// Kind: what kind of file it is ("hops", "hops2" for HOPS 2's, "hops3" for a 3.0 or 3.1 export).
 	Kind string
 	// IconMatchFailed: why the icons couldn't be read to count IconsMatched (technical; "" when they were).
 	IconMatchFailed string
@@ -248,7 +248,11 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 	} else {
 		for _, d := range file.Dashboards {
 			out.Dashboards = append(out.Dashboards, ImportPreviewRow{Name: d.Name, Path: d.Path, Tabs: len(d.Tabs)})
-			leaveOutRefusedAddresses(d, &out.Addresses) // as the import leaves them out, before the count
+			// As the import leaves them out (place), before the count.
+			if _, err := dropUnpairedScripts(ctx, db, d); err != nil {
+				return nil, err
+			}
+			leaveOutRefusedAddresses(d, &out.Addresses)
 			out.Counts.Add(d)
 			for _, c := range namesTooLong(d) { // kept whole by the import, as an older file's (b14)
 				c.beforeImport = true
@@ -284,11 +288,13 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 	return out, nil
 }
 
-// dropUnpairedScripts removes from d, a dashboard of an older file being imported, each script tile whose computer
-// isn't paired with this HOPS, and lists it (the import's preview counts as the import leaves out). Owner,
-// 2026-11-29: "helpers are new in 3.2 so will not need conversion as no previous release had such a concept": a
-// file's script tiles come without their computers, so one this HOPS hasn't paired can't be kept. Only a file of
-// this HOPS's layout has script tiles; the start-up upgrade reads released data only, which has none.
+// dropUnpairedScripts removes from d, a dashboard of a file being imported (this HOPS's own export or an older file),
+// each script tile whose computer isn't paired with this HOPS, and lists it (the import's preview counts as the import
+// leaves out). Owner, 2026-11-29 (F6): "helpers are new in 3.2 so will not need conversion as no previous release had
+// such a concept": a file's script tiles come without their computers, so one this HOPS hasn't paired can't be kept,
+// and the rest of the file is imported (Task 3.12 b9c: this HOPS's own export too, never refused whole in a save's
+// words). Only this HOPS's own export can have script tiles; no release had them, so neither an older file nor the
+// start-up upgrade's released data has any.
 func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change, error) {
 	paired := map[string]bool{}
 	var changes []Change

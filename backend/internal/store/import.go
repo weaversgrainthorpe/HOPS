@@ -37,8 +37,8 @@ import (
 //   - An entry whose picture's bytes aren't in the file (an export lists those as missing) and isn't here either is
 //     never imported quietly: what used it shows the plain icon or loses that background, and the result names it.
 //   - The file's "yours:<id>" pointers are local to the file; each points at the row the import made or used.
-// An older file (phase 3.9 b4) comes in through the same door: HOPS 2's dashboards, or a 3.0, 3.1 or 3.2 "hops-export"
-// file. It is converted by ConvertAny, the one-off conversion the upgrade uses (no converter of its own), with the
+// An older file (phase 3.9 b4) comes in through the same door: HOPS 2's dashboards, or a 3.0 or 3.1 "hops-export"
+// file (one at a layout no release wrote is refused: import_old.go). It is converted by ConvertAny, the one-off conversion the upgrade uses (no converter of its own), with the
 // pictures inside the file brought in through the door, then saved as above; the conversion's lines come back in
 // Changes. A Homer, Dashy or Heimdall file is first made into the HOPS 2 dashboards it holds by package converters
 // (converters.Import, which then calls this). The admin's choice for each dashboard (Add, Replace, Keep both, Skip)
@@ -866,7 +866,13 @@ func (im *importer) place(ds []*Dashboard, fromFile bool) error {
 		usual, usualPath := d.Name, d.Path
 		if fromFile {
 			// Before the count: a tile left out isn't brought in. An older file's were left out as it was converted
-			// (runOld), before its lines were made.
+			// (runOld), before its lines were made. A script tile whose computer isn't paired here is left out and
+			// listed by the one rule an older file's gets (dropUnpairedScripts; owner rule F6, Task 3.12 b9c).
+			gone, err := dropUnpairedScripts(im.ctx, im.q, d)
+			if err != nil {
+				return err
+			}
+			im.out.Changes = append(im.out.Changes, gone...)
 			leaveOutRefusedAddresses(d, &im.out.Addresses)
 			// A name longer than a save allows is kept whole and listed, as an older file's is (b14).
 			im.out.Changes = append(im.out.Changes, namesTooLong(d)...)
