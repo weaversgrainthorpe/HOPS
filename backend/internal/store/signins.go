@@ -16,11 +16,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
-// SignIns is the admin's sign-in on the new form: the one admin row and the sessions table (design §2.10). It
-// does what the old auth.Service does on the old form's users and sessions tables, with the same methods,
-// errors and words (auth's: ErrInvalidCredentials, ErrSessionStore, ErrSessionIdle, the password policy), so it
-// can take its place without a change at the callers. It lives here, not in auth, because the store already
-// uses auth's password rules (auth can't use the store back). Every moment is whole milliseconds, UTC, from
+// SignIns is the admin's sign-in on the new form: the one admin row and the sessions table (design §2.10), with
+// auth's errors and words (ErrInvalidCredentials, ErrSessionStore, ErrSessionIdle, the password policy). It
+// lives here, not in auth, because the store uses auth's password rules (auth can't use the store back). Every moment is whole milliseconds, UTC, from
 // HOPS's clock (tenet 13); SQL never makes one. The sign-in limit (failed sign-ins per minute) is the server's,
 // in front of Login, and doesn't change here.
 type SignIns struct {

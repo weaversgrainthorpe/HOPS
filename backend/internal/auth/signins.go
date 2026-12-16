@@ -3,7 +3,7 @@ package auth
 import "time"
 
 // SignInService is what HOPS's server asks of the admin's sign-in: the store's SignIns, on the admin row and
-// sessions table of hops.db (phase 3.12), and the old Service, kept only until the old code goes.
+// sessions table of hops.db (phase 3.12).
 type SignInService interface {
 	Login(password string, lifetimeHours int) (LoginResult, error)
 	LoginReplacing(password string, lifetimeHours int, priorSessionID string) (LoginResult, error)
@@ -18,5 +18,3 @@ type SignInService interface {
 	SetClock(now func() time.Time)
 	SetIdleLimit(f func() time.Duration)
 }
-
-var _ SignInService = (*Service)(nil)

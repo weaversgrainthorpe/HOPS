@@ -17,7 +17,7 @@ import (
 // Twins of internal/auth's tests (phase 3.12 b2a): the same inputs, outcomes and words, on the new form's admin
 // row and sessions table. A test of the old form with no new-form case says so beside its twin.
 
-// The store's SignIns is the server's sign-in service (auth.SignInService), as the old auth.Service was.
+// The store's SignIns is the server's sign-in service (auth.SignInService).
 var _ auth.SignInService = (*SignIns)(nil)
 
 // signInDB is the new form with the admin "admin", password "testpass".
@@ -674,12 +674,8 @@ func TestSignIns_SessionTokenHashedAtRest(t *testing.T) {
 	}
 }
 
-// Twin of TestHashSessionToken: the stored sum is the standard SHA-256 test vector, and the old form's hex is it.
+// The stored sum is the standard SHA-256 test vector.
 func TestSignIns_SessionTokenSum(t *testing.T) {
-	const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-	if got := auth.HashSessionToken("abc"); got != abc {
-		t.Fatalf("HashSessionToken(abc) = %s", got)
-	}
 	if got := auth.SessionTokenSum("abc"); len(got) != 32 || got[0] != 0xba || got[31] != 0xad {
 		t.Fatalf("SessionTokenSum(abc) = %x", got)
 	}

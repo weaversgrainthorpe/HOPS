@@ -9,13 +9,17 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 )
 
-// Old data with two user names, the first of them not named "admin": `hops reset-password` (run on it before the
-// upgrade, say from safe mode) gives its temporary password to the admin the upgrade keeps, so that password
-// still signs in afterwards. One rule picks the admin of old data (auth.TheAdmin): the first user (tenet 12).
-func TestResetBeforeTheUpgradeLandsOnTheAdminItKeeps(t *testing.T) {
+// Old data with two user names, the first of them not named "admin": a password set on the admin of old data by the
+// one rule (auth.TheAdmin, the first user: what a restore's new password on an older release's backup sets, and what
+// safe mode's sign-in checks) is the password of the admin the upgrade keeps, so it still signs in afterwards (tenet 12).
+func TestPasswordSetOnTheOldAdminLandsOnTheAdminTheUpgradeKeeps(t *testing.T) {
 	db := oldDB(t, "v3.1.0", `INSERT INTO users (id, username, password_hash) VALUES (1, 'keeper', 'h1'), (2, 'admin', 'h2')`)
-	temp, err := auth.ResetPassword(db)
+	temp := "a-new-password"
+	hash, err := auth.HashNewPassword(temp)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = (SELECT id `+auth.TheAdmin+`)`, hash); err != nil {
 		t.Fatal(err)
 	}
 	mustUpgradeOld(t, db, OldHOPS3)
@@ -27,9 +31,9 @@ func TestResetBeforeTheUpgradeLandsOnTheAdminItKeeps(t *testing.T) {
 		t.Fatalf("the upgrade kept %q, want the first user %q", a.Username, "keeper")
 	}
 	if bcrypt.CompareHashAndPassword([]byte(a.PasswordHash), []byte(temp)) != nil {
-		t.Fatal("the temporary password doesn't sign in after the upgrade: the reset changed a user the upgrade dropped")
+		t.Fatal("the password doesn't sign in after the upgrade: it was set on a user the upgrade dropped")
 	}
 	if !a.MustChangePassword {
-		t.Error("the temporary password no longer asks for a new one at the next sign-in")
+		t.Error("the must-change mark was lost by the upgrade")
 	}
 }
