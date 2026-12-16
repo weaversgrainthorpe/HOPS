@@ -32,8 +32,8 @@ describe('suggestDashboardPath', () => {
 	});
 });
 
-// The Edit dashboard dialog's checks, in the server's words (dashboardPathProblem, pathClash and
-// the name bounds in backend/internal/api).
+// The Edit dashboard dialog's checks, in the server's words (DashboardAddressProblem in
+// backend/internal/store; pathClash and the name bounds in backend/internal/api).
 describe('dashboardNameProblem', () => {
 	it('needs a name, at most 200 characters', () => {
 		expect(dashboardNameProblem('Home')).toBe('');

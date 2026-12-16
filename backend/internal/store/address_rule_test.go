@@ -1,0 +1,168 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
+)
+
+// Phase 3.12 b5h: the dashboard address rule (DashboardAddressProblem) is the store's save's, checked as the address
+// was sent, so " /x" is refused on every route into the tables, never stored as "/ /x".
+
+const spacedAddress = " /x"
+
+// spacedRefusal fails unless err is the address rule's refusal of " /x" for the dashboard called name, in the words
+// the save has always used.
+func spacedRefusal(t *testing.T, route string, err error, name string) {
+	t.Helper()
+	var r *Refusal
+	want := `Not saved: the address of the dashboard "` + name + `" can't be used. Remove the spaces at the start or end of the address.`
+	if !errors.As(err, &r) || r.Plain() != want {
+		t.Fatalf("%s: %v\nwant the refusal %q", route, err, want)
+	}
+	if r.Detail() == "" {
+		t.Fatalf("%s: the refusal has no detail for the log", route)
+	}
+}
+
+// noSpacedAddress fails if any dashboard row holds an address with a space next to its slash.
+func noSpacedAddress(t *testing.T, db *sql.DB, route string) {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM dashboards WHERE path LIKE '/ %' OR path LIKE '% '`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("%s stored %d dashboard(s) at an address with spaces", route, n)
+	}
+}
+
+func TestEveryStoreSaveRefusesAnAddressAsSent(t *testing.T) {
+	ctx := context.Background()
+	t.Run("save (and create)", func(t *testing.T) {
+		db := created(t)
+		d := sample()
+		d.Path = spacedAddress
+		_, err := SaveDashboard(ctx, db, d, 0)
+		spacedRefusal(t, "a new dashboard", err, "Home")
+		noSpacedAddress(t, db, "a new dashboard")
+		d = sample()
+		mustSave(t, db, d, 0)
+		d.Path = spacedAddress
+		_, err = SaveDashboard(ctx, db, d, 1)
+		spacedRefusal(t, "a save", err, "Home")
+		noSpacedAddress(t, db, "a save")
+	})
+	t.Run("save as new", func(t *testing.T) {
+		db, a, _ := two(t)
+		d := clone(t, a)
+		d.Path = spacedAddress
+		_, err := SaveAsNewDashboard(ctx, db, d, func(*Dashboard, []IndexEntry) error { return nil })
+		spacedRefusal(t, "save as new", err, "Home")
+		noSpacedAddress(t, db, "save as new")
+	})
+	t.Run("duplicate", func(t *testing.T) {
+		db, a, _ := two(t)
+		_, err := DuplicateDashboard(ctx, db, a.ID, renamed("Home (Copy)", spacedAddress))
+		spacedRefusal(t, "duplicate", err, "Home (Copy)")
+		noSpacedAddress(t, db, "duplicate")
+	})
+	t.Run("transfer", func(t *testing.T) {
+		db, a, b := two(t)
+		src, dst := moveAway(t, a, b)
+		dst.Path = spacedAddress
+		_, err := SaveDashboards(ctx, db, MoveOrCopy, []Write{{Dashboard: src, Base: 1}, {Dashboard: dst, Base: 1}}, nil)
+		spacedRefusal(t, "transfer", err, "Other")
+		noSpacedAddress(t, db, "transfer")
+	})
+	t.Run("the conversion's save (Sample, import, upgrade)", func(t *testing.T) {
+		db := created(t)
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		d := sample()
+		d.Path = spacedAddress
+		_, err = saveConverted(ctx, tx, d)
+		spacedRefusal(t, "the conversion's save", err, "Home")
+	})
+	// An address only gains its slash, as before: "home" is stored as "/home".
+	t.Run("one form", func(t *testing.T) {
+		db := created(t)
+		d := sample()
+		d.Path = "home"
+		tree, err := SaveDashboard(ctx, db, d, 0)
+		if err != nil || tree.Dashboard.Path != "/home" {
+			t.Fatalf("SaveDashboard(home) = %v, %v; want it stored at /home", tree, err)
+		}
+	})
+}
+
+func TestASampleWithASpacedAddressFailsTheOneSampleCheck(t *testing.T) {
+	old := database.SampleConfig
+	database.SampleConfig = strings.Replace(old, `"path": "/sample-3-2"`, `"path": " /sample-3-2"`, 1)
+	if database.SampleConfig == old {
+		t.Fatal("the Sample has no dashboard at /sample-3-2 to break")
+	}
+	t.Cleanup(func() { database.SampleConfig = old })
+	if _, err := database.SampleDoc(); err != nil {
+		t.Fatalf("the broken Sample must still read as a Sample: %v", err)
+	}
+	if err := SampleProblem(context.Background(), t.TempDir()); !errors.Is(err, ErrSampleBroken) {
+		t.Fatalf("SampleProblem = %v; want ErrSampleBroken", err)
+	}
+}
+
+// Released HOPS 2.2.1 kept any address typed in Settings › Dashboards (no check), and HOPS 3.0 and 3.1 carried it on
+// through their upgrade (they checked an address only when it was changed). So the upgrade never refuses one the rule
+// refuses: like an address another dashboard has, the dashboard gets the address it opened at, /<id>, and the report
+// lists it, saying why and what to do. An id the rule refuses too gives a plain /dashboard.
+func TestConvertGivesAnUnusableAddressAnother(t *testing.T) {
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(`{"schemaVersion": 3, "layoutVersion": 3, "dashboards": [
+		{"id": "lead", "name": "Lead", "path": " /x", "tabs": []},
+		{"id": "trail", "name": "Trail", "path": "/y ", "tabs": []},
+		{"id": "page", "name": "Page", "path": "/Settings", "tabs": []},
+		{"id": "slash", "name": "Slash", "path": "/a\\b", "tabs": []},
+		{"id": "ctl", "name": "Control", "path": "/c\u0007", "tabs": []},
+		{"id": "admin", "name": "Admin", "path": "/admin/x", "tabs": []},
+		{"id": "fine", "name": "Fine", "path": "/fine", "tabs": []}]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	got, err := convertInto(t, created(t), doc, nil)
+	if err != nil {
+		t.Fatalf("the upgrade was refused: %v", err)
+	}
+	edit := "To choose another address: open the dashboard, click the pencil in the top bar, then "
+	for id, want := range map[string]struct{ path, why string }{
+		"lead":  {"/lead", "its address can't be used, as it has spaces at its start or end, so it now has /lead."},
+		"trail": {"/trail", "its address can't be used, as it has spaces at its start or end, so it now has /trail."},
+		"page":  {"/page", "its address can't be used, as /settings is one of HOPS's own pages, so it now has /page."},
+		"slash": {"/slash", "its address can't be used, as it has a backslash or a character that can't be used in an address, so it now has /slash."},
+		"ctl":   {"/ctl", "its address can't be used, as it has a backslash or a character that can't be used in an address, so it now has /ctl."},
+		"admin": {"/dashboard", "its address can't be used, as /admin is one of HOPS's own pages, so it now has /dashboard."},
+	} {
+		if p := got.trees[id].Dashboard.Path; p != want.path {
+			t.Errorf("%s: stored at %q, want %q", id, p, want.path)
+		}
+		c := changeOf(t, got, id, "path")
+		w := c.Words()
+		if c.Kind != ChangeAddressGiven || !strings.Contains(w, want.why) || !strings.Contains(w, "A bookmark to its old address doesn't open it. "+edit) {
+			t.Errorf("%s: %q", id, w)
+		}
+		if !c.LookAt() {
+			t.Errorf("%s: the line asks the admin to choose an address, so it isn't nothing-to-do", id)
+		}
+	}
+	if p := got.trees["fine"].Dashboard.Path; p != "/fine" {
+		t.Errorf("fine: %q", p)
+	}
+	noChangeFor(t, got, "fine")
+}

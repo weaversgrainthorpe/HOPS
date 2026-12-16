@@ -230,20 +230,15 @@ func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashb
 	if ae := dashboardBounds(d, prev, where, also...); ae != nil {
 		return ae
 	}
-	return r.pathTakenInTables(ctx, d.ID, d.Path)
+	return r.pathTakenInTables(ctx, d.ID, normPath(d.Path))
 }
 
-// dashboardBounds are tablesDashboardChecks without the address another dashboard may have: they read nothing.
+// dashboardBounds are tablesDashboardChecks without the address another dashboard may have: they read nothing. The
+// address is left as it was sent: the store's save checks it by the one rule (store.DashboardAddressProblem), then
+// stores it in its one form.
 func dashboardBounds(d, prev *store.Dashboard, where store.NameWhere, also ...*store.Dashboard) *apiError {
 	if strings.TrimLeft(d.Path, "/") == "" {
 		return newAPIError(http.StatusBadRequest, "Give the dashboard an address, e.g. /home")
-	}
-	sent := d.Path
-	d.Path = normPath(sent)
-	if prev == nil || d.Path != prev.Path {
-		if ae := pathRefusal(d.Name, sent); ae != nil {
-			return ae
-		}
 	}
 	if (prev == nil || d.Name != prev.Name) && strings.TrimSpace(d.Name) == "" {
 		return newAPIError(http.StatusBadRequest, "A dashboard name is required")
@@ -349,8 +344,7 @@ func (r *Router) createDashboardInTables(w http.ResponseWriter, req *http.Reques
 		writeAPIError(w, ae)
 		return
 	}
-	path = normPath(path)
-	if ae := r.pathTakenInTables(req.Context(), id, path); ae != nil {
+	if ae := r.pathTakenInTables(req.Context(), id, normPath(path)); ae != nil { // the save checks path as sent
 		writeAPIError(w, ae)
 		return
 	}

@@ -42,7 +42,7 @@ var changeReasonKeys = []string{
 	reasonBubbleOnly, reasonStickyOnly, reasonWentWithColour, reasonGenericIcon, reasonBehind, reasonSlideGone,
 	reasonSlideshowEmpty, reasonReadStopped, reasonReadOpen, reasonReadLink, reasonReadCheckOff, reasonReadCrossfade,
 	reasonReadBehind, reasonReadGlobal, reasonNotAPicture, reasonUnreadable, reasonTooBig, reasonOpacityCarried,
-	reasonOwnOpacityKept, reasonHasOwnColour, reasonNoAddress, reasonAddressTaken, reasonAddressTakenAgain, reasonSyslogOff,
+	reasonOwnOpacityKept, reasonHasOwnColour, reasonNoAddress, reasonAddressTaken, reasonAddressTakenAgain, reasonAddressUnusable, reasonSyslogOff,
 	reasonUnknownSetting, reasonOutOfRange, reasonNoLongerUsed, reasonSameNetwork, reasonSecondAdmin, reasonNoName,
 	reasonNameShortened, reasonIconUnknown, reasonBuiltInGone, reasonBuiltInNowYours, reasonColourUnreadable, reasonTooMany,
 	reasonConfidence, reasonCategoryUnknown, reasonBadPort, reasonFaviconGone, reasonBaseUnknown, reasonEmptySignature,

@@ -97,7 +97,7 @@ func validatePromoteTarget(t *promoteTarget) error {
 		return errors.New("newDashboard.name is required")
 	}
 	if dashNew && t.NewDashboard.Path != "" {
-		if why := dashboardPathProblem(t.NewDashboard.Path); why != "" {
+		if why := store.DashboardAddressProblem(t.NewDashboard.Path); why != "" {
 			return fmt.Errorf("the address for the new dashboard %q can't be used. %s", strings.TrimSpace(t.NewDashboard.Name), why)
 		}
 	}
@@ -170,7 +170,7 @@ func ensureUniqueDashboardPath(dashboards []interface{}, candidate string) strin
 		}
 	}
 	// A reserved first segment (HOPS's own pages and routes) counts as taken, so "Settings" → "/settings-2".
-	free := func(c string) bool { return !taken[normPath(c)] && dashboardPathProblem(c) == "" }
+	free := func(c string) bool { return !taken[normPath(c)] && store.DashboardAddressProblem(c) == "" }
 	if free(candidate) {
 		return candidate
 	}

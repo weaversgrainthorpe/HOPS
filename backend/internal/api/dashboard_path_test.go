@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Paths that WHATWG URL parsing could turn into an off-origin URL, or that
@@ -17,12 +19,12 @@ var badDashboardPaths = []string{
 
 func TestDashboardPathProblem(t *testing.T) {
 	for _, p := range badDashboardPaths {
-		if dashboardPathProblem(p) == "" {
+		if store.DashboardAddressProblem(p) == "" {
 			t.Errorf("%q accepted", p)
 		}
 	}
 	for _, p := range []string{"/home", "home", "/my dash", "/café", "/a%2Fb", "//x"} {
-		if why := dashboardPathProblem(p); why != "" {
+		if why := store.DashboardAddressProblem(p); why != "" {
 			t.Errorf("%q refused: %s", p, why)
 		}
 	}
@@ -128,12 +130,12 @@ func TestImport_RejectsUnsafePath(t *testing.T) {
 // unreachable (the page or route wins), so it is refused, case-insensitively.
 func TestDashboardPathProblem_ReservedSegments(t *testing.T) {
 	for _, p := range []string{"/add", "add", "/Settings", "/settings/x", "/admin", "/api", "/icons", "/backgrounds", "/presets", "/_app/x"} {
-		if why := dashboardPathProblem(p); !strings.Contains(why, "one of HOPS's own pages") {
+		if why := store.DashboardAddressProblem(p); !strings.Contains(why, "one of HOPS's own pages") {
 			t.Errorf("%q: got %q, want a reserved-path refusal", p, why)
 		}
 	}
 	for _, p := range []string{"/added", "/my-settings", "/apiary", "/home/add", "/helpers", "/home/helper", "/helper"} {
-		if why := dashboardPathProblem(p); why != "" {
+		if why := store.DashboardAddressProblem(p); why != "" {
 			t.Errorf("%q refused: %s", p, why)
 		}
 	}
@@ -221,7 +223,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 			t.Fatalf("import: %d %v", code, resp)
 		}
 		for p := range storedPaths(t, r) {
-			if dashboardPathProblem(p) != "" {
+			if store.DashboardAddressProblem(p) != "" {
 				t.Errorf("stored a reserved path %q", p)
 			}
 		}

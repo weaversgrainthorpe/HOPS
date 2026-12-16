@@ -288,7 +288,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 // Adder): nothing is brought in or written. It counts what the import brings in, the script tiles whose computer
 // isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
 func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old *oldImport) (*Converted, error) {
-	conv, err := ConvertAny(old.doc, nil, previewPics{file: old.pics})
+	conv, err := convertForImport(old.doc, nil, previewPics{file: old.pics})
 	if err != nil {
 		return nil, err
 	}

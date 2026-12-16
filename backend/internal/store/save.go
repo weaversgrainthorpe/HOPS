@@ -161,7 +161,8 @@ func (s *saver) run(base int64) error {
 		return err
 	}
 	var revision int64
-	err := s.q.QueryRowContext(ctx, `SELECT revision FROM dashboards WHERE id = ?`, d.ID).Scan(&revision)
+	var storedPath string
+	err := s.q.QueryRowContext(ctx, `SELECT revision, path FROM dashboards WHERE id = ?`, d.ID).Scan(&revision, &storedPath)
 	exists := err == nil
 	switch {
 	case errors.Is(err, sql.ErrNoRows) && base != 0:
@@ -173,6 +174,17 @@ func (s *saver) run(base int64) error {
 		return refused(dashWhere(d), "a dashboard like it is already there; "+reloadAndRetry, "a new dashboard's id is taken")
 	case exists && revision != base:
 		return &StaleError{Stored: revision, Base: base}
+	}
+	// The address is checked as it was sent, then stored in its one form; only an address being set is checked, so a
+	// stored one never blocks an unrelated save (as 3.1).
+	if d.Path != "" {
+		sent := d.Path
+		d.Path = oneAddressForm(sent)
+		if !exists || d.Path != storedPath {
+			if why := DashboardAddressProblem(sent); why != "" {
+				return addressRefused(d, sent, why)
+			}
+		}
 	}
 	var clash, clashID string
 	err = s.q.QueryRowContext(ctx, `SELECT name, id FROM dashboards WHERE path = ? AND id <> ?`, d.Path, d.ID).Scan(&clash, &clashID)

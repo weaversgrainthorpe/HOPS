@@ -357,6 +357,9 @@ const (
 	reasonNoAddress         = "no-address"
 	reasonAddressTaken      = "address-taken"
 	reasonAddressTakenAgain = "address-taken-again"
+	// reasonAddressUnusable: its address breaks the address rule (DashboardAddressProblem): a released HOPS 2 kept any
+	// address typed, and HOPS 3.0 and 3.1 carried it on. Old is the address, New the one it has now.
+	reasonAddressUnusable = "address-unusable"
 )
 
 var changeReasonWords = map[string]string{
@@ -850,6 +853,10 @@ func WordsFor(c Change) string {
 		case reasonAddressTaken:
 			return lineAt(c.Place, "another dashboard had the same address, so this one now has the address it already "+
 				"opened at, "+textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
+		case reasonAddressUnusable:
+			return lineAt(c.Place, unusableAddressWords(textOf(c.Old))+", so it now has "+textOf(c.New)+
+				". A bookmark to its old address doesn't open it. To choose another address: "+editWords(c.Place)+
+				", then Settings, and change Address")
 		case reasonAddressTakenAgain:
 			return lineAt(c.Place, "it had no address of its own, and the one it opened at is another dashboard's, so it now "+
 				"has "+textOf(c.New)+". A bookmark to it opens the other dashboard. To choose another address: "+
@@ -1147,6 +1154,21 @@ func GrownWords(ow, oh, nw, nh int) (short, bigger string) {
 		return "narrow", "wider"
 	}
 	return "short", "taller"
+}
+
+// unusableAddressWords says why a dashboard's old address, old, can't be used (reasonAddressUnusable), without
+// showing it: it may hold a character that can't be shown. old "" is a dashboard with no address that couldn't
+// have the address it opened at either.
+func unusableAddressWords(old string) string {
+	switch {
+	case old == "":
+		return "its address couldn't be kept, and the one it opened at can't be used"
+	case DashboardAddressSpaces(old) != "":
+		return "its address can't be used, as it has spaces at its start or end"
+	case configdoc.HOPSPageOf(old) != "":
+		return "its address can't be used, as " + configdoc.HOPSPageOf(old) + " is one of HOPS's own pages"
+	}
+	return "its address can't be used, as it has a backslash or a character that can't be used in an address"
 }
 
 func textOf(v any) string { s, _ := v.(string); return s }

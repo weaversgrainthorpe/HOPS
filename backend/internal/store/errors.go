@@ -33,6 +33,8 @@ type Refusal struct {
 	// start opens the plain words when the refusal is a change's of several dashboards (SaveDashboards); empty:
 	// one dashboard's save (refusedStart).
 	start string
+	// whole: the plain words in full, when the refusal has its own (addressRefused: as the save has always said it).
+	whole string
 }
 
 // refusedStart opens every refusal's plain words.
@@ -40,6 +42,9 @@ const refusedStart = "couldn't save the dashboard, nothing was changed: "
 
 // Plain is the refusal for the admin: each thing and its rule.
 func (r *Refusal) Plain() string {
+	if r.whole != "" {
+		return r.whole
+	}
 	parts := make([]string, len(r.Problems))
 	for i, p := range r.Problems {
 		parts[i] = p.Where + ": " + p.Rule

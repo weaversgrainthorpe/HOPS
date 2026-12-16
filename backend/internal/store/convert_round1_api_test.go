@@ -32,7 +32,7 @@ func TestRound1ChangesAreFacts(t *testing.T) {
 				if _, ok := changeReasonWords[c.Reason]; !ok && c.Reason != reasonNotAPicture && c.Reason != reasonUnreadable &&
 					c.Reason != reasonTooBig && c.Reason != reasonOpacityCarried && c.Reason != reasonOwnOpacityKept &&
 					c.Reason != reasonHasOwnColour && c.Reason != reasonNoAddress && c.Reason != reasonAddressTaken &&
-					c.Reason != reasonAddressTakenAgain {
+					c.Reason != reasonAddressTakenAgain && c.Reason != reasonAddressUnusable {
 					t.Errorf("%s: reason %q has no words", name, c.Reason)
 				}
 			}

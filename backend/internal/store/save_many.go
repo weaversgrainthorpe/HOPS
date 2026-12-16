@@ -77,6 +77,8 @@ func changeWords(change TwoWayChange, err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.As(err, &r) && r.whole != "":
+		return r // words of its own (the address rule's), as every save says them
 	case errors.As(err, &r):
 		return &Refusal{Problems: r.Problems, start: change.lead()}
 	case errors.As(err, &f) && !errors.Is(f.Err, ErrNoDashboard):

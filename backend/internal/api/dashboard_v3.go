@@ -168,7 +168,7 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "Give the dashboard an address, e.g. /home", http.StatusBadRequest)
 		return
 	}
-	if why := dashboardPathProblem(body.Path); why != "" {
+	if why := store.DashboardAddressProblem(body.Path); why != "" {
 		writeJSONError(w, why+".", http.StatusBadRequest)
 		return
 	}

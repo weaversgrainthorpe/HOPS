@@ -2,7 +2,7 @@
 // still checks every path it is given; this only makes the suggestion one it will accept.
 
 /** First path segments HOPS serves itself. Mirrors reservedDashboardSegments in
- * backend/internal/api/dashboard_handlers.go — keep the two in step. */
+ * backend/internal/configdoc/rename.go (ReservedDashboardSegments) — keep the two in step. */
 export const RESERVED = new Set(['add', 'admin', 'settings', 'api', 'icons', 'backgrounds', 'presets', '_app']);
 
 /** "Media Room!" → "media-room"; accents folded, anything else becomes a single hyphen. */
@@ -52,8 +52,9 @@ export function dashboardNameProblem(name: string): string {
 /**
  * Why `path` can't be kept as the address of dashboard `selfId`, or '' when it can. `others` are
  * the dashboards it must not clash with. The same rules, in the same words, as the server's
- * (dashboardPathProblem and pathClash in backend/internal/api). The server checks a path only when
- * it changes, so the dialog does the same. Twin of the server's dashboardPathProblem and pathClash;
+ * (DashboardAddressProblem in backend/internal/store, pathClash in backend/internal/api). The server
+ * checks a path only when it changes, so the dialog does the same. Twin of the server's
+ * DashboardAddressProblem and pathClash;
  * shared cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
  */
 export function dashboardPathProblem(

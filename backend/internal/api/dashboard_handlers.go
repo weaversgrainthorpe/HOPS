@@ -11,7 +11,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
-	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -156,37 +155,9 @@ func storedDashboards(doc configdoc.Obj) map[string]configdoc.Obj {
 // same dashboard). The frontend's normPath (stores/config.ts) uses the same rule.
 func normPath(p string) string { return "/" + strings.TrimLeft(p, "/") }
 
-// dashboardPathProblem says why p cannot be stored as a dashboard path (a
-// sentence), or ""
-// when it is fine. A backslash or an ASCII control character can make a
-// browser resolve the path off-origin; leading/trailing whitespace is
-// invisible and ambiguous. Twin of the browser's dashboardPathProblem
-// (frontend/src/lib/utils/dashboardPath.ts), with the same words; shared
-// cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
-func dashboardPathProblem(p string) string {
-	if why := store.DashboardAddressSpaces(p); why != "" {
-		return why
-	}
-	first := strings.ToLower(strings.SplitN(strings.TrimLeft(p, "/"), "/", 2)[0])
-	if reservedDashboardSegments[first] {
-		return fmt.Sprintf("/%s is one of HOPS's own pages, so a dashboard can't use it. Choose another address", first)
-	}
-	return store.DashboardAddressCharacters(p)
-}
-
-// reservedDashboardSegments are first path segments HOPS itself serves (configdoc's one list, which the store's import
-// uses too).
+// reservedDashboardSegments are first path segments HOPS itself serves (configdoc's one list, which the store's
+// address rule uses too).
 var reservedDashboardSegments = configdoc.ReservedDashboardSegments
-
-// pathRefusal is the 400 for a save that would give the dashboard called name the address p, when the shared rule
-// (dashboardPathProblem) refuses it, or nil. p is checked as it was sent, before it is stored in its one form
-// (normPath): " /x" would otherwise be stored as "/ /x".
-func pathRefusal(name, p string) *apiError {
-	if why := dashboardPathProblem(p); why != "" {
-		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: the address of the dashboard %q can't be used. %s.", untitled(name), why))
-	}
-	return nil
-}
 
 // handleDashboards dispatches /api/dashboards/{id}, /api/dashboards/{id}/settings and
 // /api/dashboards/{id}/edit-lease (edit_lease.go).

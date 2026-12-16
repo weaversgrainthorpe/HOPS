@@ -179,11 +179,22 @@ func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change
 // middle step (CurrentForm), then convertDocument. It doesn't change doc. With add nil it is a dry run (an import's
 // preview): no picture is brought in, and each one pics has is taken as there (dryRunRef).
 func ConvertAny(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
+	return convertAny(doc, add, pics, false)
+}
+
+// convertForImport is ConvertAny for an import's file: an address of one of HOPS's own pages is kept as the file has
+// it, for the import's clash rule, which moves it to the next free one with its name ("Settings (2)" at /settings-2)
+// and says so; the import refused an address with spaces or a character that can't be used before (importAddressFits).
+func convertForImport(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
+	return convertAny(doc, add, pics, true)
+}
+
+func convertAny(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool) (*Converted, error) {
 	current, middle, err := CurrentForm(doc)
 	if err != nil {
 		return nil, err
 	}
-	out, err := convertDocument(current, add, pics)
+	out, err := convertDocument(current, add, pics, importing)
 	if err != nil {
 		return nil, err
 	}
@@ -437,7 +448,8 @@ var v2SettingLabels = map[string]string{
 // v2Globals are the keys of HOPS 2's top-level theme and settings that V2GlobalsNotCarried reads.
 var v2Globals = map[string][]string{"theme": {"mode", "customCss"}, "settings": {"searchHotkey", "defaultView"}}
 
-func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversion, error) {
+// importing: an import's (convertForImport): an address of one of HOPS's own pages is left for the import's clash rule.
+func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing bool) (*conversion, error) {
 	if v, ok := configdoc.LayoutVersionOf(doc); !configdoc.IsV3(doc) || !ok || v != configdoc.LayoutVersion {
 		return nil, convertRefusal("", "it isn't in HOPS 3.2's form, which this step converts", "want schemaVersion 3, layoutVersion 3")
 	}
@@ -450,7 +462,7 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 		return nil, convertRefusal("", "it isn't laid out the way HOPS 3.2 keeps it", err.Error())
 	}
 	c := &converter{add: add, pics: pics, done: map[string]resolved{}, placeOf: map[string]Place{},
-		pathWhy: map[string]string{}, iconNames: iconNamesOf(doc)}
+		pathWhy: map[string]string{}, pathOld: map[string]string{}, importing: importing, iconNames: iconNamesOf(doc)}
 	top := c.open(Place{}, "", doc)
 	top.take("schemaVersion")
 	top.take(configdoc.LayoutVersionKey)
@@ -503,15 +515,27 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures) (*conversi
 	}
 	// A dashboard with no address of its own opened at /<its id> (the routes look for an address, then
 	// an id), so that is its address now (controller, 2026-11-29). If another dashboard has that one, it
-	// gets the first free /<id>-<n>, listed so.
+	// gets the first free /<id>-<n>, listed so. One whose address the address rule refuses (reasonAddressUnusable)
+	// is given one the same way; an id the rule refuses too gives /dashboard (then /dashboard-<n>).
 	for _, d := range pathless {
-		p, reason := "/"+d.ID, c.pathWhy[d.ID]
+		base, reason := "/"+d.ID, c.pathWhy[d.ID]
+		if DashboardAddressProblem(base) != "" { // an id the address rule refuses (HOPS 2 kept any): a plain one instead
+			base, reason = "/dashboard", reasonAddressUnusable
+		}
+		p := base
 		for n := 2; paths[p]; n++ {
-			p, reason = fmt.Sprintf("/%s-%d", d.ID, n), reasonAddressTakenAgain
+			p = fmt.Sprintf("%s-%d", base, n)
+			if reason != reasonAddressUnusable {
+				reason = reasonAddressTakenAgain
+			}
 		}
 		paths[p] = true
 		d.Path = p
-		c.note(Change{Kind: ChangeAddressGiven, Place: c.placeOf[d.ID], ID: d.ID, Field: "path", Reason: reason, New: p})
+		ch := Change{Kind: ChangeAddressGiven, Place: c.placeOf[d.ID], ID: d.ID, Field: "path", Reason: reason, New: p}
+		if reason == reasonAddressUnusable {
+			ch.Old = c.pathOld[d.ID]
+		}
+		c.note(ch)
 	}
 	top.done()
 	if c.leftovers > 0 {
@@ -548,6 +572,8 @@ type converter struct {
 	leftovers int
 	placeOf   map[string]Place
 	pathWhy   map[string]string
+	pathOld   map[string]string // a dashboard's address the rule refuses (reasonAddressUnusable), by its id
+	importing bool              // an import's conversion (convertForImport)
 	iconNames map[string]string // an icon address → the name of the tile using it (iconNamesOf)
 	dash      string            // the dashboard being converted
 	failed    error             // the first failure (couldn't look for a picture, the door failed): the conversion stops
@@ -829,9 +855,15 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 	if f, ok := configdoc.Number(x.take("order")); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
 		order = f // its place in the list (today's sort key), now its position
 	}
-	if pth := strings.TrimLeft(x.text("path"), "/"); pth != "" {
+	sent := x.text("path")
+	if pth := strings.TrimLeft(sent, "/"); pth != "" {
 		pth = "/" + pth // its one form, as the routes compare it
-		if paths[pth] {
+		if DashboardAddressProblem(sent) != "" && !(c.importing && configdoc.HOPSPageOf(sent) != "") {
+			// HOPS 2.2.1 kept any address typed (and 3.0 and 3.1 carried it on): one the rule refuses is given
+			// another, as one that is taken is, and listed so (never refused: the data is a release's). An import keeps
+			// an address of one of HOPS's pages for its own clash rule (convertForImport).
+			c.pathWhy[id], c.pathOld[id] = reasonAddressUnusable, sent
+		} else if paths[pth] {
 			c.pathWhy[id] = reasonAddressTaken
 		} else {
 			paths[pth] = true

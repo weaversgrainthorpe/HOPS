@@ -181,6 +181,11 @@ func SaveAsNewDashboard(ctx context.Context, db *sql.DB, d *Dashboard, place fun
 	if d == nil {
 		return nil, CheckDashboard(d)
 	}
+	// The draft's address is checked as it was sent, before place moves one that is taken (or one of HOPS's own
+	// pages) to a free one: an address the rule refuses is refused, never moved.
+	if why := DashboardAddressProblem(d.Path); d.Path != "" && why != "" {
+		return nil, addressRefused(d, d.Path, why)
+	}
 	var tree *Tree
 	err := dashTx(ctx, db, saveAsNewFailed, func(q querier) error {
 		index, err := readIndex(ctx, q)

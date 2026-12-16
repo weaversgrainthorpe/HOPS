@@ -255,7 +255,7 @@ func (im *importer) runOld(o *oldImport) error {
 	if list, _ := o.doc["dashboards"].([]any); len(list) == 0 {
 		return nil // every dashboard skipped: nothing to bring in
 	}
-	conv, err := ConvertAny(o.doc, im.add, importPics{im: im, file: o.pics})
+	conv, err := convertForImport(o.doc, im.add, importPics{im: im, file: o.pics})
 	if err != nil {
 		return err
 	}
