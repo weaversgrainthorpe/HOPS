@@ -771,8 +771,3 @@ func writeJSONError(w http.ResponseWriter, message string, statusCode int) {
 		slog.Error("failed to encode error response", "error", err)
 	}
 }
-
-// reservedPath reports whether p's first segment is one HOPS itself serves.
-func reservedPath(p string) bool {
-	return reservedDashboardSegments[strings.ToLower(strings.SplitN(strings.TrimLeft(p, "/"), "/", 2)[0])]
-}

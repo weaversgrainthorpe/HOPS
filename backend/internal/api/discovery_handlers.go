@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -176,7 +177,7 @@ func ensureUniqueDashboardPath(dashboards []interface{}, candidate string) strin
 	}
 	for i := 2; ; i++ {
 		c := fmt.Sprintf("%s-%d", candidate, i)
-		if reservedPath(candidate) {
+		if configdoc.HOPSPageOf(candidate) != "" {
 			// The suffix goes on the first segment ("/admin/x" → "/admin-2/x"); on the end it would stay reserved.
 			lead := len(candidate) - len(strings.TrimLeft(candidate, "/"))
 			seg, rest, more := strings.Cut(candidate[lead:], "/")
