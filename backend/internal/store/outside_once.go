@@ -274,13 +274,16 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 		ctx, cancel = context.WithCancel(parent) // a test's clock (outsideTimeUp)
 	}
 	defer cancel()
-	waiting := slices.Clone(addrs) // for a test's clock: the addresses not yet answered
+	var waiting []string // for a test's clock only: the addresses not yet answered
 	timeUp := func() {
 		if outsideTimeUp != nil && outsideTimeUp(waiting) {
 			cancel()
 		}
 	}
-	timeUp()
+	if outsideTimeUp != nil {
+		waiting = slices.Clone(addrs)
+		timeUp()
+	}
 	work := make(chan string)
 	var wg sync.WaitGroup
 	for range min(outsideWorkers, len(addrs)) {
@@ -303,7 +306,7 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 				case f == nil:
 					o.got[k] = c
 				}
-				if i := slices.Index(waiting, a); outsideTimeUp != nil && i >= 0 {
+				if i := slices.Index(waiting, a); i >= 0 { // never in HOPS: waiting is empty without a test's clock
 					waiting = slices.Delete(waiting, i, i+1)
 					timeUp()
 				}
