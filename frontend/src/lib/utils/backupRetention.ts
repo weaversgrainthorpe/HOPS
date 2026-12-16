@@ -9,7 +9,7 @@ import { LOGS_HAVE_REASON } from '$lib/utils/reportWhere';
  * THE name of the Restore button on a backup's row on Settings › Backups in an instruction. The button shows only
  * its icon (a circular arrow; "Restore" is its tooltip), so it is named the way HOPS names the pencil: by its look,
  * with its name in brackets (review 3.6c list r7, R7-7). The server's words use the same phrase
- * (backend database.RestoreButton).
+ * (backend dbcheck.RestoreButton).
  */
 export const RESTORE_BUTTON = 'the circular-arrow button (Restore)';
 
@@ -17,7 +17,7 @@ export const RESTORE_BUTTON = 'the circular-arrow button (Restore)';
  * THE name of the Delete button on a row of Settings › Backups in an instruction. It shows only its icon (a bin;
  * "Delete" is its tooltip), so it is named as RESTORE_BUTTON is: by its look, with its name in brackets (review 3.6c
  * list r9, R9-8; owner, 2026-12-07: the row's buttons stay icon-only). The server's words use the same phrase
- * (backend database.DeleteButton).
+ * (backend dbcheck.DeleteButton).
  */
 export const DELETE_BUTTON = 'the bin button (Delete)';
 
@@ -25,7 +25,7 @@ export const DELETE_BUTTON = 'the bin button (Delete)';
  * THE name of the Download button on a row of Settings › Backups in an instruction. It shows only its icon (a down
  * arrow onto a line; "Download" is its tooltip), so it is named as RESTORE_BUTTON and DELETE_BUTTON are: by its look,
  * with its name in brackets (review 3.6c list r10, R10-3; owner O2 applied to its sibling). The server's words use the
- * same phrase (backend database.DownloadButton).
+ * same phrase (backend dbcheck.DownloadButton).
  */
 export const DOWNLOAD_BUTTON = 'the down-arrow button (Download)';
 

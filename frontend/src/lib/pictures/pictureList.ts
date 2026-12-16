@@ -55,7 +55,7 @@ export const PICTURE_WORDS: Record<PictureKind, { one: string; many: string; lis
 };
 
 /**
- * The built-in Uploads category of each list, by the server's key (Go: database.BuiltInIconCategories' "uploads",
+ * The built-in Uploads category of each list, by the server's key (Go: builtinicons.BuiltInIconCategories' "uploads",
  * assets.UploadsBackgroundCategory's "uploaded"): listed first wherever a category is chosen, and where a deleted
  * category's contents go unless told otherwise.
  */
