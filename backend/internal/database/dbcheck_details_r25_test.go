@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,8 +18,8 @@ func TestCheck_TheDamageReportIsLoggedOnce(t *testing.T) {
 	db := openPlain(t, path)
 	bm := NewBackupManager(path)
 	logs := captureLogs(t)
-	res := bm.CheckDatabase(context.Background(), db, true, CheckByButton)
-	if res.Outcome != CheckDamaged {
+	res := bm.CheckDatabase(context.Background(), db, true, dbcheck.CheckByButton)
+	if res.Outcome != dbcheck.CheckDamaged {
 		t.Fatalf("outcome %q, want damaged", res.Outcome)
 	}
 	const msg = `msg="database check: what SQLite reports about the damage"`
@@ -41,8 +42,8 @@ func TestCheck_ListsWithNoWordsAreNamedInTheLog(t *testing.T) {
 		}
 	}
 	logs := captureLogs(t)
-	var found []CheckFinding
-	if err := foreignKeyCheck(context.Background(), db, func(f CheckFinding) { found = append(found, f) }); err != nil {
+	var found []dbcheck.CheckFinding
+	if err := foreignKeyCheck(context.Background(), db, func(f dbcheck.CheckFinding) { found = append(found, f) }); err != nil {
 		t.Fatal(err)
 	}
 	if len(found) != 1 || strings.Contains(found[0].Text, "zz_") {

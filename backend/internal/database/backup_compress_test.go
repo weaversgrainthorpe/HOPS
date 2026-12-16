@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
@@ -155,7 +156,7 @@ func TestCompressionFailureMakesNoBackup(t *testing.T) {
 	}
 	found := false
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemBackupFailed {
+		if p.Kind == dbcheck.ProblemBackupFailed {
 			found = true
 		}
 	}

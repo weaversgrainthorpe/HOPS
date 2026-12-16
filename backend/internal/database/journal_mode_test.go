@@ -1,6 +1,7 @@
 package database
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ func TestInitialize_RecordsNoProblemInWAL(t *testing.T) {
 	}
 	defer db.Close()
 	for _, p := range SharedBackupManager(path).Problems() {
-		if p.Kind == ProblemJournalMode {
+		if p.Kind == dbcheck.ProblemJournalMode {
 			t.Errorf("unexpected journal-mode problem on a normal folder: %+v", p)
 		}
 	}

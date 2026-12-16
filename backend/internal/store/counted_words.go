@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // The words of the kinds whose lines can repeat with the same words (alikeAsOne): one function of (change, count) per
@@ -98,7 +98,7 @@ func countedWords(c Change, n int) (string, bool) {
 		return "HOPS's data folder: HOPS couldn't remove " + s.of("a", "temporary copy of a picture", "temporary copies of pictures") +
 			" it made " + when + ". HOPS doesn't use " + s.it() + " and tries again each time " +
 			"it starts. Nothing to do; if Settings › Backups still lists " + s.it() + " under \"" + OldFilesHeading +
-			"\" after the next start, click " + database.DeleteButton + " on " + s.pick("its row there", "each one's row there"), true
+			"\" after the next start, click " + dbcheck.DeleteButton + " on " + s.pick("its row there", "each one's row there"), true
 	case ChangeOldVersionUnusable:
 		return "Backups: " + s.of("an", "older version of a picture", "older versions of pictures") + " HOPS kept for your " +
 			"backups " + s.pick("was", "were") + " damaged, so " + s.pick("it wasn't", "they weren't") + " kept. If you restore a " +
@@ -120,11 +120,11 @@ func countedWords(c Change, n int) (string, bool) {
 				map[bool]string{true: "wasn't", false: "weren't"}[c.Count == 1])
 		}
 		return w + ". To delete " + s.it() + ": Settings › Backups lists " + s.it() + " below your backups, as " +
-			s.pick("a file that isn't", "files that aren't") + " in the list, " + s.pick("with", "each with") + " " + database.DeleteButton, true
+			s.pick("a file that isn't", "files that aren't") + " in the list, " + s.pick("with", "each with") + " " + dbcheck.DeleteButton, true
 	case ChangeBackupUnreadable:
 		return "Backups: " + yourBackups(c, s) + " couldn't be read, so " +
 			s.pick("it is", "they are") + " marked damaged and can't be restored. To delete " + s.it() + ": on Settings › " +
-			"Backups, click " + database.DeleteButton + " on " + s.pick("its row", "each one's row"), true
+			"Backups, click " + dbcheck.DeleteButton + " on " + s.pick("its row", "each one's row"), true
 	case ChangeBackupUnchecked:
 		return "Backups: HOPS couldn't check " + yourBackups(c, s) + " during the upgrade, so " +
 			s.pick("it is", "they are") + " listed as usual, not marked damaged; HOPS checks " +
@@ -298,10 +298,10 @@ func yourBackups(c Change, s some) string {
 }
 
 // oldFilesListed is where old files HOPS couldn't remove are listed, with the row's icon-only Delete (named by its look,
-// database.DeleteButton; review 3.6c list r9, R9-8).
+// dbcheck.DeleteButton; review 3.6c list r9, R9-8).
 func oldFilesListed(s some) string {
 	return "Settings › Backups lists " + s.it() + " under \"" + OldFilesHeading + "\", " + s.pick("with", "each with") +
-		" " + database.DeleteButton
+		" " + dbcheck.DeleteButton
 }
 
 // leftoverPicturesListed is where picture files in the pictures folder that nothing uses are deleted (Settings ›

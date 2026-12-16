@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
@@ -282,7 +283,7 @@ func (s *BackupService) checkStage(ctx context.Context, b *Backup, path string) 
 	if qerr == nil && len(problems) > 0 {
 		return "", s.markDamaged(ctx, b, strings.Join(problems, "; "))
 	}
-	if qerr != nil && database.MeansDamage(qerr) {
+	if qerr != nil && dbcheck.MeansDamage(qerr) {
 		return "", s.markDamaged(ctx, b, qerr.Error())
 	}
 	if qerr != nil {
@@ -392,7 +393,7 @@ func keepDamagedCopy(ctx context.Context, db *sql.DB, live string) (name string,
 			held = tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&n) == nil
 		}
 	}
-	base := live + database.DamagedCopyPrefix + hopstime.FileStamp(time.UnixMilli(hopstime.NowMillis()))
+	base := live + backupname.DamagedCopyPrefix + hopstime.FileStamp(time.UnixMilli(hopstime.NowMillis()))
 	dst := base
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(dst); errors.Is(err, fs.ErrNotExist) {
@@ -417,4 +418,4 @@ func keepDamagedCopy(ctx context.Context, db *sql.DB, live string) (name string,
 
 // restoreFileGone is a restore's words when the backup's file is gone from the backups folder.
 const restoreFileGone = "this backup's file isn't in HOPS's backups folder any more. If you moved it, put it back there " +
-	"and try again; if it is gone for good, " + database.DeleteButton + " on its row takes it off the list"
+	"and try again; if it is gone for good, " + dbcheck.DeleteButton + " on its row takes it off the list"

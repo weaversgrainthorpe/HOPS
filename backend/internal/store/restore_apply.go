@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
@@ -181,7 +181,7 @@ const (
 // then that HOPS is still running on its data, then what to do (review S15).
 func restoreCauseWords(cause string) (why, todo string) {
 	const another = "Choose another backup on Settings › Backups"
-	const again = "Restart HOPS from Settings › Global settings, then on Settings › Backups click " + database.RestoreButton +
+	const again = "Restart HOPS from Settings › Global settings, then on Settings › Backups click " + dbcheck.RestoreButton +
 		" on the backup's row again"
 	switch cause {
 	case RestoreStepConvert:
@@ -213,7 +213,7 @@ func restoreCauseWords(cause string) (why, todo string) {
 	case causeBrokenLinks:
 		return "the backup's data has links that don't hold", another
 	case causeOlderHOPS:
-		return "the HOPS you had before this upgrade couldn't apply it", plainerr.LogsHaveReason + ". To try again: on Settings › Backups click " + database.RestoreButton + " on a backup's row"
+		return "the HOPS you had before this upgrade couldn't apply it", plainerr.LogsHaveReason + ". To try again: on Settings › Backups click " + dbcheck.RestoreButton + " on a backup's row"
 	}
 	return "", ""
 }
@@ -288,7 +288,7 @@ func RestoreFailedReason(n ShownNotice) string {
 	if why == "" {
 		// Raised by a newer HOPS (one that knows this cause), so this HOPS's log has nothing about it: say how to try again.
 		why, todo = "HOPS couldn't apply it, for a reason this HOPS doesn't recognise"+inBrackets(quotedOrNone(n.Subject)),
-			"To try again: on Settings › Backups click "+database.RestoreButton+" on a backup's row"
+			"To try again: on Settings › Backups click "+dbcheck.RestoreButton+" on a backup's row"
 	}
 	w := why + ". HOPS is still running on the data it had before"
 	if todo != "" {

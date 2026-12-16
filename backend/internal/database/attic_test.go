@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"hash/crc32"
 	"io"
 	"io/fs"
@@ -146,7 +147,7 @@ func TestDeleteMovesTheFileToTheAttic(t *testing.T) {
 	// A damaged index is rebuilt (visibly) before anything is moved.
 	writeFile(t, filepath.Join(dir, "attic", "index.json"), "{not json")
 	writeFile(t, filepath.Join(dir, "icons", "c.png"), "C")
-	if _, err := bm.MoveToAttic("icons", "c.png"); err != nil || !hasProblem(bm, ProblemAtticIndexRebuilt, "damaged") {
+	if _, err := bm.MoveToAttic("icons", "c.png"); err != nil || !hasProblem(bm, dbcheck.ProblemAtticIndexRebuilt, "damaged") {
 		t.Fatalf("damaged index: %v %+v", err, bm.Problems())
 	}
 	// A damaged index that can't be rebuilt (a backup's record is damaged too):
@@ -266,7 +267,7 @@ func TestUnreadableBackupBlocksTheSweepWithANotice(t *testing.T) {
 	if !exists(bm.atticHashPath("icons", h)) {
 		t.Fatal("an attic file was deleted although a backup couldn't be read")
 	}
-	if !hasProblem(bm, ProblemAtticBlocked, bad) {
+	if !hasProblem(bm, dbcheck.ProblemAtticBlocked, bad) {
 		t.Fatalf("no visible notice naming the backup: %+v", bm.Problems())
 	}
 	// A damaged image record blocks it too.
@@ -280,7 +281,7 @@ func TestUnreadableBackupBlocksTheSweepWithANotice(t *testing.T) {
 	if _, err := bm.SweepAttic(); err == nil || !exists(bm.atticHashPath("icons", h)) {
 		t.Fatal("swept with a damaged record")
 	}
-	if !hasProblem(bm, ProblemAtticBlocked, "image record is damaged") {
+	if !hasProblem(bm, dbcheck.ProblemAtticBlocked, "image record is damaged") {
 		t.Fatalf("no notice: %+v", bm.Problems())
 	}
 	// Fixed: the next sweep works and the notice goes.
@@ -291,7 +292,7 @@ func TestUnreadableBackupBlocksTheSweepWithANotice(t *testing.T) {
 	if exists(bm.atticHashPath("icons", h)) {
 		t.Fatal("not swept once readable")
 	}
-	if hasProblem(bm, ProblemAtticBlocked, "") {
+	if hasProblem(bm, dbcheck.ProblemAtticBlocked, "") {
 		t.Fatal("the notice stayed after a sweep that worked")
 	}
 }
@@ -304,7 +305,7 @@ func TestSweepDeleteFailureIsANotice(t *testing.T) {
 	if _, err := bm.SweepAttic(); err == nil {
 		t.Fatal("no error")
 	}
-	if !hasProblem(bm, ProblemAtticDeleteFailed, "couldn't remove 1 leftover file") || hasProblem(bm, ProblemAtticDeleteFailed, "disk says no") {
+	if !hasProblem(bm, dbcheck.ProblemAtticDeleteFailed, "couldn't remove 1 leftover file") || hasProblem(bm, dbcheck.ProblemAtticDeleteFailed, "disk says no") {
 		t.Fatalf("no notice: %+v", bm.Problems())
 	}
 }
@@ -321,7 +322,7 @@ func TestLargeAtticIsANotice(t *testing.T) {
 	if _, err := bm.SweepAttic(); err != nil {
 		t.Fatal(err)
 	}
-	if !hasProblem(bm, ProblemAtticLarge, "MB") {
+	if !hasProblem(bm, dbcheck.ProblemAtticLarge, "MB") {
 		t.Fatalf("no large-attic notice: %+v", bm.Problems())
 	}
 	u, _ := bm.AtticUsage()
@@ -384,14 +385,14 @@ func TestRestoreBringsAtticImagesBackAndReportsMissing(t *testing.T) {
 	if len(res.Installed) != 2 || strings.Join(res.Missing, ",") != "icons/lost.png" {
 		t.Fatalf("result %+v", res)
 	}
-	if !hasProblem(bm, ProblemRestoreImages, "icons/lost.png") {
+	if !hasProblem(bm, dbcheck.ProblemRestoreImages, "icons/lost.png") {
 		t.Fatalf("missing image not a visible notice: %+v", bm.Problems())
 	}
 	bm2 := NewBackupManager(dbPath)
-	if !hasProblem(bm2, ProblemRestoreImages, "icons/lost.png") {
+	if !hasProblem(bm2, dbcheck.ProblemRestoreImages, "icons/lost.png") {
 		t.Fatal("notice not kept across a restart")
 	}
-	if !bm2.DismissProblem(ProblemRestoreImages) || hasProblem(bm2, ProblemRestoreImages, "") {
+	if !bm2.DismissProblem(dbcheck.ProblemRestoreImages) || hasProblem(bm2, dbcheck.ProblemRestoreImages, "") {
 		t.Fatal("not dismissible")
 	}
 	if exists(restoreImagesMarkerPath(dbPath)) {
@@ -434,7 +435,7 @@ func TestRestoreGivesTheExactVersionTheBackupUsed(t *testing.T) {
 	if got := readString(t, bm.liveImagePath("icons", "x.png")); got != "version A" {
 		t.Fatalf("restored %q, want version A (%+v)", got, res)
 	}
-	if hasProblem(bm, ProblemRestoreImages, "") {
+	if hasProblem(bm, dbcheck.ProblemRestoreImages, "") {
 		t.Fatalf("unexpected notice: %+v", bm.Problems())
 	}
 }
@@ -457,7 +458,7 @@ func TestRestoreNeverReplacesADifferentVersionInPlace(t *testing.T) {
 	if got := readString(t, bm.liveImagePath("icons", "x.png")); got != "version C" {
 		t.Fatalf("a file in place was replaced: %q", got)
 	}
-	if strings.Join(res.Clashes, ",") != "icons/x.png" || !hasProblem(bm, ProblemRestoreImages, "different version") {
+	if strings.Join(res.Clashes, ",") != "icons/x.png" || !hasProblem(bm, dbcheck.ProblemRestoreImages, "different version") {
 		t.Fatalf("clash not visible: %+v %+v", res, bm.Problems())
 	}
 }
@@ -494,7 +495,7 @@ func TestBackupWithoutARecordRestoresNothingAmbiguous(t *testing.T) {
 	if readString(t, bm.liveImagePath("icons", "one.png")) != "only" {
 		t.Fatal("the unambiguous image wasn't restored")
 	}
-	if strings.Join(res.Ambiguous, ",") != "icons/x.png" || !hasProblem(bm, ProblemRestoreImages, "can't tell which version") {
+	if strings.Join(res.Ambiguous, ",") != "icons/x.png" || !hasProblem(bm, dbcheck.ProblemRestoreImages, "can't tell which version") {
 		t.Fatalf("not visible: %+v %+v", res, bm.Problems())
 	}
 }
@@ -521,7 +522,7 @@ func TestInstallFailureLeavesNoPartialFileAndIsANotice(t *testing.T) {
 	if m, _ := filepath.Glob(filepath.Join(filepath.Dir(dbPath), "icons", ".install-*")); len(m) != 0 {
 		t.Fatalf("temp left: %v", m)
 	}
-	if len(res.Failed) != 1 || !hasProblem(bm, ProblemRestoreImages, "power cut") {
+	if len(res.Failed) != 1 || !hasProblem(bm, dbcheck.ProblemRestoreImages, "power cut") {
 		t.Fatalf("failure not visible: %+v %+v", res, bm.Problems())
 	}
 }
@@ -550,14 +551,14 @@ func TestDeleteRemovesTheBackupFirstAndTheSweepCleansLeftovers(t *testing.T) {
 	if exists(filepath.Join(bm.backupDir, res.Name)) {
 		t.Fatal("the backup wasn't deleted")
 	}
-	if !hasProblem(bm, ProblemAtticDeleteFailed, "leftover file: HOPS isn't allowed to use a file in its data folder") {
+	if !hasProblem(bm, dbcheck.ProblemAtticDeleteFailed, "leftover file: HOPS isn't allowed to use a file in its data folder") {
 		t.Fatalf("leftover not visible: %+v", bm.Problems())
 	}
 	os.Chmod(staged, 0o755)
 	if _, err := bm.SweepAttic(); err != nil {
 		t.Fatal(err)
 	}
-	if exists(bm.stagedImagesPath(res.Name)) || hasProblem(bm, ProblemAtticDeleteFailed, "") {
+	if exists(bm.stagedImagesPath(res.Name)) || hasProblem(bm, dbcheck.ProblemAtticDeleteFailed, "") {
 		t.Fatal("leftover not swept")
 	}
 }
@@ -901,7 +902,7 @@ func TestUploadedArchiveImagesInstallOnRestoreWithoutOverwriting(t *testing.T) {
 	if strings.Join(r.Clashes, ",") != "icons/c.png" || strings.Join(r.Installed, ",") != "icons/a.png" {
 		t.Fatalf("result %+v", r)
 	}
-	if !hasProblem(bm, ProblemRestoreImages, "icons/c.png") || !hasProblem(bm, ProblemRestoreImages, "different version") {
+	if !hasProblem(bm, dbcheck.ProblemRestoreImages, "icons/c.png") || !hasProblem(bm, dbcheck.ProblemRestoreImages, "different version") {
 		t.Fatalf("clash not a visible notice: %+v", bm.Problems())
 	}
 
@@ -1108,26 +1109,26 @@ func TestLostAtticIndexIsRebuiltAndNothingIsLost(t *testing.T) {
 			t.Fatalf("%s: index not rebuilt from the records: %+v %v", damage, idx, err)
 		}
 		// Review 3.6c list r4, R4-4: counted words that agree with the count (never "version(s)").
-		if !hasProblem(bm, ProblemAtticIndexRebuilt, "1 older copy of a picture couldn't be matched to its name, so HOPS keeps it for now.") {
+		if !hasProblem(bm, dbcheck.ProblemAtticIndexRebuilt, "1 older copy of a picture couldn't be matched to its name, so HOPS keeps it for now.") {
 			t.Fatalf("%s: no visible notice: %+v", damage, bm.Problems())
 		}
 		// The file's place on disk is technical: in HOPS's log, written once when the list is rebuilt, never in the
 		// words (owner, 2026-12-08: "failure technical details should go"; fix round 25).
 		for _, p := range bm.Problems() {
-			if p.Kind == ProblemAtticIndexRebuilt && strings.Contains(p.Reason, "index.json") {
+			if p.Kind == dbcheck.ProblemAtticIndexRebuilt && strings.Contains(p.Reason, "index.json") {
 				t.Fatalf("%s: the file's place in the words: %+v", damage, p)
 			}
 		}
 		if n := strings.Count(logs.String(), "attic index rebuilt"); n != 1 || !strings.Contains(logs.String(), idxPath) {
 			t.Fatalf("%s: the rebuild is logged %d times, or without the list's file (%s): %s", damage, n, idxPath, logs.String())
 		}
-		bm.DismissProblem(ProblemAtticIndexRebuilt)
+		bm.DismissProblem(dbcheck.ProblemAtticIndexRebuilt)
 	}
 	// A record that can't be read: the rebuild fails, and the sweep is blocked.
 	list, _ := bm.ListBackups()
 	writeFile(t, bm.recordPath(list[0].Name), "{damaged")
 	os.Remove(filepath.Join(filepath.Dir(dbPath), "attic", "index.json"))
-	if _, err := bm.SweepAttic(); err == nil || !hasProblem(bm, ProblemAtticBlocked, "index") {
+	if _, err := bm.SweepAttic(); err == nil || !hasProblem(bm, dbcheck.ProblemAtticBlocked, "index") {
 		t.Fatalf("not blocked: %v %+v", err, bm.Problems())
 	}
 	if !exists(bm.atticHashPath("icons", hLive)) || !exists(bm.atticHashPath("icons", hRec)) {
@@ -1195,7 +1196,7 @@ func TestUnresolvedNamesAreReportedAsAmbiguous(t *testing.T) {
 		t.Fatalf("plan %+v %v", plan, err)
 	}
 	r := restoreAndApply(t, bm, db, dbPath, filepath.Base(p))
-	if strings.Join(r.Ambiguous, ",") != "icons/x.png" || !hasProblem(bm, ProblemRestoreImages, "can't tell which version") {
+	if strings.Join(r.Ambiguous, ",") != "icons/x.png" || !hasProblem(bm, dbcheck.ProblemRestoreImages, "can't tell which version") {
 		t.Fatalf("not reported: %+v %+v", r, bm.Problems())
 	}
 	if readString(t, bm.liveImagePath("icons", "x.png")) != "SOMETHING ELSE" {
@@ -1373,7 +1374,7 @@ func TestRecordlessRestoreAfterIndexRebuildIsAmbiguous(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := restoreAndApply(t, bm, db, dbPath, filepath.Base(b))
-	if strings.Join(r.Ambiguous, ",") != "icons/x.png" || !hasProblem(bm, ProblemRestoreImages, "can't tell which version") {
+	if strings.Join(r.Ambiguous, ",") != "icons/x.png" || !hasProblem(bm, dbcheck.ProblemRestoreImages, "can't tell which version") {
 		t.Fatalf("not ambiguous: %+v %+v", r, bm.Problems())
 	}
 	if readString(t, bm.liveImagePath("icons", "x.png")) != "version C" {
@@ -1430,7 +1431,7 @@ func TestBlockedSweepKeepsTheLeftoverLoggedOnce(t *testing.T) {
 	if _, err := bm.SweepAttic(); err == nil {
 		t.Fatal("the sweep went ahead with an unreadable backup")
 	}
-	if !hasProblem(bm, ProblemAtticDeleteFailed, "couldn't remove 1 leftover file") {
+	if !hasProblem(bm, dbcheck.ProblemAtticDeleteFailed, "couldn't remove 1 leftover file") {
 		t.Fatalf("the earlier failure's notice went: %+v", bm.Problems())
 	}
 	os.Remove(filepath.Join(bm.backupDir, bad))

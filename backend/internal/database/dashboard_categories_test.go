@@ -3,6 +3,7 @@ package database
 import (
 	"bytes"
 	"database/sql"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"log/slog"
 	"os"
 	"regexp"
@@ -515,7 +516,7 @@ func TestInitializeShowsAppIconNotice(t *testing.T) {
 	defer db.Close()
 	found := false
 	for _, p := range SharedBackupManager(path).Problems() {
-		if p.Kind == ProblemAppIcons && strings.Contains(p.Reason, `"Mine"`) {
+		if p.Kind == dbcheck.ProblemAppIcons && strings.Contains(p.Reason, `"Mine"`) {
 			found = true
 		}
 	}

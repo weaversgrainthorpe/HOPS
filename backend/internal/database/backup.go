@@ -22,6 +22,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
@@ -94,45 +95,6 @@ func ValidateBackupName(name string) error {
 	}
 	return nil
 }
-
-// Problem kinds recorded for the UI (Problems).
-const (
-	ProblemBackupFailed   = "backup-failed"
-	ProblemRotationFailed = "rotation-failed"
-	ProblemRestoreFailed  = "restore-failed"
-	// ProblemCeilingDeleted: a 3.0/3.1 report, kept from before the upgrade
-	// (Task 172 review #5): "HOPS deleted N automatic backups newer than D
-	// days …" under the old settings, not yet dismissed. HOPS no longer makes
-	// it; it is carried across as a dismissible report until dismissed.
-	ProblemCeilingDeleted = "ceiling-deleted"
-	// ProblemRestoreRecovered reports what startup did with an interrupted
-	// restore (undone, or completed). Dismissible.
-	ProblemRestoreRecovered = "restore-recovered"
-	// ProblemNoticesUnreadable: the saved notices file couldn't be read
-	// (a notice may be missing). Dismissible.
-	ProblemNoticesUnreadable = "notices-unreadable"
-	// ProblemNoticesUnsaved: notices couldn't be saved and will be lost on
-	// restart. Not dismissible; cleared by the next successful save.
-	ProblemNoticesUnsaved = "notices-unsaved"
-	// ProblemJournalLeft: the restore journal couldn't be removed. Not
-	// dismissible; retried before the next restore and at the next start.
-	ProblemJournalLeft = "restore-journal-left"
-	// ProblemJournalMode: SQLite would not use WAL for the data folder.
-	// Not dismissible; it is checked at every start.
-	ProblemJournalMode = "journal-mode"
-	// ProblemAppIcons: the app icons couldn't be re-sorted, or the built-in Other apps category can't
-	// be used (Task 154). Not dismissible; it is checked at every start.
-	ProblemAppIcons = "app-icons"
-	// ProblemVersionNote (Task 199): HOPS couldn't read which HOPS last ran on
-	// the data (so it took the upgrade's safety backup to be safe), or couldn't
-	// record itself (so the next start takes another). Dismissible; not kept
-	// across restarts (each start says it again if it is still so).
-	ProblemVersionNote = "version-note"
-	// ProblemUpgradeBackupFailed (Task 199 review 1, I2): the safety backup before this start's upgrade
-	// couldn't be made. Its own kind, so its notice never shares an id with a failed start-up backup's.
-	// Not dismissible; kept for the whole run.
-	ProblemUpgradeBackupFailed = "upgrade-backup-failed"
-)
 
 // BackupProblem is a backup failure the admin must see: what failed, when,
 // and why. It stays until the condition is cleared (a later backup, rotation
@@ -317,7 +279,7 @@ func (bm *BackupManager) loadNotices() {
 	if err != nil {
 		if !os.IsNotExist(err) {
 			slog.Error("cannot read the saved backup notices", "component", "backup", "error", err)
-			bm.noticesLoadErr = &BackupProblem{Kind: ProblemNoticesUnreadable, At: time.Now(),
+			bm.noticesLoadErr = &BackupProblem{Kind: dbcheck.ProblemNoticesUnreadable, At: time.Now(),
 				Reason: "the saved backup notices could not be read (" + plainerr.Reason(err) + "); a notice may be missing"}
 		}
 		return
@@ -325,7 +287,7 @@ func (bm *BackupManager) loadNotices() {
 	var pn persistedNotices
 	if err := json.Unmarshal(raw, &pn); err != nil {
 		slog.Error("the saved backup notices are damaged", "component", "backup", "error", err)
-		bm.noticesLoadErr = &BackupProblem{Kind: ProblemNoticesUnreadable, At: time.Now(),
+		bm.noticesLoadErr = &BackupProblem{Kind: dbcheck.ProblemNoticesUnreadable, At: time.Now(),
 			Reason: "the saved backup notices are damaged (" + plainerr.LogsHaveReason + "); a notice may be missing"}
 		return
 	}
@@ -333,7 +295,7 @@ func (bm *BackupManager) loadNotices() {
 	bm.restoreBackgrounds = pn.Backgrounds
 	if pn.Ceiling != nil {
 		c := *pn.Ceiling
-		c.Kind = ProblemCeilingDeleted
+		c.Kind = dbcheck.ProblemCeilingDeleted
 		bm.oldCeiling = &c
 	}
 	bm.dbDamaged = pn.Damaged
@@ -377,7 +339,7 @@ func (bm *BackupManager) saveNoticesLocked() {
 	}()
 	if err != nil {
 		slog.Error("cannot save the backup notices; they will be lost on restart", "component", "backup", "error", err)
-		bm.noticesSaveErr = &BackupProblem{Kind: ProblemNoticesUnsaved, At: time.Now(),
+		bm.noticesSaveErr = &BackupProblem{Kind: dbcheck.ProblemNoticesUnsaved, At: time.Now(),
 			Reason: "backup notices couldn't be saved and will be lost on restart: " + plainerr.Reason(err)}
 		return
 	}
@@ -459,26 +421,26 @@ func (bm *BackupManager) DismissProblem(kind string) bool {
 	defer bm.mu.Unlock()
 	var had bool
 	switch kind {
-	case ProblemCeilingDeleted:
+	case dbcheck.ProblemCeilingDeleted:
 		had, bm.oldCeiling = bm.oldCeiling != nil, nil
-	case ProblemRestoreFailed:
+	case dbcheck.ProblemRestoreFailed:
 		had, bm.restore = bm.restore != nil, nil
-	case ProblemRestoreRecovered:
+	case dbcheck.ProblemRestoreRecovered:
 		had, bm.recovered = bm.recovered != nil, nil
-	case ProblemRestoreImages:
+	case dbcheck.ProblemRestoreImages:
 		had, bm.restoreImages = bm.restoreImages != nil, nil
-	case ProblemRestoreBackgrounds:
+	case dbcheck.ProblemRestoreBackgrounds:
 		had, bm.restoreBackgrounds = bm.restoreBackgrounds != nil, nil
-	case ProblemAtticIndexRebuilt:
+	case dbcheck.ProblemAtticIndexRebuilt:
 		had, bm.indexRebuilt = bm.indexRebuilt != nil, nil
-	case ProblemDamagedCopyKept:
+	case dbcheck.ProblemDamagedCopyKept:
 		had, bm.damagedKept = bm.damagedKept != nil, nil
-	case ProblemMarkUnwritten:
+	case dbcheck.ProblemMarkUnwritten:
 		had, bm.markErr = bm.markErr != nil, nil
-	case ProblemVersionNote:
+	case dbcheck.ProblemVersionNote:
 		had, bm.versionNote = bm.versionNote != nil, nil
 		return had // not kept in the notices file
-	case ProblemNoticesUnreadable:
+	case dbcheck.ProblemNoticesUnreadable:
 		had, bm.noticesLoadErr = bm.noticesLoadErr != nil, nil
 		return had // nothing in the file changes
 	default:
@@ -503,21 +465,21 @@ func (bm *BackupManager) UpgradeBackupFailed() bool {
 func (bm *BackupManager) RecordVersionNote(reason string) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.versionNote = &BackupProblem{Kind: ProblemVersionNote, At: time.Now().UTC(), Reason: reason}
+	bm.versionNote = &BackupProblem{Kind: dbcheck.ProblemVersionNote, At: time.Now().UTC(), Reason: reason}
 }
 
 // RecordJournalMode records that SQLite is not in WAL mode.
 func (bm *BackupManager) RecordJournalMode(reason string) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.journalMode = &BackupProblem{Kind: ProblemJournalMode, At: time.Now(), Reason: reason}
+	bm.journalMode = &BackupProblem{Kind: dbcheck.ProblemJournalMode, At: time.Now(), Reason: reason}
 }
 
 // RecordAppIcons records what the app icons' start-up step couldn't do (ImportDashboardIcons' notice).
 func (bm *BackupManager) RecordAppIcons(reason string) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.appIcons = &BackupProblem{Kind: ProblemAppIcons, At: time.Now(), Reason: reason}
+	bm.appIcons = &BackupProblem{Kind: dbcheck.ProblemAppIcons, At: time.Now(), Reason: reason}
 }
 
 // RecordJournalLeft records that the restore journal couldn't be removed.
@@ -526,7 +488,7 @@ func (bm *BackupManager) RecordJournalLeft(reason string) {
 	defer bm.mu.Unlock()
 	slog.Error("the restore journal couldn't be removed", "component", "backup",
 		"file", restoreswap.RestoreJournalPath(bm.dbPath), "error", reason)
-	bm.journalErr = &BackupProblem{Kind: ProblemJournalLeft, At: time.Now(),
+	bm.journalErr = &BackupProblem{Kind: dbcheck.ProblemJournalLeft, At: time.Now(),
 		Reason: "HOPS couldn't tidy up after the last restore (" + plainerr.LogsHaveReason + "). A new restore may be refused " +
 			"until it can; HOPS tries again before the next restore and at each start"}
 }
@@ -551,7 +513,7 @@ func (bm *BackupManager) RecordRestoreRecovery(o restoreswap.Outcome, detail ...
 	}
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.recovered = &BackupProblem{Kind: ProblemRestoreRecovered, At: time.Now(), Reason: reason}
+	bm.recovered = &BackupProblem{Kind: dbcheck.ProblemRestoreRecovered, At: time.Now(), Reason: reason}
 	bm.saveNoticesLocked()
 }
 
@@ -569,7 +531,7 @@ func (bm *BackupManager) RecordRevisionFloorFailure(err error) {
 	if bm.recovered != nil {
 		reason = bm.recovered.Reason + ". " + reason
 	}
-	bm.recovered = &BackupProblem{Kind: ProblemRestoreRecovered, At: time.Now(), Reason: reason}
+	bm.recovered = &BackupProblem{Kind: dbcheck.ProblemRestoreRecovered, At: time.Now(), Reason: reason}
 	bm.saveNoticesLocked()
 }
 
@@ -584,7 +546,7 @@ func (bm *BackupManager) RecordSignInScrubFailure(err error) {
 	if bm.recovered != nil {
 		reason = bm.recovered.Reason + ". " + reason
 	}
-	bm.recovered = &BackupProblem{Kind: ProblemRestoreRecovered, At: time.Now(), Reason: reason}
+	bm.recovered = &BackupProblem{Kind: dbcheck.ProblemRestoreRecovered, At: time.Now(), Reason: reason}
 	bm.saveNoticesLocked()
 }
 
@@ -592,7 +554,7 @@ func (bm *BackupManager) RecordSignInScrubFailure(err error) {
 // phase 3.6b: store.RestoreFailedWords), with its technical detail and when its backup was made (ms, 0 when not
 // known), as the same notice. Its technical side is the caller's to log (no screen shows it).
 func (bm *BackupManager) RecordRestoreFailureWords(words string, backupMadeAt int64) {
-	p := &BackupProblem{Kind: ProblemRestoreFailed, At: time.Now().UTC(), Reason: words}
+	p := &BackupProblem{Kind: dbcheck.ProblemRestoreFailed, At: time.Now().UTC(), Reason: words}
 	if backupMadeAt > 0 {
 		p.BackupAt = hopstime.Stamp(time.UnixMilli(backupMadeAt))
 	}
@@ -608,7 +570,7 @@ func (bm *BackupManager) RecordRestoreFailure(err error) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	slog.Error("restore could not be applied at start-up", "component", "backup", "error", err)
-	bm.restore = &BackupProblem{Kind: ProblemRestoreFailed, At: time.Now(), Reason: plainerr.Reason(err)}
+	bm.restore = &BackupProblem{Kind: dbcheck.ProblemRestoreFailed, At: time.Now(), Reason: plainerr.Reason(err)}
 	bm.saveNoticesLocked()
 }
 
@@ -648,24 +610,24 @@ func (bm *BackupManager) noteBackup(reason string, err error) {
 				why = "HOPS's database is damaged (" + de.Reason + ")"
 			}
 			slog.Error("the safety backup before the upgrade failed", "component", "backup", "trigger", reason, "error", err)
-			bm.upgradeErr = &BackupProblem{Kind: ProblemUpgradeBackupFailed, Trigger: reason, At: time.Now().UTC(), Reason: why}
+			bm.upgradeErr = &BackupProblem{Kind: dbcheck.ProblemUpgradeBackupFailed, Trigger: reason, At: time.Now().UTC(), Reason: why}
 		}
 		return
 	}
 	var be *BackupBusyError
 	if errors.As(err, &be) {
-		*slot = &BackupProblem{Kind: ProblemBackupSkippedBusy, Trigger: reason, At: time.Now().UTC(), Reason: be.Error()}
+		*slot = &BackupProblem{Kind: dbcheck.ProblemBackupSkippedBusy, Trigger: reason, At: time.Now().UTC(), Reason: be.Error()}
 		return
 	}
 	var de *DamagedError
 	if errors.As(err, &de) {
 		// Not made on purpose (the database check): its own words, not "check the disk space".
-		*slot = &BackupProblem{Kind: ProblemBackupRefused, Trigger: reason, At: time.Now().UTC(), Reason: de.Reason}
+		*slot = &BackupProblem{Kind: dbcheck.ProblemBackupRefused, Trigger: reason, At: time.Now().UTC(), Reason: de.Reason}
 		return
 	}
 	if err != nil {
 		slog.Error("backup failed", "component", "backup", "trigger", reason, "error", err)
-		*slot = &BackupProblem{Kind: ProblemBackupFailed, Trigger: reason, At: time.Now(), Reason: plainerr.Reason(err)}
+		*slot = &BackupProblem{Kind: dbcheck.ProblemBackupFailed, Trigger: reason, At: time.Now(), Reason: plainerr.Reason(err)}
 		return
 	}
 	*slot = nil
@@ -1064,7 +1026,7 @@ func (bm *BackupManager) writeUncheckedMark(name string) {
 	if err := writeMark(bm.uncheckedMarkPath(name)); err != nil {
 		slog.Error("couldn't mark a backup as made without a check", "component", "backup", "name", name, "error", err)
 		bm.mu.Lock()
-		bm.markErr = &BackupProblem{Kind: ProblemMarkUnwritten, At: time.Now().UTC(), Reason: fmt.Sprintf(
+		bm.markErr = &BackupProblem{Kind: dbcheck.ProblemMarkUnwritten, At: time.Now().UTC(), Reason: fmt.Sprintf(
 			"HOPS couldn't mark the backup %s as made while it couldn't check its database (%s), so its row in Settings › Backups doesn't say that it "+
 				"may hold the same damage. Keep that in mind if you restore it", name, plainerr.Reason(err))}
 		bm.saveNoticesLocked() // kept across restarts: the row stays unmarked
@@ -1083,7 +1045,7 @@ func (bm *BackupManager) noteOverNumber() {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	if err != nil {
-		bm.overNumber = &BackupProblem{Kind: ProblemOverNumber, At: time.Now().UTC(), Reason: "HOPS couldn't count its backups (" + plainerr.Reason(err) +
+		bm.overNumber = &BackupProblem{Kind: dbcheck.ProblemOverNumber, At: time.Now().UTC(), Reason: "HOPS couldn't count its backups (" + plainerr.Reason(err) +
 			"), so it deleted none. Reload Settings › Backups; " + plainerr.IfItKeepsHappening + "."}
 		return
 	}
@@ -1472,16 +1434,12 @@ func SweepStaleTempFiles(dbPath string) error {
 	return nil
 }
 
-// ProblemTempFilesLeft: the start sweep couldn't remove the temporary files
-// an interrupted backup, upload, download or restore left (Task 187 review F19).
-const ProblemTempFilesLeft = "temp-files-left"
-
 // RecordTempFilesLeft says that the start sweep (SweepStaleTempFiles) failed:
 // a notice, never only a log line. Gone at the next start that sweeps.
 func (bm *BackupManager) RecordTempFilesLeft(err error) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.tempLeft = &BackupProblem{Kind: ProblemTempFilesLeft, At: time.Now().UTC(),
+	bm.tempLeft = &BackupProblem{Kind: dbcheck.ProblemTempFilesLeft, At: time.Now().UTC(),
 		Reason: "HOPS couldn't remove the temporary files an interrupted backup, upload, download or restore left in its data folder (" + plainerr.Reason(err) +
 			"). They take room but change nothing; HOPS tries again when it next starts. If this stays, " + plainerr.DataFolderCheck}
 }
@@ -1796,7 +1754,7 @@ func (bm *BackupManager) deletePlanned(plan []RetentionDeletion) ([]string, erro
 	slog.Error("old backups could not be deleted", "component", "backup", "error", err)
 	// The notice names each backup and why, in plain words (Task 172 §5).
 	bm.mu.Lock()
-	bm.rotateErr = &BackupProblem{Kind: ProblemRotationFailed, At: time.Now(), Reason: rotationFailedReason(words, len(deleted))}
+	bm.rotateErr = &BackupProblem{Kind: dbcheck.ProblemRotationFailed, At: time.Now(), Reason: rotationFailedReason(words, len(deleted))}
 	bm.mu.Unlock()
 	return deleted, err
 }
@@ -1806,7 +1764,7 @@ func (bm *BackupManager) noteCleanup(err error) {
 	defer bm.mu.Unlock()
 	if err != nil {
 		slog.Error("old backups could not be deleted", "component", "backup", "error", err)
-		bm.rotateErr = &BackupProblem{Kind: ProblemRotationFailed, At: time.Now(), Reason: plainerr.Reason(err)}
+		bm.rotateErr = &BackupProblem{Kind: dbcheck.ProblemRotationFailed, At: time.Now(), Reason: plainerr.Reason(err)}
 	} else {
 		bm.rotateErr = nil
 	}

@@ -11,7 +11,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
@@ -137,46 +137,46 @@ func lists(f *file) error {
 
 	problems := map[string]string{"noBackups": api.ProblemNoBackups,
 		"pictureSweep": api.ProblemPictureSweep}
-	for k, v := range database.BackupProblemKinds {
+	for k, v := range dbcheck.BackupProblemKinds {
 		if _, dup := problems[k]; dup {
 			return fmt.Errorf("backup problem name %q is used twice", k)
 		}
 		problems[k] = v
 	}
-	if err := f.nameMap("database.BackupProblemKinds, api.ProblemNoBackups, api.ProblemPictureSweep",
+	if err := f.nameMap("dbcheck.BackupProblemKinds, api.ProblemNoBackups, api.ProblemPictureSweep",
 		"Every kind of problem Settings › Backups can show, by a short name.", "BACKUP_PROBLEMS", problems); err != nil {
 		return err
 	}
-	if err := f.nameMap("database.CheckTriggers", "When a database check ran.", "CHECK_TRIGGERS", database.CheckTriggers); err != nil {
+	if err := f.nameMap("dbcheck.CheckTriggers", "When a database check ran.", "CHECK_TRIGGERS", dbcheck.CheckTriggers); err != nil {
 		return err
 	}
 	for _, c := range []struct {
 		goName, doc, constName, typeName string
 		values                           []string
 	}{
-		{"database.CheckParts", "The database check's parts, in the order they run.", "CHECK_PARTS", "CheckPartName", database.CheckParts},
-		{"database.CheckOutcomes", "A database check's outcomes.", "CHECK_OUTCOMES", "CheckOutcome", database.CheckOutcomes},
-		{"database.PartStates", "A database check part's states.", "PART_STATES", "PartState", database.PartStates},
-		{"database.PhysicalStates", "How the database file itself was found.", "PHYSICAL_STATES", "PhysicalState", database.PhysicalStates},
-		{"database.FindingKinds", "What a database check's finding is about.", "FINDING_KINDS", "FindingKind", database.FindingKinds},
+		{"dbcheck.CheckParts", "The database check's parts, in the order they run.", "CHECK_PARTS", "CheckPartName", dbcheck.CheckParts},
+		{"dbcheck.CheckOutcomes", "A database check's outcomes.", "CHECK_OUTCOMES", "CheckOutcome", dbcheck.CheckOutcomes},
+		{"dbcheck.PartStates", "A database check part's states.", "PART_STATES", "PartState", dbcheck.PartStates},
+		{"dbcheck.PhysicalStates", "How the database file itself was found.", "PHYSICAL_STATES", "PhysicalState", dbcheck.PhysicalStates},
+		{"dbcheck.FindingKinds", "What a database check's finding is about.", "FINDING_KINDS", "FindingKind", dbcheck.FindingKinds},
 	} {
 		if err := f.choice(c.goName, c.doc, c.constName, c.typeName, c.values); err != nil {
 			return err
 		}
 	}
 	f.line("")
-	f.line("/** Check database's extra parts: the pictures at outside addresses, then every backup file. (Go: database.PartOutside, database.PartBackups) */")
-	f.line("export const OUTSIDE_PART = %s as const;", js(database.PartOutside))
-	f.line("export const BACKUPS_PART = %s as const;", js(database.PartBackups))
+	f.line("/** Check database's extra parts: the pictures at outside addresses, then every backup file. (Go: dbcheck.PartOutside, dbcheck.PartBackups) */")
+	f.line("export const OUTSIDE_PART = %s as const;", js(dbcheck.PartOutside))
+	f.line("export const BACKUPS_PART = %s as const;", js(dbcheck.PartBackups))
 	// The outcomes and states by name too, so a comparison names a value the list has.
 	for _, c := range []struct {
 		goName, constName string
 		values            []string
 	}{
-		{"database.CheckOutcomes", "CHECK_OUTCOME", database.CheckOutcomes},
-		{"database.PartStates", "PART_STATE", database.PartStates},
-		{"database.PhysicalStates", "PHYSICAL_STATE", database.PhysicalStates},
-		{"database.FindingKinds", "FINDING_KIND", database.FindingKinds},
+		{"dbcheck.CheckOutcomes", "CHECK_OUTCOME", dbcheck.CheckOutcomes},
+		{"dbcheck.PartStates", "PART_STATE", dbcheck.PartStates},
+		{"dbcheck.PhysicalStates", "PHYSICAL_STATE", dbcheck.PhysicalStates},
+		{"dbcheck.FindingKinds", "FINDING_KIND", dbcheck.FindingKinds},
 	} {
 		m := map[string]string{}
 		for _, v := range c.values {

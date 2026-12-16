@@ -10,7 +10,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -61,7 +61,7 @@ var databasePageLink = &noticeLink{Href: "/settings/database", Label: "Settings 
 // "failure technical details should go"): HOPS's log has it, from where the
 // damage was found, and Settings › Database lists it.
 func damagedNoticeText(since string) string {
-	return fmt.Sprintf("HOPS's database is damaged. Restore a recent backup: on Settings › Backups, click "+database.RestoreButton+" on the row of one from before %s. "+
+	return fmt.Sprintf("HOPS's database is damaged. Restore a recent backup: on Settings › Backups, click "+dbcheck.RestoreButton+" on the row of one from before %s. "+
 		"Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.", since)
 }
 
@@ -82,7 +82,7 @@ func databaseProblemsText(n int, at string) string {
 // damage was found, and Settings › Database lists it.
 func damagedBackupText() string {
 	return "No backup was made: HOPS's database is damaged, and a backup of it would be damaged too. Every older backup is kept. " +
-		"Restore a recent one: in the list below, click " + database.RestoreButton + " on the row of one made before the time the red notice at the top of the page gives."
+		"Restore a recent one: in the list below, click " + dbcheck.RestoreButton + " on the row of one made before the time the red notice at the top of the page gives."
 }
 
 // backupRefusedWhat names the backup that wasn't made.
@@ -123,19 +123,19 @@ func backupProblemWords(p store.BackupProblem) notice {
 	at := store.MomentMark
 	var text string
 	switch p.Kind {
-	case database.ProblemUpgradeBackupFailed:
+	case dbcheck.ProblemUpgradeBackupFailed:
 		text = upgradeFailedText(p, at)
-	case database.ProblemBackupFailed:
+	case dbcheck.ProblemBackupFailed:
 		// The reason already says what to do about the failure (S14: never said twice); the notice adds only what it
 		// means, and where a backup is made by hand.
 		text = fmt.Sprintf("%s at %s: %s. There is no fresh backup until one succeeds: Create backup, on Settings › Backups, "+
 			"makes one.", backupFailedWhat(p.Trigger), at, p.Reason)
-	case database.ProblemRotationFailed:
+	case dbcheck.ProblemRotationFailed:
 		text = fmt.Sprintf("HOPS couldn't delete old backups at %s: %s. Old backups will keep piling up and may fill the disk. "+
 			"Delete them in Settings › Backups, or check that HOPS can write to its backups folder.", at, p.Reason)
-	case database.ProblemTempFilesLeft:
+	case dbcheck.ProblemTempFilesLeft:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
-	case database.ProblemDatabaseDamaged:
+	case dbcheck.ProblemDatabaseDamaged:
 		// Red (Task 169): HOPS keeps running, so the admin can reach the restore.
 		return notice{
 			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
@@ -145,7 +145,7 @@ func backupProblemWords(p store.BackupProblem) notice {
 			Link:   backupsPageLink,
 			Links:  []noticeLink{*backupsPageLink, *databasePageLink},
 		}
-	case database.ProblemDatabaseProblems:
+	case dbcheck.ProblemDatabaseProblems:
 		return notice{
 			ID:     fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()),
 			Text:   databaseProblemsText(p.Count, at),
@@ -153,16 +153,16 @@ func backupProblemWords(p store.BackupProblem) notice {
 			Sticky: true,
 			Link:   databasePageLink,
 		}
-	case database.ProblemDatabaseUnchecked:
+	case dbcheck.ProblemDatabaseUnchecked:
 		when := "when it started"
 		after := ""
 		switch p.Trigger {
-		case database.CheckBeforeBackup:
+		case dbcheck.CheckBeforeBackup:
 			when = "before a backup"
 			after = " HOPS made the backup anyway, and marked it in Settings › Backups as made while it couldn't check."
-		case database.CheckByButton:
+		case dbcheck.CheckByButton:
 			when = "with Check database"
-		case database.CheckAfterSave:
+		case dbcheck.CheckAfterSave:
 			when = "after a save"
 		}
 		text := fmt.Sprintf("HOPS couldn't check its database %s (%s): %s. So it doesn't know whether it is sound.%s "+
@@ -180,13 +180,13 @@ func backupProblemWords(p store.BackupProblem) notice {
 			Sticky: true,
 			Link:   databasePageLink,
 		}
-	case database.ProblemBackupSkippedBusy:
+	case dbcheck.ProblemBackupSkippedBusy:
 		text = fmt.Sprintf("HOPS didn't make a backup before a save (%s): %s, so the save went ahead without one. The next save makes one.", at, p.Reason)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "warning", Sticky: true, Link: backupsPageLink}
-	case database.ProblemBackupRefused:
+	case dbcheck.ProblemBackupRefused:
 		// What the check found is in HOPS's log, not here (review R26-3).
 		text = fmt.Sprintf("%s wasn't made (%s), because HOPS's database is damaged. HOPS kept every older backup. "+
-			"Restore a recent one: on Settings › Backups, click "+database.RestoreButton+" on the row of the one you want.", backupRefusedWhat(p.Trigger), at)
+			"Restore a recent one: on Settings › Backups, click "+dbcheck.RestoreButton+" on the row of the one you want.", backupRefusedWhat(p.Trigger), at)
 		return notice{ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, problemAt(p).Unix()), Text: text, Level: "error", Sticky: true, Link: backupsPageLink}
 	default:
 		text = fmt.Sprintf("A backup problem at %s: %s.", at, p.Reason)

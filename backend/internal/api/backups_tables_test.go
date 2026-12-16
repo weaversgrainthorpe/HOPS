@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -441,8 +441,8 @@ func TestBackupsTablesRestoreRefusalsSayNothingWasRestoredOnce(t *testing.T) {
 	name := made["name"].(string)
 	once := func(what, msg string) {
 		t.Helper()
-		// No bracket but the bin button's own name (database.DeleteButton, review 3.6c list r9, R9-8): never a raw cause.
-		if n := strings.Count(strings.ToLower(msg), "nothing was restored"); n != 1 || strings.Contains(strings.ReplaceAll(msg, database.DeleteButton, ""), "(") {
+		// No bracket but the bin button's own name (dbcheck.DeleteButton, review 3.6c list r9, R9-8): never a raw cause.
+		if n := strings.Count(strings.ToLower(msg), "nothing was restored"); n != 1 || strings.Contains(strings.ReplaceAll(msg, dbcheck.DeleteButton, ""), "(") {
 			t.Fatalf("%s: %q", what, msg)
 		}
 	}
@@ -1183,7 +1183,7 @@ func TestBackupsTablesTempFilesLeftAreSaidOnThePageAndAsANotice(t *testing.T) {
 	const lead = "HOPS couldn't remove the temporary files an interrupted backup, upload or download left in its backups folder"
 	var onPage bool
 	for _, p := range listOf(backupsListed(t, h, session), "problems") {
-		onPage = onPage || (p["kind"] == database.ProblemTempFilesLeft && strings.HasPrefix(fmt_(p["reason"]), lead))
+		onPage = onPage || (p["kind"] == dbcheck.ProblemTempFilesLeft && strings.HasPrefix(fmt_(p["reason"]), lead))
 	}
 	if !onPage {
 		t.Fatalf("not on Settings › Backups: %v", backupsListed(t, h, session)["problems"])

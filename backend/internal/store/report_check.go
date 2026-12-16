@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
@@ -19,7 +19,7 @@ const (
 	ItemCheckProblems = "check-problems" // Subject: how many problems, in digits
 	ItemCheckDamaged  = "check-damaged"  // the database file is damaged
 	// ItemCheckUnchecked starts the kinds of a part the check couldn't run: ItemCheckUnchecked + "-" + why (one of
-	// checkWhys); Subject: the part (a database.CheckPart name); Detail: the raw technical words (review 3.6d D2:
+	// checkWhys); Subject: the part (a dbcheck.CheckPart name); Detail: the raw technical words (review 3.6d D2:
 	// typed facts, worded when shown, C7).
 	ItemCheckUnchecked = "check-unchecked"
 )
@@ -70,7 +70,7 @@ func checkWhyWords(why string) string {
 
 // fileOutPart: part is one the file's soundness rests on (the file, or the tables in it): when it couldn't run,
 // HOPS doesn't know whether the database is sound.
-func fileOutPart(part string) bool { return part == database.PartFile || part == database.PartTables }
+func fileOutPart(part string) bool { return part == dbcheck.PartFile || part == dbcheck.PartTables }
 
 // uncheckedLine is the line of a part the check at start couldn't run, for why: the database file wasn't checked (so
 // HOPS doesn't know whether it is sound), or the file was, and only the links or the saved data weren't; said as
@@ -83,7 +83,7 @@ func uncheckedLine(why string) func(NoticeItem) string {
 		case fileOutPart(it.Subject) || why == CheckWhyNotTried: // not tried: the file couldn't be checked first
 			return "Your database: HOPS couldn't check it when it started" + because + ", so it doesn't know whether it " +
 				"is sound. To check it now: " + checkNow
-		case it.Subject == database.PartLinks:
+		case it.Subject == dbcheck.PartLinks:
 			return "Your saved data: HOPS couldn't check the links between its records when it started" + because +
 				". The database file itself was checked and is sound. To check them now: " + checkNow
 		}
@@ -116,7 +116,7 @@ func checkItemWords() map[string]func(NoticeItem) string {
 		// is no red notice (review 3.6d D7): the moment is the report's (MomentMark), the start that found it.
 		ItemCheckDamaged: func(NoticeItem) string {
 			return "Your database: HOPS checked it when it started and found it damaged. Restore a recent backup: on " +
-				"Settings › Backups, click " + database.RestoreButton + " on the row of one from before " + MomentMark +
+				"Settings › Backups, click " + dbcheck.RestoreButton + " on the row of one from before " + MomentMark +
 				". Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is " +
 				"on Settings › Database"
 		},
@@ -139,14 +139,14 @@ func checkItemKinds() []string {
 // StartCheckItems are the report's lines for res, the check at start (none: it found nothing and checked it all).
 // A database file that wasn't checked is its one "couldn't check" line (HOPS doesn't know whether the database is
 // sound, so the parts after it add nothing).
-func StartCheckItems(res database.CheckResult) []NoticeItem {
-	if res.Physical == database.PhysicalDamaged {
+func StartCheckItems(res dbcheck.CheckResult) []NoticeItem {
+	if res.Physical == dbcheck.PhysicalDamaged {
 		return []NoticeItem{{Kind: ItemCheckDamaged, Subject: "damaged"}}
 	}
 	var items []NoticeItem
 	others := 0
 	for _, f := range res.Findings {
-		if f.Kind != database.FindingDamaged {
+		if f.Kind != dbcheck.FindingDamaged {
 			others++
 		}
 	}

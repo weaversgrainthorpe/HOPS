@@ -105,7 +105,7 @@ type BackupsAnswer struct {
 type BackupProblem struct {
 	Kind string `json:"kind"`
 	// Trigger: why the backup was made (one of BackupReasons), when the problem is one backup's; when a database
-	// check ran (database.CheckTriggers), when it is a check's.
+	// check ran (dbcheck.CheckTriggers), when it is a check's.
 	Trigger string `json:"trigger,omitempty"`
 	// At: when it happened (UTC, ending in Z).
 	At     string `json:"at"`

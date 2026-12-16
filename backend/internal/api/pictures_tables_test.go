@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -364,7 +364,7 @@ func TestTablesCheckDatabasePictures(t *testing.T) {
 WHERE id = (SELECT min(id) FROM tabs)`); err != nil {
 		t.Fatal(err)
 	}
-	res, err := r.dbChecks().Run(context.Background(), false, database.CheckByButton)
+	res, err := r.dbChecks().Run(context.Background(), false, dbcheck.CheckByButton)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ WHERE id = (SELECT min(id) FROM tabs)`); err != nil {
 		missing = missing || strings.Contains(text, `the icon "lab"`) && strings.Contains(text, "has gone")
 		unknown = unknown || strings.Contains(text, "a built-in icon this release of hops doesn't have") && strings.Contains(text, "tab")
 	}
-	if !missing || !unknown || res.Outcome != database.CheckProblems {
+	if !missing || !unknown || res.Outcome != dbcheck.CheckProblems {
 		t.Fatalf("missing %v unknown %v: %+v", missing, unknown, res.Findings)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
@@ -322,7 +323,7 @@ func TestBackupScrubFailureFailsTheBackup(t *testing.T) {
 	probs := bm.Problems()
 	found := false
 	for _, p := range probs {
-		if p.Kind == ProblemBackupFailed {
+		if p.Kind == dbcheck.ProblemBackupFailed {
 			found = true
 		}
 	}
@@ -509,7 +510,7 @@ func TestRecordSignInScrubFailureIsShown(t *testing.T) {
 	bm := NewBackupManager(dbPath)
 	bm.RecordSignInScrubFailure(errors.New("disk said no"))
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemRestoreRecovered && strings.Contains(p.Reason, "Settings › Password") {
+		if p.Kind == dbcheck.ProblemRestoreRecovered && strings.Contains(p.Reason, "Settings › Password") {
 			return
 		}
 	}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
@@ -234,7 +235,7 @@ func (bm *BackupManager) rebuildIndexLocked(cause string, files []atticFile) (at
 	}
 	slog.Warn("attic index rebuilt", "component", "backup", "cause", cause, "unknown", len(idx.Unknown), "file", bm.indexPath())
 	bm.mu.Lock()
-	bm.indexRebuilt = &BackupProblem{Kind: ProblemAtticIndexRebuilt, At: time.Now(), Reason: reason}
+	bm.indexRebuilt = &BackupProblem{Kind: dbcheck.ProblemAtticIndexRebuilt, At: time.Now(), Reason: reason}
 	bm.saveNoticesLocked()
 	bm.mu.Unlock()
 	return idx, nil
@@ -793,7 +794,7 @@ func (bm *BackupManager) SweepAttic() ([]string, error) {
 	if err != nil {
 		err = fmt.Errorf("the attic (%s) can't be read: %w", bm.AtticDir(), err)
 		slog.Error("attic unreadable", "component", "backup", "error", err)
-		bm.noteAttic(&BackupProblem{Kind: ProblemAtticBlocked, At: time.Now(),
+		bm.noteAttic(&BackupProblem{Kind: dbcheck.ProblemAtticBlocked, At: time.Now(),
 			Reason: "the folder of deleted pictures kept for older backups can't be read: " + plainerr.Reason(err)}, bm.failedProblem(failed), nil)
 		return nil, err
 	}
@@ -815,7 +816,7 @@ func (bm *BackupManager) SweepAttic() ([]string, error) {
 		if len(failed) > 0 {
 			prevFailed = bm.failedProblem(failed)
 		}
-		bm.noteAttic(&BackupProblem{Kind: ProblemAtticBlocked, At: time.Now(), Reason: reason}, prevFailed, bm.atticLarge(files))
+		bm.noteAttic(&BackupProblem{Kind: dbcheck.ProblemAtticBlocked, At: time.Now(), Reason: reason}, prevFailed, bm.atticLarge(files))
 		return nil, errors.New(reason)
 	}
 
@@ -898,7 +899,7 @@ func (bm *BackupManager) failedProblem(failed []string) *BackupProblem {
 	if c := plainerr.Cause(errors.New(list)); c != "" {
 		reason += ": " + c
 	}
-	return &BackupProblem{Kind: ProblemAtticDeleteFailed, At: time.Now(), Reason: reason + "; " + plainerr.LogsHaveReason}
+	return &BackupProblem{Kind: dbcheck.ProblemAtticDeleteFailed, At: time.Now(), Reason: reason + "; " + plainerr.LogsHaveReason}
 }
 
 func pluralThings(n int) string { return counted.Words(n, "source", "sources") }
@@ -1101,7 +1102,7 @@ func (bm *BackupManager) atticLarge(files []atticFile) *BackupProblem {
 			}
 		}
 	}
-	return &BackupProblem{Kind: ProblemAtticLarge, At: time.Now(), Reason: atticLargeWords(formatBytes(total), len(files), unknown)}
+	return &BackupProblem{Kind: dbcheck.ProblemAtticLarge, At: time.Now(), Reason: atticLargeWords(formatBytes(total), len(files), unknown)}
 }
 
 // atticLargeWords: the older copies of pictures kept for older backups take size (n copies, unknown of them not matched
@@ -1467,7 +1468,7 @@ func (bm *BackupManager) recordRestoreImages(reason string) {
 	slog.Warn("restore: images missing, ambiguous or not installed", "component", "backup", "reason", reason)
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.restoreImages = &BackupProblem{Kind: ProblemRestoreImages, At: time.Now(), Reason: reason}
+	bm.restoreImages = &BackupProblem{Kind: dbcheck.ProblemRestoreImages, At: time.Now(), Reason: reason}
 	bm.saveNoticesLocked()
 }
 

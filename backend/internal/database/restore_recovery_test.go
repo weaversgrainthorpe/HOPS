@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
@@ -42,10 +43,10 @@ func TestRecoveryOutcomeNotice(t *testing.T) {
 	bm.RecordRestoreRecovery(restoreswap.OutcomeUndone)
 	again := NewBackupManager(dbPath)
 	ps := again.Problems()
-	if len(ps) != 1 || ps[0].Kind != ProblemRestoreRecovered || !strings.Contains(ps[0].Reason, "undone") {
+	if len(ps) != 1 || ps[0].Kind != dbcheck.ProblemRestoreRecovered || !strings.Contains(ps[0].Reason, "undone") {
 		t.Fatalf("%+v", ps)
 	}
-	if !again.DismissProblem(ProblemRestoreRecovered) {
+	if !again.DismissProblem(dbcheck.ProblemRestoreRecovered) {
 		t.Fatal("not dismissible")
 	}
 	bm.RecordRestoreRecovery(restoreswap.OutcomeRecoveredApplied)
@@ -68,22 +69,22 @@ func TestNoticesFileProblems(t *testing.T) {
 		}
 		return false
 	}
-	if !has(m, ProblemNoticesUnreadable) {
+	if !has(m, dbcheck.ProblemNoticesUnreadable) {
 		t.Fatal("damaged notices file not shown")
 	}
 	// A cleanup that works doesn't clear it.
 	if err := m.CleanupOldBackups(); err != nil {
 		t.Fatal(err)
 	}
-	if !has(m, ProblemNoticesUnreadable) {
+	if !has(m, dbcheck.ProblemNoticesUnreadable) {
 		t.Fatal("cleared by a cleanup success")
 	}
 	// A successful save doesn't clear it either: only dismissing does.
 	m.RecordRestoreFailure(errors.New("x"))
-	if !has(m, ProblemNoticesUnreadable) {
+	if !has(m, dbcheck.ProblemNoticesUnreadable) {
 		t.Fatal("cleared by a save; it should stay until dismissed")
 	}
-	if !m.DismissProblem(ProblemNoticesUnreadable) || has(m, ProblemNoticesUnreadable) {
+	if !m.DismissProblem(dbcheck.ProblemNoticesUnreadable) || has(m, dbcheck.ProblemNoticesUnreadable) {
 		t.Fatal("not dismissible")
 	}
 
@@ -94,15 +95,15 @@ func TestNoticesFileProblems(t *testing.T) {
 	os.Chmod(m.backupDir, 0o555)
 	t.Cleanup(func() { os.Chmod(m.backupDir, 0o755) })
 	m.RecordRestoreFailure(errors.New("y"))
-	if !has(m, ProblemNoticesUnsaved) {
+	if !has(m, dbcheck.ProblemNoticesUnsaved) {
 		t.Fatal("failed save not shown")
 	}
-	if m.DismissProblem(ProblemNoticesUnsaved) {
+	if m.DismissProblem(dbcheck.ProblemNoticesUnsaved) {
 		t.Fatal("a failed save notice was dismissible")
 	}
 	os.Chmod(m.backupDir, 0o755)
-	m.DismissProblem(ProblemRestoreFailed) // triggers a save (clearing → remove file)
-	if has(m, ProblemNoticesUnsaved) {
+	m.DismissProblem(dbcheck.ProblemRestoreFailed) // triggers a save (clearing → remove file)
+	if has(m, dbcheck.ProblemNoticesUnsaved) {
 		t.Fatal("not cleared by the next successful save")
 	}
 }
@@ -115,11 +116,11 @@ func TestJournalLeftReportedAndRetriedBeforeNextRestore(t *testing.T) {
 	bm.RecordJournalLeft("injected")
 	found := false
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemJournalLeft {
+		if p.Kind == dbcheck.ProblemJournalLeft {
 			found = true
 		}
 	}
-	if !found || bm.DismissProblem(ProblemJournalLeft) {
+	if !found || bm.DismissProblem(dbcheck.ProblemJournalLeft) {
 		t.Fatal("journal-left notice missing or dismissible")
 	}
 	// The next restore removes it first (refused while it can't: here, a journal that isn't a finished restore's).
@@ -144,7 +145,7 @@ func TestJournalLeftReportedAndRetriedBeforeNextRestore(t *testing.T) {
 		t.Fatal("journal not removed before staging")
 	}
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemJournalLeft {
+		if p.Kind == dbcheck.ProblemJournalLeft {
 			t.Fatal("journal-left notice not cleared")
 		}
 	}
@@ -219,7 +220,7 @@ func TestARestoreFailureKeepsItsWordsAndItsBackupsTime(t *testing.T) {
 	m.RecordRestoreFailureWords("HOPS couldn't put it in place of today's data", 1764927015000)
 	again := NewBackupManager(dbPath)
 	for _, p := range again.Problems() {
-		if p.Kind != ProblemRestoreFailed {
+		if p.Kind != dbcheck.ProblemRestoreFailed {
 			continue
 		}
 		if p.Reason != "HOPS couldn't put it in place of today's data" || p.BackupAt != "2025-12-05T09:30:15Z" || p.At.Location().String() != "UTC" {

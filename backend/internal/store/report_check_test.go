@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // R29-4 (phase 3.6d): the check at start's lines of a report, each to look at and in the reader's words; damage is
@@ -16,10 +16,10 @@ import (
 func TestTheStartChecksReportLines(t *testing.T) {
 	words := reportItemWords()
 	line := func(it NoticeItem) string { return words[it.Kind](it) }
-	items := StartCheckItems(database.CheckResult{Physical: database.PhysicalSound, Count: 1201,
-		Findings:       []database.CheckFinding{{Kind: database.FindingData}},
+	items := StartCheckItems(dbcheck.CheckResult{Physical: dbcheck.PhysicalSound, Count: 1201,
+		Findings:       []dbcheck.CheckFinding{{Kind: dbcheck.FindingData}},
 		Unchecked:      []string{"your saved data: HOPS's database was busy"},
-		UncheckedFacts: []database.UncheckedFact{{Part: database.PartData, Why: CheckWhyBusy, Detail: "database is locked"}}})
+		UncheckedFacts: []dbcheck.UncheckedFact{{Part: dbcheck.PartData, Why: CheckWhyBusy, Detail: "database is locked"}}})
 	if len(items) != 2 || !reportItemLookAt[items[0].Kind] || !reportItemLookAt[items[1].Kind] {
 		t.Fatalf("%+v", items)
 	}
@@ -30,29 +30,29 @@ func TestTheStartChecksReportLines(t *testing.T) {
 	}
 	// Review 3.6d D2: a typed fact (which part, why as a kind; the raw words only as its Detail), said as Settings ›
 	// Backups says it: the file was checked and is sound, so never "doesn't know whether it is sound".
-	if items[1].Subject != database.PartData || items[1].Detail != "database is locked" {
+	if items[1].Subject != dbcheck.PartData || items[1].Detail != "database is locked" {
 		t.Errorf("not a typed fact: %+v", items[1])
 	}
 	if got := line(items[1]); got != "Your saved data: HOPS couldn't check it when it started, because HOPS's database was "+
 		"busy. The database file itself was checked and is sound. To check it now: Settings › Database, click Check database" {
 		t.Errorf("%q", got)
 	}
-	one := StartCheckItems(database.CheckResult{Physical: database.PhysicalSound, Count: 1, Findings: []database.CheckFinding{{Kind: database.FindingLink}}})
+	one := StartCheckItems(dbcheck.CheckResult{Physical: dbcheck.PhysicalSound, Count: 1, Findings: []dbcheck.CheckFinding{{Kind: dbcheck.FindingLink}}})
 	if len(one) != 1 || !strings.Contains(line(one[0]), "found 1 problem. ") || !strings.Contains(line(one[0]), "To see the problem and") {
 		t.Errorf("%+v", one)
 	}
 	// Review 3.6d D7b: the damaged line says how to put it right itself (the downloaded file has no red notice): the red
 	// notice's own steps, the moment marked for the report's time.
-	dmg := StartCheckItems(database.CheckResult{Physical: database.PhysicalDamaged, Count: 3, Unchecked: []string{"x"}})
+	dmg := StartCheckItems(dbcheck.CheckResult{Physical: dbcheck.PhysicalDamaged, Count: 3, Unchecked: []string{"x"}})
 	if len(dmg) != 1 || dmg[0].Kind != ItemCheckDamaged {
 		t.Fatalf("%+v", dmg)
 	}
 	if got := line(dmg[0]); got != "Your database: HOPS checked it when it started and found it damaged. Restore a recent "+
-		"backup: on Settings › Backups, click "+database.RestoreButton+" on the row of one from before "+MomentMark+". Until then "+
+		"backup: on Settings › Backups, click "+dbcheck.RestoreButton+" on the row of one from before "+MomentMark+". Until then "+
 		"HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database" {
 		t.Errorf("%q", got)
 	}
-	if none := StartCheckItems(database.CheckResult{Physical: database.PhysicalSound, DataChecked: true}); len(none) != 0 {
+	if none := StartCheckItems(dbcheck.CheckResult{Physical: dbcheck.PhysicalSound, DataChecked: true}); len(none) != 0 {
 		t.Errorf("%+v", none)
 	}
 }
@@ -67,9 +67,9 @@ func TestTheStartChecksCouldntCheckLines(t *testing.T) {
 		if why == CheckWhyNotTried { // only after the file couldn't be checked: the file's line (below)
 			continue
 		}
-		for _, part := range []string{database.PartLinks, database.PartData} {
-			it := StartCheckItems(database.CheckResult{Physical: database.PhysicalSound,
-				UncheckedFacts: []database.UncheckedFact{{Part: part, Why: why}}})
+		for _, part := range []string{dbcheck.PartLinks, dbcheck.PartData} {
+			it := StartCheckItems(dbcheck.CheckResult{Physical: dbcheck.PhysicalSound,
+				UncheckedFacts: []dbcheck.UncheckedFact{{Part: part, Why: why}}})
 			if len(it) != 1 || !reportItemLookAt[it[0].Kind] {
 				t.Fatalf("%s %s: %+v", why, part, it)
 			}
@@ -80,9 +80,9 @@ func TestTheStartChecksCouldntCheckLines(t *testing.T) {
 			}
 		}
 	}
-	file := StartCheckItems(database.CheckResult{Physical: database.PhysicalUnchecked, UncheckedFacts: []database.UncheckedFact{
-		{Part: database.PartFile, Why: CheckWhyNotOpened, Detail: "unable to open database file"},
-		{Part: database.PartLinks, Why: CheckWhyNotTried}, {Part: database.PartData, Why: CheckWhyNotTried}}})
+	file := StartCheckItems(dbcheck.CheckResult{Physical: dbcheck.PhysicalUnchecked, UncheckedFacts: []dbcheck.UncheckedFact{
+		{Part: dbcheck.PartFile, Why: CheckWhyNotOpened, Detail: "unable to open database file"},
+		{Part: dbcheck.PartLinks, Why: CheckWhyNotTried}, {Part: dbcheck.PartData, Why: CheckWhyNotTried}}})
 	if len(file) != 1 {
 		t.Fatalf("%+v", file)
 	}
@@ -90,12 +90,12 @@ func TestTheStartChecksCouldntCheckLines(t *testing.T) {
 		"database file, so it doesn't know whether it is sound. To check it now: Settings › Database, click Check database" {
 		t.Errorf("%q", got)
 	}
-	if w := line(NoticeItem{Kind: ItemCheckUnchecked + "-" + CheckWhyNotTried, Subject: database.PartData}); !strings.Contains(w,
+	if w := line(NoticeItem{Kind: ItemCheckUnchecked + "-" + CheckWhyNotTried, Subject: dbcheck.PartData}); !strings.Contains(w,
 		"because the database file couldn't be checked first, so it doesn't know whether it is sound") {
 		t.Errorf("%q", w)
 	}
-	links := StartCheckItems(database.CheckResult{Physical: database.PhysicalSound,
-		UncheckedFacts: []database.UncheckedFact{{Part: database.PartLinks, Why: CheckWhyReadFailed}}})
+	links := StartCheckItems(dbcheck.CheckResult{Physical: dbcheck.PhysicalSound,
+		UncheckedFacts: []dbcheck.UncheckedFact{{Part: dbcheck.PartLinks, Why: CheckWhyReadFailed}}})
 	if got := line(links[0]); got != "Your saved data: HOPS couldn't check the links between its records when it started, "+
 		"because a read of the database failed. The database file itself was checked and is sound. To check them now: "+
 		"Settings › Database, click Check database" {
@@ -111,8 +111,8 @@ func TestAPicturesCheckThatCantReadTheFilesSaysSoInTheStartChecksLine(t *testing
 	f.p.ops.stat = func(path string) (os.FileInfo, error) {
 		return nil, &fs.PathError{Op: "stat", Path: path, Err: syscall.EACCES}
 	}
-	res := DatabaseCheck{DB: f.db, Pictures: f.p, Trigger: database.CheckAtStart}.Run(context.Background())
-	if res.Physical != database.PhysicalSound || len(res.UncheckedFacts) != 1 || res.UncheckedFacts[0].Part != database.PartData {
+	res := DatabaseCheck{DB: f.db, Pictures: f.p, Trigger: dbcheck.CheckAtStart}.Run(context.Background())
+	if res.Physical != dbcheck.PhysicalSound || len(res.UncheckedFacts) != 1 || res.UncheckedFacts[0].Part != dbcheck.PartData {
 		t.Fatalf("physical %q, unchecked %+v: want only the saved data unchecked", res.Physical, res.UncheckedFacts)
 	}
 	if len(res.Unchecked) != 1 || !strings.Contains(res.Unchecked[0], "HOPS couldn't read the files in its pictures folder") {

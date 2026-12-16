@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -115,7 +115,7 @@ func TestTablesDeleteSaysAFileLeftBehind(t *testing.T) {
 		t.Fatalf("delete with the file left behind: %d %q", code, msg)
 	}
 	file := filepath.Base(e["address"].(string))
-	res, err := r.dbChecks().Run(context.Background(), false, database.CheckByButton)
+	res, err := r.dbChecks().Run(context.Background(), false, dbcheck.CheckByButton)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestTablesDeleteSaysAFileLeftBehind(t *testing.T) {
 	for _, f := range res.Findings {
 		found = found || strings.Contains(f.Text, file) && strings.Contains(f.Text, "nothing uses")
 	}
-	if !found || res.Outcome != database.CheckProblems {
+	if !found || res.Outcome != dbcheck.CheckProblems {
 		t.Fatalf("Check database doesn't list the file with no row: %+v", res.Findings)
 	}
 }

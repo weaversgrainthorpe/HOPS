@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,7 +109,7 @@ func TestSweepTakesCompressedUploadLeftovers(t *testing.T) {
 	bm.RecordTempFilesLeft(errors.New("x"))
 	found := false
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemTempFilesLeft && strings.Contains(p.Reason, "temporary files") && !strings.Contains(p.Reason, bm.backupDir) {
+		if p.Kind == dbcheck.ProblemTempFilesLeft && strings.Contains(p.Reason, "temporary files") && !strings.Contains(p.Reason, bm.backupDir) {
 			found = true
 		}
 	}

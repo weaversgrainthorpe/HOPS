@@ -1,4 +1,4 @@
-package database
+package dbcheck
 
 // The kinds and words of the backups' problems and the database check, written once here: the
 // browser's copies (frontend/src/lib/generated/lists.ts BACKUP_PROBLEMS, CHECK_TRIGGERS,

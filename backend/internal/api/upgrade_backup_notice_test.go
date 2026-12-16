@@ -1,13 +1,13 @@
 package api
 
 import (
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
-	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 199: the safety backup before an upgrade that couldn't be made is a
@@ -18,7 +18,7 @@ func TestUpgradeBackupFailedNotice(t *testing.T) {
 	for trigger, names := range map[string]string{
 		store.BackupBeforeUpgrade: "The safety backup before the upgrade failed",
 	} {
-		n := backupProblemWords(store.BackupProblem{Kind: database.ProblemUpgradeBackupFailed, Trigger: trigger, At: hopstime.Stamp(at), Reason: "the disk is full"})
+		n := backupProblemWords(store.BackupProblem{Kind: dbcheck.ProblemUpgradeBackupFailed, Trigger: trigger, At: hopstime.Stamp(at), Reason: "the disk is full"})
 		for _, want := range []string{names, "the disk is full", "tries again each time it starts", "Settings › Global settings", "Restart HOPS"} {
 			if !strings.Contains(n.Text, want) {
 				t.Errorf("%s: %q lacks %q", trigger, n.Text, want)
@@ -40,8 +40,8 @@ func TestUpgradeBackupFailedNotice(t *testing.T) {
 // notices with two ids (the page lists notices by id, and a repeated id breaks the list).
 func TestUpgradeAndStartupFailuresHaveDistinctIDs(t *testing.T) {
 	at := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
-	a := backupProblemNotice(store.BackupProblem{Kind: database.ProblemUpgradeBackupFailed, Trigger: "pre-upgrade-to-3.2.1", At: hopstime.Stamp(at), Reason: "the disk is full"})
-	b := backupProblemNotice(store.BackupProblem{Kind: database.ProblemBackupFailed, Trigger: "startup", At: hopstime.Stamp(at), Reason: "the disk is full"})
+	a := backupProblemNotice(store.BackupProblem{Kind: dbcheck.ProblemUpgradeBackupFailed, Trigger: "pre-upgrade-to-3.2.1", At: hopstime.Stamp(at), Reason: "the disk is full"})
+	b := backupProblemNotice(store.BackupProblem{Kind: dbcheck.ProblemBackupFailed, Trigger: "startup", At: hopstime.Stamp(at), Reason: "the disk is full"})
 	if a.ID == b.ID {
 		t.Fatalf("one id for both: %q", a.ID)
 	}

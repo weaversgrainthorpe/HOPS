@@ -8,14 +8,14 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The database check on the new tables (phase 3.6d): Settings › Database's Check database, the check at every
 // start, and the quick check again after a change while problems are on record, all through the one runner of the
-// store's database (store.DatabaseChecks). The answer keeps the page's shape (database.CheckStatus).
+// store's database (store.DatabaseChecks). The answer keeps the page's shape (dbcheck.CheckStatus).
 
 // dbChecks is the database check of the tables (made with their backups by NewRouter).
 func (r *Router) dbChecks() *store.DatabaseChecks {
@@ -41,7 +41,7 @@ func (r *Router) handleDatabaseCheckTables(w http.ResponseWriter, req *http.Requ
 		}
 		writeJSON(w, st)
 	case http.MethodPost:
-		started, _ := c.Start(true, database.CheckByButton)
+		started, _ := c.Start(true, dbcheck.CheckByButton)
 		st, err := c.Status(req.Context())
 		if err != nil {
 			logRaw("database check: couldn't read the database's health", err)
@@ -61,7 +61,7 @@ func (r *Router) handleDatabaseCheckTables(w http.ResponseWriter, req *http.Requ
 func (r *Router) startTablesCheck() <-chan struct{} {
 	c := r.dbChecks()
 	c.SetNotUpgraded(r.upgrade.Failed)
-	_, done := c.Start(c.StartNeedsFull(context.Background()), database.CheckAtStart)
+	_, done := c.Start(c.StartNeedsFull(context.Background()), dbcheck.CheckAtStart)
 	return done
 }
 
@@ -94,7 +94,7 @@ func (r *Router) reportOrWaitStartCheck(done <-chan struct{}) {
 	}
 	<-done
 	last := r.dbChecks().Last()
-	if last == nil || last.Trigger != database.CheckAtStart {
+	if last == nil || last.Trigger != dbcheck.CheckAtStart {
 		return
 	}
 	ok, err := store.ReportStartCheck(context.Background(), r.storeDB, store.StartCheckItems(*last))
@@ -118,7 +118,7 @@ func (r *Router) recheckTablesAfterChange() {
 	if !c.HasDataProblems() {
 		return
 	}
-	c.StartAfter(false, database.CheckAfterSave)
+	c.StartAfter(false, dbcheck.CheckAfterSave)
 }
 
 // healthProblems are what the database check on the new tables has on record, as the problems Settings › Backups
@@ -136,13 +136,13 @@ func (r *Router) healthProblems(ctx context.Context) (ps []store.BackupProblem, 
 	}
 	f := c.Facts()
 	if d := st.Damaged; d != nil {
-		ps = append(ps, store.BackupProblem{Kind: database.ProblemDatabaseDamaged, At: d.Since, Reason: d.Reason})
+		ps = append(ps, store.BackupProblem{Kind: dbcheck.ProblemDatabaseDamaged, At: d.Since, Reason: d.Reason})
 	} else if f.Problems > 0 && !unread && !f.ProblemsAt.Equal(r.reportedCheckAt) {
-		ps = append(ps, store.BackupProblem{Kind: database.ProblemDatabaseProblems, Trigger: f.ProblemsTrigger,
+		ps = append(ps, store.BackupProblem{Kind: dbcheck.ProblemDatabaseProblems, Trigger: f.ProblemsTrigger,
 			At: hopstime.Stamp(f.ProblemsAt), Count: f.Problems, Reason: counted.Words(f.Problems, "problem", "problems")})
 	}
 	if len(f.Unchecked) > 0 && !f.UncheckedAt.Equal(r.reportedCheckAt) { // this start's report says it, or a notice does
-		ps = append(ps, store.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: f.UncheckedTrigger,
+		ps = append(ps, store.BackupProblem{Kind: dbcheck.ProblemDatabaseUnchecked, Trigger: f.UncheckedTrigger,
 			At: hopstime.Stamp(f.UncheckedAt), Reason: strings.Join(f.Unchecked, "; "), FileUnchecked: f.FileUnchecked})
 	}
 	return ps, unread

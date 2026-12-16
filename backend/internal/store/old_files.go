@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -614,8 +614,8 @@ type oldFileAct struct {
 }
 
 var (
-	actDelete   = oldFileAct{"delete", true, database.DeleteButton}
-	actDownload = oldFileAct{"download", false, database.DownloadButton}
+	actDelete   = oldFileAct{"delete", true, dbcheck.DeleteButton}
+	actDownload = oldFileAct{"download", false, dbcheck.DownloadButton}
 )
 
 // failed is a's failure for why, with what to check and the row's button to try again: "couldn't delete the file: HOPS
@@ -707,7 +707,7 @@ func (s *BackupService) removedTopOldFolder(top string) bool {
 // a picture only an older backup used is said by OldBackupPictureRestore and its report lines instead (owner,
 // 2026-12-10, review 3.6e-g H4).
 func keepOldPictureWords(kind string, s some) string {
-	dl := "first download " + s.it() + " (" + database.DownloadButton + " on " + s.pick("its row", "each one's row") + ")"
+	dl := "first download " + s.it() + " (" + dbcheck.DownloadButton + " on " + s.pick("its row", "each one's row") + ")"
 	files := s.pick("file", "files")
 	if kind == "background" {
 		return dl + ", then on Settings › Backgrounds click Upload backgrounds and choose the downloaded " + files

@@ -1,13 +1,14 @@
 package api
 
 import (
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -20,7 +21,7 @@ const sqliteDamage = "row 7 missing from index sqlite_autoindex_tiles_1"
 func TestNoDamagedDatabaseMessageCarriesTheChecksWords(t *testing.T) {
 	texts := map[string]string{
 		"Create backup's refusal": damagedBackupText(),
-		"the backup-refused notice": backupProblemNotice(store.BackupProblem{Kind: database.ProblemBackupRefused,
+		"the backup-refused notice": backupProblemNotice(store.BackupProblem{Kind: dbcheck.ProblemBackupRefused,
 			Trigger: store.BackupBeforeSave, At: hopstime.Stamp(time.Unix(1_800_000_000, 0)), Reason: sqliteDamage}).Text,
 	}
 	// The warning on a change made while the database is damaged (the backup before it was refused).

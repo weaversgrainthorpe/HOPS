@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Fix round 26 (review R24-3, R24-1): every upgrade failure ends with what to do.
@@ -100,7 +100,7 @@ func TestARejectedUpgradeSaysTheOlderHOPSStillOpensTheData(t *testing.T) {
 		if !strings.HasSuffix(plain, "Start the HOPS you had before again: it still opens your data") {
 			t.Errorf("%s: %q doesn't say the HOPS you had before still opens your data", name, plain)
 		}
-		for _, never := range []string{"Restore", "Settings ›", "report", database.RestoreButton} {
+		for _, never := range []string{"Restore", "Settings ›", "report", dbcheck.RestoreButton} {
 			if strings.Contains(uf.ToDo, never) {
 				t.Errorf("%s: the step %q has %q", name, uf.ToDo, never)
 			}

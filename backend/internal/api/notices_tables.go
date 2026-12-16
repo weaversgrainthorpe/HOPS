@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
@@ -266,12 +266,12 @@ func (r *Router) storedRestoreProblems(ctx context.Context) []store.BackupProble
 	for _, n := range stored {
 		p := store.BackupProblem{Kind: n.Kind, At: hopstime.Stamp(time.UnixMilli(n.RaisedAt))}
 		switch n.Kind {
-		case database.ProblemRestoreFailed:
+		case dbcheck.ProblemRestoreFailed:
 			p.Reason = store.RestoreFailedReason(n)
 			if n.AboutAt != 0 {
 				p.BackupAt = hopstime.Stamp(time.UnixMilli(n.AboutAt))
 			}
-		case database.ProblemRestoreRecovered:
+		case dbcheck.ProblemRestoreRecovered:
 			// The page gives the moment after the words (as it always has), so the words name none (review R1, round 3).
 			p.Reason = strings.TrimSuffix(n.WordsWithoutMoment(), ".")
 		default:

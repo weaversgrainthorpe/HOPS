@@ -109,7 +109,7 @@ func TestTheFailedUpgradePageSendsTheAdminOnlyWhereHOPSServes(t *testing.T) {
 			if !allowed(http.MethodGet, "/api/backups") {
 				t.Errorf("%s: %q names Settings › Backups, which isn't served while an upgrade has failed", filepath.Base(file), text)
 			}
-			if strings.Contains(text, "Restore") || strings.Contains(text, "«database.RestoreButton»") {
+			if strings.Contains(text, "Restore") || strings.Contains(text, "«dbcheck.RestoreButton»") {
 				if !allowed(http.MethodPost, "/api/backups/hops-backup-2026-12-01_06-00-00Z_manual.db.gz") {
 					t.Errorf("%s: %q asks for Restore on Settings › Backups, which HOPS refuses while an upgrade has failed", filepath.Base(file), text)
 				}

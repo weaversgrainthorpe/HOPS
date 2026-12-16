@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -39,7 +39,7 @@ type DatabaseChecks struct {
 	done           chan struct{}
 	cancel         context.CancelFunc
 	wg             sync.WaitGroup
-	last           *database.CheckResult
+	last           *dbcheck.CheckResult
 	unrecorded     string // damage found that db_health couldn't record ("" none)
 	// fullNotRecorded: when the latest full check ran couldn't be written to db_health, so the page's "Last full
 	// check" is an earlier one (said on Settings › Database until a full check's time is written).
@@ -78,11 +78,11 @@ type CheckFacts struct {
 }
 
 // noteFactsLocked updates the facts from res. h.mu is held.
-func (h *DatabaseChecks) noteFactsLocked(res database.CheckResult) {
+func (h *DatabaseChecks) noteFactsLocked(res dbcheck.CheckResult) {
 	at := res.CheckedAt
 	others := 0
 	for _, f := range res.Findings {
-		if f.Kind != database.FindingDamaged {
+		if f.Kind != dbcheck.FindingDamaged {
 			others++
 		}
 	}
@@ -97,12 +97,12 @@ func (h *DatabaseChecks) noteFactsLocked(res database.CheckResult) {
 		h.facts.Problems, h.facts.ProblemsAt, h.facts.ProblemsTrigger = 0, time.Time{}, ""
 	}
 	switch {
-	case res.Physical == database.PhysicalDamaged || len(res.Unchecked) == 0:
+	case res.Physical == dbcheck.PhysicalDamaged || len(res.Unchecked) == 0:
 		h.facts.Unchecked, h.facts.UncheckedAt, h.facts.UncheckedTrigger, h.facts.FileUnchecked = nil, time.Time{}, "", false
 	default:
 		h.facts.Unchecked = append([]string(nil), res.Unchecked...)
 		h.facts.UncheckedAt, h.facts.UncheckedTrigger = at, res.Trigger
-		h.facts.FileUnchecked = res.Physical == database.PhysicalUnchecked
+		h.facts.FileUnchecked = res.Physical == dbcheck.PhysicalUnchecked
 	}
 }
 
@@ -148,7 +148,7 @@ func (h *DatabaseChecks) claim(full bool, trigger string, parts int) (bool, <-ch
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.running, h.runningSince, h.runningTrigger, h.runningFull = true, time.Now(), trigger, full
-	h.part, h.parts, h.partName = 1, parts, database.PartFile
+	h.part, h.parts, h.partName = 1, parts, dbcheck.PartFile
 	h.done, h.cancel = make(chan struct{}), cancel
 	h.wg.Add(1)
 	return true, h.done, ctx
@@ -168,22 +168,22 @@ func (h *DatabaseChecks) check(ctx context.Context, full bool, trigger string) D
 				hook(ctx, name)
 			}
 		}}
-	if trigger == database.CheckByButton {
+	if trigger == dbcheck.CheckByButton {
 		dc.Backups = h.backups
 	}
 	return dc
 }
 
 func partsOf(trigger string) int {
-	if trigger == database.CheckByButton {
-		return len(database.CheckParts) + 2
+	if trigger == dbcheck.CheckByButton {
+		return len(dbcheck.CheckParts) + 2
 	}
-	return len(database.CheckParts)
+	return len(dbcheck.CheckParts)
 }
 
 // execute runs a claimed check, records it, and ends it (the result kept and "running" cleared in one step, so the
 // status never says the check has finished while it still holds the previous result).
-func (h *DatabaseChecks) execute(ctx context.Context, full bool, trigger string) database.CheckResult {
+func (h *DatabaseChecks) execute(ctx context.Context, full bool, trigger string) dbcheck.CheckResult {
 	defer h.wg.Done()
 	res := h.check(ctx, full, trigger).Run(ctx)
 	rec := h.record(res)
@@ -194,7 +194,7 @@ func (h *DatabaseChecks) execute(ctx context.Context, full bool, trigger string)
 	switch {
 	case rec.unrecorded != "":
 		h.unrecorded = rec.unrecorded
-	case res.Physical == database.PhysicalSound:
+	case res.Physical == dbcheck.PhysicalSound:
 		h.unrecorded = ""
 	}
 	if rec.fullTried {
@@ -252,14 +252,14 @@ func (h *DatabaseChecks) StartAfter(full bool, trigger string) {
 
 // Run runs a check now and answers its result; one already running is waited for first. Once the checks are stopped
 // it runs none and answers the last result (nothing to do: HOPS is stopping).
-func (h *DatabaseChecks) Run(ctx context.Context, full bool, trigger string) (database.CheckResult, error) {
+func (h *DatabaseChecks) Run(ctx context.Context, full bool, trigger string) (dbcheck.CheckResult, error) {
 	for {
 		started, done, cctx := h.claim(full, trigger, partsOf(trigger))
 		if !started && h.isStopped() {
 			if last := h.Last(); last != nil {
 				return *last, nil
 			}
-			return database.CheckResult{}, nil
+			return dbcheck.CheckResult{}, nil
 		}
 		if started {
 			stop := context.AfterFunc(ctx, func() { h.mu.Lock(); h.cancelLocked(); h.mu.Unlock() })
@@ -269,7 +269,7 @@ func (h *DatabaseChecks) Run(ctx context.Context, full bool, trigger string) (da
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return database.CheckResult{}, ctx.Err()
+			return dbcheck.CheckResult{}, ctx.Err()
 		}
 	}
 }
@@ -308,16 +308,16 @@ type recorded struct {
 
 // record writes what res found about the database file to db_health. What it couldn't write is answered, for the
 // page to say (never only the log: review 3.6d D10).
-func (h *DatabaseChecks) record(res database.CheckResult) recorded {
+func (h *DatabaseChecks) record(res dbcheck.CheckResult) recorded {
 	ctx := context.Background()
 	var out recorded
 	at := res.CheckedAt.UnixMilli()
 	if at <= 0 {
 		at = hopstime.NowMillis()
 	}
-	if res.Full && res.Physical != database.PhysicalUnchecked {
+	if res.Full && res.Physical != dbcheck.PhysicalUnchecked {
 		outcome := "sound"
-		if res.Physical == database.PhysicalDamaged {
+		if res.Physical == dbcheck.PhysicalDamaged {
 			outcome = "damaged"
 		}
 		out.fullTried = true
@@ -327,7 +327,7 @@ func (h *DatabaseChecks) record(res database.CheckResult) recorded {
 		}
 	}
 	switch res.Physical {
-	case database.PhysicalDamaged:
+	case dbcheck.PhysicalDamaged:
 		out.healthSettled = true // the damage is said (recorded, or kept here as unrecorded)
 		foundBy := damageFoundBy(res)
 		if err := RecordDatabaseDamage(ctx, h.db, at, foundBy, res.DamagedReason); err != nil {
@@ -340,7 +340,7 @@ func (h *DatabaseChecks) record(res database.CheckResult) recorded {
 				slog.Error("database check: couldn't record that the full check found the damage", "component", "backup", "error", err)
 			}
 		}
-	case database.PhysicalSound:
+	case dbcheck.PhysicalSound:
 		hl, err := ReadHealth(ctx, h.db)
 		if err != nil {
 			slog.Error("database check: couldn't read the database's health to clear damage a sound check no longer finds",
@@ -364,11 +364,11 @@ func (h *DatabaseChecks) record(res database.CheckResult) recorded {
 
 // damageFoundBy is which check found the damage res found, as db_health records it (review 3.6d D5: the quick check
 // after a save is its own, never "when HOPS started").
-func damageFoundBy(res database.CheckResult) string {
+func damageFoundBy(res dbcheck.CheckResult) string {
 	switch {
 	case res.Full:
 		return "full-check"
-	case res.Trigger == database.CheckAfterSave:
+	case res.Trigger == dbcheck.CheckAfterSave:
 		return "save-check"
 	}
 	return "start-check"
@@ -412,7 +412,7 @@ func markDamageFullOnly(ctx context.Context, db *sql.DB) error {
 }
 
 // Last is the last check's result (nil: none has finished since HOPS started).
-func (h *DatabaseChecks) Last() *database.CheckResult {
+func (h *DatabaseChecks) Last() *dbcheck.CheckResult {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.last
@@ -447,11 +447,11 @@ func (h *DatabaseChecks) StartNeedsFull(ctx context.Context) bool {
 
 // Status is the last check, the one running now, when the full check last ran and the damage on record. An error:
 // the database's health couldn't be read (the page says so; never "no damage").
-func (h *DatabaseChecks) Status(ctx context.Context) (database.CheckStatus, error) {
+func (h *DatabaseChecks) Status(ctx context.Context) (dbcheck.CheckStatus, error) {
 	hl, err := ReadHealth(ctx, h.db)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := database.CheckStatus{Running: h.running, Last: h.last, NotRecorded: h.notRecordedLocked(err == nil && hl.LastFullCheckAt != 0)}
+	s := dbcheck.CheckStatus{Running: h.running, Last: h.last, NotRecorded: h.notRecordedLocked(err == nil && hl.LastFullCheckAt != 0)}
 	if h.running {
 		s.RunningSince = hopstime.Stamp(h.runningSince)
 		s.RunningTrigger, s.RunningFull = h.runningTrigger, h.runningFull
@@ -460,7 +460,7 @@ func (h *DatabaseChecks) Status(ctx context.Context) (database.CheckStatus, erro
 	if err != nil {
 		// What can still be said is said (damage this run couldn't record); the caller says the rest is unknown.
 		if h.unrecorded != "" && h.last != nil {
-			s.Damaged = &database.DamageOnRecord{Reason: h.unrecorded, Since: hopstime.Stamp(h.last.CheckedAt)}
+			s.Damaged = &dbcheck.DamageOnRecord{Reason: h.unrecorded, Since: hopstime.Stamp(h.last.CheckedAt)}
 			s.CleanupHeld = true
 		}
 		return s, err
@@ -470,10 +470,10 @@ func (h *DatabaseChecks) Status(ctx context.Context) (database.CheckStatus, erro
 	}
 	switch {
 	case hl.DamagedAt != 0:
-		s.Damaged = &database.DamageOnRecord{Reason: hl.DamageDetail, Since: hopstime.Stamp(time.UnixMilli(hl.DamagedAt)),
+		s.Damaged = &dbcheck.DamageOnRecord{Reason: hl.DamageDetail, Since: hopstime.Stamp(time.UnixMilli(hl.DamagedAt)),
 			ByFull: hl.DamagedFoundBy == "full-check"}
 	case h.unrecorded != "" && h.last != nil:
-		s.Damaged = &database.DamageOnRecord{Reason: h.unrecorded, Since: hopstime.Stamp(h.last.CheckedAt)}
+		s.Damaged = &dbcheck.DamageOnRecord{Reason: h.unrecorded, Since: hopstime.Stamp(h.last.CheckedAt)}
 	}
 	s.CleanupHeld = s.Damaged != nil
 	return s, nil

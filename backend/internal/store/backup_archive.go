@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -19,8 +18,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -104,7 +105,7 @@ func notUsable(format string, a ...any) error {
 // backup is corrupt it should be declared such and not be imported"); what exactly is wrong is technical, kept in the
 // error (the log) only (R4).
 const archiveChanged = "it is damaged or incomplete. Use an undamaged copy: for example, download it again from the HOPS it " +
-	"came from (on that HOPS's Settings › Backups, click " + database.DownloadButton + " on the backup's row) and add that file"
+	"came from (on that HOPS's Settings › Backups, click " + dbcheck.DownloadButton + " on the backup's row) and add that file"
 
 // changedArchive refuses an archive that is damaged or incomplete; format and a say what exactly, for the log.
 func changedArchive(format string, a ...any) error {
@@ -126,15 +127,15 @@ func (e *DamagedBackup) Error() string { return "this backup is damaged: " + e.E
 func (e *DamagedBackup) Unwrap() error { return e.Err }
 
 const archiveFailed = "couldn't download the backup: HOPS couldn't make its download file. " +
-	plainerr.DataFolderCheckSentence + ", then click " + database.DownloadButton + " on its row again"
+	plainerr.DataFolderCheckSentence + ", then click " + dbcheck.DownloadButton + " on its row again"
 
 // The plain words of a download whose backup file is gone, or can't be read.
 const (
 	archiveFileGone = "this backup's file isn't in HOPS's backups folder any more, so nothing was downloaded. If you " +
-		"moved it, put it back there and try again; if it is gone for good, " + database.DeleteButton + " on its row takes it " +
+		"moved it, put it back there and try again; if it is gone for good, " + dbcheck.DeleteButton + " on its row takes it " +
 		"off the list"
 	archiveFileUnreadable = "couldn't download the backup: HOPS isn't allowed to read its file. " +
-		plainerr.DataFolderCheckSentence + ", then click " + database.DownloadButton + " on its row again"
+		plainerr.DataFolderCheckSentence + ", then click " + dbcheck.DownloadButton + " on its row again"
 )
 
 // MissingPictures are the pictures the backup needs whose files aren't in the pictures folder now (the
@@ -277,7 +278,7 @@ func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backup
 		sum := hex.EncodeToString(h.Sum(nil))
 		if wantSHA != "" && sum != wantSHA {
 			return false, failure("couldn't download the backup: one of its pictures isn't the picture HOPS recorded "+
-				"(its file was changed). Run Check database on Settings › Database, then click "+database.DownloadButton+
+				"(its file was changed). Run Check database on Settings › Database, then click "+dbcheck.DownloadButton+
 				" on its row again", "adding "+entry, errors.New("fingerprint "+sum))
 		}
 		man.Files = append(man.Files, ArchiveFile{Path: entry, Size: n, SHA256: sum})
@@ -830,7 +831,7 @@ func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 		err = uploadedCheckFails()
 	}
 	if err != nil {
-		if database.MeansDamage(err) {
+		if dbcheck.MeansDamage(err) {
 			return "", &NotUsableBackup{Why: "this file is not a HOPS backup, or it is damaged", Err: err}
 		}
 		// The check couldn't run (busy, the disk): couldn't check, never "damaged" (R2; 3.6b review S11).

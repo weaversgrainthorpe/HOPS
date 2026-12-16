@@ -36,25 +36,6 @@ const (
 	stagedImagesDir = ".images"
 )
 
-// Problem kinds for images and the attic.
-const (
-	// ProblemAtticBlocked: a backup (or the live DB) couldn't be read, so the
-	// attic sweep deleted nothing. Sticky; cleared by the next sweep that works.
-	ProblemAtticBlocked = "attic-blocked"
-	// ProblemAtticDeleteFailed: unreferenced attic files couldn't be removed.
-	// Sticky; cleared by the next sweep that removes everything it should.
-	ProblemAtticDeleteFailed = "attic-delete-failed"
-	// ProblemAtticLarge: the attic is bigger than AtticLargeBytes. Sticky
-	// while it is.
-	ProblemAtticLarge = "attic-large"
-	// ProblemRestoreImages: after a restore, images the restored data uses are
-	// missing, or couldn't be installed. Dismissible; kept across restarts.
-	ProblemRestoreImages = "restore-images"
-	// ProblemAtticIndexRebuilt: the attic index was missing or damaged and was
-	// rebuilt from the backups' records. Dismissible; kept across restarts.
-	ProblemAtticIndexRebuilt = "attic-index-rebuilt"
-)
-
 // ImageKinds are the two kinds of uploaded image, as folder names.
 var ImageKinds = []string{"icons", "backgrounds"}
 

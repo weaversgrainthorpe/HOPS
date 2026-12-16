@@ -15,7 +15,7 @@ import (
 	"modernc.org/sqlite"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
@@ -23,7 +23,7 @@ import (
 
 // Check database on the new tables (design §4.7; phase 3.6d): what the database can't know by itself, in the parts
 // Settings › Database shows, each with its own state and counts (the answer keeps the page's shape:
-// database.CheckResult, one set of wire types and generated lists):
+// dbcheck.CheckResult, one set of wire types and generated lists):
 //
 //  1. the file: SQLite's quick_check, or integrity_check for the full check, and its size;
 //  2. the tables: every table of this HOPS's schema is there;
@@ -58,7 +58,7 @@ type DatabaseCheck struct {
 	// Backups: the backups part runs (Check database); nil leaves it out.
 	Backups *BackupService
 	Full    bool   // integrity_check rather than quick_check
-	Trigger string // one of database.CheckTriggers
+	Trigger string // one of dbcheck.CheckTriggers
 	// NotUpgraded: HOPS's data isn't in this version's form (the upgrade at start failed), so nothing is checked and
 	// every part says why.
 	NotUpgraded bool
@@ -74,22 +74,22 @@ type checkRun struct {
 	ctx     context.Context
 	parent  context.Context // the backups part's (it has no time limit of its own, as Check database's always had)
 	timeout time.Duration
-	res     *database.CheckResult
+	res     *dbcheck.CheckResult
 	busy    bool
 }
 
-func (c *checkRun) emit(f database.CheckFinding) {
+func (c *checkRun) emit(f dbcheck.CheckFinding) {
 	c.res.Count++
 	if len(c.res.Findings) < maxCheckFindings {
 		c.res.Findings = append(c.res.Findings, f)
 	}
 }
 
-func (c *checkRun) emitFor(p *database.CheckPart) func(database.CheckFinding) {
-	return func(f database.CheckFinding) {
+func (c *checkRun) emitFor(p *dbcheck.CheckPart) func(dbcheck.CheckFinding) {
+	return func(f dbcheck.CheckFinding) {
 		p.Problems++
-		if p.State == database.PartOK {
-			p.State = database.PartProblems
+		if p.State == dbcheck.PartOK {
+			p.State = dbcheck.PartProblems
 		}
 		c.emit(f)
 	}
@@ -98,13 +98,13 @@ func (c *checkRun) emitFor(p *database.CheckPart) func(database.CheckFinding) {
 // damaged records the file as damaged, once; SQLite's own report goes to HOPS's log (no Details on screen: owner,
 // 2026-12-08).
 func (c *checkRun) damaged(reason, detail string) {
-	if c.res.Physical == database.PhysicalDamaged {
+	if c.res.Physical == dbcheck.PhysicalDamaged {
 		return
 	}
-	c.res.Physical = database.PhysicalDamaged
+	c.res.Physical = dbcheck.PhysicalDamaged
 	c.res.DamagedReason = reason
 	slog.Error("database check: what SQLite reports about the damage", "component", "backup", "reason", reason, "detail", detail)
-	c.emit(database.CheckFinding{Kind: database.FindingDamaged, Text: sentenceOf(reason)})
+	c.emit(dbcheck.CheckFinding{Kind: dbcheck.FindingDamaged, Text: sentenceOf(reason)})
 }
 
 // checkFailure is what an error from reading the database means for the check.
@@ -130,7 +130,7 @@ func classifyCheckErr(ctx context.Context, err error) checkFailure {
 			return checkFailBusy
 		}
 	}
-	if database.MeansDamage(err) {
+	if dbcheck.MeansDamage(err) {
 		return checkFailDamaged
 	}
 	s := strings.ToLower(err.Error())
@@ -175,7 +175,7 @@ func (c *checkRun) couldnt(err error) (why, words string) {
 
 // partFailed records that part p couldn't run (words: its name in the Unchecked list), or, when SQLite calls the
 // error damage, that it found the file damaged (it stopped the part's read).
-func (c *checkRun) partFailed(p *database.CheckPart, words string, err error) {
+func (c *checkRun) partFailed(p *dbcheck.CheckPart, words string, err error) {
 	detail := err.Error()
 	var f *Failure
 	if errors.As(err, &f) { // its Error is its plain words: the technical side is its Detail (review 3.6d-fixes E1)
@@ -183,9 +183,9 @@ func (c *checkRun) partFailed(p *database.CheckPart, words string, err error) {
 	}
 	slog.Warn("database check: a part couldn't run", "component", "backup", "part", words, "error", detail)
 	if classifyCheckErr(c.ctx, err) == checkFailDamaged {
-		was := c.res.Physical == database.PhysicalDamaged
+		was := c.res.Physical == dbcheck.PhysicalDamaged
 		c.damaged("part of the database file can't be read", err.Error())
-		p.State, p.Damaged, p.Stopped = database.PartProblems, true, true
+		p.State, p.Damaged, p.Stopped = dbcheck.PartProblems, true, true
 		if !was {
 			p.Problems++
 		}
@@ -193,87 +193,87 @@ func (c *checkRun) partFailed(p *database.CheckPart, words string, err error) {
 	}
 	kind, why := c.couldnt(err)
 	c.res.Unchecked = append(c.res.Unchecked, words+": "+why)
-	c.res.UncheckedFacts = append(c.res.UncheckedFacts, database.UncheckedFact{Part: p.Part, Why: kind, Detail: detail})
-	p.State, p.Reason = database.PartCouldnt, why
+	c.res.UncheckedFacts = append(c.res.UncheckedFacts, dbcheck.UncheckedFact{Part: p.Part, Why: kind, Detail: detail})
+	p.State, p.Reason = dbcheck.PartCouldnt, why
 }
 
 func checkOutcome(c *checkRun) string {
 	switch {
-	case c.res.Physical == database.PhysicalDamaged:
-		return database.CheckDamaged
+	case c.res.Physical == dbcheck.PhysicalDamaged:
+		return dbcheck.CheckDamaged
 	case len(c.res.Unchecked) > 0 && c.busy:
-		return database.CheckBusy
+		return dbcheck.CheckBusy
 	case len(c.res.Unchecked) > 0:
-		return database.CheckFailed
+		return dbcheck.CheckFailed
 	case c.res.Count > 0:
-		return database.CheckProblems
+		return dbcheck.CheckProblems
 	}
-	return database.CheckOK
+	return dbcheck.CheckOK
 }
 
 // Run runs the check and returns its result. It never returns "no problems" for a part it couldn't run.
-func (dc DatabaseCheck) Run(parent context.Context) (res database.CheckResult) {
+func (dc DatabaseCheck) Run(parent context.Context) (res dbcheck.CheckResult) {
 	start := time.Now()
-	res = database.CheckResult{Full: dc.Full, Trigger: dc.Trigger, StartedAt: start.UTC(), Physical: database.PhysicalUnchecked,
-		Findings: []database.CheckFinding{}}
-	timeout := database.QuickCheckTimeout
+	res = dbcheck.CheckResult{Full: dc.Full, Trigger: dc.Trigger, StartedAt: start.UTC(), Physical: dbcheck.PhysicalUnchecked,
+		Findings: []dbcheck.CheckFinding{}}
+	timeout := dbcheck.QuickCheckTimeout
 	if dc.Full {
-		timeout = database.FullCheckTimeout
+		timeout = dbcheck.FullCheckTimeout
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	c := &checkRun{ctx: ctx, parent: parent, timeout: timeout, res: &res}
-	of := len(database.CheckParts)
+	of := len(dbcheck.CheckParts)
 	if dc.Backups != nil {
 		of += 2 // the outside pictures, then the backups
 	}
-	file := &database.CheckPart{Part: database.PartFile, State: database.PartOK}
-	tables := &database.CheckPart{Part: database.PartTables, State: database.PartOK}
-	links := &database.CheckPart{Part: database.PartLinks, State: database.PartOK}
-	data := &database.CheckPart{Part: database.PartData, State: database.PartOK}
-	var extra []database.CheckPart
+	file := &dbcheck.CheckPart{Part: dbcheck.PartFile, State: dbcheck.PartOK}
+	tables := &dbcheck.CheckPart{Part: dbcheck.PartTables, State: dbcheck.PartOK}
+	links := &dbcheck.CheckPart{Part: dbcheck.PartLinks, State: dbcheck.PartOK}
+	data := &dbcheck.CheckPart{Part: dbcheck.PartData, State: dbcheck.PartOK}
+	var extra []dbcheck.CheckPart
 	begin := func(n int, name string) {
 		if dc.OnPart != nil {
 			dc.OnPart(n, of, name)
 		}
 	}
 	defer func() {
-		res.Parts = append([]database.CheckPart{*file, *tables, *links, *data}, extra...)
+		res.Parts = append([]dbcheck.CheckPart{*file, *tables, *links, *data}, extra...)
 		res.CheckedAt = time.Now().UTC()
 		res.TookMs = time.Since(start).Milliseconds()
 		res.Outcome = checkOutcome(c)
 		slog.Info("database check", "component", "backup", "trigger", dc.Trigger, "full", dc.Full, "outcome", res.Outcome,
 			"problems", res.Count, "took_ms", res.TookMs)
 	}()
-	notRun := func(why string, parts ...*database.CheckPart) {
+	notRun := func(why string, parts ...*dbcheck.CheckPart) {
 		for _, p := range parts {
-			p.State, p.Reason = database.PartCouldnt, why
+			p.State, p.Reason = dbcheck.PartCouldnt, why
 		}
 	}
 	if dc.NotUpgraded {
 		res.Unchecked = append(res.Unchecked, checkPartFile+": "+dataNotUpgraded)
-		res.UncheckedFacts = append(res.UncheckedFacts, database.UncheckedFact{Part: database.PartFile, Why: CheckWhyNotUpgraded})
+		res.UncheckedFacts = append(res.UncheckedFacts, dbcheck.UncheckedFact{Part: dbcheck.PartFile, Why: CheckWhyNotUpgraded})
 		notRun(dataNotUpgraded, file, tables, links, data)
 		if dc.Backups != nil {
-			extra = []database.CheckPart{{Part: database.PartOutside, State: database.PartCouldnt, Reason: dataNotUpgraded},
-				{Part: database.PartBackups, State: database.PartCouldnt, Reason: dataNotUpgraded}}
+			extra = []dbcheck.CheckPart{{Part: dbcheck.PartOutside, State: dbcheck.PartCouldnt, Reason: dataNotUpgraded},
+				{Part: dbcheck.PartBackups, State: dbcheck.PartCouldnt, Reason: dataNotUpgraded}}
 		}
 		return res
 	}
 
-	begin(1, database.PartFile)
+	begin(1, dbcheck.PartFile)
 	q, closeQ, err := readOnlyConn(ctx, dc.DB)
 	if err != nil {
 		c.partFailed(file, checkPartFile, err)
-		if res.Physical == database.PhysicalDamaged {
-			for _, p := range []*database.CheckPart{tables, links, data} {
-				p.State = database.PartSkipped
+		if res.Physical == dbcheck.PhysicalDamaged {
+			for _, p := range []*dbcheck.CheckPart{tables, links, data} {
+				p.State = dbcheck.PartSkipped
 			}
 		} else {
 			notRun(checkNotTried, tables, links, data)
 			res.Unchecked = append(res.Unchecked, checkPartLinks+": not checked", checkPartData+": not checked")
-			res.UncheckedFacts = append(res.UncheckedFacts, database.UncheckedFact{Part: database.PartLinks, Why: CheckWhyNotTried},
-				database.UncheckedFact{Part: database.PartData, Why: CheckWhyNotTried})
+			res.UncheckedFacts = append(res.UncheckedFacts, dbcheck.UncheckedFact{Part: dbcheck.PartLinks, Why: CheckWhyNotTried},
+				dbcheck.UncheckedFact{Part: dbcheck.PartData, Why: CheckWhyNotTried})
 		}
 		extra = dc.extraParts(c)
 		return res
@@ -286,39 +286,39 @@ func (dc DatabaseCheck) Run(parent context.Context) (res database.CheckResult) {
 	switch {
 	case err != nil:
 		c.partFailed(file, checkPartFile, err)
-		if res.Physical == database.PhysicalDamaged {
-			tables.State = database.PartSkipped
+		if res.Physical == dbcheck.PhysicalDamaged {
+			tables.State = dbcheck.PartSkipped
 		} else {
 			notRun(checkNotTried, tables)
 		}
 	case !sound:
 		c.damaged("part of the database file can't be read correctly", strings.Join(detail, "\n"))
-		file.State, file.Damaged, file.Problems = database.PartProblems, true, 1
-		tables.State = database.PartSkipped
+		file.State, file.Damaged, file.Problems = dbcheck.PartProblems, true, 1
+		tables.State = dbcheck.PartSkipped
 	default:
 		// 2. The tables.
-		begin(2, database.PartTables)
+		begin(2, dbcheck.PartTables)
 		dc.checkTables(ctx, c, q, tables)
 	}
 	// A damaged file: the rest still runs for the full check (the whole list), not for a quick one.
-	if res.Physical == database.PhysicalDamaged && !dc.Full {
+	if res.Physical == dbcheck.PhysicalDamaged && !dc.Full {
 		res.Skipped = append(res.Skipped, checkPartLinks, checkPartData)
-		links.State, data.State = database.PartSkipped, database.PartSkipped
+		links.State, data.State = dbcheck.PartSkipped, dbcheck.PartSkipped
 		extra = dc.extraParts(c)
 		return res
 	}
 
 	// 3. The links between records.
-	begin(3, database.PartLinks)
+	begin(3, dbcheck.PartLinks)
 	links.LinkKinds = linkKinds(ctx, q)
 	if err := foreignKeyCheck(ctx, q, c.emitFor(links)); err != nil {
 		c.partFailed(links, checkPartLinks, err)
 	}
 
 	// 4. Your saved data.
-	begin(4, database.PartData)
+	begin(4, dbcheck.PartData)
 	res.DataChecked = true
-	counts := &database.DataCounts{}
+	counts := &dbcheck.DataCounts{}
 	err = dc.checkData(ctx, q, c.emitFor(data), counts)
 	if counts.Read {
 		data.Counts = counts
@@ -328,7 +328,7 @@ func (dc DatabaseCheck) Run(parent context.Context) (res database.CheckResult) {
 		c.partFailed(data, checkPartData, err)
 	}
 	if dc.Backups != nil {
-		begin(5, database.PartOutside)
+		begin(5, dbcheck.PartOutside)
 	}
 	extra = dc.extraParts(c)
 	return res
@@ -336,17 +336,17 @@ func (dc DatabaseCheck) Run(parent context.Context) (res database.CheckResult) {
 
 // extraParts are Check database's two more parts (none for the start check): the outside pictures, then the
 // backups.
-func (dc DatabaseCheck) extraParts(c *checkRun) []database.CheckPart {
+func (dc DatabaseCheck) extraParts(c *checkRun) []dbcheck.CheckPart {
 	if dc.Backups == nil {
 		return nil
 	}
 	// The new tables hold only HOPS's own pictures: an icon or a background is a built-in's key or a picture
 	// file of HOPS's own, and there is no column for an address (design §2.13). So none is ever found.
-	outside := database.CheckPart{Part: database.PartOutside, State: database.PartOK, Outside: []any{}}
+	outside := dbcheck.CheckPart{Part: dbcheck.PartOutside, State: dbcheck.PartOK, Outside: []any{}}
 	if dc.OnPart != nil {
-		dc.OnPart(len(database.CheckParts)+2, len(database.CheckParts)+2, database.PartBackups)
+		dc.OnPart(len(dbcheck.CheckParts)+2, len(dbcheck.CheckParts)+2, dbcheck.PartBackups)
 	}
-	return []database.CheckPart{outside, dc.Backups.checkBackupFiles(c.parent)}
+	return []dbcheck.CheckPart{outside, dc.Backups.checkBackupFiles(c.parent)}
 }
 
 // readOnlyConn is what the check reads through: a read-only connection of its own to db's file (a long check never
@@ -430,7 +430,7 @@ func physicalCheck(ctx context.Context, q querier, full bool) (sound bool, detai
 }
 
 // checkTables: every table of this HOPS's schema is there; one missing is damage.
-func (dc DatabaseCheck) checkTables(ctx context.Context, c *checkRun, q *sql.DB, p *database.CheckPart) {
+func (dc DatabaseCheck) checkTables(ctx context.Context, c *checkRun, q *sql.DB, p *dbcheck.CheckPart) {
 	schema, err := Schema()
 	if err != nil {
 		c.partFailed(p, checkPartFile, err)
@@ -462,10 +462,10 @@ func (dc DatabaseCheck) checkTables(ctx context.Context, c *checkRun, q *sql.DB,
 	p.Required, p.RequiredFound, p.InFile = &required, &found, &inFile
 	if len(missing) > 0 {
 		c.damaged("part of what HOPS keeps in its database is missing", "missing tables: "+strings.Join(missing, ", "))
-		p.State, p.Damaged, p.Problems = database.PartProblems, true, len(missing)
+		p.State, p.Damaged, p.Problems = dbcheck.PartProblems, true, len(missing)
 		return
 	}
-	c.res.Physical = database.PhysicalSound
+	c.res.Physical = dbcheck.PhysicalSound
 }
 
 // linkKinds is how many kinds of link foreign_key_check checks (nil: not counted; logged).
@@ -481,7 +481,7 @@ func linkKinds(ctx context.Context, q querier) *int {
 
 // foreignKeyCheck streams foreign_key_check and emits one finding per pair of lists with broken links. The database
 // refuses a broken link itself, so one is only there if HOPS's database was changed outside HOPS.
-func foreignKeyCheck(ctx context.Context, q querier, emit func(database.CheckFinding)) error {
+func foreignKeyCheck(ctx context.Context, q querier, emit func(dbcheck.CheckFinding)) error {
 	type pair struct{ table, parent string }
 	counts := map[pair]int{}
 	var order []pair
@@ -506,7 +506,7 @@ func foreignKeyCheck(ctx context.Context, q querier, emit func(database.CheckFin
 		// HOPS's own names of the two lists go to its log only (no Details on screen: owner, 2026-12-08).
 		slog.Warn("database check: records linked to ones that aren't there", "component", "backup",
 			"lists", fmt.Sprintf("%q linked to %q", p.table, p.parent), "count", counts[p])
-		emit(database.CheckFinding{Kind: database.FindingLink, Text: brokenLinkText(counts[p])})
+		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingLink, Text: brokenLinkText(counts[p])})
 	}
 	return nil
 }
@@ -515,7 +515,7 @@ func foreignKeyCheck(ctx context.Context, q querier, emit func(database.CheckFin
 // do (review 3.6c list r6, R6-5's words, kept).
 func brokenLinkText(n int) string {
 	const next = " HOPS changed nothing. If something you made is missing or wrong, restore a backup made before this " +
-		"check: on Settings › Backups, click " + database.RestoreButton + " on its row. Otherwise there is nothing to do."
+		"check: on Settings › Backups, click " + dbcheck.RestoreButton + " on its row. Otherwise there is nothing to do."
 	if n == 1 {
 		return "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows." + next
 	}
@@ -526,7 +526,7 @@ func brokenLinkText(n int) string {
 // checkData is the saved-data part: every dashboard, the tiles and folders on none, and the pictures. counts is
 // filled in as it goes (Read once the list of dashboards is read). An error: it couldn't finish (never "no
 // problems").
-func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(database.CheckFinding), counts *database.DataCounts) error {
+func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbcheck.CheckFinding), counts *dbcheck.DataCounts) error {
 	var ids []string
 	if err := eachRow(ctx, q, `SELECT id FROM dashboards ORDER BY position`, func(s scanner) error {
 		var id string
@@ -560,7 +560,7 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(data
 		case errors.As(err, &f) && f.Err == nil:
 			// Stored incomplete (an item without its kind's row): the dashboard is damaged, and that is the finding.
 			slog.Warn("database check: a dashboard can't be read whole", "component", "backup", "detail", f.Technical)
-			emit(database.CheckFinding{Kind: database.FindingData, Text: sentenceOf(f.What)})
+			emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: sentenceOf(f.What)})
 			counts.Dashboards++
 			continue
 		case err != nil:
@@ -581,16 +581,16 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(data
 		return err
 	}
 	for _, p := range pc.Missing {
-		emit(database.CheckFinding{Kind: database.FindingData, Text: sentenceOf(p.Plain(true))})
+		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: sentenceOf(p.Plain(true))})
 	}
 	for _, p := range pc.WrongContent {
-		emit(database.CheckFinding{Kind: database.FindingData, Text: sentenceOf(p.Plain(false))})
+		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: sentenceOf(p.Plain(false))})
 	}
 	for _, u := range pc.UnknownKeys {
-		emit(database.CheckFinding{Kind: database.FindingData, Text: sentenceOf(u.Plain())})
+		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: sentenceOf(u.Plain())})
 	}
 	for _, name := range pc.NoRow {
-		emit(database.CheckFinding{Kind: database.FindingData, Text: fmt.Sprintf("HOPS's pictures folder holds a file nothing "+
+		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: fmt.Sprintf("HOPS's pictures folder holds a file nothing "+
 			"uses: %q. HOPS couldn't delete it when it stopped being used. It does no harm; to free its room, delete it "+
 			"on Settings › Backups.", name)})
 	}
@@ -599,7 +599,7 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(data
 
 // dashboard runs a save's checks on d as it is stored (what is stored may stay so while unchanged, as a save of it
 // unchanged allows), finds its link tiles with no address, and counts what it holds.
-func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(database.CheckFinding), counts *database.DataCounts, use func(string)) {
+func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(dbcheck.CheckFinding), counts *dbcheck.DataCounts, use func(string)) {
 	dash := UsePlace{Kind: UseDashboard, ID: d.ID, Name: d.Name, DashboardID: d.ID, DashboardPath: d.Path, Dashboard: d.Name}
 	if err := checkDashboardWith(d, TabFolderBoxes(d), keptIn(d)); err != nil {
 		var r *Refusal
@@ -609,12 +609,12 @@ func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(database.CheckFinding)
 					slog.Warn("database check: a dashboard a save would refuse", "component", "backup", "detail", p.Detail)
 				}
 				place := dash
-				emit(database.CheckFinding{Kind: database.FindingData, Place: place, Text: "This dashboard couldn't be saved " +
+				emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: place, Text: "This dashboard couldn't be saved " +
 					"as it is now. A save says: " + strings.TrimSuffix(p.Where+": "+p.Rule, ".") + "."})
 			}
 		} else {
 			slog.Warn("database check: a dashboard's check couldn't run", "component", "backup", "error", err)
-			emit(database.CheckFinding{Kind: database.FindingData, Place: dash, Text: "HOPS couldn't check this dashboard as a " +
+			emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: dash, Text: "HOPS couldn't check this dashboard as a " +
 				"save would. " + plainerr.LogsHaveReason + "."})
 		}
 	}
@@ -658,7 +658,7 @@ func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(database.CheckFinding)
 				place.FolderIDs = append(place.FolderIDs, f.ID)
 				place.Folders = append(place.Folders, f.Name)
 			}
-			emit(database.CheckFinding{Kind: database.FindingData, Place: place, Text: "This tile has no address, so " +
+			emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: place, Text: "This tile has no address, so " +
 				"clicking it opens nothing, and its Edit… dialog won't save it without one. Give it an address (Edit…), or delete it."})
 		}
 	})
@@ -667,7 +667,7 @@ func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(database.CheckFinding)
 // orphans finds the tiles and folders that are on no dashboard: each has a folder for its parent, so only a folder
 // inside itself (directly or through others) can leave them there. The database can't refuse that by itself (owner,
 // 2026-12-01: "highlight issues if found during check/repair").
-func orphans(ctx context.Context, q querier, emit func(database.CheckFinding)) error {
+func orphans(ctx context.Context, q querier, emit func(dbcheck.CheckFinding)) error {
 	var n int
 	if err := q.QueryRowContext(ctx, `WITH RECURSIVE reach(id) AS (
   SELECT id FROM items WHERE tab_id IS NOT NULL
@@ -700,9 +700,9 @@ SELECT id FROM items WHERE id NOT IN (SELECT id FROM reach) ORDER BY id LIMIT 20
 	if n == 1 {
 		what = "1 tile or folder HOPS keeps is on no dashboard"
 	}
-	emit(database.CheckFinding{Kind: database.FindingData, Text: what + ", because a folder is stored inside itself, so " +
+	emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: what + ", because a folder is stored inside itself, so " +
 		"HOPS can't show " + plural(n, "it", "them") + ". HOPS changed nothing. If something you made is missing, restore a " +
-		"backup made before this check: on Settings › Backups, click " + database.RestoreButton + " on its row. Otherwise " +
+		"backup made before this check: on Settings › Backups, click " + dbcheck.RestoreButton + " on its row. Otherwise " +
 		"there is nothing to do."})
 	return nil
 }

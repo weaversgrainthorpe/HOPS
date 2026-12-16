@@ -4,14 +4,9 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
-
-// PartOutside is Check database's outside-pictures part (Task 195): any icon or background picture
-// still at an outside address (put in by hand, say: HOPS copies them in or removes them only when old
-// data arrives). It runs with Check database only, before the backups part. "None found" and "couldn't
-// check" are different states, never one.
-const PartOutside = "outside"
 
 // MaxOutsideListed bounds how many outside pictures the part lists (it counts every one).
 const MaxOutsideListed = 200
@@ -35,20 +30,20 @@ func (bm *BackupManager) outsideChecker() OutsideChecker {
 
 // checkOutsidePictures is the part: ok (none found), problems (Problems found, listed in Outside), or
 // couldn't check (Reason).
-func checkOutsidePictures(ctx context.Context, fn OutsideChecker) CheckPart {
-	part := CheckPart{Part: PartOutside, State: PartOK}
+func checkOutsidePictures(ctx context.Context, fn OutsideChecker) dbcheck.CheckPart {
+	part := dbcheck.CheckPart{Part: dbcheck.PartOutside, State: dbcheck.PartOK}
 	if fn == nil {
-		part.State, part.Reason = PartCouldnt, "HOPS was still starting"
+		part.State, part.Reason = dbcheck.PartCouldnt, "HOPS was still starting"
 		return part
 	}
 	listed, total, err := fn(ctx)
 	if err != nil {
 		slog.Error("database check: couldn't look for pictures at other sites' addresses", "component", "backup", "error", err)
-		part.State, part.Reason = PartCouldnt, "HOPS couldn't look for them: "+plainerr.Reason(err)
+		part.State, part.Reason = dbcheck.PartCouldnt, "HOPS couldn't look for them: "+plainerr.Reason(err)
 		return part
 	}
 	if total > 0 {
-		part.State, part.Problems = PartProblems, total
+		part.State, part.Problems = dbcheck.PartProblems, total
 		if len(listed) > MaxOutsideListed {
 			listed = listed[:MaxOutsideListed]
 		}

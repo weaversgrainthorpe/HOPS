@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 )
@@ -197,19 +198,19 @@ func TestDismissibleNoticesPersist(t *testing.T) {
 	// "Restart": a fresh manager for the same DB loads them.
 	again := NewBackupManager(dbPath)
 	k := kinds(again)
-	if _, ok := k[ProblemRestoreRecovered]; !ok {
+	if _, ok := k[dbcheck.ProblemRestoreRecovered]; !ok {
 		t.Fatalf("restore-recovered notice lost on restart: %+v", k)
 	}
-	if _, ok := k[ProblemRestoreFailed]; !ok {
+	if _, ok := k[dbcheck.ProblemRestoreFailed]; !ok {
 		t.Fatalf("restore-failed notice lost on restart: %+v", k)
 	}
-	if !again.DismissProblem(ProblemRestoreRecovered) || !again.DismissProblem(ProblemRestoreFailed) {
+	if !again.DismissProblem(dbcheck.ProblemRestoreRecovered) || !again.DismissProblem(dbcheck.ProblemRestoreFailed) {
 		t.Fatal("dismiss reported nothing")
 	}
 	if k := kinds(NewBackupManager(dbPath)); len(k) != 0 {
 		t.Fatalf("dismissed notices came back after a restart: %+v", k)
 	}
-	if again.DismissProblem(ProblemBackupFailed) {
+	if again.DismissProblem(dbcheck.ProblemBackupFailed) {
 		t.Fatal("a backup failure is not dismissible")
 	}
 }
@@ -251,7 +252,7 @@ func TestOldCeilingNoticeCarriedAcrossUntilDismissed(t *testing.T) {
 	again := NewBackupManager(dbPath)
 	var found *BackupProblem
 	for _, p := range again.Problems() {
-		if p.Kind == ProblemCeilingDeleted {
+		if p.Kind == dbcheck.ProblemCeilingDeleted {
 			p := p
 			found = &p
 		}
@@ -259,11 +260,11 @@ func TestOldCeilingNoticeCarriedAcrossUntilDismissed(t *testing.T) {
 	if found == nil || !strings.Contains(found.Reason, "HOPS deleted 3 automatic backups") {
 		t.Fatalf("the 3.1 report must be carried across: %+v", again.Problems())
 	}
-	if !again.DismissProblem(ProblemCeilingDeleted) {
+	if !again.DismissProblem(dbcheck.ProblemCeilingDeleted) {
 		t.Fatal("it must be dismissible")
 	}
 	for _, p := range NewBackupManager(dbPath).Problems() {
-		if p.Kind == ProblemCeilingDeleted {
+		if p.Kind == dbcheck.ProblemCeilingDeleted {
 			t.Fatal("a dismissal must be kept across a restart")
 		}
 	}

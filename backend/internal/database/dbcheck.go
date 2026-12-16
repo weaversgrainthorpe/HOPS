@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"modernc.org/sqlite"
-
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -47,57 +47,6 @@ import (
 // couldn't run changes nothing about backups: they are made and cleaned up as
 // usual, and marked (owner, Task 172: "Same rule, always").
 
-// Finding kinds.
-const (
-	FindingDamaged = "damaged" // the file itself
-	FindingLink    = "link"    // a record points at one that isn't there
-	FindingData    = "data"    // HOPS's own data fails its checks
-)
-
-// Check outcomes.
-const (
-	CheckOK       = "ok"       // every part ran and found nothing
-	CheckProblems = "problems" // the file is sound; links or data have problems
-	CheckDamaged  = "damaged"  // the file is damaged
-	CheckBusy     = "busy"     // a part couldn't run: the database was busy or it took too long
-	CheckFailed   = "failed"   // a part couldn't run: another error
-)
-
-// When a check ran.
-const (
-	CheckAtStart      = "start"
-	CheckBeforeBackup = "backup"
-	CheckByButton     = "button"
-	// CheckAfterSave: after a save, while problems are on record, so a fixed
-	// one's notice goes at once (review M3).
-	CheckAfterSave = "save"
-)
-
-// Problem kinds the check records (shown as notices, like the backup ones).
-const (
-	// ProblemDatabaseDamaged: the file is damaged. Not dismissible; kept
-	// across restarts (backups/.notices.json) until a check finds it sound.
-	ProblemDatabaseDamaged = "database-damaged"
-	// ProblemDatabaseProblems: links or data have problems (Count of them).
-	ProblemDatabaseProblems = "database-problems"
-	// ProblemDatabaseUnchecked: the last check couldn't run in full.
-	ProblemDatabaseUnchecked = "database-unchecked"
-	// ProblemBackupRefused: a backup wasn't made because the file is damaged.
-	ProblemBackupRefused = "backup-refused-damaged"
-	// ProblemDamagedCopyKept: a damaged database was kept aside before a
-	// restore or a factory reset. Dismissible; kept across restarts.
-	ProblemDamagedCopyKept = "damaged-copy-kept"
-	// ProblemOverNumber: the backups couldn't be counted, so the clean-up
-	// deleted none (Task 172; since Task 187 pinned backups don't count, so
-	// they can no longer fill the number).
-	ProblemOverNumber = "over-number"
-	// ProblemMarkUnwritten: a "made without a check" mark couldn't be written. Dismissible.
-	ProblemMarkUnwritten = "mark-unwritten"
-	// ProblemBackupSkippedBusy: the backup before a save wasn't made because
-	// another backup was still running after SaveBackupWait.
-	ProblemBackupSkippedBusy = "backup-skipped-busy"
-)
-
 // maxKeptFindings bounds the findings a result keeps (the rest are counted):
 // a big list is never held in memory (Pi Zero).
 const maxKeptFindings = 200
@@ -105,161 +54,10 @@ const maxKeptFindings = 200
 // maxDetailRows bounds how much of SQLite's own report a damaged finding keeps.
 const maxDetailRows = 20
 
-// How long each check may take before it is "couldn't finish" (variables so
-// tests can shorten them).
-var (
-	QuickCheckTimeout  = 2 * time.Minute
-	FullCheckTimeout   = 10 * time.Minute
-	BackupCheckTimeout = 30 * time.Second
-)
-
-// CheckFinding is one problem the check found, in plain words.
-type CheckFinding struct {
-	Kind string `json:"kind"`
-	// Text says what is wrong, in plain words.
-	Text string `json:"text"`
-	// Place is where it is (a dashboard, tab, folder or tile, by name and
-	// id), for Locate and Edit…: set by the data checker.
-	Place any `json:"place,omitempty"`
-}
-
-// CheckResult is one run of the check.
-type CheckResult struct {
-	Outcome string `json:"outcome"`
-	// Full: integrity_check (Check database) rather than quick_check.
-	Full    bool   `json:"full"`
-	Trigger string `json:"trigger"`
-	// StartedAt and CheckedAt are UTC (RFC 3339, ending in Z).
-	StartedAt time.Time `json:"startedAt"`
-	CheckedAt time.Time `json:"checkedAt"`
-	TookMs    int64     `json:"tookMs"`
-	// Physical is PhysicalSound, PhysicalDamaged or PhysicalUnchecked.
-	Physical string `json:"physical"`
-	// DamagedReason is the damage in plain words, for the old manager's health record (HOPS's own; never sent: the page
-	// says "HOPS's database is damaged" in its own words, round 29).
-	DamagedReason string `json:"-"`
-	// Count is every problem found; Findings the first maxKeptFindings.
-	Count    int            `json:"count"`
-	Findings []CheckFinding `json:"findings"`
-	// Unchecked names each part that couldn't run, with why, in plain words.
-	Unchecked []string `json:"unchecked,omitempty"`
-	// UncheckedFacts are Unchecked as facts, for the report of a start that upgraded the data or applied a restore
-	// (review 3.6d D2: typed, worded when shown, the raw words only as the line's technical side): HOPS's own, never
-	// sent.
-	UncheckedFacts []UncheckedFact `json:"-"`
-	// Skipped names the parts not run because the file is damaged: that is
-	// "damaged", never "couldn't check" (review I2).
-	Skipped []string `json:"skipped,omitempty"`
-	// DataChecked: HOPS's own data was checked (it isn't before the data
-	// checker is installed, e.g. the backup taken before a start-up conversion).
-	DataChecked bool `json:"dataChecked"`
-	// Parts is what was checked, part by part, in the order they run: always
-	// all four (file, tables, links, data), each with its own state (Task 178).
-	Parts []CheckPart `json:"parts"`
-}
-
-// UncheckedFact is a part the check couldn't run: which (a CheckPart name), why (a kind the store words), and the raw
-// technical words (logged, never shown).
-type UncheckedFact struct {
-	Part, Why, Detail string
-}
-
-// The check's parts (Task 178), as CheckPart.Part names them.
-const (
-	PartFile   = "file"   // quick_check, or integrity_check for the full check
-	PartTables = "tables" // the tables every HOPS database has
-	PartLinks  = "links"  // foreign_key_check
-	PartData   = "data"   // HOPS's own data (the data checker)
-)
-
-// A part's state.
-const (
-	PartOK       = "ok"       // it ran and found nothing
-	PartProblems = "problems" // it ran and found Problems
-	PartCouldnt  = "couldnt"  // it couldn't run (Reason says why)
-	PartSkipped  = "skipped"  // not run, because the file is damaged
-)
-
-// CheckPart is one part of a check: its state and what it counted. A count
-// that wasn't taken is absent, never 0.
-type CheckPart struct {
-	Part  string `json:"part"`
-	State string `json:"state"`
-	// Reason is why it couldn't run, in plain words (couldnt only).
-	Reason string `json:"reason,omitempty"`
-	// Problems is how many problems it found (each one is a finding).
-	Problems int `json:"problems"`
-	// Damaged: what it found is damage to the file (said in the damage box).
-	Damaged bool `json:"damaged,omitempty"`
-	// Stopped: the damage came as an error that stopped the part's read, so
-	// it didn't read to the end (and counted nothing).
-	Stopped bool `json:"stopped,omitempty"`
-	// SizeBytes is the database's size (file).
-	SizeBytes *int64 `json:"sizeBytes,omitempty"`
-	// Required is how many tables every HOPS database must have, RequiredFound
-	// how many of them are there, InFile how many tables the file holds (tables).
-	Required      *int `json:"required,omitempty"`
-	RequiredFound *int `json:"requiredFound,omitempty"`
-	InFile        *int `json:"inFile,omitempty"`
-	// LinkKinds is how many kinds of link (one list's records pointing at
-	// another's) were checked (links).
-	LinkKinds *int `json:"linkKinds,omitempty"`
-	// Counts is what the data checker walked (data), when it read the document.
-	Counts *DataCounts `json:"counts,omitempty"`
-	// BackupsChecked is how many backup files were checked (backups, Task 187);
-	// Problems is how many of them are damaged.
-	BackupsChecked *int `json:"backupsChecked,omitempty"`
-	// UncheckedBackups are the backup files the backups part couldn't check,
-	// each with why (Task 187 review 2): the page names them by their date.
-	UncheckedBackups []UncheckedBackup `json:"uncheckedBackups,omitempty"`
-	// Outside lists the outside pictures found (outside, Task 195), at most MaxOutsideListed;
-	// Problems counts every one.
-	Outside []any `json:"outside,omitempty"`
-}
-
-// UncheckedBackup is one backup file Check database couldn't check.
-type UncheckedBackup struct {
-	// CreatedAt is when it was made, UTC with a Z; "" when its details
-	// couldn't be read (then it has no date to name it by).
-	CreatedAt string `json:"createdAt,omitempty"`
-	// Kind is what made it: the backup's stored reason (the new tables), or BackupInfo.Kind (the old manager).
-	Kind string `json:"kind,omitempty"`
-	// UpgradeTo is the version an upgrade backup was made for (the new tables; "" otherwise).
-	UpgradeTo string `json:"upgradeTo,omitempty"`
-	// Rest: the check was stopped, and this stands for the backups not reached.
-	Rest bool `json:"rest,omitempty"`
-	// Why it couldn't be checked, in plain words.
-	Why string `json:"why"`
-}
-
-// DataCounts is what the data checker walked: filled in as it goes, so a check
-// stopped partway says how far it got.
-type DataCounts struct {
-	// Read: the saved document was read, so the counts mean something.
-	Read bool `json:"-"`
-	// DashboardsTotal is how many dashboards there are; Dashboards how many
-	// were checked.
-	DashboardsTotal int `json:"dashboardsTotal"`
-	Dashboards      int `json:"dashboards"`
-	Tabs            int `json:"tabs"`
-	Folders         int `json:"folders"`
-	// Tiles is every tile, notes included, and Notes the note tiles: the
-	// same way Import counts them.
-	Tiles int `json:"tiles"`
-	Notes int `json:"notes"`
-	// Pictures is how many different icons and background pictures the
-	// dashboards, tabs, folders and tiles show (each once, however many
-	// places show it).
-	Pictures int `json:"pictures"`
-}
-
-// Sound reports whether the file was checked and found sound.
-func (r CheckResult) Sound() bool { return r.Physical == PhysicalSound }
-
 // DataChecker checks HOPS's own data through q, calling emit for each
 // problem, and counts what it walks in counts as it goes (Read once the saved
 // document is read). An error means it couldn't finish (never "no problems").
-type DataChecker func(ctx context.Context, q CheckQuerier, emit func(CheckFinding), counts *DataCounts) error
+type DataChecker func(ctx context.Context, q CheckQuerier, emit func(dbcheck.CheckFinding), counts *dbcheck.DataCounts) error
 
 // CheckQuerier is what the check reads through (*sql.DB).
 type CheckQuerier interface {
@@ -283,7 +81,7 @@ type checkState struct {
 	done                      chan struct{}
 	cancel                    context.CancelFunc
 	wg                        sync.WaitGroup
-	last                      *CheckResult
+	last                      *dbcheck.CheckResult
 	// damagedByFull: the damage on record was found by integrity_check, which
 	// a later quick_check that passes can't clear (it checks less); the next
 	// start then runs the full check (kept across restarts).
@@ -299,54 +97,16 @@ func (bm *BackupManager) SetDataChecker(fn DataChecker) {
 	bm.chk.data = fn
 }
 
-// CheckStatus is what Settings › Backups shows: the last check, and the one
-// running now.
-type CheckStatus struct {
-	Running        bool   `json:"running"`
-	RunningSince   string `json:"runningSince,omitempty"`
-	RunningTrigger string `json:"runningTrigger,omitempty"`
-	RunningFull    bool   `json:"runningFull,omitempty"`
-	// RunningPart is the part the running check is on (1-based) of
-	// RunningParts (4, or 3 without the data part), named RunningPartName.
-	RunningPart     int          `json:"runningPart,omitempty"`
-	RunningParts    int          `json:"runningParts,omitempty"`
-	RunningPartName string       `json:"runningPartName,omitempty"`
-	Last            *CheckResult `json:"last"`
-	// LastFullAt is when the full check last ran, UTC (none: "").
-	LastFullAt string `json:"lastFullAt,omitempty"`
-	// Damaged is the damage on record, whatever the latest check said (a
-	// quick check can pass while damage the full check found is on record):
-	// the page shows "damaged" whenever it is set (review I3).
-	Damaged *DamageOnRecord `json:"damaged,omitempty"`
-	// CleanupHeld: the database is damaged, so no older backup is deleted (not
-	// after a backup, nor by the daily clean-up or Clean up now) until a check
-	// finds it sound or a backup is restored.
-	CleanupHeld bool `json:"cleanupHeld,omitempty"`
-	// NotRecorded: what the checks couldn't write to the database's record (when the full check ran; that a sound
-	// check took the damage away), in plain words, for Settings › Database ("" none; review 3.6d D10).
-	NotRecorded string `json:"notRecorded,omitempty"`
-}
-
-// DamageOnRecord is the damage the check has on record.
-type DamageOnRecord struct {
-	// Reason is the damage in plain words, kept by HOPS; never sent (nothing on the page shows it: round 29).
-	Reason string `json:"-"`
-	// Since is when it was first found (UTC).
-	Since string `json:"since"`
-	// ByFull: only the full check found it (a quick check can't see it).
-	ByFull bool `json:"byFull,omitempty"`
-}
-
 // CheckStatus returns the last check and the one running now, if any.
-func (bm *BackupManager) CheckStatus() CheckStatus {
+func (bm *BackupManager) CheckStatus() dbcheck.CheckStatus {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	s := CheckStatus{Running: bm.chk.running, Last: bm.chk.last}
+	s := dbcheck.CheckStatus{Running: bm.chk.running, Last: bm.chk.last}
 	if !bm.chk.lastFullAt.IsZero() {
 		s.LastFullAt = hopstime.Stamp(bm.chk.lastFullAt)
 	}
 	if bm.dbDamaged != nil {
-		s.Damaged = &DamageOnRecord{Reason: bm.dbDamaged.Reason, Since: hopstime.Stamp(bm.dbDamaged.At), ByFull: bm.chk.damagedByFull}
+		s.Damaged = &dbcheck.DamageOnRecord{Reason: bm.dbDamaged.Reason, Since: hopstime.Stamp(bm.dbDamaged.At), ByFull: bm.chk.damagedByFull}
 	}
 	s.CleanupHeld = bm.dbDamaged != nil
 	if bm.chk.running {
@@ -378,10 +138,10 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 	bm.chk.running, bm.chk.runningSince, bm.chk.runningTrigger, bm.chk.runningFull = true, time.Now(), trigger, full
 	// Check database also checks every backup file: one part more (Task 187).
 	extra := 0
-	if trigger == CheckByButton {
+	if trigger == dbcheck.CheckByButton {
 		extra = 2 // the outside pictures (Task 195), then the backups
 	}
-	bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 1, partsToRun(bm.chk.data)+extra, PartFile
+	bm.chk.runningPart, bm.chk.runningParts, bm.chk.runningPartName = 1, partsToRun(bm.chk.data)+extra, dbcheck.PartFile
 	bm.chk.done, bm.chk.cancel = done, cancel
 	bm.chk.wg.Add(1)
 	bm.mu.Unlock()
@@ -397,9 +157,9 @@ func (bm *BackupManager) StartCheck(db *sql.DB, full bool, trigger string) (bool
 		res := bm.checkDatabase(ctx, db, full, trigger, onPart)
 		if extra > 0 {
 			of := len(res.Parts)
-			onPart(of+1, of, PartOutside)
+			onPart(of+1, of, dbcheck.PartOutside)
 			res.Parts = append(res.Parts, checkOutsidePictures(ctx, bm.outsideChecker()))
-			onPart(of+2, of, PartBackups)
+			onPart(of+2, of, dbcheck.PartBackups)
 			res.Parts = append(res.Parts, bm.checkBackupFiles(ctx))
 		}
 		// The result is kept and "running" cleared in one step, so the status
@@ -439,59 +199,16 @@ func (bm *BackupManager) StopChecks() {
 // errCheckStopped: the check was stopped (HOPS is stopping).
 var errCheckStopped = errors.New("HOPS was stopping")
 
-// failure is why a part of the check couldn't run: busy (or out of time),
-// damaged (SQLite says the file is), or another failure.
-type failure int
-
-const (
-	failOther failure = iota
-	failBusy
-	failTimeout
-	failDamaged
-)
-
-// MeansDamage: err, from reading or checking a database, says the file is damaged or not a database at all
-// (SQLite's own "corrupt" or "not a database"); any other error (busy, a time limit, the disk) means HOPS couldn't
-// check it, never that it is damaged (R2; 3.6b review S11).
-func MeansDamage(err error) bool {
-	return err != nil && classifyCheckErr(context.Background(), err) == failDamaged
-}
-
-// classifyCheckErr says what an error from the check means. A database that
-// is busy or took too long is "couldn't check", never "damaged".
-func classifyCheckErr(ctx context.Context, err error) failure {
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return failTimeout
-	}
-	var se *sqlite.Error
-	if errors.As(err, &se) {
-		switch se.Code() & 0xff {
-		case 5, 6: // SQLITE_BUSY, SQLITE_LOCKED
-			return failBusy
-		case 11, 26: // SQLITE_CORRUPT, SQLITE_NOTADB
-			return failDamaged
-		}
-	}
-	s := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(s, "database is locked") || strings.Contains(s, "sqlite_busy"):
-		return failBusy
-	case strings.Contains(s, "malformed") || strings.Contains(s, "not a database"):
-		return failDamaged
-	}
-	return failOther
-}
-
 // checkRun collects one run's result, streaming: only the first
 // maxKeptFindings are kept.
 type checkRun struct {
 	ctx     context.Context
 	timeout time.Duration
-	res     *CheckResult
+	res     *dbcheck.CheckResult
 	busy    bool
 }
 
-func (c *checkRun) emit(f CheckFinding) {
+func (c *checkRun) emit(f dbcheck.CheckFinding) {
 	c.res.Count++
 	if len(c.res.Findings) < maxKeptFindings {
 		c.res.Findings = append(c.res.Findings, f)
@@ -501,28 +218,28 @@ func (c *checkRun) emit(f CheckFinding) {
 // damaged records the file as damaged, in plain words; SQLite's report goes to HOPS's log, once, as the check finds
 // it (Settings › Database shows no Details: owner, 2026-12-08, "failure technical details should go").
 func (c *checkRun) damaged(reason, detail string) {
-	if c.res.Physical == PhysicalDamaged {
+	if c.res.Physical == dbcheck.PhysicalDamaged {
 		return // said once: the first part that found it
 	}
-	c.res.Physical = PhysicalDamaged
+	c.res.Physical = dbcheck.PhysicalDamaged
 	if c.res.DamagedReason == "" {
 		c.res.DamagedReason = reason
 	}
 	slog.Error("database check: what SQLite reports about the damage", "component", "backup", "reason", reason, "detail", detail)
-	c.emit(CheckFinding{Kind: FindingDamaged, Text: capitalizeFirst(reason) + "."})
+	c.emit(dbcheck.CheckFinding{Kind: dbcheck.FindingDamaged, Text: capitalizeFirst(reason) + "."})
 }
 
 // couldnt records that part couldn't run. An error SQLite calls damage is
 // damage, never "couldn't check".
 func (c *checkRun) couldnt(part string, err error) {
-	switch classifyCheckErr(c.ctx, err) {
-	case failDamaged:
+	switch dbcheck.Classify(c.ctx, err) {
+	case dbcheck.FailDamaged:
 		c.damaged("part of the database file can't be read", err.Error())
 		return
-	case failBusy:
+	case dbcheck.FailBusy:
 		c.busy = true
 		c.res.Unchecked = append(c.res.Unchecked, part+": HOPS's database was busy")
-	case failTimeout:
+	case dbcheck.FailTimeout:
 		c.busy = true
 		c.res.Unchecked = append(c.res.Unchecked, fmt.Sprintf("%s: it didn't finish within %s (HOPS's database may be busy, or very large)", part, hopstime.DurationWords(c.timeout)))
 	default:
@@ -571,7 +288,7 @@ const (
 // reads through a connection of its own (read-only), so a long check never
 // holds the one connection HOPS serves pages with; an in-memory database is
 // read through db itself.
-func (bm *BackupManager) CheckDatabase(parent context.Context, db *sql.DB, full bool, trigger string) CheckResult {
+func (bm *BackupManager) CheckDatabase(parent context.Context, db *sql.DB, full bool, trigger string) dbcheck.CheckResult {
 	return bm.checkDatabase(parent, db, full, trigger, nil)
 }
 
@@ -588,15 +305,15 @@ const notTried = "not tried, because the database file couldn't be checked"
 
 // checkDatabase is CheckDatabase, saying each part as it starts (onPart: the
 // part's number, of how many, and its name; nil: not said).
-func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full bool, trigger string, onPart func(n, of int, name string)) (res CheckResult) {
+func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full bool, trigger string, onPart func(n, of int, name string)) (res dbcheck.CheckResult) {
 	start := time.Now()
-	res = CheckResult{Full: full, Trigger: trigger, StartedAt: start.UTC(), Physical: PhysicalUnchecked, Findings: []CheckFinding{}}
-	timeout := QuickCheckTimeout
+	res = dbcheck.CheckResult{Full: full, Trigger: trigger, StartedAt: start.UTC(), Physical: dbcheck.PhysicalUnchecked, Findings: []dbcheck.CheckFinding{}}
+	timeout := dbcheck.QuickCheckTimeout
 	switch {
 	case full:
-		timeout = FullCheckTimeout
-	case trigger == CheckBeforeBackup || trigger == CheckAfterSave:
-		timeout = BackupCheckTimeout
+		timeout = dbcheck.FullCheckTimeout
+	case trigger == dbcheck.CheckBeforeBackup || trigger == dbcheck.CheckAfterSave:
+		timeout = dbcheck.BackupCheckTimeout
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
@@ -606,17 +323,17 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 	bm.mu.Unlock()
 	of := partsToRun(data)
 	// The four parts, always all said: one that doesn't run says why.
-	file := &CheckPart{Part: PartFile, State: PartOK}
-	tables := &CheckPart{Part: PartTables, State: PartOK}
-	links := &CheckPart{Part: PartLinks, State: PartOK}
-	dataPart := &CheckPart{Part: PartData, State: PartOK}
+	file := &dbcheck.CheckPart{Part: dbcheck.PartFile, State: dbcheck.PartOK}
+	tables := &dbcheck.CheckPart{Part: dbcheck.PartTables, State: dbcheck.PartOK}
+	links := &dbcheck.CheckPart{Part: dbcheck.PartLinks, State: dbcheck.PartOK}
+	dataPart := &dbcheck.CheckPart{Part: dbcheck.PartData, State: dbcheck.PartOK}
 	begin := func(n int, name string) {
 		if onPart != nil {
 			onPart(n, of, name)
 		}
 	}
 	defer func() {
-		res.Parts = []CheckPart{*file, *tables, *links, *dataPart}
+		res.Parts = []dbcheck.CheckPart{*file, *tables, *links, *dataPart}
 		res.CheckedAt = time.Now().UTC()
 		res.TookMs = time.Since(start).Milliseconds()
 		res.Outcome = outcomeOf(c)
@@ -624,22 +341,22 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 			"problems", res.Count, "took_ms", res.TookMs)
 	}()
 	// skipRest marks the parts after a damaged file as not run.
-	skipRest := func(parts ...*CheckPart) {
+	skipRest := func(parts ...*dbcheck.CheckPart) {
 		for _, p := range parts {
-			p.State = PartSkipped
+			p.State = dbcheck.PartSkipped
 		}
 	}
 
-	begin(1, PartFile)
+	begin(1, dbcheck.PartFile)
 	q, closeQ, err := bm.checkConn(ctx, db)
 	if err != nil {
 		c.partFailed(file, partFile, err)
 		c.res.Unchecked = append(c.res.Unchecked, partLinks+": not checked", partData+": not checked")
-		if res.Physical == PhysicalDamaged {
+		if res.Physical == dbcheck.PhysicalDamaged {
 			skipRest(tables, links, dataPart)
 		} else {
-			for _, p := range []*CheckPart{tables, links, dataPart} {
-				p.State, p.Reason = PartCouldnt, notTried
+			for _, p := range []*dbcheck.CheckPart{tables, links, dataPart} {
+				p.State, p.Reason = dbcheck.PartCouldnt, notTried
 			}
 		}
 		return res
@@ -657,18 +374,18 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 	switch {
 	case err != nil:
 		c.partFailed(file, partFile, err)
-		if res.Physical == PhysicalDamaged {
+		if res.Physical == dbcheck.PhysicalDamaged {
 			skipRest(tables)
 		} else {
-			tables.State, tables.Reason = PartCouldnt, notTried
+			tables.State, tables.Reason = dbcheck.PartCouldnt, notTried
 		}
 	case !sound:
 		c.damaged("part of the database file can't be read correctly", strings.Join(detail, "\n"))
-		file.State, file.Damaged, file.Problems = PartProblems, true, 1
+		file.State, file.Damaged, file.Problems = dbcheck.PartProblems, true, 1
 		skipRest(tables)
 	default:
 		// 2. The tables every HOPS database has.
-		begin(2, PartTables)
+		begin(2, dbcheck.PartTables)
 		required := len(requiredTables)
 		tables.Required = &required
 		if missing, err := missingTables(ctx, q); err != nil {
@@ -679,22 +396,22 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 			tables.InFile = tablesInFile(ctx, q)
 			if len(missing) > 0 {
 				c.damaged("part of what HOPS keeps in its database is missing", "missing tables: "+strings.Join(missing, ", "))
-				tables.State, tables.Damaged, tables.Problems = PartProblems, true, len(missing)
+				tables.State, tables.Damaged, tables.Problems = dbcheck.PartProblems, true, len(missing)
 			} else {
-				res.Physical = PhysicalSound
+				res.Physical = dbcheck.PhysicalSound
 			}
 		}
 	}
 	// A damaged file: the rest still runs for Check database (the whole
 	// list), not before a backup (which is refused anyway).
-	if res.Physical == PhysicalDamaged && !full {
+	if res.Physical == dbcheck.PhysicalDamaged && !full {
 		c.res.Skipped = append(c.res.Skipped, partLinks, partData)
 		skipRest(links, dataPart)
 		return res
 	}
 
 	// 3. The links between records.
-	begin(3, PartLinks)
+	begin(3, dbcheck.PartLinks)
 	links.LinkKinds = linkKinds(ctx, q)
 	if err := foreignKeyCheck(ctx, q, c.emitFor(links)); err != nil {
 		c.partFailed(links, partLinks, err)
@@ -703,12 +420,12 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 	// 4. HOPS's own data.
 	if data == nil {
 		// Not installed yet (the backup taken before a start-up conversion).
-		dataPart.State, dataPart.Reason = PartCouldnt, "HOPS was still starting"
+		dataPart.State, dataPart.Reason = dbcheck.PartCouldnt, "HOPS was still starting"
 		return res
 	}
-	begin(4, PartData)
+	begin(4, dbcheck.PartData)
 	res.DataChecked = true
-	counts := &DataCounts{}
+	counts := &dbcheck.DataCounts{}
 	err = data(ctx, q, c.emitFor(dataPart), counts)
 	if counts.Read {
 		dataPart.Counts = counts
@@ -721,11 +438,11 @@ func (bm *BackupManager) checkDatabase(parent context.Context, db *sql.DB, full 
 }
 
 // emitFor is emit, counting each problem as p's.
-func (c *checkRun) emitFor(p *CheckPart) func(CheckFinding) {
-	return func(f CheckFinding) {
+func (c *checkRun) emitFor(p *dbcheck.CheckPart) func(dbcheck.CheckFinding) {
+	return func(f dbcheck.CheckFinding) {
 		p.Problems++
-		if p.State == PartOK {
-			p.State = PartProblems
+		if p.State == dbcheck.PartOK {
+			p.State = dbcheck.PartProblems
 		}
 		c.emit(f)
 	}
@@ -734,14 +451,14 @@ func (c *checkRun) emitFor(p *CheckPart) func(CheckFinding) {
 // partFailed records that part p couldn't run (words: its name in the
 // Unchecked list), or, when SQLite calls the error damage, that it found the
 // file damaged.
-func (c *checkRun) partFailed(p *CheckPart, words string, err error) {
-	n, wasDamaged := len(c.res.Unchecked), c.res.Physical == PhysicalDamaged
+func (c *checkRun) partFailed(p *dbcheck.CheckPart, words string, err error) {
+	n, wasDamaged := len(c.res.Unchecked), c.res.Physical == dbcheck.PhysicalDamaged
 	c.couldnt(words, err)
 	if len(c.res.Unchecked) > n {
-		p.State, p.Reason = PartCouldnt, strings.TrimPrefix(c.res.Unchecked[n], words+": ")
+		p.State, p.Reason = dbcheck.PartCouldnt, strings.TrimPrefix(c.res.Unchecked[n], words+": ")
 		return
 	}
-	p.State, p.Damaged, p.Stopped = PartProblems, true, true
+	p.State, p.Damaged, p.Stopped = dbcheck.PartProblems, true, true
 	if !wasDamaged {
 		p.Problems++
 	}
@@ -782,16 +499,16 @@ func linkKinds(ctx context.Context, q CheckQuerier) *int {
 
 func outcomeOf(c *checkRun) string {
 	switch {
-	case c.res.Physical == PhysicalDamaged:
-		return CheckDamaged
+	case c.res.Physical == dbcheck.PhysicalDamaged:
+		return dbcheck.CheckDamaged
 	case len(c.res.Unchecked) > 0 && c.busy:
-		return CheckBusy
+		return dbcheck.CheckBusy
 	case len(c.res.Unchecked) > 0:
-		return CheckFailed
+		return dbcheck.CheckFailed
 	case c.res.Count > 0:
-		return CheckProblems
+		return dbcheck.CheckProblems
 	}
-	return CheckOK
+	return dbcheck.CheckOK
 }
 
 // checkConn is what the check reads through: a read-only connection of its
@@ -923,7 +640,7 @@ var scanTables = map[string]bool{"scan_replaced_results": true, "scan_left_out":
 
 // foreignKeyCheck streams foreign_key_check, counting the broken links of
 // each table→parent pair, and emits one finding per pair.
-func foreignKeyCheck(ctx context.Context, q CheckQuerier, emit func(CheckFinding)) error {
+func foreignKeyCheck(ctx context.Context, q CheckQuerier, emit func(dbcheck.CheckFinding)) error {
 	rows, err := q.QueryContext(ctx, "PRAGMA foreign_key_check")
 	if err != nil {
 		return err
@@ -955,29 +672,10 @@ func foreignKeyCheck(ctx context.Context, q CheckQuerier, emit func(CheckFinding
 			slog.Warn("database check: records linked to ones that aren't there", "component", "backup", "lists", detail,
 				"count", counts[p])
 		}
-		emit(CheckFinding{Kind: FindingLink, Text: text})
+		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingLink, Text: text})
 	}
 	return nil
 }
-
-// RestoreButton is THE name of the Restore button on a backup's row on Settings › Backups in an instruction. The
-// button shows only its icon (a circular arrow; "Restore" is its tooltip), so it is named the way HOPS names the
-// pencil: by its look, with its name in brackets (review 3.6c list r7, R7-7). The page's own words use the same
-// phrase (frontend/src/lib/utils/backupRetention.ts RESTORE_BUTTON).
-const RestoreButton = "the circular-arrow button (Restore)"
-
-// DeleteButton is THE name of the Delete button on a backup's row (and on the other rows of Settings › Backups: a
-// failed restore's copy, a file that isn't in the list, an old file HOPS no longer uses) in an instruction. It shows
-// only its icon (a bin; "Delete" is its tooltip), so it is named as RestoreButton is: by its look, with its name in
-// brackets (review 3.6c list r9, R9-8; owner, 2026-12-07: the row's buttons stay icon-only). The page's own words use
-// the same phrase (frontend/src/lib/utils/backupRetention.ts DELETE_BUTTON).
-const DeleteButton = "the bin button (Delete)"
-
-// DownloadButton is THE name of the Download button on a row of Settings › Backups in an instruction. It shows only its
-// icon (a down arrow onto a line; "Download" is its tooltip), so it is named as RestoreButton and DeleteButton are: by
-// its look, with its name in brackets (review 3.6c list r10, R10-3; owner O2 applied to its sibling). The page's own
-// words use the same phrase (frontend/src/lib/utils/backupRetention.ts DOWNLOAD_BUTTON).
-const DownloadButton = "the down-arrow button (Download)"
 
 // linkText says n records of table point at missing records of parent, in the admin's words and the one number style;
 // for lists the admin never sees by name, HOPS's own names for them (detail) go only to HOPS's log (review 3.6c list r5,
@@ -998,7 +696,7 @@ func linkText(table, parent string, n int) (text, detail string) {
 	// What it does to the admin's things and what to do (review 3.6c list r6, R6-5): this covers every list without
 	// words of its own, the dashboards' included.
 	const next = " Nothing was changed. If something you made is missing or wrong, restore a backup made before this " +
-		"check: on Settings › Backups, click " + RestoreButton + " on its row. Otherwise there is nothing to do."
+		"check: on Settings › Backups, click " + dbcheck.RestoreButton + " on its row. Otherwise there is nothing to do."
 	if n == 1 {
 		return "1 record HOPS keeps is linked to one that isn't there, so it may be missing from what HOPS shows." + next, detail
 	}
@@ -1019,14 +717,14 @@ func capitalizeFirst(s string) string {
 // saved with the backup notices, so a restart that can't check still says it.
 // Problems in the links or data are replaced by the next check that ran
 // those parts. "Couldn't check" is said until a check runs in full.
-func (bm *BackupManager) RecordCheck(res CheckResult) {
+func (bm *BackupManager) RecordCheck(res dbcheck.CheckResult) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	bm.recordCheckLocked(res)
 }
 
 // recordCheckLocked is RecordCheck with bm.mu held.
-func (bm *BackupManager) recordCheckLocked(res CheckResult) {
+func (bm *BackupManager) recordCheckLocked(res dbcheck.CheckResult) {
 	r := res
 	bm.chk.last = &r
 	at := res.CheckedAt
@@ -1034,15 +732,15 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 		at = time.Now().UTC()
 	}
 	saveDamage := false
-	if res.Full && res.Physical != PhysicalUnchecked {
+	if res.Full && res.Physical != dbcheck.PhysicalUnchecked {
 		bm.chk.lastFullAt = at.UTC()
 		saveDamage = true
 	}
 	switch res.Physical {
-	case PhysicalDamaged:
+	case dbcheck.PhysicalDamaged:
 		reason := res.DamagedReason
 		if bm.dbDamaged == nil {
-			bm.dbDamaged = &BackupProblem{Kind: ProblemDatabaseDamaged, At: at, Reason: reason}
+			bm.dbDamaged = &BackupProblem{Kind: dbcheck.ProblemDatabaseDamaged, At: at, Reason: reason}
 			saveDamage = true
 		} else if bm.dbDamaged.Reason != reason {
 			bm.dbDamaged.Reason = reason // still damaged since the first time it was found
@@ -1052,7 +750,7 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 			bm.chk.damagedByFull = true
 			saveDamage = true
 		}
-	case PhysicalSound:
+	case dbcheck.PhysicalSound:
 		if bm.dbDamaged != nil && !(bm.chk.damagedByFull && !res.Full) {
 			bm.dbDamaged = nil
 			bm.chk.damagedByFull = false
@@ -1066,7 +764,7 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 	ranAll := len(res.Unchecked) == 0 && len(res.Skipped) == 0 && res.DataChecked
 	others := 0
 	for _, f := range res.Findings {
-		if f.Kind != FindingDamaged {
+		if f.Kind != dbcheck.FindingDamaged {
 			others++
 		}
 	}
@@ -1075,21 +773,21 @@ func (bm *BackupManager) recordCheckLocked(res CheckResult) {
 	}
 	switch {
 	case others > 0:
-		bm.dbProblems = &BackupProblem{Kind: ProblemDatabaseProblems, Trigger: res.Trigger, At: at, Count: others,
+		bm.dbProblems = &BackupProblem{Kind: dbcheck.ProblemDatabaseProblems, Trigger: res.Trigger, At: at, Count: others,
 			Reason: counted.Words(others, "problem", "problems")}
 	case ranAll:
 		bm.dbProblems = nil
 	}
 	switch {
-	case res.Physical == PhysicalDamaged:
+	case res.Physical == dbcheck.PhysicalDamaged:
 		// Damaged is said as damaged, never also as "couldn't check" (I2).
 		bm.dbUnchecked = nil
 	case len(res.Unchecked) > 0:
 		// FileUnchecked: the file part itself didn't run, so a new backup may be
 		// damaged (it is marked). Only HOPS's data or the links not checked
 		// says nothing about the backups (re-review R1).
-		bm.dbUnchecked = &BackupProblem{Kind: ProblemDatabaseUnchecked, Trigger: res.Trigger, At: at, Reason: strings.Join(res.Unchecked, "; "),
-			FileUnchecked: res.Physical == PhysicalUnchecked}
+		bm.dbUnchecked = &BackupProblem{Kind: dbcheck.ProblemDatabaseUnchecked, Trigger: res.Trigger, At: at, Reason: strings.Join(res.Unchecked, "; "),
+			FileUnchecked: res.Physical == dbcheck.PhysicalUnchecked}
 	default:
 		bm.dbUnchecked = nil
 	}
@@ -1146,7 +844,7 @@ const (
 // backups. A check that couldn't run in full backs up and cleans up as usual
 // (Task 172), and the backup is marked as made without a check.
 func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
-	res := bm.CheckDatabase(context.Background(), db, false, CheckBeforeBackup)
+	res := bm.CheckDatabase(context.Background(), db, false, dbcheck.CheckBeforeBackup)
 	bm.RecordCheck(res)
 	bm.mu.Lock()
 	damaged := bm.dbDamaged
@@ -1166,17 +864,13 @@ func (bm *BackupManager) backupGate(db *sql.DB, reason string) (gate, error) {
 	return gateBackup, nil
 }
 
-// DamagedCopyPrefix names the copy of a damaged database kept aside before a
-// restore or a factory reset: hops.db.damaged-<time> in the data folder.
-const DamagedCopyPrefix = ".damaged-"
-
 // setAsideDamaged copies the damaged database file (and its WAL) as it is to
 // hops.db.damaged-<time> in the data folder, so the data being replaced is
 // never lost, and says so in a notice kept until dismissed. It is not a
 // backup HOPS can restore: Settings › Backups lists it on its own, with
 // Download and Delete (ListDamagedCopies), and HOPS never deletes it by itself.
 func (bm *BackupManager) setAsideDamaged(reason string) (string, error) {
-	base := bm.dbPath + DamagedCopyPrefix + hopstime.FileStamp(time.Now())
+	base := bm.dbPath + backupname.DamagedCopyPrefix + hopstime.FileStamp(time.Now())
 	dst := base
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(dst); os.IsNotExist(err) {
@@ -1224,10 +918,10 @@ func (bm *BackupManager) NoteDamagedCopyKept(reason string, held bool) {
 	// name (its time is UTC without a Z, review N9): the page lists the copy
 	// with its time in this browser's style.
 	why, label := "of its damaged database in its data folder, in place of a safety backup, which can't be made of a damaged database", "Damaged copy kept from"
-	bm.damagedKept = &BackupProblem{Kind: ProblemDamagedCopyKept, Trigger: reason, At: time.Now().UTC(), Reason: fmt.Sprintf(
+	bm.damagedKept = &BackupProblem{Kind: dbcheck.ProblemDamagedCopyKept, Trigger: reason, At: time.Now().UTC(), Reason: fmt.Sprintf(
 		"Before %s, HOPS kept a copy %s. "+
-			"It is listed on Settings › Backups as \"%s\" and the time at the end of this notice, with "+DownloadButton+" and "+DeleteButton+". "+
-			"HOPS never deletes it by itself: once you no longer need it, click "+DeleteButton+" on its row.%s%s", what, why, label, after, notHeld(held))}
+			"It is listed on Settings › Backups as \"%s\" and the time at the end of this notice, with "+dbcheck.DownloadButton+" and "+dbcheck.DeleteButton+". "+
+			"HOPS never deletes it by itself: once you no longer need it, click "+dbcheck.DeleteButton+" on its row.%s%s", what, why, label, after, notHeld(held))}
 	bm.saveNoticesLocked()
 }
 
@@ -1300,7 +994,7 @@ var ErrDamagedCopyNotFound = errors.New("damaged copy not found")
 
 // damagedCopyPattern is a damaged copy's name for the database file base.
 func (bm *BackupManager) damagedCopyPattern() *regexp.Regexp {
-	return regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(bm.dbPath)+DamagedCopyPrefix) + `\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(-\d+)?$`)
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(bm.dbPath)+backupname.DamagedCopyPrefix) + `\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(-\d+)?$`)
 }
 
 // ListDamagedCopies lists the damaged copies kept aside, newest first. They

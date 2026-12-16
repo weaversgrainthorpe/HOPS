@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -16,8 +15,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
+
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -157,10 +158,10 @@ func backupFactProblems(f store.BackupFacts) []store.BackupProblem {
 			Reason: strings.TrimSuffix(b.Why, ".")})
 	}
 	one(f.Backup, "")
-	one(f.UpgradeBackup, database.ProblemUpgradeBackupFailed)
-	one(f.TempsLeft, database.ProblemTempFilesLeft)
+	one(f.UpgradeBackup, dbcheck.ProblemUpgradeBackupFailed)
+	one(f.TempsLeft, dbcheck.ProblemTempFilesLeft)
 	if u := f.Unchecked; u != nil {
-		out = append(out, store.BackupProblem{Kind: database.ProblemDatabaseUnchecked, Trigger: database.CheckBeforeBackup,
+		out = append(out, store.BackupProblem{Kind: dbcheck.ProblemDatabaseUnchecked, Trigger: dbcheck.CheckBeforeBackup,
 			At: hopstime.Stamp(time.UnixMilli(u.At)), Reason: u.Why, FileUnchecked: u.FileUnchecked})
 	}
 	if rf := f.Rotation; rf != nil {
@@ -183,7 +184,7 @@ func backupFactProblems(f store.BackupFacts) []store.BackupProblem {
 				reason += "; the other " + counted.Text(rf.Deleted) + " were deleted"
 			}
 		}
-		out = append(out, store.BackupProblem{Kind: database.ProblemRotationFailed, At: hopstime.Stamp(time.UnixMilli(rf.At)), Reason: reason,
+		out = append(out, store.BackupProblem{Kind: dbcheck.ProblemRotationFailed, At: hopstime.Stamp(time.UnixMilli(rf.At)), Reason: reason,
 			Count: rf.Deleted, Backups: notDeleted(rf.Failed)})
 	}
 	if sw := f.Sweep; sw != nil {
@@ -994,7 +995,7 @@ func (r *Router) handleDamagedCopyTables(w http.ResponseWriter, req *http.Reques
 		}
 		if err != nil {
 			slog.Warn("a damaged copy can't be scrubbed for download", "component", "backup", "name", name, "error", err)
-			writeJSONError(w, "The damage stops HOPS from taking the sign-ins and secret keys out of this copy, so it wasn't downloaded. Reload the page and click "+database.DownloadButton+" on its row again to get it as it is.", http.StatusConflict)
+			writeJSONError(w, "The damage stops HOPS from taking the sign-ins and secret keys out of this copy, so it wasn't downloaded. Reload the page and click "+dbcheck.DownloadButton+" on its row again to get it as it is.", http.StatusConflict)
 			return
 		}
 		defer drop()
@@ -1030,7 +1031,7 @@ func startupBackupLate(since, now time.Time) bool { return now.Sub(since) > star
 // the database is damaged (the only hold since Task 172).
 func cleanupHeldText(error) string {
 	return "Nothing was deleted: HOPS's database is damaged, so it keeps every older backup (one of them may be the copy you need). " +
-		"Restore a recent backup first: in the list below, click " + database.RestoreButton + " on the row of the one you want."
+		"Restore a recent backup first: in the list below, click " + dbcheck.RestoreButton + " on the row of the one you want."
 }
 
 // backupNameFromPath takes the {name} of /api/backups/{name}. A name with

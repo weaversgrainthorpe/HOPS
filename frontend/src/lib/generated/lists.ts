@@ -158,7 +158,7 @@ export const TILE_SAFE_SCHEMES: readonly string[] = ["http://","https://","ftp:/
 /** The icon sets HOPS includes, in the order the icon lists show them. (Go: iconsets.Prefixes) */
 export const ICON_NAME_SETS = ["mdi","simple-icons","fa6-solid","fa6-regular","fa6-brands","iconoir"] as const;
 
-/** Every kind of problem Settings › Backups can show, by a short name. (Go: database.BackupProblemKinds, api.ProblemNoBackups, api.ProblemPictureSweep) */
+/** Every kind of problem Settings › Backups can show, by a short name. (Go: dbcheck.BackupProblemKinds, api.ProblemNoBackups, api.ProblemPictureSweep) */
 export const BACKUP_PROBLEMS = {
   appIcons: "app-icons",
   atticBlocked: "attic-blocked",
@@ -191,7 +191,7 @@ export const BACKUP_PROBLEMS = {
   versionNote: "version-note",
 } as const;
 
-/** When a database check ran. (Go: database.CheckTriggers) */
+/** When a database check ran. (Go: dbcheck.CheckTriggers) */
 export const CHECK_TRIGGERS = {
   afterSave: "save",
   atStart: "start",
@@ -199,31 +199,31 @@ export const CHECK_TRIGGERS = {
   byButton: "button",
 } as const;
 
-/** The database check's parts, in the order they run. (Go: database.CheckParts) */
+/** The database check's parts, in the order they run. (Go: dbcheck.CheckParts) */
 export type CheckPartName = "file" | "tables" | "links" | "data";
 export const CHECK_PARTS: readonly CheckPartName[] = ["file", "tables", "links", "data"];
 
-/** A database check's outcomes. (Go: database.CheckOutcomes) */
+/** A database check's outcomes. (Go: dbcheck.CheckOutcomes) */
 export type CheckOutcome = "ok" | "problems" | "damaged" | "busy" | "failed";
 export const CHECK_OUTCOMES: readonly CheckOutcome[] = ["ok", "problems", "damaged", "busy", "failed"];
 
-/** A database check part's states. (Go: database.PartStates) */
+/** A database check part's states. (Go: dbcheck.PartStates) */
 export type PartState = "ok" | "problems" | "couldnt" | "skipped";
 export const PART_STATES: readonly PartState[] = ["ok", "problems", "couldnt", "skipped"];
 
-/** How the database file itself was found. (Go: database.PhysicalStates) */
+/** How the database file itself was found. (Go: dbcheck.PhysicalStates) */
 export type PhysicalState = "sound" | "damaged" | "unchecked";
 export const PHYSICAL_STATES: readonly PhysicalState[] = ["sound", "damaged", "unchecked"];
 
-/** What a database check's finding is about. (Go: database.FindingKinds) */
+/** What a database check's finding is about. (Go: dbcheck.FindingKinds) */
 export type FindingKind = "damaged" | "link" | "data";
 export const FINDING_KINDS: readonly FindingKind[] = ["damaged", "link", "data"];
 
-/** Check database's extra parts: the pictures at outside addresses, then every backup file. (Go: database.PartOutside, database.PartBackups) */
+/** Check database's extra parts: the pictures at outside addresses, then every backup file. (Go: dbcheck.PartOutside, dbcheck.PartBackups) */
 export const OUTSIDE_PART = "outside" as const;
 export const BACKUPS_PART = "backups" as const;
 
-/** Each value of the list above, by its own name. (Go: database.CheckOutcomes) */
+/** Each value of the list above, by its own name. (Go: dbcheck.CheckOutcomes) */
 export const CHECK_OUTCOME = {
   busy: "busy",
   damaged: "damaged",
@@ -232,7 +232,7 @@ export const CHECK_OUTCOME = {
   problems: "problems",
 } as const;
 
-/** Each value of the list above, by its own name. (Go: database.PartStates) */
+/** Each value of the list above, by its own name. (Go: dbcheck.PartStates) */
 export const PART_STATE = {
   couldnt: "couldnt",
   ok: "ok",
@@ -240,14 +240,14 @@ export const PART_STATE = {
   skipped: "skipped",
 } as const;
 
-/** Each value of the list above, by its own name. (Go: database.PhysicalStates) */
+/** Each value of the list above, by its own name. (Go: dbcheck.PhysicalStates) */
 export const PHYSICAL_STATE = {
   damaged: "damaged",
   sound: "sound",
   unchecked: "unchecked",
 } as const;
 
-/** Each value of the list above, by its own name. (Go: database.FindingKinds) */
+/** Each value of the list above, by its own name. (Go: dbcheck.FindingKinds) */
 export const FINDING_KIND = {
   damaged: "damaged",
   data: "data",

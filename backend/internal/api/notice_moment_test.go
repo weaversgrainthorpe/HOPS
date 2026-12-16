@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -30,8 +30,8 @@ func TestNoticesCarryTheirMoment(t *testing.T) {
 		t.Errorf("status notice moment: at %q, atText %q, text %q", got[0].At, got[0].AtText, got[0].Text)
 	}
 
-	kinds := []string{database.ProblemBackupFailed, database.ProblemRotationFailed, database.ProblemRestoreFailed,
-		database.ProblemCeilingDeleted, database.ProblemRestoreRecovered, database.ProblemRestoreImages, database.ProblemJournalMode, "something-new"}
+	kinds := []string{dbcheck.ProblemBackupFailed, dbcheck.ProblemRotationFailed, dbcheck.ProblemRestoreFailed,
+		dbcheck.ProblemCeilingDeleted, dbcheck.ProblemRestoreRecovered, dbcheck.ProblemRestoreImages, dbcheck.ProblemJournalMode, "something-new"}
 	for _, k := range kinds {
 		n := backupProblemNotice(store.BackupProblem{Kind: k, At: hopstime.Stamp(at), Trigger: "startup", Reason: "why it happened"})
 		if n.At != wantAt || n.AtText == "" || !strings.Contains(n.Text, n.AtText) {
@@ -65,9 +65,9 @@ func TestNoNoticeWritesItsMomentInWords(t *testing.T) {
 	for _, n := range r.statusNotices(at) {
 		check(n.ID, n)
 	}
-	for _, k := range []string{database.ProblemBackupFailed, database.ProblemRotationFailed, database.ProblemRestoreFailed,
-		database.ProblemCeilingDeleted, database.ProblemRestoreRecovered, database.ProblemRestoreImages, database.ProblemJournalMode,
-		database.ProblemUpgradeBackupFailed, database.ProblemDatabaseDamaged, "something-new"} {
+	for _, k := range []string{dbcheck.ProblemBackupFailed, dbcheck.ProblemRotationFailed, dbcheck.ProblemRestoreFailed,
+		dbcheck.ProblemCeilingDeleted, dbcheck.ProblemRestoreRecovered, dbcheck.ProblemRestoreImages, dbcheck.ProblemJournalMode,
+		dbcheck.ProblemUpgradeBackupFailed, dbcheck.ProblemDatabaseDamaged, "something-new"} {
 		check(k, backupProblemNotice(store.BackupProblem{Kind: k, At: hopstime.Stamp(at), Trigger: "startup", Reason: "why it happened"}))
 	}
 	n, _ := sweepFactNotice(store.BackupFacts{Sweep: &store.SweepFact{At: at.UnixMilli(), NotRemoved: []store.NotRemoved{{File: "a.png", Why: "w"}}}})

@@ -1,6 +1,7 @@
 package database
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func TestDamagedCopyNoticeSaysWhereAndWhichButton(t *testing.T) {
 		"(Delete). HOPS never deletes it by itself: once you no longer need it, click the bin button (Delete) on its row."
 	found := false
 	for _, p := range bm.Problems() {
-		if p.Kind != ProblemDamagedCopyKept {
+		if p.Kind != dbcheck.ProblemDamagedCopyKept {
 			continue
 		}
 		found = true

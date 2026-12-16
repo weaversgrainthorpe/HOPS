@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -25,20 +25,20 @@ const checkTempPrefix = ".checking-"
 // it, tenet 9); a sound one loses an old mark. One that couldn't be checked (its file can't be read, no room to
 // unpack it, the check was stopped) makes the part "couldn't check", naming it by when it was made and what made
 // it; the rest are still checked. A backup deleted while the part runs is left out.
-func (s *BackupService) checkBackupFiles(ctx context.Context) database.CheckPart {
-	part := database.CheckPart{Part: database.PartBackups, State: database.PartOK}
+func (s *BackupService) checkBackupFiles(ctx context.Context) dbcheck.CheckPart {
+	part := dbcheck.CheckPart{Part: dbcheck.PartBackups, State: dbcheck.PartOK}
 	list, err := ListBackups(ctx, s.db)
 	if err != nil {
 		slog.Warn("database check: couldn't list the backups", "component", "backup", "error", err)
-		part.State, part.Reason = database.PartCouldnt, "HOPS couldn't read its list of backups ("+plainerr.LogsHaveReason+")"
+		part.State, part.Reason = dbcheck.PartCouldnt, "HOPS couldn't read its list of backups ("+plainerr.LogsHaveReason+")"
 		return part
 	}
 	checked, damaged := 0, 0
-	var couldnt []database.UncheckedBackup
+	var couldnt []dbcheck.UncheckedBackup
 	for i := range list {
 		b := &list[i]
 		if ctx.Err() != nil {
-			couldnt = append(couldnt, database.UncheckedBackup{Rest: true, Why: "the check was stopped"})
+			couldnt = append(couldnt, dbcheck.UncheckedBackup{Rest: true, Why: "the check was stopped"})
 			break
 		}
 		bad, detail, err := s.checkOneBackup(ctx, b)
@@ -77,10 +77,10 @@ func (s *BackupService) checkBackupFiles(ctx context.Context) database.CheckPart
 	part.BackupsChecked = &checked
 	part.Problems = damaged
 	if damaged > 0 {
-		part.State = database.PartProblems
+		part.State = dbcheck.PartProblems
 	}
 	if len(couldnt) > 0 {
-		part.State = database.PartCouldnt
+		part.State = dbcheck.PartCouldnt
 		part.Reason = "HOPS couldn't check " + counted.Text(len(couldnt)) + " of the backups"
 		part.UncheckedBackups = couldnt
 	}
@@ -90,8 +90,8 @@ func (s *BackupService) checkBackupFiles(ctx context.Context) database.CheckPart
 // uncheckedBackup is a backup the part couldn't check, as data: when it was made (UTC with a Z; "" when not known),
 // what made it (its stored reason, and the version an upgrade backup was made for), and why. The page words it with
 // its one date formatter and the backups list's own words for what made it.
-func uncheckedBackup(b *Backup, why string) database.UncheckedBackup {
-	u := database.UncheckedBackup{Kind: b.Reason, UpgradeTo: b.UpgradeTo, Why: why}
+func uncheckedBackup(b *Backup, why string) dbcheck.UncheckedBackup {
+	u := dbcheck.UncheckedBackup{Kind: b.Reason, UpgradeTo: b.UpgradeTo, Why: why}
 	if !b.MadeAtUnknown && b.MadeAt > 0 {
 		u.CreatedAt = hopstime.Stamp(time.UnixMilli(b.MadeAt))
 	}
@@ -154,7 +154,7 @@ func (s *BackupService) checkOneBackup(ctx context.Context, b *Backup) (damaged 
 	switch {
 	case qerr == nil && len(problems) > 0:
 		return true, strings.Join(problems, "; "), nil
-	case qerr != nil && database.MeansDamage(qerr):
+	case qerr != nil && dbcheck.MeansDamage(qerr):
 		return true, qerr.Error(), nil
 	case qerr != nil:
 		return false, "", qerr

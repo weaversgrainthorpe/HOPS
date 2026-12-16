@@ -1,6 +1,7 @@
 package database
 
 import (
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,18 +11,18 @@ import (
 // backup's row shows only its icon (a down arrow onto a line; "Download" is its tooltip), so every instruction names it
 // the way the others are named, by its look with its name in brackets, from one constant.
 func TestDownloadInstructionsNameTheDownArrowButton(t *testing.T) {
-	if DownloadButton != "the down-arrow button (Download)" {
-		t.Fatalf("DownloadButton = %q", DownloadButton)
+	if dbcheck.DownloadButton != "the down-arrow button (Download)" {
+		t.Fatalf("DownloadButton = %q", dbcheck.DownloadButton)
 	}
 	bm := NewBackupManager(filepath.Join(t.TempDir(), "hops.db"))
 	bm.NoteDamagedCopyKept("restore", true)
 	found := false
 	for _, p := range bm.Problems() {
-		if p.Kind != ProblemDamagedCopyKept {
+		if p.Kind != dbcheck.ProblemDamagedCopyKept {
 			continue
 		}
 		found = true
-		if !strings.Contains(p.Reason, "with "+DownloadButton+" and "+DeleteButton+".") || strings.Contains(p.Reason, "with Download") {
+		if !strings.Contains(p.Reason, "with "+dbcheck.DownloadButton+" and "+dbcheck.DeleteButton+".") || strings.Contains(p.Reason, "with Download") {
 			t.Errorf("damaged copy kept: %q", p.Reason)
 		}
 	}

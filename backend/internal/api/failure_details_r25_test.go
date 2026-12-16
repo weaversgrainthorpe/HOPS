@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -21,7 +22,7 @@ func TestFailureAnswersCarryNoTechnicalWords(t *testing.T) {
 		{"a stored notice as shown (store.ShownNotice)", reflect.TypeOf(store.ShownNotice{})},
 		{"a problem on Settings › Backups (store.BackupProblem)", reflect.TypeOf(store.BackupProblem{})},
 		{"the old manager's backup problem (database.BackupProblem)", reflect.TypeOf(database.BackupProblem{})},
-		{"a finding of Check database (database.CheckFinding)", reflect.TypeOf(database.CheckFinding{})},
+		{"a finding of Check database (dbcheck.CheckFinding)", reflect.TypeOf(dbcheck.CheckFinding{})},
 	} {
 		if f, ok := c.typ.FieldByName("Detail"); ok {
 			t.Errorf("%s still has a field for the technical words (%s, json %q): the screen shows none", c.name, f.Name, f.Tag.Get("json"))

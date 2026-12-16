@@ -2,6 +2,7 @@ package database
 
 import (
 	"errors"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,7 +153,7 @@ func TestNoAloneFillNotice(t *testing.T) {
 	writeKeptBackups(t, bm, 5)
 	bm.NoteOverNumber()
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemOverNumber {
+		if p.Kind == dbcheck.ProblemOverNumber {
 			t.Fatalf("a notice about the number: %q", p.Reason)
 		}
 	}

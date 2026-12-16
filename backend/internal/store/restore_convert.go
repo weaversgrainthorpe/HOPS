@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
@@ -38,10 +38,10 @@ import (
 const restoreConvertNoAdmin = "the backup's admin account couldn't be kept"
 
 // restoreAgain and restoreAgainAsks are a failed restore's "try again", naming the row's icon-only Restore button the
-// one way (database.RestoreButton; round 9 of the 3.6c list fixes, item 3): restoring again asks for a new password
+// one way (dbcheck.RestoreButton; round 9 of the 3.6c list fixes, item 3): restoring again asks for a new password
 // when the backup's admin account is what failed.
 const (
-	restoreAgain     = "To try again: on Settings › Backups, click " + database.RestoreButton + " on the backup's row"
+	restoreAgain     = "To try again: on Settings › Backups, click " + dbcheck.RestoreButton + " on the backup's row"
 	restoreAgainAsks = restoreAgain + "; HOPS then asks for a new password"
 )
 

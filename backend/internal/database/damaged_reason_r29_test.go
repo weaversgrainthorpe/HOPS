@@ -2,6 +2,7 @@ package database
 
 import (
 	"encoding/json"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"strings"
 	"testing"
 )
@@ -10,11 +11,11 @@ import (
 // own sentence ("HOPS's database is damaged."), so the answer sends neither the check's damagedReason nor the
 // record's reason; HOPS keeps them for itself (the old manager's health) and logs SQLite's report where found.
 func TestDatabaseCheckAnswerR29_SendsNoDamageReason(t *testing.T) {
-	res, err := json.Marshal(CheckResult{Physical: PhysicalDamaged, DamagedReason: "part of the file can't be read"})
+	res, err := json.Marshal(dbcheck.CheckResult{Physical: dbcheck.PhysicalDamaged, DamagedReason: "part of the file can't be read"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := json.Marshal(CheckStatus{Damaged: &DamageOnRecord{Reason: "part of the file can't be read", Since: "2026-12-08T10:00:00Z"}})
+	st, err := json.Marshal(dbcheck.CheckStatus{Damaged: &dbcheck.DamageOnRecord{Reason: "part of the file can't be read", Since: "2026-12-08T10:00:00Z"}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -57,7 +57,7 @@ func TestTheStartCheckAndCheckDatabaseReadTheNewTables(t *testing.T) {
 	session := loginTestUser(t, h)
 	code, body := checkStatus(t, h, session)
 	last, _ := body["last"].(map[string]any)
-	if code != http.StatusOK || last == nil || last["trigger"] != database.CheckAtStart || len(last["parts"].([]any)) != len(database.CheckParts) {
+	if code != http.StatusOK || last == nil || last["trigger"] != dbcheck.CheckAtStart || len(last["parts"].([]any)) != len(dbcheck.CheckParts) {
 		t.Fatalf("%d %v: want the start check's result", code, body)
 	}
 	csrfSession, csrf := loginTestUserWithCSRF(t, h)
@@ -70,7 +70,7 @@ func TestTheStartCheckAndCheckDatabaseReadTheNewTables(t *testing.T) {
 	<-waitChecks(r)
 	_, body = checkStatus(t, h, session)
 	last, _ = body["last"].(map[string]any)
-	if last["trigger"] != database.CheckByButton || last["full"] != true || len(last["parts"].([]any)) != len(database.CheckParts)+2 ||
+	if last["trigger"] != dbcheck.CheckByButton || last["full"] != true || len(last["parts"].([]any)) != len(dbcheck.CheckParts)+2 ||
 		body["lastFullAt"] == nil {
 		t.Fatalf("%v: want Check database's full result, with the outside pictures and the backups", body)
 	}
@@ -175,7 +175,7 @@ func TestACheckThatCouldntRunIsSaidWithWhichPart(t *testing.T) {
 	laterStart(r)
 	<-waitChecks(r)
 	r.dbChecks().SetNotUpgraded(true) // as SetUpgradeOutcome does after an upgrade at start that failed
-	if _, err := r.dbChecks().Run(context.Background(), false, database.CheckAtStart); err != nil {
+	if _, err := r.dbChecks().Run(context.Background(), false, dbcheck.CheckAtStart); err != nil {
 		t.Fatal(err)
 	}
 	session := loginTestUser(t, h)
@@ -222,7 +222,7 @@ func TestTheStartCheckOfAnUpgradeIsALineOfItsReport(t *testing.T) {
 		t.Fatalf("the report's file lacks the line: %s %v", b, err)
 	}
 	// A check at another time: its notice says what it found.
-	if _, err := r.dbChecks().Run(context.Background(), false, database.CheckAfterSave); err != nil {
+	if _, err := r.dbChecks().Run(context.Background(), false, dbcheck.CheckAfterSave); err != nil {
 		t.Fatal(err)
 	}
 	if n := noticeStarting(noticesByText(t, h, session), "HOPS found "); n == nil {
@@ -242,7 +242,7 @@ func TestASavesAnswerDoesntWaitForTheCheckAfterIt(t *testing.T) {
 	held, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	r.dbChecks().SetPartHook(func(_ context.Context, part string) {
-		if part == database.PartData {
+		if part == dbcheck.PartData {
 			once.Do(func() { close(held) })
 			<-release
 		}
@@ -270,7 +270,7 @@ func TestASavesAnswerDoesntWaitForTheCheckAfterIt(t *testing.T) {
 	}
 	close(release)
 	<-waitChecks(r)
-	if last := r.dbChecks().Last(); last == nil || last.Trigger != database.CheckAfterSave {
+	if last := r.dbChecks().Last(); last == nil || last.Trigger != dbcheck.CheckAfterSave {
 		t.Fatalf("last %+v: want the check after the save, finished", last)
 	}
 }
@@ -291,11 +291,11 @@ func TestNoCheckStartsAfterHOPSStopsTheChecks(t *testing.T) {
 	starts := 0
 	r.dbChecks().SetPartHook(func(ctx context.Context, part string) {
 		switch part {
-		case database.PartFile:
+		case dbcheck.PartFile:
 			mu.Lock()
 			starts++
 			mu.Unlock()
-		case database.PartData:
+		case dbcheck.PartData:
 			once.Do(func() {
 				close(held)
 				<-ctx.Done() // Check database is held here until HOPS stops it
@@ -321,7 +321,7 @@ func TestNoCheckStartsAfterHOPSStopsTheChecks(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("%d checks started: want only Check database, which HOPS stopped", n)
 	}
-	if last := r.dbChecks().Last(); last == nil || last.Trigger != database.CheckByButton {
+	if last := r.dbChecks().Last(); last == nil || last.Trigger != dbcheck.CheckByButton {
 		t.Fatalf("last %+v: want the stopped Check database, no check after it", last)
 	}
 }
@@ -332,7 +332,7 @@ func TestTheCheckAfterASaveTakesOnThe31Fixture(t *testing.T) {
 	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
 	laterStart(r)
 	<-waitChecks(r)
-	res, err := r.dbChecks().Run(context.Background(), false, database.CheckAfterSave)
+	res, err := r.dbChecks().Run(context.Background(), false, dbcheck.CheckAfterSave)
 	if err != nil || !res.DataChecked {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -457,7 +457,7 @@ func TestDamageAtAnUpgradesStartIsItsReportLineAndOneRedNotice(t *testing.T) {
 	}
 	l := reportLine(report, "Your database: HOPS checked it when it started and found it damaged.")
 	if l == nil || l["group"] != string(store.LineGroup(true)) || l["atText"] != store.MomentMark || l["at"] != report["at"] ||
-		!strings.Contains(fmt.Sprint(l["text"]), "Restore a recent backup: on Settings › Backups, click "+database.RestoreButton+
+		!strings.Contains(fmt.Sprint(l["text"]), "Restore a recent backup: on Settings › Backups, click "+dbcheck.RestoreButton+
 			" on the row of one from before "+store.MomentMark+".") {
 		t.Fatalf("report %v: want the damage line, with how to put it right at the report's moment", report)
 	}

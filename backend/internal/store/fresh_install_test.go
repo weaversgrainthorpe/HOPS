@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -265,12 +266,12 @@ func TestFreshInstallChecksSound(t *testing.T) {
 	p := NewPictures(filepath.Join(dir, newPicturesDir))
 	s := NewBackupService(db, dir, p, func() BackupKeep { return BackupKeep{Count: 3} })
 	for _, full := range []bool{false, true} {
-		res := DatabaseCheck{DB: db, Pictures: p, Backups: s, Full: full, Trigger: database.CheckByButton}.Run(context.Background())
-		if res.Outcome != database.CheckOK || res.Count != 0 || len(res.Unchecked) != 0 {
+		res := DatabaseCheck{DB: db, Pictures: p, Backups: s, Full: full, Trigger: dbcheck.CheckByButton}.Run(context.Background())
+		if res.Outcome != dbcheck.CheckOK || res.Count != 0 || len(res.Unchecked) != 0 {
 			t.Fatalf("full=%v: outcome %q, %d findings %+v, unchecked %v", full, res.Outcome, res.Count, res.Findings, res.Unchecked)
 		}
 		for _, part := range res.Parts {
-			if part.State != database.PartOK {
+			if part.State != dbcheck.PartOK {
 				t.Fatalf("full=%v: part %s is %q (%s)", full, part.Part, part.State, part.Reason)
 			}
 		}

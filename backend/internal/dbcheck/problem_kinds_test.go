@@ -1,4 +1,4 @@
-package database
+package dbcheck
 
 import (
 	"go/ast"
@@ -59,13 +59,23 @@ func TestBackupProblemKinds_ListEveryProblemConstant(t *testing.T) {
 
 // The database file's state is named only by the Physical* constants: a bare "damaged", "sound" or
 // "unchecked" set on, compared with, or switched on a Physical field is refused here, so the
-// browser's generated copy (PHYSICAL_STATES) can't drift from what the check really uses.
+// browser's generated copy (PHYSICAL_STATES) can't drift from what the check really uses. It reads the
+// packages that set a check's Physical: the store's check, and the old database package's (until it goes, b6b).
 func TestPhysicalStates_NoBareStrings(t *testing.T) {
-	pkgs, err := parser.ParseDir(token.NewFileSet(), ".", func(fi fs.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
-	if err != nil {
-		t.Fatal(err)
+	pkgs := map[string]*ast.Package{}
+	for _, dir := range []string{"../store", "../database"} {
+		got, err := parser.ParseDir(token.NewFileSet(), dir, func(fi fs.FileInfo) bool {
+			return !strings.HasSuffix(fi.Name(), "_test.go")
+		}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) == 0 {
+			t.Fatalf("%s: no Go files read", dir)
+		}
+		for name, p := range got {
+			pkgs[dir+"/"+name] = p
+		}
 	}
 	isPhysical := func(e ast.Expr) bool {
 		s, ok := e.(*ast.SelectorExpr)

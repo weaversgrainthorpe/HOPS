@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
@@ -26,10 +27,6 @@ const BackgroundsFile = "backgrounds.json"
 // backgroundsTable holds a backup's copy of the backgrounds list: present 0
 // when there was no list file (only the built-in backgrounds).
 const backgroundsTable = "hops_backup_backgrounds"
-
-// ProblemRestoreBackgrounds: a restore didn't put the backgrounds list back
-// (an older backup without one, or it couldn't be written). Dismissible.
-const ProblemRestoreBackgrounds = "restore-backgrounds"
 
 // RestoredBackgrounds is what a restore did with the backgrounds list.
 type RestoredBackgrounds int
@@ -129,6 +126,6 @@ func (bm *BackupManager) recordRestoreBackgrounds(reason string) {
 	slog.Warn("restore: the backgrounds list wasn't put back", "component", "backup", "reason", reason)
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.restoreBackgrounds = &BackupProblem{Kind: ProblemRestoreBackgrounds, At: time.Now(), Reason: reason}
+	bm.restoreBackgrounds = &BackupProblem{Kind: dbcheck.ProblemRestoreBackgrounds, At: time.Now(), Reason: reason}
 	bm.saveNoticesLocked()
 }

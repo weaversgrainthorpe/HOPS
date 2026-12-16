@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Check database on the new tables (phase 3.6d): sound data says "no problems" with what it walked; each kind of
@@ -39,11 +39,11 @@ func checkFixture(t *testing.T) *backupFixture {
 	return f
 }
 
-func runCheck(f *backupFixture, full bool) database.CheckResult {
-	return DatabaseCheck{DB: f.db, Pictures: f.p, Backups: f.s, Full: full, Trigger: database.CheckByButton}.Run(context.Background())
+func runCheck(f *backupFixture, full bool) dbcheck.CheckResult {
+	return DatabaseCheck{DB: f.db, Pictures: f.p, Backups: f.s, Full: full, Trigger: dbcheck.CheckByButton}.Run(context.Background())
 }
 
-func partOf(t *testing.T, res database.CheckResult, name string) database.CheckPart {
+func partOf(t *testing.T, res dbcheck.CheckResult, name string) dbcheck.CheckPart {
 	t.Helper()
 	for _, p := range res.Parts {
 		if p.Part == name {
@@ -51,7 +51,7 @@ func partOf(t *testing.T, res database.CheckResult, name string) database.CheckP
 		}
 	}
 	t.Fatalf("no %s part in %+v", name, res.Parts)
-	return database.CheckPart{}
+	return dbcheck.CheckPart{}
 }
 
 func TestCheckDatabaseOnSoundDataFindsNoProblemsAndSaysWhatItWalked(t *testing.T) {
@@ -59,34 +59,34 @@ func TestCheckDatabaseOnSoundDataFindsNoProblemsAndSaysWhatItWalked(t *testing.T
 	f.make(t, "by-you")
 	for _, full := range []bool{false, true} {
 		res := runCheck(f, full)
-		if res.Outcome != database.CheckOK || res.Count != 0 || len(res.Unchecked) != 0 || res.Physical != database.PhysicalSound {
+		if res.Outcome != dbcheck.CheckOK || res.Count != 0 || len(res.Unchecked) != 0 || res.Physical != dbcheck.PhysicalSound {
 			t.Fatalf("full=%v: sound data: outcome %q, %d findings %+v, unchecked %v, physical %q", full, res.Outcome, res.Count,
 				res.Findings, res.Unchecked, res.Physical)
 		}
 		var names []string
 		for _, p := range res.Parts {
 			names = append(names, p.Part)
-			if p.State != database.PartOK {
+			if p.State != dbcheck.PartOK {
 				t.Fatalf("part %s is %q (%s), want ok", p.Part, p.State, p.Reason)
 			}
 		}
-		want := strings.Join(append(append([]string{}, database.CheckParts...), database.PartOutside, database.PartBackups), ",")
+		want := strings.Join(append(append([]string{}, dbcheck.CheckParts...), dbcheck.PartOutside, dbcheck.PartBackups), ",")
 		if got := strings.Join(names, ","); got != want {
 			t.Fatalf("parts %s, want %s", got, want)
 		}
-		c := partOf(t, res, database.PartData).Counts
+		c := partOf(t, res, dbcheck.PartData).Counts
 		if c == nil || c.DashboardsTotal != 1 || c.Dashboards != 1 || c.Tabs != 2 || c.Folders != 1 || c.Tiles != 3 || c.Notes != 1 ||
 			c.Pictures != 1 {
 			t.Fatalf("counts %+v, want 1 dashboard, 2 tabs, 1 folder, 3 tiles (1 note), 1 picture in use", c)
 		}
-		tables := partOf(t, res, database.PartTables)
+		tables := partOf(t, res, dbcheck.PartTables)
 		if tables.Required == nil || tables.RequiredFound == nil || *tables.Required != *tables.RequiredFound || *tables.Required < 20 {
 			t.Fatalf("tables part %+v: want every table of the schema found", tables)
 		}
-		if b := partOf(t, res, database.PartBackups); b.BackupsChecked == nil || *b.BackupsChecked != 1 {
+		if b := partOf(t, res, dbcheck.PartBackups); b.BackupsChecked == nil || *b.BackupsChecked != 1 {
 			t.Fatalf("backups part %+v: want 1 checked", b)
 		}
-		if partOf(t, res, database.PartFile).SizeBytes == nil {
+		if partOf(t, res, dbcheck.PartFile).SizeBytes == nil {
 			t.Fatal("the file part has no size")
 		}
 	}
@@ -96,7 +96,7 @@ func TestCheckDatabaseFindsALinkTileWithNoAddressAndSaysWhere(t *testing.T) {
 	f := checkFixture(t)
 	mustExec(t, f.db, `UPDATE link_tiles SET url = NULL WHERE item_id = 'c'`)
 	res := runCheck(f, false)
-	if res.Outcome != database.CheckProblems || res.Count != 1 {
+	if res.Outcome != dbcheck.CheckProblems || res.Count != 1 {
 		t.Fatalf("outcome %q, %d findings %+v; want 1 problem", res.Outcome, res.Count, res.Findings)
 	}
 	fd := res.Findings[0]
@@ -108,7 +108,7 @@ func TestCheckDatabaseFindsALinkTileWithNoAddressAndSaysWhere(t *testing.T) {
 	if !strings.Contains(fd.Text, "has no address") || !strings.Contains(fd.Text, "Give it an address") {
 		t.Fatalf("words %q", fd.Text)
 	}
-	if p := partOf(t, res, database.PartData); p.State != database.PartProblems || p.Problems != 1 {
+	if p := partOf(t, res, dbcheck.PartData); p.State != dbcheck.PartProblems || p.Problems != 1 {
 		t.Fatalf("data part %+v", p)
 	}
 }
@@ -125,7 +125,7 @@ func TestCheckDatabaseFindsTilesOnNoDashboardWhenAFolderIsInsideItself(t *testin
 			found = true
 		}
 	}
-	if !found || res.Outcome != database.CheckProblems {
+	if !found || res.Outcome != dbcheck.CheckProblems {
 		t.Fatalf("outcome %q, findings %+v: want the 3 tiles and folders on no dashboard said", res.Outcome, res.Findings)
 	}
 }
@@ -137,12 +137,12 @@ func TestCheckDatabaseFindsRecordsLinkedToOnesThatArentThere(t *testing.T) {
 	mustExec(t, f.db, `INSERT INTO tabs (id, dashboard_id, position, name) VALUES ('t3', 'gone', 0, 'Lost')`)
 	mustExec(t, f.db, `PRAGMA foreign_keys = ON`)
 	res := runCheck(f, false)
-	links := partOf(t, res, database.PartLinks)
-	if links.State != database.PartProblems || links.Problems != 1 {
+	links := partOf(t, res, dbcheck.PartLinks)
+	if links.State != dbcheck.PartProblems || links.Problems != 1 {
 		t.Fatalf("links part %+v, findings %+v", links, res.Findings)
 	}
 	for _, fd := range res.Findings {
-		if fd.Kind == database.FindingLink {
+		if fd.Kind == dbcheck.FindingLink {
 			if fd.Text != brokenLinkText(1) || strings.Contains(fd.Text, "tabs") || strings.Contains(fd.Text, "dashboards") {
 				t.Fatalf("link words %q", fd.Text)
 			}
@@ -158,10 +158,10 @@ func TestCheckDatabaseSaysADashboardStoredIncompleteAsAProblemNotCouldntCheck(t 
 	mustExec(t, f.db, `DELETE FROM link_tiles WHERE item_id = 'a'`)
 	mustExec(t, f.db, `PRAGMA foreign_keys = ON`)
 	res := runCheck(f, false)
-	if res.Outcome != database.CheckProblems || len(res.Unchecked) != 0 {
+	if res.Outcome != dbcheck.CheckProblems || len(res.Unchecked) != 0 {
 		t.Fatalf("outcome %q, unchecked %v, findings %+v: want a problem, not couldn't check", res.Outcome, res.Unchecked, res.Findings)
 	}
-	if p := partOf(t, res, database.PartData); p.State != database.PartProblems {
+	if p := partOf(t, res, dbcheck.PartData); p.State != dbcheck.PartProblems {
 		t.Fatalf("data part %+v", p)
 	}
 }
@@ -170,13 +170,13 @@ func TestCheckDatabaseWithAMissingTableSaysTheDatabaseIsDamaged(t *testing.T) {
 	f := checkFixture(t)
 	mustExec(t, f.db, `DROP TABLE notices`)
 	res := runCheck(f, false)
-	if res.Outcome != database.CheckDamaged || res.Physical != database.PhysicalDamaged {
+	if res.Outcome != dbcheck.CheckDamaged || res.Physical != dbcheck.PhysicalDamaged {
 		t.Fatalf("outcome %q physical %q", res.Outcome, res.Physical)
 	}
 	if strings.Contains(res.DamagedReason, "notices") {
 		t.Fatalf("the reason names a table: %q", res.DamagedReason)
 	}
-	if p := partOf(t, res, database.PartData); p.State != database.PartSkipped {
+	if p := partOf(t, res, dbcheck.PartData); p.State != dbcheck.PartSkipped {
 		t.Fatalf("a quick check on a damaged file ran the data part: %+v", p)
 	}
 }
@@ -185,9 +185,9 @@ func TestCheckDatabaseWithAMissingTableSaysTheDatabaseIsDamaged(t *testing.T) {
 // "no problems", never "damaged".
 func TestCheckDatabaseThatRunsOutOfTimeSaysItCouldntCheck(t *testing.T) {
 	f := checkFixture(t)
-	was := database.QuickCheckTimeout
-	database.QuickCheckTimeout = 300 * time.Millisecond
-	t.Cleanup(func() { database.QuickCheckTimeout = was })
+	was := dbcheck.QuickCheckTimeout
+	dbcheck.QuickCheckTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { dbcheck.QuickCheckTimeout = was })
 	// An exclusive lock held by a connection of its own, as a long write would hold it.
 	other, err := sql.Open("sqlite", "file:"+filepath.Join(f.dir, "hops.db"))
 	if err != nil {
@@ -203,8 +203,8 @@ func TestCheckDatabaseThatRunsOutOfTimeSaysItCouldntCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = conn.ExecContext(bg, `ROLLBACK`) }()
-	res := DatabaseCheck{DB: f.db, Pictures: f.p, Full: false, Trigger: database.CheckAtStart}.Run(context.Background())
-	if res.Outcome == database.CheckOK || res.Outcome == database.CheckDamaged || len(res.Unchecked) == 0 {
+	res := DatabaseCheck{DB: f.db, Pictures: f.p, Full: false, Trigger: dbcheck.CheckAtStart}.Run(context.Background())
+	if res.Outcome == dbcheck.CheckOK || res.Outcome == dbcheck.CheckDamaged || len(res.Unchecked) == 0 {
 		t.Fatalf("outcome %q, unchecked %v", res.Outcome, res.Unchecked)
 	}
 }
@@ -221,8 +221,8 @@ func TestCheckDatabaseBackupsPartMarksADamagedBackupAndNamesOneItCouldntCheck(t 
 		t.Fatal(err)
 	}
 	res := runCheck(f, false)
-	p := partOf(t, res, database.PartBackups)
-	if p.State != database.PartCouldnt || p.Problems != 1 || p.BackupsChecked == nil || *p.BackupsChecked != 2 {
+	p := partOf(t, res, dbcheck.PartBackups)
+	if p.State != dbcheck.PartCouldnt || p.Problems != 1 || p.BackupsChecked == nil || *p.BackupsChecked != 2 {
 		t.Fatalf("backups part %+v", p)
 	}
 	if len(p.UncheckedBackups) != 1 || p.UncheckedBackups[0].Kind != "before-restore" || p.UncheckedBackups[0].CreatedAt == "" ||
@@ -255,12 +255,12 @@ func TestCheckDatabaseBackupsPartMarksADamagedBackupAndNamesOneItCouldntCheck(t 
 
 func TestCheckDatabaseNotUpgradedChecksNothingAndSaysWhy(t *testing.T) {
 	f := checkFixture(t)
-	res := DatabaseCheck{DB: f.db, Pictures: f.p, Backups: f.s, NotUpgraded: true, Trigger: database.CheckAtStart}.Run(context.Background())
-	if res.Outcome != database.CheckFailed || len(res.Unchecked) == 0 {
+	res := DatabaseCheck{DB: f.db, Pictures: f.p, Backups: f.s, NotUpgraded: true, Trigger: dbcheck.CheckAtStart}.Run(context.Background())
+	if res.Outcome != dbcheck.CheckFailed || len(res.Unchecked) == 0 {
 		t.Fatalf("outcome %q unchecked %v", res.Outcome, res.Unchecked)
 	}
 	for _, p := range res.Parts {
-		if p.State != database.PartCouldnt || p.Reason == "" {
+		if p.State != dbcheck.PartCouldnt || p.Reason == "" {
 			t.Fatalf("part %+v", p)
 		}
 	}
@@ -281,16 +281,16 @@ func fixtureIconRef(t *testing.T, f *backupFixture) string {
 func TestCheckDatabaseOnAFileSQLiteFindsDamagedSaysItIsDamaged(t *testing.T) {
 	f := checkFixture(t)
 	damageForQuickCheck(t, f.db)
-	quick := DatabaseCheck{DB: f.db, Pictures: f.p, Trigger: database.CheckAtStart}.Run(context.Background())
-	if quick.Outcome != database.CheckDamaged || quick.DamagedReason == "" || strings.Contains(quick.DamagedReason, "zz_damaged") {
+	quick := DatabaseCheck{DB: f.db, Pictures: f.p, Trigger: dbcheck.CheckAtStart}.Run(context.Background())
+	if quick.Outcome != dbcheck.CheckDamaged || quick.DamagedReason == "" || strings.Contains(quick.DamagedReason, "zz_damaged") {
 		t.Fatalf("quick: %q %q", quick.Outcome, quick.DamagedReason)
 	}
-	if p := partOf(t, quick, database.PartData); p.State != database.PartSkipped {
+	if p := partOf(t, quick, dbcheck.PartData); p.State != dbcheck.PartSkipped {
 		t.Fatalf("quick: data part %+v", p)
 	}
 	full := runCheck(f, true)
-	if full.Outcome != database.CheckDamaged || partOf(t, full, database.PartData).State == database.PartSkipped {
-		t.Fatalf("full: %q, data %+v", full.Outcome, partOf(t, full, database.PartData))
+	if full.Outcome != dbcheck.CheckDamaged || partOf(t, full, dbcheck.PartData).State == dbcheck.PartSkipped {
+		t.Fatalf("full: %q, data %+v", full.Outcome, partOf(t, full, dbcheck.PartData))
 	}
 }
 
@@ -298,7 +298,7 @@ func TestCheckDatabaseOnAFileSQLiteFindsDamagedSaysItIsDamaged(t *testing.T) {
 func TestCheckDatabaseWithNoDashboardsCountsThemAsZero(t *testing.T) {
 	f := newBackupFixture(t)
 	res := runCheck(f, false)
-	c := partOf(t, res, database.PartData).Counts
+	c := partOf(t, res, dbcheck.PartData).Counts
 	if c == nil || c.Dashboards != 0 || c.DashboardsTotal != 0 || !c.Read {
 		t.Fatalf("zero dashboards is said as 0, not left out: %+v", c)
 	}

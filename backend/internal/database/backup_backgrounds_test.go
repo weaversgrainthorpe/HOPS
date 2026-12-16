@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,7 +108,7 @@ func TestRestorePutsTheBackgroundsListBack(t *testing.T) {
 		t.Error("the carried list stayed in the live database")
 	}
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemRestoreBackgrounds {
+		if p.Kind == dbcheck.ProblemRestoreBackgrounds {
 			t.Errorf("a notice when the list was put back: %+v", p)
 		}
 	}
@@ -131,7 +132,7 @@ func TestRestoringAnOlderBackupKeepsTheCurrentList(t *testing.T) {
 	}
 	var said string
 	for _, p := range bm.Problems() {
-		if p.Kind == ProblemRestoreBackgrounds {
+		if p.Kind == dbcheck.ProblemRestoreBackgrounds {
 			said = p.Reason
 		}
 	}

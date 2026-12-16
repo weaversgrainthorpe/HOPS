@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // The database check's runner (phase 3.6d): what a check finds about the file is written to db_health, cleared by a
@@ -43,7 +43,7 @@ func health(t *testing.T, f *backupFixture) *Health {
 	return h
 }
 
-func mustRun(t *testing.T, c *DatabaseChecks, full bool, trigger string) database.CheckResult {
+func mustRun(t *testing.T, c *DatabaseChecks, full bool, trigger string) dbcheck.CheckResult {
 	t.Helper()
 	res, err := c.Run(context.Background(), full, trigger)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestDatabaseChecksRecordDamageAndASoundCheckClearsIt(t *testing.T) {
 	f := checkFixture(t)
 	c := f.s.Checks()
 	put := dropTable(t, f, "trusted_proxies")
-	if res := mustRun(t, c, false, database.CheckAtStart); res.Outcome != database.CheckDamaged {
+	if res := mustRun(t, c, false, dbcheck.CheckAtStart); res.Outcome != dbcheck.CheckDamaged {
 		t.Fatalf("outcome %q", res.Outcome)
 	}
 	if h := health(t, f); h.DamagedAt == 0 || h.DamagedFoundBy != "start-check" {
@@ -70,7 +70,7 @@ func TestDatabaseChecksRecordDamageAndASoundCheckClearsIt(t *testing.T) {
 		t.Fatal("damage a quick check found makes the start run the full check")
 	}
 	put()
-	mustRun(t, c, false, database.CheckAfterSave)
+	mustRun(t, c, false, dbcheck.CheckAfterSave)
 	if h := health(t, f); h.DamagedAt != 0 {
 		t.Fatalf("a sound check left the damage on record: %+v", h)
 	}
@@ -88,11 +88,11 @@ func TestDamageOnlyTheFullCheckFoundIsClearedOnlyByAFullCheck(t *testing.T) {
 	if !c.StartNeedsFull(bg) {
 		t.Fatal("damage the full check found doesn't make the start run the full check")
 	}
-	mustRun(t, c, false, database.CheckAtStart)
+	mustRun(t, c, false, dbcheck.CheckAtStart)
 	if st, _ := c.Status(bg); st.Damaged == nil || !st.Damaged.ByFull {
 		t.Fatalf("a quick check cleared damage only the full check can see: %+v", st)
 	}
-	mustRun(t, c, true, database.CheckByButton)
+	mustRun(t, c, true, dbcheck.CheckByButton)
 	h := health(t, f)
 	if h.DamagedAt != 0 || h.LastFullCheckAt == 0 || h.LastFullCheck != "sound" {
 		t.Fatalf("health %+v: want damage cleared and the full check recorded", h)
@@ -107,7 +107,7 @@ func TestDamageThatCantBeRecordedIsStillSaid(t *testing.T) {
 	c := f.s.Checks()
 	mustExec(t, f.db, `CREATE TRIGGER no_health BEFORE INSERT ON db_health BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 	dropTable(t, f, "trusted_proxies")
-	mustRun(t, c, false, database.CheckAtStart)
+	mustRun(t, c, false, dbcheck.CheckAtStart)
 	if h := health(t, f); h.DamagedAt != 0 {
 		t.Fatalf("the fixture recorded the damage: %+v", h)
 	}
@@ -121,13 +121,13 @@ func TestASaveThatPutsTheProblemRightClearsItAtTheNextCheck(t *testing.T) {
 	f := checkFixture(t)
 	c := f.s.Checks()
 	mustExec(t, f.db, `UPDATE link_tiles SET url = NULL WHERE item_id = 'c'`)
-	mustRun(t, c, false, database.CheckAtStart)
+	mustRun(t, c, false, dbcheck.CheckAtStart)
 	if !c.HasDataProblems() {
 		t.Fatal("a problem found isn't on record")
 	}
 	mustExec(t, f.db, `UPDATE link_tiles SET url = 'https://films.example.com' WHERE item_id = 'c'`)
-	mustRun(t, c, false, database.CheckAfterSave)
-	if c.HasDataProblems() || c.Last().Outcome != database.CheckOK {
+	mustRun(t, c, false, dbcheck.CheckAfterSave)
+	if c.HasDataProblems() || c.Last().Outcome != dbcheck.CheckOK {
 		t.Fatalf("last %+v", c.Last())
 	}
 }
@@ -135,13 +135,13 @@ func TestASaveThatPutsTheProblemRightClearsItAtTheNextCheck(t *testing.T) {
 func TestOnlyOneCheckRunsAtATime(t *testing.T) {
 	f := checkFixture(t)
 	c := f.s.Checks()
-	started, done := c.Start(true, database.CheckByButton)
-	again, done2 := c.Start(false, database.CheckAtStart)
+	started, done := c.Start(true, dbcheck.CheckByButton)
+	again, done2 := c.Start(false, dbcheck.CheckAtStart)
 	if !started || again || done != done2 {
 		t.Fatalf("started %v, again %v: the second start must join the first", started, again)
 	}
 	<-done
-	if last := c.Last(); last == nil || last.Trigger != database.CheckByButton || len(last.Parts) != len(database.CheckParts)+2 {
+	if last := c.Last(); last == nil || last.Trigger != dbcheck.CheckByButton || len(last.Parts) != len(dbcheck.CheckParts)+2 {
 		t.Fatalf("last %+v", last)
 	}
 	if st, _ := c.Status(bg); st.Running {
@@ -155,7 +155,7 @@ func TestDamageTheCheckAfterASaveFindsIsRecordedAsFoundThen(t *testing.T) {
 	f := checkFixture(t)
 	c := f.s.Checks()
 	dropTable(t, f, "trusted_proxies")
-	mustRun(t, c, false, database.CheckAfterSave)
+	mustRun(t, c, false, dbcheck.CheckAfterSave)
 	h := health(t, f)
 	if h.DamagedAt == 0 || h.DamagedFoundBy != "save-check" {
 		t.Fatalf("health %+v: want damage found by the check after a save", h)
@@ -187,23 +187,23 @@ func TestWhatACheckCouldntRecordIsSaid(t *testing.T) {
 		mustExec(t, f.db, `DROP TRIGGER no_full_u`)
 	}
 	noFullWrites()
-	mustRun(t, c, true, database.CheckByButton)
+	mustRun(t, c, true, dbcheck.CheckByButton)
 	st, err := c.Status(bg)
 	if err != nil || st.LastFullAt != "" || st.NotRecorded != noTime {
 		t.Fatalf("status %+v, %v: first check ever: want %q", st, err, noTime)
 	}
 	fullWrites()
-	mustRun(t, c, true, database.CheckByButton)
+	mustRun(t, c, true, dbcheck.CheckByButton)
 	if st, _ := c.Status(bg); st.NotRecorded != "" || st.LastFullAt == "" {
 		t.Fatalf("status %+v: recorded now, so nothing to say", st)
 	}
 	noFullWrites()
-	mustRun(t, c, true, database.CheckByButton)
+	mustRun(t, c, true, dbcheck.CheckByButton)
 	if st, err := c.Status(bg); err != nil || st.LastFullAt == "" || st.NotRecorded != earlier {
 		t.Fatalf("status %+v, %v: an earlier time is shown: want %q", st, err, earlier)
 	}
 	fullWrites()
-	mustRun(t, c, true, database.CheckByButton)
+	mustRun(t, c, true, dbcheck.CheckByButton)
 	if st, _ := c.Status(bg); st.NotRecorded != "" {
 		t.Fatalf("status %+v: recorded again, so nothing to say", st)
 	}
@@ -212,13 +212,13 @@ func TestWhatACheckCouldntRecordIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, f.db, `CREATE TRIGGER no_clear BEFORE UPDATE ON db_health BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
-	mustRun(t, c, false, database.CheckAfterSave)
+	mustRun(t, c, false, dbcheck.CheckAfterSave)
 	st, _ = c.Status(bg)
 	if st.Damaged == nil || st.NotRecorded != clearNotRecordedText {
 		t.Fatalf("status %+v: want the damage still on record and why", st)
 	}
 	mustExec(t, f.db, `DROP TRIGGER no_clear`)
-	mustRun(t, c, false, database.CheckAfterSave)
+	mustRun(t, c, false, dbcheck.CheckAfterSave)
 	if st, _ := c.Status(bg); st.Damaged != nil || st.NotRecorded != "" {
 		t.Fatalf("status %+v: cleared now, so nothing to say", st)
 	}
@@ -226,7 +226,7 @@ func TestWhatACheckCouldntRecordIsSaid(t *testing.T) {
 	f2 := checkFixture(t)
 	c2 := f2.s.Checks()
 	mustExec(t, f2.db, `ALTER TABLE db_health RENAME COLUMN damage_detail TO detail_gone`) // the record can't be read; every table is there
-	mustRun(t, c2, false, database.CheckAfterSave)
+	mustRun(t, c2, false, dbcheck.CheckAfterSave)
 	c2.mu.Lock()
 	got := c2.notRecordedLocked(false)
 	c2.mu.Unlock()
@@ -245,37 +245,37 @@ func TestNoCheckStartsOnceTheChecksAreStopped(t *testing.T) {
 	var once sync.Once
 	c.SetPartHook(func(ctx context.Context, part string) {
 		switch part {
-		case database.PartFile:
+		case dbcheck.PartFile:
 			starts.Add(1)
-		case database.PartData:
+		case dbcheck.PartData:
 			once.Do(func() {
 				close(held)
 				<-ctx.Done() // held until Stop cancels it
 			})
 		}
 	})
-	if started, _ := c.Start(true, database.CheckByButton); !started {
+	if started, _ := c.Start(true, dbcheck.CheckByButton); !started {
 		t.Fatal("the first check didn't start")
 	}
 	<-held
-	c.StartAfter(false, database.CheckAfterSave) // a save while it runs: the quick check waits for it to end
+	c.StartAfter(false, dbcheck.CheckAfterSave) // a save while it runs: the quick check waits for it to end
 	c.Stop()
 	if n := starts.Load(); n != 1 {
 		t.Fatalf("%d checks started: want only the one Stop stopped", n)
 	}
-	if started, done := c.Start(false, database.CheckAfterSave); started {
+	if started, done := c.Start(false, dbcheck.CheckAfterSave); started {
 		t.Fatal("a check started after Stop")
 	} else {
 		<-done // answered at once: nothing to wait for
 	}
-	c.StartAfter(false, database.CheckAfterSave)
-	if _, err := c.Run(bg, false, database.CheckAfterSave); err != nil {
+	c.StartAfter(false, dbcheck.CheckAfterSave)
+	if _, err := c.Run(bg, false, dbcheck.CheckAfterSave); err != nil {
 		t.Fatalf("Run after Stop: %v, want nothing to do", err)
 	}
 	if n := starts.Load(); n != 1 {
 		t.Fatalf("%d checks started: want none after Stop", n)
 	}
-	if last := c.Last(); last == nil || last.Trigger != database.CheckByButton {
+	if last := c.Last(); last == nil || last.Trigger != dbcheck.CheckByButton {
 		t.Fatalf("last %+v: want the stopped check's result kept", last)
 	}
 }

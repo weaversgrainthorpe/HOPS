@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
@@ -72,7 +73,7 @@ func TestRestoreRefusedWhenSafetyBackupFails(t *testing.T) {
 		t.Fatalf("a refused restore staged a pending restore (stat err %v)", err)
 	}
 	probs := bm.Problems()
-	if len(probs) != 1 || probs[0].Kind != ProblemBackupFailed || probs[0].Trigger != "pre-restore" {
+	if len(probs) != 1 || probs[0].Kind != dbcheck.ProblemBackupFailed || probs[0].Trigger != "pre-restore" {
 		t.Fatalf("the failed safety backup is not recorded: %+v", probs)
 	}
 }
@@ -201,7 +202,7 @@ func TestStartupBackupFailureRecordedUntilNextSuccess(t *testing.T) {
 		t.Fatalf("want one problem, got %+v", probs)
 	}
 	p := probs[0]
-	if p.Kind != ProblemBackupFailed || p.Trigger != "startup" || p.Reason == "" || time.Since(p.At) > time.Minute {
+	if p.Kind != dbcheck.ProblemBackupFailed || p.Trigger != "startup" || p.Reason == "" || time.Since(p.At) > time.Minute {
 		t.Fatalf("problem lacks trigger/reason/time: %+v", p)
 	}
 	// Still there after another failure (now the newest failure is kept)…
@@ -247,7 +248,7 @@ func TestRotationFailureRecorded(t *testing.T) {
 	probs := bm.Problems()
 	// Task 30: plain words for the user; the backups' names and the raw error go to the log.
 	// Task 172 §5: the notice names each backup that couldn't be deleted, and why.
-	if len(probs) != 1 || probs[0].Kind != ProblemRotationFailed || !strings.HasPrefix(probs[0].Reason, "2 old backups couldn't be deleted: hops-backup-2026-01-01_00-00-") ||
+	if len(probs) != 1 || probs[0].Kind != dbcheck.ProblemRotationFailed || !strings.HasPrefix(probs[0].Reason, "2 old backups couldn't be deleted: hops-backup-2026-01-01_00-00-") ||
 		strings.Count(probs[0].Reason, "(HOPS's data folder is read-only)") != 2 || strings.Contains(probs[0].Reason, "file system") {
 		t.Fatalf("rotation failure not recorded: %+v", probs)
 	}

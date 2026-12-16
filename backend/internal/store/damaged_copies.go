@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
@@ -43,7 +43,7 @@ type KeptDamagedCopy struct {
 // ErrNoDamagedCopy: no damaged copy by that name (or not a damaged copy's name).
 var ErrNoDamagedCopy = errors.New("no such damaged copy")
 
-var damagedCopyName = regexp.MustCompile(`^(` + regexp.QuoteMeta(liveDBName+database.DamagedCopyPrefix) +
+var damagedCopyName = regexp.MustCompile(`^(` + regexp.QuoteMeta(liveDBName+backupname.DamagedCopyPrefix) +
 	`\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(-\d+)?|` + regexp.QuoteMeta(restoreFailedName) + `)$`)
 
 // restoreFailedName is the file a restore that failed at a start set aside (restoreswap.FailedRestoreSuffix).
@@ -61,7 +61,7 @@ func copyCompanions(name string) []string {
 // damagedCopyKeptAt is when the copy name (its file fi) was kept, in ms: the UTC time its name carries, else the
 // file's saved date (backupSavedDate).
 func damagedCopyKeptAt(name string, fi fs.FileInfo) int64 {
-	stamp := strings.TrimPrefix(name, liveDBName+database.DamagedCopyPrefix)
+	stamp := strings.TrimPrefix(name, liveDBName+backupname.DamagedCopyPrefix)
 	if i := strings.LastIndex(stamp, "Z-"); i >= 0 {
 		stamp = stamp[:i+1] // a second copy in the same second: "…Z-2"
 	}

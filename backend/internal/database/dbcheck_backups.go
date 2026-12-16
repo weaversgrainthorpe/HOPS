@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,36 +13,28 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
-// PartBackups is Check database's fifth part (Task 187): every backup file is
-// opened (unpacked first when compressed), given SQLite's quick check and
-// checked for HOPS's tables. A damaged one is marked in the list ("This backup
-// is damaged and can't be restored"), never counts towards Number of backups
-// kept, and is never deleted by HOPS; a sound one loses any old mark. Only
-// Check database runs it (the start check doesn't: it would slow every start).
-const PartBackups = "backups"
-
 // partBackupsWords names the part in a "couldn't check" sentence.
 const partBackupsWords = "the backups"
 
 // checkBackupFiles is the backups part. A backup deleted while the part runs
 // is left out (not counted). One that couldn't be read or marked makes the
 // part "couldn't check", naming it; the rest are still checked.
-func (bm *BackupManager) checkBackupFiles(ctx context.Context) CheckPart {
-	part := CheckPart{Part: PartBackups, State: PartOK}
+func (bm *BackupManager) checkBackupFiles(ctx context.Context) dbcheck.CheckPart {
+	part := dbcheck.CheckPart{Part: dbcheck.PartBackups, State: dbcheck.PartOK}
 	list, listing, err := bm.ListBackupsChecked()
 	if err != nil {
-		part.State, part.Reason = PartCouldnt, "HOPS couldn't list its backups: "+plainerr.Reason(err)
+		part.State, part.Reason = dbcheck.PartCouldnt, "HOPS couldn't list its backups: "+plainerr.Reason(err)
 		return part
 	}
 	checked, damaged := 0, 0
-	var couldnt []UncheckedBackup
+	var couldnt []dbcheck.UncheckedBackup
 	// One whose details couldn't be read has no date to name it by.
 	for range listing.Unreadable {
-		couldnt = append(couldnt, UncheckedBackup{Why: "its details couldn't be read"})
+		couldnt = append(couldnt, dbcheck.UncheckedBackup{Why: "its details couldn't be read"})
 	}
 	for _, b := range list {
 		if ctx.Err() != nil {
-			couldnt = append(couldnt, UncheckedBackup{Rest: true, Why: "the check was stopped"})
+			couldnt = append(couldnt, dbcheck.UncheckedBackup{Rest: true, Why: "the check was stopped"})
 			break
 		}
 		bad, err := bm.checkOneBackup(b.Path)
@@ -64,10 +57,10 @@ func (bm *BackupManager) checkBackupFiles(ctx context.Context) CheckPart {
 	part.BackupsChecked = &checked
 	part.Problems = damaged
 	if damaged > 0 {
-		part.State = PartProblems
+		part.State = dbcheck.PartProblems
 	}
 	if len(couldnt) > 0 {
-		part.State = PartCouldnt
+		part.State = dbcheck.PartCouldnt
 		part.Reason = "HOPS couldn't check " + counted.Text(len(couldnt)) + " of the backups"
 		part.UncheckedBackups = couldnt
 	}
@@ -112,8 +105,8 @@ var checkBackupPlain = checkBackupFile
 // uncheckedOf is a backup the check couldn't check, as data: when it was made
 // (UTC, with a Z), what made it, and why. The page words it with its one date
 // formatter, as the rows do (review 2, R2-1), never a date the server wrote.
-func uncheckedOf(b BackupInfo, why string) UncheckedBackup {
-	return UncheckedBackup{CreatedAt: hopstime.Stamp(b.CreatedAt), Kind: b.Kind, Why: why}
+func uncheckedOf(b BackupInfo, why string) dbcheck.UncheckedBackup {
+	return dbcheck.UncheckedBackup{CreatedAt: hopstime.Stamp(b.CreatedAt), Kind: b.Kind, Why: why}
 }
 
 // markDamaged writes or removes the damaged mark beside the backup name.

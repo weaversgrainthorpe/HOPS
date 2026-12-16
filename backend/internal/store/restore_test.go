@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
@@ -668,10 +668,10 @@ func TestAConvertedBackupWithNoAdminSaysWhatToDoLast(t *testing.T) {
 
 // Review 3.6c list r9, R9-8 (R5, tenet 12; owner O2, 2026-12-07: the row's buttons stay icon-only): the Delete beside the
 // circular-arrow button shows only its icon, a bin, so every instruction names it the way the Restore button is named,
-// by its look with its name in brackets, from one constant (database.DeleteButton).
+// by its look with its name in brackets, from one constant (dbcheck.DeleteButton).
 func TestDeleteInstructionsNameTheBinButton(t *testing.T) {
-	if database.DeleteButton != "the bin button (Delete)" {
-		t.Fatalf("DeleteButton = %q", database.DeleteButton)
+	if dbcheck.DeleteButton != "the bin button (Delete)" {
+		t.Fatalf("DeleteButton = %q", dbcheck.DeleteButton)
 	}
 	one, two := some{n: 1}, some{n: 2}
 	for name, text := range map[string]string{
@@ -684,7 +684,7 @@ func TestDeleteInstructionsNameTheBinButton(t *testing.T) {
 		"a file that isn't a backup":     shownLine(Change{Kind: ChangeBackupNotRecorded, Old: "hops-backup-x.db", Reason: reasonEmptyFile}),
 		"a failed restore's copy kept":   Shown(NewNotice{Kind: "restore-failed", Subject: causeDamaged, At: 1, Items: []NoticeItem{{Subject: "x", Kind: itemCopyKept}}}).Words,
 	} {
-		if !strings.Contains(text, database.DeleteButton) || regexp.MustCompile(`(its|with|click) Delete\b|Delete (beside|takes)`).MatchString(text) {
+		if !strings.Contains(text, dbcheck.DeleteButton) || regexp.MustCompile(`(its|with|click) Delete\b|Delete (beside|takes)`).MatchString(text) {
 			t.Errorf("%s: %q", name, text)
 		}
 	}
