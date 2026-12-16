@@ -712,9 +712,9 @@ func neverAnswers(address string) bool {
 }
 
 // testClock sets the copy's clock for the test (outsideTimeUp): a kind's time is up exactly when every address still
-// waited on is a site that never answers, so each site that answers gets its own outcome however slow the machine
-// is (a loaded machine once ran out of a 300 ms time while copying sites that had answered), and one that never
-// answers is out of time.
+// waited on is a site that never answers, once no more fetches can start (fetchAll asks only then), so each site that
+// answers gets its own outcome however slow the machine is (a loaded machine once ran out of a 300 ms time while
+// copying sites that had answered), and one that never answers has been asked, then is out of time.
 func testClock(t *testing.T) {
 	t.Helper()
 	was := outsideTimeUp
@@ -746,6 +746,9 @@ func TestOutsideCopiedOnceAndNeverAThirdTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The fetches are counted once each the try started has ended ("slow" ends when the time is up, after the try has
+	// returned: a fetch that outlives the try is left to end on its own, HOPS's way).
+	got.workers.Wait()
 	if got.Attempt != 1 || triesSeen.Load() != 1 {
 		t.Fatalf("attempt %d, %d tries recorded while fetching: the try must be recorded first", got.Attempt, triesSeen.Load())
 	}
@@ -762,6 +765,9 @@ func TestOutsideCopiedOnceAndNeverAThirdTime(t *testing.T) {
 		t.Fatalf("%d fetches", f.calls.Load())
 	}
 	again, err := CopyOutsideOnce(ctx, old, dir, addrs, fetch)
+	if again != nil {
+		again.workers.Wait()
+	}
 	if err != nil || again.Attempt != 2 || f.calls.Load() != 8 {
 		t.Fatalf("second try: %+v %v, %d fetches", again, err, f.calls.Load())
 	}

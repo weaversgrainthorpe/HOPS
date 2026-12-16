@@ -48,7 +48,9 @@ const OutsideTriesTable = "outside_copy_tries"
 var outsideBudget = 30 * time.Second
 
 // outsideTimeUp, when set (tests only; nil in HOPS), is the test's clock in place of outsideBudget: a kind's time is up
-// when it says so, given the addresses still waited on, so a test's outcome never depends on the machine's speed.
+// when it says so, given the addresses still waited on, so a test's outcome never depends on the machine's speed. It
+// is asked only once no more fetches can start: every address's fetch has started (or it needed none), or every
+// worker is in a fetch. Before that, which addresses got fetched would depend on how quickly the workers were given them.
 var outsideTimeUp func(waiting []string) bool
 
 // outsideWorkers is how many pictures are fetched at a time (bounded for a Pi Zero).
@@ -275,26 +277,44 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 		ctx, cancel = context.WithCancel(parent) // a test's clock (outsideTimeUp)
 	}
 	defer cancel()
-	var waiting []string // for a test's clock only: the addresses not yet answered
+	// For a test's clock only (all three stay empty in HOPS), under o.mu: the addresses not yet answered, those whose
+	// fetch hasn't started, and how many workers are in a fetch.
+	var waiting, unstarted []string
+	inFetch := 0
+	workers := min(outsideWorkers, len(addrs))
 	timeUp := func() {
-		if clock != nil && clock(waiting) {
+		if clock != nil && (len(unstarted) == 0 || inFetch == workers) && clock(waiting) {
 			cancel()
 		}
 	}
 	if clock != nil {
 		waiting = slices.Clone(addrs)
-		timeUp()
+		unstarted = slices.Clone(addrs)
 	}
 	work := make(chan string)
 	var wg sync.WaitGroup
-	for range min(outsideWorkers, len(addrs)) {
+	for range workers {
 		wg.Add(1)
 		o.workers.Add(1)
 		go func() {
 			defer wg.Done()
 			defer o.workers.Done()
 			for a := range work {
-				c, f := fetchOne(ctx, dir, list, a, fetch)
+				fetchA, started := fetch, false
+				if clock != nil {
+					fetchA = func(ctx context.Context, address string, w io.Writer) error {
+						o.mu.Lock()
+						if !started { // its first form: the address's fetch has started
+							started = true
+							inFetch++
+							unstarted = slices.DeleteFunc(unstarted, func(u string) bool { return u == a })
+							timeUp()
+						}
+						o.mu.Unlock()
+						return fetch(ctx, address, w)
+					}
+				}
+				c, f := fetchOne(ctx, dir, list, a, fetchA)
 				o.mu.Lock()
 				k := outsideKeyOf(list, a)
 				_, decided := o.failed[k]
@@ -307,8 +327,14 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 				case f == nil:
 					o.got[k] = c
 				}
-				if i := slices.Index(waiting, a); i >= 0 { // never in HOPS: waiting is empty without a test's clock
-					waiting = slices.Delete(waiting, i, i+1)
+				if clock != nil { // never in HOPS
+					if started {
+						inFetch--
+					}
+					unstarted = slices.DeleteFunc(unstarted, func(u string) bool { return u == a }) // one that needed no fetch
+					if i := slices.Index(waiting, a); i >= 0 {
+						waiting = slices.Delete(waiting, i, i+1)
+					}
 					timeUp()
 				}
 				o.mu.Unlock()
