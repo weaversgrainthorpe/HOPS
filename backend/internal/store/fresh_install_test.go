@@ -6,22 +6,19 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// A fresh install made directly on the new tables (phase 3.12 b1): the same data as today's fresh start, which makes
-// the old form's fresh data (database.Migrate) and converts it (the batch-3 switch, cmd/hops), in every table that
-// matters; the settings written before the first start (the test harness's port, time zone and sign-in limit) kept;
-// no old table left; Check database finds nothing wrong.
+// A fresh install made directly on the new tables (phase 3.12 b1): the Sample's dashboards and pictures, the fresh
+// admin, HOPS's defaults and facts; the settings written before the first start (the test harness's port, time zone
+// and sign-in limit) kept; no old table left; Check database finds nothing wrong. (Until phase 3.12 b6b it was also
+// compared, table by table, with the fresh start through the old code and the conversion; that code is gone.)
 
 const freshNow = int64(1_800_000_000_000)
 
@@ -48,24 +45,6 @@ func freshFolder(t *testing.T, seeds string) (string, *sql.DB) {
 	return dir, db
 }
 
-// freshThroughConvert is the fresh start before phase 3.12 b4b (the batch-3 switch's): the old form's fresh data, then the
-// start-up upgrade with its safety backup, then the Sample's add when due.
-func freshThroughConvert(t *testing.T, seeds string) (string, *sql.DB) {
-	t.Helper()
-	dir, db := freshFolder(t, seeds)
-	if err := database.Migrate(db, filepath.Join(dir, "hops.db")); err != nil {
-		t.Fatal(err)
-	}
-	in := &oldInst{t: t, dir: dir, db: db, fetch: &fakeFetch{}}
-	if _, err := Upgrade(context.Background(), db, dir, "3.2.0", in.safety, in.fetch.fetch, freshNow); err != nil {
-		t.Fatalf("upgrade: %v (%s)", err, detailOf(err))
-	}
-	if _, err := AddSampleIfDue(context.Background(), db, dir, freshNow); err != nil {
-		t.Fatal(err)
-	}
-	return dir, db
-}
-
 func freshDirect(t *testing.T, seeds string) (string, *sql.DB) {
 	t.Helper()
 	dir, db := freshFolder(t, seeds)
@@ -75,59 +54,13 @@ func freshDirect(t *testing.T, seeds string) (string, *sql.DB) {
 	return dir, db
 }
 
-// What only the conversion makes, the switch's and never a fresh install's: its listing of the fresh data it converted
-// (the old form's "no settings_once table", "app_settings is empty", the release it came from) and its safety backup
-// of that fresh data. The direct one raises no notice and takes no backup (checked below).
-var upgradeListingTables = map[string]bool{"notices": true, "notice_items": true, "upgrade_changes": true, "backups": true}
-
-// addedAtNow: a built-in thin row's added_at is the clock when the Sample's add made it (pictures.go), on both paths.
-var addedAtNow = regexp.MustCompile(`^((?:icons|backgrounds) \[\d+ \S+(?: <nil>)+) \d+\]$`)
-
-// comparable is dumpDB without the upgrade's listing, and with the thin rows' clock reading made one.
-func comparable(t *testing.T, db *sql.DB) string {
-	t.Helper()
-	var out []string
-	for _, line := range strings.Split(dumpDB(t, db), "\n") {
-		if table, _, ok := strings.Cut(line, " "); ok && upgradeListingTables[table] && strings.HasPrefix(line, table+" [") {
-			continue
-		}
-		out = append(out, addedAtNow.ReplaceAllString(line, "$1 <clock>]"))
-	}
-	return strings.Join(out, "\n")
-}
-
-func firstDifference(a, b string) string {
-	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
-	for i := 0; i < max(len(al), len(bl)); i++ {
-		var x, y string
-		if i < len(al) {
-			x = al[i]
-		}
-		if i < len(bl) {
-			y = bl[i]
-		}
-		if x != y {
-			return "line " + strconv.Itoa(i+1) + ":\n  through the conversion: " + x + "\n  direct:                 " + y
-		}
-	}
-	return ""
-}
-
-// Every table, row by row: the direct fresh install is today's fresh start (dashboards with the Sample, icons,
-// categories, backgrounds, detectors, settings, data_facts, the admin, the one-time records, secrets, sign-ins), with and without
-// settings written first. A drift in either path fails here.
-func TestFreshInstallIsTodaysFreshStart(t *testing.T) {
+// A fresh install, with and without settings written first, holds what a new install needs and nothing the upgrade
+// makes: the Sample's two dashboards and the built-in pictures they use, the admin, the settings row, the facts, the
+// one-time records; no notice and no backup. (The built-in categories and detectors are HOPS's own lists, not rows.)
+func TestFreshInstallHoldsANewInstall(t *testing.T) {
 	for name, seeds := range map[string]string{"empty": "", "settings first": settingsFirstSeeds} {
 		t.Run(name, func(t *testing.T) {
-			_, conv := freshThroughConvert(t, seeds)
 			_, direct := freshDirect(t, seeds)
-			want, got := comparable(t, conv), comparable(t, direct)
-			if want != got {
-				t.Fatalf("the direct fresh install differs from today's fresh start at %s", firstDifference(want, got))
-			}
-			// The comparison compared something: the Sample's two dashboards and the built-in pictures they use, the admin, the
-			// settings row, the facts. (The built-in categories and detectors are HOPS's own lists, not rows: both paths
-			// have none of yours, which the comparison holds too.)
 			for query, least := range map[string]int{`SELECT count(*) FROM dashboards`: 2, `SELECT count(*) FROM items`: 20,
 				`SELECT count(*) FROM icons WHERE builtin_key IS NOT NULL`: 1, `SELECT count(*) FROM backgrounds`: 1,
 				`SELECT count(*) FROM background_choices`: 1, `SELECT count(*) FROM admin`: 1,
@@ -284,12 +217,8 @@ func TestFreshInstallChecksSound(t *testing.T) {
 func TestFreshInstallRefusesAndChangesNothing(t *testing.T) {
 	ctx := context.Background()
 	newForm := func(t *testing.T) (string, *sql.DB) { return freshDirect(t, "") }
-	oldForm := func(t *testing.T) (string, *sql.DB) {
-		dir, db := freshFolder(t, "")
-		if err := database.Migrate(db, filepath.Join(dir, "hops.db")); err != nil {
-			t.Fatal(err)
-		}
-		return dir, db
+	oldForm := func(t *testing.T) (string, *sql.DB) { // as HOPS 3.1.0 left it
+		return freshFolder(t, fixtureText(t, "v3.1.0.sql")+";\n"+fixtureText(t, "v3.1.0-seeds.sql"))
 	}
 	seeded := func(seeds string) func(t *testing.T) (string, *sql.DB) {
 		return func(t *testing.T) (string, *sql.DB) { return freshFolder(t, seeds) }

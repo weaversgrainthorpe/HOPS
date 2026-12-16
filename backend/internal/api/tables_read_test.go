@@ -24,7 +24,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -85,17 +84,11 @@ func fixtureDocument(t *testing.T, name string) configdoc.Obj {
 	return doc
 }
 
-// upgradedFrom is the store's database in dir after start-up's upgrade of an old install holding doc.
+// upgradedFrom is the store's database in dir after start-up's upgrade of an old install holding doc: the tables of the
+// HOPS that stored doc's form, filled as it fills itself at its first start (oldInstallFor).
 func upgradedFrom(t *testing.T, dir, doc string) *sql.DB {
 	t.Helper()
-	db, err := database.Initialize(filepath.Join(dir, "hops.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := db.Exec(`UPDATE config SET data = ? WHERE id = 1`, doc); err != nil {
-		t.Fatal(err)
-	}
+	db := oldInstallFor(t, dir, doc)
 	putOldPictures(t, dir, doc)
 	const safety = "hops-backup-2026-11-30_06-00-00Z_pre-upgrade-to-3.2.0.db.gz"
 	backup := func(context.Context) (string, error) {

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -43,7 +43,7 @@ func safetyBackups(t *testing.T, dir string) []string {
 
 func formOf(t *testing.T, path string) string {
 	t.Helper()
-	db, err := database.Open(path)
+	db, err := sqlitefile.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func dashboardNames(t *testing.T, db *sql.DB) []string {
 // dashboardsInFile: dir's hops.db holds the new form's dashboards table (a fresh install was made in it).
 func dashboardsInFile(t *testing.T, dir string) bool {
 	t.Helper()
-	db, err := database.Open(store.LiveDBPath(dir))
+	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestStartFreshInstall(t *testing.T) {
 // its settings kept, their old table gone.
 func TestStartFreshInstallWithSettingsFirst(t *testing.T) {
 	dir := t.TempDir()
-	db, err := database.Open(filepath.Join(dir, "hops.db"))
+	db, err := sqlitefile.Open(filepath.Join(dir, "hops.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ INSERT INTO app_settings (key, value) VALUES ('server.port', '18123')`); err != 
 func TestStartStoppedTryReusesItsSafetyBackup(t *testing.T) {
 	dbPath := olderData(t, fixtureDoc(t, "v2_basic.v31.json"))
 	dir := filepath.Dir(dbPath)
-	db, err := database.Open(dbPath)
+	db, err := sqlitefile.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestStartNewFormVersionCheck(t *testing.T) {
 // earlier start is never used in its place (R3; review 1, finding 5): it is removed, with its SQLite files.
 func TestStartRefusesUnknownData(t *testing.T) {
 	dir := t.TempDir()
-	db, err := database.Open(filepath.Join(dir, "hops.db"))
+	db, err := sqlitefile.Open(filepath.Join(dir, "hops.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestStartOnlySettingsFirstIsFresh(t *testing.T) {
 		{`CREATE TABLE users (id INTEGER); CREATE TABLE icons (id TEXT)`, false},
 	} {
 		dir := t.TempDir()
-		db, err := database.Open(filepath.Join(dir, "hops.db"))
+		db, err := sqlitefile.Open(filepath.Join(dir, "hops.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

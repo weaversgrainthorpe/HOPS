@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 )
 
 // Phase 2.4, controller's ruling NC1: each listing line is a typed fact row, worded when shown. Every line a
@@ -333,7 +333,7 @@ func TestNamedReasonsAreTheListsOwn(t *testing.T) {
 			t.Errorf("%q isn't a backup reason", r)
 		}
 	}
-	if !upgradeBackupName.MatchString(database.BackupPrefix + "2026-11-29_00-00-00Z_" + database.UpgradeReason("3.2.0") + ".db.gz") {
+	if !upgradeBackupName.MatchString(backupname.Prefix + "2026-11-29_00-00-00Z_" + backupname.UpgradeReason("3.2.0") + ".db.gz") {
 		t.Fatal("the safety backup's own name isn't read")
 	}
 	if pathOf(" /icons/a.png?v=2#x ") != "/icons/a.png" || pathOf("/b.jpg#top?no") != "/b.jpg" || !isDataAddress(" DATA:image/png,x") {

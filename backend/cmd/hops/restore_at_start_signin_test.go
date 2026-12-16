@@ -11,8 +11,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -46,7 +46,7 @@ func startedInstall(t *testing.T) string {
 // stageIn stages the restore of the backup chosen by pick, on the store of dir, and closes it again.
 func stageIn(t *testing.T, dir string, pick func(s *store.BackupService) string) {
 	t.Helper()
-	db, err := database.Open(store.LiveDBPath(dir))
+	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func stageIn(t *testing.T, dir string, pick func(s *store.BackupService) string)
 // whether it was let in.
 func signInAt(t *testing.T, dir, password string) (session string, ok bool) {
 	t.Helper()
-	db, err := database.Open(store.LiveDBPath(dir))
+	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func signInAt(t *testing.T, dir, password string) (session string, ok bool) {
 // sessionAt: session is still signed in on dir's hops.db.
 func sessionAt(t *testing.T, dir, session string) bool {
 	t.Helper()
-	db, err := database.Open(store.LiveDBPath(dir))
+	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func sessionAt(t *testing.T, dir, session string) bool {
 // setPasswordAt gives dir's admin password (as Change password does).
 func setPasswordAt(t *testing.T, dir, password string) {
 	t.Helper()
-	db, err := database.Open(store.LiveDBPath(dir))
+	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestAStartWithNoRestoreStagedDoesNothing(t *testing.T) {
 // Backups checks one, never refused for lacking the old form's tables.
 func TestUnpackBackupTakesABackupInThisHOPSsForm(t *testing.T) {
 	dir := startedInstall(t)
-	db, err := database.Open(store.LiveDBPath(dir))
+	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
 	if unsafe != nil || r.Err == nil {
 		t.Fatalf("%+v %v %+v", r, r.Err, unsafe)
 	}
-	db, err := database.Open(store.LiveDBPath(dir))
+	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}

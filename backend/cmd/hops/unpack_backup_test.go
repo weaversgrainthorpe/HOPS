@@ -10,24 +10,25 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // Task 187: `hops unpack-backup` puts a compressed backup's database beside it,
 // never over a file, and says when the file is damaged.
 func TestUnpackBackupCommand(t *testing.T) {
+	ctx := context.Background()
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "hops.db")
-	db, err := database.Initialize(dbPath)
+	makeResetDB(t, dir, true)
+	db := openResetDB(t, dir, "")
+	defer db.Close()
+	s := store.NewBackupService(db, dir, store.NewPictures(filepath.Join(dir, "pictures")), nil)
+	m, err := s.Make(ctx, store.BackupByYou, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	bm := database.NewBackupManager(dbPath)
-	p, err := bm.CreateBackupWithDB(db, "manual")
-	db.Close()
-	if err != nil {
-		t.Fatal(err)
+	p := filepath.Join(s.Dir(), m.Backup.FileName)
+	if !strings.HasSuffix(p, ".db.gz") {
+		t.Fatalf("test set-up: %s isn't a compressed backup", p)
 	}
 	var out, errOut bytes.Buffer
 	if code := runUnpackBackup([]string{p}, &out, &errOut); code != 0 {
@@ -36,14 +37,14 @@ func TestUnpackBackupCommand(t *testing.T) {
 	// Task 199 (B2): written under a name the backups list ignores, so it is
 	// never shown as a second backup dated today (R3).
 	plain := filepath.Join(filepath.Dir(p), "unpacked-"+strings.TrimSuffix(filepath.Base(p), ".gz"))
-	if err := database.ValidateHOPSDatabase(plain); err != nil {
+	if err := store.CheckBackupFile(ctx, plain); err != nil {
 		t.Fatalf("the unpacked file isn't a HOPS database: %v", err)
 	}
 	if _, err := os.Lstat(strings.TrimSuffix(p, ".gz")); !os.IsNotExist(err) {
 		t.Fatalf("it wrote a file the backups list shows: %v", err)
 	}
-	if list, err := bm.ListBackups(); err != nil || len(list) != 1 {
-		t.Fatalf("the backups list after unpacking: %d (%v), want the one backup", len(list), err)
+	if list, err := s.List(ctx); err != nil || len(list.Backups) != 1 || len(list.FilesWithNoRow) != 0 {
+		t.Fatalf("the backups list after unpacking: %+v (%v), want the one backup", list, err)
 	}
 	if !strings.Contains(out.String(), "reset-password") || !strings.Contains(out.String(), plain) {
 		t.Errorf("it doesn't say where it is and to run reset-password: %s", out.String())

@@ -16,8 +16,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -53,8 +53,14 @@ func TestAnEmptyDataFolderStartsAndServesHOPS(t *testing.T) {
 // testdata/oldtables), with the dashboards document v2_basic.v31.json. It returns the folder.
 func released310Data(t *testing.T) string {
 	t.Helper()
+	return released310(t, fixtureDoc(t, "v2_basic.v31.json"))
+}
+
+// released310 is released310Data holding the dashboards document doc.
+func released310(t *testing.T, doc string) string {
+	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open(store.LiveDBPath(dir))
+	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +72,7 @@ func released310Data(t *testing.T) string {
 		}
 		runFixture(t, db, string(b))
 	}
-	if _, err := db.Exec(`INSERT INTO config (id, data) VALUES (1, ?)`, fixtureDoc(t, "v2_basic.v31.json")); err != nil {
+	if _, err := db.Exec(`INSERT INTO config (id, data) VALUES (1, ?)`, doc); err != nil {
 		t.Fatal(err)
 	}
 	return dir

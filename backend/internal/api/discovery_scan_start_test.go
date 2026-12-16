@@ -16,10 +16,10 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/scanfacts"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -533,7 +533,7 @@ func TestSmokeLatestScanRoutesNoFiveHundred(t *testing.T) {
 func TestAClearedFileCheckLeavesNoNoticeAboutItsAddresses(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "hops.db")
-	db, err := database.Open(path)
+	db, err := sqlitefile.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +548,7 @@ func TestAClearedFileCheckLeavesNoNoticeAboutItsAddresses(t *testing.T) {
 	tables := store.ScanSink{DB: db}
 	fileCheckInTables(t, tables)
 
-	reader, err := database.Open(path)
+	reader, err := sqlitefile.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

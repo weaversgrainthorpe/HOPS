@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // The owner's rule (2026-12-08): an upgrade that can't be made is rejected; the data is left as it was, and the HOPS
@@ -53,7 +53,7 @@ func TestAFailedUpgradeOfOlderDataShowsTheUpgradesOwnWords(t *testing.T) {
 // ask for a report with where HOPS's log is (owner, 2026-12-08).
 func TestTheRejectionOfUnknownDataSaysWhatToDo(t *testing.T) {
 	dir := t.TempDir()
-	db, err := database.Open(filepath.Join(dir, "hops.db"))
+	db, err := sqlitefile.Open(filepath.Join(dir, "hops.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
