@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconnames"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
@@ -21,13 +21,13 @@ import (
 // What it reads:
 //   - icon-set icons, "<set>:<name>" (mdi, simple-icons, fa6-solid, fa6-regular, fa6-brands, iconoir): the
 //     names list embedded with the sets (iconnames, about 22,000 names), loaded once on first use. One
-//     of HOPS's picks (database.BuiltInIconPicks) has HOPS's name and one of HOPS's categories; any other
+//     of HOPS's picks (builtinicons.BuiltInIconPicks) has HOPS's name and one of HOPS's categories; any other
 //     set icon is listed by its set's own categories (iconsets.CategoriesOf), or in "Other" within its
 //     set (owner 2026-11-29);
 //   - app icons, "app:<file>": the Dashboard Icons HOPS packages (assets.DashboardIcons, about 2,300
-//     files), with the name and category HOPS's own rules give them (database.BuiltInAppIcon);
+//     files), with the name and category HOPS's own rules give them (builtinicons.BuiltInAppIcon);
 //   - background presets, "preset:<file>": assets.BuiltInBackgrounds (96);
-//   - categories, by their built-in key in each list: icon categories (database.BuiltInIconCategories),
+//   - categories, by their built-in key in each list: icon categories (builtinicons.BuiltInIconCategories),
 //     background categories (assets.BuiltInBackgroundCategories and the Uploads one), Discovery's
 //     (discovery.BuiltinCategories).
 
@@ -67,15 +67,15 @@ const (
 
 var (
 	picksOnce sync.Once
-	picks     map[string][]database.BuiltInIconPick // a pick's key → every pick with it, in HOPS's order
+	picks     map[string][]builtinicons.BuiltInIconPick // a pick's key → every pick with it, in HOPS's order
 )
 
 // picksOf is HOPS's picks for a set icon's key: none, one, or more than one when HOPS put the icon in more than
 // one of its categories (mdi:database is in Database Storage and in Databases).
-func picksOf(key string) []database.BuiltInIconPick {
+func picksOf(key string) []builtinicons.BuiltInIconPick {
 	picksOnce.Do(func() {
-		picks = make(map[string][]database.BuiltInIconPick, len(database.BuiltInIconPicks))
-		for _, p := range database.BuiltInIconPicks {
+		picks = make(map[string][]builtinicons.BuiltInIconPick, len(builtinicons.BuiltInIconPicks))
+		for _, p := range builtinicons.BuiltInIconPicks {
 			picks[p.Icon] = append(picks[p.Icon], p)
 		}
 	})
@@ -91,7 +91,7 @@ func BuiltInIcon(key string) (BuiltIn, bool, error) {
 		return BuiltIn{}, false, nil
 	}
 	if file, isApp := strings.CutPrefix(key, appPrefix); isApp {
-		name, category, ok, err := database.BuiltInAppIcon(file)
+		name, category, ok, err := builtinicons.BuiltInAppIcon(file)
 		if err != nil || !ok {
 			return BuiltIn{}, false, err
 		}
@@ -109,7 +109,7 @@ func BuiltInIcon(key string) (BuiltIn, bool, error) {
 		return BuiltIn{}, false, err
 	}
 	prefix, name, _ := strings.Cut(key, ":")
-	b := BuiltIn{Key: key, Name: database.IconDisplayName(name), Source: iconsets.SourceOf(prefix)}
+	b := BuiltIn{Key: key, Name: builtinicons.IconDisplayName(name), Source: iconsets.SourceOf(prefix)}
 	for i, p := range picksOf(key) {
 		if i == 0 {
 			b.Name, b.Category = p.Name, p.Category
@@ -177,7 +177,7 @@ func BuiltInCategories(list string) []BuiltInCat {
 	var out []BuiltInCat
 	switch list {
 	case IconCategories:
-		for _, c := range database.BuiltInIconCategories {
+		for _, c := range builtinicons.BuiltInIconCategories {
 			out = append(out, BuiltInCat{Key: c.ID, Name: c.Name, Icon: c.Icon})
 		}
 	case BackgroundCategories:

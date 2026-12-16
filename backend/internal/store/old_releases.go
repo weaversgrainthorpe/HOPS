@@ -61,7 +61,7 @@ type releasedSeed struct {
 
 // releasedIconCategorySeeds: git show <tag>:backend/internal/database/icon_seeds.go (seedIconData's
 // categories) for every tag from v2.0.0 to v3.1.0, and the 3.2 development builds' (uploads' icon,
-// found, other-apps: database.BuiltInIconCategories, icon_seeds.go's repairs).
+// found, other-apps: builtinicons.BuiltInIconCategories, icon_seeds.go's repairs).
 var releasedIconCategorySeeds = map[string]releasedSeed{
 	// 3.2 development builds only.
 	"found":          {names: []string{"Discovered", "Found on your network"}, icons: []string{"mdi:lan"}},

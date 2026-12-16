@@ -4,7 +4,7 @@
 // HOPS 0.10 and 0.11 filled the app-icon library with these Python scripts. They are kept here only so the
 // re-sort (ImportDashboardIcons) can recognise a row one of them made, and so never mistakes it for yours.
 
-package database
+package builtinicons
 
 type pyKeywordList struct {
 	category string

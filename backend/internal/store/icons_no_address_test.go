@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
@@ -97,7 +97,7 @@ func TestIconsTableTakesEveryBuiltInKey(t *testing.T) {
 		have[k] = true
 	}
 	pointed := map[string]string{}
-	for _, p := range database.BuiltInIconPicks {
+	for _, p := range builtinicons.BuiltInIconPicks {
 		pointed[p.Icon] = "HOPS's pick " + p.ID
 	}
 	for _, list := range CategoryLists {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -558,7 +558,7 @@ func TestOldMissingTables(t *testing.T) {
 // category likewise; untouched ones become nothing; yours become yours; an icon of yours with a picture file
 // is handed on to phase 2.3 with its category.
 func TestOldBuiltInCopiesKeptOnlyWhereChanged(t *testing.T) {
-	name, cat, ok, err := database.BuiltInAppIcon("plex")
+	name, cat, ok, err := builtinicons.BuiltInAppIcon("plex")
 	if err != nil || !ok {
 		t.Fatal(err)
 	}

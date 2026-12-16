@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
@@ -18,7 +18,7 @@ import (
 //
 //   - A built-in is read from HOPS (ruling "built-ins read from HOPS"): an old copy of a built-in becomes
 //     nothing when it is exactly as some release seeded it (releasedIconSeeds, releasedIconCategorySeeds,
-//     and for app icons today's "untouched" test, database.AppIconUntouched); when the admin had changed
+//     and for app icons today's "untouched" test, builtinicons.AppIconUntouched); when the admin had changed
 //     it, a thin row holds the changes (decision 2), listed as kept. Built-ins keep HOPS's order.
 //   - Yours become rows of yours. An icon of yours whose picture is a file is handed on (YourIconPictures)
 //     to phase 2.3, which reads the data folder and brings it in through the one door.
@@ -158,7 +158,7 @@ func (c *oldConv) icons() error {
 // presetAppIcon: an old copy of an app icon HOPS ships. Untouched, it is nothing (HOPS reads it); changed,
 // its changes go on its thin row.
 func (c *oldConv) presetAppIcon(r oldRow, id, name, icon, colour, img, cat string) error {
-	file, isApp, untouched, err := database.AppIconUntouched(database.OldAppIconRow{ID: id, Name: r.text("name"),
+	file, isApp, untouched, err := builtinicons.AppIconUntouched(builtinicons.OldAppIconRow{ID: id, Name: r.text("name"),
 		Icon: r.text("icon"), Category: cat, Color: r.text("color"), ImageURL: img, Preset: true})
 	if err != nil {
 		return failure(convertFailed, "reading HOPS's built-in app icons", err)

@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"encoding/json"
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 	"log/slog"
 	"os"
 	"strings"
@@ -89,14 +90,14 @@ func TestSeedRepointsAliasIcons(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Exec("UPDATE icons SET icon='mdi:workflow' WHERE id='automation-workflow'")
-	db.Exec("UPDATE icon_categories SET icon='mdi:cloud-upload-outline' WHERE id=?", UploadsCategoryID)
+	db.Exec("UPDATE icon_categories SET icon='mdi:cloud-upload-outline' WHERE id=?", builtinicons.UploadsCategoryID)
 	db.Exec("INSERT INTO icons (id, name, icon, category_id, is_preset) VALUES ('mine-wf','Mine','mdi:workflow','automation',0)")
 	if err := seedIconData(db); err != nil {
 		t.Fatal(err)
 	}
 	var a, b, c string
 	db.QueryRow("SELECT icon FROM icons WHERE id='automation-workflow'").Scan(&a)
-	db.QueryRow("SELECT icon FROM icon_categories WHERE id=?", UploadsCategoryID).Scan(&b)
+	db.QueryRow("SELECT icon FROM icon_categories WHERE id=?", builtinicons.UploadsCategoryID).Scan(&b)
 	db.QueryRow("SELECT icon FROM icons WHERE id='mine-wf'").Scan(&c)
 	if a != "mdi:sitemap" || b != "mdi:upload" || c != "mdi:workflow" {
 		t.Fatalf("preset=%q uploads=%q user=%q", a, b, c)
@@ -111,7 +112,7 @@ func TestSeedRenamesFoundCategoryToDiscovered(t *testing.T) {
 	}) string {
 		t.Helper()
 		var n string
-		if err := db.QueryRow("SELECT name FROM icon_categories WHERE id=?", FoundIconsCategoryID).Scan(&n); err != nil {
+		if err := db.QueryRow("SELECT name FROM icon_categories WHERE id=?", builtinicons.FoundIconsCategoryID).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -127,7 +128,7 @@ func TestSeedRenamesFoundCategoryToDiscovered(t *testing.T) {
 	})
 	t.Run("old name", func(t *testing.T) {
 		db := newSchemaDB(t)
-		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=1 WHERE id=?", FoundIconsCategoryID); err != nil {
+		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=1 WHERE id=?", builtinicons.FoundIconsCategoryID); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < 2; i++ { // idempotent: a second start changes nothing
@@ -141,7 +142,7 @@ func TestSeedRenamesFoundCategoryToDiscovered(t *testing.T) {
 	})
 	t.Run("changed name", func(t *testing.T) {
 		db := newSchemaDB(t)
-		if _, err := db.Exec("UPDATE icon_categories SET name='My network finds', is_preset=1 WHERE id=?", FoundIconsCategoryID); err != nil {
+		if _, err := db.Exec("UPDATE icon_categories SET name='My network finds', is_preset=1 WHERE id=?", builtinicons.FoundIconsCategoryID); err != nil {
 			t.Fatal(err)
 		}
 		if err := seedIconData(db); err != nil {
@@ -153,7 +154,7 @@ func TestSeedRenamesFoundCategoryToDiscovered(t *testing.T) {
 	})
 	t.Run("your own category is already called Discovered", func(t *testing.T) {
 		db := newSchemaDB(t)
-		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=1 WHERE id=?", FoundIconsCategoryID); err != nil {
+		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=1 WHERE id=?", builtinicons.FoundIconsCategoryID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Exec("INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('mine-d', 'discovered', 'mdi:folder', 30, 0)"); err != nil {
@@ -180,7 +181,7 @@ func TestSeedRenamesFoundCategoryToDiscovered(t *testing.T) {
 	})
 	t.Run("not built in", func(t *testing.T) {
 		db := newSchemaDB(t)
-		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=0 WHERE id=?", FoundIconsCategoryID); err != nil {
+		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=0 WHERE id=?", builtinicons.FoundIconsCategoryID); err != nil {
 			t.Fatal(err)
 		}
 		if err := seedIconData(db); err != nil {

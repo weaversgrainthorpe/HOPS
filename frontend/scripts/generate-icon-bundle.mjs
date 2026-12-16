@@ -18,7 +18,8 @@
 // content uses, so they draw at once like HOPS's own):
 //   - backend/internal/**/testdata/*.json — fixtures, incl. the v3 Showcase
 //     export (TestImport_V3Showcase asserts every icon in it is bundled);
-//   - backend/internal/database/*.go     — the DB icon seeds (icon_seeds.go);
+//   - backend/internal/builtinicons/*.go — HOPS's icon categories and picks (icon_seeds.go);
+//   - backend/internal/database/*.go     — the old database package's seeds (until it goes);
 //   - backend/internal/discovery/*.go    — icon names discovery suggests for tiles;
 //   - backend/internal/database/*.json   — the fresh-install Sample (sample.json);
 //   - scripts/icon-keep.txt              — an explicit keep-list, one
@@ -43,7 +44,7 @@ const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = join(here, '..', 'src');
 const BACKEND_INTERNAL = join(here, '..', '..', 'backend', 'internal');
-const SEEDS_DIR = join(BACKEND_INTERNAL, 'database');
+const SEEDS_DIRS = [join(BACKEND_INTERNAL, 'builtinicons'), join(BACKEND_INTERNAL, 'database')];
 const DISCOVERY_DIR = join(BACKEND_INTERNAL, 'discovery');
 const KEEP_LIST = join(here, 'icon-keep.txt');
 const OUT_DIR = join(SRC, 'lib', 'icons');
@@ -129,7 +130,7 @@ function walkTestdata(dir, acc = []) {
   }
   return acc;
 }
-for (const required of [BACKEND_INTERNAL, SEEDS_DIR, DISCOVERY_DIR, KEEP_LIST]) {
+for (const required of [BACKEND_INTERNAL, ...SEEDS_DIRS, DISCOVERY_DIR, KEEP_LIST]) {
   if (!existsSync(required)) {
     console.error(`✗ icon data source missing: ${required}`);
     process.exit(1);
@@ -137,9 +138,11 @@ for (const required of [BACKEND_INTERNAL, SEEDS_DIR, DISCOVERY_DIR, KEEP_LIST]) 
 }
 const dataFiles = [
   ...walkTestdata(BACKEND_INTERNAL),
-  ...readdirSync(SEEDS_DIR)
-    .filter((f) => (f.endsWith('.go') && !f.endsWith('_test.go')) || f.endsWith('.json'))
-    .map((f) => join(SEEDS_DIR, f)),
+  ...SEEDS_DIRS.flatMap((dir) =>
+    readdirSync(dir)
+      .filter((f) => (f.endsWith('.go') && !f.endsWith('_test.go')) || f.endsWith('.json'))
+      .map((f) => join(dir, f)),
+  ),
   // Discovery hands icon names (detectors, SNMP/SSDP/mDNS suggestions) to the tiles it proposes.
   ...readdirSync(DISCOVERY_DIR)
     .filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))

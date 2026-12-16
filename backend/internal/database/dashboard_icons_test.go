@@ -31,73 +31,7 @@ func newSchemaDB(t *testing.T) *sql.DB {
 
 // --- formatDisplayName tests ---
 
-func TestFormatDisplayName(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected string
-	}{
-		{"home-assistant", "Home Assistant"},
-		{"plex", "Plex"},
-		{"nginx_proxy_manager", "Nginx Proxy Manager"},
-		{"jellyfin-media-server", "Jellyfin Media Server"},
-		{"PROXMOX", "Proxmox"},
-		{"", ""},
-		{"a", "A"},
-	}
-
-	for _, tt := range tests {
-		got := formatDisplayName(tt.input)
-		if got != tt.expected {
-			t.Errorf("formatDisplayName(%q) = %q, want %q", tt.input, got, tt.expected)
-		}
-	}
-}
-
 // --- keywordGuess tests ---
-
-func TestCategorizeIconSpecificApp(t *testing.T) {
-	// SpecificApps maps known apps directly
-	tests := []struct {
-		icon     string
-		expected string
-	}{
-		{"docker", "containers"},
-		{"plex", "media"},
-		{"vaultwarden", "security"},
-		{"proxmox", "virtualization"},
-		{"grafana", "monitoring"},
-		{"nextcloud", "storage"},
-	}
-
-	for _, tt := range tests {
-		got, ok := keywordGuess(tt.icon)
-		if !ok || got != tt.expected {
-			t.Errorf("keywordGuess(%q) = %q, %v; want %q", tt.icon, got, ok, tt.expected)
-		}
-	}
-}
-
-func TestCategorizeIconKeywordMatch(t *testing.T) {
-	// Icons matching category keywords (not in SpecificApps)
-	got, ok := keywordGuess("sonarr")
-	if !ok || got != "media" {
-		t.Errorf("keywordGuess(%q) = %q, %v; want %q", "sonarr", got, ok, "media")
-	}
-}
-
-// Task 154: no fallback any more; an unmatched name is not a match (it goes to Other apps, not Development).
-func TestKeywordGuessUnknownIsNoMatch(t *testing.T) {
-	if got, ok := keywordGuess("zzqqxx-unknown"); ok {
-		t.Errorf("keywordGuess of an unknown name matched %q; want no match", got)
-	}
-}
-
-func TestCategorizeIconCaseInsensitive(t *testing.T) {
-	got, _ := keywordGuess("DOCKER")
-	if got != "containers" {
-		t.Errorf("keywordGuess should be case-insensitive, got %q for DOCKER", got)
-	}
-}
 
 // --- ImportDashboardIcons tests ---
 
@@ -238,12 +172,5 @@ func TestImportDashboardIconsKeepsUserIconWithSameID(t *testing.T) {
 	}
 	if url != "/api/icons/custom/mine.png" || preset {
 		t.Errorf("user icon overwritten: url=%q preset=%v", url, preset)
-	}
-}
-
-func TestCategorizeIconHops(t *testing.T) {
-	// "hops" contains the "os" keyword; HOPS itself is not an operating system.
-	if got, _ := keywordGuess("hops"); got != "monitoring" {
-		t.Errorf("keywordGuess(hops) = %q, want monitoring", got)
 	}
 }

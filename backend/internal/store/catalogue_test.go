@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
@@ -138,7 +138,7 @@ func TestSaveRefusesAnUnknownBuiltIn(t *testing.T) {
 // Phase 3.4 (owner 2026-11-29): HOPS's picks keep HOPS's name and category; any other set icon is listed by its
 // Source (its set's categories come from iconsets); app icons are the "app" Source with HOPS's category.
 func TestBuiltInIconCategoriesAndSources(t *testing.T) {
-	p := database.BuiltInIconPicks[0]
+	p := builtinicons.BuiltInIconPicks[0]
 	b, ok, err := BuiltInIcon(p.Icon)
 	if err != nil || !ok || b.Name != p.Name || b.Category != p.Category || b.Source != "mdi" {
 		t.Fatalf("pick %s: %+v %v %v", p.Icon, b, ok, err)

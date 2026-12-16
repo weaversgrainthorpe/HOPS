@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 )
 
 // Auto-match icons at import (phase 3.9 b6b; the matcher is icon_match.go). When the admin ticks it, each tile that
@@ -58,7 +58,7 @@ func readIconLibrary(ctx context.Context, q querier) (*IconMatcher, error) {
 		return name
 	}
 	var lib []MatchIcon
-	for _, p := range database.BuiltInIconPicks {
+	for _, p := range builtinicons.BuiltInIconPicks {
 		lib = append(lib, MatchIcon{ID: p.ID, Name: shown(p.Icon, p.Name), Ref: p.Icon})
 	}
 	entries, err := fs.ReadDir(assets.DashboardIcons, "dashboard-icons")

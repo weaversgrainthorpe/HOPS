@@ -6,7 +6,7 @@
 // read from a local path given as the argument. That file is NEVER shipped or committed (it holds
 // contributors' names and emails): only the category names and icon names are written. Nothing is
 // fetched, here or when HOPS runs. Run it by hand when the Dashboard Icons are updated, and commit the file it
-// writes: backend/internal/database/dashboard_icon_categories.json (the browser keeps no copy: rework phase 3.4):
+// writes: backend/internal/builtinicons/dashboard_icon_categories.json (the browser keeps no copy: rework phase 3.4):
 //
 //   node scripts/generate-dashboard-icon-categories.mjs <metadata.json> --commit <sha> --date <YYYY-MM-DD>
 //
@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ICONS = join(here, '..', '..', 'backend', 'internal', 'assets', 'dashboard-icons');
-const OUT_BACKEND = join(here, '..', '..', 'backend', 'internal', 'database', 'dashboard_icon_categories.json');
+const OUT_BACKEND = join(here, '..', '..', 'backend', 'internal', 'builtinicons', 'dashboard_icon_categories.json');
 
 /** Words kept as written, whatever case upstream used. */
 const KEEP = { ai: 'AI', llm: 'LLM', vpn: 'VPN', devops: 'DevOps' };
@@ -111,5 +111,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	}
 	writeFileSync(OUT_BACKEND, renderBackend(cats, commit, date));
 	const icons = new Set(Object.values(cats).flat()).size;
-	console.log(`✓ wrote backend/internal/database/dashboard_icon_categories.json (${n} categories, ${icons} icons)`);
+	console.log(`✓ wrote backend/internal/builtinicons/dashboard_icon_categories.json (${n} categories, ${icons} icons)`);
 }
