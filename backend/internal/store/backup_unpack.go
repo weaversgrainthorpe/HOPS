@@ -1,17 +1,28 @@
-package database
+package store
 
 import (
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 )
 
 // UnpackedPrefix starts the name of a backup unpacked by hand (Task 199, B2):
 // "unpacked-hops-backup-….db" beside it. Its name doesn't start with
-// BackupPrefix, so Settings › Backups never lists it as a backup dated when
+// backupname.Prefix, so Settings › Backups never lists it as a backup dated when
 // it was unpacked (R3).
 const UnpackedPrefix = "unpacked-"
+
+// UnpackError: a compressed backup's own bytes are damaged (not gzip, cut
+// short, or its checksum doesn't match), as against a failure to read or
+// write the files (which is "couldn't check", never "damaged").
+type UnpackError struct{ Err error }
+
+func (e *UnpackError) Error() string { return "the compressed backup is damaged: " + e.Err.Error() }
+func (e *UnpackError) Unwrap() error { return e.Err }
 
 // UnpackBackupFile writes the compressed backup at src (a "….db.gz") beside
 // it as a plain database ("unpacked-….db"), for putting a backup back by hand
@@ -20,7 +31,7 @@ const UnpackedPrefix = "unpacked-"
 // store's check, as Settings › Backups checks one). It never overwrites a file;
 // on any failure nothing is left behind. It returns the new file's path.
 func UnpackBackupFile(src string, check func(path string) error) (string, error) {
-	if !isCompressedBackup(src) {
+	if !strings.HasSuffix(src, backupname.CompressedSuffix) {
 		return "", errors.New("this isn't a compressed backup (its name doesn't end in .db.gz); a .db backup can be copied as it is")
 	}
 	base := filepath.Base(src)
@@ -29,8 +40,16 @@ func UnpackBackupFile(src string, check func(path string) error) (string, error)
 		return "", fmt.Errorf("%s is already there, so nothing was changed", dst)
 	}
 	tmp := dst + ".unpack-tmp"
-	if err := gunzipFile(src, tmp); err != nil {
+	// An earlier unpack that was stopped may have left its working file: it is HOPS's own, so it is replaced.
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if err := gunzipTo(src, tmp, 0); err != nil {
 		os.Remove(tmp) // #nosec G104 -- best-effort cleanup on an error path; the error is returned
+		var dmg *damagedFile
+		if errors.As(err, &dmg) {
+			return "", &UnpackError{Err: dmg.err}
+		}
 		return "", err
 	}
 	if err := check(tmp); err != nil {

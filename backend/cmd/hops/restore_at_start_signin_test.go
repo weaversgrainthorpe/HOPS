@@ -215,7 +215,7 @@ func TestUnpackBackupTakesABackupInThisHOPSsForm(t *testing.T) {
 	if code := runUnpackBackup([]string{filepath.Join(s.Dir(), m.Backup.FileName)}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
-	plain := filepath.Join(s.Dir(), database.UnpackedPrefix+strings.TrimSuffix(m.Backup.FileName, ".gz"))
+	plain := filepath.Join(s.Dir(), store.UnpackedPrefix+strings.TrimSuffix(m.Backup.FileName, ".gz"))
 	if formOf(t, plain) != store.FormNew {
 		t.Fatal("the unpacked file isn't the backup's database")
 	}

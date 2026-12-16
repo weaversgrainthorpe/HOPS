@@ -772,8 +772,15 @@ type oldSafetyRecord struct {
 // oldSafetyImageRef finds "/icons/<name>" and "/backgrounds/<name>" in text.
 var oldSafetyImageRef = regexp.MustCompile(`/(icons|backgrounds)/([A-Za-z0-9_-][A-Za-z0-9._-]{0,127})`)
 
-// oldSafetyImageName is a plain uploaded picture's file name: no separators, not hidden.
-var oldSafetyImageName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$`)
+// imageNamePattern is a plain uploaded-image file name: no separators, not
+// hidden. The same shape the upload handlers produce.
+var imageNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$`)
+
+// ValidImageName reports whether name is a plain uploaded-image file name (an older HOPS's /icons/<name> or
+// /backgrounds/<name>).
+func ValidImageName(name string) bool {
+	return imageNamePattern.MatchString(name) && !strings.Contains(name, "..")
+}
 
 // record writes to recordPath the record of the pictures the copy at path uses: each picture it names that is in its
 // folder now, with its file's fingerprint; one that isn't there is unresolved.
@@ -900,7 +907,7 @@ func oldSafetyRefsInText(s string, refs map[string]bool) {
 			continue
 		}
 		name := s[m[4]:m[5]]
-		if !oldSafetyImageName.MatchString(name) || strings.Contains(name, "..") {
+		if !ValidImageName(name) {
 			continue
 		}
 		refs[s[m[2]:m[3]]+"/"+name] = true

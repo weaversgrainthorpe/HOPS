@@ -4,15 +4,18 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -557,15 +560,31 @@ func (s *BackupService) SetKeep(keep func() BackupKeep) {
 	s.keep = keep
 }
 
-// defaultBackupKeep is Number of backups kept before the setting can be read (the setting's own default).
-const defaultBackupKeep = 100
+// DefaultBackupKeep is Number of backups kept before the setting can be read, and the number HOPS uses when the saved
+// one can't be used: the setting's own default, read from its definition (settings.Definitions), so it is one number
+// in one place.
+var DefaultBackupKeep = settingDefaultInt(settings.KeyBackupCount)
+
+// settingDefaultInt is the default of the whole-number setting key. A definition that is missing or isn't a whole
+// number is a broken build: HOPS stops at once rather than run with a number nobody chose.
+func settingDefaultInt(key string) int {
+	d, ok := definitionFor(key)
+	if !ok {
+		panic("store: no setting " + key)
+	}
+	n, err := strconv.Atoi(d.Default)
+	if err != nil {
+		panic("store: the default of " + key + " isn't a whole number: " + err.Error())
+	}
+	return n
+}
 
 func (s *BackupService) keepNow() BackupKeep {
 	s.mu.Lock()
 	keep := s.keep
 	s.mu.Unlock()
 	if keep == nil {
-		return BackupKeep{Count: defaultBackupKeep}
+		return BackupKeep{Count: DefaultBackupKeep}
 	}
 	return keep()
 }

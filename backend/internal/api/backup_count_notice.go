@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -27,7 +26,7 @@ func (r *Router) backupCountUnreadableNotice() (notice, bool) {
 		ID: "backup-count-unreadable",
 		// The words of any other setting HOPS can't use (settings_unusable_notice.go; review 3.6c list r7, R7-5), the
 		// fact in the one sentence Settings › Backups shows too.
-		Text:   backupCountUnusableWords(database.DefaultKeptBackups) + " Open Settings › Global settings › Backups, choose a number and click Save.",
+		Text:   backupCountUnusableWords(store.DefaultBackupKeep) + " Open Settings › Global settings › Backups, choose a number and click Save.",
 		Level:  "warning",
 		Sticky: true,
 		Link:   globalBackupsLink,

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -24,11 +23,11 @@ func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Usage: hops %s <backup file ending in .db.gz>\n", unpackBackupCommand)
 		return 2
 	}
-	out, err := database.UnpackBackupFile(args[0], func(path string) error {
+	out, err := store.UnpackBackupFile(args[0], func(path string) error {
 		return store.CheckBackupFile(context.Background(), path)
 	})
 	if err != nil {
-		var ue *database.UnpackError
+		var ue *store.UnpackError
 		if asUnpack(err, &ue) {
 			fmt.Fprintf(stderr, "Couldn't unpack %s: the file is damaged (%v). Nothing was changed; try another backup.\n", args[0], ue.Err)
 			return 1
@@ -41,4 +40,4 @@ func runUnpackBackup(args []string, stdout, stderr io.Writer) int {
 }
 
 // asUnpack is errors.As for a damaged compressed backup.
-func asUnpack(err error, target **database.UnpackError) bool { return errors.As(err, target) }
+func asUnpack(err error, target **store.UnpackError) bool { return errors.As(err, target) }

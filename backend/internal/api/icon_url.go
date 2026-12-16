@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // An item's iconUrl is shown as <img src>. HOPS itself writes an uploaded
@@ -47,11 +47,11 @@ func iconURLProblem(u string) string {
 		if hasDotDotSegment(s) {
 			return `it has a ".." step in its path`
 		}
-		if name, ok := strings.CutPrefix(s, "/icons/"); ok && database.ValidImageName(name) {
+		if name, ok := strings.CutPrefix(s, "/icons/"); ok && store.ValidImageName(name) {
 			return ""
 		}
 		// An uploaded background is HOPS's own image too (backups and imports carry both).
-		if name, ok := strings.CutPrefix(s, "/backgrounds/"); ok && database.ValidImageName(name) {
+		if name, ok := strings.CutPrefix(s, "/backgrounds/"); ok && store.ValidImageName(name) {
 			return ""
 		}
 		if iconAssetPath.MatchString(s) && !strings.Contains(s, "..") {
