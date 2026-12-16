@@ -66,7 +66,7 @@ function mk(children: any[]): { dash: TreeDashboard; tab: TreeTab } {
   }
   const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, items: children };
   // The pictures of yours the tests point at, as the server sends them with the dashboard (phase 3.2b step 12).
-  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, backgrounds: [], icons: [{ ref: 'yours:f', address: '/icons/f.png' }, { ref: 'yours:gone', address: '/icons/gone.png' }, { ref: 'yours:s', address: '/icons/s.png' }], tabs: [tab] }, tab };
+  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, backgrounds: [], icons: [{ ref: 'yours:f', address: '/pictures/f.png' }, { ref: 'yours:gone', address: '/pictures/gone.png' }, { ref: 'yours:s', address: '/pictures/s.png' }], tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);
@@ -755,7 +755,7 @@ describe('a minimised folder can show its own icon', () => {
   it('own icon replaces the previews', async () => {
     const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:f' })]);
     const own = tileOf(container).querySelector('[data-own-icon]')!;
-    expect(own.querySelector('img')!.getAttribute('src')).toBe('/icons/f.png');
+    expect(own.querySelector('img')!.getAttribute('src')).toBe('/pictures/f.png');
     expect(tileOf(container).querySelector('.preview-grid')).toBeNull();
     expect(within(tileOf(container)).getByText('f')).toBeInTheDocument();
   });
@@ -769,7 +769,7 @@ describe('a minimised folder can show its own icon', () => {
   it('one of your pictures is drawn as its picture, never as an iconify icon too (one pointer)', async () => {
     const { container } = await renderTab([min({ folder: { minimisedIcon: 'own' }, icon: 'yours:f' })]);
     const own = tileOf(container).querySelector('[data-own-icon]')!;
-    expect(own.querySelector('img')!.getAttribute('src')).toBe('/icons/f.png');
+    expect(own.querySelector('img')!.getAttribute('src')).toBe('/pictures/f.png');
     expect(own.querySelector('svg')).toBeNull();
   });
   it('"A folder icon" with no icon set shows a plain folder icon, never the icons inside (no note needed)', async () => {
@@ -849,14 +849,14 @@ describe('a folder opened inside another shows its icon', () => {
     await drill();
     const img = head(container, 's').querySelector('img.folder-icon-img') as HTMLImageElement;
     expect(img).not.toBeNull();
-    expect(img.getAttribute('src')).toBe('/icons/s.png');
+    expect(img.getAttribute('src')).toBe('/pictures/s.png');
   });
   it('a tab-shape folder opened in place keeps its tab: its icon is on the tab', async () => {
     const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { icon: 'yours:s', folder: { shape: 'folder-paper' } })], { folder: { shape: 'folder-paper' } })]);
     await drill();
     const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
-    expect((t.querySelector('img.tab-icon') as HTMLImageElement).getAttribute('src')).toBe('/icons/s.png');
+    expect((t.querySelector('img.tab-icon') as HTMLImageElement).getAttribute('src')).toBe('/pictures/s.png');
   });
   it('an iconify icon too (in the bar of a Rounded one, on the tab of a tab shape)', async () => {
     addIcon('mdi:home', { body: '<path d="M0 0h24v24H0z"/>', width: 24, height: 24 }); // offline: no fetch

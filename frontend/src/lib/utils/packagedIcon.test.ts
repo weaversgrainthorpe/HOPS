@@ -18,7 +18,7 @@ describe('iconSrc', () => {
 		expect(iconSrc('data:image/png;base64,AAAA', null)).toBe('data:image/png;base64,AAAA');
 	});
 	it('leaves HOPS\'s own pictures alone', () => {
-		for (const u of ['/icons/abc.png', '/api/icons/uploaded/x.png', '', '/api/icons/dashboard/a.svg?v=1']) {
+		for (const u of ['/pictures/abc.png', '/api/icons/uploaded/x.png', '', '/api/icons/dashboard/a.svg?v=1']) {
 			expect(iconSrc(u, null)).toBe(u);
 			expect(iconSrc(u, 'dark')).toBe(u);
 		}
@@ -45,7 +45,7 @@ describe('showChosenIcon / chosenIconOnError', () => {
 		expect(showChosenIcon(el, '/api/icons/dashboard/github.svg')).toBe(true);
 		expect(el.getAttribute('src')).toBe(`/api/icons/dashboard/github.svg?v=${PACKAGED_ICONS_VERSION}`);
 		expect(showChosenIcon(el, '/api/icons/dashboard/github.svg')).toBe(false);
-		expect(showChosenIcon(img('/icons/x.png'), '/icons/x.png')).toBe(false);
+		expect(showChosenIcon(img('/pictures/x.png'), '/pictures/x.png')).toBe(false);
 		expect(showChosenIcon(img('x'), null)).toBe(false);
 	});
 	it('the action does it on the picture\'s error event, with the latest chosen icon', () => {

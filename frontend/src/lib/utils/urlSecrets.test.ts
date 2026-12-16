@@ -13,7 +13,7 @@ describe('maskUrlSecrets', () => {
 		expect(maskUrlSecrets('https://example.com/app#/p?token=t')).toBe('https://example.com/app#/p');
 	});
 	it('leaves an address with no secret exactly as it is', () => {
-		for (const u of ['ssh://admin@192.0.2.9', 'https://example.com/a?keyboard=1#section', 'https://example.com/p%20q?x=%2F', '/icons/a.png']) {
+		for (const u of ['ssh://admin@192.0.2.9', 'https://example.com/a?keyboard=1#section', 'https://example.com/p%20q?x=%2F', '/pictures/a.png']) {
 			expect(maskUrlSecrets(u)).toBe(u);
 		}
 	});

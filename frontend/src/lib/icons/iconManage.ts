@@ -233,15 +233,15 @@ export function uploadTypeProblem(file: Pick<File, 'type' | 'name'>): string | n
 /**
  * The one-line description of an image icon shown by its address (iconUrl: the icon field's picture, the Add to HOPS
  * page's; a dashboard's icons are pointers, named from their entries): what the address is.
- * `name`: the picture's name, when the caller knows it.
+ * `name`: the picture's name, when the caller knows it. A picture of yours is at /pictures/ (since 3.11: nothing names
+ * HOPS's old /icons/ or /backgrounds/ folders).
  */
 export function iconUrlSummary(iconUrl: string, name = ''): string {
 	const u = iconUrl.trim();
-	if (/^\/(icons|pictures)\/[^/]+$/.test(u)) return name ? `Your icon: ${name}` : 'One of your icons';
+	if (/^\/pictures\/[^/]+$/.test(u)) return name ? `Your icon: ${name}` : 'One of your icons';
 	const dash = /^\/api\/icons\/dashboard\/([^/]+?)(\.svg)?$/.exec(u);
 	if (dash) return `Dashboard icon: ${name || dash[1]}`;
 	if (/^\/presets\/[^/]+$/.test(u)) return `Built-in background: ${u.slice('/presets/'.length)}`;
-	if (/^\/backgrounds\/[^/]+$/.test(u)) return 'Uploaded background';
 	if (/^data:image\//i.test(u)) return 'Image embedded in the tile';
 	if (/^https?:\/\//i.test(u)) {
 		// A picture at another site's address (put in by hand: Task 195 removes the rest): never shown.

@@ -25,8 +25,8 @@ describe('iconPlace', () => {
 
 	it('a tile: its name, the path Dashboard › Tab › Folder…, and the reports’ tile (for Locate and Edit…)', () => {
 		const u: IconUse = { kind: 'tile', id: 't1', name: 'Plex', ...home, tabId: 'tab1', tab: 'Main', folderIds: ['f1', 'f2'], folders: ['Media', 'Inner'] };
-		const p = iconPlace(u, 0, { iconUrl: '/icons/a.png' });
-		expect(p).toMatchObject({ key: 'tile:d1:t1', kind: 'tile', name: 'Plex', path: 'Home › Main › Media › Inner', iconUrl: '/icons/a.png' });
+		const p = iconPlace(u, 0, { iconUrl: '/pictures/a.png' });
+		expect(p).toMatchObject({ key: 'tile:d1:t1', kind: 'tile', name: 'Plex', path: 'Home › Main › Media › Inner', iconUrl: '/pictures/a.png' });
 		expect(p.tile).toEqual({ id: 't1', name: 'Plex', dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home', tabId: 'tab1', folderIds: ['f1', 'f2'] });
 		expect(p.locate).toBeUndefined();
 	});

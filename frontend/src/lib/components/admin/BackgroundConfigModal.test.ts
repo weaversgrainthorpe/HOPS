@@ -240,11 +240,11 @@ describe('BackgroundConfigModal at every level', () => {
   describe('exact round trip', () => {
     const cases: [Level, Background][] = [
       ['dashboard', { kind: 'slideshow', images: ['preset:network-grid.jpg'], interval: 40, transition: 'kenburns', transitionDuration: 2, overlayOpacity: 0.4, overlayBlur: 3 }],
-      ['tab', { kind: 'picture', picture: pic('/backgrounds/a.jpg') }],
+      ['tab', { kind: 'picture', picture: pic('/pictures/a.jpg') }],
       ['folder', { kind: 'colour', color: '#123456', opacity: 0.3 }],
       ['folder', { kind: 'picture', picture: 'preset:network-grid.jpg', overlayOpacity: 0.3, fit: 'contain' }],
-      ['tab', { kind: 'slideshow', images: [pic('/backgrounds/a.jpg')], picture: pic('/backgrounds/old.jpg') }],
-      ['folder', { kind: 'picture', picture: pic('/backgrounds/a.jpg'), future: { x: 1 } } as unknown as Background]
+      ['tab', { kind: 'slideshow', images: [pic('/pictures/a.jpg')], picture: pic('/pictures/old.jpg') }],
+      ['folder', { kind: 'picture', picture: pic('/pictures/a.jpg'), future: { x: 1 } } as unknown as Background]
     ];
     for (const [level, bg] of cases) {
       it(`a no-op open + Save gives back an equal background (${level}: ${JSON.stringify(bg)})`, async () => {
@@ -256,7 +256,7 @@ describe('BackgroundConfigModal at every level', () => {
     }
 
     it('an unknown key survives a no-op Save', async () => {
-      const bg = { kind: 'picture', picture: pic('/backgrounds/a.jpg'), future: 'kept' } as unknown as Background;
+      const bg = { kind: 'picture', picture: pic('/pictures/a.jpg'), future: 'kept' } as unknown as Background;
       const r = open('tab', structuredClone(bg));
       await save();
       expect(r.onSave.mock.calls[0][0]).toEqual(bg);

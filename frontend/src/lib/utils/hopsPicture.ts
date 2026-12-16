@@ -17,7 +17,7 @@ export function cleanAddress(url: string): string {
 
 /**
  * Whether a stored picture is one HOPS serves itself, so it may be drawn: a path on HOPS
- * ("/icons/…", "/api/icons/dashboard/…", "/backgrounds/…", "/presets/…", never "//host"), or a picture
+ * ("/pictures/…", "/api/icons/dashboard/…", "/presets/…", never "//host"), or a picture
  * already inside the page (data:image/…, such as a From address preview or a discovered page icon).
  * Anything else (a web address on another site above all) is never drawn.
  */

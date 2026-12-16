@@ -43,7 +43,7 @@ const folder = (id: string, children: any[], extra: any = {}): any => ({
 function mk(children: any[]): { dash: TreeDashboard; tab: TreeTab } {
   const tab: TreeTab = { id: 't1', name: 'Main', stopsStatusChecks: false, items: children };
   // The pictures of yours the tests point at, as the server sends them with the dashboard (phase 3.2b step 12).
-  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, backgrounds: [], icons: [{ ref: 'yours:f', address: '/icons/f.png' }, { ref: 'yours:gone', address: '/icons/gone.png' }, { ref: 'yours:s', address: '/icons/s.png' }], tabs: [tab] }, tab };
+  return { dash: { id: 'd1', name: 'Home', path: '/home', position: 0, revision: 1, adminOnly: false, display: { animatedFolderBackgrounds: true, animations: 'on', stickyBars: true }, backgrounds: [], icons: [{ ref: 'yours:f', address: '/pictures/f.png' }, { ref: 'yours:gone', address: '/pictures/gone.png' }, { ref: 'yours:s', address: '/pictures/s.png' }], tabs: [tab] }, tab };
 }
 async function renderTab(children: any[]) {
   const { dash, tab } = mk(children);

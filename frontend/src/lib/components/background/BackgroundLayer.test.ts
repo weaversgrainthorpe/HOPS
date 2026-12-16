@@ -116,14 +116,14 @@ describe('BackgroundLayer', () => {
 
   it('animate=false shows the first image still: no interval, no transition', async () => {
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg'], { transition: 'kenburns' }),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg'], { transition: 'kenburns' }),
       scope: 'box',
       animate: false
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
-    expect(visibleImage(container)).toBe('url("/backgrounds/a.jpg")');
+    expect(visibleImage(container)).toBe('url("/pictures/a.jpg")');
     expect(vi.getTimerCount()).toBe(0);
     const layers = container.querySelectorAll('.background-layer');
     for (const l of layers) {
@@ -132,12 +132,12 @@ describe('BackgroundLayer', () => {
     }
     vi.advanceTimersByTime(60_000);
     await settle();
-    expect(FakeImage.all.map((i) => i.src)).toEqual(['/backgrounds/a.jpg']);
+    expect(FakeImage.all.map((i) => i.src)).toEqual(['/pictures/a.jpg']);
   });
 
   it('the old name "fade" (3.0.0 Sample) renders as crossfade, never invisible', async () => {
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg'], { transition: 'fade' as Background['transition'] }),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg'], { transition: 'fade' as Background['transition'] }),
       scope: 'box',
       animate: true
     });
@@ -150,19 +150,19 @@ describe('BackgroundLayer', () => {
 
   it('animate=true advances through the slides with one interval', async () => {
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg']),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),
       scope: 'viewport',
       animate: true
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(10_000);
     await settle();
-    img('/backgrounds/b.jpg').load();
+    img('/pictures/b.jpg').load();
     await settle();
-    expect(visibleImage(container)).toBe('url("/backgrounds/b.jpg")');
+    expect(visibleImage(container)).toBe('url("/pictures/b.jpg")');
     expect(vi.getTimerCount()).toBe(1);
   });
 
@@ -170,26 +170,26 @@ describe('BackgroundLayer', () => {
     for (const interval of [0.1, -5]) {
       FakeImage.all = [];
       const r = render(BackgroundLayer, {
-        background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg'], { interval }),
+        background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg'], { interval }),
         scope: 'viewport',
         animate: true
       });
       await settle();
-      img('/backgrounds/a.jpg').load();
+      img('/pictures/a.jpg').load();
       await settle();
       vi.advanceTimersByTime(4_999);
       await settle();
-      expect(FakeImage.all.some((i) => i.src === '/backgrounds/b.jpg'), `interval ${interval}: no swap before 5 s`).toBe(false);
+      expect(FakeImage.all.some((i) => i.src === '/pictures/b.jpg'), `interval ${interval}: no swap before 5 s`).toBe(false);
       vi.advanceTimersByTime(1);
       await settle();
-      expect(img('/backgrounds/b.jpg'), `interval ${interval}: swap at 5 s`).toBeTruthy();
+      expect(img('/pictures/b.jpg'), `interval ${interval}: swap at 5 s`).toBeTruthy();
       r.unmount();
     }
   });
 
   it('clamps slideshow timing: a huge transitionDuration reaches the styles and the curtain timeout as 5 s', async () => {
     const r = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg'], { transition: 'curtain', transitionDuration: 1e9 }),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg'], { transition: 'curtain', transitionDuration: 1e9 }),
       scope: 'viewport',
       animate: true
     });
@@ -197,11 +197,11 @@ describe('BackgroundLayer', () => {
     for (const l of r.container.querySelectorAll<HTMLElement>('.background-layer')) {
       expect(l.style.getPropertyValue('--transition-duration')).toBe('5s');
     }
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     vi.advanceTimersByTime(10_000);
     await settle();
-    img('/backgrounds/b.jpg').load();
+    img('/pictures/b.jpg').load();
     await settle();
     const curtain = r.container.querySelector<HTMLElement>('.curtain-overlay');
     expect(curtain).not.toBeNull();
@@ -214,17 +214,17 @@ describe('BackgroundLayer', () => {
   it('toggling animate off clears every timer at once', async () => {
     const onError = vi.fn();
     const r = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg'], { transition: 'curtain' }),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg'], { transition: 'curtain' }),
       scope: 'box',
       animate: true,
       onError
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     vi.advanceTimersByTime(10_000);
     await settle();
-    img('/backgrounds/b.jpg').load();
+    img('/pictures/b.jpg').load();
     await settle();
     // interval + curtain timeout both pending
     expect(vi.getTimerCount()).toBe(2);
@@ -242,16 +242,16 @@ describe('BackgroundLayer', () => {
 
   it('animate off then on resumes at the current image (no restart, no re-preload)', async () => {
     const r = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg', '/backgrounds/c.jpg']),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg', '/pictures/c.jpg']),
       scope: 'box',
       animate: true
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     vi.advanceTimersByTime(10_000);
     await settle();
-    img('/backgrounds/b.jpg').load();
+    img('/pictures/b.jpg').load();
     await settle();
     await r.rerender({ animate: false });
     await settle();
@@ -259,16 +259,16 @@ describe('BackgroundLayer', () => {
     const before = FakeImage.all.length;
     await r.rerender({ animate: true });
     await settle();
-    expect(visibleImage(r.container)).toBe('url("/backgrounds/b.jpg")');
+    expect(visibleImage(r.container)).toBe('url("/pictures/b.jpg")');
     expect(FakeImage.all.length).toBe(before);
     vi.advanceTimersByTime(10_000);
     await settle();
-    expect(img('/backgrounds/c.jpg')).toBeTruthy();
+    expect(img('/pictures/c.jpg')).toBeTruthy();
   });
 
   it('paused from the start loads nothing; unpausing loads the first image', async () => {
     const r = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg']),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),
       scope: 'viewport',
       animate: true,
       paused: true
@@ -279,21 +279,21 @@ describe('BackgroundLayer', () => {
     expect(vi.getTimerCount()).toBe(0);
     await r.rerender({ paused: false });
     await settle();
-    expect(img('/backgrounds/a.jpg')).toBeTruthy();
+    expect(img('/pictures/a.jpg')).toBeTruthy();
   });
 
   it('unmount clears the curtain timeout (and the interval)', async () => {
     const r = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg'], { transition: 'curtain' }),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg'], { transition: 'curtain' }),
       scope: 'viewport',
       animate: true
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     vi.advanceTimersByTime(10_000);
     await settle();
-    img('/backgrounds/b.jpg').load();
+    img('/pictures/b.jpg').load();
     await settle();
     expect(r.container.querySelector('.curtain-overlay')).not.toBeNull();
     expect(vi.getTimerCount()).toBe(2);
@@ -303,16 +303,16 @@ describe('BackgroundLayer', () => {
 
   it('unmount cancels an in-flight preload download', async () => {
     const r = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg']),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),
       scope: 'viewport',
       animate: true
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     vi.advanceTimersByTime(10_000);
     await settle();
-    const inFlight = img('/backgrounds/b.jpg');
+    const inFlight = img('/pictures/b.jpg');
     r.unmount();
     expect(inFlight.src).toBe('');
     expect(inFlight.onload).toBeNull();
@@ -321,44 +321,44 @@ describe('BackgroundLayer', () => {
 
   it('preloads the next image before swapping to it', async () => {
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg']),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),
       scope: 'viewport',
       animate: true
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     vi.advanceTimersByTime(10_000);
     await settle();
     // Preload started, but nothing swapped yet: the hidden layer holds no b.jpg.
-    expect(events).toContain('preload:/backgrounds/b.jpg');
+    expect(events).toContain('preload:/pictures/b.jpg');
     expect(bgImages(container).some((s) => s.includes('b.jpg'))).toBe(false);
-    expect(visibleImage(container)).toBe('url("/backgrounds/a.jpg")');
-    img('/backgrounds/b.jpg').load();
+    expect(visibleImage(container)).toBe('url("/pictures/a.jpg")');
+    img('/pictures/b.jpg').load();
     await settle();
-    expect(visibleImage(container)).toBe('url("/backgrounds/b.jpg")');
+    expect(visibleImage(container)).toBe('url("/pictures/b.jpg")');
   });
 
   it('a failed preload reports the url and skips that slide without a blank', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg', '/backgrounds/c.jpg']),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg', '/pictures/c.jpg']),
       scope: 'viewport',
       animate: true,
       onError
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     vi.advanceTimersByTime(10_000);
     await settle();
-    img('/backgrounds/b.jpg').fail();
+    img('/pictures/b.jpg').fail();
     await settle();
-    expect(onError).toHaveBeenCalledWith(pic('/backgrounds/b.jpg'));
-    expect(visibleImage(container)).toBe('url("/backgrounds/a.jpg")');
-    img('/backgrounds/c.jpg').load();
+    expect(onError).toHaveBeenCalledWith(pic('/pictures/b.jpg'));
+    expect(visibleImage(container)).toBe('url("/pictures/a.jpg")');
+    img('/pictures/c.jpg').load();
     await settle();
-    expect(visibleImage(container)).toBe('url("/backgrounds/c.jpg")');
+    expect(visibleImage(container)).toBe('url("/pictures/c.jpg")');
   });
 
   it('an invalid url calls onError and shows the fallback colour', async () => {
@@ -384,6 +384,8 @@ describe('BackgroundLayer', () => {
     '//evil.example/a.jpg',
     '/api/config',
     '/icons/x.png',
+    // HOPS's old backgrounds folder (Task 3.12 b9): nothing HOPS stores names it since 3.11, so it is never drawn.
+    '/backgrounds/x.jpg',
     '/backgrounds/../api/config'
   ])('rejects %j (onError + fallback)', async (bad) => {
     const onError = vi.fn();
@@ -400,9 +402,9 @@ describe('BackgroundLayer', () => {
   });
 
   it.each([
-    ['/backgrounds/photo (1).jpg', 'url("/backgrounds/photo (1).jpg")'],
-    ["/backgrounds/it's.jpg", 'url("/backgrounds/it\'s.jpg")'],
-    ['/backgrounds/img(2).jpg', 'url("/backgrounds/img(2).jpg")'],
+    ['/pictures/photo (1).jpg', 'url("/pictures/photo (1).jpg")'],
+    ["/pictures/it's.jpg", 'url("/pictures/it\'s.jpg")'],
+    ['/pictures/img(2).jpg', 'url("/pictures/img(2).jpg")'],
     ['/presets/a\\b.jpg', 'url("/presets/a\\\\b.jpg?v=testpresets")']
   ])('accepts %j and renders it escaped', async (good, css) => {
     const onError = vi.fn();
@@ -419,7 +421,7 @@ describe('BackgroundLayer', () => {
   });
 
   it('a quote-breakout string renders inertly inside one url()', async () => {
-    const evil = '/backgrounds/a.jpg") ; background: red; ("';
+    const evil = '/pictures/a.jpg") ; background: red; ("';
     const { container } = render(BackgroundLayer, {
       background: { kind: 'picture', picture: pic(evil) },
       scope: 'box'
@@ -430,21 +432,21 @@ describe('BackgroundLayer', () => {
     const layer = container.querySelector<HTMLElement>('.background-layer.visible')!;
     expect(layer.style.backgroundColor).toBe('');
     expect(layer.style.background).not.toContain('red;');
-    expect(layer.style.backgroundImage.startsWith('url("/backgrounds/a.jpg\\")')).toBe(true);
+    expect(layer.style.backgroundImage.startsWith('url("/pictures/a.jpg\\")')).toBe(true);
   });
 
   it('accepts same-origin asset paths', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/x y.jpg', '/presets/data-center.jpg'], { interval: 5 }),
+      background: slideshow(['/pictures/x y.jpg', '/presets/data-center.jpg'], { interval: 5 }),
       scope: 'box',
       animate: true,
       onError
     });
     await settle();
-    img('/backgrounds/x y.jpg').load();
+    img('/pictures/x y.jpg').load();
     await settle();
-    expect(visibleImage(container)).toBe('url("/backgrounds/x y.jpg")');
+    expect(visibleImage(container)).toBe('url("/pictures/x y.jpg")');
     vi.advanceTimersByTime(5_000);
     await settle();
     // A preset is drawn (and preloaded) with this build's version, so a changed picture is never stale.
@@ -496,31 +498,31 @@ describe('BackgroundLayer', () => {
   it('a single image that fails to load reports it and shows the fallback colour', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: { kind: 'picture', picture: pic('/backgrounds/gone.jpg') },
+      background: { kind: 'picture', picture: pic('/pictures/gone.jpg') },
       scope: 'box',
       onError,
       fallbackColor: 'rgb(9, 9, 9)'
     });
     await settle();
-    img('/backgrounds/gone.jpg').fail();
+    img('/pictures/gone.jpg').fail();
     await settle();
-    expect(onError).toHaveBeenCalledWith(pic('/backgrounds/gone.jpg'));
+    expect(onError).toHaveBeenCalledWith(pic('/pictures/gone.jpg'));
     expect(container.querySelector<HTMLElement>('.background-fallback')?.style.backgroundColor).toBe('rgb(9, 9, 9)');
   });
 
   it('every slide failing shows the fallback colour and stops the interval', async () => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg']),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),
       scope: 'box',
       animate: true,
       onError,
       fallbackColor: 'rgb(4, 4, 4)'
     });
     await settle();
-    img('/backgrounds/a.jpg').fail();
+    img('/pictures/a.jpg').fail();
     await settle();
-    img('/backgrounds/b.jpg').fail();
+    img('/pictures/b.jpg').fail();
     await settle();
     expect(onError).toHaveBeenCalledTimes(2);
     expect(container.querySelector<HTMLElement>('.background-fallback')?.style.backgroundColor).toBe('rgb(4, 4, 4)');
@@ -529,12 +531,12 @@ describe('BackgroundLayer', () => {
 
   it('opacity applies to the layer root only', async () => {
     const { container } = render(BackgroundLayer, {
-      background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg']),
+      background: slideshow(['/pictures/a.jpg', '/pictures/b.jpg']),
       scope: 'box',
       opacity: 0.4
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     expect(root(container).style.opacity).toBe('0.4');
     for (const l of container.querySelectorAll<HTMLElement>('.background-layer')) {
@@ -544,11 +546,11 @@ describe('BackgroundLayer', () => {
 
   it('keeps the fit behaviour', async () => {
     const { container } = render(BackgroundLayer, {
-      background: { kind: 'picture', picture: pic('/backgrounds/a.jpg'), fit: 'fill' },
+      background: { kind: 'picture', picture: pic('/pictures/a.jpg'), fit: 'fill' },
       scope: 'viewport'
     });
     await settle();
-    img('/backgrounds/a.jpg').load();
+    img('/pictures/a.jpg').load();
     await settle();
     expect(container.querySelector<HTMLElement>('.background-layer.visible')?.style.backgroundSize).toBe('100% 100%');
   });

@@ -6,7 +6,7 @@ import type { TreeConfig } from '$lib/types/layout';
 const doc = {
   layoutVersion: 2,
   dashboards: [{
-    id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1, icons: [{ ref: 'yours:b', address: '/icons/b.png' }],
+    id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1, icons: [{ ref: 'yours:b', address: '/pictures/b.png' }],
     tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [
       { kind: 'link', id: 'a', name: 'A', link: { url: 'https://a.example.lan/', statusCheck: false }, icon: 'mdi:nas' },
       { kind: 'link', id: 'b', name: 'B', link: { url: 'https://b.example.lan/', statusCheck: false }, icon: 'yours:b' },
@@ -29,7 +29,7 @@ describe('reportPath', () => {
 describe('tileIconIn', () => {
   it("gives the tile's own icon or picture, also inside a folder", () => {
     expect(tileIconIn(doc, 'd', 'a')).toEqual({ icon: 'mdi:nas' });
-    expect(tileIconIn(doc, 'd', 'b')).toEqual({ iconUrl: '/icons/b.png' });
+    expect(tileIconIn(doc, 'd', 'b')).toEqual({ iconUrl: '/pictures/b.png' });
     expect(tileIconIn(doc, 'd', 'in')).toEqual({ icon: 'mdi:server' });
   });
   it('gives nothing for a tile with No icon, a folder, a gone tile, another dashboard or no dashboards', () => {

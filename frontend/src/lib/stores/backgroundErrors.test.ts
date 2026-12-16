@@ -13,18 +13,18 @@ describe('background error reporting', () => {
   it('records the url, logs it, and never toasts (view mode stays quiet)', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const toastErr = vi.spyOn(toast, 'error');
-    reportBackgroundError('/backgrounds/gone.jpg');
-    expect(get(failedBackgroundPictures)).toEqual(['/backgrounds/gone.jpg']);
-    expect(err).toHaveBeenCalledWith('Background image could not be shown', '/backgrounds/gone.jpg');
+    reportBackgroundError('/pictures/gone.jpg');
+    expect(get(failedBackgroundPictures)).toEqual(['/pictures/gone.jpg']);
+    expect(err).toHaveBeenCalledWith('Background image could not be shown', '/pictures/gone.jpg');
     expect(toastErr).not.toHaveBeenCalled();
   });
 
   it('reports each url once', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    reportBackgroundError('/backgrounds/a.jpg');
-    reportBackgroundError('/backgrounds/a.jpg');
-    reportBackgroundError('/backgrounds/b.jpg');
+    reportBackgroundError('/pictures/a.jpg');
+    reportBackgroundError('/pictures/a.jpg');
+    reportBackgroundError('/pictures/b.jpg');
     expect(err).toHaveBeenCalledTimes(2);
-    expect(get(failedBackgroundPictures)).toEqual(['/backgrounds/a.jpg', '/backgrounds/b.jpg']);
+    expect(get(failedBackgroundPictures)).toEqual(['/pictures/a.jpg', '/pictures/b.jpg']);
   });
 });

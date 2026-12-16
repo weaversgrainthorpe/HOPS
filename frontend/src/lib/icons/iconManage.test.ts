@@ -108,12 +108,11 @@ describe('uploads', () => {
 
 describe('iconUrlSummary (an image icon shown by its address is named from it)', () => {
 	it('names one of yours by its name when it is known, never a guess when not', () => {
-		expect(iconUrlSummary('/icons/abc.png', 'Plex')).toBe('Your icon: Plex');
 		expect(iconUrlSummary('/pictures/abc.png', 'Plex')).toBe('Your icon: Plex');
-		expect(iconUrlSummary('/icons/zzz.png')).toBe('One of your icons');
+		expect(iconUrlSummary('/pictures/zzz.png')).toBe('One of your icons');
 	});
 	it('never says "Custom uploaded icon"', () => {
-		for (const u of ['/icons/abc.png', '/icons/x.png', 'https://example.com/a.png', '/backgrounds/b.jpg']) {
+		for (const u of ['/pictures/abc.png', '/pictures/x.png', 'https://example.com/a.png', '/pictures/b.jpg']) {
 			expect(iconUrlSummary(u, 'Plex')).not.toMatch(/custom/i);
 			expect(iconUrlSummary(u)).not.toMatch(/custom/i);
 		}
@@ -122,7 +121,10 @@ describe('iconUrlSummary (an image icon shown by its address is named from it)',
 		expect(iconUrlSummary('/api/icons/dashboard/grafana.svg', 'Grafana')).toBe('Dashboard icon: Grafana');
 		expect(iconUrlSummary('/api/icons/dashboard/sonarr.svg')).toBe('Dashboard icon: sonarr');
 		expect(iconUrlSummary('/presets/nas.png')).toBe('Built-in background: nas.png');
-		expect(iconUrlSummary('/backgrounds/b.jpg')).toBe('Uploaded background');
+		// HOPS's old icons and backgrounds folders (Task 3.12 b9): nothing names them since 3.11, so neither is said
+		// to be a picture of yours.
+		expect(iconUrlSummary('/icons/abc.png', 'Plex')).toBe('Image: /icons/abc.png');
+		expect(iconUrlSummary('/backgrounds/b.jpg')).toBe('Image: /backgrounds/b.jpg');
 		expect(iconUrlSummary('data:image/png;base64,AAAA')).toBe('Image embedded in the tile');
 		expect(iconUrlSummary('https://cdn.example.com/x/logo.png')).toBe('A picture on another site (cdn.example.com), not shown');
 		expect(iconUrlSummary('ftp://odd')).toBe('Image: ftp://odd');

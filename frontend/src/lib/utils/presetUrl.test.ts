@@ -9,7 +9,7 @@ describe('presetUrl', () => {
     expect(PRESETS_VERSION).toBe('testpresets');
     expect(presetUrl('/presets/orange-glow.jpg')).toBe('/presets/orange-glow.jpg?v=testpresets');
     expect(presetUrl('/presets/x.jpg?v=other')).toBe('/presets/x.jpg?v=other');
-    for (const u of ['/backgrounds/up.png', '', null, undefined]) expect(presetUrl(u)).toBe(u);
+    for (const u of ['/pictures/up.png', '', null, undefined]) expect(presetUrl(u)).toBe(u);
   });
 
   // Task 166 (owner, NE17): a picture that isn't HOPS's own (a web address HOPS couldn't copy) is
@@ -23,6 +23,6 @@ describe('presetUrl', () => {
 
   it('every background drawn through cssUrl gets it; other pictures are untouched', () => {
     expect(cssUrl('/presets/raspberry-pi.jpg')).toBe('url("/presets/raspberry-pi.jpg?v=testpresets")');
-    expect(cssUrl('/backgrounds/a.jpg')).toBe('url("/backgrounds/a.jpg")');
+    expect(cssUrl('/pictures/a.jpg')).toBe('url("/pictures/a.jpg")');
   });
 });

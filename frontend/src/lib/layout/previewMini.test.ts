@@ -10,7 +10,7 @@ const folder = (id: string, children: unknown[], extra: Omit<Partial<FolderItem>
   { const it = ({ kind: 'folder', id, name: id, size: 'medium', ...extra, folder: { open: false, contentSize: 'medium', items: children, showTitle: true, stopsStatusChecks: false, ...extra.folder } }) as FolderItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 
 /** The dashboard's icon entries the tests' pictures of yours come from. */
-const PICS = [[{ ref: 'yours:x', address: '/icons/x.png' }, { ref: 'yours:gh', address: '/icons/gh.png' }, { ref: 'yours:a', address: '/icons/a.png' }]];
+const PICS = [[{ ref: 'yours:x', address: '/pictures/x.png' }, { ref: 'yours:gh', address: '/pictures/gh.png' }, { ref: 'yours:a', address: '/pictures/a.png' }]];
 
 describe('a nested folder looks like itself in the preview', () => {
   it('carries its colour, shape and tab position', () => {
@@ -24,7 +24,7 @@ describe('a nested folder looks like itself in the preview', () => {
     expect(m.inside).toEqual({ kind: 'own', icon: { name: 'mdi:star' }, iconBgColor: '#123456' });
     // One of your icons is drawn from the dashboard's icon entries (iconPointer.ts).
     const img = miniFolder(folder('g', [], { folder: { minimisedIcon: 'own' }, icon: 'yours:x' }), PICS);
-    expect(img.inside).toEqual({ kind: 'own', icon: { address: '/icons/x.png' } });
+    expect(img.inside).toEqual({ kind: 'own', icon: { address: '/pictures/x.png' } });
   });
   it('otherwise a tiny preview of its first items, at most four', () => {
     const many = Array.from({ length: 9 }, (_, i) => tile(`t${i}`, { icon: `mdi:n${i}` }));
@@ -34,7 +34,7 @@ describe('a nested folder looks like itself in the preview', () => {
     expect(m.inside.items).toHaveLength(MINI_FOLDER_ITEMS);
     expect(m.inside.items.map((i) => i.name)).toEqual(['mdi:n0', 'mdi:n1', 'mdi:n2', 'mdi:n3']);
     const two = miniFolder(folder('g', [tile('a', { icon: 'mdi:youtube' }), tile('b', { icon: 'yours:gh' })]), PICS);
-    expect(two.inside).toEqual({ kind: 'items', items: [{ id: 'a', name: 'mdi:youtube' }, { id: 'b', address: '/icons/gh.png' }] });
+    expect(two.inside).toEqual({ kind: 'items', items: [{ id: 'a', name: 'mdi:youtube' }, { id: 'b', address: '/pictures/gh.png' }] });
   });
   it('a plain folder glyph only when it is empty (or shows a folder icon and has none), in its own colour', () => {
     expect(miniFolder(folder('e', [], { color: '#22c55e' })).inside).toEqual({ kind: 'glyph' });
@@ -74,7 +74,7 @@ describe('preview items are mini tiles', () => {
     expect(m.iconOpacity).toBe('0');
   });
   it('its icon: an image, an icon, none for No icon or an icon-less note', () => {
-    expect(miniTile(tile('a', { icon: 'yours:a' }), PICS).glyph).toEqual({ address: '/icons/a.png' });
+    expect(miniTile(tile('a', { icon: 'yours:a' }), PICS).glyph).toEqual({ address: '/pictures/a.png' });
     expect(miniTile(tile('a', { icon: 'app:plex' })).glyph).toEqual({ address: '/api/icons/dashboard/plex.svg' });
     expect(miniTile(tile('a', { icon: 'mdi:lan' })).glyph).toEqual({ name: 'mdi:lan' });
     expect(miniTile(tile('a', { icon: 'none' })).glyph).toBeNull();

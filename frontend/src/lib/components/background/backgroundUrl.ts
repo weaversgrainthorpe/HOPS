@@ -4,14 +4,14 @@ import { presetUrl } from '$lib/utils/presetUrl';
 import { isHopsPicture } from '$lib/utils/hopsPicture';
 
 /**
- * Same-origin folders background images are served from (uploads, presets, and the admin's own pictures by
- * fingerprint, the data rework's /pictures/).
+ * Same-origin folders background images are served from: HOPS's presets, and the admin's own pictures by
+ * fingerprint (/pictures/). HOPS's old /backgrounds/ folder isn't one: nothing names it since 3.11.
  */
-const ASSET_PREFIXES = ['/backgrounds/', '/presets/', '/pictures/'];
+const ASSET_PREFIXES = ['/presets/', '/pictures/'];
 
 /**
  * True for an http(s) URL (passing the same check as tile URLs) or a
- * same-origin asset path under /backgrounds/, /presets/ or /pictures/. Everything else —
+ * same-origin asset path under /presets/ or /pictures/. Everything else —
  * javascript:, data:, ftp:, bare hosts, protocol-relative URLs, other
  * same-origin paths such as /api/… (including via ../ tricks) — is refused.
  * Quotes, brackets and spaces are allowed: cssUrl() escapes them, so the
