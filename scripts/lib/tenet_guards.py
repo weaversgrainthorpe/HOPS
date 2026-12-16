@@ -883,7 +883,7 @@ def history_findings(text: str, rules) -> list[Finding]:
     return f
 
 
-SAMPLE = "backend/internal/database/sample.json"
+SAMPLE = "backend/internal/sampleplace/sample.json"
 SAMPLE_NUMERIC = re.compile(r'"(url|awayUrl)": *"[a-z]+://([^/@"]*@)?\[?[0-9a-fA-F.:]+\]?([:/"])|'
                             r'(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}([^0-9.]|$)')
 
@@ -892,14 +892,14 @@ def scan_sample(root: Path, opts) -> Outcome:
     if not (root / SAMPLE).is_file():
         return Outcome(couldnt=f"{SAMPLE} is missing")
     f = grep(root, [SAMPLE], [("numeric-address", SAMPLE_NUMERIC)], skip_comments=False)
-    t = root / "backend/internal/database/sample_test.go"
+    t = root / "backend/internal/sampleplace/sample_test.go"
     text = t.read_text() if t.is_file() else ""
     for fn in ["TestSample_AddressesAreMadeUpOrWellKnown", "TestSample_NoPrivateTextAnywhere"]:
         body = go_func_body(text, fn)
         if body is None:
-            f.append(Finding("backend/internal/database/sample_test.go", 0, "address-test-missing", fn))
+            f.append(Finding("backend/internal/sampleplace/sample_test.go", 0, "address-test-missing", fn))
         elif not re.search(r"\bt\.(Error|Errorf|Fatal|Fatalf)\(", body) or re.search(r"^\s*(return|t\.Skip\w*\()", body.split("\n", 2)[1] if body.count("\n") > 1 else ""):
-            f.append(Finding("backend/internal/database/sample_test.go", 0, "address-test-asserts-nothing",
+            f.append(Finding("backend/internal/sampleplace/sample_test.go", 0, "address-test-asserts-nothing",
                              f"{fn} has no t.Error/t.Fatal, or returns or skips first"))
     return Outcome(f, "sample.json and its two address tests (each must assert)")
 
@@ -1971,12 +1971,12 @@ GUARDS: list[Guard] = [
     Guard("sample-no-private", "Ruling W4", "the shipped Sample dashboard", "the Sample's text (its Go tests cover that)",
           scan_sample,
           [("a numeric address", {SAMPLE: '{"url": "http://192.168.1.5:8080"}\n',
-                                  "backend/internal/database/sample_test.go": SAMPLE_TESTS_OK}, None),
+                                  "backend/internal/sampleplace/sample_test.go": SAMPLE_TESTS_OK}, None),
            ("its tests gone", {SAMPLE: '{"url": "http://nas.lan"}\n'}, None),
-           ("its tests emptied", {SAMPLE: '{"url": "http://nas.lan"}\n', "backend/internal/database/sample_test.go":
+           ("its tests emptied", {SAMPLE: '{"url": "http://nas.lan"}\n', "backend/internal/sampleplace/sample_test.go":
                                   "func TestSample_AddressesAreMadeUpOrWellKnown(t *testing.T) {\n}\n"
                                   "func TestSample_NoPrivateTextAnywhere(t *testing.T) {\n\treturn\n\tt.Errorf(\"x\")\n}\n"}, None)],
-          [("made-up names", {SAMPLE: '{"url": "http://nas.lan"}\n', "backend/internal/database/sample_test.go": SAMPLE_TESTS_OK}, None)],
+          [("made-up names", {SAMPLE: '{"url": "http://nas.lan"}\n', "backend/internal/sampleplace/sample_test.go": SAMPLE_TESTS_OK}, None)],
           "The Sample uses made-up .lan names."),
     Guard("no-dev-code", "tenet 2", "every file that runs `go build`", "a tag set through a variable defined elsewhere",
           scan_no_dev_code,
@@ -2254,7 +2254,7 @@ def added_inline_waivers(diff: str) -> list[str]:
 # nothing.
 # (dashboardLook.test.ts is not a guard: see GUARD_TEST.)
 GUARD_FILES = re.compile(r"^(?!frontend/src/lib/editor/dashboardLook\.test\.ts$)(scripts/lib/tenet_guards\.py|scripts/run-guards\.sh|scripts/check-tenets\.sh|"
-                         r"scripts/check-versions\.sh|\.github/workflows/ci\.yml|backend/internal/database/sample_test\.go|"
+                         r"scripts/check-versions\.sh|\.github/workflows/ci\.yml|backend/internal/sampleplace/sample_test\.go|"
                          r"scripts/install-hooks\.sh|scripts/hooks/[^/]+|family-guards\.toml|"
                          r"backend/internal/api/csp_guard_test\.go|frontend/test-support/guardCoverage\.ts|"
                          r"frontend/src/lib/(.*/)?\w*(Guard|Consistency|Vocabulary|Way|Retired|Look|Twin|Marks|settingsPages)\.test\.ts)$")

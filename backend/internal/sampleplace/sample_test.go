@@ -1,4 +1,4 @@
-package database
+package sampleplace
 
 import (
 	"encoding/json"
@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,92 +17,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
-
-// A fresh, empty data dir is seeded with the native v3 Sample: the stored
-// document is v3 at the current layout version, verifies, and start-up's
-// migration has nothing to do (no conversion, no archived "original").
-func TestFreshInstall_SeedsNativeV3Sample(t *testing.T) {
-	db, err := Initialize(filepath.Join(t.TempDir(), "fresh.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-
-	doc, err := configdoc.Load(db)
-	if err != nil {
-		t.Fatalf("seeded config is not v3: %v", err)
-	}
-	if err := configdoc.CheckLayoutVersion(doc); err != nil {
-		t.Fatal(err)
-	}
-	if err := configdoc.VerifyIDs(doc); err != nil {
-		t.Fatal(err)
-	}
-	ds := doc["dashboards"].([]any)
-	if len(ds) != 2 {
-		t.Fatalf("seeded %d dashboards, want 2 (Sample and Admin tools)", len(ds))
-	}
-	d := ds[0].(map[string]any)
-	if d["path"] != "/sample-3-2" || d["name"] != "Sample 3.2" || d["adminOnly"] != nil {
-		t.Fatalf("first seeded dashboard is %v %v (adminOnly %v), want Sample 3.2 at /sample-3-2 for everyone", d["name"], d["path"], d["adminOnly"])
-	}
-	a := ds[1].(map[string]any)
-	if a["path"] != "/admin-tools-3-2" || a["name"] != "Admin tools 3.2" || a["adminOnly"] != true {
-		t.Fatalf("second seeded dashboard is %v %v (adminOnly %v), want Admin tools 3.2 at /admin-tools-3-2, Admin only", a["name"], a["path"], a["adminOnly"])
-	}
-	for _, x := range ds {
-		if err := configdoc.VerifyDashboard(x.(map[string]any)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// A fresh install records that the sample is there: the upgrade's one-time add never runs.
-	var state string
-	if err := db.QueryRow("SELECT state FROM once_markers WHERE name = ?", sampleAddedMarker).Scan(&state); err != nil || state != "done" {
-		t.Fatalf("fresh install marker = %q, %v; want done", state, err)
-	}
-	if add, err := AddSampleOnce(db); err != nil || add.Added {
-		t.Fatalf("AddSampleOnce on a fresh install = %+v, %v; want nothing added", add, err)
-	}
-
-	backedUp := false
-	res, took, err := configdoc.MigrateWithBackup(db, func(string) error { backedUp = true; return nil })
-	if err != nil || res.Failed || res.Migrated || took || backedUp {
-		t.Fatalf("fresh install ran a migration: res=%+v backedUp=%v err=%v", res, took || backedUp, err)
-	}
-	var archived int
-	if err := db.QueryRow("SELECT COUNT(*) FROM config_archive").Scan(&archived); err != nil {
-		t.Fatal(err)
-	}
-	if archived != 0 {
-		t.Fatalf("fresh install archived %d config rows, want 0", archived)
-	}
-}
-
-// An existing config row is never reseeded.
-func TestInitialize_NeverReseedsExistingConfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "existing.db")
-	db, err := Initialize(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const mine = `{"schemaVersion":2,"dashboards":[]}`
-	if _, err := db.Exec("UPDATE config SET data = ? WHERE id = 1", mine); err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	db, err = Initialize(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	var got string
-	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&got); err != nil {
-		t.Fatal(err)
-	}
-	if got != mine {
-		t.Fatalf("existing config was rewritten: %s", got)
-	}
-}
 
 func sampleNodes(t *testing.T) []map[string]any {
 	t.Helper()
@@ -419,18 +332,8 @@ var imageExt = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|webp|svg|avif|bmp|ico)$`
 // their dots. The notes and the Status dots folder say how, through the dashboard dialog.
 // (internal/status asks the checker itself: TestSample_DashboardGate*.)
 func TestSample_StatusChecks(t *testing.T) {
-	db, err := Initialize(filepath.Join(t.TempDir(), "sc.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	svc, err := settings.New(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Set(settings.KeyStatusChecksEnabled, "true"); err != nil {
-		t.Fatal(err)
-	}
+	// The global setting Enabled (its default): every gate on HOPS's side is open, so only the Sample stops a check.
+	svc := globalOn{}
 	doc, err := SampleDoc()
 	if err != nil {
 		t.Fatal(err)
@@ -509,6 +412,11 @@ func TestSample_StatusChecks(t *testing.T) {
 	})
 }
 
+// globalOn answers as HOPS does with Settings › Global settings › Status checks Enabled: only that key is true.
+type globalOn struct{}
+
+func (globalOn) Bool(key string) bool { return key == settings.KeyStatusChecksEnabled }
+
 func TestSample_IsLayout3(t *testing.T) {
 	doc, err := SampleDoc()
 	if err != nil {
@@ -537,7 +445,7 @@ var updateSample = flag.Bool("update", false, "rewrite sample.json: upgrade a la
 // back; an already-current sample is only reformatted. Without -update it does
 // nothing.
 //
-//	go test ./internal/database -run TestSample_Regenerate -update
+//	go test ./internal/sampleplace -run TestSample_Regenerate -update
 func TestSample_Regenerate(t *testing.T) {
 	if !*updateSample {
 		t.Skip("pass -update to rewrite sample.json")

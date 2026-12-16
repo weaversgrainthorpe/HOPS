@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
 // upgradedDB is a data dir as an earlier HOPS left it: a stored v3 config (the given dashboards)
@@ -137,7 +138,7 @@ func TestAddSampleOnce_NameClash(t *testing.T) {
 	}
 	// Both names taken too: numbered.
 	doc, _ := configdoc.Load(db)
-	sample, _ := SampleDoc()
+	sample, _ := sampleplace.SampleDoc()
 	names, err := addSampleDashboards(doc, sample)
 	if err != nil || strings.Join(names, ",") != "Sample 3.2 (3),Admin tools 3.2 (3)" {
 		t.Fatalf("third copy = %v, %v", names, err)

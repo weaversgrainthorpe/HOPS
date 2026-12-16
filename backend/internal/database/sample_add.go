@@ -84,7 +84,7 @@ func addSampleOnceTx(db *sql.DB) (SampleAdd, error) {
 	if err != nil {
 		return SampleAdd{}, err
 	}
-	sample, err := SampleDoc()
+	sample, err := sampleplace.SampleDoc()
 	if err != nil {
 		return SampleAdd{}, err
 	}
@@ -125,7 +125,7 @@ func markSampleAdded(e configdoc.Execer) error {
 // AddSampleDashboards appends the built-in sample's dashboards to doc as the one-time add does
 // (addSampleDashboards) and returns their names. Nothing is saved.
 func AddSampleDashboards(doc configdoc.Obj) ([]string, error) {
-	sample, err := SampleDoc()
+	sample, err := sampleplace.SampleDoc()
 	if err != nil {
 		return nil, err
 	}

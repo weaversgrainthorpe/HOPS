@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
 // Phase 3.12 b5g: the one Sample check (SampleProblem) is the Sample's own put (putSampleTx) into an empty database in
@@ -14,16 +14,16 @@ import (
 // before anything is changed or a backup made, with words saying what is wrong and what to do.
 
 // brokenSample makes the built-in Sample one the save rules refuse (a dashboard name over the longest a save takes:
-// the Sample's own checks, database.SampleDoc, don't look at it) until the test ends.
+// the Sample's own checks, sampleplace.SampleDoc, don't look at it) until the test ends.
 func brokenSample(t *testing.T) {
 	t.Helper()
-	old := database.SampleConfig
-	database.SampleConfig = strings.Replace(old, `"name": "Sample 3.2"`, `"name": "`+strings.Repeat("x", 300)+`"`, 1)
-	if database.SampleConfig == old {
+	old := sampleplace.SampleConfig
+	sampleplace.SampleConfig = strings.Replace(old, `"name": "Sample 3.2"`, `"name": "`+strings.Repeat("x", 300)+`"`, 1)
+	if sampleplace.SampleConfig == old {
 		t.Fatal("the Sample has no dashboard named Sample 3.2 to break")
 	}
-	t.Cleanup(func() { database.SampleConfig = old })
-	if _, err := database.SampleDoc(); err != nil {
+	t.Cleanup(func() { sampleplace.SampleConfig = old })
+	if _, err := sampleplace.SampleDoc(); err != nil {
 		t.Fatalf("the broken Sample must still read as a Sample: %v", err)
 	}
 }

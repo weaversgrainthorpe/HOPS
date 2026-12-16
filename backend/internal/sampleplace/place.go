@@ -1,8 +1,8 @@
 // Package sampleplace holds the one rule that places the Sample's dashboards beside the ones already there (SampleTaken,
 // PlaceSample: the next free name and address, ids that never clash), which import's clash rule uses too, and the
 // one sentence that says which Sample dashboards were added (SampleAddedWords). A leaf but for configdoc: the store,
-// the api and the old database package (until it goes) all use it. (The Sample itself, sample.json, is still embedded
-// by the old database package: the sample-no-private guard reads it there.)
+// the api and the old database package (until it goes) all use it. The Sample itself (sample.json, SampleDoc) is here
+// too, in sample.go; the sample-no-private guard reads it and its two address tests here.
 package sampleplace
 
 import (

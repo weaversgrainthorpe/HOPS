@@ -25,7 +25,7 @@ var convertFixtures = []string{
 	"configdoc/testdata/real_sample.json", "configdoc/testdata/real_weavers.json", "configdoc/testdata/v2_dup_ids.json",
 	"configdoc/testdata/v2_basic.json", "configdoc/testdata/v2_basic.v31.json", "configdoc/testdata/v2_messy.json",
 	"configdoc/testdata/v2_messy.v31.json", "configdoc/testdata/v3_full_fields.json",
-	"configdoc/testdata/v3_showcase_export.json", "database/sample.json",
+	"configdoc/testdata/v3_showcase_export.json", "sampleplace/sample.json",
 }
 
 // rawFixture reads a fixture as stored: an export's document is inside its envelope, which carries the

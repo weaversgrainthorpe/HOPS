@@ -6,13 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
 // HOPS's own Sample holds no hidden values and no 2.x leftovers, so a fresh install (old code seeds the Sample,
 // then the upgrade converts it) lists nothing for the admin (plan 3.2, "From phase 2.1").
 func TestSampleConvertsWithNothingListed(t *testing.T) {
-	doc, err := database.SampleDoc()
+	doc, err := sampleplace.SampleDoc()
 	if err != nil {
 		t.Fatal(err)
 	}

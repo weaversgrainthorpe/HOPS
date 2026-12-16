@@ -15,6 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 
 	_ "modernc.org/sqlite"
 )
@@ -617,7 +618,7 @@ func runMigrations(db *sql.DB) error {
 	// The seeding also records that the sample dashboards are there, so the
 	// one-time add for upgrades (AddSampleOnce) never adds them again.
 	if configCount == 0 {
-		doc, err := SampleDoc()
+		doc, err := sampleplace.SampleDoc()
 		if err != nil {
 			return fmt.Errorf("failed to create default config: %w", err)
 		}

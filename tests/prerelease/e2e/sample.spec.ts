@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import { refuseOutsideHops } from './outsideHops';
 
-// A fresh install seeds the 3.2 sample (backend/internal/database/sample.json): the Sample (tabs
+// A fresh install seeds the 3.2 sample (backend/internal/sampleplace/sample.json): the Sample (tabs
 // Home, Homelab, Tiles, Folders and Look: folders of every shape, nesting, every tile size, packaged
 // backgrounds) and Admin tools, Admin only. It must render fully offline — every tile icon from the
 // offline bundle or the packaged Dashboard Icons, every picture packaged — so a fresh install never

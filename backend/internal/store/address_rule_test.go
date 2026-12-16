@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
 // Phase 3.12 b5h: the dashboard address rule (DashboardAddressProblem) is the store's save's, checked as the address
@@ -106,13 +106,13 @@ func TestEveryStoreSaveRefusesAnAddressAsSent(t *testing.T) {
 }
 
 func TestASampleWithASpacedAddressFailsTheOneSampleCheck(t *testing.T) {
-	old := database.SampleConfig
-	database.SampleConfig = strings.Replace(old, `"path": "/sample-3-2"`, `"path": " /sample-3-2"`, 1)
-	if database.SampleConfig == old {
+	old := sampleplace.SampleConfig
+	sampleplace.SampleConfig = strings.Replace(old, `"path": "/sample-3-2"`, `"path": " /sample-3-2"`, 1)
+	if sampleplace.SampleConfig == old {
 		t.Fatal("the Sample has no dashboard at /sample-3-2 to break")
 	}
-	t.Cleanup(func() { database.SampleConfig = old })
-	if _, err := database.SampleDoc(); err != nil {
+	t.Cleanup(func() { sampleplace.SampleConfig = old })
+	if _, err := sampleplace.SampleDoc(); err != nil {
 		t.Fatalf("the broken Sample must still read as a Sample: %v", err)
 	}
 	if err := SampleProblem(context.Background(), t.TempDir()); !errors.Is(err, ErrSampleBroken) {

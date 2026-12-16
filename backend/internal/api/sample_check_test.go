@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -26,12 +26,12 @@ func TestSample_PassesSaveChecks(t *testing.T) {
 // until the test ends.
 func brokenSample(t *testing.T) {
 	t.Helper()
-	old := database.SampleConfig
-	database.SampleConfig = strings.Replace(old, `"name": "Sample 3.2"`, `"name": "`+strings.Repeat("x", 300)+`"`, 1)
-	if database.SampleConfig == old {
+	old := sampleplace.SampleConfig
+	sampleplace.SampleConfig = strings.Replace(old, `"name": "Sample 3.2"`, `"name": "`+strings.Repeat("x", 300)+`"`, 1)
+	if sampleplace.SampleConfig == old {
 		t.Fatal("the Sample has no dashboard named Sample 3.2 to break")
 	}
-	t.Cleanup(func() { database.SampleConfig = old })
+	t.Cleanup(func() { sampleplace.SampleConfig = old })
 }
 
 // A Sample a factory reset can't put back is never silent: a sticky warning notice on GET /api/config that says what

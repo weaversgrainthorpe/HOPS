@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -17,7 +17,7 @@ import (
 // sampleWith is the shipped Sample, changed by edit before it is stored.
 func sampleWith(t *testing.T, edit func(doc configdoc.Obj)) *Checker {
 	t.Helper()
-	doc, err := database.SampleDoc()
+	doc, err := sampleplace.SampleDoc()
 	if err != nil {
 		t.Fatal(err)
 	}

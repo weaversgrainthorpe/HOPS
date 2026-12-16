@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
@@ -107,7 +106,7 @@ func addSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, now int64) ([]stri
 // above floor (the highest revision a page may hold of a dashboard it replaces; 0 when none is replaced). The one way
 // they are added: the upgrade's one-time add, a fresh install's first start (through it), and a factory reset.
 func putSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, floor int64) ([]NoticeItem, []string, error) {
-	sample, err := database.SampleDoc()
+	sample, err := sampleplace.SampleDoc()
 	if err != nil {
 		return nil, nil, failure(sampleAddFailed, "reading the built-in Sample", err)
 	}
