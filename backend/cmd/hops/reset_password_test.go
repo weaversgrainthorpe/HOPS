@@ -14,7 +14,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -43,7 +43,7 @@ func makeResetDB(t *testing.T, dir string, withUser bool) {
 // openResetDB opens dir's hops.db with query (a #, ? or % in the folder name stays a name).
 func openResetDB(t *testing.T, dir, query string) *sql.DB {
 	t.Helper()
-	uri, err := database.SQLiteFileURI(filepath.Join(dir, "hops.db"), query)
+	uri, err := sqlitefile.URI(filepath.Join(dir, "hops.db"), query)
 	if err != nil {
 		t.Fatal(err)
 	}

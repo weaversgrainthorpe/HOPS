@@ -22,6 +22,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -370,7 +371,7 @@ const oldPrivateEntries = `grp IN ('behind', 'public', 'lookup', 'not-read')`
 // 3.1 did and more: the sign-ins, the server's secrets, the admin's password, and the addresses from a file
 // that may name public sites. Then it compacts the copy and checks they are gone.
 func scrubOldForm(ctx context.Context, path string) error {
-	uri, err := database.SQLiteFileURI(path, "mode=rw")
+	uri, err := sqlitefile.URI(path, "mode=rw")
 	if err != nil {
 		return failure(scrubFailed, "naming the copy", err)
 	}

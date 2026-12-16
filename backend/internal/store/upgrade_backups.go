@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // The upgrade's backups (plan phase 3.6b): before its one transaction, each old backup is read once, one at a
@@ -215,7 +215,7 @@ func removeCopy(path string) {
 // writePictureNames writes, into the old-form copy at path, which fingerprint each old picture address had
 // (the names table; any earlier one replaced). plain is the words of a failure.
 func writePictureNames(ctx context.Context, path, plain string, names []pictureName) error {
-	uri, err := database.SQLiteFileURI(path, "mode=rw")
+	uri, err := sqlitefile.URI(path, "mode=rw")
 	if err != nil {
 		return failure(plain, "naming the backup", err)
 	}

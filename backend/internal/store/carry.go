@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // The carry step of a restore (design §4.5 step 2b; plan phase 1.6). A restore is staged (the backup
@@ -130,7 +130,7 @@ func Carry(ctx context.Context, stagedPath, livePath, picturesDir string) (res *
 		return nil, restoreRefused(causeFileGone,
 			"finding the staged file: "+err.Error())
 	}
-	uri, err := database.SQLiteFileURI(stagedPath, "mode=rw&_pragma=foreign_keys(1)")
+	uri, err := sqlitefile.URI(stagedPath, "mode=rw&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, failure(carryFailed, "naming the staged file", err)
 	}
@@ -270,7 +270,7 @@ func crashedAt(step string) bool { return carryCrashAfter != nil && carryCrashAf
 // touch another, nor the staged file.
 func readLive[T any](ctx context.Context, livePath string, read func(ctx context.Context, live querier) (T, error)) (T, error) {
 	var zero T
-	uri, err := database.SQLiteFileURI(livePath, "mode=ro")
+	uri, err := sqlitefile.URI(livePath, "mode=ro")
 	if err != nil {
 		return zero, fmt.Errorf("naming the database HOPS had before: %w", err)
 	}

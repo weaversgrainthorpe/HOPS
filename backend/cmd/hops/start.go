@@ -15,6 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
@@ -75,7 +76,7 @@ func slowStepAhead(ctx context.Context, dir, running string) string {
 	if !exists(live) {
 		return ""
 	}
-	uri, err := database.SQLiteFileURI(live, "mode=ro")
+	uri, err := sqlitefile.URI(live, "mode=ro")
 	if err != nil {
 		return ""
 	}

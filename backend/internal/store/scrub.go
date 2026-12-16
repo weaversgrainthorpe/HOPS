@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // The scrub (design §4.5; R17; decision 10; plan phase 1.6): what a backup copy never holds. Every
@@ -136,7 +136,7 @@ func Scrub(ctx context.Context, path string) error {
 	if _, err := os.Stat(path); err != nil {
 		return failure(scrubFailed, "finding the copy", err) // never open (and so make) an empty file in its place
 	}
-	uri, err := database.SQLiteFileURI(path, "mode=rw&_pragma=foreign_keys(1)") // a "?" or "#" in a folder name stays a name
+	uri, err := sqlitefile.URI(path, "mode=rw&_pragma=foreign_keys(1)") // a "?" or "#" in a folder name stays a name
 	if err != nil {
 		return failure(scrubFailed, "naming the copy", err)
 	}

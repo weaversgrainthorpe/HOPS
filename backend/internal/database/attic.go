@@ -3,11 +3,12 @@ package database
 import (
 	"database/sql"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // Uploaded images and backups.
@@ -188,36 +189,14 @@ func scanTableRefs(db *sql.DB, table string, refs map[string]bool) error {
 	return rows.Err()
 }
 
-// openReadOnly opens a database file read-only and immutable (nothing is
-// written, not even a journal): for backups and stages, which never change.
-// sqliteURI is a SQLite "file:" URI for an absolute path (slashes as
-// filepath.ToSlash gives them). A Windows path needs the leading slash
-// (file:///C:/…): without it "C:" was read as a host, SQLite couldn't open
-// the file, and every backup failed on Windows. A network share
-// (\\server\share\…, //server/share/… here) keeps its host in the path:
-// file:////server/share/…, an empty authority and the path //server/share/….
-// SQLite refuses a host as the authority (file://server/…), and on Windows
-// GetFullPathName turns the // back into \\server\share.
-func sqliteURI(slashPath, query string) string {
-	if !strings.HasPrefix(slashPath, "/") {
-		slashPath = "/" + slashPath
-	}
-	u := url.URL{Scheme: "file", Path: slashPath, RawQuery: query}
-	return u.String()
-}
-
-// sqliteFileURI is sqliteURI for any path.
-func sqliteFileURI(path, query string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return sqliteURI(filepath.ToSlash(abs), query), nil
-}
+// sqliteFileURI is sqlitefile.URI (the one escaped file: address).
+func sqliteFileURI(path, query string) (string, error) { return sqlitefile.URI(path, query) }
 
 // SQLiteFileURI is sqliteFileURI for callers outside this package.
 func SQLiteFileURI(path, query string) (string, error) { return sqliteFileURI(path, query) }
 
+// openReadOnly opens a database file read-only and immutable (nothing is
+// written, not even a journal): for backups and stages, which never change.
 func openReadOnly(path string) (*sql.DB, error) {
 	uri, err := sqliteFileURI(path, "mode=ro&immutable=1")
 	if err != nil {

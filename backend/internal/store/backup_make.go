@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // Making a backup on the new tables (design §4.5; plan phase 3.6a). A backup is a copy of the database
@@ -505,7 +505,7 @@ func openCopyReadOnly(path string) (*sql.DB, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, err // never open (and so make) an empty file in its place
 	}
-	uri, err := database.SQLiteFileURI(path, "mode=ro&immutable=1")
+	uri, err := sqlitefile.URI(path, "mode=ro&immutable=1")
 	if err != nil {
 		return nil, err
 	}

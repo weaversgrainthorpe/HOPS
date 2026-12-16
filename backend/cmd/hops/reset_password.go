@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 
 	_ "modernc.org/sqlite"
@@ -171,7 +171,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	// write lock up front so a running server's writes only make it wait.
 	// The path is escaped (a #, ? or % in a folder name would otherwise end
 	// it early and open a different, new file).
-	dsn, err := database.SQLiteFileURI(dbPath, "mode=rw&_txlock=immediate")
+	dsn, err := sqlitefile.URI(dbPath, "mode=rw&_txlock=immediate")
 	if err != nil {
 		fmt.Fprintf(stderr, "cannot open %s: %v\n", dbPath, err)
 		return 1

@@ -16,6 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // Restoring a backup (design §4.5; plan phase 3.6b). A restore is staged now and applied at the next start,
@@ -239,7 +240,7 @@ func (s *BackupService) noteStagedBackup(ctx context.Context, b *Backup) {
 
 // StagedBackupMadeAt is when the backup staged in the database at livePath was made (ms), 0 when not known.
 func StagedBackupMadeAt(ctx context.Context, livePath string) int64 {
-	uri, err := database.SQLiteFileURI(livePath, "mode=ro")
+	uri, err := sqlitefile.URI(livePath, "mode=ro")
 	if err != nil {
 		return 0
 	}
@@ -314,7 +315,7 @@ func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash 
 			nameReset = true
 		}
 	}
-	uri, err := database.SQLiteFileURI(path, "mode=rw")
+	uri, err := sqlitefile.URI(path, "mode=rw")
 	if err != nil {
 		return false, stageFailed("naming the staged copy", err)
 	}

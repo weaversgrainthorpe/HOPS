@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // openFile opens the database file with the given options.
 func openFile(t *testing.T, file, opts string) *sql.DB {
 	t.Helper()
-	uri, err := database.SQLiteFileURI(file, opts) // a path with "?" or "#" in it stays a path
+	uri, err := sqlitefile.URI(file, opts) // a path with "?" or "#" in it stays a path
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func openFile(t *testing.T, file, opts string) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.SetMaxOpenConns(1) // one connection, as HOPS keeps it (database.Open), so a test can't pass on a second
+	db.SetMaxOpenConns(1) // one connection, as HOPS keeps it (sqlitefile.Open), so a test can't pass on a second
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }

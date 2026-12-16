@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // Converting an older backup at its restore (design §4.5 step 2a; plan phase 3.6b). The one-off converter is
@@ -68,7 +69,7 @@ func ConvertRestored(ctx context.Context, stagedPath, dataDir, release string, f
 	if _, err := os.Stat(stagedPath); err != nil {
 		return nil, failure(restoreConvertFailed, "finding the staged file", err)
 	}
-	uri, err := database.SQLiteFileURI(stagedPath, "mode=rw&_pragma=foreign_keys(1)")
+	uri, err := sqlitefile.URI(stagedPath, "mode=rw&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, failure(restoreConvertFailed, "naming the staged file", err)
 	}

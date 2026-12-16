@@ -35,6 +35,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // LastPortFile (in the data directory) holds the port the server last
@@ -419,7 +420,7 @@ func withPrivateCopy(path string, read func(*sql.DB) error) (err error) {
 	if err := copyFile(path+"-wal", copyPath+"-wal"); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	uri, err := database.SQLiteFileURI(copyPath, "mode=rw")
+	uri, err := sqlitefile.URI(copyPath, "mode=rw")
 	if err != nil {
 		return err
 	}

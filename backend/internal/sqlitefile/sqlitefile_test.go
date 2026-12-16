@@ -1,9 +1,10 @@
-package database
+package sqlitefile
 
 import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -16,13 +17,13 @@ func TestSqliteURI(t *testing.T) {
 		{"C:/My Data/a#b.db", "file:///C:/My%20Data/a%23b.db?mode=ro"},
 		{"/home/x/a?b/hops.db", "file:///home/x/a%3Fb/hops.db?mode=ro"},
 		{"/home/x/100%/hops.db", "file:///home/x/100%25/hops.db?mode=ro"},
-		// A network share. \\server\share\… reaches sqliteURI through filepath.ToSlash as //server/share/….
+		// A network share. \\server\share\… reaches uri through filepath.ToSlash as //server/share/….
 		{"//server/share/data/hops.db", "file:////server/share/data/hops.db?mode=ro"},
 		{"//nas.local/my share/a#b/hops.db", "file:////nas.local/my%20share/a%23b/hops.db?mode=ro"},
 	}
 	for _, c := range cases {
-		if got := sqliteURI(c.in, "mode=ro"); got != c.want {
-			t.Errorf("sqliteURI(%q) = %q, want %q", c.in, got, c.want)
+		if got := uri(c.in, "mode=ro"); got != c.want {
+			t.Errorf("uri(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -38,7 +39,7 @@ func TestSqliteURI_ShareFormPassesSQLitesParser(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "hops.db")
-	db, err := sql.Open("sqlite", sqliteURI("/"+filepath.ToSlash(path), "mode=rwc"))
+	db, err := sql.Open("sqlite", uri("/"+filepath.ToSlash(path), "mode=rwc"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,5 +58,46 @@ func TestSqliteURI_ShareFormPassesSQLitesParser(t *testing.T) {
 	defer bad.Close()
 	if err := bad.Ping(); err == nil {
 		t.Fatal("the form that keeps the host as an authority should be refused")
+	}
+}
+
+func TestJournalModeWarning(t *testing.T) {
+	if got := journalModeWarning("wal", "/data/hops.db"); got != "" {
+		t.Errorf("wal: got %q, want no warning", got)
+	}
+	if got := journalModeWarning("WAL", "/data/hops.db"); got != "" {
+		t.Errorf("WAL (any case): got %q, want no warning", got)
+	}
+	got := journalModeWarning("delete", "/data/hops.db")
+	if got == "" {
+		t.Fatal("delete: want a warning")
+	}
+	if !strings.Contains(got, "delete") || !strings.Contains(got, "/data") {
+		t.Errorf("warning must name the mode and the data folder: %q", got)
+	}
+	if got := journalModeWarning("", "/data/hops.db"); got == "" {
+		t.Error("an unreadable (empty) mode must warn too")
+	}
+}
+
+// Open turns on what every connection to HOPS's database needs.
+func TestOpen_Settings(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for pragma, want := range map[string]string{"foreign_keys": "1", "journal_mode": "wal", "busy_timeout": "5000",
+		"secure_delete": "1", "synchronous": "1"} {
+		var got string
+		if err := db.QueryRow("PRAGMA " + pragma).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.EqualFold(got, want) {
+			t.Errorf("PRAGMA %s = %q, want %q", pragma, got, want)
+		}
+	}
+	if n := db.Stats().MaxOpenConnections; n != 1 {
+		t.Errorf("MaxOpenConnections = %d, want 1", n)
 	}
 }

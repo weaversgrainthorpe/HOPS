@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	_ "modernc.org/sqlite"
 )
 
@@ -225,7 +225,7 @@ func readHeimdallSQLite(data []byte) (apps []heimdallApp, tags heimdallTags, err
 	if werr != nil {
 		return nil, tags, fmt.Errorf("couldn't make a private copy of the file to read: %w", werr)
 	}
-	uri, err := database.SQLiteFileURI(path, "mode=ro&immutable=1&_pragma=query_only(1)&_pragma=trusted_schema(0)&_pragma=cache_size(-2048)&_pragma=mmap_size(0)")
+	uri, err := sqlitefile.URI(path, "mode=ro&immutable=1&_pragma=query_only(1)&_pragma=trusted_schema(0)&_pragma=cache_size(-2048)&_pragma=mmap_size(0)")
 	if err != nil {
 		return nil, tags, fmt.Errorf("couldn't open the copy: %w", err)
 	}

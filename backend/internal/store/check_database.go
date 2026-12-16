@@ -18,6 +18,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // Check database on the new tables (design §4.7; phase 3.6d): what the database can't know by itself, in the parts
@@ -358,7 +359,7 @@ func readOnlyConn(ctx context.Context, db *sql.DB) (*sql.DB, func(), error) {
 	if file == "" {
 		return db, func() {}, nil
 	}
-	uri, err := database.SQLiteFileURI(file, "mode=ro&_pragma=busy_timeout(5000)")
+	uri, err := sqlitefile.URI(file, "mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, nil, err
 	}

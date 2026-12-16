@@ -10,6 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // Applying a staged restore at start, before the database is opened (design §4.5 step 2; plan phase 3.6b).
@@ -98,7 +99,7 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 // A read or a removal that fails is a warning naming what wasn't logged, or what was left (never silent).
 func logRestored(ctx context.Context, live, release string) {
 	const what = "the restore's list of changes and its missing pictures"
-	uri, err := database.SQLiteFileURI(live, "mode=rw")
+	uri, err := sqlitefile.URI(live, "mode=rw")
 	if err != nil {
 		slog.Warn("couldn't write "+what+" to the log", "component", "restore", "error", err)
 		return
