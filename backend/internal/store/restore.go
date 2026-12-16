@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+
 	"io/fs"
 	"log/slog"
 	"os"
@@ -16,6 +16,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
@@ -31,7 +33,7 @@ import (
 //     delete the backup being restored.
 //  2. Apply (ApplyRestore, at the next start): an older form is converted in the staged file by the upgrade's
 //     own converter (ConvertRestored); today's facts are carried into it (Carry); then today's journal swap
-//     (database.RecoverAndApplyRestoreWith). If any of it fails, HOPS keeps running on its data, the staged file
+//     (restoreswap.RecoverAndApplyRestoreWith). If any of it fails, HOPS keeps running on its data, the staged file
 //     is set aside with everything SQLite keeps beside it, and the admin is told which step failed.
 
 // liveDBName is HOPS's database in its data folder.
@@ -53,7 +55,7 @@ const (
 )
 
 // ErrRestoreNeedsPassword: a restore was asked for without a new admin password (Task 187); nothing changed.
-var ErrRestoreNeedsPassword = database.ErrRestoreNeedsPassword
+var ErrRestoreNeedsPassword = restoreswap.ErrRestoreNeedsPassword
 
 // SafetyBackupFailed: the safety backup of today's data before a restore couldn't be made, so nothing was
 // restored (tenet 9).
@@ -84,7 +86,7 @@ type Staged struct {
 
 // PendingRestorePath is where a staged restore waits, beside the database.
 func (s *BackupService) PendingRestorePath() string {
-	return database.PendingRestorePath(LiveDBPath(s.dataDir))
+	return restoreswap.PendingRestorePath(LiveDBPath(s.dataDir))
 }
 
 // PendingRestore: a restore is staged, waiting for the next start.
@@ -128,7 +130,7 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 		return nil, &DamagedBackup{FileName: b.FileName, Err: errors.New(b.DamageDetail)}
 	}
 	live := LiveDBPath(s.dataDir)
-	if err := database.ClearLeftoverJournal(live); err != nil {
+	if err := restoreswap.ClearLeftoverJournal(live); err != nil {
 		return nil, failure("an earlier restore isn't finished. Restart HOPS from Settings › Global settings, then try "+
 			"again", "the restore journal", err)
 	}
@@ -136,7 +138,7 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	tmp := pending + ".tmp"
 	clean := func() {
 		for _, suf := range []string{"", "-journal", "-wal", "-shm"} {
-			_ = os.Remove(tmp + suf) // a leftover is swept at the next start (database.SweepStaleTempFiles)
+			_ = os.Remove(tmp + suf) // best-effort; a leftover is removed by the next restore (clean, below)
 		}
 	}
 	clean()
@@ -177,7 +179,7 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 	}
 	out := &Staged{Backup: *b}
 	if nameReset {
-		out.AdminNameReset, out.AdminName = true, database.FreshAdminName
+		out.AdminNameReset, out.AdminName = true, auth.FreshAdminName
 	}
 	if form != FormNew {
 		out.OldForm = form
@@ -305,7 +307,7 @@ func (s *BackupService) checkStage(ctx context.Context, b *Backup, path string) 
 // nameReset: today's admin row couldn't be read (a damaged database, the very case a restore mends), so the
 // restored admin is named "admin": never a reason to refuse the restore (3.6b review S4).
 func (s *BackupService) giveStagePassword(ctx context.Context, path, form, hash string) (nameReset bool, err error) {
-	username := database.FreshAdminName
+	username := auth.FreshAdminName
 	if form == FormNew {
 		if a, err := ReadAdmin(ctx, s.db); err == nil {
 			username = a.Username

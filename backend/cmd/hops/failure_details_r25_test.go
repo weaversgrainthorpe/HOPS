@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -49,8 +49,8 @@ func TestAnUndoneRestoreIsLoggedWithWhatTheUndoFound(t *testing.T) {
 	}
 	logs := captureStartLogs(t)
 	const found = "The restore that was undone couldn't be put aside, so it was deleted"
-	unsaved, _ := reportRestore(db, restoreAtStart{Applied: &store.RestoreApplied{RestoreResult: database.RestoreResult{
-		Outcome: database.OutcomeUndone, Detail: found}}})
+	unsaved, _ := reportRestore(db, restoreAtStart{Applied: &store.RestoreApplied{RestoreResult: restoreswap.RestoreResult{
+		Outcome: restoreswap.OutcomeUndone, Detail: found}}})
 	if len(unsaved) != 0 {
 		t.Fatalf("unsaved %+v", unsaved)
 	}

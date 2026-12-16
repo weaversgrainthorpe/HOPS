@@ -12,7 +12,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // Twins of internal/auth's tests (phase 3.12 b2a): the same inputs, outcomes and words, on the new form's admin
@@ -602,7 +601,7 @@ func TestSignIns_ResetMakesTheAdminOfABackupPutBackByHand(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, err := ReadAdmin(ctx, db)
-	if err != nil || a.Username != database.FreshAdminName || !a.MustChangePassword {
+	if err != nil || a.Username != auth.FreshAdminName || !a.MustChangePassword {
 		t.Fatalf("the admin made: %+v %v", a, err)
 	}
 	res, err := NewSignIns(db).Login(temp, 24)

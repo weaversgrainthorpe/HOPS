@@ -20,18 +20,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"golang.org/x/crypto/bcrypt"
 )
 
+// RealRefusal is the restore's swap at start run on the data folder file dbPath, answering its error: set by
+// real_refusal_x_test.go, as the swap (restoreswap) imports this package and so can't be imported here.
+var RealRefusal func(dbPath string) error
+
 // unsafeState builds a real refuse-to-start error: files moved aside with no journal.
-func unsafeState(t *testing.T) (*database.UnsafeStartError, string) {
+func unsafeState(t *testing.T) (*UnsafeStartError, string) {
 	t.Helper()
+	if RealRefusal == nil {
+		t.Fatal("RealRefusal isn't set: real_refusal_x_test.go is missing")
+	}
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "hops.db")
 	os.WriteFile(dbPath+".pre-apply", []byte("original"), 0o644)
-	_, err := database.RecoverAndApplyRestore(dbPath)
-	var u *database.UnsafeStartError
+	err := RealRefusal(dbPath)
+	var u *UnsafeStartError
 	if !errors.As(err, &u) {
 		t.Fatalf("want UnsafeStartError, got %v", err)
 	}
@@ -149,7 +156,7 @@ func TestAddrRemembered(t *testing.T) {
 // signed-in admin).
 func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 	db := oldFormDB(t)
-	u := &database.UnsafeStartError{
+	u := &UnsafeStartError{
 		Msg:   "there is a database elsewhere",
 		Lead:  "HOPS found its data somewhere else.",
 		Files: []string{"/srv/old/data/hops.db"},
@@ -174,7 +181,7 @@ func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 func oldFormDB(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hops.db")
-	db, err := database.Open(path)
+	db, err := sqlitefile.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +198,7 @@ must_change_password INTEGER NOT NULL DEFAULT 0); INSERT INTO users (username, p
 func newFormDB(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hops.db")
-	db, err := database.Open(path)
+	db, err := sqlitefile.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +294,7 @@ func TestSafeModeReadOnlySignIn(t *testing.T) {
 	}{{"old form", oldFormDB}, {"new form", newFormDB}} {
 		db := form.db(t)
 		before := folderState(t, filepath.Dir(db))
-		u := &database.UnsafeStartError{Msg: "technical: row 7 of /srv/data/hops.db", Lead: "HOPS found two copies and stopped.",
+		u := &UnsafeStartError{Msg: "technical: row 7 of /srv/data/hops.db", Lead: "HOPS found two copies and stopped.",
 			Files: []string{"/srv/data/hops.db.pre-apply"}, Steps: []string{"1. Move hops.db.pre-apply back."}, DB: db}
 		h := Handler(u, Options{})
 		visitor := get(t, h, "/", nil)
@@ -338,7 +345,7 @@ func TestSafeModeReadOnlySignIn(t *testing.T) {
 // Tries are limited by the normal sign-in's limiter: past the limit, even the right password is refused, saying so.
 func TestSafeModeSignInIsLimited(t *testing.T) {
 	db := oldFormDB(t)
-	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: db}, Options{Limiter: &countLimiter{left: 2}})
+	h := Handler(&UnsafeStartError{Msg: "x", Lead: "y", DB: db}, Options{Limiter: &countLimiter{left: 2}})
 	postSignIn(h, "wrong")
 	postSignIn(h, "wrong")
 	if rec := postSignIn(h, "the-admin-password"); !strings.Contains(rec.Body.String(), tooManySignInText) || len(rec.Result().Cookies()) != 0 {
@@ -349,7 +356,7 @@ func TestSafeModeSignInIsLimited(t *testing.T) {
 // The sign-in's form must carry the page's own token (the same double-submit as HOPS): without it, or with
 // another, nothing is signed in.
 func TestSafeModeSignInNeedsThePagesToken(t *testing.T) {
-	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: oldFormDB(t)}, Options{})
+	h := Handler(&UnsafeStartError{Msg: "x", Lead: "y", DB: oldFormDB(t)}, Options{})
 	v := func() url.Values { return url.Values{"password": {"the-admin-password"}} }
 	for _, c := range []struct{ cookie, form string }{{"", ""}, {strings.Repeat("a", 64), ""}, {strings.Repeat("a", 64), strings.Repeat("b", 64)}} {
 		rec := postForm(h, "/safe-mode/sign-in", c.cookie, c.form, v())
@@ -368,7 +375,7 @@ func TestSafeModeSignInNeedsThePagesToken(t *testing.T) {
 // the caller's own), and a wrong password is refused.
 func TestSafeModeSignInCountsByTheClientAddress(t *testing.T) {
 	lim := &recordLimiter{}
-	h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: oldFormDB(t)}, Options{Limiter: lim,
+	h := Handler(&UnsafeStartError{Msg: "x", Lead: "y", DB: oldFormDB(t)}, Options{Limiter: lim,
 		ClientIP: func(*http.Request) string { return "192.0.2.7" }})
 	if rec := postSignIn(h, "wrong"); !shows(rec, wrongSignInText) {
 		t.Fatalf("%s", rec.Body.String())
@@ -399,7 +406,7 @@ func TestSafeModeSignInLeavesTheDataFolderAsItWas(t *testing.T) {
 		if _, has := before["hops.db-wal"]; has != c.wal {
 			t.Fatalf("%s: the WAL isn't as wanted: %v", c.name, has)
 		}
-		h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: path}, Options{})
+		h := Handler(&UnsafeStartError{Msg: "x", Lead: "y", DB: path}, Options{})
 		if !c.wal {
 			signIn(t, h, "the-admin-password")
 		} else {
@@ -531,7 +538,7 @@ func TestRestartMarkReadInEveryForm(t *testing.T) {
 // Review R26-8: the page adds no "Stop HOPS, then:" of its own above the steps (each page's own steps say when to
 // stop: a fixed line contradicted or repeated them), and its closing line names what "then" was.
 func TestThePageAddsNoStopOfItsOwn(t *testing.T) {
-	u := &database.UnsafeStartError{
+	u := &UnsafeStartError{
 		Msg:   "this preview build can't start",
 		Lead:  "This preview build of HOPS can't start: HOPS couldn't read your saved dashboards.",
 		Files: []string{"/srv/hops/data/hops.db"},

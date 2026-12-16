@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // Notices are facts (kind + values), never sentences; the words come from code when shown (design
@@ -285,7 +285,7 @@ func TestARestoreFailedNoticeReplacesTheEarlierOne(t *testing.T) {
 	if err := RaiseRestoreFailed(ctx, db, first, 0, 10); err != nil {
 		t.Fatal(err)
 	}
-	second := &database.StagedNotUsable{Err: &RestoreStepFailed{Step: RestoreStepSwap, Err: errors.New("rename: permission denied")},
+	second := &restoreswap.StagedNotUsable{Err: &RestoreStepFailed{Step: RestoreStepSwap, Err: errors.New("rename: permission denied")},
 		KeptAs: "hops.db.restore-failed"}
 	if err := RaiseRestoreFailed(ctx, db, second, 5, 20); err != nil {
 		t.Fatal(err)

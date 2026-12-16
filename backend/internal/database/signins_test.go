@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // Task 61: backups never hold anything that can be used to sign in.
@@ -386,7 +387,7 @@ func TestRestoreOldBackupScrubsSignIns(t *testing.T) {
 	if err := bm.RestoreBackup(db, name, testRestoreHash); err != nil {
 		t.Fatalf("RestoreBackup: %v", err)
 	}
-	assertNoSignIns(t, PendingRestorePath(dbPath), token, rawToken)
+	assertNoSignIns(t, restoreswap.PendingRestorePath(dbPath), token, rawToken)
 	db.Close()
 
 	if _, err := ApplyPendingRestore(dbPath); err != nil {

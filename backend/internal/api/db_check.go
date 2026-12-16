@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // The parts of Check database and its damaged copies the tables' check (db_check_tables.go) and Settings › Backups
@@ -28,7 +28,7 @@ var startCheckWait = 2 * time.Second
 // was kept (its file's), as the page lists it: the browser's damagedCopyDownloadName gives the same.
 func damagedCopyDownloadName(file string, asItIs bool) string {
 	what := "damaged copy"
-	if filepath.Base(file) == "hops.db"+database.FailedRestoreSuffix {
+	if filepath.Base(file) == "hops.db"+restoreswap.FailedRestoreSuffix {
 		what = "restore that failed" // the backup's unpacked file a failed restore set aside (3.6b review S2)
 	}
 	if asItIs {

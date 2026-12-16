@@ -12,9 +12,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -70,7 +71,7 @@ const (
 // can't read is "" (the start then refuses at once, on the "can't start safely" page).
 func slowStepAhead(ctx context.Context, dir, running string) string {
 	live := store.LiveDBPath(dir)
-	if exists(database.PendingRestorePath(live)) {
+	if exists(restoreswap.PendingRestorePath(live)) {
 		return stepRestore
 	}
 	if !exists(live) {
@@ -108,10 +109,10 @@ func slowStepAhead(ctx context.Context, dir, running string) string {
 // row, with the password chosen for the restore, which signing in reads.
 //
 // unsafe: HOPS must not start (the files can't be resolved with certainty).
-func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.Fetch) (restoreAtStart, *database.UnsafeStartError) {
+func applyRestoreAtStart(ctx context.Context, dir, running string, fetch store.Fetch) (restoreAtStart, *safemode.UnsafeStartError) {
 	var out restoreAtStart
 	a, err := store.ApplyRestore(ctx, dir, running, fetch)
-	var unsafe *database.UnsafeStartError
+	var unsafe *safemode.UnsafeStartError
 	if errors.As(err, &unsafe) {
 		return out, unsafe
 	}
@@ -125,7 +126,7 @@ type started struct {
 	Outcome api.UpgradeOutcome
 	// Unsafe: HOPS can't use the data (it couldn't be read, a newer HOPS wrote it, or its upgrade or new install was
 	// refused), so it serves only the page that says why.
-	Unsafe *database.UnsafeStartError
+	Unsafe *safemode.UnsafeStartError
 }
 
 // startIn is the start in dir, for running at now. err: hops.db can't be opened (main stops, as for any database that
@@ -192,7 +193,7 @@ const (
 // refusedStart is the "can't start" page for a start that can't use the data in dir (its database at path): what
 // happened as its lead, and its step, then the request for a report when the outcome asks for one. Settings isn't open
 // on that page, so it names no Settings page, and the report says where HOPS's log is.
-func refusedStart(dir, path string, out api.UpgradeOutcome) *database.UnsafeStartError {
+func refusedStart(dir, path string, out api.UpgradeOutcome) *safemode.UnsafeStartError {
 	why, todo := out.Plain, ""
 	f := out.Failure
 	if f != nil {
@@ -211,7 +212,7 @@ func refusedStart(dir, path string, out api.UpgradeOutcome) *database.UnsafeStar
 	if out.Report {
 		steps = append(steps, "2. "+plainerr.ReportOnStartPage+".")
 	}
-	return &database.UnsafeStartError{
+	return &safemode.UnsafeStartError{
 		Msg:   out.Plain, // its technical words are logged by failedOutcome
 		Lead:  "HOPS can't start: " + strings.TrimSuffix(why, ".") + ".",
 		Files: []string{path},

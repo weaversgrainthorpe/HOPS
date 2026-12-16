@@ -2,10 +2,13 @@ package database
 
 import (
 	"errors"
+
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // Task 187: new backups are stored compressed; old ".db" ones still work.
@@ -95,7 +98,7 @@ func TestRestoreCompressedAndPlainBackups(t *testing.T) {
 		if err := bm.RestoreBackup(db, name, testRestoreHash); err != nil {
 			t.Fatalf("restore %s: %v", name, err)
 		}
-		if err := ValidateHOPSDatabase(PendingRestorePath(dbPath)); err != nil {
+		if err := ValidateHOPSDatabase(restoreswap.PendingRestorePath(dbPath)); err != nil {
 			t.Fatalf("%s: the stage is a HOPS database: %v", name, err)
 		}
 		if err := bm.DiscardPendingRestore(); err != nil {
@@ -121,10 +124,10 @@ func TestDamagedCompressedBackupIsNotRestored(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "unpacked") {
 		t.Fatalf("err = %v, want a refusal saying it couldn't be unpacked", err)
 	}
-	if _, err := os.Lstat(PendingRestorePath(dbPath)); err == nil {
+	if _, err := os.Lstat(restoreswap.PendingRestorePath(dbPath)); err == nil {
 		t.Fatal("a damaged backup was staged")
 	}
-	if _, err := os.Lstat(PendingRestorePath(dbPath) + ".tmp"); err == nil {
+	if _, err := os.Lstat(restoreswap.PendingRestorePath(dbPath) + ".tmp"); err == nil {
 		t.Fatal("the half-unpacked stage was left")
 	}
 	left, _ := filepath.Glob(filepath.Join(bm.backupDir, scrubTempPrefix+"*"))

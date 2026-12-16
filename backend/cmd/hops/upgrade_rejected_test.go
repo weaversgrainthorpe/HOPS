@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 )
 
 // The owner's rule (2026-12-08): an upgrade that can't be made is rejected; the data is left as it was, and the HOPS
@@ -14,7 +15,7 @@ import (
 // to open the settings of data still in its older form).
 
 // pageText is everything the "can't start" page shows for u.
-func pageText(u *database.UnsafeStartError) string {
+func pageText(u *safemode.UnsafeStartError) string {
 	return u.Lead + " " + u.What + " " + strings.Join(u.Steps, " ")
 }
 

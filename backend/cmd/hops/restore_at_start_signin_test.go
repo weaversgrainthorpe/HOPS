@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -232,7 +233,7 @@ func TestAFailedRestoreAtStartIsTheStoresNotice(t *testing.T) {
 		}
 		return m.Backup.FileName
 	})
-	if err := os.WriteFile(database.PendingRestorePath(store.LiveDBPath(dir)), []byte("not a database"), 0o600); err != nil {
+	if err := os.WriteFile(restoreswap.PendingRestorePath(store.LiveDBPath(dir)), []byte("not a database"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r, unsafe := applyRestoreAtStart(context.Background(), dir, "3.2.0", noFetch)

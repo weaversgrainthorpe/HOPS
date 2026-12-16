@@ -2,10 +2,13 @@ package database
 
 import (
 	"errors"
+
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 func TestOpenBackupForDownloadRefusesSymlink(t *testing.T) {
@@ -43,7 +46,7 @@ func TestStoreUpload_StoresAndRefuses(t *testing.T) {
 		t.Fatalf("bad name %q", name)
 	}
 	// Not restored: the live DB file is untouched and nothing is pending.
-	if _, err := os.Stat(PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+	if _, err := os.Stat(restoreswap.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
 		t.Fatal("an upload staged a restore")
 	}
 	// An invalid upload leaves nothing behind (no temp file, no backup).

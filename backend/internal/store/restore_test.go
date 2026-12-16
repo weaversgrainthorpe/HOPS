@@ -15,7 +15,9 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // Phase 3.6b: a restore is staged with its new admin password and a pinned safety backup, then applied at the next
@@ -179,7 +181,7 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	before := fileSum(t, filepath.Join(f.dir, "hops.db"))
 	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
 	var step *RestoreStepFailed
-	var nu *database.StagedNotUsable
+	var nu *restoreswap.StagedNotUsable
 	if !errors.As(err, &step) || step.Step != RestoreStepCarry || !errors.As(err, &nu) || nu.KeptAs == "" {
 		t.Fatalf("err = %v (%+v)", err, applied)
 	}
@@ -189,7 +191,7 @@ func TestAFailedApplyKeepsTodaysDataAndSetsTheStageAsideWithItsJournal(t *testin
 	if fileSum(t, filepath.Join(f.dir, "hops.db")) != before {
 		t.Fatal("today's database changed")
 	}
-	failed := filepath.Join(f.dir, "hops.db"+database.FailedRestoreSuffix)
+	failed := filepath.Join(f.dir, "hops.db"+restoreswap.FailedRestoreSuffix)
 	for _, p := range []string{failed, failed + "-journal"} {
 		if _, err := os.Lstat(p); err != nil {
 			t.Errorf("%s wasn't set aside with the staged file: %v", filepath.Base(p), err)
@@ -265,7 +267,7 @@ func TestA31BackupIsConvertedAtItsRestoreWithItsPicturesAndTheNewPassword(t *tes
 	if n := count(t, live, `SELECT count(*) FROM admin WHERE username = 'admin' AND password_hash = ? AND must_change_password = 0`, newHash); n != 1 {
 		t.Fatal("the restored admin isn't the Restore dialog's password")
 	}
-	if n := count(t, live, `SELECT count(*) FROM admin WHERE password_hash = ?`, database.FreshAdminHash); n != 0 {
+	if n := count(t, live, `SELECT count(*) FROM admin WHERE password_hash = ?`, auth.FreshAdminHash); n != 0 {
 		t.Fatal("a restore of an old backup made admin/admin (C5)")
 	}
 	if n := count(t, live, `SELECT count(*) FROM server_secrets WHERE value IN (x'0b0b', x'0c0c')`); n != 0 {
@@ -465,7 +467,7 @@ func TestARestoreGoesAheadWhenTodaysAdminCantBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StageRestore: %v", err)
 	}
-	if !st.AdminNameReset || st.AdminName != database.FreshAdminName {
+	if !st.AdminNameReset || st.AdminName != auth.FreshAdminName {
 		t.Fatalf("staged %+v: the admin name reset isn't said", st)
 	}
 	pdb, err := openCopyReadOnly(f.s.PendingRestorePath())
@@ -473,7 +475,7 @@ func TestARestoreGoesAheadWhenTodaysAdminCantBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = pdb.Close() }()
-	if n := count(t, pdb, `SELECT count(*) FROM admin WHERE username = ? AND password_hash = ?`, database.FreshAdminName, newHash); n != 1 {
+	if n := count(t, pdb, `SELECT count(*) FROM admin WHERE username = ? AND password_hash = ?`, auth.FreshAdminName, newHash); n != 1 {
 		t.Fatalf("the staged admin: %d rows with the first admin name and the new password", n)
 	}
 }
@@ -515,14 +517,14 @@ func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
 	before := fileSum(t, filepath.Join(f.dir, "hops.db"))
 	_, err = ApplyRestore(ctx, f.dir, "3.2.0", unreached)
 	var step *RestoreStepFailed
-	var nu *database.StagedNotUsable
+	var nu *restoreswap.StagedNotUsable
 	if !errors.As(err, &step) || step.Step != RestoreStepConvert || !errors.As(err, &nu) || nu.KeptAs == "" {
 		t.Fatalf("err = %v", err)
 	}
 	if fileSum(t, filepath.Join(f.dir, "hops.db")) != before {
 		t.Fatal("today's database changed")
 	}
-	if _, err := os.Lstat(filepath.Join(f.dir, "hops.db"+database.FailedRestoreSuffix)); err != nil {
+	if _, err := os.Lstat(filepath.Join(f.dir, "hops.db"+restoreswap.FailedRestoreSuffix)); err != nil {
 		t.Fatalf("the stage wasn't set aside: %v", err)
 	}
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
@@ -539,8 +541,8 @@ func TestARestoreWhoseConversionFailsKeepsTodaysDataAndSaysSo(t *testing.T) {
 // A restore whose swap fails after its file was set aside (the database package's own tests make the rename
 // fail; its error is not a step's): the words lead with the swap and say what to do (3.6b review S14 (c)).
 func TestARestoreWhoseSwapFailsSaysSo(t *testing.T) {
-	err := &database.StagedNotUsable{Err: errors.New("cannot put the restored database in place: rename: permission denied"),
-		KeptAs: "hops.db" + database.FailedRestoreSuffix}
+	err := &restoreswap.StagedNotUsable{Err: errors.New("cannot put the restored database in place: rename: permission denied"),
+		KeptAs: "hops.db" + restoreswap.FailedRestoreSuffix}
 	w := RestoreFailedReason(Shown(RestoreFailedNotice(err, 0, 1)))
 	if w != "HOPS couldn't put it in place of today's data. HOPS is still running on the data it had before. Restart HOPS "+
 		"from Settings › Global settings, then on Settings › Backups click the circular-arrow button (Restore) on the backup's row again. The backup's unpacked copy is kept in the "+

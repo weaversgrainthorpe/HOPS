@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // Fix round 24 (review r23, R23-1): the restored data itself says what is still to be logged (a mark the carry writes
@@ -71,7 +71,7 @@ func TestAConvertedRestoreStoppedAfterItsCarryIsLoggedOnce(t *testing.T) {
 		}
 	}
 	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-	if err != nil || applied.Outcome != database.OutcomeApplied {
+	if err != nil || applied.Outcome != restoreswap.OutcomeApplied {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
 	wantRestoreToldOnce(t, f, records())
@@ -83,8 +83,8 @@ func TestAConvertedRestoreStoppedDuringItsSwapIsLoggedOnce(t *testing.T) {
 	records := logRecords(t)
 	f := stageConvertedWithMissing(t)
 	ctx := context.Background()
-	database.SetRestoreCrashAfter(func(step string) bool { return step == "rename-in" })
-	t.Cleanup(func() { database.SetRestoreCrashAfter(nil) })
+	restoreswap.SetRestoreCrashAfter(func(step string) bool { return step == "rename-in" })
+	t.Cleanup(func() { restoreswap.SetRestoreCrashAfter(nil) })
 	if applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached); err == nil || applied.Applied() {
 		t.Fatalf("the swap didn't stop: %+v", applied)
 	}
@@ -93,9 +93,9 @@ func TestAConvertedRestoreStoppedDuringItsSwapIsLoggedOnce(t *testing.T) {
 			t.Fatalf("logged before the restore is in place: %v", r)
 		}
 	}
-	database.SetRestoreCrashAfter(nil)
+	restoreswap.SetRestoreCrashAfter(nil)
 	applied, err := ApplyRestore(ctx, f.dir, "3.2.0", unreached)
-	if err != nil || applied.Outcome != database.OutcomeRecoveredApplied {
+	if err != nil || applied.Outcome != restoreswap.OutcomeRecoveredApplied {
 		t.Fatalf("ApplyRestore: %+v, %v", applied, err)
 	}
 	wantRestoreToldOnce(t, f, records())

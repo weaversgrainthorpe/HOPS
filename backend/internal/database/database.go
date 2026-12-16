@@ -11,19 +11,12 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 
 	_ "modernc.org/sqlite"
-)
-
-// The fresh install's admin (and the start-up upgrade's, phase 2.4 F7d, when old data has none HOPS can
-// keep): the user name admin with the password "admin" (FreshAdminHash is its bcrypt hash), which must be
-// changed at the first sign-in.
-const (
-	FreshAdminName = "admin"
-	FreshAdminHash = "$2a$10$trkEbQD4PIkE23o.7Gn4TOBCOYo48m70IlqFpJZH98JcIi1s6oeTG"
 )
 
 // Initialize creates and initializes the SQLite database
@@ -598,7 +591,7 @@ func runMigrations(db *sql.DB) error {
 	if count == 0 {
 		_, err := db.Exec(
 			"INSERT INTO users (username, password_hash, must_change_password) VALUES (?, ?, 1)",
-			FreshAdminName, FreshAdminHash,
+			auth.FreshAdminName, auth.FreshAdminHash,
 		)
 		if err != nil {
 			return fmt.Errorf("failed to create default admin user: %w", err)

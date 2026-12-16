@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // These tests cover the backup rules that must never fail silently: a restore
@@ -65,7 +68,7 @@ func TestRestoreRefusedWhenSafetyBackupFails(t *testing.T) {
 	if !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("the reason is lost: %v", err)
 	}
-	if _, err := os.Stat(PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+	if _, err := os.Stat(restoreswap.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
 		t.Fatalf("a refused restore staged a pending restore (stat err %v)", err)
 	}
 	probs := bm.Problems()
@@ -87,7 +90,7 @@ func TestRestoreRefusedWithUnwritableBackupsDir(t *testing.T) {
 	if !errors.As(err, &sbe) {
 		t.Fatalf("want a SafetyBackupError, got %v", err)
 	}
-	if _, err := os.Stat(PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+	if _, err := os.Stat(restoreswap.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
 		t.Fatalf("a refused restore staged a pending restore")
 	}
 }
@@ -130,7 +133,7 @@ func TestRestoreStagesAndAppliesOnNextStart(t *testing.T) {
 	if err != nil || !applied {
 		t.Fatalf("apply: %v %v", applied, err)
 	}
-	if _, err := os.Stat(PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+	if _, err := os.Stat(restoreswap.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
 		t.Fatal("pending restore left behind")
 	}
 	db2 := openDB(t, dbPath)
@@ -468,7 +471,7 @@ func TestRestoreRefusesPartialDashboard_LiveUntouched(t *testing.T) {
 	if !errors.As(err, &ibe) {
 		t.Fatalf("got %v, want an InvalidBackupError", err)
 	}
-	for _, leftover := range []string{PendingRestorePath(dbPath), PendingRestorePath(dbPath) + ".tmp"} {
+	for _, leftover := range []string{restoreswap.PendingRestorePath(dbPath), restoreswap.PendingRestorePath(dbPath) + ".tmp"} {
 		if _, err := os.Stat(leftover); !os.IsNotExist(err) {
 			t.Fatalf("%s left behind: %v", leftover, err)
 		}
@@ -496,10 +499,10 @@ func TestStagedPartialDashboardIsSetAside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(PendingRestorePath(dbPath), before, 0o600); err != nil {
+	if err := os.WriteFile(restoreswap.PendingRestorePath(dbPath), before, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	storeDoc(t, PendingRestorePath(dbPath), `{"schemaVersion":3,"dashboards":[{"id":"a","path":"/a","partial":true}]}`)
+	storeDoc(t, restoreswap.PendingRestorePath(dbPath), `{"schemaVersion":3,"dashboards":[{"id":"a","path":"/a","partial":true}]}`)
 
 	_, err = RecoverAndApplyRestore(dbPath)
 	if err == nil || !strings.Contains(err.Error(), "marked partial") {
@@ -512,7 +515,7 @@ func TestStagedPartialDashboardIsSetAside(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Fatal("the live database changed")
 	}
-	if _, err := os.Stat(dbPath + FailedRestoreSuffix); err != nil {
+	if _, err := os.Stat(dbPath + restoreswap.FailedRestoreSuffix); err != nil {
 		t.Fatalf("not set aside: %v", err)
 	}
 }

@@ -15,7 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -166,7 +166,7 @@ func TestTheCantStartPageTakesOverTheUpdatingPage(t *testing.T) {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		serveSafeMode(ctx, cfg, &database.UnsafeStartError{Msg: "the step failed", Lead: "The step failed."})
+		serveSafeMode(ctx, cfg, &safemode.UnsafeStartError{Msg: "the step failed", Lead: "The step failed."})
 	}()
 	answers, errs := wait()
 	cancel()
@@ -240,7 +240,7 @@ func TestTheStartPagesListenWhereHOPSWill(t *testing.T) {
 	stopUpdatingPage()
 	// A restore staged on Settings › Backups: HOPS starts on the restored backup, so its saved port.
 	restored := freePort(t)
-	pending := database.PendingRestorePath(dbPath)
+	pending := restoreswap.PendingRestorePath(dbPath)
 	raw, err := os.ReadFile(dbPath)
 	if err != nil {
 		t.Fatal(err)

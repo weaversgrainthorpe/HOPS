@@ -23,6 +23,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -806,7 +807,7 @@ func TestBackupsTablesFirstCleanUpWaitsADayOnlyAfterTheMove(t *testing.T) {
 func TestBackupsTablesListTheStoresRestoreFailed(t *testing.T) {
 	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")
 	madeAt := hopstime.NowMillis() - 7200_000
-	err := &database.StagedNotUsable{Err: &store.RestoreStepFailed{Step: store.RestoreStepSwap, Err: errors.New("rename: permission denied")},
+	err := &restoreswap.StagedNotUsable{Err: &store.RestoreStepFailed{Step: store.RestoreStepSwap, Err: errors.New("rename: permission denied")},
 		KeptAs: "hops.db.restore-failed"}
 	if e := store.RaiseRestoreFailed(t.Context(), storeDB, err, madeAt, hopstime.NowMillis()); e != nil {
 		t.Fatal(e)

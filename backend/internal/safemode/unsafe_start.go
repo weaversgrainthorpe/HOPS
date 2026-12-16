@@ -1,0 +1,18 @@
+package safemode
+
+// UnsafeStartError means the files are in a state HOPS can't resolve with
+// certainty after an interrupted or half-failed restore. HOPS must NOT start
+// (opening the database would create an empty one and serve it as real
+// data); the message names the files and what to do.
+type UnsafeStartError struct {
+	Msg   string
+	Lead  string   // the recovery page's opening sentence; empty means an interrupted restore (What)
+	What  string   // what went wrong
+	Files []string // the files present (full paths)
+	Steps []string // numbered recovery steps for exactly those files
+	// DB is the database safe mode checks the admin's password in, read-only (safemode.CheckAdmin); empty:
+	// there is none, so no one can sign in and only HOPS's log says why.
+	DB string
+}
+
+func (e *UnsafeStartError) Error() string { return e.Msg }

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -224,7 +224,7 @@ func TestAnUnreadableCleanupWaitIsSaid(t *testing.T) {
 func TestTheJournalLeftNoticeGoesWithTheFile(t *testing.T) {
 	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
 	r.SetUpgradeOutcome(UpgradeOutcome{RestoreJournalLeft: "permission denied"})
-	journal := database.RestoreJournalPath(store.LiveDBPath(r.config.DataDir))
+	journal := restoreswap.RestoreJournalPath(store.LiveDBPath(r.config.DataDir))
 	has := func() bool {
 		for _, n := range r.tablesNoticeList(time.Now()) {
 			if n.ID == "restore-journal-left" {

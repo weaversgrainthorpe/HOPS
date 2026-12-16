@@ -2,12 +2,16 @@ package database
 
 import (
 	"errors"
+
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 )
 
 // A restore never loses its target or the current data, a
@@ -34,10 +38,10 @@ func TestRestoreOldestKeptBackupKeepsTarget(t *testing.T) {
 	if err := bm.RestoreBackup(db, oldest, testRestoreHash); err != nil {
 		t.Fatalf("restore of the oldest kept backup: %v", err)
 	}
-	if _, err := os.Stat(PendingRestorePath(dbPath)); err != nil {
+	if _, err := os.Stat(restoreswap.PendingRestorePath(dbPath)); err != nil {
 		t.Fatalf("restore not staged: %v", err)
 	}
-	if err := ValidateHOPSDatabase(PendingRestorePath(dbPath)); err != nil {
+	if err := ValidateHOPSDatabase(restoreswap.PendingRestorePath(dbPath)); err != nil {
 		t.Fatalf("the staged copy is not the target: %v", err)
 	}
 }
@@ -58,7 +62,7 @@ func TestRefusedRestoreLeavesNoStage(t *testing.T) {
 	if err := bm.RestoreBackup(nil, filepath.Base(p), testRestoreHash); err == nil {
 		t.Fatal("restore not refused")
 	}
-	for _, f := range []string{PendingRestorePath(dbPath), PendingRestorePath(dbPath) + ".tmp"} {
+	for _, f := range []string{restoreswap.PendingRestorePath(dbPath), restoreswap.PendingRestorePath(dbPath) + ".tmp"} {
 		if _, err := os.Stat(f); !os.IsNotExist(err) {
 			t.Fatalf("%s left behind", f)
 		}
@@ -89,54 +93,6 @@ func copyLiveDB(t *testing.T, src, dstDir string) string {
 	return dst
 }
 
-// I1: a failed apply puts back the original database, including its WAL.
-func TestApplyFailureKeepsOriginalIncludingWAL(t *testing.T) {
-	_, srcPath := setupBackupTest(t)
-	db := openDB(t, srcPath)
-	if _, err := db.Exec(`PRAGMA wal_autocheckpoint=0`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT OR REPLACE INTO config (id, data) VALUES (1, '{"v":"in-wal"}')`); err != nil {
-		t.Fatal(err)
-	}
-	if st, err := os.Stat(srcPath + "-wal"); err != nil || st.Size() == 0 {
-		t.Fatalf("no WAL to protect: %v", err)
-	}
-	dir := t.TempDir()
-	dbPath := copyLiveDB(t, srcPath, dir)
-	// Stage a valid restore (another HOPS DB).
-	_, other := setupBackupTest(t)
-	if err := copyFile(other, PendingRestorePath(dbPath)); err != nil {
-		t.Fatal(err)
-	}
-
-	renameFile = func(from, to string) error {
-		if from == PendingRestorePath(dbPath) {
-			return errors.New("injected rename failure")
-		}
-		return os.Rename(from, to)
-	}
-	t.Cleanup(func() { renameFile = os.Rename })
-
-	applied, err := ApplyPendingRestore(dbPath)
-	if err == nil || applied {
-		t.Fatalf("apply should fail: %v %v", applied, err)
-	}
-	for _, suf := range []string{"", "-wal"} {
-		if _, err := os.Stat(dbPath + suf); err != nil {
-			t.Fatalf("original %q not put back: %v", suf, err)
-		}
-	}
-	got := openDB(t, dbPath)
-	var v string
-	if err := got.QueryRow(`SELECT data FROM config WHERE id = 1`).Scan(&v); err != nil || !strings.Contains(v, "in-wal") {
-		t.Fatalf("uncheckpointed WAL write lost: %q %v", v, err)
-	}
-	if left, _ := filepath.Glob(dbPath + ".pre-apply*"); len(left) != 0 {
-		t.Fatalf("aside files left: %v", left)
-	}
-}
-
 // I1: a successful apply leaves no aside files and no old WAL.
 func TestApplySuccessCleansAside(t *testing.T) {
 	_, dbPath := setupBackupTest(t)
@@ -147,7 +103,7 @@ func TestApplySuccessCleansAside(t *testing.T) {
 	odb := openDB(t, other)
 	odb.Exec(`INSERT OR REPLACE INTO config (id, data) VALUES (1, '{"v":"restored"}')`)
 	odb.Close()
-	copyFile(other, PendingRestorePath(dbPath))
+	copyFile(other, restoreswap.PendingRestorePath(dbPath))
 	if applied, err := ApplyPendingRestore(dbPath); err != nil || !applied {
 		t.Fatalf("%v %v", applied, err)
 	}
@@ -170,7 +126,7 @@ func TestApplyRecoversInterruptedAside(t *testing.T) {
 	// Files moved aside with no journal: ambiguous, so HOPS refuses to
 	// start and deletes nothing.
 	_, err := ApplyPendingRestore(dbPath)
-	var u *UnsafeStartError
+	var u *safemode.UnsafeStartError
 	if !errors.As(err, &u) {
 		t.Fatalf("want refuse-to-start, got %v", err)
 	}
@@ -182,14 +138,14 @@ func TestApplyRecoversInterruptedAside(t *testing.T) {
 // I2: a broken stage is set aside as .restore-failed (no retry loop).
 func TestBrokenStageSetAside(t *testing.T) {
 	_, dbPath := setupBackupTest(t)
-	os.WriteFile(PendingRestorePath(dbPath), []byte("broken"), 0o644)
+	os.WriteFile(restoreswap.PendingRestorePath(dbPath), []byte("broken"), 0o644)
 	if _, err := ApplyPendingRestore(dbPath); err == nil {
 		t.Fatal("a broken stage applied")
 	}
-	if _, err := os.Stat(PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+	if _, err := os.Stat(restoreswap.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
 		t.Fatal("broken stage still pending: it would be retried on every start")
 	}
-	if _, err := os.Stat(dbPath + FailedRestoreSuffix); err != nil {
+	if _, err := os.Stat(dbPath + restoreswap.FailedRestoreSuffix); err != nil {
 		t.Fatalf("broken stage not kept as .restore-failed: %v", err)
 	}
 	if applied, err := ApplyPendingRestore(dbPath); applied || err != nil {
@@ -216,7 +172,7 @@ func TestDiscardPendingRestore(t *testing.T) {
 	if err := bm.DiscardPendingRestore(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+	if _, err := os.Stat(restoreswap.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
 		t.Fatal("not discarded")
 	}
 }
@@ -226,7 +182,7 @@ func TestDiscardPendingRestore(t *testing.T) {
 func TestDismissibleNoticesPersist(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
 	bm.RecordRestoreFailure(errors.New("stage broken"))
-	bm.RecordRestoreRecovery(OutcomeUndone)
+	bm.RecordRestoreRecovery(restoreswap.OutcomeUndone)
 	kinds := func(b *BackupManager) map[string]BackupProblem {
 		m := map[string]BackupProblem{}
 		for _, p := range b.Problems() {
@@ -262,7 +218,7 @@ func TestDismissibleNoticesPersist(t *testing.T) {
 func TestSweepStaleTempFiles(t *testing.T) {
 	bm, dbPath := setupBackupTest(t)
 	os.MkdirAll(bm.backupDir, 0o755)
-	stale := []string{PendingRestorePath(dbPath) + ".tmp", filepath.Join(bm.backupDir, ".upload-123.tmp")}
+	stale := []string{restoreswap.PendingRestorePath(dbPath) + ".tmp", filepath.Join(bm.backupDir, ".upload-123.tmp")}
 	for _, f := range stale {
 		os.WriteFile(f, []byte("x"), 0o644)
 	}

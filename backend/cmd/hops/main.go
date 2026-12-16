@@ -19,7 +19,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
@@ -123,7 +122,7 @@ func run() bool {
 			msg := fmt.Sprintf("no HOPS database in %s (the default data folder), but there is one in %s, where HOPS 2 kept it; start HOPS with --data %s to use it", d, old, old)
 			slog.Error("refusing to start with a new, empty database", "error", msg)
 			fmt.Fprintln(os.Stderr, msg)
-			runSafeMode(&config.Config{BindHost: *host, DataDir: d}, &database.UnsafeStartError{
+			runSafeMode(&config.Config{BindHost: *host, DataDir: d}, &safemode.UnsafeStartError{
 				Msg:   msg,
 				Lead:  "HOPS 3 keeps its data in a \"data\" folder next to the program, and there is no database there. There is one where HOPS 2 kept it, so HOPS has not started with a new, empty one.",
 				Files: []string{filepath.Join(old, "hops.db")},
@@ -384,7 +383,7 @@ func run() bool {
 // runSafeMode serves the "HOPS can't start safely" page on the last port
 // HOPS used until SIGINT/SIGTERM. The database is never opened. If the port
 // can't be bound, it logs that and still waits (no restart loop).
-func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
+func runSafeMode(cfg *config.Config, unsafe *safemode.UnsafeStartError) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	serveSafeMode(ctx, cfg, unsafe)
@@ -392,7 +391,7 @@ func runSafeMode(cfg *config.Config, unsafe *database.UnsafeStartError) {
 
 // serveSafeMode serves the "HOPS can't start safely" page until ctx is done, taking the "HOPS is updating" page's
 // listener over when it is shown (the step it covered failed).
-func serveSafeMode(ctx context.Context, cfg *config.Config, unsafe *database.UnsafeStartError) {
+func serveSafeMode(ctx context.Context, cfg *config.Config, unsafe *safemode.UnsafeStartError) {
 	addr, _, _ := startPageAddr(cfg) // why is in the log; the page itself is what the admin sees
 	// The admin signs in against the data folder's database, through a private copy (owner, 2026-11-30,
 	// "Read-only sign-in"); with none there, no one can, and the page says the log says why.
@@ -472,7 +471,7 @@ const signInDefaultLimit = 20
 // openSettingsAtStart reads the one settings row at start-up. A row that can't be read never becomes "every default":
 // the answer is then the can't-start page to serve instead (settingsUnreadableAtStart; the why is in HOPS's log, for
 // the admin).
-func openSettingsAtStart(dataDir string, storeDB *sql.DB) (*store.LiveSettings, *database.UnsafeStartError) {
+func openSettingsAtStart(dataDir string, storeDB *sql.DB) (*store.LiveSettings, *safemode.UnsafeStartError) {
 	settingsSvc, err := store.OpenSettings(context.Background(), storeDB)
 	if err == nil {
 		return settingsSvc, nil
@@ -493,13 +492,13 @@ func openSettingsAtStart(dataDir string, storeDB *sql.DB) (*store.LiveSettings, 
 // `hops unpack-backup`, moved in as hops.db, and given a password with `hops reset-password`. hops.db is
 // kept first: only its settings couldn't be read, and everything else is still in it. program is the HOPS
 // program's own path ("" when it can't be told: the steps then say "hops").
-func settingsUnreadableAtStart(dataDir, program string) *database.UnsafeStartError {
+func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartError {
 	if program == "" {
 		program = "hops"
 	}
 	db := filepath.Join(dataDir, "hops.db")
 	backups := filepath.Join(dataDir, "backups")
-	return &database.UnsafeStartError{
+	return &safemode.UnsafeStartError{
 		Msg:   "HOPS couldn't read its settings from its database, so it has not started",
 		Lead:  "HOPS couldn't read its settings from its database, so it has not started: running on its defaults would ignore the port, the sign-in limits and everything else you set. HOPS's log says what couldn't be read.",
 		Files: []string{db},

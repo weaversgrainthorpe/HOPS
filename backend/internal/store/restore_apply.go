@@ -10,6 +10,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
@@ -33,7 +35,7 @@ func (e *RestoreStepFailed) Unwrap() error { return e.Err }
 
 // RestoreApplied is what ApplyRestore did, for the admin.
 type RestoreApplied struct {
-	database.RestoreResult
+	restoreswap.RestoreResult
 	// Converted: the backup was in an older form, converted (Form) with Listed lines of changes.
 	Converted *RestoreConversion
 	// Carry is what the carry couldn't bring or found missing (nil when this start ran no carry: none staged, or one
@@ -47,12 +49,12 @@ type RestoreApplied struct {
 
 // Applied: the restored data is in place.
 func (r *RestoreApplied) Applied() bool {
-	return r.Outcome == database.OutcomeApplied || r.Outcome == database.OutcomeRecoveredApplied
+	return r.Outcome == restoreswap.OutcomeApplied || r.Outcome == restoreswap.OutcomeRecoveredApplied
 }
 
 // ApplyRestore applies a restore staged in dataDir (none: nothing happens) for this HOPS (release), before
-// the database is opened. A failure that leaves HOPS able to run on its data is a *database.StagedNotUsable
-// wrapping a *RestoreStepFailed (the staged file set aside); a *database.UnsafeStartError means HOPS must not
+// the database is opened. A failure that leaves HOPS able to run on its data is a *restoreswap.StagedNotUsable
+// wrapping a *RestoreStepFailed (the staged file set aside); a *safemode.UnsafeStartError means HOPS must not
 // start (the files can't be resolved with certainty: the page says which and what to do).
 func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*RestoreApplied, error) {
 	live := LiveDBPath(dataDir)
@@ -73,14 +75,14 @@ func ApplyRestore(ctx context.Context, dataDir, release string, fetch Fetch) (*R
 		out.Carry = res
 		return nil
 	}
-	r, err := database.RecoverAndApplyRestoreWith(live, prepare)
+	r, err := restoreswap.RecoverAndApplyRestoreWith(live, prepare)
 	out.RestoreResult = r
 	if err == nil && out.Applied() {
 		logRestored(ctx, live, release)
 	}
 	if err != nil {
 		var step *RestoreStepFailed
-		var unsafe *database.UnsafeStartError
+		var unsafe *safemode.UnsafeStartError
 		if !errors.As(err, &step) && !errors.As(err, &unsafe) {
 			err = &RestoreStepFailed{Step: RestoreStepSwap, Err: err}
 		}
@@ -232,7 +234,7 @@ const (
 )
 
 // restoreFailure is the fact of a restore the start couldn't apply (ApplyRestore's error that isn't an
-// *database.UnsafeStartError): its cause and what became of the backup's unpacked copy.
+// *safemode.UnsafeStartError): its cause and what became of the backup's unpacked copy.
 func restoreFailure(err error) (cause string, items []NoticeItem) {
 	cause = RestoreStepSwap
 	var sf *RestoreStepFailed
@@ -247,7 +249,7 @@ func restoreFailure(err error) (cause string, items []NoticeItem) {
 	case cause == RestoreStepConvert && errors.As(err, &p) && p.Plain() == restoreConvertNoAdmin:
 		cause = causeConvertNoAdmin
 	}
-	var nu *database.StagedNotUsable
+	var nu *restoreswap.StagedNotUsable
 	if errors.As(err, &nu) {
 		switch {
 		case nu.KeptAs != "":

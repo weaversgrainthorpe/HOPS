@@ -13,7 +13,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
@@ -350,7 +349,7 @@ func ResetAdminPassword(ctx context.Context, db *sql.DB) (temp string, err error
 		return "", err
 	}
 	err = inTxAs(ctx, db, factsWriteFailed, func(q querier) error {
-		name := database.FreshAdminName
+		name := auth.FreshAdminName
 		a, err := ReadAdmin(ctx, q)
 		switch {
 		case err == nil:

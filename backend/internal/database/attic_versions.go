@@ -6,8 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+
 	"io"
 	"io/fs"
 	"log/slog"
@@ -17,6 +16,10 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // Exact image versions. A name like /icons/x.png can
@@ -116,7 +119,7 @@ func writeFileDurable(path string, raw []byte) error {
 		os.Remove(name) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 		return err
 	}
-	_ = syncDir(filepath.Dir(path))
+	_ = restoreswap.SyncDir(filepath.Dir(path))
 	return nil
 }
 
@@ -290,7 +293,7 @@ func (bm *BackupManager) liveHash(path string) (string, error) {
 			return e.sum, nil
 		}
 	}
-	sum, err := fileSHA256(path)
+	sum, err := restoreswap.FileSHA256(path)
 	if err != nil {
 		return "", err
 	}
@@ -343,7 +346,7 @@ func (bm *BackupManager) MoveToAttic(kind, name string) (string, error) {
 	if !fi.Mode().IsRegular() {
 		return "", fmt.Errorf("%s is not a regular file", src)
 	}
-	sum, err := fileSHA256(src)
+	sum, err := restoreswap.FileSHA256(src)
 	if err != nil {
 		return "", fmt.Errorf("cannot read %s: %w", name, err)
 	}
@@ -372,7 +375,7 @@ func (bm *BackupManager) MoveToAttic(kind, name string) (string, error) {
 		// The index entry without its file is harmless (lookups check the file).
 		return "", fmt.Errorf("cannot move %s to the attic: %w", name, err)
 	}
-	_ = syncDir(dir)
+	_ = restoreswap.SyncDir(dir)
 	slog.Info("image moved to the attic", "component", "backup", "image", key, "sha256", sum)
 	return sum, nil
 }
@@ -463,7 +466,7 @@ func installAtomic(src, dst, want string) error {
 			return err
 		}
 	}
-	_ = syncDir(dir)
+	_ = restoreswap.SyncDir(dir)
 	return nil
 }
 
@@ -553,7 +556,7 @@ func (bm *BackupManager) moveStagedToAtticLocked(name string) error {
 				continue
 			}
 			p := filepath.Join(root, kind, e.Name())
-			sum, err := fileSHA256(p)
+			sum, err := restoreswap.FileSHA256(p)
 			if err != nil {
 				return err
 			}
@@ -969,7 +972,7 @@ func (bm *BackupManager) keepSetWithoutLocked(gone map[string]bool) (keepSet, []
 		addRecord(m.Record)
 		stagedRecorded = true
 	}
-	for _, p := range []string{PendingRestorePath(bm.dbPath), PendingRestorePath(bm.dbPath) + ".tmp"} {
+	for _, p := range []string{restoreswap.PendingRestorePath(bm.dbPath), restoreswap.PendingRestorePath(bm.dbPath) + ".tmp"} {
 		if _, err := lstatFile(p); err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
 				// It may be there and unreadable: its images can't be known, so none may be removed.
@@ -1278,7 +1281,7 @@ type restoreMarker struct {
 }
 
 func restoreImagesMarkerPath(dbPath string) string {
-	return PendingRestorePath(dbPath) + restoreImagesSuffix
+	return restoreswap.PendingRestorePath(dbPath) + restoreImagesSuffix
 }
 
 func readRestoreMarker(dbPath string) (*restoreMarker, error) {

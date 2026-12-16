@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+
 	"io"
 	"io/fs"
 	"os"
@@ -16,8 +16,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -752,7 +753,7 @@ func freshAdminIfNone(ctx context.Context, q querier) error {
 	_, err := ReadAdmin(ctx, q)
 	switch {
 	case errors.Is(err, ErrNoAdmin):
-		return SetAdmin(ctx, q, Admin{Username: database.FreshAdminName, PasswordHash: database.FreshAdminHash, MustChangePassword: true})
+		return SetAdmin(ctx, q, Admin{Username: auth.FreshAdminName, PasswordHash: auth.FreshAdminHash, MustChangePassword: true})
 	case err != nil:
 		return err
 	}

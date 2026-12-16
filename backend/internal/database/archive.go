@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -621,7 +622,7 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 				return UploadResult{}, fmt.Errorf("cannot store the upload: %w", err)
 			}
 		}
-		sum, err := fileSHA256(dst)
+		sum, err := restoreswap.FileSHA256(dst)
 		if err != nil {
 			return UploadResult{}, fmt.Errorf("cannot store the upload: %w", err)
 		}

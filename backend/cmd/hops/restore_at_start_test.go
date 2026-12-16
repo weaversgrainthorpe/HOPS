@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -27,9 +27,9 @@ func TestARestoreOutcomeThatCouldntBeRecordedIsShownUnderItsOwnKind(t *testing.T
 	if _, err := db.Exec(`CREATE TRIGGER zz_refuse BEFORE INSERT ON notices BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`); err != nil {
 		t.Fatal(err)
 	}
-	failed := &database.StagedNotUsable{Err: &store.RestoreStepFailed{Step: store.RestoreStepSwap, Err: errors.New("rename: permission denied")}}
+	failed := &restoreswap.StagedNotUsable{Err: &store.RestoreStepFailed{Step: store.RestoreStepSwap, Err: errors.New("rename: permission denied")}}
 	unsaved, _ := reportRestore(db, restoreAtStart{Err: failed,
-		Applied: &store.RestoreApplied{RestoreResult: database.RestoreResult{Outcome: database.OutcomeRecoveredApplied}}})
+		Applied: &store.RestoreApplied{RestoreResult: restoreswap.RestoreResult{Outcome: restoreswap.OutcomeRecoveredApplied}}})
 	kinds := map[string]store.ShownNotice{}
 	for _, n := range unsaved {
 		kinds[n.Kind] = store.Shown(n)

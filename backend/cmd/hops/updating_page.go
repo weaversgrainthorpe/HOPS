@@ -9,7 +9,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -44,7 +44,7 @@ func startPageAddr(cfg *config.Config) (addr string, where store.StartPageWhere,
 // listened on, else HOPS's default port, and why (never silent; owner's controller, 2026-12-06).
 func startListenAddr(cfg *config.Config) (addr string, where store.StartPageWhere, why string) {
 	data := store.LiveDBPath(cfg.DataDir)
-	if pending := database.PendingRestorePath(data); exists(pending) {
+	if pending := restoreswap.PendingRestorePath(data); exists(pending) {
 		data = pending
 	}
 	var port int

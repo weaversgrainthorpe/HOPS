@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -157,7 +158,7 @@ func TestRestoreSetsTheNewPassword(t *testing.T) {
 	if err := bm.RestoreBackup(db, name, testRestoreHash); err != nil {
 		t.Fatalf("RestoreBackup: %v", err)
 	}
-	sdb, err := openReadOnly(PendingRestorePath(dbPath))
+	sdb, err := openReadOnly(restoreswap.PendingRestorePath(dbPath))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ func TestRestoreAddsTheAdminWhenTheBackupHasNone(t *testing.T) {
 	if err := bm.RestoreBackup(db, name, testRestoreHash); err != nil {
 		t.Fatalf("RestoreBackup: %v", err)
 	}
-	sdb, _ := openReadOnly(PendingRestorePath(dbPath))
+	sdb, _ := openReadOnly(restoreswap.PendingRestorePath(dbPath))
 	defer sdb.Close()
 	var u, h string
 	if err := sdb.QueryRow("SELECT username, password_hash FROM users").Scan(&u, &h); err != nil {
@@ -219,7 +220,7 @@ func TestRestoreRefusedWithoutANewPassword(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "password") {
 			t.Errorf("hash %q: err = %v, want a refusal naming the password", h, err)
 		}
-		if _, serr := os.Lstat(PendingRestorePath(dbPath)); serr == nil {
+		if _, serr := os.Lstat(restoreswap.PendingRestorePath(dbPath)); serr == nil {
 			t.Fatalf("hash %q: a restore was staged", h)
 		}
 	}

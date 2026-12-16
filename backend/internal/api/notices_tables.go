@@ -15,6 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -183,7 +184,7 @@ func (r *Router) journalLeftNotice() (notice, bool) {
 	if r.upgrade.RestoreJournalLeft == "" {
 		return notice{}, false
 	}
-	if _, err := os.Lstat(database.RestoreJournalPath(store.LiveDBPath(r.config.DataDir))); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(restoreswap.RestoreJournalPath(store.LiveDBPath(r.config.DataDir))); errors.Is(err, fs.ErrNotExist) {
 		return notice{}, false
 	}
 	return notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink,

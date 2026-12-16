@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
@@ -161,7 +162,7 @@ func TestFreshInstallReadsAsANewInstall(t *testing.T) {
 		t.Fatalf("dashboards %v", names)
 	}
 	a, err := ReadAdmin(ctx, db)
-	if err != nil || a.Username != database.FreshAdminName || a.PasswordHash != database.FreshAdminHash || !a.MustChangePassword {
+	if err != nil || a.Username != auth.FreshAdminName || a.PasswordHash != auth.FreshAdminHash || !a.MustChangePassword {
 		t.Fatalf("admin %+v %v", a, err)
 	}
 	f, err := ReadDataFacts(ctx, db)

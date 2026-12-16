@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // The restore revision floor (the "restore ABA" case, configdoc/revisions.go).
@@ -95,7 +96,7 @@ func readFloor(dbPath string) (int, bool, bool, error) {
 // so SQLite never creates an empty one (that would turn a recovery that
 // undoes itself into a refusal to start).
 func RaiseFloorFromOutgoing(dbPath string) {
-	if _, err := lstatFile(PendingRestorePath(dbPath)); err != nil {
+	if _, err := lstatFile(restoreswap.PendingRestorePath(dbPath)); err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			// The staged restore can't be looked at: keep the floor taken when it was staged. The
 			// apply that follows reads the same file, and its failure is shown as a notice.
@@ -103,7 +104,7 @@ func RaiseFloorFromOutgoing(dbPath string) {
 		}
 		return
 	}
-	if _, err := os.Lstat(dbPath + restoreJournalSuffix); err == nil {
+	if _, err := os.Lstat(restoreswap.RestoreJournalPath(dbPath)); err == nil {
 		return // an interrupted apply: recoverInterrupted decides, untouched
 	}
 	if fi, err := os.Lstat(dbPath); err != nil || !fi.Mode().IsRegular() {

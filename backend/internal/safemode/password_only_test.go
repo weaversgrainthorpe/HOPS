@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // The page's sign-in asks only for the password, like HOPS's own (owner, 2026-12-13): no username to type, and
@@ -21,7 +21,7 @@ func TestSafeModeSignInAsksOnlyForThePassword(t *testing.T) {
 		{"new form", `UPDATE admin SET username = 'keeper'`, newFormDB},
 	} {
 		path := c.db(t)
-		db, err := database.Open(path)
+		db, err := sqlitefile.Open(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -29,7 +29,7 @@ func TestSafeModeSignInAsksOnlyForThePassword(t *testing.T) {
 			t.Fatal(err)
 		}
 		db.Close()
-		h := Handler(&database.UnsafeStartError{Msg: "x", Lead: "y", DB: path}, Options{})
+		h := Handler(&UnsafeStartError{Msg: "x", Lead: "y", DB: path}, Options{})
 		page := httptest.NewRecorder()
 		h.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
 		body := page.Body.String()

@@ -5,14 +5,14 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // Old data with two user names, the first not named "admin": the page's sign-in checks the password of the
 // admin the upgrade keeps (the first user, auth.TheAdmin), not of the one it drops (tenet 12).
 func TestSafeModeSignInChecksTheAdminTheUpgradeKeeps(t *testing.T) {
 	path := oldFormDB(t) // id 1, named "admin"
-	db, err := database.Open(path)
+	db, err := sqlitefile.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

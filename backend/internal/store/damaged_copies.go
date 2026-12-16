@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
 // Copies of a damaged database kept aside (plan phase 3.6b): a restore asked for while HOPS's database is
@@ -45,8 +46,8 @@ var ErrNoDamagedCopy = errors.New("no such damaged copy")
 var damagedCopyName = regexp.MustCompile(`^(` + regexp.QuoteMeta(liveDBName+database.DamagedCopyPrefix) +
 	`\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z?(-\d+)?|` + regexp.QuoteMeta(restoreFailedName) + `)$`)
 
-// restoreFailedName is the file a restore that failed at a start set aside (database.FailedRestoreSuffix).
-const restoreFailedName = liveDBName + database.FailedRestoreSuffix
+// restoreFailedName is the file a restore that failed at a start set aside (restoreswap.FailedRestoreSuffix).
+const restoreFailedName = liveDBName + restoreswap.FailedRestoreSuffix
 
 // copyCompanions are the files that may sit beside a kept copy: a damaged copy's write-ahead log; the set-aside
 // restore's journal too.

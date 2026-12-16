@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"log/slog"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -55,12 +55,12 @@ func reportRestore(db *sql.DB, r restoreAtStart) (unsaved []store.NewNotice, jou
 			journalLeft = a.JournalLeft
 		}
 		switch a.Outcome {
-		case database.OutcomeApplied:
+		case restoreswap.OutcomeApplied:
 			slog.Info("applied the staged restore", "component", "backup")
-		case database.OutcomeRecoveredApplied:
+		case restoreswap.OutcomeRecoveredApplied:
 			slog.Warn("a restore interrupted by a crash or stop was completed at this start", "component", "backup")
 			raise(store.NewNotice{Kind: "restore-recovered", Subject: "applied", At: now})
-		case database.OutcomeUndone:
+		case restoreswap.OutcomeUndone:
 			slog.Warn("a restore interrupted by a crash or stop was undone; running on the data from before it", "component", "backup",
 				"detail", a.Detail)
 			raise(store.NewNotice{Kind: "restore-recovered", Subject: "undone", At: now, Detail: a.Detail})

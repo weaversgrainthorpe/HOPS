@@ -1,7 +1,7 @@
 // Package safemode serves the page HOPS shows instead of starting when an
 // interrupted restore left the data files in a state it can't resolve with
 // certainty, or when starting would hide existing data behind a new, empty
-// database (database.UnsafeStartError). It never creates or changes the
+// database (UnsafeStartError). It never creates or changes the
 // database: every route answers 503. Only the admin, signed in here against
 // the saved password read from a private copy of the database, is told why (the page,
 // and /api/ as JSON); anyone else sees only that HOPS isn't available, and a
@@ -33,7 +33,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
@@ -192,7 +191,7 @@ const AnswerHeader = "X-HOPS"
 // a Sign in. The sign-in checks the admin's password in a private copy of the database e.DB names (CheckAdmin:
 // the data folder is never touched), and is kept in memory only. With no database (e.DB empty) no one can sign
 // in, and the page says the log says why. /api/ answers JSON the same way: the reason to the admin only.
-func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
+func Handler(e *UnsafeStartError, opts Options) http.Handler {
 	steps := make([]string, len(e.Steps))
 	for i, s := range e.Steps {
 		steps[i] = stepText(s)
@@ -231,7 +230,7 @@ func Handler(e *database.UnsafeStartError, opts Options) http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "", "Problem": problem, "CSRF": token,
-			"AdminName": database.FreshAdminName, // for password managers only: the sign-in reads just the password
+			"AdminName": auth.FreshAdminName, // for password managers only: the sign-in reads just the password
 			"Lead":      e.Lead, "What": e.What, "Files": e.Files, "Steps": steps}); err != nil {
 			slog.Warn("safe-mode: cannot render the help page", "component", "safemode", "error", err)
 		}
@@ -452,7 +451,7 @@ func copyFile(from, to string) error {
 
 // Serve serves the help page on addr until ctx is done. A listen failure
 // is returned (the caller logs it and stays up).
-func Serve(ctx context.Context, addr string, e *database.UnsafeStartError, opts Options) error {
+func Serve(ctx context.Context, addr string, e *UnsafeStartError, opts Options) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
@@ -462,7 +461,7 @@ func Serve(ctx context.Context, addr string, e *database.UnsafeStartError, opts 
 
 // ServeListener serves the help page on ln (the updating page's, handed over: Updating.Handover) until ctx is
 // done, and closes it then.
-func ServeListener(ctx context.Context, ln net.Listener, e *database.UnsafeStartError, opts Options) error {
+func ServeListener(ctx context.Context, ln net.Listener, e *UnsafeStartError, opts Options) error {
 	srv := &http.Server{Handler: Handler(e, opts), ReadHeaderTimeout: 10 * time.Second}
 	go func() { // #nosec G118 -- shutdown goroutine waits on the caller's ctx, which is the lifetime
 		<-ctx.Done()
