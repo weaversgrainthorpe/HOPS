@@ -1418,24 +1418,6 @@ func TestUpgradeEveryFixture(t *testing.T) {
 	}
 }
 
-// Batch-2 review, W1: a background on a picture Discovery found (an /icons/found-… file) comes in as an upload, in
-// the dashboards as in the backgrounds list: one origin rule (originOf), never a refusal. Only a file of this HOPS's
-// layout can hold such a picture (no release had Discovery's pictures), so it is converted as an import converts it.
-func TestConvertBackgroundOnAFoundPicture(t *testing.T) {
-	found := pngBytes("found by Discovery")
-	pics := &dirPictures{dir: t.TempDir()}
-	pics.put(t, "/icons/found-x.png", found)
-	db := created(t)
-	door := NewPictures(filepath.Join(t.TempDir(), "pictures"))
-	if err := door.WithPictures(context.Background(), db, func(tx *sql.Tx, add *Adder) error {
-		_, _, err := ConvertAndSave(context.Background(), tx, add, bgDoc(t, "/icons/found-x.png", "/icons/found-x.png", ""), pics)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	wantRows(t, db, `SELECT added_by FROM backgrounds WHERE picture_sha256 = '`+fingerprint(found)+`'`, "upload")
-}
-
 // Phase 3.9 b14 (1): the start-up upgrade gives a copy from another website the import's picture check, so a damaged
 // one (a PNG's first bytes, then junk) is removed and listed with its old address, never kept as if it were good.
 func TestUpgradeRemovesADamagedPictureFromAWebsite(t *testing.T) {

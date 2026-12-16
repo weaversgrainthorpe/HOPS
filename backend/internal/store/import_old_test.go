@@ -17,7 +17,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// Phase 3.9 b4: an older file (HOPS 2's dashboards, a 3.0/3.1 or 3.2 "hops-export" file) comes in through the same
+// Phase 3.9 b4: an older file (HOPS 2's dashboards, a 3.0/3.1 "hops-export" file) comes in through the same
 // door as an export of this HOPS: converted by ConvertAny, the one-off conversion the upgrade uses, then saved as the
 // import saves (fresh ids, the clash rule, after the dashboards here, one transaction). Its dashboards are the rows the
 // in-place upgrade of the same data makes, and the conversion's lines come back with the result.
@@ -63,9 +63,14 @@ func importedRows(t *testing.T, b []byte, setup ...string) (*Export, *Imported) 
 	return e.File, got
 }
 
-// envelope is a 3.x "hops-export" file holding doc, as 3.0, 3.1 and 3.2 wrote it.
+// envelope is a 3.x "hops-export" file holding doc, as 3.0 and 3.1 wrote it. A doc written in this HOPS's layout (3,
+// doc3's) is put in 3.1's first (as31): no release wrote an older-form file at layout 3, and the import refuses one
+// (TestImportRefusesAnOldFormFileAtALayoutNoReleaseWrote).
 func envelope(t *testing.T, doc configdoc.Obj) []byte {
 	t.Helper()
+	if n, _ := configdoc.LayoutVersionOf(doc); n == configdoc.LayoutVersion {
+		doc = as31(t, doc)
+	}
 	cfg := configdoc.Obj{}
 	for k, v := range doc {
 		if k != "schemaVersion" {
@@ -78,6 +83,48 @@ func envelope(t *testing.T, doc configdoc.Obj) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// as31 is doc, in this HOPS's layout (3), as 3.0 and 3.1 wrote it (layout 2): the exact reverse of the layout
+// upgrade's doubling (configdoc.UpgradeLayout), so every tab-level placement's x, y, w and h is halved and each tab's
+// grid is 24 columns. A placement that can't be halved exactly fails the test.
+func as31(t *testing.T, doc configdoc.Obj) configdoc.Obj {
+	t.Helper()
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out configdoc.Obj
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	out[configdoc.LayoutVersionKey] = float64(configdoc.UpgradesFromLayoutVersion)
+	dashboards, _ := out["dashboards"].([]any)
+	for _, d := range dashboards {
+		tabs, _ := d.(map[string]any)["tabs"].([]any)
+		for _, tb := range tabs {
+			root, _ := tb.(map[string]any)["root"].(map[string]any)
+			if root == nil {
+				continue
+			}
+			root["columns"] = float64(24)
+			children, _ := root["children"].([]any)
+			for _, c := range children {
+				pl, _ := c.(map[string]any)["placement"].(map[string]any)
+				for _, k := range []string{"x", "y", "w", "h"} {
+					v, ok := pl[k].(float64)
+					if !ok {
+						continue
+					}
+					if int(v)%2 != 0 {
+						t.Fatalf("as31: placement %s = %v can't be halved: %v", k, v, pl)
+					}
+					pl[k] = v / 2
+				}
+			}
+		}
+	}
+	return out
 }
 
 func fixtureBytes(t *testing.T, name string) []byte {
@@ -102,10 +149,8 @@ func lineKeys(cs []Change) []string {
 var revisionRe = regexp.MustCompile(`"revision":\d+`)
 
 func TestImportOldFilesGiveTheUpgradesRows(t *testing.T) {
-	// A 3.2 file is no upgrade's data (the upgrade reads released data only, R22), but its dashboards are converted the
-	// same way, ConvertAndSave's: compared with that, its script tile's computer paired in both (a script tile is kept
-	// only when it is; TestImportScriptTileWithNoPairedComputer).
-	const paired = `INSERT INTO helpers (id, name, secret_hash, added_at, paired_at) VALUES ('h-full-0000', 'Media box', x'00', 1, 1)`
+	// Each released form an older file can be in (an older-form file at a layout no release wrote is refused:
+	// TestImportRefusesAnOldFormFileAtALayoutNoReleaseWrote).
 	for _, tc := range []struct {
 		name  string
 		file  []byte
@@ -116,8 +161,6 @@ func TestImportOldFilesGiveTheUpgradesRows(t *testing.T) {
 		{"HOPS 2, messy", fixtureBytes(t, "configdoc/testdata/v2_messy.json"), rawFixture(t, "configdoc/testdata/v2_messy.json"), nil},
 		{"3.1 export", fixtureBytes(t, "configdoc/testdata/v3_showcase_export.json"), rawFixture(t, "configdoc/testdata/v3_showcase_export.json"), nil},
 		{"3.0/3.1 export", envelope(t, rawFixture(t, "configdoc/testdata/v2_basic.v31.json")), rawFixture(t, "configdoc/testdata/v2_basic.v31.json"), nil},
-		{"3.2 export", envelope(t, rawFixture(t, "configdoc/testdata/v3_full_fields.json")), rawFixture(t, "configdoc/testdata/v3_full_fields.json"),
-			[]string{paired}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want, wantLines := upgradedRows(t, tc.doc, noOldPictures{}, tc.setup...)
@@ -293,33 +336,14 @@ func TestImportUnknownBuiltInIsListedNotRefused(t *testing.T) {
 // Phase 3.9 b7: the preview counts the tiles Auto-match icons gives an icon as the import does: a script tile whose
 // computer isn't paired here is left out by the import, so the preview doesn't count it either.
 func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
-	var doc configdoc.Obj
-	if err := json.Unmarshal(fixtureBytes(t, "configdoc/testdata/v3_full_fields.json"), &doc); err != nil {
-		t.Fatal(err)
+	// No release had script tiles, so this 3.1 file is made up: its script tiles name computers this HOPS hasn't paired
+	// (b9b: it was a 3.2 development build's file, which the import now refuses). Each is named so auto-match finds an
+	// icon, with the plain icon.
+	script := func(id, computer, x string) string {
+		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Plex", "icon": "", "computer": "` + computer +
+			`", "action": "x", "placement": {"x": ` + x + `, "y": 0, "w": 4, "h": 4}}`
 	}
-	scripts := 0
-	var walk func(v any)
-	walk = func(v any) {
-		switch x := v.(type) {
-		case map[string]any:
-			if x["type"] == "sshScript" {
-				x["name"], x["icon"] = "Plex", "" // a name auto-match finds, with the plain icon
-				delete(x, "iconUrl")
-				scripts++
-			}
-			for _, e := range x {
-				walk(e)
-			}
-		case []any:
-			for _, e := range x {
-				walk(e)
-			}
-		}
-	}
-	walk(map[string]any(doc))
-	if scripts == 0 {
-		t.Fatal("the fixture has no script tile")
-	}
+	doc := doc3(t, link("a", "0", `"name": "Plex", "icon": ""`)+", "+script("s1", "gone", "4")+", "+script("s2", "", "8"), "")
 	b := envelope(t, doc)
 	db, p := created(t), newPictures(t)
 	pv, err := ImportFilePreview(context.Background(), db, b)
@@ -334,8 +358,8 @@ func TestImportPreviewIconCountMatchesTheImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counted != got.IconsMatched {
-		t.Fatalf("the preview counted %d tiles for Auto-match icons, the import gave %d an icon", counted, got.IconsMatched)
+	if counted != got.IconsMatched || counted != 1 { // the link; the script tiles are left out by both
+		t.Fatalf("the preview counted %d tiles for Auto-match icons, the import gave %d an icon, want 1", counted, got.IconsMatched)
 	}
 }
 

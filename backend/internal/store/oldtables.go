@@ -311,7 +311,6 @@ type OldIconPicture struct {
 	Category string // a pointer: "yours:<id>" or a built-in category's key
 	Address  string // the old image_url ("/icons/upload-1.png")
 	Colour   string // its colour, if it had one (kept only on a built-in; listed if dropped by phase 2.3)
-	AddedBy  string // how it came in (an upload: no release tagged a picture otherwise): phase 2.3 gives it to the door
 }
 
 // OldPictureUse is one row that points at a picture of yours.

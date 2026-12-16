@@ -1,10 +1,5 @@
 package store
 
-import (
-	"path"
-	"strings"
-)
-
 // What released HOPS wrote by itself (phase 2.2): the facts the upgrade needs about each release and
 // that no code of today's HOPS still holds, copied once from each release's own text (git tags, named
 // beside each table) and never changed: a release is what it was. Today's code never reads them for
@@ -242,45 +237,13 @@ var releasedIconSeeds = map[string]releasedSeed{
 	"sensors-weather-sunny":     {names: []string{"Sunny"}, icons: []string{"mdi:weather-sunny"}, category: "sensors"},
 }
 
-// The tags a 3.2 development build put on the file name of a picture of yours to say how it came in (found- =
-// Discovery, addr- = From address; anything else was an upload). No release wrote them (git grep in v2.2.1,
-// v3.0.1 and v3.1.0: no "found-" or "addr-"; released HOPS named a picture with random hex, or "upload-<n>"), so
-// the upgrade and a restore never read them. The import still reads a "hops-export" file such a build wrote (its
-// layout is this HOPS's), whose pictures carry them: only it reads the tags (importedPictureOrigin).
-const (
-	devFoundPrefix   = "found-"
-	devAddressPrefix = "addr-"
-)
-
-// importedPictureOrigin is how a picture of yours with file name base (no extension) in an imported file came in,
-// read from a 3.2 development build's tag: found- = Discovery, addr- = From address, anything else = an upload.
-func importedPictureOrigin(base string) string {
-	switch {
-	case strings.HasPrefix(base, devFoundPrefix):
-		return AddedByDiscovery
-	case strings.HasPrefix(base, devAddressPrefix):
+// originOf is how the picture at an old address came in, an icon or a background: the one rule for every
+// phase (batch-2 review, W1). A picture at another website came from an address; any other (kept inside the data, or a
+// file of a release's) was an upload: no release tagged a picture's file name with how it came in (git grep in v2.2.1,
+// v3.0.1 and v3.1.0: released HOPS named a picture with random hex, or "upload-<n>").
+func originOf(address string) string {
+	if isOutside(address) {
 		return AddedByAddress
 	}
 	return AddedByUpload
-}
-
-// originOf is how the picture at an old address came into list ("icons" or "backgrounds"): the one rule for every
-// phase (batch-2 review, W1). A picture at another website came from an address; a picture kept inside the data,
-// or a file of a release's, was an upload; on an import (importing), a file of yours is read from its tag
-// (importedPictureOrigin). A background never came by Discovery (it finds only icons), so a background on a found
-// file is an upload.
-func originOf(list, address string, importing bool) string {
-	o := AddedByUpload
-	switch {
-	case isOutside(address):
-		o = AddedByAddress
-	case isDataAddress(address) || !importing:
-	default:
-		base := path.Base(pathOf(address))
-		o = importedPictureOrigin(strings.TrimSuffix(base, path.Ext(base)))
-	}
-	if list == "backgrounds" && !contains(BackgroundOrigins, o) {
-		return AddedByUpload
-	}
-	return o
 }

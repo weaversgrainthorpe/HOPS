@@ -28,7 +28,8 @@ import (
 //   - The middle step is today's in-memory pipeline, unchanged: 2.x through
 //     configdoc.MigrateV2WithLayout (MigrateV2Full with its closing layout report), 3.0/3.1 (layout 2)
 //     through configdoc.UpgradeLayout, each checked by its own verifier, to today's 3.2 form (layout
-//     3). An import's file of this HOPS's layout enters there. R22: no other form has code of its own.
+//     3). R22: no other form has code of its own (an older-form file at layout 3, which no release
+//     wrote, is refused by the import: import_old.go).
 //   - The last step (convertDocument) turns that one form into the model: kinds; icons and
 //     backgrounds to pointers, a picture of yours through the one door (pictures.go); backgrounds to
 //     choices; decision 4's hidden values dropped; the 2.x leftovers removed; an old folder colour
@@ -122,7 +123,8 @@ func ConvertAndSave(ctx context.Context, tx *sql.Tx, add *Adder, doc configdoc.O
 	return conv, trees, nil
 }
 
-// ConvertAny converts a dashboards document of any released form (2.x, 3.0/3.1, or 3.2's own): the
+// ConvertAny converts a dashboards document of any released form (2.x, 3.0/3.1; or one already in this HOPS's layout,
+// which no release wrote and the import refuses in an older-form file: Task 3.12 b9b): the
 // middle step (CurrentForm), then convertDocument. It doesn't change doc. With add nil it is a dry run (an import's
 // preview): no picture is brought in, and each one pics has is taken as there (dryRunRef).
 func ConvertAny(doc configdoc.Obj, add *Adder, pics OldPictures) (*Converted, error) {
@@ -964,8 +966,8 @@ func (c *converter) items(container *rd, tab *Tab, folder *Item) ([]*Item, error
 			return nil, err
 		}
 		if it.Script != nil && strings.TrimSpace(it.Script.Computer) == "" {
-			// A script tile that names no computer (only an imported file of this HOPS's layout has script tiles):
-			// removed and listed, as one whose computer isn't paired here (dropUnpairedScripts; owner, 2026-11-29, F6).
+			// A script tile that names no computer (no release had script tiles, so no released file has one): removed
+			// and listed, as one whose computer isn't paired here (dropUnpairedScripts; owner, 2026-11-29, F6).
 			c.note(Change{Kind: ChangeScriptNoComputer, Place: c.placeOf[it.ID], ID: it.ID})
 			continue
 		}
@@ -1345,7 +1347,7 @@ func (c *converter) bringIn(list, old, thing string) resolved {
 		// A dry run (an import's preview, ImportFilePreview): nothing is brought in, and the thing keeps its picture.
 		return resolved{ref: dryRunRef}
 	}
-	in := NewPicture{Bytes: pic.Bytes, Name: TidyName(name, "Picture"), AddedBy: originOf(list, old, c.importing)}
+	in := NewPicture{Bytes: pic.Bytes, Name: TidyName(name, "Picture"), AddedBy: originOf(old)}
 	var added *Added
 	var err error
 	if list == "icons" {

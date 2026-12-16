@@ -3,8 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -136,19 +136,6 @@ func TestOriginCheck(t *testing.T) {
 	}
 }
 
-// Task 3.12 b9: a 3.2 development build tagged a picture's file name (found- = Discovered, addr- = From an address,
-// anything else = Uploaded); only the import, which still reads a file such a build wrote, reads the tag.
-func TestImportedPictureOrigin(t *testing.T) {
-	for id, want := range map[string]string{
-		"found-0123abcd": AddedByDiscovery, "addr-0123abcd": AddedByAddress, "upload-1": AddedByUpload,
-		"9f8e7d6c": AddedByUpload, "": AddedByUpload, "Found-x": AddedByUpload, "my-found-x": AddedByUpload,
-	} {
-		if got := importedPictureOrigin(id); got != want {
-			t.Errorf("importedPictureOrigin(%q) = %q, want %q", id, got, want)
-		}
-	}
-}
-
 // originItems is a document whose tiles and folders use pictures of every kind of old name: tagged as a 3.2
 // development build tagged them (found-, addr-), as releases named them (upload-1, random hex), at another website,
 // and kept inside the data.
@@ -208,45 +195,48 @@ func TestConvertSetsOrigin(t *testing.T) {
 		"u": AddedByUpload, "n": AddedByUpload, "o": AddedByAddress, "x": AddedByUpload, "g": AddedByUpload, "h": AddedByUpload})
 }
 
-// Task 3.12 b9, the import: a file a 3.2 development build exported names its pictures with that build's tags, and
-// each comes in with the origin its tag says; the rest as the upgrade gives them.
-func TestImportConvertSetsOriginFromTheTag(t *testing.T) {
-	doc, prepare := originItems(t)
-	pics := &dirPictures{dir: t.TempDir()}
-	for _, ref := range oldPictureRefs(doc) { // every picture of yours it names, each different (as convertInto)
-		pics.put(t, ref, pngBytes(ref))
+// Task 3.12 b9b, the import: a 3.1 export's pictures of yours come in as uploads, as the upgrade gives them, whatever
+// their file names (no release tagged a name with how the picture came in): the names a 3.2 development build tagged
+// (found-, addr-) included. The import of a file at that build's layout is refused
+// (TestImportRefusesAnOldFormFileAtALayoutNoReleaseWrote).
+func TestImportSetsOriginAsTheUpgradeDoes(t *testing.T) {
+	doc, _ := originItems(t) // put in 3.1's layout by envelope (as31)
+	assets := map[string]any{}
+	pics := map[string][]byte{}
+	for _, ref := range oldPictureRefs(doc) { // every picture of yours it names, each different
+		if strings.HasPrefix(ref, "/backgrounds/") {
+			pics[ref] = jpegBytes(ref)
+			assets[ref] = map[string]any{"contentType": "image/jpeg", "data": base64.StdEncoding.EncodeToString(pics[ref])}
+		} else {
+			pics[ref] = pngBytes(ref)
+			assets[ref] = map[string]any{"contentType": "image/png", "data": base64.StdEncoding.EncodeToString(pics[ref])}
+		}
 	}
-	prepare(pics)
-	db := created(t)
-	door := NewPictures(filepath.Join(t.TempDir(), "pictures"))
-	var conv *Converted
-	if err := door.WithPictures(context.Background(), db, func(_ *sql.Tx, add *Adder) error {
-		var err error
-		conv, err = convertForImport(doc, add, pics)
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	if len(pics) != 6 { // found-, addr-, upload-1, random hex icons; addr- and hex backgrounds
+		t.Fatalf("%d pictures of yours in the file, want 6: %v", len(pics), oldPictureRefs(doc))
 	}
-	icons, backgrounds := map[string]string{}, map[string]string{}
-	for _, d := range conv.Dashboards {
-		d.Walk(func(_ *Tab, _ []*Item, it *Item) {
-			switch {
-			case it.Folder != nil && it.Folder.Background != nil:
-				backgrounds[it.ID] = it.Folder.Background.Picture
-			case it.Folder == nil && it.Icon != "":
-				icons[it.ID] = it.Icon
-			}
-		})
+	doc["assets"] = assets
+	db, p := created(t), newPictures(t)
+	importFile(t, db, p, envelope(t, doc))
+	for ref, b := range pics {
+		table := "icons"
+		if strings.HasPrefix(ref, "/backgrounds/") {
+			table = "backgrounds"
+		}
+		var by string
+		if err := db.QueryRow(`SELECT added_by FROM `+table+` WHERE picture_sha256 = ?`, fingerprint(b)).Scan(&by); err != nil {
+			t.Fatalf("%s: not one of your %s: %v", ref, table, err)
+		}
+		if by != AddedByUpload {
+			t.Errorf("%s: added_by %q, want %q", ref, by, AddedByUpload)
+		}
 	}
-	if len(icons) != 6 || len(backgrounds) != 2 {
-		t.Fatalf("icons %v, backgrounds %v: want 6 and 2", icons, backgrounds)
-	}
-	wantOrigins(t, db, icons, backgrounds, map[string]string{"f": AddedByDiscovery, "a": AddedByAddress,
-		"u": AddedByUpload, "n": AddedByUpload, "o": AddedByAddress, "x": AddedByUpload, "g": AddedByAddress, "h": AddedByUpload})
+	// The picture kept inside the file's data (data:) is an upload too.
+	wantRows(t, db, `SELECT count(*) FROM icons WHERE builtin_key IS NULL AND added_by <> 'upload'`, "0")
 }
 
-// Phase 2.2: an icon of yours from the old tables is handed on as an upload, whatever its old id (Task 3.12 b9: no
-// release tagged one otherwise).
+// Phase 2.2 and 2.3: an icon of yours from the old tables comes in as an upload, whatever its old id and file name
+// (Task 3.12 b9: no release tagged one otherwise; b9b: the one rule, originOf, gives it).
 func TestOldTablesSetOrigin(t *testing.T) {
 	db := oldDB(t, "v2.2.1", adminRow,
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('found-0a1b', 'Found', '', 'media', '/icons/found-0a1b.png', 0)`,
@@ -254,15 +244,16 @@ func TestOldTablesSetOrigin(t *testing.T) {
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('upload-1', 'Uploaded', '', 'media', '/icons/upload-1.png', 0)`,
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('9f8e7d', 'Plain', '', 'media', '/icons/9f8e7d.png', 0)`)
 	out := mustUpgradeOld(t, db, OldHOPS2)
-	want := map[string]string{"Found": AddedByUpload, "Addressed": AddedByUpload, "Uploaded": AddedByUpload, "Plain": AddedByUpload}
-	if len(out.YourIconPictures) != len(want) {
+	if len(out.YourIconPictures) != 4 {
 		t.Fatalf("%+v", out.YourIconPictures)
 	}
-	for _, p := range out.YourIconPictures {
-		if p.AddedBy != want[p.Name] {
-			t.Errorf("%s: AddedBy %q, want %q", p.Name, p.AddedBy, want[p.Name])
-		}
+	o := newOldFolder(t)
+	for _, f := range []string{"found-0a1b", "addr-2c3d", "upload-1", "9f8e7d"} {
+		o.put("icons/"+f+".png", pngBytes(f))
 	}
+	run := mustConvertFolder(t, o.read(), out, nil, nil, nil)
+	wantRows(t, run.db, `SELECT name || ' ' || added_by FROM icons WHERE name IN ('Found', 'Addressed', 'Uploaded', 'Plain') ORDER BY name`,
+		"Addressed upload", "Found upload", "Plain upload", "Uploaded upload")
 }
 
 // storedOrigin is the stored origin of entry id in table ("-" when empty).

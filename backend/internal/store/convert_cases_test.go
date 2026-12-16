@@ -510,7 +510,8 @@ func TestConvertHOPS2Settings(t *testing.T) {
 
 // Owner, 2026-11-29 ("helpers are new in 3.2 so will not need conversion"): an imported file's script tile whose
 // computer this HOPS hasn't paired, or that names none, is left out and listed, never refused; one whose computer is
-// paired is kept. The preview says the same. (No released HOPS had script tiles, so the start-up upgrade has none.)
+// paired is kept. The preview says the same. (No released HOPS had script tiles, so the start-up upgrade has none, and
+// this 3.1 file is made up: b9b, it was a 3.2 development build's file, which the import now refuses.)
 func TestImportScriptTileWithNoPairedComputer(t *testing.T) {
 	script := func(id, computer, x string) string {
 		return `{"id": "` + id + `", "kind": "tile", "type": "sshScript", "name": "Backup ` + id + `", "computer": "` + computer +

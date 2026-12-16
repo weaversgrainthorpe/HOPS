@@ -12,7 +12,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
-// An older file at import (phase 3.9 b4; import.go): HOPS 2's dashboards, or a "hops-export" file of 3.0, 3.1 or 3.2.
+// An older file at import (phase 3.9 b4; import.go): HOPS 2's dashboards, or a "hops-export" file (or a bare
+// document) of 3.0 or 3.1. One at a layout no release wrote (a 3.2 development build's) is refused as a newer HOPS's
+// file is (R22; Task 3.12 b9b).
 // Its dashboards go through ConvertAny, the upgrade's one-off conversion, unchanged; the pictures inside the file come
 // in through the door as it converts.
 
@@ -122,9 +124,11 @@ func oldFromDoc(doc configdoc.Obj, hops2 bool) (*oldImport, error) {
 	damaged := missingListDamaged(doc[oldMissingKey])
 	delete(doc, oldAssetsKey)
 	delete(doc, oldMissingKey)
-	// A 3.x file at a layout past this HOPS's was made by a newer HOPS: refused in the words a newer export file gets
-	// (what to do: update this HOPS), not as a layout this HOPS doesn't know (phase 3.9 b12v, the old import's words).
-	if n, ok := configdoc.LayoutVersionOf(doc); !hops2 && ok && n > configdoc.LayoutVersion {
+	// A 3.x file at a layout past the one 3.0 and 3.1 wrote is from a HOPS this one doesn't know: refused in the words a
+	// newer export file gets (what to do: update this HOPS), not as a layout this HOPS doesn't know (phase 3.9 b12v, the
+	// old import's words). That includes this HOPS's own layout: in an older-form file only a 3.2 development build
+	// wrote it (R22: no release did; Task 3.12 b9b, as the start refuses such data).
+	if n, ok := configdoc.LayoutVersionOf(doc); !hops2 && ok && n > configdoc.UpgradesFromLayoutVersion {
 		return nil, importRefused(importNewer, fmt.Sprintf("layoutVersion %d", n))
 	}
 	list, _ := doc["dashboards"].([]any)
@@ -299,7 +303,7 @@ func (im *importer) runOld(o *oldImport) error {
 	}
 	// A 3.0 or 3.1 file doesn't say which it is (both wrote schemaVersion 3, layoutVersion 2, and no release), so an
 	// outline folder's text-colour line keeps its outline mark and is worded as one that may look different, naming
-	// both (controller 2026-12-13; WordsFor). A 3.2 file's layout needs no upgrade, so it has no such line.
+	// both (controller 2026-12-13; WordsFor).
 	// The file's own pictures that couldn't be added are said in the import's words (import_file_pictures.go), not the
 	// upgrade's; they are still recorded as removed (recordPictures, from conv.Changes).
 	im.out.Changes, im.out.FilePictures = filePictureChanges(changes)

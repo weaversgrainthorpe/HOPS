@@ -308,10 +308,7 @@ func (r *FolderConverted) yourIcon(p OldIconPicture) error {
 	if err != nil {
 		return err
 	}
-	origin := p.AddedBy
-	if isOutside(addr) || !contains(PictureOrigins, origin) {
-		origin = originOf("icons", addr, false)
-	}
+	origin := originOf(addr)
 	_, again := r.refs[refKey("icons", addr)]
 	a, u, err := r.bring("icons", addr, p.Name, cat, origin)
 	if err != nil {
@@ -359,7 +356,7 @@ func (r *FolderConverted) iconFor(addr string) (string, *unkept, error) {
 			return appPrefix + file, nil, nil
 		}
 	}
-	a, u, err := r.bring("icons", addr, "", "", originOf("icons", addr, false))
+	a, u, err := r.bring("icons", addr, "", "", originOf(addr))
 	if err != nil || a == nil {
 		return "", u, err
 	}
@@ -387,7 +384,7 @@ func (r *FolderConverted) pointAt(table string, id int64, addr string) error {
 	if isDataAddress(addr) {
 		// Its own picture, kept inside the old data: one of your uploaded icons, named after it (owner, 2026-12-05).
 		var a *Added
-		if a, u, err = r.bring("icons", addr, name.String, "", originOf("icons", addr, false)); a != nil {
+		if a, u, err = r.bring("icons", addr, name.String, "", originOf(addr)); a != nil {
 			ptr = a.Ref
 			r.note(Change{Kind: ChangeListPictureFromData, Field: table, Old: name.String, New: a.Name})
 		}
@@ -505,7 +502,7 @@ func (r *FolderConverted) backgroundsList() error {
 
 func (r *FolderConverted) oneBackground(addr, name, cat string) error {
 	_, again := r.refs[refKey("backgrounds", addr)] // the same file listed twice: one entry, listed as a merge
-	a, u, err := r.bring("backgrounds", addr, name, cat, originOf("backgrounds", addr, false))
+	a, u, err := r.bring("backgrounds", addr, name, cat, originOf(addr))
 	if err != nil {
 		return err
 	}

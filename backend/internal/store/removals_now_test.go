@@ -16,7 +16,7 @@ func TestRemovedPictureUsesAreLocatedWhileTheirPlaceIsThere(t *testing.T) {
 		map[string]any{"id": "gone", "name": "Gone", "url": "/backgrounds/gone.jpg", "category": "uploaded"},
 	}})
 	old := &OldConverted{
-		YourIconPictures: []OldIconPicture{{Name: "Lost", Address: "/icons/lost.png", AddedBy: AddedByUpload}},
+		YourIconPictures: []OldIconPicture{{Name: "Lost", Address: "/icons/lost.png"}},
 		PictureUses: []OldPictureUse{{Table: IconCategories, RowID: 7, Address: "/icons/lost.png"},
 			{Table: IconCategories, RowID: 8, Address: "/icons/lost.png"}},
 	}

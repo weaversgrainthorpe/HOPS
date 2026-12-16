@@ -288,7 +288,7 @@ func TestDataFolderListedFileMissing(t *testing.T) {
 		map[string]any{"id": "gone", "name": "Gone", "url": "/backgrounds/gone.jpg", "category": "uploaded"},
 	}})
 	old := &OldConverted{
-		YourIconPictures: []OldIconPicture{{Name: "Lost", Address: "/icons/lost.png", AddedBy: AddedByUpload}},
+		YourIconPictures: []OldIconPicture{{Name: "Lost", Address: "/icons/lost.png"}},
 	}
 	prepare := func(db *sql.DB) {
 		mustExec(t, db, `INSERT INTO icon_categories (id, name, position) VALUES (7, 'Mine', 0)`)
@@ -486,7 +486,7 @@ func TestDataFolderBackups(t *testing.T) {
 	o.putJSON("backups/"+uploaded+".images.json", map[string]any{"version": 1, "images": map[string]string{"icons/u.png": fingerprint(staged)}})
 	o.put("backups/.images/"+uploaded+"/icons/u.png", staged)
 	o.put("backups/"+upgrade+".images.json", []byte(`{"version": 1, "images": `)) // damaged: as a release would call it
-	old := &OldConverted{YourIconPictures: []OldIconPicture{{Name: "A", Address: "/icons/a.png", AddedBy: AddedByUpload}}}
+	old := &OldConverted{YourIconPictures: []OldIconPicture{{Name: "A", Address: "/icons/a.png"}}}
 	run := mustConvertFolder(t, o.read(), old, nil, nil, nil)
 
 	wantRows(t, run.db, `SELECT file_name || ' ' || reason || ' ' || pinned || ' ' || (added_at IS NOT NULL) FROM backups ORDER BY file_name`,
@@ -809,8 +809,8 @@ func TestDataFolderOutsidePictures(t *testing.T) {
 	o.putJSON("backgrounds.json", map[string]any{"images": []any{map[string]any{"id": "s", "name": "Sky", "url": bg}}})
 	df := o.read()
 	old := &OldConverted{
-		YourIconPictures: []OldIconPicture{{Name: "Broken", Address: bad, AddedBy: AddedByUpload},
-			{Name: "Good", Address: good, AddedBy: AddedByUpload}},
+		YourIconPictures: []OldIconPicture{{Name: "Broken", Address: bad},
+			{Name: "Good", Address: good}},
 		PictureUses: []OldPictureUse{{Table: IconCategories, RowID: 7, Address: bad}},
 	}
 	doc := bgDoc(t, bg, "", link("a", "0", `"iconUrl": "`+bad+`"`)+", "+
@@ -875,7 +875,7 @@ func TestDataFolderDamagedOutsidePictureIsRemovedAndListed(t *testing.T) {
 		"https://damaged.example.com/sky.jpg"
 	o.putJSON("backgrounds.json", map[string]any{"images": []any{map[string]any{"id": "s", "name": "Sky", "url": bg}}})
 	df := o.read()
-	old := &OldConverted{YourIconPictures: []OldIconPicture{{Name: "Mine", Address: yours, AddedBy: AddedByUpload}}}
+	old := &OldConverted{YourIconPictures: []OldIconPicture{{Name: "Mine", Address: yours}}}
 	doc := bgDoc(t, "", "", link("a", "0", `"iconUrl": "`+tile+`"`))
 	addrs, err := FindOutside(doc, old, df)
 	if err != nil {
