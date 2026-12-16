@@ -85,6 +85,16 @@ type Staged struct {
 	AdminName      string
 }
 
+// stagingFile is where a restore is got ready (StageRestore) before it is renamed to pending, the restore that waits.
+func stagingFile(pending string) string { return pending + ".tmp" }
+
+// stagingFiles are the file a restore is got ready in and what SQLite keeps beside it: HOPS's own, never used again
+// once the staging stops (the next one starts over), so StageRestore and the start's sweep remove them.
+func stagingFiles(pending string) []string {
+	tmp := stagingFile(pending)
+	return []string{tmp, tmp + "-journal", tmp + "-wal", tmp + "-shm"}
+}
+
 // PendingRestorePath is where a staged restore waits, beside the database.
 func (s *BackupService) PendingRestorePath() string {
 	return restoreswap.PendingRestorePath(LiveDBPath(s.dataDir))
@@ -136,10 +146,10 @@ func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string
 			"again", "the restore journal", err)
 	}
 	pending := s.PendingRestorePath()
-	tmp := pending + ".tmp"
+	tmp := stagingFile(pending)
 	clean := func() {
-		for _, suf := range []string{"", "-journal", "-wal", "-shm"} {
-			_ = os.Remove(tmp + suf) // best-effort; a leftover is removed by the next restore (clean, below)
+		for _, p := range stagingFiles(pending) {
+			_ = os.Remove(p) // best-effort; a leftover is removed by the next restore (clean, below) and the start's sweep
 		}
 	}
 	clean()

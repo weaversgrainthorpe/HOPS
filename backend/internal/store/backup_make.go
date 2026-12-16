@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -596,19 +597,61 @@ func (e *damagedFile) Unwrap() error { return e.err }
 var errTooLarge = errors.New("larger than the limit")
 
 // SweepBackupTemps removes what a stopped backup, download or upload left in the backups folder (the temp
-// files this service makes). What it couldn't remove is a fact (TempsLeft: Settings › Backups and a notice say it)
-// and is returned, for the log; a sweep that removes them all clears it.
+// files this service makes), and what a stopped restore's staging left in the data folder (sweepRestoreStaging).
+// What it couldn't remove is a fact (TempsLeft: Settings › Backups and a notice say it) and is returned, for the log;
+// a sweep that removes them all clears it.
 func (s *BackupService) SweepBackupTemps() error {
-	err := s.sweepBackupTemps()
+	backupsErr := s.sweepBackupTemps()
+	restoreErr := s.sweepRestoreStaging()
+	err := errors.Join(backupsErr, restoreErr)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.facts.TempsLeft = nil
 	if err != nil {
-		s.facts.TempsLeft = &BackupFact{At: s.now(), Why: "HOPS couldn't remove the temporary files an interrupted backup, " +
-			"upload or download left in its backups folder (" + plainerr.Reason(err) + "). They take room but change " +
-			"nothing; HOPS tries again when it next starts. If this stays, " + plainerr.DataFolderCheck, Detail: err.Error()}
+		s.facts.TempsLeft = &BackupFact{At: s.now(), Why: tempsLeftWords(backupsErr, restoreErr), Detail: err.Error()}
 	}
 	return err
+}
+
+// tempsLeftWords says which temporary files the sweep couldn't remove, and where: the backups folder's (backups), the
+// data folder's of a stopped restore (restore), or both.
+func tempsLeftWords(backups, restore error) string {
+	what, where, cause := "an interrupted backup, upload or download", "its backups folder", backups
+	switch {
+	case backups != nil && restore != nil:
+		what, where = "an interrupted backup, upload, download or restore", "its data folder and its backups folder"
+	case restore != nil:
+		what, where, cause = "an interrupted restore", "its data folder", restore
+	}
+	return "HOPS couldn't remove the temporary files " + what + " left in " + where + " (" + plainerr.Reason(cause) + "). " +
+		"They take room but change nothing; HOPS tries again when it next starts. If this stays, " + plainerr.DataFolderCheck
+}
+
+// sweepRestoreStaging removes what a restore stopped while it was being got ready (StageRestore) left in the data
+// folder: the file it unpacks the backup into and what SQLite keeps beside it (stagingFiles). Only when no restore
+// waits: hops.db.restore-pending, a restore that waits, is never touched. (At a start none waits by then: the start
+// applies it, or sets it aside, before the sweep; a staging the admin starts later clears these files itself.)
+func (s *BackupService) sweepRestoreStaging() error {
+	pending := s.PendingRestorePath()
+	if _, err := os.Lstat(pending); err == nil {
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return failure("couldn't look for what an interrupted restore left in the data folder", "looking for a restore that waits", err)
+	}
+	var failed []string
+	var errs []error
+	for _, p := range stagingFiles(pending) {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			failed = append(failed, filepath.Base(p))
+			errs = append(errs, err)
+		}
+	}
+	if len(failed) > 0 {
+		return failure("couldn't remove the temporary files an interrupted restore left in the data folder. They take "+
+			"room but change nothing; HOPS tries again when it next starts",
+			"removing temporary files ("+strings.Join(failed, ", ")+")", errors.Join(errs...))
+	}
+	return nil
 }
 
 func (s *BackupService) sweepBackupTemps() error {
