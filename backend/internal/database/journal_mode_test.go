@@ -1,8 +1,9 @@
 package database
 
 import (
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 func TestInitialize_RecordsNoProblemInWAL(t *testing.T) {

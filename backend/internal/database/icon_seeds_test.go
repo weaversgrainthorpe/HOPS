@@ -3,11 +3,12 @@ package database
 import (
 	"database/sql"
 	"encoding/json"
-	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 	"log/slog"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 )
 
 // Every preset icon (and category icon) seeded from icon_seeds.go must exist in the

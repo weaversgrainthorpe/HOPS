@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"fmt"
+
 	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 )
 

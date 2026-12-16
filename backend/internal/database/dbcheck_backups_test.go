@@ -2,11 +2,12 @@ package database
 
 import (
 	"database/sql"
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Task 187: Check database checks every backup file as a fifth part, marks a

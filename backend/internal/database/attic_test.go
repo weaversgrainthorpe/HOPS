@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"hash/crc32"
 	"io"
 	"io/fs"
@@ -19,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Deleted uploaded images move to the attic; the attic is

@@ -2,9 +2,10 @@ package database
 
 import (
 	"encoding/json"
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Round 29 (r28 leftover, no dead fields): Settings › Database shows no damage words of SQLite's or HOPS's beyond its

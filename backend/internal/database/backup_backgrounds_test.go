@@ -2,11 +2,12 @@ package database
 
 import (
 	"database/sql"
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Task 187 (owner, 2026-11-27: "Yes, include them"): a backup carries the

@@ -1,10 +1,11 @@
 package database
 
 import (
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Review 3.6c list r10, R10-3 (R5; owner O2 applied to its sibling): the Download beside Restore and Delete on a

@@ -3,8 +3,9 @@ package database
 import (
 	"database/sql"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 	"log/slog"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/builtinicons"
 )
 
 // foundIconsCategoryOldName is the name installs seeded before 3.2 have.

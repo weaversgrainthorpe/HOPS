@@ -2,12 +2,13 @@ package database
 
 import (
 	"errors"
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Task 174: after "Add a backup from a file", the page says how the backups

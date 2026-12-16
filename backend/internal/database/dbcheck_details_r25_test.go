@@ -2,10 +2,11 @@ package database
 
 import (
 	"context"
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Fix round 25 (owner, 2026-12-08: "failure technical details should go"): Settings › Database shows each finding in

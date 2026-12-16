@@ -4,13 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Task 169: the database check. A damaged file is found and stops backups

@@ -1,10 +1,11 @@
 package database
 
 import (
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Review 3.6c list r11, R11-9 (R29 2/7): the damaged-copy notice says where the copy is listed in a sentence that

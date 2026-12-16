@@ -3,12 +3,13 @@ package database
 import (
 	"context"
 	"errors"
-	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 )
 
 // Task 178: each check says what it checked, part by part: the database file
