@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // How each picture of yours came in (owner, 2026-11-29: "it will if we tag it if it is uploaded or
@@ -133,23 +136,24 @@ func TestOriginCheck(t *testing.T) {
 	}
 }
 
-// Both converters set the origin from the old id's prefix, as today's tag does (iconManage.ts
-// iconSourceTag: found- = Discovered, addr- = From an address, anything else = Uploaded).
-func TestOldPictureOrigin(t *testing.T) {
+// Task 3.12 b9: a 3.2 development build tagged a picture's file name (found- = Discovered, addr- = From an address,
+// anything else = Uploaded); only the import, which still reads a file such a build wrote, reads the tag.
+func TestImportedPictureOrigin(t *testing.T) {
 	for id, want := range map[string]string{
 		"found-0123abcd": AddedByDiscovery, "addr-0123abcd": AddedByAddress, "upload-1": AddedByUpload,
 		"9f8e7d6c": AddedByUpload, "": AddedByUpload, "Found-x": AddedByUpload, "my-found-x": AddedByUpload,
 	} {
-		if got := oldPictureOrigin(id); got != want {
-			t.Errorf("oldPictureOrigin(%q) = %q, want %q", id, got, want)
+		if got := importedPictureOrigin(id); got != want {
+			t.Errorf("importedPictureOrigin(%q) = %q, want %q", id, got, want)
 		}
 	}
 }
 
-// Phase 2.1: each picture of yours a document points at comes in with the origin its old file name says.
-// A picture kept inside the data (data:) has no old id, so it is an upload; one at another website is
-// what the one-time copy made of it, a picture From an address (today's copy names it addr-).
-func TestConvertSetsOrigin(t *testing.T) {
+// originItems is a document whose tiles and folders use pictures of every kind of old name: tagged as a 3.2
+// development build tagged them (found-, addr-), as releases named them (upload-1, random hex), at another website,
+// and kept inside the data.
+func originItems(t *testing.T) (configdoc.Obj, func(*dirPictures)) {
+	t.Helper()
 	items := link("f", "0", `"iconUrl": "/icons/found-0a1b.png"`) + ", " +
 		link("a", "4", `"iconUrl": "/icons/addr-2c3d.png"`) + ", " +
 		link("u", "8", `"iconUrl": "/icons/upload-1.png"`) + ", " +
@@ -158,35 +162,91 @@ func TestConvertSetsOrigin(t *testing.T) {
 		link("x", "20", `"iconUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAE="`) + ", " +
 		folder3("g", "0,10", `"background": {"type": "image", "value": "/backgrounds/addr-77.jpg"}`, "") + ", " +
 		folder3("h", "14,10", `"background": {"type": "image", "value": "/backgrounds/1a2b3c.jpg"}`, "")
-	got := mustConvert(t, doc3(t, items, ""), func(p *dirPictures) {
+	return doc3(t, items, ""), func(p *dirPictures) {
 		p.put(t, "https://pics.example.com/plex.png", pngBytes("plex from the web"))
 		p.put(t, "/backgrounds/addr-77.jpg", jpegBytes("addr bg"))
 		p.put(t, "/backgrounds/1a2b3c.jpg", jpegBytes("uploaded bg"))
-	})
-	for id, want := range map[string]string{"f": AddedByDiscovery, "a": AddedByAddress, "u": AddedByUpload,
-		"n": AddedByUpload, "o": AddedByAddress, "x": AddedByUpload} {
-		ref := itemOf(t, got, id).Icon
-		n, ok := strings.CutPrefix(ref, "yours:")
-		if !ok {
-			t.Fatalf("%s: icon %q, want one of yours", id, ref)
-		}
-		if got := addedByRef(t, got, "icons", n); got != want {
-			t.Errorf("%s: added_by %q, want %q", id, got, want)
-		}
 	}
-	for id, want := range map[string]string{"g": AddedByAddress, "h": AddedByUpload} {
-		bg := itemOf(t, got, id).Folder.Background
-		if bg == nil || bg.Picture == "" {
-			t.Fatalf("%s: background %+v", id, bg)
-		}
-		n, _ := strings.CutPrefix(bg.Picture, "yours:")
-		if got := addedByRef(t, got, "backgrounds", n); got != want {
-			t.Errorf("%s: added_by %q, want %q", id, got, want)
+}
+
+// wantOrigins checks each tile's icon and each folder's background is one of yours with the origin want gives.
+func wantOrigins(t *testing.T, db *sql.DB, icons, backgrounds map[string]string, want map[string]string) {
+	t.Helper()
+	for what, refs := range map[string]map[string]string{"icons": icons, "backgrounds": backgrounds} {
+		for id, ref := range refs {
+			n, ok := strings.CutPrefix(ref, "yours:")
+			if !ok {
+				t.Fatalf("%s: %s %q, want one of yours", id, what, ref)
+			}
+			row, err := strconv.ParseInt(n, 10, 64)
+			if err != nil {
+				t.Fatalf("%s: %q: %v", id, ref, err)
+			}
+			if got := storedOrigin(t, what, row, db); got != want[id] {
+				t.Errorf("%s: added_by %q, want %q", id, got, want[id])
+			}
 		}
 	}
 }
 
-// Phase 2.2: an icon of yours from the old tables is handed on with the origin its old id says.
+// Phase 2.1, the upgrade: each picture of yours a document points at comes in as an upload, the tag a development
+// build put on a name included (Task 3.12 b9: no release wrote one). A picture kept inside the data (data:) is an
+// upload; one at another website is what the one-time copy made of it, a picture From an address.
+func TestConvertSetsOrigin(t *testing.T) {
+	doc, prepare := originItems(t)
+	got := mustConvert(t, doc, prepare)
+	icons, backgrounds := map[string]string{}, map[string]string{}
+	for _, id := range []string{"f", "a", "u", "n", "o", "x"} {
+		icons[id] = itemOf(t, got, id).Icon
+	}
+	for _, id := range []string{"g", "h"} {
+		if bg := itemOf(t, got, id).Folder.Background; bg != nil {
+			backgrounds[id] = bg.Picture
+		}
+	}
+	wantOrigins(t, got.db, icons, backgrounds, map[string]string{"f": AddedByUpload, "a": AddedByUpload,
+		"u": AddedByUpload, "n": AddedByUpload, "o": AddedByAddress, "x": AddedByUpload, "g": AddedByUpload, "h": AddedByUpload})
+}
+
+// Task 3.12 b9, the import: a file a 3.2 development build exported names its pictures with that build's tags, and
+// each comes in with the origin its tag says; the rest as the upgrade gives them.
+func TestImportConvertSetsOriginFromTheTag(t *testing.T) {
+	doc, prepare := originItems(t)
+	pics := &dirPictures{dir: t.TempDir()}
+	for _, ref := range oldPictureRefs(doc) { // every picture of yours it names, each different (as convertInto)
+		pics.put(t, ref, pngBytes(ref))
+	}
+	prepare(pics)
+	db := created(t)
+	door := NewPictures(filepath.Join(t.TempDir(), "pictures"))
+	var conv *Converted
+	if err := door.WithPictures(context.Background(), db, func(_ *sql.Tx, add *Adder) error {
+		var err error
+		conv, err = convertForImport(doc, add, pics)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	icons, backgrounds := map[string]string{}, map[string]string{}
+	for _, d := range conv.Dashboards {
+		d.Walk(func(_ *Tab, _ []*Item, it *Item) {
+			switch {
+			case it.Folder != nil && it.Folder.Background != nil:
+				backgrounds[it.ID] = it.Folder.Background.Picture
+			case it.Folder == nil && it.Icon != "":
+				icons[it.ID] = it.Icon
+			}
+		})
+	}
+	if len(icons) != 6 || len(backgrounds) != 2 {
+		t.Fatalf("icons %v, backgrounds %v: want 6 and 2", icons, backgrounds)
+	}
+	wantOrigins(t, db, icons, backgrounds, map[string]string{"f": AddedByDiscovery, "a": AddedByAddress,
+		"u": AddedByUpload, "n": AddedByUpload, "o": AddedByAddress, "x": AddedByUpload, "g": AddedByAddress, "h": AddedByUpload})
+}
+
+// Phase 2.2: an icon of yours from the old tables is handed on as an upload, whatever its old id (Task 3.12 b9: no
+// release tagged one otherwise).
 func TestOldTablesSetOrigin(t *testing.T) {
 	db := oldDB(t, "v2.2.1", adminRow,
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('found-0a1b', 'Found', '', 'media', '/icons/found-0a1b.png', 0)`,
@@ -194,7 +254,7 @@ func TestOldTablesSetOrigin(t *testing.T) {
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('upload-1', 'Uploaded', '', 'media', '/icons/upload-1.png', 0)`,
 		`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('9f8e7d', 'Plain', '', 'media', '/icons/9f8e7d.png', 0)`)
 	out := mustUpgradeOld(t, db, OldHOPS2)
-	want := map[string]string{"Found": AddedByDiscovery, "Addressed": AddedByAddress, "Uploaded": AddedByUpload, "Plain": AddedByUpload}
+	want := map[string]string{"Found": AddedByUpload, "Addressed": AddedByUpload, "Uploaded": AddedByUpload, "Plain": AddedByUpload}
 	if len(out.YourIconPictures) != len(want) {
 		t.Fatalf("%+v", out.YourIconPictures)
 	}
@@ -216,15 +276,6 @@ func storedOrigin(t *testing.T, table string, id int64, db *sql.DB) string {
 		return "-"
 	}
 	return s.String
-}
-
-func addedByRef(t *testing.T, got *converted, table, id string) string {
-	t.Helper()
-	n, err := strconv.ParseInt(id, 10, 64)
-	if err != nil {
-		t.Fatalf("entry %q: %v", id, err)
-	}
-	return storedOrigin(t, table, n, got.db)
 }
 
 // Discovery never brings in a background (only a page's own icon), so a background found by Discovery

@@ -242,40 +242,42 @@ var releasedIconSeeds = map[string]releasedSeed{
 	"sensors-weather-sunny":     {names: []string{"Sunny"}, icons: []string{"mdi:weather-sunny"}, category: "sensors"},
 }
 
-// The prefixes released HOPS put on the id (and file name) of a picture of yours to say how it came in
-// (api/icons_found.go foundIconPrefix and addressIconPrefix, api/backgrounds_from_address.go
-// addressBackgroundPrefix; the browser's tag, frontend/src/lib/icons/iconManage.ts iconSourceTag). An
-// upload's id has no prefix of these ("upload-1", or random hex for a background).
+// The tags a 3.2 development build put on the file name of a picture of yours to say how it came in (found- =
+// Discovery, addr- = From address; anything else was an upload). No release wrote them (git grep in v2.2.1,
+// v3.0.1 and v3.1.0: no "found-" or "addr-"; released HOPS named a picture with random hex, or "upload-<n>"), so
+// the upgrade and a restore never read them. The import still reads a "hops-export" file such a build wrote (its
+// layout is this HOPS's), whose pictures carry them: only it reads the tags (importedPictureOrigin).
 const (
-	oldFoundPrefix   = "found-"
-	oldAddressPrefix = "addr-"
+	devFoundPrefix   = "found-"
+	devAddressPrefix = "addr-"
 )
 
-// oldPictureOrigin is how a picture of yours with old id came in, read exactly as today's tag reads it:
-// found- = Discovery, addr- = From address, anything else = an upload.
-func oldPictureOrigin(oldID string) string {
+// importedPictureOrigin is how a picture of yours with file name base (no extension) in an imported file came in,
+// read from a 3.2 development build's tag: found- = Discovery, addr- = From address, anything else = an upload.
+func importedPictureOrigin(base string) string {
 	switch {
-	case strings.HasPrefix(oldID, oldFoundPrefix):
+	case strings.HasPrefix(base, devFoundPrefix):
 		return AddedByDiscovery
-	case strings.HasPrefix(oldID, oldAddressPrefix):
+	case strings.HasPrefix(base, devAddressPrefix):
 		return AddedByAddress
 	}
 	return AddedByUpload
 }
 
 // originOf is how the picture at an old address came into list ("icons" or "backgrounds"): the one rule for every
-// phase (batch-2 review, W1). A picture at another website came from an address; a picture kept inside the data
-// was an upload; a picture of yours is read from its old id as today's tag reads it (oldPictureOrigin). A
-// background never came by Discovery (it finds only icons), so a background on a found file is an upload.
-func originOf(list, address string) string {
+// phase (batch-2 review, W1). A picture at another website came from an address; a picture kept inside the data,
+// or a file of a release's, was an upload; on an import (importing), a file of yours is read from its tag
+// (importedPictureOrigin). A background never came by Discovery (it finds only icons), so a background on a found
+// file is an upload.
+func originOf(list, address string, importing bool) string {
 	o := AddedByUpload
 	switch {
 	case isOutside(address):
 		o = AddedByAddress
-	case isDataAddress(address):
+	case isDataAddress(address) || !importing:
 	default:
 		base := path.Base(pathOf(address))
-		o = oldPictureOrigin(strings.TrimSuffix(base, path.Ext(base)))
+		o = importedPictureOrigin(strings.TrimSuffix(base, path.Ext(base)))
 	}
 	if list == "backgrounds" && !contains(BackgroundOrigins, o) {
 		return AddedByUpload
