@@ -95,6 +95,21 @@ func stagingFiles(pending string) []string {
 	return []string{tmp, tmp + "-journal", tmp + "-wal", tmp + "-shm"}
 }
 
+// sweptStagingNames are the names, in the data folder dir, of what the start's sweep removes for a restore stopped
+// while it was being got ready (stagingFiles, sweepRestoreStaging): none while a restore waits, or when that can't be
+// told, as the sweep then leaves them. The upgrade's list never names these (listUnknown).
+func sweptStagingNames(dir string) map[string]bool {
+	pending := restoreswap.PendingRestorePath(LiveDBPath(dir))
+	if _, err := os.Lstat(pending); !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	names := map[string]bool{}
+	for _, p := range stagingFiles(pending) {
+		names[filepath.Base(p)] = true
+	}
+	return names
+}
+
 // PendingRestorePath is where a staged restore waits, beside the database.
 func (s *BackupService) PendingRestorePath() string {
 	return restoreswap.PendingRestorePath(LiveDBPath(s.dataDir))

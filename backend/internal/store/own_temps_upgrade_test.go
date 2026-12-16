@@ -1,0 +1,132 @@
+package store
+
+import (
+	"errors"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// ownTempsLeft are HOPS's own temporary files a stopped HOPS (3.1, or this one) can leave in the backups folder of a
+// data folder an upgrade reads: the start's sweep removes every one (ownBackupTemps).
+var ownTempsLeft = []string{
+	".upload-1.tmp", ".download-2.tmp", // 3.1's (and this HOPS's) upload and download
+	".b.db.images.json-3.tmp",          // 3.1's record of a backup's pictures, being written
+	".notices.json.tmp",                // 3.1's backup notices, being written
+	".making-4.tmp", ".checking-5.tmp", // this HOPS's backup being made, Check database's unpacked backup
+	".scrub-6.tmp", // the safety backup before an upgrade, being made
+}
+
+// notCarriedDetails are the Details of every "isn't one HOPS knows" line the upgrade stored.
+func notCarriedDetails(t *testing.T, in *oldInst) string {
+	t.Helper()
+	var d []string
+	for _, c := range storedChanges(t, in.db) {
+		if c.Kind == ChangeFileNotCarried {
+			d = append(d, c.Detail())
+		}
+	}
+	return strings.Join(d, " | ")
+}
+
+// Phase 3.12 b6c (R29 accuracy, R2): the upgrade's list never names a temporary file of HOPS's own that the same start
+// then deletes (it would name a file that is gone). The sweep removes each one; a file that isn't HOPS's (readme.txt)
+// is listed as before, and left where it is.
+func TestTheUpgradeNeverListsATemporaryFileTheStartDeletes(t *testing.T) {
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	for _, n := range ownTempsLeft {
+		in.put("backups/"+n, []byte("left"))
+	}
+	in.put("backups/.upload-7.tmp/part", []byte("left")) // 3.1's upload of a compressed backup unpacks into a folder
+	in.put("backups/readme.txt", []byte("mine"))
+	staging := LiveDBPath(in.dir) + ".restore-pending.tmp" // what a stopped restore's staging leaves, and SQLite's files
+	for _, p := range []string{staging, staging + "-journal", staging + "-wal", staging + "-shm"} {
+		in.put(filepath.Base(p), []byte("left"))
+	}
+	in.mustUpgrade()
+	details := notCarriedDetails(t, in)
+	for _, n := range append(slices.Clone(ownTempsLeft), ".upload-7.tmp", "restore-pending") {
+		if strings.Contains(details, n) {
+			t.Errorf("the list names %s, which this start deletes: %s", n, details)
+		}
+	}
+	if !listedWith(t, in.db, "HOPS's data folder: a file in the backups folder isn't one HOPS knows, so HOPS doesn't use it; "+
+		"HOPS left it where it is. Nothing to do", "readme.txt") {
+		t.Fatalf("readme.txt isn't listed: %q", listing(t, in.db))
+	}
+	s := SharedBackups(in.db, in.dir)
+	if err := s.SweepBackupTemps(); err != nil || s.Facts().TempsLeft != nil {
+		t.Fatalf("the sweep: %v %+v", err, s.Facts().TempsLeft)
+	}
+	for _, n := range append(slices.Clone(ownTempsLeft), ".upload-7.tmp") {
+		if there(in.path("backups/" + n)) {
+			t.Errorf("backups/%s is still there after the sweep", n)
+		}
+	}
+	for _, p := range []string{staging, staging + "-journal", staging + "-wal", staging + "-shm"} {
+		if there(p) {
+			t.Errorf("%s is still there after the sweep", filepath.Base(p))
+		}
+	}
+	if !there(in.path("backups/readme.txt")) {
+		t.Fatal("the sweep removed the admin's own file")
+	}
+}
+
+// A temporary file the sweep can't remove isn't on the upgrade's list either, but it never drops out of sight: it is
+// the backups' fact (TempsLeft: Settings › Backups and a notice say it), as for any start.
+func TestATemporaryFileTheSweepCantRemoveIsSaidNotListed(t *testing.T) {
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	in.put("backups/.upload-8.tmp/inside", []byte("left"))
+	stuck := in.path("backups/.upload-8.tmp")
+	if err := os.Chmod(stuck, 0o500); err != nil { // its contents can't be removed
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o700) })
+	in.mustUpgrade()
+	if d := notCarriedDetails(t, in); strings.Contains(d, ".upload-8.tmp") {
+		t.Errorf("the list names a temporary file: %s", d)
+	}
+	s := SharedBackups(in.db, in.dir)
+	if err := s.SweepBackupTemps(); err == nil {
+		t.Fatal("the sweep said nothing about a file it couldn't remove")
+	}
+	if left := s.Facts().TempsLeft; left == nil || !strings.Contains(left.Why, "left in its backups folder") {
+		t.Fatalf("the fact: %+v", left)
+	}
+}
+
+// While a restore waits (hops.db.restore-pending), the sweep never touches its staging files, so the upgrade's list
+// doesn't treat them as swept: one HOPS doesn't know is listed, never hidden.
+func TestStagingFilesBesideARestoreThatWaitsAreNotHidden(t *testing.T) {
+	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
+	pending := LiveDBPath(in.dir) + ".restore-pending"
+	in.put(filepath.Base(pending), []byte("SQLite format 3\x00"))
+	in.put(filepath.Base(pending)+".tmp-journal", []byte("left"))
+	in.mustUpgrade()
+	if d := notCarriedDetails(t, in); !strings.Contains(d, "restore-pending.tmp-journal") {
+		t.Fatalf("a file the sweep leaves isn't listed: %s", d)
+	}
+}
+
+// Every name of HOPS's own temporary files is a pattern path.Match can use (a bad one would match nothing).
+func TestOwnBackupTempPatternsAreValid(t *testing.T) {
+	for _, p := range ownBackupTemps {
+		if _, err := path.Match(p, ""); errors.Is(err, path.ErrBadPattern) {
+			t.Errorf("%q: %v", p, err)
+		}
+	}
+	for _, n := range ownTempsLeft {
+		if !isOwnBackupTemp(n) {
+			t.Errorf("%s isn't one of HOPS's own temporary files", n)
+		}
+	}
+	for _, n := range []string{"readme.txt", "hops-backup-2026-01-02_03-04-05_startup.db", ".notices.json", ".images"} {
+		if isOwnBackupTemp(n) {
+			t.Errorf("%s is taken for a temporary file", n)
+		}
+	}
+}

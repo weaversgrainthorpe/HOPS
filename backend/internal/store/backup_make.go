@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -596,8 +597,8 @@ func (e *damagedFile) Unwrap() error { return e.err }
 
 var errTooLarge = errors.New("larger than the limit")
 
-// SweepBackupTemps removes what a stopped backup, download or upload left in the backups folder (the temp
-// files this service makes), and what a stopped restore's staging left in the data folder (sweepRestoreStaging).
+// SweepBackupTemps removes what a stopped backup, download or upload left in the backups folder (HOPS's own
+// temporary files, this HOPS's and a released HOPS's: ownBackupTemps), and what a stopped restore's staging left in the data folder (sweepRestoreStaging).
 // What it couldn't remove is a fact (TempsLeft: Settings › Backups and a notice say it) and is returned, for the log;
 // a sweep that removes them all clears it.
 func (s *BackupService) SweepBackupTemps() error {
@@ -666,8 +667,7 @@ func (s *BackupService) sweepBackupTemps() error {
 	var errs []error
 	for _, e := range entries {
 		n := e.Name()
-		if !strings.HasPrefix(n, backupTempPrefix) && !strings.HasPrefix(n, archiveTempPrefix) && !strings.HasPrefix(n, uploadTempPrefix) &&
-			!strings.HasPrefix(n, checkTempPrefix) {
+		if !isOwnBackupTemp(n) {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(s.Dir(), n)); err != nil {
@@ -688,3 +688,27 @@ const (
 	archiveTempPrefix = ".download-"
 	uploadTempPrefix  = ".upload-"
 )
+
+// ownBackupTemps match the names of HOPS's own temporary files in the backups folder: this HOPS's, and those a
+// released HOPS (3.0, 3.1) made there. The start's sweep removes every one (sweepBackupTemps), so the upgrade's list
+// never names one (listUnknown: it would name a file the same start deletes); one the sweep can't remove is said
+// (TempsLeft). The one list of them: a new temporary file in the backups folder gets its name here.
+var ownBackupTemps = []string{
+	backupTempPrefix + "*",           // a backup being made or compared, the upgrade's work copy (upgradePrintWork)
+	archiveTempPrefix + "*",          // a download, or a damaged copy's work folder; 3.1's download
+	uploadTempPrefix + "*",           // Add from a file; 3.1's upload (a file, or a folder for a compressed one)
+	checkTempPrefix + "*",            // a backup unpacked for Check database
+	oldSafetyTempPrefix + "*",        // the safety backup before an upgrade, being made
+	".*" + oldImageRecord + "-*.tmp", // a backup's record of its pictures being written (that safety backup's; 3.1's)
+	oldNoticesFile + ".tmp",          // 3.1's backup notices being written
+}
+
+// isOwnBackupTemp: name, in the backups folder, is one of HOPS's own temporary files (ownBackupTemps).
+func isOwnBackupTemp(name string) bool {
+	for _, p := range ownBackupTemps {
+		if ok, err := path.Match(p, name); err == nil && ok { // the patterns are fixed: TestOwnBackupTempPatternsAreValid
+			return true
+		}
+	}
+	return false
+}

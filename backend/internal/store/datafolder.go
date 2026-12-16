@@ -525,12 +525,13 @@ var releasedNoticeFields = map[string]bool{"restore": true, "ceiling": true, "re
 // releasedTopNames are the names a released HOPS keeps at the top of its data folder: what this phase reads,
 // the database and its SQLite files, the safe-mode port file (a named exception) and a restore's working files
 // (left where they are: a restore staged by the old HOPS is applied by the restore code). pictures/ is read
-// on its own (readNewPictures).
+// on its own (readNewPictures); what a stopped restore's staging left (hops.db.restore-pending.tmp and SQLite's files
+// beside it) is swept by this start (sweptStagingNames).
 var releasedTopNames = map[string]bool{
 	"hops.db": true, "hops.db-wal": true, "hops.db-shm": true, "hops.db-journal": true,
 	oldBackgroundsList: true, oldIconsDir: true, oldBackgroundsDir: true, oldAtticDir: true, oldBackupsDir: true,
 	".last-port":              true, // and HOPS's own copies' temporary files (outsideTempPrefix); pictures/ is read on its own
-	"hops.db.restore-pending": true, "hops.db.restore-pending.tmp": true, "hops.db.restore-pending.restore-images": true,
+	"hops.db.restore-pending": true, "hops.db.restore-pending.restore-images": true,
 	"hops.db.restore-failed": true, "hops.db.pre-apply": true, "hops.db.restore-journal": true,
 	"hops.db.restore-journal.tmp": true,
 }
@@ -627,8 +628,11 @@ const notCarriedMany = 10
 
 // listUnknown lists by name every file or folder in the parts of the data folder this phase reads that no
 // released HOPS wrote there (a 3.2 build's backup marks and compressed backups, a file put there by hand, a
-// leftover): it isn't carried, and that is said (R2), one line each, or one line for many.
+// leftover): it isn't carried, and that is said (R2), one line each, or one line for many. HOPS's own temporary
+// files that this start's sweep removes (isOwnBackupTemp, sweptStagingNames) are never listed: the line would name a
+// file that is gone; one the sweep can't remove is said by the sweep (TempsLeft).
 func (df *DataFolder) listUnknown() error {
+	swept := sweptStagingNames(df.dir)
 	known := map[string]bool{}
 	for _, b := range df.backups {
 		known[b.name] = true
@@ -642,7 +646,7 @@ func (df *DataFolder) listUnknown() error {
 		{"", func(e os.DirEntry) bool {
 			// pictures/ is HOPS's own name, read on its own (readNewPictures; review r2, N1); reports/ holds the
 			// reports of upgrades and restores (round 29), which the upgrade leaves where they are.
-			return releasedTopNames[e.Name()] || strings.HasPrefix(e.Name(), outsideTempPrefix) ||
+			return releasedTopNames[e.Name()] || swept[e.Name()] || strings.HasPrefix(e.Name(), outsideTempPrefix) ||
 				(isDir(e) && (e.Name() == newPicturesDir || e.Name() == ReportsFolder))
 		}},
 		{oldAtticDir, func(e os.DirEntry) bool {
@@ -651,12 +655,12 @@ func (df *DataFolder) listUnknown() error {
 		{oldBackupsDir, func(e os.DirEntry) bool {
 			n := e.Name()
 			switch {
+			case isOwnBackupTemp(n):
+				return true // swept by this start (an earlier try's work copy, upgradePrintWork, is removed by this try)
 			case isDir(e):
 				return n == oldStagedImages
 			case n == oldNoticesFile, known[n]:
 				return true
-			case n == upgradePrintWork, n == upgradePrintWork+"-journal":
-				return true // an earlier try's work copy, removed by this try (upgrade_backups.go)
 			}
 			b, isRecord := strings.CutSuffix(n, oldImageRecord)
 			return isRecord && known[b]
