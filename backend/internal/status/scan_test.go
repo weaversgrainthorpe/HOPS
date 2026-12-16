@@ -41,7 +41,6 @@ func scanFixture(t *testing.T, base, closed string) configdoc.Obj {
 			{"id":"five","name":"Broken","url":"` + base + `/503"},
 			{"id":"gone","name":"Gone","url":"http://` + closed + `/"},
 			{"id":"note","type":"note","name":"N"},
-			{"id":"script","type":"sshScript","name":"S","computer":"c1","action":"a"},
 			{"id":"ssh","name":"Box","url":"ssh://admin@` + closed + `"},
 			{"id":"empty","name":"Nothing","url":""},
 			{"id":"ftp","name":"Files","url":"ftp://files.example.lan/"},
@@ -90,7 +89,7 @@ func scanServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 func TestPlanScan_SortsEveryTile(t *testing.T) {
 	srv, _ := scanServer(t)
 	c, db, _ := newTestCheckerDoc(t, scanFixture(t, srv.URL, closedPort(t)))
-	scriptTile(t, db) // a script tile's computer is paired in HOPS itself, never in an old file: the upgrade drops "script"
+	scriptTile(t, db) // a script tile's computer is paired in HOPS itself; no released HOPS had script tiles
 	plan, err := c.PlanScan()
 	if err != nil {
 		t.Fatal(err)
