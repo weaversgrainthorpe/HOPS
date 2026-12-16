@@ -109,14 +109,14 @@ type Result struct {
 
 // record is what is kept between checks (in memory; the database keeps it as the store's version_check row).
 type record struct {
-	Latest    string    `json:"latest,omitempty"`
-	URL       string    `json:"url,omitempty"`
-	CheckedAt time.Time `json:"checkedAt"`
-	Error     string    `json:"error,omitempty"`
-	FailedAt  time.Time `json:"failedAt"`
+	Latest    string
+	URL       string
+	CheckedAt time.Time
+	Error     string
+	FailedAt  time.Time
 	// Failed: the last try failed (Error, FailedAt). Said by the record, never worked out by comparing the two times:
 	// a time kept before the computer's clock went back is later than a try made since.
-	Failed bool `json:"failed,omitempty"`
+	Failed bool
 }
 
 // Checker asks GitHub, remembers the answer and says what it means.
