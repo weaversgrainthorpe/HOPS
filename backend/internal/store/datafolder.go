@@ -360,7 +360,7 @@ func (df *DataFolder) readAttic() error {
 		}
 		for _, e := range entries {
 			if !e.Type().IsRegular() || !isSHA256(e.Name()) {
-				continue // a temporary file the old attic left; it isn't a picture's version
+				continue // not a picture's version (3.x made no temporary files here): the upgrade's list names it (listUnknown)
 			}
 			f, err := df.fingerprint(oldAtticDir + "/" + kind + "/" + e.Name())
 			if err != nil {

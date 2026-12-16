@@ -695,8 +695,15 @@ const (
 // call HOPS's own file unknown, or name a file that is gone). The start's sweep removes those in the data folder
 // (sweepRestoreStaging) and the backups folder (sweepBackupTemps), and says one it can't remove (TempsLeft); those in
 // the old pictures folders and the attic, which only a released HOPS's data has, go with their folder (tidyOldFiles).
+// oldRestoreImagesSuffix ends the name of the marker a 3.x staged restore left beside hops.db.restore-pending (the
+// pictures it would put back), which 3.x wrote through a temporary file.
+const oldRestoreImagesSuffix = ".restore-images"
+
 var ownTemps = map[string][]string{
-	"": {filepath.Base(restoreswap.RestoreJournalTempPath(liveDBName))}, // a restore's journal being written; 3.1's too
+	"": {
+		filepath.Base(restoreswap.RestoreJournalTempPath(liveDBName)),                                       // a restore's journal being written; 3.1's too
+		"." + filepath.Base(restoreswap.PendingRestorePath(liveDBName)) + oldRestoreImagesSuffix + "-*.tmp", // 3.x: a staged restore's pictures marker being written
+	},
 	BackupsFolder: {
 		backupTempPrefix + "*",           // a backup being made or compared, the upgrade's work copy (upgradePrintWork)
 		archiveTempPrefix + "*",          // a download, or a damaged copy's work folder; 3.1's download

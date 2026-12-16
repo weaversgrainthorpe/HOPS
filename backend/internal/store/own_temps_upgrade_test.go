@@ -121,9 +121,6 @@ func TestOwnBackupTempPatternsAreValid(t *testing.T) {
 			if _, err := path.Match(p, ""); errors.Is(err, path.ErrBadPattern) {
 				t.Errorf("%s: %q: %v", folder, p, err)
 			}
-			if folder == "" && strings.ContainsAny(p, `*?[\`) {
-				t.Errorf("%q in the data folder is a pattern, not a name", p)
-			}
 		}
 	}
 	for _, rel := range releasedFolderTemps {
@@ -153,7 +150,10 @@ func TestOwnBackupTempPatternsAreValid(t *testing.T) {
 // being put in place, the attic's list being written), and the restore journal's at the top of the data folder: a
 // stopped 3.x left them, and they are HOPS's own.
 var releasedFolderTemps = []string{"icons/.install-1.tmp", "backgrounds/.install-2.tmp", "attic/.index.json-3.tmp",
-	"hops.db.restore-journal.tmp"}
+	"hops.db.restore-journal.tmp", ".hops.db.restore-pending.restore-images-4.tmp"}
+
+// releasedTopTemps are releasedFolderTemps' files at the top of the data folder: the start's sweep removes them.
+var releasedTopTemps = releasedFolderTemps[3:]
 
 // Phase 3.12 b6d (R29 accuracy): the upgrade never lists a temporary file HOPS itself made (it would call HOPS's own
 // file unknown, or a picture not kept): those in the old pictures folders and the attic go with their folder, and the
@@ -190,8 +190,10 @@ func TestTheUpgradeNeverListsReleasedHOPSsOwnTemporaryFiles(t *testing.T) {
 	if err := s.SweepBackupTemps(); err != nil || s.Facts().TempsLeft != nil {
 		t.Fatalf("the sweep: %v %+v", err, s.Facts().TempsLeft)
 	}
-	if in.exists(releasedFolderTemps[3]) {
-		t.Errorf("%s is still there after the sweep", releasedFolderTemps[3])
+	for _, rel := range releasedTopTemps {
+		if in.exists(rel) {
+			t.Errorf("%s is still there after the sweep", rel)
+		}
 	}
 }
 

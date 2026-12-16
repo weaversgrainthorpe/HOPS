@@ -102,7 +102,11 @@ func stagingFiles(pending string) []string {
 func sweptRestoreTemps(dir string) ([]string, error) {
 	var paths []string
 	for _, p := range ownTemps[""] {
-		paths = append(paths, filepath.Join(dir, p)) // fixed names, no pattern: TestOwnBackupTempPatternsAreValid
+		found, err := filepath.Glob(filepath.Join(dir, p)) // the patterns are fixed: TestOwnBackupTempPatternsAreValid
+		if err != nil {
+			return paths, failure("couldn't look for what an interrupted restore left in the data folder", "matching "+p, err)
+		}
+		paths = append(paths, found...)
 	}
 	pending := restoreswap.PendingRestorePath(LiveDBPath(dir))
 	if _, err := os.Lstat(pending); err == nil {
