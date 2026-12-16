@@ -321,7 +321,7 @@ const (
 
 // boundsProblem returns why d's tree is too big or too deep, or "".
 func boundsProblem(d Obj) string {
-	switch BoundCrossed(d) {
+	switch b, _ := BoundCrossed(d); b {
 	case BoundTabs:
 		return fmt.Sprintf("dashboard has more than %d tabs (the limit is %d per dashboard)", MaxTabs, MaxTabs)
 	case BoundNodes:
@@ -333,13 +333,14 @@ func boundsProblem(d Obj) string {
 }
 
 // BoundCrossed is the first size limit d's tree crosses, or BoundNone, for a
-// caller that words it itself (the store's conversion). It stops walking as
-// soon as a limit is crossed.
-func BoundCrossed(d Obj) Bound {
+// caller that words it itself (the store's conversion), with the count that
+// crossed it: the tabs, the tiles and folders counted so far, or the depth
+// reached. It stops walking as soon as a limit is crossed.
+func BoundCrossed(d Obj) (Bound, int) {
 	if tabs, _ := d["tabs"].([]any); len(tabs) > MaxTabs {
-		return BoundTabs
+		return BoundTabs, len(tabs)
 	}
-	count := 0
+	count, reached := 0, 0
 	var walk func(c Obj, depth int) Bound
 	walk = func(c Obj, depth int) Bound {
 		kids, _ := c["children"].([]any)
@@ -350,9 +351,11 @@ func BoundCrossed(d Obj) Bound {
 			}
 			count++
 			if count > MaxDashboardNodes {
+				reached = count
 				return BoundNodes
 			}
 			if depth > MaxNestingDepth {
+				reached = depth
 				return BoundDepth
 			}
 			if km["kind"] == "folder" {
@@ -369,10 +372,10 @@ func BoundCrossed(d Obj) Bound {
 		tm, _ := t.(Obj)
 		root, _ := tm["root"].(Obj)
 		if b := walk(root, 1); b != BoundNone {
-			return b
+			return b, reached
 		}
 	}
-	return BoundNone
+	return BoundNone, 0
 }
 
 // Verify proves v3 is a faithful conversion of v2 with no ids renamed; it is

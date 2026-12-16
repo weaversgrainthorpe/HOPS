@@ -356,8 +356,8 @@ func layoutBoundsRefusal(doc configdoc.Obj) *ConvertRefusal {
 	dashes, _ := doc["dashboards"].([]any)
 	for _, d := range dashes {
 		dm, _ := d.(configdoc.Obj)
-		if b := configdoc.BoundCrossed(dm); b != configdoc.BoundNone {
-			return convertRefusal(rawDashWhere(dm), boundRule(b), "")
+		if b, reached := configdoc.BoundCrossed(dm); b != configdoc.BoundNone {
+			return convertRefusal(rawDashWhere(dm), boundRule(b), boundDetail(b, reached))
 		}
 	}
 	return nil
