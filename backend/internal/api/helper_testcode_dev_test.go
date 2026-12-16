@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -26,7 +25,7 @@ func TestDevMintHelperCode(t *testing.T) {
 	}
 	db := newTestStoreDB(t)
 	svc := testLiveSettings(t, db, nil)
-	r, _ := NewRouter(db, testSignIns(t, svc), &config.Config{DataDir: t.TempDir()}, svc, time.Now(), testOrchestrator(t, svc), configdoc.MigrationResult{})
+	r, _ := NewRouter(db, testSignIns(t, svc), &config.Config{DataDir: t.TempDir()}, svc, time.Now(), testOrchestrator(t, svc))
 	t.Cleanup(r.Stop)
 	b, err := os.ReadFile(path)
 	if err != nil {

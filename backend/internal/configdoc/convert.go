@@ -61,7 +61,7 @@ func MigrateV2Full(v2 Obj) (Obj, []Rename, []SizeChange, error) {
 }
 
 // MigrateV2WithLayout is MigrateV2Full, also returning what its closing layout
-// upgrade did (LayoutUpgrade), so a caller can list it as MigrateOnStartup does.
+// upgrade did (LayoutUpgrade), so a caller can list it.
 func MigrateV2WithLayout(v2 Obj) (Obj, []Rename, []SizeChange, LayoutUpgrade, error) {
 	return migrateV2(v2)
 }

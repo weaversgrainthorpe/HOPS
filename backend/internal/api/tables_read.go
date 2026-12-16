@@ -76,10 +76,7 @@ func (r *Router) useStore(db *sql.DB) {
 // SetUpgradeOutcome hands the router what start-up's upgrade did. A failure stops every dashboard read and
 // write on the start-up page, as a failed migration does (migrationGuard).
 func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
-	r.upgrade = o
-	if o.Failed {
-		r.migration = configdoc.MigrationResult{Failed: true, Kind: UpgradeFailedKind} // its technical side is logged where it failed
-	}
+	r.upgrade = o // a failure's technical side is logged where it failed
 	r.RaiseStartNotices(o.Notices)
 	r.reportOrWaitStartCheck(r.startTablesCheck())
 	r.writeReports() // everything this start says is raised: its reports are whole (round 29)
@@ -91,14 +88,6 @@ func (r *Router) SetUpgradeOutcome(o UpgradeOutcome) {
 // Called only before HOPS serves (main.go).
 func (r *Router) RaiseStartNotices(ns []store.NewNotice) {
 	r.upgradeUnsaved = append(r.upgradeUnsaved, r.raiseStartNotices(ns, len(r.upgradeUnsaved))...)
-}
-
-// migrationHintFor is what will help for kind: the upgrade's own words for a failed upgrade.
-func (r *Router) migrationHintFor(kind string) string {
-	if kind == UpgradeFailedKind {
-		return r.upgrade.Plain
-	}
-	return migrationHint(kind)
 }
 
 // gate is what every request meets first, for the start-up's outcome: while a start-up upgrade has failed,

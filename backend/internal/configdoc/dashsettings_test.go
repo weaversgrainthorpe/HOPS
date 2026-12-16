@@ -89,31 +89,12 @@ func TestSettingsKeysDerivedFromSettingKeys(t *testing.T) {
 	}
 }
 
-func TestValidateOverrides(t *testing.T) {
-	svc := newSvc(t)
-	if err := ValidateOverrides(svc, Obj{"statusCheckIntervalMinutes": float64(0)}); err == nil ||
-		err.Error() != `"Check every": Use a whole number of minutes from 1 to 1,440.` {
-		t.Errorf("interval 0: want minimum error, got %v", err)
-	}
+// Every dashboard setting has its row label (InvalidOverrides names it by it, never by its key).
+func TestEveryDashboardSettingHasARowLabel(t *testing.T) {
 	for k := range SettingKeys {
 		if overrideLabels[k] == "" {
 			t.Errorf("%s has no row label", k)
 		}
-	}
-	if err := ValidateOverrides(svc, Obj{"bogus": float64(1)}); err == nil {
-		t.Error("unknown key should error")
-	}
-	if err := ValidateOverrides(svc, Obj{"statusCheckIntervalMinutes": "5"}); err == nil {
-		t.Error("string for int should error")
-	}
-	if err := ValidateOverrides(svc, Obj{"statusChecksEnabled": "true"}); err == nil {
-		t.Error("string for bool should error")
-	}
-	if err := ValidateOverrides(svc, Obj{
-		"statusCheckIntervalMinutes": float64(3), "statusChecksEnabled": false,
-		"editIdleTimeoutMinutes": nil,
-	}); err != nil {
-		t.Errorf("valid overrides rejected: %v", err)
 	}
 }
 

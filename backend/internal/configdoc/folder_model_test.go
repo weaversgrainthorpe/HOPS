@@ -268,59 +268,6 @@ func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
 func tabOf(d Obj) Obj      { return d["tabs"].([]any)[0].(Obj) }
 func rootKids(d Obj) []any { return tabOf(d)["root"].(Obj)["children"].([]any) }
 
-// A v3 document whose layoutVersion is not this build's is never served as if
-// it were current: start-up reports it visibly and writes nothing (there
-// is no v3→v3 update to bring it forward).
-func TestMigrateWithBackup_StaleLayoutVersionFailsVisibly(t *testing.T) {
-	for name, doc := range map[string]Obj{
-		"old layout (gridUnit)": {"schemaVersion": 3, "gridUnit": 2, "dashboards": []any{}},
-		"layout version 1":      {"schemaVersion": 3, LayoutVersionKey: 1, "dashboards": []any{}},
-		"newer":                 {"schemaVersion": 3, LayoutVersionKey: LayoutVersion + 1, "dashboards": []any{}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			db := newStoreDB(t)
-			orig := snapshot2(doc)
-			seed(t, db, orig)
-			logs := captureLogs(t)
-			res, backedUp, err := MigrateWithBackup(db, func(string) error { return nil })
-			if err != nil || backedUp {
-				t.Fatalf("err=%v backedUp=%v", err, backedUp)
-			}
-			if !res.Failed || !strings.Contains(loggedFailure(logs), "layout version") {
-				t.Fatalf("res = %+v, want a visible layout-version failure", res)
-			}
-			if rawRow(t, db) != orig || archiveCount(t, db) != 0 {
-				t.Error("stored config changed")
-			}
-		})
-	}
-}
-
-func TestMigrateWithBackup_V2MigratesStraightToCurrentForm(t *testing.T) {
-	db := newStoreDB(t)
-	seed(t, db, v2Bytes(t))
-	res, backedUp, err := MigrateWithBackup(db, func(string) error { return nil })
-	if err != nil || !backedUp || !res.Migrated || res.Failed {
-		t.Fatalf("res=%+v backedUp=%v err=%v", res, backedUp, err)
-	}
-	if n := archiveCount(t, db); n != 1 {
-		t.Errorf("archive rows = %d, want only the v2 one", n)
-	}
-	doc, err := Load(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckLayoutVersion(doc); err != nil {
-		t.Fatal(err)
-	}
-	// A second start is a no-op.
-	stored := rawRow(t, db)
-	res, _, err = MigrateWithBackup(db, func(string) error { return nil })
-	if err != nil || res.Failed || res.Migrated || rawRow(t, db) != stored {
-		t.Fatalf("second start: res=%+v err=%v", res, err)
-	}
-}
-
 // An unknown v2 tile size (e.g. "custom", or a number) becomes
 // Medium and is reported, never a failed migration; VerifyMigrationFull
 // accepts exactly the reported changes and nothing else.
@@ -390,24 +337,8 @@ func TestConvertDashboardV2Full_ReportsUnknownSizes(t *testing.T) {
 	}
 }
 
-func TestMigrateWithBackup_UnknownSizeDoesNotFail(t *testing.T) {
-	db := newStoreDB(t)
-	seed(t, db, snapshot2(unknownSizesV2(t)))
-	res, _, err := MigrateWithBackup(db, func(string) error { return nil })
-	if err != nil || res.Failed || !res.Migrated {
-		t.Fatalf("res=%+v err=%v", res, err)
-	}
-	if len(res.SizeChanges) != 2 {
-		t.Fatalf("SizeChanges = %+v, want 2", res.SizeChanges)
-	}
-	doc, _ := Load(db)
-	if _, tile, _ := FindTile(doc, "e1"); tile["size"] != "medium" {
-		t.Errorf("stored e1 size = %v", tile["size"])
-	}
-}
-
 // Free layout is gone, so is its default-layout setting: the
-// converter writes no settings.defaultLayout and an override of it is refused.
+// converter writes no settings.defaultLayout and it is no dashboard setting.
 func TestDefaultLayoutSettingRemoved(t *testing.T) {
 	if _, has := SettingKeys["defaultLayout"]; has {
 		t.Error("SettingKeys still maps defaultLayout")
@@ -415,9 +346,6 @@ func TestDefaultLayoutSettingRemoved(t *testing.T) {
 	doc := migrated(t, loadJSON(t, "testdata/v2_basic.json"))
 	if _, has := dash0(doc)["settings"].(Obj)["defaultLayout"]; has {
 		t.Error("converter wrote settings.defaultLayout")
-	}
-	if err := ValidateOverrides(newSvc(t), Obj{"defaultLayout": "grid"}); err == nil {
-		t.Error("a defaultLayout override was accepted")
 	}
 }
 

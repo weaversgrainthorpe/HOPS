@@ -48,9 +48,9 @@ func (r *Router) statusNotices(now time.Time) []notice {
 			Sticky: true,
 		}, h.SaveErrorAt))
 	}
-	// While the startup migration has failed the admin already sees that (and why); the paused
+	// While the start-up upgrade has failed the admin already sees that (and why); the paused
 	// checks follow from it, so this notice stays away (owner ruling, Task 162 Q3).
-	if h.LoadError != "" && !r.migration.Failed {
+	if h.LoadError != "" && !r.upgrade.Failed {
 		out = append(out, withMoment(notice{
 			ID:     "status-checks-paused",
 			Text:   statusPausedText,

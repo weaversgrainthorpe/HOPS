@@ -10,32 +10,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
-	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
-
-// upgradeBackupPlace names this HOPS's safety backup before the upgrade as Settings › Backups shows it
-// (one name for every upgrade backup, owner 2026-11-28).
-var upgradeBackupPlace = "Settings › Backups, the one named Before the upgrade to " + version.Release(version.String())
-
-var migrationBackupHint = "HOPS saved a complete copy of your HOPS 2 data before upgrading (" + upgradeBackupPlace + "); HOPS 2.2.1 can restore it (the Installation & Deployment Guide, Rolling back from 3.x to 2.2.1, says how)"
-
-// migrationHint is what will help for each kind of failed migration.
-func migrationHint(kind string) string {
-	switch kind {
-	case configdoc.MigrationFailBackup:
-		return "HOPS could not save a copy of your HOPS 2 data first, so it converted nothing; the data is untouched and HOPS 2.2.1 opens it as before"
-	case configdoc.MigrationFailLayout:
-		return "this is data from a pre-release HOPS 3 build, which this HOPS has no update path from, so it changed nothing"
-	case configdoc.MigrationFailLayoutUpgrade:
-		return "HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (" + upgradeBackupPlace + "). HOPS 3.1 still opens your data as before; please report the problem, " + plainerr.ReportWithLogFile
-	case configdoc.MigrationFailLayoutUpgradeBackup:
-		return "HOPS could not save a copy of your data first, so it converted nothing; your data is untouched and HOPS 3.1 opens it as before"
-	case configdoc.MigrationFailCorrupt:
-		return "the stored configuration can't be read; restore a recent backup (Settings › Backups, or a hops-backup-*.db file from the backups folder)"
-	}
-	return migrationBackupHint
-}
 
 // apiError is an error that carries the HTTP status and JSON body to send.
 type apiError struct {
@@ -82,14 +57,13 @@ func writeAPIError(w http.ResponseWriter, err error) {
 	}
 }
 
-// migrationGuard writes the 503 for a failed start-up (a migration or an upgrade) and returns false when it
-// failed. Every endpoint touching the config doc calls it. Only the signed-in admin is told what happened (the
+// migrationGuard writes the 503 for a failed start-up upgrade and returns false when it failed. Every endpoint touching the config doc calls it. Only the signed-in admin is told what happened (the
 // kind and what will help, in plain words; the technical words are in HOPS's log, written when it failed, never sent:
 // owner, 2026-12-08, "failure technical details should go"); anyone else is sent only that HOPS isn't available
 // ("unavailable", no words, kind or hint: owner, 2026-11-30, R2 "Who is told why"), and the page says so with a
 // Sign in.
 func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
-	if !r.migration.Failed {
+	if !r.upgrade.Failed {
 		return true
 	}
 	admin, err := r.adminState(req)
@@ -103,17 +77,14 @@ func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
 		return false
 	}
 	body := map[string]interface{}{
-		"error":      "migration_failed",
-		"status":     http.StatusServiceUnavailable,
-		"kind":       r.migration.Kind,
-		"backupHint": r.migrationHintFor(r.migration.Kind),
-	}
-	if r.migration.Kind == UpgradeFailedKind {
+		"error":  "migration_failed",
+		"status": http.StatusServiceUnavailable,
+		"kind":   UpgradeFailedKind,
 		// The upgrade's words end bare (they are also put inside other sentences): the page shows them as a sentence
 		// (review R24-6).
-		body["backupHint"] = sentence(r.upgrade.Plain)
+		"backupHint": sentence(r.upgrade.Plain),
 	}
-	if r.migration.Kind == UpgradeFailedKind && r.upgrade.Report {
+	if r.upgrade.Report {
 		body["report"] = true // the upgrade's words ask for a report: the page gives where
 	}
 	writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: body})

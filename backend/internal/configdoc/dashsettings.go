@@ -44,15 +44,6 @@ var overrideLabels = map[string]string{
 	"animatedFolderBackgrounds":  "Moving folder backgrounds",
 }
 
-// overrideLabel is k's row label in quotes, or the key itself for one without
-// a label (a newer page).
-func overrideLabel(k string) string {
-	if l, ok := overrideLabels[k]; ok {
-		return `"` + l + `"`
-	}
-	return fmt.Sprintf("%q", k)
-}
-
 // settingsKeys is the sorted key list, derived from SettingKeys so the two
 // can never drift.
 var settingsKeys = func() []string {
@@ -98,9 +89,9 @@ func overrideString(svc settings.Reader, jsonKey string, v any) (string, bool) {
 
 // Resolve returns the dashboard's effective settings: each non-null override
 // wins, otherwise the global value; statusChecksEnabled is the gate instead
-// (global on and the dashboard not Disabled). Writes are gated by ValidateOverrides, so a
-// stored override that is the wrong type or out of range is unexpected; it
-// falls back to the global and is logged at WARN (never silently coerced).
+// (global on and the dashboard not Disabled). A stored override that is the
+// wrong type or out of range falls back to the global and is logged at WARN
+// (never silently coerced); InvalidOverrides lists it for the admin.
 func Resolve(svc settings.Reader, dash Obj) Effective {
 	id, _ := dash["id"].(string)
 	var ov Obj
@@ -148,34 +139,6 @@ func Resolve(svc settings.Reader, dash Obj) Effective {
 		EditIdleTimeoutMinutes:     toInt(pick("editIdleTimeoutMinutes"), settings.KeyEditModeIdleTimeoutMinutes),
 		AnimatedFolderBackgrounds:  pick("animatedFolderBackgrounds") == "true",
 	}
-}
-
-// ValidateOverrides checks each non-null override against the global key's
-// validator. Unknown keys and wrong types are errors.
-func ValidateOverrides(svc settings.Reader, overrides Obj) error {
-	keys := make([]string, 0, len(overrides))
-	for k := range overrides {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		gk, known := SettingKeys[k]
-		if !known {
-			return fmt.Errorf("unknown dashboard setting %q", k)
-		}
-		v := overrides[k]
-		if v == nil {
-			continue
-		}
-		s, ok := overrideString(svc, k, v)
-		if !ok {
-			return fmt.Errorf("dashboard setting %q: wrong type %T", k, v)
-		}
-		if err := checkOverride(gk, s); err != nil {
-			return fmt.Errorf("%s: %w", overrideLabel(k), err)
-		}
-	}
-	return nil
 }
 
 // InvalidOverride is a stored dashboard override HOPS can't use (the wrong

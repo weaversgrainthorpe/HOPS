@@ -15,7 +15,6 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -39,7 +38,7 @@ func TestAnEmptyDataFolderStartsAndServesHOPS(t *testing.T) {
 		t.Fatalf("%+v", unreadable)
 	}
 	orch := discovery.NewOrchestrator(store.ScanSink{DB: storeDB}, settingsSvc)
-	r, h := api.NewRouter(storeDB, newSignIns(storeDB), cfg, settingsSvc, time.Now(), orch, configdoc.MigrationResult{})
+	r, h := api.NewRouter(storeDB, newSignIns(storeDB), cfg, settingsSvc, time.Now(), orch)
 	t.Cleanup(r.Stop)
 	r.SetUpgradeOutcome(out)
 	rec := httptest.NewRecorder()

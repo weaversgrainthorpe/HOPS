@@ -19,8 +19,6 @@ var reportsOnTheCantStartPage = map[string]string{
 	// The one request for a report on the "can't start" page, where About HOPS doesn't open (ReportOnStartPage): the
 	// address itself.
 	"internal/plainerr/plainerr.go": "Please report it at ",
-	// The 3.0/3.1 layout upgrade's hint (migrationHint), shown only on the can't-start page.
-	"internal/api/dashboard_handlers.go": "please report the problem",
 }
 
 var asksForAReport = regexp.MustCompile(`(?i)\b(report (it|this|them|the problem|the detail)|raise an issue)\b`)

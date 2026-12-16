@@ -56,7 +56,7 @@ const (
 	FormNew = "new"
 )
 
-// Why an upgrade failed, so the start-up page can say what will help (as configdoc's MigrationFail kinds).
+// Why an upgrade failed, so the start-up page can say what will help.
 const (
 	// UpgradeFailNewer: the data is from a HOPS this one doesn't know (perhaps a newer one); nothing changed.
 	UpgradeFailNewer = "newer"

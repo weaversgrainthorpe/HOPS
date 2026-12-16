@@ -169,23 +169,3 @@ func TestSave_StaleClientLayout2Refused(t *testing.T) {
 	}
 	assertNothingChanged(t, db, before, "a save from a 3.1 page")
 }
-
-// A failed layout upgrade names its copy; a failed backup before it never
-// claims one. Neither points back to 2.2.1 or the pre-v3 copy.
-func TestMigrationHint_LayoutUpgrade(t *testing.T) {
-	up := migrationHint(configdoc.MigrationFailLayoutUpgrade)
-	if !strings.Contains(up, "a copy was saved first") || !strings.Contains(up, "Before the upgrade to 3.2") {
-		t.Errorf("layout-upgrade hint = %q", up)
-	}
-	bk := migrationHint(configdoc.MigrationFailLayoutUpgradeBackup)
-	if !strings.Contains(bk, "could not save a copy") || strings.Contains(bk, "a copy was saved") {
-		t.Errorf("layout-upgrade-backup hint = %q", bk)
-	}
-	for _, h := range []string{up, bk} {
-		if strings.Contains(h, "2.2.1") || strings.Contains(h, "pre-v3") {
-			t.Errorf("hint points at HOPS 2: %q", h)
-		}
-	}
-	// The read while such a start failed is gone with the old start-failure kinds (Task 3.12 b5f part 9): an upgrade
-	// that failed answers every read 503 in its own words (TestGetConfig_MigrationFailed503).
-}

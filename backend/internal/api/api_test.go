@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -94,7 +93,7 @@ func setupTestRouterCfg(t *testing.T, storedConfig string, upgrade *UpgradeOutco
 	authService := testSignIns(t, settingsSvc)
 	discoveryOrch := discovery.NewOrchestrator(testScanSink(t, settingsSvc), settingsSvc)
 	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
-	r, router := NewRouter(storeDB, authService, cfg, settingsSvc, time.Now(), discoveryOrch, configdoc.MigrationResult{})
+	r, router := NewRouter(storeDB, authService, cfg, settingsSvc, time.Now(), discoveryOrch)
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
 	if upgrade != nil {
 		r.SetUpgradeOutcome(*upgrade)
@@ -151,7 +150,7 @@ func restartRouter(t *testing.T, db *sql.DB) http.Handler {
 func restartRouterInDir(t *testing.T, db *sql.DB, dir string) (*Router, http.Handler) {
 	t.Helper()
 	svc := testLiveSettings(t, db, nil)
-	r, h := NewRouter(db, restartSignIns(t, svc), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc), configdoc.MigrationResult{})
+	r, h := NewRouter(db, restartSignIns(t, svc), &config.Config{DataDir: dir}, svc, time.Now(), testOrchestrator(t, svc))
 	r.importFetch = noOutsideFetch(t) // no test contacts anything outside this computer (import_fetch_guard_test.go)
 	return r, h
 }
