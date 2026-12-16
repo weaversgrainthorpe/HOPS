@@ -24,7 +24,7 @@ import (
 // The import of an export file (design §4.4, decision 17; phase 3.9 b3): the file's dashboards are ADDED as new
 // dashboards, beside the ones here, in one transaction (all or nothing). The rules:
 //   - Dashboards, tabs, folders and tiles get fresh ids. A dashboard whose name or address is taken here gets the
-//     Sample's clash rule (database.SampleTaken.Place): "Home (2)" at /home-2, then "(3)" and so on. They go after
+//     Sample's clash rule (sampleplace.SampleTaken.Place): "Home (2)" at /home-2, then "(3)" and so on. They go after
 //     the dashboards here, in the file's order, at revision 1.
 //   - A picture of yours comes in through the door (Adder): its bytes must be its fingerprint, or the file is
 //     refused as damaged. The same picture already in that list here IS that entry (the door's rule, one entry per

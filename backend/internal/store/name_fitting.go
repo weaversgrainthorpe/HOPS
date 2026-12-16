@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
 // NameFitting is made(own), the name HOPS makes from own (the original's part of it) for a new dashboard, kept within
@@ -31,7 +31,7 @@ func NameFitting(own string, made func(own string) string) string {
 // placeFitting is taken.Place for a dashboard of a file called name at path (the clash rule), with its name kept within
 // MaxDashboardNameRunes by NameFitting when the rule numbers it: the file's part loses letters from its end, never the
 // number, which the name and the address share. A name the rule leaves as it is stays as it is.
-func placeFitting(taken *database.SampleTaken, name, path string) (string, string, error) {
+func placeFitting(taken *sampleplace.SampleTaken, name, path string) (string, string, error) {
 	n, p, err := taken.Free(name, path)
 	// A name already longer than a save allows (an older file's, kept whole and listed, b14) keeps every letter: only the
 	// number is added, and the line about its length still asks for a shorter one.

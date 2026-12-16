@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -15,7 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -362,7 +362,7 @@ func (r *Router) createDashboardInTables(w http.ResponseWriter, req *http.Reques
 // saveAsNewInTables is POST /api/dashboards with {format, dashboard}: the conflict banner's "Save as a new
 // dashboard", the edit's whole draft (as PUT /api/dashboards/{id} sends it) saved as a NEW dashboard
 // (store.SaveAsNewDashboard): fresh ids, last in the order, at revision 1, the dashboard it was made from left alone.
-// Its name and address are the draft's, or by the one clash rule (database.SampleTaken.Place, as import's Keep
+// Its name and address are the draft's, or by the one clash rule (sampleplace.SampleTaken.Place, as import's Keep
 // both) the next free pair, "Home (2)" at /home-2. It is checked as a save is; a picture it points at must be here.
 func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, format any, raw json.RawMessage) {
 	if n, ok := intRevision(format); !ok || n != store.ReadFormat {
@@ -387,7 +387,7 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 	}
 	dropped := store.DropHidden(d)
 	tree, err := store.SaveAsNewDashboard(req.Context(), r.storeDB, d, func(d *store.Dashboard, index []store.IndexEntry) error {
-		taken := database.NewSampleTaken()
+		taken := sampleplace.NewSampleTaken()
 		for _, e := range index {
 			taken.AddDashboard(e.Name, e.Path)
 		}

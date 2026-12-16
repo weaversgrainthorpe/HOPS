@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
 // The 3.2 Sample once (R3.6c fix round 2; owner, 2026-12-09: always "Sample 3.2" and "Admin tools 3.2", the next free
@@ -122,7 +123,7 @@ func putSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, floor int64) ([]No
 			shipped[n+"\x00"+p] = true
 		}
 	}
-	placed, names, err := database.PlaceSample(sample, taken)
+	placed, names, err := sampleplace.PlaceSample(sample, taken)
 	if err != nil {
 		return nil, nil, failure(sampleAddFailed, "placing the Sample beside your dashboards", err)
 	}
@@ -151,8 +152,8 @@ func putSampleTx(ctx context.Context, tx *sql.Tx, add *Adder, floor int64) ([]No
 }
 
 // sampleTaken is what the stored dashboards hold that the Sample must not repeat, and their highest position.
-func sampleTaken(ctx context.Context, q querier) (*database.SampleTaken, int, error) {
-	taken := database.NewSampleTaken()
+func sampleTaken(ctx context.Context, q querier) (*sampleplace.SampleTaken, int, error) {
+	taken := sampleplace.NewSampleTaken()
 	position := -1
 	rows, err := q.QueryContext(ctx, `SELECT name, path, position FROM dashboards`)
 	if err != nil {
@@ -212,17 +213,17 @@ func sampleItemKind(adminOnly, renamed bool) string {
 	return itemSampleDashboard
 }
 
-// renamedSuffix is what the clash rule (database.PlaceSample) puts after a taken name: " (2)", " (3)" …
+// renamedSuffix is what the clash rule (sampleplace.PlaceSample) puts after a taken name: " (2)", " (3)" …
 var renamedSuffix = regexp.MustCompile(` \(\d+\)$`)
 
 // sampleAdded is items (the sample facts among them) as the shared sentence names them.
-func sampleAdded(items []NoticeItem) []database.AddedDashboard {
-	var out []database.AddedDashboard
+func sampleAdded(items []NoticeItem) []sampleplace.AddedDashboard {
+	var out []sampleplace.AddedDashboard
 	for _, it := range items {
 		if !sampleItemKinds[it.Kind] {
 			continue
 		}
-		a := database.AddedDashboard{Name: it.Subject, Usual: it.Subject,
+		a := sampleplace.AddedDashboard{Name: it.Subject, Usual: it.Subject,
 			AdminOnly: it.Kind == itemAdminTools || it.Kind == itemAdminToolsRenamed}
 		if it.Kind == itemSampleRenamed || it.Kind == itemAdminToolsRenamed {
 			a.Usual = renamedSuffix.ReplaceAllString(it.Subject, "")
@@ -234,12 +235,12 @@ func sampleAdded(items []NoticeItem) []database.AddedDashboard {
 
 // sampleAddedLine is a report's one line for the dashboards added (owner, 2026-12-09: one line, in one sentence).
 func sampleAddedLine(items []NoticeItem) string {
-	return "Dashboards: HOPS added " + database.SampleAddedWords(sampleAdded(items), "")
+	return "Dashboards: HOPS added " + sampleplace.SampleAddedWords(sampleAdded(items), "")
 }
 
 // sampleAddedWords: the sample-added notice, when there is no report to say it in (Inline: its list is its words).
 func sampleAddedWords(n ShownNotice) string {
-	return "HOPS added " + database.SampleAddedWords(sampleAdded(n.Items), inBrackets(n.When))
+	return "HOPS added " + sampleplace.SampleAddedWords(sampleAdded(n.Items), inBrackets(n.When))
 }
 
 // sampleLinesAsOne makes a report's sample facts one line (sampleAddedLine), where the first of them was.

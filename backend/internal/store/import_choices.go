@@ -11,13 +11,13 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
 // The admin's choice for each dashboard of an import file (phase 3.9 b5), as the import has always offered them. A
 // dashboard of the file is matched with the first dashboard here (in the list's order) with the same name (any case;
 // outer spaces don't count). One with a match gets Replace, Keep both or Skip; one without, Add or Skip.
-//   - Add: a new dashboard, with the clash rule (database.SampleTaken.Place) for an address (or a name in the file
+//   - Add: a new dashboard, with the clash rule (sampleplace.SampleTaken.Place) for an address (or a name in the file
 //     twice) already used.
 //   - Replace: the matched dashboard's content becomes the file's. It keeps its id, its address and its place in the
 //     list, and its revision goes up by one (as a save's); it takes the file's name. Refused while it is being edited
@@ -150,7 +150,7 @@ type ImportPlaced struct {
 	ImportTaken
 }
 
-// ImportTaken is why the clash rule (database.SampleTaken.Place) gave a dashboard the next free name and address: the
+// ImportTaken is why the clash rule (sampleplace.SampleTaken.Place) gave a dashboard the next free name and address: the
 // rule moves both together, "<name> (2)" at "<path>-2", whichever of them was taken.
 type ImportTaken struct {
 	// NameTaken, PathTaken: its own name, its own address was already taken (by a dashboard here, or by another
@@ -166,7 +166,7 @@ type ImportTaken struct {
 
 // takenWhy is why name and path, placed beside taken (what is here and what the import brought in before it), would be
 // moved; here is what was here before the import.
-func takenWhy(taken, here *database.SampleTaken, index []IndexEntry, name, path string) ImportTaken {
+func takenWhy(taken, here *sampleplace.SampleTaken, index []IndexEntry, name, path string) ImportTaken {
 	var t ImportTaken
 	t.NameTaken, t.PathTaken = taken.Taken(name, path)
 	nameHere, pathHere := here.Taken(name, path)
@@ -183,8 +183,8 @@ func takenWhy(taken, here *database.SampleTaken, index []IndexEntry, name, path 
 
 // takenSets is the clash rule's record of the dashboards here: one the import adds to as it places them (taken), and
 // one of what was here before it (here).
-func takenSets(index []IndexEntry) (taken, here *database.SampleTaken) {
-	taken, here = database.NewSampleTaken(), database.NewSampleTaken()
+func takenSets(index []IndexEntry) (taken, here *sampleplace.SampleTaken) {
+	taken, here = sampleplace.NewSampleTaken(), sampleplace.NewSampleTaken()
 	for _, e := range index {
 		taken.AddDashboard(e.Name, e.Path)
 		here.AddDashboard(e.Name, e.Path)
