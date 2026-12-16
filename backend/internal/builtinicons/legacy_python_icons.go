@@ -2,7 +2,7 @@
 // v0.11.0 14133bc5, scripts/fix_icon_categories.py before 39ecd759) for Task 154. DO NOT EDIT.
 //
 // HOPS 0.10 and 0.11 filled the app-icon library with these Python scripts. They are kept here only so the
-// re-sort (ImportDashboardIcons) can recognise a row one of them made, and so never mistakes it for yours.
+// upgrade of older data (AppIconUntouched) can recognise a row one of them made, and so never mistakes it for yours.
 
 package builtinicons
 

@@ -17,9 +17,8 @@ import (
 //  2. Otherwise HOPS's own guess from the name (keywordGuess), only when a name or keyword matched.
 //  3. Otherwise the built-in "Other apps" category.
 //
-// A light or dark copy follows its logo's row (ImportDashboardIcons). The server is the one place
-// these rules live: the web page only reads the rows (Settings › Icons and the icon picker list a
-// copy with no row under its logo's category).
+// A light or dark copy is in its logo's category (BuiltInAppIcon). The server is the one place these
+// rules live: the web page only reads the built-in icon lists the server sends.
 
 // dashboardIconCategoriesJSON is the Dashboard Icons project's categories (names tidied), only for the
 // icons HOPS ships. Written by frontend/scripts/generate-dashboard-icon-categories.mjs together with
@@ -28,11 +27,11 @@ import (
 //go:embed dashboard_icon_categories.json
 var dashboardIconCategoriesJSON []byte
 
-// OtherAppsCategoryID is the built-in category for app icons no rule places (Task 154).
-const OtherAppsCategoryID = "other-apps"
+// otherAppsCategoryID is the built-in category for app icons no rule places (Task 154).
+const otherAppsCategoryID = "other-apps"
 
-// OtherAppsCategoryName is its shown name ("Other apps (built-in)" if one of yours already has it).
-const OtherAppsCategoryName = "Other apps"
+// otherAppsCategoryName is its shown name ("Other apps (built-in)" if one of yours already has it).
+const otherAppsCategoryName = "Other apps"
 
 // dashboardToHOPS maps a (tidied) Dashboard Icons category to a HOPS category id, only where the
 // match is clear for its real members. ORDER MATTERS: an icon in several mapped categories takes the
@@ -86,8 +85,8 @@ var (
 	dashboardDataErr  error
 )
 
-// DashboardCategoryData is the embedded Dashboard Icons categories: category → icon names.
-func DashboardCategoryData() (map[string][]string, error) {
+// dashboardCategoryData is the embedded Dashboard Icons categories: category → icon names.
+func dashboardCategoryData() (map[string][]string, error) {
 	dashboardDataOnce.Do(func() {
 		var f struct {
 			Categories map[string][]string `json:"categories"`
@@ -105,33 +104,23 @@ func DashboardCategoryData() (map[string][]string, error) {
 	return dashboardData, dashboardDataErr
 }
 
-// DashboardImageURL is the picture a Dashboard Icons row points at.
-func DashboardImageURL(file string) string { return "/api/icons/dashboard/" + file + ".svg" }
+// dashboardImageURL is the picture a Dashboard Icons row points at.
+func dashboardImageURL(file string) string { return "/api/icons/dashboard/" + file + ".svg" }
 
-// CopyBase: a light or dark copy is name-light / name-dark where name is shipped too.
-func CopyBase(file string, shipped map[string]bool) (string, bool) {
-	for _, suffix := range []string{"-dark", "-light"} {
-		if base, ok := strings.CutSuffix(file, suffix); ok && base != "" && shipped[base] {
-			return base, true
-		}
-	}
-	return "", false
-}
-
-// CategoryRow is an icon category as the rules see it: its shown name, and whether it is one of HOPS's own.
-type CategoryRow struct {
+// categoryRow is an icon category as the rules see it: its shown name, and whether it is one of HOPS's own.
+type categoryRow struct {
 	Name   string
 	Preset bool
 }
 
-// AppIconRules applies the rules against the categories this database has.
-type AppIconRules struct {
+// appIconRules applies the rules against a set of categories (HOPS's own: loadBuiltInRules).
+type appIconRules struct {
 	// mapped: icon name → HOPS category id, from the first dashboardToHOPS entry that holds it.
 	mapped map[string]string
 	// mappedAll: icon name → every HOPS category any of its Dashboard Icons categories maps to.
 	mappedAll map[string][]string
 	// Cats are the categories the rules place icons into, by id.
-	Cats map[string]CategoryRow
+	Cats map[string]categoryRow
 	// OtherApps: the built-in Other apps category is there to use.
 	OtherApps bool
 }
@@ -153,9 +142,9 @@ var notMappedApps = map[string]bool{
 	"capacities": true, "alexa": true, "readwise-reader": true,
 }
 
-// appNames are whole icon names HOPS places itself (Task 154): with SpecificApps they are rule 0,
-// before the Dashboard Icons mapping. Kept apart from SpecificApps, whose old contents also say which
-// categories the importer before Task 154 could have chosen (LegacyGuesses).
+// appNames are whole icon names HOPS places itself (Task 154): with specificApps they are rule 0,
+// before the Dashboard Icons mapping. Kept apart from specificApps, whose old contents also say which
+// categories the importer before Task 154 could have chosen (legacyGuesses).
 var appNames = map[string]string{
 	// Upstream puts these somewhere wrong (see notMappedApps and the Task 154 report).
 	"knx": "automation", "idrac": "hardware", "samba-server": "storage", "signoz": "monitoring",
@@ -169,8 +158,8 @@ var appNames = map[string]string{
 	"thunderbird": "communication", "apache": "networking", "infoblox": "networking", "javascript": "development",
 }
 
-func NewAppIconRules(data map[string][]string, cats map[string]CategoryRow) AppIconRules {
-	r := AppIconRules{mapped: map[string]string{}, mappedAll: map[string][]string{}, Cats: cats}
+func newAppIconRules(data map[string][]string, cats map[string]categoryRow) appIconRules {
+	r := appIconRules{mapped: map[string]string{}, mappedAll: map[string][]string{}, Cats: cats}
 	for _, m := range dashboardToHOPS {
 		if c, ok := cats[m.Category]; !ok || !c.Preset {
 			continue // only into HOPS's own built-in categories
@@ -185,15 +174,15 @@ func NewAppIconRules(data map[string][]string, cats map[string]CategoryRow) AppI
 			r.mappedAll[n] = append(r.mappedAll[n], m.Category)
 		}
 	}
-	c, ok := cats[OtherAppsCategoryID]
+	c, ok := cats[otherAppsCategoryID]
 	r.OtherApps = ok && c.Preset
 	return r
 }
 
-// Category is presetCategory for this database: ok is false only when no rule places the icon and
+// Category is presetCategory for these categories: ok is false only when no rule places the icon and
 // Other apps can't be used.
-func (r AppIconRules) Category(file string) (string, bool) {
-	// HOPS's own hand-picked app names (SpecificApps, or a keyword that is the whole name) are the
+func (r appIconRules) Category(file string) (string, bool) {
+	// HOPS's own hand-picked app names (specificApps, or a keyword that is the whole name) are the
 	// surest statement there is, so they come before the Dashboard Icons project's categories.
 	if c, ok := exactName(file); ok {
 		if cat, has := r.Cats[c]; has && cat.Preset {
@@ -209,28 +198,28 @@ func (r AppIconRules) Category(file string) (string, bool) {
 		}
 	}
 	if r.OtherApps {
-		return OtherAppsCategoryID, true
+		return otherAppsCategoryID, true
 	}
 	return "", false
 }
 
-// Untouched: the row is exactly as HOPS made it, so the re-sort may move it. Built-in rows can't be
+// Untouched: the old row is exactly as HOPS made it, so the upgrade counts it as HOPS's own. Built-in rows can't be
 // changed in HOPS 3 (the server refuses), but earlier versions let you change one, and such a row came
 // along on the upgrade. So a row counts as HOPS's only when its id, picture, (no) icon, (no) colour
 // and name are the ones some HOPS importer gave it (the Go one's name, or the HOPS 0.10/0.11 Python
 // script's), AND its category is one a HOPS importer could have given it: any guess the Go importer
-// ever made (LegacyGuesses), the Python scripts' guesses and fixes (pyGuesses), any category these
+// ever made (legacyGuesses), the Python scripts' guesses and fixes (pyGuesses), any category these
 // rules can give it or its logo, or Other apps (only when that is HOPS's own). Anything else is
 // yours and is left alone. A rule change in a later release must keep this release's results in
 // that set, so rows it sorted stay movable.
-func (r AppIconRules) Untouched(row OldAppIconRow, file string) bool {
-	if !row.Preset || row.Icon != "" || row.Color != "" || row.ImageURL != DashboardImageURL(file) ||
+func (r appIconRules) Untouched(row OldAppIconRow, file string) bool {
+	if !row.Preset || row.Icon != "" || row.Color != "" || row.ImageURL != dashboardImageURL(file) ||
 		row.ID != strings.ToLower(file) || (row.Name != formatDisplayName(file) && row.Name != pyFormatName(file)) {
 		return false
 	}
 	allowed := map[string]bool{}
 	if r.OtherApps {
-		allowed[OtherAppsCategoryID] = true
+		allowed[otherAppsCategoryID] = true
 	}
 	for c := range pyGuesses(file) {
 		allowed[c] = true
@@ -242,7 +231,7 @@ func (r AppIconRules) Untouched(row OldAppIconRow, file string) bool {
 		names = append(names, base)
 	}
 	for _, n := range names {
-		for c := range LegacyGuesses(n) {
+		for c := range legacyGuesses(n) {
 			allowed[c] = true
 		}
 		for _, c := range r.mappedAll[n] {
@@ -258,17 +247,17 @@ func (r AppIconRules) Untouched(row OldAppIconRow, file string) bool {
 	return allowed[row.Category]
 }
 
-// exactName: the icon's whole name is one HOPS names itself (a SpecificApps entry, or a keyword).
+// exactName: the icon's whole name is one HOPS names itself (a specificApps entry, or a keyword).
 func exactName(file string) (string, bool) {
 	n := strings.ToLower(file)
-	if c, ok := SpecificApps[n]; ok {
+	if c, ok := specificApps[n]; ok {
 		return c, true
 	}
 	if c, ok := appNames[n]; ok {
 		return c, true
 	}
 	for _, c := range keywordCategoryOrder {
-		for _, k := range CategoryKeywords[c] {
+		for _, k := range categoryKeywords[c] {
 			if k == n {
 				return c, true
 			}
@@ -355,23 +344,23 @@ func pyCategorize(file string, keywords []pyKeywordList, apps []pyApp) string {
 
 var (
 	builtInRulesOnce sync.Once
-	builtInRules     AppIconRules
+	builtInRules     appIconRules
 	builtInRulesErr  error
 )
 
 // loadBuiltInRules makes the rules once, against HOPS's own built-in categories only.
 func loadBuiltInRules() error {
 	builtInRulesOnce.Do(func() {
-		data, derr := DashboardCategoryData()
+		data, derr := dashboardCategoryData()
 		if derr != nil {
 			builtInRulesErr = derr
 			return
 		}
-		cats := make(map[string]CategoryRow, len(BuiltInIconCategories))
+		cats := make(map[string]categoryRow, len(BuiltInIconCategories))
 		for _, c := range BuiltInIconCategories {
-			cats[c.ID] = CategoryRow{Name: c.Name, Preset: true}
+			cats[c.ID] = categoryRow{Name: c.Name, Preset: true}
 		}
-		builtInRules = NewAppIconRules(data, cats)
+		builtInRules = newAppIconRules(data, cats)
 	})
 	return builtInRulesErr
 }
@@ -384,9 +373,9 @@ type OldAppIconRow struct {
 }
 
 // AppIconUntouched says whether an old icons row is an app icon exactly as some HOPS importer made it:
-// the test the re-sort uses (untouched), with HOPS's own built-in categories. file is the Dashboard Icons
-// file its picture names ("" when it names none); isApp is false for a row that isn't a shipped app
-// icon's. Unwired: only the data rework's upgrade calls it (phase 2.2). err is set only when HOPS's own
+// the test is Untouched, with HOPS's own built-in categories. file is the Dashboard Icons file its picture
+// names ("" when it names none); isApp is false for a row that isn't a shipped app icon's. Only the
+// upgrade of older data calls it (store's old-tables conversion). err is set only when HOPS's own
 // embedded lists can't be read (a broken build).
 func AppIconUntouched(row OldAppIconRow) (file string, isApp, untouched bool, err error) {
 	f, ok := strings.CutPrefix(row.ImageURL, "/api/icons/dashboard/")

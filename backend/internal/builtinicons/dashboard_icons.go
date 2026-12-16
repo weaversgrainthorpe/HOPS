@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// CategoryKeywords maps category IDs to keywords for matching icon names
-var CategoryKeywords = map[string][]string{
+// categoryKeywords maps category IDs to keywords for matching icon names
+var categoryKeywords = map[string][]string{
 	"containers":     {"docker", "container", "kubernetes", "k8s", "k3s", "podman", "portainer", "rancher", "nomad", "swarm", "helm", "compose", "lxc", "lxd"},
 	"media":          {"plex", "jellyfin", "emby", "kodi", "sonarr", "radarr", "lidarr", "bazarr", "tautulli", "overseerr", "ombi", "audiobookshelf", "navidrome", "music", "video", "stream", "media", "tv", "movie", "photo", "image", "gallery", "immich", "photoprism", "kavita", "stash", "youtube", "spotify", "netflix", "twitch"},
 	"downloads":      {"torrent", "qbittorrent", "deluge", "transmission", "nzbget", "sabnzbd", "usenet", "download", "prowlarr", "jackett", "flaresolverr", "autobrr", "readarr", "whisparr", "mylar", "medusa", "sickgear", "rutorrent", "aria"},
@@ -24,8 +24,8 @@ var CategoryKeywords = map[string][]string{
 	"virtualization": {"proxmox", "vmware", "esxi", "virtualbox", "kvm", "qemu", "hyper-v", "xen", "virtual", "vm", "hypervisor", "virt"},
 }
 
-// SpecificApps maps specific icon names to categories (overrides keyword matching)
-var SpecificApps = map[string]string{
+// specificApps maps specific icon names to categories (overrides keyword matching)
+var specificApps = map[string]string{
 	// Automation (home automation that might otherwise match other categories)
 	"home-assistant": "automation",
 	"homeassistant":  "automation",
@@ -133,11 +133,11 @@ var keywordCategoryOrder = []string{
 	"development", "communication", "automation", "os", "security", "cloud", "hardware", "virtualization",
 }
 
-// specificAppOrder is SpecificApps' names, longest first (then A–Z): a name that contains two of
+// specificAppOrder is specificApps' names, longest first (then A–Z): a name that contains two of
 // them takes the longer, more specific one ("home-assistant" before "hass").
 var specificAppOrder = func() []string {
-	names := make([]string, 0, len(SpecificApps))
-	for n := range SpecificApps {
+	names := make([]string, 0, len(specificApps))
+	for n := range specificApps {
 		names = append(names, n)
 	}
 	sort.Slice(names, func(i, j int) bool {
@@ -149,24 +149,24 @@ var specificAppOrder = func() []string {
 	return names
 }()
 
-// keywordGuess is HOPS's own guess from an icon's name: an exact SpecificApps name, then a
-// SpecificApps name at the start of one of its words, then the first keyword list (keywordCategoryOrder)
+// keywordGuess is HOPS's own guess from an icon's name: an exact specificApps name, then a
+// specificApps name at the start of one of its words, then the first keyword list (keywordCategoryOrder)
 // with a keyword that really matches it (keywordIn). ok is false when nothing matched: there is no fallback here (until
 // Task 154 everything unmatched went to Development).
 func keywordGuess(iconName string) (category string, ok bool) {
 	nameLower := strings.ToLower(iconName)
-	if category, ok := SpecificApps[nameLower]; ok {
+	if category, ok := specificApps[nameLower]; ok {
 		return category, true
 	}
 	for _, appName := range specificAppOrder {
 		// At the start of a word ("plexrequests", "whats-up-docker"), never inside one ("perplexity"
 		// holds "plex"), and never the other way round (the old "box" → virtualbox).
 		if strings.HasPrefix(nameLower, appName) || strings.Contains(nameLower, "-"+appName) {
-			return SpecificApps[appName], true
+			return specificApps[appName], true
 		}
 	}
 	for _, category := range keywordCategoryOrder {
-		for _, keyword := range CategoryKeywords[category] {
+		for _, keyword := range categoryKeywords[category] {
 			if keywordIn(nameLower, keyword) {
 				return category, true
 			}
@@ -175,7 +175,7 @@ func keywordGuess(iconName string) (category string, ok bool) {
 	// Last, a suffix keyword at a word's end ("nordvpn"): only when no keyword matched outright, so
 	// "truenas-scale" stays with truenas (Operating Systems), not "nas".
 	for _, category := range keywordCategoryOrder {
-		for _, keyword := range CategoryKeywords[category] {
+		for _, keyword := range categoryKeywords[category] {
 			if suffixKeywords[keyword] && endsAWord(nameLower, keyword) {
 				return category, true
 			}
@@ -223,20 +223,20 @@ func hasWord(name, word string) bool {
 	return false
 }
 
-// LegacyGuesses is every category the importer before Task 154 could have given an icon called
+// legacyGuesses is every category the importer before Task 154 could have given an icon called
 // iconName: its guess walked Go maps in random order, sent anything unmatched to Development, and
-// (before 3.0) had no "hops" entry in SpecificApps. A library row still in one of these was put there
+// (before 3.0) had no "hops" entry in specificApps. A library row still in one of these was put there
 // by HOPS, not by you.
-func LegacyGuesses(iconName string) map[string]bool {
+func legacyGuesses(iconName string) map[string]bool {
 	out := map[string]bool{}
 	nameLower := strings.ToLower(iconName)
 	for _, withHops := range []bool{true, false} {
-		if c, ok := SpecificApps[nameLower]; ok && (withHops || nameLower != "hops") {
+		if c, ok := specificApps[nameLower]; ok && (withHops || nameLower != "hops") {
 			out[c] = true
 			continue
 		}
 		found := false
-		for appName, c := range SpecificApps {
+		for appName, c := range specificApps {
 			if !withHops && appName == "hops" {
 				continue
 			}
@@ -248,7 +248,7 @@ func LegacyGuesses(iconName string) map[string]bool {
 		if found {
 			continue
 		}
-		for c, keywords := range CategoryKeywords {
+		for c, keywords := range categoryKeywords {
 			for _, k := range keywords {
 				if strings.Contains(nameLower, k) {
 					out[c] = true

@@ -4,7 +4,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -21,7 +20,6 @@ func TestFailureAnswersCarryNoTechnicalWords(t *testing.T) {
 		{"a notice (store.Notice)", reflect.TypeOf(store.Notice{})},
 		{"a stored notice as shown (store.ShownNotice)", reflect.TypeOf(store.ShownNotice{})},
 		{"a problem on Settings › Backups (store.BackupProblem)", reflect.TypeOf(store.BackupProblem{})},
-		{"the old manager's backup problem (database.BackupProblem)", reflect.TypeOf(database.BackupProblem{})},
 		{"a finding of Check database (dbcheck.CheckFinding)", reflect.TypeOf(dbcheck.CheckFinding{})},
 	} {
 		if f, ok := c.typ.FieldByName("Detail"); ok {

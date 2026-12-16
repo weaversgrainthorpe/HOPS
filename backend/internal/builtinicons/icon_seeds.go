@@ -1,15 +1,15 @@
 package builtinicons
 
-// UploadsCategoryID is the built-in category uploaded icons go into by default.
-const UploadsCategoryID = "uploads"
+// uploadsCategoryID is the built-in category uploaded icons go into by default.
+const uploadsCategoryID = "uploads"
 
-// FoundIconsCategoryID is the built-in category a page's own icon (favicon)
+// foundIconsCategoryID is the built-in category a page's own icon (favicon)
 // is saved into when a tile is made with it (the address lookup, Add to
 // HOPS, Discovery).
-const FoundIconsCategoryID = "found"
+const foundIconsCategoryID = "found"
 
-// FoundIconsCategoryName is that category's shown name (3.2: "Discovered").
-const FoundIconsCategoryName = "Discovered"
+// foundIconsCategoryName is that category's shown name (3.2: "Discovered").
+const foundIconsCategoryName = "Discovered"
 
 // BuiltInIconCategory is one of the icon categories HOPS ships: its id, shown name, icon and order
 // (-1: kept apart from the app categories).
@@ -20,15 +20,14 @@ type BuiltInIconCategory struct {
 	Order int
 }
 
-// BuiltInIconCategories are the icon categories HOPS ships, written once, here: seedIconData copies
-// them into today's icon_categories table, and the data rework's built-in catalogue
+// BuiltInIconCategories are the icon categories HOPS ships, written once, here: the built-in catalogue
 // (store.BuiltInCategory) reads them from here, never from a copy.
 var BuiltInIconCategories = []BuiltInIconCategory{
 	// Where uploads go by default (Settings › Icons, the icon editor):
 	// built in, so it can't be renamed or deleted; no app meaning.
-	{UploadsCategoryID, "Uploads", "mdi:upload", -1},
+	{uploadsCategoryID, "Uploads", "mdi:upload", -1},
 	// Pages' own icons, saved when a tile is made with one: built in too.
-	{FoundIconsCategoryID, FoundIconsCategoryName, "mdi:lan", -1},
+	{foundIconsCategoryID, foundIconsCategoryName, "mdi:lan", -1},
 	{"containers", "Containers", "mdi:docker", 0},
 	{"media", "Media & Streaming", "mdi:play-circle", 1},
 	{"downloads", "Downloads", "mdi:download", 2},
@@ -47,8 +46,8 @@ var BuiltInIconCategories = []BuiltInIconCategory{
 	{"audio", "Audio", "mdi:waveform", 15},
 	{"cameras", "Cameras & Surveillance", "mdi:cctv", 16},
 	{"sensors", "Smart Home & Sensors", "mdi:home-thermometer", 17},
-	// App icons no rule places (Task 154; ImportDashboardIcons).
-	{OtherAppsCategoryID, OtherAppsCategoryName, "mdi:apps", 18},
+	// App icons no rule places (Task 154; BuiltInAppIcon).
+	{otherAppsCategoryID, otherAppsCategoryName, "mdi:apps", 18},
 }
 
 // BuiltInIconPick is one of HOPS's picks: a Material Design icon HOPS puts in one of its own categories, under a
@@ -60,10 +59,10 @@ type BuiltInIconPick struct {
 	Category string
 }
 
-// BuiltInIconPicks are HOPS's picks, written once, here: seedIconData copies them into today's icons table, and
-// the data rework's built-in catalogue (store.BuiltInIcon) reads them from here, never from a copy (owner
+// BuiltInIconPicks are HOPS's picks, written once, here: the built-in catalogue (store.BuiltInIcon) reads them
+// from here, never from a copy (owner
 // 2026-11-29: "HOPS's 18 categories for app logos and HOPS's picks"). App icons come from the embedded
-// dashboard-icons files (ImportDashboardIcons).
+// dashboard-icons files (BuiltInAppIcon).
 var BuiltInIconPicks = []BuiltInIconPick{
 	// Generic category icons - these serve as fallbacks and category representatives
 	{"containers-generic", "Container", "mdi:package-variant-closed", "containers"},

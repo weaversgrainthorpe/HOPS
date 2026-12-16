@@ -19,7 +19,6 @@
 //   - backend/internal/**/testdata/*.json — fixtures, incl. the v3 Showcase
 //     export (TestImport_V3Showcase asserts every icon in it is bundled);
 //   - backend/internal/builtinicons/*.go — HOPS's icon categories and picks (icon_seeds.go);
-//   - backend/internal/database/*.go     — the old database package's seeds (until it goes);
 //   - backend/internal/discovery/*.go    — icon names discovery suggests for tiles;
 //   - backend/internal/sampleplace/*.json — the fresh-install Sample (sample.json);
 //   - scripts/icon-keep.txt              — an explicit keep-list, one
@@ -44,7 +43,7 @@ const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = join(here, '..', 'src');
 const BACKEND_INTERNAL = join(here, '..', '..', 'backend', 'internal');
-const SEEDS_DIRS = [join(BACKEND_INTERNAL, 'builtinicons'), join(BACKEND_INTERNAL, 'sampleplace'), join(BACKEND_INTERNAL, 'database')];
+const SEEDS_DIRS = [join(BACKEND_INTERNAL, 'builtinicons'), join(BACKEND_INTERNAL, 'sampleplace')];
 const DISCOVERY_DIR = join(BACKEND_INTERNAL, 'discovery');
 const KEEP_LIST = join(here, 'icon-keep.txt');
 const OUT_DIR = join(SRC, 'lib', 'icons');

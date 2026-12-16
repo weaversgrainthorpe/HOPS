@@ -14,19 +14,19 @@ func TestAppIconRulesOrder(t *testing.T) {
 		"Communication":     {"knx", "4chan"},
 		"Development":       {"zz-tagged"},
 	}
-	all := append([]string{OtherAppsCategoryID}, keywordCategoryOrder...)
-	r := NewAppIconRules(data, presetCats(all...))
+	all := append([]string{otherAppsCategoryID}, keywordCategoryOrder...)
+	r := newAppIconRules(data, presetCats(all...))
 	cases := []struct{ file, want string }{
 		{"proxmox", "virtualization"}, // 1. HOPS's own exact name beats the Dashboard Icons category (Operating systems)
 		{"calibre", "storage"},        // 1. a keyword that is the whole name is exact too
 		{"foo-cloud", "media"},        // 2. the mapping beats the keyword ("cloud")
 		{"zz-tagged", "os"},           // 2. the first table entry that holds it (Operating systems before Development)
 		{"my-vpn", "networking"},      // 3. a keyword, as a whole word
-		{"nordvpnx", OtherAppsCategoryID},
-		{"pinterest", OtherAppsCategoryID}, // "pi" hidden inside a word is not a match
-		{"zzqq", OtherAppsCategoryID},      // 4. nothing matched: Other apps, never Development
-		{"homarr", OtherAppsCategoryID},    // on the named skip list (notMappedApps): not mapped
-		{"4chan", OtherAppsCategoryID},     // a misfit in Communication: skipped, nothing else places it
+		{"nordvpnx", otherAppsCategoryID},
+		{"pinterest", otherAppsCategoryID}, // "pi" hidden inside a word is not a match
+		{"zzqq", otherAppsCategoryID},      // 4. nothing matched: Other apps, never Development
+		{"homarr", otherAppsCategoryID},    // on the named skip list (notMappedApps): not mapped
+		{"4chan", otherAppsCategoryID},     // a misfit in Communication: skipped, nothing else places it
 		{"knx", "automation"},              // a misfit with an explicit name (appNames, rule 0)
 		{"questdb", "databases"},           // appNames: a name "db" can't safely find
 		{"nordvpn", "networking"},          // a suffix keyword at a word's end
@@ -39,12 +39,12 @@ func TestAppIconRulesOrder(t *testing.T) {
 		}
 	}
 	// A target HOPS category that isn't a built-in one here is skipped (the next rule applies).
-	r2 := NewAppIconRules(map[string][]string{"Media servers": {"foo-cloud"}}, presetCats("cloud", OtherAppsCategoryID))
+	r2 := newAppIconRules(map[string][]string{"Media servers": {"foo-cloud"}}, presetCats("cloud", otherAppsCategoryID))
 	if got, _ := r2.Category("foo-cloud"); got != "cloud" {
 		t.Errorf("unmapped target: got %q, want the keyword's cloud", got)
 	}
 	// No Other apps to use: ok is false.
-	r3 := NewAppIconRules(nil, presetCats("media"))
+	r3 := newAppIconRules(nil, presetCats("media"))
 	if got, ok := r3.Category("zzqq"); ok {
 		t.Errorf("no Other apps: got %q, ok", got)
 	}
@@ -76,13 +76,13 @@ func TestKeywordIn(t *testing.T) {
 		t.Errorf("box matched %q (virtualbox the other way round)", c)
 	}
 	// Whole-rule results, both directions (Task 154 fix round 1).
-	r := NewAppIconRules(nil, presetCats(append([]string{OtherAppsCategoryID}, keywordCategoryOrder...)...))
+	r := newAppIconRules(nil, presetCats(append([]string{otherAppsCategoryID}, keywordCategoryOrder...)...))
 	for name, want := range map[string]string{
 		"nordvpn": "networking", "airvpn": "networking", "graylog": "monitoring", "victorialogs": "monitoring",
 		"freenas": "storage", "nixos": "os", "coreos": "os", "questdb": "databases", "zohomail": "communication",
-		"pinterest": OtherAppsCategoryID, "costco": OtherAppsCategoryID, "thanos": OtherAppsCategoryID,
-		"tmdb": OtherAppsCategoryID, "strapi": OtherAppsCategoryID, "lunasea": OtherAppsCategoryID,
-		"openchangelog": OtherAppsCategoryID,
+		"pinterest": otherAppsCategoryID, "costco": otherAppsCategoryID, "thanos": otherAppsCategoryID,
+		"tmdb": otherAppsCategoryID, "strapi": otherAppsCategoryID, "lunasea": otherAppsCategoryID,
+		"openchangelog": otherAppsCategoryID,
 		// Suffix keywords (vpn, nas, mail, chat, auth, dns) at a word's end, only when nothing matched outright.
 		"purelymail": "communication", "fluffychat": "communication", "fusionauth": "security", "ddns-updater": "networking",
 		"truenas-scale": "os",
@@ -95,7 +95,7 @@ func TestKeywordIn(t *testing.T) {
 
 // The mapping table against the real data and the seeded categories.
 func TestDashboardToHOPSTable(t *testing.T) {
-	data, err := DashboardCategoryData()
+	data, err := dashboardCategoryData()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,10 +141,10 @@ func TestDashboardToHOPSTable(t *testing.T) {
 	}
 }
 
-func presetCats(ids ...string) map[string]CategoryRow {
-	m := map[string]CategoryRow{}
+func presetCats(ids ...string) map[string]categoryRow {
+	m := map[string]categoryRow{}
 	for _, id := range ids {
-		m[id] = CategoryRow{Name: id, Preset: true}
+		m[id] = categoryRow{Name: id, Preset: true}
 	}
 	return m
 }
@@ -172,7 +172,7 @@ func TestFormatDisplayName(t *testing.T) {
 }
 
 func TestCategorizeIconSpecificApp(t *testing.T) {
-	// SpecificApps maps known apps directly
+	// specificApps maps known apps directly
 	tests := []struct {
 		icon     string
 		expected string
@@ -194,7 +194,7 @@ func TestCategorizeIconSpecificApp(t *testing.T) {
 }
 
 func TestCategorizeIconKeywordMatch(t *testing.T) {
-	// Icons matching category keywords (not in SpecificApps)
+	// Icons matching category keywords (not in specificApps)
 	got, ok := keywordGuess("sonarr")
 	if !ok || got != "media" {
 		t.Errorf("keywordGuess(%q) = %q, %v; want %q", "sonarr", got, ok, "media")
@@ -222,8 +222,8 @@ func TestCategorizeIconHops(t *testing.T) {
 	}
 }
 
-// HOPS 0.10/0.11's Python script's own guesses (shown by its port, pyCategorize) and names: the re-sort counts a row
-// with them as HOPS's (the old database package's TestResortRecognisesPythonImporterRows).
+// HOPS 0.10/0.11's Python script's own guesses (shown by its port, pyCategorize) and names: the upgrade counts a row
+// with them as HOPS's (AppIconUntouched).
 func TestPythonImporterGuessesAndNames(t *testing.T) {
 	// The Python script's own guesses (shown by its port, pyCategorize).
 	if g := pyGuesses("nordvpn"); !g["security"] {

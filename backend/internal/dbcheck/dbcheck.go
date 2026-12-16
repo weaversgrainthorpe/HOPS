@@ -3,7 +3,7 @@
 // kinds of the backups' problems; the names of the Restore, Download and Delete buttons on Settings › Backups in an
 // instruction; how long each check may take; and whether an error means the database file is damaged (MeansDamage).
 // The browser's copies (frontend/src/lib/generated/lists.ts) are generated from them by backend/cmd/twinsgen. A leaf:
-// it imports nothing of HOPS's, so the store, the api and the old database package (until it goes) all use it.
+// it imports nothing of HOPS's, so the store and the api both use it.
 package dbcheck
 
 import (
@@ -96,7 +96,7 @@ type CheckResult struct {
 	TookMs    int64     `json:"tookMs"`
 	// Physical is PhysicalSound, PhysicalDamaged or PhysicalUnchecked.
 	Physical string `json:"physical"`
-	// DamagedReason is the damage in plain words, for the old manager's health record (HOPS's own; never sent: the page
+	// DamagedReason is the damage in plain words, for the health record (store.RecordDatabaseDamage; never sent: the page
 	// says "HOPS's database is damaged" in its own words, round 29).
 	DamagedReason string `json:"-"`
 	// Count is every problem found; Findings the first maxKeptFindings.
@@ -183,7 +183,7 @@ type UncheckedBackup struct {
 	// CreatedAt is when it was made, UTC with a Z; "" when its details
 	// couldn't be read (then it has no date to name it by).
 	CreatedAt string `json:"createdAt,omitempty"`
-	// Kind is what made it: the backup's stored reason (the new tables), or BackupInfo.Kind (the old manager).
+	// Kind is what made it: the backup's stored reason.
 	Kind string `json:"kind,omitempty"`
 	// UpgradeTo is the version an upgrade backup was made for (the new tables; "" otherwise).
 	UpgradeTo string `json:"upgradeTo,omitempty"`

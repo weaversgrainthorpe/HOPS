@@ -19,7 +19,7 @@ Run it before tagging a release.
 | Discovery | `e2e/discovery.spec.ts` | Scan create / detector list / draft page rendering |
 | API contracts | `api/contracts.spec.ts` | Response field disappeared from a key endpoint |
 | Auth boundaries | `api/boundaries.spec.ts` | Unauth getting in; CSRF middleware bypassed; rate limit not firing |
-| Migration safety | `backend/internal/database/migration_safety_test.go` (Go) | Migration dropping rows / columns on upgrade from older schemas |
+| Upgrade safety | `backend/internal/store/oldtables_test.go`, `upgrade_test.go` (Go) | An upgrade from an older release losing data, or leaving it half converted |
 
 ## Run
 

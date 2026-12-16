@@ -45,8 +45,8 @@ stage "4/6  Frontend unit tests (vitest)"
 (cd frontend && npm test)
 ok "unit tests"
 
-stage "5/6  Migration safety (covered by stage 2 — internal/database)"
-ok "see TestMigrationSafety_* in backend/internal/database"
+stage "5/6  Upgrade safety (covered by stage 2 — internal/store)"
+ok "see TestOldTablesOfEachReleaseConvert and TestUpgradeKilledAtEachStep in backend/internal/store"
 
 stage "6/6  Pre-release E2E + API contract suite (Playwright)"
 # First-run bootstrap: install npm deps + Chromium if missing.

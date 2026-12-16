@@ -1,9 +1,7 @@
 // Package backupname holds the names a backup file of the older backups folder (backups/) is given: its prefix, its
 // endings, and the reason that names the safety backup before an upgrade; and the name of the copy of a damaged
-// database kept aside (DamagedCopyPrefix). One copy, for the old database package (its
-// backup manager, until it goes), the store (which makes the safety backup of older data, and reads the folder at the
-// upgrade) and the start. A leaf: it imports nothing of HOPS's, so every one of them can use it (the store imports the
-// old database package, so neither can hold the names for the other).
+// database kept aside (DamagedCopyPrefix). One copy, for the store (which makes the safety backup of older data, and
+// reads the folder at the upgrade) and the start. A leaf: it imports nothing of HOPS's, so both can use it.
 package backupname
 
 const (

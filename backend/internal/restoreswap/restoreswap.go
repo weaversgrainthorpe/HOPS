@@ -1,8 +1,7 @@
 // Package restoreswap is the restore's swap at start (moved as it was from the old database package, phase 3.12
 // b6a3): before the database is opened, a restore staged beside it is put in place under a journal, and a swap a
 // crash or a failure interrupted is undone or finished with certainty, or HOPS refuses to start
-// (*safemode.UnsafeStartError) and nothing is deleted. It is a leaf below the store, the old database package and
-// the start, which all use it.
+// (*safemode.UnsafeStartError) and nothing is deleted. It is a leaf below the store and the start, which both use it.
 package restoreswap
 
 import (

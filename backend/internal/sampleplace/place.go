@@ -1,8 +1,8 @@
 // Package sampleplace holds the one rule that places the Sample's dashboards beside the ones already there (SampleTaken,
 // PlaceSample: the next free name and address, ids that never clash), which import's clash rule uses too, and the
-// one sentence that says which Sample dashboards were added (SampleAddedWords). A leaf but for configdoc: the store,
-// the api and the old database package (until it goes) all use it. The Sample itself (sample.json, SampleDoc) is here
-// too, in sample.go; the sample-no-private guard reads it and its two address tests here.
+// one sentence that says which Sample dashboards were added (SampleAddedWords). A leaf but for configdoc: the store
+// and the api use it. The Sample itself (sample.json, SampleDoc) is here too, in sample.go; the sample-no-private
+// guard reads it and its two address tests here.
 package sampleplace
 
 import (
@@ -94,12 +94,12 @@ func (t *SampleTaken) Taken(name, path string) (nameTaken, pathTaken bool) {
 	return t.names[strings.ToLower(strings.TrimSpace(name))], t.paths[pathKey(path)]
 }
 
-// Place is the name and address a dashboard called name at path takes beside what t holds, and records them as
+// place is the name and address a dashboard called name at path takes beside what t holds, and records them as
 // taken (the one clash rule, which PlaceSample and the store's import both use): a name or address already used (any
 // case), or an address HOPS's own pages use (configdoc.HOPSPageOf), takes the next free pair, "<name> (2)" and "<path>-2", then "<name> (3)" and "<path>-3", and so on.
 // When the address is under one of HOPS's own pages, the number goes on its first part ("/admin/x" -> "/admin-2/x"):
 // on the end it would still be under that page (phase 3.9 b12w, as the old import did).
-func (t *SampleTaken) Place(name, path string) (string, string, error) {
+func (t *SampleTaken) place(name, path string) (string, string, error) {
 	n, p, err := t.Free(name, path)
 	if err != nil {
 		return "", "", err
@@ -108,7 +108,7 @@ func (t *SampleTaken) Place(name, path string) (string, string, error) {
 	return n, p, nil
 }
 
-// Free is the pair Place gives name and path, without recording it as taken (Save as a new dashboard tries a shorter
+// Free is the pair place gives name and path, without recording it as taken (Save as a new dashboard tries a shorter
 // name with it when the numbered one is longer than a dashboard's name may be).
 func (t *SampleTaken) Free(name, path string) (string, string, error) {
 	return t.free(name, path, false)
@@ -153,13 +153,13 @@ func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, err
 		}
 		base, _ := d["name"].(string)
 		bp, _ := d["path"].(string)
-		name, path, err := taken.Place(base, bp)
+		name, path, err := taken.place(base, bp)
 		if err != nil {
 			return nil, nil, err
 		}
 		d["name"], d["path"] = name, path
 		own := map[string]bool{}
-		CollectIDs(configdoc.Obj{"dashboards": []any{d}}, own)
+		collectIDs(configdoc.Obj{"dashboards": []any{d}}, own)
 		suffix := ""
 		for i := 2; clashes(own, ids, suffix); i++ {
 			if i > 50 {
@@ -170,7 +170,7 @@ func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, err
 		if suffix != "" {
 			reID(d, suffix)
 		}
-		CollectIDs(configdoc.Obj{"dashboards": []any{d}}, ids)
+		collectIDs(configdoc.Obj{"dashboards": []any{d}}, ids)
 		taken.Order++
 		d["order"] = taken.Order
 		added = append(added, d)
@@ -197,8 +197,8 @@ func pathKey(p string) string {
 	return strings.ToLower("/" + strings.TrimLeft(strings.TrimSpace(p), "/"))
 }
 
-// CollectIDs adds every dashboard, tab, tile and folder id of doc to ids.
-func CollectIDs(doc configdoc.Obj, ids map[string]bool) {
+// collectIDs adds every dashboard, tab, tile and folder id of doc to ids.
+func collectIDs(doc configdoc.Obj, ids map[string]bool) {
 	eachIDHolder(doc, func(o configdoc.Obj) {
 		if id, ok := o["id"].(string); ok {
 			ids[id] = true
