@@ -81,3 +81,12 @@ func secretLines(s store.ImportSecrets) []string {
 	}
 	return out
 }
+
+// trunc shortens s to n runes for a message.
+func trunc(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}

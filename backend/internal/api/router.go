@@ -652,7 +652,7 @@ func (r *Router) setupRoutes() {
 	// Icon management routes
 	// The icon and picture libraries are admin-only (Task 93): an icon found for a tile is named after the
 	// tile, so a public list would name tiles on Admin only dashboards. Tiles show their pictures through
-	// the file routes below (/icons/, /backgrounds/, /presets/, /api/icons/dashboard/, /api/icons/iconify/), which stay public.
+	// the file routes below (/pictures/, /presets/, /api/icons/dashboard/, /api/icons/iconify/), which stay public.
 	// Every one of these is answered from the tables (phase 3.4, pictures_tables.go).
 	r.handle("/api/icon-categories", r.adminRead(r.categoriesList(iconRoutes), map[string]http.HandlerFunc{
 		http.MethodPost: r.categoriesList(iconRoutes),

@@ -43,14 +43,18 @@ func TestRouteTileIcon(t *testing.T) {
 		{"app:proxmox", "", "/api/icons/dashboard/proxmox.svg"},
 		{"app:../hops", "", ""},
 		{"app:", "", ""},
-		// What the icon editor stores for a detector, fingerprint or category: the tile's picture as it is.
-		{"/icons/addr-1a2b.png", "", "/icons/addr-1a2b.png"},
+		// A packaged icon's own address: the tile's picture as it is.
 		{"/api/icons/dashboard/plex.svg", "", "/api/icons/dashboard/plex.svg"},
 		// Never another site or any other path (older, unchecked data): no icon.
 		{"//tracker.example.invalid/p.png", "", ""},
 		{"/anything", "", ""},
 		{"/icons/../hops.db", "", ""},
 		{"/icons/", "", ""},
+		// Never an address of HOPS's old icons or backgrounds folders (Task 3.12 b9): every picture of yours is at
+		// /pictures/ since 3.11, and nothing HOPS stores names the old folders, so Discovery never suggests one.
+		{"/icons/addr-1a2b.png", "", ""},
+		{"/icons/router.png", "", ""},
+		{"/backgrounds/a.jpg", "", ""},
 		// A bare name is no icon: nothing names one so since the owner's ruling of 2026-12-11 (the one-off
 		// upgrade turns released data's bare names into "app:" pointers), so it never draws a guessed picture.
 		{"proxmox", "", ""},

@@ -30,8 +30,8 @@ import (
 // Everything else that carries dashboards (export, backups, Settings › Dashboards and the editor's
 // writes) needs a session already. So do the icon and picture libraries (GET /api/icons,
 // /api/icon-categories, /api/backgrounds: router.go adminRead), since an icon found for a tile is
-// named after the tile; tiles load their pictures from the public file routes (/icons/, /backgrounds/,
-// /presets/, /api/icons/dashboard/), which carry no names. A viewer's open run stream ends once its
+// named after the tile; tiles load their pictures from the public file routes (/pictures/, /presets/,
+// /api/icons/dashboard/), which carry no names. A viewer's open run stream ends once its
 // dashboard is hidden (runStillVisible).
 
 // dashboardHiddenFromViewer reports whether a caller who is not signed in must be answered as if

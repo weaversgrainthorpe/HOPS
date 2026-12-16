@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,100 +13,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// A tile's, folder's or tab's iconUrl is one of the forms HOPS writes (an
-// uploaded icon, a packaged icon, a preset), an http(s) image address or a
-// data:image; anything else is refused on import and save, naming the item.
-
-func TestIconURLProblem(t *testing.T) {
-	good := []string{
-		"",
-		"/icons/0123456789abcdef.png",
-		"/icons/my_icon-2.svg",
-		"/backgrounds/verx.png",
-		"/api/icons/dashboard/proxmox.svg",
-		"/api/icons/dashboard/home-assistant.svg",
-		"/presets/forest.jpg",
-		"https://example.com/icon.png",
-		"http://192.168.1.10:8080/favicon.ico",
-		"HTTPS://Example.com/x.png?v=2",
-		"data:image/png;base64,iVBORw0KGgo=",
-		"data:image/svg+xml;utf8,<svg/>",
-	}
-	for _, u := range good {
-		if why := iconURLProblem(u); why != "" {
-			t.Errorf("iconURLProblem(%q) = %q, want accepted", u, why)
-		}
-	}
-	bad := []string{
-		"/icons/../../../x.png",
-		"/icons/a/../b.png",
-		"/icons/sub/x.png",
-		"/backgrounds/../hops.db",
-		"/backgrounds/sub/x.png",
-		"/api/icons/../config",
-		"/api/icons/dashboard/../../x.svg",
-		"/presets/../x.jpg",
-		"/settings",
-		"icons/x.png",
-		"x.png",
-		"//tracker.example/p.gif",
-		"javascript:alert(1)",
-		"data:text/html,<b>x</b>",
-		"file:///etc/passwd",
-		"ftp://example.com/x.png",
-		"mdi:home",
-		"http://",
-		"https:///x.png",
-		"http://example.com/../x.png",
-	}
-	for _, u := range bad {
-		if why := iconURLProblem(u); why == "" {
-			t.Errorf("iconURLProblem(%q) accepted, want refused", u)
-		}
-	}
-}
-
-// Every iconUrl in the model fixtures (v2 and v3, real data) is accepted.
-func TestIconURLProblem_FixturesAccepted(t *testing.T) {
-	files, _ := filepath.Glob("../configdoc/testdata/*.json")
-	if len(files) == 0 {
-		t.Fatal("no fixtures found")
-	}
-	seen := 0
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var v any
-		if json.Unmarshal(b, &v) != nil {
-			continue
-		}
-		var walk func(any)
-		walk = func(x any) {
-			switch o := x.(type) {
-			case map[string]any:
-				if u, ok := o["iconUrl"].(string); ok {
-					seen++
-					if why := iconURLProblem(u); why != "" {
-						t.Errorf("%s: iconUrl %q refused: %s", filepath.Base(f), u, why)
-					}
-				}
-				for _, c := range o {
-					walk(c)
-				}
-			case []any:
-				for _, c := range o {
-					walk(c)
-				}
-			}
-		}
-		walk(v)
-	}
-	if seen == 0 {
-		t.Error("no iconUrl found in the fixtures")
-	}
-}
+// TestIconURLProblem and TestIconURLProblem_FixturesAccepted are deleted with iconURLProblem (Task 3.12 b9): nothing
+// called it any more. A save's picture check is the store's (an icon HOPS has or one of yours; a background HOPS has
+// or one of yours): TestSave_UnsafeIconURL, TestTablesSaveRefusesOutsidePictures and
+// TestTablesSaveRefusesOldFolderAddresses; an import's is the conversion's (the tests below).
 
 // The real-data fixtures import unchanged through the real import handler.
 func TestImport_FixturesWithIconURLsImport(t *testing.T) {

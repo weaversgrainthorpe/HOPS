@@ -35,12 +35,14 @@ const DashboardIconPrefix = "/api/icons/dashboard/"
 // RouteTileIcon routes a suggested icon into a tile's fields: a packaged
 // Dashboard Icon's pointer ("app:proxmox", how detectors name it since the
 // owner's ruling of 2026-12-11) is that icon's picture; any other name with a
-// colon ("mdi:server") stays an icon; a picture HOPS serves ("/icons/…",
-// "/api/icons/dashboard/….svg": what the old code's icon and background
-// categories store) is the tile's picture as it is. Anything else, a bare name
-// ("proxmox") included, gives neither: no icon is named that way any more (the
-// one-off upgrade turns released data's bare names into "app:" pointers). At
-// most one of the two is set; "" gives neither.
+// colon ("mdi:server", "yours:12") stays an icon; a packaged Dashboard Icon's
+// own address ("/api/icons/dashboard/….svg") is the tile's picture as it is.
+// Anything else gives neither: a bare name ("proxmox": no icon is named that
+// way any more, the one-off upgrade turns released data's bare names into
+// "app:" pointers) and an address of HOPS's old icons or backgrounds folders
+// ("/icons/…": nothing HOPS stores names those since 3.11, when every picture
+// of yours moved to /pictures/). At most one of the two is set; "" gives
+// neither.
 func RouteTileIcon(icon string) (iconName, iconURL string) {
 	switch {
 	case icon == "":
@@ -64,16 +66,11 @@ func RouteTileIcon(icon string) (iconName, iconURL string) {
 	}
 }
 
-// IsServedIconPath reports whether p is a picture HOPS serves as an icon: an
-// icon library picture (/icons/<file>) or a packaged Dashboard Icons picture
-// (/api/icons/dashboard/<file>), one plain file name, no "..".
+// IsServedIconPath reports whether p is a packaged Dashboard Icons picture HOPS
+// serves (/api/icons/dashboard/<file>), one plain file name, no "..".
 func IsServedIconPath(p string) bool {
-	for _, prefix := range []string{"/icons/", DashboardIconPrefix} {
-		if rest, ok := strings.CutPrefix(p, prefix); ok {
-			return rest != "" && !strings.ContainsAny(rest, "/\\") && !strings.Contains(rest, "..")
-		}
-	}
-	return false
+	rest, ok := strings.CutPrefix(p, DashboardIconPrefix)
+	return ok && rest != "" && !strings.ContainsAny(rest, "/\\") && !strings.Contains(rest, "..")
 }
 
 // NormaliseIcon is how an icon of the old code's icon and background categories

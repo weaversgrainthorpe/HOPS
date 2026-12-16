@@ -48,10 +48,11 @@ func iconPointer(s string) (string, bool, error) {
 	return s, known, nil
 }
 
-// yourPicture: an old icon text naming a picture of yours in the old icons folder.
+// yourPicture: an old icon text naming a picture of yours in a release's icons folder ("/icons/<file>": one plain
+// file name, no "..").
 func yourPicture(s string) bool {
-	s = strings.TrimSpace(s)
-	return strings.HasPrefix(s, "/icons/") && discovery.IsServedIconPath(s)
+	rest, ok := strings.CutPrefix(strings.TrimSpace(s), "/icons/")
+	return ok && rest != "" && !strings.ContainsAny(rest, "/\\") && !strings.Contains(rest, "..")
 }
 
 // handedOn: an old icon text phase 2.3 brings in: a picture of yours, or one at another website (copied in
@@ -123,7 +124,7 @@ func (c *oldConv) icons() error {
 		switch {
 		case !r.yes("is_preset") && img != "":
 			c.out.YourIconPictures = append(c.out.YourIconPictures, OldIconPicture{Name: name,
-				Category: c.categoryOf(cat), Address: img, Colour: colour, AddedBy: oldPictureOrigin(id)})
+				Category: c.categoryOf(cat), Address: img, Colour: colour, AddedBy: AddedByUpload})
 		case r.yes("is_preset") && img != "":
 			if err := c.presetAppIcon(r, id, name, icon, colour, img, cat); err != nil {
 				return err

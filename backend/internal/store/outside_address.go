@@ -36,7 +36,7 @@ func startsHostLike(c string) bool {
 // IsOutsidePicture reports whether a stored picture address (an iconUrl, a background picture, the icon library's or
 // the backgrounds list's picture) points outside HOPS: one written with a scheme (http:, HTTPS:, https:host, ftp:,
 // javascript:, …) other than a picture inside the page (data:image/…), or one that starts like a host. A path on
-// HOPS ("/icons/…", or a relative one a browser reads on HOPS) isn't. An unrecognised outside form counts as outside:
+// HOPS ("/pictures/…", a release's "/icons/…", or a relative one a browser reads on HOPS) isn't. An unrecognised outside form counts as outside:
 // removed and listed, never ignored.
 func IsOutsidePicture(s string) bool {
 	c := CleanAddr(s)
