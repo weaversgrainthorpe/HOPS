@@ -133,7 +133,7 @@ type started struct {
 func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fetch) (started, error) {
 	path := store.LiveDBPath(dir)
 	var st started
-	db, err := database.Open(path)
+	db, err := sqlitefile.Open(path)
 	if err != nil {
 		return st, err
 	}
