@@ -56,7 +56,7 @@ func TestStampAndParse(t *testing.T) {
 	}
 	for in, want := range map[string]string{
 		"2026-11-25 04:20:57":                       "2026-11-25T04:20:57Z", // SQLite's own, unmarked UTC
-		"2026-11-25T04:20:57Z":                      "2026-11-25T04:20:57Z", // SQLNow
+		"2026-11-25T04:20:57Z":                      "2026-11-25T04:20:57Z", // Stamp
 		"2026-11-25T15:20:57+11:00":                 "2026-11-25T04:20:57Z",
 		"2026-11-25 15:20:57.5 +1100 AEDT m=+0.001": "2026-11-25T04:20:57Z", // an older HOPS's Go time, in its server's zone
 		"2026-11-25 04:20:57+00:00":                 "2026-11-25T04:20:57Z",

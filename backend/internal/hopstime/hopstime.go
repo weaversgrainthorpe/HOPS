@@ -1,7 +1,8 @@
 // Package hopstime is HOPS's one time zone (TENETS.md tenet 13): the ONE place the Go code makes,
 // stores, sends and words a moment.
 //
-//   - A moment is stored and sent as UTC, marked with a Z (RFC 3339): Stamp, SQLNow.
+//   - A moment is stored as whole milliseconds since 1970 UTC (the store's own clock) and sent as UTC,
+//     marked with a Z (RFC 3339): Stamp.
 //   - A stored moment is read back in either form HOPS has written: the RFC 3339 one and SQLite's
 //     older unmarked "2006-01-02 15:04:05", which is UTC (Parse, SentText).
 //   - The HOPS time zone (Settings › Global settings › Time zone; filled in from the computer HOPS
@@ -34,14 +35,6 @@ func init() {
 	time.Local = time.UTC
 }
 
-// SQLNow is the one way SQL writes "now": UTC, RFC 3339 with a Z ("2026-11-25T04:20:57Z").
-// SQLite's datetime('now') and CURRENT_TIMESTAMP write UTC with no marker, which a browser reads as
-// its own local time; they are never used (the `one-time-zone` guard refuses them).
-const SQLNow = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
-
-// SQLNowDefault is SQLNow as a column's DEFAULT (an expression must be in brackets there).
-const SQLNowDefault = "(" + SQLNow + ")"
-
 // Stamp is a moment as HOPS stores and sends it: RFC 3339 in UTC, ending in Z. A zero moment is "".
 func Stamp(t time.Time) string {
 	if t.IsZero() {
@@ -57,16 +50,6 @@ func StampNano(t time.Time) string {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339Nano)
-}
-
-// StampFixed is a moment for a column compared as text in SQL (expires_at > ?): UTC, always nine
-// fraction digits, so text order is time order ("…57.500000000Z" > "…57.000000000Z"). RFC3339Nano drops
-// trailing zeros, and "…57.5Z" would sort before "…57Z". A zero moment is "".
-func StampFixed(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	return t.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
 // StampMilli is Stamp to the millisecond, for log lines ("2026-11-25T04:20:57.123Z").
