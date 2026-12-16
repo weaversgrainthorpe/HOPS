@@ -45,6 +45,9 @@ type UpgradeOutcome struct {
 	Notices []store.NewNotice
 	// RestoreJournalLeft: why a restore's journal couldn't be removed ("" when it was): shown while it lasts.
 	RestoreJournalLeft string
+	// SlowSavingFolder: the data folder, when SQLite wouldn't take its fast way of saving (WAL) there at this start (a
+	// network share, say): the admin is told for the run (slowSavingNotice); "" when it did.
+	SlowSavingFolder string
 	// Reported: this start made a report: it converted older data (the upgrade's report) or applied a restore (the
 	// restore's report). The check at start is then a line of that report (reportOrWaitStartCheck; review 3.6d D3:
 	// decided by this start, never by a report that has no file yet, which an earlier start may have left).

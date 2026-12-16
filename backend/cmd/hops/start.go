@@ -129,12 +129,15 @@ type started struct {
 	Unsafe *safemode.UnsafeStartError
 }
 
+// openLiveDB opens hops.db and says whether SQLite took WAL (sqlitefile.OpenNoting); a test fakes its answer.
+var openLiveDB = sqlitefile.OpenNoting
+
 // startIn is the start in dir, for running at now. err: hops.db can't be opened (main stops, as for any database that
 // can't be opened).
 func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fetch) (started, error) {
 	path := store.LiveDBPath(dir)
 	var st started
-	db, err := sqlitefile.Open(path)
+	db, wal, err := openLiveDB(path)
 	if err != nil {
 		return st, err
 	}
@@ -156,6 +159,10 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 		return st, nil
 	}
 	st.Outcome = upgradeAtStart(ctx, db, dir, running, safetyBackupFor(db, path, running), fetch, now)
+	if !wal {
+		// A fact of this start (3.1 said it too): the admin is told while it lasts; a later start that gets WAL says nothing.
+		st.Outcome.SlowSavingFolder = filepath.Dir(path)
+	}
 	if st.Outcome.Failed && form != store.FormNew {
 		// The upgrade of older data was rejected, so the data is still in its older form, with no settings this HOPS
 		// can start on: the start ends here, on the page, in the upgrade's own words (review R26-1: never "HOPS couldn't

@@ -43,17 +43,25 @@ func URI(path, query string) (string, error) {
 // rows overwritten (secure_delete), synchronous NORMAL, and one connection (SQLite works best with one writer).
 // A path is opened as an escaped file: address (URI); ":memory:" and a "file:" address are used as given.
 func Open(dbPath string) (*sql.DB, error) {
+	db, _, err := OpenNoting(dbPath)
+	return db, err
+}
+
+// OpenNoting is Open, and says whether SQLite took WAL for a file at a path (wal false: it stayed on a slower way of
+// saving, as on a network share without shared memory), for the start, which tells the admin. Never fatal.
+// ":memory:" and a "file:" address have nothing to tell (wal true).
+func OpenNoting(dbPath string) (db *sql.DB, wal bool, err error) {
 	dsn := dbPath
 	if dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
 		u, err := URI(dbPath, "")
 		if err != nil {
-			return nil, fmt.Errorf("failed to open database: %w", err)
+			return nil, false, fmt.Errorf("failed to open database: %w", err)
 		}
 		dsn = u
 	}
-	db, err := sql.Open("sqlite", dsn)
+	db, err = sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open database: %w", err)
+		return nil, false, fmt.Errorf("failed to open database: %w", err)
 	}
 
 	// Test connection with a timeout to fail fast if database is unreachable
@@ -61,31 +69,33 @@ func Open(dbPath string) (*sql.DB, error) {
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
 		db.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
-		return nil, fmt.Errorf("failed to ping database: %w", err)
+		return nil, false, fmt.Errorf("failed to ping database: %w", err)
 	}
 
 	// Enable foreign key enforcement (SQLite disables this by default)
 	if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
-		return nil, fmt.Errorf("failed to enable foreign keys: %w", err)
+		return nil, false, fmt.Errorf("failed to enable foreign keys: %w", err)
 	}
 
 	// Enable WAL mode for better concurrency (allows concurrent reads during writes)
 	// The pragma answers with the mode SQLite really uses: it can stay on
 	// another one (a network share without shared memory), which is slower and
-	// can lock readers out. Never fatal; logged.
+	// can lock readers out. Never fatal: logged, and said to the admin (OpenNoting's wal; the start's notice).
 	var mode string
 	if err := db.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode); err != nil {
-		return nil, fmt.Errorf("failed to set WAL mode: %w", err)
+		return nil, false, fmt.Errorf("failed to set WAL mode: %w", err)
 	}
+	wal = true
 	if dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
 		if w := journalModeWarning(mode, dbPath); w != "" {
 			slog.Warn(w, "component", "database", "journal_mode", mode)
+			wal = false
 		}
 	}
 
 	// Set busy timeout to wait up to 5 seconds if database is locked
 	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
-		return nil, fmt.Errorf("failed to set busy timeout: %w", err)
+		return nil, false, fmt.Errorf("failed to set busy timeout: %w", err)
 	}
 
 	// Deleted rows are overwritten with zeros, never left readable in free
@@ -93,19 +103,19 @@ func Open(dbPath string) (*sql.DB, error) {
 	// the start, so no write made earlier leaves a copy behind when a row
 	// moves. The pool has one connection (below), so this holds for every write.
 	if _, err := db.Exec("PRAGMA secure_delete=ON"); err != nil {
-		return nil, fmt.Errorf("failed to turn on secure delete: %w", err)
+		return nil, false, fmt.Errorf("failed to turn on secure delete: %w", err)
 	}
 
 	// Set synchronous mode to NORMAL for better performance with WAL
 	if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
-		return nil, fmt.Errorf("failed to set synchronous mode: %w", err)
+		return nil, false, fmt.Errorf("failed to set synchronous mode: %w", err)
 	}
 
 	// Set connection pool settings - SQLite works best with single writer
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	return db, nil
+	return db, wal, nil
 }
 
 // journalModeWarning says what is wrong when SQLite did not switch to WAL, or "" when it did. mode is what PRAGMA

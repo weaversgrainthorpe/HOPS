@@ -133,6 +133,9 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 	if n, ok := r.journalLeftNotice(); ok {
 		out = append(out, n)
 	}
+	if n, ok := r.slowSavingNotice(); ok {
+		out = append(out, n)
+	}
 	out = append(out, r.backupNotices(true)...)
 	if n, ok := r.cleanupWaitUnreadNotice(now); ok {
 		out = append(out, n)
@@ -190,6 +193,21 @@ func (r *Router) journalLeftNotice() (notice, bool) {
 	return notice{ID: "restore-journal-left", Level: "warning", Sticky: true, Link: logsPageLink,
 		Text: "HOPS couldn't tidy up after the last restore. A new restore may be refused until it can; HOPS tries " +
 			"again before the next restore and at each start. " + plainerr.LogsHaveReason + "."}, true
+}
+
+// slowSavingNotice: at this start SQLite wouldn't take its fast way of saving (WAL) in the data folder, which happens
+// on a network share (3.1 said it as "journal mode … instead of WAL"; its meaning kept, its words plain: controller
+// ruling, 2026-12-16). A fact of the start, so it lasts for the run and a later start that gets WAL says nothing. Not
+// dismissible: dismissing it would change nothing.
+func (r *Router) slowSavingNotice() (notice, bool) {
+	if r.upgrade.SlowSavingFolder == "" {
+		return notice{}, false
+	}
+	return notice{ID: "data-folder-slow-saving", Level: "warning", Sticky: true,
+		Text: "HOPS is running slower than it should: its data folder (" + r.upgrade.SlowSavingFolder + ") doesn't allow " +
+			"the fast way of saving, which usually means it is on a network share, so pages can wait while HOPS saves. " +
+			"Nothing is lost. To fix it: stop HOPS, move the data folder to a disk in this computer, then start HOPS with " +
+			"--data and the folder's new place."}, true
 }
 
 // cleanupWaitUnreadNotice: HOPS couldn't read whether an upgrade's one-day wait applies, so the automatic clean-ups
