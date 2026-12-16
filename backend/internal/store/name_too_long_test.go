@@ -29,7 +29,7 @@ func longNamed(t *testing.T, docFile, dash, tab string) configdoc.Obj {
 }
 
 func TestUpgradeKeepsANameTooLongAndSaysSo(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	dash := strings.Repeat("Living room lights ", 12) + "and the rest" // 240 characters
 	tab := strings.Repeat("é", 230)
 	if utf8.RuneCountInString(dash) <= MaxDashboardNameRunes || utf8.RuneCountInString(tab) <= MaxDashboardNameRunes {
@@ -79,7 +79,7 @@ func TestUpgradeKeepsANameTooLongAndSaysSo(t *testing.T) {
 
 // A name that fits, 200 characters exactly, is not listed.
 func TestUpgradeNameOfTheMostAllowedIsNotListed(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	r := upgradeReleases[0]
 	in := oldInstall(t, r.file, "")
 	doc := longNamed(t, r.doc, strings.Repeat("d", MaxDashboardNameRunes), strings.Repeat("é", MaxDashboardNameRunes))

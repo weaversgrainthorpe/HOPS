@@ -244,7 +244,7 @@ func TestARestoreDropsAnyUpgradeReport(t *testing.T) {
 // Batch-2 review W3, W4: an outside picture that couldn't be copied says why in one wording, in the lists and on
 // the dashboards alike; one spelling per reason; what shows now in its own column, never in reason or new_value.
 func TestOneWordingAndOneReasonList(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "3.2-dev", "")
 	const lost = "https://fail.example.com/lost.png"
 	execScript(t, in.db, `UPDATE icons SET image_url = '`+lost+`' WHERE id = 'upload-2'`)
@@ -299,7 +299,7 @@ func TestDashboardOverridesUseTheSettingsLabels(t *testing.T) {
 // Batch-2 review W5: an icon category and a background category are converted by the one rule, so the same old
 // icon gives the same line in both (here an address in HOPS's icons folder that isn't a picture HOPS served).
 func TestOneCategoryConversion(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json",
 		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('mine', 'Mine', '/icons/sub/x.png', 30, 0)`)
 	in.putJSON("backgrounds.json", map[string]any{"categories": []any{map[string]any{"id": "trips", "name": "Trips",

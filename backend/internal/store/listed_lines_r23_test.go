@@ -211,7 +211,7 @@ func TestAnAppliedRestoreLogsEachMissingPictureOnce(t *testing.T) {
 
 // The lines made after the upgrade's commit are logged once each, as the upgrade's.
 func TestTheUpgradesAfterCommitLinesAreLoggedOnce(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	records := logRecords(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	locked := in.path("attic/icons/" + fingerprint(oldVer))
@@ -239,7 +239,7 @@ func TestTheUpgradesAfterCommitLinesAreLoggedOnce(t *testing.T) {
 
 // The tidy-up at a start logs each of its lines once, as the tidy-up's.
 func TestTheTidyUpLinesAreLoggedOnce(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.mustUpgrade()
 	in.put(outsideTempPrefix+"456/inside", []byte("x")) // a folder, which can't be removed as a file

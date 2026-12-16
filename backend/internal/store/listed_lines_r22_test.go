@@ -58,7 +58,7 @@ func logRecords(t *testing.T) func() []map[string]any {
 // The upgrade writes each line of its list to HOPS's log once, with its technical side (what Details showed), when
 // it makes the change: the screen drops Details, the log keeps them.
 func TestEachListedLineIsLoggedWithItsDetail(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	records := logRecords(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
 	in.mustUpgrade()

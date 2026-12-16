@@ -14,7 +14,7 @@ import (
 // commit an earlier try's copy that nothing uses (no row) is removed, never left for Check database to find. The
 // admin's own file stays, listed.
 func TestUpgradePicturesFolderEarlierCopies(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	unused := pngBytes("an earlier try's copy nothing uses now")
 	damagedUnused := fingerprint(pngBytes("never used")) + ".png"
@@ -48,7 +48,7 @@ func TestUpgradePicturesFolderEarlierCopies(t *testing.T) {
 
 // N2: an earlier try's copy that can't be removed is listed, never left quietly.
 func TestUpgradeEarlierCopyNotRemovedIsListed(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	unused := pngBytes("an earlier try's copy nothing uses now")
 	name := fingerprint(unused) + ".png"
@@ -111,7 +111,7 @@ func TestBuiltInMissingNamedBySet(t *testing.T) {
 // N4: a resumed tidy (a start stopped after the commit) never removes a non-picture file it can't be sure of
 // unsaid: one added by hand in the old icons folder is left where it is and listed.
 func TestResumedTidyListsNonPictureFiles(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	upgradeStepForTest = func(s string, _ querier) error {
 		if s == stepCommit {
@@ -150,7 +150,7 @@ func TestResumedTidyListsNonPictureFiles(t *testing.T) {
 
 // N5: a file that appeared after HOPS read the folder is said as appearing, not as changing.
 func TestUpgradeFileAppearedSinceReading(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	upgradeStepForTest = func(s string, _ querier) error {
 		if s == stepCommit {
@@ -180,7 +180,7 @@ func TestUpgradeFileAppearedSinceReading(t *testing.T) {
 // recorded) removes the earlier try's copy nothing uses, as the first start would have, before giving the space
 // back; a copy HOPS keeps stays.
 func TestResumedTidyRemovesUnusedEarlierCopies(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	unused := pngBytes("an earlier try's copy nothing uses now")
 	name := fingerprint(unused) + ".png"

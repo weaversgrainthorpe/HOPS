@@ -50,7 +50,7 @@ const bothAdded = `Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of 
 	`which only you see when signed in. To change or delete them: Settings › Dashboards. Nothing else to do`
 
 func TestTheUpgradeAddsTheSampleOnce(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	ctx := context.Background()
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.mustUpgrade()
@@ -88,7 +88,7 @@ func TestTheUpgradeAddsTheSampleOnce(t *testing.T) {
 // Names and addresses taken: the existing next-free rule gives "Sample 3.2 (2)" at /sample-3-2-2, and the one line says
 // why (owner, 2026-12-09: the clash rule kept, its words adjusted).
 func TestTheSampleIsAddedBesideDashboardsWithItsNames(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	ctx := context.Background()
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.mustUpgrade()
@@ -133,7 +133,7 @@ func TestTheSampleLineForms(t *testing.T) {
 // Data a 3.2 build made already has the Sample (a fresh install is seeded with it; a 3.2 build added it once at its
 // first start), and a new install's tables have no upgrade: nothing is due, nothing is added.
 func TestNoSampleIsAddedWhenNoneIsDue(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	ctx := context.Background()
 	in := oldInstall(t, "3.2-dev", "configdoc/testdata/v3_full_fields.json")
 	in.mustUpgrade()
@@ -148,7 +148,7 @@ func TestNoSampleIsAddedWhenNoneIsDue(t *testing.T) {
 
 // A failure adds nothing (no dashboard, no record, no notice), says why, and the next start tries again.
 func TestASampleThatCantBeAddedIsTriedAgain(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	ctx := context.Background()
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.mustUpgrade()
@@ -172,7 +172,7 @@ func TestASampleThatCantBeAddedIsTriedAgain(t *testing.T) {
 // backup made before 3.2: the first start on that data adds them again"). Today's data had the Sample added and
 // deleted; a restore of a 3.1 backup converts it, so the first start on the restored data adds both once, and says so.
 func TestRestoringABackupFromBefore32AddsTheSampleAgain(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	f := newBackupFixture(t)
 	ctx := context.Background()
 	// Today's data: the Sample was added once, then deleted by the admin.

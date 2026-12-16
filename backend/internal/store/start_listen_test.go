@@ -16,7 +16,7 @@ func TestSavedListenIsWhereHOPSWillListen(t *testing.T) {
 	for _, rel := range []string{"v2.2.1", "v3.0.1", "v3.1.0", "3.2-dev"} {
 		for _, raw := range []string{"18094", "8080", "70000", "not a port"} {
 			t.Run(rel+" "+raw, func(t *testing.T) {
-				shortBudget(t)
+				testClock(t)
 				doc := "configdoc/testdata/v2_basic.v31.json"
 				if rel == "v2.2.1" {
 					doc = "configdoc/testdata/v2_basic.json"
@@ -73,7 +73,7 @@ func TestSavedListenWithNoSettingsTableIsTheDefault(t *testing.T) {
 	ctx := context.Background()
 	for _, rel := range []string{"v2.2.1", "v3.1.0"} {
 		t.Run(rel, func(t *testing.T) {
-			shortBudget(t)
+			testClock(t)
 			doc := "configdoc/testdata/v2_basic.v31.json"
 			if rel == "v2.2.1" {
 				doc = "configdoc/testdata/v2_basic.json"

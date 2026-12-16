@@ -95,7 +95,7 @@ func TestARolledBackCarryLogsNoNoticeDetail(t *testing.T) {
 // An older HOPS's backup notices that the upgrade carries (a restore that failed, one that was undone) keep its old
 // sentence only in HOPS's log, written once after the upgrade's commit.
 func TestTheUpgradesCarriedNoticesAreLoggedOnce(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	records := logRecords(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.putJSON("backups/.notices.json", map[string]any{
@@ -113,7 +113,7 @@ func TestTheUpgradesCarriedNoticesAreLoggedOnce(t *testing.T) {
 
 // An upgrade that fails keeps none of the notices it carried, so none is logged.
 func TestAFailedUpgradeLogsNoCarriedNotice(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	records := logRecords(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.putJSON("backups/.notices.json", map[string]any{

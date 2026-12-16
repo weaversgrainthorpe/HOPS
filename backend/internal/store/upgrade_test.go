@@ -603,7 +603,7 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 // Each released form, end to end: converted after one safety backup, exactly the new schema, every line
 // listed, the old files gone as promised, the unknown ones left; a second start does nothing at all.
 func TestUpgradeEachRelease(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	for _, r := range upgradeReleases {
 		t.Run(r.file, func(t *testing.T) {
 			in := oldInstall(t, r.file, r.doc)
@@ -645,7 +645,7 @@ func TestUpgradeEachRelease(t *testing.T) {
 // same transaction, so the first automatic clean-up waits a day after it; data with no older backup settings (a
 // new install, HOPS 2) records nothing, so its clean-ups don't wait.
 func TestUpgradeRecordsTheFirstCleanUpsWait(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	ctx := context.Background()
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.mustUpgrade()
@@ -671,7 +671,7 @@ func TestUpgradeRecordsTheFirstCleanUpsWait(t *testing.T) {
 // Old data with no admin HOPS can keep: the upgrade makes the fresh install's admin, in the same transaction,
 // and says so (F7d).
 func TestUpgradeMakesTheFreshAdmin(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json", `DELETE FROM users`)
 	in.mustUpgrade()
 	a, err := ReadAdmin(context.Background(), in.db)
@@ -779,7 +779,7 @@ func TestUpgradeRefusesNewerData(t *testing.T) {
 // A stop (a failure, or a power cut) at each step: afterwards the database is wholly old or wholly new, never a
 // mix; the next start completes; the outside pictures are never fetched a third time.
 func TestUpgradeStopAtEachStep(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	before := []string{stepFound, stepBackedUp, stepRead, stepCopied, stepReplaced, stepSaved, stepWritten}
 	after := []string{stepCommit, stepChecked, stepRemoved, stepVacuumed}
 	for _, step := range append(append([]string(nil), before...), after...) {
@@ -852,7 +852,7 @@ func TestUpgradeStopAtEachStep(t *testing.T) {
 
 // A third start after two stopped tries never fetches: the outside picture is removed and listed.
 func TestUpgradeNeverAThirdFetch(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	upgradeStepForTest = func(s string, _ querier) error {
 		if s == stepWritten {
@@ -882,7 +882,7 @@ func TestUpgradeNeverAThirdFetch(t *testing.T) {
 // A failure seen only at the outer commit says what it is: the converted data couldn't be saved, never
 // "couldn't add the picture" (phase 2.1 review).
 func TestUpgradeCommitFailureWords(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	db := dumpDB(t, in.db)
 	upgradeStepForTest = func(s string, q querier) error {
@@ -911,7 +911,7 @@ func TestUpgradeCommitFailureWords(t *testing.T) {
 // After the commit, an old file that can't be removed: HOPS runs on the new data, the file is listed for the
 // admin (a line of the listing, not only a log), and it is never read again.
 func TestUpgradeOldFileNotRemoved(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	locked := in.path("attic/icons/" + fingerprint(oldVer))
 	removeForTest = func(p string) error {
@@ -950,7 +950,7 @@ func TestUpgradeOldFileNotRemoved(t *testing.T) {
 // After the commit, a planned copy whose file is missing or changed: its old file is kept, nothing of it is
 // removed, and it is listed; everything else goes.
 func TestUpgradeCopyMissingKeepsTheOldFile(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	for _, how := range []string{"missing", "changed"} {
 		t.Run(how, func(t *testing.T) {
 			in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
@@ -984,7 +984,7 @@ func TestUpgradeCopyMissingKeepsTheOldFile(t *testing.T) {
 
 // Disk full at VACUUM: skipped, said, and HOPS runs on the new data as normal.
 func TestUpgradeVacuumDiskFull(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	vacuumForTest = func() error { return errors.New("database or disk is full (13)") }
 	t.Cleanup(func() { vacuumForTest = nil })
@@ -1001,7 +1001,7 @@ func TestUpgradeVacuumDiskFull(t *testing.T) {
 // Every start on the new form removes the one-time copy's leftover temporary files, and says when one can't be
 // removed (review 2, N3).
 func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.mustUpgrade()
 	in.put(outsideTempPrefix+"123", pngBytes("half"))
@@ -1038,7 +1038,7 @@ func TestUpgradeNewFormRemovesCopyLeftovers(t *testing.T) {
 // The safety backup a stopped start took before is read too (this release's own form: UTC, compressed), so a
 // re-run never leaves it off Settings › Backups.
 func TestUpgradeKeepsAnEarlierSafetyBackup(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	const earlier = "hops-backup-2026-11-28_23-00-00Z_pre-upgrade-to-3.2.0.db.gz"
 	in.put("backups/"+earlier, anOldBackup(t, "v3.1.0", "an earlier try", true))
@@ -1060,7 +1060,7 @@ func TestUpgradeKilledAtEachStep(t *testing.T) {
 	if v := os.Getenv(killChild); v != "" {
 		step, dir, _ := strings.Cut(v, " ")
 		in := &oldInst{t: t, dir: dir, db: openIn(t, dir), fetch: &fakeFetch{}, fetchLog: filepath.Join(filepath.Dir(dir), "fetches")}
-		shortBudget(t)
+		testClock(t)
 		upgradeStepForTest = func(s string, _ querier) error {
 			if s == step {
 				os.Exit(7) // killed: nothing after this runs
@@ -1071,7 +1071,7 @@ func TestUpgradeKilledAtEachStep(t *testing.T) {
 		t.Fatalf("the upgrade went past %s: %v", step, err)
 		return
 	}
-	shortBudget(t)
+	testClock(t)
 	for _, step := range []string{stepBackedUp, stepCopied, stepReplaced, stepWritten, stepCommit, stepChecked} {
 		t.Run(step, func(t *testing.T) {
 			in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
@@ -1112,7 +1112,7 @@ func TestUpgradeKilledAtEachStep(t *testing.T) {
 // Once the upgrade's own tidy has run to its end, a later start never touches a folder of an old name made
 // afterwards (an icons folder put there by hand, say).
 func TestUpgradeLaterStartsLeaveNewFoldersAlone(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.mustUpgrade()
 	in.put("icons/mine-later.png", pngBytes("put here later"))
@@ -1128,7 +1128,7 @@ func TestUpgradeLaterStartsLeaveNewFoldersAlone(t *testing.T) {
 // A start stopped after the old files went but before VACUUM: the next start gives the space back (once), with
 // the same disk-room rule, said when the disk hasn't room.
 func TestUpgradeResumeGivesTheSpaceBack(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	for _, full := range []bool{false, true} {
 		t.Run(map[bool]string{false: "room", true: "disk-full"}[full], func(t *testing.T) {
 			in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
@@ -1188,7 +1188,7 @@ func TestUpgradeResumeGivesTheSpaceBack(t *testing.T) {
 // left where it is; a copy an earlier try left (its bytes match its name) is used again; a file under a
 // picture's name whose bytes aren't that picture's is written again by the door (review 1, #5a).
 func TestUpgradeLeavesTheAdminsPicturesFolderAlone(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.put("pictures/holiday.jpg", jpegBytes("the admin's own holiday"))
 	in.put("pictures/"+fingerprint(beachBg)+".jpg", beachBg)               // an earlier try's copy
@@ -1227,7 +1227,7 @@ func TestUpgradeNeedsAReleaseNumber(t *testing.T) {
 		}
 	}
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
-	shortBudget(t)
+	testClock(t)
 	if _, err := Upgrade(context.Background(), in.db, in.dir, "3.2.0-dev.4", in.safety, in.fetches, oldNow); err != nil {
 		t.Fatal(err)
 	}
@@ -1238,7 +1238,7 @@ func TestUpgradeNeedsAReleaseNumber(t *testing.T) {
 // Review 1, #5b, #5c: the conversion's own check and the key check each stop an upgrade that would lose or break
 // something, said as what it is, never as the commit's failure.
 func TestUpgradeChecksStopABadConversion(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	for name, c := range map[string]struct {
 		step, sql string
 	}{
@@ -1271,7 +1271,7 @@ func TestUpgradeChecksStopABadConversion(t *testing.T) {
 
 // Review 1, #5e, #10: a later start stopped after its tidy and before recording it does it all again next time.
 func TestUpgradeResumeIsRecordedOnlyWhenDone(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	vacuums := 0
 	vacuumForTest = func() error { vacuums++; return nil }
@@ -1303,7 +1303,7 @@ func TestUpgradeResumeIsRecordedOnlyWhenDone(t *testing.T) {
 
 // Review 1, #11: on the new form, newer data is checked first: nothing is touched, not even an unfinished tidy.
 func TestUpgradeLeavesNewerDataAlone(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	upgradeStepForTest = func(s string, _ querier) error {
 		if s == stepCommit {
@@ -1328,7 +1328,7 @@ func TestUpgradeLeavesNewerDataAlone(t *testing.T) {
 // Review 1, #12, #17: a file that changed or appeared after HOPS read the folder is kept and listed, never removed
 // unseen; the record of an empty backup file goes with the other old records.
 func TestUpgradeKeepsFilesThatChangedSinceReading(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	const empty = "hops-backup-2026-01-06_03-04-05_startup.db"
 	in.put("backups/"+empty, nil)
@@ -1370,7 +1370,7 @@ func TestListingValueOutOfFormIsRefused(t *testing.T) {
 
 // Design §5.4 and review 1, #18: every converter fixture, end to end through the upgrade, with its release's schema.
 func TestUpgradeEveryFixture(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	for _, name := range convertFixtures {
 		t.Run(filepath.Base(name), func(t *testing.T) {
 			doc := rawFixture(t, name)
@@ -1392,7 +1392,7 @@ func TestUpgradeEveryFixture(t *testing.T) {
 // Batch-2 review, W1: a background on a picture Discovery found (an /icons/found-… file) comes in as an upload,
 // in the dashboards as in the backgrounds list: one origin rule, never a refused upgrade.
 func TestUpgradeBackgroundOnAFoundPicture(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "3.2-dev", "")
 	found := pngBytes("found by Discovery")
 	in.put("icons/found-x.png", found)

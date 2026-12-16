@@ -10,7 +10,7 @@ import (
 // says so, with where to rename it. Every list: icon categories and background categories here; Discovery's carry
 // none of yours from an older release.
 func TestNoTwoCategoriesShareANameAfterTheUpgrade(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json",
 		// "Other apps" is a built-in icon category since 3.2; "Other apps 3.1" is already one of yours, so the clash
 		// becomes "Other apps 3.1 (2)".
@@ -59,7 +59,7 @@ func TestNoTwoCategoriesShareANameAfterTheUpgrade(t *testing.T) {
 // but it is HOPS 2's, so a HOPS 2 category is "<name> (HOPS 2)", never a 2.x release it may not have been (review 3.6c
 // list, L14; controller, 2026-12-06, Q2).
 func TestACategoryFromHOPS2IsRenamedForItsRelease(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v2.2.1", "configdoc/testdata/v2_basic.json")
 	in.putJSON("backgrounds.json", map[string]any{
 		"categories": []any{map[string]any{"id": "mine", "name": "Network"}, map[string]any{"id": "trips-1", "name": "Trips"},

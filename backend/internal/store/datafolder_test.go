@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -704,17 +705,29 @@ func tempCopies(t *testing.T, dir string) []string {
 	return m
 }
 
-func shortBudget(t *testing.T) {
+// neverAnswers: fakeFetch's site at address never answers in time ("slow" waits for the time to run out, "stuck"
+// ignores it).
+func neverAnswers(address string) bool {
+	return strings.Contains(address, "slow") || strings.Contains(address, "stuck")
+}
+
+// testClock sets the copy's clock for the test (outsideTimeUp): a kind's time is up exactly when every address still
+// waited on is a site that never answers, so each site that answers gets its own outcome however slow the machine
+// is (a loaded machine once ran out of a 300 ms time while copying sites that had answered), and one that never
+// answers is out of time.
+func testClock(t *testing.T) {
 	t.Helper()
-	was := outsideBudget
-	outsideBudget = 300 * time.Millisecond
-	t.Cleanup(func() { outsideBudget = was })
+	was := outsideTimeUp
+	outsideTimeUp = func(waiting []string) bool {
+		return !slices.ContainsFunc(waiting, func(a string) bool { return !neverAnswers(a) })
+	}
+	t.Cleanup(func() { outsideTimeUp = was })
 }
 
 // The try is recorded before anything is fetched; a second try is allowed (its first result couldn't be
 // saved); a third never fetches, and every picture is said not copied.
 func TestOutsideCopiedOnceAndNeverAThirdTime(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	old := openTest(t)
 	ctx := context.Background()
 	f := &fakeFetch{}
@@ -783,7 +796,7 @@ func TestOutsideTryNotRecordedFetchesNothing(t *testing.T) {
 // using it, the dashboards); one copied in is a picture of yours from an address; one of HOPS's own Dashboard
 // Icons written as an address is never fetched.
 func TestDataFolderOutsidePictures(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	o := newOldFolder(t)
 	const bad, good, bg = "https://fail.example.com/a.png", "https://ok.example.com/b.png", "https://ok.example.com/sky.jpg"
 	const onlyDoc = "https://fail.example.com/only-doc.png" // used only by a dashboard: its reason comes from the try
@@ -850,7 +863,7 @@ var damagedPNG = append([]byte("\x89PNG\r\n\x1a\n"), []byte("this is not the res
 // a damaged one is removed and listed, with its old address kept on Removed pictures, wherever it was used (a tile's
 // icon, an icon of yours, the backgrounds list), never kept as if it were good.
 func TestDataFolderDamagedOutsidePictureIsRemovedAndListed(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	o := newOldFolder(t)
 	const tile, yours, bg = "https://damaged.example.com/a.png", "https://damaged.example.com/mine.png",
 		"https://damaged.example.com/sky.jpg"
@@ -1041,7 +1054,7 @@ func TestDataFolderUnknownFilesListed(t *testing.T) {
 // backgrounds) or a detector, from an old database, is copied in once like the rest (from an address); one
 // that can't be copied is removed and listed with where it was used.
 func TestDataFolderOutsideOnCategoriesAndDetectors(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	const catIcon, detIcon, bgCatIcon = "https://ok.example.com/cat.png", "https://fail.example.com/det.png", "https://ok.example.com/bg.png"
 	db := oldDB(t, "v3.1.0", adminRow,
 		`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('web', 'Web', '`+catIcon+`', 30, 0)`,
@@ -1084,7 +1097,7 @@ func TestDataFolderOutsideOnCategoriesAndDetectors(t *testing.T) {
 // same one try. An address in any other form (ftp:, javascript:, a path that isn't one of HOPS's pictures) is
 // never fetched, and is said in one wording, with one reason, in the lists and in the dashboards alike.
 func TestDataFolderOtherAddressForms(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	o := newOldFolder(t)
 	o.putJSON("backgrounds.json", map[string]any{"images": []any{map[string]any{"id": "j", "name": "Odd", "url": "javascript:x"}}})
 	const slashes = "//nohttps.example.com/b.jpg"
@@ -1269,7 +1282,7 @@ func TestDataFolderDuplicateBackgroundCategory(t *testing.T) {
 // a fetch that ignores its time doesn't hold the try up, and its file goes when it ends; Close removes the rest.
 // A reason HOPS doesn't name is "other", with its words as the detail.
 func TestOutsideCopiesAreFilesAndNoneLeftBehind(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	outsideMaxForTest = 256 // room for the made-up pictures (real ones since b12p); "big" never stops writing
 	t.Cleanup(func() { outsideMaxForTest = 0 })
 	dir := t.TempDir()

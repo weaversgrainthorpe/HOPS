@@ -296,7 +296,7 @@ func devOnly(kind, reason string) bool {
 // with its fixture data, upgrades with none of them; its old settings hold none of the keys they come from. The
 // 3.2-dev fixture is the control: the check finds such a line there.
 func TestDevOnlyLinesNeverOnReleasedData(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	for _, r := range upgradeReleases {
 		t.Run(r.file, func(t *testing.T) {
 			in := oldInstall(t, r.file, r.doc)

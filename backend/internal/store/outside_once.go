@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -42,8 +43,13 @@ import (
 // OutsideTriesTable is the table that records the tries, in the old database.
 const OutsideTriesTable = "outside_copy_tries"
 
-// outsideBudget is the time each kind has (a variable only so tests can shorten it).
+// outsideBudget is the time each kind has (a variable only so a test can shorten it, with only sites that never
+// answer: TestTheTimeLimitEndsWhatNeverAnswers).
 var outsideBudget = 30 * time.Second
+
+// outsideTimeUp, when set (tests only; nil in HOPS), is the test's clock in place of outsideBudget: a kind's time is up
+// when it says so, given the addresses still waited on, so a test's outcome never depends on the machine's speed.
+var outsideTimeUp func(waiting []string) bool
 
 // outsideWorkers is how many pictures are fetched at a time (bounded for a Pi Zero).
 const outsideWorkers = 4
@@ -260,8 +266,21 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 	if len(addrs) == 0 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(parent, outsideBudget)
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if outsideTimeUp == nil {
+		ctx, cancel = context.WithTimeout(parent, outsideBudget)
+	} else {
+		ctx, cancel = context.WithCancel(parent) // a test's clock (outsideTimeUp)
+	}
 	defer cancel()
+	waiting := slices.Clone(addrs) // for a test's clock: the addresses not yet answered
+	timeUp := func() {
+		if outsideTimeUp != nil && outsideTimeUp(waiting) {
+			cancel()
+		}
+	}
+	timeUp()
 	work := make(chan string)
 	var wg sync.WaitGroup
 	for range min(outsideWorkers, len(addrs)) {
@@ -283,6 +302,10 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 					_ = os.Remove(c.path) // a copy no one waits for any more: HOPS's own temporary file
 				case f == nil:
 					o.got[k] = c
+				}
+				if i := slices.Index(waiting, a); outsideTimeUp != nil && i >= 0 {
+					waiting = slices.Delete(waiting, i, i+1)
+					timeUp()
 				}
 				o.mu.Unlock()
 			}

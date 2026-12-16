@@ -15,7 +15,7 @@ import (
 // upgradeWithDoc upgrades a 3.1.0 install whose document is the basic fixture as edit changed it.
 func upgradeWithDoc(t *testing.T, edit func(doc configdoc.Obj)) *oldInst {
 	t.Helper()
-	shortBudget(t)
+	testClock(t)
 	doc := rawFixture(t, "configdoc/testdata/v2_basic.v31.json")
 	edit(doc)
 	raw, err := json.Marshal(doc)
@@ -125,7 +125,7 @@ func TestLinesAboutTwoTilesNamedAlike(t *testing.T) {
 // M2: lines that repeat with no thing named (one per file) say how many in the line itself, from the real producer:
 // two files that aren't pictures in the old icons folder.
 func TestRepeatedFileLinesSayHowMany(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.put("icons/readme.txt", []byte("a note"))
 	in.put("icons/list.txt", []byte("another note"))
@@ -160,7 +160,7 @@ func TestTheLastResortCountComesBeforeTheStep(t *testing.T) {
 // M4: through a real HOPS 2 upgrade, the Custom CSS line says where the style sheet still is: the upgrade's own
 // safety backup, as Settings › Backups names it.
 func TestTheStyleSheetLineSaysWhereItIs(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	doc := rawFixture(t, "configdoc/testdata/v2_basic.json")
 	doc["theme"].(configdoc.Obj)["customCss"] = "body { color: red }"
 	raw, err := json.Marshal(doc)

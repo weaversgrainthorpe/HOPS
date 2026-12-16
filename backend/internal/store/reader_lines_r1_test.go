@@ -379,7 +379,7 @@ func TestReaderLineNoDashboards(t *testing.T) {
 // its catalogue listed some files under several entries, and its gallery showed each address once) is one fact, so
 // one line: the built-in was removed from your backgrounds, never "This happened 2 times" (the last resort).
 func TestTheSameBuiltInBackgroundGoneTwiceIsOneLine(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v2_basic.v31.json")
 	in.putJSON("backgrounds.json", map[string]any{
 		"categories": []any{},

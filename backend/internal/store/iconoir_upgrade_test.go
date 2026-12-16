@@ -13,7 +13,7 @@ import (
 // icon" line. An icon from a set HOPS doesn't include is still made plain, and its line says the true reason: HOPS 3.1
 // fetched it from the internet, which HOPS never does now.
 func TestUpgradeFrom31KeepsIconoirIcons(t *testing.T) {
-	shortBudget(t)
+	testClock(t)
 	in := oldInstall(t, "v3.1.0", "")
 	doc := rawFixture(t, "configdoc/testdata/v2_basic.v31.json")
 	folder := doc["dashboards"].([]any)[0].(configdoc.Obj)["tabs"].([]any)[0].(configdoc.Obj)["root"].(configdoc.Obj)["children"].([]any)[0].(configdoc.Obj)
