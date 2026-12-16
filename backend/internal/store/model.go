@@ -256,9 +256,9 @@ func parseYours(ref string) (int64, bool) {
 // known built-in"): CheckDashboard refuses a key the running HOPS doesn't have. isIconKey below only
 // says whether a pointer is shaped like an icon's key.
 
-// isIconKey: a built-in icon's key is a set and a name (the icons table's rule, '?*:?*'): the set in
-// lower-case letters, digits and dashes, the name with no slash or space (so an address is never taken
-// for a key).
+// isIconKey: a built-in icon's key is a set and a name (the icons table's rule: '?*:?*', with no slash or
+// backslash): the set in lower-case letters, digits and dashes, the name with no slash or space (so an address
+// is never taken for a key).
 func isIconKey(ref string) bool {
 	set, name, ok := strings.Cut(ref, ":")
 	if !ok || set == "" || name == "" || set == "yours" || strings.ContainsAny(name, "/\\ \t") {

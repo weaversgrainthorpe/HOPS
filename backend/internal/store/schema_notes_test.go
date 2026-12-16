@@ -19,6 +19,7 @@ var wantNotes = map[string]string{
 	"items.kind":                              "written in the same save",
 	"items.parent_folder_id":                  "Check database",
 	"icons.category_id":                       "RESTRICT both ways",
+	"icons.builtin_key":                       "never a web address",
 	"icon_categories.icon_id":                 "RESTRICT both ways",
 	"icon_categories":                         "one definition for all 3 category lists",
 	"background_categories":                   "one definition for all 3 category lists",

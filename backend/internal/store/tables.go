@@ -289,7 +289,11 @@ var originRule = Check{"a built-in has no origin; yours always has one", "(added
 func iconsTable() Table {
 	return Table{Name: "icons", Cols: []Col{
 		col("id", "INTEGER PRIMARY KEY"),
-		custom("builtin_key", "TEXT UNIQUE", "a set and a name, e.g. mdi:home", "builtin_key GLOB '?*:?*'"),
+		// R1 (owner 2026-12-16): no HOPS key holds a slash or backslash, so the database itself refuses a web address
+		// here, as backgrounds' preset: rule does.
+		noted(custom("builtin_key", "TEXT UNIQUE", "a set and a name, with no slash or backslash, e.g. mdi:home",
+			`builtin_key GLOB '?*:?*' AND builtin_key NOT GLOB '*[/\]*'`),
+			"never a web address: every picture HOPS shows is its own copy"),
 		col("picture_sha256", "TEXT UNIQUE REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
 		notBlank("name", "TEXT"), // empty on a built-in = HOPS's name
 		// empty on a built-in = HOPS's
