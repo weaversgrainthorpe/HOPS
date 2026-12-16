@@ -1,9 +1,9 @@
-// Package configdoc defines the v3 tree-shaped HOPS config document and the
-// pure (no DB, no HTTP) operations on it. Documents are raw JSON maps so that
-// every key present in stored data survives untouched.
+// Package configdoc defines the v3 tree-shaped HOPS config document (the form
+// HOPS 3.0/3.1 kept, which HOPS 2's v2 document converts to) and the pure (no
+// DB, no HTTP) operations on it, which the store's converter and import use.
+// Documents are raw JSON maps so that every key present in stored data survives
+// untouched.
 package configdoc
-
-import "errors"
 
 // Obj is a raw JSON object.
 type Obj = map[string]any
@@ -15,9 +15,6 @@ const (
 	// 48-column grid (layout.go).
 	RootColumns = 48
 )
-
-// ErrNotV3 is returned when a document is not schemaVersion 3.
-var ErrNotV3 = errors.New("configdoc: document is not schemaVersion 3")
 
 // IsV3 reports whether doc carries schemaVersion 3.
 func IsV3(doc Obj) bool {

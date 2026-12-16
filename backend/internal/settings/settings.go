@@ -32,7 +32,8 @@ import (
 // exposes; adding a new setting is a matter of adding an entry and consuming
 // it where appropriate.
 type Definition struct {
-	// Key is the dotted identifier persisted in app_settings.
+	// Key is the dotted identifier the API and the page name the setting by (and an older release's
+	// app_settings table kept it under).
 	Key string
 
 	// Type is a hint used by the API and frontend to render the right input.
@@ -42,7 +43,7 @@ type Definition struct {
 	// "domain" (a bare domain name such as example.com, stored lower-cased; may be empty).
 	Type string
 
-	// Default is the seeded value used when no row exists for this key.
+	// Default is the value HOPS uses while the admin hasn't saved one.
 	Default string
 
 	// RestartRequired is true if a change only takes effect after a server
