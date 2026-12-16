@@ -266,9 +266,10 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 	if len(addrs) == 0 {
 		return
 	}
+	clock := outsideTimeUp // read once: a fetch that doesn't stop outlives this call, and the test that set it
 	var ctx context.Context
 	var cancel context.CancelFunc
-	if outsideTimeUp == nil {
+	if clock == nil {
 		ctx, cancel = context.WithTimeout(parent, outsideBudget)
 	} else {
 		ctx, cancel = context.WithCancel(parent) // a test's clock (outsideTimeUp)
@@ -276,11 +277,11 @@ func (o *OutsideCopies) fetchAll(parent context.Context, dir, list string, addrs
 	defer cancel()
 	var waiting []string // for a test's clock only: the addresses not yet answered
 	timeUp := func() {
-		if outsideTimeUp != nil && outsideTimeUp(waiting) {
+		if clock != nil && clock(waiting) {
 			cancel()
 		}
 	}
-	if outsideTimeUp != nil {
+	if clock != nil {
 		waiting = slices.Clone(addrs)
 		timeUp()
 	}
