@@ -15,7 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Backup problems (database.BackupManager.Problems) reach the admin as
+// Backup problems (the backups' facts, store.BackupService.Facts) reach the admin as
 // sticky warning notices on GET /api/config: a failed backup, old backups
 // that couldn't be deleted, or a restore that couldn't be applied. They are
 // not dismissible; each goes when its condition clears (the next backup,

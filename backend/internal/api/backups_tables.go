@@ -1077,7 +1077,3 @@ func restorePasswordHash(w http.ResponseWriter, req *http.Request) (hash string,
 	}
 	return h, true
 }
-
-// handleRestoreBackup stages a restore (database.BackupManager.RestoreBackup)
-// and restarts the server so it is applied before the database is opened.
-// It is refused, with nothing changed, when the backup is not a HOPS

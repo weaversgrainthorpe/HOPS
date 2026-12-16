@@ -71,7 +71,7 @@ func install(b *testing.B, extra ...*Dashboard) *sql.DB {
 	if err != nil {
 		b.Fatal(err)
 	}
-	db.SetMaxOpenConns(1) // one connection, as HOPS keeps it (database.Open), so a test can't pass on a second
+	db.SetMaxOpenConns(1) // one connection, as HOPS keeps it (sqlitefile.Open), so a test can't pass on a second
 	b.Cleanup(func() { _ = db.Close() })
 	if err := Create(bg, db); err != nil {
 		b.Fatal(err)

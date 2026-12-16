@@ -266,9 +266,9 @@ var Definitions = []Definition{
 		Min: 1 * MB, Max: 1024 * MB,
 	},
 	// Backup retention: one number (Task 172; since Task 187, how many
-	// backups that aren't pinned HOPS keeps). The bounds match
-	// database.MinKeptBackups/MaxKeptBackups (the old "Never keep more than"
-	// range); 3.0/3.1's three settings are moved to it once (moveRetention).
+	// backups that aren't pinned HOPS keeps). The bounds are 3.1's "Never
+	// keep more than" range; 3.0/3.1's three settings are moved to it once
+	// (moveRetention).
 	{
 		Key: KeyBackupCount, Type: "int", Default: "100",
 		Description: "How many backups HOPS keeps, not counting pinned ones. Pin a backup on Settings › Backups to keep it until " +

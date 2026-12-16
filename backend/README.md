@@ -307,14 +307,14 @@ Timeouts are configured to mitigate slow-loris attacks:
 
 ## Backups
 
-Automatic database backups via `BackupManager`:
+Database backups are made by the store (`internal/store`, `BackupService`):
 
-- Created on startup (`startup` reason)
-- Created before config updates and resets (`pre-config-update`, `pre-factory-reset`)
-- Created before backup restore (`pre-restore`)
-- Stored in `data/backups/` with timestamp + reason in filename
-- Last 10 retained, older ones removed by `CleanupOldBackups()`
-- Uses SQLite's `VACUUM INTO` for an atomic, consistent snapshot (falls back to file copy if unavailable)
+- Made at every start, before each save, before a restore, a factory reset or an upgrade, and when you click Create
+  backup on Settings › Backups
+- A copy made with SQLite's `VACUUM INTO`, with nothing that can sign in, checked, then compressed into
+  `data/backups/` (`.db.gz`, named by its UTC time and reason) and recorded in the database
+- Pinned backups are kept; of the others, the newest **Number of backups kept** stay and older ones are deleted
+  after each backup and once a day. A damaged database is never backed up
 
 ## Testing
 
@@ -326,7 +326,7 @@ The test suite covers:
 
 - **`internal/api`** — auth flows (login, logout, session cookie, change password, must_change_password); CSRF protection (missing token, mismatched token, GET bypass, all mutation methods); config endpoints; icon and category CRUD; cascade deletes; rate limiting
 - **`internal/auth`** — session validation, expiry, cleanup, password change clearing the must-change flag
-- **`internal/database`** — schema setup, FK enforcement, indexes, migrations (`addColumnIfMissing` idempotency), backup operations (create, list, restore, delete, path-traversal protection, cleanup), dashboard icon import (idempotent, variant skipping), config validation
+- **`internal/store`** — the tables (schema, keys, checks), a fresh install, the upgrade from every released HOPS (its old tables in `testdata/oldtables`), saving, backups (make, list, restore, delete, rotation), Check database
 - **`internal/config`** — port range, required fields, allowed origins validation
 
 Roughly 100 backend tests total. Run with `-v -count=1` for verbose output, or `-run TestName` for a single test.

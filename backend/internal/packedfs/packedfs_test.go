@@ -76,7 +76,7 @@ func TestPackedFSReadsPlainNames(t *testing.T) {
 	if got := strings.Join(names, ","); got != "both.svg,grid.png,hops.svg,proxmox.svg" {
 		t.Errorf("ReadDir = %s", got)
 	}
-	// fs.Sub (database.ImportDashboardIcons reads a Sub) sees the same.
+	// fs.Sub sees the same.
 	sub, err := fs.Sub(f, "icons")
 	if err != nil {
 		t.Fatal(err)

@@ -41,7 +41,7 @@ func (r *Router) sampleNotice() (notice, bool) {
 }
 
 // noticeSampleAddFailed is the warning shown when the first start of 3.2 couldn't add the new
-// sample dashboards (database.AddSampleOnce). It goes when a later start adds them.
+// sample dashboards (store.AddSampleIfDue). It goes when a later start adds them.
 const noticeSampleAddFailed = "sample-3-2-add-failed"
 
 // SetSampleAddProblem records why the one-time add of the 3.2 sample failed at start (main.go), so

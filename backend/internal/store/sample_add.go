@@ -13,8 +13,7 @@ import (
 )
 
 // The 3.2 Sample once (R3.6c fix round 2; owner, 2026-12-09: always "Sample 3.2" and "Admin tools 3.2", the next free
-// name when one is taken, said in one line). The old storage's one-time add
-// (database.AddSampleOnce) on the new tables:
+// name when one is taken, said in one line), on the tables:
 //   - The upgrade of a released form (HOPS 2, 3.0, 3.1: none had the 3.2 Sample) records onceSampleDue in its own
 //     transaction, from the old data, the one moment HOPS can tell. A 3.2 build's data already has it (a fresh install
 //     is seeded with it, and a 3.2 build added it once at its first start), so nothing is due; a new install's tables

@@ -16,8 +16,7 @@ import (
 )
 
 // newTestService opens an in-memory SQLite DB, creates the app_settings
-// table, and returns a fresh settings.Service. The schema is duplicated here
-// rather than imported from internal/database to avoid a circular dep.
+// table, and returns a fresh settings.Service.
 func newTestService(t *testing.T) *Service {
 	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")

@@ -155,6 +155,5 @@ var BuiltInBackgroundCategories = []BuiltInBackgroundCategory{
 }
 
 // UploadsBackgroundCategory is the built-in category an uploaded background goes into: the one place it is
-// written (the pictures tables' catalogue reads it, and so does the old backgrounds code, kept only for a HOPS
-// whose start-up didn't convert, until it goes).
+// written (the pictures tables' catalogue reads it).
 var UploadsBackgroundCategory = BuiltInBackgroundCategory{ID: "uploaded", Name: "Uploads", Icon: "mdi:upload"}
