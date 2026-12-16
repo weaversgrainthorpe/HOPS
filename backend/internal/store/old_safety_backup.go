@@ -37,7 +37,8 @@ import (
 //     settings (every app_settings key and value), so a start that stops after the copy never piles up copies; any
 //     trouble reading that copy means "not the same", and a new copy is taken, never skipped;
 //   - the database is checked first: a damaged one is never backed up (*OldDataDamaged; nothing is deleted); one that
-//     couldn't be checked is backed up and the backup marked (<name>.unchecked);
+//     couldn't be checked is backed up and the backup marked (<name>.unchecked); a mark that can't be written fails
+//     the backup, and nothing is kept;
 //   - the copy is made with VACUUM INTO under a temporary name (never listed as a backup), the backgrounds list added,
 //     the sign-ins, the secrets, the admin's password and the unchecked addresses from a file removed, and it is
 //     checked; then its record of the pictures it uses (<name>.images.json) is written, and it is compressed to
@@ -339,20 +340,27 @@ func (b oldSafety) create(db *sql.DB, reason string) (string, error) {
 		return "", fmt.Errorf("failed to compress the backup, so no backup was kept: %w", err)
 	}
 	dropTmp()
+	// Made while the file couldn't be checked: said on its row, as it may hold the same damage. The mark is written
+	// before the backup is given its name, and a mark that can't be written is a failed backup (b6a2 ruling F2): an
+	// unchecked backup never stands in the list without its mark, passing as checked.
+	markPath := filepath.Join(b.backupDir, backupName+oldSafetyUncheckedMark)
+	if unchecked {
+		if err := oldSafetyWriteMark(markPath); err != nil {
+			_ = os.Remove(markPath)   // best-effort cleanup on an error path; the primary error is returned
+			_ = os.Remove(gzTmp)      // best-effort cleanup on an error path; a leftover temp is swept at start
+			_ = os.Remove(recordPath) // best-effort cleanup on an error path
+			return "", fmt.Errorf("failed to mark the backup as made without a check, so no backup was kept: %w", err)
+		}
+	}
 	if err := os.Rename(gzTmp, backupPath); err != nil {
 		_ = os.Remove(gzTmp)      // best-effort cleanup on an error path; a leftover temp is swept at start
 		_ = os.Remove(recordPath) // best-effort cleanup on an error path
+		if unchecked {
+			_ = os.Remove(markPath) // best-effort cleanup on an error path
+		}
 		return "", fmt.Errorf("failed to write backup: %w", err)
 	}
 	slog.Info("created backup", "component", "backup", "name", backupName)
-	if unchecked {
-		// Made while the file couldn't be checked: said on its row, as it may hold the same damage. A mark that can't be
-		// written is logged (the old manager's notice for it is the old manager's own job, and its row is said by the
-		// upgrade's listing of an unchecked backup when the copy itself can't be checked).
-		if err := oldSafetyWriteMark(filepath.Join(b.backupDir, backupName+oldSafetyUncheckedMark)); err != nil {
-			slog.Error("couldn't mark a backup as made without a check", "component", "backup", "name", backupName, "error", err)
-		}
-	}
 	// The automatic clean-ups are held while it is made: no older backup is deleted.
 	return backupPath, nil
 }

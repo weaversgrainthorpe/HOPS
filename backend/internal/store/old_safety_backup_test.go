@@ -340,12 +340,18 @@ func TestOldSafetyBackupHoldsTheCleanUps(t *testing.T) {
 	}
 }
 
-// A step that fails keeps no backup, no record and no temporary file.
+// A step that fails keeps no backup, no record and no temporary file. The mark of a backup made without a check is one
+// of its steps (b6a2 ruling F2): a backup whose mark can't be written would pass as checked, so it is a failed backup.
 func TestOldSafetyBackupFailedStepKeepsNothing(t *testing.T) {
-	for _, step := range []string{"scrub", "compress"} {
+	for _, step := range []string{"scrub", "compress", "mark"} {
 		dir, dbPath, db := oldSafetyFolder(t)
 		boom := errors.New("disk said no")
 		switch step {
+		case "mark":
+			prevTimeout, prevMark := oldSafetyCheckTimeout, oldSafetyWriteMark
+			oldSafetyCheckTimeout = time.Nanosecond // the check can't run, so the backup is made unchecked
+			oldSafetyWriteMark = func(string) error { return boom }
+			t.Cleanup(func() { oldSafetyCheckTimeout, oldSafetyWriteMark = prevTimeout, prevMark })
 		case "scrub":
 			prev := oldSafetyScrub
 			oldSafetyScrub = func(string) error { return boom }
@@ -362,6 +368,28 @@ func TestOldSafetyBackupFailedStepKeepsNothing(t *testing.T) {
 			t.Fatalf("%s: files kept: %v", step, got)
 		}
 		oldSafetyScrub, oldSafetyGzip = oldSafetyScrubFile, oldSafetyGzipFile
+	}
+}
+
+// The mark that can't be written is said as a failed backup (the start refuses with its backup-failed words), and a
+// mark that was partly written is not left beside nothing.
+func TestOldSafetyBackupMarkFailureKeepsNoPartMark(t *testing.T) {
+	dir, dbPath, db := oldSafetyFolder(t)
+	prevTimeout, prevMark := oldSafetyCheckTimeout, oldSafetyWriteMark
+	t.Cleanup(func() { oldSafetyCheckTimeout, oldSafetyWriteMark = prevTimeout, prevMark })
+	oldSafetyCheckTimeout = time.Nanosecond
+	boom := errors.New("disk full")
+	oldSafetyWriteMark = func(path string) error {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return boom // written, then failed (as a full disk can)
+	}
+	if _, _, err := OldSafetyBackup(db, dbPath, testUpgradeReason); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the mark's failure", err)
+	}
+	if got := backupFiles(t, dir); len(got) != 0 {
+		t.Fatalf("files kept: %v", got)
 	}
 }
 
