@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"io"
 	"log/slog"
 	"os"
@@ -20,7 +21,7 @@ import (
 // start (its name starts with scrubTempPrefix).
 
 // CompressedSuffix ends the name of a compressed backup.
-const CompressedSuffix = BackupSuffix + ".gz"
+const CompressedSuffix = backupname.CompressedSuffix
 
 // isCompressedBackup reports whether the backup name (or path) is compressed.
 func isCompressedBackup(name string) bool { return strings.HasSuffix(name, CompressedSuffix) }

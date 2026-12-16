@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
@@ -418,10 +418,10 @@ func sortedKeys[V any](m map[string]V) []string {
 var oldBackupName = regexp.MustCompile(`^hops-backup-(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})(?:-\d+)?_(.+)\.db$`)
 
 // upgradeBackupName is the safety backup this release takes before the upgrade (Task 199's one name,
-// database.UpgradeReason), in its own form: hops-backup-<UTC time>Z[-n]_pre-upgrade-to-<release>.db[.gz]
+// backupname.UpgradeReason), in its own form: hops-backup-<UTC time>Z[-n]_pre-upgrade-to-<release>.db[.gz]
 // (database/retention.go). A start that stopped partway takes it before the next try too, so each is read.
-var upgradeBackupName = regexp.MustCompile(`^` + regexp.QuoteMeta(database.BackupPrefix) +
-	`(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z)(?:-\d+)?_` + regexp.QuoteMeta(database.UpgradeReasonPrefix) +
+var upgradeBackupName = regexp.MustCompile(`^` + regexp.QuoteMeta(backupname.Prefix) +
+	`(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z)(?:-\d+)?_` + regexp.QuoteMeta(backupname.UpgradeReasonPrefix) +
 	`([0-9][0-9A-Za-z.+-]*)\.db(?:\.gz)?$`)
 
 // oldAutomaticReasons are the reasons a released HOPS gave the backups it took by itself; only these were

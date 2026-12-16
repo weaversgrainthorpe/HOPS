@@ -24,15 +24,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 const (
 	// BackupPrefix is the prefix for backup files
-	BackupPrefix = "hops-backup-"
+	BackupPrefix = backupname.Prefix
 	// BackupSuffix is the suffix for backup files
-	BackupSuffix = ".db"
+	BackupSuffix = backupname.Suffix
 	// PreV3MigrationReason names the synchronous backup taken just before the
 	// one-way v2→v3 config migration. It is the only whole-DB copy of the v2
 	// data (the rollback path to v2.2.1), so rotation never deletes it.
@@ -46,7 +47,7 @@ const (
 	// "pre-upgrade-to-3.2.1". When the data also needs a conversion, that
 	// backup takes the conversion's name instead (PreV3MigrationReason,
 	// PreLayoutUpgradeReason), so one upgrade never makes two.
-	UpgradeReasonPrefix = "pre-upgrade-to-"
+	UpgradeReasonPrefix = backupname.UpgradeReasonPrefix
 	// UploadedReason names a backup the admin uploaded (never restored
 	// automatically; it is restored like any other backup).
 	UploadedReason = "uploaded"
@@ -77,7 +78,7 @@ const (
 )
 
 // UpgradeReason is the safety backup's reason before the upgrade to version.
-func UpgradeReason(version string) string { return UpgradeReasonPrefix + version }
+func UpgradeReason(version string) string { return backupname.UpgradeReason(version) }
 
 // IsUpgradeReason reports whether reason names a safety backup taken before an
 // upgrade (the move from HOPS 2, the 3.2 upgrade, or any later one).

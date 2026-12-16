@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/api"
+	"github.com/weaversgrainthorpe/HOPS/internal/backupname"
 	"github.com/weaversgrainthorpe/HOPS/internal/config"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
@@ -169,9 +169,7 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 // made once (a stopped try's is used again), every automatic clean-up held while it is made.
 func safetyBackupFor(db *sql.DB, path, running string) store.SafetyBackup {
 	return func(context.Context) (string, error) {
-		bm := database.NewBackupManager(path)
-		bm.SetCleanupWait(time.Now().AddDate(100, 0, 0))
-		made, _, err := bm.CreateBackupUnlessCurrent(db, upgradeReason(running))
+		made, _, err := store.OldSafetyBackup(db, path, upgradeReason(running))
 		return filepath.Base(made), err
 	}
 }
@@ -180,9 +178,9 @@ func safetyBackupFor(db *sql.DB, path, running string) store.SafetyBackup {
 // ("pre-upgrade-to-3.2.0" for 3.2.0-dev.12.…).
 func upgradeReason(running string) string {
 	if r := version.Release(running); r != "" {
-		return database.UpgradeReason(r)
+		return backupname.UpgradeReason(r)
 	}
-	return database.UpgradeReason(running)
+	return backupname.UpgradeReason(running)
 }
 
 // How the "can't start" page says to stop or restart HOPS (as the page for settings HOPS couldn't read says it).
