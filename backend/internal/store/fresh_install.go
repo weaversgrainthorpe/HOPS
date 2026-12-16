@@ -37,6 +37,9 @@ const (
 	freshInstallLead   = "HOPS couldn't make its database for a new install"
 	freshInstallFailed = freshInstallLead + ", so nothing was made. Start HOPS again; if it keeps happening, " +
 		plainerr.DataFolderCheckAtStart
+	// freshInstallSampleBroken: this build's built-in Sample can't be put (SampleProblem), so no start can make one.
+	freshInstallSampleBroken = freshInstallLead + ": the built-in Sample dashboards in this build can't be put in, so " +
+		"nothing was made. " + plainerr.FaultInHOPS + ". " + plainerr.ReportOnStartPage
 	// seedRefusedLead begins a fresh install refused for a setting written before the first start (seedRefused).
 	seedRefusedLead = "HOPS couldn't make a new install: the setting "
 )
@@ -56,6 +59,13 @@ func FreshInstall(ctx context.Context, db *sql.DB, dataDir, release string, now 
 	seeds, err := settingsFirst(ctx, db)
 	if err != nil {
 		return err
+	}
+	if err := SampleProblem(ctx, dataDir); err != nil { // the one Sample check, before anything is made
+		what := freshInstallFailed
+		if errors.Is(err, ErrSampleBroken) {
+			what = freshInstallSampleBroken
+		}
+		return &Failure{What: what, Technical: "checking the built-in Sample: " + technicalOf(err), Err: err}
 	}
 	pics := NewPictures(filepath.Join(dataDir, newPicturesDir))
 	err = pics.withPicturesAs(ctx, db, freshInstallFailed, "the fresh install", func(tx *sql.Tx, add *Adder) error {

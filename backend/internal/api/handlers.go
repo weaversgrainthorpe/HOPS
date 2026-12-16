@@ -142,13 +142,7 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	r.handleGetConfig(w, req)
-}
-
-// handleGetConfig serves GET /api/config (public; Admin only dashboards only to a signed-in admin: admin_only.go)
-// from the tables (handleGetConfigFromTables).
-func (r *Router) handleGetConfig(w http.ResponseWriter, req *http.Request) {
-	r.handleGetConfigFromTables(w, req)
+	r.handleGetConfigFromTables(w, req) // Admin only dashboards only to a signed-in admin: admin_only.go
 }
 
 // adminNoticeParts are what an admin's config read carries beside the dashboards: the port a saved change waits

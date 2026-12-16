@@ -93,7 +93,7 @@ type Router struct {
 	mu               sync.RWMutex    // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
 	trustedProxies   []*net.IPNet    // parsed at construction from settings.proxy.trusted_cidrs
 	trustedListBad   bool            // a saved trusted proxy address couldn't be read: it isn't trusted (trustedListNotice)
-	sampleErr        error           // why the built-in Sample fails the save checks, or nil (sample_check.go)
+	sampleErr        error           // why a factory reset can't put the built-in Sample back, or nil (sample_check.go)
 	iconSetsBad      iconSetProblems // which built-in icon sets couldn't be read, at start or since (icon_sets_check.go)
 	sampleAddProblem string          // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
 	// cleanupWaitUnread: HOPS couldn't read whether an upgrade's wait before the first backup clean-up applies (the
@@ -418,7 +418,6 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 		}
 	})
 
-	r.checkSample()                 // a bad built-in Sample is a sticky notice (sample_check.go)
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
 	r.checkIconSetCategories(iconsets.CheckCategories)
 	// None of the old code's own start-up passes runs here, whatever database it was handed (phase 3.12 b4a): each
@@ -431,6 +430,7 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	// hops.db is the router's one database: everything is read from and saved to its tables, and its backups start
 	// here, before anything can run.
 	r.useStore(db)
+	r.checkSample() // a built-in Sample a factory reset can't put back is a sticky notice (sample_check.go)
 
 	// Retention also runs once a day, so a lowered number takes effect even
 	// when no new backup is taken. A failure is recorded as a notice.

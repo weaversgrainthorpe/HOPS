@@ -178,15 +178,6 @@ func dashboardPathProblem(p string) string {
 // uses too).
 var reservedDashboardSegments = configdoc.ReservedDashboardSegments
 
-// unsafePathError is the 400 for a write that would set an unsafe path on d.
-func unsafePathError(d map[string]interface{}) *apiError {
-	p, ok := d["path"].(string)
-	if !ok {
-		return nil
-	}
-	return pathRefusal(dashboardLabel(d), p)
-}
-
 // pathRefusal is the 400 for a save that would give the dashboard called name the address p, when the shared rule
 // (dashboardPathProblem) refuses it, or nil. p is checked as it was sent, before it is stored in its one form
 // (normPath): " /x" would otherwise be stored as "/ /x".

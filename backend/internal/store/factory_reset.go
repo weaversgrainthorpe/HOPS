@@ -16,6 +16,8 @@ import (
 // order:
 //
 //  1. Refused while any dashboard is being edited (FactoryResetOptions.BeingEdited): nothing is done, no backup made.
+//     Refused too when the built-in Sample can't be put back in this build (SampleProblem, the one Sample check), with
+//     words saying so: nothing is done, no backup made.
 //  2. The safety backup before the reset, pinned from the start (tenet 9). If it can't be made, nothing is reset. A
 //     damaged database can't be backed up: it is copied aside as it is (as a restore does), and the reset goes on.
 //  3. ONE transaction: every dashboard is deleted, and with it everything that hangs only off it, as deleting a
@@ -62,6 +64,9 @@ func (s *BackupService) FactoryReset(ctx context.Context, opts FactoryResetOptio
 			return nil, err
 		}
 	}
+	if err := SampleProblem(ctx, s.dataDir); err != nil {
+		return nil, resetSampleRefusal(err)
+	}
 	done := &FactoryResetDone{}
 	made, err := s.Make(ctx, backupBeforeReset, "")
 	var damaged *DatabaseDamaged
@@ -93,6 +98,19 @@ func (s *BackupService) FactoryReset(ctx context.Context, opts FactoryResetOptio
 		return nil, &Failure{What: resetFailed, Technical: "the factory reset: " + technicalOf(err), Err: err}
 	}
 	return done, nil
+}
+
+// resetSampleBroken is the reset refused for a built-in Sample this build can't put back.
+const resetSampleBroken = "couldn't factory reset: the built-in Sample dashboards in this build can't be put back, so " +
+	"nothing was reset. Your own dashboards are unchanged. " + sampleBrokenToDo
+
+// resetSampleRefusal is the reset refused by SampleProblem's err: nothing was done.
+func resetSampleRefusal(err error) *Failure {
+	what := resetFailed // the check couldn't be done: as any reset that couldn't be done
+	if errors.Is(err, ErrSampleBroken) {
+		what = resetSampleBroken
+	}
+	return &Failure{What: what, Technical: "checking the built-in Sample before the factory reset: " + technicalOf(err), Err: err}
 }
 
 // resetBackupFailure is the safety backup's failure err as the reset's: nothing was reset, then why and what to do.

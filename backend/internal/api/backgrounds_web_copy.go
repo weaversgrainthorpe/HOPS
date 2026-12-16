@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -156,16 +155,6 @@ func (r *Router) copyReplyBudget() time.Duration {
 		return 0
 	}
 	return b
-}
-
-// sortedAddrs returns m's keys in order.
-func sortedAddrs[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // joinNames is "a", "a and b", "a, b and c".

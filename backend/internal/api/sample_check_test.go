@@ -2,20 +2,18 @@ package api
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The shipped Sample passes every check a dashboard save applies.
+// The shipped Sample passes the one Sample check (store.SampleProblem): no notice.
 func TestSample_PassesSaveChecks(t *testing.T) {
 	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	if err := sampleSaveProblem(r.settings); err != nil {
-		t.Fatalf("the built-in Sample fails the save checks: %v", err)
-	}
 	if r.sampleErr != nil {
 		t.Fatalf("start-up recorded a Sample problem: %v", r.sampleErr)
 	}
@@ -24,46 +22,36 @@ func TestSample_PassesSaveChecks(t *testing.T) {
 	}
 }
 
-// The checks are the save checks: a reserved path, an over-long name, a bad
-// settings override or a path clash is refused with a reason.
-func TestSaveChecksProblem_RefusesWhatASaveRefuses(t *testing.T) {
-	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	cases := map[string]func(d configdoc.Obj, doc configdoc.Obj){
-		"own pages":   func(d, _ configdoc.Obj) { d["path"] = "/settings" },
-		"longer":      func(d, _ configdoc.Obj) { d["name"] = strings.Repeat("x", MaxDashboardNameRunes+1) },
-		"Check every": func(d, _ configdoc.Obj) { d["settings"].(configdoc.Obj)["statusCheckIntervalMinutes"] = -5 },
-		"unknown":     func(d, _ configdoc.Obj) { d["settings"].(configdoc.Obj)["bogus"] = 1 },
-		"already": func(d, doc configdoc.Obj) {
-			doc["dashboards"] = append(doc["dashboards"].([]any), configdoc.Obj{"id": "other", "name": "O", "path": d["path"]})
-		},
-		"spaces": func(d, _ configdoc.Obj) { d["path"] = " /sample" },
+// brokenSample makes the built-in Sample one the store's save rules refuse (a dashboard name longer than a save takes)
+// until the test ends.
+func brokenSample(t *testing.T) {
+	t.Helper()
+	old := database.SampleConfig
+	database.SampleConfig = strings.Replace(old, `"name": "Sample 3.2"`, `"name": "`+strings.Repeat("x", 300)+`"`, 1)
+	if database.SampleConfig == old {
+		t.Fatal("the Sample has no dashboard named Sample 3.2 to break")
 	}
-	for want, mutate := range cases {
-		doc, err := database.SampleDoc()
-		if err != nil {
-			t.Fatal(err)
-		}
-		mutate(doc["dashboards"].([]any)[0].(configdoc.Obj), doc)
-		err = saveChecksProblem(r.settings, doc)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: saveChecksProblem = %v, want a refusal mentioning %q", want, err, want)
-		}
-	}
+	t.Cleanup(func() { database.SampleConfig = old })
 }
 
-// A Sample that fails the checks is never silent: a sticky warning notice on
-// GET /api/config (the reset handler re-runs the checks and refuses).
+// A Sample a factory reset can't put back is never silent: a sticky warning notice on GET /api/config that says what
+// really happens, and the reset is refused before anything is changed or a backup made (phase 3.12 b5g: one check).
 func TestSampleProblem_StickyNotice(t *testing.T) {
-	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	r.sampleErr = errors.New("sample dashboard \"sample\": injected")
+	_, _, db := tablesInstall(t, "v2_basic.v31.json")
+	brokenSample(t)
+	r, h := restartRouterInDir(t, db, t.TempDir())
+	if !errors.Is(r.sampleErr, store.ErrSampleBroken) {
+		t.Fatalf("start-up's Sample check = %v; want the broken Sample", r.sampleErr)
+	}
 	n, ok := r.sampleNotice()
 	// Review 3.6c list r7, R7-4: plain words, never the raw error (it is in HOPS's log: fix round 25), and where to report it.
-	if want := `The built-in Sample dashboard in this build fails HOPS's own checks, so Factory reset is refused until a ` +
-		`fixed build is installed. Your own dashboards are not affected. Please report it in About HOPS (the ⓘ in the top ` +
-		`bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).`; !ok || !n.Sticky || n.Level != "warning" || n.Text != want || strings.Contains(n.Text, "injected") {
+	if want := `Factory reset can't be used in this build: the built-in Sample dashboards it puts back don't pass ` +
+		`HOPS's own checks, so a factory reset refuses before changing anything. Your own dashboards and everything else ` +
+		`are not affected. This is a fault in HOPS, not something you did: please report it in About HOPS (the ⓘ in ` +
+		`the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).`; !ok || !n.Sticky || n.Level != "warning" || n.Text != want {
 		t.Fatalf("sampleNotice = %+v, %v\nwant text %q", n, ok, want)
 	}
-	t.Logf("NOTICE the built-in Sample fails HOPS's own checks: %s", n.Text)
+	t.Logf("NOTICE the built-in Sample can't be put back: %s", n.Text)
 	found := false
 	for _, c := range r.tablesNoticeList(time.Now()) { // what the admin's config read carries (tablesNotices)
 		found = found || c.ID == noticeSampleInvalid
@@ -71,11 +59,35 @@ func TestSampleProblem_StickyNotice(t *testing.T) {
 	if !found {
 		t.Fatal("the Sample notice is not in the current notices")
 	}
+	c := newClient(t, h)
+	before, backups := tablesDump(t, db), backupsMade(t, r)
+	code, resp := c.do(http.MethodPost, "/api/config/reset", nil)
+	if want := "Couldn't factory reset: the built-in Sample dashboards in this build can't be put back, so nothing " +
+		"was reset."; code != http.StatusInternalServerError || !strings.HasPrefix(errText(resp), want) {
+		t.Fatalf("reset with a broken Sample: %d %v; want %q", code, resp, want)
+	}
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Fatal("a reset refused for the Sample changed something or made a backup")
+	}
 }
 
-// TestResetConfig_RunsSaveChecks (the old copy's reset) is retired: the built-in Sample passes every save check
-// (TestSample_PassesSaveChecks), so a damaged built-in Sample can't happen (owner, 2026-12-08), and a reset on the
-// tables puts it back (TestResetTablesPutsBackTheSample; phase 3.9 b12r).
+// A Sample check that couldn't be done says so, not that the Sample is broken.
+func TestSampleCheckNotDone_StickyNotice(t *testing.T) {
+	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	r.sampleErr = errors.New("out of memory")
+	n, ok := r.sampleNotice()
+	if want := `HOPS couldn't check its built-in Sample dashboards when it started, so a factory reset is refused ` +
+		`until it can. Your own dashboards and everything else are not affected. To check again, restart HOPS ` +
+		`(Settings › Global settings › Restart HOPS); if it keeps happening, please report it in About HOPS (the ⓘ in ` +
+		`the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).`; !ok || !n.Sticky || n.Text != want || strings.Contains(n.Text, "memory") {
+		t.Fatalf("sampleNotice = %+v, %v\nwant text %q", n, ok, want)
+	}
+}
+
+// TestSaveChecksProblem_RefusesWhatASaveRefuses and TestSampleAddedBesideOldSample_PassesSaveChecks (the old
+// configdoc walkers) are retired with the walkers (phase 3.12 b5g): the Sample is checked by its own put through the
+// store's save rules (store TestABrokenSampleFailsTheOneSampleCheck), and the Sample put beside dashboards already
+// there is store TestTheSampleIsAddedBesideDashboardsWithItsNames.
 
 // The first 3.2 start couldn't add the sample: a sticky warning with the reason, never only the log.
 func TestSampleAddProblem_StickyNotice(t *testing.T) {
@@ -96,45 +108,5 @@ func TestSampleAddProblem_StickyNotice(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the failure notice is not in the current notices")
-	}
-}
-
-// The sample as the one-time add writes it beside a Sample 3.2 and Admin tools 3.2 already there ("Sample 3.2 (2)",
-// /sample-3-2-2 …), and once more beside those ("Sample 3.2 (3)", /sample-3-2-3 …), passes every
-// check a save applies, on every dashboard of the document.
-func TestSampleAddedBesideOldSample_PassesSaveChecks(t *testing.T) {
-	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	doc, err := database.SampleDoc() // the pair already there: Sample 3.2 and Admin tools 3.2
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, x := range doc["dashboards"].([]any) {
-		d := x.(configdoc.Obj)
-		d["id"] = "old-" + d["id"].(string)
-		for _, tb := range d["tabs"].([]any) {
-			tm := tb.(configdoc.Obj)
-			tm["id"] = "old-" + tm["id"].(string)
-		}
-		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-			n["id"] = "old-" + n["id"].(string)
-			return true
-		})
-	}
-	for _, want := range []string{"Sample 3.2 (2),Admin tools 3.2 (2)", "Sample 3.2 (3),Admin tools 3.2 (3)"} {
-		got, err := database.AddSampleDashboards(doc)
-		if err != nil || strings.Join(got, ",") != want {
-			t.Fatalf("added %v, %v; want %s", got, err, want)
-		}
-		if err := saveChecksProblem(r.settings, doc); err != nil {
-			t.Fatalf("after adding %v: %v", got, err)
-		}
-	}
-	var all []string
-	for _, x := range doc["dashboards"].([]any) {
-		d := x.(configdoc.Obj)
-		all = append(all, d["name"].(string)+" "+d["path"].(string))
-	}
-	if strings.Join(all, ",") != "Sample 3.2 /sample-3-2,Admin tools 3.2 /admin-tools-3-2,Sample 3.2 (2) /sample-3-2-2,Admin tools 3.2 (2) /admin-tools-3-2-2,Sample 3.2 (3) /sample-3-2-3,Admin tools 3.2 (3) /admin-tools-3-2-3" {
-		t.Fatalf("dashboards = %v", all)
 	}
 }

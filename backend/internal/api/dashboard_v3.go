@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"io"
 	"log/slog"
 	"math"
@@ -117,45 +116,6 @@ var transientDashboardKeys = map[string]bool{
 // signedOutViewWriteText refuses a write of a dashboard taken from the
 // signed-out view.
 const signedOutViewWriteText = "Not saved: this is the signed-out view of the dashboard, which leaves out some tile settings; reload the page while signed in, then make your change again."
-
-// nameBoundsError bounds the dashboard's name and its tabs' names to
-// MaxDashboardNameRunes, the same limit create and promote enforce. A visible
-// 400, nothing stored. (Names that are not strings are left to VerifyDashboard.)
-func nameBoundsError(d configdoc.Obj) *apiError {
-	dash, _ := d["name"].(string)
-	if utf8.RuneCountInString(dash) > MaxDashboardNameRunes {
-		return newAPIError(http.StatusBadRequest, store.DashboardNameTooLong(dash, store.NameInEditMode))
-	}
-	tabs, _ := d["tabs"].([]any)
-	for _, t := range tabs {
-		tm, _ := t.(configdoc.Obj)
-		if n, ok := tm["name"].(string); ok && utf8.RuneCountInString(n) > MaxDashboardNameRunes {
-			return newAPIError(http.StatusBadRequest, store.TabNameTooLong(dash, n, store.NameInEditMode))
-		}
-	}
-	return nil
-}
-
-// descriptionBoundsError bounds every tile's and folder's description in d to
-// maxDescriptionRunes, naming the item, unless it is one of kept. A visible
-// 400, nothing stored. (Descriptions that are not text are left to the verifier.)
-func descriptionBoundsError(d configdoc.Obj, kept map[string]bool) *apiError {
-	var ae *apiError
-	configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		s, ok := n["description"].(string)
-		if !ok || utf8.RuneCountInString(s) <= maxDescriptionRunes || kept[s] {
-			return true
-		}
-		kind := "tile"
-		if n["kind"] == "folder" {
-			kind = "folder"
-		}
-		name, _ := n["name"].(string)
-		ae = newAPIError(http.StatusBadRequest, fmt.Sprintf("The description of %s %q is longer than %s characters", kind, name, counted.Text(maxDescriptionRunes)))
-		return false
-	})
-	return ae
-}
 
 // handleDashboardsRoot serves /api/dashboards (no id): POST creates one.
 func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) {
@@ -280,18 +240,4 @@ search:
 	b := box{x, y, cw, chh}
 	fs.add(b)
 	return b
-}
-
-// deepCopyObj copies a dashboard so removal never edits the stored document the
-// dry run and the real run share.
-func deepCopyObj(o configdoc.Obj) (configdoc.Obj, error) {
-	b, err := json.Marshal(o)
-	if err != nil {
-		return nil, err
-	}
-	var out configdoc.Obj
-	if err := json.Unmarshal(b, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
 }

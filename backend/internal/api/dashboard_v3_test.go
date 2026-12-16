@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -478,8 +479,12 @@ func TestV3Routes_OversizedBody413(t *testing.T) {
 // clone deep-copies a JSON-decoded dashboard body.
 func clone(t *testing.T, m map[string]interface{}) map[string]interface{} {
 	t.Helper()
-	c, err := deepCopyObj(configdoc.Obj(m))
+	b, err := json.Marshal(m)
 	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]interface{}
+	if err := json.Unmarshal(b, &c); err != nil {
 		t.Fatal(err)
 	}
 	return c
