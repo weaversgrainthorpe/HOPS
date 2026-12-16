@@ -125,7 +125,7 @@ func TestImportTablesUnsafeAddresses(t *testing.T) {
 			})
 		},
 		"3.x export": func(t *testing.T, c *apiClient) []byte {
-			cfg := v3CfgOf(t, "v2_basic.v31.json")
+			cfg := v31CfgOf(t, "v2_basic.v31.json") // 3.1's (Task 3.12 b9c)
 			var tiles []map[string]any
 			for _, k := range firstRoot(cfg)["children"].([]any) {
 				if n := k.(map[string]any); n["kind"] == "tile" {

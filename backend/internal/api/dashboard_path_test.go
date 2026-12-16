@@ -79,25 +79,36 @@ func TestPutDashboard_RejectsUnsafePath(t *testing.T) {
 	}
 }
 
+// badPathFiles are the two files whose last dashboard, "Bad Import", is at address p: an older HOPS 3 export (3.1's) and
+// an export of this HOPS (Task 3.12 b9c: no release wrote an older-form file in this HOPS's layout).
+func badPathFiles(t *testing.T, p string) map[string][]byte {
+	t.Helper()
+	cfg := v31CfgOf(t, "v2_basic.v31.json")
+	ds := cfg["dashboards"].([]interface{})
+	d := ds[len(ds)-1].(map[string]interface{})
+	d["path"], d["name"] = p, "Bad Import"
+	own := ownFileOf(t, v3CfgOf(t, "v2_basic.v31.json"))
+	od := fileDashboards(own)
+	last := od[len(od)-1].(map[string]any)
+	last["path"], last["name"] = p, "Bad Import"
+	return map[string][]byte{"3.1 export": v3ExportOf(t, cfg), "this HOPS's export": fileBytes(t, own)}
+}
+
 // The preview refuses an unsafe dashboard address in the import's own words (phase 3.9 b12w), and nothing changes.
 func TestImportPreview_RejectsUnsafePathInTheImportsWords(t *testing.T) {
 	r, router, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
 	before, backups := tablesDump(t, db), backupsMade(t, r)
 	for _, p := range []string{`\evil.test`, "\n//evil.test", " /x"} {
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
-		ds := cfg["dashboards"].([]interface{})
-		d := ds[len(ds)-1].(map[string]interface{})
-		d["path"] = p
-		d["name"] = "Bad Import"
-		data := v3ExportOf(t, cfg)
-		pcode, presp := c.importFileWith(data, map[string]string{"preview": "true"})
-		code, resp := c.importFile(data)
-		pmsg, _ := presp["error"].(string)
-		msg, _ := resp["error"].(string)
-		if pcode != 400 || code != 400 || pmsg == "" || pmsg != msg ||
-			!strings.Contains(pmsg, `the address of the dashboard "Bad Import" can't be used`) {
-			t.Errorf("%q: preview %d %q, import %d %q: want both 400 in the same words", p, pcode, pmsg, code, msg)
+		for form, data := range badPathFiles(t, p) {
+			pcode, presp := c.importFileWith(data, map[string]string{"preview": "true"})
+			code, resp := c.importFile(data)
+			pmsg, _ := presp["error"].(string)
+			msg, _ := resp["error"].(string)
+			if pcode != 400 || code != 400 || pmsg == "" || pmsg != msg ||
+				!strings.Contains(pmsg, `the address of the dashboard "Bad Import" can't be used`) {
+				t.Errorf("%s, %q: preview %d %q, import %d %q: want both 400 in the same words", form, p, pcode, pmsg, code, msg)
+			}
 		}
 	}
 	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
@@ -111,14 +122,11 @@ func TestImport_RejectsUnsafePath(t *testing.T) {
 	c := newClient(t, router)
 	before, backups := tablesDump(t, db), backupsMade(t, r)
 	for _, p := range []string{`\evil.test`, "\n//evil.test", " /x"} {
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
-		ds := cfg["dashboards"].([]interface{})
-		d := ds[len(ds)-1].(map[string]interface{})
-		d["path"] = p
-		d["name"] = "Bad Import"
-		code, resp := c.importFile(v3ExportOf(t, cfg))
-		if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "Bad Import") {
-			t.Errorf("%q: %d %v", p, code, resp)
+		for form, data := range badPathFiles(t, p) {
+			code, resp := c.importFile(data)
+			if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "Bad Import") {
+				t.Errorf("%s, %q: %d %v", form, p, code, resp)
+			}
 		}
 	}
 	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
@@ -186,7 +194,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 	t.Run("HOPS export", func(t *testing.T) {
 		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		cfg := v31CfgOf(t, "v2_basic.v31.json") // an older HOPS 3 export (3.1's)
 		ds := cfg["dashboards"].([]interface{})
 		d := ds[len(ds)-1].(map[string]interface{})
 		d["path"] = "/Admin/x"

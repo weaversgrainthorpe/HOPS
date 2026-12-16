@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -103,7 +104,10 @@ func assertUniqueIDs(t *testing.T, doc configdoc.Obj) {
 	}
 }
 
-// v3ExportOf wraps a v3 config in an export envelope.
+// v3ExportOf wraps a 3.x config in a 3.0/3.1 export's envelope ("hops-export"). Such a file at a layout no release
+// wrote (this HOPS's own included) is refused as a newer HOPS's (R22; Task 3.12 b9b): a test of an older file gives it
+// a 3.1 config (v31CfgOf, or as31 of one in this HOPS's layout); a test that only puts today's dashboards in imports
+// this HOPS's own export (ownFileOf, exportAllOf).
 func v3ExportOf(t *testing.T, cfg map[string]interface{}) []byte {
 	t.Helper()
 	b, err := json.Marshal(map[string]interface{}{
@@ -157,9 +161,11 @@ func importWith(t *testing.T, c *apiClient, file []byte) map[string]interface{} 
 	return res
 }
 
-// tablesV3FileOf is a HOPS 3 export of the one dashboard seed stores ("First" at /first, a folder "Group" holding the
+// tablesV3FileOf is a 3.1 export of the one dashboard seed stores ("First" at /first, a folder "Group" holding the
 // tile "Example"), after change has altered its config, for a HOPS on the tables (tablesInstall, which holds /d1, so
-// nothing is renamed). The config is the stored document in today's form, as a 3.x export held it.
+// nothing is renamed). change is given the document in today's form; the file holds it as 3.0 and 3.1 wrote it
+// (as31): every caller tests an older file (its assets, its list of missing pictures, its conversion), and no release
+// wrote one in this HOPS's layout (Task 3.12 b9c).
 func tablesV3FileOf(t *testing.T, change func(cfg map[string]interface{}, tile map[string]interface{})) []byte {
 	t.Helper()
 	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
@@ -180,7 +186,7 @@ func tablesV3FileOf(t *testing.T, change func(cfg map[string]interface{}, tile m
 	folder := rootOf(dash)["children"].([]interface{})[0].(map[string]interface{})
 	tile := folder["content"].(map[string]interface{})["children"].([]interface{})[0].(map[string]interface{})
 	change(cfg, tile)
-	return v3ExportOf(t, cfg)
+	return v3ExportOf(t, as31(t, cfg))
 }
 
 // tablesPreviewOf is the preview's "What it will leave out" for file, on a HOPS on the tables (tablesInstall).
@@ -472,4 +478,94 @@ func roundTripFirstTile(t *testing.T, change func(tile map[string]any)) (saved, 
 		t.Fatalf("want the dashboard and its imported copy, got %d", len(got))
 	}
 	return first(got[0]), first(got[1])
+}
+
+// v31CfgOf is fixture, a 3.0/3.1 document (layout 2), as a 3.1 export's config holds it, decoded for a test to change
+// and wrap with v3ExportOf: an older HOPS's file, as that HOPS wrote it (Task 3.12 b9c).
+func v31CfgOf(t *testing.T, fixture string) map[string]any {
+	t.Helper()
+	doc := fixtureDocument(t, fixture)
+	if n, ok := configdoc.LayoutVersionOf(doc); !ok || n != configdoc.UpgradesFromLayoutVersion {
+		t.Fatalf("%s is at layout %d, want %d (3.0's and 3.1's)", fixture, n, configdoc.UpgradesFromLayoutVersion)
+	}
+	b, _ := json.Marshal(doc)
+	var cfg map[string]any
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+// as31 is cfg, a config in this HOPS's layout (3), as 3.0 and 3.1 wrote it (layout 2): the exact reverse of the layout
+// upgrade's doubling (configdoc.UpgradeLayout), so every tab-level placement's x, y, w and h is halved and each tab's
+// grid is 24 columns. A placement that can't be halved exactly fails the test (as the store's as31; Task 3.12 b9c).
+func as31(t *testing.T, cfg map[string]any) map[string]any {
+	t.Helper()
+	b, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	out[configdoc.LayoutVersionKey] = float64(configdoc.UpgradesFromLayoutVersion)
+	dashboards, _ := out["dashboards"].([]any)
+	for _, d := range dashboards {
+		tabs, _ := d.(map[string]any)["tabs"].([]any)
+		for _, tb := range tabs {
+			root, _ := tb.(map[string]any)["root"].(map[string]any)
+			if root == nil {
+				continue
+			}
+			root["columns"] = float64(24)
+			children, _ := root["children"].([]any)
+			for _, c := range children {
+				pl, _ := c.(map[string]any)["placement"].(map[string]any)
+				for _, k := range []string{"x", "y", "w", "h"} {
+					v, ok := pl[k].(float64)
+					if !ok {
+						continue
+					}
+					if int(v)%2 != 0 {
+						t.Fatalf("as31: placement %s = %v can't be halved: %v", k, v, pl)
+					}
+					pl[k] = v / 2
+				}
+			}
+		}
+	}
+	return out
+}
+
+// ownFileOf is this HOPS's own export ("format": "hops", store/export.go) of doc, a document in this HOPS's layout,
+// decoded: doc saved in a HOPS of its own (currentLayoutInstall, each computer its script tiles name paired), then
+// exported, for a test that only puts today's dashboards in by an import (Task 3.12 b9c). Change it, then fileBytes.
+func ownFileOf(t *testing.T, doc map[string]any) map[string]any {
+	t.Helper()
+	dir := t.TempDir()
+	db := currentLayoutInstall(t, dir, configdoc.Obj(doc))
+	ex, err := store.ExportFile(t.Context(), db, store.NewPictures(filepath.Join(dir, "pictures")), store.ExportScope{}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(ex.File)
+	var f map[string]any
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// fileFirstFolder is the first folder on the first tab of f's first dashboard, f an export of this HOPS (decoded).
+func fileFirstFolder(t *testing.T, f map[string]any) map[string]any {
+	t.Helper()
+	tab := fileDashboards(f)[0].(map[string]any)["tabs"].([]any)[0].(map[string]any)
+	for _, it := range tab["items"].([]any) {
+		if m := it.(map[string]any); m["kind"] == "folder" {
+			return m
+		}
+	}
+	t.Fatal("the file has no folder on its first tab")
+	return nil
 }

@@ -23,16 +23,14 @@ func TestImportTablesV3UndersizedFolderEnlargedAndListed(t *testing.T) {
 // The same for an export of this HOPS (the current form): its folder below its minimum is made bigger and listed.
 func TestImportTablesCurrentFileUndersizedFolderEnlargedAndListed(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
-	if code, res := newClient(t, h).importFile(tablesV3FileOf(t, func(_, _ map[string]interface{}) {})); code != 200 {
-		t.Fatalf("import: %d %v", code, res)
-	}
-	var file map[string]interface{}
-	if err := json.Unmarshal(exportOf(t, r, idOf(t, r, "First")), &file); err != nil {
+	var file map[string]interface{} // the stored dashboard "Home", exported (Task 3.12 b9c: no older file put in first)
+	if err := json.Unmarshal(exportOf(t, r, "d1"), &file); err != nil {
 		t.Fatal(err)
 	}
 	d := file["content"].(map[string]interface{})["dashboards"].([]interface{})[0].(map[string]interface{})
 	d["name"], d["path"] = "Second", "/second"
 	tab := d["tabs"].([]interface{})[0].(map[string]interface{})
+	tab["name"] = "Tab" // as checkEnlarged names it
 	var kids []interface{}
 	for _, k := range tab["items"].([]interface{}) {
 		if m := k.(map[string]interface{}); m["kind"] == "folder" {
@@ -40,10 +38,11 @@ func TestImportTablesCurrentFileUndersizedFolderEnlargedAndListed(t *testing.T) 
 			m["folder"].(map[string]interface{})["contentSize"] = "medium"
 			m["placement"] = map[string]interface{}{"x": 0, "y": 0, "w": 4, "h": 8}
 			kids = append(kids, m)
+			break // its first tab-level folder alone
 		}
 	}
 	if len(kids) != 1 {
-		t.Fatalf("the export has %d tab-level folders, want 1", len(kids))
+		t.Fatal("the export has no tab-level folder")
 	}
 	kids = append(kids, map[string]interface{}{"id": "router", "kind": "link", "name": "Router", "size": "small",
 		"placement": map[string]interface{}{"x": 4, "y": 0}, "link": map[string]interface{}{"url": "http://router.example.lan"}})

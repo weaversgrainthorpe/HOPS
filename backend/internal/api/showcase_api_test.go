@@ -89,17 +89,14 @@ func TestDeleteDashboard_RequiresAuth(t *testing.T) {
 func TestImport_TakenPathIsRenamed(t *testing.T) {
 	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	cfg := v3CfgOf(t, "v2_basic.v31.json")
-	d := dashOf(cfg)
-	cfg["dashboards"] = []any{d}
-	// the address the stored dashboard has (the fixture's form may give it by its id only)
-	stored := fileDashboards(exportAllOf(t, r))[0].(map[string]any)
-	name, path := fmt.Sprint(d["name"]), fmt.Sprint(stored["path"])
-	if stored["name"] != name || !strings.HasPrefix(path, "/") {
-		t.Fatalf("stored dashboard %v, file's %q", stored, name)
+	f := exportAllOf(t, r) // this HOPS's own export (Task 3.12 b9c)
+	d := fileDashboards(f)[0].(map[string]any)
+	fileContent(f)["dashboards"] = []any{d}
+	name, path := fmt.Sprint(d["name"]), fmt.Sprint(d["path"])
+	if !strings.HasPrefix(path, "/") {
+		t.Fatalf("stored dashboard %v", d)
 	}
-	d["path"] = path
-	code, resp := c.importFile(v3ExportOf(t, cfg))
+	code, resp := c.importFile(fileBytes(t, f))
 	if code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
@@ -117,7 +114,7 @@ func TestImport_TakenPathIsRenamed(t *testing.T) {
 	// The same path without its leading slash routes to the same dashboard,
 	// so it is renamed too.
 	d["path"] = strings.TrimPrefix(path, "/")
-	if code, resp = c.importFile(v3ExportOf(t, cfg)); code != 200 {
+	if code, resp = c.importFile(fileBytes(t, f)); code != 200 {
 		t.Fatalf("second import: %d %v", code, resp)
 	}
 	paths = map[string]int{}

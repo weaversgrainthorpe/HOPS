@@ -94,7 +94,7 @@ func TestImport_RefusesUnknownShapeOrTabPosition(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r, router, db := tablesInstall(t, "v2_basic.v31.json")
 			c := newClient(t, router)
-			cfg := v3CfgOf(t, "v2_basic.v31.json")
+			cfg := v31CfgOf(t, "v2_basic.v31.json") // 3.1's (Task 3.12 b9c)
 			tc.set(cfgFirstFolder(t, cfg))
 			before, backups := tablesDump(t, db), backupsMade(t, r)
 			logs := problemLog(t)

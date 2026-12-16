@@ -130,7 +130,8 @@ func TestImport_HOPSFileLosesSecretsBeforeAnyFetch(t *testing.T) {
 	tile[configdoc.AwayURLKey] = "https://away.example.com/?token=SECRET-AWAY"
 	tile["iconUrl"] = srv.URL + "/logo.png?token=SECRET-ICON&size=64"
 	firstDash(cfg)["background"] = configdoc.Obj{"type": "image", "value": srv.URL + "/sky.png?sig=SECRET-BG"}
-	file, _ := json.Marshal(map[string]any{"format": "hops-export", "schemaVersion": 3, "config": cfg})
+	// As 3.0 and 3.1 wrote it (as31; Task 3.12 b9c: no release wrote such a file in this HOPS's layout).
+	file, _ := json.Marshal(map[string]any{"format": "hops-export", "schemaVersion": 3, "config": as31(t, cfg)})
 
 	code, resp := c.importFile(file)
 	if code != 200 || resp["success"] != true {

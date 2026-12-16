@@ -30,7 +30,7 @@ func TestTileOpacityFields_SaveExportImportRoundTrip(t *testing.T) {
 	t.Run("out of range in a file", func(t *testing.T) {
 		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		cfg := v31CfgOf(t, "v2_basic.v31.json") // an older HOPS's file (3.1's; Task 3.12 b9c)
 		tile := textNode(configdoc.Obj(cfg), 0, "tile")
 		tile["opacity"], tile["textOpacity"], tile["iconOpacity"] = 2.0, -1.0, 7.0
 		code, resp := c.importFile(v3ExportOf(t, cfg))

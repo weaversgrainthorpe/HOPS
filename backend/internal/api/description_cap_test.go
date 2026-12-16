@@ -86,12 +86,12 @@ func TestSave_DescriptionOverCapKeptWhileUnchanged(t *testing.T) {
 // nothing changed and no backup kept.
 func TestImport_DescriptionCap(t *testing.T) {
 	long := strings.Repeat("x", maxDescriptionRunes+1)
-	t.Run("v3", func(t *testing.T) {
+	t.Run("v3", func(t *testing.T) { // an export of this HOPS (Task 3.12 b9c)
 		r, router, db := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
-		cfgFirstFolder(t, cfg)["description"] = long
-		importRefusedWithTables(t, r, c, db, v3ExportOf(t, cfg), "Couldn't import", "longer than "+counted.Text(maxDescriptionRunes)+" characters")
+		f := ownFileOf(t, v3CfgOf(t, "v2_basic.v31.json"))
+		fileFirstFolder(t, f)["description"] = long
+		importRefusedWithTables(t, r, c, db, fileBytes(t, f), "Couldn't import", "longer than "+counted.Text(maxDescriptionRunes)+" characters")
 	})
 	t.Run("v2", func(t *testing.T) {
 		r, router, db := tablesInstall(t, "v2_basic.v31.json")

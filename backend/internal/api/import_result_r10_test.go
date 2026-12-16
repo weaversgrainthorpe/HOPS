@@ -17,7 +17,7 @@ import (
 func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
 	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	v3 := v3ExportOf(t, v3CfgOf(t, "v2_basic.v31.json")) // a 3.x export of the dashboard "Home" stored here
+	v3 := v3ExportOf(t, v31CfgOf(t, "v2_basic.v31.json")) // a 3.1 export of the dashboard "Home" stored here
 	v2 := v2File(v2Dash("solo", "Solo", "/solo"))
 	for _, tc := range []struct {
 		name, kind, lead string

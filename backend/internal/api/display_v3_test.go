@@ -78,7 +78,7 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 func TestImport_DropsDisplay(t *testing.T) {
 	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	cfg := v31CfgOf(t, "v2_basic.v31.json") // an older HOPS 3 export (3.1's), whose dashboards could carry these keys
 	for _, d := range cfg["dashboards"].([]interface{}) {
 		dm := d.(map[string]interface{})
 		dm["display"] = map[string]interface{}{"animatedFolderBackgrounds": true}

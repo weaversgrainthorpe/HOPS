@@ -124,7 +124,7 @@ func asFloat(x interface{}) (float64, bool) {
 func TestImport_BadMaxTilesRefused(t *testing.T) {
 	r, router, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	cfg := v31CfgOf(t, "v2_basic.v31.json") // 3.1's (Task 3.12 b9c)
 	cfgFirstFolder(t, cfg)["maxTiles"] = map[string]interface{}{"cols": 4, "rows": 0}
 	before, backups := tablesDump(t, db), backupsMade(t, r)
 	logs := problemLog(t)

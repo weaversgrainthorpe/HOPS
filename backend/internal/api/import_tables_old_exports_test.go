@@ -15,8 +15,9 @@ import (
 // Phase 3.9 b12b2: the old import's checks of older HOPS 3 exports and other apps' files (import_export_v3_test.go,
 // on the old copy) that nothing on the tables checked yet, run on the tables.
 
-// v3CfgOf is fixture (a stored document of any released form) as a 3.2 export's config holds it: today's form,
-// decoded for a test to change and wrap with v3ExportOf.
+// v3CfgOf is fixture (a stored document of any released form) in today's form, decoded for a test to change: for
+// ownFileOf (this HOPS's own export of it), or as31 then v3ExportOf (an older file). No release wrote an older-form
+// file in this form, and the import refuses one (Task 3.12 b9b).
 func v3CfgOf(t *testing.T, fixture string) map[string]any {
 	t.Helper()
 	cur, _, err := store.CurrentForm(fixtureDocument(t, fixture))
@@ -77,7 +78,7 @@ func TestImportTablesOldExportRefusals(t *testing.T) {
 		},
 	}
 	for name, mutate := range shape {
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		cfg := v31CfgOf(t, "v2_basic.v31.json")
 		mutate(cfg)
 		if code, resp := c.importFile(v3ExportOf(t, cfg)); code != http.StatusBadRequest {
 			t.Errorf("%s: %d %v, want 400", name, code, resp)
@@ -86,7 +87,7 @@ func TestImportTablesOldExportRefusals(t *testing.T) {
 
 	// A tab background switched off by a key 3.0 dropped.
 	for _, k := range []string{"perTabBackgrounds", "backgroundEnabled"} {
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		cfg := v31CfgOf(t, "v2_basic.v31.json")
 		d := dashOf(cfg)
 		tab := d["tabs"].([]any)[0].(map[string]any)
 		tab["background"] = map[string]any{"type": "image", "value": "/x.jpg", "fit": "cover"}
@@ -116,7 +117,7 @@ func TestImportTablesOldExportRefusals(t *testing.T) {
 		"dashboards": []any{map[string]any{"id": "deep", "name": "Deep", "path": "/deep",
 			"tabs": []any{map[string]any{"id": "deep-t", "name": "T",
 				"root": map[string]any{"columns": configdoc.RootColumns, "children": []any{node}}}}}}}
-	if code, resp := c.importFile(v3ExportOf(t, deep)); code != http.StatusBadRequest ||
+	if code, resp := c.importFile(v3ExportOf(t, as31(t, deep))); code != http.StatusBadRequest ||
 		!strings.Contains(fmt.Sprint(resp["error"]), `the dashboard "Deep": its folders are inside each other more than 12 deep`) {
 		t.Errorf("a %d-deep dashboard: %d %v, want 400 naming it and saying more than 12 deep", configdoc.MaxNestingDepth+1, code, resp)
 	}
@@ -141,11 +142,11 @@ func TestImportTablesOldExportPutRightAsTheUpgradeDoes(t *testing.T) {
 		for k, v := range extra {
 			d[k] = v
 		}
-		return v3ExportOf(t, map[string]any{"schemaVersion": configdoc.SchemaVersion, "layoutVersion": configdoc.LayoutVersion,
-			"dashboards": []any{d}})
+		return v3ExportOf(t, map[string]any{"schemaVersion": configdoc.SchemaVersion, "layoutVersion": configdoc.UpgradesFromLayoutVersion,
+			"dashboards": []any{d}}) // 3.0's and 3.1's layout (Task 3.12 b9c)
 	}
 	changed := func(mutate func(cfg map[string]any)) []byte {
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		cfg := v31CfgOf(t, "v2_basic.v31.json")
 		cfg["dashboards"] = cfg["dashboards"].([]any)[:1]
 		mutate(cfg)
 		return v3ExportOf(t, cfg)
@@ -188,7 +189,7 @@ func TestImportTablesOldExportPutRightAsTheUpgradeDoes(t *testing.T) {
 func TestImportTablesOldExportTileStatusCheckNotPinned(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
-	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	cfg := v31CfgOf(t, "v2_basic.v31.json")
 	cfg["dashboards"] = cfg["dashboards"].([]any)[:1]
 	dashOf(cfg)["name"] = "Unpinned"
 	stripped := 0
@@ -248,7 +249,7 @@ func TestImportTablesOldExportTileStatusCheckNotPinned(t *testing.T) {
 func TestImportTablesUnusedPicturesThatCouldntBeAdded(t *testing.T) {
 	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
-	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	cfg := v31CfgOf(t, "v2_basic.v31.json")
 	cfg["assets"] = map[string]any{
 		"/icons/broken.png":    map[string]any{"contentType": "image/png", "data": "!!!not base64!!!"},
 		"/icons/empty.png":     map[string]any{"contentType": "image/png"},

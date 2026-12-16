@@ -42,8 +42,9 @@ func TestImport_FixturesWithIconURLsImport(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg["layoutVersion"] = configdoc.LayoutVersion
+		// In this HOPS's layout, which no release wrote: this HOPS's own export of it (Task 3.12 b9c).
 		_, router, _ := tablesInstall(t, "v2_basic.v31.json") // on the tables (phase 3.9 b12w)
-		if code, resp := newClient(t, router).importFile(v3ExportOf(t, cfg)); code != 200 {
+		if code, resp := newClient(t, router).importFile(fileBytes(t, ownFileOf(t, cfg))); code != 200 {
 			t.Fatalf("import: %d %v", code, resp)
 		}
 	})
@@ -58,7 +59,7 @@ func TestImport_UnsafeIconURLRefused(t *testing.T) {
 	t.Run("v3", func(t *testing.T) {
 		r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 		c := newClient(t, router)
-		cfg := v3CfgOf(t, "v2_basic.v31.json")
+		cfg := v31CfgOf(t, "v2_basic.v31.json") // an older HOPS 3 export (3.1's; Task 3.12 b9c)
 		tile := textNode(configdoc.Obj(cfg), 0, "tile")
 		tile["iconUrl"] = "/icons/../../../x.png"
 		code, resp := c.importFile(v3ExportOf(t, cfg))

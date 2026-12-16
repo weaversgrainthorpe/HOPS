@@ -279,7 +279,11 @@ func TestImportTablesCopiesOutsidePicturesWithTheFetch(t *testing.T) {
 		return &store.FetchFailed{Reason: "missing", Detail: "the test's site"}
 	}
 	c := newClient(t, h)
-	file := []byte(outsideDoc(t, outsidePlaces{dashBg: "http://192.0.2.1/sky.png"}))
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(outsideDoc(t, outsidePlaces{dashBg: "http://192.0.2.1/sky.png"})), &doc); err != nil {
+		t.Fatal(err)
+	}
+	file, _ := json.Marshal(as31(t, doc)) // a bare 3.1 document (Task 3.12 b9c: no release wrote one in this HOPS's layout)
 	resp, _ := previewTables(t, c, file)
 	if cp, _ := resp["copyIn"].(map[string]any); cp["backgrounds"] != float64(1) {
 		t.Fatalf("the preview's copy count: %v", resp["copyIn"])

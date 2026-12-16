@@ -42,13 +42,13 @@ func TestPutDashboard_UIPayloadRoundTrips(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if f == "v3_full_fields.json" { // a bare v3 config: wrap it as an export
+			if f == "v3_full_fields.json" { // a document in this HOPS's layout: this HOPS's own export of it (Task 3.12 b9c)
 				var cfg map[string]any
 				if err := json.Unmarshal(raw, &cfg); err != nil {
 					t.Fatal(err)
 				}
 				cfg["layoutVersion"] = configdoc.LayoutVersion
-				raw = v3ExportOf(t, cfg)
+				raw = fileBytes(t, ownFileOf(t, cfg))
 			}
 			before := indexNames(t, r)
 			if code, resp := c.importFile(raw); code != 200 {
@@ -93,7 +93,7 @@ func TestPutDashboard_UnknownSettingsKeyRefused(t *testing.T) {
 func TestImport_UnknownFieldsStillListedAndImported(t *testing.T) {
 	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
-	cfg := v3CfgOf(t, "v2_basic.v31.json")
+	cfg := v31CfgOf(t, "v2_basic.v31.json") // an older HOPS 3 export (3.1's; Task 3.12 b9c)
 	dashboardLine := func(lines []string) string {
 		for _, l := range lines {
 			if strings.Contains(l, "the dashboard ") && strings.Contains(l, "HOPS doesn't know") {

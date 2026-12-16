@@ -87,12 +87,13 @@ func TestImport_UnknownFieldsAreNamedNotKept(t *testing.T) {
 	}
 }
 
-// A clean export of this HOPS, and a 3.x export of the fixture holding every field HOPS has at every level, name no
-// setting HOPS doesn't know, in the preview or the result.
+// A clean export of this HOPS, and an export of this HOPS of the fixture holding every field HOPS has at every level
+// (Task 3.12 b9c: it is in this HOPS's layout, which no older file has, and its wide note can't be put in 3.1's), name
+// no setting HOPS doesn't know, in the preview or the result.
 func TestImport_CleanFilesNameNoUnknownFields(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
-	full := v3ExportOf(t, map[string]interface{}(loadTestdata(t, "../configdoc/testdata/v3_full_fields.json")))
+	full := fileBytes(t, ownFileOf(t, map[string]interface{}(loadTestdata(t, "../configdoc/testdata/v3_full_fields.json"))))
 	for name, file := range map[string][]byte{"an export of this HOPS": exportOf(t, r, "d1"), "every field HOPS has": full} {
 		prev, clashes := previewTables(t, c, file)
 		if l := unknownLines(prev); len(l) != 0 {
