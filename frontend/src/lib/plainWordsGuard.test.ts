@@ -67,8 +67,21 @@ describe('plain words on the server (batch L)', () => {
     }
   });
   it('5.1, 5.2: backups never say "ceiling" or "backup(s)" to the user', () => {
-    expect(go('database/retention.go')).not.toMatch(/Reason: fmt\.Sprintf\("[^"]*ceiling/);
-    expect(go('database/backup.go')).not.toMatch(/Reason: fmt\.Sprintf\("[^"]*(ceiling|backup\(s\))/);
+    // Every backup file of the store and the api, and Check database's words (owner, 2026-12-16: "Read the new backup
+    // files"): no text in a string says "ceiling" as a word or "backup(s)"; kind names (ceiling-deleted) aren't text.
+    const words = /"[^"\n]*(?:(?<![-\w])ceiling(?![-\w])|backup\(s\))[^"\n]*"/i;
+    const backupFiles = [
+      ...['store', 'api'].flatMap((dir) =>
+        readdirSync(resolve(process.cwd(), '../backend/internal', dir))
+          .filter((f) => f.includes('backup') && f.endsWith('.go') && !f.endsWith('_test.go'))
+          .map((f) => `${dir}/${f}`),
+      ),
+      ...readdirSync(resolve(process.cwd(), '../backend/internal/dbcheck'))
+        .filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))
+        .map((f) => `dbcheck/${f}`),
+    ];
+    expect(backupFiles.length, 'backup files read').toBeGreaterThan(10);
+    for (const rel of backupFiles) expect(go(rel), rel).not.toMatch(words);
     expect(go('api/backup_notices.go')).not.toMatch(/raise the ceiling/);
   });
 });
