@@ -38,7 +38,8 @@ describe('removed pictures', () => {
 
 	it("says it doesn't know why for an event it doesn't know, never a reason that may be wrong", () => {
 		const odd = { event: 'something-new' } as unknown as Pick<RemovedRecord, 'event' | 'file'>;
-		expect(eventWords(odd)).toBe("On an occasion this HOPS doesn't know");
+		// Worded as its siblings are ("When HOPS was updated"), read before the list's time and before "HOPS removed these pictures" (w312b).
+		expect(eventWords(odd)).toBe("When HOPS did something this list doesn't name");
 		expect(eventWords(odd)).not.toContain('updated');
 	});
 
