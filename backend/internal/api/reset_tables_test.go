@@ -115,6 +115,58 @@ func TestResetTablesOverDamagedRenewsKeysAndSaysSo(t *testing.T) {
 	if !kept {
 		t.Fatalf("no notice of the kept copy: %+v", stored)
 	}
+	// Review B, M5: the lasting notice says the keys' part too, still after a reload (signed in again).
+	words := keptCopyNoticeAfterReload(t, newClient(t, h))
+	if !strings.Contains(words, "HOPS then made new secret keys, so the ones in the copy no longer work") ||
+		!strings.Contains(words, "copy it again from Settings › HOPS helpers") || strings.Contains(words, "don't share it") {
+		t.Fatalf("the kept copy's notice after a reload: %q", words)
+	}
+}
+
+// Review B, M5: when HOPS couldn't make new keys after keeping the damaged copy, the lasting notice (not only the
+// reset's answer) says the copy still holds keys that work and not to share it, still after a reload.
+func TestResetTablesOverDamagedKeysNotRenewedIsSaidInTheNotice(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	if _, err := db.Exec(`INSERT INTO db_health (id, last_full_check_at, last_full_check, damaged_at, damaged_found_by, damage_detail)
+  VALUES (1, 50, 'damaged', 55, 'full-check', 'page 7')
+  ON CONFLICT (id) DO UPDATE SET last_full_check = 'damaged', damaged_at = 55, damaged_found_by = 'full-check', damage_detail = 'page 7'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER no_sign_out BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	code, resp := c.do(http.MethodPost, "/api/config/reset", nil)
+	if warn, _ := resp["resetWarning"].(string); code != http.StatusOK || !strings.Contains(warn, "don't share it") {
+		t.Fatalf("reset over a damaged database, keys not renewed: %d %v", code, resp)
+	}
+	words := keptCopyNoticeAfterReload(t, c)
+	if !strings.Contains(words, "couldn't make new secret keys after it, so the copy still holds keys that work: don't share it") ||
+		!strings.Contains(words, "It is on Settings › Backups") {
+		t.Fatalf("the kept copy's notice after a reload: %q", words)
+	}
+}
+
+// keptCopyNoticeAfterReload is the kept damaged copy's notice as the page shows it at its second load.
+func keptCopyNoticeAfterReload(t *testing.T, c *apiClient) string {
+	t.Helper()
+	var words string
+	for range 2 {
+		code, cfg := c.do(http.MethodGet, "/api/config", nil)
+		if code != http.StatusOK {
+			t.Fatalf("GET /api/config: %d %v", code, cfg)
+		}
+		words = ""
+		for _, n := range noticesOf(t, cfg) {
+			if text, _ := n["text"].(string); strings.HasPrefix(text, "HOPS kept a copy of the damaged database") {
+				words = text
+			}
+		}
+	}
+	if words == "" {
+		t.Fatal("no notice of the kept copy after a reload")
+	}
+	return words
 }
 
 // A factory reset whose safety backup can't be made is refused in plain words, the reason said (the disk is full,

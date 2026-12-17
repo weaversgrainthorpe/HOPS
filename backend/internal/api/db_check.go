@@ -86,13 +86,13 @@ func addFileToZip(zw *zip.Writer, path, inside string) error {
 // aside holds only ones that no longer work, and says so in the reset's answer. Paired
 // HOPS helpers don't use these keys (they keep working); an update line copied
 // before now carries an update key made with the old one.
-// It returns what the factory reset's answer says, in plain words.
-func (r *Router) renewKeysAfterDamagedCopy() string {
+// It returns what the factory reset's answer says, in plain words, and whether the keys were made afresh.
+func (r *Router) renewKeysAfterDamagedCopy() (string, bool) {
 	// The keys and sign-ins are the store's (hops.db's server_secrets and sessions), which the damaged copy holds too.
 	if err := r.keys.RenewSecretsAndSignOut(); err != nil {
 		slog.Error("couldn't replace the server keys and sign everyone out after keeping a damaged copy", "component", "auth", "error", err)
 		return "Factory reset done. HOPS kept a copy of the old, damaged database (Settings › Backups lists it), but it couldn't make new secret keys " +
-			"and sign everyone out, so that copy still holds ones that work: don't share it. " + plainerr.LogsHaveReason + "."
+			"and sign everyone out, so that copy still holds ones that work: don't share it. " + plainerr.LogsHaveReason + ".", false
 	}
 	r.csrfKeyMu.Lock()
 	r.csrfKey = nil
@@ -101,5 +101,5 @@ func (r *Router) renewKeysAfterDamagedCopy() string {
 	r.helperKey = nil
 	r.helperKeyMu.Unlock()
 	return "Factory reset done. Everyone was signed out and HOPS made new secret keys, because the old database was damaged (a copy of it is listed in " +
-		"Settings › Backups). Sign in again. Paired HOPS helpers keep working; an update line for a helper copied before now must be copied again from Settings › HOPS helpers."
+		"Settings › Backups). Sign in again. Paired HOPS helpers keep working; an update line for a helper copied before now must be copied again from Settings › HOPS helpers.", true
 }

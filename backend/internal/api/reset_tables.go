@@ -14,7 +14,7 @@ import (
 // can't be made nothing is reset; then every dashboard goes and Sample 3.2 and Admin tools 3.2 come back. Over a
 // damaged database a copy of it is kept aside instead of the backup, and once the reset is done HOPS makes new
 // secret keys and signs everyone out, so the ones in that copy no longer work; the answer says so first
-// (resetWarning), as the old code's did.
+// (resetWarning), and the notice of the kept copy says it too.
 
 func (r *Router) handleResetTables(w http.ResponseWriter, req *http.Request) {
 	lease := leaseTokenOf(req)
@@ -36,14 +36,19 @@ func (r *Router) handleResetTables(w http.ResponseWriter, req *http.Request) {
 	}
 	answer := map[string]any{"success": true, "dashboards": done.Dashboards}
 	if done.DamagedCopy != "" {
-		// Its own notice, as the old code's reset raised (the copy is listed on Settings › Backups, with Download and
-		// Delete); the answer says the keys' part. A notice that can't be raised is logged: the answer and the
-		// page's list still say the copy is there.
-		if err := store.RaiseNotice(req.Context(), r.storeDB, store.NewNotice{Kind: "damaged-copy-kept",
+		// The keys first, then the notice that lasts (the copy is listed on Settings › Backups, with Download and
+		// Delete), which says whether the copy's keys still work, as the answer does (review B, M5). A notice that
+		// can't be raised is logged: the answer and the page's list still say the copy is there.
+		words, renewed := r.renewKeysAfterDamagedCopy()
+		keys := store.DamagedCopyKeysNotRenewed
+		if renewed {
+			keys = store.DamagedCopyKeysRenewed
+		}
+		if err := store.RaiseNotice(req.Context(), r.storeDB, store.NewNotice{Kind: "damaged-copy-kept", Subject: keys,
 			At: hopstime.NowMillis()}); err != nil {
 			logRaw("factory reset: couldn't raise the notice of the kept damaged copy", err)
 		}
-		answer["resetWarning"] = r.renewKeysAfterDamagedCopy()
+		answer["resetWarning"] = words
 	}
 	writeJSON(w, answer)
 }

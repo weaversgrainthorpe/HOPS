@@ -107,6 +107,13 @@ func capitalised(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// The subjects of the damaged-copy-kept notice: whether HOPS made new secret keys after keeping the copy (the
+// factory reset over a damaged database), so the copy's keys no longer work, or couldn't.
+const (
+	DamagedCopyKeysRenewed    = "keys-renewed"
+	DamagedCopyKeysNotRenewed = "keys-not-renewed"
+)
+
 // noticeKinds is every kind this HOPS raises. Phase 1.6 names the kinds the backups, the restore, the
 // database check and the picture passes raise; phase 3.6c the restore's outcome and start-up's records.
 var noticeKinds = map[string]NoticeKind{
@@ -152,9 +159,18 @@ var noticeKinds = map[string]NoticeKind{
 		return "A restore was interrupted, and HOPS finished it when it started again" + inBrackets(n.When) + ": the " +
 			"restored data is in use"
 	}},
+	// Subject: whether HOPS made new secret keys after keeping the copy (DamagedCopyKeysRenewed), or couldn't (any
+	// other: the safe words, that the copy's keys still work).
 	"damaged-copy-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS kept a copy of the damaged database" + as(n.Subject) + inBrackets(n.When) + ". It is on Settings › Backups: " +
-			"to keep it, click " + dbcheck.DownloadButton + " on its row; once you no longer need it, click " + dbcheck.DeleteButton + " there"
+		where := "It is on Settings › Backups: to keep it, click " + dbcheck.DownloadButton + " on its row; once you no longer " +
+			"need it, click " + dbcheck.DeleteButton + " there"
+		if n.Subject == DamagedCopyKeysRenewed {
+			return "HOPS kept a copy of the damaged database" + inBrackets(n.When) + ". " + where + ". HOPS then made new secret " +
+				"keys, so the ones in the copy no longer work; an update line for a HOPS helper copied before then no longer " +
+				"works either: copy it again from Settings › HOPS helpers"
+		}
+		return "HOPS kept a copy of the damaged database" + inBrackets(n.When) + ", but couldn't make new secret keys after it, " +
+			"so the copy still holds keys that work: don't share it. " + where
 	}},
 	"damaged-before-restore": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "The database HOPS had before the restore was damaged" + inBrackets(foundByWords(n.Subject)) + ". The " +
@@ -289,8 +305,6 @@ func space(s string) string {
 	}
 	return " " + s
 }
-
-func as(s string) string { return space(prefixed("as ", quotedOrNone(s))) }
 
 func prefixed(p, s string) string {
 	if s == "" {
