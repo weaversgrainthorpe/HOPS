@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -401,11 +400,7 @@ func boolInt(b bool) int {
 // SetTrustedProxies replaces the list in one transaction: all of it, or nothing. An empty list is
 // none (the default, so it is also the Reset).
 func SetTrustedProxies(ctx context.Context, db *sql.DB, cidrs []string) error {
-	b, err := json.Marshal(append([]string{}, cidrs...))
-	if err != nil {
-		return failure(settingFault, "encoding the trusted proxies for their check", err)
-	}
-	if _, err := settings.CheckValue(settings.KeyProxyTrustedCIDRs, string(b)); err != nil {
+	if err := settings.CheckList(settings.KeyProxyTrustedCIDRs, cidrs); err != nil {
 		return &Refused{What: err.Error(), Technical: "trusted_proxies"}
 	}
 	// The same network written two ways (2001:DB8::/32 and 2001:db8::/32, 192.0.2.0/24 and

@@ -53,7 +53,6 @@ var jsonFiles = map[string]string{
 	"oldtables_settings.go": "reads the lists an older HOPS kept as JSON text in app_settings, to convert them at the upgrade",
 	"outside_once.go":       "copies an older dashboards document in memory (a JSON round trip) before the one-time copy of outside pictures reads it",
 	"restore_convert.go":    "reads the JSON an older backup holds, to convert it at its restore",
-	"settings_service.go":   "gives the trusted proxies to the settings' own check (settings.CheckValue) as the JSON list it reads; never stored",
 	"unknown_field.go":      "reads a dashboard as the page sent it (JSON) to name a field HOPS doesn't know",
 	"upgrade.go":            "reads an older HOPS's dashboards document (JSON in its config table) to convert it at the upgrade",
 }

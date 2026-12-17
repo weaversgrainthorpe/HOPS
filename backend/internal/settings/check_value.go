@@ -18,3 +18,16 @@ func CheckValue(key, value string) (string, error) {
 	}
 	return value, nil
 }
+
+// CheckList is the one check of a list setting's entries, as they are kept (one row each): the trusted proxies, each
+// an address with a range. The refusal is in plain words; a setting that isn't a list of addresses is refused.
+func CheckList(key string, list []string) error {
+	def, ok := defByKey[key]
+	if !ok {
+		return fmt.Errorf("unknown setting key %q", key)
+	}
+	if def.Type != "cidr_list" {
+		return fmt.Errorf("setting %q isn't a list of addresses", key)
+	}
+	return checkCIDRs(list)
+}

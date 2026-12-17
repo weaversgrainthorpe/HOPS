@@ -474,21 +474,28 @@ func validate(def Definition, value string) error {
 			return errors.New("HOPS doesn't know that time zone. Choose yours under the Time zone row: click it on the map, or choose it in the drop-down.")
 		}
 	case "cidr_list":
+		// Its definition's Default ("[]", none) is the one text form; the list itself is checked by CheckList.
 		var list []string
 		if err := json.Unmarshal([]byte(value), &list); err != nil {
 			return errors.New("HOPS couldn't read this list of addresses. Reload the page and try again.")
 		}
-		for _, cidr := range list {
-			if _, _, err := net.ParseCIDR(cidr); err != nil {
-				return fmt.Errorf("%q isn't an address with a range. Write it like 192.168.1.5/32 (one machine) or 172.17.0.0/16 (a network).", cidr)
-			}
-		}
+		return checkCIDRs(list)
 	default:
 		// Said where the page points (Settings › Logs), with the setting and its kind (fix round 1, M3).
 		slog.Error("settings: a setting has a kind HOPS doesn't know", "component", "settings", "key", def.Key, "type", def.Type)
 		// Where to report it, as its sisters say it (review 3.6e-h J6; R29 7).
 		return errors.New("HOPS can't save this setting. " + plainerr.FaultInHOPS + ": please report it in " + plainerr.ReportWhere +
 			". " + plainerr.LogsHaveReason + ".")
+	}
+	return nil
+}
+
+// checkCIDRs is the one check of a list of trusted proxy addresses: each an address with a range.
+func checkCIDRs(list []string) error {
+	for _, cidr := range list {
+		if _, _, err := net.ParseCIDR(cidr); err != nil {
+			return fmt.Errorf("%q isn't an address with a range. Write it like 192.168.1.5/32 (one machine) or 172.17.0.0/16 (a network).", cidr)
+		}
 	}
 	return nil
 }

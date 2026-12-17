@@ -126,6 +126,27 @@ func TestValidateCIDRList(t *testing.T) {
 	}
 }
 
+// The trusted proxies are checked as the list they are kept as (one row each), never as JSON text: each entry an
+// address with a range, in the same words as the text form's check; a setting that isn't such a list is refused.
+func TestCheckListTrustedProxies(t *testing.T) {
+	for _, ok := range [][]string{nil, {}, {"10.0.0.0/8"}, {"10.0.0.0/8", "192.168.1.5/32"}, {"fd00::/8"}} {
+		if err := CheckList(KeyProxyTrustedCIDRs, ok); err != nil {
+			t.Errorf("CheckList(%q): %v", ok, err)
+		}
+	}
+	err := CheckList(KeyProxyTrustedCIDRs, []string{"10.0.0.0/8", "10.0.0.0"})
+	want := `"10.0.0.0" isn't an address with a range. Write it like 192.168.1.5/32 (one machine) or 172.17.0.0/16 (a network).`
+	if err == nil || err.Error() != want {
+		t.Errorf("CheckList with a missing range: %v, want %s", err, want)
+	}
+	if err := validate(defByKey[KeyProxyTrustedCIDRs], `["10.0.0.0"]`); err == nil || err.Error() != want {
+		t.Errorf("the text form's words differ: %v", err)
+	}
+	if CheckList(KeyLogLevel, []string{"info"}) == nil || CheckList("no.such.key", nil) == nil {
+		t.Error("a setting that isn't a list of addresses was taken as one")
+	}
+}
+
 func TestBoolSetting(t *testing.T) {
 	if defByKey[KeyStatusChecksEnabled].Default != "true" {
 		t.Fatal("status.checks_enabled should default to true")
