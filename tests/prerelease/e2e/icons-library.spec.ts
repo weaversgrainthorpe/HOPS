@@ -1,19 +1,13 @@
-import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
-import { spawn, type ChildProcess } from 'node:child_process';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import { getCsrfToken, closeContext, seedDashboard } from '../helpers';
+import { test, expect, type Page, type BrowserContext } from './fixtures';
+import { getCsrfToken, seedDashboard } from '../helpers';
 import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import { refuseOutsideHops } from './outsideHops';
-import { hopsCommand } from '../hops-bin';
-import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // Every uploaded icon is in the library (Batch I, 2026-11-08), in a REAL browser and server at
 // 1280 px: an icon uploaded from a tile's editor is in Settings › Icons and the picker's
-// "Your icons", and the tile editor names it; an icon file with no library entry (as HOPS 3.1 and
-// earlier left them) is added at start, named after the tile that uses it, with "where used".
-// Synthetic images only.
+// "Your icons", and the tile editor names it. (An icon file HOPS 3.1 left with no library entry is
+// added to Uploads by the upgrade: the upgrade proof's "3.1.0 icon files without a library entry are
+// added to Uploads on the upgrade" checks it, upgrade/upgrade.spec.ts.) Synthetic images only.
 
 const PNG = Buffer.from(
 	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -31,27 +25,6 @@ async function seedTileDash(page: Page, context: BrowserContext, p: string, tile
 		{ id: `${p}-t1`, kind: 'link', size: 'small', placement: { x: 0, y: 0 }, link: { url: 'https://synthetic.example.lan/', openMode: 'newtab', statusCheck: false }, ...tile }
 	] }]);
 	return { id: d.id, path: d.path };
-}
-
-/** 3.1's stored form, for the adoption test only: old data (a tile pointing at /icons/<hash>.png) is its subject. */
-function dashDoc(p: string, layoutVersion: number, tile: Record<string, unknown>) {
-	const dash = {
-		id: `${p}-dash`, name: `Icons lib ${p}`, order: 0, path: `/${p}`, revision: 1,
-		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [
-			{ id: `${p}-t1`, kind: 'tile', type: 'link', url: 'https://synthetic.example.lan/', openMode: 'newtab', size: 'small', order: 0,
-				placement: { x: 0, y: 0, w: 2, h: 2 }, ...tile }
-		] } }]
-	};
-	return { dash, doc: { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion, dashboards: [dash] } } };
-}
-
-async function importDoc(page: Page, context: BrowserContext, doc: unknown) {
-	const r = await page.request.post('/api/config/import', {
-		headers: { 'X-CSRF-Token': await getCsrfToken(context) },
-		multipart: { file: { name: 'icons.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-	});
-	expect(r.status(), await r.text()).toBe(200);
 }
 
 test.describe('uploaded icons are in the library', () => {
@@ -177,107 +150,5 @@ test.describe('uploaded icons are in the library', () => {
 		const pageKeys = await builtIn.locator('[data-picture-ref]').evaluateAll((els) => els.map((e) => e.getAttribute('data-picture-ref')));
 		expect(pageKeys).toEqual(pickerKeys);
 		expect(outside, `requests left HOPS: ${outside.join(', ')}`).toEqual([]);
-	});
-});
-
-// The adoption runs at start, so this starts its own HOPS: a tile uses /icons/<hash>.png while
-// HOPS is stopped the file is put in place with no library entry (as 3.1 left them), and the next
-// start adds it to Uploads, named after the tile, with the tile under "where used".
-test.describe('an icon file without a library entry is added at start', () => {
-	test.use({ viewport: { width: 1280, height: 900 } });
-	const PORT = String(Number(process.env.HOPS_TEST_PORT || '18080') + 14);
-	let child: ChildProcess | null = null;
-	let dataDir = '';
-
-	async function start() {
-		child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
-		const deadline = Date.now() + 20_000;
-		for (;;) {
-			try {
-				if ((await fetch(`http://localhost:${PORT}/api/health`)).ok) break;
-			} catch { /* not up yet */ }
-			if (Date.now() > deadline) throw new Error('the adoption-test HOPS did not start');
-			await new Promise((r) => setTimeout(r, 200));
-		}
-	}
-	async function stop() {
-		const c = child;
-		child = null;
-		if (!c?.pid) return;
-		const gone = new Promise((r) => c.once('exit', r));
-		process.kill(c.pid, 'SIGTERM');
-		await gone;
-	}
-
-	test.beforeAll(async () => {
-		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-adopt-'));
-		// The port HOPS binds is a setting: seed it before the first start.
-		const { execFileSync } = await import('node:child_process');
-		execFileSync('python3', ['-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.commit()
-`, path.join(dataDir, 'hops.db'), PORT]);
-		await start();
-	});
-
-	test.afterAll(async () => {
-		await stop();
-		if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
-	});
-
-	async function signIn(browser: Browser) {
-		const ctx = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 900 } });
-		const page = await ctx.newPage();
-		await page.goto('/settings/icons');
-		const dlg = page.getByRole('dialog', { name: 'Sign in' });
-		await dlg.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
-		await dlg.getByLabel('Password', { exact: true }).press('Enter');
-		await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });
-		await page.fill('input#current-password', ADMIN_INITIAL_PASSWORD);
-		await page.fill('input#new-password', ADMIN_TEST_PASSWORD);
-		await page.fill('input#confirm-password', ADMIN_TEST_PASSWORD);
-		await page.click('button:has-text("Set password")');
-		await expect(page.getByRole('heading', { name: 'Set a new password' })).toHaveCount(0, { timeout: 15_000 });
-		return { ctx, page };
-	}
-
-	test('the file is in Settings › Icons, named after its tile, with the tile under where used', async ({ browser }) => {
-		test.skip(true, 'its subject is the upgrade (3.1\'s start-up adoption of orphan icon files), not import: it moves to the upgrade proof (upgrade/upgrade.spec.ts), reworked to the new storage in phase 3.12'); // weakened-test: allow needs an upgrade fixture, not import
-		const { ctx, page } = await signIn(browser);
-		try {
-			const hash = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
-			const p = `ad${tag()}`;
-			const tileName = `Orphan tile ${p}`;
-			const cfg = await (await page.request.get('/api/config')).json();
-			const { dash, doc } = dashDoc(p, cfg.layoutVersion, { name: tileName, iconUrl: `/icons/${hash}.png` });
-			await importDoc(page, ctx, doc);
-			const before = await (await page.request.get('/api/icons')).json();
-			expect(before.filter((i: { imageUrl?: string }) => i.imageUrl === `/icons/${hash}.png`)).toHaveLength(0);
-
-			// Stopped: the file arrives with no library entry, as 3.1 left them.
-			await stop();
-			fs.mkdirSync(path.join(dataDir, 'icons'), { recursive: true });
-			fs.writeFileSync(path.join(dataDir, 'icons', `${hash}.png`), PNG);
-			await start();
-
-			await page.goto('/settings/icons');
-			await expect(card(page, tileName)).toBeVisible();
-			await expect(card(page, tileName)).toContainText('Uploads');
-			await expect(card(page, tileName).locator('[data-used]')).toHaveText('used by 1 tile');
-			// No notice: it was added.
-			await expect(page.locator('.server-notice').filter({ hasText: "couldn't add" })).toHaveCount(0);
-
-			// A second start adds nothing more (idempotent), and the file is still there.
-			await stop();
-			await start();
-			const after = await (await page.request.get('/api/icons')).json();
-			expect(after.filter((i: { imageUrl?: string }) => i.imageUrl === `/icons/${hash}.png`)).toHaveLength(1);
-			expect(fs.existsSync(path.join(dataDir, 'icons', `${hash}.png`))).toBe(true);
-		} finally {
-			await closeContext(ctx);
-		}
 	});
 });

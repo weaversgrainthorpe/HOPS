@@ -2,6 +2,7 @@ import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { hopsCommand } from '../hops-bin';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
@@ -18,6 +19,8 @@ import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 const PORT = String(Number(process.env.HOPS_TEST_PORT || '18080') + 15);
 const BUSY_PORT = Number(process.env.HOPS_TEST_PORT || '18080'); // the shared test server holds it
+/** A port that is free when the admin saves it, and that another program (this spec) takes before HOPS restarts. */
+const TAKEN_PORT = Number(process.env.HOPS_TEST_PORT || '18080') + 17;
 const BASE = `http://localhost:${PORT}`;
 
 let child: ChildProcess | null = null;
@@ -42,18 +45,6 @@ async function stopServer() {
 	const exited = new Promise((r) => c.once('exit', r));
 	c.kill('SIGTERM');
 	await exited;
-}
-
-// The port saved in HOPS's settings row (phase 3.5), as Settings › Global settings saves it: the data is in the
-// new form after the first start.
-function setSavedPort(port: string) {
-	execFileSync('python3', ['-I', '-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-n = c.execute("UPDATE settings SET server_port = ?", (int(sys.argv[2]),)).rowcount
-c.commit()
-sys.exit(0 if n == 1 else "no settings row to save the port in")
-`, path.join(dataDir, 'hops.db'), port]);
 }
 
 // Before the first start: the port in the older form's settings table, which the first start brings over (as
@@ -177,18 +168,32 @@ test.describe('Restart HOPS and the port', () => {
 	});
 
 	test('a start that can\'t use the saved port goes back to the last one that worked, and says so', async () => {
-		await stopServer();
-		setSavedPort(String(BUSY_PORT)); // as if saved, then taken by another program before the restart
-		await startServer(); // answers on PORT: the last port that worked
-		await page.goto('/settings/global');
-		const banner = page.getByTestId('listen-fallback');
-		await expect(banner).toContainText(`HOPS couldn't use the saved port ${BUSY_PORT} when it started`);
-		await expect(banner).toContainText('already used by another program');
-		await expect(banner).toContainText(`using port ${PORT}`);
-		await expect(page.getByTestId('restart-banner')).toContainText('Port HOPS answers on');
+		// The admin saves a free port on Settings › Global settings; another program takes it before HOPS restarts.
+		await page.goto('/settings/global#server');
+		const input = page.locator('[id="setting-server.port"]');
+		const row = page.locator('.row', { has: input });
+		await input.fill(String(TAKEN_PORT));
+		await row.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(page.getByTestId('pending-server.port')).toContainText(`HOPS still uses ${PORT} until it restarts`);
-		// The same, as a notice on the dashboards' Settings for an admin (never only a log line).
-		const notices = (await (await page.request.get('/api/config')).json()).notices as { id: string; text: string }[];
-		expect(notices.find((n) => n.id === 'listen-fallback')?.text).toContain(`using port ${PORT}`);
+		const saved = (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === 'server.port').value;
+		expect(saved, 'the port is saved').toBe(String(TAKEN_PORT));
+		const other = net.createServer();
+		await new Promise<void>((ok, fail) => { other.once('error', fail); other.listen(TAKEN_PORT, '127.0.0.1', () => ok()); });
+		try {
+			await stopServer();
+			await startServer(); // answers on PORT: the last port that worked
+			await page.goto('/settings/global');
+			const banner = page.getByTestId('listen-fallback');
+			await expect(banner).toContainText(`HOPS couldn't use the saved port ${TAKEN_PORT} when it started`);
+			await expect(banner).toContainText('already used by another program');
+			await expect(banner).toContainText(`using port ${PORT}`);
+			await expect(page.getByTestId('restart-banner')).toContainText('Port HOPS answers on');
+			await expect(page.getByTestId('pending-server.port')).toContainText(`HOPS still uses ${PORT} until it restarts`);
+			// The same, as a notice on the dashboards' Settings for an admin (never only a log line).
+			const notices = (await (await page.request.get('/api/config')).json()).notices as { id: string; text: string }[];
+			expect(notices.find((n) => n.id === 'listen-fallback')?.text).toContain(`using port ${PORT}`);
+		} finally {
+			await new Promise((done) => other.close(done));
+		}
 	});
 });

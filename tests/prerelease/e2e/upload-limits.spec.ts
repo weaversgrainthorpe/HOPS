@@ -1,18 +1,12 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { hopsCommand } from '../hops-bin';
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCsrfToken, setSetting, closeContext, seedDashboard } from '../helpers';
+import { getCsrfToken, setSetting, seedDashboard } from '../helpers';
 import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
-import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // The upload limits read plainly,
-// in MB, with no "min"; a value under 1 MB (or empty/invalid) is refused and not saved; a stored
-// value above a new ceiling is lowered on load with a visible notice; and an upload over a limit
-// is refused with a message naming the limit and the file's size. In a REAL browser and server.
+// in MB, with no "min"; a value under 1 MB (or empty/invalid) is refused and not saved; and an upload over a limit
+// is refused with a message naming the limit and the file's size. In a REAL browser and server. (A limit an older
+// HOPS saved above today's ceiling is lowered by the upgrade, which lists it: the upgrade proof's "a 3.1.0 limit
+// above today's ceiling is lowered by the upgrade, which lists it" checks it, upgrade/upgrade.spec.ts.)
 
 const MB = 1048576;
 const KEYS = {
@@ -208,81 +202,5 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 		await dlg.getByRole('button', { name: 'Edit icon' }).click();
 		await page.getByLabel('Upload custom icon image').setInputFiles(big('huge.png', 'image/png'));
 		await expect(page.locator('.error-text')).toContainText(/This file is 1\.5 MB, but the largest icon file allowed is 1 MB/);
-	});
-});
-
-// A stored value above its new ceiling (saved under the old 1 GB ceiling) can only exist before
-// the server loads its settings, so this starts its own HOPS on its own fresh data directory.
-test.describe('a stored limit above the new ceiling', () => {
-	const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-	const PORT = String(Number(process.env.HOPS_TEST_PORT || '18080') + 7);
-	let child: ChildProcess | null = null;
-	let dataDir = '';
-
-	test.beforeAll(async () => {
-		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-clamp-'));
-		execFileSync('python3', ['-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('upload.max_bytes_import', ?)", (str(1 << 30),))
-c.commit()
-`, path.join(dataDir, 'hops.db'), PORT]);
-		child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
-		const deadline = Date.now() + 20_000;
-		for (;;) {
-			try {
-				if ((await fetch(`http://localhost:${PORT}/api/health`)).ok) break;
-			} catch { /* not up yet */ }
-			if (Date.now() > deadline) throw new Error('the clamp-test HOPS did not start');
-			await new Promise((r) => setTimeout(r, 200));
-		}
-	});
-
-	test.afterAll(async () => {
-		if (child?.pid) process.kill(child.pid, 'SIGTERM');
-		child = null;
-		if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
-	});
-
-	test('is lowered on load and the page says "Lowered from 1024 MB to the new maximum 200 MB" until saved', async ({ browser }) => {
-		test.skip(true, 'an out-of-range old value is now lowered by the upgrade, which lists it; this check is rewritten with the upgrade proof (phase 3.12)'); // weakened-test: allow the upgrade lowers the value now; rewritten with the upgrade proof in phase 3.12
-		const ctx = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', storageState: { cookies: [], origins: [] } });
-		const page = await ctx.newPage();
-		try {
-			await page.goto('/settings/global');
-			const signIn = page.getByRole('dialog', { name: 'Sign in' });
-			await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_INITIAL_PASSWORD);
-			await signIn.getByLabel('Password', { exact: true }).press('Enter');
-			await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });
-			await page.fill('input#current-password', ADMIN_INITIAL_PASSWORD);
-			await page.fill('input#new-password', ADMIN_TEST_PASSWORD);
-			await page.fill('input#confirm-password', ADMIN_TEST_PASSWORD);
-			await page.click('button:has-text("Set password")');
-			await expect(page.getByRole('heading', { name: 'Set a new password' })).toHaveCount(0, { timeout: 15_000 });
-			await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Global settings', exact: true }).click();
-			await expect(page).toHaveURL(/\/settings\/global$/);
-
-			const notice = 'Lowered from 1024 MB to the new maximum 200 MB.';
-			await expect(page.locator('.adjusted-banner')).toContainText(notice);
-			const { input, row } = await rowFor(page, 'Largest import file');
-			await expect(input).toHaveValue('200');
-			await expect(row).toContainText(notice);
-			// The server is already using the lowered limit.
-			expect(await storedValue(page, KEYS.import)).toBe(String(200 * MB));
-
-			// It stays until the admin saves (a reload does not lose it) …
-			await page.reload();
-			await expect(page.locator('.adjusted-banner')).toContainText(notice);
-			// … and saving clears it.
-			await row.getByRole('button', { name: 'Save', exact: true }).click();
-			await expect(page.locator('.adjusted-banner')).toHaveCount(0);
-			await page.reload();
-			await expect(page.getByLabel('Largest import file', { exact: true })).toHaveValue('200');
-			await expect(page.locator('.adjusted-banner')).toHaveCount(0);
-		} finally {
-			await closeContext(ctx);
-		}
 	});
 });

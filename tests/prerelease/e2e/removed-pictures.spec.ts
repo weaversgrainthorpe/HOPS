@@ -110,7 +110,7 @@ test('Check database: Outside pictures says none found, and the page offers no R
 		// The check has finished (the line says when it ran), so the result stays drawn.
 		await expect(page.getByTestId('database-check-last')).toContainText('Last checked');
 		await expect(page.getByTestId('database-check-ok')).toBeVisible();
-		// HOPS's tables can't hold a picture from another site, so there is nothing to remove (phase 3.12 b5c).
+		// HOPS's tables can't hold a picture from another site, so there is nothing to remove.
 		await expect(page.getByRole('button', { name: 'Remove them' })).toHaveCount(0);
 		if (SHOTS) await page.getByTestId('database-check-checked').screenshot({ path: path.join(SHOTS, `task-195-check-none-${theme}.png`) });
 	}

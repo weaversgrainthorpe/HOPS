@@ -235,8 +235,8 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new backgrou
   // Saved on the server (no edit mode), and the place moved to its new background.
   expect((await readDashboard(page, f.dash)).tabs[0].items[0].folder?.background).toMatchObject({ kind: 'picture', picture: 'preset:data-center.jpg' });
   await expect(place).toHaveCount(0);
-  // The save's toasts are read, then dismissed, as a person would: they sit over the list's right-hand side (in a
-  // dev build each table change also says no backup was made, until phase 3.12), where Locate is.
+  // The save's toasts are read, then dismissed, as a person would: they sit over the list's right-hand side, where
+  // Locate is.
   const toasts = page.locator('.toast-container').getByRole('button', { name: 'Dismiss' });
   await expect(toasts.first()).toBeVisible();
   while ((await toasts.count()) > 0) await toasts.first().click();
