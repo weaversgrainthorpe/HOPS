@@ -21,7 +21,7 @@ func TestUpgradeOutcomeSaysEverything(t *testing.T) {
 	if out.Failed || len(out.Notices) != 2 || !out.Reported {
 		t.Fatalf("%+v", out)
 	}
-	// Review 3.6d D3: a start that converted nothing made no report.
+	// A start that converted nothing made no report.
 	if out := outcomeOf(&store.UpgradeResult{Form: store.FormNew}, nil, "3.2.0"); out.Reported {
 		t.Fatalf("an ordinary start: %+v", out)
 	}

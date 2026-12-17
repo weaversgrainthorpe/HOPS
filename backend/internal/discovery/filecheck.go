@@ -195,7 +195,7 @@ func (fr *fileResolver) zoneOfIP(a netip.Addr) FileZone {
 	case netguard.Blocked(a):
 		z = FileZoneNever
 	case fr.fileCheck && a.IsLoopback() && !testBuildOpensThisComputer():
-		// The computer the file was written on (phase 3.7c d6, D6): never opened by a file check, so a file can't
+		// The computer the file was written on: never opened by a file check, so a file can't
 		// lead HOPS to what listens on its own computer.
 		z = FileZoneNever
 	case IsHomeIP(net.IP(a.AsSlice())), fr.onOwnNetwork(a):
@@ -417,7 +417,7 @@ func (fr *fileResolver) lookup(ctx context.Context, host string) ([]netip.Addr, 
 	return fileResolve(ctx, host) // paced and timed per question
 }
 
-// thisComputerName: a name that means the computer it is written on (phase 3.7c d6, D6 and D8): localhost, a name
+// thisComputerName: a name that means the computer it is written on: localhost, a name
 // under .localhost, and Docker's host.docker.internal. A file check never opens one (testBuildOpensThisComputer: a
 // dev test build's switch opens localhost).
 func thisComputerName(host string) bool {
@@ -470,7 +470,7 @@ func (fr *fileResolver) dialIn(zone FileZone) dialFunc {
 			return nil, errTestBuildOnly
 		}
 		if fr.fileCheck && thisComputerName(host) && !testBuildOpensThisComputer() {
-			return nil, errOutsideHome // the computer the file was written on: never opened (D6)
+			return nil, errOutsideHome // the computer the file was written on: never opened
 		}
 		var ips []netip.Addr
 		if a, ok := netguard.ParseIP(host); ok {
@@ -819,7 +819,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 		run.sum.NotChecked++
 		run.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: f.Name, Reason: f.Why, Target: f.Scheme})
 	}
-	// A site the proxy's settings turn off (phase 3.7c d6, D9): listed once, by its names, never opened.
+	// A site the proxy's settings turn off: listed once, by its names, never opened.
 	for _, n := range plan.TurnedOff {
 		run.sum.NotChecked++
 		run.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: n, Reason: scanfacts.FileTurnedOff})
@@ -833,8 +833,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scanID string, plan *Fi
 	slog.Info("discovery file check started", "component", "discovery", "scan_id", scanID, "addresses", len(plan.Addresses))
 
 	// A copy of an address the file already has (written the same, or the same address by the one rule) is
-	// checked once, and listed when the check ends with what happened to the first (settleCopies; phase 3.7c d6,
-	// D11).
+	// checked once, and listed when the check ends with what happened to the first (settleCopies).
 	for i, n := range plan.Copies {
 		for range n {
 			run.copies = append(run.copies, fileCopy{a: plan.Addresses[i], of: FileAddressText(plan.Addresses[i])})
@@ -928,7 +927,7 @@ type fileCopy struct {
 }
 
 // settleCopies lists each copy of an address in the group its first time ended in, saying the file has it more than
-// once (phase 3.7c d6, D11): with the result's same-page addresses when the first is a result, else beside the first
+// once: with the result's same-page addresses when the first is a result, else beside the first
 // in its group (an address behind your proxy keeps its name, one that didn't answer its cause). So every copy is
 // counted where its first time is, and the counts still add up.
 func (r *fileCheckRun) settleCopies() {
@@ -1097,7 +1096,7 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 			r.sum.LookupFailed++
 			r.entry(scanfacts.FileEntry{Group: FileGroupLookup, Address: FileAddressText(a), Reason: why})
 		case zone == FileZoneNever && thisComputerAddress(a.Host):
-			// The computer the file was written on (127.x, ::1): never opened (D6).
+			// The computer the file was written on (127.x, ::1): never opened.
 			r.sum.NotChecked++
 			r.entry(scanfacts.FileEntry{Group: FileGroupNotChecked, Address: FileAddressText(a), Reason: scanfacts.FileThisComputer})
 		case zone == FileZoneNever:
@@ -1116,8 +1115,8 @@ func (r *fileCheckRun) classify(ctx context.Context, addrs []FileAddress) []File
 }
 
 // openable is addrs without those the check never looks up or opens, each listed as not checked with why: a name
-// that means the computer the file was written on (thisComputerName: localhost, host.docker.internal; phase 3.7c
-// d6, D6 and D8), and in a dev test build everything off this computer (testBuildRefuses). An address of that
+// that means the computer the file was written on (thisComputerName: localhost, host.docker.internal),
+// and in a dev test build everything off this computer (testBuildRefuses). An address of that
 // computer (127.x, ::1) is its zone's (classify).
 func (r *fileCheckRun) openable(addrs []FileAddress) []FileAddress {
 	var keep []FileAddress

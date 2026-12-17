@@ -1390,7 +1390,7 @@ describe('BackupsPanel: the database check lives on Settings › Database', () =
     expect(unchecked.textContent).not.toMatch(/deletes no older backup|clean-up/);
   });
 
-  // Review 3.6d D2: only part of the saved data couldn't be checked, the file itself was: said as the notice and the
+  // Only part of the saved data couldn't be checked, the file itself was: said as the notice and the
   // start's report say it, never also "doesn't know whether it is sound".
   it('a check that couldn\'t check part of the saved data says the file is sound, never "doesn\'t know"', async () => {
     listed({

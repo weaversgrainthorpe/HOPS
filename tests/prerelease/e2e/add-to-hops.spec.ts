@@ -46,7 +46,7 @@ async function storedDash(page: Page, id: string) {
 
 const addForm = (page: Page) => page.getByRole('form', { name: 'Add to HOPS' });
 
-// Task 74 (D5): where the tile goes is the shared destination tree (dashboards › tabs › folders).
+// Task 74: where the tile goes is the shared destination tree (dashboards › tabs › folders).
 const treeRow = (f: Locator, label: string) =>
   f.getByRole('tree').locator('li[role=treeitem]').filter({ has: f.page().locator('span.name', { hasText: new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*\\(this dashboard\\))?\\s*$`) }) });
 async function expand(row: Locator) {
@@ -132,7 +132,7 @@ test('a javascript: or data: address is refused, visibly, and Add creates nothin
     await expect(f.getByLabel('Address', { exact: true })).toHaveValue('');
     await choose(f, d.name, 'Main');
     await f.getByRole('button', { name: 'Add' }).click();
-    // Task 74 (D6): the tile dialog's check and words, at the Address field.
+    // Task 74: the tile dialog's check and words, at the Address field.
     await expect(f.locator('#add-url-error')).toContainText('Enter an address');
     expect((await storedDash(page, d.id)).revision).toBe(before.revision);
     // Typed into the Address by hand: refused at the field with the tile dialog's words, nothing stored.

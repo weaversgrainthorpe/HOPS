@@ -9,8 +9,8 @@ import (
 )
 
 // Helpers for the start-up tests: data as an older HOPS left it, opened as start-up opens it. (The old code's own
-// safety backup before an upgrade, which these first served, is gone: the store's upgrade takes it, upgradeAtStart;
-// phase 3.12 b4a.)
+// safety backup before an upgrade, which these first served, is gone: the store's upgrade takes it,
+// upgradeAtStart.)
 
 // olderData is a data folder as HOPS 3.1.0 left it after its first start (released310Data's tables and seeds, the
 // admin it made, admin with the password "admin" to change at the first sign-in) holding the dashboards document

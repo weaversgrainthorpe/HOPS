@@ -2,7 +2,7 @@
   import RangeField from '../shared/RangeField.svelte';
 
   /**
-   * THE slider for an opacity or another amount on a scale (UI rulebook 25, same-job audit D2): a tile's,
+   * THE slider for an opacity or another amount on a scale (UI rulebook 25): a tile's,
    * folder's or tab's background, text and icon opacity, a background's show-through, its overlay darkness
    * and (with `unit`) its overlay blur. One look, one Reset, the label tied to the input.
    *

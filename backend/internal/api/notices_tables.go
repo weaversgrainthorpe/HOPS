@@ -32,9 +32,9 @@ import (
 //   - a dashboard's setting HOPS can't use: the new tables can't hold one (their checks); the upgrade lists what
 //     it clamped or left out;
 //   - what the old code's backups kept about the old data (a restore, its notices file, the HOPS that last ran
-//     it, its file's journal mode and app icons, its health): gone with them (phase 3.12); the store's restore notices say what
+//     it, its file's journal mode and app icons, its health): gone with them; the store's restore notices say what
 //     happened to the data in use, the database's health is the new tables' check's (healthProblems), and the
-//     start's sweep of temporary files is the backups' own fact (store.BackupFacts.TempsLeft; phase 3.12 b3c).
+//     start's sweep of temporary files is the backups' own fact (store.BackupFacts.TempsLeft).
 
 // storedNoticePrefix starts the id of a notice that is a row of the store's notices (its number follows).
 const storedNoticePrefix = "stored-"

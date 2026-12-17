@@ -17,7 +17,7 @@ import (
 )
 
 // Phase 3.6b: a restore staged on Settings › Backups is applied at the next start, before the start opens
-// hops.db. Signing in reads hops.db's admin row (phase 3.12 b2b), so the password chosen for the restore comes
+// hops.db. Signing in reads hops.db's admin row, so the password chosen for the restore comes
 // with the restored data, and nothing else follows it.
 
 // restoredPassword is the admin password chosen for a restore (Settings › Backups asks for a new one: R17).

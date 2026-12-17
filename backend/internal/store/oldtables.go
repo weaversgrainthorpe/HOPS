@@ -43,7 +43,7 @@ const (
 )
 
 // No other form is read (R22: no code for a form that was never released). What a 3.2 development build left (the
-// old tables with a document already in this HOPS's layout) meets the "newer HOPS" refusal (findForm; phase 3.12 b8).
+// old tables with a document already in this HOPS's layout) meets the "newer HOPS" refusal (findForm).
 
 // oldTable is one old table as it is read: the columns read (each must be there) and the ones read when
 // they are (added by a later release).

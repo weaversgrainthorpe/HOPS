@@ -19,7 +19,7 @@ func maxTilesDash(v any) Obj {
 	return currentDash(f)
 }
 
-// 3.2 (batch D2, R4): a folder inside a folder stores the most of its own
+// 3.2: a folder inside a folder stores the most of its own
 // tiles it shows per page, cols x rows, each a whole number 1..12; absent is
 // the default 4 x 3. JSON numbers decode as float64, YAML's as int.
 func TestFolderMaxTiles_ValidAccepted(t *testing.T) {

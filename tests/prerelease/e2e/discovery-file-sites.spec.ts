@@ -124,7 +124,7 @@ test.describe('Sites from a file', () => {
 		// so it is under Not checked, with its full address from the file and the test build's words; never opened.
 		await expect(groups.locator('li[data-testid^="file-line-"]')).toHaveCount(2);
 		// The file names the wiki twice (owner 2026-12-13): checked once, the second time listed with the result's
-		// same-page addresses, saying the file has it more than once (phase 3.7c d6, D11).
+		// same-page addresses, saying the file has it more than once.
 		const samePage = groups.getByTestId('file-line-same-page');
 		await expect(samePage.locator('summary')).toHaveText('Same page as another address in your file (1)');
 		await samePage.locator('summary').click();

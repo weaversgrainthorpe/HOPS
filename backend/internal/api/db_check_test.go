@@ -29,7 +29,7 @@ func TestDatabaseCheck_ManualBackupRefusedWhileDamaged(t *testing.T) {
 
 // Review M2: after a factory reset over a damaged database, the live keys and sign-ins
 // are replaced, and the router's loaded keys dropped. They are the store's (hops.db's server_secrets and
-// sessions, phase 3.12 b3a), never the old copy's.
+// sessions), never the old copy's.
 func TestRenewKeysAfterDamagedCopy(t *testing.T) {
 	r, h, _ := setupTestRouterInDir(t, t.TempDir())
 	loginTestUser(t, h) // a sign-in, and the CSRF key it makes

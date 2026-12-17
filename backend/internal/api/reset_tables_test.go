@@ -104,7 +104,7 @@ func TestResetTablesOverDamagedRenewsKeysAndSaysSo(t *testing.T) {
 	if got := indexNames(t, r); !slices.Equal(got, []string{"Sample 3.2", "Admin tools 3.2"}) {
 		t.Fatalf("after the reset: %v", got)
 	}
-	// Phase 3.12 b3c: the kept copy is a notice of the data in use (the store's), never only the old manager's.
+	// The kept copy is a notice of the data in use (the store's), never only the old manager's.
 	stored, err := store.ListNotices(t.Context(), db)
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestResetTablesRefusedWithoutSafetyBackup(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3c (the bug): Restart HOPS applies the restore the tables staged (hops.db.restore-pending), which
+// Restart HOPS applies the restore the tables staged (hops.db.restore-pending), which
 // replaces every dashboard, so it is refused while a dashboard is being edited; with none waiting a lease never stops
 // it. It looked at the old copy's staged restore, which the tables never make.
 func TestRestartRefusedWhileTheTablesRestoreWaitsAndALeaseIsLive(t *testing.T) {

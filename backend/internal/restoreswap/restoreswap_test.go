@@ -569,7 +569,7 @@ func TestLstatFailureIsNotAbsence(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b6d: the journal is written to a temporary file and renamed over the journal in one step
+// The journal is written to a temporary file and renamed over the journal in one step
 // (writeJournal), so a temporary file a crash left was never the journal: the next start's recovery goes by the
 // journal alone, whatever the temporary file holds (it only ever writes a new one over it); what is left is the
 // start's sweep's (the store's SweepBackupTemps), which runs after the recovery.

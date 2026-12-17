@@ -350,7 +350,7 @@ func TestFileCheckTwoNamesOneForwardedAddress(t *testing.T) {
 		t.Errorf("summary = %+v", s)
 	}
 	// The file names the forwarded-to address twice: the second time is listed with the first, behind your proxy,
-	// saying the file has it more than once (phase 3.7c d6, D11).
+	// saying the file has it more than once.
 	var copies int
 	for _, e := range n.Groups[FileGroupBehind] {
 		if e.Reason == scanfacts.FileCopy && e.Address == fmt.Sprintf("127.0.0.1:%d", site) && e.Name == "sonarr.home.example" {

@@ -94,7 +94,7 @@
   const dash = $derived(intoDraft && editingDraft ? editingDraft : stored);
   const tabs = $derived(dash?.tabs ?? []);
   const folders = $derived(dash && tabId ? foldersOf(dash, tabId) : []);
-  // THE destination chooser (DestinationTree, audit D5): the dashboards, each with its tabs and folders,
+  // THE destination chooser (DestinationTree): the dashboards, each with its tabs and folders,
   // the edited dashboard as its draft. It opens on the remembered place once that is known.
   const treeDashboards = $derived(list.map((d) => (d.id === editingId && editingDraft ? editingDraft : d)));
   let treeReady = $state(false);
@@ -283,7 +283,7 @@
     e?.preventDefault();
     if (busy || waitingForLookup) return;
     error = '';
-    // The tile dialog's own check and words (tileUrl.ts, audit D6), at the field, before anything else.
+    // The tile dialog's own check and words (tileUrl.ts), at the field, before anything else.
     urlError = linkUrlProblem(url) ?? '';
     if (urlError) return;
     // An Address changed without leaving the field (Enter), or still being looked up: its name and

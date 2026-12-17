@@ -11,7 +11,7 @@ describe('tellRemovedPictures', () => {
 		sessionStorage.clear();
 		for (const t of get(toast)) toast.remove(t.id);
 	});
-	// As GET /api/config sends them (phase 3.12 b4d): the store marks each notice that tells of removed pictures.
+	// As GET /api/config sends them: the store marks each notice that tells of removed pictures.
 	const removedLink = { href: '/settings/database/removed-pictures', label: 'Settings › Database › Removed pictures' };
 	const imported = { id: 'stored-4', kind: 'import-pictures-removed', level: 'warning', picturesRemoved: true, link: removedLink, at: '2026-12-05T09:00:00Z' };
 	const notices = [imported, { id: 'stored-6', kind: 'restore-recovered', level: 'warning' }];
@@ -58,7 +58,7 @@ describe('tellRemovedPictures', () => {
 		expect(get(toast)).toHaveLength(1);
 	});
 
-	// Phase 3.12 b4d: the import's, the upgrade's and the restore's notices are told by what the store says of them,
+	// The import's, the upgrade's and the restore's notices are told by what the store says of them,
 	// never by the shape of their ids.
 	it.each([
 		['an import', imported],

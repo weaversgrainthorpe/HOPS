@@ -44,7 +44,7 @@ export interface ResizeTarget {
   /** Set when the asked-for size was clamped (the folder's minimum, the tab's width): shown, never silent. */
   limit?: string;
   /**
-   * A folder open inside a folder (batch D3): the maximum its handles set, in its own tiles (`at` is then
+   * A folder open inside a folder: the maximum its handles set, in its own tiles (`at` is then
    * the outline it draws at, in cells from its own top-left), and the live "cols × rows" readout.
    */
   tiles?: MaxTiles;
@@ -54,7 +54,7 @@ export interface ResizeTarget {
 }
 
 /**
- * The handles of a folder open inside a folder (batch D3, R1/R4/R5), from its drawing: its tile
+ * The handles of a folder open inside a folder, from its drawing: its tile
  * (`unitCells` of the parent's cells, `cellPx` each), the maximum it may be set to (`min` .. `max`, in its
  * tiles: maxTilesLimits — its minimum, its parent's page), the maximum stored and the one drawn (`start`),
  * and the outline a maximum draws at (inPlace.maxOutline).
@@ -155,7 +155,7 @@ function noteLimit(at: GridBox, w: number, span: number): string | undefined {
 }
 
 /**
- * THE resolver for a folder open inside a folder's handles (batch D3): its maximum moved by `dCols` x
+ * THE resolver for a folder open inside a folder's handles: its maximum moved by `dCols` x
  * `dRows` of its tiles from the one drawn, snapped to whole tiles and kept between its minimum and its
  * room (`inner`): the handles just stop there, never a "too small" or "no room" message. An axis not
  * moved keeps its stored value (so a press that doesn't move changes nothing). Pure.

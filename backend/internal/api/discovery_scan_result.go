@@ -19,7 +19,7 @@ import (
 // moved to a category, or given its Edit… changes. Edit…'s changes are checked when they are saved, by the same
 // builder Add makes the tile with (resultTile) and the checks every tile save runs, so a refusal shows in the
 // dialog, at the row, not later at Add. A change to the latest scan's working list only: it makes no backup first
-// (owner, 2026-12-11, D1 "a").
+// (owner, 2026-12-11).
 
 // resultTile is the link tile Add makes from res: HOPS's name, address and description with the Edit… changes over
 // them, the icon pointer (Edit…'s, else the row's; "none" is No icon), how it opens, its away address, its status

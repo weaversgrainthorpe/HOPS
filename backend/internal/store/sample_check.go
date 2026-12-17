@@ -9,7 +9,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
-// The one check of the built-in Sample (phase 3.12 b5g): putSampleTx, the one way the Sample is ever put (a fresh
+// The one check of the built-in Sample: putSampleTx, the one way the Sample is ever put (a fresh
 // install, a factory reset, the upgrade's one-time add), run into an empty database of the schema in memory and then
 // rolled back. It is the same rule set as theirs because it is their code: the Sample passes it exactly when a factory
 // reset or a fresh install could put it back. Start-up runs it for its notice (api sample_check.go), and the factory

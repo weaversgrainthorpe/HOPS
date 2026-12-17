@@ -27,7 +27,7 @@ import (
 //	POST   /api/discovery/detectors/{ref}/keep      Keep mine: your copy of a built-in that changed since
 //	POST   /api/discovery/detectors/reset-bundled   Reset all to built-in
 //
-// Every change takes HOPS's backup first (tablesChange: owner, 2026-12-11, D1 "a"); a backup that couldn't be made
+// Every change takes HOPS's backup first (tablesChange: owner, 2026-12-11); a backup that couldn't be made
 // is said in the answer's warning. A refusal is said in plain words (400), a failure too (500); a damaged detector
 // fails the whole list (the page shows it couldn't load the list, with Retry), never the built-ins alone.
 

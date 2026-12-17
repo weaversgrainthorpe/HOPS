@@ -163,7 +163,7 @@ func TestAStartNoticeRaisedAfterTheOutcomeIsShownBesideIt(t *testing.T) {
 	}
 }
 
-// The old code's passes over its own icons folder and backgrounds list are gone (phase 3.12 b5a), and nothing
+// The old code's passes over its own icons folder and backgrounds list are gone, and nothing
 // speaks of those files while the tables hold the data (review S10): the upgrade removed them; the pictures are the
 // store's.
 func TestTheOldPicturePassesSayNothingOnTheTablesPath(t *testing.T) {
@@ -436,7 +436,7 @@ func TestTheFirstCleanUpLineCountsInTheOneNumberStyle(t *testing.T) {
 	}
 }
 
-// On the tables (ported from the old notices' tests, phase 3.12 b5c): Dismiss takes a notice's id from the address, so
+// On the tables (ported from the old notices' tests): Dismiss takes a notice's id from the address, so
 // one that isn't a notice's shape is refused (400) and one no notice has is said as gone (404), never a hidden one;
 // only POST dismisses, and only for a signed-in admin with the CSRF token. None of these hides the notice.
 func TestDismissRefusesWhatIsntANoticeAndNeedsSignInAndCSRF(t *testing.T) {

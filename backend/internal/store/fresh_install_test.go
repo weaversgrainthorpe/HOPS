@@ -15,10 +15,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// A fresh install made directly on the new tables (phase 3.12 b1): the Sample's dashboards and pictures, the fresh
+// A fresh install made directly on the new tables: the Sample's dashboards and pictures, the fresh
 // admin, HOPS's defaults and facts; the settings written before the first start (the test harness's port, time zone
-// and sign-in limit) kept; no old table left; Check database finds nothing wrong. (Until phase 3.12 b6b it was also
-// compared, table by table, with the fresh start through the old code and the conversion; that code is gone.)
+// and sign-in limit) kept; no old table left; Check database finds nothing wrong.
 
 const freshNow = int64(1_800_000_000_000)
 

@@ -381,7 +381,7 @@ test.describe('the narrowest tab folder, a middle page', () => {
   }
 });
 
-// Batch D2 fix round 2: a tab folder AT its minimum (Small contents, 4 x 6 cells) on the narrowest desktop grid
+// A tab folder AT its minimum (Small contents, 4 x 6 cells) on the narrowest desktop grid
 // (an 847 px window: less the page's 15 px scrollbar room, a 768 px canvas, 16 px cells — an 800 px window's
 // canvas is a phone's) and at 879 px (16.7 px cells) keeps its page bar — its navigator shrinks to ‹ › rather
 // than going — and every item is reachable by paging, in view mode. It is drawn at its stored size (Task 38: no

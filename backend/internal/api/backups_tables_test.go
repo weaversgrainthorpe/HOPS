@@ -1164,7 +1164,7 @@ func TestBackupsTablesAnOldPictureDownloadsAndNothingElse(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3c: temporary files the start's sweep couldn't remove from the backups folder are said on Settings ›
+// Temporary files the start's sweep couldn't remove from the backups folder are said on Settings ›
 // Backups and as a notice, from the backups' own fact (never the old manager's), in the same words.
 func TestBackupsTablesTempFilesLeftAreSaidOnThePageAndAsANotice(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")

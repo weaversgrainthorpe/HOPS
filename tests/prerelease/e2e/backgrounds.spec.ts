@@ -179,7 +179,7 @@ test.describe('backgrounds in a real browser', () => {
     await expect(picker.getByText(/Overlay darkness/i)).toHaveCount(0);
     await expect(picker.getByText(/Overlay blur/i)).toHaveCount(0);
     await choosePicture(picker, 'Dark server racks');
-    await picker.getByLabel(/^Background opacity/).fill('50'); // the shared OpacitySlider is in % (Task 74 D2)
+    await picker.getByLabel(/^Background opacity/).fill('50'); // the shared OpacitySlider is in % (Task 74)
     await picker.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(picker).toBeHidden();
     await expect(dlg.locator('.background-status')).toContainText(/Image, 50% opacity/);

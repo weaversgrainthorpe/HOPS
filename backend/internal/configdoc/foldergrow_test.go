@@ -16,7 +16,7 @@ func TestGrowFolderMinimums_NestedAndPush(t *testing.T) {
 		Obj{"id": "ok", "kind": "folder", "name": "Fine", "contentSize": "small", "placement": Obj{"x": 0, "y": 0, "w": 4, "h": 6}},
 	}}}}}
 	g := GrowFolderMinimums(d)
-	// Large contents inside, plus one inner chrome cell each way (ruling E); its bar (11 cells, batch D2)
+	// Large contents inside, plus one inner chrome cell each way (ruling E); its bar (11 cells)
 	// is narrower than Large's 8 plus one, so it does not count here.
 	mw, mh := FolderMinCellsOf(d["tabs"].([]any)[0].(Obj)["root"].(Obj)["children"].([]any)[0].(Obj))
 	if lw, lh := emptyFolderMinCells("large"); mw != max(lw+1, InnerBarMinCells+minWidthPadCells) || mh != lh+1 {

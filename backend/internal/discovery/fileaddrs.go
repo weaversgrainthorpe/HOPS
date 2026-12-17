@@ -107,7 +107,7 @@ type Extracted struct {
 	// with Addresses and their copies; past it each is cut (NotRead). The check lists each under Not checked.
 	Favourites []Favourite
 	// TurnedOff: a proxy's sites that its settings turn off (an Nginx Proxy Manager proxy host with "enabled":
-	// false; phase 3.7c d6, D9), each once by its names (", " between them), in the file's order. Nothing of theirs
+	// false), each once by its names (", " between them), in the file's order. Nothing of theirs
 	// is read; they share maxFileAddresses with Addresses (past it each is cut, NotRead). The check lists each
 	// under Not checked.
 	TurnedOff []string
@@ -184,7 +184,7 @@ var (
 	// dnsmasq lines that never name a site: upstream servers, local domains,
 	// firewall sets and the DHCP pool's bounds. Skipped whole.
 	fileDnsmasqSkipRe = regexp.MustCompile(`(?m)^[ \t]*(?:server|rev-server|local|ipset|nftset|dhcp-range)=[^\n]*`)
-	// The same kinds of setting in other DNS servers' files (phase 3.7c d6, D3 and D5): the DNS servers AdGuard
+	// The same kinds of setting in other DNS servers' files: the DNS servers AdGuard
 	// Home asks (upstream_dns, bootstrap_dns, fallback_dns, local_ptr_upstreams) and its DHCP pool's bounds
 	// (range_start, range_end), each skipped with its list (skipSettingLists); Pi-hole's older setupVars.conf
 	// lines for the same (PIHOLE_DNS_1=, DHCP_START=, DHCP_END=), skipped whole.
@@ -326,7 +326,7 @@ func isPiholeTOML(text string) bool {
 	return piholeDNSSectionRe.MatchString(text) && piholeMarkRe.MatchString(text)
 }
 
-// piholeLists are the settings of Pi-hole's file that name your sites (phase 3.7c d6, D4): its local DNS records
+// piholeLists are the settings of Pi-hole's file that name your sites: its local DNS records
 // ("address name") and CNAME records ("name,target"), and its DHCP hosts ("MAC,address,name").
 var piholeLists = map[string]bool{"dns.hosts": true, "dns.cnameRecords": true, "dhcp.hosts": true}
 
@@ -1015,12 +1015,12 @@ var webServiceNames = map[string]bool{
 	"http": true, "https": true, "http-alt": true, "http-proxy": true, "ssl/http": true,
 	"https-alt": true, "ssl|http": true, "ssl/https": true, "ssl|https": true, "ssl/http-alt": true,
 	"ssl|http-alt": true, "https-proxy": true,
-	// CUPS's own page (a printer server's ipp port, 631; phase 3.7c d6, D10).
+	// CUPS's own page (a printer server's ipp port, 631).
 	"ipp": true,
 }
 
 // nonWebServiceNames are nmap's names for a service that is never a web page, though HOPS's own scan treats its
-// port as a web one (a printer's raw printing port, jetdirect, on 9100; phase 3.7c d6, D10): counted, never checked.
+// port as a web one (a printer's raw printing port, jetdirect, on 9100): counted, never checked.
 var nonWebServiceNames = map[string]bool{"jetdirect": true}
 
 // nmapWebAddress pairs host and an open TCP port when nmap names a web

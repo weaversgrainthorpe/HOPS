@@ -362,7 +362,7 @@ func TestStartRefusesUnknownData(t *testing.T) {
 	}
 }
 
-// What a 3.2 development build left (phase 3.12 b8; R22, owner 2026-12-08: never handle the unreleased 3.2 shapes): the
+// What a 3.2 development build left (R22, owner 2026-12-08: never handle the unreleased 3.2 shapes): the
 // old tables with a dashboards document already in this HOPS's layout. No release wrote it, so the start meets the
 // "newer HOPS" refusal: the page says HOPS can't start and what to do, no safety backup is taken, and nothing in the
 // data folder is changed.
@@ -467,7 +467,7 @@ func TestStartKeepsTheListing(t *testing.T) {
 	}
 }
 
-// `hops reset-password` changes hops.db's admin row, the one signing in reads (phase 3.12 b2b): before the first
+// `hops reset-password` changes hops.db's admin row, the one signing in reads: before the first
 // start on older data it refuses, changing nothing; after it, the temporary password signs in.
 func TestResetPasswordChangesTheAdminRowSigningInReads(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))

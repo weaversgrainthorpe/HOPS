@@ -39,7 +39,7 @@ export interface OpenBlock {
   squeezed?: boolean;
   /**
    * The room it has (its parent's page less its chrome, in parent cells; Infinity: no limit) — what its
-   * handles stop at (R4, batch D3: maxTilesLimits).
+   * handles stop at (maxTilesLimits).
    */
   room?: { cols: number; rows: number };
   /**
@@ -189,7 +189,7 @@ function capOf(n: FolderItem, mt: MaxTiles, roomCols: number, roomRows: number, 
 }
 
 /**
- * What an open inner folder's handles may set its maximum to (R4, R5; batch D3), in its own tiles
+ * What an open inner folder's handles may set its maximum to, in its own tiles
  * (`unit` cells each way): at least its minimum — one of its largest items, a folder inside it at that
  * folder's minimum (the 13-column rule), each counted in tiles and rounded up — and at most its room
  * (`room`: its parent's page less its chrome, OpenBlock.room) and MAX_TILES_LIMIT. Never a "too small":
@@ -480,7 +480,7 @@ export function pageFolder(
  * screen) is drawn smaller, inside it — as wide as the box, or as tall as the page (it is alone on its
  * page) — never past its edge; `scaled` names each such item on the page (at any open depth) so the
  * folder says so. A one-size folder's box narrower or shorter than one of its items (only stored below its
- * minimum) scales the same way: it is never clipped silently (batch D2: no "too small" note instead).
+ * minimum) scales the same way: it is never clipped silently (never a "too small" note instead).
  */
 export function pagedFolder(
   f: FolderItem, content: { widthPx: number; heightPx: number }, cellPx: number, openOf: OpenOf, page: number, pageOf?: PageOf,

@@ -105,7 +105,7 @@ func TestSettingPersistFailureIsNotAnInvalidValue(t *testing.T) {
 }
 
 // Task 162, M2: the version answer the top-bar dot polls says when HOPS can't read its database: hops.db, the
-// store (phase 3.12 b3a). The old copy is irrelevant: closed, the answer is still "connected".
+// store. The old copy is irrelevant: closed, the answer is still "connected".
 func TestVersionSaysWhenTheDatabaseCantBeRead(t *testing.T) {
 	r, router, db := tablesInstall(t, "v2_basic.v31.json")
 	read := func() (bool, bool) {

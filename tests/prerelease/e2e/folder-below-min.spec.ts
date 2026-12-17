@@ -74,7 +74,7 @@ test('edit mode: the warning says it in plain words, no grid sizes; "Make this f
   await expect(bar).toBeVisible();
 
   // Its items drawn smaller are named in plain words with no grid sizes, and the fix is a normal control whose name
-  // says only what a click does (owner K2; batch D2: no "too small" in place of its page).
+  // says only what a click does (owner K2; never a "too small" note in place of its page).
   const note = page.locator(`[data-folder-below-min="${id('media')}"], [data-folder-item-too-big="${id('media')}"], [data-folder-notes-in-bar="${id('media')}"]`);
   await expect(note).toContainText(/can't be shown at (?:its|their) full size\.|(?:isn't|aren't) shown\.|This folder isn't big enough for what's in it\./);
   await expect(note).not.toContainText(/\d\s*×\s*\d/);

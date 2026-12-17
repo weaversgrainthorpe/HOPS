@@ -102,7 +102,7 @@ for (const width of [1920, 1280]) {
       const open = await rect(block);
       expect(open.width).toBeGreaterThan(shut.tile.width);
       if (await node(page, d.id('a')).isVisible()) {
-        // It fits after a and b: where its tile was, or (batch D2: it is drawn 4 Mediums across, its default
+        // It fits after a and b: where its tile was, or (it is drawn 4 Mediums across, its default
         // maximum) the first place after it where it fits — and they stay.
         expect(open.y > shut.tile.y + 0.5 || (Math.abs(open.y - shut.tile.y) < 0.5 && open.x > shut.tile.x - 0.5)).toBe(true);
         const a = await rect(node(page, d.id('a')));

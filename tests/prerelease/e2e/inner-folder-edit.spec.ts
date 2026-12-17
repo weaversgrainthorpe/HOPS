@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Locator } from './fi
 import { getCsrfToken, flourishesDone, folderButtonName, readDashboard, seedDashboard } from '../helpers';
 import type { Folder, Item as WireItem, Placement } from '../../../frontend/src/lib/generated/wire';
 
-// 3.2 batch D3 (R3, R1, R4, R5): edit mode draws a folder inside a folder at its maximum — a dashed
+// 3.2: edit mode draws a folder inside a folder at its maximum — a dashed
 // outline with handles that set it (snapped to its tiles, stopping at its minimum and at its parent,
 // never a "too small" or "no room" message); pencils work at every open depth; a tile dragged from the
 // tab drops into an open inner folder, between its items or onto its next page. Saved and reloaded,
@@ -318,7 +318,7 @@ for (const W of [1280, 1024]) {
   });
 }
 
-// The D2 parked case: a Small-contents box stored exactly at its minimum (4 x 6) on a 16 px cell (an 847 px
+// A Small-contents box stored exactly at its minimum (4 x 6) on a 16 px cell (an 847 px
 // window: less the 15 px the page keeps for its scrollbar, a 768 px canvas). It is drawn at its SAVED size in view and edit mode alike (Task 38: no render
 // growth), and its page bar leaves no row there: it must never be silent — on every page the item(s) of that
 // page are named in its title bar's note (visible icon, its text on hover and for screen readers), and the

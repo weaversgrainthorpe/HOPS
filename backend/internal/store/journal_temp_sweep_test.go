@@ -9,7 +9,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
 )
 
-// Phase 3.12 b6d: the restore's journal is written to hops.db.restore-journal.tmp and renamed over the journal in
+// The restore's journal is written to hops.db.restore-journal.tmp and renamed over the journal in
 // one step, so a leftover temporary file was never the journal and nothing reads it. The start's sweep (after the
 // restore's own recovery at start) removes it, and only it: the journal itself, which an interrupted restore's
 // recovery needs, is never touched.

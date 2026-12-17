@@ -7,7 +7,7 @@ import { session, undo, redo } from '$lib/stores/editSession';
 import { setLayout, resetEditor, startSession, draft, nodeIn, tile, folder, p, home, other } from '$lib/components/editor/editorTestKit';
 import type { FolderItem, TreeDashboard } from '$lib/types/layout';
 
-// Batch D3: the handles of a folder open inside a folder set its maximum (maxTiles) in its own tiles —
+// The handles of a folder open inside a folder set its maximum (maxTiles) in its own tiles —
 // snapped to whole tiles, stopped at its minimum and at its parent's page, one undo step.
 
 /** d1 with tab t1's folder f1 holding `inner` (a folder inside a folder) beside tile x. */

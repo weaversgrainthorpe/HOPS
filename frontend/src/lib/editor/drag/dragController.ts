@@ -161,7 +161,7 @@ export interface DragState {
     sx0: number; sy0: number; sx: number; sy: number;
     /** The container's content origin (viewport px) at the press; the preview origin follows the scroll. */
     view0?: { left: number; top: number };
-    /** A folder open inside a folder (batch D3): it sets its maximum in its tiles (resize.innerResizeTarget). */
+    /** A folder open inside a folder: it sets its maximum in its tiles (resize.innerResizeTarget). */
     inner?: InnerResize;
   };
   /** Where the first item was grabbed, as a fraction of its rendered box (0..1). */
@@ -1186,7 +1186,7 @@ function startResize(p: Press, x: number, y: number) {
 }
 
 /**
- * A folder open inside a folder's handle (batch D3): the same press, frame loop, cancel and commit; the
+ * A folder open inside a folder's handle: the same press, frame loop, cancel and commit; the
  * preview is its outline at the maximum asked for, from its own top-left as drawn at the press.
  */
 function startInnerResize(p: Press, x: number, y: number, inner: InnerResize) {
@@ -2021,7 +2021,7 @@ export interface ResizeSourceParams {
   /** The RENDERED metrics of the container the node sits in (one geometry source). */
   metrics: ContainerMetrics;
   enabled: boolean;
-  /** A folder open inside a folder (batch D3): its handles set its maximum in its tiles. */
+  /** A folder open inside a folder: its handles set its maximum in its tiles. */
   inner?: InnerResize;
 }
 

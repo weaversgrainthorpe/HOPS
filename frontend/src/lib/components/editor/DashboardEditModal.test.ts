@@ -767,7 +767,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await section('Header');
 		expect((screen.getByLabelText(/Custom title/) as HTMLInputElement).value).toBe('Saved title');
 		await section('Settings');
-		// The shared SizeSlider (D3): its spoken value is the size's name.
+		// The shared SizeSlider: its spoken value is the size's name.
 		expect(screen.getByLabelText('Size for new tiles and folders')).toHaveAttribute('aria-valuetext', 'Large');
 	});
 

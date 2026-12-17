@@ -69,12 +69,12 @@ const (
 	// network (E3, owner 2026-12-12).
 	IntoHomeText = "Sends visitors into your home network, which HOPS doesn't follow from an internet site"
 	// ThisComputerText: an address that means the computer the file was written on (127.x, ::1, localhost,
-	// host.docker.internal; phase 3.7c d6, D6 and D8), never opened by a file check.
+	// host.docker.internal), never opened by a file check.
 	ThisComputerText = "This address means the computer the file was written on, so a tile for it wouldn't open the " +
 		"same thing for everyone. If it's a service on that computer, use that computer's network address in your file instead."
-	// TurnedOffText: a site the proxy's settings turn off (an Nginx Proxy Manager host with "enabled": false; D9).
+	// TurnedOffText: a site the proxy's settings turn off (an Nginx Proxy Manager host with "enabled": false).
 	TurnedOffText = "Turned off in your proxy settings, so HOPS didn't check it."
-	// FileCopyText: the same address again in the file (D11): listed with what happened to its first time.
+	// FileCopyText: the same address again in the file: listed with what happened to its first time.
 	FileCopyText = "Your file has this address more than once. HOPS treated them as one."
 )
 

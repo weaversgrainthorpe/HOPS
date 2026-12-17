@@ -92,7 +92,7 @@ export function zeroOffOnAmount(def: { default: string; key?: string }, current?
 }
 
 /**
- * Why an amount typed into an AmountField can't be used, or null when it can (UI rulebook 21, audit D16).
+ * Why an amount typed into an AmountField can't be used, or null when it can (UI rulebook 21).
  * The sentence always states the range, and the value is never clamped: an out-of-range amount is refused.
  * `optional`: an empty box is fine (it means "use the setting above this one").
  */

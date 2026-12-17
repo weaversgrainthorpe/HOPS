@@ -853,7 +853,7 @@
     if (p.kind === BACKUP_PROBLEMS.databaseProblems) return `HOPS found ${p.reason} in your saved data on ${at}. HOPS changed nothing and keeps making backups. To see ${p.count === 1 ? 'the problem' : 'the problems'} and what to do: Settings › Database.`;
     if (p.kind === BACKUP_PROBLEMS.databaseUnchecked) {
       const when = p.trigger === CHECK_TRIGGERS.beforeBackup ? 'before a backup' : p.trigger === CHECK_TRIGGERS.byButton ? 'with Check database' : p.trigger === CHECK_TRIGGERS.afterSave ? 'after a save' : 'when it started';
-      // Review 3.6d D2: as the notice says it, the file checked or not (never "doesn't know" of a file checked sound).
+      // As the notice says it, the file checked or not (never "doesn't know" of a file checked sound).
       if (!p.fileUnchecked) return `HOPS couldn't check part of its saved data ${when} (${at}): ${p.reason}. The database file itself was checked and is sound. To check again, click Check database on Settings › Database.`;
       return `HOPS couldn't check its database ${when} (${at}): ${p.reason}. So it doesn't know whether it is sound.${p.trigger === CHECK_TRIGGERS.beforeBackup ? " HOPS made the backup anyway, and marked it in the list below as made while it couldn't check." : ''} To check again, click Check database on Settings › Database.`;
     }

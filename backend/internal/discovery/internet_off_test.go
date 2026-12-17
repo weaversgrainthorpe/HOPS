@@ -44,7 +44,7 @@ func withOwnNetworks(t *testing.T, cidrs ...string) {
 }
 
 // testsOpenNoInternet is HOPS's rule, but an internet address outside this computer is never opened, and this
-// computer's own addresses (which a file check never opens: phase 3.7c d6, D6) stand for home sites, so the tests'
+// computer's own addresses (which a file check never opens) stand for home sites, so the tests'
 // servers can listen there. A test of HOPS's own rule for them uses withHOPSRuleForThisComputer.
 func testsOpenNoInternet(a netip.Addr, rule FileZone) FileZone {
 	switch {

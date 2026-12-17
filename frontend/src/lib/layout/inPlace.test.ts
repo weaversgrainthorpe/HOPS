@@ -350,7 +350,7 @@ describe('tiles keep their size at every depth (R6)', () => {
       noOverlap(r);
       expect(fitsAtEveryDepth(r, 25.33, `cols ${cols}`)).toBe(3);
       expect(ms, `cols ${cols}`).toBeLessThan(20);
-      // Edit mode (batch D3, R3): every level at its maximum, the same budget.
+      // Edit mode: every level at its maximum, the same budget.
       flowFolder(f, cols, o, 25.33, { pageOf, edit: true }); // warm up
       const e0 = performance.now();
       const e = flowFolder(f, cols, o, 25.33, { pageOf, edit: true });
@@ -979,7 +979,7 @@ describe('pagedFolder: an open folder is always drawn inside its box (batch D sw
   }
 });
 
-describe('a folder inside a folder: its maximum in its own tiles (batch D2: R2, R4, R5)', () => {
+describe('a folder inside a folder: its maximum in its own tiles', () => {
   const C = 1856 / 48; // 1920: its bar needs 6 cells
   const mt = (cols: number, rows: number) => ({ folder: { maxTiles: { cols, rows } } });
   /** f open alone in a parent of `cols` cells and (optionally) `rows` page rows. */

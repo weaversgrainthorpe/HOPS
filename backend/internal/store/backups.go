@@ -16,8 +16,7 @@ import (
 // was found damaged, and its size; backup_pictures lists the pictures it needs, so a picture stays
 // while any backup needs it (the sweep, usage.go). These tables are carried across a restore (carry.go).
 //
-// Wired since phase 3.6a: Settings › Backups works from these tables (api/backups_tables.go); the old code's
-// database/backup.go still runs only on its copy of the old data, until phase 3.12 removes it.
+// Wired since phase 3.6a: Settings › Backups works from these tables (api/backups_tables.go).
 //
 // Keep rule (owner: "Everything stored has a limit"): one row per backup file; the rotation
 // (PlanRotation) deletes the older unpinned ones; backup_pictures rows go with their backup (ON DELETE

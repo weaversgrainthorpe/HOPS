@@ -318,7 +318,7 @@ export function levelItemSize(f: FolderItem): ItemSize {
  * The room the items of `f` need when it is open, in its own cells: one of its largest items each way —
  * a tile its size (its own, or `f`'s one size); a folder inside it the larger of its square and its own
  * open minimum (NESTED_CHROME_CELLS around ITS items' room, recursively, and never narrower than its
- * title bar needs: `barCells`, NESTED_BAR_MIN_CELLS — batch D2), so a folder open inside always has room
+ * title bar needs: `barCells`, NESTED_BAR_MIN_CELLS), so a folder open inside always has room
  * for one row of its tiles at their size and its whole title bar (ruling E). Empty: one item of its
  * contents size. Twin of configdoc.itemsMinCells (which always counts NESTED_BAR_MIN_CELLS; the
  * renderer passes the fewer cells its bar needs at the screen's real cell, inPlace.barMinCols).
@@ -526,7 +526,7 @@ export function folderTabRect(
  *    every screen width, so the room it needs is the same number of cells everywhere
  *    (configdoc.InnerChromeCells);
  *  - NESTED_BAR_MIN_CELLS: the fewest cells across a folder open in place can be for its title bar
- *    (batch D2, rulings H1 and J): pageNav.innerBarMinPx — its name's readable minimum, ‹ current ›, its
+ *    (so the name never falls to "…"): pageNav.innerBarMinPx — its name's readable minimum, ‹ current ›, its
  *    close and one note — at the narrowest grid cell (MIN_GRID_CELL_PX, 16 px: 169 px is 10.6 cells), so
  *    at every desktop width its bar never overflows and its name never falls to "…". Counted in every
  *    folder minimum (itemsMinCells). configdoc.InnerBarMinCells; a unit test pins it to innerBarMinPx.

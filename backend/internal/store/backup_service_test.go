@@ -539,7 +539,7 @@ func TestBackupTempsOfAStoppedBackupAreSwept(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3c: temporary files the start's sweep couldn't remove are a fact of the backups (Settings › Backups
+// Temporary files the start's sweep couldn't remove are a fact of the backups (Settings › Backups
 // and a notice say it, never only the log), in plain words; the next sweep that removes them clears it.
 func TestBackupTempsTheSweepCouldntRemoveAreAFact(t *testing.T) {
 	f := newBackupFixture(t)

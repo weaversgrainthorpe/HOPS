@@ -144,7 +144,7 @@ func TestVersionLatestRateLimited(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3a: Check now's answer is kept in hops.db's version_check row (the store's), never in the old copy,
+// Check now's answer is kept in hops.db's version_check row (the store's), never in the old copy,
 // so a restart shows it again.
 func TestVersionCheckKeptInTheStore(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")

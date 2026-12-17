@@ -86,7 +86,7 @@ func addedRows(t *testing.T, r *Router) map[string]bool {
 }
 
 // Onto a tab: the rows land in a new folder per category, placed where there is room, in one save of the dashboard
-// (its revision goes up by one), with the backup HOPS makes before each change (D1 "a"); the rows read as Added
+// (its revision goes up by one), with the backup HOPS makes before each change (it changes what you made); the rows read as Added
 // because a tile has their address now (R15), and not once the tile is gone.
 func TestAddFromTheLatestScanOntoATab(t *testing.T) {
 	r, h, db := tablesInstall(t, "v2_basic.v31.json")

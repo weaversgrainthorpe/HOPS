@@ -762,7 +762,7 @@ type ResultChange struct {
 // (*ResultAdded). When the change has edits, check is first given the result as it would be with them (the tile
 // Add would make from it is checked there, so a refusal is in the tile's words); its error is answered as it is,
 // and nothing is kept. A change to the latest scan's working list only: it makes no backup first (owner,
-// 2026-12-11, D1 "a").
+// 2026-12-11).
 func ChangeResult(ctx context.Context, db *sql.DB, id int64, change ResultChange, check func(ShownResult) error) (*ShownResult, error) {
 	if change.Choice != nil && !contains(ResultChoices, *change.Choice) {
 		return nil, refusedChange(scanBadValue, "choice "+strconv.Quote(*change.Choice))

@@ -29,7 +29,7 @@ func there(p string) bool {
 	return err == nil
 }
 
-// Phase 3.12 b6a4: the start's sweep removes what a stopped restore's staging left in the data folder (HOPS's own
+// The start's sweep removes what a stopped restore's staging left in the data folder (HOPS's own
 // files, never used again: the next staging starts over), when no restore is waiting; a restore that waits
 // (hops.db.restore-pending) is never touched.
 func TestTheStartSweepRemovesAStoppedRestoresStagingFiles(t *testing.T) {

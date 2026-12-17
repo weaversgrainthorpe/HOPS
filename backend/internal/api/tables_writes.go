@@ -7,7 +7,7 @@ import (
 
 // Which requests change the data in the tables (dashboards, moving or copying, pictures, Discovery's Add, detectors
 // and categories, an import): HOPS takes its backup before each of them (tablesChange; backups_tables.go: tenet 9,
-// "before each save"), except Discovery's scan changes (discoveryChange: owner, 2026-12-11, D1 "a"). The backup list is
+// "before each save"), except Discovery's scan changes (discoveryChange: owner, 2026-12-11). The backup list is
 // made from them. A factory reset and a restore make their own safety backup (store), as in
 // 3.1.0; a setting, a HOPS helper or a backup's own change takes none, as in 3.1.0 (tables_writes_test.go).
 
@@ -81,7 +81,7 @@ func picturesChange(method, path string) bool {
 // form), a check of the addresses in a file, Cancel, Clear, a change to one of its results (tick, ignore, category,
 // Edit…), Add, and the detectors' and the categories' changes. Only Add and the detectors' and the
 // categories' changes are on tablesChange (discoveryAdd, discoveryDetectors, discoveryCategories): the others make
-// no backup first (owner, 2026-12-11, D1 "a": the scan's own working data is the latest scan only, made again by
+// no backup first (owner, 2026-12-11: the scan's own working data is the latest scan only, made again by
 // scanning, and a backup for each would push useful backups out of the number kept); Add writes tiles, and a
 // detector or a category is yours, which you made.
 func discoveryChange(method, path string) bool {
@@ -101,14 +101,14 @@ func discoveryChange(method, path string) bool {
 }
 
 // discoveryAdd: method and path are Discovery's Add from the latest scan, which writes tiles on a dashboard, so
-// HOPS backs up first (owner, 2026-12-11, D1 "a").
+// HOPS backs up first (owner, 2026-12-11).
 func discoveryAdd(method, path string) bool {
 	return method == http.MethodPost && path == "/api/discovery/scan/add"
 }
 
 // discoveryDetectors: method and path are one of the detectors' changes (discovery_detectors.go): Add detector, a
 // detector's Edit…, on or off, Delete or Reset to built-in, Keep mine, Reset all to built-in. They change what you
-// made, so HOPS backs up first (owner, 2026-12-11, D1 "a").
+// made, so HOPS backs up first (owner, 2026-12-11).
 func discoveryDetectors(method, path string) bool {
 	if path == "/api/discovery/detectors" {
 		return method == http.MethodPost
@@ -125,8 +125,8 @@ func discoveryDetectors(method, path string) bool {
 }
 
 // discoveryCategories: method and path are one of the Discovery categories' changes (discovery_categories.go): Add
-// category, a category's Edit… and Delete. They change what you made, so HOPS backs up first (owner, 2026-12-11, D1
-// "a"), as before a change to the Icons and Backgrounds categories.
+// category, a category's Edit… and Delete. They change what you made, so HOPS backs up first (owner, 2026-12-11),
+// as before a change to the Icons and Backgrounds categories.
 func discoveryCategories(method, path string) bool {
 	if path == "/api/discovery/categories" {
 		return method == http.MethodPost

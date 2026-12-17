@@ -16,7 +16,7 @@ import (
 //
 // The only servers these tests open are their own, on ports they picked on this computer.
 
-// D6 and D8: an address that means the computer the file was written on (127.x, ::1, localhost, a name under
+// An address that means the computer the file was written on (127.x, ::1, localhost, a name under
 // .localhost, host.docker.internal) is never opened, in HOPS as in every build without the test build's switch: it
 // is listed once under Not checked, saying why. A name is never looked up for it.
 func TestFileCheckNeverOpensTheComputerTheFileWasWrittenOn(t *testing.T) {
@@ -81,7 +81,7 @@ func TestFileCheckNeverDialsThisComputer(t *testing.T) {
 	}
 }
 
-// D9: a site the proxy's settings turn off is listed once under Not checked, by its names, and counted.
+// A site the proxy's settings turn off is listed once under Not checked, by its names, and counted.
 func TestFileCheckListsTurnedOffSites(t *testing.T) {
 	o, _ := newLimitsOrchestrator(t)
 	submitPlanAndWait(t, o, &FilePlan{TurnedOff: []string{"ha.example.com, ha.lan"}})
@@ -96,7 +96,7 @@ func TestFileCheckListsTurnedOffSites(t *testing.T) {
 	addsUp(t, n.Summary)
 }
 
-// D11: an exact copy of an address in the file (before anything is opened) is listed in the group its first time
+// An exact copy of an address in the file (before anything is opened) is listed in the group its first time
 // ended in, saying the file has it more than once, never as "the same page as another address"; when the first is a
 // result, the copy is with the result's same-page addresses. Each is checked once.
 func TestFileCheckCopiesGoWhereTheirFirstWent(t *testing.T) {

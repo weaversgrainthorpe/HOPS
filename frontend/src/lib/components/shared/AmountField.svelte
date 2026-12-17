@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
 
   /**
-   * THE number with a unit (UI rulebook 21, same-job audit D16): a box for the amount, then the unit word
+   * THE number with a unit (UI rulebook 21): a box for the amount, then the unit word
    * (app.css .setting-unit) or a unit choice (`unitChoice`, e.g. hours or days). The text is kept as typed:
    * the caller checks it with `amountProblem` (lib/settings/units.ts) and passes the sentence as `error`,
    * which states the range. HOPS never clamps a value silently.

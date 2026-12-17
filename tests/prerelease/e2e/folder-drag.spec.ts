@@ -470,7 +470,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     await page.mouse.up();
     await saveDraft(page);
     // Large contents (10 x 12) plus one cell each way for Sub's own bar and padding, open — and across, Sub's
-    // title bar (11 cells, batch D2) and the padding: 13.
+    // title bar (11 cells) and the padding: 13.
     expect(find(await savedRoot(page, f.dash), f.id('f'))!.placement).toMatchObject({ x: 0, y: 0, w: 13, h: 13 });
     // Opened at that minimum: never a note, never clipped, its tiles at a Large tile's size.
     await node(page, f.id('s')).locator('.folder-collapsed-tile').focus();
@@ -1028,7 +1028,7 @@ test.describe('an open folder box is never below its minimum', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a Large-contents folder dropped into a Medium folder at its minimum grows it to 13 x 13 (room for it open: ruling E, and its bar: batch D2), pushing the neighbour; one Undo restores both', async ({ page, context }) => {
+  test('a Large-contents folder dropped into a Medium folder at its minimum grows it to 13 x 13 (room for it open: ruling E, and its title bar), pushing the neighbour; one Undo restores both', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 6, h: 8 }, kids(id, 1)), // the Medium minimum
       tile(id('n'), 'Next', 0, 8),
@@ -1062,7 +1062,7 @@ test.describe('an open folder box is never below its minimum', () => {
     const root = await savedRoot(page, f.dash);
     expect(orderOf(root, f.id('f'))).toEqual([f.id('k1'), f.id('g')]);
     // Large contents (10 x 12) plus one cell each way for the Large folder's own bar and padding, open; across,
-    // its title bar (11 cells, batch D2) and the padding: 13.
+    // its title bar (11 cells) and the padding: 13.
     expect(find(root, f.id('f'))).toMatchObject({ placement: { x: 0, y: 0, w: 13, h: 13 } });
     const n = find(root, f.id('n'))!.placement!;
     expect(n.x >= 13 || n.y >= 13).toBe(true);

@@ -944,7 +944,7 @@ async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
  * (the box and everything in it that paints: 3.1's note and title-bar controls spill past such a box).
  * 3.1 draws its red "Too small" note there; 3.2 (R5) draws the item smaller inside the box and names it, or,
  * with no room in the body, names it in the title bar. Every other pixel on that tab is compared as before.
- * (The candidate's own drawing of those boxes is checked by Folder.test and by eye — see batch D2 fix round 1.)
+ * (The candidate's own drawing of those boxes is checked by Folder.test and by eye.)
  */
 /** B6's anti-aliasing allowance per channel, inside the "Under A–D" tiles' rectangles only (see compare). */
 const B6_AA_LEVELS = 92;

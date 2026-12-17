@@ -3,7 +3,7 @@ package store
 import "testing"
 
 // The forms an outside picture can be written in (G1) are all outside; HOPS's own are not (the one rule the upgrade,
-// a restore and an import use; ported from the api's old outside-pictures tests, phase 3.12 b5c).
+// a restore and an import use; ported from the api's old outside-pictures tests).
 func TestOutsidePicture_EveryForm(t *testing.T) {
 	outside := []string{
 		"http://192.0.2.1/a.png", "HTTPS://example.com/a.png", "//example.com/a.png", `https:\\example.com\a.png`,

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * THE progress of a long job (UI rulebook 52, same-job audit D15): a styled <progress> with its
+   * THE progress of a long job (UI rulebook 52): a styled <progress> with its
    * accessible name and, optionally, its live words ("Scanning … — 40 / 254 addresses"). A discovery
    * scan and Check all links use it.
    */

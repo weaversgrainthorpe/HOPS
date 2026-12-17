@@ -9,7 +9,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Task 195's promise (phase 3.12 b4d): the notices GET /api/config sends carry each stored notice's kind, and a
+// Task 195's promise: the notices GET /api/config sends carry each stored notice's kind, and a
 // notice that tells of removed pictures says so (picturesRemoved) with its link to Settings › Database › Removed
 // pictures, so the page tells the admin at sign-in from the notice's facts, never from the shape of its id.
 func TestANoticeOfRemovedPicturesCarriesItsKindAndItsLink(t *testing.T) {

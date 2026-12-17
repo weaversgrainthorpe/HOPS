@@ -112,7 +112,7 @@ export function foldersOf(d: TreeDashboard, tabId: string): { id: string; label:
 }
 
 /**
- * Where the destination tree (DestinationTree, audit D5) opens for a remembered place: the rows to expand
+ * Where the destination tree (DestinationTree) opens for a remembered place: the rows to expand
  * (the dashboard, the tab and every folder above the chosen one) and the chosen row's key.
  */
 export function treePlace(d: TreeDashboard, tabId: string, folderId?: string): { expanded: string[]; chosen: string } {

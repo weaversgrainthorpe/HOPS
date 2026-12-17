@@ -35,7 +35,7 @@ func brokenSample(t *testing.T) {
 }
 
 // A Sample a factory reset can't put back is never silent: a sticky warning notice on GET /api/config that says what
-// really happens, and the reset is refused before anything is changed or a backup made (phase 3.12 b5g: one check).
+// really happens, and the reset is refused before anything is changed or a backup made (one check).
 func TestSampleProblem_StickyNotice(t *testing.T) {
 	_, _, db := tablesInstall(t, "v2_basic.v31.json")
 	brokenSample(t)
@@ -85,7 +85,7 @@ func TestSampleCheckNotDone_StickyNotice(t *testing.T) {
 }
 
 // TestSaveChecksProblem_RefusesWhatASaveRefuses and TestSampleAddedBesideOldSample_PassesSaveChecks (the old
-// configdoc walkers) are retired with the walkers (phase 3.12 b5g): the Sample is checked by its own put through the
+// configdoc walkers) are retired with the walkers: the Sample is checked by its own put through the
 // store's save rules (store TestABrokenSampleFailsTheOneSampleCheck), and the Sample put beside dashboards already
 // there is store TestTheSampleIsAddedBesideDashboardsWithItsNames.
 

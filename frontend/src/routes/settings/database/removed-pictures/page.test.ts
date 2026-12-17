@@ -58,7 +58,7 @@ describe('Removed pictures', () => {
 		expect(await (calls[1][0] as Blob).text()).toContain('2026-11-27T14:02:00Z,When HOPS was updated,Icon,https://192.0.2.10/logo.png');
 	});
 
-	// Owner, 2026-12-10 (review 3.6d D6): on the new tables' lists, a place still there has Locate (and Edit… on a
+	// Owner, 2026-12-10: on the new tables' lists, a place still there has Locate (and Edit… on a
 	// tile) by today's name; one deleted since is named as it was then, with no buttons.
 	it("the new tables' lists: Locate and Edit… for a tile still there, none for one deleted since", async () => {
 		const tables: RemovedRecord = {

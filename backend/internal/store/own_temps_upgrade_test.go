@@ -33,7 +33,7 @@ func notCarriedDetails(t *testing.T, in *oldInst) string {
 	return strings.Join(d, " | ")
 }
 
-// Phase 3.12 b6c (R29 accuracy, R2): the upgrade's list never names a temporary file of HOPS's own that the same start
+// R29 accuracy, R2: the upgrade's list never names a temporary file of HOPS's own that the same start
 // then deletes (it would name a file that is gone). The sweep removes each one; a file that isn't HOPS's (readme.txt)
 // is listed as before, and left where it is.
 func TestTheUpgradeNeverListsATemporaryFileTheStartDeletes(t *testing.T) {
@@ -155,7 +155,7 @@ var releasedFolderTemps = []string{"icons/.install-1.tmp", "backgrounds/.install
 // releasedTopTemps are releasedFolderTemps' files at the top of the data folder: the start's sweep removes them.
 var releasedTopTemps = releasedFolderTemps[3:]
 
-// Phase 3.12 b6d (R29 accuracy): the upgrade never lists a temporary file HOPS itself made (it would call HOPS's own
+// R29 accuracy: the upgrade never lists a temporary file HOPS itself made (it would call HOPS's own
 // file unknown, or a picture not kept): those in the old pictures folders and the attic go with their folder, and the
 // restore journal's is removed by the start's sweep. A file there that isn't HOPS's is listed exactly as before.
 func TestTheUpgradeNeverListsReleasedHOPSsOwnTemporaryFiles(t *testing.T) {

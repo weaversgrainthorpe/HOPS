@@ -20,7 +20,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Phase 3.12 b4b: one start for every build. A build without the dev tag (a release) starts an empty data folder as a
+// One start for every build. A build without the dev tag (a release) starts an empty data folder as a
 // new install and serves HOPS, never the page that said it can't run yet.
 func TestAnEmptyDataFolderStartsAndServesHOPS(t *testing.T) {
 	dir := t.TempDir()
@@ -109,8 +109,8 @@ func runFixture(t *testing.T, db *sql.DB, script string) {
 	}
 }
 
-// No start makes or leaves the old code's copy of the database (hops-old.db, the batch-3 switch's, removed at phase
-// 3.12 b4b): not a new install, not the upgrade of a released 3.1 data folder, not a later start of data in this HOPS's
+// No start makes or leaves the old code's copy of the database (hops-old.db, the batch-3 switch's, which
+// HOPS no longer has): not a new install, not the upgrade of a released 3.1 data folder, not a later start of data in this HOPS's
 // form. And nothing in HOPS's code names it, so nothing opens it.
 func TestNoStartMakesOrOpensTheOldCopy(t *testing.T) {
 	const oldCopy = "hops-old.db"

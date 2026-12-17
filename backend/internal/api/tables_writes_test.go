@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Phase 3.12 b4a: the backup before each change (tablesChange) is at least what released 3.1.0 backed up first, and
+// The backup before each change (tablesChange) is at least what released 3.1.0 backed up first, and
 // takes none where 3.1.0 took none. 3.1.0 took its "pre-config-update" backup (updateDocWithBackup, preUpdateBackup)
 // before creating, saving, deleting and reordering dashboards, Move to / Copy to, Discovery's add of found services
 // (then POST /api/discovery/scans/{id}/promote) and an import; a factory reset and a restore made their own safety
@@ -43,7 +43,7 @@ func TestBackupBeforeChangeMatchesRelease310(t *testing.T) {
 		{http.MethodDelete, "/api/backups/hops-backup-2026-01-01_00-00-00_startup.db"},
 		{http.MethodPost, "/api/backups/check"},              // Check database
 		{http.MethodPost, "/api/dashboards/home/edit-lease"}, // a mark in memory
-		{http.MethodPost, "/api/discovery/scan"},             // the scan's own working data (owner, 2026-12-11, D1 "a")
+		{http.MethodPost, "/api/discovery/scan"},             // the scan's own working data (owner, 2026-12-11)
 		{http.MethodPost, "/api/auth/change-password"},
 		{http.MethodPut, "/api/dashboards/home/settings"}, // a dashboard's own settings
 	}

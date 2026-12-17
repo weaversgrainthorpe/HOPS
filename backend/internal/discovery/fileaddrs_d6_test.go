@@ -6,14 +6,14 @@ import (
 	"testing"
 )
 
-// Phase 3.7c d6 (controller 2026-12-13, D3–D5, D7, D9, D10): what a DNS server's, a proxy's or nmap's file holds
+// Controller 2026-12-13: what a DNS server's, a proxy's or nmap's file holds
 // that is never one of your sites isn't read: the DNS servers a DNS server asks, a DHCP pool's bounds, a Pi-hole's
 // settings beyond its local records and DHCP hosts, a proxy's site that is turned off, a printer's raw printing
 // port. A site a proxy serves itself on its own port is read at that port.
 
 func extractedHosts(text string) string { return fmt.Sprint(hostPorts(ExtractAddresses(text))) }
 
-// D3 and D5: the DNS servers AdGuard Home (and Pi-hole's older setupVars.conf) asks, and the DHCP pool's bounds.
+// The DNS servers AdGuard Home (and Pi-hole's older setupVars.conf) asks, and the DHCP pool's bounds.
 func TestExtractDNSServersAndDHCPBoundsArentSites(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{"dns:\n  upstream_dns:\n    - https://dns10.quad9.net/dns-query\n    - 192.0.2.53\n  port: 53\nnas.lan\n", "[|nas.lan|0|]"},
@@ -32,7 +32,7 @@ func TestExtractDNSServersAndDHCPBoundsArentSites(t *testing.T) {
 	}
 }
 
-// D3 across the line where the text is read in two pieces: a DNS server list that starts in one piece and goes on
+// The DNS servers a DNS server asks, across the line where the text is read in two pieces: a DNS server list that starts in one piece and goes on
 // in the next is still left out whole.
 func TestExtractDNSServerListAcrossPieces(t *testing.T) {
 	pad := ""
@@ -45,7 +45,7 @@ func TestExtractDNSServerListAcrossPieces(t *testing.T) {
 	}
 }
 
-// D4: a Pi-hole's settings file is read only for dns.hosts, dns.cnameRecords and dhcp.hosts.
+// A Pi-hole's settings file is read only for dns.hosts, dns.cnameRecords and dhcp.hosts.
 func TestExtractPiholeTOMLReadsOnlyItsRecords(t *testing.T) {
 	text := "# Pi-hole configuration file (v6.0)\n[dns]\n  upstreams = [\"1.1.1.1\"]\n" +
 		"  # Example: hosts = [ \"127.0.0.1 mylocal\" ]\n  hosts = [ \"192.168.50.10 nas.lan\", # the NAS\n" +
@@ -63,7 +63,7 @@ func TestExtractPiholeTOMLReadsOnlyItsRecords(t *testing.T) {
 	}
 }
 
-// D7: an nginx server that serves a site itself (no proxy_pass) on a port of its own is checked at that port.
+// An nginx server that serves a site itself (no proxy_pass) on a port of its own is checked at that port.
 func TestExtractNginxOwnSiteOnItsPort(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{"server {\n  listen 8080;\n  server_name wiki.lan;\n  root /var/www/wiki;\n}\n", "[|wiki.lan|8080|]"},
@@ -79,7 +79,7 @@ func TestExtractNginxOwnSiteOnItsPort(t *testing.T) {
 	}
 }
 
-// D9: an Nginx Proxy Manager proxy host that is turned off is listed once, by its names, and none of what it holds
+// An Nginx Proxy Manager proxy host that is turned off is listed once, by its names, and none of what it holds
 // (its names, the address it forwards to, its locations) is read; its certificate's names still aren't sites.
 func TestExtractNPMTurnedOffHosts(t *testing.T) {
 	ex := ExtractAddresses(`[{"domain_names":["on.example.com"],"forward_scheme":"http","forward_host":"192.0.2.5","forward_port":5000,"enabled":true},` +
@@ -104,7 +104,7 @@ func TestExtractNPMTurnedOffHosts(t *testing.T) {
 	}
 }
 
-// D10: nmap's jetdirect (a printer's raw printing port) isn't a web page; ipp (CUPS's page) is.
+// Nmap's jetdirect (a printer's raw printing port) isn't a web page; ipp (CUPS's page) is.
 func TestExtractNmapPrinterPorts(t *testing.T) {
 	ex := ExtractAddresses("# Nmap 7.95 scan initiated as: nmap -sV -oG x 192.0.2.0/24\nHost: 192.0.2.50 ()\tPorts: 631/open/tcp//ipp//CUPS 2.4/, 9100/open/tcp//jetdirect///\n")
 	if got := fmt.Sprint(hostPorts(ex)); got != "[|192.0.2.50|631|]" || ex.NmapOther != 1 {

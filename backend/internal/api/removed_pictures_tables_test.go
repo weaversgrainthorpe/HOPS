@@ -58,7 +58,7 @@ func TestRemovedPicturesAreReadFromTheNewTables(t *testing.T) {
 	}
 }
 
-// Removed pictures keeps Locate (owner, 2026-12-10, review 3.6d D6): a place still there is sent as today's place,
+// Removed pictures keeps Locate (owner, 2026-12-10): a place still there is sent as today's place,
 // with today's names and the ids Locate and Edit… need; one since deleted is sent as it was then, with nothing to
 // locate; today's data that can't be read is the list's can't-load answer, never a list of places all gone.
 func TestRemovedPicturesSayTodaysPlaceWhileItIsThere(t *testing.T) {
@@ -109,7 +109,7 @@ func TestRemovedPicturesSayTodaysPlaceWhileItIsThere(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b5c: Check database's Remove them is gone with the old code (the tables hold no picture from another
+// Check database has no Remove them (the tables hold no picture from another
 // site, so there was never anything for it to remove): its address is one no route claims, and nothing changes.
 func TestRemoveThemForOutsidePicturesIsNoLongerOnHOPS(t *testing.T) {
 	_, h, storeDB := tablesInstall(t, "v2_basic.v31.json")

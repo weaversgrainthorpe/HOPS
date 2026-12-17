@@ -449,8 +449,8 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 408: notice_items.kind, a fact HOPS's code names (Task R3.6c, batch-2 review C7);
 	// 409: upgrade_change_moved.kind, what a folder made bigger moved, named by its kind (Task R3.6c, review L9);
 	// 408: scan's "failure_detail only with a failure" went with the column (Task R3.6c fix round 28: nothing read it).
-	// 411: removed_picture_uses' row_table choice, "at most one thing" and "row_table and row_id set together" (Task
-	// R3.6d, review D6, owner 2026-12-10: Removed pictures keeps Locate).
+	// 411: removed_picture_uses' row_table choice, "at most one thing" and "row_table and row_id set together" (owner
+	// 2026-12-10: Removed pictures keeps Locate).
 	// 412: tile_status, "an HTTP code always with the outcome code" (Task R3.7s, schema batch #2).
 	// 413: tabs.id, 1 to 100 characters, as dashboards' and items' ids (schema batch #5a).
 	// 414: dashboards.header_title_text not empty, as header_left_text (schema batch #5c).

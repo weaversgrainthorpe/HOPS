@@ -125,7 +125,7 @@ describe('GET /api/config', () => {
       { id: 'stored-4', text: 'Odd.' }] });
   });
 
-  // Phase 3.12 b4d (Task 195): a stored notice's kind, and that it tells of removed pictures, are kept (the sign-in
+  // Task 195: a stored notice's kind, and that it tells of removed pictures, are kept (the sign-in
   // message is told by them); anything else in those fields is not.
   it('keeps a notice\'s kind and that it tells of removed pictures', async () => {
     respond(200, { ...doc, notices: [{ id: 'stored-5', kind: 'import-pictures-removed', text: 'Removed.', picturesRemoved: true },

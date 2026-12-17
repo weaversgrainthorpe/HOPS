@@ -86,7 +86,7 @@ func fixtureDocument(t *testing.T, name string) configdoc.Obj {
 
 // upgradedFrom is the store's database in dir after start-up's upgrade of an old install holding doc: the tables of the
 // HOPS that stored doc's form, filled as it fills itself at its first start (oldInstallFor). A document already in this
-// HOPS's layout is no release's data (R22: the upgrade refuses it, phase 3.12 b8), so it is put on the tables of an
+// HOPS's layout is no release's data (R22: the upgrade refuses it), so it is put on the tables of an
 // upgraded 3.1.0 install that held no dashboards (currentLayoutInstall).
 func upgradedFrom(t *testing.T, dir, doc string) *sql.DB {
 	t.Helper()

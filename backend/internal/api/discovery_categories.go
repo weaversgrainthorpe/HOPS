@@ -21,7 +21,7 @@ import (
 //	PATCH  /api/discovery/categories/{ref}    Edit… {name?, icon?} (a part left out stays as it is) → store.PictureChanged
 //	DELETE /api/discovery/categories/{ref}    Delete; ?moveTo=<ref> says where what uses it goes → store.CategoryDeleted
 //
-// Every change takes HOPS's backup first (tablesChange: owner, 2026-12-11, D1 "a"); a backup that couldn't be made
+// Every change takes HOPS's backup first (tablesChange: owner, 2026-12-11); a backup that couldn't be made
 // is said in the answer's warning. A refusal is said in plain words (400), a failure too (500).
 
 const discoveryCategoriesPrefix = "/api/discovery/categories/"

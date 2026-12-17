@@ -106,7 +106,7 @@ func TestSampleProxies(t *testing.T) {
 	}, pairs: []string{"grafana.home.example.com>http|192.168.50.21|3000", "nas.home.example.com>https|192.168.50.10|5001"},
 		proxySites: 3, noAddress: 1})
 	// The font address in the security policy header is a web address in the file, so it is checked. wiki.lan's
-	// own server (listen 8080, no proxy) is checked at that port (phase 3.7c d6, D7).
+	// own server (listen 8080, no proxy) is checked at that port.
 	checkSample(t, sampleWant{file: "nginx.conf", addrs: []string{
 		"https|fonts.example.com|0|", "http|192.168.50.21|3000|", "https|10.0.0.21|9443|", "|127.0.0.11|0|",
 		"|192.168.50.20|8096|", "|jellyfin.home.example.com|0|", "|grafana.home.example.com|0|", "|grafana.lan|0|",
@@ -137,7 +137,7 @@ func TestSampleProxies(t *testing.T) {
 }
 
 // nmap results: the web ports of each machine; the other open ports are counted. A printer's raw printing port
-// (jetdirect, 9100) isn't a web page; its CUPS page (ipp, 631) is (phase 3.7c d6, D10).
+// (jetdirect, 9100) isn't a web page; its CUPS page (ipp, 631) is.
 func TestSampleNmap(t *testing.T) {
 	checkSample(t, sampleWant{file: "nmap-scan.xml", addrs: []string{
 		"http|192.168.50.10|5000|", "https|192.168.50.10|5001|", "|192.168.50.21|3000|", "http|192.168.50.21|9090|",
@@ -182,7 +182,7 @@ func TestSampleSettingNamesArentSites(t *testing.T) {
 		"|192.168.50.2|0|",
 	}})
 	// Pi-hole's settings (pihole.toml) are read only for its local DNS records (dns.hosts, dns.cnameRecords) and its
-	// DHCP hosts (dhcp.hosts), phase 3.7c d6 D4: never its comments (the docs link, the example's addresses), its
+	// DHCP hosts (dhcp.hosts): never its comments (the docs link, the example's addresses), its
 	// upstream DNS servers, its DHCP pool's bounds, its router or its own name (pi.hole).
 	checkSample(t, sampleWant{file: "pihole.toml", addrs: []string{
 		"|192.168.50.10|0|", "|nas.lan|0|", "|192.168.50.21|0|", "|grafana.lan|0|", "|192.168.50.20|0|", "|jellyfin.lan|0|",
@@ -228,8 +228,8 @@ func TestSampleBlockedNamesArentSites(t *testing.T) {
 		"|10.0.0.21|0|", "|portainer.lan|0|",
 	}})
 	// ads.example.net and cdn.example.org (user rules) aren't read, nor the DNS servers it asks (upstream_dns,
-	// bootstrap_dns, fallback_dns, local_ptr_upstreams) or the DHCP pool's bounds (range_start, range_end), phase
-	// 3.7c d6 D3 and D5. Still read: the filter list's address, and the router (the DHCP gateway).
+	// bootstrap_dns, fallback_dns, local_ptr_upstreams) or the DHCP pool's bounds (range_start, range_end).
+	// Still read: the filter list's address, and the router (the DHCP gateway).
 	checkSample(t, sampleWant{file: "AdGuardHome.yaml", addrs: []string{
 		"https|adguardteam.github.io|0|/HostlistsRegistry/assets/filter_1.txt",
 		"|nas.lan|0|", "|192.168.50.10|0|", "|grafana.home.arpa|0|", "|192.168.50.21|0|", "|192.168.50.30|0|",
@@ -320,7 +320,7 @@ func TestExtractComposeWords(t *testing.T) {
 // the name and that address are one result; a location's address too. A certificate's names (home.example.com,
 // *.home.example.com) are neither sites nor names the proxy forwards.
 func TestSampleNPMExport(t *testing.T) {
-	// ha.home.example.com is turned off ("enabled": false): listed once, not read as a site (phase 3.7c d6, D9).
+	// ha.home.example.com is turned off ("enabled": false): listed once, not read as a site.
 	checkSample(t, sampleWant{file: "npm-proxy-hosts.json", addrs: []string{
 		"|nas.home.example.com|0|", "http|192.168.50.10|5000|", "http|192.168.50.10|5080|",
 		"|grafana.home.example.com|0|", "|grafana.lan|0|", "http|192.168.50.21|3000|",

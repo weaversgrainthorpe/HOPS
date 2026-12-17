@@ -9,7 +9,7 @@ import (
 )
 
 // One-row facts, the admin, sign-ins, secrets and the version check (design §2.10; plan phase 1.6).
-// In use since phase 3.12 (b2, b3): signing in (the admin and sessions: SignIns), HOPS's secret keys (server_secrets:
+// In use: signing in (the admin and sessions: SignIns), HOPS's secret keys (server_secrets:
 // the CSRF key and the helper-update key) and the GitHub version check (version_check) are these tables' alone;
 // no reader of the old form's users, sessions, server_secrets, version_check or last_run_version is left for them.
 // An upgrade never carries a released HOPS's secret keys (oldtables.go; owner, 2026-11-17): the first start makes

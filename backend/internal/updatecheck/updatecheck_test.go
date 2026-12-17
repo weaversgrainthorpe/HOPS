@@ -385,7 +385,7 @@ func TestStopEndsCheck(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3a: the answer is kept in the store's version_check row (store.ReadVersionCheck reads what the
+// The answer is kept in the store's version_check row (store.ReadVersionCheck reads what the
 // checker wrote): a check that worked, then a failure that keeps the last answer that worked, with its time.
 func TestKeptInTheStoresVersionCheckRow(t *testing.T) {
 	db := memDB(t)
@@ -416,7 +416,7 @@ func TestKeptInTheStoresVersionCheckRow(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3c (R3): a last check HOPS can't read at start is never shown as "never checked": it is the failed
+// R3: a last check HOPS can't read at start is never shown as "never checked": it is the failed
 // state, marked Unread (About HOPS says HOPS couldn't read its last check, and to click Check now). A check whose
 // answer couldn't be kept says so (NotKept), beside the answer, not only in the log; a check whose answer is kept
 // clears both.

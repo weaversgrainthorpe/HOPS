@@ -39,7 +39,7 @@
   /** The first tab of a new dashboard: the same name the server gives one made in Settings › Dashboards. */
   const NEW_DASHBOARD_TAB = 'Home';
   let newDashName = $state('');
-  // The one new-dashboard rule (Settings › Dashboards' New dashboard, audit D5): a name, and an address
+  // The one new-dashboard rule (as Settings › Dashboards' New dashboard): a name, and an address
   // made from it that can be changed.
   let newDashPath = $state('');
   let pathEdited = $state(false);

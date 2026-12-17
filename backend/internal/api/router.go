@@ -417,7 +417,7 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
 	r.checkIconSetCategories(iconsets.CheckCategories)
-	// None of the old code's own start-up passes runs here, whatever database it was handed (phase 3.12 b4a): each
+	// None of the old code's own start-up passes runs here, whatever database it was handed: each
 	// has its own on the tables. The store's upgrade and start-up tidy deal with the icons folder and the
 	// backgrounds list (files left over or without a library row, the 3.2 rename of "Uploaded" to "Uploads"), copy
 	// each outside picture in once (tenet 10) and list what the old migration's notices said (stored keys, tiles set

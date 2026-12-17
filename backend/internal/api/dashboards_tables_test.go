@@ -768,7 +768,7 @@ func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
 	noOldCopy(t, r.db)
 }
 
-// Phase 3.12 b5e: the tables hold only what HOPS knows (an unrecognised setting is refused at Save and listed at the
+// The tables hold only what HOPS knows (an unrecognised setting is refused at Save and listed at the
 // upgrade, never stored), so the unrecognised-settings list and its "remove" are gone: no page asks for them. Each
 // answers as every removed route does (404, in plain words), and nothing is read or changed, in every build.
 func TestUnknownFieldsRoutesAreGone(t *testing.T) {
@@ -798,7 +798,7 @@ func TestUnknownFieldsRoutesAreGone(t *testing.T) {
 
 // noOldCopy fails the test when the store database holds the old code's copy: its single document (config) or
 // its notices (armed_notices, dismissed_notices). HOPS keeps everything in the tables, and no start makes or opens
-// the old copy (phase 3.12 b4b).
+// the old copy.
 func noOldCopy(t *testing.T, db *sql.DB) {
 	t.Helper()
 	if n := countRows(t, db, `SELECT count(*) FROM sqlite_master WHERE name IN ('config', 'armed_notices', 'dismissed_notices')`); n != 0 {

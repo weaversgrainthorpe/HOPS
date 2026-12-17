@@ -54,7 +54,7 @@ test('1024: the folder is drawn at its saved size in view and edit mode alike, i
   await expect(infra).toBeVisible();
 
   const look = async (mode: string) => {
-    // Its page drawn (batch D2, R5: never a "too small" note in place of its contents); what does not show at
+    // Its page drawn (never a "too small" note in place of its contents); what does not show at
     // its size is reachable (its page bar) or named (its note), visibly.
     await expect(infra.locator('[data-folder-too-small]'), mode).toHaveCount(0);
     await expect(infra.locator('[data-folder-page-content]'), mode).toHaveCount(1);

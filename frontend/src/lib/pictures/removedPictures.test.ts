@@ -57,7 +57,7 @@ describe('removed pictures', () => {
 		expect(lib[0]).toMatchObject({ kind: 'icon-library', name: 'Old', path: 'One of Your icons (removed from Settings › Icons)' });
 	});
 
-	// Owner, 2026-12-10 (review 3.6d D6): the list keeps Locate (and Edit… on a tile) for every place still there,
+	// Owner, 2026-12-10: the list keeps Locate (and Edit… on a tile) for every place still there,
 	// by today's names; a place since deleted is named as it was then. (This test asserted no Locate before the ruling.)
 	it("the new tables' lists: a place still there has Locate by today's names; one since deleted is named as it was then", () => {
 		const tile = { kind: 'tile', id: 'e1', name: 'Router', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 't1', tab: 'Main', folderIds: ['g1'], folders: ['Full'] };

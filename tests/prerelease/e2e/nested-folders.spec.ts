@@ -245,7 +245,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     for (const W of [1024, 1280]) {
       await page.setViewportSize({ width: W, height: 1000 });
       for (const shape of ['rounded', 'folder-flat']) {
-        // 13 x 9: the smallest box that holds a folder (R5, its chrome and its title bar — batch D2), with a
+        // 13 x 9: the smallest box that holds a folder (R5, its chrome and its title bar), with a
         // folder of 12 items that pages.
         const f = await importDash(page, context, (id) => [
           folder(id('svc'), 'Services', { x: 0, y: 0, w: 13, h: 9 }, [
@@ -309,7 +309,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
           const cxs = m.reach.map((t) => t.cx).sort((x, y) => x - y);
           for (let i = 1; i < cxs.length; i++) expect(cxs[i] - cxs[i - 1], `${at} ${step}: targets ${i - 1} and ${i} apart`).toBeGreaterThanOrEqual(24 - 0.5);
           expect(cxs[0] - 12, `${at} ${step}: the first control's target is clear of the name`).toBeGreaterThanOrEqual(m.name.r - 0.5);
-          // Ruling H1 resolved (batch D2): the minimum width counts the name's minimum, ‹ current ›, the close
+          // The minimum width counts the name's minimum, ‹ current ›, the close
           // and a note, so the name keeps its readable width in the smallest box at 1024 too, on every page.
           expect(m.name.w, `${at} ${step}: the name keeps a readable width (it ellipses)`).toBeGreaterThanOrEqual(NAME_MIN_PX);
           expect(m.nameCut, `${at} ${step}: the name is not cut vertically`).toBeLessThanOrEqual(1);
@@ -355,7 +355,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
         // Edit mode's note is an icon (a 24 px target, its text on hover and focus), never squeezed away —
         // even here (the smallest box, a middle page, 1024): the name gives way first.
         const at = `${W} ${step}`;
-        // Ruling J resolved (batch D2): the minimum width counts the note, ‹ current ›, the close and the name's
+        // The minimum width counts the note, ‹ current ›, the close and the name's
         // minimum, so the smallest box at 1024 on a middle page, in edit mode with a note, never overflows.
         expect(m.overflow, `${at}: the bar never overflows`).toBeLessThanOrEqual(0);
         expect(m.right, `${at}: the navigator and close are inside the folder`).toBeLessThanOrEqual(m.fr - 1 + 0.5);
@@ -384,7 +384,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
       await expect(page.locator('.tab-canvas')).not.toContainText(/Not enough room/);
       near((await box(tiny)).height, stored.height, `${mode}: the saved box`);
-      // Each level opens: never a "too small" note in place of the page (batch D2, R5).
+      // Each level opens: never a "too small" note in place of the page.
       await expect(tiny.locator('[data-folder-too-small]')).toHaveCount(0);
       await expect(tiny).not.toContainText(/too small/i);
       // Every level's bar shows, inside Tiny, with its close reachable (deep nesting in a box this small
@@ -408,7 +408,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     // The saved box is never changed by opening a sub-folder.
     const saved = (await readDashboard(page, f.dash)).tabs[0].items[0];
     // As seeded, at its minimum: 11 high (ruling E: A, B and C open inside it each need a cell of chrome around a
-    // Medium row: 4 + 3 + its own 4 rows of chrome) and 15 wide (batch D2: C's title bar is 11 cells, B and A a cell
+    // Medium row: 4 + 3 + its own 4 rows of chrome) and 15 wide (C's title bar is 11 cells, B and A a cell
     // of chrome each around it, and its own padding).
     expect(saved.placement).toEqual({ x: 0, y: 0, w: 15, h: 11 });
   });

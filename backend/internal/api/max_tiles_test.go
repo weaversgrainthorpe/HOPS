@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// 3.2 (batch D2, R4): a folder's maxTiles is a known field; it saves and
+// 3.2: a folder's maxTiles is a known field; it saves and
 // survives export/import in JSON and YAML, and a value outside 1..12 (or not
 // whole) is refused with a 400 naming the folder and the field, never clamped.
 // On the tables: a folder inside a folder (the only one with a most per page: on a tab it is left out and said,

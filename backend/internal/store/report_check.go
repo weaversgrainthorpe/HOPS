@@ -19,8 +19,8 @@ const (
 	ItemCheckProblems = "check-problems" // Subject: how many problems, in digits
 	ItemCheckDamaged  = "check-damaged"  // the database file is damaged
 	// ItemCheckUnchecked starts the kinds of a part the check couldn't run: ItemCheckUnchecked + "-" + why (one of
-	// checkWhys); Subject: the part (a dbcheck.CheckPart name); Detail: the raw technical words (review 3.6d D2:
-	// typed facts, worded when shown, C7).
+	// checkWhys); Subject: the part (a dbcheck.CheckPart name); Detail: the raw technical words (typed
+	// facts, worded when shown).
 	ItemCheckUnchecked = "check-unchecked"
 )
 
@@ -43,7 +43,7 @@ var checkWhys = []string{CheckWhyBusy, CheckWhyTimeout, CheckWhyStopping, CheckW
 	CheckWhyReadFailed, CheckWhyPictureFiles, CheckWhyNotUpgraded, CheckWhyNotTried}
 
 // checkWhyWords is why, after "because", in the reader's words: no pointer to Settings › Logs, as the report outlives
-// the log (review 3.6d D2).
+// the log.
 func checkWhyWords(why string) string {
 	switch why {
 	case CheckWhyBusy:
@@ -113,7 +113,7 @@ func checkItemWords() map[string]func(NoticeItem) string {
 				". The check changed nothing, and HOPS keeps making backups. To see " + them + " and what to do: Settings › Database"
 		},
 		// The red notice's own steps (damagedNoticeText), as the report is read in its downloaded file too, where there
-		// is no red notice (review 3.6d D7): the moment is the report's (MomentMark), the start that found it.
+		// is no red notice: the moment is the report's (MomentMark), the start that found it.
 		ItemCheckDamaged: func(NoticeItem) string {
 			return "Your database: HOPS checked it when it started and found it damaged. Restore a recent backup: on " +
 				"Settings › Backups, click " + dbcheck.RestoreButton + " on the row of one from before " + MomentMark +

@@ -18,7 +18,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
-// Phase 3.12 b5a: the behaviour the old code's icon and background tests checked, on the tables (the only handlers
+// The behaviour the old code's icon and background tests checked, on the tables (the only handlers
 // of these routes now): From address's Preview and its refusals, the category Add goes into, a found icon's words,
 // where used that can't be read, an upload's name from its file, Delete of one that's gone, background categories
 // and a category's icon.

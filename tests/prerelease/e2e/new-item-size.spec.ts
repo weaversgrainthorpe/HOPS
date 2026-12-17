@@ -41,7 +41,7 @@ async function setSize(page: Page, label: string) {
   const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByRole('tab', { name: 'Settings' }).click();
   await expect(dlg.getByText('The size of tiles and folders you add from now on. Tiles and folders you already have keep their size.')).toBeVisible();
-  // The shared SizeSlider (Task 74 D3): Home to the smallest, then one step right per size.
+  // The shared SizeSlider (Task 74): Home to the smallest, then one step right per size.
   const slider = dlg.getByRole('slider', { name: 'Size for new tiles and folders' });
   const SIZES = ['Small', 'Small+', 'Medium', 'Medium+', 'Large'];
   await slider.focus();

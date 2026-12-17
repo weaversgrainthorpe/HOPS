@@ -117,7 +117,7 @@ const MinHeightChromeCells = 4
 const InnerChromeCells = 1
 
 // InnerBarMinCells is the fewest cells across a folder open in place can be
-// for its title bar (batch D2): its name's readable minimum, the page
+// for its title bar: its name's readable minimum, the page
 // navigator's "‹ current ›", its close and one note (169 px) at the narrowest
 // grid cell (MinGridCellPx, 16 px), so its bar never overflows and its name
 // never falls to "…" at any desktop width. Generated for the browser as

@@ -307,7 +307,7 @@ type recorded struct {
 }
 
 // record writes what res found about the database file to db_health. What it couldn't write is answered, for the
-// page to say (never only the log: review 3.6d D10).
+// page to say (never only the log).
 func (h *DatabaseChecks) record(res dbcheck.CheckResult) recorded {
 	ctx := context.Background()
 	var out recorded
@@ -362,7 +362,7 @@ func (h *DatabaseChecks) record(res dbcheck.CheckResult) recorded {
 	return out
 }
 
-// damageFoundBy is which check found the damage res found, as db_health records it (review 3.6d D5: the quick check
+// damageFoundBy is which check found the damage res found, as db_health records it (the quick check
 // after a save is its own, never "when HOPS started").
 func damageFoundBy(res dbcheck.CheckResult) string {
 	switch {
@@ -374,7 +374,7 @@ func damageFoundBy(res dbcheck.CheckResult) string {
 	return "start-check"
 }
 
-// The words Settings › Database shows for what a check couldn't record (review 3.6d D10).
+// The words Settings › Database shows for what a check couldn't record (never only logged).
 const (
 	// fullNotRecordedText / fullNotRecordedNoTimeText: with a "Last full check" time shown (an earlier one), and with
 	// none on record (the first Check database), so the words never point at a time the page doesn't show (review

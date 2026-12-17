@@ -65,7 +65,7 @@
   const invalid = $derived(live?.target?.kind === 'invalid' ? live.target.reason : null);
   /** A resize held at a limit (the folder's minimum, the tab's width): said where the pointer is. */
   const limit = $derived(s?.target?.kind === 'resize' ? (s.target.limit ?? null) : null);
-  /** A folder inside a folder's handles (batch D3): its maximum in its tiles, live while it is dragged. */
+  /** A folder inside a folder's handles: its maximum in its tiles, live while it is dragged. */
   const readout = $derived(s?.target?.kind === 'resize' ? (s.target.readout ?? null) : null);
   /** A merge dwell is running (the dragged item's centre is in a tile's centre zone): show progress. */
   const holding = $derived(!!live?.dwell && live.dwell.key.startsWith('merge:') && !live.dwell.ripe && live.target?.kind === 'place');

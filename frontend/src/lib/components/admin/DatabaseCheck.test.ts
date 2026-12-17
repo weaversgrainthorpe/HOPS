@@ -41,7 +41,7 @@ describe('DatabaseCheck', () => {
     vi.useRealTimers();
   });
 
-  // Phase 3.12 b5c: HOPS's tables can't hold a picture from another site, so the outside-pictures part says "none
+  // HOPS's tables can't hold a picture from another site, so the outside-pictures part says "none
   // found" in What was checked, and the page offers no Remove them (its route is gone), whatever the part says.
   it('outside pictures: "none found" in What was checked, and never a Remove them', async () => {
     vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [{ part: 'outside', state: 'ok', problems: 0 }] })));
@@ -138,7 +138,7 @@ describe('DatabaseCheck', () => {
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
-  // Review 3.6d D1: the full check goes on after finding damage, so problems can be listed under the red damage; while
+  // The full check goes on after finding damage, so problems can be listed under the red damage; while
   // the database is damaged HOPS makes no backups, so the problems' heading never says it keeps making them.
   it('problems under damage: never "keeps making backups"; without damage it says so', async () => {
     const damagedWithProblem = result({
@@ -177,7 +177,7 @@ describe('DatabaseCheck', () => {
     expect(list.textContent).toContain('HOPS changed nothing and keeps making backups.');
   });
 
-  // Review 3.6d D10: what a check couldn't record is said on this page, in the server's words, never only logged.
+  // What a check couldn't record is said on this page, in the server's words, never only logged.
   it("what a check couldn't record is said, as a warning", async () => {
     const words = 'HOPS couldn\'t record when the latest Check database ran, so the "Last full check" time shown is an earlier one.';
     vi.mocked(getDatabaseCheck).mockResolvedValue({ running: false, last: result(), notRecorded: words } as CheckStatus);

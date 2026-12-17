@@ -93,7 +93,7 @@ describe('a saved address HOPS does not open (kept from v2)', () => {
 });
 
 import { pictureAddressProblem, hopsAddressProblem } from './tileUrl';
-describe('one address check family (Task 74, audit D6)', () => {
+describe('one address check family (Task 74)', () => {
 	it('an icon or background address: http or https only, with the tile dialog\'s helpful words', () => {
 		expect(pictureAddressProblem('https://example.lan/a.png', 'icon')).toBeNull();
 		expect(pictureAddressProblem('https//example.lan/a.png', 'icon')).toMatch(/^A colon is missing after the scheme/);

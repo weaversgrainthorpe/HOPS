@@ -158,7 +158,7 @@
           run: () => runSelectionAction(a)
         });
       });
-      // The other way to reorder (owner ruling D10, both kept): the Tab order dialog, for big moves. It
+      // The other way to reorder (the owner kept both): the Tab order dialog, for big moves. It
       // works on the draft over the dashboard (Task 147): the session stays open, and its Save is one
       // "Reorder tabs" step in the editor's Undo.
       if (!onTabSelection && $session) {

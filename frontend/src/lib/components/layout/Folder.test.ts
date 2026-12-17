@@ -286,7 +286,7 @@ describe('folders open in place inside a box (view mode)', () => {
     const start = (v: string) => v.split(' | ').map((p) => Number(/^(\d+)/.exec(p)![1]));
     expect(open.a).toBe(shut.a); // before: unmoved
     expect(open.b).toBe(shut.b);
-    // Its block starts where its tile was, else at the first place after it where it fits (batch D2: it is
+    // Its block starts where its tile was, else at the first place after it where it fits (it is
     // 4 Mediums across, its default maximum — wider than the room beside a and b).
     const [sx, sy] = start(open.s), [tx, ty] = start(shut.s);
     expect(sy > ty || (sy === ty && sx >= tx)).toBe(true);
@@ -370,7 +370,7 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(seen).toEqual(['a', 'b', 's', 'c', 'd', 'e']);
     expect(get(openInPlaceFor('d1'))).toEqual({ f: 's' }); // still open, for when its page shows again
   });
-  it('a folder opened inside a folder open in place that no longer fits on its page there: that folder shows the page it is on (batch D2)', async () => {
+  it('a folder opened inside a folder open in place that no longer fits on its page there: that folder shows the page it is on', async () => {
     // New folder's maximum is 2 x 1 Medium: Nova on its first page; Deep, opened, does not fit after it.
     const nf = sub('nf', [kid('nova'), sub('deep', kids(3, 'd'), own), kid('nile')], { folder: { ...own.folder, maxTiles: { cols: 2, rows: 1 } } });
     const { container } = await renderTab([folder('f', [nf], own)]);
@@ -402,7 +402,7 @@ describe('folders open in place inside a box (view mode)', () => {
     await fireEvent.click(within(el(container, 'f').querySelector('.folder-body > .page-bar') as HTMLElement).getByRole('button', { name: 'Page 2' }));
     expect(Object.keys(slotsOf(container, 'f'))).toEqual(['p6', 'p7', 'p8']);
   });
-  it('an open inner folder holding more than its maximum is drawn at its maximum (4 x 3, batch D2) and pages its own items; every item is reachable', async () => {
+  it('an open inner folder holding more than its maximum is drawn at its maximum (4 x 3) and pages its own items; every item is reachable', async () => {
     const { container } = await renderTab([folder('f', [kid('a'), sub('s', kids(40, 'x'), own)], own)]);
     await openSub('s');
     await tick();
@@ -1003,7 +1003,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(inPlaceEl(container, 's')).not.toBeNull();
     expect(container.querySelector('[data-folder-open-no-room]')).toBeNull();
     expect(container.textContent).not.toMatch(/Not enough room/);
-    // At its maximum (4 x 3, batch D2) it fits beside a: drawn inside the saved box, on the page shown.
+    // At its maximum (4 x 3) it fits beside a: drawn inside the saved box, on the page shown.
     expect(el(container, 'f').querySelector('.folder-body')!.contains(inPlaceEl(container, 's'))).toBe(true);
   });
   it('edit mode, a short saved box with one row and an open sub-folder: it is drawn (paging its items), no note', async () => {
@@ -1918,7 +1918,7 @@ describe('the same pages in view and edit mode (Task 6 bug: page count)', () => 
   });
 });
 
-// D3 re-review (parked for Task 8): what each folder last showed (the follow-the-open-folder memory) is
+// What each folder last showed (the follow-the-open-folder memory) is
 // kept per dashboard and folder across drawings, and pruned when it can no longer matter: a folder that is
 // closed forgets it, and one no longer drawn anywhere (deleted, its tab or dashboard gone) is dropped.
 describe('the follow memory is pruned on close and removal', () => {

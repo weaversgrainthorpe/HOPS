@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Settings › Database › Removed pictures keeps Locate (owner, 2026-12-10, review 3.6d D6): each place an upgrade
+// Settings › Database › Removed pictures keeps Locate (owner, 2026-12-10): each place an upgrade
 // recorded carries the ids of what it was, and the list reads it against today's data: a place still there is
 // today's place (today's names, with the ids Locate and Edit… need); one since deleted is named as it was then.
 func TestRemovedPictureUsesAreLocatedWhileTheirPlaceIsThere(t *testing.T) {

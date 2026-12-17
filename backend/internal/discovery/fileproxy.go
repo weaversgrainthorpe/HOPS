@@ -114,7 +114,7 @@ type pairCollector struct {
 	// maxFileOverflowTracked), taken out of the addresses unless the proxy forwards them somewhere too.
 	notSites map[string]bool
 	// turnedOff: the sites the proxy's settings turn off (an Nginx Proxy Manager proxy host with "enabled":
-	// false; phase 3.7c d6, D9), each by its names; their names are notSites, and the addresses they forward to
+	// false), each by its names; their names are notSites, and the addresses they forward to
 	// offUps (at most maxFileOverflowTracked), so none of them is read, unless a site that is on uses them too.
 	turnedOff []string
 	offUps    map[string]bool
@@ -1176,7 +1176,7 @@ func nginxServerBlock(block string, upstreams map[string][]FileAddress, c *pairC
 	}
 	if len(targets) == 0 {
 		// A block that forwards nowhere has nothing to pair. When it serves its site itself on a port of its own
-		// (listen 8080), its names are checked at that port (phase 3.7c d6, D7).
+		// (listen 8080), its names are checked at that port.
 		nginxOwnSites(block, c)
 		return
 	}
@@ -1407,7 +1407,7 @@ func npmPairs(doc any, c *pairCollector) {
 			dn, named := t["domain_names"].([]any)
 			host, forwards := t["forward_host"].(string)
 			if named && forwards && npmTurnedOff(t) {
-				// Turned off in the proxy's settings (phase 3.7c d6, D9): listed once by its names; nothing of it
+				// Turned off in the proxy's settings: listed once by its names; nothing of it
 				// (its names, the address it forwards to, its locations') is read. Its certificate is still read
 				// below, so the certificate's names aren't taken for sites either.
 				var names []string

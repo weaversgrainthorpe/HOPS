@@ -65,7 +65,7 @@ type deadLinksResp struct {
 	ThresholdHours   int     `json:"thresholdHours"`
 	HistoryStartedAt string  `json:"historyStartedAt"`
 	CheckedTiles     int     `json:"checkedTiles"`
-	ChecksNotRunning *string `json:"checksNotRunning"` // never sent since phase 3.12 b4c (HOPS's checks always run)
+	ChecksNotRunning *string `json:"checksNotRunning"` // never sent (HOPS's checks always run)
 	Links            []struct {
 		ID            string   `json:"id"`
 		Name          string   `json:"name"`
@@ -236,7 +236,7 @@ func TestDeadLinks_NoTrackingRecordIsAFailure(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b4c: HOPS's status checks always run (no build has a mode where they don't), so the report
+// HOPS's status checks always run (no build has a mode where they don't), so the report
 // never carries words saying they don't.
 func TestDeadLinks_ChecksRunSoNoNotRunningWords(t *testing.T) {
 	router, _ := deadLinksRouter(t, deadLinksFixture, []string{"nas", "fresh"}, nil)

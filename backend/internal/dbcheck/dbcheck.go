@@ -96,7 +96,7 @@ type CheckResult struct {
 	// Unchecked names each part that couldn't run, with why, in plain words.
 	Unchecked []string `json:"unchecked,omitempty"`
 	// UncheckedFacts are Unchecked as facts, for the report of a start that upgraded the data or applied a restore
-	// (review 3.6d D2: typed, worded when shown, the raw words only as the line's technical side): HOPS's own, never
+	// (typed, worded when shown, the raw words only as the line's technical side): HOPS's own, never
 	// sent.
 	UncheckedFacts []UncheckedFact `json:"-"`
 	// Skipped names the parts not run because the file is damaged: that is
@@ -232,7 +232,7 @@ type CheckStatus struct {
 	// finds it sound or a backup is restored.
 	CleanupHeld bool `json:"cleanupHeld,omitempty"`
 	// NotRecorded: what the checks couldn't write to the database's record (when the full check ran; that a sound
-	// check took the damage away), in plain words, for Settings › Database ("" none; review 3.6d D10).
+	// check took the damage away), in plain words, for Settings › Database ("" none; never only logged).
 	NotRecorded string `json:"notRecorded,omitempty"`
 }
 

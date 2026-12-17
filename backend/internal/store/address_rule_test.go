@@ -12,7 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
-// Phase 3.12 b5h: the dashboard address rule (DashboardAddressProblem) is the store's save's, checked as the address
+// The dashboard address rule (DashboardAddressProblem) is the store's save's, checked as the address
 // was sent, so " /x" is refused on every route into the tables, never stored as "/ /x".
 
 const spacedAddress = " /x"

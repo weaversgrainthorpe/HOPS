@@ -158,7 +158,7 @@ func TestFileCheckAddressesOfASiteWhoseCertificateIsntValidAreNeverMerged(t *tes
 }
 
 // A line the file has twice is checked once; the copy is listed with why: with the result's same-page addresses,
-// saying the file has it more than once (phase 3.7c d6, D11).
+// saying the file has it more than once.
 func TestFileCheckAnAddressTwiceInTheFileIsCheckedOnce(t *testing.T) {
 	var hits atomic.Int32
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

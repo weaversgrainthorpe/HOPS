@@ -282,7 +282,7 @@ describe('the smallest open folder fits its largest contents size', () => {
     ({ kind: 'folder', id, name: id, folder: { open: true, contentSize, items: children, showTitle: true, stopsStatusChecks: false }, size: 'medium' }) as unknown as FolderItem;
   it('folderMinCells counts the sub-folders', () => {
     // A sub-folder counts open: its contents size plus one cell of its chrome each way (ruling E), and
-    // never narrower than its title bar (NESTED_BAR_MIN_CELLS, batch D2) and the padding.
+    // never narrower than its title bar (NESTED_BAR_MIN_CELLS) and the padding.
     const l = minOpenFolderCells('large');
     const pad = l.w - sizeSpan('large');
     expect(folderMinCells(f('a', 'small', [f('b', 'large')]))).toEqual({ w: Math.max(l.w + 1, NESTED_BAR_MIN_CELLS + pad), h: l.h + 1 });

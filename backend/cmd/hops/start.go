@@ -21,7 +21,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-// HOPS's start, the same in every build (phase 3.12 b4b): a restore staged on Settings › Backups is applied first,
+// HOPS's start, the same in every build: a restore staged on Settings › Backups is applied first,
 // before hops.db is opened (store.ApplyRestore); then the data's form decides the rest. An empty data folder (or one
 // given only a few settings before its first start, as the test harness writes the port) becomes a new install
 // (store.FreshInstall); data an older HOPS left is upgraded (upgradeAtStart: the safety backup, then the conversion, all

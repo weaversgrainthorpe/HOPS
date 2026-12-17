@@ -22,7 +22,7 @@ import (
 // Icons, Settings › Backgrounds, the icon and background pickers and Manage categories read and write the tables,
 // and only the tables: the one mixed list (built-ins and yours), where each is used, upload / found / From
 // address through the picture door, Edit… (rename, move to a category) and Delete, and the two category lists.
-// They are these routes' only handlers (phase 3.12 b5a removed the old code's).
+// They are these routes' only handlers.
 
 // pictureRoutes is what differs between the icons' routes and the backgrounds'.
 type pictureRoutes struct {

@@ -448,7 +448,7 @@ func checkUpgraded(t *testing.T, in *oldInst) {
 	words := reportItemWords()
 	for _, k := range rowsText(t, in.db, `SELECT i.kind FROM notice_items i JOIN notices n ON n.id = i.notice_id WHERE n.kind = 'upgrade-changes'`) {
 		// The release the data came from: a fact its lines name (review L1); that it removed pictures: a fact its link
-		// and the sign-in message say (phase 3.12 b4d). Neither is a line.
+		// and the sign-in message say. Neither is a line.
 		if words[k] == nil && k != ItemUpgradedFrom && k != ItemPicturesRemoved {
 			t.Fatalf("a line stored as a sentence, or of a kind the report doesn't word: %q", k)
 		}
@@ -763,7 +763,7 @@ func TestUpgradeRefusesNewerData(t *testing.T) {
 			}
 		})
 	}
-	// What a 3.2 development build left (phase 3.12 b8; R22, owner 2026-12-08: never handle the unreleased 3.2 shapes):
+	// What a 3.2 development build left (R22, owner 2026-12-08: never handle the unreleased 3.2 shapes):
 	// the old tables with a dashboards document already in this HOPS's layout. No release wrote it, so it meets the
 	// same refusal as a newer HOPS's data, in the same words, and nothing in the data folder is touched.
 	t.Run("3.2 development build", func(t *testing.T) {
@@ -1393,7 +1393,7 @@ func TestListingValueOutOfFormIsRefused(t *testing.T) {
 }
 
 // Design §5.4 and review 1, #18: every converter fixture of a released form, end to end through the upgrade, with its
-// release's schema. One already in this HOPS's layout is no release's data (R22; phase 3.12 b8): refused, as a newer
+// release's schema. One already in this HOPS's layout is no release's data (R22): refused, as a newer
 // HOPS's is (TestUpgradeRefusesNewerData).
 func TestUpgradeEveryFixture(t *testing.T) {
 	testClock(t)

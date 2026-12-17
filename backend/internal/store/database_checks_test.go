@@ -149,7 +149,7 @@ func TestOnlyOneCheckRunsAtATime(t *testing.T) {
 	}
 }
 
-// Review 3.6d D5: damage the quick check after a save finds is recorded as found then, and worded so, never "when
+// Damage the quick check after a save finds is recorded as found then, and worded so, never "when
 // HOPS started".
 func TestDamageTheCheckAfterASaveFindsIsRecordedAsFoundThen(t *testing.T) {
 	f := checkFixture(t)
@@ -165,7 +165,7 @@ func TestDamageTheCheckAfterASaveFindsIsRecordedAsFoundThen(t *testing.T) {
 	}
 }
 
-// Review 3.6d D10: what a check couldn't write to the database's record is said on Settings › Database (the status),
+// What a check couldn't write to the database's record is said on Settings › Database (the status),
 // never only logged, and goes once a later check records it.
 func TestWhatACheckCouldntRecordIsSaid(t *testing.T) {
 	f := checkFixture(t)

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Phase 3.12 b6d (RULES §5): a test's outcome never depends on the machine's speed. With the test's clock
+// RULES §5: a test's outcome never depends on the machine's speed. With the test's clock
 // (testClock), even a time limit of 1 ns changes nothing for a site that answers: each gets its own outcome (copied,
 // the website's own refusal, not a picture), and only the site that never answers is out of time. (With the 300 ms
 // limit tests used before, a loaded machine ran out of time while copying sites that had answered.)

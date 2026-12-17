@@ -84,7 +84,7 @@ describe('PromoteDialog: targets from the v3 tree', () => {
   it('a new tab on an existing dashboard', async () => {
     render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
     await fireEvent.click(screen.getByLabelText('A new tab on an existing dashboard'));
-    await fireEvent.click(document.getElementById('promote-dash-d:s1')!); // the shared tree, dashboards only (D5)
+    await fireEvent.click(document.getElementById('promote-dash-d:s1')!); // the shared tree, dashboards only
     expect(promote()).toBeDisabled();
     await fireEvent.input(screen.getByLabelText('New tab name'), { target: { value: 'Found' } });
     await fireEvent.click(promote());
@@ -99,7 +99,7 @@ describe('PromoteDialog: targets from the v3 tree', () => {
     expect(promote()).toBeDisabled();
     await fireEvent.input(screen.getByLabelText('New dashboard name'), { target: { value: 'Lab' } });
     await fireEvent.click(promote());
-    // The one new-dashboard rule (D5): the address is made from the name and sent with it.
+    // The one new-dashboard rule: the address is made from the name and sent with it.
     expect(onSubmit).toHaveBeenCalledWith({ newDashboard: { name: 'Lab', path: '/lab' }, newTab: { name: 'Home' } });
   });
 
@@ -150,12 +150,12 @@ describe('PromoteDialog: refused while the target dashboard is being edited (aud
     expect(park()).toBe(true);
     render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
     await fireEvent.click(screen.getByLabelText('A new tab on an existing dashboard'));
-    await fireEvent.click(document.getElementById('promote-dash-d:s1')!); // the shared tree, dashboards only (D5)
+    await fireEvent.click(document.getElementById('promote-dash-d:s1')!); // the shared tree, dashboards only
     await fireEvent.input(screen.getByLabelText('New tab name'), { target: { value: 'Found' } });
     await fireEvent.click(promote());
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(/"Showcase" has unsaved changes in this browser/);
-    await fireEvent.click(document.getElementById('promote-dash-d:d1')!); // the shared tree, dashboards only (D5)
+    await fireEvent.click(document.getElementById('promote-dash-d:d1')!); // the shared tree, dashboards only
     await fireEvent.click(promote());
     expect(onSubmit).toHaveBeenCalledWith({ dashboardId: 'd1', newTab: { name: 'Found' } });
   });

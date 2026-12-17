@@ -127,7 +127,7 @@ describe('NoticesBanner: sticky warnings (backup problems)', () => {
 describe('NoticesBanner: notice link', () => {
   const base = { id: 'example-notice', text: 'Something changed that is worth a look.' };
 
-  // Phase 3.12 b4d (Task 195): a notice that tells of removed pictures links to the list, as the store sends it.
+  // Task 195: a notice that tells of removed pictures links to the list, as the store sends it.
   it('an import that removed pictures links to Settings › Database › Removed pictures', () => {
     config.set({
       format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [],

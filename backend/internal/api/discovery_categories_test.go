@@ -14,7 +14,7 @@ import (
 )
 
 // The Discovery categories on the tables (phase 3.7b step b13): the list with each category's icon (a pointer, with
-// its entry) and what uses it, Add category, Edit… and Delete, each change backed up first (D1 "a").
+// its entry) and what uses it, Add category, Edit… and Delete, each change backed up first (a category is yours).
 
 const dcPath = "/api/discovery/categories"
 
@@ -147,7 +147,7 @@ func TestADiscoveryCategoryIsAddedEditedAndDeletedWithABackupFirst(t *testing.T)
 	if listedCategory(t, c, rack) != nil {
 		t.Fatal("the deleted category is still listed")
 	}
-	// 3 adds, 4 edits, 1 delete: 8 backups (owner, 2026-12-11, D1 "a": a category is yours).
+	// 3 adds, 4 edits, 1 delete: 8 backups (owner, 2026-12-11: a category is yours).
 	if n := backupsMade(t, r) - before; n != 8 {
 		t.Errorf("%d backups made by 8 category changes, want 8", n)
 	}

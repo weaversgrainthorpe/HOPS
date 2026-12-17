@@ -13,7 +13,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-// A fresh install, made directly on the new tables (phase 3.12 b1): what a brand-new HOPS starts with, in one
+// A fresh install, made directly on the new tables: what a brand-new HOPS starts with, in one
 // transaction, all or nothing. It is the same data a fresh start made before (the old form's fresh data, then the
 // start-up upgrade: TestFreshInstallIsTodaysFreshStart compares the two, table by table):
 //   - every table of the schema, with its seeds (the settings row: HOPS's defaults);

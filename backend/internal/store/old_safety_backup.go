@@ -27,7 +27,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// The safety backup of OLDER data before the upgrade (Task 199; phase 3.12 b6a2, the controller's ruling F1): moved
+// The safety backup of OLDER data before the upgrade (Task 199; the controller's ruling): moved
 // here as it was from the old database package's backup manager (CreateBackupUnlessCurrent with the reason
 // "pre-upgrade-to-<release>", its automatic clean-ups held), with nothing of that manager's other jobs. It is made in
 // the older backups folder (backups/), in the names and records Upgrade reads there (DataFolder.readBackups,

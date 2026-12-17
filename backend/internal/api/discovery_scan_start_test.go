@@ -449,7 +449,7 @@ func TestClearForgetsTheScansUnsavedWarnings(t *testing.T) {
 	}
 }
 
-// D1 (owner, 2026-12-11, "a"): starting a scan, a file check, Cancel, Clear and a change to a result (b8) make no
+// Owner, 2026-12-11: the scan's own working data is not backed up. Starting a scan, a file check, Cancel, Clear and a change to a result (b8) make no
 // backup first; a dashboard's save still does (TestBackupsTablesBackupBeforeEachChange).
 func TestDiscoveryScanChangesMakeNoBackup(t *testing.T) {
 	for _, mp := range [][2]string{{http.MethodPost, "/api/discovery/scan"}, {http.MethodDelete, "/api/discovery/scan"},

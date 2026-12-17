@@ -19,7 +19,7 @@
     /** The rendered metrics of the container the node sits in. */
     metrics: ContainerMetrics;
     /**
-     * A folder open inside a folder (batch D3): the handles on its dashed outline set its maximum in its
+     * A folder open inside a folder: the handles on its dashed outline set its maximum in its
      * own tiles (snapped to them, between its minimum and its parent's page). Same look, 24 px targets.
      */
     inner?: InnerResize;
@@ -46,7 +46,7 @@
           { edge: 'corner', what: 'width and height' }
         ]
   );
-  /** A folder inside a folder: its handles' plain names (batch D3 fix round 1, M5). */
+  /** A folder inside a folder: its handles' plain names. */
   const innerLabel = (what: string) => `Resize folder ${named(name)}: drag to set how many tiles ${what} it shows`;
   const innerTitle = (what: string, t: InnerResize) =>
     `${innerLabel(what)} (now ${t.start.cols} × ${t.start.rows}; more go to its next page) — or select it and press Shift+Arrow keys`;

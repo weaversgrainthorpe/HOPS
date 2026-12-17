@@ -397,7 +397,7 @@ describe('tab-level helpers', () => {
     // wide (6), and 4 cells + 4 rows for the 40 px bar, 24 px tab allowance, 18 px padding and 32 px
     // page bar high (8): 3.1's 3 x 4 doubled — plus one cell each way, as f1 holds a folder (ruling E:
     // room for it open with a row of its tiles) — and across, never narrower than that folder's title
-    // bar (11 cells, NESTED_BAR_MIN_CELLS, batch D2) and the padding: 13.
+    // bar (11 cells, NESTED_BAR_MIN_CELLS) and the padding: 13.
     expect(resizedPlacement(dash(), 'f1', 1, 1)).toEqual({ x: 0, y: 12, w: 13, h: 9 });
   });
   it('firstFreeCell is grid only', () => {

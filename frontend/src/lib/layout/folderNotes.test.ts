@@ -51,7 +51,7 @@ describe('notesHeightPx: an estimate that is never short (a strip is never cut o
           for (const below of [null, { w: 6, h: 8 }])
             for (const n of boxNotes({ editing, scaled, hidden, belowMin: below })) expect(n.text, n.text).not.toMatch(/\d+\s*×\s*\d+/);
   });
-  it('never a "not enough room" or "too small" note (batch D: a folder that does not fit pages instead; D2, R5)', () => {
+  it('never a "not enough room" or "too small" note (a folder that does not fit pages instead)', () => {
     for (const editing of [false, true])
       for (const scaled of [[], [{ name: 'X' } as any]])
         for (const belowMin of [null, { w: 6, h: 8 }]) {

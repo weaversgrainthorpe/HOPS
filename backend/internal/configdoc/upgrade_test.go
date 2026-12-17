@@ -95,7 +95,7 @@ func TestUpgradeLayout_DoublesEveryPlacement(t *testing.T) {
 		}
 	}
 	// Ruling E (B3): each shape-* folder holds a folder, so its doubled 6 × 10 box is below the 3.2
-	// minimum (13 × 9: room for that folder open with a row of its tiles and its title bar, batch D2); it
+	// minimum (13 × 9: room for that folder open with a row of its tiles and its title bar); it
 	// is made 13 wide once, its neighbours pushed aside by the editor's rule, and each is reported.
 	for _, d := range w["dashboards"].([]any) {
 		GrowFolderMinimums(d.(Obj))

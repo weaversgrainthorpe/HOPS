@@ -166,7 +166,7 @@ func TestPageIconDataURL_Fallback(t *testing.T) {
 	}
 }
 
-// d2Site is the owner's D2 case: a single-page app titled "Loading.." that
+// d2Site is the owner's case: a single-page app titled "Loading.." that
 // declares /assets/logo.png and has no /favicon.ico. It counts requests.
 type d2Site struct {
 	mu   sync.Mutex
@@ -476,7 +476,7 @@ func TestLookup_DeclaredIconFallsBackToFavicon(t *testing.T) {
 	}
 }
 
-// A full loopback scan of the D2 page: the stored result shows the page's
+// A full loopback scan of the d2Site page: the stored result shows the page's
 // logo and is not named "Loading..".
 func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	o, _ := newLimitsOrchestrator(t)

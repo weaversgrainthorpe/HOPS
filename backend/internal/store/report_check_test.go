@@ -23,12 +23,12 @@ func TestTheStartChecksReportLines(t *testing.T) {
 	if len(items) != 2 || !reportItemLookAt[items[0].Kind] || !reportItemLookAt[items[1].Kind] {
 		t.Fatalf("%+v", items)
 	}
-	// Review 3.6d D7a: in a report that lists what HOPS changed, the check says it changed nothing itself.
+	// In a report that lists what HOPS changed, the check says it changed nothing itself.
 	if got := line(items[0]); got != "Your saved data: HOPS checked it when it started and found 1,201 problems. The check "+
 		"changed nothing, and HOPS keeps making backups. To see the problems and what to do: Settings › Database" {
 		t.Errorf("%q", got)
 	}
-	// Review 3.6d D2: a typed fact (which part, why as a kind; the raw words only as its Detail), said as Settings ›
+	// A typed fact (which part, why as a kind; the raw words only as its Detail), said as Settings ›
 	// Backups says it: the file was checked and is sound, so never "doesn't know whether it is sound".
 	if items[1].Subject != dbcheck.PartData || items[1].Detail != "database is locked" {
 		t.Errorf("not a typed fact: %+v", items[1])
@@ -41,7 +41,7 @@ func TestTheStartChecksReportLines(t *testing.T) {
 	if len(one) != 1 || !strings.Contains(line(one[0]), "found 1 problem. ") || !strings.Contains(line(one[0]), "To see the problem and") {
 		t.Errorf("%+v", one)
 	}
-	// Review 3.6d D7b: the damaged line says how to put it right itself (the downloaded file has no red notice): the red
+	// The damaged line says how to put it right itself (the downloaded file has no red notice): the red
 	// notice's own steps, the moment marked for the report's time.
 	dmg := StartCheckItems(dbcheck.CheckResult{Physical: dbcheck.PhysicalDamaged, Count: 3, Unchecked: []string{"x"}})
 	if len(dmg) != 1 || dmg[0].Kind != ItemCheckDamaged {
@@ -57,7 +57,7 @@ func TestTheStartChecksReportLines(t *testing.T) {
 	}
 }
 
-// Review 3.6d D2: each reason a part couldn't be checked, in words; no nested brackets, no pointer to Settings › Logs
+// Each reason a part couldn't be checked, in words; no nested brackets, no pointer to Settings › Logs
 // (the report outlives the log), and the file that wasn't checked is the one line, saying HOPS doesn't know whether the
 // database is sound.
 func TestTheStartChecksCouldntCheckLines(t *testing.T) {

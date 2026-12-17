@@ -63,7 +63,7 @@ export function keptAddressMessage(u: string): string | null {
 
 /**
  * The check of an icon's or a background's web address (From address, for an icon or a background): only http and https
- * are fetched. The same helpful words as a tile's address (audit D6).
+ * are fetched. The same helpful words as a tile's address.
  */
 export function pictureAddressProblem(u: string | undefined, noun: 'icon' | 'background'): string | null {
 	const a = (u ?? '').trim();
@@ -77,7 +77,7 @@ export function pictureAddressProblem(u: string | undefined, noun: 'icon' | 'bac
 
 /**
  * The check of the address computers use to reach HOPS (Settings › HOPS helpers): http or https, with the
- * same helpful words (audit D6). The server checks it too.
+ * same helpful words. The server checks it too.
  */
 export function hopsAddressProblem(u: string | undefined): string | null {
 	const a = (u ?? '').trim();

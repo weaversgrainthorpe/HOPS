@@ -15,7 +15,7 @@ type ToldNotice = Partial<Notice>;
 
 /**
  * The notices that say HOPS removed pictures: the store marks each one (an import's, an upgrade's or a restore's
- * report, by its kind and facts; phase 3.12 b4d), never told apart here by the shape of its id.
+ * report, by its kind and facts), never told apart here by the shape of its id.
  */
 const isRemovedNotice = (n: ToldNotice) => typeof n.id === 'string' && n.picturesRemoved === true;
 

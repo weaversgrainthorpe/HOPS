@@ -112,7 +112,7 @@ func TestProblemsFoundAreOneNoticeInTheOwnersWordsUntilAChangePutsThemRight(t *t
 	// Put right: the check after the next change finds none, and the notice goes.
 	mustExecT(t, storeDB, `UPDATE link_tiles SET url = 'https://fixed.example.com' WHERE url IS NULL`)
 	r.recheckTablesAfterChange()
-	<-waitChecks(r) // it runs after the change's answer (review 3.6d D4)
+	<-waitChecks(r) // it runs after the change's answer
 	if n := noticeStarting(noticesByText(t, h, session), "HOPS found "); n != nil {
 		t.Fatalf("the notice stayed: %v", n)
 	}
@@ -230,7 +230,7 @@ func TestTheStartCheckOfAnUpgradeIsALineOfItsReport(t *testing.T) {
 	}
 }
 
-// Review 3.6d D4: the quick check again after a save (while problems are on record) runs after the save's answer,
+// The quick check again after a save (while problems are on record) runs after the save's answer,
 // never holding it up: with the check held at its data part, the answer still comes, and the check then finishes.
 func TestASavesAnswerDoesntWaitForTheCheckAfterIt(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
@@ -326,7 +326,7 @@ func TestNoCheckStartsAfterHOPSStopsTheChecks(t *testing.T) {
 	}
 }
 
-// Review 3.6d D4: how long the whole-data check takes on the 3.1 fixture (the quick check after a save, while
+// How long the whole-data check takes on the 3.1 fixture (the quick check after a save, while
 // problems are on record), for the report.
 func TestTheCheckAfterASaveTakesOnThe31Fixture(t *testing.T) {
 	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
@@ -339,7 +339,7 @@ func TestTheCheckAfterASaveTakesOnThe31Fixture(t *testing.T) {
 	t.Logf("the quick check after a save on v2_basic.v31: %d ms (%d problems)", res.TookMs, res.Count)
 }
 
-// Review 3.6d D3: "this start's report" is the report this start made (it upgraded the data or applied a restore),
+// "This start's report" is the report this start made (it upgraded the data or applied a restore),
 // never "a report with no file yet": a report whose file couldn't be written at its start keeps no file, and a later
 // ordinary start's findings go to the notices, never into that old report.
 func TestALaterStartsFindingsNeverGoIntoAnOldReportWithNoFile(t *testing.T) {
@@ -389,7 +389,7 @@ func reportLine(rep map[string]any, prefix string) map[string]any {
 	return nil
 }
 
-// Review 3.6d D11a: the check at the start that applied a restore is a line of the restore's report (the restored data
+// The check at the start that applied a restore is a line of the restore's report (the restored data
 // keeps the fixture's tiles with no address), and no notice of its own.
 func TestTheStartCheckOfARestoreIsALineOfItsReport(t *testing.T) {
 	r, _, storeDB := tablesInstall(t, "v2_basic.v31.json")
@@ -443,7 +443,7 @@ func TestTheStartCheckOfARestoreIsALineOfItsReport(t *testing.T) {
 	}
 }
 
-// Review 3.6d D11b: damage the check at an upgrade's start finds is the report's line, saying how to put it right with
+// Damage the check at an upgrade's start finds is the report's line, saying how to put it right with
 // the report's moment, and exactly one red notice (the standing condition), with no problems notice beside it.
 func TestDamageAtAnUpgradesStartIsItsReportLineAndOneRedNotice(t *testing.T) {
 	r, h, storeDB := tablesInstall(t, "v2_basic.v31.json")

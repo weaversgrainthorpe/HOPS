@@ -680,7 +680,7 @@ function readConfigDocument(resp: any, what: string): Config {
       ).map((l) => ({ href: l.href, label: l.label }));
       return {
         id: n.id,
-        // A stored notice's kind (phase 3.12 b4d).
+        // A stored notice's kind.
         ...(typeof raw.kind === 'string' ? { kind: raw.kind } : {}),
         text: n.text,
         // 'error' is a failure shown red (a damaged database, Task 169); any other level is information.

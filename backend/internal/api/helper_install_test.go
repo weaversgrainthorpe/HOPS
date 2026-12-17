@@ -1024,7 +1024,7 @@ func TestUninstallPs1IsFixedAndPublic(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3a: the helper-update key is the store's (hops.db's server_secrets), made once and kept: a new HOPS
+// The helper-update key is the store's (hops.db's server_secrets), made once and kept: a new HOPS
 // on the same data (a restart) signs with the same key, so an update line copied before a restart still works.
 func TestHelperUpdateKeyIsTheStoresAndSurvivesARestart(t *testing.T) {
 	g := newHelperRig(t)

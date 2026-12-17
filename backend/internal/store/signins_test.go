@@ -14,7 +14,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 )
 
-// Twins of internal/auth's tests (phase 3.12 b2a): the same inputs, outcomes and words, on the new form's admin
+// Twins of internal/auth's tests: the same inputs, outcomes and words, on the new form's admin
 // row and sessions table. A test of the old form with no new-form case says so beside its twin.
 
 // The store's SignIns is the server's sign-in service (auth.SignInService).
@@ -836,8 +836,8 @@ func TestSignIns_SessionTimesAsMoments(t *testing.T) {
 	}
 }
 
-// HOPS's own keys (the CSRF key, the helper-update key) are the sign-in's database's server_secrets rows (phase
-// 3.12 b3a): made at random the first time, 32 bytes, the same one from then on, and still the same after a
+// HOPS's own keys (the CSRF key, the helper-update key) are the sign-in's database's server_secrets rows:
+// made at random the first time, 32 bytes, the same one from then on, and still the same after a
 // restart (a new SignIns on the same database).
 func TestSignIns_ServerSecretMadeOnceAndKeptAcrossRestart(t *testing.T) {
 	db := signInDB(t)

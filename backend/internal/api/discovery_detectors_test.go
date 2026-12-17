@@ -14,7 +14,7 @@ import (
 )
 
 // Settings › Discovery › Detectors on the tables (phase 3.7b step b12): the list, Add detector, Edit…, on or off,
-// Delete, a built-in's copy (Reset to built-in, Keep mine, Reset all), each change backed up first (D1 "a").
+// Delete, a built-in's copy (Reset to built-in, Keep mine, Reset all), each change backed up first (a detector is yours).
 
 const detectorsPath = "/api/discovery/detectors"
 
@@ -152,7 +152,7 @@ func TestADetectorOfYoursIsAddedEditedSwitchedAndDeletedWithABackupFirst(t *test
 	if listedDetector(t, c, ref) != nil {
 		t.Fatal("the deleted detector is still listed")
 	}
-	// 5 changes, 5 backups (owner, 2026-12-11, D1 "a": a detector is yours).
+	// 5 changes, 5 backups (owner, 2026-12-11: a detector is yours).
 	if n := backupsMade(t, r) - before; n != 5 {
 		t.Errorf("%d backups made by 5 detector changes, want 5", n)
 	}

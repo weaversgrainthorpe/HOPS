@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Phase 3.12 b5a2: admin reads of pictures and categories are never kept by a browser, and a blank From address
+// Admin reads of pictures and categories are never kept by a browser, and a blank From address
 // name is refused.
 
 func pngDataURL(b []byte) string {

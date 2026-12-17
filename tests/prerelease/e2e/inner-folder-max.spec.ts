@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Locator } from './fi
 import { getCsrfToken, flourishesDone, folderButtonName, seedDashboard } from '../helpers';
 import type { Item as WireItem, Placement, Folder } from '../../../frontend/src/lib/generated/wire';
 
-// 3.2 batch D2 (R2, R4, R5): a folder inside a folder has a maximum in its own tiles — 4 x 3 by default.
+// 3.2: a folder inside a folder has a maximum in its own tiles — 4 x 3 by default.
 // Open, it draws its contents at no more than that, shrunk to what they take (2 tiles: a small folder);
 // more pages, its arrows in its title bar (20 tiles: 4 x 3 a page). Nothing is drawn past its parent, and
 // there is never a "too small" or "not enough room" message. In a REAL browser at 1280 and 1024.

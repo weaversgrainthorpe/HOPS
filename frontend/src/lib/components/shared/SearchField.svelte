@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * THE search box for a list (UI rulebook 28, same-job audit D8): a type="search" box labelled
+   * THE search box for a list (UI rulebook 28): a type="search" box labelled
    * "Search", whose placeholder lists what is searched and ends with "…". The list's no-match line
    * (EmptyState) has the Clear button and puts focus back here (`bind:input`).
    *

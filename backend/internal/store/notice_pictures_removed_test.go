@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Task 195's promise (phase 3.12 b4d): when HOPS removes pictures (an import, an upgrade, a restore), the admin is
+// Task 195's promise: when HOPS removes pictures (an import, an upgrade, a restore), the admin is
 // told at sign-in, with a way to Settings › Database › Removed pictures. The store's notice read says which notices
 // mean that (PicturesRemoved), and gives them the link to the list (Link), so the page never guesses from an id.
 

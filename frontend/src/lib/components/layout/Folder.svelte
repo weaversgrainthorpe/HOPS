@@ -55,7 +55,7 @@
    *   (inPlace.flowFolder: items before it stay, items after it flow around it), with a compact head
    *   bar (its name, edit handle in edit mode, minimise: back to its tile) and its items at no more than
    *   its maximum (maxTiles, 4 x 3 of its own tiles by default), shrunk to what they take; more than that,
-   *   or more than its parent's page holds, and it pages its own items, its arrows in its bar (batch D2);
+   *   or more than its parent's page holds, and it pages its own items, its arrows in its bar;
    *   it draws its own surface (its colour, else the theme's), so its Auto text is its own.
    *   Its chrome is geometry.NESTED_CHROME_CELLS (one cell each way, scaling with the cells, on a phone
    *   too), no tab.
@@ -696,7 +696,7 @@
   /** …and on its tab at tab level and when minimised (as its textColor: an outline's Auto inherits). */
   const topTabText = $derived(tabText(folder) ?? 'inherit');
   /**
-   * Edit mode: what this folder open in place's handles set (batch D3): its maximum in its own tiles,
+   * Edit mode: what this folder open in place's handles set: its maximum in its own tiles,
    * from its minimum to its room (its parent's page), and the outline each size draws at (maxOutline).
    */
   const handleLimits = $derived.by((): InnerResize | null => {
@@ -857,9 +857,9 @@
   // it is shown: mounting (a tab switch, a reload) or paging by hand never moves the page (fix round 1).
   // And when the layout moves the folder open in it to another page (entering or leaving edit mode draws it
   // at another size, R3; a resize, an undo or redo, an item added before it) — but only if that folder was
-  // on the page shown just before: the page follows the folder, never overrides a page turned to by hand
-  // (batch D3 fix round 1, M1/M2). What was seen is kept per dashboard and folder (shownChains), not per
-  // drawing: a folder open in place is drawn anew when its parent's page is laid out again (batch D2), and a
+  // on the page shown just before: the page follows the folder, never overrides a page turned to by hand.
+  // What was seen is kept per dashboard and folder (shownChains), not per
+  // drawing: a folder open in place is drawn anew when its parent's page is laid out again, and a
   // fresh drawing must still see what changed.
   // Count this drawing, so the memory below is pruned once the folder is no longer drawn anywhere.
   $effect(() => {
@@ -1509,7 +1509,7 @@
           <span class="sr-only">{barNotesText}</span>
           {#if barHasFix}
             <!-- Compact (an icon, its name on hover and for screen readers): the bar of a box this small has
-                 little room, and the fix should stay inside it (batch D2 fix round 1). The red mark before it is
+                 little room, and the fix should stay inside it. The red mark before it is
                  the one warning; this is a normal control whose tip says only what a click does (owner K2). In
                  the tightest bar it gives way (the mark's popup has it), so the name keeps some text. -->
             <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label={NOTE_TEXT.makeBigEnough} title={NOTE_TEXT.makeBigEnough}
@@ -1925,10 +1925,10 @@
     min-width: 0;
     min-height: 0;
   }
-  /* Edit mode (R3, batch D3): a folder open inside a folder is drawn at its maximum; this dashed outline
+  /* Edit mode: a folder open inside a folder is drawn at its maximum; this dashed outline
      (over its own edge, never taking a press) marks that maximum, its handles on it. */
   /* Above its parent's resize handles (they are its parent's, drawn after its body): where a deeper folder's
-     handle meets its parent's, the deeper one takes the press (batch D3 fix round 1, M8). */
+     handle meets its parent's, the deeper one takes the press. */
   .folder.inplace.at-max {
     z-index: 6;
   }

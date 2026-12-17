@@ -82,8 +82,7 @@ func waitStartCheck(done <-chan struct{}) {
 // its own beside it), and its notices then leave that result to the report; otherwise the check is waited for up to
 // startCheckWait, and its notices say what it found. A report the lines couldn't be added to leaves them to the
 // notices (never lost). Whether this start reported is this start's own fact, never "a report has no file yet": a
-// report whose file an earlier start couldn't write keeps no file, and must not take a later start's findings
-// (review 3.6d D3).
+// report whose file an earlier start couldn't write keeps no file, and must not take a later start's findings.
 func (r *Router) reportOrWaitStartCheck(done <-chan struct{}) {
 	if done == nil {
 		return
@@ -109,7 +108,7 @@ func (r *Router) reportOrWaitStartCheck(done <-chan struct{}) {
 
 // recheckTablesAfterChange starts the quick check again after a change to the tables went ahead, while the last
 // check found problems in your saved data: the change may have put the last one right, and its notice then goes. It
-// never holds up the change's answer (review 3.6d D4): the check runs in the background, one at a time (the runner's
+// never holds up the change's answer: the check runs in the background, one at a time (the runner's
 // own rule), and says what it finds as every check does (its notices, Settings › Database, Settings › Backups),
 // including that it couldn't check. A check already running may have read the data before the change, so the quick
 // check starts again once that one ends (the runner's StartAfter; none once HOPS is stopping).

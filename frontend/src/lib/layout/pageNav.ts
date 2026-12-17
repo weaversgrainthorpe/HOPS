@@ -31,7 +31,7 @@ export interface NavMetrics {
 export const NAV_LEVELS = 4;
 /**
  * Below that, only when even ‹ current › doesn't fit the room the bar really has (a tab folder at its
- * minimum on the narrowest desktop cell — batch D2 fix round 2): ‹ › alone. Never dropped.
+ * minimum on the narrowest desktop cell): ‹ › alone. Never dropped.
  */
 export const NAV_ARROWS_ONLY = 4;
 
@@ -198,7 +198,7 @@ export const NAME_ELLIPSIS_PX = 12;
  * The narrowest an open inner folder's bar can be at cell `cellPx` (px, its whole width): its border and
  * padding, an icon (with a backing), its close, one edit-mode note, the navigator at its narrowest
  * (‹ current ›, a two-digit page) and the name's readable minimum (NAME_MIN_PX) — so the name never falls
- * to "…" and the bar never overflows (batch D2: rulings H1 and J). The same parts innerNavBudgetPx takes off.
+ * to "…" and the bar never overflows. The same parts innerNavBudgetPx takes off.
  */
 export function innerBarMinPx(cellPx: number): number {
   const c = cellPx;

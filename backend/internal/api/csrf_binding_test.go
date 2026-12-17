@@ -76,7 +76,7 @@ func TestCSRF_AuthCheckReissuesUnboundCookie(t *testing.T) {
 // and sign-in and a CSRF-checked change work.
 func TestCSRF_KeyMadeAfreshWhenSecretsAreGone(t *testing.T) {
 	h, _ := setupTestRouter(t)
-	db := signInDB(t) // the store's (hops.db), where the keys are kept (phase 3.12 b3a)
+	db := signInDB(t) // the store's (hops.db), where the keys are kept
 	if _, err := db.Exec("DELETE FROM server_secrets"); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestCSRF_KeyMadeAfreshWhenSecretsAreGone(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3a: the sign-in dialog's own "HOPS 3.2 signed everyone out once" line is gone. It was the old
+// The sign-in dialog's own "HOPS 3.2 signed everyone out once" line is gone. It was the old
 // copy's (once_markers), and the upgrade already says the same on its list of what it changed (store, the
 // sessions not carried: "Signing in: the upgrade signed everyone out once, which is why you had to sign in
 // again…"). So the signed-out auth check carries no notice, even with the old copy's marker still pending (this
@@ -115,7 +115,7 @@ func TestAuthCheckCarriesNoSignInNotice(t *testing.T) {
 	}
 }
 
-// Phase 3.12 b3a: the CSRF key is kept in the store (hops.db's server_secrets), never in the old copy, and a
+// The CSRF key is kept in the store (hops.db's server_secrets), never in the old copy, and a
 // restart (a new HOPS on the same data) keeps it: a page signed in before the restart can still make changes.
 func TestCSRF_KeyIsTheStoresAndSurvivesARestart(t *testing.T) {
 	h, db := setupTestRouter(t)

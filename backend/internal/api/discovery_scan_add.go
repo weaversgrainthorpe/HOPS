@@ -25,7 +25,7 @@ import (
 // A tile whose icon is its page's own picture gets the picture HOPS held from the scan, or fetches it again from
 // the page's icon address (after a restart, or past what HOPS holds); one it can't get is added without its icon,
 // and the answer says which and why. Add changes what you made, so HOPS backs up first (tablesChange; owner,
-// 2026-12-11, D1 "a").
+// 2026-12-11).
 
 // heldPageIcon is the picture of the latest scan's result id's page icon, while HOPS still holds it (nil: the
 // engine's own, Orchestrator.FoundIcon; read through Router.heldPicture by Add, the rows' pageIconHeld and the page

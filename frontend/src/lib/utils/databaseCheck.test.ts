@@ -39,7 +39,7 @@ describe('databaseCheck parts', () => {
     expect(s.last?.parts?.[1].counts?.pictures).toBe(3);
   });
 
-  // Review 3.6d D10: what the checks couldn't record is read as HOPS sent it; none is absent.
+  // What the checks couldn't record is read as HOPS sent it; none is absent.
   it("reads what the checks couldn't record", () => {
     expect(parseCheckStatus({ running: false, last: null, notRecorded: 'HOPS couldn\'t record it.' }).notRecorded).toBe("HOPS couldn't record it.");
     expect('notRecorded' in parseCheckStatus({ running: false, last: null })).toBe(false);
@@ -64,7 +64,7 @@ describe('databaseCheck parts', () => {
   });
 
   // Task 195: Check database's outside-pictures part: "none found", how many it found (the tables can't hold one, so
-  // the page lists none: phase 3.12 b5c), or "couldn't check" (never "none found").
+  // the page lists none), or "couldn't check" (never "none found").
   it('the outside pictures part: none found, found, couldn\'t check', () => {
     const ok = parseCheckStatus({ running: false, last: last({ parts: [{ part: 'outside', state: 'ok', problems: 0, outside: [] }] }) });
     expect(checkedLines(ok.last!).find((l) => l.part === 'outside')).toMatchObject({ name: 'Outside pictures', text: 'none found', tone: 'ok' });

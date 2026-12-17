@@ -122,7 +122,7 @@ export interface CheckStatus {
 	damaged?: DamageOnRecord;
 	/** The database is damaged, so no older backup is deleted (Task 172: the only hold). */
 	cleanupHeld?: boolean;
-	/** What the checks couldn't write to HOPS's record, in HOPS's words (review 3.6d D10); absent: nothing. */
+	/** What the checks couldn't write to HOPS's record, in HOPS's words, never only logged; absent: nothing. */
 	notRecorded?: string;
 }
 

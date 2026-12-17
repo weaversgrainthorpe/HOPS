@@ -95,7 +95,7 @@ test.describe('tab order dialog (Settings › Dashboards)', () => {
     const dlg = await openTabOrder(page, d.name);
     for (const n of [10, 20, 30]) await dlg.getByRole('checkbox', { name: `Tab ${n}`, exact: true }).check();
     await expect(dlg.getByText('3 ticked')).toBeVisible();
-    await dlg.getByLabel('Move ticked to position').fill('2'); // AmountField (Task 74 D16)
+    await dlg.getByLabel('Move ticked to position').fill('2'); // AmountField (Task 74)
     await dlg.getByRole('button', { name: 'Move', exact: true }).click();
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved the tab order')).toBeVisible();

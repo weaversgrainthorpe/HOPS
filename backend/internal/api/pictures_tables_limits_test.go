@@ -20,7 +20,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Phase 3.12 b5a2: limits and failures of the tables' picture routes the old code's tests checked: Preview's rate
+// Limits and failures of the tables' picture routes the old code's tests checked: Preview's rate
 // limit, From address's body limits, adds at the same moment (run these with -race), and a category icon check
 // that fails.
 

@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 // Task 199 (Task 195's review, W4): the clean-up preview (Backups' Clean up now panel, rulebook 32) has one look,
-// kept in one place (app.css), never a copy with its own colours or text size (tenet 12). (Check database's Remove
-// them, its other user, is gone: phase 3.12 b5c.)
+// kept in one place (app.css), never a copy with its own colours or text size (tenet 12). (Check database has no
+// Remove them.)
 const SRC = resolve(process.cwd(), 'src');
 const read = (p: string) => readFileSync(join(SRC, p), 'utf8');
 const style = (svelte: string) => /<style[^>]*>([\s\S]*?)<\/style>/.exec(svelte)?.[1] ?? '';

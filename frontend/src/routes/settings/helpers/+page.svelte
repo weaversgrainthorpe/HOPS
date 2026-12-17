@@ -343,7 +343,7 @@
   }
 
   async function doSaveAddress(): Promise<boolean> {
-    // The same check and words as every address field (tileUrl.ts, audit D6), before HOPS is asked.
+    // The same check and words as every address field (tileUrl.ts), before HOPS is asked.
     const bad = hopsAddressProblem(address);
     if (bad) {
       addressError = `${bad}.`;

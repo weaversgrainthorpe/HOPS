@@ -9,7 +9,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sampleplace"
 )
 
-// Phase 3.12 b5g: the one Sample check (SampleProblem) is the Sample's own put (putSampleTx) into an empty database in
+// The one Sample check (SampleProblem) is the Sample's own put (putSampleTx) into an empty database in
 // memory; the factory reset and the fresh install run it first, so a Sample this build can't put back is refused
 // before anything is changed or a backup made, with words saying what is wrong and what to do.
 

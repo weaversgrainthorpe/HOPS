@@ -7,7 +7,7 @@ import nameCases from '../../../../backend/internal/hopstime/testdata/download_n
 
 afterEach(() => vi.useRealTimers());
 
-describe('downloadBlob (rulebook 57, audit D12)', () => {
+describe('downloadBlob (rulebook 57)', () => {
   it('clicks a link to the blob and revokes its URL only well after the click', () => {
     vi.useFakeTimers();
     const create = vi.fn(() => 'blob:x');

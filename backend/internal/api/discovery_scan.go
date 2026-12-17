@@ -192,7 +192,7 @@ const (
 // field), while another scan or check runs (409, saying which). A start that fails is refused in the engine's
 // words (500: the last scan still there, or the scan didn't start). The domain is remembered for the next New
 // scan form (cleared when empty); if it can't be, the scan still runs and the answer says so. It makes no backup
-// first (owner, 2026-12-11, D1 "a").
+// first (owner, 2026-12-11: the scan's own working data is not yours).
 func (r *Router) handleStartScan(w http.ResponseWriter, req *http.Request) {
 	var body startScanBody
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
@@ -302,7 +302,7 @@ func cancelStartingWords(job string) string {
 // handleScanCancel: POST /api/discovery/scan/cancel, answers store.ScanCancelAnswer: what really happened, so the
 // page never says "cancelled" when nothing was (Task 119). The latest scan, running: HOPS stops it ("cancelling":
 // its worker writes how it ended); left running with nothing working on it, it is marked as failed ("stopped",
-// SettleTables); already ended: "finished". No scan: 404. It makes no backup first (D1 "a").
+// SettleTables); already ended: "finished". No scan: 404. It makes no backup first (the scan's own working data).
 func (r *Router) handleScanCancel(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -382,7 +382,7 @@ func clearBusyWords(job string) string {
 // store.ScanCleared: the latest scan is gone, its results, a file check's addresses, its warnings; the pictures of
 // its pages' own icons held in memory and its warnings the tables couldn't take are forgotten too. Afterwards a
 // read answers no scan. Refused while a scan or check runs (409: cancel it first). A clear that fails changes
-// nothing (500). It makes no backup first (D1 "a").
+// nothing (500). It makes no backup first (the scan's own working data).
 func (r *Router) handleClearScan(w http.ResponseWriter, req *http.Request) {
 	if err := r.discoveryOrch.ClearScan(req.Context()); err != nil {
 		if errors.Is(err, discovery.ErrScanBusy) {

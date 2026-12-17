@@ -49,7 +49,7 @@ type UpgradeOutcome struct {
 	// network share, say): the admin is told for the run (slowSavingNotice); "" when it did.
 	SlowSavingFolder string
 	// Reported: this start made a report: it converted older data (the upgrade's report) or applied a restore (the
-	// restore's report). The check at start is then a line of that report (reportOrWaitStartCheck; review 3.6d D3:
+	// restore's report). The check at start is then a line of that report (reportOrWaitStartCheck:
 	// decided by this start, never by a report that has no file yet, which an earlier start may have left).
 	Reported bool
 	// SampleAddProblem: why the 3.2 Sample, due after an upgrade, couldn't be added (nil: added, or none was due).
