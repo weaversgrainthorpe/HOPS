@@ -13,7 +13,7 @@ import (
 // page security policy HOPS sends lets the browser load nothing from outside HOPS: no picture, font,
 // script, style or fetch. The one outside source it allows is frame-src's http:/https:, because an
 // outside page a tile opens in its own window is the user's chosen destination, not something HOPS
-// draws (owner, D8, 2026-11-25).
+// draws (owner, 2026-11-25).
 //
 // A known breach owned by a later task is listed in scripts/guard-waivers.txt (guard
 // csp-no-outside-hosts, breach "<directive> <source>"). This test fails on any outside source not
@@ -25,7 +25,8 @@ var cspInsideSources = map[string]bool{
 	"'self'": true, "'none'": true, "'unsafe-inline'": true, "data:": true, "'strict-dynamic'": true,
 }
 
-// cspOutsideOK are the directives allowed to name outside sources (D8: a tile's page in a window).
+// cspOutsideOK are the directives allowed to name outside sources: frame-src only, for the outside page a tile
+// opens in its own window (the user's chosen destination, not something HOPS draws).
 var cspOutsideOK = map[string]bool{"frame-src": true}
 
 // outsideCSPSources returns "<directive> <source>" for every source in csp that lets the browser
