@@ -124,7 +124,8 @@ func TestResetTablesOverDamagedRenewsKeysAndSaysSo(t *testing.T) {
 }
 
 // Review B, M5: when HOPS couldn't make new keys after keeping the damaged copy, the lasting notice (not only the
-// reset's answer) says the copy still holds keys that work and not to share it, still after a reload.
+// reset's answer) says the copy still holds keys that work, what they would let someone do, and not to share it, still
+// after a reload.
 func TestResetTablesOverDamagedKeysNotRenewedIsSaidInTheNotice(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
@@ -137,11 +138,16 @@ func TestResetTablesOverDamagedKeysNotRenewedIsSaidInTheNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, resp := c.do(http.MethodPost, "/api/config/reset", nil)
-	if warn, _ := resp["resetWarning"].(string); code != http.StatusOK || !strings.Contains(warn, "don't share it") {
+	// What the keys allow, said the same way in both (w312b): the helper-update key lets anyone with the copy make
+	// update commands this HOPS accepts, so download the HOPS helper without signing in.
+	const allow = "still holds keys that work, which would let anyone who has it download the HOPS helper from this HOPS " +
+		"without signing in: don't share it."
+	if warn, _ := resp["resetWarning"].(string); code != http.StatusOK ||
+		!strings.Contains(warn, "couldn't make new secret keys and sign everyone out, so that copy "+allow) {
 		t.Fatalf("reset over a damaged database, keys not renewed: %d %v", code, resp)
 	}
 	words := keptCopyNoticeAfterReload(t, c)
-	if !strings.Contains(words, "couldn't make new secret keys after it, so the copy still holds keys that work: don't share it") ||
+	if !strings.Contains(words, "couldn't make new secret keys after it, so the copy "+allow) ||
 		!strings.Contains(words, "It is on Settings › Backups") {
 		t.Fatalf("the kept copy's notice after a reload: %q", words)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/restoreswap"
+	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
 // The parts of Check database and its damaged copies the tables' check (db_check_tables.go) and Settings › Backups
@@ -92,7 +93,7 @@ func (r *Router) renewKeysAfterDamagedCopy() (string, bool) {
 	if err := r.keys.RenewSecretsAndSignOut(); err != nil {
 		slog.Error("couldn't replace the server keys and sign everyone out after keeping a damaged copy", "component", "auth", "error", err)
 		return "Factory reset done. HOPS kept a copy of the old, damaged database (Settings › Backups lists it), but it couldn't make new secret keys " +
-			"and sign everyone out, so that copy still holds ones that work: don't share it. " + plainerr.LogsHaveReason + ".", false
+			"and sign everyone out, so that copy " + store.DamagedCopyKeysStillWork + ". " + plainerr.LogsHaveReason + ".", false
 	}
 	r.csrfKeyMu.Lock()
 	r.csrfKey = nil

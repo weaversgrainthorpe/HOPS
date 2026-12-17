@@ -114,6 +114,14 @@ const (
 	DamagedCopyKeysNotRenewed = "keys-not-renewed"
 )
 
+// DamagedCopyKeysStillWork is what the kept damaged copy's notice and the factory reset's answer say after "the copy"
+// when HOPS couldn't make new secret keys (one wording, tenet 12). What the keys allow: the helper-update key lets
+// anyone holding it make update commands this HOPS accepts (api/helper_install.go updateKeyValid), which download the
+// HOPS helper and its install script without signing in, but can't pair a computer; the CSRF key is of no use without
+// a signed-in browser's own sign-in, which the copy doesn't hold (it keeps only their scrambled form).
+const DamagedCopyKeysStillWork = "still holds keys that work, which would let anyone who has it download the HOPS helper " +
+	"from this HOPS without signing in: don't share it"
+
 // noticeKinds is every kind this HOPS raises. Phase 1.6 names the kinds the backups, the restore, the
 // database check and the picture passes raise; phase 3.6c the restore's outcome and start-up's records.
 var noticeKinds = map[string]NoticeKind{
@@ -170,7 +178,7 @@ var noticeKinds = map[string]NoticeKind{
 				"longer works either: get a new one on Settings › HOPS helpers (Manage › Update the helper on that computer's row)"
 		}
 		return "HOPS kept a copy of the damaged database" + inBrackets(n.When) + ", but couldn't make new secret keys after it, " +
-			"so the copy still holds keys that work: don't share it. " + where
+			"so the copy " + DamagedCopyKeysStillWork + ". " + where
 	}},
 	"damaged-before-restore": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "The database HOPS had before the restore was damaged" + inBrackets(foundByWords(n.Subject)) + ". The " +

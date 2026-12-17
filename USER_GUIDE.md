@@ -3912,7 +3912,11 @@ What you may see:
   work. The page says so as soon as the reset is done; sign in again. A HOPS
   helper's update command copied before then no longer works: get a new one
   on **Settings › HOPS helpers** (**Manage › Update the helper** on that
-  computer's row; paired helpers keep working). SQLite's own
+  computer's row; paired helpers keep working). If HOPS couldn't make new
+  keys, the page says so, and so does a notice at the top of Settings: the
+  copy then still holds keys that work, which would let anyone who has it
+  download the HOPS helper from this HOPS without signing in, so don't share
+  it. SQLite's own
   report of the damage is in **Settings › Logs**, until HOPS next restarts.
 - **HOPS couldn't check its database**, with why (for example it was busy,
   or the check took too long). That is never "no problems": click **Check
