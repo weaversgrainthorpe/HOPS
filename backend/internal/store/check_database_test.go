@@ -70,7 +70,9 @@ func TestCheckDatabaseOnSoundDataFindsNoProblemsAndSaysWhatItWalked(t *testing.T
 				t.Fatalf("part %s is %q (%s), want ok", p.Part, p.State, p.Reason)
 			}
 		}
-		want := strings.Join(append(append([]string{}, dbcheck.CheckParts...), dbcheck.PartOutside, dbcheck.PartBackups), ",")
+		// Five parts: the four every check runs, then the backups (the tables can't hold a picture at another site's
+		// address, so there is no part looking for one).
+		want := strings.Join(append(append([]string{}, dbcheck.CheckParts...), dbcheck.PartBackups), ",")
 		if got := strings.Join(names, ","); got != want {
 			t.Fatalf("parts %s, want %s", got, want)
 		}
@@ -89,6 +91,19 @@ func TestCheckDatabaseOnSoundDataFindsNoProblemsAndSaysWhatItWalked(t *testing.T
 		if partOf(t, res, dbcheck.PartFile).SizeBytes == nil {
 			t.Fatal("the file part has no size")
 		}
+	}
+}
+
+// The running check says each part as "part n of 5", the backups last: no part is counted that isn't run.
+func TestCheckDatabaseSaysEachPartOfFive(t *testing.T) {
+	f := checkFixture(t)
+	f.make(t, "by-you")
+	var told []string
+	DatabaseCheck{DB: f.db, Pictures: f.p, Backups: f.s, Trigger: dbcheck.CheckByButton,
+		OnPart: func(n, of int, name string) { told = append(told, fmt.Sprintf("%d/%d %s", n, of, name)) }}.Run(context.Background())
+	want := "1/5 file,2/5 tables,3/5 links,4/5 data,5/5 backups"
+	if got := strings.Join(told, ","); got != want {
+		t.Fatalf("told %s, want %s", got, want)
 	}
 }
 

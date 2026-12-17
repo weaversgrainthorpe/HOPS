@@ -165,9 +165,6 @@ type CheckPart struct {
 	// UncheckedBackups are the backup files the backups part couldn't check,
 	// each with why (Task 187 review 2): the page names them by their date.
 	UncheckedBackups []UncheckedBackup `json:"uncheckedBackups,omitempty"`
-	// Outside lists the outside pictures found (outside, Task 195), at most MaxOutsideListed;
-	// Problems counts every one.
-	Outside []any `json:"outside,omitempty"`
 }
 
 // UncheckedBackup is one backup file Check database couldn't check.
@@ -316,12 +313,6 @@ const DownloadButton = "the down-arrow button (Download)"
 // kept, and is never deleted by HOPS; a sound one loses any old mark. Only
 // Check database runs it (the start check doesn't: it would slow every start).
 const PartBackups = "backups"
-
-// PartOutside is Check database's outside-pictures part (Task 195): any icon or background picture
-// still at an outside address (put in by hand, say: HOPS copies them in or removes them only when old
-// data arrives). It runs with Check database only, before the backups part. "None found" and "couldn't
-// check" are different states, never one.
-const PartOutside = "outside"
 
 // Problem kinds recorded for the UI (Problems).
 const (

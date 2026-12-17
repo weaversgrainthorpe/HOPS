@@ -58,21 +58,18 @@ describe('databaseCheck parts', () => {
     const lines = checkedLines(s.last!);
     expect(s.last?.parts?.find((p) => p.part === 'data')?.counts).toBeUndefined();
     expect(lines.find((l) => l.part === 'file')?.text).toBe("the whole file read (size unknown), no damage");
-    expect(lines.map((l) => l.part)).toEqual(['file', 'tables', 'links', 'data', 'outside', 'backups']);
+    expect(lines.map((l) => l.part)).toEqual(['file', 'tables', 'links', 'data', 'backups']);
     expect(lines.find((l) => l.part === 'tables')?.tone).toBe('warning');
     expect(lines.find((l) => l.part === 'data')?.text).toBe("no problems (its counts couldn't be read)");
   });
 
-  // Task 195: Check database's outside-pictures part: "none found", how many it found (the tables can't hold one, so
-  // the page lists none), or "couldn't check" (never "none found").
-  it('the outside pictures part: none found, found, couldn\'t check', () => {
-    const ok = parseCheckStatus({ running: false, last: last({ parts: [{ part: 'outside', state: 'ok', problems: 0, outside: [] }] }) });
-    expect(checkedLines(ok.last!).find((l) => l.part === 'outside')).toMatchObject({ name: 'Outside pictures', text: 'none found', tone: 'ok' });
-    const found = parseCheckStatus({ running: false, last: last({ parts: [{ part: 'outside', state: 'problems', problems: 2 }] }) });
-    expect(checkedLines(found.last!).find((l) => l.part === 'outside')).toMatchObject({ text: '2 pictures at a web address on another site', tone: 'warning' });
-    const couldnt = parseCheckStatus({ running: false, last: last({ parts: [{ part: 'outside', state: 'couldnt', problems: 0, reason: 'HOPS couldn\'t look for them: the disk' }] }) });
-    expect(checkedLines(couldnt.last!).find((l) => l.part === 'outside')?.text).toBe("couldn't check: HOPS couldn't look for them: the disk");
-    expect(uncheckedList(couldnt.last!)).toContain("the pictures at other sites' addresses: HOPS couldn't look for them: the disk");
+  // Check database's lines are five, Backups the fifth: HOPS's tables can't hold a picture at another site's address,
+  // so no part looks for one and no line says "none found" for a look that never happens.
+  it('Check database says five parts, Backups the fifth, and no Outside pictures line', () => {
+    const s = parseCheckStatus({ running: false, last: last() });
+    const lines = checkedLines(s.last!);
+    expect(lines.map((l) => l.name)).toEqual(['The database file', "HOPS's tables", 'Links between records', 'Your saved data', 'Backups']);
+    expect(lines.some((l) => /outside/i.test(l.name))).toBe(false);
   });
 
   it('counts use the one number style', () => {

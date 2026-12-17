@@ -3931,20 +3931,13 @@ whole file was read or only a quick check of it), HOPS's tables, the links
 between records, and your saved data (how many dashboards, tabs, folders
 and tiles it checked, how many of the tiles are notes, and how many
 different icons and pictures they show). After **Check database** a fifth
-line, **Outside pictures**, says *none found* (HOPS holds no pictures from
-other sites), and a sixth line, **Backups**, says how many backup files it checked and how many are
+line, **Backups**, says how many backup files it checked and how many are
 damaged (for example *23 checked, 1 damaged: it is marked in the list on
 Settings › Backups*). A part that couldn't run says why, and one that wasn't
 run because the file is damaged says so.
 
-**Outside pictures.** HOPS holds no pictures from other sites: when older
-data arrives, it copies each one in or removes it (see [Pictures HOPS
-removed](#pictures-hops-removed)), so **Check database** lists none and there
-is nothing to do. If HOPS couldn't look, the line says *couldn't check*,
-never *none found*.
-
 While a check runs, a bar shows which part it is on (for example
-*Checking your saved data (part 4 of 6)…*), and **Check database** shows
+*Checking your saved data (part 4 of 5)…*), and **Check database** shows
 that it is busy; clicking it again starts no second check.
 
 ### Pictures HOPS removed

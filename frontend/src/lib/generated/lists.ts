@@ -203,8 +203,7 @@ export const PHYSICAL_STATES: readonly PhysicalState[] = ["sound", "damaged", "u
 export type FindingKind = "damaged" | "link" | "data";
 export const FINDING_KINDS: readonly FindingKind[] = ["damaged", "link", "data"];
 
-/** Check database's extra parts: the pictures at outside addresses, then every backup file. (Go: dbcheck.PartOutside, dbcheck.PartBackups) */
-export const OUTSIDE_PART = "outside" as const;
+/** Check database's extra part: every backup file. (Go: dbcheck.PartBackups) */
 export const BACKUPS_PART = "backups" as const;
 
 /** Each value of the list above, by its own name. (Go: dbcheck.CheckOutcomes) */

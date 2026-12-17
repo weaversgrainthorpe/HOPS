@@ -9,11 +9,9 @@
    *     and Edit… on a tile);
    *   - damaged: the shared .alert-error, in plain words (SQLite's own report is in HOPS's log: fix round 25);
    *   - couldn't check: said as such, never as "no problems" (backups it couldn't check included, Task 187);
-   *   - a damaged backup (Check database's sixth part, Task 187): a warning card naming where it is marked;
-   *   - pictures at outside addresses (its fifth part, Task 195): HOPS's tables can't hold one, so the part only ever
-   *     says "none found" or that it couldn't check, in What was checked;
+   *   - a damaged backup (Check database's fifth part, Task 187): a warning card naming where it is marked;
    * Under the result, always, "What was checked" (Task 178): one line per part (the file, HOPS's tables, the links
-   * between records, the saved data) with its own result and counts. While a check runs, THE ProgressBar (as
+   * between records, the saved data, and for Check database the backups) with its own result and counts. While a check runs, THE ProgressBar (as
    * Check all links) says which part it is on, and the last result is not shown as the current one.
    * One check at a time: while one runs the button is busy, and a click that finds one running says so.
    */

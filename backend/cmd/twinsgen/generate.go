@@ -165,8 +165,7 @@ func lists(f *file) error {
 		}
 	}
 	f.line("")
-	f.line("/** Check database's extra parts: the pictures at outside addresses, then every backup file. (Go: dbcheck.PartOutside, dbcheck.PartBackups) */")
-	f.line("export const OUTSIDE_PART = %s as const;", js(dbcheck.PartOutside))
+	f.line("/** Check database's extra part: every backup file. (Go: dbcheck.PartBackups) */")
 	f.line("export const BACKUPS_PART = %s as const;", js(dbcheck.PartBackups))
 	// The outcomes and states by name too, so a comparison names a value the list has.
 	for _, c := range []struct {

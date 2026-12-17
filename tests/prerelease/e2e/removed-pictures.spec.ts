@@ -5,8 +5,8 @@ import { getCsrfToken } from '../helpers';
 
 // Task 195 (owner, 2026-11-27): outside pictures are copied in ONCE when old data arrives; the ones HOPS
 // can't copy are removed and listed on Settings › Database › Removed pictures, which the admin notice
-// links straight to. Download text and Download CSV; Delete asks first. Check database's Outside
-// pictures part says "none found". Only loopback addresses: HOPS's own (a 404) and a port nothing
+// links straight to. Download text and Download CSV; Delete asks first. Check database has no part looking
+// for an outside picture (the tables can't hold one). Only loopback addresses: HOPS's own (a 404) and a port nothing
 // listens on (no network). HOPS_SHOTS_DIR (test tooling only) saves the screenshots and the downloads.
 
 const SHOTS = process.env.HOPS_SHOTS_DIR;
@@ -98,19 +98,23 @@ test('an import removes what it can\'t copy in; the notice links to the list; Do
 	await expect(rec).toHaveCount(0);
 });
 
-test('Check database: Outside pictures says none found, and the page offers no Remove them', async ({ page }) => {
+test('Check database: five lines, Backups the fifth, no Outside pictures line, and no Remove them', async ({ page }) => {
 	test.setTimeout(90_000);
 	for (const theme of ['light', 'dark'] as const) {
 		await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
 		await page.goto('/settings/database');
 		await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 		await page.getByRole('button', { name: 'Check database' }).click();
-		const line = page.locator('[data-part="outside"]');
-		await expect(line).toContainText('Outside pictures: none found', { timeout: 30_000 });
+		const checked = page.getByTestId('database-check-checked');
+		await expect(checked.locator('[data-part="backups"]')).toContainText('Backups:', { timeout: 30_000 });
 		// The check has finished (the line says when it ran), so the result stays drawn.
 		await expect(page.getByTestId('database-check-last')).toContainText('Last checked');
 		await expect(page.getByTestId('database-check-ok')).toBeVisible();
-		// HOPS's tables can't hold a picture from another site, so there is nothing to remove.
+		// HOPS's tables can't hold a picture at another site's address, so no part looks for one: five lines, the
+		// backups last, and nothing to remove.
+		await expect(checked.locator('[data-part]')).toHaveCount(5);
+		await expect(checked.locator('[data-part]').last()).toHaveAttribute('data-part', 'backups');
+		await expect(checked).not.toContainText('Outside pictures');
 		await expect(page.getByRole('button', { name: 'Remove them' })).toHaveCount(0);
 		if (SHOTS) await page.getByTestId('database-check-checked').screenshot({ path: path.join(SHOTS, `task-195-check-none-${theme}.png`) });
 	}

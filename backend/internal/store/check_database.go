@@ -32,8 +32,7 @@ import (
 //     dashboard stored incomplete is a finding, never "couldn't check"), tiles and folders on no dashboard (a folder
 //     inside itself), link tiles with no address, and the pictures (missing files, a built-in this HOPS doesn't
 //     have, files nothing uses; a changed file on the full check), with the counts of what was walked;
-//  5. (Check database only) pictures at an outside address: the new tables can't hold one, so none is ever found;
-//  6. (Check database only) every backup's file, unpacked and checked; damage is marked on its row.
+//  5. (Check database only) every backup's file, unpacked and checked; damage is marked on its row.
 //
 // It only reads your data (a backup's damage mark aside). "Couldn't check" (busy, out of time, a read failed) is never
 // "no problems": each part that couldn't run says why. Every finding says what is wrong, where, and what to do.
@@ -225,7 +224,7 @@ func (dc DatabaseCheck) Run(parent context.Context) (res dbcheck.CheckResult) {
 	c := &checkRun{ctx: ctx, parent: parent, timeout: timeout, res: &res}
 	of := len(dbcheck.CheckParts)
 	if dc.Backups != nil {
-		of += 2 // the outside pictures, then the backups
+		of++ // the backups
 	}
 	file := &dbcheck.CheckPart{Part: dbcheck.PartFile, State: dbcheck.PartOK}
 	tables := &dbcheck.CheckPart{Part: dbcheck.PartTables, State: dbcheck.PartOK}
@@ -255,8 +254,7 @@ func (dc DatabaseCheck) Run(parent context.Context) (res dbcheck.CheckResult) {
 		res.UncheckedFacts = append(res.UncheckedFacts, dbcheck.UncheckedFact{Part: dbcheck.PartFile, Why: CheckWhyNotUpgraded})
 		notRun(dataNotUpgraded, file, tables, links, data)
 		if dc.Backups != nil {
-			extra = []dbcheck.CheckPart{{Part: dbcheck.PartOutside, State: dbcheck.PartCouldnt, Reason: dataNotUpgraded},
-				{Part: dbcheck.PartBackups, State: dbcheck.PartCouldnt, Reason: dataNotUpgraded}}
+			extra = []dbcheck.CheckPart{{Part: dbcheck.PartBackups, State: dbcheck.PartCouldnt, Reason: dataNotUpgraded}}
 		}
 		return res
 	}
@@ -327,26 +325,21 @@ func (dc DatabaseCheck) Run(parent context.Context) (res dbcheck.CheckResult) {
 		res.DataChecked = false
 		c.partFailed(data, checkPartData, err)
 	}
-	if dc.Backups != nil {
-		begin(5, dbcheck.PartOutside)
-	}
 	extra = dc.extraParts(c)
 	return res
 }
 
-// extraParts are Check database's two more parts (none for the start check): the outside pictures, then the
-// backups.
+// extraParts is Check database's one more part (none for the start check): the backups. (There is no part looking
+// for a picture at another site's address: an icon or a background is a built-in's key or a picture file of HOPS's
+// own, and no table has a column for an address.)
 func (dc DatabaseCheck) extraParts(c *checkRun) []dbcheck.CheckPart {
 	if dc.Backups == nil {
 		return nil
 	}
-	// The new tables hold only HOPS's own pictures: an icon or a background is a built-in's key or a picture
-	// file of HOPS's own, and there is no column for an address (design §2.13). So none is ever found.
-	outside := dbcheck.CheckPart{Part: dbcheck.PartOutside, State: dbcheck.PartOK, Outside: []any{}}
 	if dc.OnPart != nil {
-		dc.OnPart(len(dbcheck.CheckParts)+2, len(dbcheck.CheckParts)+2, dbcheck.PartBackups)
+		dc.OnPart(len(dbcheck.CheckParts)+1, len(dbcheck.CheckParts)+1, dbcheck.PartBackups)
 	}
-	return []dbcheck.CheckPart{outside, dc.Backups.checkBackupFiles(c.parent)}
+	return []dbcheck.CheckPart{dc.Backups.checkBackupFiles(c.parent)}
 }
 
 // readOnlyConn is what the check reads through: a read-only connection of its own to db's file (a long check never

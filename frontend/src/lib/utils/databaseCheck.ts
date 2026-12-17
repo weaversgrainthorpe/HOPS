@@ -13,7 +13,7 @@ import { backupTime, type DateStyle } from './dateTime';
 import { backupKindWords } from './backupRetention';
 import type { BackupReason } from '$lib/generated/lists';
 import {
-	BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, OUTSIDE_PART, PART_STATE, PART_STATES,
+	BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, PART_STATE, PART_STATES,
 	PHYSICAL_STATE, type CheckOutcome, type CheckPartName, type FindingKind, type PhysicalState
 } from '$lib/generated/lists';
 
@@ -44,12 +44,11 @@ export interface CheckResult {
 
 /**
  * The four parts every check runs, in the order they run; Check database runs every backup file too
- * (BACKUPS_PART, Task 187) and, before it, the pictures at outside addresses (OUTSIDE_PART, Task 195).
- * All generated from the server's names (database.CheckParts, PartOutside, PartBackups).
+ * (BACKUPS_PART, Task 187). All generated from the server's names (dbcheck.CheckParts, PartBackups).
  */
 export const PART_NAMES = CHECK_PARTS;
-export { BACKUPS_PART, OUTSIDE_PART };
-export type PartName = CheckPartName | typeof OUTSIDE_PART | typeof BACKUPS_PART;
+export { BACKUPS_PART };
+export type PartName = CheckPartName | typeof BACKUPS_PART;
 
 /** What the saved-data part walked: filled in as it goes, so a check stopped partway says how far it got. */
 export interface DataCounts {
@@ -278,11 +277,6 @@ export function problemsWords(n: number): string {
  */
 export type CheckView = 'damaged' | 'couldnt' | 'problems' | 'backups' | 'ok';
 
-/** Check database's outside-pictures part (Task 195), when HOPS sent one. */
-export function outsidePart(r: CheckResult): CheckPart | undefined {
-	return r.parts?.find((p) => p.part === OUTSIDE_PART);
-}
-
 /** Check database's backups part (Task 187), when HOPS sent one. */
 export function backupsPart(r: CheckResult): CheckPart | undefined {
 	return r.parts?.find((p) => p.part === BACKUPS_PART);
@@ -299,8 +293,6 @@ export function uncheckedList(r: CheckResult, style?: DateStyle): string[] {
 		const names = b.uncheckedBackups?.length ? `: ${uncheckedWords(b.uncheckedBackups, style)}` : '';
 		out.push((b.reason || "HOPS couldn't check the backups") + names);
 	}
-	const o = outsidePart(r);
-	if (o && o.state === PART_STATE.couldnt) out.push(`the pictures at other sites' addresses: ${o.reason || NO_REASON_SHORT}`);
 	return out;
 }
 
@@ -326,7 +318,6 @@ const RUNNING_WORDS: Record<PartName, string> = {
 	tables: "HOPS's tables",
 	links: 'the links between records',
 	data: 'your saved data',
-	outside: "pictures at other sites' addresses",
 	backups: 'the backups'
 };
 
@@ -362,7 +353,6 @@ const LINE_NAMES: Record<PartName, string> = {
 	tables: "HOPS's tables",
 	links: 'Links between records',
 	data: 'Your saved data',
-	outside: 'Outside pictures',
 	backups: 'Backups'
 };
 
@@ -444,10 +434,6 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
 			}
 			return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}`);
 		}
-		case 'outside':
-			return p.state === PART_STATE.ok
-				? line(p.state, 'ok', 'none found')
-				: line(p.state, 'warning', `${count(p.problems, 'picture')} at a web address on another site`);
 		case 'backups': {
 			const n = p.backupsChecked;
 			if (n === undefined) return line('unknown', 'warning', UNREADABLE_PART);
@@ -466,6 +452,6 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
  * database adds a fifth, the backups (Task 187).
  */
 export function checkedLines(r: CheckResult, style?: DateStyle): CheckedLine[] {
-	const names: PartName[] = r.trigger === CHECK_TRIGGERS.byButton ? [...PART_NAMES, OUTSIDE_PART, BACKUPS_PART] : [...PART_NAMES];
+	const names: PartName[] = r.trigger === CHECK_TRIGGERS.byButton ? [...PART_NAMES, BACKUPS_PART] : [...PART_NAMES];
 	return names.map((name) => partLine(name, r.parts?.find((p) => p.part === name), r.full, style));
 }

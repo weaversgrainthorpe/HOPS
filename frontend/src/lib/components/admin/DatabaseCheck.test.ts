@@ -41,29 +41,15 @@ describe('DatabaseCheck', () => {
     vi.useRealTimers();
   });
 
-  // HOPS's tables can't hold a picture from another site, so the outside-pictures part says "none
-  // found" in What was checked, and the page offers no Remove them (its route is gone), whatever the part says.
-  it('outside pictures: "none found" in What was checked, and never a Remove them', async () => {
-    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [{ part: 'outside', state: 'ok', problems: 0 }] })));
-    const { unmount } = render(DatabaseCheck);
-    const line = (await screen.findByTestId('database-check-checked')).querySelector('[data-part="outside"]');
-    expect(line?.textContent?.replace(/\s+/g, ' ')).toContain('Outside pictures: none found');
-    expect(screen.getByTestId('database-check-ok')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Remove them' })).toBeNull();
-    unmount();
-    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [{ part: 'outside', state: 'problems', problems: 1 }] })));
+  // HOPS's tables can't hold a picture at another site's address, so Check database has no part looking for one: What
+  // was checked has five lines, Backups the fifth, and the page offers no Remove them (its route is gone).
+  it('What was checked: five lines, Backups the fifth, no Outside pictures line and never a Remove them', async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result()));
     render(DatabaseCheck);
-    const found = (await screen.findByTestId('database-check-checked')).querySelector('[data-part="outside"]');
-    expect(found?.getAttribute('data-tone')).toBe('warning');
+    const lines = [...(await screen.findByTestId('database-check-checked')).querySelectorAll('[data-part]')];
+    expect(lines.map((l) => l.getAttribute('data-part'))).toEqual(['file', 'tables', 'links', 'data', 'backups']);
+    expect(screen.getByTestId('database-check-checked').textContent).not.toMatch(/outside pictures/i);
     expect(screen.queryByRole('button', { name: 'Remove them' })).toBeNull();
-    expect(screen.queryByTestId('database-check-outside')).toBeNull();
-  });
-
-  it("outside pictures it couldn't look for: couldn't check, never none found", async () => {
-    vi.mocked(getDatabaseCheck).mockResolvedValue(idle(result({ parts: [{ part: 'outside', state: 'couldnt', problems: 0, reason: "HOPS couldn't look for them: the disk" }] })));
-    render(DatabaseCheck);
-    expect((await screen.findByTestId('database-check-couldnt')).textContent).toContain("the pictures at other sites' addresses: HOPS couldn't look for them: the disk");
-    expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
   // Fix round 23 (C4, the owner's preview: "6 problems" over 5 bullets, the 5th's Details and place out of sight): the
