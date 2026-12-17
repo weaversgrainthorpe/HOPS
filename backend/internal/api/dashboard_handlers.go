@@ -49,8 +49,9 @@ func writeAPIError(w http.ResponseWriter, err error) {
 	}
 }
 
-// migrationGuard writes the 503 for a failed start-up upgrade and returns false when it failed. Every endpoint touching the config doc calls it. Only the signed-in admin is told what happened (the
-// kind and what will help, in plain words; the technical words are in HOPS's log, written when it failed, never sent:
+// migrationGuard writes the 503 for a failed start-up upgrade and returns false when it failed. The gate
+// (tables_read.go) calls it for every /api/ route but those openWhileFailed serves, and some handlers call it again
+// themselves. Only the signed-in admin is told what happened (the kind and what will help, in plain words; the technical words are in HOPS's log, written when it failed, never sent:
 // owner, 2026-12-08, "failure technical details should go"); anyone else is sent only that HOPS isn't available
 // ("unavailable", no words, kind or hint: owner, 2026-11-30, R2 "Who is told why"), and the page says so with a
 // Sign in.

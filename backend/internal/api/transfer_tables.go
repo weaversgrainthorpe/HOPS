@@ -12,7 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Move to, Copy to and their Undo on the new tables (the data rework, phase 3.3; design §4.3): both dashboards'
+// Move to, Copy to and their Undo: both dashboards'
 // rows in ONE transaction (store.SaveDashboards), with today's checks: the wire form's format, both edit leases,
 // both revisions (re-checked inside the transaction), the target tab or folder still there. A move gives the
 // items (or whole tabs) away first, so the dashboard receiving them finds their ids free.
@@ -575,7 +575,7 @@ type transferRequest struct {
 	TabIDs         []string `json:"tabIds"`
 	TargetID       string   `json:"targetId"`
 	TargetRevision any      `json:"targetRevision"`
-	// Format is the wire form the page sends (store.ReadFormat) once the tables hold the dashboards.
+	// Format is the wire form the page sends (store.ReadFormat).
 	Format any `json:"format"`
 	Target struct {
 		TabID    string `json:"tabId"`

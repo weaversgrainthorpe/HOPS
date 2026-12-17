@@ -1,6 +1,6 @@
 package assets
 
-// The built-in backgrounds (written once, here; design §4.8, direction item 5c). The browser's copy,
+// The built-in backgrounds (written once, here; R28). The browser's copy,
 // frontend/src/lib/generated/backgrounds.ts, is generated from these lists (backend/cmd/twinsgen),
 // and the server's background categories start from BuiltInBackgroundCategories
 // (api.defaultCategories).

@@ -387,8 +387,8 @@ func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 	return e
 }
 
-// dashboardsByID is every stored dashboard by its id, each with its name (enough to name it in a message): from the
-// tables when they hold the dashboards (phase 3.9 b10), else from the old copy.
+// dashboardsByID is every stored dashboard by its id, each with its name (enough to name it in a message), from the
+// tables' index.
 func (r *Router) dashboardsByID(ctx context.Context) (map[string]configdoc.Obj, error) {
 	index, err := store.Index(ctx, r.storeDB)
 	if err != nil {

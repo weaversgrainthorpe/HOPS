@@ -9,7 +9,7 @@ import (
 )
 
 // TestGuardTwinsGenerated is the twins-generated guard (scripts/lib/tenet_guards.py runs it): the
-// browser's generated lists are exactly what the Go lists make (direction item 5c, design §4.8).
+// browser's generated lists are exactly what the Go lists make (R28).
 // It first proves it can fail (GUARD-CANARY ok): over a planted copy, a changed file, a missing
 // file and a left-over file are each caught, and an exact copy passes. Then each difference in the
 // real tree is a `twins-generated:` line.

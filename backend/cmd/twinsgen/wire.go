@@ -10,8 +10,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// wire writes the TypeScript types of the read side's wire (design §4.1, data rework phase 3.1) from the store's
-// Go structs, so the browser's types and the server's tree can't drift (R28; design §8, risk 7). A field the Go
+// wire writes the TypeScript types of the read side's wire from the store's Go structs, so the browser's types and
+// the server's tree can't drift (R28). A field the Go
 // struct may leave out (omitempty, omitzero, or a pointer) is optional. A list-backed field names its choice list's
 // type in its `ts` struct tag (e.g. `ts:"ItemSize"`) and takes that type, imported from lists.ts.
 func wire(f *file) error {

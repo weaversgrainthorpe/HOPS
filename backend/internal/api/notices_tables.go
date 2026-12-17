@@ -19,22 +19,16 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The admin's notices while the new tables hold the data (phase 3.6c; design §2.9). Each notice is either a row of
-// the store's notices (raised once, with its list, worded when shown, gone when dismissed: Dismiss deletes the
-// row) or worked out each time from a fact that lasts (backups and the database's health, settings, the status
-// checks, syslog, the built-in sets): those are sticky and go when their cause does. Nothing
-// here reads or writes the old code's armed_notices, dismissed_notices or once_markers.
+// The admin's notices. Each notice is either a row of the store's notices (raised once, with its list, worded when
+// shown, gone when dismissed: Dismiss deletes the row) or worked out each time from a fact that lasts (backups and
+// the database's health, settings, the status checks, syslog, the built-in sets): those are sticky and go when their
+// cause does.
 //
-// Not on this path, and why:
-//   - the old migration's lists (tiles set to Medium, HOPS 2's settings, folders made bigger, renamed ids) and
-//     Task 195's records of outside pictures: the upgrade's own list says each of them, from the data it converted;
-//   - stored address keys (Task 166): a line of the upgrade's list (store.ChangeAddressHasKey);
-//   - a dashboard's setting HOPS can't use: the new tables can't hold one (their checks); the upgrade lists what
-//     it clamped or left out;
-//   - what the old code's backups kept about the old data (a restore, its notices file, the HOPS that last ran
-//     it, its file's journal mode and app icons, its health): gone with them; the store's restore notices say what
-//     happened to the data in use, the database's health is the new tables' check's (healthProblems), and the
-//     start's sweep of temporary files is the backups' own fact (store.BackupFacts.TempsLeft).
+// What an upgrade of older data changed (tiles set to Medium, HOPS 2's settings, folders made bigger, pictures from
+// other sites, address keys, values clamped or left out) is said by the upgrade's own list, from the data it
+// converted, never by a notice here. A restore's outcome is the store's restore notices; the database's health is the
+// tables' check's (healthProblems); the start's sweep of temporary files is the backups' own fact
+// (store.BackupFacts.TempsLeft).
 
 // storedNoticePrefix starts the id of a notice that is a row of the store's notices (its number follows).
 const storedNoticePrefix = "stored-"
@@ -140,8 +134,6 @@ func (r *Router) tablesNoticeList(now time.Time) []notice {
 	if n, ok := r.cleanupWaitUnreadNotice(now); ok {
 		out = append(out, n)
 	}
-	// Not the old code's passes over its own icons folder and backgrounds list (icon leftovers, icons with no row,
-	// the Uploads name clash): the upgrade removed those files, and the pictures are the store's (review S10).
 	for _, f := range []func() (notice, bool){r.trustedListNotice, r.timeZoneNotice, r.settingsUnusableNotice} {
 		if n, ok := f(); ok {
 			out = append(out, n)

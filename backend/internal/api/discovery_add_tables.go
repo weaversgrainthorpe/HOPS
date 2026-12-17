@@ -11,9 +11,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Discovery's Add on the new tables (the data rework, phase 3.3; design §4.3): the found sites become link tiles on
+// Discovery's Add: the found sites become link tiles on
 // the chosen dashboard in ONE save (store.SaveDashboardAdding), as Add does today: into the chosen folder, or one
-// folder per category at the tab's level. "Added" is worked out live (design §2.11, R15): no mark is written, and a
+// folder per category at the tab's level. "Added" is worked out live (R15): no mark is written, and a
 // site already a tile on any dashboard is refused inside the save's transaction. The ticked results are the latest
 // scan's (handleScanAdd, discovery_scan_add.go).
 

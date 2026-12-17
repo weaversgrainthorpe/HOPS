@@ -1,6 +1,6 @@
 // Command twinsgen writes the browser's copies of the lists HOPS's server keeps: every list both
 // sides need is written once, in Go, and frontend/src/lib/generated/*.ts is generated from it
-// (direction item 5c; design §4.8). The generated files are committed, so a clean checkout builds
+// (R28). The generated files are committed, so a clean checkout builds
 // with no Go; the twins-generated guard and this package's test fail when they differ from what
 // this writes.
 //

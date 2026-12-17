@@ -586,7 +586,7 @@ type exportMissing struct {
 	Reason string `json:"reason"`
 }
 
-// exportFromTables answers the export from the tables (store.ExportFile, design §4.4).
+// exportFromTables answers the export from the tables (store.ExportFile).
 func (r *Router) exportFromTables(w http.ResponseWriter, req *http.Request) {
 	q := req.URL.Query()
 	dashboardID, scope := q.Get("dashboardId"), q.Get("scope")
@@ -646,8 +646,7 @@ func (r *Router) writeExport(w http.ResponseWriter, data []byte, what, fallback 
 	w.Write(data) // #nosec G104 -- response write: a client that hung up cannot be told, nothing to recover
 }
 
-// handleResetConfig is POST /api/config/reset, the factory reset on the tables (handleResetTables). A router
-// without the tables (only a test builds one) answers a plain 500, never a panic.
+// handleResetConfig is POST /api/config/reset, the factory reset (handleResetTables).
 func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -658,7 +657,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	if !r.migrationGuard(w, req) {
 		return
 	}
-	r.handleResetTables(w, req) // the tables hold the dashboards (reset_tables.go)
+	r.handleResetTables(w, req) // reset_tables.go
 }
 
 // dashboardLabel is a dashboard's name as the admin sees it, for a message.
@@ -718,7 +717,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
 		return
 	}
-	r.importOnTables(w, req, fileData, importFileName, autoMatchIcons) // the tables hold the dashboards (import_tables.go)
+	r.importOnTables(w, req, fileData, importFileName, autoMatchIcons) // import_tables.go
 }
 
 // picturesAddedWords is the import result's one sentence for the pictures it added from the file, and where each kind

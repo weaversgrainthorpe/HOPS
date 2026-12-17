@@ -16,7 +16,7 @@ import (
 // The legacy (v2-shaped) view and editor are retired. Everything
 // reads and writes the v3 document.
 
-// GET /api/config is the tables' document (design §4.1): exactly its format, dashboards and configRevision, plus
+// GET /api/config is the tables' document: exactly its format, dashboards and configRevision, plus
 // the viewer's signedOutButtons, dateStyle and timeZone (and partyCycle in the owner's internal builds, and
 // the signed-in admin's restartPortWaiting, 0 when no new port waits for a restart), with no
 // groups/entries anywhere and none of the old document's keys (schemaVersion, layoutVersion, the retired view-only

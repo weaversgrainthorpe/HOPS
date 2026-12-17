@@ -415,12 +415,9 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 
 	r.checkIconSets(iconsets.Check) // a damaged built-in icon set is a sticky notice (icon_sets_check.go)
 	r.checkIconSetCategories(iconsets.CheckCategories)
-	// None of the old code's own start-up passes runs here, whatever database it was handed: each
-	// has its own on the tables. The store's upgrade and start-up tidy deal with the icons folder and the
-	// backgrounds list (files left over or without a library row, the 3.2 rename of "Uploaded" to "Uploads"), copy
-	// each outside picture in once (tenet 10) and list what the old migration's notices said (stored keys, tiles set
-	// to Medium, folders made bigger, HOPS 2's settings); the notices are the store's (notices_tables.go); the check
-	// at start is the tables' (SetUpgradeOutcome, startTablesCheck).
+	// The pictures' folders and an older release's files are the store's upgrade's and start-up tidy's, before the
+	// router is made: they copy each outside picture in once (tenet 10) and list what they changed; the notices are
+	// the store's (notices_tables.go); the check at start is the tables' (SetUpgradeOutcome, startTablesCheck).
 
 	// hops.db is the router's one database: everything is read from and saved to its tables, and its backups start
 	// here, before anything can run.

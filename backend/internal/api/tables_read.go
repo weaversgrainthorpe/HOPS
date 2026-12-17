@@ -21,10 +21,9 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-// Reading dashboards from the new tables (the data rework, phase 3.1; design §4.1, §4.2). GET /api/config and GET /api/config/dashboard/{id} are written from the
-// tables by the store's Assemble, in the wire form of design §4.1 (store/wire.go), with the same visibility
-// as before: an Admin only dashboard is never sent to a viewer, and a viewer gets the signed-out view
-// (R17). Everything else HOPS does still runs on the old code until its own phase.
+// Reading dashboards from the tables. GET /api/config and GET /api/config/dashboard/{id} are written from the tables by
+// the store's Assemble, in the wire form (store/wire.go): an Admin only dashboard is never sent to a viewer, and a
+// viewer gets the signed-out view (R17).
 
 // UpgradeOutcome is what start-up's upgrade left for the admin to see.
 type UpgradeOutcome struct {
@@ -365,7 +364,7 @@ func tablesReadErr(err error, signedIn bool) *apiError {
 	return plainAPIError(http.StatusInternalServerError, words, err)
 }
 
-// picturesPrefix is where HOPS serves the admin's own pictures, each named by its fingerprint (design §4.6): a
+// picturesPrefix is where HOPS serves the admin's own pictures, each named by its fingerprint: a
 // replaced picture has a new address, so no cache can show the old one as the new.
 const picturesPrefix = "/pictures/"
 

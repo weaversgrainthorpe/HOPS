@@ -5,10 +5,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 )
 
-// HOPS 2 app-wide settings that HOPS 3 does not use (configdoc.V2Globals):
-// told to the user, never dropped silently. An import lists them with the things not carried over (the start-up
-// upgrade's list is the store's).
-
 // The Import dialog's three groups of lines, by what each needs from the admin (review 3.6c list r9, R9-1; the
 // page's importProblems, importNotes and importNothingToDo): Check these (something didn't come across or needs the
 // admin), You may want to look at (changed, nothing lost) and Nothing to do (kept, nothing you see changed).

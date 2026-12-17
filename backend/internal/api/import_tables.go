@@ -15,8 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The import on the tables (phase 3.9 b7): POST /api/config/import answers from the tables when they hold the
-// dashboards, through converters.Preview (preview=true: reads only, writes nothing, takes no backup) and
+// The import: POST /api/config/import answers from the tables, through converters.Preview (preview=true: reads only, writes nothing, takes no backup) and
 // converters.Import (the admin's choices, in one transaction, after the backup before a change: tablesChange). The
 // answer keeps the shape the Import dialog reads (importResult.ts); its lines are worded here, from the reader's side.
 

@@ -8,8 +8,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The factory reset on the tables (phase 3.9 b10; USER_GUIDE "Factory reset"): POST /api/config/reset answers from
-// store.BackupService.FactoryReset when the tables hold the dashboards. Refused while any dashboard is being edited
+// The factory reset (USER_GUIDE "Factory reset"): POST /api/config/reset answers from
+// store.BackupService.FactoryReset. Refused while any dashboard is being edited
 // (anyEditLeaseRefusal, naming it from the tables), before anything is done; then the pinned safety backup, and if it
 // can't be made nothing is reset; then every dashboard goes and Sample 3.2 and Admin tools 3.2 come back. Over a
 // damaged database a copy of it is kept aside instead of the backup, and once the reset is done HOPS makes new

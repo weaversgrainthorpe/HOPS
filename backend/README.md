@@ -8,7 +8,7 @@ UI, which is built into it. Its version is the one in the `VERSION` file at the 
 
 - **Language**: Go (the version in `go.mod`)
 - **HTTP**: the standard library's `net/http`, no framework
-- **Database**: SQLite through `modernc.org/sqlite` (pure Go, no CGO), in WAL mode with foreign keys on
+- **Database**: SQLite through `modernc.org/sqlite` (pure Go, no CGO), in WAL mode where the disk allows it, with foreign keys on
 - **Sign-in**: one admin password (bcrypt), an HttpOnly session cookie, and a CSRF token sent back on every change
 - **Logging**: `log/slog`; how much HOPS writes is a setting (Settings › Global settings, "How much HOPS writes to
   its log"), and the latest lines are on Settings › Logs

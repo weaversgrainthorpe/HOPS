@@ -25,12 +25,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Settings › Backups on the backups table (the data rework, phase 3.6a; design §2.8, §4.5). Once the tables
-// hold the data, the list, Create backup, pin, Delete, the download archive, Add a backup from a
-// file, Clean up now and the leftovers are answered by store.BackupService, on hops.db and its backups
-// folder. HOPS backs the tables up when it starts, before each change to them (gate), and cleans up after
-// each backup and once a day. Restoring a backup (since 3.6b) and Check database (since 3.6d: db_check_tables.go)
-// are the store's too.
+// Settings › Backups on the backups table: the list, Create backup, pin, Delete, the download archive, Add a backup
+// from a file, Clean up now and the leftovers are answered by store.BackupService, on hops.db and its backups folder.
+// HOPS backs the tables up when it starts, before each change to them (gate), and cleans up after each backup and
+// once a day. Restoring a backup and Check database (db_check_tables.go) are the store's too.
 
 // startBackups takes the data folder's backup service (the one start-up used, so what its backups couldn't do
 // is shown) and ties it to Number of backups kept.

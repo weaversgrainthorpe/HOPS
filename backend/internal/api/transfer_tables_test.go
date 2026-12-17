@@ -12,8 +12,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The data rework, phase 3.3: Move to, Copy to and their Undo write both dashboards' rows in ONE transaction
-// (design §4.3), with today's checks: both revisions, both edit leases, the target still there.
+// Move to, Copy to and their Undo write both dashboards' rows in ONE transaction, with today's checks: both revisions, both edit leases, the target still there.
 
 func link(id, name string, x, y int) *store.Item {
 	return &store.Item{ID: id, Kind: store.KindLink, Name: name, Placement: &store.Placement{X: x, Y: y},

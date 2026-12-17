@@ -15,8 +15,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
-// The start-up upgrade (data rework phase 3.1; design §5.2): before HOPS serves anything, store.Upgrade
-// converts old data to the new tables, after the safety backup, all or nothing. Every way it can end is
+// The start-up upgrade: before HOPS serves anything, store.Upgrade converts older data to the tables, after the safety backup, all or nothing. Every way it can end is
 // said: a refusal or failure on the start-up page (with whether the safety backup holds a copy, and what to
 // do), anything that went wrong after a committed conversion as a notice the admin sees after signing in.
 // Never only a log line.

@@ -19,11 +19,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Saving dashboards to the new tables (the data rework, phase 3.2a; design §4.3). Every write of a whole dashboard goes to the store, in ONE transaction each: Save (PUT
-// /api/dashboards/{id}, the design §4.1 tree only, with the dashboard's own settings in it), create, duplicate,
-// delete (one or several) and reorder; the dashboard's own settings and the edit lease are read from the
-// tables. Decision 4's drops are made at Save and said back. The old code never writes dashboards while the
-// tables hold them (oldDocWriteRefused). Move to, Copy to and their Undo (phase 3.3) are in transfer_tables.go.
+// Saving dashboards to the tables. Every write of a whole dashboard goes to the store, in ONE transaction each: Save
+// (PUT /api/dashboards/{id}, the wire tree only, with the dashboard's own settings in it), create, duplicate, delete
+// (one or several) and reorder; the dashboard's own settings and the edit lease are read from the tables. What a save
+// drops (a hidden setting, say) is said back. Move to, Copy to and their Undo are in transfer_tables.go.
 
 // tablesRefusal is a store error as the answer: a refusal says which part and why, a stale save is the
 // conflict, a dashboard that is gone is the 404, anything else a plain failure. Nothing was changed in any case.
@@ -82,7 +81,7 @@ func sentence(s string) string {
 	return s
 }
 
-// wireRequest is PUT /api/dashboards/{id}'s body: the design §4.1 tree, at the wire's format number, made from the
+// wireRequest is PUT /api/dashboards/{id}'s body: the wire tree (store.Dashboard), at the wire's format number, made from the
 // stored revision `revision`.
 type wireRequest struct {
 	Format    any             `json:"format"`
@@ -176,7 +175,7 @@ func (r *Router) saveDashboardInTables(w http.ResponseWriter, req *http.Request,
 	writeJSON(w, resp)
 }
 
-// decodeWireDashboard reads the §4.1 tree, refusing anything not in the model by name (design §4.3 step 1) and a
+// decodeWireDashboard reads the wire tree, refusing anything not in the model by name, before any other check, and a
 // dashboard taken from the signed-out view. id is the dashboard the request names (its address's, or its side's), for
 // the log lines (review R17-2); empty (save as new), the id the tree itself gives.
 func decodeWireDashboard(raw json.RawMessage, id string) (*store.Dashboard, *apiError) {
