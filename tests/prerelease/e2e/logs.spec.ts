@@ -59,7 +59,8 @@ test.describe('Settings › Logs', () => {
 		await expect(logList(page).locator('li.lvl-info').first()).toBeVisible();
 		await page.getByLabel('Level').selectOption('warn');
 		await expect(logList(page).locator('li.lvl-info')).toHaveCount(0);
-		await expect(page.getByText(/the level filter( \(Warnings and errors\))? hides \d+ (lower-level )?lines?/i)).toBeVisible();
+		// The count is in the one number style: "1,130" once a thousand or more are hidden (a long run's buffer).
+		await expect(page.getByText(/the level filter( \(Warnings and errors\))? hides \d{1,3}(,\d{3})* (lower-level )?lines?/i)).toBeVisible();
 		await page.getByLabel('Level').selectOption('debug');
 		await expect(logList(page).locator('li.lvl-info').first()).toBeVisible();
 
