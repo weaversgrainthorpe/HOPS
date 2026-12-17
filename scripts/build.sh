@@ -3,12 +3,43 @@ set -e
 
 source "$(dirname "$0")/lib/node.sh" || exit 1
 
+# --offline (the upgrade proof's candidate build, tests/prerelease/upgrade/build-new.sh): build with no network.
+# npm install is skipped and the frontend's node_modules must already match package-lock.json exactly (it stops,
+# saying so, if they don't); Go uses only its local module cache (GOPROXY=off: a missing module stops the build).
+# Without it (every release build), nothing changes: npm install runs as before.
+OFFLINE=0
+case "${1:-}" in
+  "") ;;
+  --offline) OFFLINE=1 ;;
+  *) echo "usage: $0 [--offline]" >&2; exit 2 ;;
+esac
+
 echo "Building HOPS..."
 
 # Build frontend
 echo "Building frontend..."
 cd frontend
-npm install
+if [[ $OFFLINE == 1 ]]; then
+  export GOPROXY=off
+  echo "Offline: using the node_modules already in frontend/ (no npm install)"
+  node -e '
+const fs = require("fs");
+const need = JSON.parse(fs.readFileSync("package-lock.json", "utf8")).packages;
+let have;
+try { have = JSON.parse(fs.readFileSync("node_modules/.package-lock.json", "utf8")).packages; }
+catch (e) { console.error("✗ frontend/node_modules is missing or was never installed (" + e.message + "). Run npm ci in frontend/ (it needs the network), then build again."); process.exit(1); }
+const bad = [];
+for (const [k, v] of Object.entries(need)) {
+  if (!k) continue;
+  if (!have[k]) { if (!v.optional) bad.push(k + " is not installed"); continue; }
+  if (have[k].version !== v.version) bad.push(k + " is " + have[k].version + ", package-lock.json wants " + v.version);
+}
+for (const k of Object.keys(have)) if (!need[k]) bad.push(k + " is installed but not in package-lock.json");
+if (bad.length) { console.error("✗ frontend/node_modules does not match package-lock.json (" + bad.length + "):\n  " + bad.slice(0, 20).join("\n  ") + "\nRun npm ci in frontend/ (it needs the network), then build again."); process.exit(1); }
+' || exit 1
+else
+  npm install
+fi
 npm run build
 cd ..
 
