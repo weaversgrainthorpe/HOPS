@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -48,6 +49,29 @@ func TestStartUpBackupChoice(t *testing.T) {
 		}
 		if made := backupsMade(t, backups); made[store.BackupBeforeUpgrade] != 1 || made[store.BackupStartup] != 0 {
 			t.Fatalf("backups %v, want only the one safety backup", made)
+		}
+	})
+	// f1 ruling 3: a start whose upgrade uses again the safety backup a stopped earlier try made makes no start-up
+	// backup beside it either: one upgrade start, one backup.
+	t.Run("after an upgrade that uses a stopped try's safety backup again, that backup is the start's", func(t *testing.T) {
+		path := olderData(t, "")
+		dir := filepath.Dir(path)
+		db, err := sqlitefile.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, existing, err := store.OldSafetyBackup(db, path, upgradeReason("3.2.0")); err != nil || existing {
+			t.Fatalf("the stopped try's safety backup: existing %v, %v", existing, err)
+		}
+		_ = db.Close()
+		before := safetyBackups(t, dir)
+		st := runStart(t, dir, "3.2.0")
+		if after := safetyBackups(t, dir); len(after) != len(before) {
+			t.Fatalf("safety backups %v, then %v: the stopped try's wasn't used again", before, after)
+		}
+		backups := store.SharedBackups(st.Store, dir)
+		if got := chooseStartBackup(false, backups); got != startBackupUpgrade {
+			t.Fatalf("got %v, want the safety backup used again to stand for the start's", got)
 		}
 	})
 	t.Run("Restart HOPS makes none, even after an upgrade", func(t *testing.T) {

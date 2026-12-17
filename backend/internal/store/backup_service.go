@@ -171,8 +171,8 @@ func (s *BackupService) MadeSinceStart(reason string) bool {
 }
 
 // NoteSafetyBackupOfOlderData records that the safety backup of older data before its upgrade (OldSafetyBackup, made
-// before the service can read the data) was made at this start, so it is the start's backup (MadeSinceStart): one
-// upgrade makes one.
+// before the service can read the data) was made at this start, or a stopped earlier try's was used again, so it is
+// the start's backup (MadeSinceStart): one upgrade start makes one.
 func (s *BackupService) NoteSafetyBackupOfOlderData() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
