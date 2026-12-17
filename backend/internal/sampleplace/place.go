@@ -72,7 +72,7 @@ func joinAnd(parts []string, last string) string {
 }
 
 // SampleTaken is what the data already has that the sample's dashboards must not repeat: names (any case),
-// addresses, ids (dashboards', tabs' and items', one set) and the highest dashboard order.
+// addresses (exactly, letter case included), ids (dashboards', tabs' and items', one set) and the highest dashboard order.
 type SampleTaken struct {
 	names, paths map[string]bool
 	IDs          map[string]bool
@@ -90,14 +90,15 @@ func (t *SampleTaken) AddDashboard(name, path string) {
 	t.paths[pathKey(path)] = true
 }
 
-// Taken reports whether name (any case) and path are already taken in t.
+// Taken reports whether name (any case) and path (exactly) are already taken in t.
 func (t *SampleTaken) Taken(name, path string) (nameTaken, pathTaken bool) {
 	return t.names[strings.ToLower(strings.TrimSpace(name))], t.paths[pathKey(path)]
 }
 
 // place is the name and address a dashboard called name at path takes beside what t holds, and records them as
-// taken (the one clash rule, which PlaceSample and the store's import both use): a name or address already used (any
-// case), or an address HOPS's own pages use (configdoc.HOPSPageOf), takes the next free pair, "<name> (2)" and "<path>-2", then "<name> (3)" and "<path>-3", and so on.
+// taken (the one clash rule, which PlaceSample and the store's import both use): a name already used (any case), an
+// address already used (exactly, letter case included, as released 3.1.0 and the save's clash check compare it), or an
+// address HOPS's own pages use (configdoc.HOPSPageOf), takes the next free pair, "<name> (2)" and "<path>-2", then "<name> (3)" and "<path>-3", and so on.
 // When the address is under one of HOPS's own pages, the number goes on its first part ("/admin/x" -> "/admin-2/x"):
 // on the end it would still be under that page (phase 3.9 b12w, as the old import did).
 func (t *SampleTaken) place(name, path string) (string, string, error) {
@@ -150,14 +151,15 @@ func (t *SampleTaken) FreeAddress(path string) (string, error) {
 	return p, nil
 }
 
-// addressTaken: a dashboard already has address p (any case), or it is one of HOPS's own pages.
+// addressTaken: a dashboard already has address p (exactly, letter case included), or it is one of HOPS's own pages
+// (HOPSPageOf, in any case).
 func (t *SampleTaken) addressTaken(p string) bool {
 	return t.paths[pathKey(p)] || configdoc.HOPSPageOf(p) != ""
 }
 
 // PlaceSample places every dashboard of sample beside what taken holds (changing sample's dashboards in place)
 // and returns them, with their names (the one rule for the 3.2 sample's one-time add, owner 2026-11-20):
-//   - a name or address already used (any case) takes the next free one: "<name> (2)" and "<path>-2" (then
+//   - a name already used (any case) or an address already used (exactly) takes the next free one: "<name> (2)" and "<path>-2" (then
 //     "<name> (3)" and "<path>-3", and so on); the shipped names already carry "3.2" (owner, 2026-12-09: always
 //     "Sample 3.2" and "Admin tools 3.2");
 //   - ids already used get a "-2" (then "-3" ...) on every id of that dashboard;
@@ -213,8 +215,10 @@ func numberedPath(path string, i int) string {
 	return out
 }
 
+// pathKey is the form an address is compared in: with one leading "/", its letter case kept (as the database's
+// UNIQUE address and the save's clash check compare it).
 func pathKey(p string) string {
-	return strings.ToLower("/" + strings.TrimLeft(strings.TrimSpace(p), "/"))
+	return "/" + strings.TrimLeft(strings.TrimSpace(p), "/")
 }
 
 // collectIDs adds every dashboard, tab, tile and folder id of doc to ids.

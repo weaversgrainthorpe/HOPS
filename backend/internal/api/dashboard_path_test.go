@@ -186,6 +186,38 @@ func TestTheNextFreeAddressIsAsReleased(t *testing.T) {
 	}
 }
 
+// The owner's ruling on f2: the next free address compares addresses exactly, letter case included, as released
+// 3.1.0 did and as the save's clash check does. Beside /Lab, Discovery's new dashboard "Lab" is at /lab; beside
+// /lab, the next is /lab-2. Duplicate beside /Home-Copy makes /home-copy.
+func TestTheNextFreeAddressIsCaseExact(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	for _, made := range []map[string]any{{"name": "Lab upper", "path": "/Lab"}, {"name": "Copy upper", "path": "/Home-Copy"}} {
+		if code, body := send(t, h, http.MethodPost, "/api/dashboards", made, session, csrf); code != http.StatusOK {
+			t.Fatalf("create %v: %d %v", made, code, body)
+		}
+	}
+	if paths := storedPaths(t, r); !paths["/Lab"] || !paths["/Home-Copy"] {
+		t.Fatalf("stored paths %v, want /Lab and /Home-Copy kept as typed", paths)
+	}
+	add := func(want string) {
+		t.Helper()
+		ids := latestRows(t, r, store.NewResult{Name: "Thing " + want, URL: "http://192.0.2.5" + want + "/"})
+		code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(map[string]any{"newDashboard": map[string]any{"name": "Lab"},
+			"newTab": map[string]any{"name": "Found"}}, ids[0]), session, csrf)
+		if code != http.StatusOK || body["dashboardPath"] != want {
+			t.Fatalf("a new dashboard \"Lab\": %d %v, want %s", code, body, want)
+		}
+	}
+	add("/lab")
+	add("/lab-2")
+	code, body := send(t, h, http.MethodPost, "/api/dashboards/d1/duplicate", nil, session, csrf)
+	if code != http.StatusOK || body["path"] != "/home-copy" {
+		t.Fatalf("duplicate beside /Home-Copy: %d %v, want /home-copy", code, body)
+	}
+}
+
 // Importing a dashboard whose path is a HOPS page renames it to the next free path and says so;
 // the same path written directly (PUT) is still refused. On the tables (phase 3.9 b12w).
 func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
