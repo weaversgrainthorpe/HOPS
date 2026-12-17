@@ -25,6 +25,16 @@ background picker and message in HOPS look and read the same.
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
   be used.
+- **The backups your older HOPS made lose your old admin password and
+  sign-ins.** The upgrade removes them from the older version's own backups
+  in the backups folder, so no backup can be used to sign in; everything
+  else in them is kept, and the report says so. One it couldn't clean is
+  named in the report, with how to delete it.
+- **Going back to an older version needs no other program.** `hops reset-password`
+  now also works on data an older version left (2.2.1, 3.0 or 3.1, such as
+  the copy put back to go back): it gives a temporary password and the user
+  name that version asks for, and changes nothing else, so that version
+  opens it (see the [Installation & Deployment Guide](DEPLOY.md#rolling-back-from-32-to-310)).
 - **Your earlier Discovery scans are cleared,** because HOPS 3.2 keeps only
   your latest scan or file check. Your detectors, and the tiles you added
   from scans, are unchanged, and the upgrade's report says so. To see

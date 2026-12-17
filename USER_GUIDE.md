@@ -4415,7 +4415,10 @@ program with `reset-password`:
 
 It finds the data folder itself (next to the program, a running HOPS, a
 service, or where the installer puts it), prints `Data folder:` and the
-folder, then a temporary password, and signs out every browser. Run as root, it does the change as the user that owns the
+folder, then a temporary password, and signs out every browser. On data an
+older version left (2.2.1, 3.0 or 3.1, such as a copy put back to go back
+to that version), it also prints the user name that version asks for, and
+changes nothing else. Run as root, it does the change as the user that owns the
 database. Sign in with the temporary password and HOPS asks you to **Set a
 new password**, as on first sign-in. HOPS can keep running while you do
 this.
@@ -4443,9 +4446,10 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   sign-ins and the admin password out, so a copy of HOPS's data can't be
   used to sign in. Restoring a backup asks for a new admin password and
   signs everyone out.
-- Upgrading to 3.2 signs everyone out once, so sign-ins kept in backups
-  made by older versions can't be used. Once you sign in again, the
-  upgrade's report says so.
+- Upgrading to 3.2 signs everyone out once, and removes the admin password
+  and sign-ins from the backups older versions made in HOPS's backups
+  folder, so none of them can be used to sign in. Once you sign in again,
+  the upgrade's report says so.
 
 HOPS has one admin account. There are no other user accounts or roles:
 anyone who can reach HOPS can view every dashboard. Changing anything, and

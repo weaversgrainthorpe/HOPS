@@ -416,7 +416,11 @@ itself: next to the program, the `--data` of a running HOPS (Linux and
 macOS), a systemd unit (with any `systemctl edit` override) or NSSM
 service that runs HOPS, then `/var/lib/hops` and `/app/data`. If it finds
 exactly one, it prints `Data folder:`, the folder and how it found it, then
-a temporary password, and signs out every browser. If it finds several or
+a temporary password, and signs out every browser. On data an older version
+left (2.2.1, 3.0 or 3.1, such as a copy put back to go back to that
+version), it also prints the user name that version asks for, and changes
+nothing else, so that version still opens it; this HOPS upgrades it when it
+starts. If it finds several or
 none, or there is a folder it isn't allowed to look inside (run it with
 `sudo` then), it changes nothing and lists what it found and where it
 looked; then give the folder with `hops reset-password --data <folder>`.
@@ -728,15 +732,14 @@ restore the copy taken before the upgrade (step 3 below). To go back:
    `hops.db-shm` if they are there.
 4. Move `backups/unpacked-hops-backup-<date>_pre-upgrade-to-3.2.0.db` into the
    data folder as `hops.db`.
-5. Put the 3.1.0 program in place of the 3.2 one, but don't start it yet.
-   A 3.2 backup never holds the admin password, so give it one with
-   3.1.0's own command: run `hops reset-password` (on Linux, for example,
-   `sudo /opt/hops/hops reset-password`; see [Command-line
+5. A 3.2 backup never holds the admin password, so give the copy one: with
+   the 3.2 program still in place, run `hops reset-password` (on Linux, for
+   example, `sudo /opt/hops/hops reset-password`; see [Command-line
    options](#command-line-options)) and note the user name and temporary
-   password it prints. (The 3.2 program refuses this copy: its data is
-   3.1's.)
-6. Start 3.1.0 and sign in with them; HOPS asks you to choose a new
-   password.
+   password it prints. It changes nothing else: the copy stays as 3.1 left
+   it.
+6. Put the 3.1.0 program in place of the 3.2 one, start it, and sign in
+   with them; HOPS asks you to choose a new password.
 
 Changes made under 3.2 are not carried back. Don't restore this backup from
 the 3.2 Backups page: 3.2 would simply convert it again on its next start.
@@ -825,10 +828,14 @@ show empty or broken dashboards). To go back:
    `backups/unpacked-hops-backup-<date>_pre-upgrade-to-<version>.db` into
    the data folder as `hops.db`; otherwise (made by 3.0 or 3.1) copy
    `backups/hops-backup-<date>_pre-v3-migration.db` to `hops.db`.
-5. A copy made by 3.2 or later holds no admin password: still with the 3.x
-   program, run `hops reset-password` (see [Command-line options](#command-line-options)) and note the temporary password it prints.
-6. Put the v2.2.1 program in place of the 3.x one and start it, and sign in
-   with that password.
+5. Give the copy an admin password: a copy made by 3.2 or later holds
+   none, and neither does a 3.0 or 3.1 copy once 3.2 has started on your
+   data. Still with the 3.x program, run `hops reset-password` (see
+   [Command-line options](#command-line-options)) and note the user name
+   and temporary password it prints. It changes nothing else: the copy
+   stays as 2.2.1 left it.
+6. Put the v2.2.1 program in place of the 3.x one, start it, and sign in
+   with them; HOPS asks you to choose a new password.
 
 Changes made under 3.x are not carried back. Don't restore this backup from
 the 3.x Backups page: 3.x would simply convert it again on its next start.
@@ -1041,23 +1048,16 @@ run as the `hops` user); with your own setup, use your program, your
    (`sudo -u hops mv /var/lib/hops/backups/unpacked-<its name>.db /var/lib/hops/hops.db`),
    or copy a `.db` one, so the backup stays in the list
    (`sudo -u hops cp /var/lib/hops/backups/<its name>.db /var/lib/hops/hops.db`).
-5. Give HOPS an admin password:
-   - **A `.db.gz` backup** holds no admin password. Run
-     `sudo /opt/hops/hops reset-password` (see [Command-line
-     options](#command-line-options)) and note the temporary password it
-     prints. If it says instead that *this data folder is from an older HOPS
-     and hasn't been upgraded yet* (a backup HOPS made before upgrading
-     older data, named `…_pre-upgrade-to-<version>.db.gz`), start HOPS once
-     (`sudo systemctl start hops`) so it upgrades the data, wait until its
-     page opens, stop it again, then run `hops reset-password` again.
-   - **A `.db` backup, from 3.1 or older,** still holds the admin password
-     it was made with. Skip this step: HOPS upgrades the data when it
-     starts. If you don't know that password, start HOPS once so it
-     upgrades the data, wait until its page opens, stop it, then run
-     `sudo /opt/hops/hops reset-password` and note the temporary password.
+5. A backup holds no admin password (3.2 removes it from the `.db` ones
+   older versions made when it upgrades your data), so give it one: run
+   `sudo /opt/hops/hops reset-password` (see [Command-line
+   options](#command-line-options)) and note the temporary password it
+   prints. For a backup in an older version's form (a `.db` one, or one
+   named `…_pre-upgrade-to-<version>.db.gz`) it prints a user name too, which
+   only that older version asks for; HOPS upgrades the data when it starts,
+   and the temporary password still works.
 6. Start HOPS (`sudo systemctl start hops`) and sign in with the temporary
-   password, or the `.db` backup's own; with the temporary one, HOPS asks
-   you to choose a new one.
+   password; HOPS asks you to choose a new one.
 
 With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
 the password `admin`, so keep the files you moved aside until you're sure.
