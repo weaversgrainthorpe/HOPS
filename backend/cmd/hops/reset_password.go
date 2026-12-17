@@ -192,23 +192,43 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 		return 1
 	}
 
-	temp, err := store.ResetAdminPassword(context.Background(), db)
+	reset, err := store.ResetAdminPassword(context.Background(), db)
 	if err != nil {
-		var older *store.ResetNeedsUpgrade
 		switch {
 		case errors.Is(err, auth.ErrNoUser):
 			fmt.Fprintf(stderr, "the database in %s has no admin, so nothing was changed.\n", dataDir)
-		case errors.As(err, &older):
-			fmt.Fprintln(stderr, older.Error()+".")
 		default:
 			fmt.Fprintf(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
 		}
 		return 1
 	}
 
-	fmt.Fprintf(stdout, "Temporary password: %s\n\nSign in with this password, then choose a new one.\nEvery browser has been signed out.\n", temp)
+	if reset.OldForm == "" {
+		fmt.Fprintf(stdout, "Temporary password: %s\n\nSign in with this password, then choose a new one.\nEvery browser has been signed out.\n", reset.Temp)
+	} else {
+		// Data a released older HOPS left (owner, 2026-12-17): that HOPS's sign-in asks for the user name too, and
+		// the folder is still its, untouched but for the password.
+		older := olderHOPS(reset.OldForm)
+		fmt.Fprintf(stdout, "User name: %s\nTemporary password: %s\n\n"+
+			"Sign in with this temporary password (%s also asks for the user name), then choose a new password when HOPS asks.\n"+
+			"Every browser has been signed out.\n"+
+			"Nothing else in this data folder was changed: it is still as %s left it. "+
+			"You can start that HOPS on it, or this HOPS, which upgrades it as it starts.\n",
+			reset.Username, reset.Temp, older, older)
+	}
 	slog.Info("admin password reset from the command line; every session ended", "component", "auth", "data_dir", dataDir)
 	return 0
+}
+
+// olderHOPS names, for the admin, the HOPS that keeps its data in the older form form.
+func olderHOPS(form store.OldForm) string {
+	switch form {
+	case store.OldHOPS2:
+		return "HOPS 2"
+	case store.OldHOPS3:
+		return "HOPS 3.0 or 3.1"
+	}
+	return "the older HOPS it came from"
 }
 
 // runAsOwner makes sure the database can be changed by this process and

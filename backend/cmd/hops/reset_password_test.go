@@ -114,10 +114,10 @@ func TestResetPasswordThenSignInWithTheTemporaryPassword(t *testing.T) {
 	}
 }
 
-// Data an older HOPS left, not yet upgraded: refused in plain words, as the command's other refusals are, and
-// nothing in the database changes.
-func TestResetPasswordOnOlderDataRefusesAndChangesNothing(t *testing.T) {
-	dbPath := olderData(t, "")
+// Data in a form no release made (a 3.2 development build's document, R22) is refused, and nothing in the database
+// changes. (Data a released older HOPS left is reset in its own form: reset_password_older_test.go.)
+func TestResetPasswordOnAFormNoReleaseMadeRefusesAndChangesNothing(t *testing.T) {
+	dbPath := olderData(t, `{"schemaVersion":3,"layoutVersion":3,"dashboards":[]}`)
 	dir := filepath.Dir(dbPath)
 	before, err := os.ReadFile(dbPath)
 	if err != nil {
@@ -127,9 +127,8 @@ func TestResetPasswordOnOlderDataRefusesAndChangesNothing(t *testing.T) {
 	if code := runResetPassword(dir, nil, &out, &errb); code != 1 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	want := (&store.ResetNeedsUpgrade{}).Error() + ".\n"
-	if errb.String() != want {
-		t.Fatalf("stderr %q, want %q", errb.String(), want)
+	if !strings.Contains(errb.String(), "Nothing was changed.") {
+		t.Fatalf("stderr %q", errb.String())
 	}
 	if out.Len() != 0 {
 		t.Errorf("stdout %q", out.String())
@@ -139,7 +138,7 @@ func TestResetPasswordOnOlderDataRefusesAndChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(before, after) {
-		t.Fatal("the older data changed")
+		t.Fatal("the data changed")
 	}
 }
 

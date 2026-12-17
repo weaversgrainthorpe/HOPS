@@ -531,7 +531,8 @@ func TestSignIns_ResetAdminPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	temp, err := ResetAdminPassword(context.Background(), db)
+	reset, err := ResetAdminPassword(context.Background(), db)
+	temp := reset.Temp
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -596,7 +597,8 @@ func TestSignIns_ResetMakesTheAdminOfABackupPutBackByHand(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM admin"); err != nil {
 		t.Fatal(err)
 	}
-	temp, err := ResetAdminPassword(ctx, db)
+	reset, err := ResetAdminPassword(ctx, db)
+	temp := reset.Temp
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,28 +609,6 @@ func TestSignIns_ResetMakesTheAdminOfABackupPutBackByHand(t *testing.T) {
 	res, err := NewSignIns(db).Login(temp, 24)
 	if err != nil || !res.MustChangePassword {
 		t.Fatalf("the temporary password: %+v %v", res, err)
-	}
-}
-
-// Old-form data (an upgrade not yet run) is refused in plain words, unchanged: the upgrade carries the old
-// password to the admin row, so the reset is run after HOPS has started once on it.
-func TestSignIns_ResetRefusesOldFormData(t *testing.T) {
-	db := oldDB(t, "v3.1.0", `INSERT INTO users (id, username, password_hash) VALUES (1, 'keeper', 'h1')`,
-		`INSERT INTO config (id, data) VALUES (1, '{"schemaVersion":3,"layoutVersion":2,"dashboards":[]}')`)
-	_, err := ResetAdminPassword(context.Background(), db)
-	var old *ResetNeedsUpgrade
-	if !errors.As(err, &old) {
-		t.Fatalf("err = %v, want ResetNeedsUpgrade", err)
-	}
-	const want = "this data folder is from an older HOPS and hasn't been upgraded yet, so nothing was changed. " +
-		"Start HOPS once on this data folder so it can upgrade it (your admin password comes with it), then run " +
-		"hops reset-password again"
-	if err.Error() != want {
-		t.Fatalf("words:\n%s\nwant:\n%s", err.Error(), want)
-	}
-	var hash string
-	if err := db.QueryRow(`SELECT password_hash FROM users WHERE id = 1`).Scan(&hash); err != nil || hash != "h1" {
-		t.Fatalf("the old password was changed: %q %v", hash, err)
 	}
 }
 
@@ -782,7 +762,8 @@ func TestSignIns_LoginSignsInTheOneAdminWhateverItsName(t *testing.T) {
 // The temporary password the reset prints always signs in, and asks for a new one.
 func TestSignIns_ResetPasswordSignsInWithTheTemporaryPassword(t *testing.T) {
 	db := signInDB(t)
-	temp, err := ResetAdminPassword(context.Background(), db)
+	reset, err := ResetAdminPassword(context.Background(), db)
+	temp := reset.Temp
 	if err != nil {
 		t.Fatal(err)
 	}

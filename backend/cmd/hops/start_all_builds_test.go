@@ -58,13 +58,20 @@ func released310Data(t *testing.T) string {
 // released310 is released310Data holding the dashboards document doc.
 func released310(t *testing.T, doc string) string {
 	t.Helper()
+	return releasedData(t, "v3.1.0", doc)
+}
+
+// releasedData is a data folder as the release (v2.2.1, v3.0.1 or v3.1.0) left it, its tables and seeds the store's
+// fixtures for it, holding the dashboards document doc. It returns the folder.
+func releasedData(t *testing.T, release, doc string) string {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := sqlitefile.Open(store.LiveDBPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, name := range []string{"v3.1.0.sql", "v3.1.0-seeds.sql"} {
+	for _, name := range []string{release + ".sql", release + "-seeds.sql"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "internal", "store", "testdata", "oldtables", name))
 		if err != nil {
 			t.Fatal(err)

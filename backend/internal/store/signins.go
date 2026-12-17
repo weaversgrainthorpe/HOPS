@@ -308,43 +308,48 @@ func (s *SignIns) OtherSignIns(sessionID string) ([]time.Time, error) {
 	return out, nil
 }
 
-// ResetNeedsUpgrade: `hops reset-password` was run on data an older HOPS left, not yet upgraded. The upgrade
-// carries the old admin's password to the admin row, so the reset is run after HOPS has started once on it.
-type ResetNeedsUpgrade struct{ Form string }
-
-// Error is the words the admin reads in the terminal: nothing changed, and what to do.
-func (e *ResetNeedsUpgrade) Error() string {
-	return "this data folder is from an older HOPS and hasn't been upgraded yet, so nothing was changed. " +
-		"Start HOPS once on this data folder so it can upgrade it (your admin password comes with it), then run " +
-		"hops reset-password again"
+// PasswordReset is what `hops reset-password` did: the temporary password, and, for data a released older HOPS left
+// (OldForm set), the user name that HOPS's sign-in asks for (this HOPS's sign-in asks for the password only).
+type PasswordReset struct {
+	Temp     string
+	Username string
+	OldForm  OldForm
 }
 
-// ResetAdminPassword is the forgotten-password recovery (`hops reset-password`) on the new form: it gives the
-// admin a new random temporary password (hashed like any password), requires a new one at the next sign-in, and
-// ends every session, in one transaction. It touches only the database, so it also works while HOPS runs. New-form
-// data with no admin row is a backup put back by hand (a backup holds no admin: Scrub), the steps of which end with
-// this reset (DEPLOY.md › Database problems): the admin is made, named "admin" (as a restore names one). An empty
-// database is auth.ErrNoUser; old-form data is *ResetNeedsUpgrade; a form HOPS doesn't know is FindForm's
-// *UpgradeFailure. Nothing is changed unless it returns the password.
-func ResetAdminPassword(ctx context.Context, db *sql.DB) (temp string, err error) {
+// ResetAdminPassword is the forgotten-password recovery (`hops reset-password`): it gives the admin a new random
+// temporary password (hashed like any password), requires a new one at the next sign-in, and ends every session, in
+// one transaction. It touches only the database, so it also works while HOPS runs.
+//
+// On the new form, new-form data with no admin row is a backup put back by hand (a backup holds no admin: Scrub),
+// the steps of which end with this reset (DEPLOY.md › Database problems): the admin is made, named "admin" (as a
+// restore names one).
+//
+// On data a released older HOPS left (2.x, 3.0, 3.1: an OldForm), it does what those releases' own command did
+// (v3.0.1 and v3.1.0 internal/auth ResetPassword; owner, 2026-12-17, "3.2 sets the password"): the admin's users row
+// takes the password, with must_change_password set, and the sessions go; nothing else is touched and nothing is
+// converted, so the older HOPS can still use the data, and this one upgrades it at its next start. The admin is the
+// first user (auth.TheAdmin), the one rule for every reader of old data.
+//
+// An empty database, or older data with no user, is auth.ErrNoUser; a form HOPS doesn't know (one no release made)
+// is FindForm's *UpgradeFailure. Nothing is changed unless it returns the password.
+func ResetAdminPassword(ctx context.Context, db *sql.DB) (PasswordReset, error) {
 	form, err := FindForm(ctx, db)
 	if err != nil {
-		return "", err
+		return PasswordReset{}, err
 	}
-	switch form {
-	case FormNew:
-	case FormEmpty:
-		return "", auth.ErrNoUser
-	default:
-		return "", &ResetNeedsUpgrade{Form: form}
+	if form == FormEmpty {
+		return PasswordReset{}, auth.ErrNoUser
 	}
-	temp, err = auth.NewTempPassword()
+	temp, err := auth.NewTempPassword()
 	if err != nil {
-		return "", err
+		return PasswordReset{}, err
 	}
 	hash, err := auth.HashNewPassword(temp)
 	if err != nil {
-		return "", err
+		return PasswordReset{}, err
+	}
+	if form != FormNew {
+		return resetOldAdmin(ctx, db, OldForm(form), temp, hash)
 	}
 	err = inTxAs(ctx, db, factsWriteFailed, func(q querier) error {
 		name := auth.FreshAdminName
@@ -361,9 +366,36 @@ func ResetAdminPassword(ctx context.Context, db *sql.DB) (temp string, err error
 		return DeleteAllSessions(ctx, q)
 	})
 	if err != nil {
-		return "", err
+		return PasswordReset{}, err
 	}
-	return temp, nil
+	return PasswordReset{Temp: temp}, nil
+}
+
+// resetOldAdmin is the reset on data in the older form form: the first user's password and must-change mark, and
+// every sign-in ended, as the older release's own command did, in one transaction.
+func resetOldAdmin(ctx context.Context, db *sql.DB, form OldForm, temp, hash string) (PasswordReset, error) {
+	var name string
+	err := inTxAs(ctx, db, factsWriteFailed, func(q querier) error {
+		var id int64
+		err := q.QueryRowContext(ctx, `SELECT id, username `+auth.TheAdmin).Scan(&id, &name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return auth.ErrNoUser
+		}
+		if err != nil {
+			return failure(factsWriteFailed, "reading the admin of the older data", err)
+		}
+		if _, err := q.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?`, hash, id); err != nil {
+			return failure(factsWriteFailed, "setting the temporary password", err)
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM sessions`); err != nil {
+			return failure(factsWriteFailed, "ending every sign-in", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return PasswordReset{}, err
+	}
+	return PasswordReset{Temp: temp, Username: name, OldForm: form}, nil
 }
 
 // serverSecretSize is the length of each of HOPS's own keys; a shorter stored one is refused, never used.

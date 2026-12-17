@@ -467,16 +467,30 @@ func TestStartKeepsTheListing(t *testing.T) {
 	}
 }
 
-// `hops reset-password` changes hops.db's admin row, the one signing in reads: before the first
-// start on older data it refuses, changing nothing; after it, the temporary password signs in.
+// `hops reset-password` changes hops.db's admin row, the one signing in reads: before the first start on older data
+// it sets the password in the older form (owner, 2026-12-17), and that password still signs in once this HOPS has
+// upgraded the data, as its words say; after the first start, a new temporary password signs in.
 func TestResetPasswordChangesTheAdminRowSigningInReads(t *testing.T) {
 	dir := filepath.Dir(olderData(t, fixtureDoc(t, "v2_basic.v31.json")))
 	var out, errb strings.Builder
-	if code := runResetPassword(dir, nil, &out, &errb); code != 1 || !strings.Contains(errb.String(), "hasn't been upgraded yet, so nothing was changed") {
+	if code := runResetPassword(dir, nil, &out, &errb); code != 0 {
 		t.Fatalf("before the first start: exit %d: %s", code, errb.String())
 	}
+	first := temporaryPassword(t, out.String())
 	sw := runStart(t, dir, "3.2.0")
 	_ = sw.Store.Close()
+	if _, ok := signInAt(t, dir, first); !ok {
+		t.Fatal("the temporary password set before the upgrade doesn't sign in after it")
+	}
+	if db, err := sqlitefile.Open(store.LiveDBPath(dir)); err != nil {
+		t.Fatal(err)
+	} else {
+		a, err := store.ReadAdmin(context.Background(), db)
+		_ = db.Close()
+		if err != nil || !a.MustChangePassword {
+			t.Fatalf("after the upgrade, a new password isn't asked for: %+v %v", a, err)
+		}
+	}
 	out.Reset()
 	errb.Reset()
 	if code := runResetPassword(dir, nil, &out, &errb); code != 0 {
