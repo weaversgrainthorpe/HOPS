@@ -7,7 +7,6 @@
 import type { ShowTarget } from '$lib/utils/showIt';
 import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
 import { DISCOVERY_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '$lib/icons/iconManage';
-import { placeLabel, locateTarget, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { manageCategoriesHref } from '$lib/icons/categoryIcon';
 import type { UsePlace } from '$lib/generated/wire';
 import { named } from '$lib/utils/untitled';
@@ -113,30 +112,6 @@ export function iconPlace(u: IconUse, at: number, picture: { icon?: string; icon
 
 function target(u: IconUse, kind: 'tab' | 'folder', id: string, folderIds: string[]): ShowTarget {
 	return { kind, id, folderIds, dashboardId: u.dashboardId, dashboardPath: u.dashboardPath!, dashboardName: u.dashboard, tabId: u.tabId! };
-}
-
-const BG_KIND: Record<BackgroundUse['kind'], string> = { dashboard: 'Dashboard', tab: 'Tab', folder: 'Folder' };
-
-/**
- * One dashboard, tab or folder whose background shows a picture, by name ("Home", "Home › Media",
- * "Home › Media › Services"); the small line says what it is, and when the picture is one of a
- * slideshow's. Each has Locate and Edit… (its background picker, saved straight to its dashboard), the
- * same for all three kinds (Task 48).
- *
- * OLD PAIR (R3.4 review B10): over BackgroundUse, still used by InUseDeleteDialog, removed pictures and Check
- * database; the one list uses pictureBackgroundPlace / backgroundPlaceLabel over UsePlace (usage/places.ts). Carried
- * to the phase that moves removed pictures and Check database to UsePlace: delete this pair then.
- */
-export function backgroundPlace(u: BackgroundUse, at: number): UsagePlace {
-	const t = locateTarget(u);
-	return {
-		key: u.id ? `${u.kind}:${u.dashboardId}:${u.id}` : `${u.kind}#${at}`,
-		kind: u.kind,
-		name: placeLabel(u),
-		path: BG_KIND[u.kind] + (u.slideshow ? ', one of its slideshow backgrounds' : ''),
-		...(t ? { locate: t } : { dashboardPath: u.dashboardPath, dashboardName: u.dashboard }),
-		background: { kind: u.kind, id: u.id, name: placeLabel(u), dashboardId: u.dashboardId, dashboardName: u.dashboard }
-	};
 }
 
 const PLACE_KIND: Record<string, string> = { dashboard: 'Dashboard', tab: 'Tab', folder: 'Folder' };

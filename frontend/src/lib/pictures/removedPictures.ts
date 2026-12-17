@@ -7,9 +7,8 @@
  * page shows it through the shared formatter.
  */
 import type { RemovedPicture, RemovedRecord } from '$lib/utils/api';
-import { iconPlace, backgroundPlace, pictureBackgroundPlace, type UsagePlace } from '$lib/usage/places';
+import { iconPlace, pictureBackgroundPlace, type UsagePlace } from '$lib/usage/places';
 import { formatCount } from '$lib/utils/formatCount';
-import { named } from '$lib/utils/untitled';
 import { downloadName } from '$lib/utils/download';
 import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '$lib/icons/iconManage';
 
@@ -62,14 +61,6 @@ export function nowShows(row: RemovedPicture): string {
 /** Where a removed picture was used, as THE places list shows places (Locate where the place is still there). */
 export function placesOf(row: RemovedPicture): UsagePlace[] {
 	const out: UsagePlace[] = [];
-	(row.iconUses ?? []).forEach((u, i) => {
-		const kind = u.kind as string;
-		if (kind === 'icon-library') {
-			out.push({ key: `icon-library:${u.id ?? i}`, kind: 'icon-library', name: named(u.name), path: 'One of Your icons (removed from Settings › Icons)' });
-		} else {
-			out.push(iconPlace(u, i));
-		}
-	});
 	const today = new Set<string>();
 	(row.uses ?? []).forEach((u, i) => {
 		// The new tables' lists (owner, 2026-12-10): a place still there is today's place, with Locate (and Edit… on a
@@ -87,14 +78,6 @@ export function placesOf(row: RemovedPicture): UsagePlace[] {
 			name: u.place.charAt(0).toUpperCase() + u.place.slice(1),
 			path: u.dashboard ? `On the dashboard "${u.dashboard}", named as it was then` : 'Named as it was then'
 		});
-	});
-	(row.backgroundUses ?? []).forEach((u, i) => {
-		const kind = u.kind as string;
-		if (kind === 'background-list') {
-			out.push({ key: `background-list:${u.id ?? i}`, kind: 'background-list', name: named(u.name), path: 'One of Your backgrounds (removed from Settings › Backgrounds)' });
-		} else {
-			out.push(backgroundPlace(u, i));
-		}
 	});
 	return out;
 }

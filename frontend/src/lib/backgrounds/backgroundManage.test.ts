@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { afterDeleteText, locateTarget, placeLabel, sizeText, backgroundTypeProblem, type BackgroundUse } from './backgroundManage';
+import { afterDeleteText, sizeText, backgroundTypeProblem } from './backgroundManage';
 
 // Rework 3.4: the list of backgrounds is the server's one list (PictureList). Its sorting, Category list, counts and
 // search are the server's (backend/internal/store picture_list_test.go); a row's facts and its missing file are
@@ -7,32 +7,13 @@ import { afterDeleteText, locateTarget, placeLabel, sizeText, backgroundTypeProb
 // the places (store TestTablesBackgrounds), so no place is left showing a picture that can't load.
 
 const base = { dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
-const dash: BackgroundUse = { kind: 'dashboard', id: 'd1', name: 'Home', ...base };
-const tab: BackgroundUse = { kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', ...base };
-const folder: BackgroundUse = {
+const dash = { kind: 'dashboard', id: 'd1', name: 'Home', ...base };
+const tab = { kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', ...base };
+const folder = {
 	kind: 'folder', id: 'f2', name: 'Services', tabId: 't1', tab: 'Media', folderIds: ['f1', 'f2'], folders: ['Outer', 'Services'], ...base
 };
 
 describe('backgroundManage', () => {
-	it('names each place by its path', () => {
-		expect(placeLabel(dash)).toBe('Home');
-		expect(placeLabel(tab)).toBe('Home › Media');
-		expect(placeLabel(folder)).toBe('Home › Media › Outer › Services');
-		expect(placeLabel({ ...folder, folders: ['Services'], folderIds: ['f2'] })).toBe('Home › Media › Services');
-		expect(placeLabel({ ...tab, off: true })).toBe('Home › Media (off)');
-		expect(placeLabel({ ...tab, tab: '' })).toBe('Home › Untitled');
-	});
-
-	it('Locate: a tab switches to it, a folder opens its chain, a dashboard has no target', () => {
-		expect(locateTarget(dash)).toBeNull();
-		expect(locateTarget(tab)).toEqual({
-			kind: 'tab', id: 't1', tabId: 't1', folderIds: [], dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home'
-		});
-		expect(locateTarget(folder)).toEqual({
-			kind: 'folder', id: 'f2', tabId: 't1', folderIds: ['f1', 'f2'], dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home'
-		});
-	});
-
 	it("a delete anyway: what each kind of place shows once it is gone, in its own sentence (R3.4 fifth-builder ruling)", () => {
 		// The delete clears each place (store.DeleteBackground): the choice goes, a slideshow loses the picture.
 		expect(afterDeleteText([dash, tab, folder])).toBe(

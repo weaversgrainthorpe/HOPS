@@ -17,14 +17,14 @@ const rec: RemovedRecord = {
 			why: "The site said this picture isn't there",
 			reason: 'missing',
 			picture: 'icon',
-			iconUses: [{ kind: 'tile', id: 't1', name: 'Plex', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 'tb', tab: 'Media' }]
+			uses: [{ dashboard: 'Home', place: 'tab "Media" › tile "Plex"', now: { kind: 'tile', id: 't1', name: 'Plex', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 'tb', tab: 'Media' } }]
 		},
 		{
 			address: '=HYPERLINK("x")',
 			why: 'Couldn\'t reach the site, "really"',
 			reason: 'unreached',
 			picture: 'background',
-			backgroundUses: [{ kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' }]
+			uses: [{ dashboard: 'Home', place: 'the dashboard', now: { kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' } }]
 		}
 	]
 };
@@ -51,10 +51,9 @@ describe('removed pictures', () => {
 		expect(summaryLine({ ...rec, copiedIcons: 0, removed: 2500 })).toBe('Removed 2,500 pictures. The first 2 are listed here; HOPS lists at most that many for one pass.');
 	});
 
-	it('places: the shared ones, and a removed library picture plainly', () => {
+	it('places: the shared ones, from where it was used', () => {
 		expect(placesOf(rec.rows[0]).map((p) => [p.name, p.path])).toEqual([['Plex', 'Home › Media']]);
-		const lib = placesOf({ address: 'x', picture: 'icon', iconUses: [{ kind: 'icon-library' as never, id: '7', name: 'Old', dashboardId: '', dashboard: '' }] });
-		expect(lib[0]).toMatchObject({ kind: 'icon-library', name: 'Old', path: 'One of Your icons (removed from Settings › Icons)' });
+		expect(placesOf(rec.rows[1]).map((p) => [p.name, p.path])).toEqual([['Home', 'Dashboard']]);
 	});
 
 	// Owner, 2026-12-10: the list keeps Locate (and Edit… on a tile) for every place still there,

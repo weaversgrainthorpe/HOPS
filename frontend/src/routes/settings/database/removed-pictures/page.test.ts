@@ -30,7 +30,7 @@ const rec: RemovedRecord = {
 			why: "The site said this picture isn't there",
 			reason: 'missing',
 			picture: 'icon',
-			iconUses: [{ kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' }]
+			uses: [{ dashboard: 'Home', place: 'the dashboard', now: { kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' } }]
 		}
 	]
 };

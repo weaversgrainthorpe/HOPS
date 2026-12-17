@@ -30,7 +30,7 @@
     id: string;
     /** `Delete "Name"?` */
     title: string;
-    /** Each place that uses it: its line, and where Locate goes (iconPlace / backgroundPlace). */
+    /** Each place that uses it: its line, and where Locate goes (iconPlace / pictureBackgroundPlace). */
     places: Array<{ label: string; usage: UsagePlace }>;
     /** What the places show once it is gone (after "If you delete it: "). */
     afterText: string;

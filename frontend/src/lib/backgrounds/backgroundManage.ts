@@ -3,64 +3,7 @@
  * Check database), kept out of the components so they can be tested on their own. The list itself is the server's
  * (rework 3.4: PictureList); every name here is plain text, nothing is HTML.
  */
-import type { ShowTarget } from '$lib/utils/showIt';
-import { named } from '$lib/utils/untitled';
-
-/** One dashboard, tab or folder whose background shows a picture, as the server reports it. */
-export interface BackgroundUse {
-	kind: 'dashboard' | 'tab' | 'folder';
-	id: string;
-	name: string;
-	dashboardId: string;
-	dashboardPath: string;
-	dashboard: string;
-	tabId?: string;
-	tab?: string;
-	/** A folder's chain from the tab down to the folder itself, outermost first. */
-	folderIds?: string[];
-	folders?: string[];
-	/** Its background is switched off: the picture is kept but not shown. */
-	off?: boolean;
-	/** The picture is one of a slideshow's. */
-	slideshow?: boolean;
-}
-
 const KINDS = ['dashboard', 'tab', 'folder'] as const;
-
-const isStrList = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((s) => typeof s === 'string'));
-
-/** One place a picture is used, as the server sends it (the usage read and a refused delete's 409). */
-export function isUse(u: unknown): u is BackgroundUse {
-	if (!u || typeof u !== 'object') return false;
-	const o = u as Record<string, unknown>;
-	return (
-		typeof o.kind === 'string' &&
-		(KINDS as readonly string[]).includes(o.kind) &&
-		typeof o.id === 'string' &&
-		typeof o.name === 'string' &&
-		typeof o.dashboardId === 'string' &&
-		typeof o.dashboardPath === 'string' &&
-		typeof o.dashboard === 'string' &&
-		isStrList(o.folderIds) &&
-		isStrList(o.folders)
-	);
-}
-
-
-/**
- * A place by name, as the page lists it: "Home", "Home › Media", "Home › Media › Services"
- * (a nested folder names each folder on the way). A switched-off background says so.
- *
- * OLD PAIR (R3.4 review B10): over BackgroundUse, still used by InUseDeleteDialog, removed pictures and Check
- * database; the one list uses pictureBackgroundPlace / backgroundPlaceLabel over UsePlace (usage/places.ts). Carried
- * to the phase that moves removed pictures and Check database to UsePlace: delete this pair then.
- */
-export function placeLabel(u: BackgroundUse): string {
-	const parts = [named(u.dashboard)];
-	if (u.kind !== 'dashboard') parts.push(named(u.tab));
-	if (u.kind === 'folder') parts.push(...(u.folders && u.folders.length ? u.folders : [u.name]).map(named));
-	return parts.join(' › ') + (u.off ? ' (off)' : '');
-}
 
 function count(n: number, word: string): string {
 	return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -87,21 +30,6 @@ function usageCounts(uses: readonly { kind: string }[]): string {
  */
 export function usedByLine<U extends { kind: string }>(uses: readonly U[]): string {
 	return uses.length === 0 ? 'not used' : `used by ${usageCounts(uses)}`;
-}
-
-/**
- * Where Locate goes: a tab switches to it; a folder opens its chain and is marked (the reports' Locate,
- * showOnDashboard). A dashboard has no tab or folder to show: null, and the caller opens the dashboard.
- *
- * OLD PAIR (R3.4 review B10): over BackgroundUse, still used by InUseDeleteDialog, removed pictures and Check
- * database; the one list uses pictureBackgroundPlace / backgroundPlaceLabel over UsePlace (usage/places.ts). Carried
- * to the phase that moves removed pictures and Check database to UsePlace: delete this pair then.
- */
-export function locateTarget(u: BackgroundUse): ShowTarget | null {
-	if (u.kind === 'dashboard' || !u.tabId) return null;
-	const base = { dashboardId: u.dashboardId, dashboardPath: u.dashboardPath, dashboardName: u.dashboard, tabId: u.tabId };
-	if (u.kind === 'tab') return { kind: 'tab', id: u.tabId, folderIds: [], ...base };
-	return { kind: 'folder', id: u.id, folderIds: u.folderIds && u.folderIds.length ? [...u.folderIds] : [u.id], ...base };
 }
 
 /**

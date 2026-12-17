@@ -16,8 +16,7 @@ import { STATUS_BATCH_MAX } from '$lib/generated/limits';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { toast } from '$lib/stores/toast';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
-import { isIconUse, ICON_UPLOAD_TYPES, type IconUse } from '$lib/icons/iconManage';
-import type { BackgroundUse } from '$lib/backgrounds/backgroundManage';
+import { isIconUse, ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
 import { parseCheckStatus, type CheckStatus } from './databaseCheck';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView, type ActionsListing } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, keptTime, noteKept } from './swCache';
@@ -2136,8 +2135,6 @@ export interface RemovedPicture {
   /** The kind of why: missing, site-error, not-picture, too-big, unreached, timeout, save, refused, other. */
   reason?: string;
   picture: 'icon' | 'background';
-  iconUses?: IconUse[];
-  backgroundUses?: BackgroundUse[];
   /** Where it was used (the new tables' lists): named as it was then, and today's place while it is still there. */
   uses?: RemovedUse[];
 }

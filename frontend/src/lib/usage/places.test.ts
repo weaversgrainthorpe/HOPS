@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { iconPlace, backgroundPlace } from './places';
+import { iconPlace, pictureBackgroundPlace } from './places';
 import { usedByLine, type IconUse } from '$lib/icons/iconManage';
-import { usedByLine as bgUsedByLine, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
+import { usedByLine as bgUsedByLine } from '$lib/backgrounds/backgroundManage';
+import type { UsePlace } from '$lib/generated/wire';
 
 // Task 46: the places listed under an icon or a background background, and the group heading's words.
 const home = { dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
@@ -51,26 +52,28 @@ describe('iconPlace', () => {
 	});
 });
 
-describe('backgroundPlace', () => {
-	const uses: BackgroundUse[] = [
+describe('pictureBackgroundPlace', () => {
+	const uses: UsePlace[] = [
 		{ kind: 'dashboard', id: 'd1', name: 'Home', ...home },
 		{ kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', slideshow: true, ...home },
-		{ kind: 'folder', id: 'f1', name: 'Services', tabId: 't1', tab: 'Media', folderIds: ['f1'], folders: ['Services'], off: true, ...home }
+		{ kind: 'folder', id: 'f2', name: 'Services', tabId: 't1', tab: 'Media', folderIds: ['f1'], folders: ['Outer'], ...home }
 	];
-	it('by name, with what it is; every kind has Edit… for its background (Task 48)', () => {
-		const ps = uses.map(backgroundPlace);
+	it('by name, with what it is; every kind has Edit… for its background (Task 48), a tab or folder Locate', () => {
+		const ps = uses.map(pictureBackgroundPlace);
 		expect(ps.map((p) => [p.name, p.path])).toEqual([
 			['Home', 'Dashboard'],
 			['Home › Media', 'Tab, one of its slideshow backgrounds'],
-			['Home › Media › Services (off)', 'Folder']
+			['Home › Media › Outer › Services', 'Folder']
 		]);
 		expect(ps.map((p) => p.background)).toEqual([
 			{ kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardName: 'Home' },
 			{ kind: 'tab', id: 't1', name: 'Home › Media', dashboardId: 'd1', dashboardName: 'Home' },
-			{ kind: 'folder', id: 'f1', name: 'Home › Media › Services (off)', dashboardId: 'd1', dashboardName: 'Home' }
+			{ kind: 'folder', id: 'f2', name: 'Home › Media › Outer › Services', dashboardId: 'd1', dashboardName: 'Home' }
 		]);
 		expect(ps[0].dashboardPath).toBe('/home');
-		expect(ps[2].locate).toMatchObject({ kind: 'folder', id: 'f1', folderIds: ['f1']  });
+		expect(ps[0].locate).toBeUndefined();
+		expect(ps[1].locate).toMatchObject({ kind: 'tab', id: 't1', tabId: 't1', folderIds: [] });
+		expect(ps[2].locate).toMatchObject({ kind: 'folder', id: 'f2', folderIds: ['f1', 'f2'] });
 	});
 });
 
