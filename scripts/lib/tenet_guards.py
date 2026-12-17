@@ -673,11 +673,21 @@ def scan_shared_rule_twins(root: Path, opts) -> Outcome:
 # Guard: one-time-zone (tenet 13)
 # ---------------------------------------------------------------------------------------------
 
+# SQL's own clock words, in every Go file, the one helper (hopstime) included (owner, 2026-12-15: "no SQL clock word
+# anywhere, hopstime included"): a moment is written by HOPS's clock (hopstime.NowMillis), never read from the
+# database's. The words: CURRENT_TIMESTAMP/DATE/TIME; 'now' (or "now", which SQLite reads as the same text) given to
+# date, time, datetime, julianday, strftime or unixepoch; those with no time at all (date(), unixepoch(), and
+# strftime with only its format), which SQLite reads as now; and the server's zone ('localtime').
+TZ_SQL_CLOCK = [
+    ("sql-clock-word", re.compile(r"\bCURRENT_(TIMESTAMP|DATE|TIME)\b|'localtime'|"
+                                  r"(?<![.\w])(date|time|datetime|julianday|strftime|unixepoch)\s*\([^)]*['\"]now['\"]|"
+                                  r"(?<![.\w])(date|time|datetime|julianday|unixepoch)\s*\(\s*\)|"
+                                  r"(?<![.\w])strftime\s*\(\s*'[^']*'\s*\)", re.I)),
+]
+# Guard tests plant clock words on purpose, as their canaries (schema_shape_guard_test.go).
+TZ_SQL_SKIP = re.compile(r"_guard_test\.go$")
+
 TZ_GO = [
-    # SQLite's own clock words: unmarked UTC (CURRENT_*), or the server's zone ('localtime').
-    ("sqlite-unmarked-now", re.compile(r"datetime\('now'|\bCURRENT_(TIMESTAMP|DATE|TIME)\b|'localtime'", re.I)),
-    # Every other SQL "now" goes through the one helper (hopstime.SQLNow: UTC with a Z).
-    ("sql-now-outside-helper", re.compile(r"\b(date|time|julianday|strftime|unixepoch)\s*\([^)]*'now'", re.I)),
     ("server-local-format", re.compile(r"\btime\.Now\(\)\.Format\(")),
     ("server-local-zone", re.compile(r"\.Local\(\)|\btime\.Local\b")),
     # Every moment is written by the one helper (hopstime.Stamp, Clock, Words, FileStamp…): a time
@@ -732,14 +742,17 @@ def go_time_text(root: Path, files: list[str]) -> list[Finding]:
 TZ_WEB = [("browser-zone", re.compile(r"\.get(Hours|Minutes|Seconds|Date|Day|Month|FullYear|TimezoneOffset)\(\)"
                                       r"|\.toLocale(Date|Time)?String\(|\bnew Date\([^()]*,|\.to(Date|Time)?String\(\)"))]
 DATE_MODULE = "frontend/src/lib/utils/dateTime.ts"
-# The one shared Go helper: it alone sets Go's clock to UTC, holds the SQL "now" and formats moments
-# (tenet 13). The helper program has its own copy of the rule (it can't import HOPS's internal code).
+# The one shared Go helper: it alone sets Go's clock to UTC and formats moments (tenet 13); it holds no SQL clock
+# word either (TZ_SQL_CLOCK reads it too). The helper program has its own copy of the rule (it can't import HOPS's internal code).
 TZ_HELPER = re.compile(r"^(backend/internal/hopstime|helper/internal/utcstamp)/")
 
 
 def scan_one_time_zone(root: Path, opts) -> Outcome:
     go = [p for p in pick(root, ["backend", "helper"], GO, TEST_FILE) if not TZ_HELPER.match(p)]
-    f = grep(root, go, TZ_GO)
+    # The SQL clock words: every Go file, the helpers and the tests included (only the guard tests' canaries aside).
+    every_go = pick(root, ["backend", "helper"], GO, TZ_SQL_SKIP)
+    f = grep(root, every_go, TZ_SQL_CLOCK)
+    f += grep(root, go, TZ_GO)
     f += go_time_text(root, go)
     # Outside the one date module, dateTimeGuard (vitest) refuses a Date's parts; inside it, the
     # browser's own-zone getters are what tenet 13 replaces with the HOPS time zone.
@@ -747,7 +760,8 @@ def scan_one_time_zone(root: Path, opts) -> Outcome:
     f += grep(root, web, TZ_WEB)
     if not opts.canary and not web:
         return Outcome(couldnt=f"{DATE_MODULE} is missing, so the shown times can't be checked")
-    return Outcome(f, f"{len(go)} Go files, {len(web)} date module")
+    return Outcome(f, f"{len(every_go)} Go files for SQL clock words (helpers and tests included, guard tests aside), "
+                      f"{len(go)} for Go's own time rules, {len(web)} date module")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1923,7 +1937,10 @@ GUARDS: list[Guard] = [
           "Give the rule one shared file of cases that both the Go and the browser's tests run, and name it in "
           "each copy's `Twin of` comment as `shared cases: <path>.json` (decision 16). A list is never a twin: "
           "generate it (npm run twins)."),
-    Guard("one-time-zone", "tenet 13", "Go in backend/ and helper/ (but the one helper, internal/hopstime, and the helper program's internal/utcstamp); the one date module",
+    Guard("one-time-zone", "tenet 13", "SQL clock words in every Go file of backend/ and helper/ (the helpers and the tests "
+          "included, the guard tests' canaries aside); Go's own time rules in Go in backend/ and helper/ (but the one helper, "
+          "internal/hopstime, and the helper program's internal/utcstamp, and the tests); the one date module",
+          "a SQL clock word built from parts at run time, or kept outside Go (a .sql file); "
           "frontend formatting outside dateTime.ts (dateTimeGuard refuses it); times built from parts in SQL; "
           "a Go time's own text (.String(), %v/%s) when the time comes through a name the file doesn't declare as "
           "a time.Time (a function's result, a map value, an interface); a browser Date's own text (d.toString(), `${d}`) "
@@ -1951,16 +1968,34 @@ GUARDS: list[Guard] = [
            ("a field's own text", {"helper/x.go": GO_FILE + "type R struct{ StartedAt time.Time }\nfunc f(r R) string { return r.StartedAt.String() }\n"}, None),
            ("a time in %v", {"backend/x.go": GO_FILE + 'func f() string { now := time.Now(); return fmt.Sprintf("at %v", now) }\n'}, None),
            ("time.Now() in %s", {"backend/x.go": GO_FILE + 'var s = fmt.Sprintf("at %s", time.Now())\n'}, None),
-           ("time.Now().String()", {"backend/x.go": GO_FILE + "var s = time.Now().UTC().String()\n"}, None)],
+           ("time.Now().String()", {"backend/x.go": GO_FILE + "var s = time.Now().UTC().String()\n"}, None),
+           ("a SQL clock word in the one helper", {"backend/internal/hopstime/x.go": GO_FILE +
+                                                   "const SQLNow = \"strftime('%Y-%m-%dT%H:%M:%SZ','now')\"\n"}, None),
+           ("CURRENT_TIMESTAMP in the helper program's stamp", {"helper/internal/utcstamp/x.go": GO_FILE +
+                                                                "const q = `SELECT CURRENT_TIMESTAMP`\n"}, None),
+           ("a SQL clock word in a test", {"backend/internal/store/x_test.go": GO_FILE +
+                                           "const q = `UPDATE t SET at = datetime('now')`\n"}, None),
+           ("unixepoch() with no time (now)", {"backend/x.go": GO_FILE + "const q = `UPDATE t SET at = unixepoch() * 1000`\n"}, None),
+           ("strftime with only its format (now)", {"backend/x.go": GO_FILE + "const q = `SELECT strftime('%s')`\n"}, None),
+           ("\"now\" in double quotes", {"backend/x.go": GO_FILE + 'const q = `SELECT julianday("now")`\n'}, None)],
           [("UTC, marked, by the helper", {"backend/x.go": GO_FILE + "var s = hopstime.Stamp(time.Now())\n"}, None),
            ("the helper program's own stamp", {"helper/internal/utcstamp/x.go": GO_FILE + 'func Line(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }\n'}, None),
            ("a number's Format, not a time", {"backend/x.go": GO_FILE + "var s = strconv.FormatInt(n, 10)\n"}, None),
            ("a time's method in fmt, not its text", {"backend/x.go": GO_FILE + 'func f(at time.Time) string { return fmt.Sprintf("%s for %d s", name, at.Unix()) }\n'}, None),
            ("a duration's text", {"backend/x.go": GO_FILE + "func f(d time.Duration) string { return d.String() }\n"}, None),
-           ("the one helper", {"backend/internal/hopstime/x.go": GO_FILE + "func init() { time.Local = time.UTC }\n"
-                               "const SQLNow = \"strftime('%Y-%m-%dT%H:%M:%SZ','now')\"\n"}, None),
+           ("the one helper's own clock", {"backend/internal/hopstime/x.go": GO_FILE + "func init() { time.Local = time.UTC }\n"
+                                           "func NowMillis() int64 { return time.Now().UnixMilli() }\n"}, None),
+           ("a comment naming the SQL clock, in the helper", {"backend/internal/hopstime/x.go": GO_FILE +
+                                                              "// never CURRENT_TIMESTAMP or datetime('now')\nvar n = 1\n"}, None),
+           ("a guard test's planted canary", {"backend/internal/store/x_guard_test.go": GO_FILE +
+                                              "var planted = \"q := `SELECT datetime('now')`\"\n"}, None),
+           ("a stored moment read by SQL, not now", {"backend/x.go": GO_FILE +
+                                                     "const q = `SELECT unixepoch(made_at), strftime('%s', at) FROM t`\n"}, None),
+           ("a Go function named like a SQL one", {"backend/x.go": GO_FILE + "func dateOf() string { return timeline() }\n"}, None),
+           ("a Go method named Time()", {"backend/x_test.go": GO_FILE + "var ok = rec.Time().Equal(held)\n"}, None),
            ("a moment's own Date", {DATE_MODULE: "export const d = (s: string) => new Date(s);\n"}, None)],
-          "Store and send UTC marked with Z; show in the HOPS time zone (tenet 13)."),
+          "Store and send UTC marked with Z; show in the HOPS time zone (tenet 13). A moment in SQL is a number HOPS's "
+          "clock gives (hopstime.NowMillis), passed as an argument: replace the SQL clock word with it."),
     Guard("nothing-private", "Ruling W4 (RULES-FOR-AGENTS §8)", "every tracked file outside design/ and .superpowers/",
           "a private value that matches no pattern (keep the local list current); binary files",
           scan_nothing_private,
