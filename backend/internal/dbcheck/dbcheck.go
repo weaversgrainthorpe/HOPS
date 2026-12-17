@@ -52,15 +52,6 @@ const (
 	ProblemDatabaseUnchecked = "database-unchecked"
 	// ProblemBackupRefused: a backup wasn't made because the file is damaged.
 	ProblemBackupRefused = "backup-refused-damaged"
-	// ProblemDamagedCopyKept: a damaged database was kept aside before a
-	// restore or a factory reset. Dismissible; kept across restarts.
-	ProblemDamagedCopyKept = "damaged-copy-kept"
-	// ProblemOverNumber: the backups couldn't be counted, so the clean-up
-	// deleted none (Task 172; since Task 187 pinned backups don't count, so
-	// they can no longer fill the number).
-	ProblemOverNumber = "over-number"
-	// ProblemMarkUnwritten: a "made without a check" mark couldn't be written. Dismissible.
-	ProblemMarkUnwritten = "mark-unwritten"
 	// ProblemBackupSkippedBusy: the backup before a save wasn't made because
 	// another backup was still running after SaveBackupWait.
 	ProblemBackupSkippedBusy = "backup-skipped-busy"
@@ -336,34 +327,9 @@ const (
 	ProblemBackupFailed   = "backup-failed"
 	ProblemRotationFailed = "rotation-failed"
 	ProblemRestoreFailed  = "restore-failed"
-	// ProblemCeilingDeleted: a 3.0/3.1 report, kept from before the upgrade
-	// (Task 172 review #5): "HOPS deleted N automatic backups newer than D
-	// days …" under the old settings, not yet dismissed. HOPS no longer makes
-	// it; it is carried across as a dismissible report until dismissed.
-	ProblemCeilingDeleted = "ceiling-deleted"
 	// ProblemRestoreRecovered reports what startup did with an interrupted
 	// restore (undone, or completed). Dismissible.
 	ProblemRestoreRecovered = "restore-recovered"
-	// ProblemNoticesUnreadable: the saved notices file couldn't be read
-	// (a notice may be missing). Dismissible.
-	ProblemNoticesUnreadable = "notices-unreadable"
-	// ProblemNoticesUnsaved: notices couldn't be saved and will be lost on
-	// restart. Not dismissible; cleared by the next successful save.
-	ProblemNoticesUnsaved = "notices-unsaved"
-	// ProblemJournalLeft: the restore journal couldn't be removed. Not
-	// dismissible; retried before the next restore and at the next start.
-	ProblemJournalLeft = "restore-journal-left"
-	// ProblemJournalMode: SQLite would not use WAL for the data folder.
-	// Not dismissible; it is checked at every start.
-	ProblemJournalMode = "journal-mode"
-	// ProblemAppIcons: the app icons couldn't be re-sorted, or the built-in Other apps category can't
-	// be used (Task 154). Not dismissible; it is checked at every start.
-	ProblemAppIcons = "app-icons"
-	// ProblemVersionNote (Task 199): HOPS couldn't read which HOPS last ran on
-	// the data (so it took the upgrade's safety backup to be safe), or couldn't
-	// record itself (so the next start takes another). Dismissible; not kept
-	// across restarts (each start says it again if it is still so).
-	ProblemVersionNote = "version-note"
 	// ProblemUpgradeBackupFailed (Task 199 review 1, I2): the safety backup before this start's upgrade
 	// couldn't be made. Its own kind, so its notice never shares an id with a failed start-up backup's.
 	// Not dismissible; kept for the whole run.
@@ -373,26 +339,3 @@ const (
 // ProblemTempFilesLeft: the start sweep couldn't remove the temporary files
 // an interrupted backup, upload, download or restore left (Task 187 review F19).
 const ProblemTempFilesLeft = "temp-files-left"
-
-// Problem kinds for images and the attic.
-const (
-	// ProblemAtticBlocked: a backup (or the live DB) couldn't be read, so the
-	// attic sweep deleted nothing. Sticky; cleared by the next sweep that works.
-	ProblemAtticBlocked = "attic-blocked"
-	// ProblemAtticDeleteFailed: unreferenced attic files couldn't be removed.
-	// Sticky; cleared by the next sweep that removes everything it should.
-	ProblemAtticDeleteFailed = "attic-delete-failed"
-	// ProblemAtticLarge: the attic is bigger than AtticLargeBytes. Sticky
-	// while it is.
-	ProblemAtticLarge = "attic-large"
-	// ProblemRestoreImages: after a restore, images the restored data uses are
-	// missing, or couldn't be installed. Dismissible; kept across restarts.
-	ProblemRestoreImages = "restore-images"
-	// ProblemAtticIndexRebuilt: the attic index was missing or damaged and was
-	// rebuilt from the backups' records. Dismissible; kept across restarts.
-	ProblemAtticIndexRebuilt = "attic-index-rebuilt"
-)
-
-// ProblemRestoreBackgrounds: a restore didn't put the backgrounds list back
-// (an older backup without one, or it couldn't be written). Dismissible.
-const ProblemRestoreBackgrounds = "restore-backgrounds"

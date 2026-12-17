@@ -180,34 +180,16 @@ describe('BackupsPanel', () => {
     expect(line.textContent).not.toContain('()');
   });
 
-  // Review 3.6c list r19, R19-1 (R5, tenet 12): the clean-up that couldn't delete says where About HOPS is the one way
-  // (the ⓘ in the top bar, or in its ☰ menu when the bar is short of room).
-  it('a clean-up of deleted pictures that failed says where the data folder is shown, the one way', async () => {
-    listed({ backups: [backup], problems: [{ kind: 'attic-delete-failed', at: '2026-10-25T09:00:00Z', reason: 'the disk is full' }] });
-    render(BackupsPanel);
-    const text = (await screen.findByText(/^Deleted pictures couldn't be cleaned up \(/)).textContent!;
-    expect(text).toMatch(/^Deleted pictures couldn't be cleaned up \(.+\): the disk is full\. /);
-    expect(text.replace(/^.*?\): /, '')).toBe(
-      "the disk is full. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, ⓘ in the top bar, shows where)."
-    );
-  });
-
-  // Task 199: the safety backup before an upgrade that couldn't be made names the upgrade and says the next
-  // start tries again; what HOPS couldn't read or record about the version that ran is shown as HOPS words it.
-  it('says which upgrade the failed safety backup was for, and what HOPS noted about the version', async () => {
-    const note = "HOPS couldn't read which HOPS last used this data (the file is damaged), so it treated this start as an upgrade and made a safety backup first, pinned in Settings › Backups";
+  // Task 199: the safety backup before an upgrade that couldn't be made says the next start tries again.
+  it('says the failed safety backup before the upgrade is tried again at the next start', async () => {
     listed({
       backups: [backup],
-      problems: [
-        { kind: 'upgrade-backup-failed', trigger: 'before-upgrade', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' },
-        { kind: 'version-note', at: '2026-11-27T09:00:00Z', reason: note }
-      ]
+      problems: [{ kind: 'upgrade-backup-failed', trigger: 'before-upgrade', at: '2026-11-27T09:00:00Z', reason: 'the disk is full' }]
     });
     render(BackupsPanel);
     expect(
       await screen.findByText(/HOPS couldn't make the safety backup before the upgrade \(.*\): the disk is full\. HOPS tries again each time it starts\./)
     ).toBeTruthy();
-    expect(screen.getByText((t) => t.startsWith(`${note} (`) && t.endsWith(').'))).toBeTruthy();
   });
 
   it("Task 162 L2: the listing's own problem shows as the server words it, as an alert", async () => {
@@ -1258,7 +1240,7 @@ describe('BackupsPanel', () => {
   it('a failed read leaves nothing from the read before on screen (B19)', async () => {
     listed({
       backups: [backup],
-      problems: [{ kind: 'version-note', at: '2026-11-27T09:00:00Z', reason: 'An old note' }],
+      problems: [{ kind: 'temp-files-left', at: '2026-11-27T09:00:00Z', reason: 'An old note' }],
       leftovers: { oldFiles: [], backupFiles: [{ name: 'hops-backup-2026-01-02_03-04-05Z_manual.db.gz', size: 2048 }], pictureFiles: [pictureFile(1)], notBackupFiles: ['x.db.gz'] }
     });
     render(BackupsPanel);
@@ -1429,15 +1411,6 @@ describe('BackupsPanel: the keep line', () => {
     listed({ backups: [backup], problems: [], retention: { count: 20, cleanupWaitUntil: '2026-11-26T09:00:00Z' } });
     render(BackupsPanel);
     expect(await screen.findByTestId('backup-retention')).toHaveTextContent(/The first clean-up after the upgrade waits until .*2026/);
-  });
-
-  it('a 3.1 "deleted for the ceiling" report carried across is said as from the old settings (review #5)', async () => {
-    listed({
-      backups: [backup],
-      problems: [{ kind: 'ceiling-deleted', at: '2026-10-30T09:00:00Z', reason: 'HOPS deleted 3 automatic backups newer than 30 days, so that it keeps no more than 5' }]
-    });
-    render(BackupsPanel);
-    expect((await screen.findByText(/^HOPS deleted 3 automatic backups/)).textContent).toContain('under the old backup settings');
   });
 
   it('a number that couldn\'t be read is said on the page', async () => {

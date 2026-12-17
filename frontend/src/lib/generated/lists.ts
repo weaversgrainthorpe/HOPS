@@ -160,35 +160,19 @@ export const ICON_NAME_SETS = ["mdi","simple-icons","fa6-solid","fa6-regular","f
 
 /** Every kind of problem Settings › Backups can show, by a short name. (Go: dbcheck.BackupProblemKinds, api.ProblemNoBackups, api.ProblemPictureSweep) */
 export const BACKUP_PROBLEMS = {
-  appIcons: "app-icons",
-  atticBlocked: "attic-blocked",
-  atticDeleteFailed: "attic-delete-failed",
-  atticIndexRebuilt: "attic-index-rebuilt",
-  atticLarge: "attic-large",
   backupFailed: "backup-failed",
   backupRefused: "backup-refused-damaged",
   backupSkippedBusy: "backup-skipped-busy",
-  ceilingDeleted: "ceiling-deleted",
-  damagedCopyKept: "damaged-copy-kept",
   databaseDamaged: "database-damaged",
   databaseProblems: "database-problems",
   databaseUnchecked: "database-unchecked",
-  journalLeft: "restore-journal-left",
-  journalMode: "journal-mode",
-  markUnwritten: "mark-unwritten",
   noBackups: "no-backups",
-  noticesUnreadable: "notices-unreadable",
-  noticesUnsaved: "notices-unsaved",
-  overNumber: "over-number",
   pictureSweep: "picture-sweep",
-  restoreBackgrounds: "restore-backgrounds",
   restoreFailed: "restore-failed",
-  restoreImages: "restore-images",
   restoreRecovered: "restore-recovered",
   rotationFailed: "rotation-failed",
   tempFilesLeft: "temp-files-left",
   upgradeBackupFailed: "upgrade-backup-failed",
-  versionNote: "version-note",
 } as const;
 
 /** When a database check ran. (Go: dbcheck.CheckTriggers) */

@@ -31,7 +31,7 @@ func TestNoticesCarryTheirMoment(t *testing.T) {
 	}
 
 	kinds := []string{dbcheck.ProblemBackupFailed, dbcheck.ProblemRotationFailed, dbcheck.ProblemRestoreFailed,
-		dbcheck.ProblemCeilingDeleted, dbcheck.ProblemRestoreRecovered, dbcheck.ProblemRestoreImages, dbcheck.ProblemJournalMode, "something-new"}
+		dbcheck.ProblemRestoreRecovered, dbcheck.ProblemTempFilesLeft, dbcheck.ProblemBackupSkippedBusy, "something-new"}
 	for _, k := range kinds {
 		n := backupProblemNotice(store.BackupProblem{Kind: k, At: hopstime.Stamp(at), Trigger: "startup", Reason: "why it happened"})
 		if n.At != wantAt || n.AtText == "" || !strings.Contains(n.Text, n.AtText) {
@@ -66,7 +66,7 @@ func TestNoNoticeWritesItsMomentInWords(t *testing.T) {
 		check(n.ID, n)
 	}
 	for _, k := range []string{dbcheck.ProblemBackupFailed, dbcheck.ProblemRotationFailed, dbcheck.ProblemRestoreFailed,
-		dbcheck.ProblemCeilingDeleted, dbcheck.ProblemRestoreRecovered, dbcheck.ProblemRestoreImages, dbcheck.ProblemJournalMode,
+		dbcheck.ProblemRestoreRecovered, dbcheck.ProblemTempFilesLeft, dbcheck.ProblemBackupSkippedBusy,
 		dbcheck.ProblemUpgradeBackupFailed, dbcheck.ProblemDatabaseDamaged, "something-new"} {
 		check(k, backupProblemNotice(store.BackupProblem{Kind: k, At: hopstime.Stamp(at), Trigger: "startup", Reason: "why it happened"}))
 	}
