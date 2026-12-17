@@ -66,10 +66,25 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 				api.ListenProblem(port, err), lastPort, api.ListenProblem(lastPort, lastErr))
 		}
 	}
+	addrNotNoted = ""
 	if err := safemode.RememberAddr(dataDir, serving.Port, serving.Listen); err != nil {
+		// Said to the admin once HOPS is up (addressNoteNotices), never only logged (f1 ruling 2).
 		slog.Warn("could not remember the address for the recovery page and the next start", "error", err)
+		addrNotNoted = err.Error()
 	}
 	return ln, serving, nil
+}
+
+// addrNotNoted is why this start couldn't note the address HOPS answers on (openListener), or "".
+var addrNotNoted string
+
+// addressNoteNotices is this start's notice that the address HOPS answers on couldn't be noted, for the admin once
+// HOPS is up, or none.
+func addressNoteNotices() []store.NewNotice {
+	if addrNotNoted == "" {
+		return nil
+	}
+	return []store.NewNotice{{Kind: store.AddressNotNotedKind, Detail: addrNotNoted}}
 }
 
 // servingRouter is what openServing tells: HOPS's router (api.Router).
@@ -79,7 +94,8 @@ type servingRouter interface {
 }
 
 // openServing opens HOPS's listener (openListener) and tells the router where HOPS answers, then raises the
-// start-page notice, which needs that address, beside start-up's others (startPageNotices). Start-up's own notices
+// start-page notice, which needs that address, and the notice of an address that couldn't be noted, beside start-up's
+// others (startPageNotices, addressNoteNotices). Start-up's own notices
 // are handed to the router before this (main.go, SetUpgradeOutcome straight after NewRouter), so a listener that
 // can't open, which ends the start, never loses them (review 3.6c list r3, P1). Nothing is served before it returns.
 func openServing(r servingRouter, dataDir, hostOverride string, port int, listen string) (net.Listener, error) {
@@ -88,7 +104,7 @@ func openServing(r servingRouter, dataDir, hostOverride string, port int, listen
 		return nil, err
 	}
 	r.SetServing(serving)
-	r.RaiseStartNotices(startPageNotices(hostOverride, serving))
+	r.RaiseStartNotices(append(startPageNotices(hostOverride, serving), addressNoteNotices()...))
 	return ln, nil
 }
 

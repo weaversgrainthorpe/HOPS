@@ -218,3 +218,38 @@ func TestOpenServingRaisesTheStartPageNoticeOnceHOPSListens(t *testing.T) {
 		t.Fatalf("serving %+v, raised %+v; want the notice %q", seen.serving, seen.raised, want)
 	}
 }
+
+// f1 ruling 2 (R2): when HOPS can't note the address it answers on in its data folder, the admin is told once HOPS
+// is up, with what it means and what to do, never only in the log; a start that notes it raises nothing.
+func TestOpenServingSaysWhenTheAddressCantBeNoted(t *testing.T) {
+	t.Cleanup(func() { addrNotNoted = "" })
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, safemode.LastPortFile), 0o700); err != nil { // a folder where the file goes
+		t.Fatal(err)
+	}
+	seen := &startRouterSeen{}
+	ln, err := openServing(seen, dir, "", freePort(t), settings.ListenLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.Close()
+	if len(seen.raised) != 1 || seen.raised[0].Kind != store.AddressNotNotedKind || seen.raised[0].Detail == "" {
+		t.Fatalf("raised %+v, want the address-not-noted notice with why", seen.raised)
+	}
+	words := store.Shown(seen.raised[0]).Words
+	for _, want := range []string{"HOPS couldn't note in its data folder the address it answers on now", "HOPS works as usual",
+		"older address", "Check that HOPS can use its data folder", "notes the address again each time it starts"} {
+		if !strings.Contains(words, want) {
+			t.Errorf("the notice %q lacks %q", words, want)
+		}
+	}
+	seen = &startRouterSeen{}
+	ln, err = openServing(seen, t.TempDir(), "", freePort(t), settings.ListenLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.Close()
+	if len(seen.raised) != 0 {
+		t.Fatalf("a start that noted the address raised %+v", seen.raised)
+	}
+}

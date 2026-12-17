@@ -218,6 +218,14 @@ var noticeKinds = map[string]NoticeKind{
 	// answers on once up (StartPagePortSubject); Detail: why (controller, 2026-12-06, review 3.6c list fixes Q1: told
 	// to the admin once HOPS is up, never only logged; review 3.6c list r2, N1: true whether the ports agree or not).
 	StartPagePortKind: {About: AboutInstall, Words: startPagePortWords, Info: true},
+	// Detail (logged): why the address couldn't be noted (f1 ruling 2).
+	AddressNotNotedKind: {About: AboutInstall, Words: func(n ShownNotice) string {
+		return "HOPS couldn't note in its data folder the address it answers on now" + inBrackets(n.When) + ". HOPS works " +
+			"as usual; it only matters if a later start goes wrong: the page HOPS shows while it starts may then open at an " +
+			"older address, or at HOPS's default port, instead of this one, and if the port saved in Settings › Global " +
+			"settings › Server can't be used, HOPS can't go back to this address. " + plainerr.DataFolderCheckSentence +
+			"; HOPS notes the address again each time it starts"
+	}},
 	// The 3.2 Sample's one-time add (sample_add.go); its list is the dashboards added, named in its words.
 	"sample-added": {About: AboutData, Words: sampleAddedWords, Items: map[string]func(NoticeItem) string{
 		itemSampleDashboard:   func(it NoticeItem) string { return "The dashboard " + quoted(it.Subject) },

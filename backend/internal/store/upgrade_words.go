@@ -68,6 +68,11 @@ const UpgradeNoticeKind = upgradeNoticeKind
 // both addresses (StartPagePortSubject).
 const StartPagePortKind = "start-page-port"
 
+// AddressNotNotedKind: HOPS couldn't note in its data folder the address it answers on (the last address that
+// worked), which a later start falls back on when it can't read its data or can't use the saved port; raised once
+// HOPS is up (cmd/hops addressNoteNotices), its Detail why (f1 ruling 2: never only logged).
+const AddressNotNotedKind = "address-not-noted"
+
 // StartPageWhere is where the page or HOPS answered: the port, and the Listen on choice (settings.ListenAll or
 // settings.ListenLocal), or StartPageHostGiven for both when --host decides the host (then only the port can differ).
 type StartPageWhere struct {
