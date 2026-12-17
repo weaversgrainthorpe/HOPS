@@ -17,7 +17,7 @@
     downloadDamagedCopy, deleteDamagedCopy, httpStatusOf, deleteOldFile, downloadOldFile, type DamagedCopy,
     type BackupRow, type BackupProblem, type BackupRetention, type BackupCleanupPlan, type BackupLeftover, type OldFile
   } from '$lib/utils/api';
-  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, RENAME_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE } from '$lib/generated/wire';
+  import { OLD_FILES_HEADING, OWN_COPY, KEEP_OLD_PICTURE, RENAME_OLD_PICTURE, OLD_BACKUP_PICTURE_RESTORE, THEN_START_AGAIN } from '$lib/generated/wire';
   import RestoreBackupDialog from './RestoreBackupDialog.svelte';
   import { refreshServerNotices } from '$lib/stores/config';
   import { confirm } from '$lib/stores/confirmModal';
@@ -845,8 +845,9 @@
     }
     // What the listing found (Task 162, L1/L2): whole sentences, with what to do; no moment (it is now).
     if (p.kind === BACKUP_PROBLEMS.noBackups) return p.reason;
-    // The safety backup before an upgrade (Task 199): the next start takes it, so no Create backup.
-    if (p.kind === BACKUP_PROBLEMS.upgradeBackupFailed) return `HOPS couldn't make the safety backup before the upgrade (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).`;
+    // The safety backup before an upgrade (Task 199): the next start takes it, so no Create backup. That start was
+    // refused, so Restart HOPS isn't there: the start-up page's words (review B, I1).
+    if (p.kind === BACKUP_PROBLEMS.upgradeBackupFailed) return `HOPS couldn't make the safety backup before the upgrade (${at}): ${p.reason}. HOPS tries again each time it starts. Check the free disk space and that HOPS can write to its backups folder, ${THEN_START_AGAIN}.`;
     if (p.kind === BACKUP_PROBLEMS.restoreRecovered || p.kind === BACKUP_PROBLEMS.tempFilesLeft) return `${p.reason} (${at}).`;
     // The database check (Task 169): the same words as the notices.
     if (p.kind === BACKUP_PROBLEMS.databaseDamaged) return `HOPS's database is damaged. Restore a recent backup: in the list below, click ${RESTORE_BUTTON} on the row of one from before ${at}. Until then HOPS keeps running, makes no new backups and deletes no old ones. What the check found is on Settings › Database.`;

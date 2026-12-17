@@ -164,7 +164,7 @@ const (
 	upgradeBackupWhat   = "HOPS couldn't make the backup before the upgrade, so it didn't change your data; the " +
 		"HOPS you had before still opens it"
 	upgradeBackupToDo = "The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put " +
-		"that right, then start HOPS again"
+		"that right, " + plainerr.ThenStartAgain
 	upgradeVersionWhat = "This HOPS doesn't know its own version, so it didn't change your data" // the version: in HOPS's log
 	upgradeVersionToDo = "Install a release of HOPS (from https://github.com/weaversgrainthorpe/HOPS/releases), then start it again"
 	// upgradeUnreadableToDo: HOPS couldn't read part of its own data. Said on the can't-start page, where Settings isn't

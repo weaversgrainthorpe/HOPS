@@ -67,7 +67,7 @@ func TestNoNoticeWritesItsMomentInWords(t *testing.T) {
 	}
 	for _, k := range []string{dbcheck.ProblemBackupFailed, dbcheck.ProblemRotationFailed, dbcheck.ProblemRestoreFailed,
 		dbcheck.ProblemRestoreRecovered, dbcheck.ProblemTempFilesLeft, dbcheck.ProblemBackupSkippedBusy,
-		dbcheck.ProblemUpgradeBackupFailed, dbcheck.ProblemDatabaseDamaged, "something-new"} {
+		dbcheck.ProblemDatabaseDamaged, "something-new"} {
 		check(k, backupProblemNotice(store.BackupProblem{Kind: k, At: hopstime.Stamp(at), Trigger: "startup", Reason: "why it happened"}))
 	}
 	n, _ := sweepFactNotice(store.BackupFacts{Sweep: &store.SweepFact{At: at.UnixMilli(), NotRemoved: []store.NotRemoved{{File: "a.png", Why: "w"}}}})

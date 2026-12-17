@@ -200,14 +200,6 @@ func TestNoticeWordsReadWellWithNoSubject(t *testing.T) {
 	}
 }
 
-func TestEveryBackupReasonHasItsWords(t *testing.T) {
-	for _, r := range BackupReasons {
-		if w := reasonWords(r); strings.Contains(w, "doesn't recognise") {
-			t.Errorf("%s: %q", r, w)
-		}
-	}
-}
-
 // Batch-2 review C7: a notice's list holds facts too (a name, what is true of it, the raw detail), never a
 // sentence; the words come from the notice kind's code when shown, and a fact this HOPS doesn't know is said.
 func TestANoticesListHoldsFactsWordedWhenShown(t *testing.T) {
@@ -365,9 +357,6 @@ func TestNoNoticeNamesAButtonThatIsntThere(t *testing.T) {
 				}
 			}
 		}
-	}
-	if w := reasonWords(BackupByYou); w != "Create backup" {
-		t.Errorf("a backup you made: %q", w)
 	}
 }
 

@@ -152,22 +152,6 @@ var noticeKinds = map[string]NoticeKind{
 		return "A restore was interrupted, and HOPS finished it when it started again" + inBrackets(n.When) + ": the " +
 			"restored data is in use"
 	}},
-	"backup-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS couldn't make a backup" + inBrackets(joined(reasonWords(n.Subject), n.When)) + ", so there is no fresh backup " +
-			"until one is made. Your data is unchanged. To try again: Settings › Backups, click Create backup. " + plainerr.LogsHaveReason
-	}},
-	"upgrade-backup-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
-		to := ""
-		if n.Subject != "" {
-			to = " to " + n.Subject
-		}
-		return "HOPS couldn't make the backup before the upgrade" + to + inBrackets(n.When) + ", so it didn't change your data. " +
-			plainerr.LogsHaveReason + ". To try again: restart HOPS from Settings › Global settings"
-	}},
-	"rotation-failed": {About: AboutInstall, Words: func(n ShownNotice) string {
-		return "HOPS couldn't delete older backups it no longer keeps" + inBrackets(n.When) + ", so they are still in the backups folder " +
-			"and take room on the disk. Nothing else is affected. To try again: Settings › Backups, click Clean up now. " + plainerr.LogsHaveReason
-	}},
 	"damaged-copy-kept": {About: AboutInstall, Words: func(n ShownNotice) string {
 		return "HOPS kept a copy of the damaged database" + as(n.Subject) + inBrackets(n.When) + ". It is on Settings › Backups: " +
 			"to keep it, click " + dbcheck.DownloadButton + " on its row; once you no longer need it, click " + dbcheck.DeleteButton + " there"
@@ -348,29 +332,6 @@ func foundByWords(by string) string {
 		return ""
 	}
 	return "found by a check this HOPS doesn't recognise: " + quoted(by)
-}
-
-// reasonWords names a backup's reason as Settings › Backups does.
-func reasonWords(reason string) string {
-	switch reason {
-	case "startup":
-		return "when HOPS started"
-	case "before-save":
-		return "before a save"
-	case "by-you":
-		return "Create backup"
-	case "added":
-		return "adding a backup from a file"
-	case "":
-		return ""
-	case "before-restore":
-		return "before a restore"
-	case "before-factory-reset":
-		return "before a factory reset"
-	case "before-upgrade":
-		return "before an upgrade"
-	}
-	return "for a reason this HOPS doesn't recognise: " + quoted(reason)
 }
 
 // removalEventWords says when, with its leading space ("" for no event).

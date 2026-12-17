@@ -1,51 +1,48 @@
 package api
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// Task 199: the safety backup before an upgrade that couldn't be made is a
-// sticky notice that names the upgrade, says the next start tries again, and
-// where to restart HOPS (a later Create Backup wouldn't make up for it).
-func TestUpgradeBackupFailedNotice(t *testing.T) {
-	at := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
-	for trigger, names := range map[string]string{
-		store.BackupBeforeUpgrade: "The safety backup before the upgrade failed",
-	} {
-		n := backupProblemWords(store.BackupProblem{Kind: dbcheck.ProblemUpgradeBackupFailed, Trigger: trigger, At: hopstime.Stamp(at), Reason: "the disk is full"})
-		for _, want := range []string{names, "the disk is full", "tries again each time it starts", "Settings › Global settings", "Restart HOPS"} {
-			if !strings.Contains(n.Text, want) {
-				t.Errorf("%s: %q lacks %q", trigger, n.Text, want)
-			}
-		}
-		if strings.Contains(n.Text, "Create Backup") {
-			t.Errorf("%s: %q points at Create Backup, which doesn't make the upgrade's backup", trigger, n.Text)
-		}
-		if !n.Sticky {
-			t.Errorf("%s: not sticky", trigger)
-		}
+// Review B, I1: the safety backup before an upgrade couldn't be made, so the start is refused. Settings › Backups
+// (which a refused start still opens) lists it, so the page can say what to do; Restart HOPS is refused, so no words
+// may point at it; and the notices (GET /api/config) aren't served, so the backup notices carry no copy of it.
+func TestUpgradeBackupFailedStartListsItAndRefusesRestart(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	session, csrf := loginTestUserWithCSRF(t, h)
+	r.backups.SetHooks(store.BackupHooks{BeforeRecord: func() error { return errors.New("disk I/O error") }})
+	if _, _, err := r.backups.MakeUnlessCurrent(context.Background(), store.BackupBeforeUpgrade, "3.2.1"); err == nil {
+		t.Fatal("the safety backup was made despite the hook")
 	}
-	if got := backupRefusedWhat(store.BackupBeforeUpgrade); got != "The safety backup before the upgrade" {
-		t.Errorf("refused: %q", got)
+	r.backups.SetHooks(store.BackupHooks{})
+	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The safety backup couldn't be made"})
+
+	if p := problemOf(backupsListed(t, h, session), dbcheck.ProblemUpgradeBackupFailed); p == nil || p["reason"] == "" {
+		t.Fatalf("Settings › Backups doesn't list the failed safety backup with its reason: %v", p)
+	}
+	code, body := send(t, h, http.MethodPost, "/api/restart", nil, session, csrf)
+	if code != http.StatusServiceUnavailable || body["error"] != "migration_failed" {
+		t.Fatalf("restart while the start is refused: %d %v", code, body)
+	}
+	if code, _ := send(t, h, http.MethodGet, "/api/config", nil, session, ""); code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /api/config while the start is refused: %d", code)
+	}
+	for _, n := range r.backupNotices(true) {
+		if strings.HasPrefix(n.ID, noticeBackupPrefix+dbcheck.ProblemUpgradeBackupFailed) {
+			t.Errorf("a notice nothing can show: %v", n)
+		}
 	}
 }
 
-// Review 1, I2: the upgrade's failed safety backup and a failed start-up backup at the same second are two
-// notices with two ids (the page lists notices by id, and a repeated id breaks the list).
-func TestUpgradeAndStartupFailuresHaveDistinctIDs(t *testing.T) {
-	at := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
-	a := backupProblemNotice(store.BackupProblem{Kind: dbcheck.ProblemUpgradeBackupFailed, Trigger: "pre-upgrade-to-3.2.1", At: hopstime.Stamp(at), Reason: "the disk is full"})
-	b := backupProblemNotice(store.BackupProblem{Kind: dbcheck.ProblemBackupFailed, Trigger: "startup", At: hopstime.Stamp(at), Reason: "the disk is full"})
-	if a.ID == b.ID {
-		t.Fatalf("one id for both: %q", a.ID)
-	}
-	if !a.Sticky {
-		t.Error("the upgrade failure isn't sticky")
+func TestBackupRefusedBeforeUpgradeNamesIt(t *testing.T) {
+	if got := backupRefusedWhat(store.BackupBeforeUpgrade); got != "The safety backup before the upgrade" {
+		t.Errorf("refused: %q", got)
 	}
 }

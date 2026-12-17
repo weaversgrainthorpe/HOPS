@@ -22,6 +22,9 @@ export const RENAME_OLD_PICTURE = { icon: "HOPS doesn't know its name, so Upload
 /** The Delete question's words for an old picture only an older backup used, by whether HOPS has its own copy (none) or couldn't read the file (unread); the report's lines agree (Go: store.OldBackupPictureRestore). */
 export const OLD_BACKUP_PICTURE_RESTORE = { none: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing: restoring that backup shows the plain icon or background in its place either way, and the restore's report says where", unread: "Only an older backup used this picture. A restore never uses this file, so deleting it changes nothing for a restore" } as const;
 
+/** How what to do ends when a start was refused: the start-up page and Settings › Backups say it in these words (Go: plainerr.ThenStartAgain). */
+export const THEN_START_AGAIN = "then start HOPS again";
+
 /** The kinds of leftover file DELETE /api/backups/leftover takes (Go: store.LeftoverBackupFile, LeftoverPictureFile, LeftoverOldFile). */
 export const LEFTOVER_KINDS = { backupFile: "backup-file", pictureFile: "picture-file", oldFile: "old-file" } as const;
 

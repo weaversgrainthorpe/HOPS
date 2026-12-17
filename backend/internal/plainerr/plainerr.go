@@ -186,6 +186,10 @@ const (
 	DataFolderCheckAtStartSentence = "Check that HOPS is allowed to use its data folder and that the disk it is on is working"
 	// DataFolderCheckSentence is DataFolderCheck starting a sentence (a constant, for the words other constants make).
 	DataFolderCheckSentence = "Check that HOPS can use its data folder " + DataFolderWhere
+	// ThenStartAgain ends what to do when a start was refused and the admin has put its cause right: the start-up
+	// page and Settings › Backups (which a refused start still opens) say it in the same words. A refused start
+	// can't be restarted from Settings, so neither points at Restart HOPS (review B, I1).
+	ThenStartAgain = "then start HOPS again"
 )
 
 // diskFull: err's cause is known to be a full disk (or a used-up quota).

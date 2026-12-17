@@ -103,10 +103,10 @@ const (
 	// attempted").
 	safetyBackupFailedText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it makes a " +
 		"safety backup before using it, and that backup couldn't be made (%s). HOPS didn't change your data. %s, " +
-		"then start HOPS again"
+		plainerr.ThenStartAgain
 	// unknownRecordText: the value recorded is in HOPS's log only (review 1, finding 16b; fix round 25).
 	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using " +
-		"it, and that backup couldn't be made (%s). HOPS didn't change your data. %s, then start HOPS again"
+		"it, and that backup couldn't be made (%s). HOPS didn't change your data. %s, " + plainerr.ThenStartAgain
 	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it. Start the newer " +
 		"HOPS again"
 )

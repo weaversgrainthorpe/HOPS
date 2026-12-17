@@ -41,8 +41,6 @@ func backupFailedWhat(trigger string) string {
 		return "The backup you asked for (Create backup) failed"
 	case store.BackupFromFile:
 		return "Adding a backup from a file failed"
-	case store.BackupBeforeUpgrade:
-		return "The safety backup before the upgrade failed"
 	default:
 		return "A backup failed"
 	}
@@ -123,8 +121,6 @@ func backupProblemWords(p store.BackupProblem) notice {
 	at := store.MomentMark
 	var text string
 	switch p.Kind {
-	case dbcheck.ProblemUpgradeBackupFailed:
-		text = upgradeFailedText(p, at)
 	case dbcheck.ProblemBackupFailed:
 		// The reason already says what to do about the failure (S14: never said twice); the notice adds only what it
 		// means, and where a backup is made by hand.
@@ -199,13 +195,6 @@ func backupProblemWords(p store.BackupProblem) notice {
 	}
 }
 
-// upgradeFailedText is the notice for the start's safety backup before an upgrade that couldn't be made
-// (Task 199): a backup made later doesn't stand for it; the next start takes it.
-func upgradeFailedText(p store.BackupProblem, at string) string {
-	return fmt.Sprintf("%s (%s): %s. HOPS tries again each time it starts. Check the free disk space and that HOPS can write "+
-		"to its backups folder, then restart HOPS (Settings › Global settings › Restart HOPS).", backupFailedWhat(p.Trigger), at, p.Reason)
-}
-
 // backupNotices are the backup notices for this request: none unless it
 // comes from a signed-in admin.
 func (r *Router) backupNotices(signedIn bool) []notice {
@@ -221,7 +210,9 @@ func (r *Router) backupNotices(signedIn bool) []notice {
 		out = append(out, healthUnreadNotice())
 	}
 	for _, p := range backupFactProblems(facts) {
-		if p.Kind != ProblemPictureSweep {
+		// The safety backup before an upgrade that couldn't be made has no notice: that start was refused, so the
+		// notices (GET /api/config) aren't served, and the start-up page and Settings › Backups say it (review B, I1).
+		if p.Kind != ProblemPictureSweep && p.Kind != dbcheck.ProblemUpgradeBackupFailed {
 			problems = append(problems, p)
 		}
 	}
