@@ -35,7 +35,7 @@ const RAW_BUTTON = new RegExp(`<(button|Button)\\b${ATTRS}>\\s*(?:<Icon${ATTRS}/
 const THREE_DOTS = /[A-Za-z]\.\.\.(?![A-Za-z_$({[])/;
 // File choosers that are not an upload of a picture or a backup: imports read a file in the browser
 // (dashboards, a restore of settings), so they keep their own Import button.
-const KNOWN_FILE_INPUTS: string[] = []; // Task 74 (D11): the import choosers are UploadButton too.
+const KNOWN_FILE_INPUTS: string[] = []; // Task 74: the import choosers are UploadButton too.
 // Where a spinner inside a button is not a button's busy mark, or is the button itself: Button and
 // ActionButton; a tile's running badge (Entry); the navbar's large edit pencil (its own size); the edit
 // toolbar's Save, whose two labels share one cell so the toolbar never moves.

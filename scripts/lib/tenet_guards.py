@@ -516,7 +516,7 @@ def scan_schema_shape(root: Path, opts) -> Outcome:
     start runs it for a new install), and of each database a real upgrade (store.Upgrade) leaves from the data of HOPS
     2.2.1, 3.0.1 and 3.1.0, against the Go schema, by the store's own Go test (TestGuardSchemaShape), which runs its
     canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each breach is a `schema-shape:` line naming its table
-    and column (and, for an upgraded database, the release). Widened in phase 3.12 (owner, 2026-12-15) from the tables
+    and column (and, for an upgraded database, the release). Widened (owner, 2026-12-15) from the tables
     the store's Create makes, and (owner, 2026-12-17) to the upgraded databases; an upgrade that fails is "couldn't"."""
     if shutil.which("go") is None:
         return Outcome(couldnt="go is not installed, so the store's schema can't be checked")
@@ -1185,7 +1185,7 @@ def scan_one_edit_width(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
-# Process guards (W5, W8, W12, W13, W19, D6)
+# Process guards (W5, W8, W12, W13, W19, and RULES-FOR-AGENTS §6's commit messages)
 # ---------------------------------------------------------------------------------------------
 
 def scan_local_only(root: Path, opts) -> Outcome:
@@ -2201,7 +2201,7 @@ GUARDS: list[Guard] = [
     Guard("npm-only", "RULES-FOR-AGENTS (toolchain)", "every file in the repo", "a global install", scan_npm_only,
           [("a pnpm lock", {"frontend/pnpm-lock.yaml": "lockfileVersion: 9\n"}, None)],
           [("npm's lock", {"frontend/package-lock.json": "{}\n"}, None)], "Use npm."),
-    Guard("commit-message", "Ruling D6 (RULES-FOR-AGENTS §6)", "the commit message (commit-msg hook) and pushed commits",
+    Guard("commit-message", "RULES-FOR-AGENTS §6, commit messages", "the commit message (commit-msg hook) and pushed commits",
           "pull-request text written outside the repo", scan_commit_message,
           [("the robot line", {"COMMIT_MSG": "fix: x\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"}, None),
            ("the robot shortcode", {"COMMIT_MSG": "fix: x\n\n:robot: Generated with Claude\n"}, None),
@@ -2537,7 +2537,7 @@ APPROVAL_CANARIES = [  # (why, msg, old waivers, new waivers, diff, must flag)
     ("a raised count", "x", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "g | a.go | b | 2 | Task 1 | 2026-11-25\n", "", True),
     ("a wider file", "x", "g | a/b.go | c | 1 | Task 1 | 2026-11-25\n", "g | a/* | c | 1 | Task 1 | 2026-11-25\n", "", True),
     ("a new inline waiver", "x", "", "", "+++ b/a.go\n@@ -1,0 +1,1 @@\n+\treturn nil // nsf: allow it is fine here\n", True),
-    ("approved", "x\n\nWaiver-Approved: 2026-11-25 owner ruling D3\n", "", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "", False),
+    ("approved", "x\n\nWaiver-Approved: 2026-11-25 owner ruling (yes)\n", "", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "", False),
     ("a waiver removed", "x", "g | a.go | b | 1 | Task 1 | 2026-11-25\n", "", "", False),
     ("a count lowered", "x", "g | a.go | b | 3 | Task 1 | 2026-11-25\n", "g | a.go | b | 2 | Task 1 | 2026-11-25\n", "", False),
     ("a glob narrowed to one file", "x", "g | a/* | c | 2 | Task 1 | 2026-11-25\n", "g | a/b.go | c | 1 | Task 1 | 2026-11-25\n", "", False),

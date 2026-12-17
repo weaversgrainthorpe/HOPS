@@ -116,7 +116,7 @@ describe('F5: one list of icon upload types', () => {
   });
 });
 
-// Task 74 (UI rulebook 21, 25, 28, 48; same-job audit D2, D3, D8, D9, D16): one control per kind of input.
+// Task 74 (UI rulebook 21, 25, 28, 48): one control per kind of input.
 describe('one control per kind of input', () => {
   const only = (pattern: RegExp, owners: string[]) =>
     svelteFiles.filter((f) => pattern.test(readFileSync(f, 'utf8'))).map(rel).filter((f) => !owners.includes(f)).sort();
@@ -144,7 +144,7 @@ describe('one control per kind of input', () => {
   });
 });
 
-// UI rulebook 52 (Task 74, audit D15): one progress bar, one upload counter.
+// UI rulebook 52 (Task 74): one progress bar, one upload counter.
 describe('one progress', () => {
   it('a long job shows the shared ProgressBar (no <progress> or hand-made bar elsewhere)', () => {
     const bad = svelteFiles

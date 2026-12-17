@@ -27,7 +27,7 @@ describe('clipboard use', () => {
     expect(bad, `use copyText from $lib/utils/clipboard instead in: ${bad.join(', ')}`).toEqual([]);
   });
 
-  // UI rulebook 56 (Task 74, audit D13): every copy is the shared CopyButton, with its one success toast,
+  // UI rulebook 56 (Task 74): every copy is the shared CopyButton, with its one success toast,
   // its tick and its one failure sentence (copyFailText).
   it('copyText is called only by CopyButton', () => {
     const bad = shippedFiles(SRC)

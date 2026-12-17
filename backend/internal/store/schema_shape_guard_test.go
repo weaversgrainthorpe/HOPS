@@ -35,7 +35,7 @@ import (
 // And no Go file of this package writes SQL that reads the database's clock (strftime, date('now'),
 // datetime('now'), julianday('now'), unixepoch('now'), CURRENT_TIMESTAMP/DATE/TIME).
 //
-// Phase 3.12 widened it (the owner's approval, 2026-12-15) from the tables Create makes to every table a real fresh
+// The owner's approval (2026-12-15) widened it from the tables Create makes to every table a real fresh
 // start makes: a table made by any other code at a new install's start is "in the database but not in the Go schema".
 // And (the owner, 2026-12-17: "Yes, add upgrades") every table of the database a real upgrade leaves from the data of
 // each release (2.2.1, 3.0.1, 3.1.0: the store's own upgrade tests' old installs, through store.Upgrade), each finding
