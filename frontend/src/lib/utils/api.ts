@@ -184,8 +184,8 @@ export const UNAVAILABLE_TEXT = "HOPS isn't available right now.";
  */
 export class MigrationFailedError extends Error {
   /**
-   * Why: 'convert' (v2 data untouched, pre-v3 backup saved), 'backup' (no backup, nothing converted), 'layout'
-   * (pre-release v3 data), 'upgrade' (the start-up upgrade to the new tables, said in `hint`); '' if not said.
+   * Why: 'upgrade' (the start-up upgrade of the data failed or was refused, said in `hint`; the only kind the
+   * server sends the signed-in admin), 'unavailable' (anyone else: no reason); '' if not said.
    */
   kind: string;
   /** What will help, in the server's words (its backupHint): for 'upgrade', the upgrade's own words. */

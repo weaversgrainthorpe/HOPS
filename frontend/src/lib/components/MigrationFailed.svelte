@@ -21,9 +21,7 @@
   // do"). The server sends anyone else no words, kind or hint ('unavailable'); they see only that HOPS isn't
   // available, and a Sign in.
   const seesMessage = $derived((signedIn || ($isAuthenticated && !$mustChangePassword)) && $migrationFailureKind !== 'unavailable');
-  // No message above to point at (owner, 2026-12-08: "failure technical details should go"; they are in HOPS's log): the
-  // likely cause, said here.
-  const fixCause = 'The cause is often a full disk, or HOPS not being allowed to write to its backups folder: put that right';
+  // The upgrade's own words say whether to report it; any other answer brought no words of its own, so it asks.
   const reportsHere = $derived($migrationFailureKind !== 'upgrade' || $migrationFailureReport);
 
   let signingIn = $state(false);
@@ -51,13 +49,10 @@
     />
   {/if}
 {:else}
-<!-- Full-page notice shown instead of the app while the stored config could
-     not be migrated to v3. The server refuses config requests in this state;
-     restoring the backup before the upgrade in v3 would only be migrated again, so the remedy is
-     HOPS 2.2.1 (with that backup) and a report. A stored config that can't be read at all is
-     not known to be HOPS 2 data, so no pre-v3 copy exists: a recent backup is the remedy. A 3.0/3.1
-     layout that could not be converted is untouched, with its backup before the upgrade; if that copy
-     could not be taken, nothing was converted and no copy is claimed. -->
+<!-- The page shown in place of HOPS to the signed-in admin while the start-up upgrade of the data failed or was
+     refused, and HOPS changed nothing (the server's only kind: 'upgrade'; everyone else gets 'unavailable', above).
+     The upgrade's own words say what happened, whether the safety backup holds a copy, and what to do; the
+     technical words are in HOPS's log, never on the page (owner, 2026-12-08). -->
 <main class="migration-failed status-banner boxed tone-error" role="alert">
   <Icon icon="mdi:database-alert-outline" width="48" />
   <h1>HOPS couldn't update your saved dashboards to this version</h1>
@@ -65,41 +60,7 @@
     Your saved dashboards and settings couldn't be updated, so HOPS stopped rather than
     risk losing them. Nothing has been changed.
   </p>
-  {#if $migrationFailureKind === 'upgrade'}
-    <!-- The start-up upgrade to the new tables (data rework): its own words say what happened, whether the
-         safety backup holds a copy, and what to do; the technical words are in HOPS's log, never on the page. -->
-    <p>{$migrationFailureHint || 'HOPS stopped before changing your data.'}</p>
-  {/if}
-  {#if $migrationFailureKind === 'upgrade'}
-    <!-- said above -->
-  {:else if $migrationFailureKind === 'backup'}
-    <p>
-      HOPS could not save a copy of your HOPS 2 data first, so it converted nothing. Your data is
-      untouched, and HOPS 2.2.1 opens it as before. {fixCause}, then start HOPS 3 again.
-    </p>
-  {:else if $migrationFailureKind === 'corrupt'}
-    <p>
-      Your saved dashboards and settings can't be read. Restore a recent backup (Settings › Backups); HOPS
-      takes one before every change, in its backups folder. HOPS has not converted or replaced
-      anything.
-    </p>
-  {:else if $migrationFailureKind === 'layout-upgrade'}
-    <p>HOPS could not convert your dashboards to the new layout. Nothing was changed; a copy was saved first (Settings › Backups, the one named Before the upgrade to {__APP_VERSION__}).</p>
-    <p>HOPS 3.1 still opens your data as before, so you can go back to it until this is fixed.</p>
-  {:else if $migrationFailureKind === 'layout-upgrade-backup'}
-    <p>
-      HOPS could not save a copy of your data first, so it converted nothing. Your data is
-      untouched, and HOPS 3.1 opens it as before. {fixCause}, then start HOPS again.
-    </p>
-  {:else if $migrationFailureKind === 'layout'}
-    <p>This data is from a pre-release build of HOPS 3, which this HOPS has no update path from, so HOPS changed nothing. To keep using this data, start the HOPS build that last used it.</p>
-  {:else}
-    <p>
-      To keep using HOPS meanwhile, go back to HOPS 2.2.1. Before upgrading, HOPS saved a
-      complete copy of your HOPS 2 data (Settings › Backups, the one named Before the upgrade to {__APP_VERSION__}),
-      and HOPS 2.2.1 can restore it: the Installation & Deployment Guide, Rolling back from 3.x to 2.2.1, says how.
-    </p>
-  {/if}
+  <p>{$migrationFailureHint || 'HOPS stopped before changing your data.'}</p>
   {#if reportsHere}
   <!-- Where to report, wherever the page asks for a report (R5), in one sentence with where HOPS's log is (review R26-7:
        the upgrade's own step never asks too; plainerr.ReportOnStartPage says the same on the "can't start" page). It
