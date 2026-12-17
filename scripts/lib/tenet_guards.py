@@ -535,6 +535,37 @@ def scan_schema_shape(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
+# Guard: no-json-in-database (design §2.0: no JSON in any column; owner's approval 2026-12-15)
+# ---------------------------------------------------------------------------------------------
+
+def scan_no_json_in_db(root: Path, opts) -> Outcome:
+    """The store's own Go test (TestGuardNoJSONInDatabase) runs its canaries first and prints GUARD-CANARY ok and
+    GUARD-COVERAGE; each breach is a `no-json-in-database:` line naming its file and line: a store file importing
+    encoding/json that isn't on its list of files with reasons, or a value made by JSON sent to the database."""
+    if shutil.which("go") is None:
+        return Outcome(couldnt="go is not installed, so whether JSON reaches the database can't be checked")
+    r = subprocess.run(["go", "test", "-count=1", "-run", "^TestGuardNoJSONInDatabase$", "-v", "./internal/store/"],
+                       cwd=root / "backend", capture_output=True, text=True, env=tool_env())
+    out = r.stdout + r.stderr
+    cov = re.search(r"GUARD-COVERAGE (.+)", out)
+    canary = "GUARD-CANARY ok" in out
+    lines = [l.split("no-json-in-database:", 1)[1].strip() for l in out.splitlines() if "no-json-in-database:" in l]
+    if r.returncode != 0:
+        if not canary or not lines:
+            return Outcome(couldnt="the no-json-in-database guard test didn't run, or its canary failed:\n        "
+                                   + "\n        ".join(out.splitlines()[-12:]))
+        f = []
+        for l in lines[:40]:
+            m = re.match(r"(\S+?):(\d+):\s*(.*)", l)
+            f.append(Finding("backend/" + m.group(1), int(m.group(2)), "json-in-database", m.group(3)) if m else
+                     Finding("backend/internal/store", 0, "json-in-database", l))
+        return Outcome(f, cov.group(1) if cov else "")
+    if not canary or not cov:
+        return Outcome(couldnt="the no-json-in-database guard test passed without proving its canary or saying what it read")
+    return Outcome([], cov.group(1))
+
+
+# ---------------------------------------------------------------------------------------------
 # Guard: twins-generated (direction item 5c; design §4.8)
 # ---------------------------------------------------------------------------------------------
 
@@ -1892,6 +1923,20 @@ GUARDS: list[Guard] = [
           scan_schema_shape, [], [],
           "Every table STRICT; a moment (_at) INTEGER with no DEFAULT; every choice column with its CHECK; no "
           "'[]'/'{}' default; no SQL that reads the database's clock; a changed list rebuilt (store.Rebuild).",
+          delegated=True),
+    Guard("no-json-in-database", "the data rework (design §2.0: no JSON in any column; owner, 2026-12-15)",
+          "every non-test Go file of backend/ (a Go syntax-tree check, with its canaries): no value made by JSON "
+          "(json.Marshal/MarshalIndent, what a json.Encoder wrote, a json.RawMessage) sent to the database; and the "
+          "store's files that import encoding/json, against its named list with reasons",
+          "a JSON value passed through a struct, a channel, a map or an interface to a function that reads it from "
+          "there and writes it; a method called on another package's value; a method of HOPS's on a JSON value (only "
+          "String, Bytes and Clone are followed); a JSON value in a function's second or later result when it comes from "
+          "a function the check doesn't know; text built by hand to look like JSON; SQL run through an interface not "
+          "called by one of the six database/sql names; the tests",
+          scan_no_json_in_db, [], [],
+          "Keep JSON out of the database: store a list as rows of its own table, and a value as its own columns "
+          "(design §2.0). A store file that needs encoding/json for a file that travels goes on the list in "
+          "backend/internal/store/no_json_guard_test.go, with its reason, only with the owner's approval.",
           delegated=True),
     Guard("twins-generated", "direction item 5c (design §4.8)",
           "frontend/src/lib/generated and frontend/src/test/generated against what backend/cmd/twinsgen makes "
