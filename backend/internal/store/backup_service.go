@@ -170,6 +170,18 @@ func (s *BackupService) MadeSinceStart(reason string) bool {
 	return s.made[reason]
 }
 
+// NoteSafetyBackupOfOlderData records that the safety backup of older data before its upgrade (OldSafetyBackup, made
+// before the service can read the data) was made at this start, so it is the start's backup (MadeSinceStart): one
+// upgrade makes one.
+func (s *BackupService) NoteSafetyBackupOfOlderData() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.made == nil {
+		s.made = map[string]bool{}
+	}
+	s.made[backupBeforeUpgrade] = true
+}
+
 // MarkStartupPending says the start-up backup is about to be made in the background, so an empty list says
 // "still being made", never "no backups".
 func (s *BackupService) MarkStartupPending() {

@@ -290,25 +290,11 @@ func run() bool {
 			slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
 		}
 	}
-	// The start-up backup is the backup service's (the tables'; phase 3.6a), made in the background and shown on
-	// Settings › Backups if it fails. The safety backup before an upgrade made at this start is this start's backup:
-	// one upgrade makes one.
+	// The start-up backup (chooseStartBackup), made in the background and shown on Settings › Backups if it fails.
 	backups := store.SharedBackups(storeDB, cfg.DataDir)
-	switch {
-	case fromSettings:
-		// Restart HOPS changes no data: no start-up backup (logged above).
-	case backups.MadeSinceStart(store.BackupBeforeUpgrade):
-		slog.Info("the safety backup before the upgrade is this start's backup", "component", "backup")
-	default:
+	if chooseStartBackup(fromSettings, backups) == startBackupMake {
 		backups.MarkStartupPending()
-		go func() {
-			made, err := backups.Make(context.Background(), store.BackupStartup, "")
-			if err != nil {
-				slog.Warn("failed to create startup backup", "component", "backup", "error", err)
-				return
-			}
-			slog.Info("startup backup created", "component", "backup", "name", made.Backup.FileName)
-		}()
+		go makeStartBackup(backups)
 	}
 
 	// Configure HTTP server. Port, Listen on and the timeouts come from
@@ -515,3 +501,38 @@ func settingsUnreadableAtStart(dataDir, program string) *safemode.UnsafeStartErr
 
 // newSignIns is the admin's sign-in, on storeDB (hops.db): its admin row and sessions table.
 func newSignIns(storeDB *sql.DB) *store.SignIns { return store.NewSignIns(storeDB) }
+
+// startBackup is the backup a start makes (chooseStartBackup).
+type startBackup int
+
+const (
+	startBackupNone    startBackup = iota // a restart from Settings › Global settings › Restart HOPS
+	startBackupUpgrade                    // the safety backup before the upgrade, made at this start, is its backup
+	startBackupMake                       // a start-up backup
+)
+
+// chooseStartBackup is the backup this start makes. A restart from Settings › Global settings › Restart HOPS changes
+// no data: no start-up backup, so clicking it never pushes older automatic backups out by rotation. The safety backup
+// before an upgrade made at this start is this start's backup: one upgrade makes one. Any other start makes a
+// start-up backup (makeStartBackup). Each is logged.
+func chooseStartBackup(fromSettings bool, backups *store.BackupService) startBackup {
+	switch {
+	case fromSettings:
+		return startBackupNone // logged with the restart's own line
+	case backups.MadeSinceStart(store.BackupBeforeUpgrade):
+		slog.Info("the safety backup before the upgrade is this start's backup", "component", "backup")
+		return startBackupUpgrade
+	}
+	return startBackupMake
+}
+
+// makeStartBackup makes the start-up backup. One that fails is a fact of the backups (Settings › Backups says it) and
+// is logged.
+func makeStartBackup(backups *store.BackupService) {
+	made, err := backups.Make(context.Background(), store.BackupStartup, "")
+	if err != nil {
+		slog.Warn("failed to create startup backup", "component", "backup", "error", err)
+		return
+	}
+	slog.Info("startup backup created", "component", "backup", "name", made.Backup.FileName)
+}

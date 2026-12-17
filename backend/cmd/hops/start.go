@@ -177,7 +177,11 @@ func startIn(ctx context.Context, dir, running string, now int64, fetch store.Fe
 // made once (a stopped try's is used again), every automatic clean-up held while it is made.
 func safetyBackupFor(db *sql.DB, path, running string) store.SafetyBackup {
 	return func(context.Context) (string, error) {
-		made, _, err := store.OldSafetyBackup(db, path, upgradeReason(running))
+		made, existing, err := store.OldSafetyBackup(db, path, upgradeReason(running))
+		if err == nil && !existing {
+			// Made at this start, it is the start's backup: main makes no start-up backup beside it.
+			store.SharedBackups(db, filepath.Dir(path)).NoteSafetyBackupOfOlderData()
+		}
 		return filepath.Base(made), err
 	}
 }
