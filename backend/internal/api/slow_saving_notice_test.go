@@ -26,10 +26,11 @@ func TestASlowSavingDataFolderIsANotice(t *testing.T) {
 	if n == nil {
 		t.Fatal("a start without WAL: no notice")
 	}
-	want := "HOPS is running slower than it should: its data folder (" + r.config.DataDir + ") doesn't allow the fast " +
-		"way of saving, which usually means it is on a network share, so pages can wait while HOPS saves. Nothing is lost. " +
-		"To fix it: stop HOPS, move the data folder to a disk in this computer, then start HOPS with --data and the " +
-		"folder's new place."
+	want := "HOPS is running slower than it should: its data folder (" + r.config.DataDir + ") doesn't let it save the " +
+		"quick way it normally does, which usually means the folder is on a network share, so pages can wait while HOPS " +
+		"saves. Nothing is lost. To fix it: stop HOPS, move the data folder to a disk in this computer, and start HOPS " +
+		"with --data and the folder's new place (for a service, in its service file; for Docker, as its volume): the " +
+		"Installation & Deployment Guide's \"The data folder\" and \"Running as a system service\" sections say how."
 	if !n.Sticky || n.Level != "warning" || n.Text != want {
 		t.Fatalf("%+v\nwant text %q", n, want)
 	}

@@ -10,6 +10,7 @@
 import { writable } from 'svelte/store';
 import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
 import { NO_REASON } from '$lib/utils/errors';
+import { IF_IT_KEEPS_HAPPENING } from '$lib/utils/reportWhere';
 import { formatDate, formatTimeOrDateTime, type DateStyle, hopsNow } from '$lib/utils/dateTime';
 
 export type LatestView =
@@ -110,8 +111,9 @@ export interface LatestLine {
 export const NEVER_CHECKED =
 	"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address.";
 
+/** The shared ending (wording round W10): HOPS couldn't write the answer, so another click may fail the same way. */
 export const NOT_KEPT =
-	"HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again.";
+	`HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again; ${IF_IT_KEEPS_HAPPENING}.`;
 export const UNREAD = "Couldn't read what HOPS's last check for a newer version found. To ask GitHub again: click Check now.";
 
 export function latestLine(view: LatestView, now: Date = new Date(hopsNow()), style?: DateStyle): LatestLine {

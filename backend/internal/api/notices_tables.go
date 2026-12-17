@@ -196,10 +196,18 @@ func (r *Router) slowSavingNotice() (notice, bool) {
 		return notice{}, false
 	}
 	return notice{ID: "data-folder-slow-saving", Level: "warning", Sticky: true,
-		Text: "HOPS is running slower than it should: its data folder (" + r.upgrade.SlowSavingFolder + ") doesn't allow " +
-			"the fast way of saving, which usually means it is on a network share, so pages can wait while HOPS saves. " +
-			"Nothing is lost. To fix it: stop HOPS, move the data folder to a disk in this computer, then start HOPS with " +
-			"--data and the folder's new place."}, true
+		Text: slowSavingWords(r.upgrade.SlowSavingFolder)}, true
+}
+
+// slowSavingWords: what the slow saving does and how to fix it (wording round W10): "the quick way" is the database's
+// own (WAL), never named; where the start says the data folder differs for each kind of install, so the step points at
+// the guide's section that says it for each.
+func slowSavingWords(folder string) string {
+	return "HOPS is running slower than it should: its data folder (" + folder + ") doesn't let it save the quick way " +
+		"it normally does, which usually means the folder is on a network share, so pages can wait while HOPS saves. " +
+		"Nothing is lost. To fix it: stop HOPS, move the data folder to a disk in this computer, and start HOPS with " +
+		"--data and the folder's new place (for a service, in its service file; for Docker, as its volume): the " +
+		"Installation & Deployment Guide's \"The data folder\" and \"Running as a system service\" sections say how."
 }
 
 // cleanupWaitUnreadNotice: HOPS couldn't read whether an upgrade's one-day wait applies, so the automatic clean-ups

@@ -163,7 +163,9 @@ func TestResetPasswordNoUser(t *testing.T) {
 	dir := t.TempDir()
 	makeResetDB(t, dir, false)
 	var out, errb bytes.Buffer
-	if code := runResetPassword(dir, nil, &out, &errb); code == 0 || !strings.Contains(errb.String(), "no admin") {
+	if code := runResetPassword(dir, nil, &out, &errb); code == 0 || errb.String() != noAdminWords(dir) ||
+		!strings.Contains(errb.String(), "The data in "+dir+" has no admin password to reset (HOPS hasn't been started on it, "+
+			"or its admin was removed), so nothing was changed. Start HOPS on that data folder:") {
 		t.Fatalf("code/err: %q", errb.String())
 	}
 }

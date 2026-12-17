@@ -196,7 +196,7 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	if err != nil {
 		switch {
 		case errors.Is(err, auth.ErrNoUser):
-			fmt.Fprintf(stderr, "the database in %s has no admin, so nothing was changed.\n", dataDir)
+			fmt.Fprint(stderr, noAdminWords(dataDir))
 		default:
 			fmt.Fprintf(stderr, "could not reset the password in %s: %v\nNothing was changed.\n", dbPath, err)
 		}
@@ -218,6 +218,14 @@ func resetPassword(dataDir string, args []string, stdout, stderr io.Writer, sear
 	}
 	slog.Info("admin password reset from the command line; every session ended", "component", "auth", "data_dir", dataDir)
 	return 0
+}
+
+// noAdminWords: the data folder's database has no admin to reset (HOPS has never started on it, or older data lost its
+// user), said from the admin's side with what to do (wording round W10): a start makes the admin, as a new install's.
+func noAdminWords(dataDir string) string {
+	return "The data in " + dataDir + " has no admin password to reset (HOPS hasn't been started on it, or its admin " +
+		"was removed), so nothing was changed. Start HOPS on that data folder: it makes the admin, and you sign in with " +
+		"the password admin and choose a new one when HOPS asks.\n"
 }
 
 // olderHOPS names, for the admin, the HOPS that keeps its data in the older form form.

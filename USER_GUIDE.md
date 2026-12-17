@@ -4856,10 +4856,13 @@ refused. If part of a file was imported, HOPS lists what was left out.
 Only a browser on an `https://` address or `localhost` keeps an offline
 copy; see [When HOPS can't be reached](#when-hops-cant-be-reached).
 
-**A notice says the database isn't using its normal journal mode.**
+**A notice says HOPS is running slower than it should.**
 The data folder is probably on a network share. HOPS still works, but more
-slowly; move the data folder to a local disk if you can (see [Global
-settings](#global-settings)).
+slowly, and pages can wait while it saves. To fix it: stop HOPS, move the
+data folder to a disk in the computer that runs HOPS, and start HOPS with
+its new place (see [The data folder](DEPLOY.md#the-data-folder) and
+[Running as a system service](DEPLOY.md#running-as-a-system-service) in the
+Installation & Deployment Guide).
 
 **The data folder path has odd characters.**
 A `?` or `#` in the path is fine. On Windows, a data folder on a network

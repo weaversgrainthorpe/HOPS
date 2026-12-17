@@ -88,7 +88,7 @@ describe('About HOPS: every latest-version state has its words', () => {
 			{ state: 'failed' as const, error: 'GitHub had a problem (error 500). Try again later', failedAt: TODAY }
 		]) {
 			const l = latestLine(answer({ ...a, notKept: true }), NOW);
-			expect(l.notKept).toBe("HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again.");
+			expect(l.notKept).toBe("HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).");
 			expect(latestLine(answer(a), NOW).notKept).toBeUndefined();
 		}
 	});

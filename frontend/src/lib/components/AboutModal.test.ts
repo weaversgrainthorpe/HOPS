@@ -282,7 +282,7 @@ describe('AboutModal latest version line', () => {
     vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'current', current: '3.0.0', latest: '3.0.0', checkedAt: now, stale: false, notKept: true });
     render(AboutModal, { onClose: () => {} });
     const note = await screen.findByTestId('latest-not-kept');
-    expect(note.textContent).toBe("HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again.");
+    expect(note.textContent).toBe("HOPS couldn't save this answer, so after a restart About HOPS won't show it. To save it: click Check now again; if it keeps happening, please report it in About HOPS (the ⓘ in the top bar, or in its ☰ menu) › Report issue, with what Settings › Logs shows (until HOPS next restarts).");
     expect(line().textContent).toMatch(/^\s*You have the latest HOPS \(checked /);
   });
 
