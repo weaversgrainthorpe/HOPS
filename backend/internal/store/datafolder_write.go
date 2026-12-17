@@ -60,6 +60,8 @@ type FolderConverted struct {
 	// the data folder. Only those whose fingerprint the door took (a picture_files row) are in the copy plan;
 	// a refused one is listed where it was used.
 	offered map[string]*oldFile
+	// forBackups: the offered old files only a backup needed (needs), by their path: nothing else brought them in.
+	forBackups map[string]bool
 	// addedOutside: the lists' pictures from other websites the door really added (never one already an entry), by
 	// outsideKeyOf; with the dashboards' (copiedIn), what "Copied … into HOPS" counts.
 	addedOutside map[string]bool
@@ -83,7 +85,7 @@ func (r *FolderConverted) note(ch Change) { r.Changes = append(r.Changes, ch) }
 // them, and the backup notices. outside is what CopyOutsideOnce copied (nil: nothing was).
 func (df *DataFolder) Write(ctx context.Context, tx *sql.Tx, add *Adder, old *OldConverted, outside *OutsideCopies) (*FolderConverted, error) {
 	r := &FolderConverted{ctx: ctx, tx: tx, add: add, df: df, outside: outside, refs: map[string]*Added{},
-		builtIn: map[string]string{}, offered: map[string]*oldFile{}, addedOutside: map[string]bool{},
+		builtIn: map[string]string{}, offered: map[string]*oldFile{}, forBackups: map[string]bool{}, addedOutside: map[string]bool{},
 		byAddr: map[string]*removedEntry{}, bgCats: map[string]string{}, bgCatNames: map[string]string{}}
 	r.Changes = append(r.Changes, df.changes...)
 	if outside != nil {
@@ -650,8 +652,10 @@ func (r *FolderConverted) Finish(event string, docChanges []Change, now int64) (
 	if err := r.backups(); err != nil {
 		return nil, err
 	}
-	if !r.df.restored {
-		r.unusedFiles() // a restored backup's pictures are HOPS's own files, not an old folder left behind
+	if !r.df.restored { // a restored backup's pictures are HOPS's own files, not an old folder left behind
+		if err := r.unusedFiles(); err != nil {
+			return nil, err
+		}
 	}
 	if err := r.removals(event, docChanges, now); err != nil {
 		return nil, err
@@ -680,24 +684,41 @@ func (r *FolderConverted) hasRow(query string, args ...any) (bool, error) {
 	return n > 0, nil
 }
 
-// unusedFiles lists the files in the old icons and backgrounds folders that nothing brought in.
-func (r *FolderConverted) unusedFiles() {
+// unusedFiles brings in, or lists as not kept, the files in the old icons and backgrounds folders that nothing
+// brought in. A picture in the old icons folder that no list named and nothing used is one of yours HOPS 3.1 kept
+// with no entry in its icons list (an icon uploaded without a category, as its picker's "Add icon › Upload image"
+// did, and as HOPS 2 and imports left them; 3.1 added each to Uploads at its next start): it is added to your icons'
+// Uploads under its file's name, with no line (controller ruling 2026-12-15: orphan 3.1 icon files go to Uploads at
+// the upgrade, as 3.1 itself did). Any other file nothing used is listed as not kept.
+func (r *FolderConverted) unusedFiles() error {
 	for _, d := range []struct {
 		dir   string
 		files map[string]*oldFile
 	}{{oldIconsDir, r.df.icons}, {oldBackgroundsDir, r.df.bgFiles}} {
 		for _, name := range sortedKeys(d.files) {
 			f := d.files[name]
-			if _, offered := r.offered[f.rel]; offered {
-				continue // in the plan, or listed where it was used
+			if _, offered := r.offered[f.rel]; offered && !(d.dir == oldIconsDir && r.forBackups[f.rel]) {
+				continue // in the plan, or listed where it was used (an icon file only a backup needed is still one of yours)
 			}
 			reason := reasonNothingUsed
 			if f.media == "" || f.size == 0 {
 				reason = reasonNotAPicture
+			} else if d.dir == oldIconsDir {
+				a, u, err := r.bring("icons", "/"+f.rel, "", "", AddedByUpload)
+				if err != nil {
+					return err
+				}
+				if a != nil {
+					continue
+				}
+				if reason = reasonNotAPicture; u != nil && u.change != "" {
+					reason = u.change
+				}
 			}
 			r.note(Change{Kind: ChangeFileNotKept, Field: d.dir, Old: name, Reason: reason})
 		}
 	}
+	return nil
 }
 
 // backups writes each backup's row, pinned as its release kept it (a backup HOPS took by itself rotated; any
@@ -844,6 +865,9 @@ func (r *FolderConverted) needs(id int64, h string, f *oldFile) (bool, error) {
 		b, err := readBytes(f)
 		if err != nil {
 			return false, err
+		}
+		if _, was := r.offered[f.rel]; !was {
+			r.forBackups[f.rel] = true
 		}
 		r.offered[f.rel] = f
 		if _, err := r.add.Kept(b); err != nil {

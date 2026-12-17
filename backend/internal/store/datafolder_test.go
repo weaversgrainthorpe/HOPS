@@ -451,10 +451,15 @@ func TestDataFolderBackgroundsListAndFound(t *testing.T) {
 	}
 	w := run.words(ChangeFileNotKept)
 	if d := run.details(ChangeFileNotKept); !strings.Contains(w, "HOPS's data folder: a file that isn't a picture in HOPS's old backgrounds folder wasn't kept") ||
-		!strings.Contains(w, "HOPS's data folder: a picture file that nothing used in HOPS's old icons folder wasn't kept") ||
-		!strings.Contains(d, "notes.txt") || !strings.Contains(d, "unused.png") || strings.Contains(w, "notes.txt") {
+		strings.Contains(w, "icons folder") || !strings.Contains(d, "notes.txt") || strings.Contains(d, "unused.png") ||
+		strings.Contains(w, "notes.txt") {
 		t.Fatalf("%q", w)
 	}
+	// icons/unused.png, which no list named and nothing used, is one of yours the release kept with no icons-list entry:
+	// it is in Uploads under its file's name, with no line (controller ruling 2026-12-15: orphan icon files go to
+	// Uploads at the upgrade, as 3.1 itself added them at its next start).
+	wantRows(t, run.db, `SELECT i.name || ' / ' || c.builtin_key || ' / ' || i.added_by FROM icons i JOIN icon_categories c ON c.id = i.category_id
+  WHERE i.builtin_key IS NULL`, "unused / uploads / upload")
 }
 
 // Each backup becomes a row, pinned as its release kept it, with the pictures it needs: the versions its

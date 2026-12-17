@@ -617,11 +617,12 @@ func TestUpgradeEachRelease(t *testing.T) {
 			if n := count(t, in.db, `SELECT count(*) FROM dashboards`); n == 0 {
 				t.Fatal("no dashboards")
 			}
+			// stray.png, which no list named and nothing used, is one of yours the release kept with no icons-list entry:
+			// it is in Uploads under its file's name (controller ruling 2026-12-15: orphan icon files go to Uploads).
 			wantRows(t, in.db, `SELECT name || ' ' || added_by FROM icons WHERE builtin_key IS NULL ORDER BY name`,
-				"Mine upload", "Outside address")
-			// stray.png, which nothing used, is kept only for the safety backup, which keeps every picture.
-			wantRows(t, in.db, `SELECT count(*) FROM icons i JOIN picture_files p ON p.sha256 = i.picture_sha256 WHERE p.sha256 = '`+
-				fingerprint(strayIcon)+`'`, "0")
+				"Mine upload", "Outside address", "stray upload")
+			wantRows(t, in.db, `SELECT c.builtin_key FROM icons i JOIN icon_categories c ON c.id = i.category_id WHERE i.picture_sha256 = '`+
+				fingerprint(strayIcon)+`'`, "uploads")
 			calls := in.fetch.calls.Load()
 
 			// A second start: nothing done, nothing changed, nothing fetched, no backup.
@@ -895,7 +896,8 @@ func TestUpgradeNeverAThirdFetch(t *testing.T) {
 	if in.fetch.calls.Load() != 2 {
 		t.Fatalf("a third try fetched (%d)", in.fetch.calls.Load())
 	}
-	wantRows(t, in.db, `SELECT name FROM icons WHERE builtin_key IS NULL`, "Mine")
+	// "stray": the install's icon file with no icons-list entry, in Uploads (orphan icon files go to Uploads).
+	wantRows(t, in.db, `SELECT name FROM icons WHERE builtin_key IS NULL ORDER BY name`, "Mine", "stray")
 	if !listed(t, in.db, `Icons: your icon "Outside" was a picture from a website, and HOPS couldn't copy it`) {
 		t.Fatalf("%q", listing(t, in.db))
 	}
