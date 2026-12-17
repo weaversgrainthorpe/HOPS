@@ -24,39 +24,6 @@ import (
 	"time"
 )
 
-// Schema is the old copy's helpers tables, kept so database.go still makes them for old data until phase 3.12.
-// Nothing reads or writes them since phase 3.8: the computers are in the tables (store/helpers.go), and a
-// computer's scripts list is asked live and never stored (api/helpers_link.go).
-var Schema = []string{
-	`CREATE TABLE IF NOT EXISTS helpers (
-		id           TEXT PRIMARY KEY,
-		name         TEXT NOT NULL,
-		secret_hash  BLOB NOT NULL,
-		account      TEXT NOT NULL DEFAULT '',
-		os           TEXT NOT NULL DEFAULT '',
-		arch         TEXT NOT NULL DEFAULT '',
-		version      TEXT NOT NULL DEFAULT '',
-		folder       TEXT NOT NULL DEFAULT '',
-		link         INTEGER NOT NULL DEFAULT 0,
-		last_seen    DATETIME,
-		actions_json TEXT,
-		actions_at   DATETIME,
-		created_at   DATETIME NOT NULL,
-		paired_at    DATETIME
-	)`,
-	`CREATE TABLE IF NOT EXISTS helper_codes (
-		hash       BLOB PRIMARY KEY,
-		expires_at DATETIME NOT NULL,
-		used       INTEGER NOT NULL DEFAULT 0
-	)`,
-	// The public half of each helper's Move key (MoveKey): all HOPS needs
-	// to check a Move, and nothing a copy of the database could sign with.
-	`CREATE TABLE IF NOT EXISTS helper_move_keys (
-		helper_id  TEXT PRIMARY KEY REFERENCES helpers(id) ON DELETE CASCADE,
-		public_key BLOB NOT NULL
-	)`,
-}
-
 // ProtocolVersion is the link protocol this HOPS speaks (hello.link).
 const ProtocolVersion = 1
 
