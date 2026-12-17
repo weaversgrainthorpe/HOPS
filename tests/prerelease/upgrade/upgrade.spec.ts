@@ -2304,7 +2304,7 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 	// folder, its tab and dashboard, as 3.1.0's names the group, says why without the colour's code (R4) and what to do,
 	// and Settings › Logs names the group and its colour, as 3.1.0's refusal does.
 	expect(errors.new, 'the candidate refuses in its own words').toBe('Couldn\'t import the file, nothing was changed: the folder ' +
-		'"Third B light" on the "Widths" tab of the dashboard "V2 home": its text colour isn\'t one HOPS 2 offered (Auto, Light or ' +
+		'"Third B" on the "Widths" tab of the dashboard "V2 home": its text colour isn\'t one HOPS 2 offered (Auto, Light or ' +
 		'Dark), so HOPS can\'t tell how to show it. To import it: in the HOPS the file came from, choose Auto, Light or Dark as ' +
 		'that folder\'s text colour, export the dashboards again, and import that file. Settings › Logs has the technical ' +
 		'reason, until HOPS next restarts.');
