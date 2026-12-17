@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -157,39 +156,6 @@ func slugifyDashboardPath(name string) string {
 		s = "dashboard"
 	}
 	return "/" + s
-}
-
-// ensureUniqueDashboardPath appends -2, -3, … if the candidate clashes
-// with an existing dashboard.
-func ensureUniqueDashboardPath(dashboards []interface{}, candidate string) string {
-	taken := make(map[string]bool)
-	for _, d := range dashboards {
-		if dm, ok := d.(map[string]interface{}); ok {
-			if p, ok := dm["path"].(string); ok {
-				taken[normPath(p)] = true
-			}
-		}
-	}
-	// A reserved first segment (HOPS's own pages and routes) counts as taken, so "Settings" → "/settings-2".
-	free := func(c string) bool { return !taken[normPath(c)] && store.DashboardAddressProblem(c) == "" }
-	if free(candidate) {
-		return candidate
-	}
-	for i := 2; ; i++ {
-		c := fmt.Sprintf("%s-%d", candidate, i)
-		if configdoc.HOPSPageOf(candidate) != "" {
-			// The suffix goes on the first segment ("/admin/x" → "/admin-2/x"); on the end it would stay reserved.
-			lead := len(candidate) - len(strings.TrimLeft(candidate, "/"))
-			seg, rest, more := strings.Cut(candidate[lead:], "/")
-			c = candidate[:lead] + fmt.Sprintf("%s-%d", seg, i)
-			if more {
-				c += "/" + rest
-			}
-		}
-		if free(c) {
-			return c
-		}
-	}
 }
 
 // handleSuggestCIDR: GET /api/discovery/suggest-cidr — also gives the

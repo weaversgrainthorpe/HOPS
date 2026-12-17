@@ -282,13 +282,28 @@ func (r *Router) pathTakenInTables(ctx context.Context, selfID, p string) *apiEr
 	if err != nil {
 		return tablesRefusal(err, selfID, dashboardGoneText)
 	}
-	doc := configdoc.Obj{}
-	list := make([]any, 0, len(index))
+	return pathClash(index, selfID, p)
+}
+
+// takenOf is what the dashboards in index hold that a new one must not repeat, for the one next-free rule
+// (sampleplace.SampleTaken: Free for a name and address, FreeAddress for an address alone).
+func takenOf(index []store.IndexEntry) *sampleplace.SampleTaken {
+	taken := sampleplace.NewSampleTaken()
 	for _, e := range index {
-		list = append(list, configdoc.Obj{"id": e.ID, "name": e.Name, "path": e.Path})
+		taken.AddDashboard(e.Name, e.Path)
 	}
-	doc["dashboards"] = list
-	return pathClash(doc, selfID, p)
+	return taken
+}
+
+// freeAddressFor is the next free address for path beside the dashboards in index, or the refusal when every
+// numbered one is taken.
+func freeAddressFor(index []store.IndexEntry, path string) (string, *apiError) {
+	p, err := takenOf(index).FreeAddress(path)
+	if err != nil {
+		return "", newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: every address like %s is taken. Change or "+
+			"delete some of those dashboards on Settings › Dashboards, then try again.", path))
+	}
+	return normPath(p), nil
 }
 
 // droppedListed is how many drops the answer's words name before "and N more" (R2: a capped list says so).
@@ -387,10 +402,7 @@ func (r *Router) saveAsNewInTables(w http.ResponseWriter, req *http.Request, for
 	}
 	dropped := store.DropHidden(d)
 	tree, err := store.SaveAsNewDashboard(req.Context(), r.storeDB, d, func(d *store.Dashboard, index []store.IndexEntry) error {
-		taken := sampleplace.NewSampleTaken()
-		for _, e := range index {
-			taken.AddDashboard(e.Name, e.Path)
-		}
+		taken := takenOf(index)
 		// The draft's name, or the next free one; when "(2)" makes that too long, the draft's part is shortened as
 		// Duplicate's is (store.NameFitting), so a name that fits is never refused for the number HOPS adds.
 		var path string
@@ -457,13 +469,13 @@ func (r *Router) duplicateDashboardInTables(w http.ResponseWriter, req *http.Req
 			return ae
 		}
 		taken := map[string]bool{}
-		paths := make([]interface{}, 0, len(index))
 		for _, e := range index {
 			taken[strings.TrimSpace(e.Name)] = true
-			paths = append(paths, map[string]interface{}{"path": e.Path})
 		}
 		d.Name = copyNameFitting(d.Name, taken)
-		d.Path = normPath(ensureUniqueDashboardPath(paths, slugifyDashboardPath(d.Name)))
+		if d.Path, ae = freeAddressFor(index, slugifyDashboardPath(d.Name)); ae != nil {
+			return ae
+		}
 		return nil
 	})
 	if err != nil {

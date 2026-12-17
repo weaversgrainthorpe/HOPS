@@ -1,5 +1,6 @@
 // Package sampleplace holds the one rule that places the Sample's dashboards beside the ones already there (SampleTaken,
-// PlaceSample: the next free name and address, ids that never clash), which import's clash rule uses too, and the
+// PlaceSample: the next free name and address, ids that never clash), which import's clash rule, Save as a new
+// dashboard, Duplicate and Discovery's new dashboard use too, and the
 // one sentence that says which Sample dashboards were added (SampleAddedWords). A leaf but for configdoc: the store
 // and the api use it. The Sample itself (sample.json, SampleDoc) is here too, in sample.go; the sample-no-private
 // guard reads it and its two address tests here.
@@ -126,13 +127,32 @@ func (t *SampleTaken) free(name, path string, numbered bool) (string, string, er
 	if numbered {
 		n, p, i = fmt.Sprintf("%s (%d)", name, i), numberedPath(path, i), i+1
 	}
-	for ; t.names[strings.ToLower(strings.TrimSpace(n))] || t.paths[pathKey(p)] || configdoc.HOPSPageOf(p) != ""; i++ {
+	for ; t.names[strings.ToLower(strings.TrimSpace(n))] || t.addressTaken(p); i++ {
 		if i > 50 {
 			return "", "", fmt.Errorf("every name like %q is taken", name)
 		}
 		n, p = fmt.Sprintf("%s (%d)", name, i), numberedPath(path, i)
 	}
 	return n, p, nil
+}
+
+// FreeAddress is the address alone by the same rule, for a dashboard whose name is its own business (Duplicate's copy
+// name, Discovery's new dashboard): path itself when it is free, else "<path>-2", "<path>-3", and so on (as released
+// 3.1.0 numbered it). It doesn't record it as taken.
+func (t *SampleTaken) FreeAddress(path string) (string, error) {
+	p := path
+	for i := 2; t.addressTaken(p); i++ {
+		if i > 50 {
+			return "", fmt.Errorf("every address like %q is taken", path)
+		}
+		p = numberedPath(path, i)
+	}
+	return p, nil
+}
+
+// addressTaken: a dashboard already has address p (any case), or it is one of HOPS's own pages.
+func (t *SampleTaken) addressTaken(p string) bool {
+	return t.paths[pathKey(p)] || configdoc.HOPSPageOf(p) != ""
 }
 
 // PlaceSample places every dashboard of sample beside what taken holds (changing sample's dashboards in place)

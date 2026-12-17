@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -74,17 +73,17 @@ func newNodeID(kind string) (string, *apiError) {
 
 // pathClash is the 409 path_taken when another stored dashboard already
 // serves path p. selfID is skipped (empty for a new dashboard).
-func pathClash(stored configdoc.Obj, selfID, p string) *apiError {
-	for id, d := range storedDashboards(stored) {
-		if id == selfID {
+func pathClash(index []store.IndexEntry, selfID, p string) *apiError {
+	for _, d := range index {
+		if d.ID == selfID {
 			continue
 		}
-		if sp, _ := d["path"].(string); sp != "" && normPath(sp) == normPath(p) {
+		if d.Path != "" && normPath(d.Path) == normPath(p) {
 			e := newAPIError(http.StatusConflict, "path_taken")
-			e.body["dashboardId"] = id
+			e.body["dashboardId"] = d.ID
 			e.body["path"] = p
-			if n, _ := d["name"].(string); strings.TrimSpace(n) != "" {
-				e.body["detail"] = fmt.Sprintf("%s is already the address of %q; choose another.", p, n)
+			if strings.TrimSpace(d.Name) != "" {
+				e.body["detail"] = fmt.Sprintf("%s is already the address of %q; choose another.", p, d.Name)
 			} else {
 				e.body["detail"] = fmt.Sprintf("%s is already the address of another dashboard; choose another.", p)
 			}

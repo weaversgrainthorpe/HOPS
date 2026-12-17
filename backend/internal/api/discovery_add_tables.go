@@ -42,10 +42,6 @@ func (r *Router) addPlaceOf(w http.ResponseWriter, req *http.Request, t *promote
 			writeAPIError(w, tablesRefusal(err, "", promoteDashboardGone))
 			return nil, false
 		}
-		paths := make([]interface{}, 0, len(index))
-		for _, e := range index {
-			paths = append(paths, map[string]interface{}{"path": e.Path})
-		}
 		name := strings.TrimSpace(t.NewDashboard.Name)
 		path := strings.TrimSpace(t.NewDashboard.Path)
 		if path == "" {
@@ -56,7 +52,12 @@ func (r *Router) addPlaceOf(w http.ResponseWriter, req *http.Request, t *promote
 			writeAPIError(w, ae)
 			return nil, false
 		}
-		p.d = &store.Dashboard{ID: id, Name: name, Path: normPath(ensureUniqueDashboardPath(paths, path)), Tabs: []*store.Tab{}}
+		free, ae := freeAddressFor(index, path)
+		if ae != nil {
+			writeAPIError(w, ae)
+			return nil, false
+		}
+		p.d = &store.Dashboard{ID: id, Name: name, Path: free, Tabs: []*store.Tab{}}
 	} else {
 		tree, err := store.Assemble(req.Context(), r.storeDB, t.DashboardID)
 		if errors.Is(err, store.ErrNoDashboard) {

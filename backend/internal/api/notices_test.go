@@ -43,8 +43,9 @@ func statusDoc(t *testing.T, dashes []map[string]interface{}, gates map[string]i
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, d := range storedDashboards(doc) {
-		if v, ok := gates[id]; ok {
+	for _, x := range doc["dashboards"].([]any) {
+		d := x.(configdoc.Obj)
+		if v, ok := gates[d["id"].(string)]; ok {
 			d["settings"].(configdoc.Obj)["statusChecksEnabled"] = v
 		}
 	}

@@ -107,20 +107,6 @@ func intRevision(v any) (int, bool) {
 	return int(f), true
 }
 
-// storedDashboards indexes the stored doc's dashboards by id.
-func storedDashboards(doc configdoc.Obj) map[string]configdoc.Obj {
-	out := map[string]configdoc.Obj{}
-	l, _ := doc["dashboards"].([]any)
-	for _, d := range l {
-		if m, ok := d.(configdoc.Obj); ok {
-			if id, ok := m["id"].(string); ok {
-				out[id] = m
-			}
-		}
-	}
-	return out
-}
-
 // normPath compares dashboard paths the way the UI routes them: every
 // leading "/" is dropped and one is added back ("x", "/x" and "//x" reach the
 // same dashboard). The frontend's normPath (stores/config.ts) uses the same rule.

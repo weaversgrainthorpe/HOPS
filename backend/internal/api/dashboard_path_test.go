@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -149,9 +150,39 @@ func TestDashboardPathProblem_ReservedSegments(t *testing.T) {
 	}
 }
 
-func TestEnsureUniqueDashboardPath_AvoidsReserved(t *testing.T) {
-	if got := ensureUniqueDashboardPath(nil, slugifyDashboardPath("Settings")); got != "/settings-2" {
-		t.Errorf("promote of a dashboard named Settings got path %q, want /settings-2", got)
+// Review B, M2: the next free address for Discovery's new dashboard and for Duplicate is as released 3.1.0 made
+// it: the address itself (made from the name, or typed) when it is free, else -2, -3 … on its end; one of HOPS's own
+// pages counts as taken ("Settings" → /settings-2). (A typed address under one of HOPS's pages is refused.)
+func TestTheNextFreeAddressIsAsReleased(t *testing.T) {
+	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	t.Cleanup(r.discoveryOrch.Stop)
+	session, csrf := loginTestUserWithCSRF(t, h)
+	add := func(newDashboard map[string]any, want string) {
+		t.Helper()
+		ids := latestRows(t, r, store.NewResult{Name: "Thing " + want, URL: "http://192.0.2.5" + want + "/"})
+		code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(map[string]any{"newDashboard": newDashboard,
+			"newTab": map[string]any{"name": "Found"}}, ids[0]), session, csrf)
+		if code != http.StatusOK || body["dashboardPath"] != want {
+			t.Fatalf("a new dashboard %v: %d %v, want %s", newDashboard, code, body, want)
+		}
+	}
+	add(map[string]any{"name": "Lab"}, "/lab")
+	add(map[string]any{"name": "Lab"}, "/lab-2")
+	add(map[string]any{"name": "Lab"}, "/lab-3")
+	add(map[string]any{"name": "Settings"}, "/settings-2")
+	add(map[string]any{"name": "Admin"}, "/admin-2")
+	add(map[string]any{"name": "Admin"}, "/admin-3")
+	add(map[string]any{"name": "Kit", "path": "/kit"}, "/kit")
+	add(map[string]any{"name": "Kit", "path": "/kit"}, "/kit-2")
+
+	for _, made := range []map[string]any{{"name": "Taken", "path": "/home-copy"}, {"name": "Taken too", "path": "/home-copy-2"}} {
+		if code, body := send(t, h, http.MethodPost, "/api/dashboards", made, session, csrf); code != http.StatusOK {
+			t.Fatalf("create %v: %d %v", made, code, body)
+		}
+	}
+	code, body := send(t, h, http.MethodPost, "/api/dashboards/d1/duplicate", nil, session, csrf)
+	if code != http.StatusOK || body["name"] != "Home (Copy)" || body["path"] != "/home-copy-3" {
+		t.Fatalf("duplicate: %d %v, want \"Home (Copy)\" at /home-copy-3", code, body)
 	}
 }
 
