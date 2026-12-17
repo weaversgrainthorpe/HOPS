@@ -1,6 +1,7 @@
 package sqlitefile
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -99,5 +100,39 @@ func TestOpen_Settings(t *testing.T) {
 	}
 	if n := db.Stats().MaxOpenConnections; n != 1 {
 		t.Errorf("MaxOpenConnections = %d, want 1", n)
+	}
+}
+
+// Every connection the pool opens has the safety settings, not only the first (review A6): a connection opened later
+// (after the driver drops a bad one) runs with foreign keys, the busy wait and secure delete too. Two connections are
+// held at once here, so the second is a new one.
+func TestOpen_EveryConnectionHasTheSettings(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "hops.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(2)
+	ctx := context.Background()
+	var conns []*sql.Conn
+	for range 2 {
+		c, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		conns = append(conns, c)
+	}
+	for i, c := range conns {
+		for pragma, want := range map[string]string{"foreign_keys": "1", "busy_timeout": "5000", "secure_delete": "1",
+			"synchronous": "1", "journal_mode": "wal"} {
+			var got string
+			if err := c.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.EqualFold(got, want) {
+				t.Errorf("connection %d: PRAGMA %s = %q, want %q", i+1, pragma, got, want)
+			}
+		}
 	}
 }

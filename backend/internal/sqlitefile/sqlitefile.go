@@ -39,9 +39,15 @@ func URI(path, query string) (string, error) {
 	return uri(filepath.ToSlash(abs), query), nil
 }
 
-// Open opens the database at dbPath as HOPS runs on it: foreign keys enforced, WAL, a 5-second busy wait, deleted
-// rows overwritten (secure_delete), synchronous NORMAL, and one connection (SQLite works best with one writer).
-// A path is opened as an escaped file: address (URI); ":memory:" and a "file:" address are used as given.
+// connectionSettings are what every connection to HOPS's database needs, set by the driver on each connection the
+// pool opens (not once on whichever connection runs a statement): foreign keys enforced, a 5-second busy wait,
+// deleted rows overwritten (secure_delete: Task 113, addresses from a file that turned out public never stay readable
+// in free pages) and synchronous NORMAL. WAL is the file's own mode, set once (OpenNoting).
+const connectionSettings = "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=secure_delete(1)&_pragma=synchronous(1)"
+
+// Open opens the database at dbPath as HOPS runs on it: every connection with connectionSettings, WAL, and one
+// connection (SQLite works best with one writer). A path is opened as an escaped file: address (URI); ":memory:" and a
+// "file:" address are used as given, with the settings added.
 func Open(dbPath string) (*sql.DB, error) {
 	db, _, err := OpenNoting(dbPath)
 	return db, err
@@ -51,9 +57,18 @@ func Open(dbPath string) (*sql.DB, error) {
 // saving, as on a network share without shared memory), for the start, which tells the admin. Never fatal.
 // ":memory:" and a "file:" address have nothing to tell (wal true).
 func OpenNoting(dbPath string) (db *sql.DB, wal bool, err error) {
-	dsn := dbPath
-	if dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
-		u, err := URI(dbPath, "")
+	var dsn string
+	switch {
+	case dbPath == ":memory:":
+		dsn = "file::memory:?" + connectionSettings
+	case strings.HasPrefix(dbPath, "file:"):
+		sep := "?"
+		if strings.Contains(dbPath, "?") {
+			sep = "&"
+		}
+		dsn = dbPath + sep + connectionSettings
+	default:
+		u, err := URI(dbPath, connectionSettings)
 		if err != nil {
 			return nil, false, fmt.Errorf("failed to open database: %w", err)
 		}
@@ -63,6 +78,9 @@ func OpenNoting(dbPath string) (db *sql.DB, wal bool, err error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to open database: %w", err)
 	}
+	// SQLite works best with one writer: one connection. Each one the pool ever opens has connectionSettings.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 
 	// Test connection with a timeout to fail fast if database is unreachable
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -71,10 +89,11 @@ func OpenNoting(dbPath string) (db *sql.DB, wal bool, err error) {
 		db.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
 		return nil, false, fmt.Errorf("failed to ping database: %w", err)
 	}
-
-	// Enable foreign key enforcement (SQLite disables this by default)
-	if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
-		return nil, false, fmt.Errorf("failed to enable foreign keys: %w", err)
+	// The settings are the driver's to set: one it didn't is said, never run without (R2).
+	var fk int
+	if err := db.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
+		db.Close() // #nosec G104 -- Close on an error path; the primary error is surfaced
+		return nil, false, fmt.Errorf("failed to enable foreign keys (foreign_keys %d): %v", fk, err)
 	}
 
 	// Enable WAL mode for better concurrency (allows concurrent reads during writes)
@@ -83,6 +102,7 @@ func OpenNoting(dbPath string) (db *sql.DB, wal bool, err error) {
 	// can lock readers out. Never fatal: logged, and said to the admin (OpenNoting's wal; the start's notice).
 	var mode string
 	if err := db.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode); err != nil {
+		db.Close() // #nosec G104 -- Close on an error path; the primary error is surfaced
 		return nil, false, fmt.Errorf("failed to set WAL mode: %w", err)
 	}
 	wal = true
@@ -92,29 +112,6 @@ func OpenNoting(dbPath string) (db *sql.DB, wal bool, err error) {
 			wal = false
 		}
 	}
-
-	// Set busy timeout to wait up to 5 seconds if database is locked
-	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
-		return nil, false, fmt.Errorf("failed to set busy timeout: %w", err)
-	}
-
-	// Deleted rows are overwritten with zeros, never left readable in free
-	// pages (Task 113: addresses from a file that turned out public). On from
-	// the start, so no write made earlier leaves a copy behind when a row
-	// moves. The pool has one connection (below), so this holds for every write.
-	if _, err := db.Exec("PRAGMA secure_delete=ON"); err != nil {
-		return nil, false, fmt.Errorf("failed to turn on secure delete: %w", err)
-	}
-
-	// Set synchronous mode to NORMAL for better performance with WAL
-	if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
-		return nil, false, fmt.Errorf("failed to set synchronous mode: %w", err)
-	}
-
-	// Set connection pool settings - SQLite works best with single writer
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-
 	return db, wal, nil
 }
 
