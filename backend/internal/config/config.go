@@ -11,7 +11,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 )
 
 // Config holds the bootstrap-time CLI configuration.
@@ -19,9 +18,6 @@ type Config struct {
 	BindHost string // --host flag (optional; empty = bind all interfaces)
 	DataDir  string // --data flag
 }
-
-// DBPath is HOPS's database file, hops.db in DataDir.
-func (c *Config) DBPath() string { return filepath.Join(c.DataDir, "hops.db") }
 
 // ErrInvalidConfig is returned when the configuration fails validation.
 var ErrInvalidConfig = errors.New("invalid configuration")

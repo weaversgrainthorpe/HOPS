@@ -342,7 +342,7 @@ func damagedResetRigTables(t *testing.T) (*Router, http.Handler, *sql.DB, *sql.D
 	if _, err := storeDB.Exec(`INSERT OR REPLACE INTO server_secrets (name, value, created_at) VALUES ('helper_update_hmac', randomblob(32), 1)`); err != nil {
 		t.Fatal(err)
 	}
-	return r, h, r.db, storeDB, session, csrf
+	return r, h, r.storeDB, storeDB, session, csrf
 }
 
 // wireItemOfKind is the first item of the kind ("folder", "link", "note", "script") on a dashboard d as the tables

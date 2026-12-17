@@ -4,7 +4,7 @@
 //   - A moment is stored as whole milliseconds since 1970 UTC (the store's own clock) and sent as UTC,
 //     marked with a Z (RFC 3339): Stamp.
 //   - A stored moment is read back in either form HOPS has written: the RFC 3339 one and SQLite's
-//     older unmarked "2006-01-02 15:04:05", which is UTC (Parse, SentText).
+//     older unmarked "2006-01-02 15:04:05", which is UTC (Parse).
 //   - The HOPS time zone (Settings › Global settings › Time zone; filled in from the computer HOPS
 //     runs on until the admin saves one) is used only when a moment is put into words for a person:
 //     Clock, Words.
@@ -84,16 +84,6 @@ func Parse(s string) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
-}
-
-// SentText is a stored moment as a page reads it: RFC 3339 in UTC, ending in Z, so no browser reads
-// SQLite's unmarked form as its own local time. Text that isn't a moment is sent as it is (the page
-// then says it can't read it: "an unknown time").
-func SentText(s string) string {
-	if t, ok := Parse(s); ok {
-		return Stamp(t)
-	}
-	return s
 }
 
 // FileStamp is the time in a file name: UTC, marked with a Z, "2026-11-25_04-20-57Z".

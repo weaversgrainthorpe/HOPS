@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // The Edit dashboard dialog checks a changed name and address before anything is written
@@ -69,13 +71,13 @@ func TestDashboardNamePathRules_TableCoversEveryReservedSegment(t *testing.T) {
 			inTable[tc.Reserved] = true
 		}
 	}
-	for seg := range reservedDashboardSegments {
+	for seg := range configdoc.ReservedDashboardSegments {
 		if !inTable[seg] {
 			t.Errorf("reserved segment %q has no case in testdata/dashboard_name_path_rules.json", seg)
 		}
 	}
 	for seg := range inTable {
-		if !reservedDashboardSegments[seg] {
+		if !configdoc.ReservedDashboardSegments[seg] {
 			t.Errorf("the table reserves %q, which the server does not", seg)
 		}
 	}

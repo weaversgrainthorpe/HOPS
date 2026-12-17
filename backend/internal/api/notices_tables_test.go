@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -160,26 +159,6 @@ func TestAStartNoticeRaisedAfterTheOutcomeIsShownBesideIt(t *testing.T) {
 	}
 	if len(ids) != 2 {
 		t.Fatalf("%d ids for two unsaved notices: %v", len(ids), body["notices"])
-	}
-}
-
-// The old code's passes over its own icons folder and backgrounds list are gone, and nothing
-// speaks of those files while the tables hold the data (review S10): the upgrade removed them; the pictures are the
-// store's.
-func TestTheOldPicturePassesSayNothingOnTheTablesPath(t *testing.T) {
-	r, _, _ := tablesInstall(t, "v2_basic.v31.json")
-	// An icons "folder" HOPS can't look in, and a backgrounds list with a category of yours named like the built-in.
-	if err := os.WriteFile(filepath.Join(r.config.DataDir, "icons"), []byte("not a folder"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	bg := `{"categories":[{"id":"mine","name":"Uploads","icon":""}],"images":[]}`
-	if err := os.WriteFile(filepath.Join(r.config.DataDir, "backgrounds.json"), []byte(bg), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, n := range r.tablesNoticeList(time.Now()) {
-		if strings.HasPrefix(n.ID, "icon-") || strings.HasPrefix(n.ID, "background-uploads-") {
-			t.Fatalf("an old pass's notice on the tables path: %+v", n)
-		}
 	}
 }
 

@@ -16,13 +16,9 @@ import (
 type apiError struct {
 	status int
 	body   map[string]interface{}
-	// cause is what the plain words stand for (HOPS's own check's problems, kept off the screen), for a caller that
-	// tells refusals apart by their type (Settings › Database check, saveRefusalFinding); nil for most.
-	cause error
 }
 
 func (e *apiError) Error() string { return fmt.Sprint(e.body["error"]) }
-func (e *apiError) Unwrap() error { return e.cause }
 
 // dashboardGoneText is the refusal for a dashboard that no longer exists (it
 // was deleted, or this page is out of date). It never names the id.
@@ -45,10 +41,6 @@ func writeAPIError(w http.ResponseWriter, err error) {
 	if !errors.As(err, &ae) {
 		// Not an answer HOPS worded: the raw error goes to the log only.
 		ae = plainAPIError(http.StatusInternalServerError, "HOPS hit a problem", err)
-	}
-	if ae.cause != nil {
-		// HOPS's own check's problems, kept off the screen: logged here, once for each refusal (review 3.6c list r18, R18-3).
-		slog.Warn("a change was refused by HOPS's own check", "component", "dashboards", "problems", verifyProblems(ae.cause))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(ae.status)
@@ -111,10 +103,6 @@ func intRevision(v any) (int, bool) {
 // leading "/" is dropped and one is added back ("x", "/x" and "//x" reach the
 // same dashboard). The frontend's normPath (stores/config.ts) uses the same rule.
 func normPath(p string) string { return "/" + strings.TrimLeft(p, "/") }
-
-// reservedDashboardSegments are first path segments HOPS itself serves (configdoc's one list, which the store's
-// address rule uses too).
-var reservedDashboardSegments = configdoc.ReservedDashboardSegments
 
 // handleDashboards dispatches /api/dashboards/{id}, /api/dashboards/{id}/settings and
 // /api/dashboards/{id}/edit-lease (edit_lease.go).

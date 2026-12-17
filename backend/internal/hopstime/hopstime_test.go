@@ -60,11 +60,13 @@ func TestStampAndParse(t *testing.T) {
 		"2026-11-25T15:20:57+11:00":                 "2026-11-25T04:20:57Z",
 		"2026-11-25 15:20:57.5 +1100 AEDT m=+0.001": "2026-11-25T04:20:57Z", // an older HOPS's Go time, in its server's zone
 		"2026-11-25 04:20:57+00:00":                 "2026-11-25T04:20:57Z",
-		"not a time":                                "not a time",
 	} {
-		if got := SentText(in); got != want {
-			t.Errorf("SentText(%q) = %q, want %q", in, got, want)
+		if got, ok := Parse(in); !ok || Stamp(got) != want {
+			t.Errorf("Parse(%q) = %v %v, want %s", in, got, ok, want)
 		}
+	}
+	if _, ok := Parse("not a time"); ok {
+		t.Error("Parse read text that isn't a moment")
 	}
 }
 

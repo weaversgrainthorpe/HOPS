@@ -112,7 +112,6 @@ func TestTablesTransferMoveItems(t *testing.T) {
 	if f := labItems[5]; f.Folder == nil || len(f.Folder.Items) != 1 || f.Folder.Items[0].ID != "hf1" || f.Placement.W != 14 {
 		t.Fatalf("the moved folder: %+v", f)
 	}
-	noOldCopy(t, r.db)
 }
 
 // Copy: fresh ids for everything copied (the folder's contents too), a name that is taken there gets "(Copy)",

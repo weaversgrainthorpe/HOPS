@@ -661,15 +661,6 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	r.handleResetTables(w, req) // the tables hold the dashboards (reset_tables.go)
 }
 
-// verifyProblems flattens a *VerifyError into one line.
-func verifyProblems(err error) string {
-	var ve *configdoc.VerifyError
-	if errors.As(err, &ve) {
-		return strings.Join(ve.Problems, "; ")
-	}
-	return err.Error()
-}
-
 // dashboardLabel is a dashboard's name as the admin sees it, for a message.
 func dashboardLabel(d configdoc.Obj) string {
 	n, _ := d["name"].(string)

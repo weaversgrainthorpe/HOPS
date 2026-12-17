@@ -157,5 +157,4 @@ func TestVersionCheckKeptInTheStore(t *testing.T) {
 	if err != nil || v.LastTry != "ok" || v.LatestVersion != "99.0.0" {
 		t.Fatalf("hops.db's version check: %+v %v", v, err)
 	}
-	noOldCopy(t, r.db)
 }

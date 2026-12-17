@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -125,7 +124,7 @@ func TestVersionSaysWhenTheDatabaseCantBeRead(t *testing.T) {
 	if ok, _ := read(); !ok {
 		t.Fatal("a readable database: want connected true")
 	}
-	if r.db != db {
+	if r.storeDB != db {
 		t.Fatal("the router's database isn't hops.db")
 	}
 	db.Close()
@@ -344,14 +343,5 @@ func TestStatusLastCheckedIsUTCWithZone(t *testing.T) {
 	}
 	if out.LastChecked != "2026-11-25T04:20:57.000Z" {
 		t.Fatalf("lastChecked = %q, want 2026-11-25T04:20:57.000Z", out.LastChecked)
-	}
-	for in, want := range map[string]string{
-		"2026-11-25 04:20:57":       "2026-11-25T04:20:57Z",
-		"2026-11-25T15:20:57+11:00": "2026-11-25T04:20:57Z",
-		"not a time":                "not a time",
-	} {
-		if got := hopstime.SentText(in); got != want {
-			t.Errorf("hopstime.SentText(%q) = %q, want %q", in, got, want)
-		}
 	}
 }

@@ -153,7 +153,7 @@ func tablesDump(t *testing.T, db *sql.DB) string {
 // Save: the tree read is the tree sent back; a change is stored at the next revision, in the wire form, with
 // the dashboards as they are now (`layout`); the old code's copy is never written.
 func TestTablesSave(t *testing.T) {
-	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
 	d := wireOf(t, h, session, "d1")
 	rev := d["revision"]
@@ -198,7 +198,6 @@ func TestTablesSave(t *testing.T) {
 		settings["revision"] != body["revision"] {
 		t.Fatalf("settings: %d %v", code, settings)
 	}
-	noOldCopy(t, r.db)
 	// Sending back what was stored changes nothing but the revision.
 	again := wireOf(t, h, session, "d1")
 	if code, body := send(t, h, http.MethodPut, "/api/dashboards/d1", saveBody(again, again["revision"]), session, csrf); code != http.StatusOK {
@@ -563,7 +562,7 @@ func TestTablesVisitorsCantSave(t *testing.T) {
 // Create, duplicate, reorder, delete one and delete several: each in the tables, with the dashboards as they
 // are now; the old code's copy is never written.
 func TestTablesCreateDuplicateReorderDelete(t *testing.T) {
-	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
 	code, body := send(t, h, http.MethodPost, "/api/dashboards", map[string]any{"name": "Media", "path": "media"}, session, csrf)
 	if code != http.StatusOK || body["revision"] != float64(1) {
@@ -619,7 +618,6 @@ func TestTablesCreateDuplicateReorderDelete(t *testing.T) {
 	if index, _ = store.Index(t.Context(), db); len(index) != 0 {
 		t.Fatalf("left: %+v", index)
 	}
-	noOldCopy(t, r.db)
 }
 
 func countItems(d *store.Dashboard) int {
@@ -628,11 +626,10 @@ func countItems(d *store.Dashboard) int {
 	return n
 }
 
-// The tables are the only place dashboards are written, whatever route a request comes by: a Move to that can't go
-// ahead and the removed "remove unrecognised settings" route change nothing (an import and a factory reset work on
-// the tables since phase 3.9: import_tables_test.go, reset_tables_test.go).
-func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
-	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+// A request that can't go ahead changes nothing: a Move to its own dashboard, an Undo with nothing to undo, and the
+// address of a route HOPS no longer has (remove unrecognised settings) each leave the dashboards as they were.
+func TestABadRequestChangesNothing(t *testing.T) {
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
 	before := tablesDump(t, db)
 	for _, c := range []struct{ method, path, body string }{
@@ -645,9 +642,8 @@ func TestTablesOldCodeNeverWritesDashboards(t *testing.T) {
 			t.Errorf("%s %s went ahead: %v", c.method, c.path, body)
 		}
 	}
-	noOldCopy(t, r.db)
 	if tablesDump(t, db) != before {
-		t.Fatal("the old code changed the dashboards")
+		t.Fatal("a request that went nowhere changed the dashboards")
 	}
 }
 
@@ -719,7 +715,7 @@ func fmtNum(f float64) string {
 // status checks off they say off; after a Save that clears it they follow the global setting again; and a
 // dashboard made after the upgrade (never in the old copy) answers too (review of 3.2b piece 1, #1).
 func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
-	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
+	_, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
 	gate := func(id string) (any, any, any) {
 		t.Helper()
@@ -765,14 +761,13 @@ func TestTablesSettingsGateFollowsTheSave(t *testing.T) {
 	if own, eff, got := gate(id); own != false || eff != false || got != rev {
 		t.Fatalf("a new dashboard turned off: own %v, effective %v, revision %v", own, eff, got)
 	}
-	noOldCopy(t, r.db)
 }
 
 // The tables hold only what HOPS knows (an unrecognised setting is refused at Save and listed at the
 // upgrade, never stored), so the unrecognised-settings list and its "remove" are gone: no page asks for them. Each
 // answers as every removed route does (404, in plain words), and nothing is read or changed, in every build.
 func TestUnknownFieldsRoutesAreGone(t *testing.T) {
-	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
 	before := tablesDump(t, db)
 	for _, c := range []struct{ method, path, body string }{
@@ -790,18 +785,7 @@ func TestUnknownFieldsRoutesAreGone(t *testing.T) {
 			t.Errorf("%s %s: %d %v", c.method, c.path, code, body)
 		}
 	}
-	noOldCopy(t, r.db)
 	if tablesDump(t, db) != before {
 		t.Fatal("the refused removal changed something")
-	}
-}
-
-// noOldCopy fails the test when the store database holds the old code's copy: its single document (config) or
-// its notices (armed_notices, dismissed_notices). HOPS keeps everything in the tables, and no start makes or opens
-// the old copy.
-func noOldCopy(t *testing.T, db *sql.DB) {
-	t.Helper()
-	if n := countRows(t, db, `SELECT count(*) FROM sqlite_master WHERE name IN ('config', 'armed_notices', 'dismissed_notices')`); n != 0 {
-		t.Fatalf("hops.db holds %d of the old code's tables", n)
 	}
 }

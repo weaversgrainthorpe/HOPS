@@ -72,14 +72,3 @@ func IsServedIconPath(p string) bool {
 	rest, ok := strings.CutPrefix(p, DashboardIconPrefix)
 	return ok && rest != "" && !strings.ContainsAny(rest, "/\\") && !strings.Contains(rest, "..")
 }
-
-// NormaliseIcon is how an icon of the old code's icon and background categories
-// is checked and stored: a picture path as it is (a file name's case matters),
-// anything else (an Iconify name, lower case) trimmed and lower-cased.
-func NormaliseIcon(icon string) string {
-	icon = strings.TrimSpace(icon)
-	if strings.HasPrefix(icon, "/") {
-		return icon
-	}
-	return strings.ToLower(icon)
-}

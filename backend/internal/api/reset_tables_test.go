@@ -34,7 +34,6 @@ func TestResetTablesPutsBackTheSample(t *testing.T) {
 	if n := tableCount(t, db, `SELECT count(*) FROM settings`); n != settings {
 		t.Fatalf("settings rows %d → %d", settings, n)
 	}
-	noOldCopy(t, r.db)
 }
 
 // renameInTables names the dashboard d1 "Lab" in the tables only: the old copy still calls it "Home".

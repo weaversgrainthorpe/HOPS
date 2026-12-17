@@ -475,7 +475,7 @@ func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	if !strings.HasPrefix(fmt.Sprint(n["id"]), storedNoticePrefix) || n["detail"] != nil || n["sticky"] == true {
 		t.Fatalf("%v", n)
 	}
-	_, h2 := restartRouterInDir(t, r.db, r.config.DataDir)
+	_, h2 := restartRouterInDir(t, r.storeDB, r.config.DataDir)
 	_, body, _ = getJSON(t, h2, "/api/config?dashboard=", session)
 	noticeWithText(t, body, "and it is in use, but it couldn't note what went wrong")
 	w := httptest.NewRecorder()
@@ -490,7 +490,6 @@ func TestTablesUpgradeNoticesForTheAdmin(t *testing.T) {
 	if strings.Contains(jsonText(t, body["notices"]), "HOPS converted your data") {
 		t.Fatalf("still shown after Dismiss: %v", body["notices"])
 	}
-	noOldCopy(t, r.db) // nor the old code's armed or dismissed notices: hops.db holds no old copy
 	w = httptest.NewRecorder()
 	h2.ServeHTTP(w, authedRequest(http.MethodPost, "/api/notices/"+fmt.Sprint(n["id"])+"/dismiss", nil, session, csrf))
 	if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), noticeGoneText) {

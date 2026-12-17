@@ -1,7 +1,6 @@
 package discovery
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -10,9 +9,6 @@ import (
 
 // MaxCategories bounds your own categories (the same for every kind of category: store.MaxCategories).
 const MaxCategories = 200
-
-// ErrCategoryLimit: you have MaxCategories of your own already.
-var ErrCategoryLimit = fmt.Errorf("You have %d categories, the most HOPS keeps. Delete one first.", MaxCategories)
 
 // CategoryNote is the note on a row whose category no longer exists.
 func CategoryNote(slug string) string {

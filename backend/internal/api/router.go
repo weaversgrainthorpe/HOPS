@@ -55,7 +55,6 @@ var spaFS = func() *packedfs.FS {
 type Router struct {
 	// importFetch copies an import's pictures at other websites in (FetchOutsidePicture; a test's own server in tests).
 	importFetch store.Fetch
-	db          *sql.DB
 	// storeDB: hops.db, the tables everything is read from and saved to (tables_read.go). A router is only ever
 	// built on it (NewRouter): never nil. upgrade: what that start-up's upgrade left to say.
 	storeDB *sql.DB
@@ -359,7 +358,6 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	trustedList := settingsSvc.TrustedProxies()
 
 	r := &Router{
-		db:               db,
 		authService:      authService,
 		keys:             authService,
 		config:           cfg,
