@@ -312,20 +312,36 @@ const ADDED_SAMPLE = /^(sample-3-2|admin-tools-3-2)(-\d+)?$/;
 let skipIds = new Set<string>();
 const compared = (d: { id: string }) => !ADDED_SAMPLE.test(d.id) && !skipIds.has(d.id);
 
-/** On the candidate: the 3.2 sample pair is there exactly once; `notice`: its one-time notice is armed (then dismissed). */
-async function expectSampleAddedOnce(api: Api, label: string, notice: boolean): Promise<void> {
+/**
+ * The upgrade report's line that says HOPS added the 3.2 Sample and Admin tools (store sampleAddedLine, worded by
+ * sampleplace.SampleAddedWords), as the page shows it under Settings › Global settings, "Show the report".
+ */
+const SAMPLE_ADDED_LINE = 'Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2", ' +
+	'which only you see when signed in. To change or delete them: Settings › Dashboards. Nothing else to do';
+/** Any words of the candidate's that say HOPS added the Sample (a report's line, or a notice of its own). */
+const SAMPLE_ADDED_WORDS = /HOPS added .*"Sample 3\.2"/;
+
+/**
+ * On the candidate: the 3.2 sample pair is there exactly once, and what says so.
+ * - `upgrade`: its upgrade report (one, as the page shows it) says HOPS added them, in one line, once;
+ * - `second start`: still that one report with that one line (a second start adds the Sample again nowhere, and no
+ *   second report);
+ * - `fresh`: a new install's own Sample, which nothing announces (no line or notice says HOPS added it).
+ */
+async function expectSampleAddedOnce(api: Api, label: string, said: 'upgrade' | 'second start' | 'fresh'): Promise<void> {
 	const cfg = (await (await api.call('GET', '/api/config')).json()) as any;
 	const added = (cfg.dashboards ?? []).filter((d: any) => ADDED_SAMPLE.test(d.id));
 	expect(added.map((d: any) => d.name.replace(/ \(\d+\)$/, '')), `${label}: the 3.2 Sample and Admin tools, once`).toEqual(['Sample 3.2', 'Admin tools 3.2']);
 	expect(added[1].adminOnly, `${label}: Admin tools is Admin only`).toBe(true);
-	const ids = (cfg.notices ?? []).map((n: any) => n.id);
-	if (!notice) {
-		expect(ids, `${label}: no "sample added" notice`).not.toContain('sample-3-2-added');
+	const words = (cfg.notices ?? []).flatMap((n: { text?: string; lines?: { text: string }[] }) => [n.text ?? '', ...(n.lines ?? []).map((l) => l.text)]);
+	if (said === 'fresh') {
+		expect(words.filter((w: string) => SAMPLE_ADDED_WORDS.test(w)), `${label}: nothing says HOPS added the Sample`).toEqual([]);
 		return;
 	}
-	expect(ids, `${label}: the one-time "sample added" notice`).toContain('sample-3-2-added');
-	const r = await api.call('POST', '/api/notices/sample-3-2-added/dismiss');
-	expect(r.status, `${label}: the notice is dismissed before the screenshots`).toBe(200);
+	const lines = await upgradeLines(api);
+	expect(lines.filter((l) => SAMPLE_ADDED_WORDS.test(l)), `${label}: the upgrade's report says HOPS added the Sample, in one line`).toEqual([expect.stringMatching(/^Dashboards: HOPS added /)]);
+	expect(lines.find((l) => SAMPLE_ADDED_WORDS.test(l))!.startsWith(SAMPLE_ADDED_LINE), `${label}: in its words`).toBe(true);
+	expect(words.filter((w: string) => SAMPLE_ADDED_WORDS.test(w)), `${label}: said there only, once`).toHaveLength(1);
 }
 
 // ---------------------------------------------------------------- what each build serves
@@ -1864,7 +1880,7 @@ for (const src of SOURCES) {
 
 		await start('new', b, `inplace-${src.name}-candidate`);
 		let api = await Api.signIn();
-		await expectSampleAddedOnce(api, `in place ${src.name}, first start`, true);
+		await expectSampleAddedOnce(api, `in place ${src.name}, first start`, 'upgrade');
 		await expectOutsideIconRemoved(api, `in place ${src.name}`);
 		const backups1 = await api.backups();
 		const upg = backups1.filter((x) => x.name.includes(src.upgradeBackup));
@@ -1885,7 +1901,7 @@ for (const src of SOURCES) {
 		// A second start changes nothing: same document, no second upgrade backup.
 		await start('new', b, `inplace-${src.name}-candidate-2nd`);
 		api = await Api.signIn();
-		await expectSampleAddedOnce(api, `in place ${src.name}, second start`, false);
+		await expectSampleAddedOnce(api, `in place ${src.name}, second start`, 'second start');
 		// Never again by itself: still the one list (Task 195).
 		await expectOutsideIconRemoved(api, `in place ${src.name}, second start`);
 		const doc2 = await api.exportFull(path.join(RUN, `inplace-${src.name}-candidate-export-2.json`));
@@ -1910,7 +1926,7 @@ for (const src of SOURCES) {
 	test(`${src.name} export imported draws exactly as 3.1.0 draws it`, async ({ browser }) => {
 		const seed = await seedFor(src.name);
 		const base = await importAndShoot(browser, '3.1.0', seed.exportFile, `import-${src.name}`);
-		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base.places);
+		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base);
 		alignIds(base, cand, `import-${src.name}`);
 		const bad = await compare(`import-${src.name}`, base, cand, cand.accepted!.items);
 		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!, cand.accepted!.items, true);
@@ -2010,16 +2026,37 @@ async function comparedTrees(): Promise<Tree[]> {
 }
 
 /**
- * An import renames an id that clashes with one the build already has (Task 97: 3.1.0's fresh install had its old
- * Sample, so its import of the 3.1 Sample stored "sample-fa-1", where the candidate kept "sample-fa"; importAndShoot now
- * deletes 3.1.0's own dashboards first, so a clash is left only where an import itself brings one). The same imported
- * item is then drawn under a different id in each build.
+ * The same imported item can be stored under a different id in each build: the candidate's import gives every
+ * dashboard and item it brings in an id of its own (dashboard-…, folder-…, entry-…), and 3.1.0 renames an id that
+ * clashes with one it already has (Task 97; importAndShoot deletes 3.1.0's own dashboards first, so only a clash the
+ * imported file itself brings is left). The same imported item is then drawn under a different id in each build.
  * Pair the two builds' imported dashboards node by node — same path, tab names, tree position, kind and name, or
  * the test fails naming the mismatch — and rename the baseline's ids in its captures' boxes to the candidate's.
  * Nothing else is touched: every pixel is still compared.
  */
 function alignIds(base: { shots: Shot[]; trees?: Tree[] }, cand: { trees?: Tree[] }, label: string): void {
-	const a = base.trees ?? [], b = cand.trees ?? [];
+	const map = pairIds(base.trees ?? [], cand.trees ?? [], label);
+	if (!map.size) return;
+	const to = (id: string) => map.get(id) ?? id;
+	for (const s of base.shots) {
+		if (!s.rects) continue;
+		const r: Record<string, ItemBox> = {};
+		for (const [id, box] of Object.entries(s.rects)) {
+			const nb: any = { ...box };
+			if (Array.isArray(nb.kids)) nb.kids = nb.kids.map(to);
+			if (nb.inside) nb.inside = Object.fromEntries(Object.entries(nb.inside).map(([k, v]) => [to(k), v]));
+			r[to(id)] = nb;
+		}
+		s.rects = r;
+	}
+	result(`${label}: ${map.size} imported id(s) stored under another id by 3.1.0 than by the candidate matched to the candidate's by tree position, kind and name`);
+}
+
+/**
+ * The two builds' imported dashboards paired node by node — same path, tab names, tree position, kind and name, or the
+ * test fails naming the mismatch: each baseline id that the candidate stores under another id, mapped to the candidate's.
+ */
+function pairIds(a: Tree[], b: Tree[], label: string): Map<string, string> {
 	const map = new Map<string, string>();
 	const problems: string[] = [];
 	expect(a.map((d) => d.path), `${label}: the same imported dashboards`).toEqual(b.map((d) => d.path));
@@ -2040,30 +2077,22 @@ function alignIds(base: { shots: Shot[]; trees?: Tree[] }, cand: { trees?: Tree[
 		d.tabs.forEach((t: any, j: number) => walk(d.form, tabItems(d.form, t), e.form, tabItems(e.form, e.tabs[j]), `${d.path}|${t.name}`));
 	});
 	expect(problems, `${label}: both builds stored the same imported tree`).toEqual([]);
-	if (!map.size) return;
-	const to = (id: string) => map.get(id) ?? id;
-	for (const s of base.shots) {
-		if (!s.rects) continue;
-		const r: Record<string, ItemBox> = {};
-		for (const [id, box] of Object.entries(s.rects)) {
-			const nb: any = { ...box };
-			if (Array.isArray(nb.kids)) nb.kids = nb.kids.map(to);
-			if (nb.inside) nb.inside = Object.fromEntries(Object.entries(nb.inside).map(([k, v]) => [to(k), v]));
-			r[to(id)] = nb;
-		}
-		s.rects = r;
-	}
-	result(`${label}: ${map.size} imported id(s) stored under another id by 3.1.0 (it already had them) matched to the candidate's by tree position, kind and name`);
+	return map;
 }
 
-async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: ServedSizes, base31?: Places) {
+/**
+ * A fresh build with `file` imported, shot. The candidate's side is given 3.1.0's (`base31`): its placements (B3) and,
+ * when boxes are `served` sizes, its trees, so each box is served to the candidate under the id the candidate's import
+ * gave it (pairIds), never a size lost because the ids differ.
+ */
+async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: ServedSizes, base31?: { places?: Places; trees?: Tree[] }) {
 	const dir = path.join(RUN, `${label}-${which === 'new' ? 'B-candidate' : 'A-baseline'}`);
 	seedPort(dir);
 	await start(which, dir, `${label}-${which}`);
 	const api = await Api.signIn();
 	// A fresh install's own sample (3.1.0's old Sample; the candidate's 3.2 pair) is not part of the import:
 	// only the imported dashboards are compared.
-	if (which === 'new') await expectSampleAddedOnce(api, `${label}, a fresh candidate`, false);
+	if (which === 'new') await expectSampleAddedOnce(api, `${label}, a fresh candidate`, 'fresh');
 	const own = ((await (await api.call('GET', '/api/config')).json()) as any).dashboards ?? [];
 	skipIds = new Set(own.map((d: any) => d.id as string));
 	if (which === '3.1.0') {
@@ -2075,18 +2104,31 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 		for (const d of own) await api.ok('DELETE', `/api/dashboards/${encodeURIComponent(d.id)}?revision=${d.revision}`);
 		const left = ((await (await api.call('GET', '/api/config')).json()) as any).dashboards ?? [];
 		expect(left.map((d: any) => d.id), `${label}: 3.1.0's own dashboards are deleted before its import`).toEqual([]);
+		// Nothing of its own left to leave out (an imported dashboard may bring a deleted one's id back: it is compared).
+		skipIds = new Set();
 	}
 	const body = await importOk(api, file, which === 'new');
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
 	const accepted = which === 'new' ? await acceptedRestore() : undefined;
 	let b3: Awaited<ReturnType<typeof b3Restore>> | undefined;
 	if (accepted) {
-		if (!base31) throw new Error(`${label}: the candidate's import needs 3.1.0's placements to check B3`);
-		b3 = await b3Restore(base31);
+		if (!base31?.places) throw new Error(`${label}: the candidate's import needs 3.1.0's placements to check B3`);
+		b3 = await b3Restore(base31.places);
 		expect(b3.problems, `${label}: every placement change is B3`).toEqual([]);
 		const grownNames = b3.items.filter((a) => a.item.includes('made bigger')).map((a) => /"(.*)"/.exec(a.item)![1]);
 		for (const n of body.b3Enlarged as string[]) expect(grownNames, `${label}: "${n}" (said enlarged on import) is a B3 folder made bigger`).toContain(n);
 		accepted.items.push(...b3.items);
+		if (served) {
+			// The served sizes are by the fixture's ids, which 3.1.0 keeps: each goes to the candidate's own id for that box.
+			if (!base31.trees) throw new Error(`${label}: the candidate's served sizes need 3.1.0's imported trees`);
+			const mine = await comparedTrees();
+			const ids = pairIds(base31.trees, mine, label);
+			served = Object.fromEntries(Object.entries(served).map(([id, size]) => [ids.get(id) ?? id, size]));
+			const known = new Set(mine.flatMap((d) => d.tabs.flatMap((t) => tabItems(d.form, t).map((n: any) => n.id))));
+			const lost = Object.keys(served).filter((id) => !known.has(id));
+			expect(lost, `${label}: every served box is a tab-level item of the candidate's import`).toEqual([]);
+			result(`${label}: the served sizes go to the candidate's ids: ${Object.keys(served).join(', ')}`);
+		}
 	}
 	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items, served);
 	const places = which === '3.1.0' ? await tabPlaces() : undefined;
@@ -2106,7 +2148,7 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 // converter path as a 2.2.1 export, available even where 2.2.1 cannot be run.
 test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_V2, 'import-v2-fixture');
-	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture', undefined, base.places);
+	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture', undefined, base);
 	alignIds(base, cand, 'import-v2-fixture');
 	const bad = await compare('import-v2-fixture', base, cand, cand.accepted!.items);
 	const restored0 = await compare('import-v2-fixture-restored', base, cand.restored!, cand.accepted!.items, true);
@@ -2125,7 +2167,7 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 // picture: the engine and Folder tests cover it.)
 test('boxes below one item draw exactly as 3.1.0 draws them, but for B6 inside those boxes', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
-	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base.places);
+	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base);
 	alignIds(base, cand, 'import-below-one-item');
 	const bad = await compare('import-below-one-item', base, cand, cand.accepted!.items);
 	const restored0 = await compare('import-below-one-item-restored', base, cand.restored!, cand.accepted!.items, true);
@@ -2139,7 +2181,10 @@ test('boxes below one item draw exactly as 3.1.0 draws them, but for B6 inside t
 	expect(judge('boxes below one item', bad, restored, cand.accepted!)).toEqual([]);
 });
 
-test('3.1.0 refuses an export made by the candidate, naming a newer HOPS', async () => {
+// 3.1.0 is released and can't be changed, and the candidate's export carries no marker that imitates an older format
+// (controller, 2026-12-17: no standing adapter): 3.1.0 refuses the "hops" file in its own words, and changes nothing.
+const REFUSED_BY_31 = 'Could not detect the file format. Supported: HOPS, Homer, Dashy, Heimdall.';
+test("3.1.0 refuses an export made by the candidate, in its own words, and changes nothing", async () => {
 	let file = CANDIDATE_EXPORT();
 	if (!fs.existsSync(file)) {
 		// The 3.1.0 in-place test did not get that far: make a candidate export from a fresh install.
@@ -2159,11 +2204,11 @@ test('3.1.0 refuses an export made by the candidate, naming a newer HOPS', async
 	const res = await api.importFile(file);
 	const text = await res.text();
 	expect(res.status, text).toBe(400);
-	expect(text).toContain('newer HOPS');
+	expect(JSON.parse(text).error, "3.1.0's own words for a file it doesn't know").toBe(REFUSED_BY_31);
 	const after = await api.exportFull(path.join(RUN, 'newer-3.1.0-after.json'));
 	delete before.exportedAt; delete after.exportedAt;
 	expect(after, 'nothing was imported').toEqual(before);
-	result(`newer-HOPS refusal: 400 "${JSON.parse(text).error}"`);
+	result(`3.1.0 refuses the candidate's export: 400 "${JSON.parse(text).error}"; its data unchanged`);
 });
 
 // 2.2.1's group editor offers only auto / light / dark, but its server stored any string (a
