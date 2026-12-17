@@ -508,7 +508,7 @@ def scan_csp(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
-# Guard: schema-shape (the data rework: fundamentals 4-6, design §2.0)
+# Guard: schema-shape (Ruling R31)
 # ---------------------------------------------------------------------------------------------
 
 def scan_schema_shape(root: Path, opts) -> Outcome:
@@ -539,7 +539,7 @@ def scan_schema_shape(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
-# Guard: no-json-in-database (design §2.0: no JSON in any column; owner's approval 2026-12-15)
+# Guard: no-json-in-database (Ruling R31: no JSON in any column; owner's approval 2026-12-15)
 # ---------------------------------------------------------------------------------------------
 
 def scan_no_json_in_db(root: Path, opts) -> Outcome:
@@ -570,13 +570,13 @@ def scan_no_json_in_db(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
-# Guard: data-folder-files (design §3.3; owner's approval 2026-12-15)
+# Guard: data-folder-files (Ruling R31: the files of the data folder; owner's approval 2026-12-15)
 # ---------------------------------------------------------------------------------------------
 
 def scan_data_folder_files(root: Path, opts) -> Outcome:
     """HOPS's own steps (a new install's start, a save, a backup, an import, a restore staged and applied by the next
     start, an upgrade's start) run in a data folder of their own by cmd/hops's Go test (TestGuardDataFolderFiles),
-    which runs its canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each file left outside design §3.3's
+    which runs its canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each file left outside Ruling R31's
     list is a `data-folder-files:` line naming the file and the step."""
     if shutil.which("go") is None:
         return Outcome(couldnt="go is not installed, so the data folder's files can't be checked")
@@ -1946,7 +1946,7 @@ GUARDS: list[Guard] = [
           "frame-src only, for the outside page a tile opens in its own window (the user's chosen destination, not "
           "something HOPS draws)", scan_csp, [], [],
           "Remove the outside source from csp.go.", delegated=True),
-    Guard("schema-shape", "the data rework (fundamentals 4-6; design §2.0)",
+    Guard("schema-shape", "Ruling R31 (working data lives in the database, normalised)",
           "every table of the database a real fresh start makes (store.FreshInstall in an empty data folder), and of "
           "each database a real upgrade (store.Upgrade) leaves from the data of HOPS 2.2.1, 3.0.1 and 3.1.0 (Go's own "
           "test, with its canaries), against the Go schema; and the store's Go files",
@@ -1960,7 +1960,7 @@ GUARDS: list[Guard] = [
           "Every table STRICT; a moment (_at) INTEGER with no DEFAULT; every choice column with its CHECK; no "
           "'[]'/'{}' default; no SQL that reads the database's clock; a changed list rebuilt (store.Rebuild).",
           delegated=True),
-    Guard("no-json-in-database", "the data rework (design §2.0: no JSON in any column; owner, 2026-12-15)",
+    Guard("no-json-in-database", "Ruling R31 (no JSON in any column; owner, 2026-12-15)",
           "every non-test Go file of backend/ (a Go syntax-tree check, with its canaries): no value made by JSON "
           "(json.Marshal/MarshalIndent, what a json.Encoder wrote, a json.RawMessage) sent to the database; and the "
           "store's files that import encoding/json, against its named list with reasons",
@@ -1971,10 +1971,10 @@ GUARDS: list[Guard] = [
           "called by one of the six database/sql names; the tests",
           scan_no_json_in_db, [], [],
           "Keep JSON out of the database: store a list as rows of its own table, and a value as its own columns "
-          "(design §2.0). A store file that needs encoding/json for a file that travels goes on the list in "
+          "(Ruling R31). A store file that needs encoding/json for a file that travels goes on the list in "
           "backend/internal/store/no_json_guard_test.go, with its reason, only with the owner's approval.",
           delegated=True),
-    Guard("data-folder-files", "the data rework (design §3.3: the files of the data folder; owner, 2026-12-15)",
+    Guard("data-folder-files", "Ruling R31 (the data folder holds only its named files; owner, 2026-12-15)",
           "the data folder after each of HOPS's own steps, run by cmd/hops's Go test in a folder of its own (with its "
           "canaries): a new install's start, a save, a backup, an import, a restore staged and the start that applies "
           "it, and an upgrade's start from data HOPS 3.1.0 left",
@@ -1982,7 +1982,7 @@ GUARDS: list[Guard] = [
           "restore of an older backup, an upgrade from data with older picture folders); files the API alone writes "
           "(the reports, the restart mark), which it allows but doesn't make; a file made and removed within a step",
           scan_data_folder_files, [], [],
-          "Each step leaves only the files design §3.3 names: hops.db (and SQLite's -wal and -shm), pictures/ named by "
+          "Each step leaves only the files Ruling R31 allows: hops.db (and SQLite's -wal and -shm), pictures/ named by "
           "fingerprint, backups/ as hops-backup-<time>Z_<why>.db.gz, reports/, .last-port, .last-listen, "
           ".restart-from-settings, and a restore's working files only while it waits. Find the code that made the file "
           "and stop it, or remove the file in the same step.",

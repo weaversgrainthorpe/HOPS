@@ -14,8 +14,8 @@ import (
 	"testing"
 )
 
-// The no-json-in-database guard (design §2.0: "No JSON in any column (the only JSON is in files that travel: exports,
-// backup archives' manifest)"; the owner's approval, 2026-12-15; scripts/check-tenets.sh runs it,
+// The no-json-in-database guard (Ruling R31: no JSON in any column; the only JSON is in files that travel: exports and
+// a backup archive's own manifest; the owner's approval, 2026-12-15; scripts/check-tenets.sh runs it,
 // scripts/lib/tenet_guards.py reads the GUARD-* lines and each `no-json-in-database:` line).
 //
 //  1. The store imports encoding/json only in the files of jsonFiles, each with its reason. A store file that imports
@@ -44,7 +44,7 @@ import (
 // jsonFiles are the store's files that may import encoding/json, each with why: every one reads or writes a file
 // that travels, or reads what an older HOPS kept as JSON to convert it. None of them writes JSON to the database.
 var jsonFiles = map[string]string{
-	"backup_archive.go":     "a backup archive's own manifest (manifest.json), the one JSON a backup carries (design §2.0)",
+	"backup_archive.go":     "a backup archive's own manifest (manifest.json), the one JSON a backup carries (Ruling R31)",
 	"datafolder.go":         "reads the files an older HOPS kept beside its database (backgrounds.json, the attic's index.json, backups/.notices.json, a backup's .images.json) to convert them at the upgrade",
 	"import.go":             "reads an export file, which is JSON, at import",
 	"import_old.go":         "reads an older HOPS's export file (HOPS 2, 3.0, 3.1), which is JSON, at import",
@@ -763,7 +763,7 @@ func (fl *jsonFlow) findings() []string {
 				if fl.tainted(pkg, f, jsonName, marked, a) {
 					pos := fl.fset.Position(c.Pos())
 					out = append(out, fmt.Sprintf("%s:%d: a value made by JSON is sent to the database here (in %s): "+
-						"no column holds JSON (design §2.0); store the list as rows of its own table, or the value as its own columns",
+						"no column holds JSON (Ruling R31); store the list as rows of its own table, or the value as its own columns",
 						pos.Filename, pos.Line, d.Name.Name))
 					return
 				}

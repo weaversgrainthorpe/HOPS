@@ -14,7 +14,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
-// The schema-shape guard (the data rework's fundamentals 4–6, design §2.0 and §7; scripts/check-tenets.sh
+// The schema-shape guard (Ruling R31: working data lives in the database, normalised; scripts/check-tenets.sh
 // runs it, scripts/lib/tenet_guards.py reads the GUARD-* lines). On the database a real fresh start makes (FreshInstall
 // on an empty hops.db in an empty data folder, opened as HOPS opens it: what cmd/hops's start runs for a new install),
 // every table it holds, whoever made it:
@@ -29,7 +29,7 @@ import (
 //     and any WHERE); the same named rules; and, as a last catch, the same CREATE TABLE text (an
 //     unnamed rule, a note's words — so the database's own text never keeps an old note — or anything else
 //     not listed here; a note is never read as a rule) — so a list changed without a table rebuild
-//     fails (design §8 risk 3). The Go schema's side is read from a database made from it in memory,
+//     fails. The Go schema's side is read from a database made from it in memory,
 //     so both sides are SQLite's own reading;
 //   - there is no trigger and no view (the Go schema makes none).
 // And no Go file of this package writes SQL that reads the database's clock (strftime, date('now'),

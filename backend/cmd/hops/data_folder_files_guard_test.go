@@ -17,17 +17,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The data-folder-files guard (design §3.3; the owner's approval, 2026-12-15; scripts/check-tenets.sh runs it,
+// The data-folder-files guard (Ruling R31: the data folder holds only its named files; the owner's approval, 2026-12-15; scripts/check-tenets.sh runs it,
 // scripts/lib/tenet_guards.py reads the GUARD-* lines and each `data-folder-files:` line). HOPS's own steps run, as
 // HOPS runs them (the start of cmd/hops, the store's save, backup, restore and import), in a data folder of their own;
-// after each step, every file and folder in the data folder must be one the design names. A file outside the list
+// after each step, every file and folder in the data folder must be one the list below names. A file outside the list
 // fails, naming the file and the step that left it.
 //
-// The list (design §3.3, "Files and folders in the data folder", and its named exceptions):
+// The list (Ruling R31: the database, the pictures, the backups and the few named working files):
 //   - hops.db, the one database, and SQLite's own files beside it while it is open (hops.db-wal, hops.db-shm);
 //   - pictures/, each picture once, named by its fingerprint (<sha256>.<png|jpg|gif|webp|svg|mp4|webm>);
 //   - backups/, each backup one file, hops-backup-<UTC time>Z[-n]_<why>.db.gz;
@@ -83,8 +85,8 @@ func dataFolderFindings(dir, step string, restoring bool) (out []string, seen in
 			ok = d.Type().IsRegular() && (pictureFile.MatchString(rel) || backupFile.MatchString(rel) || reportFile.MatchString(rel))
 		}
 		if !ok {
-			out = append(out, fmt.Sprintf("after %s, the data folder holds %s, which isn't on the design's list of its files "+
-				"(design §3.3): find what made it and stop it, or remove it in the same step", step, rel))
+			out = append(out, fmt.Sprintf("after %s, the data folder holds %s, which isn't on the list of its files "+
+				"(Ruling R31): find what made it and stop it, or remove it in the same step", step, rel))
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -129,13 +131,15 @@ func guardStart(t *testing.T, dir string) {
 	if _, unreadable := openSettingsAtStart(dir, st.Store); unreadable != nil {
 		t.Fatalf("GUARD COULDN'T CHECK: the settings can't be read: %+v", unreadable)
 	}
-	if !backups.MadeSinceStart(store.BackupBeforeUpgrade) {
-		if _, err := backups.Make(ctx, store.BackupStartup, ""); err != nil {
-			t.Fatalf("GUARD COULDN'T CHECK: the start-up backup failed: %v", err)
+	if chooseStartBackup(false, backups) == startBackupMake {
+		makeStartBackup(backups)
+		if f := backups.Facts().Backup; f != nil {
+			t.Fatalf("GUARD COULDN'T CHECK: the start-up backup failed: %+v", *f)
 		}
 	}
-	if err := store.WriteSafeModeCopy(ctx, st.Store, dir); err != nil {
-		t.Fatalf("GUARD COULDN'T CHECK: the safe-mode copy failed: %v", err)
+	// What openServing writes once HOPS listens: the address for the recovery page and the next start.
+	if err := safemode.RememberAddr(dir, 8080, settings.ListenAll); err != nil {
+		t.Fatalf("GUARD COULDN'T CHECK: the address for the recovery page couldn't be written: %v", err)
 	}
 }
 
@@ -279,6 +283,6 @@ func TestGuardDataFolderFiles(t *testing.T) {
 	guardStart(t, old)
 	check(old, "a start in data HOPS 3.1.0 left (an upgrade)", false)
 
-	t.Logf("GUARD-COVERAGE %d steps (%s): %d files and folders read in the data folder after them, against design §3.3's list",
+	t.Logf("GUARD-COVERAGE %d steps (%s): %d files and folders read in the data folder after them, against Ruling R31's list",
 		len(steps), strings.Join(steps, "; "), files)
 }
