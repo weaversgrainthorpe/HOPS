@@ -1943,7 +1943,8 @@ GUARDS: list[Guard] = [
            ("an icon NAMED jsdelivr", {"frontend/build/_app/n.js": 'const s="jsdelivr\\njsfiddle";\n'}, None)],
           "Everything HOPS draws is HOPS's own copy (Ruling R1)."),
     Guard("csp-no-outside-hosts", "Ruling R1; tenets 3 and 10", "the page security policy HOPS sends (built by the Go code)",
-          "frame-src (an outside page a tile opens is the user's destination: D8)", scan_csp, [], [],
+          "frame-src only, for the outside page a tile opens in its own window (the user's chosen destination, not "
+          "something HOPS draws)", scan_csp, [], [],
           "Remove the outside source from csp.go.", delegated=True),
     Guard("schema-shape", "the data rework (fundamentals 4-6; design §2.0)",
           "every table of the database a real fresh start makes (store.FreshInstall in an empty data folder), and of "
