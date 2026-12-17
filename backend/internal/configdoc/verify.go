@@ -221,9 +221,8 @@ func BoundCrossed(d Obj) (Bound, int) {
 	return BoundNone, 0
 }
 
-
 // VerifyMigrationFull proves v3 is a faithful conversion of v2 given the renames
-// MigrateV2Renaming reported:
+// MigrateV2WithLayout reported:
 //   - every v2 dashboard/tab/group/entry appears exactly once at the matching
 //     level, under the matching parent, in the same order, under its own id
 //     or — when a rename names its v2 path — under that rename's NewID;
@@ -278,7 +277,7 @@ func VerifyMigrationFull(v2, v3 Obj, renames []Rename, sizes []SizeChange) error
 		v.add("document: v3 dashboards is %T, want array", v3["dashboards"])
 	default:
 		v.compareLevel("dashboard", "document", "dashboards", v2d, v3d, "", func(a, b Obj, id, path string) {
-			// revision and settings are converter-owned: ConvertDashboardV2
+			// revision and settings are converter-owned: the converter
 			// deliberately overwrites any v2 value, so skip the
 			// equality check but still require them well-formed. A v2
 			// defaultLayout is dropped (every tab is a grid tab; checkIDs

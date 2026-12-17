@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Rename records one id changed by MigrateV2Renaming because an earlier
+// Rename records one id changed by MigrateV2WithLayout because an earlier
 // object in the v2 document already used it.
 type Rename struct {
 	// Path locates the v2 object, e.g. "dashboards[1].tabs[0].groups[2]".

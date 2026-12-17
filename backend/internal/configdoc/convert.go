@@ -180,7 +180,7 @@ func convertTab(t Obj, perTab bool, path string) (Obj, []SizeChange, error) {
 		// Medium tiles wide, so groups that sat side by side in v2 still do,
 		// and tall enough that every entry shows on page 1 at every grid width
 		// (the padding takes a column, so a full v2 row wraps to a second
-		// one). Never below the open-folder minimum (FolderBoxFor).
+		// one). Never below the open-folder minimum (legacyFolderBoxFor).
 		w, h := legacyFolderBoxFor(Obj{"contentSize": "medium"}, n, perRow*medium)
 		sizes[i] = [2]int{w, h}
 	}

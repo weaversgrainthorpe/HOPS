@@ -26,7 +26,7 @@ import (
 // the model, with every change listed (design §5.3).
 //
 //   - The middle step is today's in-memory pipeline, unchanged: 2.x through
-//     configdoc.MigrateV2WithLayout (MigrateV2Full with its closing layout report), 3.0/3.1 (layout 2)
+//     configdoc.MigrateV2WithLayout (with its closing layout report), 3.0/3.1 (layout 2)
 //     through configdoc.UpgradeLayout, each checked by its own verifier, to today's 3.2 form (layout
 //     3). R22: no other form has code of its own (an older-form file at layout 3, which no release
 //     wrote, is refused by the import: import_old.go).

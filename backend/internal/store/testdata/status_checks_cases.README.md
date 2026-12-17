@@ -21,5 +21,4 @@ Each case: `{name, global, dashboard, tab, folders, tile, want: {on, source, sou
 - Fixed ids: dashboard `d`, tab `t`, folders `f0`..`fN` (index = position in `folders`), tile `x`.
 - Expected `sourceId`: `""` for `global`, `d` / `t` / `x` for dashboard / tab / tile, and `f<sourceIdx>` for `folder`.
 
-A wrong-typed value can't be held by the tables, so there is no "invalid" case here; the old copy's own forms
-(an absent or null tile setting, a wrong type) are in `configdoc/testdata/status_checks_old_copy_cases.json`.
+A wrong-typed value can't be held by the tables, so there is no "invalid" case here.
