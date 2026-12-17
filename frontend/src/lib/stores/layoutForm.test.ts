@@ -7,13 +7,14 @@ import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   transferNodes: vi.fn(),
   getConfig: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';
-import { config, layoutFormProblem, OLD_LAYOUT_FORM, applySavedLayout, saveDashboardDetails } from './config';
+import { PAGE_OUT_OF_DATE } from '$lib/utils/api';
+import { config, layoutFormProblem, applySavedLayout, saveDashboardDetails } from './config';
 import { apply, begin, save, resetEditSessionForTests, session, dirty } from './editSession';
 import { toast } from './toast';
 import { updateNode } from '$lib/editor/treeOps';
@@ -40,7 +41,7 @@ function edit(): void {
 
 beforeEach(() => {
   resetEditSessionForTests();
-  vi.mocked(api.saveDashboardV3).mockReset();
+  vi.mocked(api.saveDashboard).mockReset();
   vi.mocked(api.transferNodes).mockReset();
   toast.clear();
 });
@@ -48,15 +49,15 @@ beforeEach(() => {
 describe('layoutFormProblem', () => {
   it('is null only for an answer in the format this build reads', () => {
     expect(layoutFormProblem({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBeNull();
-    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(PAGE_OUT_OF_DATE);
     // An older format (0), a newer one (a server updated after this page loaded) and none at all are another form.
-    expect(layoutFormProblem({ format: READ_FORMAT + 1, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem({ configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] } as never)).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem(null)).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: READ_FORMAT + 1, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(PAGE_OUT_OF_DATE);
+    expect(layoutFormProblem({ configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] } as never)).toBe(PAGE_OUT_OF_DATE);
+    expect(layoutFormProblem(null)).toBe(PAGE_OUT_OF_DATE);
   });
   it('tells the user what happened and what to do', () => {
-    expect(OLD_LAYOUT_FORM).toMatch(/HOPS was updated since this page was loaded/);
-    expect(OLD_LAYOUT_FORM).toMatch(/reload/i);
+    expect(PAGE_OUT_OF_DATE).toMatch(/HOPS was updated since this page was loaded/);
+    expect(PAGE_OUT_OF_DATE).toMatch(/reload/i);
   });
 });
 
@@ -66,15 +67,15 @@ describe('the editor refuses to save into a document at another layout version',
     edit();
     const err = vi.spyOn(toast, 'error');
     expect(await save()).toBe('error');
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
-    expect(err).toHaveBeenCalledWith(OLD_LAYOUT_FORM);
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+    expect(err).toHaveBeenCalledWith(PAGE_OUT_OF_DATE);
   });
   it('save(): a marked document saves', async () => {
     load(READ_FORMAT);
     edit();
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(), revision: 8 }] } } as never);
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(), revision: 8 }] } } as never);
     expect(await save()).toBe('saved');
-    expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+    expect(api.saveDashboard).toHaveBeenCalledTimes(1);
   });
   it('the marker is taken from each write response: a response without it blocks the next save', async () => {
     load(READ_FORMAT);
@@ -84,21 +85,21 @@ describe('the editor refuses to save into a document at another layout version',
     expect(get(config)?.format).toBe(0);
     edit();
     expect(await save()).toBe('error');
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
   });
   it('rename: refused with a visible error; nothing is sent', async () => {
     load();
     const err = vi.spyOn(toast, 'error');
-    await expect(saveDashboardDetails('d', { name: 'New', path: '/new' })).rejects.toThrow(OLD_LAYOUT_FORM);
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
-    expect(err).toHaveBeenCalledWith(OLD_LAYOUT_FORM);
+    await expect(saveDashboardDetails('d', { name: 'New', path: '/new' })).rejects.toThrow(PAGE_OUT_OF_DATE);
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+    expect(err).toHaveBeenCalledWith(PAGE_OUT_OF_DATE);
   });
   it('a move/copy to another dashboard: refused with a visible error; nothing is sent', async () => {
     load();
     const err = vi.spyOn(toast, 'error');
     expect(await transferAndRebase({} as never, 'Moved', 'Not moved')).toBe(false);
     expect(api.transferNodes).not.toHaveBeenCalled();
-    expect(err).toHaveBeenCalledWith(OLD_LAYOUT_FORM);
+    expect(err).toHaveBeenCalledWith(PAGE_OUT_OF_DATE);
   });
 });
 
@@ -110,7 +111,7 @@ describe('the server refuses a write (409 page_out_of_date)', () => {
     load(READ_FORMAT);
     edit();
     const draft = get(session)?.draft;
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error(REFUSED));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error(REFUSED));
     const err = vi.spyOn(toast, 'error');
     expect(await save()).toBe('error');
     expect(err).toHaveBeenCalledWith(expect.stringContaining(REFUSED));
@@ -120,7 +121,7 @@ describe('the server refuses a write (409 page_out_of_date)', () => {
   it('rename: the reload message is shown and the held document is unchanged', async () => {
     load(READ_FORMAT);
     const before = structuredClone(get(config));
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error(REFUSED));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error(REFUSED));
     const err = vi.spyOn(toast, 'error');
     await expect(saveDashboardDetails('d', { name: 'New', path: '/new' })).rejects.toThrow(REFUSED);
     expect(err).toHaveBeenCalledWith(expect.stringContaining(REFUSED));

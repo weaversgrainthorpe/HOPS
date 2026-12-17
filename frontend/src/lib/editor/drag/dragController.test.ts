@@ -4,7 +4,7 @@ import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
@@ -533,7 +533,7 @@ describe('touch handling', () => {
     const undoToast = get(toast).find((t) => t.action?.label === 'Undo')!;
     const savedDraft = draft();
     // The server's stored copy differs (normalised), so the draft is replaced.
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({
+    vi.mocked(api.saveDashboard).mockResolvedValue({
       revision: 6,
       layout: { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...JSON.parse(JSON.stringify(savedDraft)), revision: 6, name: 'Normalised by the server' }] }
     } as never);
@@ -548,7 +548,7 @@ describe('touch handling', () => {
     apply('Rename', (d: TreeDashboard) => ({ ...d, name: 'Renamed' }));
     const sent = draft();
     let land!: (v: unknown) => void;
-    vi.mocked(api.saveDashboardV3).mockReturnValue(new Promise((r) => { land = r; }) as never);
+    vi.mocked(api.saveDashboard).mockReturnValue(new Promise((r) => { land = r; }) as never);
     const saving = save();
     const { el } = source('a');
     startMouseDrag(el, 50, 50);
@@ -1048,7 +1048,7 @@ describe('hold over a closed folder to open it (Task 6)', () => {
     expect(get(folderNavFor('d1')).page).toEqual({ B: 1 });
     setFolderPage('d1', 'B', 0); // the person turns it back by hand
     const droppedDraft = draft();
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6 } as never);
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 6 } as never);
     expect(await save()).toBe('saved'); // a real Save: the session emits again, the draft object is the same
     expect(draft(), 'the very same draft').toBe(droppedDraft);
     expect(get(folderNavFor('d1')).page.B ?? 0, 'the hand-turned page stays').toBe(0);

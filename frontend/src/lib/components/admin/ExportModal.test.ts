@@ -108,12 +108,12 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
       apply('Rename', (d) => ({ ...d, name: 'Home 2' }));
       const note = await screen.findByTestId('export-unsaved');
       expect(note).toHaveTextContent("Your unsaved changes aren't in the export. Save first to include them.");
-      const saveDashboardV3 = vi.spyOn(api, 'saveDashboardV3').mockResolvedValue({
+      const saveDashboard = vi.spyOn(api, 'saveDashboard').mockResolvedValue({
         revision: 5, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...home(), name: 'Home 2', revision: 5 }] }
       } as never);
       await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(screen.queryByTestId('export-unsaved')).toBeNull());
-      expect(saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Home 2' }), 4);
+      expect(saveDashboard).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Home 2' }), 4);
       r2.unmount();
     } finally {
       resetEditSessionForTests();

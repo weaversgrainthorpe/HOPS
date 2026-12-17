@@ -11,7 +11,7 @@ vi.mock('$lib/utils/api', async () => {
 		EditLeaseError: actual.EditLeaseError,
 		MigrationFailedError: actual.MigrationFailedError,
 		getDashboardSettings: vi.fn(),
-		saveDashboardV3: vi.fn(),
+		saveDashboard: vi.fn(),
 		listSettings: vi.fn(),
 		// The background list (the one PictureList, rework 3.4): none of yours, no built-ins needed here.
 		getPictureList: vi.fn(async () => (await import('../../../test/pictureListFixture')).pictureList([])),
@@ -76,7 +76,7 @@ function open(onClose: () => void = () => {}) {
 }
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 /** The dashboard's own settings in the last dashboard sent (they travel inside it). */
-const sentSettings = () => (vi.mocked(api.saveDashboardV3).mock.lastCall![1] as { settings?: unknown }).settings;
+const sentSettings = () => (vi.mocked(api.saveDashboard).mock.lastCall![1] as { settings?: unknown }).settings;
 const section = (name: 'Name' | 'Header' | 'Background' | 'Settings') =>
 	fireEvent.click(screen.getByRole('tab', { name }));
 
@@ -133,7 +133,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await waitFor(() => expect((draft().header as { titleText?: string }).titleText).toBe('New title'));
 		expect(draft().background).toEqual({ kind: 'colour', color: '#3b82f6' });
 		expect(undoDepth()).toBe(before + 1);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled(); // nothing is sent until the toolbar's Save
+		expect(api.saveDashboard).not.toHaveBeenCalled(); // nothing is sent until the toolbar's Save
 		undo();
 		expect(draft().header).toEqual(HEADER);
 		expect(draft().background).toEqual(BACKGROUND);
@@ -165,7 +165,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(undoDepth()).toBe(0);
 		expect(get(dirty)).toBe(false);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('settings go into the draft with the header as ONE undo step; nothing is sent until the toolbar\'s Save, which sends them in the same write', async () => {
@@ -178,14 +178,14 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect((draft().header as { titleText?: string }).titleText).toBe('Both');
 		expect((draft().settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
 		expect(undoDepth()).toBe(1);
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }) as never);
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }) as never);
 		expect(await saveDraft()).toBe('saved');
-		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'D' }), 4);
+		expect(api.saveDashboard).toHaveBeenCalledTimes(1);
+		expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'D' }), 4);
 		expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 30 });
 	});
 
@@ -216,7 +216,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(onClose).toHaveBeenCalled();
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect(draft()).toBe(before);
 		expect(undoDepth()).toBe(0);
 	});
@@ -233,7 +233,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/Choose a background/);
 		expect(screen.getByRole('tab', { name: 'Background' })).toHaveAttribute('aria-selected', 'true');
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 		expect(undoDepth()).toBe(0);
 	});
@@ -241,7 +241,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('from Settings › Dashboards, while saving it cannot be closed (Cancel, X, Escape), and closes once saved; the settings go in the one write', async () => {
 		resetEditSessionForTests();
 		let finish!: (v: unknown) => void;
-		vi.mocked(api.saveDashboardV3).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+		vi.mocked(api.saveDashboard).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
 		const onClose = vi.fn();
 		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
 		const done = { revision: 5, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 15 }), header: { title: 'own', titleText: 'During' } }] } };
@@ -252,7 +252,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 			await section('Settings');
 			await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 			await save();
-			await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
+			await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled());
 			expect(screen.getByRole('button', { name: /Saving/ })).toBeDisabled();
 			const cancel = screen.getByRole('button', { name: 'Cancel' });
 			expect(cancel).toBeDisabled();
@@ -262,8 +262,8 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 			expect(onClose).not.toHaveBeenCalled();
 			finish(done);
 			await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-			expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
-			expect(api.saveDashboardV3).toHaveBeenCalledWith(
+			expect(api.saveDashboard).toHaveBeenCalledTimes(1);
+			expect(api.saveDashboard).toHaveBeenCalledWith(
 				'd1', expect.objectContaining({ header: expect.objectContaining({ titleText: 'During' }) }), 4, { from: 'edit-dashboard-dialog' }
 			);
 			expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 15 });
@@ -318,7 +318,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		await fireEvent.click(within(group).getByRole('radio', { name: 'Off' }));
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect(settingsOfDraft()?.statusChecksEnabled).toBe(false);
 		expect(get(dirty)).toBe(true);
 		undo();
@@ -326,9 +326,9 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		expect(get(dirty)).toBe(false);
 		redo();
 		expect(settingsOfDraft()?.statusChecksEnabled).toBe(false);
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusChecksEnabled: false }) as never);
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { statusChecksEnabled: false }) as never);
 		expect(await saveDraft()).toBe('saved');
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4);
+		expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.anything(), 4);
 		expect(sentSettings()).toEqual({ statusChecksEnabled: false });
 	});
 
@@ -347,7 +347,7 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		expect(await discard({ confirm: false })).toBe(true);
 		expect(settingsOfDraft()).toBeUndefined();
 		expect(get(dirty)).toBe(false);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('animated folder backgrounds changed in the draft show at once on its folders (and their picker); Undo takes it back', async () => {
@@ -414,21 +414,21 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(
 			serverSettings({ statusCheckTimeoutSeconds: 20 }, { ...effective, statusCheckTimeoutSeconds: 20 })
 		);
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		const onClose = vi.fn();
 		await openSettings(onClose, { statusCheckTimeoutSeconds: 20 });
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' });
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled());
+		expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' });
 		expect(sentSettings()).toEqual({ statusCheckTimeoutSeconds: 20, editIdleTimeoutMinutes: 30 });
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 	});
 
 	it('the status-check gate: Enabled / Disabled, Disabled saved as false, Enabled as null (key removed)', async () => {
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusChecksEnabled: false }));
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { statusChecksEnabled: false }));
 		await openSettings();
 		const group = await screen.findByRole('group', { name: 'Status checks for tiles in this dashboard' });
 		expect(screen.queryByLabelText('Different for this dashboard: Status checks')).toBeNull();
@@ -436,13 +436,13 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.click(within(group).getByRole('radio', { name: 'Off' }));
 		expect(within(group).getByText('No tile in this dashboard is checked, whatever its own setting.')).toBeInTheDocument();
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		expect(sentSettings()).toEqual({ statusChecksEnabled: false });
 	});
 
 	it('a Disabled dashboard switched to Enabled removes the key; global Disabled is said to make it have no effect', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings({ statusChecksEnabled: false }, { ...effective, statusChecksEnabled: false }));
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusChecksEnabled: null }));
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { statusChecksEnabled: null }));
 		globalIs('false');
 		await openSettings(undefined, { statusChecksEnabled: false });
 		const group = await screen.findByRole('group', { name: 'Status checks for tiles in this dashboard' });
@@ -450,7 +450,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		expect(await within(group).findByText('Status checks are Off in Settings › Global settings, so this setting has no effect')).toBeInTheDocument();
 		await fireEvent.click(within(group).getByRole('radio', { name: 'On' }));
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		// Following the global setting again: the dashboard sent has no settings of its own.
 		expect(sentSettings()).toBeUndefined();
 	});
@@ -459,7 +459,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(
 			serverSettings({ statusCheckTimeoutSeconds: 20 }, { ...effective, statusCheckTimeoutSeconds: 20 })
 		);
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusCheckTimeoutSeconds: null }));
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { statusCheckTimeoutSeconds: null }));
 		await openSettings(undefined, { statusCheckTimeoutSeconds: 20 });
 		await screen.findByText('Wait for an answer for');
 		const tick = screen.getByLabelText('Different for this dashboard: Wait for an answer for');
@@ -473,7 +473,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		expect(row.querySelector('.row-label .desc')).toHaveTextContent(/^Global setting: /);
 		expect(row.querySelector('.row-control input:not([type="checkbox"])')).toBeNull();
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		expect(sentSettings()).toBeUndefined();
 	});
 
@@ -490,12 +490,12 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 			expect(screen.getByText('Enter a whole number of seconds, 1 or more.')).toBeInTheDocument();
 		}
 		await save();
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('updates the store revision and settings after a successful save', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		await openSettings();
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
@@ -503,12 +503,12 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await save();
 		await waitFor(() => expect(get(config)!.dashboards[0].revision).toBe(5));
 		expect((get(config)!.dashboards[0].settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
-		expect(vi.mocked(api.saveDashboardV3).mock.calls[0][2]).toBe(4);
+		expect(vi.mocked(api.saveDashboard).mock.calls[0][2]).toBe(4);
 	});
 
 	it('shows an inline error on conflict and does not apply or close', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new api.ConflictError('d1', 9));
 		const onClose = vi.fn();
 		await openSettings(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -521,14 +521,14 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 
 	it('sends the store revision, not the freshly fetched one', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue({ ...serverSettings(), revision: 6 });
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 6));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new api.ConflictError('d1', 6));
 		const onClose = vi.fn();
 		await openSettings(onClose);
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/i);
-		expect(vi.mocked(api.saveDashboardV3).mock.calls[0][2]).toBe(4);
+		expect(vi.mocked(api.saveDashboard).mock.calls[0][2]).toBe(4);
 		expect(get(saveConflict)).toEqual({ dashboardId: 'd1' });
 		expect(get(config)!.dashboards[0].revision).toBe(4);
 		expect(onClose).not.toHaveBeenCalled();
@@ -536,7 +536,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 
 	it('shows the server message on a 400', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('interval must be at least 1'));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new Error('interval must be at least 1'));
 		await openSettings();
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check every'));
@@ -546,7 +546,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 
 	it('routes a migration failure to the migrationFailure store', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.MigrationFailedError('corrupt'));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new api.MigrationFailedError('corrupt'));
 		await openSettings();
 		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check every'));
@@ -574,12 +574,12 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '' } });
 		expect(await screen.findByText(/whole number/i)).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('the idle timeout (0 = off) is a tick box; unticked saves 0, ticked asks for at least 1; units sit after the box', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 0 }));
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 0 }));
 		const onClose = vi.fn();
 		await openSettings(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -601,7 +601,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.click(tick);
 		expect(screen.queryByLabelText('Leave edit mode after')).toBeNull();
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 0 });
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 	});
@@ -635,7 +635,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 	it('if the global settings cannot be loaded, only the row that needs them says so and is disabled; the others keep working (n-2)', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.listSettings).mockRejectedValue(new Error('Server error (500)'));
-		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusCheckIntervalMinutes: 9 }));
+		vi.mocked(api.saveDashboard).mockResolvedValue(saved(5, { statusCheckIntervalMinutes: 9 }));
 		const onClose = vi.fn();
 		await openSettings(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -652,7 +652,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await fireEvent.input(screen.getByLabelText('Check every'), { target: { value: '9' } });
 		expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled();
 		await save();
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.anything(), 4, { from: 'edit-dashboard-dialog' }));
 		expect(sentSettings()).toEqual({ statusCheckIntervalMinutes: 9 });
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 	});
@@ -699,7 +699,7 @@ describe('DashboardEditModal Name section', () => {
 		expect(screen.getByRole('tab', { name: /Name/ })).toHaveAttribute('aria-selected', 'true');
 		expect(onClose).not.toHaveBeenCalled();
 		expect(draft()).toBe(before);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('an unchanged stored name or address is never refused (only a change is checked, as the server does)', async () => {
@@ -726,18 +726,18 @@ describe('DashboardEditModal Name section', () => {
 		expect(draft().path).toBe('/den');
 		expect((draft().header as { titleText?: string }).titleText).toBe('With name');
 		expect(undoDepth()).toBe(1);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled(); // nothing sent before the toolbar's Save
+		expect(api.saveDashboard).not.toHaveBeenCalled(); // nothing sent before the toolbar's Save
 		undo();
 		expect(draft().name).toBe('D');
 		expect(draft().path).toBe('/d');
 		expect(get(dirty)).toBe(false);
 		redo();
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+		vi.mocked(api.saveDashboard).mockResolvedValue({
 			revision: 5,
 			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5), name: 'Den', path: '/den', header: { title: 'own', titleText: 'With name' } }] }
 		} as never);
 		expect(await saveDraft()).toBe('saved');
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den', path: '/den' }), 4);
+		expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den', path: '/den' }), 4);
 	});
 
 	it('Enter in the name field saves', async () => {
@@ -772,7 +772,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	});
 
 	it('Save sends the settings, name, address and header in ONE revision-checked save, and says so', async () => {
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+		vi.mocked(api.saveDashboard).mockResolvedValue({
 			revision: 6,
 			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(6, { editIdleTimeoutMinutes: 30 }), name: 'Den', path: '/den' }] }
 		} as never);
@@ -788,8 +788,8 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
-		expect(api.saveDashboardV3).toHaveBeenCalledWith(
+		expect(api.saveDashboard).toHaveBeenCalledTimes(1);
+		expect(api.saveDashboard).toHaveBeenCalledWith(
 			'd1',
 			expect.objectContaining({ name: 'Den', path: '/den', header: expect.objectContaining({ titleText: 'Direct' }), background: BACKGROUND }),
 			4, { from: 'edit-dashboard-dialog' }
@@ -800,7 +800,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	});
 
 	it('a refused save stays in the dialog with the reason; nothing looks saved', async () => {
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('/den is already the address of \"Den\"; choose another.'));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new Error('/den is already the address of \"Den\"; choose another.'));
 		const onClose = vi.fn();
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -812,7 +812,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	});
 
 	it('a 409 says the dashboard changed somewhere else and raises the conflict banner', async () => {
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new api.ConflictError('d1', 9));
 		const onClose = vi.fn();
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -833,7 +833,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the dashboard.');
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
@@ -847,7 +847,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/has unsaved changes in this browser/);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('changed elsewhere since it opened (a newer revision in the store): refused before ANY write, saying what to do', async () => {
@@ -863,13 +863,13 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			'Not saved: this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version.'
 		);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();
 		expect((get(config)!.dashboards[0] as { header?: unknown }).header).toEqual({ title: 'own', titleText: 'Theirs' });
 	});
 
 	it('one write: a refused save saves nothing, settings included, and a retry sends it all again', async () => {
-		vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(new Error('/den is already the address of \"Den\"; choose another'));
+		vi.mocked(api.saveDashboard).mockRejectedValueOnce(new Error('/den is already the address of \"Den\"; choose another'));
 		const onClose = vi.fn();
 		openDirect(onClose);
 		await screen.findByText('Wait for an answer for');
@@ -881,18 +881,18 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: /den is already the address of "Den"; choose another.');
 		expect(screen.getByRole('alert').textContent).not.toMatch(/settings changes are saved/);
 		expect(onClose).not.toHaveBeenCalled();
-		vi.mocked(api.saveDashboardV3).mockResolvedValueOnce({
+		vi.mocked(api.saveDashboard).mockResolvedValueOnce({
 			revision: 5,
 			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 30 }), name: 'Den' }] }
 		} as never);
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenLastCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4, { from: 'edit-dashboard-dialog' });
+		expect(api.saveDashboard).toHaveBeenLastCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4, { from: 'edit-dashboard-dialog' });
 		expect(sentSettings()).toEqual({ editIdleTimeoutMinutes: 30 });
 	});
 
 	it('the name is kept without spaces at its ends', async () => {
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+		vi.mocked(api.saveDashboard).mockResolvedValue({
 			revision: 5, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5), name: 'Den' }] }
 		} as never);
 		const onClose = vi.fn();
@@ -901,7 +901,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: '  Den  ' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4, { from: 'edit-dashboard-dialog' });
+		expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Den' }), 4, { from: 'edit-dashboard-dialog' });
 	});
 
 	it('nothing changed: nothing is sent and the dialog closes', async () => {
@@ -910,7 +910,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await screen.findByText('Wait for an answer for');
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 });
 
@@ -968,7 +968,7 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 
 	it('from Settings › Dashboards: Save sends adminOnly: true in the one revision-checked save', async () => {
 		resetEditSessionForTests();
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+		vi.mocked(api.saveDashboard).mockResolvedValue({
 			revision: 5,
 			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...dash(5), adminOnly: true }] }
 		} as never);
@@ -979,7 +979,7 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 		await fireEvent.click(adminOnlyBox());
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ adminOnly: true }), 4, { from: 'edit-dashboard-dialog' });
+		expect(api.saveDashboard).toHaveBeenCalledWith('d1', expect.objectContaining({ adminOnly: true }), 4, { from: 'edit-dashboard-dialog' });
 		expect(get(config)!.dashboards[0].adminOnly).toBe(true);
 	});
 

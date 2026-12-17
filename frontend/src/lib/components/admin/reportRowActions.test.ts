@@ -11,7 +11,7 @@ vi.mock('$lib/utils/api', async () => {
   const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
   return {
     ...actual,
-    saveDashboardV3: vi.fn(),
+    saveDashboard: vi.fn(),
     getDeadLinks: vi.fn(),
     getLastLinkCheck: vi.fn(),
     startLinkCheck: vi.fn(),
@@ -73,7 +73,7 @@ const setConfig = (d = home()) => config.set({ format: READ_FORMAT, configRevisi
 
 /** The server's answer to a save: the dashboard as sent, one revision on. */
 function savedOk() {
-  vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, d, rev) => ({
+  vi.mocked(api.saveDashboard).mockImplementation(async (_id, d, rev) => ({
     revision: rev + 1,
     layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, revision: rev + 1 }] } as never
   }));
@@ -198,12 +198,12 @@ describe.each(cases)('$name rows', (c) => {
     // Dead links reloads after a change: the server no longer lists it.
     vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport([]));
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
     const ask = vi.mocked(confirm).mock.calls[0][0];
     // Owner (fix round 1): the title names the tile; its place is its own line.
     expect(ask.title).toBe('Delete "Plex"?');
     expect(ask.message).toBe('Home › Main › Media');
-    const [id, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    const [id, sent, rev] = vi.mocked(api.saveDashboard).mock.calls[0];
     expect(id).toBe('d');
     expect(rev).toBe(4);
     expect(tilesIn(sent)).toEqual(['plex2']);
@@ -216,13 +216,13 @@ describe.each(cases)('$name rows', (c) => {
     const row = await c.row('plex');
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
     expect(document.querySelector(c.rowSelector('plex'))).not.toBeNull();
   });
 
   it("another browser's edit lease: the server's words are shown on the row, and the row stays", async () => {
     vi.mocked(confirm).mockResolvedValue(true);
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(
+    vi.mocked(api.saveDashboard).mockRejectedValue(
       new api.EditLeaseError("\"Home\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.", 'd', 'Home')
     );
     c.render();
@@ -241,7 +241,7 @@ describe.each(cases)('$name rows', (c) => {
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     const note = await waitFor(() => { const n = row.querySelector('[data-row-note]'); if (!n) throw new Error('no note'); return n; });
     expect(note.textContent).toContain('Not deleted: "Home" has unsaved changes in this browser');
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 
   it('Edit… opens the tile dialog outside edit mode and saves the change at the revision', async () => {
@@ -253,8 +253,8 @@ describe.each(cases)('$name rows', (c) => {
     expect(name.value).toBe('Plex');
     await fireEvent.input(name, { target: { value: 'Plex server' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-    const [, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
+    const [, sent, rev] = vi.mocked(api.saveDashboard).mock.calls[0];
     expect(rev).toBe(4);
     const media = (sent.tabs[0].items[0] as unknown as { folder: { items: { id: string; name: string }[] } }).folder.items;
     expect(media.find((n) => n.id === 'plex')?.name).toBe('Plex server');
@@ -303,7 +303,7 @@ describe('Check all links: Delete for the ticked tiles', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete 2 tiles' }));
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(0));
     expect(vi.mocked(confirm).mock.calls[0][0].title).toBe('Delete these 2 tiles?');
-    expect(tilesIn(vi.mocked(api.saveDashboardV3).mock.calls[0][1])).toEqual([]);
+    expect(tilesIn(vi.mocked(api.saveDashboard).mock.calls[0][1])).toEqual([]);
     expect(screen.getByText(/Deleted 2 tiles/)).toBeTruthy();
   });
 
@@ -351,33 +351,33 @@ describe('Edit… after a conflict', () => {
   it('clean: the dialog carries on from the tile as it is now, with the typed change on top, and saves at the new revision', async () => {
     // Someone else changed Plex 2 (not this tile).
     changedElsewhere((d) => (mediaOf(d)[1].name = 'Plex two'));
-    vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(conflict());
+    vi.mocked(api.saveDashboard).mockRejectedValueOnce(conflict());
     await openAndRename('Plex server');
     const err = await screen.findByTestId('entry-save-error');
     expect(err.textContent).toContain('someone else changed this dashboard meanwhile');
     expect(((await screen.findByLabelText(/^Name/)) as HTMLInputElement).value).toBe('Plex server');
     savedOk();
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(2));
-    const [, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[1];
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(2));
+    const [, sent, rev] = vi.mocked(api.saveDashboard).mock.calls[1];
     expect(rev).toBe(5);
     expect(mediaOf(sent).map((n) => n.name)).toEqual(['Plex server', 'Plex two']);
   });
 
   it('not clean (the same field changed there): the dialog closes and says to click Edit… again', async () => {
     changedElsewhere((d) => (mediaOf(d)[0].name = 'Plex renamed there'));
-    vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(conflict());
+    vi.mocked(api.saveDashboard).mockRejectedValueOnce(conflict());
     const row = await openAndRename('Plex server');
     expect(await noteOf(row)).toBe(EDIT_CONFLICT_CLOSED);
     expect(document.getElementById('entry-edit')).toBeNull();
-    expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+    expect(api.saveDashboard).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('Delete after a conflict: the list really is brought up to date', () => {
   it('Dead links reads its list again from the server', async () => {
     vi.mocked(confirm).mockResolvedValue(true);
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());
+    vi.mocked(api.saveDashboard).mockRejectedValue(conflict());
     vi.mocked(api.getDeadLinks).mockResolvedValue(deadReport(['plex']));
     changedElsewhere(() => undefined);
     render(DeadLinks);
@@ -389,7 +389,7 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
 
   it("Dead links: when its list can't be read again, the row says so, never 'brought up to date'", async () => {
     vi.mocked(confirm).mockResolvedValue(true);
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());
+    vi.mocked(api.saveDashboard).mockRejectedValue(conflict());
     vi.mocked(api.getDeadLinks)
       .mockResolvedValueOnce(deadReport(['plex']))
       .mockRejectedValueOnce(new Error('HOPS is unreachable'));
@@ -409,7 +409,7 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
 
   it('Check all links marks a tile deleted there, and says so', async () => {
     vi.mocked(confirm).mockResolvedValue(true);
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());
+    vi.mocked(api.saveDashboard).mockRejectedValue(conflict());
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), failure('plex2', 'Plex 2')]));
     changedElsewhere((d) => mediaOf(d).splice(1, 1)); // Plex 2 deleted there
     render(CheckAllLinks);
@@ -421,7 +421,7 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
 
   it('a reload that fails says so instead of claiming the list is up to date', async () => {
     vi.mocked(confirm).mockResolvedValue(true);
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(conflict());
+    vi.mocked(api.saveDashboard).mockRejectedValue(conflict());
     const { loadConfig } = await import('$lib/stores/config');
     vi.mocked(loadConfig).mockImplementationOnce(async () => configError.set('HOPS is unreachable'));
     render(Duplicates);
@@ -447,7 +447,7 @@ describe('Check all links: Delete for the ticked tiles, harder cases', () => {
   it("a partial failure across two dashboards: the saved one's rows go, the message names it, the others stay", async () => {
     config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home(), other()] } as unknown as Config);
     vi.mocked(confirm).mockResolvedValue(true);
-    vi.mocked(api.saveDashboardV3)
+    vi.mocked(api.saveDashboard)
       .mockImplementationOnce(async (_id, d, rev) => ({ revision: rev + 1, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, revision: rev + 1 }, other()] } as never }))
       .mockRejectedValueOnce(new Error('disk full'));
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), nas()]));
@@ -469,7 +469,7 @@ describe('Check all links: Delete for the ticked tiles, harder cases', () => {
     mediaOf(d).splice(1, 1);
     config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d, lab] } as unknown as Config);
     vi.mocked(confirm).mockResolvedValue(true);
-    vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, sent, rev) => ({
+    vi.mocked(api.saveDashboard).mockImplementation(async (_id, sent, rev) => ({
       revision: rev + 1,
       layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, revision: rev + 1 }, lab] } as never
     }));
@@ -504,7 +504,7 @@ describe('the safety net and one message', () => {
   it("a lease refusal is said on the row once; the toast is fetchAPI's own (with Take over editing)", async () => {
     vi.mocked(confirm).mockResolvedValue(true);
     const words = "\"Home\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.EditLeaseError(words, 'd', 'Home'));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new api.EditLeaseError(words, 'd', 'Home'));
     render(Duplicates);
     const row = await found('[data-dup-tile="plex"]', 2000);
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));

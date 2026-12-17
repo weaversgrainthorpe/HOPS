@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  saveDashboardV3: vi.fn()
+  saveDashboard: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';
@@ -38,6 +38,6 @@ describe('Duplicates merge and the signed-out view', () => {
     await fireEvent.click(await screen.findByRole('button', { name: /^Merge, keeping the selected tile/ }));
     await fireEvent.click(screen.getByRole('button', { name: /^Delete 1 tile/ }));
     expect((await screen.findByRole('alert')).textContent).toBe(SIGNED_OUT_VIEW);
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 });

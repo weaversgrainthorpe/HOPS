@@ -13,7 +13,7 @@ import {
   updateSettingList,
   resetSetting,
   type SettingSaved,
-  saveDashboardV3,
+  saveDashboard,
   deleteDashboard as apiDeleteDashboard,
   deleteDashboards as apiDeleteDashboards,
   createDashboard as apiCreateDashboard,
@@ -24,6 +24,7 @@ import {
   MigrationFailedError,
   httpStatusOf,
   outcomeUnknown,
+  PAGE_OUT_OF_DATE,
 } from '$lib/utils/api';
 import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
 import { page } from '$app/stores';
@@ -41,14 +42,6 @@ import { countWords, formatCount } from '$lib/utils/formatCount';
 import { named } from '$lib/utils/untitled';
 
 /**
- * This build reads and writes the wire form of READ_FORMAT, so it never saves into an answer marked with another
- * `format` (or none: one served by another HOPS): the write is refused with this visible message instead of mixing
- * forms.
- */
-export const OLD_LAYOUT_FORM =
-  'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
-
-/**
  * The refusal of a write from the signed-out view of the dashboards (loaded with no full sign-in):
  * it leaves out a signed-in-only script tile's computer, script and time limit and every status
  * check's rules, so a save from it would erase them.
@@ -62,14 +55,16 @@ export const STILL_SIGNED_OUT_VIEW =
 
 /**
  * Why nothing may be saved into `doc`, or null: it is the signed-out view, or it is not in this build's wire
- * form. Every write that sends dashboards from the store asks this first.
+ * form. This build reads and writes the wire form of READ_FORMAT, so it never saves into an answer marked with
+ * another `format` (or none: one served by another HOPS): the write is refused with PAGE_OUT_OF_DATE, said on
+ * screen, instead of mixing forms. Every write that sends dashboards from the store asks this first.
  */
 export function layoutFormProblem(doc: TreeConfig | null | undefined): string | null {
   if (doc?.signedOutView) return SIGNED_OUT_VIEW;
-  return doc?.format === READ_FORMAT ? null : OLD_LAYOUT_FORM;
+  return doc?.format === READ_FORMAT ? null : PAGE_OUT_OF_DATE;
 }
 
-/** The layout-version guard for a write: toast and throw when the held document is not at it. */
+/** The wire-form check for a write: toast and throw when nothing may be saved into the held document. */
 export function assertLayoutForm(): void {
   const why = layoutFormProblem(get(config));
   if (why) {
@@ -1060,7 +1055,7 @@ export async function saveDashboardDetails(id: string, look: DashboardLook): Pro
     const changed = !sameSettings(d.settings, next.settings);
     try {
       // From the Edit dashboard dialog (its one caller): a refused name points at that dialog's own field.
-      const resp = await saveDashboardV3(id, next, d.revision, { from: 'edit-dashboard-dialog' });
+      const resp = await saveDashboard(id, next, d.revision, { from: 'edit-dashboard-dialog' });
       applySavedLayout(resp);
       // The editing dialogs and the blocked-checks report read this dashboard's status-check gate.
       if (changed) void refreshStatusBase(id);

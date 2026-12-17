@@ -12,7 +12,7 @@ vi.mock('$lib/utils/api', async () => {
     deleteDashboards: vi.fn(),
     getConfig: vi.fn(),
     createDashboard: vi.fn(),
-    saveDashboardV3: vi.fn(),
+    saveDashboard: vi.fn(),
     reorderDashboards: vi.fn(),
     duplicateDashboard: vi.fn(),
     getDashboardSettings: vi.fn(),
@@ -139,7 +139,7 @@ describe('DashboardList Edit dashboard (the one dialog; saves at the stored revi
 
   it('Save renames and moves the Showcase straight away (v3 PUT at its revision) and closes', async () => {
     const renamed = { ...showcase(), name: 'Fancier', path: '/fancier', position: 0, adminOnly: false, revision: 7 };
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 7, layout: doc(home(), renamed) });
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 7, layout: doc(home(), renamed) });
     render(DashboardList);
     await tick();
     await fireEvent.click(row('Fancy').getByRole('button', { name: 'Edit dashboard Fancy' }));
@@ -148,14 +148,14 @@ describe('DashboardList Edit dashboard (the one dialog; saves at the stored revi
     await fireEvent.input(within(dlg).getByLabelText('Address'), { target: { value: '/fancier' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() =>
-      expect(api.saveDashboardV3).toHaveBeenCalledWith('v3d', expect.objectContaining({ name: 'Fancier', path: '/fancier', tabs: showcase().tabs }), 6, { from: 'edit-dashboard-dialog' })
+      expect(api.saveDashboard).toHaveBeenCalledWith('v3d', expect.objectContaining({ name: 'Fancier', path: '/fancier', tabs: showcase().tabs }), 6, { from: 'edit-dashboard-dialog' })
     );
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Fancy' })).toBeNull());
     expect(screen.getByText('Fancier')).toBeInTheDocument();
   });
 
   it('a 409 raises the conflict banner and keeps the dialog open with the reason', async () => {
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 3));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new api.ConflictError('d1', 3));
     render(DashboardList);
     await tick();
     await fireEvent.click(row('Home').getByRole('button', { name: 'Edit dashboard Home' }));
@@ -928,7 +928,7 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
   });
 
   it('opens the dialog (never a link to a page); its Save saves only the tab order and closes it', async () => {
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...two(), revision: 4, tabs: [...two().tabs].reverse() }) } as never);
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: doc({ ...two(), revision: 4, tabs: [...two().tabs].reverse() }) } as never);
     const ok = vi.spyOn(toast, 'success');
     render(DashboardList);
     await tick();
@@ -938,7 +938,7 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
     await fireEvent.click(dlg.getByRole('button', { name: 'Move Alpha down' }));
     await fireEvent.click(dlg.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(ok).toHaveBeenCalledWith('Saved the tab order'));
-    const [id, sent, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    const [id, sent, rev] = vi.mocked(api.saveDashboard).mock.calls[0];
     expect(id).toBe('d2');
     expect(rev).toBe(3);
     expect(sent).toEqual({ ...two(), tabs: [two().tabs[1], two().tabs[0]] });
@@ -973,7 +973,7 @@ describe('DashboardList: Tab order is a dialog over the list', () => {
     await fireEvent.click(dlg.getByRole('button', { name: 'Close' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(get(pageUnsaved)).toBe(true);
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 });
 
@@ -1118,7 +1118,7 @@ describe('DashboardList: leaving with an unsaved dashboard order', () => {
     await vi.waitFor(() => expect(nav.goto).toHaveBeenCalledWith('/settings'));
     expect(put()).toHaveBeenCalledTimes(1);
     expect(put()).toHaveBeenCalledWith(['a', 'z', 'b10', 'b2']);
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
     expect(get(pageUnsaved)).toBe(false);
   });
 

@@ -19,7 +19,7 @@ vi.mock('./config', async () => {
 });
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
-	saveDashboardV3: vi.fn(),
+	saveDashboard: vi.fn(),
 	getConfig: vi.fn(),
 	saveDashboardAsNew: vi.fn(),
 	listSettings: vi.fn(),
@@ -67,7 +67,7 @@ describe('a Save whose dashboard was deleted somewhere else', () => {
 		apply('Rename', rename('Mine'));
 		const mine = get(session)!.draft;
 		const err = vi.spyOn(toast, 'error');
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
+		vi.mocked(api.saveDashboard).mockRejectedValue(notFound());
 		expect(await save()).toBe('error');
 		expect(get(sessionGone)).toEqual({ dashboardId: 'd', name: 'Lab', when: 'save' });
 		expect(get(session)!.draft).toBe(mine);
@@ -83,7 +83,7 @@ describe('a Save whose dashboard was deleted somewhere else', () => {
 	it('Save as a new dashboard sends the draft (its name and address when free), ends the session and opens it', async () => {
 		begin('d');
 		apply('Rename', rename('Mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
+		vi.mocked(api.saveDashboard).mockRejectedValue(notFound());
 		await save();
 		render(ConflictBanner);
 		const made = dash({ id: 'n1', name: 'Mine', path: '/lab', position: 1, revision: 1 });
@@ -102,7 +102,7 @@ describe('a Save whose dashboard was deleted somewhere else', () => {
 		editMode.set(true);
 		begin('d');
 		apply('Rename', rename('Mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
+		vi.mocked(api.saveDashboard).mockRejectedValue(notFound());
 		await save();
 		render(ConflictBanner);
 		await fireEvent.click(screen.getByRole('button', { name: 'Leave edit mode (lose my changes)' }));
@@ -146,7 +146,7 @@ describe('the 409 banner can keep the draft', () => {
 		begin('d');
 		apply('Rename', rename('Lab'));
 		apply('Tab', (d) => ({ ...d, tabs: [...d.tabs, { id: 't2', name: 'Two', stopsStatusChecks: false, items: [] }] }));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new ConflictError('d', 9));
 		expect(await save()).toBe('conflict');
 		render(ConflictBanner);
 		const made = dash({ id: 'n2', name: 'Lab (2)', path: '/lab-2', revision: 1 });
@@ -161,7 +161,7 @@ describe('the 409 banner can keep the draft', () => {
 	it('a failure says why and keeps the draft and the banner', async () => {
 		begin('d');
 		apply('Rename', rename('Mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new ConflictError('d', 9));
 		await save();
 		render(ConflictBanner);
 		vi.mocked(api.saveDashboardAsNew).mockRejectedValue(withHttpStatus(new Error('Not saved: disk full.'), 400));
@@ -191,7 +191,7 @@ describe('Save as a new dashboard: every outcome is said', () => {
 	async function gone() {
 		begin('d');
 		apply('Rename', rename('Mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(notFound());
+		vi.mocked(api.saveDashboard).mockRejectedValue(notFound());
 		await save();
 	}
 	const made = () => dash({ id: 'n1', name: 'Mine', path: '/lab', position: 1, revision: 1 });

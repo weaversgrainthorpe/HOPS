@@ -9,7 +9,7 @@ vi.mock('$lib/utils/api', async () => {
     getLinkCheck: vi.fn(),
     getLastLinkCheck: vi.fn(),
     cancelLinkCheck: vi.fn(),
-    saveDashboardV3: vi.fn()
+    saveDashboard: vi.fn()
   };
 });
 
@@ -48,7 +48,7 @@ beforeEach(() => {
     // no storage in this environment: nothing to clear
   }
   vi.mocked(api.cancelLinkCheck).mockReset();
-  vi.mocked(api.saveDashboardV3).mockReset();
+  vi.mocked(api.saveDashboard).mockReset();
   config.set(layout() as unknown as Config);
 });
 
@@ -101,9 +101,9 @@ describe('Check all links now', () => {
 
   it('Watch these turns the ticked tiles On in one dashboard save', async () => {
     vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a'), failure('b'), failure('w', true)] }));
-    vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, dashboard) => ({
+    vi.mocked(api.saveDashboard).mockImplementation(async (_id, dashboard) => ({
       revision: 2, layout: { dashboards: [{ ...dashboard, revision: 2 }] }
-    }) as unknown as Awaited<ReturnType<typeof api.saveDashboardV3>>);
+    }) as unknown as Awaited<ReturnType<typeof api.saveDashboard>>);
     const onwatched = vi.fn();
     render(CheckAllLinks, { props: { onwatched } });
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
@@ -117,8 +117,8 @@ describe('Check all links now', () => {
       if (!el) throw new Error('no watched message');
       expect(el.textContent).toBe('Status checks turned on for 1 tile. If it stays down, it’ll be listed in the Dead links list below.');
     });
-    expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
-    const [id, saved, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    expect(api.saveDashboard).toHaveBeenCalledTimes(1);
+    const [id, saved, rev] = vi.mocked(api.saveDashboard).mock.calls[0];
     expect(id).toBe('d');
     expect(rev).toBe(1);
     const kids = saved.tabs[0].items as unknown as Array<{ id: string; link?: { statusCheck?: boolean } }>;
@@ -149,7 +149,7 @@ describe('Check all links now', () => {
 
   it('a failed save says so', async () => {
     vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a')] }));
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('disk full'));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error('disk full'));
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     await fireEvent.click(await screen.findByRole('checkbox', { name: 'Tick Tile a' }));
@@ -159,7 +159,7 @@ describe('Check all links now', () => {
 
   it('a reason that already says "Not saved:" is not prefixed twice, nor its full stop doubled', async () => {
     vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a')] }));
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Not saved: this page holds the signed-out view. Reload the page.'));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error('Not saved: this page holds the signed-out view. Reload the page.'));
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     await fireEvent.click(await screen.findByRole('checkbox', { name: 'Tick Tile a' }));
@@ -225,9 +225,9 @@ describe('Check all links now', () => {
     config.set({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [...layout().dashboards, lab] } as unknown as Config);
     const c = { ...failure('c'), dashboardId: 'd2', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 't2' };
     vi.mocked(api.startLinkCheck).mockResolvedValue(check({ failed: [failure('a'), c] }));
-    vi.mocked(api.saveDashboardV3).mockImplementation(async (id, dashboard) => {
+    vi.mocked(api.saveDashboard).mockImplementation(async (id, dashboard) => {
       if (id === 'd2') throw new Error('disk full');
-      return { revision: 2, layout: { dashboards: [{ ...dashboard, revision: 2 }, lab] } } as unknown as Awaited<ReturnType<typeof api.saveDashboardV3>>;
+      return { revision: 2, layout: { dashboards: [{ ...dashboard, revision: 2 }, lab] } } as unknown as Awaited<ReturnType<typeof api.saveDashboard>>;
     });
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
@@ -392,7 +392,7 @@ describe('Check all links now', () => {
     expect(screen.getByRole('button', { name: 'Delete 2 tiles' }).textContent?.trim()).toBe('Delete 2 tiles');
     closeConfirmModal(false);
     await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(false));
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 
   it('every ticked tile hidden by the filters: the question says "Neither is shown" (worded as Settings › Dashboards)', async () => {
@@ -412,9 +412,9 @@ describe('Check all links now', () => {
 
   it('unticking "Tick all shown" keeps hidden ticks, and Watch these saves them too', async () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503' }] }));
-    vi.mocked(api.saveDashboardV3).mockImplementation(async (_id, dashboard) => ({
+    vi.mocked(api.saveDashboard).mockImplementation(async (_id, dashboard) => ({
       revision: 2, layout: { dashboards: [{ ...dashboard, revision: 2 }] }
-    }) as unknown as Awaited<ReturnType<typeof api.saveDashboardV3>>);
+    }) as unknown as Awaited<ReturnType<typeof api.saveDashboard>>);
     render(CheckAllLinks);
     await screen.findByText(/didn't answer/);
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile a' }));
@@ -426,8 +426,8 @@ describe('Check all links now', () => {
     expect(screen.getByRole('button', { name: 'Turn on status checks (1, 1 hidden)' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile b' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Turn on status checks (2, 1 hidden)' }));
-    await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-    const kids = vi.mocked(api.saveDashboardV3).mock.calls[0][1].tabs[0].items as unknown as Array<{ id: string; link?: { statusCheck?: boolean } }>;
+    await vi.waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
+    const kids = vi.mocked(api.saveDashboard).mock.calls[0][1].tabs[0].items as unknown as Array<{ id: string; link?: { statusCheck?: boolean } }>;
     expect(kids.find((k) => k.id === 'a')?.link?.statusCheck).toBe(true);
     expect(kids.find((k) => k.id === 'b')?.link?.statusCheck).toBe(true);
   });

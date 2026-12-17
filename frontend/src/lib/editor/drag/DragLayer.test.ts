@@ -5,7 +5,7 @@ import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 

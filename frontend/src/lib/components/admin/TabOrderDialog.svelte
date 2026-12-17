@@ -18,7 +18,7 @@
   import { get } from 'svelte/store';
   import { config, layoutFormProblem, noteMigrationFailure, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, configError } from '$lib/stores/config';
   import { apply, beingEditedRefusal, session } from '$lib/stores/editSession';
-  import { saveDashboardV3, ConflictError, MigrationFailedError } from '$lib/utils/api';
+  import { saveDashboard, ConflictError, MigrationFailedError } from '$lib/utils/api';
   import { reorderTabs } from '$lib/editor/treeOps';
   import { mergeAfterConflict, sameOrder } from '$lib/editor/tabOrder';
   import { toast } from '$lib/stores/toast';
@@ -126,7 +126,7 @@
     const attempt = order;
     let done = false;
     try {
-      const resp = await saveDashboardV3(d.id, reorderTabs(d, attempt), d.revision);
+      const resp = await saveDashboard(d.id, reorderTabs(d, attempt), d.revision);
       applySavedLayout(resp);
       if (resp.warning) showSaveWarning(resp.warning);
       saved = attempt;

@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  saveDashboardV3: vi.fn()
+  saveDashboard: vi.fn()
 }));
 // The leave guard lives in the layout (editSession's guardNavigation); tests play navigations through it.
 const nav = vi.hoisted(() => ({ goto: vi.fn(async (_h?: string) => {}), after: [] as (() => void)[] }));
@@ -19,7 +19,8 @@ vi.mock('$lib/stores/config', async () => ({
 
 import * as api from '$lib/utils/api';
 import { get } from 'svelte/store';
-import { loadConfig, config, configError, OLD_LAYOUT_FORM, SIGNED_OUT_VIEW, migrationFailure, migrationFailureKind } from '$lib/stores/config';
+import { loadConfig, config, configError, SIGNED_OUT_VIEW, migrationFailure, migrationFailureKind } from '$lib/stores/config';
+import { PAGE_OUT_OF_DATE } from '$lib/utils/api';
 import { guardNavigation, guardUnload, pageUnsaved, session, setPageSave, undo, redo, apply as applyEdit } from '$lib/stores/editSession';
 import { confirmChoice } from '$lib/stores/confirmModal';
 import { draft } from '$lib/components/editor/editorTestKit';
@@ -28,7 +29,7 @@ import { setLayout, resetEditor, startSession } from '$lib/components/editor/edi
 import TabOrderDialog from './TabOrderDialog.svelte';
 import type { TreeDashboard } from '$lib/types/layout';
 
-const save = api.saveDashboardV3 as unknown as ReturnType<typeof vi.fn>;
+const save = api.saveDashboard as unknown as ReturnType<typeof vi.fn>;
 const load = loadConfig as unknown as ReturnType<typeof vi.fn>;
 const ask = confirmChoice as unknown as ReturnType<typeof vi.fn>;
 
@@ -470,7 +471,7 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
       await fireEvent.click(btn('Move t1 down'));
       config.update((c) => ({ ...c!, format: 0 }));
       await fireEvent.click(btn('Save'));
-      expect(screen.getByRole('alert').textContent).toBe(OLD_LAYOUT_FORM);
+      expect(screen.getByRole('alert').textContent).toBe(PAGE_OUT_OF_DATE);
       expect(save).not.toHaveBeenCalled();
       expect(rows()[0]).toBe('t2');
     });

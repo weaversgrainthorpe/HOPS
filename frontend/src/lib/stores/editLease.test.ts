@@ -12,7 +12,7 @@ vi.mock('./config', async () => {
 });
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
-	saveDashboardV3: vi.fn(),
+	saveDashboard: vi.fn(),
 	deleteDashboard: vi.fn(),
 	takeEditLease: vi.fn(),
 	releaseEditLease: vi.fn(),
@@ -106,9 +106,9 @@ describe('the edit lease', () => {
 		expect(take).toHaveBeenLastCalledWith('d', 'tok-1', true, false);
 
 		// The session's own save carries the token.
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8 });
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8 });
 		expect(await save()).toBe('saved');
-		expect(vi.mocked(api.saveDashboardV3).mock.calls[0][3]).toEqual({ leaseToken: 'tok-1' });
+		expect(vi.mocked(api.saveDashboard).mock.calls[0][3]).toEqual({ leaseToken: 'tok-1' });
 
 		expect(release).not.toHaveBeenCalled();
 		expect(await disableEditMode()).toBe(true);
@@ -289,7 +289,7 @@ describe('the edit lease', () => {
 	it('a session save refused by another browser\'s lease keeps the draft and shows its words', async () => {
 		await enableEditMode();
 		edit();
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new EditLeaseError(WORDS));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new EditLeaseError(WORDS));
 		const err = vi.spyOn(toast, 'error');
 		expect(await save()).toBe('error');
 		expect(get(leaseLost)?.message).toBe(WORDS);
@@ -301,20 +301,20 @@ describe('the edit lease', () => {
 		await enableEditMode();
 		edit();
 		const err = vi.spyOn(toast, 'error');
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Not saved: HOPS can\'t read what this page sent. Reload the page.'));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new Error('Not saved: HOPS can\'t read what this page sent. Reload the page.'));
 		expect(await save()).toBe('error');
 		expect(err).toHaveBeenLastCalledWith('Not saved: HOPS can\'t read what this page sent. Reload the page.');
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Couldn\'t save the dashboard, nothing was changed: the tile "A" has no name.'));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new Error('Couldn\'t save the dashboard, nothing was changed: the tile "A" has no name.'));
 		expect(await save()).toBe('error');
 		expect(err).toHaveBeenLastCalledWith('Couldn\'t save the dashboard, nothing was changed: the tile "A" has no name.');
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('disk full'));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new Error('disk full'));
 		expect(await save()).toBe('error');
 		expect(err).toHaveBeenLastCalledWith('Not saved: disk full');
 	});
 
 	it('Delete and the Edit dashboard dialog\'s Save (Settings › Dashboards) don\'t add a second message', async () => {
 		vi.mocked(api.deleteDashboard).mockRejectedValue(new EditLeaseError(WORDS));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new EditLeaseError(WORDS));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new EditLeaseError(WORDS));
 		const err = vi.spyOn(toast, 'error');
 		await expect(deleteDashboard('d')).rejects.toThrow(WORDS);
 		await expect(saveDashboardDetails('d', { name: 'New name' } as Parameters<typeof saveDashboardDetails>[1])).rejects.toThrow(WORDS);

@@ -18,7 +18,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate:
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
 	logout: vi.fn(async () => {}),
-	saveDashboardV3: vi.fn()
+	saveDashboard: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';
@@ -216,7 +216,7 @@ describe('nothing is lost', () => {
 	});
 
 	it('a narrow computer window with unsaved changes: asked Save / Discard / Keep editing; Save saves and edit mode ends', async () => {
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 2 } as Awaited<ReturnType<typeof api.saveDashboardV3>>);
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 2 } as Awaited<ReturnType<typeof api.saveDashboard>>);
 		isAuthenticated.set(true);
 		begin('d1');
 		editMode.set(true);
@@ -227,7 +227,7 @@ describe('nothing is lost', () => {
 		expect(get(confirmModalState).isOpen).toBe(true);
 		closeConfirmModal(true); // Save
 		await flush();
-		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+		expect(api.saveDashboard).toHaveBeenCalledTimes(1);
 		expect(get(editMode)).toBe(false);
 		expect(get(isAuthenticated)).toBe(true);
 	});

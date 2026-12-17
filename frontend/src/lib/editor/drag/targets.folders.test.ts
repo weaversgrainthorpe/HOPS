@@ -13,7 +13,7 @@ import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stor
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 

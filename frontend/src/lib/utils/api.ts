@@ -1,4 +1,4 @@
-// The data rework's read adapter (phase 3.1; removed in 3.2): the wire answer as today's document.
+// The page's calls to HOPS's server: each request, and its answer read as the server sends it (the wire form).
 import {
   READ_FORMAT, WIRE_DASHBOARD_ANSWER_ONLY, type Dashboard, type DashSettings, type PictureList, type PictureUsage, type PictureAdded,
   type EntryEdit, type UsePlace, type PictureDeleted, type CategoryList, type CategoryChange, type CategoryAddedAnswer, type CategoryDeleted,
@@ -256,8 +256,11 @@ export function outcomeUnknown(e: unknown): boolean {
   return !(e instanceof Error && HOPS_ANSWER in e);
 }
 
-/** Fallback text for a 409 page_out_of_date whose body has no detail. */
-const PAGE_OUT_OF_DATE = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
+/**
+ * The page is out of date: HOPS was updated since it was loaded. The fallback for a 409 page_out_of_date whose body
+ * has no detail, and the refusal of a write into an answer not in this build's wire form (config.ts layoutFormProblem).
+ */
+export const PAGE_OUT_OF_DATE = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
@@ -640,7 +643,7 @@ function readConfigDocument(resp: any, what: string): Config {
     );
     out.notices = good.map((n) => {
       const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; backupAt?: unknown; backupAtText?: unknown;
-        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown; report?: unknown; kind?: unknown;
+        link?: { href?: unknown; label?: unknown }; links?: unknown; lines?: unknown; report?: unknown;
         picturesRemoved?: unknown };
       // The notice's list (the upgrade's, phase 3.6c): a line this build can't read is counted, never dropped silently.
       const rawLines: unknown[] = Array.isArray(raw.lines) ? raw.lines : raw.lines === undefined ? [] : [raw.lines];
@@ -679,8 +682,6 @@ function readConfigDocument(resp: any, what: string): Config {
       ).map((l) => ({ href: l.href, label: l.label }));
       return {
         id: n.id,
-        // A stored notice's kind.
-        ...(typeof raw.kind === 'string' ? { kind: raw.kind } : {}),
         text: n.text,
         // 'error' is a failure shown red (a damaged database, Task 169); any other level is information.
         ...(raw.level === 'warning' || raw.level === 'error' ? { level: raw.level } : {}),
@@ -954,15 +955,14 @@ export function savedDashboard(dashboard: TreeDashboard): Dashboard {
 
 /**
  * Revision-checked save of one dashboard (an edit session's draft): PUT /api/dashboards/{id} with
- * `{format, dashboard, revision}`, the dashboard in the new wire form (design §4.1), turned from this page's
- * shape by the data rework's adapter (removed in 3.2b). A 409 surfaces as ConflictError and a 503 as
+ * `{format, dashboard, revision}`: the dashboard in the wire form, less its answer-only fields (savedDashboard). A 409 surfaces as ConflictError and a 503 as
  * MigrationFailedError (fetchAPI); a 400 carries the server's message. The response's fresh layout is returned
  * when present; a response without one is passed on without it so the caller can mark the held layout stale
  * rather than trust it. `warning` says what the save left out (settings other choices hide) and any backup
  * not taken first.
  * The dashboard's own settings travel inside it (`settings`).
  */
-export async function saveDashboardV3(
+export async function saveDashboard(
   id: string,
   dashboard: TreeDashboard,
   revision: number,
@@ -1039,7 +1039,7 @@ export async function transferNodes(
     if (req.target.atEnd) target.atEnd = true;
     body = { ...rest, target };
   }
-  // format: the wire form this page sends, as saveDashboardV3's; the server refuses another.
+  // format: the wire form this page sends, as saveDashboard's; the server refuses another.
   const resp = await fetchAPI('/dashboards/transfer', {
     method: 'POST',
     headers: leaseHeaders(leaseToken),

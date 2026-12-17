@@ -26,7 +26,7 @@
   import TickAll from '$lib/components/shared/TickAll.svelte';
   import { get } from 'svelte/store';
   import {
-    startLinkCheck, getLinkCheck, getLastLinkCheck, cancelLinkCheck, saveDashboardV3, ConflictError,
+    startLinkCheck, getLinkCheck, getLastLinkCheck, cancelLinkCheck, saveDashboard, ConflictError,
     type LinkCheck, type LinkCheckFailure
   } from '$lib/utils/api';
   import { config, applySavedLayout, showSaveWarning, loadConfig, findLayoutDashboard, ensureFullConfig } from '$lib/stores/config';
@@ -445,7 +445,7 @@
         const { dashboard, found } = watchTiles(d, new Set(list.map((f) => f.id)));
         for (const f of list) if (!found.has(f.id)) missing.push(f);
         if (found.size === 0) continue;
-        const resp = await saveDashboardV3(d.id, dashboard, d.revision);
+        const resp = await saveDashboard(d.id, dashboard, d.revision);
         applySavedLayout(resp);
         if (resp.warning) showSaveWarning(resp.warning);
         saved.push(named(d.name));

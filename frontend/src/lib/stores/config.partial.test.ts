@@ -23,7 +23,7 @@ vi.mock('$lib/utils/api', async () => {
     getConfig: vi.fn(),
     getConfigFor: vi.fn(),
     getDashboard: vi.fn(),
-    saveDashboardV3: vi.fn(),
+    saveDashboard: vi.fn(),
     updateSetting: vi.fn(),
     listSettings: vi.fn(),
     getDashboardSettings: vi.fn()
@@ -1034,7 +1034,7 @@ describe('the signed-out view never reaches a save', () => {
     config.set(signedOut(full('a', 3)));
     const err = vi.spyOn(toast, 'error');
     await expect(saveDashboardDetails('a', { name: 'New', path: '/a' })).rejects.toThrow(SIGNED_OUT_VIEW);
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
     expect(err).toHaveBeenCalledWith(SIGNED_OUT_VIEW);
   });
 

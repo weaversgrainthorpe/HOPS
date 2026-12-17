@@ -17,7 +17,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), afterNavigate: 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getConfig: vi.fn(),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   lookupAddress: vi.fn(),
   addFoundIcon: vi.fn()
 }));
@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.mocked(api.lookupAddress).mockReset();
   vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
   vi.mocked(api.getConfig).mockReset();
-  vi.mocked(api.saveDashboardV3).mockReset();
+  vi.mocked(api.saveDashboard).mockReset();
   resetPartialLoadingForTests();
   configError.set(null);
   layoutStale.set(false);
@@ -71,7 +71,7 @@ describe('Add to HOPS and the signed-out view', () => {
     // Not reloaded in a loop: once, until Retry.
     await new Promise((r) => setTimeout(r, 20));
     expect(api.getConfig).toHaveBeenCalledTimes(1);
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 });
 
@@ -82,7 +82,7 @@ describe('Add to HOPS and the address lookup', () => {
     vi.mocked(api.lookupAddress).mockResolvedValue({
       host: 'example.lan', reached: true, name: 'Proxmox', nameSource: 'app', app: 'Proxmox', iconUrl: '/api/icons/dashboard/proxmox.svg', iconRef: 'app:proxmox'
     });
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: whole() } as never);
     config.set(whole());
     render(AddPage);
     const form = await screen.findByRole('form', { name: 'Add to HOPS' });
@@ -96,8 +96,8 @@ describe('Add to HOPS and the address lookup', () => {
     // The raw image-address field is gone: the icon is the tile dialog's field.
     expect(form.querySelector('#add-icon')).toBeNull();
     screen.getByRole('button', { name: 'Add' }).click();
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
-    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled(), { timeout: 4000 });
+    const saved = vi.mocked(api.saveDashboard).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
     const tile = saved.tabs[0].items.find((n) => n.name === 'Proxmox')!;
     // The app's icon is held as its key (phase 3.2b step 12).
     expect(tile).toMatchObject({ link: { url: 'https://example.lan/', statusCheck: false }, icon: 'app:proxmox' });
@@ -106,7 +106,7 @@ describe('Add to HOPS and the address lookup', () => {
 
   it('says so in words when the address could not be looked up, and still adds the tile', async () => {
     vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: false, error: 'the name could not be found' });
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: whole() } as never);
     config.set(whole());
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
@@ -114,7 +114,7 @@ describe('Add to HOPS and the address lookup', () => {
       "Couldn't look up this address: the name could not be found. Choose a name and icon yourself."));
     expect(screen.getByTestId('icon-summary-text').textContent).toContain('Default icon');
     screen.getByRole('button', { name: 'Add' }).click();
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled(), { timeout: 4000 });
   });
 
   it('says so when HOPS itself could not do the lookup', async () => {
@@ -134,17 +134,17 @@ describe('Add to HOPS never adds with an older lookup', () => {
       u.includes('grafana')
         ? { host: 'grafana.example.lan', reached: true, name: 'Grafana', nameSource: 'app', app: 'Grafana', iconUrl: '/api/icons/dashboard/grafana.svg', iconRef: 'app:grafana' }
         : { host: 'example.lan', reached: true, name: 'Example', nameSource: 'title' });
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: whole() } as never);
     config.set(whole());
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
     await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Example'));
     await fireEvent.input(screen.getByLabelText('Address'), { target: { value: 'https://grafana.example.lan/' } });
     await fireEvent.submit(screen.getByRole('form', { name: 'Add to HOPS' })); // Enter: no blur
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled(), { timeout: 4000 });
     // Another page: the bookmark's icon is not its own, so it isn't sent.
     expect(api.lookupAddress).toHaveBeenLastCalledWith('https://grafana.example.lan/', undefined);
-    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
+    const saved = vi.mocked(api.saveDashboard).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
     expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Grafana', link: { url: 'https://grafana.example.lan/' }, icon: 'app:grafana' });
   });
 });
@@ -162,7 +162,7 @@ describe("Add to HOPS and the page's own icon", () => {
 
   it('is offered by the lookup, saved as one of your icons at Add, and the tile holds its pointer', async () => {
     vi.mocked(api.addFoundIcon).mockResolvedValue({ entry, reused: false, notice: '' } as never);
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: whole() } as never);
     config.set(whole());
     render(AddPage);
     await screen.findByRole('form', { name: 'Add to HOPS' });
@@ -170,9 +170,9 @@ describe("Add to HOPS and the page's own icon", () => {
     expect(screen.getByTestId('add-lookup').textContent).toBe(`Name filled in from the page title; icon: ${FOUND_ICON_NOTE}`);
     expect(api.addFoundIcon).not.toHaveBeenCalled();
     screen.getByRole('button', { name: 'Add' }).click();
-    await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled(), { timeout: 4000 });
+    await waitFor(() => expect(api.saveDashboard).toHaveBeenCalled(), { timeout: 4000 });
     expect(api.addFoundIcon).toHaveBeenCalledWith(fav, 'Plain box');
-    const saved = vi.mocked(api.saveDashboardV3).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
+    const saved = vi.mocked(api.saveDashboard).mock.calls[0][1] as unknown as { tabs: { items: Record<string, unknown>[] }[] };
     expect(saved.tabs[0].items.at(-1)).toMatchObject({ name: 'Plain box', icon: 'yours:7' });
     expect(JSON.stringify(saved)).not.toContain(fav);
   });
@@ -210,7 +210,7 @@ describe("Add to HOPS and the page's own icon", () => {
     screen.getByRole('button', { name: 'Add' }).click();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
       "The tile was not added: The picture can't be used: it can't be decoded as an image. Choose another icon, or No icon, and click Add again."));
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 });
 
@@ -260,7 +260,7 @@ describe('Add to HOPS into this tab\'s unsaved changes', () => {
     await waitFor(() => expect(get(session)!.draft.tabs[0].items).toHaveLength(1), { timeout: 4000 });
     const id = get(session)!.draft.tabs[0].items[0].id;
     expect(get(revealRequest)).toMatchObject({ dashboardId: 'a', tabId: 't', folderIds: [], tileId: id, mark: 'copies', called: 'the new tile' });
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
+    expect(api.saveDashboard).not.toHaveBeenCalled();
   });
 });
 

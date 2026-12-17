@@ -12,7 +12,7 @@ vi.mock('./config', async () => {
 });
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
-	saveDashboardV3: vi.fn(),
+	saveDashboard: vi.fn(),
 	undoTransfer: vi.fn(),
 	getConfig: vi.fn(),
 	listSettings: vi.fn(),
@@ -167,7 +167,7 @@ describe('apply / undo / redo', () => {
 		expect(get(dirty)).toBe(false);
 		expect(get(session)!.undo).toEqual([]);
 		expect(get(session)!.redo).toEqual([]);
-		for (const fn of [api.saveDashboardV3, api.getConfig]) {
+		for (const fn of [api.saveDashboard, api.getConfig]) {
 			expect(fn).not.toHaveBeenCalled();
 		}
 	});
@@ -304,11 +304,11 @@ describe('save', () => {
 		apply('1', setName('one'));
 		const sent = draft();
 		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, revision: 8 }] };
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8, layout: fresh });
 		// A follow-up GET refreshes only the notices; its document is never taken.
 		vi.mocked(api.getConfig).mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, name: 'from GET', revision: 99 }] });
 		expect(await save()).toBe('saved');
-		expect(api.saveDashboardV3).toHaveBeenCalledWith('d', sent, 7);
+		expect(api.saveDashboard).toHaveBeenCalledWith('d', sent, 7);
 		await new Promise((r) => setTimeout(r, 0));
 		const s = get(session)!;
 		expect(s.baseRevision).toBe(8);
@@ -320,13 +320,13 @@ describe('save', () => {
 	it('a clean draft saves nothing', async () => {
 		begin('d');
 		expect(await save()).toBe('saved');
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('a missing layout in the response marks the layout stale rather than trusting the old one', async () => {
 		begin('d');
 		apply('1', setName('one'));
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8 });
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8 });
 		vi.mocked(api.getConfig).mockReturnValue(new Promise(() => {}));
 		expect(await save()).toBe('saved');
 		expect(get(layoutStale)).toBe(true);
@@ -336,7 +336,7 @@ describe('save', () => {
 		begin('d');
 		apply('1', setName('mine'));
 		const mine = draft();
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new ConflictError('d', 9));
 		expect(await save()).toBe('conflict');
 		expect(draft()).toBe(mine);
 		expect(get(session)!.baseRevision).toBe(7);
@@ -370,7 +370,7 @@ describe('save', () => {
 		const err = vi.spyOn(toast, 'error');
 		await enableEditMode();
 		apply('1', setName('mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new ConflictError('d', 9));
 		await save();
 		vi.mocked(api.getConfig).mockRejectedValue(new Error('down'));
 		await reloadAfterConflict();
@@ -382,7 +382,7 @@ describe('save', () => {
 	it('reload turns edit mode off when the session cannot restart', async () => {
 		await enableEditMode();
 		apply('1', setName('mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new ConflictError('d', 9));
 		await save();
 		// The dashboard is gone from the reloaded layout.
 		vi.mocked(api.getConfig).mockResolvedValue({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] });
@@ -396,7 +396,7 @@ describe('save', () => {
 		apply('1', setName('one'));
 		const normalised = { ...draft(), revision: 8, name: 'Normalised by the server' };
 		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [normalised] };
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8, layout: fresh });
 		vi.mocked(api.getConfig).mockResolvedValue(fresh);
 		expect(await save()).toBe('saved');
 		expect(get(session)!.saved).toEqual(normalised);
@@ -407,7 +407,7 @@ describe('save', () => {
 	it('keepEditingAfterConflict only hides the message', async () => {
 		begin('d');
 		apply('1', setName('mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new ConflictError('d', 9));
 		await save();
 		const s = get(session);
 		keepEditingAfterConflict();
@@ -420,7 +420,7 @@ describe('save', () => {
 		begin('d');
 		apply('1', setName('mine'));
 		const mine = draft();
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Invalid layout: too deep'));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new Error('Invalid layout: too deep'));
 		expect(await save()).toBe('error');
 		expect(draft()).toBe(mine);
 		expect(err).toHaveBeenCalledWith(expect.stringContaining('too deep'));
@@ -462,13 +462,13 @@ describe('end and edit mode', () => {
 		expect(await off2).toBe(true);
 		expect(get(editMode)).toBe(false);
 		expect(get(session)).toBeNull();
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('choosing Save ends only when the save succeeds', async () => {
 		await enableEditMode();
 		apply('1', setName('mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new ConflictError('d', 9));
 		const off = end();
 		closeConfirmModal(true);
 		expect(await off).toBe(false);
@@ -501,21 +501,21 @@ describe('end and edit mode', () => {
 		closeConfirmModal('alternate'); // Discard
 		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o'));
 		expect(get(session)).toBeNull();
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('guardNavigation: Save saves the draft as the toolbar Save does, then goes', async () => {
 		begin('d');
 		apply('1', setName('mine'));
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8 });
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8 });
 		const go = vi.fn(async () => {});
 		const nav = { willUnload: false, to: { url: new URL('http://localhost/o?x=1#h') }, cancel: vi.fn() };
 		guardNavigation(nav, go);
 		closeConfirmModal(true); // Save
 		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o?x=1#h'));
-		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
-		expect(vi.mocked(api.saveDashboardV3).mock.calls[0][0]).toBe('d');
-		expect(vi.mocked(api.saveDashboardV3).mock.calls[0][2]).toBe(7);
+		expect(api.saveDashboard).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(api.saveDashboard).mock.calls[0][0]).toBe('d');
+		expect(vi.mocked(api.saveDashboard).mock.calls[0][2]).toBe(7);
 		expect(get(dirty)).toBe(false);
 		expect(get(session)?.saved.revision).toBe(8);
 	});
@@ -527,13 +527,13 @@ describe('end and edit mode', () => {
 	])('guardNavigation: Save that fails with %s stays here, keeps the draft and shows the error', async (_what, err) => {
 		begin('d');
 		apply('1', setName('mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(err());
+		vi.mocked(api.saveDashboard).mockRejectedValue(err());
 		const go = vi.fn(async () => {});
 		const hgo = vi.spyOn(window.history, 'go').mockImplementation(() => {});
 		const nav = { willUnload: false, type: 'popstate', delta: -1, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() };
 		guardNavigation(nav, go);
 		closeConfirmModal(true); // Save
-		await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
 		await flush();
 		await flush();
 		expect(go).not.toHaveBeenCalled();
@@ -566,7 +566,7 @@ describe('end and edit mode', () => {
 		for (const choice of ['alternate', true] as const) {
 			begin('d');
 			apply('1', setName('mine'));
-			vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8 });
+			vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8 });
 			const go = vi.fn(async () => {});
 			const nav = { willUnload: false, type: 'popstate', delta: -1, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() };
 			guardNavigation(nav, go);
@@ -591,7 +591,7 @@ describe('end and edit mode', () => {
 		await flush();
 		expect(go).not.toHaveBeenCalled();
 		expect(get(dirty)).toBe(true);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('guardNavigation: a page with unsaved changes and no Save of its own is offered Discard / Stay only', async () => {
@@ -612,14 +612,14 @@ describe('end and edit mode', () => {
 		setPageSave(pageSaveFn);
 		begin('d');
 		apply('1', setName('mine'));
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8 });
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8 });
 		const go = vi.fn(async () => {});
 		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
 		expect(get(confirmModalState).options).toMatchObject({ confirmText: 'Save', alternateText: 'Discard', cancelText: 'Stay' });
 		closeConfirmModal(true);
 		await vi.waitFor(() => expect(pageSaveFn).toHaveBeenCalledTimes(1));
 		await flush();
-		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+		expect(api.saveDashboard).toHaveBeenCalledTimes(1);
 		expect(go).not.toHaveBeenCalled(); // the page's save failed (it shows why): stay
 		expect(get(pageUnsaved)).toBe(true);
 
@@ -627,7 +627,7 @@ describe('end and edit mode', () => {
 		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
 		closeConfirmModal(true);
 		await vi.waitFor(() => expect(go).toHaveBeenCalledWith('/o'));
-		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1); // the draft was already clean
+		expect(api.saveDashboard).toHaveBeenCalledTimes(1); // the draft was already clean
 		setPageSave(null);
 	});
 });
@@ -660,11 +660,11 @@ describe('leave prompt: page hooks and a leave in progress (Batch A fix round 1)
 		begin('d');
 		apply('1', setName('mine'));
 		let land!: (v: { revision: number }) => void;
-		vi.mocked(api.saveDashboardV3).mockReturnValue(new Promise((r) => (land = r)));
+		vi.mocked(api.saveDashboard).mockReturnValue(new Promise((r) => (land = r)));
 		const go = vi.fn(async () => {});
 		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
 		closeConfirmModal(true); // Save
-		await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
 		const second = { willUnload: false, to: { url: new URL('http://localhost/e') }, cancel: vi.fn() };
 		expect(guardNavigation(second, go)).toBe(true);
 		expect(second.cancel).toHaveBeenCalled();
@@ -682,11 +682,11 @@ describe('leave prompt: page hooks and a leave in progress (Batch A fix round 1)
 	it('a failed Save ends the leave too: the next navigation asks again', async () => {
 		begin('d');
 		apply('1', setName('mine'));
-		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Network down'));
+		vi.mocked(api.saveDashboard).mockRejectedValue(new Error('Network down'));
 		const go = vi.fn(async () => {});
 		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
 		closeConfirmModal(true);
-		await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
 		await flush();
 		guardNavigation({ willUnload: false, to: { url: new URL('http://localhost/o') }, cancel: vi.fn() }, go);
 		expect(get(confirmModalState).isOpen).toBe(true);
@@ -700,7 +700,7 @@ describe('sign-out', () => {
 		apply('2', (d) => resizeNode(d, 'f1', 10, 6));
 		const mine = draft();
 		const err = vi.spyOn(toast, 'error');
-		vi.mocked(api.saveDashboardV3).mockImplementation(async () => {
+		vi.mocked(api.saveDashboard).mockImplementation(async () => {
 			isAuthenticated.set(false); // what the session-expired handler does before the throw
 			throw new Error('SESSION_EXPIRED');
 		});
@@ -802,7 +802,7 @@ describe('idle timeout', () => {
 		await vi.advanceTimersByTimeAsync(5 * 60 * 60 * 1000);
 		expect(get(editMode)).toBe(true);
 		expect(get(dirty)).toBe(true);
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		closeConfirmModal(false); // Keep editing
 		await vi.advanceTimersByTimeAsync(0);
 		expect(get(editMode)).toBe(true);
@@ -833,7 +833,7 @@ describe('save races', () => {
 		apply('1', setName('one'));
 		const sent = draft();
 		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [clone({ ...sent, revision: 8 })] };
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8, layout: fresh });
 		expect(await save()).toBe('saved');
 		const s = get(session)!;
 		expect(s.draft).toBe(sent);
@@ -848,7 +848,7 @@ describe('save races', () => {
 		apply('1', setName('one'));
 		const sent = draft();
 		const fresh: TreeConfig = { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...clone(sent), revision: 8, name: 'normalised' }] };
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 8, layout: fresh });
+		vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 8, layout: fresh });
 		await save();
 		expect(draft()).not.toBe(sent);
 		expect(draft().name).toBe('normalised');
@@ -859,7 +859,7 @@ describe('save races', () => {
 		apply('1', setName('mine'));
 		const sent = draft();
 		const d = deferred<{ revision: number; layout: TreeConfig }>();
-		vi.mocked(api.saveDashboardV3).mockReturnValue(d.promise);
+		vi.mocked(api.saveDashboard).mockReturnValue(d.promise);
 		const saving = save();
 		const off = disableEditMode();
 		await flush();
@@ -877,7 +877,7 @@ describe('save races', () => {
 		apply('1', setName('mine'));
 		const sent = draft();
 		const d = deferred<{ revision: number; layout: TreeConfig }>();
-		vi.mocked(api.saveDashboardV3).mockReturnValue(d.promise);
+		vi.mocked(api.saveDashboard).mockReturnValue(d.promise);
 		const saving = save();
 		const dropping = discard();
 		await flush();
@@ -899,7 +899,7 @@ describe('save races', () => {
 		await flush();
 		expect(get(confirmModalState).isOpen).toBe(true);
 		const d = deferred<{ revision: number; layout: TreeConfig }>();
-		vi.mocked(api.saveDashboardV3).mockReturnValue(d.promise);
+		vi.mocked(api.saveDashboard).mockReturnValue(d.promise);
 		const saving = save(); // e.g. a keyboard shortcut reached Save
 		closeConfirmModal('alternate');
 		await flush();
@@ -937,7 +937,7 @@ describe('save races', () => {
 		begin('d');
 		apply('1', setName('one'));
 		const sent = draft();
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+		vi.mocked(api.saveDashboard).mockResolvedValue({
 			revision: 8, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [clone({ ...sent, revision: 8 })] }
 		});
 		await save();
@@ -1054,7 +1054,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const m = moved();
 		apply('1', setB('one'));
 		const sent = draft();
-		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+		vi.mocked(api.saveDashboard).mockResolvedValue({
 			revision: 9, layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...sent, revision: 9 }, { ...otherBefore(), revision: 2 }] }
 		});
 		expect(await save()).toBe('saved');
@@ -1252,7 +1252,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		redo();
 		expect(get(session)).toBe(was);
 		expect(info).toHaveBeenCalledWith('Undoing the move\u2026 Wait for it to finish, then try again.');
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		answer({ sourceRevision: 9, targetRevision: 3, layout: restored() });
 		expect(await pending).toBe(true);
 		expect(get(sessionBusy)).toBeNull();

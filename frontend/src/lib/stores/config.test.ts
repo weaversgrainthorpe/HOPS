@@ -11,7 +11,7 @@ vi.mock('$lib/utils/api', async () => {
     EditLeaseError: actual.EditLeaseError,
     MigrationFailedError: actual.MigrationFailedError,
     getConfig: vi.fn(),
-    saveDashboardV3: vi.fn(),
+    saveDashboard: vi.fn(),
     deleteDashboard: vi.fn(),
     createDashboard: vi.fn(),
     reorderDashboards: vi.fn(),
@@ -357,16 +357,16 @@ describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)
   it('sends the stored dashboard with the new name/path at the revision the store holds', async () => {
     const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [] }], header: { left: 'own', leftText: 'x' } });
     config.set(makeConfig(full, dash('b', 7)));
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, name: 'Renamed', path: '/r', revision: 4 }, dash('b', 7)) });
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: doc({ ...full, name: 'Renamed', path: '/r', revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { name: 'Renamed', path: '/r' });
-    expect(api.saveDashboardV3).toHaveBeenCalledWith('a', { ...full, name: 'Renamed', path: '/r' }, 3, { from: 'edit-dashboard-dialog' });
+    expect(api.saveDashboard).toHaveBeenCalledWith('a', { ...full, name: 'Renamed', path: '/r' }, 3, { from: 'edit-dashboard-dialog' });
     expect(findLayoutDashboard('a', get(layoutDoc))?.revision).toBe(4);
     expect(findLayoutDashboard('a', get(layoutDoc))?.name).toBe('Renamed');
   });
 
   it('a 409 raises the conflict banner, toasts, leaves the store untouched and rethrows', async () => {
     const err = vi.spyOn(toast, 'error');
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('a', 5));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new api.ConflictError('a', 5));
     const before = get(config);
     await expect(saveDashboardDetails('a', { name: 'X', path: '/a' })).rejects.toBeInstanceOf(api.ConflictError);
     expect(get(saveConflict)).toEqual({ dashboardId: 'a' });
@@ -376,11 +376,11 @@ describe('saveDashboardDetails (PUT schema 3 at the stored revision, no session)
   });
 
   it('successive writes chain revisions (the queue reads the store after each result)', async () => {
-    vi.mocked(api.saveDashboardV3)
+    vi.mocked(api.saveDashboard)
       .mockResolvedValueOnce({ revision: 4, layout: doc(dash('a', 4, { name: 'one' }), dash('b', 7)) })
       .mockResolvedValueOnce({ revision: 5, layout: doc(dash('a', 5, { name: 'two' }), dash('b', 7)) });
     await Promise.all([saveDashboardDetails('a', { name: 'one', path: '/a' }), saveDashboardDetails('a', { name: 'two', path: '/a' })]);
-    expect(vi.mocked(api.saveDashboardV3).mock.calls.map((c) => c[2])).toEqual([3, 4]);
+    expect(vi.mocked(api.saveDashboard).mock.calls.map((c) => c[2])).toEqual([3, 4]);
   });
 });
 
@@ -439,10 +439,10 @@ describe('saveDashboardDetails with settings: one write (review M-2)', () => {
   it('the dialog\'s settings changes go inside the dashboard, in the same revision-checked PUT', async () => {
     const full = dash('a', 3, { tabs: [{ id: 't', name: 'T', stopsStatusChecks: false, items: [] }], settings: { statusCheckTimeoutSeconds: 20 } });
     config.set(makeConfig(full, dash('b', 7)));
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: doc({ ...full, revision: 4 }, dash('b', 7)) });
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4, layout: doc({ ...full, revision: 4 }, dash('b', 7)) });
     await saveDashboardDetails('a', { settings: { statusChecksEnabled: false, statusCheckTimeoutSeconds: 20 } });
-    expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
-    const call = vi.mocked(api.saveDashboardV3).mock.calls[0];
+    expect(api.saveDashboard).toHaveBeenCalledTimes(1);
+    const call = vi.mocked(api.saveDashboard).mock.calls[0];
     expect(call.length).toBe(4);
     const [, sent, rev, opts] = call;
     expect(rev).toBe(3);
@@ -451,7 +451,7 @@ describe('saveDashboardDetails with settings: one write (review M-2)', () => {
   });
 
   it('a migration failure is routed to migrationFailure and leaves the store alone', async () => {
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.MigrationFailedError('corrupt'));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new api.MigrationFailedError('corrupt'));
     const before = JSON.stringify(get(config));
     await expect(saveDashboardDetails('a', { settings: { statusChecksEnabled: false } })).rejects.toThrow("HOPS couldn't update your saved dashboards to this version");
     expect(get(migrationFailure)).toBe("HOPS couldn't update your saved dashboards to this version");
@@ -530,12 +530,12 @@ describe('saveDashboardDetails applies the dialog as the draft does (withLook)',
   it('nothing changed: nothing is sent; header and background replace the stored ones', async () => {
     const d = { adminOnly: false, display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false }, icons: [], backgrounds: [], id: 'w', name: 'W', path: '/w', position: 0, revision: 3, header: { title: 'own', titleText: 'A' }, background: { kind: 'colour', color: '#111111' }, tabs: [] };
     config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [d] } as unknown as Config);
-    vi.mocked(api.saveDashboardV3).mockClear();
+    vi.mocked(api.saveDashboard).mockClear();
     expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: { title: 'own', titleText: 'A' }, background: { color: '#111111', kind: 'colour' } })).toBe(false);
-    expect(api.saveDashboardV3).not.toHaveBeenCalled();
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4 } as never);
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 4 } as never);
     expect(await saveDashboardDetails('w', { name: 'W', path: '/w', header: undefined, background: { kind: 'colour', color: '#222222' }, newItemSize: 'large' })).toBe(true);
-    expect(api.saveDashboardV3).toHaveBeenCalledWith(
+    expect(api.saveDashboard).toHaveBeenCalledWith(
       'w', { ...d, header: undefined, background: { kind: 'colour', color: '#222222' }, newItemSize: 'large' }, 3, { from: 'edit-dashboard-dialog' }
     );
   });

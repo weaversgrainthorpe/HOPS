@@ -287,7 +287,7 @@ export const FOLDER_CHROME = {
  * Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12. On a narrower grid a box at its minimum may be too
  * short for its items at their size: it is still drawn at its stored size, in view and edit mode alike (Task 38);
  * what does not fit pages, and an item that can't be drawn at its size is drawn smaller and named.
- * Twin of configdoc.FolderMinCellsOf for an empty folder.
+ * Twin of configdoc.FolderMinCells (Go, backend/internal/configdoc/layout.go) for an empty folder.
  * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
 export function minOpenFolderCells(contentSize: unknown): { w: number; h: number } {
@@ -300,8 +300,8 @@ export function minOpenFolderCells(contentSize: unknown): { w: number; h: number
 /**
  * The largest item one level of `folder` shows (its page holds at least one of it): a one-size folder
  * (itemSizing missing or 'one') its contents size; an own-size folder its largest item's own size, or
- * its contents size when it is empty. Twin of configdoc.levelItemSize.
- * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
+ * its contents size when it is empty. The browser's alone: it words what sets a folder's minimum (folderFit.ts);
+ * the server has no copy.
  */
 export function levelItemSize(f: FolderItem): ItemSize {
   const kids = Array.isArray(f.folder?.items) ? f.folder.items : [];
@@ -320,8 +320,9 @@ export function levelItemSize(f: FolderItem): ItemSize {
  * open minimum (NESTED_CHROME_CELLS around ITS items' room, recursively, and never narrower than its
  * title bar needs: `barCells`, NESTED_BAR_MIN_CELLS), so a folder open inside always has room
  * for one row of its tiles at their size and its whole title bar (ruling E). Empty: one item of its
- * contents size. Twin of configdoc.itemsMinCells (which always counts NESTED_BAR_MIN_CELLS; the
- * renderer passes the fewer cells its bar needs at the screen's real cell, inPlace.barMinCols).
+ * contents size. Twin of configdoc's MinFolder.itemsMin (Go, backend/internal/configdoc/layout.go; it always
+ * counts NESTED_BAR_MIN_CELLS, InnerBarMinCells there; the renderer passes the fewer cells its bar needs at the
+ * screen's real cell, inPlace.barMinCols).
  * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
 export function itemsMinCells(f: FolderItem, barCells: number = NESTED_BAR_MIN_CELLS): { w: number; h: number } {
@@ -348,7 +349,8 @@ export function itemsMinCells(f: FolderItem, barCells: number = NESTED_BAR_MIN_C
 /**
  * The smallest open box of `folder` on a tab: its bar, tab allowance, border, padding and page bar
  * (minOpenFolderCells' chrome) around the room its items need (itemsMinCells: one of its largest, and
- * a folder inside it open with one row of its tiles, at every depth). Twin of configdoc.FolderMinCellsOf.
+ * a folder inside it open with one row of its tiles, at every depth). Twin of configdoc.FolderMinCells (Go,
+ * backend/internal/configdoc/layout.go: the one rule the store and an older file's folder both use).
  * Shared cases: backend/internal/store/testdata/folder_min_cases.json.
  */
 export function folderMinCells(folder: FolderItem): { w: number; h: number } {

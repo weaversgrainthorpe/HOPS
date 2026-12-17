@@ -36,7 +36,7 @@ const api = vi.hoisted(() => ({
 	deletePictureCategory: vi.fn(),
 	previewIconFromAddress: vi.fn(),
 	addPictureFromAddress: vi.fn(),
-	saveDashboardV3: vi.fn()
+	saveDashboard: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -365,7 +365,7 @@ describe('/settings/icons', () => {
 				] }]
 			}]
 		} as never);
-		api.saveDashboardV3.mockImplementation(async (_id: string, d: object, rev: number) => ({
+		api.saveDashboard.mockImplementation(async (_id: string, d: object, rev: number) => ({
 			revision: rev + 1,
 			layout: { format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [{ ...d, revision: rev + 1 }] }
 		}));
@@ -382,8 +382,8 @@ describe('/settings/icons', () => {
 		// The icon dialog's Save keeps its change (its × would throw it away: tenet 5).
 		await fireEvent.click(within(iconDlg).getByRole('button', { name: 'Save' }));
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { items: { icon?: string }[] }[] };
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
+		const sent = api.saveDashboard.mock.calls[0][1] as { tabs: { items: { icon?: string }[] }[] };
 		expect(sent.tabs[0].items[0]).toMatchObject({ icon: 'mdi:one' });
 		expect(sent.tabs[0].items[0]).not.toHaveProperty('iconUrl');
 		return plex;

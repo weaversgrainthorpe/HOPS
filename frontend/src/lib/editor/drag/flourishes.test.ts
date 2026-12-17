@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
@@ -453,7 +453,7 @@ describe('4, 5, 7. edits: delete, glide, pop-in (and undo / redo)', () => {
     // The server's normalised copy: the same layout, one field filled in (so a new object, not the draft).
     const stored = { ...structuredClone(get(session)!.draft), revision: 6 };
     (stored.tabs[0].items[0] as unknown as Record<string, unknown>).textOpacity = 1;
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6, layout: { dashboards: [stored, other()] } } as never);
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 6, layout: { dashboards: [stored, other()] } } as never);
     expect(await save()).toBe('saved');
     expect(get(session)!.draft).not.toBe(stored); // the draft was replaced by a copy of the stored layout
     flush();

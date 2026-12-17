@@ -31,7 +31,7 @@ const api = vi.hoisted(() => ({
 	addPictureCategory: vi.fn(),
 	editPictureCategory: vi.fn(),
 	deletePictureCategory: vi.fn(),
-	saveDashboardV3: vi.fn(),
+	saveDashboard: vi.fn(),
 	previewBackgroundFromAddress: vi.fn(),
 	addPictureFromAddress: vi.fn()
 }));
@@ -628,7 +628,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		}]
 	});
 	const savedOk = (rev: number) =>
-		api.saveDashboardV3.mockImplementation(async (_id: string, d: unknown) => ({
+		api.saveDashboard.mockImplementation(async (_id: string, d: unknown) => ({
 			revision: rev, layout: { dashboards: [{ ...(d as object), revision: rev }] }
 		}));
 	const placeRow = (name: string) =>
@@ -666,8 +666,8 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await pick(dlg);
 		const reads = api.getPictureUsage.mock.calls.length;
 		await fireEvent.click(saveBtn(dlg));
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-		const [id, sent, rev] = api.saveDashboardV3.mock.calls[0];
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
+		const [id, sent, rev] = api.saveDashboard.mock.calls[0];
 		expect([id, rev]).toEqual(['d1', 4]);
 		expect(sent.tabs[0].background).toEqual({ kind: 'picture', picture: PGRID });
 		// Only the tab's background changed; the folder's is untouched.
@@ -684,8 +684,8 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await pick(dlg);
 		api.getPictureUsage.mockResolvedValue(movedUsage());
 		await fireEvent.click(saveBtn(dlg));
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-		const [, sent, rev] = api.saveDashboardV3.mock.calls[0];
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
+		const [, sent, rev] = api.saveDashboard.mock.calls[0];
 		expect(rev).toBe(4);
 		expect(sent.tabs[0].items[0].folder.background).toMatchObject({ kind: 'picture', picture: PGRID });
 		expect(sent.tabs[0].background).toEqual({ kind: 'picture', picture: PA });
@@ -703,15 +703,15 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		const dlg = await openPicker('Home', 'Dashboard background');
 		await pick(dlg);
 		await fireEvent.click(saveBtn(dlg));
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
-		expect(api.saveDashboardV3.mock.calls[0][1].background).toMatchObject({ kind: 'picture', picture: PGRID });
-		expect(api.saveDashboardV3.mock.calls[0][2]).toBe(4);
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(1));
+		expect(api.saveDashboard.mock.calls[0][1].background).toMatchObject({ kind: 'picture', picture: PGRID });
+		expect(api.saveDashboard.mock.calls[0][2]).toBe(4);
 		expect(screen.queryByRole('dialog', { name: 'Edit dashboard: Home' })).toBeNull();
 	});
 
 	it('conflict: a page notice (kept until dismissed), the dashboards and usage reloaded, and the picker reopens with the choice kept at the new revision', async () => {
 		await shown();
-		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
+		api.saveDashboard.mockRejectedValueOnce(new ConflictError('d1', 6));
 		loadConfigMock.mockImplementation(async () => config.set(doc(6) as never));
 		const dlg = await openPicker('Home › Media', 'Tab background');
 		await pick(dlg);
@@ -731,9 +731,9 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		expect(again.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		savedOk(7);
 		await fireEvent.click(saveBtn(again));
-		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(2));
-		expect(api.saveDashboardV3.mock.calls[1][2]).toBe(6);
-		expect(api.saveDashboardV3.mock.calls[1][1].tabs[0].background).toEqual({ kind: 'picture', picture: PGRID });
+		await waitFor(() => expect(api.saveDashboard).toHaveBeenCalledTimes(2));
+		expect(api.saveDashboard.mock.calls[1][2]).toBe(6);
+		expect(api.saveDashboard.mock.calls[1][1].tabs[0].background).toEqual({ kind: 'picture', picture: PGRID });
 		// The notice stays until dismissed.
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tab background' })).toBeNull());
 		expect(notices()).toHaveLength(1);
@@ -743,7 +743,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 
 	it('conflict where the other change moved the place off this background: its row goes, but the picker stays open with the choice', async () => {
 		await shown();
-		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
+		api.saveDashboard.mockRejectedValueOnce(new ConflictError('d1', 6));
 		loadConfigMock.mockImplementation(async () => config.set(doc(6, { folderBg: { kind: 'picture', picture: PB } }) as never));
 		const dlg = await openPicker('Home › Media › Services', 'Folder background');
 		await pick(dlg);
@@ -761,7 +761,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 
 	it('conflict whose usage re-read fails: the picker still reopens with the choice, and both say the list is out of date', async () => {
 		await shown();
-		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
+		api.saveDashboard.mockRejectedValueOnce(new ConflictError('d1', 6));
 		loadConfigMock.mockImplementation(async () => config.set(doc(6) as never));
 		const dlg = await openPicker('Home › Media', 'Tab background');
 		await pick(dlg);
@@ -778,7 +778,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 
 	it('conflict on the same background: says what it is now, and Save puts your choice in its place', async () => {
 		await shown();
-		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
+		api.saveDashboard.mockRejectedValueOnce(new ConflictError('d1', 6));
 		loadConfigMock.mockImplementation(async () => config.set(doc(6, { tabBg: { kind: 'colour', color: '#112233' } }) as never));
 		const dlg = await openPicker('Home › Media', 'Tab background');
 		await pick(dlg);
@@ -807,7 +807,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			])
 		);
 		expect(screen.queryByRole('dialog', { name: 'Folder background' })).toBeNull();
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 	});
 
 	it('gone at Save: the folder was deleted while the picker was open; nothing is saved, and the notice outlives the row', async () => {
@@ -818,7 +818,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		api.getPictureUsage.mockResolvedValue(goneUsage());
 		await fireEvent.click(saveBtn(dlg));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Folder background' })).toBeNull());
-		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+		expect(api.saveDashboard).not.toHaveBeenCalled();
 		await waitFor(() => expect(placeRow('Home › Media › Services')).toBeUndefined());
 		// The notice follows once both lists are read again (where used, and not copied: Task 158).
 		await waitFor(() => expect(notices().map((n) => n.textContent).join(' ')).toContain('was deleted'));
@@ -826,7 +826,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 
 	it("lease refusal: the server's words in the picker (fetchAPI adds Take over editing), nothing reloaded, the choice kept", async () => {
 		await shown();
-		api.saveDashboardV3.mockRejectedValueOnce(new EditLeaseError('"Home" is being edited in another browser (Laptop) since 10:02.', 'd1', 'Home'));
+		api.saveDashboard.mockRejectedValueOnce(new EditLeaseError('"Home" is being edited in another browser (Laptop) since 10:02.', 'd1', 'Home'));
 		const dlg = await openPicker('Home › Media', 'Tab background');
 		await pick(dlg);
 		await fireEvent.click(saveBtn(dlg));
@@ -838,7 +838,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 
 	it("the server's own refusal (not a conflict or lease): said in the picker, which stays open with the choice", async () => {
 		await shown();
-		api.saveDashboardV3.mockRejectedValueOnce(new Error('A slideshow can have at most 200 backgrounds.'));
+		api.saveDashboard.mockRejectedValueOnce(new Error('A slideshow can have at most 200 backgrounds.'));
 		const dlg = await openPicker('Home › Media', 'Tab background');
 		await pick(dlg);
 		await fireEvent.click(saveBtn(dlg));
@@ -856,7 +856,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			await pick(dlg);
 			await fireEvent.click(saveBtn(dlg));
 			await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Not saved: "Home" has unsaved changes in this browser.'));
-			expect(api.saveDashboardV3).not.toHaveBeenCalled();
+			expect(api.saveDashboard).not.toHaveBeenCalled();
 			expect(dlg.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		} finally {
 			ed.mockRestore();

@@ -7,7 +7,7 @@ vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   transferNodes: vi.fn(),
   undoTransfer: vi.fn(),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   getConfig: vi.fn(async () => { throw new Error('offline in tests'); })
 }));
 
@@ -54,7 +54,7 @@ beforeEach(() => {
   onClose.mockReset();
   vi.mocked(api.transferNodes).mockReset();
   vi.mocked(api.undoTransfer).mockReset();
-  vi.mocked(api.saveDashboardV3).mockReset();
+  vi.mocked(api.saveDashboard).mockReset();
   setLayout([home(), other(), lab()]);
   startSession();
 });
@@ -183,7 +183,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     expect(screen.getByText(/Save your changes first:/)).toBeInTheDocument();
     expect(btn('Move')).toBeDisabled();
     expect(btn('Copy')).toBeDisabled();
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6 });
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 6 });
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(btn('Move')).toBeEnabled());
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 7, targetRevision: 4, layout: afterTabMove('t2') });

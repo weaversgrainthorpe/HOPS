@@ -26,7 +26,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), afterNavigate: 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getConfig: vi.fn(),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   lookupAddress: vi.fn()
 }));
 

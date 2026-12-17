@@ -37,7 +37,7 @@
     needsWholeConfig, noteWholeConfigNeeded, ensureFullConfig
   } from '$lib/stores/config';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
-  import { saveDashboardV3, lookupAddress, addFoundIcon, ConflictError } from '$lib/utils/api';
+  import { saveDashboard, lookupAddress, addFoundIcon, ConflictError } from '$lib/utils/api';
   import type { PictureEntry } from '$lib/generated/wire';
   import TileIconField from '$lib/components/admin/TileIconField.svelte';
   import { NO_ICON, drawnIcon } from '$lib/icons/iconPointer';
@@ -375,8 +375,8 @@
       // this save through, and that tab then follows it (announceSaved).
       const lease = decided.kind === 'save-notify' ? decided.lease : undefined;
       const resp = lease
-        ? await saveDashboardV3(target.id, next.dashboard, target.revision, { leaseToken: lease })
-        : await saveDashboardV3(target.id, next.dashboard, target.revision);
+        ? await saveDashboard(target.id, next.dashboard, target.revision, { leaseToken: lease })
+        : await saveDashboard(target.id, next.dashboard, target.revision);
       applySavedLayout(resp);
       if (resp.warning) showSaveWarning(resp.warning);
       writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });

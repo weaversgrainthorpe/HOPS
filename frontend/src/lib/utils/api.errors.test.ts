@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  saveDashboardV3, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, downloadNoticeReport, createDashboard, reorderDashboards, addResults, ConflictError, MigrationFailedError
+  saveDashboard, transferNodes, LIGHT_READ_TIMEOUT_MS, getConfig, getConfigFor, getDashboard, dismissNotice, downloadNoticeReport, createDashboard, reorderDashboards, addResults, ConflictError, MigrationFailedError
 } from './api';
 import type { TreeDashboard } from '$lib/types/layout';
 import { savedDashboard } from '$lib/utils/api';
@@ -25,7 +25,7 @@ const doc = { format: 0, configRevision: '', signedOutButtons: true, dateStyle: 
 describe('fetchAPI error mapping', () => {
   it('maps 409 conflict to ConflictError', async () => {
     respond(409, { error: 'conflict', dashboardId: 'a', currentRevision: 9 });
-    const err = await saveDashboardV3('a', dash, 3).catch((e: unknown) => e) as ConflictError;
+    const err = await saveDashboard('a', dash, 3).catch((e: unknown) => e) as ConflictError;
     expect(err).toBeInstanceOf(ConflictError);
     expect(err.dashboardId).toBe('a');
     expect(err.currentRevision).toBe(9);
@@ -242,7 +242,7 @@ describe('every placement-carrying write says which layout version it is in', ()
   it('a 409 page_out_of_date surfaces the server\'s reload message (and is not a revision conflict)', async () => {
     const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';
     respond(409, { error: 'page_out_of_date', detail });
-    const err = await saveDashboardV3('a', dash, 3).catch((e: unknown) => e) as Error;
+    const err = await saveDashboard('a', dash, 3).catch((e: unknown) => e) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
     expect(err.message).toBe(detail);
     respond(409, { error: 'page_out_of_date', detail });
@@ -250,14 +250,14 @@ describe('every placement-carrying write says which layout version it is in', ()
   });
   it('a 409 page_out_of_date without a detail still says to reload', async () => {
     respond(409, { error: 'page_out_of_date' });
-    await expect(saveDashboardV3('a', dash, 3)).rejects.toThrow(/HOPS was updated.*; reload the page/);
+    await expect(saveDashboard('a', dash, 3)).rejects.toThrow(/HOPS was updated.*; reload the page/);
   });
 });
 
 describe('dashboard writes', () => {
-  it('saveDashboardV3 PUTs {format, dashboard, revision} in the wire form and returns the revision and fresh document', async () => {
+  it('saveDashboard PUTs {format, dashboard, revision} in the wire form and returns the revision and fresh document', async () => {
     respond(200, { revision: 4, layout: doc });
-    const r = await saveDashboardV3('a', dash, 3);
+    const r = await saveDashboard('a', dash, 3);
     expect(r).toEqual({ revision: 4, layout: doc });
     const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(url).toContain('/dashboards/a');
@@ -265,27 +265,27 @@ describe('dashboard writes', () => {
     expect(JSON.parse(init.body as string)).toEqual({ format: READ_FORMAT, dashboard: savedDashboard(dash as any), revision: 3 });
   });
 
-  it("saveDashboardV3 from the Edit dashboard dialog says so, so a refusal points at that dialog's own fields", async () => {
+  it("saveDashboard from the Edit dashboard dialog says so, so a refusal points at that dialog's own fields", async () => {
     respond(200, { revision: 4, layout: doc });
-    await saveDashboardV3('a', dash, 3, { from: 'edit-dashboard-dialog' });
+    await saveDashboard('a', dash, 3, { from: 'edit-dashboard-dialog' });
     const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({ format: READ_FORMAT, dashboard: savedDashboard(dash as any), revision: 3, from: 'edit-dashboard-dialog' });
   });
 
-  it('saveDashboardV3 sends the dashboard\'s own settings inside it, and says what the save left out', async () => {
+  it('saveDashboard sends the dashboard\'s own settings inside it, and says what the save left out', async () => {
     respond(200, { revision: 4, warning: 'Saved. HOPS left out settings that other choices hide, so they no longer apply: x.' });
     // The header and the background go as they are held (phase 3.2b step 13: no inherit form); what the save left
     // out is HOPS's own words, passed on as they are.
     const withHeader = { ...dash, header: { left: 'none', leftText: 'Hi' }, background: { kind: 'picture', picture: 'preset:a.jpg' },
       settings: { statusCheckIntervalMinutes: 5 } } as typeof dash;
-    const r = await saveDashboardV3('a', withHeader, 3);
+    const r = await saveDashboard('a', withHeader, 3);
     const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string).dashboard.settings).toEqual({ statusCheckIntervalMinutes: 5 });
     expect(JSON.parse(init.body as string).dashboard.header).toEqual({ left: 'none', leftText: 'Hi' });
     expect(JSON.parse(init.body as string).dashboard.background).toEqual({ kind: 'picture', picture: 'preset:a.jpg' });
     expect(r.warning).toBe('Saved. HOPS left out settings that other choices hide, so they no longer apply: x.');
     respond(200, { revision: 5, warning: 'HOPS made no backup before this change.' });
-    const r2 = await saveDashboardV3('a', withHeader, 4);
+    const r2 = await saveDashboard('a', withHeader, 4);
     expect(r2.warning).toBe('HOPS made no backup before this change.');
   });
 
@@ -358,17 +358,17 @@ describe('index-plus-one and one-dashboard reads', () => {
     ok({ dashboard: entry, revision: 2, configRevision: 'abc' });
     await expect(getDashboard('b')).rejects.toThrow(/can't read/);
   });
-  it('saveDashboardV3 refuses an index entry or a dashboard without tabs, before any request', async () => {
+  it('saveDashboard refuses an index entry or a dashboard without tabs, before any request', async () => {
     ok({ revision: 2 });
-    await expect(saveDashboardV3('b', entry as never, 2)).rejects.toThrow(/not the whole dashboard/);
-    await expect(saveDashboardV3('c', { id: 'c', name: 'C', path: '/c', position: 0, adminOnly: false, revision: 1 } as never, 1)).rejects.toThrow(/not the whole dashboard/);
-    await expect(saveDashboardV3('p', { ...whole, partial: true } as never, 1)).rejects.toThrow(/not the whole dashboard/);
+    await expect(saveDashboard('b', entry as never, 2)).rejects.toThrow(/not the whole dashboard/);
+    await expect(saveDashboard('c', { id: 'c', name: 'C', path: '/c', position: 0, adminOnly: false, revision: 1 } as never, 1)).rejects.toThrow(/not the whole dashboard/);
+    await expect(saveDashboard('p', { ...whole, partial: true } as never, 1)).rejects.toThrow(/not the whole dashboard/);
     expect(fetch).not.toHaveBeenCalled();
-    expect((await saveDashboardV3('a', whole as never, 1)).revision).toBe(2);
+    expect((await saveDashboard('a', whole as never, 1)).revision).toBe(2);
   });
-  it('saveDashboardV3 refuses a dashboard of the signed-out view, before any request', async () => {
+  it('saveDashboard refuses a dashboard of the signed-out view, before any request', async () => {
     ok({ revision: 2 });
-    await expect(saveDashboardV3('a', { ...whole, signedOutView: true } as never, 1)).rejects.toThrow(/signed-out view/);
+    await expect(saveDashboard('a', { ...whole, signedOutView: true } as never, 1)).rejects.toThrow(/signed-out view/);
     expect(fetch).not.toHaveBeenCalled();
   });
   it('the config reads pass the signed-out view mark on', async () => {

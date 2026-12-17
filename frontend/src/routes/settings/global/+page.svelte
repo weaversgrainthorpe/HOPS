@@ -1734,7 +1734,7 @@
     margin: 0.25rem 0 0;
   }
 
-  /* Stored limits adjusted on load: what changed, until each is saved. */
+  /* A saved value HOPS can't use: what it uses meanwhile, until saved again. */
   .adjusted-banner ul {
     margin: 0.35rem 0 0;
     padding-left: 1.1rem;
@@ -1746,7 +1746,7 @@
   }
   /* Restart-pill is now .badge.badge--warning.badge--pill — see app.css */
 
-  /* The start couldn't use the saved port (error), stored limits adjusted on load (information): app.css
+  /* The start couldn't use the saved port (error), a saved value HOPS can't use (information): app.css
      .status-banner.boxed, the theme's colours; only the layout is here. */
   .fallback-banner,
   .adjusted-banner {

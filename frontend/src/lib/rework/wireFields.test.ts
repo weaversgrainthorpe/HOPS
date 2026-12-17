@@ -48,7 +48,7 @@ const todaysFolder: Required<Omit<FolderItem, 'link' | 'note' | 'script'>> = {
 };
 const todaysTab: TreeTab = { id: 't', name: 'n', icon: 'mdi:home', background: todaysBackground, stopsStatusChecks: true,
   items: [tile('link'), tile('note'), tile('script'), todaysFolder, blankFolder()] as never };
-// partial and signedOutView: per-request marks, never sent in a save (saveDashboardV3 refuses either).
+// partial and signedOutView: per-request marks, never sent in a save (saveDashboard refuses either).
 const todaysDashboard: Omit<Required<TreeDashboard>, 'partial' | 'signedOutView' | 'header' | 'settings'> & Pick<TreeDashboard, 'header' | 'settings'> = {
   id: 'd', name: 'n', path: '/d', position: 0, revision: 1, adminOnly: true, background: todaysBackground, newItemSize: 'large', display: { animatedFolderBackgrounds: false, animations: 'off', stickyBars: false },
   icons: [{ ref: 'mdi:home' }], backgrounds: [{ ref: 'preset:a.jpg' }],

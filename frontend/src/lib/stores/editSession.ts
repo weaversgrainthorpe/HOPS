@@ -1,7 +1,7 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
 import type { TreeDashboard, TreeConfig } from '$lib/types/layout';
 import type { PictureEntry } from '$lib/generated/wire';
-import { saveDashboardV3, saveDashboardAsNew, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '$lib/utils/api';
+import { saveDashboard, saveDashboardAsNew, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError } from '$lib/utils/api';
 import { TreeOpError } from '$lib/editor/treeOps';
 import { boundsProblem } from '$lib/editor/bounds';
 import {
@@ -964,8 +964,8 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
     // same write. The session's own lease token: its lease never refuses its own save (another browser's does).
     const leaseToken = editLeaseToken(s.dashboardId);
     const resp = leaseToken
-      ? await saveDashboardV3(s.dashboardId, sent, s.baseRevision, { leaseToken })
-      : await saveDashboardV3(s.dashboardId, sent, s.baseRevision);
+      ? await saveDashboard(s.dashboardId, sent, s.baseRevision, { leaseToken })
+      : await saveDashboard(s.dashboardId, sent, s.baseRevision);
     const cur = get(state);
     if (cur && cur.dashboardId === s.dashboardId) {
       // Prefer the server's normalised copy of what it stored.

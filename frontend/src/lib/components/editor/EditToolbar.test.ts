@@ -5,7 +5,7 @@ import { tick } from 'svelte';
 
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
-  saveDashboardV3: vi.fn(),
+  saveDashboard: vi.fn(),
   transferNodes: vi.fn(),
   undoTransfer: vi.fn(),
   getConfig: vi.fn(() => new Promise(() => {})) // a background reload never lands in these tests
@@ -183,21 +183,21 @@ describe('EditToolbar', () => {
   });
 
   it('Ctrl+S saves the draft (one v3 save), and the browser save dialog is suppressed', async () => {
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6 });
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 6 });
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     rename('a', 'Changed');
     const ev = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
     window.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(true);
     await new Promise((r) => setTimeout(r, 0));
-    expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(api.saveDashboardV3).mock.calls[0][0]).toBe('d1');
+    expect(api.saveDashboard).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.saveDashboard).mock.calls[0][0]).toBe('d1');
     expect(get(dirty)).toBe(false);
   });
 
   it('says "Saving…" (busy) while a save is in flight, then "Save" again', async () => {
     let finish!: (v: { revision: number }) => void;
-    vi.mocked(api.saveDashboardV3).mockReturnValue(new Promise((r) => (finish = r)) as never);
+    vi.mocked(api.saveDashboard).mockReturnValue(new Promise((r) => (finish = r)) as never);
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     rename('a', 'Changed');
     await tick();
@@ -408,7 +408,7 @@ describe('saved tick', () => {
   };
 
   it('a successful save shows the tick on the Save control', async () => {
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6 });
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 6 });
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     rename('a', 'Changed');
     await tick();
@@ -417,12 +417,12 @@ describe('saved tick', () => {
   });
 
   it('a failed save never shows it (the failure keeps its visible error)', async () => {
-    vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('disk full'));
+    vi.mocked(api.saveDashboard).mockRejectedValue(new Error('disk full'));
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     rename('a', 'Changed');
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
+    await vi.waitFor(() => expect(api.saveDashboard).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(animated.filter((a) => a.kind === 'tick')).toHaveLength(0);
     expect(get(dirty)).toBe(true);
@@ -430,7 +430,7 @@ describe('saved tick', () => {
 
   it('animations Off: a successful save shows no tick', async () => {
     setLayoutWithAnimations('off');
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6 });
+    vi.mocked(api.saveDashboard).mockResolvedValue({ revision: 6 });
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     rename('a', 'Changed');
     await tick();

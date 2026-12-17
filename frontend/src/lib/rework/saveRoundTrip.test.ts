@@ -10,7 +10,7 @@ import type { TreeDashboard } from '$lib/types/layout';
 
 // Review 4, finding 6 (step 16 through the real path): each fixture dashboard as the server reads it goes through
 // what feeds a save: GET /api/config into the config store (loadConfig), the edit session's start (begin), and its
-// save (save → saveDashboardV3 → PUT). Not edited, or edited and undone, nothing is sent (an unchanged draft isn't
+// save (save → saveDashboard → PUT). Not edited, or edited and undone, nothing is sent (an unchanged draft isn't
 // dirty). With one change (a tab renamed), the PUT body's dashboard is the read less the read's own fields
 // (WIRE_DASHBOARD_ANSWER_ONLY) with that one change, byte for byte: nothing else on the way adds, drops, fills or
 // reorders anything.

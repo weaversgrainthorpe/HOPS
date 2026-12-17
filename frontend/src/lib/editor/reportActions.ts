@@ -16,7 +16,7 @@ import {
   hasPartialDashboards, ensureFullConfig
 } from '$lib/stores/config';
 import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
-import { saveDashboardV3, ConflictError, EditLeaseError } from '$lib/utils/api';
+import { saveDashboard, ConflictError, EditLeaseError } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
 import { formatDate } from '$lib/utils/dateTime';
@@ -106,7 +106,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
       const d = findLayoutDashboard(c.dashboardId, get(config));
       if (!d) throw new Error(`Dashboard "${c.dashboardName}" no longer exists. Reload and try again.`);
       const next = c.change(d);
-      const resp = await saveDashboardV3(d.id, next, c.baseRevision ?? d.revision);
+      const resp = await saveDashboard(d.id, next, c.baseRevision ?? d.revision);
       applySavedLayout(resp);
       if (resp.warning) showSaveWarning(resp.warning);
       saved.push(named(d.name));

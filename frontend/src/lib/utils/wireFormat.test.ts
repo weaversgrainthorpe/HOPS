@@ -1,8 +1,8 @@
 // Every placement-carrying write says which wire form it is in (its format number); the server refuses another
 // form, or none, with a 409 page_out_of_date that says to reload.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { saveDashboardV3, transferNodes, undoTransfer, getConfig, ConflictError } from './api';
-import { layoutFormProblem, OLD_LAYOUT_FORM } from '$lib/stores/config';
+import { saveDashboard, transferNodes, undoTransfer, getConfig, ConflictError, PAGE_OUT_OF_DATE } from './api';
+import { layoutFormProblem } from '$lib/stores/config';
 import type { TreeDashboard } from '$lib/types/layout';
 import { READ_FORMAT } from '$lib/generated/wire';
 import { savedDashboard } from '$lib/utils/api';
@@ -21,9 +21,9 @@ const req = {
 const bodyOf = () => JSON.parse((vi.mocked(fetch).mock.calls[0] as [string, RequestInit])[1].body as string);
 
 describe('the save marker', () => {
-  it('saveDashboardV3 sends the wire form\'s format number instead (data rework phase 3.2a; no gridUnit)', async () => {
+  it('saveDashboard sends the wire form\'s format number instead (data rework phase 3.2a; no gridUnit)', async () => {
     respond(200, { revision: 4, layout: doc });
-    await saveDashboardV3('a', dash, 3);
+    await saveDashboard('a', dash, 3);
     expect(bodyOf()).toEqual({ format: READ_FORMAT, dashboard: savedDashboard(dash as never), revision: 3 });
   });
   it('transferNodes and undoTransfer send the wire form\'s format number too (no layoutVersion, no gridUnit)', async () => {
@@ -39,7 +39,7 @@ describe('the save marker', () => {
   it('a 409 page_out_of_date shows the server\'s reload message, never a revision conflict', async () => {
     const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';
     respond(409, { error: 'page_out_of_date', detail });
-    const err = (await saveDashboardV3('a', dash, 3).catch((e: unknown) => e)) as Error;
+    const err = (await saveDashboard('a', dash, 3).catch((e: unknown) => e)) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
     expect(err.message).toBe(detail);
     respond(409, { error: 'page_out_of_date' });
@@ -59,14 +59,14 @@ describe('GET /api/config keeps the marker as sent', () => {
 describe('layoutFormProblem', () => {
   it('is null only for an answer in the format this build reads', () => {
     expect(layoutFormProblem({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBeNull();
-    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(PAGE_OUT_OF_DATE);
     // An older format (0), a newer one (a server updated after this page loaded) and none at all are another form.
-    expect(layoutFormProblem({ format: READ_FORMAT + 1, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem({ configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] } as never)).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', gridUnit: 2, dashboards: [] } as never)).toBe(OLD_LAYOUT_FORM);
-    expect(layoutFormProblem(null)).toBe(OLD_LAYOUT_FORM);
+    expect(layoutFormProblem({ format: READ_FORMAT + 1, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] })).toBe(PAGE_OUT_OF_DATE);
+    expect(layoutFormProblem({ configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [] } as never)).toBe(PAGE_OUT_OF_DATE);
+    expect(layoutFormProblem({ format: 0, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', gridUnit: 2, dashboards: [] } as never)).toBe(PAGE_OUT_OF_DATE);
+    expect(layoutFormProblem(null)).toBe(PAGE_OUT_OF_DATE);
   });
   it('says what to do', () => {
-    expect(OLD_LAYOUT_FORM).toMatch(/reload/i);
+    expect(PAGE_OUT_OF_DATE).toMatch(/reload/i);
   });
 });
