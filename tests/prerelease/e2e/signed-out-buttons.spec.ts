@@ -10,7 +10,9 @@ import { getCsrfToken, signInDialog, setSetting, uniqueName, closeContext, setti
 const KEY = 'display.signed_out_buttons';
 
 const pencil = (p: Page) => p.getByRole('button', { name: 'Enter edit mode' });
+// The gear by its name: "Settings" signed out; signed in it says so, as its green dot does (Navbar.svelte, Task 181).
 const gear = (p: Page) => p.getByRole('link', { name: 'Settings', exact: true });
+const gearSignedIn = (p: Page) => p.getByRole('link', { name: "Settings (you're signed in)", exact: true });
 const search = (p: Page) => p.getByRole('button', { name: 'Search' });
 
 /** A fresh browser context with no session (signed out), same server. */
@@ -109,10 +111,10 @@ test.describe('the signed-out buttons', () => {
       await anon.goto('/settings');
       await signInDialog(anon);
       await expect(anon).toHaveURL(/\/settings\/dashboards$/);
-      await expect(gear(anon)).toBeVisible();
+      await expect(gearSignedIn(anon)).toBeVisible();
       await anon.goto(d.path);
       await expect(pencil(anon)).toBeVisible();
-      await expect(gear(anon)).toBeVisible();
+      await expect(gearSignedIn(anon)).toBeVisible();
 
       // Sign out: hidden again, without a reload.
       await anon.getByRole('button', { name: 'Sign out' }).click();
