@@ -1,8 +1,27 @@
 # Upgrade proof (3.2 layout change)
 
-Proves that data made by HOPS 2.2.1, 3.0.1 and 3.1.0, upgraded by this tree (layoutVersion 3,
-48 columns) in place and by import, draws **pixel-identically** to what HOPS 3.1.0 draws for the
-same data, except for the listed, accepted differences (see "Accepted differences" below). 3.1.0 is the baseline because it is what production runs.
+Proves that data made by HOPS 2.2.1, 3.0.1 and 3.1.0, upgraded by this tree (the store's own tables,
+48-column tabs) in place, by import and by a restore, draws **pixel-identically** to what HOPS 3.1.0
+draws for the same data, except for the listed, accepted differences (see "Accepted differences"
+below). 3.1.0 is the baseline because it is what production runs.
+
+## How each build is read
+
+Each build is read in the form it serves, never one rebuilt as the other (`readServed` and its small
+helpers in the spec):
+
+- **3.1.0** serves its layout document: tabs drawn by `order`, a tab's `root.children` in 24-column
+  cells, an item's `kind` (tile or folder) with its `type`, a folder's `display` and `content.children`.
+- **The candidate** serves the store's wire form (`GET /api/config` with its `format` number; a whole
+  dashboard from `GET /api/config/dashboard/{id}` as `{format, dashboard}`): tabs in their order, a
+  tab's `items` in 48-column cells, an item's `kind` (link, note, script or folder), a folder's
+  `folder.open` and `folder.items`, a note's `note.shape`, one `icon`. A tile's placement is only its
+  corner: its box is its Size's square (the app's own `tabSpan`).
+
+What the screenshots need is read from each in its own terms: the tabs and how many items each
+draws, the tab-level boxes in 48-column cells (3.1.0's doubled), the kinds in the candidate's words
+(3.1.0's read by the upgrade's own rule), and which items an accepted rule names (the candidate's
+only). The candidate's export is its own `"hops"` file, version 1 (`?scope=dashboards`).
 
 **Chromium only.** Firefox and WebKit are untested.
 
@@ -58,13 +77,21 @@ binary runs.
     and the old one doesn't, the dashboards come back exactly as the upgrade made them, and
     the notice says the backup held no backgrounds list.
   - **By import:** X's export (full export for 3.x, the v2 export for 2.2.1) is imported into a
-    fresh 3.1.0 and into a fresh candidate.
+    fresh 3.1.0 and into a fresh candidate. 3.1.0's own fresh dashboards (its old Sample, never compared)
+    are deleted first, so an imported Sample lands at the same address in both builds (the candidate's
+    own Sample is at /sample-3-2). The candidate's import gives every dashboard and item an id of its
+    own; the two builds' imported trees are paired by place, kind and name.
   - Also: the v2 fixture is imported directly. No 2.2.1 process is involved, so this test runs
     even where 2.2.1 cannot.
   - Also: `fixtures/below-one-item.json`, whose boxes are served smaller than one item (an old
-    save; an import would enlarge them), to both builds alike. They must draw identically: a box
-    with nothing open inside and nothing to say keeps its stored size.
-  - 3.1.0 must refuse a candidate export with a 400 that says `newer HOPS`.
+    save; an import would enlarge them), to both builds alike, each in its own form and cells (to the
+    candidate under the ids its import gave those boxes). They must draw identically: a box with nothing
+    open inside and nothing to say keeps its stored size.
+  - 3.1.0 must refuse a candidate export with a 400 in its own words, "Could not detect the file
+    format. Supported: HOPS, Homer, Dashy, Heimdall.", and change nothing (3.1.0 is released and can't
+    change, and the export carries no marker imitating an older format).
+  - In place, the candidate's one upgrade report says, in one line, that HOPS added the 3.2 Sample and
+    Admin tools; a second start keeps that one report and line.
   - 3.1.0 icon files with no library entry (used by a tile or not) are added to the candidate's Uploads at the
     upgrade, named after the tile that uses them or else their file's name, listed under "where used", with no
     line in the upgrade's report; a second start adds nothing.
@@ -90,7 +117,7 @@ binary runs.
     B6, B8, B12), and each mask is exactly the named items, in both captures alike.
   - **Accepted differences** (`ACCEPTED_RULES` in the spec, each with its reason and decision):
     a shot that differs passes only if it is fully explained by one of these rules.
-    - The spec walks the candidate's stored config and lists every item a rule changes, using the
+    - The spec walks the candidate's stored config (its wire form, as served) and lists every item a rule changes, using the
       app's own rule (`frontend/src/lib/utils/colorContrast.ts`) against 3.1.0's, which is frozen
       in `rule-3.1.ts`.
     - It then captures the candidate again with a stylesheet that puts 3.1.0's look back on
@@ -165,7 +192,7 @@ binary runs.
       the ending is required of the candidate and taken off before the reasons are compared.
     - B4 is judged by `b4.ts`: pure code, fed the drawn rectangles, the two captures' pixels and the
       folders as the page was **served** them (`applyServed`, the same function the route that
-      serves the page uses). Its unit test is `frontend/src/lib/layout/upgradeB4.test.ts`
+      serves the page uses, each build in its own form). Its unit test is `frontend/src/lib/layout/upgradeB4.test.ts`
       (`npx vitest run src/lib/layout/upgradeB4.test.ts` in `frontend/`), which runs without any
       old binary.
 - **Identity:** before a process starts, nothing may already answer on the port. Once it is up,

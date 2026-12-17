@@ -238,15 +238,17 @@ async function adminPage(browser: Browser): Promise<{ page: Page; done: () => Pr
 // capture shows it) at an address nothing listens on: the candidate removes it and lists it, once.
 const OUTSIDE_ICON = 'http://127.0.0.1:1/upgrade-195.png';
 
-/** The candidate removed the fixture's outside icon on the upgrade: one list, with that address, and the notice. */
+/** The candidate removed the fixture's outside icon on the upgrade: one list, with that address, and its report says so. */
 async function expectOutsideIconRemoved(api: Api, label: string): Promise<void> {
 	const list = await api.ok('GET', '/api/pictures/removed');
 	const recs = (list.records as { id: number; event: string; rows: { address: string; reason: string }[] }[]).filter((r) => r.rows.some((x) => x.address === OUTSIDE_ICON));
 	expect(recs.map((r) => r.event), `${label}: one list of removed pictures holds the outside icon`).toEqual(['upgrade']);
 	expect(recs[0].rows.find((x) => x.address === OUTSIDE_ICON)!.reason, `${label}: removed because nothing answered`).toBe('unreached');
+	// Round 29: the upgrade's one report tells it (picturesRemoved) and links to the list; no notice of its own.
 	const cfg = await api.ok('GET', '/api/config');
-	const n = (cfg.notices ?? []).find((x: { id: string }) => x.id === `removed-pictures-${recs[0].id}`);
-	expect(n?.link?.href, `${label}: the notice links to the list`).toBe('/settings/database/removed-pictures');
+	const n = (cfg.notices ?? []).filter((x: { kind?: string }) => x.kind === 'upgrade-changes');
+	expect(n.map((x: { picturesRemoved?: boolean; link?: { href?: string } }) => [x.picturesRemoved, x.link?.href]), `${label}: the upgrade's one report says pictures were removed and links to the list`)
+		.toEqual([[true, '/settings/database/removed-pictures']]);
 	result(`${label}: the outside icon ${OUTSIDE_ICON} was removed and listed once (Task 195)`);
 }
 
@@ -945,10 +947,17 @@ async function maskB5(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
  */
 /** B6's anti-aliasing allowance per channel, inside the "Under A–D" tiles' rectangles only (see compare). */
 const B6_AA_LEVELS = 92;
+/**
+ * B6's boxes and the tiles under them are named by the fixture's ids (bo-a .. bo-d, `<box>-below`); the captures' boxes
+ * are by the candidate's ids (its import gives each item its own: alignIds renames 3.1.0's to them). The fixture's id
+ * -> the candidate's, set by the below-one-item test from alignIds, so the masks cover exactly those items.
+ */
+let b6Ids = new Map<string, string>();
+const b6Id = (fixtureId: string) => b6Ids.get(fixtureId) ?? fixtureId;
 /** B6: the tiles under the boxes below one item (`<box>-below`), each the union of how both builds draw it. */
 function b6TileRegions(a: Shot, b: Shot): { x: number; y: number; w: number; h: number; tol: number; name: string }[] {
 	if (!a.rects || !b.rects) return [];
-	return Object.keys(BELOW_ONE_ITEM).map((k) => `${k}-below`).filter((id) => a.rects![id] && b.rects![id]).map((id) => {
+	return Object.keys(BELOW_ONE_ITEM).map((k) => b6Id(`${k}-below`)).filter((id) => a.rects![id] && b.rects![id]).map((id) => {
 		const p = a.rects![id].drawn ?? a.rects![id], q = b.rects![id].drawn ?? b.rects![id];
 		const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y);
 		return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y, tol: B6_AA_LEVELS, name: id };
@@ -956,7 +965,7 @@ function b6TileRegions(a: Shot, b: Shot): { x: number; y: number; w: number; h: 
 }
 async function maskB6(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise<void> {
 	if (!a.key.startsWith('/below-one-item|') || !a.rects || !b.rects) return;
-	const ids = Object.keys(BELOW_ONE_ITEM).filter((id) => a.rects![id] && b.rects![id]);
+	const ids = Object.keys(BELOW_ONE_ITEM).map(b6Id).filter((id) => a.rects![id] && b.rects![id]);
 	if (!ids.length) return;
 	const rects = ids.map((id) => {
 		const p = a.rects![id].drawn ?? a.rects![id], q = b.rects![id].drawn ?? b.rects![id];
@@ -1856,6 +1865,7 @@ test.afterAll(async () => {
 
 test.afterEach(async () => {
 	await stop(); // never leave a process behind a failed test
+	b6Ids = new Map();
 });
 
 const SOURCES: { name: '2.2.1' | '3.0.1' | '3.1.0'; upgradeBackup: string }[] = [
@@ -2034,9 +2044,9 @@ async function comparedTrees(): Promise<Tree[]> {
  * the test fails naming the mismatch — and rename the baseline's ids in its captures' boxes to the candidate's.
  * Nothing else is touched: every pixel is still compared.
  */
-function alignIds(base: { shots: Shot[]; trees?: Tree[] }, cand: { trees?: Tree[] }, label: string): void {
+function alignIds(base: { shots: Shot[]; trees?: Tree[] }, cand: { trees?: Tree[] }, label: string): Map<string, string> {
 	const map = pairIds(base.trees ?? [], cand.trees ?? [], label);
-	if (!map.size) return;
+	if (!map.size) return map;
 	const to = (id: string) => map.get(id) ?? id;
 	for (const s of base.shots) {
 		if (!s.rects) continue;
@@ -2050,6 +2060,7 @@ function alignIds(base: { shots: Shot[]; trees?: Tree[] }, cand: { trees?: Tree[
 		s.rects = r;
 	}
 	result(`${label}: ${map.size} imported id(s) stored under another id by 3.1.0 than by the candidate matched to the candidate's by tree position, kind and name`);
+	return map;
 }
 
 /**
@@ -2168,7 +2179,10 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 test('boxes below one item draw exactly as 3.1.0 draws them, but for B6 inside those boxes', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
 	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base);
-	alignIds(base, cand, 'import-below-one-item');
+	// B6's boxes are named by the fixture's ids, which 3.1.0 keeps: the candidate's are its import's own.
+	b6Ids = alignIds(base, cand, 'import-below-one-item');
+	const missing = Object.keys(BELOW_ONE_ITEM).flatMap((k) => [k, `${k}-below`]).filter((k) => !b6Ids.has(k));
+	expect(missing, "B6's boxes and the tiles under them are each the candidate's own item").toEqual([]);
 	const bad = await compare('import-below-one-item', base, cand, cand.accepted!.items);
 	const restored0 = await compare('import-below-one-item-restored', base, cand.restored!, cand.accepted!.items, true);
 	const b4 = await explainB4(restored0, base, cand.restored!, cand.saved!);
