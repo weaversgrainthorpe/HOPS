@@ -86,8 +86,8 @@ A route that needs sign-in takes the `hops_session` cookie. A change (POST, PUT,
 |--------|------|--------------|
 | `GET` | `/api/health` | Health, version, uptime and the database's state |
 | `GET` | `/api/version` | The version |
-| `GET` | `/api/config` | The dashboards (an admin-only dashboard only to the signed-in admin) |
-| `GET` | `/api/config/dashboard/{id}` | One dashboard in full, by its id (404 when there is none) |
+| `GET` | `/api/config` | The dashboards (an admin-only dashboard only to the signed-in admin): `{format, dashboards, configRevision, signedOutButtons, dateStyle, timeZone, notices?}` |
+| `GET` | `/api/config/dashboard/{id}` | One dashboard in full, by its id: `{format, dashboard, revision, configRevision}` (404 when there is none) |
 | `GET` | `/api/status/{id}`, `/api/status?id=a&id=b` | The last status check of one tile, or of several |
 | `POST` | `/api/auth/login` | Sign in with `{"password": "…"}` |
 | `GET` | `/api/auth/check` | `{authenticated, mustChangePassword}` |
@@ -103,7 +103,9 @@ A route that needs sign-in takes the `hops_session` cookie. A change (POST, PUT,
 | `POST` | `/api/auth/change-password` | Change the admin password |
 | `POST` | `/api/dashboards` | Make a dashboard |
 | `PUT` | `/api/dashboards/order` | Put the dashboards in a new order |
-| `PUT`, `DELETE` | `/api/dashboards/{id}` | Save one dashboard, or delete it |
+| `PUT` | `/api/dashboards/{id}` | Save one dashboard `{format: 1, dashboard, revision}`: `format`, `dashboard` and `revision` as `GET /api/config/dashboard/{id}` gives them, with your changes made to `dashboard`; its own setting overrides are in `dashboard.settings`. 409 when it was changed elsewhere, or when `format` isn't this HOPS's |
+| `DELETE` | `/api/dashboards/{id}?revision=n` | Delete one dashboard |
+| `GET` | `/api/dashboards/{id}/settings` | One dashboard's own setting overrides |
 | `POST` | `/api/dashboards/delete` | Delete several dashboards, all or none |
 | `POST` | `/api/dashboards/{id}/duplicate` | Copy a dashboard |
 | `POST` | `/api/dashboards/transfer` | Move or copy tiles and folders to another dashboard |
