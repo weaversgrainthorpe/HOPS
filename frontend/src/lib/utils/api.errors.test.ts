@@ -125,13 +125,13 @@ describe('GET /api/config', () => {
       { id: 'stored-4', text: 'Odd.' }] });
   });
 
-  // Task 195: a stored notice's kind, and that it tells of removed pictures, are kept (the sign-in
-  // message is told by them); anything else in those fields is not.
-  it('keeps a notice\'s kind and that it tells of removed pictures', async () => {
+  // Task 195: that a notice tells of removed pictures is kept (the sign-in message is told by it); anything else in
+  // that field is not. A notice's kind is the server's: the page reads nothing by it, so it doesn't keep it.
+  it('keeps that a notice tells of removed pictures, and not its kind', async () => {
     respond(200, { ...doc, notices: [{ id: 'stored-5', kind: 'import-pictures-removed', text: 'Removed.', picturesRemoved: true },
       { id: 'stored-6', kind: 7, text: 'Odd.', picturesRemoved: 'yes' }] });
     expect(await getConfig()).toEqual({ ...doc, notices: [
-      { id: 'stored-5', kind: 'import-pictures-removed', text: 'Removed.', picturesRemoved: true },
+      { id: 'stored-5', text: 'Removed.', picturesRemoved: true },
       { id: 'stored-6', text: 'Odd.' }] });
   });
 
