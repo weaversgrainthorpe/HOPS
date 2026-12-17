@@ -66,7 +66,8 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
   // The export file (made from the tables): its two markers and every dashboard's tree.
   expect(env.format).toBe('hops');
   expect(env.version).toBe(1);
-  expect(env.dashboards.map((d: Dash) => d.id).sort()).toEqual(before.dashboards.map((d) => d.id).sort());
+  // Its lists are inside "content" (store.Export), never at the file's top.
+  expect(env.content.dashboards.map((d: Dash) => d.id).sort()).toEqual(before.dashboards.map((d) => d.id).sort());
 
   // Change A after the export, so the Replace visibly brings the file's version back.
   const aNow = before.dashboards.find((d) => d.id === aId)!;
@@ -77,7 +78,7 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
     data: JSON.stringify({ format: READ_FORMAT, dashboard: edited, revision: aNow.revision })
   });
   expect(put.ok(), await put.text()).toBeTruthy();
-  const bIds = idsIn(env.dashboards.find((d: Dash) => d.name === b));
+  const bIds = idsIn(env.content.dashboards.find((d: Dash) => d.name === b));
   // Delete one after the export: in the file it no longer clashes, so it is offered as Add, or Skip.
   const goneNow = before.dashboards.find((d) => d.id === goneId)!;
   const del = await page.request.delete(`/api/dashboards/${encodeURIComponent(goneId)}?revision=${goneNow.revision}`, {

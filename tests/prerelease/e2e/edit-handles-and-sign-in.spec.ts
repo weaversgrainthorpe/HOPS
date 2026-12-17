@@ -930,11 +930,12 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
     const exp = await page.request.get('/api/config/export?scope=dashboards');
     expect(exp.status()).toBe(200);
     const bundle = await exp.json();
-    const ids: string[] = bundle.dashboards.map((d: { id: string }) => d.id);
+    // The export file keeps its lists inside "content" (store.Export), never at its top.
+    const ids: string[] = bundle.content.dashboards.map((d: { id: string }) => d.id);
     expect(ids.length).toBeGreaterThan(0);
     // An import gives fresh ids: what comes back is each dashboard at its name and address.
     const placeOf = (d: { name: string; path: string }) => `${d.name} ${d.path}`;
-    const places: string[] = bundle.dashboards.map(placeOf);
+    const places: string[] = bundle.content.dashboards.map(placeOf);
     try {
       for (const id of ids) {
         const cfg = await (await page.request.get('/api/config')).json();
