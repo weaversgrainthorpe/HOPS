@@ -93,3 +93,29 @@ func TestFetchOutsidePicture(t *testing.T) {
 		}
 	}
 }
+
+// Review 3.12 W10: the can't-start page says what to do once, as its step: a new install that couldn't be made, and
+// any other failure to check the data, put their own step there, never beside a second "Restart HOPS".
+func TestTheCantStartPageSaysWhatToDoOnce(t *testing.T) {
+	newInstall := &store.UpgradeFailure{Kind: store.UpgradeFailNewInstall,
+		What: "HOPS couldn't make its database for a new install, so nothing was made",
+		ToDo: "Start HOPS again; if it keeps happening, check that HOPS is allowed to use its data folder and that the disk it is on is working"}
+	for _, c := range []struct {
+		name string
+		err  error
+		lead string
+		step string
+	}{
+		{"a new install", newInstall, "HOPS can't start: HOPS couldn't make its database for a new install, so nothing was made.",
+			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops). Start HOPS again; if it " +
+				"keeps happening, check that HOPS is allowed to use its data folder and that the disk it is on is working."},
+		{"another failure", errors.New("boom"), "HOPS can't start: HOPS couldn't check its data before starting, so it didn't change anything.",
+			"1. Stop HOPS the way you installed it (for a service on Linux: sudo systemctl stop hops). Start HOPS again to try " +
+				"once more. If it happens again, check that HOPS is allowed to use its data folder and that the disk it is on is working."},
+	} {
+		page := refusedStart("/data", "/data/hops.db", failedOutcome(c.err))
+		if page.Lead != c.lead || len(page.Steps) != 1 || page.Steps[0] != c.step {
+			t.Errorf("%s: %q %q", c.name, page.Lead, page.Steps)
+		}
+	}
+}

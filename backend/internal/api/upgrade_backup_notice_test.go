@@ -24,7 +24,10 @@ func TestUpgradeBackupFailedStartListsItAndRefusesRestart(t *testing.T) {
 	r.backups.SetHooks(store.BackupHooks{})
 	r.SetUpgradeOutcome(UpgradeOutcome{Failed: true, Plain: "The safety backup couldn't be made"})
 
-	if p := problemOf(backupsListed(t, h, session), dbcheck.ProblemUpgradeBackupFailed); p == nil || p["reason"] == "" {
+	// Its reason in the start-up page's form (review 3.12 W12): the backup's own words would say "then try again"
+	// and point at Settings › Logs, which a refused start can't open.
+	if p := problemOf(backupsListed(t, h, session), dbcheck.ProblemUpgradeBackupFailed); p == nil ||
+		p["reason"] != "HOPS's log has the technical reason (the Installation & Deployment Guide, Logs, says where it is)" {
 		t.Fatalf("Settings › Backups doesn't list the failed safety backup with its reason: %v", p)
 	}
 	code, body := send(t, h, http.MethodPost, "/api/restart", nil, session, csrf)

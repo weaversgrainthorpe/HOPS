@@ -68,11 +68,12 @@ func TestFreshInstallRefusesABrokenSample(t *testing.T) {
 	dir, db := freshFolder(t, "")
 	brokenSample(t)
 	err := FreshInstall(context.Background(), db, dir, "3.2.0", freshNow)
-	var fail *Failure
-	if !errors.As(err, &fail) || !strings.HasPrefix(fail.What, "HOPS couldn't make its database for a new install: the built-in "+
-		"Sample dashboards in this build can't be put in, so nothing was made. This is a fault in HOPS") ||
-		!strings.Contains(fail.What, "Please report it at ") {
-		t.Fatalf("FreshInstall = %v", err)
+	// What failed and the step said apart, for the can't-start page (review 3.12 W10).
+	var fail *UpgradeFailure
+	if !errors.As(err, &fail) || fail.What != "HOPS couldn't make its database for a new install: the built-in "+
+		"Sample dashboards in this build can't be put in, so nothing was made. This is a fault in HOPS, not something you did" ||
+		!strings.HasPrefix(fail.ToDo, "Please report it at ") || fail.Plain() != fail.What+". "+fail.ToDo {
+		t.Fatalf("FreshInstall = %#v", err)
 	}
 	if n := rowsText(t, db, `SELECT name FROM sqlite_master WHERE type = 'table'`); len(n) != 0 {
 		t.Fatalf("a refused fresh install made tables: %v", n)

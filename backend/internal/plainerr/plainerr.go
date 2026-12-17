@@ -140,6 +140,18 @@ const ReloadAgain = "Reload the page; " + IfItKeepsHappening + "."
 // Deployment Guide's Logs section has the commands, so no screen shows them. The browser's twin is LOG_FILE_WHERE.
 const LogFileWhere = "the Installation & Deployment Guide, Logs, says where it is"
 
+// LogHasReasonAtStart is where the technical reason is on a start that was refused (review 3.12 W12), where Settings ›
+// Logs can't be opened: HOPS's own log on its computer, which LogFileWhere finds.
+const LogHasReasonAtStart = "HOPS's log has the technical reason (" + LogFileWhere + ")"
+
+// ReasonAtStart is Reason on a start that was refused: the plain cause, or where HOPS's own log is when it isn't known.
+func ReasonAtStart(err error) string {
+	if c := Cause(err); c != "" {
+		return c
+	}
+	return LogHasReasonAtStart
+}
+
 // ReportWithLogFile is the same on the can't-start page, where Settings isn't open (review R24-4): HOPS's own log,
 // which the Installation & Deployment Guide's Logs section finds (journalctl, docker logs, the console).
 const ReportWithLogFile = "with HOPS's log: " + LogFileWhere

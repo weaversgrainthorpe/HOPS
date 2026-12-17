@@ -34,24 +34,52 @@ import (
 
 // freshInstallFailed is a fresh install that couldn't be made; it is said on the start-up page (Settings isn't open).
 const (
-	freshInstallLead   = "HOPS couldn't make its database for a new install"
-	freshInstallFailed = freshInstallLead + ", so nothing was made. Start HOPS again; if it keeps happening, " +
-		plainerr.DataFolderCheckAtStart
+	freshInstallLead = "HOPS couldn't make its database for a new install"
+	freshInstallWhat = freshInstallLead + ", so nothing was made"
+	freshInstallToDo = "Start HOPS again; if it keeps happening, " + plainerr.DataFolderCheckAtStart
+	// freshInstallFailed is the whole words, for the steps that make a Failure (newInstallRefused says them apart).
+	freshInstallFailed = freshInstallWhat + ". " + freshInstallToDo
 	// freshInstallSampleBroken: this build's built-in Sample can't be put (SampleProblem), so no start can make one.
 	freshInstallSampleBroken = freshInstallLead + ": the built-in Sample dashboards in this build can't be put in, so " +
 		"nothing was made. " + plainerr.FaultInHOPS + ". " + plainerr.ReportOnStartPage
 	// seedRefusedLead begins a fresh install refused for a setting written before the first start (seedRefused).
 	seedRefusedLead = "HOPS couldn't make a new install: the setting "
+	seedRefusedToDo = "Start HOPS with an empty data folder, then set it on Settings › Global settings"
 )
 
 // freshInstallNotEmpty: the database holds data, which a fresh install never replaces.
-const freshInstallNotEmpty = "HOPS didn't make a new install: its database already holds data, so nothing was " +
-	"changed. Start HOPS again"
+const (
+	freshInstallNotEmptyToDo = "Start HOPS again"
+	freshInstallNotEmpty     = "HOPS didn't make a new install: its database already holds data, so nothing was " +
+		"changed. " + freshInstallNotEmptyToDo
+)
+
+// newInstallRefused is a new install's failure as the can't-start page says it (review 3.12 W10): what failed and
+// what to do said apart, so the page says the step once, as its step. err's words are one of the new install's own
+// (FreshInstall), each ending in its step.
+func newInstallRefused(err error) error {
+	var uf *UpgradeFailure
+	var f *Failure
+	if err == nil || errors.As(err, &uf) || !errors.As(err, &f) {
+		return err
+	}
+	for _, todo := range []string{plainerr.RoomWhenFull(freshInstallToDo, f.Err), seedRefusedToDo, freshInstallNotEmptyToDo,
+		plainerr.ReportOnStartPage} {
+		if what, ok := strings.CutSuffix(f.What, ". "+todo); ok {
+			return &UpgradeFailure{Kind: UpgradeFailNewInstall, What: what, ToDo: todo, Technical: f.Technical, Err: f.Err}
+		}
+	}
+	return err
+}
 
 // FreshInstall makes db, the database of the data folder dataDir, a fresh install for the running release at now
 // (above). db is empty, or holds only settings written before the first start (SettingsFirst); anything else is
 // refused, nothing changed. An error says, in plain words, why nothing was made.
 func FreshInstall(ctx context.Context, db *sql.DB, dataDir, release string, now int64) error {
+	return newInstallRefused(freshInstall(ctx, db, dataDir, release, now))
+}
+
+func freshInstall(ctx context.Context, db *sql.DB, dataDir, release string, now int64) error {
 	if version.Release(release) == "" {
 		return &UpgradeFailure{Kind: UpgradeFailVersion, What: upgradeVersionWhat, ToDo: upgradeVersionToDo,
 			Technical: fmt.Sprintf("version %q has no release number", release)}
@@ -124,8 +152,7 @@ func seedRefused(s settingSeed, err error) *Failure {
 		why = strings.TrimSuffix(r.What, ".")
 	}
 	return &Failure{What: seedRefusedLead + settingLabel(s.key) + " written into its " +
-		"data folder before the first start can't be used (" + why + "), so nothing was made. Start HOPS with an " +
-		"empty data folder, then set it on Settings › Global settings",
+		"data folder before the first start can't be used (" + why + "), so nothing was made. " + seedRefusedToDo,
 		Technical: fmt.Sprintf("the setting written first %s = %q: %s", s.key, s.value, technicalOf(err)), Err: err}
 }
 

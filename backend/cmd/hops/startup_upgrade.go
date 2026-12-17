@@ -101,11 +101,11 @@ const (
 	// so this HOPS doesn't use the data (tenet 9: "if that backup fails, the conversion is refused rather than
 	// attempted").
 	safetyBackupFailedText = "This HOPS (%s) is newer than the HOPS that last used this data (%s), so it makes a " +
-		"safety backup before using it, and that backup couldn't be made (%s). HOPS didn't change your data. %s, " +
+		"safety backup before using it, and that backup couldn't be made: %s. HOPS didn't change your data. %s, " +
 		plainerr.ThenStartAgain
 	// unknownRecordText: the value recorded is in HOPS's log only (review 1, finding 16b; fix round 25).
 	unknownRecordText = "HOPS couldn't tell which HOPS last used this data, so it makes a safety backup before using " +
-		"it, and that backup couldn't be made (%s). HOPS didn't change your data. %s, " + plainerr.ThenStartAgain
+		"it, and that backup couldn't be made: %s. HOPS didn't change your data. %s, " + plainerr.ThenStartAgain
 	newerDataText = "This data was last used by a newer HOPS%s, so this HOPS (%s) didn't change it. Start the newer " +
 		"HOPS again"
 )
@@ -136,7 +136,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 		if err := safety(); err != nil {
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ": " + cerr.Error() + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
-			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.Reason(err), startCheck(err))}, true
+			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(unknownRecordText, plainerr.ReasonAtStart(err), startCheck(err))}, true
 		}
 	case c < 0:
 		return newerDataOutcome(running, f.LastRunVersion, "data_facts.last_run_version "+f.LastRunVersion), true
@@ -145,7 +145,7 @@ func newFormVersionCheck(ctx context.Context, db *sql.DB, dir, running string) (
 			detail := "data_facts.last_run_version " + f.LastRunVersion + ", this HOPS " + running + "; the safety backup: " + err.Error()
 			slog.Error("the safety backup before using this data couldn't be made; HOPS didn't change it", "component", "upgrade", "detail", detail)
 			return api.UpgradeOutcome{Failed: true, Plain: fmt.Sprintf(safetyBackupFailedText, version.Release(running),
-				version.Release(f.LastRunVersion), plainerr.Reason(err), startCheck(err))}, true
+				version.Release(f.LastRunVersion), plainerr.ReasonAtStart(err), startCheck(err))}, true
 		}
 	}
 	return api.UpgradeOutcome{}, false
@@ -185,14 +185,13 @@ func failedOutcome(err error) api.UpgradeOutcome {
 		slog.Error("the upgrade didn't happen; HOPS shows why on its start page", "component", "upgrade", "kind", uf.Kind, "error", uf.Detail())
 		return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Report: uf.AsksForReport(), Failure: uf}
 	}
+	// Any other error (HOPS's own records unreadable, say): the can't-start words, never a store message's own step,
+	// which may point at Settings, refused while the start is (review 3.12 W12). What and the step said apart, so the
+	// can't-start page says the step once, as its step (W10).
 	slog.Error("the upgrade couldn't run", "component", "upgrade", "error", err)
-	plain := "HOPS couldn't check its data before starting, so it didn't change anything. Start HOPS again to try once " +
-		"more. If it happens again, " + plainerr.DataFolderCheckAtStart
-	var p interface{ Plain() string }
-	if errors.As(err, &p) {
-		plain = p.Plain()
-	}
-	return api.UpgradeOutcome{Failed: true, Plain: plain}
+	uf = &store.UpgradeFailure{Kind: store.UpgradeFailUnreadable, What: "HOPS couldn't check its data before starting, so it didn't change anything",
+		ToDo: "Start HOPS again to try once more. If it happens again, " + plainerr.DataFolderCheckAtStartFor(err), Err: err}
+	return api.UpgradeOutcome{Failed: true, Plain: uf.Plain(), Failure: uf}
 }
 
 // fetchOutsidePicture is the one-time copy's fetch (tenet 10): api.FetchOutsidePicture, the one guarded fetch an

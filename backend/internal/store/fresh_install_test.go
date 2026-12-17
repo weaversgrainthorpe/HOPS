@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/auth"
@@ -248,15 +249,36 @@ INSERT INTO app_settings VALUES ('no.such.setting', '1')`), "3.2.0", `"no.such.s
 			if !strings.Contains(err.Error(), c.words) {
 				t.Fatalf("words %q, want them to say %q", err.Error(), c.words)
 			}
-			var f *Failure
+			// What failed and the step said apart, for the can't-start page to say the step once (review 3.12 W10).
 			var uf *UpgradeFailure
-			if !errors.As(err, &f) && !errors.As(err, &uf) {
-				t.Fatalf("%T: not HOPS's plain words", err)
+			if !errors.As(err, &uf) || uf.ToDo == "" || strings.Contains(uf.What, uf.ToDo) || uf.Plain() != err.Error() {
+				t.Fatalf("%#v: not HOPS's plain words, with what failed and the step apart", err)
 			}
 			if dumpDB(t, db) != before {
 				t.Fatal("something was changed")
 			}
 		})
+	}
+}
+
+// Review 3.12 W10: a new install that couldn't be made says what failed and the step apart, the step in its
+// can't-start form (the room advice when the disk is full).
+func TestANewInstallRefusedSaysWhatAndTheStepApart(t *testing.T) {
+	for _, c := range []struct {
+		cause error
+		todo  string
+	}{
+		{errors.New("disk I/O error"), "Start HOPS again; if it keeps happening, check that HOPS is allowed to use its data " +
+			"folder and that the disk it is on is working"},
+		{syscall.ENOSPC, "Start HOPS again; if it keeps happening, check the disk HOPS keeps its data on has room"},
+	} {
+		err := newInstallRefused(failure(freshInstallFailed, "the fresh install", c.cause))
+		var uf *UpgradeFailure
+		if !errors.As(err, &uf) || uf.Kind != UpgradeFailNewInstall ||
+			uf.What != "HOPS couldn't make its database for a new install, so nothing was made" || uf.ToDo != c.todo ||
+			!errors.Is(err, c.cause) {
+			t.Errorf("%v: %#v", c.cause, err)
+		}
 	}
 }
 

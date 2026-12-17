@@ -68,6 +68,8 @@ const (
 	UpgradeFailConvert = "convert"
 	// UpgradeFailVersion: this HOPS was given no release number, so nothing was done.
 	UpgradeFailVersion = "version"
+	// UpgradeFailNewInstall: a new install couldn't be made, so nothing was made.
+	UpgradeFailNewInstall = "new-install"
 )
 
 // SafetyBackup takes the pinned safety backup before the upgrade (Task 199) and answers its file's name in the

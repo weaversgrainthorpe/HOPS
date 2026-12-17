@@ -227,6 +227,11 @@ func (s *BackupService) noteMade(reason string, err error) {
 		case errors.As(err, &f):
 			fact.Detail = f.Technical
 		}
+		if reason == backupBeforeUpgrade && fact.Kind == BackupFactFailed {
+			// That start was refused, so Settings › Backups says it with the start-up page's step: the backup's own
+			// words ("then try again", Settings › Logs) point at what a refused start can't open (review 3.12 W12).
+			fact.Why = plainerr.ReasonAtStart(err)
+		}
 		// Its technical side, once, as it fails: Settings › Backups and a notice say it in plain words (fix round 25).
 		slog.Warn("a backup couldn't be made", "component", "backup", "reason", reason, "kind", fact.Kind, "why", fact.Why,
 			"detail", fact.Detail)
