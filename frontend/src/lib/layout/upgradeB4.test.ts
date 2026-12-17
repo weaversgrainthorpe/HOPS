@@ -351,6 +351,41 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
     expect(boxOf(json.dashboards[0].tabs[0].items[0] as never)).toEqual({ x: 0, y: 0, w: 12, h: 10 });
     expect(boxOf(json.dashboards[0].tabs[0].items[1] as never)).toEqual({ x: 12, y: 0, w: 2, h: 2 });
   });
+
+  it('a tile B3 pushed down is served its new corner only: its box is its Size\'s square, never a size of its own', () => {
+    const json = config();
+    const tile = json.dashboards[0].tabs[0].items[3] as { placement: Record<string, number>; size?: string };
+    tile.size = 'medium';
+    tile.placement = { x: 0, y: 16 };
+    applyServed(json, undefined, { '/d|Main|3': { x: 0, y: 20, w: 4, h: 4 } });
+    expect(tile.placement).toEqual({ x: 0, y: 20 });
+    expect(boxOf(tile as never)).toEqual({ x: 0, y: 20, w: 4, h: 4 });
+    // Asked to serve it at another size: refused, loudly (B3 never resizes a tile).
+    expect(() => applyServed(config(), undefined, { '/d|Main|3': { x: 0, y: 20, w: 6, h: 6 } })).toThrow(/is a tile .* but is to be served 6x6/);
+  });
+
+  // 3.1.0's own layout document, as 3.1.0 serves it: a tab's root.children in 24-column cells.
+  const layout = (columns = 24) => ({
+    dashboards: [{
+      id: 'd', path: '/d', tabs: [{
+        id: 't', name: 'Main', order: 0, root: { columns, children: [
+          { id: 'bo-a', kind: 'folder', name: 'Below one item', display: 'expanded', placement: { x: 6, y: 0, w: 3, h: 4 }, content: { children: [] } },
+          { id: 'tile', kind: 'tile', type: 'link', placement: { x: 0, y: 8, w: 1, h: 1 } }
+        ] }
+      }]
+    }]
+  });
+
+  it('3.1.0\'s layout document gets the same served sizes in its own 24-column cells, not doubled', () => {
+    const json = layout();
+    applyServed(json, { 'bo-a': { w: 1, h: 1 } });
+    expect(json.dashboards[0].tabs[0].root.children[0].placement).toEqual({ x: 6, y: 0, w: 1, h: 1 });
+    expect(json.dashboards[0].tabs[0].root.children[1].placement).toEqual({ x: 0, y: 8, w: 1, h: 1 });
+    // A grid that isn't 3.1's: refused, never served a guess.
+    expect(() => applyServed(layout(48), { 'bo-a': { w: 1, h: 1 } })).toThrow(/has 48 columns, not 3\.1's 24/);
+    // B3's places are the candidate's restored pass only: never served to 3.1.0.
+    expect(() => applyServed(layout(), undefined, { '/d|Main|0': { x: 0, y: 0, w: 2, h: 2 } })).toThrow(/wire form only/);
+  });
 });
 
 describe('upgrade proof B4: helpers', () => {

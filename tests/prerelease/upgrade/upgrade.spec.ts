@@ -346,7 +346,7 @@ interface ServedDashboard { id: string; name: string; path: string; revision?: n
  * form they were read in (checked against the build that runs: the candidate serves the wire form, an older one its
  * layout document). `change`: applied to each answer as read (servedBoxes: the restored pass's served layout).
  */
-async function served(change?: (json: unknown) => void): Promise<{ form: Form; dashboards: ServedDashboard[] }> {
+async function readServed(change?: (json: unknown) => void): Promise<{ form: Form; dashboards: ServedDashboard[] }> {
 	const read = async (p: string) => {
 		const res = await new Api().call('GET', p);
 		if (!res.ok) throw new Error(`GET ${p}: ${res.status} ${(await res.text()).slice(0, 300)}`);
@@ -414,7 +414,7 @@ function boxOf48(form: Form, n: any): { x: number; y: number; w: number; h: numb
 /** The dashboards and their tabs, read the way the page reads them. */
 type TabInfo = { id: string; name: string; items: number };
 async function listTabs(): Promise<{ path: string; id: string; tabs: TabInfo[] }[]> {
-	const { form, dashboards } = await served();
+	const { form, dashboards } = await readServed();
 	return dashboards.map((d) => ({
 		path: d.path, id: d.id,
 		tabs: d.tabs.map((t: any) => ({ id: t.id, name: t.name, items: tabItems(form, t).length }))
@@ -1329,30 +1329,16 @@ function ruleChange(color: unknown, textColor: unknown) {
 }
 
 /**
- * The candidate's tab-level folders as the restored pass is SERVED them: B4's saved sizes. The stored config,
- * through the same applyServed as the route that serves the page (`served`: the below-one-item sizes;
- * `places`: B3's items at their 3.1 placements) — never the stored boxes themselves, which B3 enlarged and
- * the below-one-item fixture stores bigger (Task 38 review 3, N1).
+ * The candidate's tab-level folders as the restored pass is SERVED them: B4's saved sizes. Its wire form, through the
+ * same applyServed as the route that serves the page (`served`: the below-one-item sizes; `places`: B3's items at
+ * their 3.1 placements) — never the stored boxes themselves, which B3 enlarged and the below-one-item fixture stores
+ * bigger (Task 38 review 3, N1).
  */
-async function servedBoxes(served: ServedSizes | undefined, places: Places | undefined): Promise<Map<string, ServedFolder>> {
+async function servedBoxes(sizes: ServedSizes | undefined, places: Places | undefined): Promise<Map<string, ServedFolder>> {
+	const { form, dashboards } = await readServed((json) => applyServed(json, sizes, places));
+	if (form !== 'wire') throw new Error("B4's saved sizes are read from the candidate, not " + running?.which);
 	const out = new Map<string, ServedFolder>();
-	const read = async (p: string) => {
-		const res = await new Api().call('GET', p);
-		if (!res.ok) throw new Error(`GET ${p}: ${res.status} (B4's saved sizes can't be read)`);
-		const json = (await res.json()) as any;
-		applyServed(json, served, places);
-		return json;
-	};
-	const cfg = await read('/api/config');
-	for (const d of cfg.dashboards ?? []) {
-		let tabs = d.tabs;
-		if (!tabs) {
-			const full = await read(`/api/config/dashboard/${encodeURIComponent(d.id)}`);
-			tabs = full.tabs ?? full.dashboard?.tabs;
-		}
-		if (!Array.isArray(tabs)) throw new Error(`dashboard ${d.id}: no tabs readable (B4's saved sizes)`);
-		servedFolders(tabs, out);
-	}
+	for (const d of dashboards) servedFolders(d.tabs, out);
 	return out;
 }
 
@@ -1557,7 +1543,7 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 /** Tab-level placements by `path|tab name|index` (48-column cells: 3.1.0's 24-column ones doubled), with names and kinds (the candidate's words). */
 type Places = Record<string, { x: number; y: number; w: number; h: number; name?: string; id?: string; folderInside?: boolean; kind?: string }>;
 async function tabPlaces(): Promise<Places> {
-	const { form, dashboards } = await served();
+	const { form, dashboards } = await readServed();
 	const out: Places = {};
 	for (const d of dashboards) {
 		for (const t of d.tabs) {

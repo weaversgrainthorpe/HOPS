@@ -3,7 +3,7 @@
 // synthetic rectangles). B4: 3.2 draws every folder at its saved size where 3.1 drew it taller on a
 // narrower screen (owner ruling 2026-11-15, Task 38).
 
-import { folderMinCells } from '../../../frontend/src/lib/layout/geometry';
+import { folderMinCells, isWideNote, tabSpan } from '../../../frontend/src/lib/layout/geometry';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -14,24 +14,50 @@ export type ServedPlaces = Record<string, { x: number; y: number; w: number; h: 
 
 /**
  * THE served layout: changes a config response (the index or one dashboard) in place into what the page is
- * served. The route that serves the page and B4's expected sizes (servedFolders) both go through this one
- * function, so what B4 expects can never drift from what was drawn (Task 38 review 3, N1).
- * - `sizes`: the listed boxes at these sizes (doubled on a 48-column tab);
- * - `places`: the listed tab-level items at these placements, by dashboard path, tab name and index.
+ * served, in the form that build serves (never one rebuilt as the other). The route that serves the page and B4's
+ * expected sizes (servedFolders) both go through this one function, so what B4 expects can never drift from what
+ * was drawn (Task 38 review 3, N1).
+ * - `sizes`: the listed boxes at these sizes, to either build: in 3.1.0's layout document (a tab's `root.children`,
+ *   its 24-column cells) as they are; in the candidate's wire form (a tab's `items`, 48 columns) doubled;
+ * - `places`: the listed tab-level items at these placements (48-column cells), by dashboard path, tab name and
+ *   index: the candidate's restored pass only, so its wire form only. An item that keeps a box of its own (a folder,
+ *   a wide note) is served the whole box; a tile, whose box is its Size's square, only its corner, and the box asked
+ *   for must be that square (B3 pushes such an item down, never resizes it), or this throws.
  */
 export function applyServed(json: unknown, sizes?: ServedSizes, places?: ServedPlaces): void {
 	const walk = (o: any): void => {
 		if (Array.isArray(o)) return o.forEach(walk);
 		if (!o || typeof o !== 'object') return;
 		if (sizes && Array.isArray(o.tabs)) {
-			// A tab's grid is 48 columns: 3.1's 24-column sizes are doubled.
-			for (const t of o.tabs) for (const n of t?.items ?? []) if (sizes[n?.id] && n.placement) n.placement = { ...n.placement, w: sizes[n.id].w * 2, h: sizes[n.id].h * 2 };
+			for (const t of o.tabs) {
+				if (Array.isArray(t?.items)) {
+					// The wire form: a tab's grid is 48 columns, so 3.1's 24-column sizes are doubled.
+					for (const n of t.items) if (sizes[n?.id] && n.placement) n.placement = { ...n.placement, w: sizes[n.id].w * 2, h: sizes[n.id].h * 2 };
+				} else if (Array.isArray(t?.root?.children)) {
+					// 3.1.0's layout document: its own 24-column cells, as they are.
+					if (t.root.columns !== 24) throw new Error(`applyServed: tab ${t.id} has ${t.root.columns} columns, not 3.1's 24`);
+					for (const n of t.root.children) if (sizes[n?.id] && n.placement) n.placement = { ...n.placement, w: sizes[n.id].w, h: sizes[n.id].h };
+				}
+			}
 		}
 		if (places && typeof o.path === 'string' && Array.isArray(o.tabs)) {
-			for (const t of o.tabs) (t?.items ?? []).forEach((n: any, i: number) => {
-				const p = places[`${o.path}|${t.name}|${i}`];
-				if (p && n?.placement) n.placement = { ...n.placement, x: p.x, y: p.y, w: p.w, h: p.h };
-			});
+			for (const t of o.tabs) {
+				if (!Array.isArray(t?.items)) {
+					if (t?.root) throw new Error(`applyServed: B3's places are served to the candidate's wire form only, not to tab ${t.id}'s layout document`);
+					continue;
+				}
+				t.items.forEach((n: any, i: number) => {
+					const p = places[`${o.path}|${t.name}|${i}`];
+					if (!p || !n?.placement) return;
+					if (n.kind === 'folder' || isWideNote(n)) {
+						n.placement = { ...n.placement, x: p.x, y: p.y, w: p.w, h: p.h };
+						return;
+					}
+					const own = tabSpan(n);
+					if (own.w !== p.w || own.h !== p.h) throw new Error(`applyServed: ${o.path}|${t.name}|${i} (${n.id}) is a tile ${own.w}x${own.h}, but is to be served ${p.w}x${p.h}`);
+					n.placement = { ...n.placement, x: p.x, y: p.y };
+				});
+			}
 		}
 		Object.values(o).forEach(walk);
 	};
