@@ -169,8 +169,28 @@ test.describe('one-row tab bar', () => {
       await page.waitForTimeout(16);
     }
     // Held there, the row scrolls on by itself until its end: Tab 60 comes into view. 20 px inside
-    // the end scrolls 12 px a frame; ~5000 px of hidden tabs take about 8-9 s, so allow 15 s.
-    await expect.poll(atEnd, { timeout: 15_000 }).toBe(true);
+    // the end scrolls 12 px a frame (dragController railEdgeStep), so it is counted in frames, not seconds: the
+    // test browser draws this scrolling row at about 30 frames a second, not 60. Every frame moves the row by
+    // the rule's 12 px (one last, shorter step at the end), and it never stalls: at its end in the frames the
+    // hidden part needs.
+    const run = await strip.evaluate((el) => new Promise<{ frames: number; needed: number; atEnd: boolean; steps: number[] }>((done) => {
+      const end = () => el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+      const needed = Math.ceil((el.scrollWidth - el.clientWidth - el.scrollLeft) / 12);
+      const steps: number[] = [];
+      let last = el.scrollLeft;
+      const frame = () => {
+        steps.push(el.scrollLeft - last);
+        last = el.scrollLeft;
+        if (end() || steps.length > needed) done({ frames: steps.length, needed, atEnd: end(), steps });
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }));
+    expect(run.atEnd, `at the row's end after ${run.frames} frames (${run.needed} needed)`).toBe(true);
+    expect(run.frames, 'no frame without its step').toBeLessThanOrEqual(run.needed);
+    expect(run.steps.filter((d) => d !== 12).length, `every step but one is 12 px: ${JSON.stringify(run.steps.filter((d) => d !== 12))}`).toBeLessThanOrEqual(1);
+    expect(run.steps.every((d) => d > 0 && d <= 12), 'never still, never more than 12 px').toBe(true);
+    expect(await atEnd()).toBe(true);
     await expect(tab(page, 60)).toBeInViewport({ ratio: 1 });
     // Edge-scrolling never switched the open tab.
     await expect(tab(page, 1)).toHaveAttribute('aria-selected', 'true');
