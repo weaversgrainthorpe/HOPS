@@ -177,6 +177,9 @@ type ConvertRefusal struct {
 	// HOPSFault: HOPS's own conversion failed its own check, which no data makes happen: HOPS's fault, never the
 	// file's or the data's (Plain and ImportPlain say so, ask for a report and point to Settings › Logs).
 	HOPSFault bool
+	// from: the release whose data HOPS couldn't convert ("HOPS 2", "HOPS 3.0 or 3.1"; couldntConvert), so an import
+	// says it of the file, and the start-up of your data; "" for a refusal of a value of the data.
+	from string
 }
 
 func (r *ConvertRefusal) reasons() string {
@@ -219,6 +222,15 @@ func (r *ConvertRefusal) Detail() string { return (&Refusal{Problems: r.Problems
 
 func (r *ConvertRefusal) Error() string { return r.Plain() }
 
+// couldntConvert: HOPS couldn't bring the data of an older release (from: "HOPS 2", "HOPS 3.0 or 3.1") to the form it
+// uses now; detail is the technical side. At start-up it is said of your data, at an import of the file
+// (convertImportRefused).
+func couldntConvert(from, detail string) *ConvertRefusal {
+	r := convertRefusal("", "HOPS couldn't convert your "+from+" data to the form it uses now", detail)
+	r.from = from
+	return r
+}
+
 func convertRefusal(where, rule, detail string) *ConvertRefusal {
 	return &ConvertRefusal{Problems: []Problem{{Where: where, Rule: rule, Detail: detail}}}
 }
@@ -247,7 +259,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 		}
 		v3, renames, sizes, lu, err := configdoc.MigrateV2WithLayout(doc)
 		if err != nil {
-			return nil, nil, convertRefusal("the HOPS 2 data", "HOPS couldn't convert it", err.Error())
+			return nil, nil, couldntConvert("HOPS 2", err.Error())
 		}
 		err = configdoc.VerifyMigrationFull(doc, v3, renames, sizes)
 		if v2CheckForTest != nil {
@@ -294,7 +306,7 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 			up, err = configdoc.JSONForm(up)
 		}
 		if err != nil {
-			return nil, nil, convertRefusal("the HOPS 3.0 or 3.1 data", "HOPS couldn't convert it", err.Error())
+			return nil, nil, couldntConvert("HOPS 3.0 or 3.1", err.Error())
 		}
 		return up, append(out, layoutChanges(lu)...), nil
 	}

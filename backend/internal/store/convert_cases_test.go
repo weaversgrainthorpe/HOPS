@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // The converter's rules one at a time, each on a small 3.2-form document.
@@ -666,5 +667,24 @@ func TestConvertLayoutRefusalNamesTheDashboard(t *testing.T) {
 				t.Errorf("%q names the data's insides (R29)", refused.Plain())
 			}
 		})
+	}
+}
+
+// Wording round W2: data of an older release HOPS couldn't convert is said of the file at an import (never "the data",
+// the start-up's word), and of your data at start-up, each once, with the technical side kept for Settings › Logs.
+func TestCouldntConvertIsSaidOfTheFileAtAnImport(t *testing.T) {
+	for _, from := range []string{"HOPS 2", "HOPS 3.0 or 3.1"} {
+		r := couldntConvert(from, "the converter's own words")
+		im := convertImportRefused(r)
+		want := "couldn't import the file, nothing was changed: HOPS couldn't convert this " + from + " file to the form " +
+			"it uses now. " + importOtherFile + ". " + plainerr.LogsHaveReason
+		if im.Plain() != want || im.Detail() != "the converter's own words" {
+			t.Errorf("%s at an import:\n got %q (%q)\nwant %q", from, im.Plain(), im.Detail(), want)
+		}
+		start := "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: HOPS couldn't convert your " +
+			from + " data to the form it uses now"
+		if r.Plain() != start {
+			t.Errorf("%s at start-up:\n got %q\nwant %q", from, r.Plain(), start)
+		}
 	}
 }
