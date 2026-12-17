@@ -1209,6 +1209,7 @@ const ACCEPTED_RULES = {
 	B12: 'A folder\'s tab (and a minimised folder\'s small tab) is as wide as its name, measured, where 3.1 estimated 8 px a letter (Task 145, b4eb0bd0, 2026-11-23; owner 2026-11-26 "all 5"): a tab may be a few px wider or narrower, and its slanted sides move with it. Its width and outline come from the shape\'s geometry, not CSS, so no stylesheet can put 3.1\'s back. Proved per shot (maskB12, like B8): ONLY each folder tab (its label box, .shape-tab, widened each side by its slanted side and down by half its shape\'s stroke: the union of how both builds draw it, 1 px more each side, within its item) is masked in both captures, only where both builds draw the same number of tabs in that item, and each tab must carry the same name in both builds; every other pixel of that folder and the tab must be identical (or explained by B1-B11, B13, B14). A tab of a folder open in place is not masked.',
 	B13: 'A Rounded note (stored plain) is drawn exactly as a Rounded folder (Task 134 part A, c789a7bc; owner 2026-11-22: "The default \'Plain\' should have rounded corners like the folder\'s Rounded … Let\'s call them both Rounded."; owner 2026-11-26 "all 5"): its corner is --rounded-radius (8 px), where 3.1 drew the tile\'s 0.75rem. Proved like B10: the restored pass forces border-radius 0.75rem on exactly the listed notes (.entry-note:not(.shaped-note)), and then they must draw as 3.1.',
 	B14: 'A square note whose body a small tile drops says so with More… (Task 108 fix round 1, 0a001232, 2026-11-20: "a note\'s text is never cut unseen"; owner 2026-11-26 "Accept (Recommended)": the no-silent-failures rule applied to notes, hidden text is said, never dropped quietly), where 3.1 left the text out without a word. Lists the square notes (not wide, no icon) with body text; each must be seen drawing More… in the candidate (checked before anything is forced). Proved like B10: the restored pass hides More… (.note-more) on exactly the listed notes, and then they must draw as 3.1 (a note whose text is faded, not dropped, still differs and fails).'
+	B15: 'A folder\'s Light or Dark text colour that 3.1 never showed is kept and shown (owner, 2026-12-09, 3ee347c7: "it keeps it so the colour is shown - yes there should be a note to check"): a folder with no colour of its own, not an outline, whose saved text colour 3.1 ignored (it drew Auto, the text around it) now draws that text colour, and the upgrade\'s report (an import\'s result) lists it: "… had a text colour saved that … never showed". Lists exactly the folders that report names, each matched to the served folder (dashboard, tab, folder and the folder it is in), both ways: every named folder is found, and every such folder served is named. Each must be seen drawing its chosen text colour in the candidate (checked before anything is forced). Proved like B1: the restored pass puts 3.1\'s inherited text back on exactly those folders\' own text (the folder, its minimised tile, its in-place box, its tab and its minimised tab), and then they must draw as 3.1.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
 /** B7: the one declaration added to the older build's captures (see ACCEPTED_RULES.B7). */
@@ -1226,7 +1227,9 @@ type Expect =
 	/** B13: a Rounded note drawn with the --rounded-radius corner. */
 	| { kind: 'note'; id: string }
 	/** B14: a square note drawing More… (found only where it does: each must be seen doing so at some width). */
-	| { kind: 'noteMore'; id: string };
+	| { kind: 'noteMore'; id: string }
+	/** B15: a folder drawing its saved Light or Dark text colour (3.1 never showed it). */
+	| { kind: 'shownText'; id: string; text: string };
 interface Accepted { where: string; rule: AcceptedRule; item: string; expect: Expect }
 
 /** Runs in the page: does each listed item draw what it should? (found: it is drawn on this tab at all.) */
@@ -1624,15 +1627,39 @@ async function b3Restore(base: Places): Promise<{ places: Places; items: Accepte
 	return { places, items, problems };
 }
 
+/** B15's key for a folder: its dashboard, tab, name and the folder it is in ("" at the tab level). */
+const b15Key = (dash: string, tab: string, folder: string, parent: string) => JSON.stringify([dash, tab, folder, parent]);
+/**
+ * B15: the folders a report's lines name as "had a text colour saved that … never showed" (store convert_words,
+ * ChangeTextColourShown: `Dashboard "D", tab "T": the folder "F"[ in the folder "P"] had a text colour saved that
+ * HOPS 3.1 never showed. …`), by b15Key. A line of that kind it can't read fails the test.
+ */
+function textColourShownLines(lines: string[]): Map<string, string> {
+	const out = new Map<string, string>();
+	const re = /^Dashboard "(.*)", tab "(.*)": the folder "(.*?)"(?: in the folder "(.*)")? had a text colour saved that .+ never showed\. HOPS 3\.2 shows it/;
+	for (const l of lines) {
+		if (!/had a text colour saved that .+ never showed/.test(l)) continue;
+		const m = re.exec(l);
+		if (!m) throw new Error(`B15: a report line about a text colour that can't be read: ${l}`);
+		out.set(b15Key(m[1], m[2], m[3], m[4] ?? ''), l);
+	}
+	return out;
+}
+
 /**
  * The items in the candidate's stored config (its wire form, as it serves it) that an accepted rule changes, and the
  * stylesheet that puts 3.1.0's colours back on exactly those items (selectors by node / tab id, never broader).
  */
-async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
+async function acceptedRestore(reportLines: string[]): Promise<{ css: string; items: Accepted[] }> {
 	const { form, dashboards } = await readServed();
 	if (form !== 'wire') throw new Error(`the accepted items are read from the candidate, not ${running?.which}`);
 	const css: string[] = [];
 	const items: Accepted[] = [];
+	// B15: the folders the report names, by where they are; each must be matched to one served folder, and each served
+	// folder of that kind must be named (checked after the walk).
+	const named = textColourShownLines(reportLines);
+	const matched = new Set<string>();
+	const unnamed: string[] = [];
 	for (const d of dashboards) {
 		const tabs = d.tabs;
 		for (const t of tabs) {
@@ -1644,7 +1671,7 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 				css.push(`[data-tab-button=${q(t.id)}]{--tab-bg:${tc.stored} !important;--tab-text:${tc.oldText} !important}`);
 			}
 			// `top`: tab-level (B11's bars); `shut`: inside a minimised folder (drawn only in its preview: B8).
-			const walk = (nodes: any[], textSetAbove: boolean, top: boolean, shut: boolean) => {
+			const walk = (nodes: any[], textSetAbove: boolean, top: boolean, shut: boolean, parentName = '') => {
 				for (const n of nodes ?? []) {
 					if (n?.kind === 'folder') {
 						// Its folder part: open, shape, tabPosition and items (its colour and text colour are the item's own).
@@ -1686,13 +1713,25 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 							// forced on the folder above no longer reaches it).
 							css.push(`.folder.open[data-node-id=${q(n.id)}]>.folder-header>.shape-tab{color:${o.text} !important}`,
 								`.folder-slot[data-node-id=${q(n.id)}]>.folder-collapsed-tile>.shape-tab.mini-tab{color:${o.text} !important}`);
+						} else if (!rgb && !outline && (n.textColor === 'light' || n.textColor === 'dark')) {
+							// B15: a Light or Dark text colour on a folder with no colour of its own: 3.1 never showed it.
+							const key = b15Key(d.name, t.name, n.name, parentName);
+							if (!named.has(key)) unnamed.push(key);
+							else {
+								matched.add(key);
+								const want = deriveFolderColours(n.color, n.textColor).text;
+								items.push({ where, rule: 'B15', item: `folder "${n.name}" (${n.id}), no colour, ${n.textColor}: 3.1 drew Auto (the text around it), 3.2 draws ${want}; named in the report`, expect: { kind: 'shownText', id: n.id, text: want } });
+								for (const e of own) css.push(`${e}{color:inherit !important}`);
+								css.push(`.folder.open[data-node-id=${q(n.id)}]>.folder-header>.shape-tab{color:inherit !important}`,
+									`.folder-slot[data-node-id=${q(n.id)}]>.folder-collapsed-tile>.shape-tab.mini-tab{color:inherit !important}`);
+							}
 						} else if (!rgb && !outline && n.textColor !== 'light' && n.textColor !== 'dark' && textSetAbove) {
 							items.push({ where, rule: 'B1', item: `folder "${n.name}" (${n.id}), no colour, Auto, inside a folder that sets its text: text inherited -> var(--text-primary)`, expect: { kind: 'themeText', id: n.id } });
 							for (const e of own) css.push(`${e}{color:inherit !important}`);
 						}
 						// Does this folder set the text its contents sit in (3.1: a colour, or an explicit choice)?
 						const sets = textSetAbove || (!outline && !!rgb) || n.textColor === 'light' || n.textColor === 'dark';
-						walk(f.items, sets, false, shut || !open);
+						walk(f.items, sets, false, shut || !open, n.name);
 					} else if (n?.kind === 'link' || n?.kind === 'note' || n?.kind === 'script') {
 						// A tile: a note's shape is its note part's; a note shows its one icon when it has one.
 						const note = n.kind === 'note';
@@ -1723,6 +1762,8 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 			walk(tabItems(form, t), false, true, false);
 		}
 	}
+	expect([...named.keys()].filter((k) => !matched.has(k)), 'B15: every folder the report names as having a text colour 3.1 never showed is found').toEqual([]);
+	expect(unnamed, 'B15: every folder with a Light or Dark text colour and no colour of its own is named in the report').toEqual([]);
 	return { css: css.join('\n'), items };
 }
 
@@ -1897,7 +1938,7 @@ for (const src of SOURCES) {
 		const upg = backups1.filter((x) => x.name.includes(src.upgradeBackup));
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
 		expect(upg[0].pinned, `${src.upgradeBackup} is pinned (kept until you delete it)`).toBe(true);
-		const accepted = await acceptedRestore();
+		const accepted = await acceptedRestore(await upgradeLines(api));
 		const b3 = await b3Restore(places31);
 		expect(b3.problems, `in place ${src.name}: every placement change is B3`).toEqual([]);
 		// B4's saved sizes: what the restored pass below is served (B3's items at their 3.1 placements).
@@ -2121,7 +2162,8 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	}
 	const body = await importOk(api, file, which === 'new');
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
-	const accepted = which === 'new' ? await acceptedRestore() : undefined;
+	// B15's folders are named by the import's result (its lines, as the page lists them).
+	const accepted = which === 'new' ? await acceptedRestore([...(body.changes ?? []), ...(body.changesNothingToDo ?? [])]) : undefined;
 	let b3: Awaited<ReturnType<typeof b3Restore>> | undefined;
 	if (accepted) {
 		if (!base31?.places) throw new Error(`${label}: the candidate's import needs 3.1.0's placements to check B3`);

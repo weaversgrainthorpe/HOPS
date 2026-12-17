@@ -123,7 +123,7 @@ binary runs.
     - It then captures the candidate again with a stylesheet that puts 3.1.0's look back on
       exactly those items (selected by node or tab id): the text colour and fill (B1, B2), the
       note text size (B10), the folder bar's spacer and left tab padding (B11), the note corner
-      (B13) and a small note's More… (B14). That capture, with the masks below, must be
+      (B13), a small note's More… (B14) and a folder's text colour 3.1 never showed (B15). That capture, with the masks below, must be
       pixel-identical to 3.1.0. So a difference can only be one a rule names on a listed item;
       anything else fails the test as "NOT EXPLAINED".
     - A differing shot must also be on a tab where an item is listed. The summary lists every
@@ -181,15 +181,29 @@ binary runs.
         out without a word. Each listed note (square, no icon, with body text) must first be seen
         showing More… in the candidate; then the restored pass hides More… on exactly those notes,
         and they must draw as 3.1.
+      - **B15** (owner 2026-12-09, 3ee347c7: "it keeps it so the colour is shown - yes there should be a
+        note to check"): a folder with no colour of its own, not an outline, keeps the Light or Dark text
+        colour 3.1 saved but never showed, and draws it, where 3.1 drew Auto (the text around it). The
+        listed folders are exactly those the upgrade's report (an import's result) names as having "a
+        text colour saved that … never showed", matched to the served folders both ways (each named one
+        found, each such served folder named), and each must be seen drawing its chosen colour. Proved
+        like B1: the restored pass puts 3.1's inherited text back on exactly those folders' own text (the
+        folder, its minimised tile, its in-place box, its tab and its minimised tab), and they must then
+        draw as 3.1.
       - Kinds under B12's mask: B11's left-tab padding and B2's tab text colour both lie inside a
         folder tab, which B12 masks, so their restores can't change a compared pixel. They stay (they
         put 3.1's look back where it was), and B12's own proof covers that area: with B12 off, the
         proof fails on those tabs. B11 is proved through the open folders' bars (with it off, the
         proof fails there).
     - Not a picture: a v2 group with a hex text colour is refused by 3.1.0 and the candidate alike,
-      for the same reason. Only the lead words ("Not imported: …", 7b7fb770) and the candidate's
-      ending ". Nothing was imported." (63ba5b2e, Task 151; owner 2026-11-26 "yes") are 3.2's own:
-      the ending is required of the candidate and taken off before the reasons are compared.
+      each with a 400 and nothing changed. 3.1.0 says, in its own words ("Import refused — dashboard
+      "V2 home" did not convert cleanly: …"), which group and colour. The candidate refuses it as an
+      import that fails HOPS's own check of the converted dashboards: "Couldn't import the file, nothing
+      was changed: HOPS's own check of the converted dashboards found a problem HOPS can't put right.
+      This is a fault in HOPS, not in your file: please report it in About HOPS (the ⓘ in the top bar,
+      or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next
+      restarts." Settings › Logs then holds that refusal once, naming the same group and its colour
+      (`"v2-g-third-b": textColor is "#fde68a"`), as 3.1.0's refusal does.
     - B4 is judged by `b4.ts`: pure code, fed the drawn rectangles, the two captures' pixels and the
       folders as the page was **served** them (`applyServed`, the same function the route that
       serves the page uses, each build in its own form). Its unit test is `frontend/src/lib/layout/upgradeB4.test.ts`
