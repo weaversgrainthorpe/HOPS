@@ -1599,21 +1599,16 @@ async function b3Restore(base: Places): Promise<{ places: Places; items: Accepte
 }
 
 /**
- * The items in the candidate's stored config that an accepted rule changes, and the stylesheet that
- * puts 3.1.0's colours back on exactly those items (selectors by node / tab id, never broader).
+ * The items in the candidate's stored config (its wire form, as it serves it) that an accepted rule changes, and the
+ * stylesheet that puts 3.1.0's colours back on exactly those items (selectors by node / tab id, never broader).
  */
 async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
-	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
+	const { form, dashboards } = await readServed();
+	if (form !== 'wire') throw new Error(`the accepted items are read from the candidate, not ${running?.which}`);
 	const css: string[] = [];
 	const items: Accepted[] = [];
-	for (const d of cfg.dashboards ?? []) {
-		if (!compared(d)) continue;
-		let tabs = d.tabs;
-		if (!tabs) {
-			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
-			tabs = full.tabs ?? full.dashboard?.tabs;
-		}
-		if (!Array.isArray(tabs)) throw new Error(`dashboard ${d.id}: no tabs readable`);
+	for (const d of dashboards) {
+		const tabs = d.tabs;
 		for (const t of tabs) {
 			const where = `${d.path}|${t.name}`;
 			const tc = ruleChange(t.color, t.textColor);
@@ -1626,16 +1621,18 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 			const walk = (nodes: any[], textSetAbove: boolean, top: boolean, shut: boolean) => {
 				for (const n of nodes ?? []) {
 					if (n?.kind === 'folder') {
-						const open = n.display !== 'collapsed';
-						if (top && open && !hasTab(n.shape)) {
+						// Its folder part: open, shape, tabPosition and items (its colour and text colour are the item's own).
+						const f = n.folder ?? {};
+						const open = f.open === true;
+						if (top && open && !hasTab(f.shape)) {
 							items.push({ where, rule: 'B11', item: `folder "${n.name}" (${n.id}): its bar keeps the tick box's room (13 px) before its icon and name`, expect: { kind: 'flatBar', id: n.id } });
 							const bar = `.folder.open[data-node-id=${q(n.id)}]>.folder-header.flat`;
 							css.push(`${bar}{--tick-spacer:0px !important}`, `${bar}::before{display:none !important}`);
-						} else if (top && open && tabPositionOf(n.tabPosition) === 'left') {
+						} else if (top && open && tabPositionOf(f.tabPosition) === 'left') {
 							items.push({ where, rule: 'B11', item: `folder "${n.name}" (${n.id}): its left tab starts its name clear of the tick box`, expect: { kind: 'leftTab', id: n.id } });
 							css.push(`.folder.open[data-node-id=${q(n.id)}]>.folder-header>.shape-tab{padding-left:0.6rem !important}`);
 						}
-						const outline = n.shape === 'folder-outline';
+						const outline = f.shape === 'folder-outline';
 						const own = [`.folder.open[data-node-id=${q(n.id)}]`, `.folder-slot[data-node-id=${q(n.id)}]>.folder-collapsed-tile`, `[data-nested-folder=${q(n.id)}]`];
 						const rgb = parseHex31(n.color);
 						// A coloured (non-outlined) folder: 3.2's colours (the app's own deriveFolderColours,
@@ -1669,17 +1666,19 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 						}
 						// Does this folder set the text its contents sit in (3.1: a colour, or an explicit choice)?
 						const sets = textSetAbove || (!outline && !!rgb) || n.textColor === 'light' || n.textColor === 'dark';
-						walk(n.content?.children, sets, false, shut || !open);
-					} else if (n?.kind === 'tile') {
-						if (n.type === 'note' && noteShapeOf(n.shape) === 'plain' && !shut) {
+						walk(f.items, sets, false, shut || !open);
+					} else if (n?.kind === 'link' || n?.kind === 'note' || n?.kind === 'script') {
+						// A tile: a note's shape is its note part's; a note shows its one icon when it has one.
+						const note = n.kind === 'note';
+						if (note && noteShapeOf(n.note?.shape) === 'plain' && !shut) {
 							items.push({ where, rule: 'B13', item: `note tile "${n.name}" (${n.id}): Rounded, its corner --rounded-radius (8 px), 3.1's 0.75rem`, expect: { kind: 'note', id: n.id } });
 							css.push(`[data-node-id=${q(n.id)}] .entry-note:not(.shaped-note){border-radius:0.75rem !important}`);
 						}
-						if (n.type === 'note' && typeof n.description === 'string' && n.description.trim() && !n.icon && !n.iconUrl && !isWideNote(n) && !shut) {
+						if (note && typeof n.description === 'string' && n.description.trim() && !n.icon && !isWideNote(n) && !shut) {
 							items.push({ where, rule: 'B14', item: `note tile "${n.name}" (${n.id}): square, with body text: More… where a small tile drops its body (3.1 said nothing)`, expect: { kind: 'noteMore', id: n.id } });
 							css.push(`[data-node-id=${q(n.id)}] .note-more{display:none !important}`);
 						}
-						if (n.type === 'note' && typeof n.description === 'string' && n.description.trim()) {
+						if (note && typeof n.description === 'string' && n.description.trim()) {
 							items.push({ where, rule: 'B10', item: `note tile "${n.name}" (${n.id}): its text at --font-small (0.875rem), 3.1's 0.9rem`, expect: { kind: 'placed', id: n.id } });
 							css.push(`[data-node-id=${q(n.id)}] .note-body{font-size:0.9rem !important}`);
 						}
@@ -1689,10 +1688,13 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 							css.push(`[data-node-id=${q(n.id)}] .entry.custom-color{--tile-text:${ch.oldText} !important}`,
 								`[data-node-id=${q(n.id)}] .entry.custom-color>.entry-bg{background-color:${ch.stored} !important}`);
 						}
+					} else {
+						// Never passed over quietly: an item this proof can't judge fails it.
+						throw new Error(`${where}: the candidate serves an item of a kind the proof doesn't know: ${JSON.stringify(n?.kind)} (${n?.id})`);
 					}
 				}
 			};
-			walk(t.root?.children, false, true, false);
+			walk(tabItems(form, t), false, true, false);
 		}
 	}
 	return { css: css.join('\n'), items };
@@ -1999,48 +2001,43 @@ test('a 3.1.0 backup restores in the candidate through the Restore dialog, with 
 	result(`restore of 3.1.0's own backup ${name31}: restored through the dialog, new password signs in, ${upgraded.length} dashboards as upgraded`);
 });
 
-/** The compared dashboards with their whole trees, as stored, in listTabs' order (by path). */
-async function comparedTrees(): Promise<any[]> {
-	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
-	const out: any[] = [];
-	for (const d of cfg.dashboards ?? []) {
-		if (!compared(d)) continue;
-		let tabs = d.tabs;
-		if (!tabs) {
-			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
-			tabs = full.tabs ?? full.dashboard?.tabs;
-		}
-		out.push({ id: d.id, name: d.name, path: d.path, tabs: [...(tabs ?? [])].sort((a: any, b: any) => a.order - b.order) });
-	}
-	return out.sort((a, b) => a.path.localeCompare(b.path));
+/** A compared dashboard's whole tree as the running build serves it, and the form it is in (readServed). */
+type Tree = { id: string; name: string; path: string; tabs: any[]; form: Form };
+/** The compared dashboards with their whole trees, as stored, in listTabs' order (by path), tabs as the page draws them. */
+async function comparedTrees(): Promise<Tree[]> {
+	const { form, dashboards } = await readServed();
+	return dashboards.map((d) => ({ id: d.id, name: d.name, path: d.path, tabs: d.tabs, form }));
 }
 
 /**
- * An import renames an id that clashes with one the build already has (Task 97: 3.1.0's fresh install has its old
- * Sample, so its import of the 3.1 Sample stores "sample-fa-1"; the candidate's fresh install has the 3.2 Sample
- * instead, so it keeps "sample-fa"). The same imported item is then drawn under a different id in each build.
+ * An import renames an id that clashes with one the build already has (Task 97: 3.1.0's fresh install had its old
+ * Sample, so its import of the 3.1 Sample stored "sample-fa-1", where the candidate kept "sample-fa"; importAndShoot now
+ * deletes 3.1.0's own dashboards first, so a clash is left only where an import itself brings one). The same imported
+ * item is then drawn under a different id in each build.
  * Pair the two builds' imported dashboards node by node — same path, tab names, tree position, kind and name, or
  * the test fails naming the mismatch — and rename the baseline's ids in its captures' boxes to the candidate's.
  * Nothing else is touched: every pixel is still compared.
  */
-function alignIds(base: { shots: Shot[]; trees?: any[] }, cand: { trees?: any[] }, label: string): void {
+function alignIds(base: { shots: Shot[]; trees?: Tree[] }, cand: { trees?: Tree[] }, label: string): void {
 	const a = base.trees ?? [], b = cand.trees ?? [];
 	const map = new Map<string, string>();
 	const problems: string[] = [];
 	expect(a.map((d) => d.path), `${label}: the same imported dashboards`).toEqual(b.map((d) => d.path));
-	const walk = (x: any[], y: any[], where: string) => {
+	// Each side in its own form (3.1.0's layout document, the candidate's wire form): kinds in the candidate's words.
+	const walk = (fx: Form, x: any[], fy: Form, y: any[], where: string) => {
 		if (x.length !== y.length) { problems.push(`${where}: ${x.length} vs ${y.length} items`); return; }
 		x.forEach((n, i) => {
 			const m = y[i];
-			if (n.kind !== m.kind || (n.name ?? '') !== (m.name ?? '')) { problems.push(`${where}[${i}]: ${n.kind} "${n.name}" vs ${m.kind} "${m.name}"`); return; }
+			const kn = kindOf(fx, n), km = kindOf(fy, m);
+			if (kn !== km || (n.name ?? '') !== (m.name ?? '')) { problems.push(`${where}[${i}]: ${kn} "${n.name}" vs ${km} "${m.name}"`); return; }
 			if (n.id !== m.id) map.set(n.id, m.id);
-			walk(n.content?.children ?? [], m.content?.children ?? [], `${where}[${i}] "${n.name}"`);
+			walk(fx, folderItems(fx, n), fy, folderItems(fy, m), `${where}[${i}] "${n.name}"`);
 		});
 	};
 	a.forEach((d, i) => {
 		const e = b[i];
 		expect(d.tabs.map((t: any) => t.name), `${label}: ${d.path} has the same tabs`).toEqual(e.tabs.map((t: any) => t.name));
-		d.tabs.forEach((t: any, j: number) => walk(t.root?.children ?? [], e.tabs[j].root?.children ?? [], `${d.path}|${t.name}`));
+		d.tabs.forEach((t: any, j: number) => walk(d.form, tabItems(d.form, t), e.form, tabItems(e.form, e.tabs[j]), `${d.path}|${t.name}`));
 	});
 	expect(problems, `${label}: both builds stored the same imported tree`).toEqual([]);
 	if (!map.size) return;
@@ -2069,6 +2066,16 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	if (which === 'new') await expectSampleAddedOnce(api, `${label}, a fresh candidate`, false);
 	const own = ((await (await api.call('GET', '/api/config')).json()) as any).dashboards ?? [];
 	skipIds = new Set(own.map((d: any) => d.id as string));
+	if (which === '3.1.0') {
+		// 3.1.0's fresh install has its old Sample at /sample; the candidate's has the 3.2 pair at /sample-3-2 and
+		// /admin-tools-3-2 (R3.6c). An imported Sample (3.x's, 2.2.1's) would then clash in 3.1.0 only, which stores it
+		// as "Sample (Imported)" at /sample-1, while the candidate keeps /sample: the same imported dashboard at two
+		// addresses. 3.1.0's own dashboards are never compared, so they are deleted first (its own DELETE, at their
+		// revisions): both builds then import into addresses and ids nothing else holds.
+		for (const d of own) await api.ok('DELETE', `/api/dashboards/${encodeURIComponent(d.id)}?revision=${d.revision}`);
+		const left = ((await (await api.call('GET', '/api/config')).json()) as any).dashboards ?? [];
+		expect(left.map((d: any) => d.id), `${label}: 3.1.0's own dashboards are deleted before its import`).toEqual([]);
+	}
 	const body = await importOk(api, file, which === 'new');
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
 	const accepted = which === 'new' ? await acceptedRestore() : undefined;
@@ -2085,7 +2092,7 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	const places = which === '3.1.0' ? await tabPlaces() : undefined;
 	// The imported dashboards as stored (for alignIds: an import renames ids that clash with the build's own).
 	const trees = await comparedTrees();
-	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places; saved?: Map<string, ServedFolder>; trees?: any[] } = { places, trees };
+	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places; saved?: Map<string, ServedFolder>; trees?: Tree[] } = { places, trees };
 	if (accepted) {
 		// B4's saved sizes: what the restored pass is served (the same `served` sizes and B3 placements).
 		extra = { trees, accepted, saved: await servedBoxes(served, b3!.places), restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
