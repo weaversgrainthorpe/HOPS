@@ -380,10 +380,10 @@ func TrustedProxies(ctx context.Context, db *sql.DB) ([]string, error) {
 		return nil, err
 	}
 	slices.SortFunc(list, func(a, b string) int {
-		pa, errA := netip.ParsePrefix(a)
-		pb, errB := netip.ParsePrefix(b)
-		if errA != nil || errB != nil { // not written by SetTrustedProxies: kept, in text order, last
-			return cmp.Or(cmp.Compare(boolInt(errA != nil), boolInt(errB != nil)), strings.Compare(a, b))
+		pa, okA := settings.ProxyRange(a)
+		pb, okB := settings.ProxyRange(b)
+		if !okA || !okB { // not written by SetTrustedProxies: kept, in text order, last
+			return cmp.Or(cmp.Compare(boolInt(!okA), boolInt(!okB)), strings.Compare(a, b))
 		}
 		return cmp.Or(pa.Addr().Compare(pb.Addr()), cmp.Compare(pa.Bits(), pb.Bits()), strings.Compare(a, b))
 	})
@@ -407,9 +407,9 @@ func SetTrustedProxies(ctx context.Context, db *sql.DB, cidrs []string) error {
 	// 192.0.2.5/24) is the same network: refused, naming the second spelling. Each is kept as typed.
 	seen := map[netip.Prefix]string{}
 	for _, c := range cidrs {
-		p, err := netip.ParsePrefix(c)
-		if err != nil {
-			return failure(settingFault, "trusted proxy "+c+" passed its check but isn't a range", err)
+		p, ok := settings.ProxyRange(c)
+		if !ok {
+			return failure(settingFault, "trusted proxy "+c+" passed its check but isn't a range", errFaultInHOPS)
 		}
 		p = p.Masked()
 		if first, ok := seen[p]; ok {

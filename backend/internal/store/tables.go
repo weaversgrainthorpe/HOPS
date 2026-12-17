@@ -422,7 +422,7 @@ func tileStatusTable() Table {
 }
 
 func trustedProxiesTable() Table {
-	return Table{Name: "trusted_proxies", Cols: []Col{noted(length("cidr", "TEXT PRIMARY KEY", 3, 49),
+	return Table{Name: "trusted_proxies", Cols: []Col{noted(length("cidr", "TEXT PRIMARY KEY", settings.ProxyRangeMinChars, settings.ProxyRangeMaxChars),
 		"only its length here: the setting checks each range before the list is saved")}}
 }
 

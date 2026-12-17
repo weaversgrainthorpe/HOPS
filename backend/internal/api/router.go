@@ -439,18 +439,22 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	return r, r.securityHeadersMiddleware(r.corsMiddleware(r.recoverMiddleware(r.loggingMiddleware(gzipMiddleware(r.gate(r.mux))))))
 }
 
-// parseTrustedProxyCIDRs converts validated CIDR strings into IPNets. The
-// settings service has already rejected malformed entries via its validator,
-// so ParseCIDR is not expected to fail here.
 // ParseTrustedProxies is parseTrustedProxyCIDRs, for the safe-mode page's sign-in (main.go).
 func ParseTrustedProxies(cidrs []string) []*net.IPNet { return parseTrustedProxyCIDRs(cidrs) }
 
+// parseTrustedProxyCIDRs reads the kept trusted proxies by the one rule (settings.ProxyRange), which
+// every entry passed before it was kept; one that somehow doesn't is trusted for nothing, and said in
+// the log.
 func parseTrustedProxyCIDRs(cidrs []string) []*net.IPNet {
 	var out []*net.IPNet
 	for _, cidr := range cidrs {
-		if _, network, err := net.ParseCIDR(cidr); err == nil {
-			out = append(out, network)
+		p, ok := settings.ProxyRange(cidr)
+		if !ok {
+			slog.Error("a kept trusted proxy isn't an address with a range; it is not trusted", "component", "api", "entry", cidr)
+			continue
 		}
+		p = p.Masked()
+		out = append(out, &net.IPNet{IP: net.IP(p.Addr().AsSlice()), Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen())})
 	}
 	return out
 }

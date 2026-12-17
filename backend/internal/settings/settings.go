@@ -16,7 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -490,10 +490,28 @@ func validate(def Definition, value string) error {
 	return nil
 }
 
-// checkCIDRs is the one check of a list of trusted proxy addresses: each an address with a range.
+// The shortest and longest a trusted proxy entry can be, in characters, as typed (the longest range
+// written in full, ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255/128, is 49). The trusted_proxies
+// table holds the same bounds.
+const (
+	ProxyRangeMinChars = 3
+	ProxyRangeMaxChars = 49
+)
+
+// ProxyRange is the one rule for a trusted proxy entry, for the settings page, the upgrade and the
+// running HOPS alike: an address with a range, within the bounds above. false: it isn't one.
+func ProxyRange(cidr string) (netip.Prefix, bool) {
+	if len(cidr) < ProxyRangeMinChars || len(cidr) > ProxyRangeMaxChars {
+		return netip.Prefix{}, false
+	}
+	p, err := netip.ParsePrefix(cidr)
+	return p, err == nil
+}
+
+// checkCIDRs is the check of a list of trusted proxy addresses: each a ProxyRange.
 func checkCIDRs(list []string) error {
 	for _, cidr := range list {
-		if _, _, err := net.ParseCIDR(cidr); err != nil {
+		if _, ok := ProxyRange(cidr); !ok {
 			return fmt.Errorf("%q isn't an address with a range. Write it like 192.168.1.5/32 (one machine) or 172.17.0.0/16 (a network).", cidr)
 		}
 	}

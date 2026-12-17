@@ -227,8 +227,8 @@ func (c *oldConv) trustedProxies(old map[string]string) error {
 	seen := map[netip.Prefix]string{}
 	for _, cidr := range list {
 		cidr = strings.TrimSpace(cidr)
-		p, err := netip.ParsePrefix(cidr)
-		if err != nil || len(cidr) < 3 || len(cidr) > 49 {
+		p, ok := settings.ProxyRange(cidr)
+		if !ok {
 			c.note(Change{Kind: ChangeSettingDropped, Field: settings.KeyProxyTrustedCIDRs, Old: cidr, Reason: reasonUnreadable})
 			continue
 		}
