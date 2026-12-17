@@ -346,10 +346,6 @@ type statusCheckResult struct {
 	frame FrameVerdict
 }
 
-// isFailure: down and error start (or continue) the failing clock; "up"
-// clears it; anything else (unknown, checking) leaves it alone.
-func isFailure(status string) bool { return status == "down" || status == "error" }
-
 // entryBackoff tracks how many consecutive failures an entry has had
 // and when it's eligible to be re-probed (backoffWait: exponential, at most
 // MaxBackoff), so a service that stays down is checked less often.

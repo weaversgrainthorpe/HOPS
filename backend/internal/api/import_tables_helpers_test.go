@@ -77,33 +77,6 @@ func dashList(doc configdoc.Obj) []configdoc.Obj {
 	return out
 }
 
-// assertUniqueIDs fails on any duplicate id across dashboards, tabs, folders
-// and tiles, and runs the structural verifier.
-func assertUniqueIDs(t *testing.T, doc configdoc.Obj) {
-	t.Helper()
-	seen := map[string]bool{}
-	add := func(v any) {
-		id, _ := v.(string)
-		if id == "" || seen[id] {
-			t.Errorf("empty or duplicate id %q", id)
-		}
-		seen[id] = true
-	}
-	for _, d := range dashList(doc) {
-		add(d["id"])
-		for _, tb := range d["tabs"].([]any) {
-			add(tb.(configdoc.Obj)["id"])
-		}
-	}
-	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		add(n["id"])
-		return true
-	})
-	if err := configdoc.VerifyIDs(doc); err != nil {
-		t.Errorf("Verify: %v", err)
-	}
-}
-
 // v3ExportOf wraps a 3.x config in a 3.0/3.1 export's envelope ("hops-export"). Such a file at a layout no release
 // wrote (this HOPS's own included) is refused as a newer HOPS's (R22; Task 3.12 b9b): a test of an older file gives it
 // a 3.1 config (v31CfgOf, or as31 of one in this HOPS's layout); a test that only puts today's dashboards in imports

@@ -12,12 +12,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// inFolder strips n's placement: folder contents are an ordered list.
-func inFolder(n map[string]interface{}) map[string]interface{} {
-	delete(n, "placement")
-	return n
-}
-
 // tileJSON is a Small (2×2) tab-level tile in slot x, y (slots are 2×2 cells
 // of the 48-column grid, so slot x, y sits at cell 2x, 2y).
 func tileJSON(id string, x, y int) map[string]interface{} {
@@ -268,18 +262,6 @@ func TestOrderDashboards(t *testing.T) {
 	if currentRev(t, c, "d1") != revBefore {
 		t.Fatal("order bumped a content revision")
 	}
-}
-
-// findNode lists the nodes with id in dashboard d.
-func findNode(d configdoc.Obj, id string) []configdoc.Obj {
-	var out []configdoc.Obj
-	configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-		if n["id"] == id {
-			out = append(out, n)
-		}
-		return true
-	})
-	return out
 }
 
 // Route classification: every new route is protected (auth + CSRF) and the

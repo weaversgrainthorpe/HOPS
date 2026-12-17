@@ -1811,16 +1811,8 @@ func uint32ToIP(n uint32) net.IP {
 	return net.IPv4(byte(n>>24), byte(n>>16), byte(n>>8), byte(n)) // #nosec G115 -- value bounded by construction or masked/shifted to one byte (parsing/encoding), no overflow possible
 }
 
-// newID returns a 16-hex-character random identifier. Not a UUID — just
-// enough entropy that collisions are astronomically unlikely for our
-// per-server scale.
-func newID() string {
-	return NewID()
-}
-
-// NewID is the exported variant of newID — the API package calls it to
-// generate scan IDs before persisting them so the response includes the
-// new ID without a round-trip.
+// NewID returns a 16-hex-character random identifier (not a UUID; enough for one server). The API package calls
+// it to make a scan's id before saving it, so the response carries the new id without a round-trip.
 func NewID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])

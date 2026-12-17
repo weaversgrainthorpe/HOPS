@@ -101,23 +101,6 @@ const (
 	reasonZoneUnknown       = "zone-unknown"
 )
 
-// listWords names a list as the admin knows it.
-func listWords(list string) string {
-	switch list {
-	case "icons":
-		return "Your icons"
-	case "backgrounds":
-		return "Your backgrounds"
-	case IconCategories:
-		return "The icon category"
-	case BackgroundCategories:
-		return "The background category"
-	case "detectors":
-		return "The detector"
-	}
-	return "Your pictures"
-}
-
 // removalWhyBrackets is why, in brackets after "HOPS couldn't copy it"; nothing when the reason says no more.
 func removalWhyBrackets(reason string) string { return removalWhyBracketsOf(reason, some{1}) }
 
@@ -151,16 +134,6 @@ func removalWhyOf(reason string, s some) string {
 		return refusedWords
 	}
 	return "HOPS couldn't copy " + s.it()
-}
-
-// removalBracket is why a picture couldn't be copied, in brackets, after "HOPS couldn't copy it"; nothing when
-// there is no more to say than that (one wording for the lists and the dashboards, batch-2 review W3).
-func removalBracket(reason string) string {
-	why := removalWhy(reason)
-	if why == removalWhy(removalOther) {
-		return ""
-	}
-	return " (" + why + ")"
 }
 
 // removedPicturesPlace keeps each picture from a website HOPS couldn't copy: its old address, why, where it was used.

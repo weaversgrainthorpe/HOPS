@@ -35,15 +35,6 @@ func checkNote(text string) Note { return Note{Text: text} }
 // nothingNote is a note that needs nothing from the admin: its words end "Nothing to do." and it is flagged so.
 func nothingNote(text string) Note { return Note{Text: text + " " + nothingToDo, NothingToDo: true} }
 
-// checkNotes are lines that each ask something of the admin.
-func checkNotes(texts []string) []Note {
-	out := make([]Note, 0, len(texts))
-	for _, t := range texts {
-		out = append(out, checkNote(t))
-	}
-	return out
-}
-
 // genericIcon is the placeholder for a tile with no usable icon; the import's icon matching
 // replaces it with one matched by the tile's name where it can.
 const genericIcon = "mdi:application"

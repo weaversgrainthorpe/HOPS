@@ -272,17 +272,6 @@ func (r oldRow) yes(col string) bool {
 	return s == "true" || s == "t"
 }
 
-// bytes is a column as bytes (a text reads as its bytes).
-func (r oldRow) bytes(col string) []byte {
-	switch v := r[col].(type) {
-	case []byte:
-		return v
-	case string:
-		return []byte(v)
-	}
-	return nil
-}
-
 // OldConverted is what Write did.
 type OldConverted struct {
 	// Changes is every change made, as facts (the upgrade's listing, design §5.3).

@@ -17,29 +17,6 @@ import (
 // refused naming both versions. v2, Homer, Dashy and Heimdall imports go
 // through the v2→v3 converter and come out in the current form.
 
-// assertCurrentDashboard checks d is in the current layout form: it verifies, and
-// every folder child is placement-free in an ordered list.
-func assertCurrentDashboard(t *testing.T, d configdoc.Obj) {
-	t.Helper()
-	if err := configdoc.VerifyDashboard(d); err != nil {
-		t.Fatalf("dashboard %v is not in the current layout form: %v", d["id"], err)
-	}
-	for _, k := range []string{"defaultLayout"} {
-		if _, has := d[k]; has {
-			t.Errorf("dashboard %v has %q", d["id"], k)
-		}
-	}
-	configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
-		if _, placed := n["placement"]; placed == (len(path) > 0) {
-			t.Errorf("node %v at depth %d: placement present=%v", n["id"], len(path), placed)
-		}
-		if n["kind"] == "folder" && (n["size"] == nil || n["contentSize"] == nil) {
-			t.Errorf("folder %v lacks size/contentSize", n["id"])
-		}
-		return true
-	})
-}
-
 // The tables' wire form has one format number (store.ReadFormat), in place of the old document's layoutVersion: a
 // dashboard PUT or Save as new from a page that sends another form, or none (a page loaded before HOPS was
 // updated), is refused with a 409 saying HOPS was updated and to reload the page; nothing changes and no backup is

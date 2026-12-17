@@ -307,8 +307,6 @@ func space(s string) string {
 	return " " + s
 }
 
-func of(s string) string { return space(prefixed("of ", quotedOrNone(s))) }
-
 func as(s string) string { return space(prefixed("as ", quotedOrNone(s))) }
 
 func prefixed(p, s string) string {

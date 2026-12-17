@@ -1220,34 +1220,6 @@ func showsNow(c Change) string {
 // noteHides are the reasons a note's own shape hides a value.
 var noteHides = map[string]bool{reasonPinnedOnly: true, reasonTapedOnly: true, reasonBubbleOnly: true, reasonStickyOnly: true}
 
-// sizeWords words most-per-page columns and rows ("2 across, none down") or a width and height, stored
-// as data; "" for any other value.
-func sizeWords(v any) string {
-	if sv, ok := v.(shownValue); ok && sv.kind == valueKindSize {
-		return sv.text // stored as its words (upgrade_changes)
-	}
-	m, ok := v.(map[string]any)
-	if !ok {
-		return ""
-	}
-	n := func(k string) string {
-		switch x := m[k].(type) {
-		case int:
-			return strconv.Itoa(x)
-		case float64:
-			return strconv.FormatFloat(x, 'f', -1, 64)
-		}
-		return "none"
-	}
-	if _, cols := m["cols"]; cols {
-		return n("cols") + " across, " + n("rows") + " down"
-	}
-	if _, w := m["w"]; w {
-		return n("w") + " wide, " + n("h") + " high"
-	}
-	return ""
-}
-
 // refShort is a picture reference as the words can show it: a picture's own data never (only "a
 // picture kept inside the data"), anything else shortened.
 func refShort(s string) string {
