@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, setSetting, seedDashboard } from '../helpers';
+import { getCsrfToken, setSetting, settingNow, putSettingBack, seedDashboard, type SettingWas } from '../helpers';
 import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 
 // The upload limits read plainly,
@@ -27,6 +27,16 @@ async function rowFor(page: Page, label: string) {
 }
 
 test.describe('upload limits in the settings page', () => {
+	// What a test saves on the page is put back exactly as it was afterwards (nothing saved stays nothing saved).
+	let importWas: SettingWas | null = null;
+	test.beforeEach(async ({ page }) => {
+		importWas = await settingNow(page, KEYS.import);
+	});
+	test.afterEach(async ({ page }) => {
+		if (importWas) await putSettingBack(page, importWas);
+		importWas = null;
+	});
+
 	test('each limit is labelled plainly and shown in MB, with no "min"', async ({ page }) => {
 		await page.goto('/settings/global');
 		await expect(page.getByRole('heading', { name: 'Uploads', level: 3 })).toBeVisible();
@@ -101,14 +111,11 @@ test.describe('upload limits in the settings page', () => {
 });
 
 test.describe('oversize uploads are refused with a message naming the limit and the size', () => {
-	const restore: [string, string][] = [];
+	const restore: SettingWas[] = [];
 	let made: string | null = null;
 
 	test.afterEach(async ({ page, context }) => {
-		while (restore.length) {
-			const [k, v] = restore.pop()!;
-			await setSetting(page, k, v);
-		}
+		while (restore.length) await putSettingBack(page, restore.pop()!);
 		if (made) {
 			const id = made;
 			made = null;
@@ -122,7 +129,7 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 	});
 
 	async function limitTo1MB(page: Page, key: string) {
-		restore.push([key, await setSetting(page, key, String(MB))]);
+		restore.push(await setSetting(page, key, String(MB)));
 	}
 
 	const big = (name: string, mimeType: string) => ({ name, mimeType, buffer: Buffer.alloc(Math.round(1.5 * MB), 0x20) });

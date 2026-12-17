@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { getCsrfToken, setSetting } from '../helpers';
+import { getCsrfToken, setSetting, putSettingBack, type SettingWas } from '../helpers';
 
 // Settings page round-trip. The bug class is "changing a setting on
 // the UI saves something different to what's persisted (or doesn't
@@ -35,13 +35,13 @@ test('settings page loads and shows all expected groups', async ({ page }) => {
 // (which runs even when the test fails midway): later specs share this server, and a raised
 // login limit would hide api/boundaries' rate-limit check.
 const KEY = 'auth.login_rate_limit_per_min';
-let restoreTo: string | null = null;
+let restoreTo: SettingWas | null = null;
 
 test.afterEach(async ({ page }) => {
   if (restoreTo === null) return;
   const v = restoreTo;
   restoreTo = null;
-  await setSetting(page, KEY, v);
+  await putSettingBack(page, v);
 });
 
 test('updating a setting via API is reflected on the settings page', async ({ page, request }) => {

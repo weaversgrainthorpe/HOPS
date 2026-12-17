@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting, storeFolderBox } from '../helpers';
+import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting, putSettingBack, storeFolderBox } from '../helpers';
 import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // In a real browser: Settings › Dashboards › Blocked status checks lists the tiles that are On but
@@ -64,7 +64,7 @@ test.describe('Blocked status checks page', () => {
       await expect(page).toHaveURL(new RegExp(`${f.path}$`));
       await expect(page.locator(`[data-node-id="${f.id('in')}"]`)).toBeVisible();
     } finally {
-      await setSetting(page, 'status.checks_enabled', before);
+      await putSettingBack(page, before);
       await deleteDashboardsNamed(page, names);
     }
   });
@@ -80,7 +80,7 @@ test.describe('Blocked status checks page', () => {
       await expect(section.getByTestId('bsc-row')).toHaveCount(0);
       await expect(section.getByRole('link')).toHaveAttribute('href', '/settings/global#status-checks');
     } finally {
-      await setSetting(page, 'status.checks_enabled', before);
+      await putSettingBack(page, before);
       await deleteDashboardsNamed(page, names);
     }
   });
@@ -112,7 +112,7 @@ test.describe('Blocked status checks page', () => {
       const deep = d.tabs[1].items.find((n) => n.id === f.id('deep'))!;
       expect([deep.placement?.w, deep.placement?.h]).toEqual([4, 4]);
     } finally {
-      await setSetting(page, 'status.checks_enabled', before);
+      await putSettingBack(page, before);
       await deleteDashboardsNamed(page, names);
     }
   });
@@ -137,7 +137,7 @@ test.describe('Blocked status checks page', () => {
       });
       expect(overflow.scroll).toBeLessThanOrEqual(overflow.client);
     } finally {
-      await setSetting(page, 'status.checks_enabled', before);
+      await putSettingBack(page, before);
       await deleteDashboardsNamed(page, names);
     }
   });

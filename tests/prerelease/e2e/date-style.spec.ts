@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { setSetting, visibleWidth } from '../helpers';
+import { setSetting, settingNow, putSettingBack, visibleWidth, type SettingWas } from '../helpers';
 
 // The "Date and time style" setting (Settings › Global settings › Look & motion, Task 71): every date
 // in HOPS follows it, in the HOPS time zone (Settings › Global settings › Time zone, tenet 13), never the
@@ -78,13 +78,18 @@ async function leaveAndComeBack(page: Page) {
 }
 
 test.describe('Date and time style', () => {
-	let zoneBefore = '';
+	// Later specs share this server: the style and the zone are put back exactly as they were (nothing saved stays
+	// nothing saved; the zone is the one the harness set, start-test-server.sh).
+	let styleBefore: SettingWas | null = null;
+	let zoneBefore: SettingWas | null = null;
 	test.beforeEach(async ({ page }) => {
+		styleBefore = await settingNow(page, KEY);
 		zoneBefore = await setSetting(page, TZ_KEY, ZONE);
 	});
 	test.afterEach(async ({ page }) => {
-		await setSetting(page, KEY, 'named'); // later specs share this server
-		await setSetting(page, TZ_KEY, zoneBefore); // the zone the harness set (start-test-server.sh)
+		if (styleBefore) await putSettingBack(page, styleBefore);
+		if (zoneBefore) await putSettingBack(page, zoneBefore);
+		styleBefore = zoneBefore = null;
 	});
 
 	test('the choice changes the dates on Settings › Backups, in the HOPS time zone', async ({ page }) => {
@@ -175,12 +180,16 @@ test.describe('Date and time style', () => {
 // never a city or a zone's name; Save, Discard and Reset to default work as on every row. At the 720 px editing
 // minimum it fits the settings column.
 test.describe('Time zone map', () => {
-	let zoneBefore = '';
+	let styleBefore: SettingWas | null = null;
+	let zoneBefore: SettingWas | null = null;
 	test.beforeEach(async ({ page }) => {
+		styleBefore = await settingNow(page, KEY);
 		zoneBefore = await setSetting(page, TZ_KEY, ZONE);
 	});
 	test.afterEach(async ({ page }) => {
-		await setSetting(page, TZ_KEY, zoneBefore);
+		if (styleBefore) await putSettingBack(page, styleBefore);
+		if (zoneBefore) await putSettingBack(page, zoneBefore);
+		styleBefore = zoneBefore = null;
 	});
 
 	/** The page point of a place (longitude, latitude) on the map: Mercator's, 80°N to 58°S, as the generator draws it. */

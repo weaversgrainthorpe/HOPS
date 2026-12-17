@@ -1,6 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import * as fs from 'node:fs';
-import { setSetting } from '../helpers';
+import { setSetting, putSettingBack, type SettingWas } from '../helpers';
 
 // Settings › Logs, in a REAL browser and server: the recent log lines, honest about what's missing
 // (the start of the buffer, dropped lines, levels never recorded, the filter), a failed fetch is a
@@ -16,10 +16,10 @@ async function openLogs(page: Page) {
 }
 
 test.describe('Settings › Logs', () => {
-	let levelBefore = '';
+	let levelBefore: SettingWas | null = null;
 	test.afterEach(async ({ page }) => {
-		if (levelBefore) await setSetting(page, 'log.level', levelBefore);
-		levelBefore = '';
+		if (levelBefore) await putSettingBack(page, levelBefore);
+		levelBefore = null;
 	});
 
 	test('the sidebar has Logs after Database (which follows Backups), and it opens the page', async ({ page }) => {
@@ -39,7 +39,7 @@ test.describe('Settings › Logs', () => {
 	test('lists real lines after an action, newest last, with the since line', async ({ page }) => {
 		// An action that logs: changing a setting logs "setting saved" with its key.
 		const before = await setSetting(page, 'discovery.max_parallel_probes', '63');
-		await setSetting(page, 'discovery.max_parallel_probes', before);
+		await putSettingBack(page, before);
 		await openLogs(page);
 		await expect(page.getByText(/^Showing lines since HOPS started at \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}\.$/)).toBeVisible();
 		const line = logList(page).locator('li', { hasText: 'setting saved' }).filter({ hasText: 'key=discovery.max_parallel_probes' });

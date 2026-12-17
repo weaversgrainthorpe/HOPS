@@ -1,12 +1,13 @@
 import { test, expect } from './fixtures';
-import { setSetting } from '../helpers';
+import { settingNow, putSettingBack } from '../helpers';
 
 // Optional idle sign-out (auth.session_idle_hours): off by default. Off is a tick box (stored 0); ticked,
 // an amount in hours or days (same selector as the dead-link threshold), stored in hours.
 const KEY = 'auth.session_idle_hours';
 
 test('idle sign-out: unticked (off) by default, tick it and save in days, untick to turn it off again', async ({ page }) => {
-  let before: string | null = null;
+  // Put back afterwards exactly as it was (nothing saved stays nothing saved), even after the last step's save of 0.
+  const before = await settingNow(page, KEY);
   try {
     await page.goto('/settings/global#sign-in-security');
     const tick = page.locator('#setting-auth\\.session_idle_hours');
@@ -22,7 +23,6 @@ test('idle sign-out: unticked (off) by default, tick it and save in days, untick
     await expect(amount).toHaveCount(0);
     await expect(unit).toHaveCount(0); // no amount, no unit: and never an "Off" unit choice
 
-    before = '0';
     await tick.check();
     await expect(amount, 'ticking it on offers 1 day').toHaveValue('1');
     await expect(unit, 'in days (24 hours)').toHaveValue('days');
@@ -51,8 +51,7 @@ test('idle sign-out: unticked (off) by default, tick it and save in days, untick
     expect(await stored()).toBe('0');
     await page.reload();
     await expect(tick).not.toBeChecked();
-    before = null;
   } finally {
-    if (before !== null) await setSetting(page, KEY, before);
+    await putSettingBack(page, before);
   }
 });

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCsrfToken, setSetting } from '../helpers';
+import { getCsrfToken, settingNow, putSettingBack, type SettingWas } from '../helpers';
 
 // Backup retention and the backups additions, in a REAL browser and server:
 // - Number of backups kept works (Settings › Global settings › Backups, Task 172), the Backups page says what is kept,
@@ -40,15 +40,15 @@ async function makeAutomaticBackups(page: Page, context: BrowserContext, n: numb
 }
 
 test.describe('backups: retention, download, upload', () => {
-	let keepBefore = '';
+	let keepBefore: SettingWas | null = null;
 
 	test.afterEach(async ({ page }) => {
-		if (keepBefore) await setSetting(page, 'backup.count', keepBefore);
-		keepBefore = '';
+		if (keepBefore) await putSettingBack(page, keepBefore);
+		keepBefore = null;
 	});
 
 	test('Number of backups kept works: the page says so, and Clean up now previews before deleting', async ({ page, context }) => {
-		keepBefore = String((await list(page)).retention.count);
+		keepBefore = await settingNow(page, 'backup.count');
 		await makeAutomaticBackups(page, context, 8);
 
 		// Set it in Settings › Global settings › Backups, as the admin would.

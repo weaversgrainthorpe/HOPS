@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed, setSetting, leaveEditMode, seedDashboard } from '../helpers';
+import { getCsrfToken, deleteDashboardsNamed, setSetting, putSettingBack, leaveEditMode, seedDashboard } from '../helpers';
 import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // In a real browser: Locate arriving at a dashboard with edit mode on finds the tile once that
@@ -79,7 +79,7 @@ test.describe('Locate in edit mode', () => {
       await expectFound(page, f);
       await leaveEditMode(page);
     } finally {
-      await setSetting(page, 'status.checks_enabled', before);
+      await putSettingBack(page, before);
       await deleteDashboardsNamed(page, names);
     }
   });
@@ -95,7 +95,7 @@ test.describe('Locate in edit mode', () => {
       await expectFound(page, f);
       await leaveEditMode(page);
     } finally {
-      await setSetting(page, 'status.checks_enabled', before);
+      await putSettingBack(page, before);
       await deleteDashboardsNamed(page, names);
     }
   });

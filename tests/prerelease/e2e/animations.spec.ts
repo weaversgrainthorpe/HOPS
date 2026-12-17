@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, readDashboard, seedDashboard, seedShowcase, setSetting } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard, seedShowcase, setSetting, settingNow, putSettingBack, type SettingWas } from '../helpers';
 import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 import { recordWaapi, waapi, clearWaapi, waapiSettled, drawn, ran, reachedEnd, endedAtItsEnd, type WaapiRecord } from '../waapi';
 
@@ -50,8 +50,16 @@ async function setAnimations(page: Page, _context: BrowserContext, mode: Mode | 
   await setSetting(page, 'display.animations', value); // sends nothing when it is already so
 }
 
+// Animations is put back after each test exactly as it was before it (nothing saved stays nothing saved, never saved at
+// its default): later specs share this server.
+let animationsWas: SettingWas | null = null;
+test.beforeEach(async ({ page }) => {
+  animationsWas = await settingNow(page, 'display.animations');
+});
+
 test.afterEach(async ({ page, context }) => {
-  await setAnimations(page, context, 'on'); // the default, for every other spec
+  if (animationsWas) await putSettingBack(page, animationsWas);
+  animationsWas = null;
   while (made.length) {
     const id = made.pop()!;
     const cfg = await (await page.request.get('/api/config')).json();

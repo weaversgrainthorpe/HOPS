@@ -1,6 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import type { Locator } from '@playwright/test';
-import { getCsrfToken, signInDialog, openSettings, setSetting, closeContext, readDashboard, seedDashboard } from '../helpers';
+import { getCsrfToken, signInDialog, openSettings, setSetting, putSettingBack, closeContext, readDashboard, seedDashboard } from '../helpers';
 import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // "Add to HOPS": the bookmarklet on Settings › Dashboards, and the /add page it opens. The query
@@ -88,7 +88,7 @@ test('signed out: /add asks to sign in first, then shows the prefilled form', as
     await expect(f.getByTestId('icon-summary-text')).toHaveText('Default icon');
   } finally {
     await closeContext(ctx);
-    await setSetting(admin, 'auth.login_rate_limit_per_min', before);
+    await putSettingBack(admin, before);
   }
 });
 

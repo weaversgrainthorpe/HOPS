@@ -1,6 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import * as net from 'node:net';
-import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, setSetting, seedDashboard } from '../helpers';
+import { uniqueName, createDashboardViaUI, deleteDashboardsNamed, getCsrfToken, setSetting, putSettingBack, seedDashboard } from '../helpers';
 import type { Link } from '../../../frontend/src/lib/generated/wire';
 
 // SSH tile preset: Host / Port / User build an ssh:// link; clicking it opens the
@@ -132,6 +132,6 @@ test('status dot: a TCP connect to host:port shows Online while it listens (down
     await expect(page.locator(`[data-node-id="${f.tileId}"] .status-indicator`)).toHaveAttribute('title', /^Online/);
   } finally {
     await new Promise<void>((res) => server.close(() => res()));
-    await setSetting(page, 'status.checks_enabled', prev);
+    await putSettingBack(page, prev);
   }
 });

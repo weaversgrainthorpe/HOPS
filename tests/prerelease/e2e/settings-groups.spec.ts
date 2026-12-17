@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from './fixtures';
-import { getCsrfToken, setSetting } from '../helpers';
+import { getCsrfToken, setSetting, putSettingBack, type SettingWas } from '../helpers';
 
 // Global settings is one long
 // page in logical groups; the sidebar lists the groups under "Global settings" (phones: a chip row
@@ -181,16 +181,26 @@ test.describe('global settings groups', () => {
 });
 
 // Every setting is still editable and saved from the page (the regrouping kept per-key Save).
-interface Def { key: string; value: string; type: string; min?: number; max?: number; enum?: string[]; zeroOff?: boolean; list?: { value: string }[] }
+interface Def { key: string; value: string; type: string; chosen: boolean; min?: number; max?: number; enum?: string[]; zeroOff?: boolean; list?: { value: string }[] }
 const entries = (d: Def) => (d.list ?? []).map((e) => e.value);
+/** What a row holds, as the list says it: saved or not (chosen), its value, and a list's entries. */
+const held = (d: Def) => ({ key: d.key, chosen: d.chosen, value: d.value, list: entries(d) });
 
 test.describe('every global setting still saves', () => {
-  const restore: Array<[string, string | string[]]> = [];
+  // Each changed setting is put back exactly as it was: one nothing was saved for (not chosen) is reset to nothing
+  // saved, as Reset to default does (a saved value, even the default's, would be "Changed (default …)" from then
+  // on); a chosen one is saved at its value, a list as its list, the time zone as below.
+  const restore: Array<[string, string | string[] | SettingWas]> = [];
+  let before: Def[] = [];
   test.afterEach(async ({ page }) => {
     while (restore.length) {
       const [k, v] = restore.pop()!;
       if (typeof v === 'string') {
         await setSetting(page, k, v);
+        continue;
+      }
+      if (!Array.isArray(v)) {
+        await putSettingBack(page, v);
         continue;
       }
       // A list setting is saved as its whole list.
@@ -200,6 +210,12 @@ test.describe('every global setting still saves', () => {
       });
       expect(r.ok(), `restore ${k}: ${r.status()} ${await r.text()}`).toBeTruthy();
     }
+    // Every row is as it was: saved or not, its value and its entries.
+    if (before.length) {
+      const now: Def[] = (await (await page.request.get('/api/settings')).json()).settings;
+      expect(now.map(held), 'every setting is put back as it was').toEqual(before.map(held));
+      before = [];
+    }
   });
 
   test('each setting can be changed and saved on the page', async ({ page }) => {
@@ -207,6 +223,7 @@ test.describe('every global setting still saves', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const list: Def[] = (await (await page.request.get('/api/settings')).json()).settings;
     expect(list.length).toBeGreaterThan(0);
+    before = list;
     await open(page);
     // Advanced is collapsed until opened.
     await page.getByRole('button', { name: 'Show the 4 advanced settings' }).click();
@@ -295,7 +312,8 @@ test.describe('every global setting still saves', () => {
       }
       // A time zone nobody saved goes back to "nothing saved" (the computer's), not to the computer's name.
       if (wantList) restore.push([s.key, entries(s)]);
-      else restore.push([s.key, s.type === 'time_zone' && (s as Def & { fromComputer?: boolean }).fromComputer ? '' : s.value]);
+      else if (s.type === 'time_zone') restore.push([s.key, (s as Def & { fromComputer?: boolean }).fromComputer ? '' : s.value]);
+      else restore.push([s.key, { key: s.key, chosen: s.chosen, value: s.value }]);
       await row.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(row.getByRole('button', { name: 'Save', exact: true }), s.key).toBeDisabled();
       const after: Def[] = (await (await page.request.get('/api/settings')).json()).settings;

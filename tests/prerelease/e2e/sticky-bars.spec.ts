@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, setSetting, flourishesDone, seedDashboard } from '../helpers';
+import { getCsrfToken, setSetting, flourishesDone, seedDashboard, settingNow, putSettingBack, type SettingWas } from '../helpers';
 import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire';
 import * as path from 'node:path';
 
@@ -56,8 +56,16 @@ async function seedRecent(context: BrowserContext, f: Fixture) {
   );
 }
 
+// The setting is put back after each test exactly as it was before it (nothing saved stays nothing saved, never saved at
+// its default): later specs share this server.
+let keyWas: SettingWas | null = null;
+test.beforeEach(async ({ page }) => {
+  keyWas = await settingNow(page, KEY);
+});
+
 test.afterEach(async ({ page, context }) => {
-  await setSetting(page, KEY, 'true'); // the default: later specs share this server
+  if (keyWas) await putSettingBack(page, keyWas);
+  keyWas = null;
   if (!made) return;
   const id = made;
   made = null;

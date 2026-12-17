@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting, readsStatusOf, statusIn } from '../helpers';
+import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting, putSettingBack, readsStatusOf, statusIn } from '../helpers';
 import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // In a REAL browser: a tile's status check is On or Off, and a Disabled dashboard, tab or folder
@@ -45,7 +45,7 @@ async function withFixture(
   try {
     await body(await setup(page, context, names, dashboardGate));
   } finally {
-    await setSetting(page, 'status.checks_enabled', before);
+    await putSettingBack(page, before);
     await deleteDashboardsNamed(page, names);
   }
 }

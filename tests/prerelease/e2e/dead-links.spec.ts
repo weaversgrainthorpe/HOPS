@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, readDashboard, seedDashboard, setSetting } from '../helpers';
+import { getCsrfToken, readDashboard, seedDashboard, setSetting, settingNow, putSettingBack } from '../helpers';
 import type { Item as WireItem, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Dead-link report (Settings › Dashboards): tiles failing for longer than the set time, with where
@@ -322,18 +322,19 @@ test.describe('dead-link report', () => {
   });
 
   test('says so when status checks are off globally', async ({ page, context }) => {
-    await setSetting(page, 'status.checks_enabled', 'false');
+    const before = await setSetting(page, 'status.checks_enabled', 'false');
     try {
       await page.goto('/settings/dashboards/dead-links');
       const state = page.locator('[data-state="checks-off"]');
       await expect(state).toContainText('Status checks are turned off');
       await expect(state.getByRole('link', { name: /Global settings/ })).toHaveAttribute('href', '/settings/global#status-checks');
     } finally {
-      await setSetting(page, 'status.checks_enabled', 'true');
+      await putSettingBack(page, before);
     }
   });
 
   test('the threshold is set in days and stored in hours', async ({ page, context }) => {
+    const before = await settingNow(page, 'status.dead_after_hours');
     try {
       await page.goto('/settings/global#status-checks');
       const input = page.locator('#setting-status\\.dead_after_hours');
@@ -347,7 +348,7 @@ test.describe('dead-link report', () => {
       const list = await (await page.request.get('/api/settings')).json();
       expect(list.settings.find((s: { key: string }) => s.key === 'status.dead_after_hours').value).toBe('36');
     } finally {
-      await setSetting(page, 'status.dead_after_hours', '168');
+      await putSettingBack(page, before);
     }
   });
 });

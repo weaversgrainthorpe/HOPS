@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
-import { getCsrfToken, flourishesDone, login, longPress, readDashboard, seedDashboard, signInDialog, setSetting, closeContext } from '../helpers';
+import { getCsrfToken, flourishesDone, login, longPress, readDashboard, seedDashboard, signInDialog, setSetting, closeContext, putSettingBack, type SettingWas } from '../helpers';
 import readCases from '../../../backend/internal/api/testdata/read_cases.generated.json' with { type: 'json' };
 import type { Background, Dashboard as WireDashboard, Folder, Item as WireItem, Placement, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 import { ADMIN_TEST_PASSWORD } from '../constants';
@@ -60,7 +60,7 @@ test.afterEach(async ({ page, context }) => {
 // test makes sure it is raised and puts the stored value back afterwards. The test server starts
 // with it raised (start-test-server.sh), so neither sends anything unless a spec before changed it.
 const RATE_LIMIT_KEY = 'auth.login_rate_limit_per_min';
-let rateLimitBefore: string | null = null;
+let rateLimitBefore: SettingWas | null = null;
 test.beforeEach(async ({ page }) => {
   rateLimitBefore = await setSetting(page, RATE_LIMIT_KEY, '1000');
 });
@@ -68,7 +68,7 @@ test.afterEach(async ({ page }) => {
   if (rateLimitBefore === null) return;
   const v = rateLimitBefore;
   rateLimitBefore = null;
-  await setSetting(page, RATE_LIMIT_KEY, v);
+  await putSettingBack(page, v);
 });
 
 async function enterEdit(page: Page) {

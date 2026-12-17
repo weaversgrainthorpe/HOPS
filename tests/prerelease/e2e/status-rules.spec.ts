@@ -1,7 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting } from '../helpers';
+import { deleteDashboardsNamed, readDashboard, seedDashboard, setSetting, putSettingBack } from '../helpers';
 import type { Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // In a REAL browser: a tile's own status rules. "Page must contain" text that is absent makes the
@@ -80,7 +80,7 @@ test('page must contain: absent text is down with the reason; fixing it turns th
     await page.reload();
     await expect(page.locator(`[data-node-id="${tileId}"] .status-badge .status-indicator`)).toHaveAttribute('title', /Online/);
   } finally {
-    await setSetting(page, 'status.checks_enabled', before);
+    await putSettingBack(page, before);
     await deleteDashboardsNamed(page, [name]);
   }
 });

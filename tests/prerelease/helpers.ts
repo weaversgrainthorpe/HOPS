@@ -296,22 +296,48 @@ export async function login(page: Page, password = ADMIN_TEST_PASSWORD) {
   await expect(page.getByRole('heading', { name: 'Dashboards', level: 2 })).toBeVisible();
 }
 
-/**
- * Set a runtime setting through the API (shared session) and return its previous value, so the
- * caller can put it back. Fails loudly if the setting is missing or the write is refused.
- */
-export async function setSetting(page: Page, key: string, value: string): Promise<string> {
+/** A setting as Settings › Global settings has it: whether a value is saved for it (chosen) and the value in use. */
+export interface SettingWas { key: string; chosen: boolean; value: string }
+
+/** How a setting is now (to put it back afterwards with putSettingBack). */
+export async function settingNow(page: Page, key: string): Promise<SettingWas> {
   const list = await (await page.request.get('/api/settings')).json();
   const item = (list.settings || []).find((s: { key: string }) => s.key === key);
   expect(item, `setting ${key} exists`).toBeDefined();
+  return { key, chosen: Boolean(item.chosen), value: String(item.value) };
+}
+
+/**
+ * Set a runtime setting through the API (shared session) and return how it was, so the caller can
+ * put it back with putSettingBack. Fails loudly if the setting is missing or the write is refused.
+ */
+export async function setSetting(page: Page, key: string, value: string): Promise<SettingWas> {
+  const was = await settingNow(page, key);
   // Already so: nothing to change, so nothing is sent.
-  if (String(item.value) === value) return String(item.value);
+  if (was.value === value) return was;
   const r = await page.request.put(`/api/settings/${key}`, {
     headers: { 'X-CSRF-Token': await getCsrfToken(page.context()), 'Content-Type': 'application/json' },
     data: JSON.stringify({ value }),
   });
   expect(r.ok(), `set ${key}=${value}: ${r.status()} ${await r.text()}`).toBeTruthy();
-  return String(item.value);
+  return was;
+}
+
+/**
+ * Put a setting back exactly as setSetting found it. One nothing was saved for goes back to nothing saved, as Reset
+ * to default does (saving its value, even the default's, would leave it "Changed (default …)" for every later
+ * spec); one that was saved is saved at its value. Then the list must say both as they were.
+ */
+export async function putSettingBack(page: Page, was: SettingWas): Promise<void> {
+  if (was.chosen) {
+    await setSetting(page, was.key, was.value);
+  } else {
+    const r = await page.request.delete(`/api/settings/${was.key}`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) },
+    });
+    expect(r.ok(), `reset ${was.key} to nothing saved: ${r.status()} ${await r.text()}`).toBeTruthy();
+  }
+  expect(await settingNow(page, was.key), `${was.key} is put back as it was`).toEqual(was);
 }
 
 /**

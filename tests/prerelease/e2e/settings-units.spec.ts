@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { setSetting } from '../helpers';
+import { setSetting, settingNow, putSettingBack } from '../helpers';
 
 // Fixed units are static text after the box ("seconds", "sign-ins"), like the upload limits' "MB", not
 // in the label; big values in a bigger unit ("1 minute"); a setting where 0 means off is a tick box.
@@ -7,7 +7,7 @@ import { setSetting } from '../helpers';
 test('a fixed unit sits after its box, singular for 1, and the label no longer carries it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const KEY = 'http.read_timeout_seconds';
-  const before = String((await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value);
+  const before = await settingNow(page, KEY);
   try {
     // In Advanced: a deep link to it opens it.
     await page.goto('/settings/global#advanced');
@@ -37,7 +37,7 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
     await expect(rateRow.locator('.label-text')).toContainText('Failed sign-ins allowed per minute');
     await expect(rateRow.locator('.setting-unit')).toHaveText('sign-ins');
   } finally {
-    await setSetting(page, KEY, before);
+    await putSettingBack(page, before);
   }
 });
 
@@ -45,7 +45,7 @@ test('a 0-means-off setting is a tick box: untick saves 0, tick needs an amount 
   await page.setViewportSize({ width: 1280, height: 900 });
   // Task 172: the backup days setting is gone; Leave edit mode after is the 0-means-off setting with a fixed unit.
   const KEY = 'editmode.idle_timeout_minutes';
-  const before = String((await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value);
+  const before = await settingNow(page, KEY);
   const stored = async () =>
     (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value;
   try {
@@ -85,6 +85,6 @@ test('a 0-means-off setting is a tick box: untick saves 0, tick needs an amount 
     await page.reload();
     await expect(tick).not.toBeChecked();
   } finally {
-    await setSetting(page, KEY, before);
+    await putSettingBack(page, before);
   }
 });

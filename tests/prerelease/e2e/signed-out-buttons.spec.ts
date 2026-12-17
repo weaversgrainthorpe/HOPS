@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
-import { getCsrfToken, signInDialog, setSetting, uniqueName, closeContext } from '../helpers';
+import { getCsrfToken, signInDialog, setSetting, uniqueName, closeContext, settingNow, putSettingBack, type SettingWas } from '../helpers';
 
 // "Show the edit and Settings buttons when signed out" (Global settings › General): off, a viewer's
 // navbar has no pencil and no gear; signed in, both are back. The /settings address always asks for
@@ -61,8 +61,15 @@ async function setInGui(page: Page, on: boolean) {
 }
 
 test.describe('the signed-out buttons', () => {
+  // Put back after each test exactly as it was before it (nothing saved stays nothing saved, so the buttons show):
+  // later specs share this server and sign in from the pencil.
+  let keyWas: SettingWas | null = null;
+  test.beforeEach(async ({ page }) => {
+    keyWas = await settingNow(page, KEY);
+  });
   test.afterEach(async ({ page, context }) => {
-    await setSetting(page, KEY, 'true'); // later specs share this server and sign in from the pencil
+    if (keyWas) await putSettingBack(page, keyWas);
+    keyWas = null;
     await deleteMade(page, context);
   });
 
