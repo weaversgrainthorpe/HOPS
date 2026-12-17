@@ -9,10 +9,15 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/sqlitefile"
 )
 
 // The schema-shape guard (the data rework's fundamentals 4–6, design §2.0 and §7; scripts/check-tenets.sh
-// runs it, scripts/lib/tenet_guards.py reads the GUARD-* lines). On a fresh database made by Create:
+// runs it, scripts/lib/tenet_guards.py reads the GUARD-* lines). On the database a real fresh start makes (FreshInstall
+// on an empty hops.db in an empty data folder, opened as HOPS opens it: what cmd/hops's start runs for a new install),
+// every table it holds, whoever made it:
 //   - every table is STRICT (the database refuses a value of the wrong type);
 //   - every column ending _at is a moment: INTEGER, with no DEFAULT (HOPS's clock writes it, never SQL);
 //   - every choice column has its CHECK: each column the Go schema builds from a list carries exactly
@@ -30,7 +35,8 @@ import (
 // And no Go file of this package writes SQL that reads the database's clock (strftime, date('now'),
 // datetime('now'), julianday('now'), unixepoch('now'), CURRENT_TIMESTAMP/DATE/TIME).
 //
-// Phase 1.1 covers this package only; phase 3.12 widens it to the whole database.
+// Phase 3.12 widened it (the owner's approval, 2026-12-15) from the tables Create makes to every table a real fresh
+// start makes: a table made by any other code at a new install's start is "in the database but not in the Go schema".
 
 // choiceNamed is a TEXT column whose name says it holds one of a fixed set of values.
 var choiceNamed = regexp.MustCompile(`^(kind|state|reason|outcome|event|source|fit|transition|shape|size|pin|tape|tail|fold|` +
@@ -538,23 +544,44 @@ func TestGuardSchemaShape(t *testing.T) {
 	if got := sourceFindings(map[string]string{"canary.go": "// never CURRENT_TIMESTAMP or datetime('now')\nx := hopstime.NowMillis()"}); len(got) != 0 {
 		t.Fatalf("GUARD BROKEN: a comment naming the clock was flagged: %v", got)
 	}
+	// The widened check: a table another part of HOPS makes beside the Go schema's (as the one-time copy of outside
+	// pictures makes its table of tries) is caught against the whole Go schema, as an extra table, never read as "couldn't check".
+	full, err := Schema()
+	if err != nil {
+		t.Fatalf("GUARD COULDN'T CHECK: the Go schema can't be built: %v", err)
+	}
+	extra := openTest(t)
+	if err := Create(context.Background(), extra); err != nil {
+		t.Fatalf("GUARD BROKEN: the canary's database can't be made: %v", err)
+	}
+	if _, err := extra.Exec(`CREATE TABLE ` + OutsideTriesTable + ` (attempt INTEGER PRIMARY KEY, tried_at INTEGER NOT NULL) STRICT`); err != nil {
+		t.Fatalf("GUARD BROKEN: the canary's table can't be made: %v", err)
+	}
+	if got, _, _, err := shapeFindings(extra, full); err != nil || !strings.Contains(strings.Join(got, "\n"), OutsideTriesTable+": in the database but not in the Go schema") {
+		t.Fatalf("GUARD BROKEN: a table made beside the Go schema's wasn't caught: %v %v", got, err)
+	}
 	t.Log("GUARD-CANARY ok")
 
-	// The real schema, on a fresh database.
+	// The real schema, on the database a real fresh start makes.
 	model, err := Schema()
 	if err != nil {
 		t.Fatalf("GUARD COULDN'T CHECK: the Go schema can't be built: %v", err)
 	}
-	db := openTest(t)
-	if err := Create(context.Background(), db); err != nil {
-		t.Fatalf("GUARD COULDN'T CHECK: the schema can't be made on a fresh database: %v", err)
+	dir := t.TempDir()
+	db, err := sqlitefile.Open(LiveDBPath(dir))
+	if err != nil {
+		t.Fatalf("GUARD COULDN'T CHECK: a new hops.db can't be opened as HOPS opens it: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := FreshInstall(context.Background(), db, dir, "3.2.0", hopstime.NowMillis()); err != nil {
+		t.Fatalf("GUARD COULDN'T CHECK: a new install can't be made in an empty data folder: %v", err)
 	}
 	found, tables, cols, err := shapeFindings(db, model)
 	if err != nil {
 		t.Fatalf("GUARD COULDN'T CHECK: the database's schema can't be read: %v", err)
 	}
-	if tables == 0 || tables != len(model) {
-		t.Fatalf("GUARD COULDN'T CHECK: read %d tables, the Go schema has %d", tables, len(model))
+	if tables == 0 || len(model) == 0 {
+		t.Fatalf("GUARD COULDN'T CHECK: read %d tables, the Go schema has %d: nothing read is nothing checked", tables, len(model))
 	}
 	sources := map[string]string{}
 	entries, err := os.ReadDir(".")
@@ -599,6 +626,6 @@ func TestGuardSchemaShape(t *testing.T) {
 		t.Fatalf("GUARD COULDN'T CHECK: %v", err)
 	}
 	t.Logf("GUARD-COVERAGE %d tables, %d columns, %d named rules, %d column/key/index facts and each table's text "+
-		"on a fresh database against the Go schema; %d triggers or views (none allowed); %d Go files in internal/store",
+		"of the database a real fresh start makes (every table in it), against the Go schema; %d triggers or views (none allowed); %d Go files in internal/store",
 		tables, cols, rules, facts, len(others), len(sources))
 }

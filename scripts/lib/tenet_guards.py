@@ -512,9 +512,10 @@ def scan_csp(root: Path, opts) -> Outcome:
 # ---------------------------------------------------------------------------------------------
 
 def scan_schema_shape(root: Path, opts) -> Outcome:
-    """The new store package's schema, made on a fresh database by its own Go test (TestGuardSchemaShape),
-    which runs its canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each breach is a
-    `schema-shape:` line. Phase 1.1: the store package only (phase 3.12 widens it to the whole database)."""
+    """Every table of the database a real fresh start makes (store.FreshInstall on an empty data folder, as cmd/hops's
+    start runs it for a new install), against the Go schema, by the store's own Go test (TestGuardSchemaShape), which
+    runs its canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each breach is a `schema-shape:` line naming
+    its table and column. Widened in phase 3.12 (owner, 2026-12-15) from the tables the store's Create makes."""
     if shutil.which("go") is None:
         return Outcome(couldnt="go is not installed, so the store's schema can't be checked")
     r = subprocess.run(["go", "test", "-count=1", "-run", "^TestGuardSchemaShape$", "-v", "./internal/store/"],
@@ -1942,8 +1943,9 @@ GUARDS: list[Guard] = [
           "frame-src (an outside page a tile opens is the user's destination: D8)", scan_csp, [], [],
           "Remove the outside source from csp.go.", delegated=True),
     Guard("schema-shape", "the data rework (fundamentals 4-6; design §2.0)",
-          "the store package's schema on a fresh database (Go's own test, with its canaries), and its Go files",
-          "the tables of today's database (database.runMigrations) until phase 3.12 widens it; whether a CHECK's "
+          "every table of the database a real fresh start makes (store.FreshInstall in an empty data folder; Go's "
+          "own test, with its canaries), against the Go schema; and the store's Go files",
+          "the tables an upgrade or a restore leaves (only a new install's start is run); whether a CHECK's "
           "list is the right one (the store's tests do that); a choice column named unlike a choice and built "
           "without a Go list (the name pattern and the Go lists are what it knows); a rule or key written in "
           "another but equivalent way reads as different (rebuild the table)",
