@@ -155,6 +155,16 @@ func refused(where, rule, detail string) error {
 	return &Refusal{Problems: []Problem{{Where: where, Rule: rule, Detail: detail}}}
 }
 
+// The steps of a save's refusals that ask for another choice: where to make it, in edit mode (one sentence, as
+// every refusal of a save).
+const (
+	// scriptComputerGone: a script tile's computer was removed from HOPS. Pairing that computer again makes it a new
+	// computer to HOPS, so the tile must be pointed at it again either way.
+	scriptComputerGone = "the computer it runs on isn't paired with HOPS any more; choose another under Computer " +
+		"(click the tile's pencil), or delete the tile; to run it on that computer again, pair the computer on " +
+		"Settings › HOPS helpers (click Add a computer), then choose it under Computer"
+)
+
 func (s *saver) run(base int64) error {
 	ctx, d := s.ctx, s.d
 	if err := s.exec(s.dashAt(), `PRAGMA defer_foreign_keys = ON`); err != nil {
@@ -396,7 +406,7 @@ func (s *saver) resolve() error {
 			failed = failure(saveFailed, step, err)
 		}
 	}
-	icon := func(where lazy, ref string) {
+	icon := func(where lazy, kind, ref string) {
 		if ref == "" || ref == "none" {
 			return
 		}
@@ -408,12 +418,13 @@ func (s *saver) resolve() error {
 		case err != nil:
 			hard("adding the icon "+ref, err)
 		case !ok:
-			c.add(where(), "its icon is no longer in Your icons; choose another", "no icon of yours for "+ref)
+			c.add(where(), "its icon is no longer in Your icons; choose another (click "+placePencil(kind, false)+
+				", then Edit icon)", "no icon of yours for "+ref)
 		default:
 			s.icons[ref] = id
 		}
 	}
-	picture := func(where lazy, ref string) {
+	picture := func(where lazy, kind, ref string) {
 		if _, done := s.backgrounds[ref]; done {
 			return
 		}
@@ -422,42 +433,41 @@ func (s *saver) resolve() error {
 		case err != nil:
 			hard("adding the background "+ref, err)
 		case !ok:
-			c.add(where(), "its background is no longer in Your backgrounds; choose another",
-				"no background of yours for "+ref)
+			c.add(where(), "its background is no longer in Your backgrounds; choose another (click "+
+				placePencil(kind, false)+", and choose a background)", "no background of yours for "+ref)
 		default:
 			s.backgrounds[ref] = id
 		}
 	}
-	background := func(where lazy, b *Background) {
+	background := func(where lazy, kind string, b *Background) {
 		if b == nil {
 			return
 		}
 		if b.Picture != "" {
-			picture(where, b.Picture)
+			picture(where, kind, b.Picture)
 		}
 		for _, ref := range b.Images {
-			picture(where, ref)
+			picture(where, kind, ref)
 		}
 	}
 	helpers := map[string]bool{}
-	background(s.dashAt(), s.d.Background)
+	background(s.dashAt(), PlaceDashboard, s.d.Background)
 	for _, t := range s.d.Tabs {
-		icon(tabAt(t), t.Icon)
-		background(tabAt(t), t.Background)
+		icon(tabAt(t), PlaceTab, t.Icon)
+		background(tabAt(t), PlaceTab, t.Background)
 	}
 	s.d.Walk(func(t *Tab, _ []*Item, it *Item) {
 		w := itemAt(t, it)
-		icon(w, it.Icon)
+		icon(w, it.Kind, it.Icon)
 		if it.Folder != nil {
-			background(w, it.Folder.Background)
+			background(w, it.Kind, it.Folder.Background)
 		}
 		if it.Script != nil && !helpers[it.Script.Computer] {
 			var one int
 			err := s.q.QueryRowContext(s.ctx, `SELECT 1 FROM helpers WHERE id = ?`, it.Script.Computer).Scan(&one)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
-				c.add(w(), "the computer it runs on isn't paired with HOPS any more; choose another, or pair it again",
-					"no helper "+it.Script.Computer)
+				c.add(w(), scriptComputerGone, "no helper "+it.Script.Computer)
 			case err != nil:
 				hard("checking a script tile's computer", err)
 			default:

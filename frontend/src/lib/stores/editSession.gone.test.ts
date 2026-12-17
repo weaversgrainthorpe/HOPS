@@ -234,9 +234,9 @@ describe('Save as a new dashboard: every outcome is said', () => {
 	it('N-2: a refusal HOPS answered is a plain "Not saved" (certain), and a retry sends again', async () => {
 		await gone();
 		render(ConflictBanner);
-		vi.mocked(api.saveDashboardAsNew).mockRejectedValueOnce(withHttpStatus(new Error('Couldn\'t save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another.'), 400));
+		vi.mocked(api.saveDashboardAsNew).mockRejectedValueOnce(withHttpStatus(new Error('Couldn\'t save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another (click the tile\'s pencil, then Edit icon).'), 400));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
-		expect(await screen.findByText(/Not saved as a new dashboard: Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another\. Your changes are still here\./)).toBeTruthy();
+		expect(await screen.findByText(/Not saved as a new dashboard: Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another \(click the tile's pencil, then Edit icon\)\. Your changes are still here\./)).toBeTruthy();
 		vi.mocked(api.saveDashboardAsNew).mockResolvedValueOnce({ id: 'n1', name: 'Mine', path: '/lab', revision: 1, layout: docOf(other(), made()) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/lab'));

@@ -281,11 +281,11 @@ func TestTablesSaveRefusals(t *testing.T) {
 		{"a size HOPS doesn't have", func(d map[string]any) any { itemByID(d, "e1")["size"] = "huge"; return nil }, http.StatusBadRequest,
 			`Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its size isn't one HOPS knows; choose another.`},
 		{"an icon of yours that isn't there", func(d map[string]any) any { itemByID(d, "e1")["icon"] = "yours:999999"; return nil },
-			http.StatusBadRequest, `the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another`},
+			http.StatusBadRequest, `the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another (click the tile's pencil, then Edit icon).`},
 		{"a background picture that isn't there", func(d map[string]any) any {
 			d["background"] = map[string]any{"kind": "picture", "picture": "yours:999999"}
 			return nil
-		}, http.StatusBadRequest, `its background is no longer in Your backgrounds; choose another`},
+		}, http.StatusBadRequest, `its background is no longer in Your backgrounds; choose another (click Dashboard in the bar at the bottom, and choose a background).`},
 		{"a built-in icon HOPS doesn't have", func(d map[string]any) any { itemByID(d, "e1")["icon"] = "mdi:no-such-icon-at-all"; return nil },
 			http.StatusBadRequest, `its icon isn't one HOPS has or one of yours; choose another`},
 		{"a javascript: address", func(d map[string]any) any {

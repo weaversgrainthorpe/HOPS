@@ -47,7 +47,7 @@ func TestSshScriptValidation(t *testing.T) {
 	const (
 		refused  = `Couldn't save the dashboard, nothing was changed: the script tile "A" on the "Main" tab: `
 		badName  = refused + `its script's name must be 1 to 200 characters, not only spaces, with no slash or backslash.`
-		notPair  = refused + `the computer it runs on isn't paired with HOPS any more; choose another, or pair it again.`
+		notPair  = refused + `the computer it runs on isn't paired with HOPS any more; choose another under Computer (click the tile's pencil), or delete the tile; to run it on that computer again, pair the computer on Settings › HOPS helpers (click Add a computer), then choose it under Computer.`
 		stopTime = refused + `its stop-after time must be from 1 minute to 7 days.`
 		unread   = `Not saved: HOPS couldn't read what this page sent; reload the page and try again.`
 		refLog   = "a dashboard change was refused"

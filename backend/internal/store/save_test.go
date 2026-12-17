@@ -560,7 +560,7 @@ func TestSaveRefusesWhatTheRowsCantHold(t *testing.T) {
 		edit func(d *Dashboard)
 		want string
 	}{
-		{"yours gone", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "yours:99" }, `the tile "A" on the "One" tab: its icon is no longer in Your icons`},
+		{"yours gone", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "yours:99" }, `the tile "A" on the "One" tab: its icon is no longer in Your icons; choose another (click the tile's pencil, then Edit icon)`},
 		{"yours names a built-in row", func(d *Dashboard) { d.Tabs[0].Items[0].Icon = "yours:1" }, `the tile "A" on the "One" tab: its icon is no longer in Your icons`},
 		{"background gone", func(d *Dashboard) { d.Background.Images = []string{"yours:5"} }, "no longer in Your backgrounds"},
 		{"computer", func(d *Dashboard) {
