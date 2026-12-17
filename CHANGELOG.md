@@ -65,7 +65,7 @@ background picker and message in HOPS look and read the same.
   lists the rest under *Check these*, *You may want to look at* and *Nothing
   to do*, the headings the upgrade's list uses. Settings HOPS doesn't know,
   which the import doesn't keep (each named with its place, such as *"foo" (tab "Home",
-  tile "Plex")*, as edit mode's *Show which* names it), HOPS 2 settings that
+  tile "Plex")*), HOPS 2 settings that
   change nothing you see, and what a Homer, Dashy or Heimdall file had that
   HOPS has no place for and that needs nothing from you no longer turn the
   result amber. Every line about another dashboard's file says what to do
@@ -84,7 +84,7 @@ background picker and message in HOPS look and read the same.
   editor's **Save** and **Move or copy to…** refuse a change to that
   dashboard, name the dashboard or tab, and say where to change its name.
 - The upgrade clears a few settings left over from HOPS 2 that nothing uses
-  any more, so edit mode no longer lists them as unrecognised.
+  any more; nothing you see changes.
 - **Backups keep one number.** The 3 backup settings become one,
   **Number of backups kept**: what your old install actually kept, its
   *Always keep the newest* (10 unless you changed it), no more than its
@@ -404,9 +404,7 @@ background picker and message in HOPS look and read the same.
   a notice in Settings says how many were copied and removed, with a link to
   that page. The page lists each removed picture's old address, why, and
   where it was used, with **Download text**, **Download CSV** and
-  **Delete**. **Check database** finds any picture still at another site's
-  address (put in by hand) and **Remove them** removes it the same way. A
-  save never keeps a picture at another site's address. An icon name must
+  **Delete**. A save never keeps a picture at another site's address. An icon name must
   come from a set HOPS includes (Material Design, Simple Icons, Font
   Awesome, Iconoir). An icon from any other set, which an older HOPS fetched
   from the internet, now shows its plain icon, and the upgrade's report names each

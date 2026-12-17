@@ -728,10 +728,15 @@ restore the copy taken before the upgrade (step 3 below). To go back:
    `hops.db-shm` if they are there.
 4. Move `backups/unpacked-hops-backup-<date>_pre-upgrade-to-3.2.0.db` into the
    data folder as `hops.db`.
-5. A 3.2 backup never holds the admin password, so give it one: still with
-   the 3.2 program, run `hops reset-password` (see [Command-line options](#command-line-options)) and note the temporary password it prints.
-6. Put the 3.1.0 program in place of the 3.2 one and start it. Sign in with
-   the temporary password; HOPS asks you to choose a new one.
+5. Put the 3.1.0 program in place of the 3.2 one, but don't start it yet.
+   A 3.2 backup never holds the admin password, so give it one with
+   3.1.0's own command: run `hops reset-password` (on Linux, for example,
+   `sudo /opt/hops/hops reset-password`; see [Command-line
+   options](#command-line-options)) and note the user name and temporary
+   password it prints. (The 3.2 program refuses this copy: its data is
+   3.1's.)
+6. Start 3.1.0 and sign in with them; HOPS asks you to choose a new
+   password.
 
 Changes made under 3.2 are not carried back. Don't restore this backup from
 the 3.2 Backups page: 3.2 would simply convert it again on its next start.
@@ -1017,20 +1022,42 @@ empty: it shows a *HOPS can't start safely* page naming the `--data` to use.
 
 ### Database problems
 
-Restore a backup from **Settings › Backups**. If HOPS can't start at all:
+Restore a backup from **Settings › Backups**. If HOPS can't start at all,
+put a backup back by hand. The examples are for the Linux install script
+and Proxmox installs (program `/opt/hops/hops`, data folder `/var/lib/hops`,
+run as the `hops` user); with your own setup, use your program, your
+`--data` folder and the user HOPS runs as.
 
-1. Stop HOPS.
-2. Pick a backup in `backups/`. One ending in `.db.gz` must be unpacked
-   first: `hops unpack-backup backups/<its name>.db.gz` writes
-   `unpacked-<its name>.db` beside it (a `.db` one, from 3.1 or older, is
-   used as it is).
+1. Stop HOPS: `sudo systemctl stop hops` (for other setups, see [Running
+   as a system service](#running-as-a-system-service)).
+2. Pick a backup in the data folder's `backups/` folder. One ending in
+   `.db.gz` must be unpacked first, as the user HOPS runs as:
+   `sudo -u hops /opt/hops/hops unpack-backup /var/lib/hops/backups/<its name>.db.gz`
+   writes `unpacked-<its name>.db` beside it. A `.db` one, from 3.1 or
+   older, is used as it is.
 3. In the data folder, move `hops.db`, `hops.db-wal` and `hops.db-shm` (if
    present) aside.
-4. Move the unpacked file into the data folder as `hops.db` (copy a `.db`
-   one, so the backup stays in the list).
-5. Run `hops reset-password` (see [Command-line options](#command-line-options))
-   and note the temporary password: a backup holds no admin password.
-6. Start HOPS and sign in with it; HOPS asks you to choose a new one.
+4. Move the unpacked file into the data folder as `hops.db`
+   (`sudo -u hops mv /var/lib/hops/backups/unpacked-<its name>.db /var/lib/hops/hops.db`),
+   or copy a `.db` one, so the backup stays in the list
+   (`sudo -u hops cp /var/lib/hops/backups/<its name>.db /var/lib/hops/hops.db`).
+5. Give HOPS an admin password:
+   - **A `.db.gz` backup** holds no admin password. Run
+     `sudo /opt/hops/hops reset-password` (see [Command-line
+     options](#command-line-options)) and note the temporary password it
+     prints. If it says instead that *this data folder is from an older HOPS
+     and hasn't been upgraded yet* (a backup HOPS made before upgrading
+     older data, named `…_pre-upgrade-to-<version>.db.gz`), start HOPS once
+     (`sudo systemctl start hops`) so it upgrades the data, wait until its
+     page opens, stop it again, then run `hops reset-password` again.
+   - **A `.db` backup, from 3.1 or older,** still holds the admin password
+     it was made with. Skip this step: HOPS upgrades the data when it
+     starts. If you don't know that password, start HOPS once so it
+     upgrades the data, wait until its page opens, stop it, then run
+     `sudo /opt/hops/hops reset-password` and note the temporary password.
+6. Start HOPS (`sudo systemctl start hops`) and sign in with the temporary
+   password, or the `.db` backup's own; with the temporary one, HOPS asks
+   you to choose a new one.
 
 With no `hops.db` at all, HOPS starts fresh with the Sample dashboard and
 the password `admin`, so keep the files you moved aside until you're sure.

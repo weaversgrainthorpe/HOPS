@@ -3619,7 +3619,7 @@ Good to know:
   tabs or dashboards used it, what they show now and what to do),
   *You may want to look at* (what changed with nothing lost, such as a tile
   whose size became Medium or a folder made bigger) and *Nothing to
-  do* (settings HOPS doesn't know, kept as they were, HOPS 2 settings that
+  do* (settings HOPS doesn't know, which it doesn't keep, HOPS 2 settings that
   change nothing you see, and a picture in the file that couldn't be added
   but that nothing you imported shows). If only part of a file could be
   imported, the box is amber and says *Imported, but not everything
@@ -4444,8 +4444,8 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   used to sign in. Restoring a backup asks for a new admin password and
   signs everyone out.
 - Upgrading to 3.2 signs everyone out once, so sign-ins kept in backups
-  made by older versions can't be used. The sign-in dialog says so until
-  you sign in again.
+  made by older versions can't be used. Once you sign in again, the
+  upgrade's report says so.
 
 HOPS has one admin account. There are no other user accounts or roles:
 anyone who can reach HOPS can view every dashboard. Changing anything, and
