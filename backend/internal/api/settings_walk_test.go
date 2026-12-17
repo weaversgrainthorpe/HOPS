@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -130,9 +129,9 @@ func TestEverySettingReadHasAColumn(t *testing.T) {
 	if calls < 40 {
 		t.Fatalf("found only %d settings reads in HOPS's code: the search no longer sees them", calls)
 	}
-	// Two readers the search once passed over, because their code calls its settings "s": the recovery
-	// page's sign-in limit and the port kept for the recovery page. Seeing them proves the call is matched.
-	for _, file := range []string{"cmd/hops/main.go", "internal/store/settings_service.go"} {
+	// Two readers that don't call their settings by a name the search knows: the recovery page's sign-in
+	// limit ("s") and a dashboard's settings in effect ("global"). Seeing them proves the call is matched.
+	for _, file := range []string{"cmd/hops/main.go", "internal/store/dash_effective.go"} {
 		if otherNames[file] == 0 {
 			t.Errorf("no settings read under another name found in %s: the search no longer sees a reader by its call", file)
 		}
@@ -147,18 +146,6 @@ func TestEverySettingReadHasAColumn(t *testing.T) {
 // settingKeyTables: the reads whose key is worked out while HOPS runs, as "<folder> <the key's
 // expression>", each with every key that expression can be.
 var settingKeyTables = map[string]func(method string) []string{
-	// A dashboard's own setting falls back to its global one: every global key the table names.
-	// Each is read as text; the amounts among them (the three passed to toInt) also as numbers.
-	"internal/configdoc gk": func(method string) []string {
-		var keys []string
-		for _, gk := range configdoc.SettingKeys {
-			if d, _ := settings.Lookup(gk); method == "Int" && (d.Type == "bool" || len(d.Enum) > 0) {
-				continue
-			}
-			keys = append(keys, gk)
-		}
-		return keys
-	},
 	// The largest upload of each kind.
 	"internal/api k.upload.key":         uploadKindKeys,
 	"internal/api uploadIcon.key":       uploadKindKeys,

@@ -65,11 +65,6 @@ func TestImportTablesOldExportRefusals(t *testing.T) {
 			tile := f["content"].(map[string]any)["children"].([]any)[0].(map[string]any)
 			tile["placement"] = map[string]any{"x": 0, "y": 0, "w": 2, "h": 2}
 		},
-		"custom tile span": func(c map[string]any) {
-			root := firstRoot(c)
-			root["children"] = append(root["children"].([]any), map[string]any{"id": "cx", "kind": "tile", "name": "C",
-				"placement": map[string]any{"x": 0, "y": 10, "w": 3, "h": 3}})
-		},
 		"background opacity 2": func(c map[string]any) {
 			dashOf(c)["background"] = map[string]any{"type": "color", "value": "#000", "opacity": 2}
 		},
@@ -130,7 +125,7 @@ func TestImportTablesOldExportRefusals(t *testing.T) {
 // What the old import refused but the upgrade of the same data puts right comes in as the upgrade brings it in (phase
 // 3.9 b4: an older file gives the same rows as an in-place upgrade), each listed where the upgrade lists it: a 3.x
 // dashboard with no address, no or partial settings, no tabs or marked partial, and a HOPS 2 dashboard with two tiles
-// of one id or no tabs (was the accepted-by-the-upgrade cases of TestImport_V3ShapeChecks,
+// of one id or no tabs, and a 3.x tile with a box of its own (was the accepted-by-the-upgrade cases of TestImport_V3ShapeChecks,
 // TestImport_VerifyFailureIs400AndWritesNothing and TestImport_RefusesLessThanAWholeDashboard).
 func TestImportTablesOldExportPutRightAsTheUpgradeDoes(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
@@ -161,6 +156,13 @@ func TestImportTablesOldExportPutRightAsTheUpgradeDoes(t *testing.T) {
 		{"no tabs", "", dash("imp1", nil)},
 		{"marked partial", "had a setting saved that HOPS doesn't know", dash("imp2", map[string]any{"partial": true, "tabs": []any{}})},
 		{"empty", "", dash("imp3", map[string]any{"tabs": []any{}})},
+		// A tile's own box that isn't its size's square (3.1 refused one on save): the box is dropped, as the store's
+		// converter drops it, and listed (the layout rules are the store's alone; Task 3.12 f1).
+		{"custom tile span", "had its own width and height saved", changed(func(c map[string]any) {
+			root := firstRoot(c)
+			root["children"] = append(root["children"].([]any), map[string]any{"id": "cx", "kind": "tile", "name": "C",
+				"placement": map[string]any{"x": 0, "y": 10, "w": 3, "h": 3}})
+		})},
 		{"HOPS 2, two tiles of one id", "", []byte(`{"dashboards":[{"id":"x","name":"X","path":"/x","order":0,"tabs":[{"id":"t","name":"T","order":0,
 		  "groups":[{"id":"g","name":"G","order":0,"entries":[
 		  {"id":"e","name":"A","url":"https://a.example","order":0},{"id":"e","name":"B","url":"https://b.example","order":1}]}]}]}]}`)},
