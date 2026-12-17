@@ -108,8 +108,11 @@ PYEOF
   FRONTEND_ARGS+=(--helper-bundle "$BUNDLE_DIR")
 fi
 
-# Pre-seed app_settings.server.port so hops binds the port Playwright expects, and turn off the
-# GitHub version check (Settings › Global settings › Server) so no test run ever asks GitHub.
+# Pre-seed three settings: the port, the HOPS time zone and the failed sign-in limit.
+# app_settings.server.port, so hops binds the port Playwright expects. Nothing here turns off the
+# version check, as there is nothing to turn off: HOPS asks GitHub only when an admin presses Check now
+# in About HOPS, never by itself, and the spec that presses it (about-latest.spec.ts) answers it in the
+# browser, so no test run asks GitHub.
 # The HOPS time zone is set too (tenet 13), so a run on a computer set to UTC (CI) gets the same pages
 # as one elsewhere, without the "choose your time zone" notice; date-style.spec.ts sets its own.
 # The failed sign-in limit starts raised (1000 a minute): the specs that sign in through the page
