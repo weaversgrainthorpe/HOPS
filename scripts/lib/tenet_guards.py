@@ -513,9 +513,11 @@ def scan_csp(root: Path, opts) -> Outcome:
 
 def scan_schema_shape(root: Path, opts) -> Outcome:
     """Every table of the database a real fresh start makes (store.FreshInstall on an empty data folder, as cmd/hops's
-    start runs it for a new install), against the Go schema, by the store's own Go test (TestGuardSchemaShape), which
-    runs its canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each breach is a `schema-shape:` line naming
-    its table and column. Widened in phase 3.12 (owner, 2026-12-15) from the tables the store's Create makes."""
+    start runs it for a new install), and of each database a real upgrade (store.Upgrade) leaves from the data of HOPS
+    2.2.1, 3.0.1 and 3.1.0, against the Go schema, by the store's own Go test (TestGuardSchemaShape), which runs its
+    canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each breach is a `schema-shape:` line naming its table
+    and column (and, for an upgraded database, the release). Widened in phase 3.12 (owner, 2026-12-15) from the tables
+    the store's Create makes, and (owner, 2026-12-17) to the upgraded databases; an upgrade that fails is "couldn't"."""
     if shutil.which("go") is None:
         return Outcome(couldnt="go is not installed, so the store's schema can't be checked")
     r = subprocess.run(["go", "test", "-count=1", "-run", "^TestGuardSchemaShape$", "-v", "./internal/store/"],
@@ -526,7 +528,8 @@ def scan_schema_shape(root: Path, opts) -> Outcome:
     lines = [l.split("schema-shape:", 1)[1].strip() for l in out.splitlines() if "schema-shape:" in l]
     if r.returncode != 0:
         if not canary or not lines:
-            return Outcome(couldnt="the schema-shape guard test didn't run, or its canary failed:\n        "
+            return Outcome(couldnt="the schema-shape guard test didn't run, its canary failed, or a database it checks "
+                                   "(the new install's, or an upgraded one) couldn't be made:\n        "
                                    + "\n        ".join(out.splitlines()[-12:]))
         return Outcome([Finding("backend/internal/store", 0, "schema-shape", l) for l in lines[:40]],
                        cov.group(1) if cov else "")
@@ -1943,9 +1946,12 @@ GUARDS: list[Guard] = [
           "frame-src (an outside page a tile opens is the user's destination: D8)", scan_csp, [], [],
           "Remove the outside source from csp.go.", delegated=True),
     Guard("schema-shape", "the data rework (fundamentals 4-6; design §2.0)",
-          "every table of the database a real fresh start makes (store.FreshInstall in an empty data folder; Go's "
-          "own test, with its canaries), against the Go schema; and the store's Go files",
-          "the tables an upgrade or a restore leaves (only a new install's start is run); whether a CHECK's "
+          "every table of the database a real fresh start makes (store.FreshInstall in an empty data folder), and of "
+          "each database a real upgrade (store.Upgrade) leaves from the data of HOPS 2.2.1, 3.0.1 and 3.1.0 (Go's own "
+          "test, with its canaries), against the Go schema; and the store's Go files",
+          "the tables a restore of an older backup leaves (it converts with the same code as the upgrade, but its own "
+          "start, store.ConvertRestored, isn't run); old data other than the store's test installs of each release "
+          "(one each, with the seeds, an admin and a dashboards document); whether a CHECK's "
           "list is the right one (the store's tests do that); a choice column named unlike a choice and built "
           "without a Go list (the name pattern and the Go lists are what it knows); a rule or key written in "
           "another but equivalent way reads as different (rebuild the table)",

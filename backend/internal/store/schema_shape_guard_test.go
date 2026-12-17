@@ -37,6 +37,9 @@ import (
 //
 // Phase 3.12 widened it (the owner's approval, 2026-12-15) from the tables Create makes to every table a real fresh
 // start makes: a table made by any other code at a new install's start is "in the database but not in the Go schema".
+// And (the owner, 2026-12-17: "Yes, add upgrades") every table of the database a real upgrade leaves from the data of
+// each release (2.2.1, 3.0.1, 3.1.0: the store's own upgrade tests' old installs, through store.Upgrade), each finding
+// naming the release; an upgrade that fails or doesn't convert is "couldn't check", never a pass.
 
 // choiceNamed is a TEXT column whose name says it holds one of a fixed set of values.
 var choiceNamed = regexp.MustCompile(`^(kind|state|reason|outcome|event|source|fit|transition|shape|size|pin|tape|tail|fold|` +
@@ -445,6 +448,32 @@ func plantedDB(t *testing.T, stmts ...string) *sql.DB {
 	return db
 }
 
+// upgradedDB is the database HOPS leaves after upgrading the data a release left: that release's tables, filled as it
+// fills itself, with an admin, its dashboards and an old data folder (oldInstall, as the store's upgrade tests make
+// it), then the real start-up upgrade (store.Upgrade). An upgrade that fails, or doesn't convert, is an error: nothing
+// upgraded is nothing checked.
+func upgradedDB(t *testing.T, file, doc string, form OldForm) (*sql.DB, error) {
+	t.Helper()
+	in := oldInstall(t, file, doc)
+	res, err := in.upgrade()
+	if err != nil {
+		return nil, fmt.Errorf("the upgrade failed: %w", err)
+	}
+	if !res.Converted || res.Form != string(form) {
+		return nil, fmt.Errorf("the upgrade didn't convert the data (found %q, converted %v)", res.Form, res.Converted)
+	}
+	return in.db, nil
+}
+
+// upgradedFindings is every breach in an upgraded database, each naming the release whose data was upgraded.
+func upgradedFindings(db *sql.DB, model []Table, release string) (findings []string, tables, cols int, err error) {
+	found, tables, cols, err := shapeFindings(db, model)
+	for _, f := range found {
+		findings = append(findings, "the database upgraded from "+release+"'s data: "+f)
+	}
+	return findings, tables, cols, err
+}
+
 func TestGuardSchemaShape(t *testing.T) {
 	// G1: every planted breach is caught, and the clean samples pass, by the same checks the real
 	// schema goes through, before the real schema is trusted to them.
@@ -560,6 +589,35 @@ func TestGuardSchemaShape(t *testing.T) {
 	if got, _, _, err := shapeFindings(extra, full); err != nil || !strings.Contains(strings.Join(got, "\n"), OutsideTriesTable+": in the database but not in the Go schema") {
 		t.Fatalf("GUARD BROKEN: a table made beside the Go schema's wasn't caught: %v %v", got, err)
 	}
+	// The upgrade's side: a database upgraded from a release's data, with a table the Go schema doesn't have and one of
+	// its own tables missing a named index, is caught, each finding naming the release.
+	last := upgradeReleases[len(upgradeReleases)-1]
+	up, err := upgradedDB(t, last.file, last.doc, last.form)
+	if err != nil {
+		t.Fatalf("GUARD COULDN'T CHECK: the canary's data from %s can't be upgraded: %v", last.file, err)
+	}
+	var dropped string
+	if err := up.QueryRow(`SELECT name FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL ORDER BY name LIMIT 1`).Scan(&dropped); err != nil {
+		t.Fatalf("GUARD BROKEN: the upgraded canary database has no named index to drop: %v", err)
+	}
+	if _, err := up.Exec(`CREATE TABLE canary_left (id INTEGER)`); err != nil {
+		t.Fatalf("GUARD BROKEN: the canary's table can't be made: %v", err)
+	}
+	if _, err := up.Exec(`DROP INDEX "` + dropped + `"`); err != nil {
+		t.Fatalf("GUARD BROKEN: the canary's index can't be dropped: %v", err)
+	}
+	upRelease := strings.TrimPrefix(last.file, "v")
+	got, _, _, err := upgradedFindings(up, full, upRelease)
+	if err != nil {
+		t.Fatalf("GUARD BROKEN: the upgraded canary database couldn't be checked: %v", err)
+	}
+	joined := strings.Join(got, "\n")
+	for _, want := range []string{"the database upgraded from " + upRelease + "'s data: canary_left: in the database but not in the Go schema",
+		"the database upgraded from " + upRelease + "'s data: canary_left: not STRICT", "the Go schema has index " + dropped + ":"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("GUARD BROKEN: the planted breach %q in an upgraded database wasn't caught (found %v)", want, got)
+		}
+	}
 	t.Log("GUARD-CANARY ok")
 
 	// The real schema, on the database a real fresh start makes.
@@ -582,6 +640,28 @@ func TestGuardSchemaShape(t *testing.T) {
 	}
 	if tables == 0 || len(model) == 0 {
 		t.Fatalf("GUARD COULDN'T CHECK: read %d tables, the Go schema has %d: nothing read is nothing checked", tables, len(model))
+	}
+	// And on the database HOPS leaves after upgrading the data each release left (2.2.1, 3.0.1 and 3.1.0; the owner,
+	// 2026-12-17: "Yes, add upgrades").
+	var upgraded []string
+	upTables, upCols := 0, 0
+	for _, r := range upgradeReleases {
+		release := strings.TrimPrefix(r.file, "v")
+		udb, err := upgradedDB(t, r.file, r.doc, r.form)
+		if err != nil {
+			t.Fatalf("GUARD COULDN'T CHECK: HOPS %s's data can't be upgraded: %v", release, err)
+		}
+		f, n, c, err := upgradedFindings(udb, model, release)
+		if err != nil {
+			t.Fatalf("GUARD COULDN'T CHECK: the database upgraded from %s's data can't be read: %v", release, err)
+		}
+		if n == 0 {
+			t.Fatalf("GUARD COULDN'T CHECK: the database upgraded from %s's data has no tables: nothing read is nothing checked", release)
+		}
+		found = append(found, f...)
+		upTables += n
+		upCols += c
+		upgraded = append(upgraded, release)
 	}
 	sources := map[string]string{}
 	entries, err := os.ReadDir(".")
@@ -626,6 +706,8 @@ func TestGuardSchemaShape(t *testing.T) {
 		t.Fatalf("GUARD COULDN'T CHECK: %v", err)
 	}
 	t.Logf("GUARD-COVERAGE %d tables, %d columns, %d named rules, %d column/key/index facts and each table's text "+
-		"of the database a real fresh start makes (every table in it), against the Go schema; %d triggers or views (none allowed); %d Go files in internal/store",
-		tables, cols, rules, facts, len(others), len(sources))
+		"of the database a real fresh start makes (every table in it), against the Go schema; and every table of the %d "+
+		"databases a real upgrade leaves from the data of HOPS %s (%d tables, %d columns, each against the Go schema "+
+		"the same way); %d triggers or views in the new install's (none allowed); %d Go files in internal/store",
+		tables, cols, rules, facts, len(upgraded), strings.Join(upgraded, ", "), upTables, upCols, len(others), len(sources))
 }
