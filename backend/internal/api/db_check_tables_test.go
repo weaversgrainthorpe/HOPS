@@ -70,7 +70,7 @@ func TestTheStartCheckAndCheckDatabaseReadTheNewTables(t *testing.T) {
 	<-waitChecks(r)
 	_, body = checkStatus(t, h, session)
 	last, _ = body["last"].(map[string]any)
-	if last["trigger"] != dbcheck.CheckByButton || last["full"] != true || len(last["parts"].([]any)) != len(dbcheck.CheckParts)+2 ||
+	if last["trigger"] != dbcheck.CheckByButton || last["full"] != true || len(last["parts"].([]any)) != len(dbcheck.CheckParts)+1 ||
 		body["lastFullAt"] == nil {
 		t.Fatalf("%v: want Check database's full result, with the outside pictures and the backups", body)
 	}

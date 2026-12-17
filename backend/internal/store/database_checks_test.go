@@ -141,7 +141,7 @@ func TestOnlyOneCheckRunsAtATime(t *testing.T) {
 		t.Fatalf("started %v, again %v: the second start must join the first", started, again)
 	}
 	<-done
-	if last := c.Last(); last == nil || last.Trigger != dbcheck.CheckByButton || len(last.Parts) != len(dbcheck.CheckParts)+2 {
+	if last := c.Last(); last == nil || last.Trigger != dbcheck.CheckByButton || len(last.Parts) != len(dbcheck.CheckParts)+1 {
 		t.Fatalf("last %+v", last)
 	}
 	if st, _ := c.Status(bg); st.Running {
@@ -285,4 +285,17 @@ func (h *DatabaseChecks) Unrecorded() string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.unrecorded
+}
+
+// A running check says how many parts it has from its first moment: Check database five (the four, then the backups),
+// the start and after-save checks four. Never one more than it runs.
+func TestARunningCheckCountsTheParts(t *testing.T) {
+	if got, want := partsOf(dbcheck.CheckByButton), len(dbcheck.CheckParts)+1; got != want {
+		t.Errorf("Check database: %d parts, want %d", got, want)
+	}
+	for _, trigger := range []string{dbcheck.CheckAtStart, dbcheck.CheckAfterSave} {
+		if got, want := partsOf(trigger), len(dbcheck.CheckParts); got != want {
+			t.Errorf("%s: %d parts, want %d", trigger, got, want)
+		}
+	}
 }

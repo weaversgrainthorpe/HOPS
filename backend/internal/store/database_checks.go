@@ -176,7 +176,7 @@ func (h *DatabaseChecks) check(ctx context.Context, full bool, trigger string) D
 
 func partsOf(trigger string) int {
 	if trigger == dbcheck.CheckByButton {
-		return len(dbcheck.CheckParts) + 2
+		return len(dbcheck.CheckParts) + 1 // the backups
 	}
 	return len(dbcheck.CheckParts)
 }
