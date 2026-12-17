@@ -1,11 +1,12 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { hopsCommand } from '../hops-bin';
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
+import { seedSettings } from '../helpers';
 
 // Settings › Global settings: saved against in use, Restart HOPS, and the port lock-out care, in a
 // REAL browser and server. This starts its own HOPS on its own data directory (a restart would
@@ -50,13 +51,7 @@ async function stopServer() {
 // Before the first start: the port in the older form's settings table, which the first start brings over (as
 // the test harness does).
 function setStoredPort(port: string) {
-	execFileSync('python3', ['-I', '-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.commit()
-`, path.join(dataDir, 'hops.db'), port]);
+	seedSettings(path.join(dataDir, 'hops.db'), { 'server.port': port });
 }
 
 test.describe.configure({ mode: 'serial' });

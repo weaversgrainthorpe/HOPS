@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
-import { seedDashboard, uniquePng } from '../helpers';
+import { seedDashboard, uniquePng, seedSettings } from '../helpers';
 
 // A restore in a REAL browser and server (3.6b browser review S10): a working restore through the dialog, with its
 // pinned safety backup; one refused because the safety backup can't be made (nothing changes, said in red); and
@@ -103,13 +103,7 @@ test.describe('restoring a backup, and a factory reset', () => {
 
 	test.beforeAll(async ({ browser }) => {
 		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-restore-'));
-		execFileSync('python3', ['-I', '-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.commit()
-`, path.join(dataDir, 'hops.db'), PORT]);
+		seedSettings(path.join(dataDir, 'hops.db'), { 'server.port': PORT });
 		await startServer();
 		ctx = await browser.newContext({ baseURL: BASE, serviceWorkers: 'block', acceptDownloads: true, storageState: { cookies: [], origins: [] } });
 		page = await ctx.newPage();
@@ -280,7 +274,7 @@ c.close()
 			await expect(page.locator('.server-notice').filter({ hasText: 'was made before backups held the backgrounds list' })
 				.filter({ hasNotText: 'HOPS restored a backup' })).toHaveCount(0);
 			await report.getByText('Show the report', { exact: true }).click();
-			const grown = report.locator('details.list li').filter({ hasText: '"Tight"' }).filter({ hasText: 'so it is now a little' });
+			const grown = report.locator('details.list li').filter({ hasText: '"Tight"' }).filter({ hasText: 'so it is now bigger' });
 			await expect(grown).toHaveCount(1);
 			await expect(grown).toContainText('Beside');
 			await expect(grown).toContainText('Below');

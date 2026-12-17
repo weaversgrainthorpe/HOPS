@@ -1,11 +1,11 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { hopsCommand } from '../hops-bin';
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDashboardViaUI } from '../helpers';
+import { createDashboardViaUI, seedSettings } from '../helpers';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // Backups never fail silently in a REAL browser and server. This starts its
@@ -82,13 +82,7 @@ test.describe('backups never fail silently', () => {
 		test.skip(process.getuid?.() === 0, 'root ignores directory permissions');
 		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-backups-'));
 		backupsDir = path.join(dataDir, 'backups');
-		execFileSync('python3', ['-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.commit()
-`, path.join(dataDir, 'hops.db'), PORT]);
+		seedSettings(path.join(dataDir, 'hops.db'), { 'server.port': PORT });
 		// First start: a working startup backup (a real HOPS database to try restoring later). Stopped only once
 		// its start-up work is over: its start-up backup is made (or it says the safety backup before the upgrade
 		// is this start's backup) and no temporary file of a backup in the making is left in the backups folder.

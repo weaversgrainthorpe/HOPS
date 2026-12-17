@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 
 // Helpers shared across e2e specs. Keep these tight — generic helpers that
 // every spec needs (unique names, simple CRUD via UI, CSRF-aware fetch).
@@ -468,6 +469,17 @@ export async function setUsableWidth(page: Page, width: number, height: number):
 	const gutter = await page.evaluate(() => window.innerWidth - document.documentElement.getBoundingClientRect().width);
 	if (gutter > 0.5) await page.setViewportSize({ width: Math.round(width + gutter), height });
 	await expect.poll(usable, { message: `the page is ${width} px wide` }).toBeCloseTo(width, 0);
+}
+
+/**
+ * The one settings-first seed (seed-settings.py, which start-test-server.sh runs too): writes `settings` into the
+ * hops.db at `dbPath` before HOPS's first start, as Settings › Global settings saves them (the fresh install keeps
+ * each through the setting's own check, and refuses to start on one it can't keep). Into an older HOPS's database
+ * (its app_settings table already made by that release), the rows are added to that table.
+ */
+export function seedSettings(dbPath: string, settings: Record<string, string>): void {
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'seed-settings.py');
+  execFileSync('python3', ['-I', script, dbPath, ...Object.entries(settings).map(([k, v]) => `${k}=${v}`)]);
 }
 
 /**

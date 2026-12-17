@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
-import { seedDashboard } from '../helpers';
+import { seedDashboard, seedSettings } from '../helpers';
 import type { PictureList, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
 // Option B): backups keep their images, in a REAL browser and server. This starts its own
@@ -173,13 +173,7 @@ test.describe('backups keep their images', () => {
 	test.beforeAll(async ({ browser }) => {
 		dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-images-'));
 		workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-images-work-'));
-		py(`
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.commit()
-`, path.join(dataDir, 'hops.db'), PORT);
+		seedSettings(path.join(dataDir, 'hops.db'), { 'server.port': PORT });
 		await startServer();
 		ctx = await browser.newContext({ baseURL: BASE, serviceWorkers: 'block', acceptDownloads: true, storageState: { cookies: [], origins: [] } });
 		page = await ctx.newPage();

@@ -1,9 +1,9 @@
 import { test, expect, type BrowserContext } from './fixtures';
 import { hopsCommand } from '../hops-bin';
-import { getCsrfToken, closeContext, saveDashboard } from '../helpers';
+import { getCsrfToken, closeContext, saveDashboard, seedSettings } from '../helpers';
 import { READ_FORMAT, type WireConfig } from '../../../frontend/src/lib/generated/wire';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
@@ -46,13 +46,7 @@ function startProxy(): Promise<void> {
 
 test.beforeEach(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-slow-link-'));
-  execFileSync('python3', ['-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.commit()
-`, path.join(dataDir, 'hops.db'), String(PORT)]);
+  seedSettings(path.join(dataDir, 'hops.db'), { 'server.port': String(PORT) });
   child = spawn(...hopsCommand(dataDir), { stdio: 'ignore' });
   const deadline = Date.now() + 20_000;
   for (;;) {

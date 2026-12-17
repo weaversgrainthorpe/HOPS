@@ -54,8 +54,10 @@ View with `npx playwright show-trace test-results/.../trace.zip`.
 
 1. Builds the Go binary + frontend if they're stale.
 2. Creates a fresh tempdir for the data directory.
-3. Pre-seeds `app_settings.server.port` to 18080 (port is normally a
-   GUI setting, not a CLI flag).
+3. Pre-seeds the port (18080), the HOPS time zone and a raised sign-in
+   limit with `seed-settings.py`, the one settings-first seed (port is
+   normally a GUI setting, not a CLI flag). A spec that starts its own HOPS
+   seeds its settings the same way, through `helpers.ts` `seedSettings`.
 4. Starts hops listening on 127.0.0.1:18080.
 5. On exit, cleans up the tempdir.
 

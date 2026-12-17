@@ -118,21 +118,10 @@ fi
 # These are the one thing a data folder may hold before HOPS's first start: HOPS keeps each as if saved on
 # Settings › Global settings, through the setting's own check, and refuses to start on one it can't keep (store
 # fresh_install.go, settingsFirst).
+# The one settings-first seed, which the specs that start their own HOPS use too (helpers.ts seedSettings).
 log "Pre-seeding port=$PORT"
-python3 - <<EOF
-import sqlite3
-conn = sqlite3.connect("$DB")
-conn.execute("""CREATE TABLE IF NOT EXISTS app_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL,
-    updated_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-)""")
-conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', '$PORT')")
-conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('time.zone', 'Europe/London')")
-conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('auth.login_rate_limit_per_min', '1000')")
-conn.commit()
-conn.close()
-EOF
+python3 -I "$REPO_DIR/tests/prerelease/seed-settings.py" "$DB" "server.port=$PORT" "time.zone=Europe/London" \
+  "auth.login_rate_limit_per_min=1000"
 
 # Release mode has no --status-loopback-only (a dev flag), so nothing here may make HOPS check a public site at
 # start. Nothing does: the fresh install HOPS makes from this data folder (store.FreshInstall, with the settings

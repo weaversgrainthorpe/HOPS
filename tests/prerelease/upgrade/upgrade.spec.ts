@@ -15,6 +15,7 @@ import { hasTab, isWideNote, noteShapeOf, tabPositionOf, tabSpan } from '../../.
 // B4's judgment and the served layout it is judged against: pure code, unit-tested (frontend upgradeB4.test.ts).
 import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type ServedFolder, type ServedSizes } from './b4';
 import { READ_FORMAT, type PictureList, type PictureUsage } from '../../../frontend/src/lib/generated/wire';
+import { seedSettings } from '../helpers';
 
 // The upgrade proof (3.2 Task 5). Data made by HOPS 2.2.1, 3.0.1 and 3.1.0 is upgraded by the
 // candidate (this tree: the store's own tables, read through its wire form) in place, by import and by a
@@ -70,13 +71,7 @@ let running: { child: ChildProcess; log: string; which: Exclude<Which, '2.2.1'> 
 
 function seedPort(dir: string) {
 	fs.mkdirSync(dir, { recursive: true });
-	execFileSync('python3', ['-I', '-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.commit()
-`, path.join(dir, 'hops.db'), String(PORT)]);
+	seedSettings(path.join(dir, 'hops.db'), { 'server.port': String(PORT) });
 }
 
 /** Start a 3.x build (old or candidate) on dir; checks /api/version names the build expected. */
@@ -2432,12 +2427,7 @@ test("a 3.1.0 limit above today's ceiling is lowered by the upgrade, which lists
 import sqlite3, sys
 print(sqlite3.connect(sys.argv[1]).execute("SELECT value FROM app_settings WHERE key = 'upload.max_bytes_import'").fetchone()[0])
 `, path.join(dir, 'hops.db')], { encoding: 'utf8' }).trim();
-	execFileSync('python3', ['-I', '-c', `
-import sqlite3, sys
-c = sqlite3.connect(sys.argv[1])
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('upload.max_bytes_import', ?)", (sys.argv[2],))
-c.commit()
-`, path.join(dir, 'hops.db'), String(1024 * MB)]);
+	seedSettings(path.join(dir, 'hops.db'), { 'upload.max_bytes_import': String(1024 * MB) });
 	// 3.1.0 starts on it and uses 200 MB, and leaves the 1 GB stored.
 	await start('3.1.0', dir, 'clamp-3.1.0-2nd');
 	const s31 = (await (await Api.signIn()).ok('GET', '/api/settings')).settings as { key: string; value: string }[];

@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import jsQR from 'jsqr';
-import { openSettings, closeContext } from '../helpers';
+import { openSettings, closeContext, seedSettings } from '../helpers';
 import { ADMIN_INITIAL_PASSWORD, ADMIN_TEST_PASSWORD } from '../constants';
 
 // A dashboard's QR code has the HOPS
@@ -145,28 +145,27 @@ def run(script):
     if not s or (m and any(r[1] == m.group(2) for r in c.execute("PRAGMA table_info(" + m.group(1) + ")"))):
       continue
     c.execute(s)
+run(open(sys.argv[2]).read())
 run(open(sys.argv[3]).read())
-run(open(sys.argv[4]).read())
 # bcrypt of "admin" (ADMIN_INITIAL_PASSWORD), as 2.2.1 stored its first admin: to change at first sign-in.
 c.execute("INSERT INTO users (username, password_hash, must_change_password) VALUES ('admin', ?, 1)",
   ('$2a$10$5RY2Qcri7WuhZ7ysI63KsuhQR/twtX6Xf5CbyR6D7wq0B4EMSWEcS',))
-c.execute("INSERT INTO config (id, data) VALUES (1, ?)", (open(sys.argv[5]).read(),))
-rows = {
-  'server.port': sys.argv[2], 'log.level': 'info', 'proxy.trusted_cidrs': '[]',
-  'auth.login_rate_limit_per_min': '20', 'auth.session_lifetime_hours': '8760',
-  'editmode.idle_timeout_minutes': '15', 'status.checks_enabled': 'true',
-  'status.check_interval_minutes': '5', 'status.check_timeout_seconds': '10',
-  'upload.max_bytes_import': '52428800', 'upload.max_bytes_background': '52428800',
-  'upload.max_bytes_icon': str(4 * 1048576),
-  'http.read_header_timeout_seconds': '10', 'http.read_timeout_seconds': '60',
-  'http.write_timeout_seconds': '120', 'http.idle_timeout_seconds': '120',
-  'discovery.max_parallel_probes': '128', 'discovery.per_host_timeout_seconds': '1',
-}
-for k, v in rows.items():
-  c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES(?, ?)", (k, v))
+c.execute("INSERT INTO config (id, data) VALUES (1, ?)", (open(sys.argv[4]).read(),))
 c.commit()
-`, path.join(dataDir, 'hops.db'), PORT, path.join(oldTables, 'v2.2.1.sql'), path.join(oldTables, 'v2.2.1-seeds.sql'),
+`, path.join(dataDir, 'hops.db'), path.join(oldTables, 'v2.2.1.sql'), path.join(oldTables, 'v2.2.1-seeds.sql'),
 			path.join(REPO, 'backend/internal/configdoc/testdata/v2_basic.json')]);
+		// Its settings, into the app_settings table 2.2.1 made, by the one seed (helpers.ts seedSettings).
+		seedSettings(path.join(dataDir, 'hops.db'), {
+			'server.port': PORT, 'log.level': 'info', 'proxy.trusted_cidrs': '[]',
+			'auth.login_rate_limit_per_min': '20', 'auth.session_lifetime_hours': '8760',
+			'editmode.idle_timeout_minutes': '15', 'status.checks_enabled': 'true',
+			'status.check_interval_minutes': '5', 'status.check_timeout_seconds': '10',
+			'upload.max_bytes_import': '52428800', 'upload.max_bytes_background': '52428800',
+			'upload.max_bytes_icon': String(4 * 1048576),
+			'http.read_header_timeout_seconds': '10', 'http.read_timeout_seconds': '60',
+			'http.write_timeout_seconds': '120', 'http.idle_timeout_seconds': '120',
+			'discovery.max_parallel_probes': '128', 'discovery.per_host_timeout_seconds': '1'
+		});
 		await start();
 	});
 
