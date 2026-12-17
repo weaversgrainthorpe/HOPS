@@ -25,6 +25,10 @@ describe('MigrationFailed advice', () => {
     migrationFailureHint.set(words);
     const { container } = render(MigrationFailed, { signedIn: true });
     expect(screen.getByText(words)).toBeTruthy();
+    // What it does to the admin's things, said once and never the upgrade's own words again (wording round W9).
+    expect(screen.getByTestId('effect-line').textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      "Until this is put right, your dashboards don't open for anyone: visitors see only that HOPS isn't available.");
+    expect(container.textContent).not.toMatch(/Nothing has been changed|couldn't be updated/);
     expect(container.querySelector('details')).toBeNull();
     expect(container.querySelector('pre')).toBeNull();
     expect(container.textContent).not.toContain('row 7: no kind row');
@@ -72,7 +76,7 @@ describe('MigrationFailed advice', () => {
       migrationFailure.set('x');
       migrationFailureKind.set(kind);
       const { container } = render(MigrationFailed, { signedIn: true });
-      expect(screen.getByText('HOPS stopped before changing your data.')).toBeTruthy();
+      expect(screen.getByText("HOPS didn't send this page what went wrong.")).toBeTruthy();
       expect(screen.getByTestId('report-line').textContent!.replace(/\s+/g, ' ').trim()).toBe(
         "Please report it at github.com/weaversgrainthorpe/HOPS/issues, with HOPS's log: the Installation & Deployment Guide, Logs, says where it is.");
       expect(screen.getByTestId('report-line').textContent).not.toContain('Settings › Logs');

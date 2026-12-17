@@ -24,6 +24,9 @@
   // The upgrade's own words say whether to report it; any other answer brought no words of its own, so it asks.
   const reportsHere = $derived($migrationFailureKind !== 'upgrade' || $migrationFailureReport);
 
+  /** An answer with no words of its own: says only that, before the request for a report (with HOPS's log). */
+  const NO_WORDS = "HOPS didn't send this page what went wrong.";
+
   let signingIn = $state(false);
   // A dialog open when the window turns narrow closes (as ViewerNotice's does).
   $effect(() => {
@@ -56,11 +59,12 @@
 <main class="migration-failed status-banner boxed tone-error" role="alert">
   <Icon icon="mdi:database-alert-outline" width="48" />
   <h1>HOPS couldn't update your saved dashboards to this version</h1>
-  <p>
-    Your saved dashboards and settings couldn't be updated, so HOPS stopped rather than
-    risk losing them. Nothing has been changed.
+  <!-- What it does to the admin's things, once (wording round W9): the upgrade's own words below say what failed, that
+       it changed nothing, and what to do; this line never repeats them. -->
+  <p data-testid="effect-line">
+    Until this is put right, your dashboards don't open for anyone: visitors see only that HOPS isn't available.
   </p>
-  <p>{$migrationFailureHint || 'HOPS stopped before changing your data.'}</p>
+  <p>{$migrationFailureHint || NO_WORDS}</p>
   {#if reportsHere}
   <!-- Where to report, wherever the page asks for a report (R5), in one sentence with where HOPS's log is (review R26-7:
        the upgrade's own step never asks too; plainerr.ReportOnStartPage says the same on the "can't start" page). It
