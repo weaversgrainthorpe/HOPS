@@ -14,10 +14,16 @@ tests/prerelease/upgrade/prepare-old.sh          # once: builds/downloads the ol
 cd tests/prerelease && npm run test:upgrade      # builds the candidate, then runs upgrade.spec.ts
 ```
 
-It takes a few minutes. `npm run test:upgrade` runs `build-new.sh` (`scripts/build.sh` and then
-the same embedded tree with `-tags dev`) and then
+It takes a few minutes. `npm run test:upgrade` runs `build-new.sh` (`scripts/build.sh --offline` and
+then the same embedded tree with `-tags dev`) and then
 `playwright test -c upgrade/playwright.upgrade.config.ts`. The normal suite (`npm test`) skips
 this folder except `track-spike.spec.ts`.
+
+The candidate build uses no network: `--offline` skips `npm install`, so `frontend/node_modules` must
+already match `frontend/package-lock.json` (the build stops and says what differs, or that it was never
+installed: run `npm ci` in `frontend/` first), and Go builds with `GOPROXY=off` (a module missing from the
+local cache stops the build). The 2.2.1 container runs with `--pull never`: the `node:24-alpine` image must
+already be on this computer.
 
 The candidate it tests is therefore a `-tags dev` build, not the release binary: the tag is
 needed only for `--no-lan-multicast`. The upgrade code itself (`configdoc`'s layout upgrade, the
@@ -59,6 +65,11 @@ binary runs.
     save; an import would enlarge them), to both builds alike. They must draw identically: a box
     with nothing open inside and nothing to say keeps its stored size.
   - 3.1.0 must refuse a candidate export with a 400 that says `newer HOPS`.
+  - 3.1.0 icon files with no library entry (used by a tile or not) are added to the candidate's Uploads at the
+    upgrade, named after the tile that uses them or else their file's name, listed under "where used", with no
+    line in the upgrade's report; a second start adds nothing.
+  - A 3.1.0 limit above today's ceiling (a largest import file of 1 GB, as a 2.2.1 save left it in 3.1.0's own
+    settings table) is lowered to 200 MB by the upgrade, which lists it in its report.
 - **Screenshots:** every tab of every dashboard, taken as a logged-out viewer at widths 1920,
   1280 and 1024 (height 1080).
   - Settings: `reducedMotion: 'reduce'`, the dark colour scheme and device scale 1. Captures use
@@ -160,7 +171,8 @@ binary runs.
 - **Identity:** before a process starts, nothing may already answer on the port. Once it is up,
   it must still be alive and must own the listening socket.
   - Old builds must report their exact version.
-  - The candidate must serve layout version 3.
+  - The candidate must serve the store's own wire form (`GET /api/config` carries its format number and no
+    layout version) and export its own `"hops"` file.
   - The candidate binary must be built from `HEAD`, with no source newer than it. The summary
     records the commit and whether the working tree had uncommitted changes.
 

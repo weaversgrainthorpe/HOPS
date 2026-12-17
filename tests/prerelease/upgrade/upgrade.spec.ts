@@ -13,7 +13,7 @@ import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
 import { hasTab, isWideNote, noteShapeOf, tabPositionOf } from '../../../frontend/src/lib/layout/geometry';
 // B4's judgment and the served layout it is judged against: pure code, unit-tested (frontend upgradeB4.test.ts).
 import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type ServedFolder, type ServedSizes } from './b4';
-import type { PictureList, PictureUsage } from '../../../frontend/src/lib/generated/wire';
+import { READ_FORMAT, type PictureList, type PictureUsage } from '../../../frontend/src/lib/generated/wire';
 
 // The upgrade proof (3.2 Task 5). Data made by HOPS 2.2.1, 3.0.1 and 3.1.0 is upgraded by the
 // candidate (this tree, layoutVersion 3) in place and by import, and every tab of every dashboard
@@ -108,11 +108,13 @@ async function start(which: Exclude<Which, '2.2.1'>, dir: string, label: string)
 	if (which !== 'new') {
 		expect(v.version, `the ${which} binary reports its version`).toBe(which);
 	} else {
-		// The candidate's version number is not bumped yet: it is told apart by serving layout version 3
-		// (old 3.x serve 2) and by its binary's build commit, checked in beforeAll against HEAD.
+		// The candidate's version number is not bumped yet: it is told apart by serving the store's own wire form
+		// (GET /api/config carries its format number and no layout version; old 3.x serve their layout version 2
+		// document) and by its binary's build commit, checked in beforeAll against HEAD.
 		expect(v.version, 'the candidate is a 3.x build').toMatch(/^3\./);
-		const cfg = (await (await fetch(`${BASE}/api/config`)).json()) as { layoutVersion?: number };
-		expect(cfg.layoutVersion, 'the candidate serves layout version 3').toBe(3);
+		const cfg = (await (await fetch(`${BASE}/api/config`)).json()) as { format?: number; layoutVersion?: number };
+		expect(cfg.format, `the candidate serves the store's wire form (format ${READ_FORMAT})`).toBe(READ_FORMAT);
+		expect(cfg.layoutVersion, 'the candidate serves no layout document').toBeUndefined();
 	}
 }
 
@@ -183,8 +185,10 @@ class Api {
 		form.append('file', new Blob([fs.readFileSync(file)], { type: 'application/json' }), path.basename(file));
 		return this.call('POST', '/api/config/import', form);
 	}
+	/** Every dashboard, as the build running exports them: 3.x's full export (layout version 2), or the candidate's
+	 *  own "hops" file (GET /api/config/export?scope=dashboards, as its Settings › Export makes it). */
 	async exportFull(to: string): Promise<any> {
-		const res = await this.call('GET', '/api/config/export');
+		const res = await this.call('GET', running?.which === 'new' ? '/api/config/export?scope=dashboards' : '/api/config/export');
 		const text = await res.text();
 		if (!res.ok) throw new Error(`export: ${res.status} ${text.slice(0, 600)}`);
 		fs.writeFileSync(to, text);
@@ -193,6 +197,37 @@ class Api {
 	async backups(): Promise<{ name: string; pinned: boolean }[]> {
 		return (await this.ok('GET', '/api/backups')).backups;
 	}
+}
+
+/** The candidate's export: its own "hops" file, version 1 (store.ExportFormat, ExportVersion), not a layout document. */
+function expectOwnExport(doc: any, what: string): void {
+	expect([doc.format, doc.version, doc.config], what).toEqual(['hops', 1, undefined]);
+}
+
+/** The lines of the candidate's upgrade report, as its notice carries them (Settings › Global settings, "Show the report"). */
+async function upgradeLines(api: Api): Promise<string[]> {
+	const cfg = await api.ok('GET', '/api/config');
+	const n = (cfg.notices ?? []).filter((x: { kind?: string }) => x.kind === 'upgrade-changes');
+	expect(n.length, 'the candidate has one upgrade report').toBe(1);
+	return (n[0].lines as { text: string }[]).map((l) => l.text);
+}
+
+/** A browser signed in to the running HOPS as the admin; any request that leaves 127.0.0.1 is aborted and fails the test. */
+async function adminPage(browser: Browser): Promise<{ page: Page; done: () => Promise<void> }> {
+	const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+	const outside: string[] = [];
+	await ctx.route('**/*', (route) => {
+		const u = new URL(route.request().url());
+		if ((u.protocol === 'http:' || u.protocol === 'https:') && u.hostname !== '127.0.0.1') {
+			outside.push(u.href);
+			return route.abort();
+		}
+		return route.continue();
+	});
+	const page = await ctx.newPage();
+	const login = await page.request.post(`${BASE}/api/auth/login`, { data: { password: PASSWORD } });
+	expect(login.ok(), await login.text()).toBe(true);
+	return { page, done: async () => { await ctx.close(); expect(outside, 'no request left 127.0.0.1').toEqual([]); } };
 }
 
 /** Every fixture must be free of status checks: assert it before any import. */
@@ -1682,7 +1717,8 @@ function seed2(): { dir: string; exportFile: string } {
 	seedPort(dir);
 	const name = `hops-upgrade-221-${process.pid}`;
 	const uid = `${process.getuid!()}:${process.getgid!()}`;
-	docker(['run', '-d', '--rm', '--init', '--name', name, '--network', 'none', '--user', uid,
+	// --pull never: the image must already be here (a missing one fails the test; nothing is downloaded).
+	docker(['run', '-d', '--rm', '--init', '--pull', 'never', '--name', name, '--network', 'none', '--user', uid,
 		'-e', 'HOME=/tmp',
 		'-v', `${BIN['2.2.1']}:/hops/hops:ro`,
 		'-v', `${dir}:/data`,
@@ -1794,7 +1830,7 @@ for (const src of SOURCES) {
 		const cand = await shootAll(browser, `candidate on ${src.name} data`, undefined, accepted.items);
 		const candRestored = await shootAll(browser, `candidate on ${src.name} data, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, undefined, b3.places);
 		const doc1 = await api.exportFull(path.join(RUN, `inplace-${src.name}-candidate-export-1.json`));
-		expect(doc1.config.layoutVersion, 'the candidate stores layout version 3').toBe(3);
+		expectOwnExport(doc1, 'the candidate exports its own "hops" file');
 		await stop();
 
 		// A second start changes nothing: same document, no second upgrade backup.
@@ -2060,7 +2096,7 @@ test('3.1.0 refuses an export made by the candidate, naming a newer HOPS', async
 		await (await Api.signIn()).exportFull(file);
 		await stop();
 	}
-	expect(JSON.parse(fs.readFileSync(file, 'utf8')).config.layoutVersion).toBe(3);
+	expectOwnExport(JSON.parse(fs.readFileSync(file, 'utf8')), 'the file is the candidate\'s own export');
 	const dir = path.join(RUN, 'newer-3.1.0');
 	seedPort(dir);
 	await start('3.1.0', dir, 'newer-3.1.0');
@@ -2078,7 +2114,7 @@ test('3.1.0 refuses an export made by the candidate, naming a newer HOPS', async
 
 // 2.2.1's group editor offers only auto / light / dark, but its server stored any string (a
 // hand-edited import could hold a hex colour). 3.1.0 refuses such a group's import, naming it;
-// the candidate must behave exactly the same (refused, visible reason, nothing written).
+// the candidate must refuse it too, with nothing written and the reason where its refusal says it is.
 test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate alike', async () => {
 	const file = path.join(RUN, 'v2-hex-textcolor.json');
 	const src = fs.readFileSync(FIX_V2, 'utf8');
@@ -2086,6 +2122,7 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 	fs.writeFileSync(file, src.replace('"textColor": "light"', '"textColor": "#fde68a"'));
 	assertNoStatusChecks(file);
 	const errors: Record<string, string> = {};
+	let logReason = '';
 	for (const which of ['3.1.0', 'new'] as const) {
 		const dir = path.join(RUN, `hex-${which}`);
 		seedPort(dir);
@@ -2096,23 +2133,31 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 		const text = await res.text();
 		expect(res.status, text).toBe(400);
 		errors[which] = JSON.parse(text).error;
+		if (which === 'new') {
+			// Settings › Logs, as the admin reads it there: the import's refusal and its technical reason.
+			const logs = (await api.ok('GET', '/api/logs')) as { records: { message: string; attrs: { key: string; value: unknown }[] }[] };
+			const rec = logs.records.filter((r) => r.message === 'import: the file was refused');
+			expect(rec.length, 'Settings › Logs holds the refusal once').toBe(1);
+			logReason = String(rec[0].attrs.find((a) => a.key === 'detail')?.value ?? '');
+		}
 		const after = await api.exportFull(path.join(RUN, `hex-${which}-after.json`));
 		delete before.exportedAt; delete after.exportedAt;
 		expect(after, `${which}: nothing was imported`).toEqual(before);
 		await stop();
 	}
-	expect(errors.new).toContain('#fde68a');
-	// The same refusal, naming the same group and reason; only the lead words and the ending are 3.2's plain wording
-	// ("Not imported: …" for every import refusal: 7b7fb770, the plain-words audit).
+	// 3.1.0 names the group and its colour in its refusal.
 	const lead31 = /^Import refused — dashboard "V2 home" did not convert cleanly: /;
-	const leadNew = /^Not imported: the dashboard "V2 home" didn't come through unchanged: /;
 	expect(errors['3.1.0'], '3.1.0 refuses in its own words').toMatch(lead31);
-	expect(errors.new, 'the candidate refuses in 3.2\'s words').toMatch(leadNew);
-	// 3.2 also ends every import refusal with ". Nothing was imported." (63ba5b2e, Task 151; owner 2026-11-26 "yes"):
-	// that one ending is required of the candidate and taken off its reason only; the rest is compared word for word.
-	const endNew = /\. Nothing was imported\.$/;
-	expect(errors.new, 'the candidate ends its refusal as every 3.2 import refusal does').toMatch(endNew);
-	expect(errors.new.replace(leadNew, '').replace(endNew, ''), 'the same reason').toBe(errors['3.1.0'].replace(lead31, ''));
+	expect(errors['3.1.0']).toContain('#fde68a');
+	// The candidate refuses it as an import that fails HOPS's own check of the converted dashboards (since the data
+	// rework, store convertImportRefused; review R3.6c list r18, R18-5: that check's problem is said once, in Settings ›
+	// Logs): the refusal says nothing was changed and where the reason is, and Settings › Logs names the group and its
+	// colour, as 3.1.0's refusal does.
+	expect(errors.new, 'the candidate refuses in its own words').toBe("Couldn't import the file, nothing was changed: HOPS's own check of the " +
+		"converted dashboards found a problem HOPS can't put right. This is a fault in HOPS, not in your file: please report it in About HOPS " +
+		"(the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts.");
+	expect(logReason, "Settings › Logs names the group and its colour, as 3.1.0's refusal does").toContain('"v2-g-third-b": textColor is "#fde68a"');
+	expect(errors['3.1.0'], "3.1.0's refusal names the same group").toContain('v2-g-third-b');
 	result(`hex group textColor: both refuse with 400 "${errors.new}"`);
 });
 
@@ -2121,20 +2166,22 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 // Upgraded in place, the candidate adds each such file to Uploads at start: named after the tile that uses
 // it, else its file name; listed with "where used"; no notice. This is the accepted (and said: CHANGELOG
 // "Every uploaded icon is in your icons") difference — not a drawing change: the dashboards are unchanged.
-test('3.1.0 icon files without a library entry are added to Uploads on the upgrade', async () => {
+test('3.1.0 icon files without a library entry are added to Uploads on the upgrade', async ({ browser }) => {
 	const dir = path.join(RUN, 'icons-3.1.0');
 	seedPort(dir);
 	await start('3.1.0', dir, 'icons-3.1.0');
 	let api = await Api.signIn();
-	// A 1×1 PNG, synthetic.
-	const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-	const upload = async (name: string) => {
+	// Two different 1×1 PNGs, synthetic (two identical pictures would be one entry in the candidate: HOPS keeps one copy).
+	const pngUsed = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+	const pngUnused = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+	expect(pngUsed.equals(pngUnused)).toBe(false);
+	const upload = async (name: string, png: Buffer) => {
 		const form = new FormData();
 		form.append('file', new Blob([png], { type: 'image/png' }), name);
 		return (await api.ok('POST', '/api/icons/upload', form)) as { url: string };
 	};
-	const used = await upload('used.png');
-	const unused = await upload('unused.png');
+	const used = await upload('used.png', pngUsed);
+	const unused = await upload('unused.png', pngUnused);
 	const rows31 = (await api.ok('GET', '/api/icons')) as { imageUrl?: string }[];
 	expect(rows31.filter((i) => i.imageUrl === used.url || i.imageUrl === unused.url), '3.1.0 keeps no library entry for them').toEqual([]);
 	// A tile uses the first (a 3.1.0 export: layout version 2).
@@ -2167,16 +2214,99 @@ test('3.1.0 icon files without a library entry are added to Uploads on the upgra
 	expect(unusedRow.map((i) => [i.name, i.category, i.builtIn])).toEqual([[stem(unused.url), 'uploads', false]]);
 	expect(placesOf(usedRow[0].entry.ref).map((u) => u.name)).toEqual(['Upgrade tile']);
 	expect(placesOf(unusedRow[0].entry.ref), 'the unused one is not used (absent from where-used)').toEqual([]);
-	const cfg = await api.ok('GET', '/api/config');
-	expect((cfg.notices ?? []).filter((n: { id: string }) => n.id === 'icon-adopt-failed'), 'no adoption notice').toEqual([]);
-	// The files are untouched, and a second start adds nothing more.
-	for (const u of [used.url, unused.url]) expect(fs.readFileSync(path.join(dir, 'icons', path.basename(u))).length).toBeGreaterThan(0);
+	// No notice: they were added. A file the upgrade couldn't add would be a line of its report ("… in HOPS's old icons
+	// folder wasn't kept"), so no line names the old icons folder.
+	expect((await upgradeLines(api)).filter((l) => l.includes('icons folder')), 'no line of the upgrade report about them').toEqual([]);
+	// Each is HOPS's own picture now, at its own address (HOPS keeps its own checked copy of an uploaded picture, so the
+	// bytes are its copy's, not 3.1.0's file's), and the two stay two pictures. The old icons folder is gone: the upgrade
+	// leaves only the data folder's own files.
+	const served = async (rows: { entry: { address?: string } }[]) => {
+		const got: string[] = [];
+		for (const r of rows) {
+			const res = await api.call('GET', r.entry.address!);
+			expect(res.status, `${r.entry.address} is served`).toBe(200);
+			expect(res.headers.get('content-type') ?? '', `${r.entry.address} is a picture`).toMatch(/^image\//);
+			got.push(Buffer.from(await res.arrayBuffer()).toString('base64'));
+		}
+		expect(new Set(got).size, 'two different pictures').toBe(rows.length);
+	};
+	await served([usedRow[0], unusedRow[0]]);
+	expect(fs.existsSync(path.join(dir, 'icons')), 'the old icons folder is gone').toBe(false);
+	// Settings › Icons, as the admin sees it: the used one under its tile's name, in Uploads, used by 1 tile.
+	const admin = await adminPage(browser);
+	try {
+		await admin.page.goto('/settings/icons');
+		await admin.page.getByRole('searchbox', { name: 'Search' }).fill('Upgrade tile');
+		const card = admin.page.getByRole('list', { name: 'Icons' }).locator(':scope > li').filter({ has: admin.page.getByRole('button', { name: 'Upgrade tile', exact: true }) });
+		await expect(card).toBeVisible();
+		await expect(card).toContainText('Uploads');
+		await expect(card.locator('[data-used]')).toHaveText('used by 1 tile');
+	} finally {
+		await admin.done();
+	}
+	// A second start adds nothing more, and both are still there.
 	await stop();
 	await start('new', dir, 'icons-candidate-2nd');
 	api = await Api.signIn();
 	const again = await yours();
 	const refs = new Set([usedRow[0].entry.ref, unusedRow[0].entry.ref]);
 	expect(again.filter((i) => refs.has(i.entry.ref) || i.name === 'Upgrade tile' || i.name === stem(unused.url)).length, 'a second start adds no more').toBe(2);
+	await served([usedRow[0], unusedRow[0]]);
 	await stop();
 	result(`icons: 3.1.0 uploads without a library entry added to Uploads on the upgrade (accepted, said in the CHANGELOG): "${usedRow[0].name}" (used by 1 tile), "${unusedRow[0].name}" (unused); none on a second start`);
+});
+
+/** The upgrade report's line for the lowered limit (store ChangeSettingClamped's words). */
+const CLAMP_LINE = 'Settings: "Largest import file" was 1024 MB, outside what HOPS 3.2 allows, so it is now 200 MB. To change it: on ' +
+	'Settings › Global settings, find "Largest import file", change it, and click Save.';
+
+// Moved here from upload-limits.spec (R3.5, owner 2026-12-04: rewritten against the upgrade's own listing). HOPS 2.2.1
+// let the admin save a largest import file of up to 1 GB; 3.0 and 3.1 allow 200 MB, use 200 MB as they read a larger
+// stored value, and never write it back, so 3.1.0 data can still hold 1 GB in 3.1.0's own settings table. The candidate's
+// upgrade lowers it to 200 MB and lists it in its report, in the words the admin sees.
+test("a 3.1.0 limit above today's ceiling is lowered by the upgrade, which lists it", async ({ browser }) => {
+	const MB = 1048576;
+	const dir = path.join(RUN, 'clamp-3.1.0');
+	seedPort(dir);
+	await start('3.1.0', dir, 'clamp-3.1.0');
+	await Api.signIn();
+	await stop();
+	// As a 2.2.1 save left it: 3.1.0's own settings table holds 1 GB (3.1.0's Settings refuses more than 200 MB).
+	const stored = () => execFileSync('python3', ['-I', '-c', `
+import sqlite3, sys
+print(sqlite3.connect(sys.argv[1]).execute("SELECT value FROM app_settings WHERE key = 'upload.max_bytes_import'").fetchone()[0])
+`, path.join(dir, 'hops.db')], { encoding: 'utf8' }).trim();
+	execFileSync('python3', ['-I', '-c', `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('upload.max_bytes_import', ?)", (sys.argv[2],))
+c.commit()
+`, path.join(dir, 'hops.db'), String(1024 * MB)]);
+	// 3.1.0 starts on it and uses 200 MB, and leaves the 1 GB stored.
+	await start('3.1.0', dir, 'clamp-3.1.0-2nd');
+	const s31 = (await (await Api.signIn()).ok('GET', '/api/settings')).settings as { key: string; value: string }[];
+	expect(s31.find((x) => x.key === 'upload.max_bytes_import')?.value, '3.1.0 uses 200 MB').toBe(String(200 * MB));
+	await stop();
+	expect(stored(), '3.1.0 left 1 GB stored').toBe(String(1024 * MB));
+
+	await start('new', dir, 'clamp-candidate');
+	const api = await Api.signIn();
+	const lines = (await upgradeLines(api)).filter((l) => l.includes('Largest import file'));
+	expect(lines, 'one line of the upgrade report says the limit was lowered').toEqual([CLAMP_LINE]);
+	const s = (await api.ok('GET', '/api/settings')).settings as { key: string; value: string }[];
+	expect(s.find((x) => x.key === 'upload.max_bytes_import')?.value, 'the candidate uses and keeps 200 MB').toBe(String(200 * MB));
+	// The admin's view: Settings › Global settings shows 200, and the upgrade's notice lists the line behind "Show the report".
+	const admin = await adminPage(browser);
+	try {
+		await admin.page.goto('/settings/global');
+		await expect(admin.page.getByLabel('Largest import file', { exact: true })).toHaveValue('200');
+		const notice = admin.page.locator('.server-notice').filter({ hasText: 'HOPS upgraded your data to' });
+		await expect(notice).toHaveCount(1);
+		await notice.getByText('Show the report', { exact: true }).click();
+		await expect(notice.locator('details.list li').filter({ hasText: CLAMP_LINE })).toHaveCount(1);
+	} finally {
+		await admin.done();
+	}
+	await stop();
+	result(`a limit above today's ceiling: "${lines[0]}"`);
 });
