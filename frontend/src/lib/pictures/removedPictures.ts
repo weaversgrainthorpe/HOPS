@@ -18,7 +18,8 @@ export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';
 
 /**
  * What brought a pass, as its heading begins: "When HOPS was updated", "When "x.json" was imported". A pass whose
- * event this page doesn't know says so, rather than giving a reason that may be wrong (its time is still shown).
+ * event this page doesn't know says so, rather than giving a reason that may be wrong (its time is still shown); the
+ * words read before its time in the heading and before "HOPS removed these pictures" in the Delete button's question (W11).
  */
 export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 	switch (rec.event) {
@@ -29,7 +30,7 @@ export function eventWords(rec: Pick<RemovedRecord, 'event' | 'file'>): string {
 		case 'import':
 			return rec.file ? `When "${rec.file}" was imported` : 'When a file was imported';
 		default:
-			return "For a reason HOPS doesn't know";
+			return "On an occasion this HOPS doesn't know";
 	}
 }
 

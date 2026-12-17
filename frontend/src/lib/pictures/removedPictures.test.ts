@@ -38,7 +38,7 @@ describe('removed pictures', () => {
 
 	it("says it doesn't know why for an event it doesn't know, never a reason that may be wrong", () => {
 		const odd = { event: 'something-new' } as unknown as Pick<RemovedRecord, 'event' | 'file'>;
-		expect(eventWords(odd)).toBe("For a reason HOPS doesn't know");
+		expect(eventWords(odd)).toBe("On an occasion this HOPS doesn't know");
 		expect(eventWords(odd)).not.toContain('updated');
 	});
 
