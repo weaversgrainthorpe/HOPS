@@ -12,8 +12,9 @@ import (
 )
 
 // Phase 3.6b: the upgrade reads each old backup once, from a work copy: which picture each of its names was (its
-// release's record) kept in HOPS's own record, its content print taken; the user's file is never written. One it
-// can't read is listed and marked damaged, never silently.
+// release's record) kept in HOPS's own record, its content print taken; no names are written into the user's file
+// (which, since the owner's "Yes, clean them" of 2026-12-17, loses only its sign-ins: upgrade_clean_backups_test.go).
+// One it can't read is listed and marked damaged, never silently.
 
 const oldIconRow = `INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset)
 VALUES ('upload-1', 'Mine', '', 'containers', '', '/icons/a.png', 0)`
@@ -45,26 +46,25 @@ func pictureNamesIn(t *testing.T, path string) []string {
 	return rowsText(t, db, `SELECT path || ' ' || sha256 FROM `+oldPictureNamesTable+` ORDER BY path`)
 }
 
-func TestTheUpgradeNeverRewritesAnOldBackupAndKeepsWhichPictureEachNameWasInItsOwnRecord(t *testing.T) {
+func TestTheUpgradeWritesNoNamesIntoAnOldBackupAndKeepsWhichPictureEachNameWasInItsOwnRecord(t *testing.T) {
 	in := oldInstall(t, "v3.1.0", "configdoc/testdata/v3_showcase_export.json")
 	in.put("backups/"+oldStartup, anOldBackup(t, "v3.1.0", "startup", false, oldIconRow))
 	const broken = "hops-backup-2026-01-03_03-04-05_startup.db"
 	in.put("backups/"+broken, []byte("SQLite format 3\x00not really a database"))
-	before, err := os.ReadFile(in.path("backups/" + oldStartup))
-	if err != nil {
-		t.Fatal(err)
-	}
+	before, _, _, _ := backupFileDump(t, in.path("backups/"+oldStartup))
 	in.mustUpgrade()
 
-	// The user's file is exactly as it was (the controller's ruling on S9): no names written into it.
+	// The user's file holds what it held (only its sign-ins go: the owner's "Yes, clean them"), and no names are
+	// written into it (the controller's ruling on S9).
 	file := in.path("backups/" + oldStartup)
-	after, err := os.ReadFile(file)
+	if after, _, _, _ := backupFileDump(t, file); after != before {
+		t.Fatalf("the upgrade changed what the user's backup file holds:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+	info, err := os.Stat(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(before, after) {
-		t.Fatal("the upgrade rewrote the user's backup file")
-	}
+	cleaned := mustRead(t, in.dir, "backups/"+oldStartup)
 	if got := pictureNamesInOrNone(t, file); got != nil {
 		t.Fatalf("names were written into the user's backup file: %v", got)
 	}
@@ -91,7 +91,7 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 		t.Fatalf("the names in the download: %v", got)
 	}
 	wantRows(t, in.db, `SELECT content_sha256 || ' ' || bytes || ' ' || (damaged_at IS NULL) FROM backups WHERE file_name = '`+oldStartup+`'`,
-		printOfFile(t, downloaded)+" "+strconv.Itoa(len(before))+" 1")
+		printOfFile(t, downloaded)+" "+strconv.FormatInt(info.Size(), 10)+" 1")
 	// The added backup's record named its own picture; the safety backup has no record: no names, still a print.
 	if n := count(t, in.db, `SELECT count(*) FROM backups WHERE length(content_sha256) = 64`); n != 4 {
 		t.Fatalf("%d of 4 backups have a print", n)
@@ -121,7 +121,7 @@ WHERE b.file_name = '`+oldStartup+`'`, "icons/a.png "+fingerprint(oldVer))
 	if n := count(t, live, `SELECT count(*) FROM removed_pictures WHERE address LIKE '%icons/a.png'`); n != 0 {
 		t.Fatal("the icon the backup named is listed as removed")
 	}
-	if !bytes.Equal(before, mustRead(t, in.dir, "backups/"+oldStartup)) {
+	if !bytes.Equal(cleaned, mustRead(t, in.dir, "backups/"+oldStartup)) {
 		t.Fatal("the restore rewrote the user's backup file")
 	}
 }

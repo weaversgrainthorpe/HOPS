@@ -125,6 +125,16 @@ func countedWords(c Change, n int) (string, bool) {
 		return "Backups: " + yourBackups(c, s) + " couldn't be read, so " +
 			s.pick("it is", "they are") + " marked damaged and can't be restored. To delete " + s.it() + ": on Settings › " +
 			"Backups, click " + dbcheck.DeleteButton + " on " + s.pick("its row", "each one's row"), true
+	case ChangeBackupsCleaned: // one line for all (owner, 2026-12-17: "Yes, clean them")
+		s = some{max(c.Count, 1)}
+		return "Backups: HOPS removed your old admin password and every sign-in from " + s.pick("the backup", "the "+counted.Text(s.n)+" backups") +
+			" your older HOPS made, as it does for every backup it keeps. Everything else in " + s.it() + " is kept, and " +
+			"restoring " + s.pick("it", "one") + " asks you for a new password. " + nothingToDo, true
+	case ChangeBackupNotCleaned:
+		return "Backups: HOPS couldn't remove your old admin password and sign-ins from " + yourBackups(c, s) + ", made by " +
+			"your older HOPS, so " + s.pick("it", "they") + " may still hold them: putting " + s.pick("it", "one") + " back " +
+			"by hand under that HOPS would let your old password sign in. To delete " + s.it() + ": on Settings › Backups, " +
+			"click " + dbcheck.DeleteButton + " on " + s.pick("its row", "each one's row"), true
 	case ChangeBackupUnchecked:
 		return "Backups: HOPS couldn't check " + yourBackups(c, s) + " during the upgrade, so " +
 			s.pick("it is", "they are") + " listed as usual, not marked damaged; HOPS checks " +

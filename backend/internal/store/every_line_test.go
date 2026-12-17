@@ -182,6 +182,9 @@ var everyLine = []struct {
 	{"copy-not-removed (earlier stop)", Change{Kind: ChangeCopyNotRemoved, Old: ".outside-copy-1", Reason: reasonEarlierStop}},
 	{"space-not-given-back", Change{Kind: ChangeSpaceNotGivenBack, Reason: reasonDiskFull}},
 	{"space-not-given-back (other)", Change{Kind: ChangeSpaceNotGivenBack, Reason: reasonVacuumFailed}},
+	{"backups-cleaned", Change{Kind: ChangeBackupsCleaned, Count: 1}},
+	{"backups-cleaned (3)", Change{Kind: ChangeBackupsCleaned, Count: 3}},
+	{"backup-not-cleaned", Change{Kind: ChangeBackupNotCleaned, Old: "hops-backup-2026-01-02_03-04-05_startup.db", At: 1767323045000, Cause: "the disk said no"}},
 	// Review 3.6c list r3, P3: every single form N5's one words function per kind makes, so the list shows each.
 	{"picture-missing (a tab's slideshow)", Change{Kind: ChangePictureMissing, Place: tabBackground, ID: "t1", Field: "images", ShowsNow: reasonSlideGone, Old: "/backgrounds/a.jpg"}},
 	{"picture-missing (a tab's slideshow, none left)", Change{Kind: ChangePictureMissing, Place: tabBackground, ID: "t1", Field: "images", ShowsNow: reasonSlideshowEmpty, Old: "/backgrounds/a.jpg"}},
@@ -363,6 +366,8 @@ var everyMergedLine = []struct {
 		{Kind: ChangeListPictureMissing, Field: "icons", Old: "router", ID: "i2"}}},
 	{"old-version-missing (2 of one picture)", []Change{
 		{Kind: ChangeOldVersionMissing, Old: "router", Cause: "a"}, {Kind: ChangeOldVersionMissing, Old: "router", Cause: "b"}}},
+	{"backup-not-cleaned (2 with no time)", []Change{
+		{Kind: ChangeBackupNotCleaned, Old: "a.db"}, {Kind: ChangeBackupNotCleaned, Old: "b.db"}}},
 	{"backup-unreadable (2 with no time)", []Change{
 		{Kind: ChangeBackupUnreadable, Old: "a.db"}, {Kind: ChangeBackupUnreadable, Old: "b.db"}}},
 	{"backup-time (2 with no time)", []Change{

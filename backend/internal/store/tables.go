@@ -473,7 +473,7 @@ func backupPicturesTable() Table {
 
 // backupPictureNamesTable: for a backup an older HOPS made, which of its pictures each old picture address named
 // ("icons/router.png" → the picture it used), from that release's record, written at the upgrade (Task R3.6b, the
-// controller's ruling on S9: the user's backup files are never rewritten). Restoring it, or downloading it, writes
+// controller's ruling on S9: no names are written into the user's backup files). Restoring it, or downloading it, writes
 // these into HOPS's own unpacked copy for the one-off conversion to read.
 func backupPictureNamesTable() Table {
 	return Table{Name: "backup_picture_names", Cols: []Col{

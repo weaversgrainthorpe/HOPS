@@ -26,7 +26,7 @@ var infoKinds = map[string]bool{
 	ChangeBackupPicturesUnknown: true, ChangeBackupPictureGone: true, ChangeBackupUnchecked: true, ChangeBackupTime: true,
 	ChangeFileNotCarried: true, ChangeNoticeFieldNotCarried: true, ChangeAtticListDamaged: true, ChangeNoticesDamaged: true,
 	ChangeBackupPictureUnsure: true, ChangeCategoryMerged: true, ChangeOldNoticeEnded: true, ChangeCopyNotRemoved: true,
-	ChangeSpaceNotGivenBack: true,
+	ChangeSpaceNotGivenBack: true, ChangeBackupsCleaned: true,
 }
 
 // LookAt is true for a line the reader may want to look at: it changed something they see or use, or asks them to

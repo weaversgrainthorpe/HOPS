@@ -16,8 +16,9 @@ import (
 )
 
 // The upgrade's backups (plan phase 3.6b): before its one transaction, each old backup is read once, one at a
-// time, from a work copy in the backups folder (upgradePrintWork), never from the user's file itself, which is
-// never written (the controller's ruling on S9, 2026-12-05):
+// time, from a work copy in the backups folder (upgradePrintWork), never from the user's file itself, into which no
+// picture names are ever written (the controller's ruling on S9, 2026-12-05); after the commit, a released HOPS's own
+// backups lose only their sign-ins (cleanOlderBackups, below; owner, 2026-12-17):
 //
 //  1. unpacked (a released HOPS's .db, or the upgrade's own .db.gz safety backup) and checked;
 //  2. its content print (ContentPrint) taken on the work copy, with its picture names written in and scrubbed, as
@@ -246,4 +247,131 @@ func writePictureNames(ctx context.Context, path, plain string, names []pictureN
 		return failure(plain, "finishing the backup", err)
 	}
 	return nil
+}
+
+// ---- the older backups' sign-ins (owner, 2026-12-17: "Yes, clean them") ------------------------------------------
+
+// A released HOPS's own backups (the plain .db files 2.x, 3.0 and 3.1 made in backups/) held its admin password and
+// sign-ins that hadn't run out (f4 research). After the upgrade's commit each loses them, by the one older-form scrub
+// (scrubOldForm), as every backup HOPS adds does (R17: backups hold nothing that can sign in); everything else in it
+// stays, so it can still be restored here (a restore asks for a new password) or put back under its own release
+// (`hops reset-password` gives it one). HOPS's own backups (.db.gz) are scrubbed already.
+//
+// Each is scrubbed in a copy beside it, which replaces it only when the scrub checked out, with the file's own saved
+// date and permissions, so a failed clean leaves the file as it was. One that couldn't be cleaned is a listing line
+// naming it, what it still holds and what to do (ChangeBackupNotCleaned); the upgrade carries on.
+
+const (
+	// ChangeBackupsCleaned: Count backups an older HOPS made lost its admin password and sign-ins.
+	ChangeBackupsCleaned = "backups-cleaned"
+	// ChangeBackupNotCleaned: a backup an older HOPS made (Old, its file; At, when it was made) that HOPS couldn't
+	// clean (Cause why): it may still hold the old admin password and sign-ins.
+	ChangeBackupNotCleaned = "backup-not-cleaned"
+)
+
+// upgradeCleanWork is the copy a backup is cleaned in, in the backups folder (swept at start, SweepBackupTemps).
+const upgradeCleanWork = backupTempPrefix + "upgrade-clean.db"
+
+// Test hook: the clean's scrub, which tests make fail (as oldSafetyScrub).
+var cleanBackupScrub = scrubAnyForm
+
+// olderBackup is one of a released HOPS's own backups: its file in the backups folder, and when it was made.
+type olderBackup struct {
+	name   string
+	madeAt int64
+}
+
+// isOlderBackupFile: the file name is one a released HOPS gave its own backups (hops-backup-….db, never this
+// HOPS's .db.gz).
+func isOlderBackupFile(name string) bool {
+	return strings.HasPrefix(name, "hops-backup-") && strings.HasSuffix(name, ".db")
+}
+
+// cleanOlderBackups cleans each backup in list, in the backups folder of the data folder dir: the listing's lines
+// (one for those cleaned, ChangeBackupsCleaned; one for each that couldn't be, ChangeBackupNotCleaned), and the new
+// size of each file cleaned, for its backups row.
+func cleanOlderBackups(ctx context.Context, dir string, list []olderBackup) (lines []Change, sizes map[string]int64) {
+	folder := filepath.Join(dir, oldBackupsDir)
+	sizes = map[string]int64{}
+	for _, b := range list {
+		size, err := cleanOlderBackup(ctx, folder, b.name)
+		if err != nil {
+			lines = append(lines, Change{Kind: ChangeBackupNotCleaned, Old: b.name, At: b.madeAt, Cause: technicalOf(err)})
+			continue
+		}
+		sizes[b.name] = size
+	}
+	if len(sizes) > 0 {
+		lines = append([]Change{{Kind: ChangeBackupsCleaned, Count: len(sizes)}}, lines...)
+	}
+	return lines, sizes
+}
+
+// cleanOlderBackup scrubs the backup file name in folder through a copy, and answers its new size.
+func cleanOlderBackup(ctx context.Context, folder, name string) (int64, error) {
+	src, work := filepath.Join(folder, name), filepath.Join(folder, upgradeCleanWork)
+	removeCopy(work) // an earlier try's: nothing in it was used
+	defer removeCopy(work)
+	info, err := os.Stat(src)
+	if err != nil {
+		return 0, err
+	}
+	if err := copyTo(src, work); err != nil {
+		return 0, err
+	}
+	if _, err := cleanBackupScrub(ctx, work); err != nil {
+		return 0, err
+	}
+	if err := os.Chmod(work, info.Mode().Perm()); err != nil {
+		return 0, err
+	}
+	// Its own saved date: a released HOPS listed its backups by it, and HOPS reads it for one with no time in its name.
+	if err := keepSavedDate(work, info); err != nil {
+		return 0, err
+	}
+	if err := os.Rename(work, src); err != nil {
+		return 0, err
+	}
+	after, err := os.Stat(src)
+	if err != nil {
+		return 0, err
+	}
+	return after.Size(), nil
+}
+
+// setBackupSizes writes each cleaned backup's new size into its backups row (Settings › Backups shows it).
+func setBackupSizes(ctx context.Context, q querier, sizes map[string]int64) error {
+	for _, name := range sortedKeys(sizes) {
+		if _, err := q.ExecContext(ctx, `UPDATE backups SET bytes = ? WHERE file_name = ?`, sizes[name], name); err != nil {
+			return failure(noticeFailed, "noting a cleaned backup's size", err)
+		}
+	}
+	return nil
+}
+
+// olderBackupsOf are the released HOPS's own backups the upgrade read in df (an empty file isn't a backup).
+func olderBackupsOf(df *DataFolder) []olderBackup {
+	var out []olderBackup
+	for _, b := range df.backups {
+		if b.size > 0 && isOlderBackupFile(b.name) {
+			out = append(out, olderBackup{name: b.name, madeAt: b.madeAt})
+		}
+	}
+	return out
+}
+
+// olderBackupsListed are the released HOPS's own backups HOPS lists (Settings › Backups), for a start that resumes
+// the upgrade's tidy (tidyAtStart).
+func olderBackupsListed(ctx context.Context, db *sql.DB) ([]olderBackup, error) {
+	rows, err := ListBackups(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	var out []olderBackup
+	for _, b := range rows {
+		if isOlderBackupFile(b.FileName) {
+			out = append(out, olderBackup{name: b.FileName, madeAt: b.MadeAt})
+		}
+	}
+	return out, nil
 }

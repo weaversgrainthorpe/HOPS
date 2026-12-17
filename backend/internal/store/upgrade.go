@@ -272,6 +272,8 @@ type upgrade struct {
 	plan     []PlannedCopy
 	noticeID int64
 	after    []Change // what went wrong after the commit, for the listing
+	// sizes: each older backup cleaned after the commit, its file's new size, written with the listing's lines.
+	sizes map[string]int64
 	// carried: the older HOPS's notices the write raised, logged once after the commit (FolderConverted.Carried).
 	carried []NewNotice
 	// restore: an older backup converted in its staged file at a restore (restore_convert.go): its pictures are
@@ -417,7 +419,8 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	if err := upgradeStep(stepCopied); err != nil {
 		return u.fail(UpgradeFailConvert, err)
 	}
-	// The backups: each read once from a work copy, its print taken (upgrade_backups.go); the files are never written.
+	// The backups: each read once from a work copy, its print taken (upgrade_backups.go); nothing is written into the
+	// files here (a released HOPS's own lose their sign-ins after the commit: cleanOlderBackups).
 	if err := prepareBackups(u.ctx, u.dir, u.df, u.now); err != nil {
 		return u.fail(UpgradeFailConvert, err)
 	}
@@ -461,6 +464,10 @@ func (u *upgrade) run(res *UpgradeResult, backup SafetyBackup, fetch Fetch) erro
 	}
 	if err != nil {
 		u.after = append(u.after, Change{Kind: ChangeOldFileNotRemoved, Cause: technicalOf(err)})
+	}
+	if !u.restore { // a restore's backup brings no backups folder of its own
+		cleaned, sizes := cleanOlderBackups(u.ctx, u.dir, olderBackupsOf(u.df))
+		u.after, u.sizes = append(u.after, cleaned...), sizes
 	}
 	res.SpaceGivenBack = u.vacuum()
 	// The record that the tidy is done. If it can't be written, the next start tidies again (nothing more to
@@ -1230,6 +1237,9 @@ func diskFull(err error) bool {
 // addToListing adds what went wrong after the commit to the upgrade-changes notice's list, after its lines.
 func (u *upgrade) addToListing(changes []Change) error {
 	return inTxAs(u.ctx, u.db, noticeFailed, func(q querier) error {
+		if err := setBackupSizes(u.ctx, q, u.sizes); err != nil {
+			return err
+		}
 		var next int
 		if err := q.QueryRowContext(u.ctx, `SELECT coalesce(max(seq) + 1, 0) FROM upgrade_changes WHERE notice_id = ?`,
 			u.noticeID).Scan(&next); err != nil {
@@ -1262,6 +1272,7 @@ const onceOldFilesTidied = "upgrade-old-files-tidied"
 // notice, or HOPS's record that the old files' tidy is done, can't be read or written.
 func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 	var changes []Change
+	var sizes map[string]int64
 	for _, n := range copyLeftovers(dir) {
 		if err := os.Remove(filepath.Join(dir, n)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			changes = append(changes, Change{Kind: ChangeCopyNotRemoved, Old: n, Reason: reasonEarlierStop, Cause: err.Error()})
@@ -1287,6 +1298,18 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 				changes = append(changes, Change{Kind: ChangeOldFileNotRemoved, Cause: technicalOf(err)})
 			}
 		}
+		// The older backups' sign-ins, as the upgrade cleans them; only a backup that couldn't be cleaned is said here.
+		list, err := olderBackupsListed(ctx, db)
+		if err != nil {
+			return err
+		}
+		lines, cleaned := cleanOlderBackups(ctx, dir, list)
+		for _, l := range lines {
+			if l.Kind == ChangeBackupNotCleaned {
+				changes = append(changes, l)
+			}
+		}
+		sizes = cleaned
 		// The space the old data took, given back as the upgrade would have (the same disk-room rule).
 		if _, line := giveSpaceBack(ctx, db); line != nil {
 			changes = append(changes, *line)
@@ -1298,11 +1321,16 @@ func tidyAtStart(ctx context.Context, db *sql.DB, dir string, now int64) error {
 			return err
 		}
 	}
-	if len(changes) == 0 {
+	if len(changes) == 0 && len(sizes) == 0 {
 		return nil
 	}
-	logListed("tidy-up", tidyUpListName, changes) // done, whether or not the list can take them
+	if len(changes) > 0 {
+		logListed("tidy-up", tidyUpListName, changes) // done, whether or not the list can take them
+	}
 	return inTxAs(ctx, db, noticeFailed, func(q querier) error {
+		if err := setBackupSizes(ctx, q, sizes); err != nil || len(changes) == 0 {
+			return err
+		}
 		_, err := raiseListing(ctx, q, filesNotRemovedKind, "", now, changes)
 		return err
 	})

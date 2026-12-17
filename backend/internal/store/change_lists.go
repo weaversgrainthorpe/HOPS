@@ -29,6 +29,7 @@ var ChangeKinds = []string{
 	ChangeBackupUnreadable, ChangeBackupUnchecked,
 	// 2.4, the upgrade
 	ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeCopyNotRemoved, ChangeSpaceNotGivenBack,
+	ChangeBackupsCleaned, ChangeBackupNotCleaned,
 }
 
 // changeReasonKeys is every reason a listing line can carry: each file's reason keys (the reason… constants)

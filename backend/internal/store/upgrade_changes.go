@@ -298,7 +298,7 @@ func readMoved(ctx context.Context, q querier) (map[[2]int64][]MovedItem, error)
 // upgradeDetail is the technical side (for HOPS's log) of the kinds about an old file: its whole path and the cause.
 func upgradeDetail(c Change) (string, bool) {
 	switch c.Kind {
-	case ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeSpaceNotGivenBack, ChangeCopyNotRemoved:
+	case ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeSpaceNotGivenBack, ChangeCopyNotRemoved, ChangeBackupNotCleaned:
 		return strings.Trim(textOf(c.Old)+": "+c.Cause, ": "), true
 	}
 	return "", false
