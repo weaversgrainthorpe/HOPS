@@ -17,7 +17,8 @@ import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type Serv
 import { READ_FORMAT, type PictureList, type PictureUsage } from '../../../frontend/src/lib/generated/wire';
 
 // The upgrade proof (3.2 Task 5). Data made by HOPS 2.2.1, 3.0.1 and 3.1.0 is upgraded by the
-// candidate (this tree, layoutVersion 3) in place and by import, and every tab of every dashboard
+// candidate (this tree: the store's own tables, read through its wire form) in place, by import and by a
+// restore, and every tab of every dashboard
 // must draw pixel-identically to what 3.1.0 draws for the same data (3.1.0 is the baseline: it is
 // what production runs), but for the listed, explained ACCEPTED differences (ACCEPTED_RULES below,
 // each proved to be only a text colour / fill on named items). Chromium only.
