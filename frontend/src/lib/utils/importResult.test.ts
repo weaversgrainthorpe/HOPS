@@ -122,7 +122,7 @@ describe('pictures copied in from other sites', () => {
 describe('copyInFor', () => {
 	const p = {
 		preview: true as const,
-		kind: 'A HOPS 3 export',
+		kind: 'A HOPS 3.2 export',
 		copyIn: { backgrounds: 3, icons: 5 },
 		dashboards: [
 			{ index: 0, name: 'A', path: '/a', tabs: 1, clash: null, copyBackgrounds: 1, copyIcons: 2 },
@@ -181,7 +181,7 @@ describe('import on the tables', () => {
   });
 
   it('says how many tiles Auto-match icons gives an icon, only when it is ticked', () => {
-    const p = { preview: true as const, kind: 'A HOPS 3 export', dashboards: [
+    const p = { preview: true as const, kind: 'A HOPS 3.2 export', dashboards: [
       { index: 0, name: 'Home', path: '/home', tabs: 1, clash: null, iconsMatched: 2 },
       { index: 1, name: 'Work', path: '/work', tabs: 1, clash: null, iconsMatched: 1 }] };
     expect(previewReading(p, true).icons).toEqual(['Auto-match icons gives 3 tiles an icon that matches their names when you import']);

@@ -12,18 +12,21 @@ import (
 // lists it under, leads with the one name for the kind of file (the preview's), quotes every dashboard name, and ends
 // with one full stop.
 
-// The kind of file: the preview and the result's lead use the same name (importKinds), for a HOPS 3 export and a
-// HOPS 2 one; the preview sends no second name for it.
+// The kind of file: the preview and the result's lead use the same name (importKinds), for this HOPS's own export, a
+// HOPS 3.0 or 3.1 one and a HOPS 2 one, each told from the others (wording round W3); the preview sends no second name
+// for it.
 func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
-	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
+	r, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
+	own := exportOf(t, r, "d1")                           // this HOPS's own export of the dashboard "Home"
 	v3 := v3ExportOf(t, v31CfgOf(t, "v2_basic.v31.json")) // a 3.1 export of the dashboard "Home" stored here
 	v2 := v2File(v2Dash("solo", "Solo", "/solo"))
 	for _, tc := range []struct {
 		name, kind, lead string
 		file             []byte
 	}{
-		{"HOPS 3", "A HOPS 3 export", "From a HOPS 3 export: ", v3},
+		{"HOPS 3.2", "A HOPS 3.2 export", "From a HOPS 3.2 export: ", own},
+		{"HOPS 3", "A HOPS 3.0 or 3.1 export", "From a HOPS 3.0 or 3.1 export: ", v3},
 		{"HOPS 2", "A HOPS 2 export", "From a HOPS 2 export: ", v2},
 	} {
 		code, prev := c.importFileWith(tc.file, map[string]string{"preview": "true"})
@@ -36,8 +39,8 @@ func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
 		if _, has := prev["format"]; has {
 			t.Errorf("%s: the preview sends a second name for the kind of file: %v", tc.name, prev["format"])
 		}
-		if importFrom(map[string]string{"HOPS 3": "hops-v3", "HOPS 2": "hops"}[tc.name]) != tc.lead {
-			t.Errorf("%s: importFrom = %q", tc.name, importFrom("hops"))
+		if from := importFrom(importKindOf(map[string]string{"HOPS 3.2": "hops", "HOPS 3": "hops-v3", "HOPS 2": "hops"}[tc.name], tc.file)); from != tc.lead {
+			t.Errorf("%s: importFrom = %q", tc.name, from)
 		}
 		// With choices (the dialog's way) and without (its preview couldn't be made).
 		n := len(prev["dashboards"].([]any))
@@ -56,7 +59,7 @@ func TestImportKindIsOneNameForThePreviewAndTheResult(t *testing.T) {
 		}
 		msg := res["message"].(string)
 		t.Logf("IMPORT result (%s, with the dialog's choices): %s", tc.name, msg)
-		did := map[string]string{"HOPS 3": "kept both, the new one is \"", "HOPS 2": "added 1 dashboard, \"Solo\""}[tc.name]
+		did := map[string]string{"HOPS 3.2": "kept both, the new one is \"", "HOPS 3": "kept both, the new one is \"", "HOPS 2": "added 1 dashboard, \"Solo\""}[tc.name]
 		if !strings.HasPrefix(msg, tc.lead+did) || strings.Contains(msg, "format") {
 			t.Errorf("%s: %q", tc.name, msg)
 		}

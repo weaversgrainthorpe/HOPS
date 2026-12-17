@@ -3612,7 +3612,7 @@ Good to know:
     **Settings › Database › Removed pictures** (see [Pictures HOPS
     removed](#pictures-hops-removed)).
 - **The result.** When the import finishes, HOPS says *Imported*, what kind
-  of file it was and what it did with each dashboard (*From a HOPS 3 export:
+  of file it was and what it did with each dashboard (*From a HOPS 3.2 export:
   added 1 dashboard, "Garage"; skipped 1 dashboard, "Home".*), then lists the
   rest in up to 3 groups: *Check these* (what didn't come across, such as
   a picture it couldn't add, each on its own line saying which tiles, folders,

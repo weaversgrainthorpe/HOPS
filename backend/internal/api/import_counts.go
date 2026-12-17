@@ -6,13 +6,16 @@ import (
 
 // importKinds names each format, THE one name for the kind of file: the Import dialog's preview says it, and the
 // import's result leads with it (importFrom; review 3.6c list r9, R9-4). A bare {"dashboards": …} file is HOPS 2's
-// export: every HOPS 3 export is the hops-export envelope (3.0 on), which has no top-level "dashboards".
+// export; a 3.0 or 3.1 export is the hops-export envelope, which has no top-level "dashboards"; an export of this
+// HOPS ("format": "hops", store.Export) is named by the release that writes it, so the reader tells it from an older
+// HOPS 3's.
 var importKinds = map[string]string{
-	"hops-v3": "A HOPS 3 export", "hops": "A HOPS 2 export", "homer": "A Homer file", "dashy": "A Dashy file",
+	"hops-own": "A HOPS 3.2 export", "hops-v3": "A HOPS 3.0 or 3.1 export", "hops": "A HOPS 2 export",
+	"homer": "A Homer file", "dashy": "A Dashy file",
 	"heimdall": "A Heimdall export", "heimdall-sqlite": "A Heimdall database (app.sqlite)",
 }
 
-// importFrom is the import result's lead before what it did: "From a HOPS 3 export: ".
+// importFrom is the import result's lead before what it did: "From a HOPS 3.2 export: ".
 func importFrom(format string) string {
 	kind := importKinds[format]
 	if kind == "" {

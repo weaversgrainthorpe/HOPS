@@ -104,7 +104,7 @@ export interface ImportCounts {
 
 export interface ImportPreview {
   preview: true;
-  /** What kind of file it is: "A Homer file", "A Heimdall database (app.sqlite)", "A HOPS 3 export"… THE one name,
+  /** What kind of file it is: "A Homer file", "A Heimdall database (app.sqlite)", "A HOPS 3.2 export"… THE one name,
    * which the import's result leads with too (server importKinds; review 3.6c list r9, R9-4). */
   kind: string;
   counts?: ImportCounts;

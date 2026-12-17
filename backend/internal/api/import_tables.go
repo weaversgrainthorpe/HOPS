@@ -38,16 +38,22 @@ func importChange(method, path string) bool {
 // importApps names the app a file of another app came from, for the conversion's lines (store.ImportChangeLines).
 var importApps = map[string]string{"homer": "Homer", "dashy": "Dashy", "heimdall": "Heimdall", "heimdall-sqlite": "Heimdall"}
 
-// importKindOf is the file's kind for importKinds: an export of this HOPS ("format": "hops"), and a HOPS 3 document on
-// its own (schemaVersion 3 or later), are HOPS 3's too; only the rest of the converters' "hops" files are HOPS 2's.
+// importKindOf is the file's kind for importKinds: an export of this HOPS ("format": "hops") is "hops-own", and a
+// HOPS 3 document on its own (schemaVersion 3 or later) is a 3.0 or 3.1 one; only the rest of the converters' "hops"
+// files are HOPS 2's.
 func importKindOf(format string, data []byte) string {
 	if format == "hops" {
 		var head struct {
 			Format        string `json:"format"`
 			SchemaVersion int    `json:"schemaVersion"`
 		}
-		if json.Unmarshal(data, &head) == nil && (head.Format == store.ExportFormat || head.SchemaVersion >= 3) {
-			return "hops-v3"
+		if json.Unmarshal(data, &head) == nil {
+			switch {
+			case head.Format == store.ExportFormat:
+				return "hops-own"
+			case head.SchemaVersion >= 3:
+				return "hops-v3"
+			}
 		}
 	}
 	return format
