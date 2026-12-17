@@ -299,8 +299,11 @@ func takenOf(index []store.IndexEntry) *sampleplace.SampleTaken {
 func freeAddressFor(index []store.IndexEntry, path string) (string, *apiError) {
 	p, err := takenOf(index).FreeAddress(path)
 	if err != nil {
-		return "", newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: every address like %s is taken. Change or "+
-			"delete some of those dashboards on Settings › Dashboards, then try again.", path))
+		// The two ends of what was tried, never "every address like" (review 3.12 W14).
+		return "", newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: the address %s and the numbered ones after "+
+			"it, %s to %s, are all taken. Change the address of some of those dashboards on Settings › Dashboards, or "+
+			"delete some there, then try again.", normPath(path), normPath(sampleplace.NumberedAddress(path, 2)),
+			normPath(sampleplace.NumberedAddress(path, sampleplace.LastAddressNumber))))
 	}
 	return normPath(p), nil
 }

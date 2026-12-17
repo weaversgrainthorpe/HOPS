@@ -3910,8 +3910,9 @@ What you may see:
   to yourself. After a factory reset over a damaged database, HOPS also makes
   new secret keys and signs everyone out, so the ones in the copy no longer
   work. The page says so as soon as the reset is done; sign in again. A HOPS
-  helper's update line copied before then must be copied again from
-  **Settings › HOPS helpers** (paired helpers keep working). SQLite's own
+  helper's update command copied before then no longer works: get a new one
+  on **Settings › HOPS helpers** (**Manage › Update the helper** on that
+  computer's row; paired helpers keep working). SQLite's own
   report of the damage is in **Settings › Logs**, until HOPS next restarts.
 - **HOPS couldn't check its database**, with why (for example it was busy,
   or the check took too long). That is never "no problems": click **Check

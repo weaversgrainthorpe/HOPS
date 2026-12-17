@@ -137,13 +137,20 @@ func (t *SampleTaken) free(name, path string, numbered bool) (string, string, er
 	return n, p, nil
 }
 
+// LastAddressNumber is the last number FreeAddress tries: past NumberedAddress(path, LastAddressNumber), every address
+// like path is taken, and the refusal says the two ends.
+const LastAddressNumber = 50
+
+// NumberedAddress is path with number i, as FreeAddress numbers it ("/lab-2"; a HOPS page's "/settings-2/x").
+func NumberedAddress(path string, i int) string { return numberedPath(path, i) }
+
 // FreeAddress is the address alone by the same rule, for a dashboard whose name is its own business (Duplicate's copy
 // name, Discovery's new dashboard): path itself when it is free, else "<path>-2", "<path>-3", and so on (as released
 // 3.1.0 numbered it). It doesn't record it as taken.
 func (t *SampleTaken) FreeAddress(path string) (string, error) {
 	p := path
 	for i := 2; t.addressTaken(p); i++ {
-		if i > 50 {
+		if i > LastAddressNumber {
 			return "", fmt.Errorf("every address like %q is taken", path)
 		}
 		p = numberedPath(path, i)

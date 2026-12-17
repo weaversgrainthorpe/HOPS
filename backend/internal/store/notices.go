@@ -166,8 +166,8 @@ var noticeKinds = map[string]NoticeKind{
 			"need it, click " + dbcheck.DeleteButton + " there"
 		if n.Subject == DamagedCopyKeysRenewed {
 			return "HOPS kept a copy of the damaged database" + inBrackets(n.When) + ". " + where + ". HOPS then made new secret " +
-				"keys, so the ones in the copy no longer work; an update line for a HOPS helper copied before then no longer " +
-				"works either: copy it again from Settings › HOPS helpers"
+				"keys, so the ones in the copy no longer work; an update command for a HOPS helper copied before then no " +
+				"longer works either: get a new one on Settings › HOPS helpers (Manage › Update the helper on that computer's row)"
 		}
 		return "HOPS kept a copy of the damaged database" + inBrackets(n.When) + ", but couldn't make new secret keys after it, " +
 			"so the copy still holds keys that work: don't share it. " + where

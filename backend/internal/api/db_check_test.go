@@ -75,7 +75,8 @@ func TestFactoryResetOverDamaged_RenewsAfterSuccessAndSaysSo(t *testing.T) {
 	}
 	warn, _ := ans["resetWarning"].(string)
 	if !strings.HasPrefix(warn, "Factory reset done. Everyone was signed out and HOPS made new secret keys, because the old database was damaged") ||
-		!strings.Contains(warn, "Sign in again") || ans["dashboards"] == nil {
+		!strings.Contains(warn, "Sign in again") || ans["dashboards"] == nil ||
+		!strings.HasSuffix(warn, "an update command for a helper copied before now no longer works: get a new one on Settings › HOPS helpers (Manage › Update the helper on that computer's row).") {
 		t.Fatalf("the answer must carry the sample and the sign-out warning: %v", warn)
 	}
 	if n := countKeysAndSignIns(t, db); n != 0 {

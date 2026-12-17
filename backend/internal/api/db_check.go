@@ -101,5 +101,6 @@ func (r *Router) renewKeysAfterDamagedCopy() (string, bool) {
 	r.helperKey = nil
 	r.helperKeyMu.Unlock()
 	return "Factory reset done. Everyone was signed out and HOPS made new secret keys, because the old database was damaged (a copy of it is listed in " +
-		"Settings › Backups). Sign in again. Paired HOPS helpers keep working; an update line for a helper copied before now must be copied again from Settings › HOPS helpers.", true
+		"Settings › Backups). Sign in again. Paired HOPS helpers keep working; an update command for a helper copied before now no longer works: get a new one on " +
+		"Settings › HOPS helpers (Manage › Update the helper on that computer's row).", true
 }

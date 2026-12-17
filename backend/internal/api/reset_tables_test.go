@@ -118,7 +118,7 @@ func TestResetTablesOverDamagedRenewsKeysAndSaysSo(t *testing.T) {
 	// Review B, M5: the lasting notice says the keys' part too, still after a reload (signed in again).
 	words := keptCopyNoticeAfterReload(t, newClient(t, h))
 	if !strings.Contains(words, "HOPS then made new secret keys, so the ones in the copy no longer work") ||
-		!strings.Contains(words, "copy it again from Settings › HOPS helpers") || strings.Contains(words, "don't share it") {
+		!strings.Contains(words, "get a new one on Settings › HOPS helpers (Manage › Update the helper on that computer's row)") || strings.Contains(words, "don't share it") {
 		t.Fatalf("the kept copy's notice after a reload: %q", words)
 	}
 }

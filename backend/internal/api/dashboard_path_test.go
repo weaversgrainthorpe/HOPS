@@ -332,3 +332,21 @@ func pathMoves(resp map[string]interface{}) int {
 	msg, _ := resp["message"].(string)
 	return strings.Count(msg, " (at /")
 }
+
+// Review 3.12 W14: when the address and every numbered one after it are taken, the refusal names the two ends it
+// tried, never "every address like".
+func TestEveryNumberedAddressTakenNamesBothEnds(t *testing.T) {
+	index := []store.IndexEntry{{ID: "d1", Name: "Full", Path: "/full"}}
+	for i := 2; i <= 50; i++ {
+		index = append(index, store.IndexEntry{ID: fmt.Sprintf("d%d", i), Name: fmt.Sprintf("Full %d", i), Path: fmt.Sprintf("/full-%d", i)})
+	}
+	_, ae := freeAddressFor(index, "/full")
+	if ae == nil || ae.status != http.StatusBadRequest {
+		t.Fatalf("every address taken: %+v", ae)
+	}
+	want := "Not saved: the address /full and the numbered ones after it, /full-2 to /full-50, are all taken. Change the " +
+		"address of some of those dashboards on Settings › Dashboards, or delete some there, then try again."
+	if got := fmt.Sprint(ae.body["error"]); got != want {
+		t.Errorf("words %q, want %q", got, want)
+	}
+}
