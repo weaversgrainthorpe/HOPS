@@ -11,7 +11,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import { goto } from '$app/navigation';
-import { config, configLoading, configError, migrationFailure } from '$lib/stores/config';
+import { config, configLoading, configError, migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport } from '$lib/stores/config';
 import { isAuthenticated } from '$lib/stores/auth';
 import { backendStatus } from '$lib/stores/backendStatus';
 import { getBackendVersion } from '$lib/utils/api';
@@ -190,20 +190,28 @@ describe('/ (the home page)', () => {
 		expect(gotoMock).not.toHaveBeenCalled();
 	});
 
-	it('a failed migration, to the signed-in admin: MigrationFailed (pointing at HOPS 2.2.1 and Settings › Backups), no redirect', async () => {
+	// The server's one kind for the signed-in admin, 'upgrade', with the upgrade's own words (Task 3.12 b12a).
+	it('a failed upgrade, to the signed-in admin: MigrationFailed (the upgrade\'s words and Settings › Backups), no redirect', async () => {
 		isAuthenticated.set(true);
 		configLoading.set(false);
 		configError.set('migration failed');
 		migrationFailure.set('could not migrate: bad tile');
+		migrationFailureKind.set('upgrade');
+		migrationFailureHint.set('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.');
+		migrationFailureReport.set(true);
 		render(Page);
 		expect(screen.getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
 		// No technical words on the page (fix round 25): they are in HOPS's log.
 		expect(screen.queryByText(/could not migrate/)).toBeNull();
-		expect(screen.getByText(/go back to HOPS 2\.2\.1/)).toBeTruthy();
+		expect(screen.getByText('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.')).toBeTruthy();
+		expect(screen.queryByText(/2\.2\.1/)).toBeNull();
 		const link = screen.getByRole('link', { name: /Settings › Backups/ });
 		expect(link.getAttribute('href')).toBe('/settings/backups'); // review R26-6: the link goes to the page it names
 		expect(screen.queryByText('No dashboards yet')).toBeNull();
 		expect(gotoMock).not.toHaveBeenCalled();
+		migrationFailureKind.set('');
+		migrationFailureHint.set('');
+		migrationFailureReport.set(false);
 	});
 
 	// Review R27-3: the server answered with an error, so Settings may not open: a real step, then the one report request

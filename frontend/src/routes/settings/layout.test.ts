@@ -35,7 +35,7 @@ import { page } from '$app/stores';
 import { toast } from '$lib/stores/toast';
 import { backendStatus } from '$lib/stores/backendStatus';
 import { isAuthenticated, authChecked, authUnknown, authFailure, mustChangePassword, clearMustChangePassword } from '$lib/stores/auth';
-import { config, migrationFailure, otherDashboards, resetPartialLoadingForTests } from '$lib/stores/config';
+import { config, migrationFailure, migrationFailureKind, migrationFailureHint, migrationFailureReport, otherDashboards, resetPartialLoadingForTests } from '$lib/stores/config';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 import { begin, apply, resetEditSessionForTests, dirty } from '$lib/stores/editSession';
 import { updateNode } from '$lib/editor/treeOps';
@@ -344,17 +344,25 @@ describe('settings shell, signed in', () => {
 		expect(notice.compareDocumentPosition(pageEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
-	it('a failed migration: MigrationFailed on top, pointing to HOPS 2.2.1, a report and a link to /settings/backups, on any page', () => {
+	// The server's one kind for the signed-in admin, 'upgrade', with the upgrade's own words (Task 3.12 b12a).
+	it('a failed upgrade: MigrationFailed on top, with the upgrade\'s words, a report and a link to /settings/backups, on any page', () => {
 		at('/settings/password');
 		migrationFailure.set('could not migrate');
+		migrationFailureKind.set('upgrade');
+		migrationFailureHint.set('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.');
+		migrationFailureReport.set(true);
 		config.set(null);
 		renderShell();
 		const notice = screen.getByRole('alert');
 		expect(within(notice).getByRole('heading', { name: /couldn't update your saved dashboards to this version/ })).toBeTruthy();
 		expect(within(notice).getByRole('link', { name: 'Settings › Backups' }).getAttribute('href')).toBe('/settings/backups');
-		expect(within(notice).getByText(/go back to HOPS 2\.2\.1/)).toBeTruthy();
+		expect(within(notice).getByText('The upgrade stopped and changed nothing, so HOPS keeps your data as it was. Please report the problem.')).toBeTruthy();
+		expect(within(notice).queryByText(/2\.2\.1/)).toBeNull();
 		expect(within(notice).getByRole('link', { name: /HOPS\/issues/ })).toBeTruthy();
 		expect(screen.queryByRole('dialog', { name: /Backup/ })).toBeNull();
+		migrationFailureKind.set('');
+		migrationFailureHint.set('');
+		migrationFailureReport.set(false);
 	});
 
 	it('signed out: the migration notice has no Backups link; signing in is asked for', async () => {
