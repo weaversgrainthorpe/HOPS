@@ -10,7 +10,8 @@ import { drawnFill } from '../../../frontend/src/lib/utils/colorContrast';
 import { deriveFolderColours } from '../../../frontend/src/lib/layout/folderColours';
 import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
 // Which folders draw a tab (B11, B12), which notes are Rounded (B13) and which are square (B14): the app's own rules.
-import { hasTab, isWideNote, noteShapeOf, tabPositionOf } from '../../../frontend/src/lib/layout/geometry';
+// A tab-level item's box in the candidate's wire form (tabSpan: a tile is its Size's square): the app's own rule too.
+import { hasTab, isWideNote, noteShapeOf, tabPositionOf, tabSpan } from '../../../frontend/src/lib/layout/geometry';
 // B4's judgment and the served layout it is judged against: pure code, unit-tested (frontend upgradeB4.test.ts).
 import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type ServedFolder, type ServedSizes } from './b4';
 import { READ_FORMAT, type PictureList, type PictureUsage } from '../../../frontend/src/lib/generated/wire';
@@ -327,31 +328,97 @@ async function expectSampleAddedOnce(api: Api, label: string, notice: boolean): 
 	expect(r.status, `${label}: the notice is dismissed before the screenshots`).toBe(200);
 }
 
-/** The dashboards and their tabs, read the way the page reads them. */
-type TabInfo = { id: string; name: string; items: number };
-async function listTabs(): Promise<{ path: string; id: string; tabs: TabInfo[] }[]> {
-	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
-	const out: { path: string; id: string; tabs: TabInfo[] }[] = [];
+// ---------------------------------------------------------------- what each build serves
+//
+// Each build is read in the form it serves, never one rebuilt as the other (no standing adapter):
+// - 3.1.0 (and 3.0.1) serve their layout document: tabs drawn by `order`, a tab's `root.children` in `root.columns`
+//   (24) cells, an item's `kind` tile or folder with its `type` (link, note, sshScript), a folder's `display` and
+//   `content.children`, a note's `shape`, `icon` and `iconUrl`.
+// - The candidate serves the store's wire form (format READ_FORMAT): tabs in their order, a tab's `items` in 48-column
+//   cells, an item's `kind` link, note, script or folder, a folder's `folder.open` and `folder.items`, a note's
+//   `note.shape`, one `icon`; a tile's placement is only its corner (its box is its Size's square: the app's tabSpan).
+// What the screenshots need (tabs, item counts, boxes, kinds, which items) is read from each in its own terms.
+type Form = 'layout' | 'wire';
+interface ServedDashboard { id: string; name: string; path: string; revision?: number; tabs: any[] }
+
+/**
+ * The compared dashboards of the running build, by path, each with its tabs in the order the page draws them, and the
+ * form they were read in (checked against the build that runs: the candidate serves the wire form, an older one its
+ * layout document). `change`: applied to each answer as read (servedBoxes: the restored pass's served layout).
+ */
+async function served(change?: (json: unknown) => void): Promise<{ form: Form; dashboards: ServedDashboard[] }> {
+	const read = async (p: string) => {
+		const res = await new Api().call('GET', p);
+		if (!res.ok) throw new Error(`GET ${p}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+		const json = (await res.json()) as any;
+		change?.(json);
+		return json;
+	};
+	const cfg = await read('/api/config');
+	const form: Form = running?.which === 'new' ? 'wire' : 'layout';
+	if (form === 'wire') expect(cfg.format, `the candidate's /api/config is the wire form (format ${READ_FORMAT})`).toBe(READ_FORMAT);
+	else expect([cfg.format, cfg.layoutVersion], `${running?.which}'s /api/config is its layout document (layout version 2)`).toEqual([undefined, 2]);
+	const out: ServedDashboard[] = [];
 	for (const d of cfg.dashboards ?? []) {
 		if (!compared(d)) continue;
 		let tabs = d.tabs;
 		if (!tabs) {
-			// An index entry: read the whole dashboard.
-			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
-			tabs = full.tabs ?? full.dashboard?.tabs;
+			// An index entry: read the whole dashboard (3.1.0 answers the dashboard; the candidate `{format, dashboard}`).
+			const full = await read(`/api/config/dashboard/${encodeURIComponent(d.id)}`);
+			tabs = form === 'wire' ? full.dashboard?.tabs : full.tabs;
 		}
 		if (!Array.isArray(tabs)) throw new Error(`dashboard ${d.id}: no tabs readable`);
-		out.push({
-			path: d.path, id: d.id,
-			tabs: [...tabs].sort((a: any, b: any) => a.order - b.order).map((t: any) => {
-				const kids = t.root?.children;
-				if (!Array.isArray(kids)) throw new Error(`dashboard ${d.id} tab ${t.id}: no root.children in the config`);
-				return { id: t.id, name: t.name, items: kids.length };
-			})
-		});
+		// 3.1.0 draws its tabs by `order`; the candidate's are in their order.
+		const ordered = form === 'wire' ? [...tabs] : [...tabs].sort((a: any, b: any) => a.order - b.order);
+		for (const t of ordered) tabItems(form, t, `dashboard ${d.id} tab ${t.id}`);
+		out.push({ id: d.id, name: d.name, path: d.path, revision: d.revision, tabs: ordered });
 	}
 	out.sort((a, b) => a.path.localeCompare(b.path));
-	return out;
+	return { form, dashboards: out };
+}
+
+/** A tab's tab-level items: 3.1.0's `root.children` (24 columns, the only grid it has), the candidate's `items`. */
+function tabItems(form: Form, t: any, where = `tab ${t?.id}`): any[] {
+	if (form === 'wire') {
+		if (!Array.isArray(t?.items)) throw new Error(`${where}: no items in the candidate's wire form`);
+		return t.items;
+	}
+	if (!Array.isArray(t?.root?.children)) throw new Error(`${where}: no root.children in ${running?.which}'s layout document`);
+	if (t.root.columns !== 24) throw new Error(`${where}: ${running?.which}'s tab has ${t.root.columns} columns, not 3.1's 24`);
+	return t.root.children;
+}
+
+/** A folder's own items: 3.1.0's `content.children`, the candidate's `folder.items`. */
+const folderItems = (form: Form, n: any): any[] => (form === 'wire' ? n?.folder?.items : n?.content?.children) ?? [];
+
+/** An item's kind in the candidate's words (link, note, script, folder): 3.1.0's kind and type read by the upgrade's own rule (configdoc ItemKindOf). */
+function kindOf(form: Form, n: any): string {
+	if (form === 'wire') return n?.kind;
+	if (n?.kind === 'folder') return 'folder';
+	if (n?.type === 'note') return 'note';
+	if (n?.type === 'sshScript') return 'script';
+	return 'link';
+}
+
+/** A folder drawn open: 3.1.0's `display` not collapsed, the candidate's `folder.open`. */
+const isOpenFolder = (form: Form, n: any): boolean => (form === 'wire' ? n?.folder?.open === true : n?.display !== 'collapsed');
+
+/** A tab-level item's box in 48-column cells: 3.1.0's 24-column placement doubled, the candidate's by the app's own rule (tabSpan). */
+function boxOf48(form: Form, n: any): { x: number; y: number; w: number; h: number } | null {
+	const p = n?.placement;
+	if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') return null;
+	if (form === 'wire') return { x: p.x, y: p.y, ...tabSpan(n) };
+	return { x: p.x * 2, y: p.y * 2, w: (p.w ?? 1) * 2, h: (p.h ?? 1) * 2 };
+}
+
+/** The dashboards and their tabs, read the way the page reads them. */
+type TabInfo = { id: string; name: string; items: number };
+async function listTabs(): Promise<{ path: string; id: string; tabs: TabInfo[] }[]> {
+	const { form, dashboards } = await served();
+	return dashboards.map((d) => ({
+		path: d.path, id: d.id,
+		tabs: d.tabs.map((t: any) => ({ id: t.id, name: t.name, items: tabItems(form, t).length }))
+	}));
 }
 
 async function settle(page: Page) {
@@ -1487,26 +1554,20 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 	return { remaining, items, problems };
 }
 
-/** Tab-level placements by `path|tab name|index` (48-column cells: a 24-column tab's doubled), with names. */
+/** Tab-level placements by `path|tab name|index` (48-column cells: 3.1.0's 24-column ones doubled), with names and kinds (the candidate's words). */
 type Places = Record<string, { x: number; y: number; w: number; h: number; name?: string; id?: string; folderInside?: boolean; kind?: string }>;
 async function tabPlaces(): Promise<Places> {
-	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
+	const { form, dashboards } = await served();
 	const out: Places = {};
-	for (const d of cfg.dashboards ?? []) {
-		if (!compared(d)) continue;
-		let tabs = d.tabs;
-		if (!tabs) {
-			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
-			tabs = full.tabs ?? full.dashboard?.tabs;
-		}
-		for (const t of tabs ?? []) {
-			const k = t.root?.columns === 24 ? 2 : 1;
-			(t.root?.children ?? []).forEach((n: any, i: number) => {
-				const p = n?.placement;
-				if (!p || typeof p.x !== 'number') return;
+	for (const d of dashboards) {
+		for (const t of d.tabs) {
+			tabItems(form, t).forEach((n: any, i: number) => {
+				const b = boxOf48(form, n);
+				if (!b) return;
+				const kind = kindOf(form, n);
 				out[`${d.path}|${t.name}|${i}`] = {
-					x: p.x * k, y: p.y * k, w: (p.w ?? 1) * k, h: (p.h ?? 1) * k, name: n.name, id: n.id, kind: n.kind,
-					folderInside: n.kind === 'folder' && (n.content?.children ?? []).some((c: any) => c?.kind === 'folder')
+					...b, name: n.name, id: n.id, kind,
+					folderInside: kind === 'folder' && folderItems(form, n).some((c: any) => kindOf(form, c) === 'folder')
 				};
 			});
 		}
