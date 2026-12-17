@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import path from 'node:path';
 import { readFile, copyFile } from 'node:fs/promises';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, deleteDashboardsNamed } from '../helpers';
 
 // Task 195 (owner, 2026-11-27): outside pictures are copied in ONCE when old data arrives; the ones HOPS
 // can't copy are removed and listed on Settings › Database › Removed pictures, which the admin notice
@@ -10,6 +10,14 @@ import { getCsrfToken } from '../helpers';
 // listens on (no network). HOPS_SHOTS_DIR (test tooling only) saves the screenshots and the downloads.
 
 const SHOTS = process.env.HOPS_SHOTS_DIR;
+
+// The dashboards an import here made: deleted after each test (each delete checked), so the shared test server is left
+// as the next spec expects it.
+const made: string[] = [];
+
+test.afterEach(async ({ page }) => {
+	await deleteDashboardsNamed(page, made.splice(0));
+});
 
 async function importOutside(page: Page, base: string, file: string): Promise<{ status: number; body: { notCarried?: string[]; changes?: string[] } }> {
 	const p = `t195${Date.now().toString(36)}`;
@@ -33,6 +41,7 @@ async function importOutside(page: Page, base: string, file: string): Promise<{ 
 		headers: { 'X-CSRF-Token': await getCsrfToken(page.context()) },
 		multipart: { file: { name: file, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
 	});
+	if (r.ok()) made.push(dash.name);
 	return { status: r.status(), body: await r.json() };
 }
 
