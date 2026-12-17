@@ -428,6 +428,7 @@ func TestDataFolderBackgroundsListAndFound(t *testing.T) {
 	o.put("backgrounds/zz2.webp", []byte("RIFF\x00\x00\x00\x00WEBPVP8 found2"))
 	o.put("backgrounds/notes.txt", []byte("hello"))
 	o.put("icons/unused.png", pngBytes("nothing uses me"))
+	o.put("icons/3fa9c0e1d2b34a5f8e7d6c5b4a392817.png", pngBytes("an upload 3.1 named by its random code"))
 	o.putJSON("backgrounds.json", map[string]any{
 		"categories": []any{
 			map[string]any{"id": "smarthome", "name": "Smart Home", "icon": "mdi:home-automation"}, // as 2.x seeded it
@@ -457,9 +458,10 @@ func TestDataFolderBackgroundsListAndFound(t *testing.T) {
 	}
 	// icons/unused.png, which no list named and nothing used, is one of yours the release kept with no icons-list entry:
 	// it is in Uploads under its file's name, with no line (controller ruling 2026-12-15: orphan icon files go to
-	// Uploads at the upgrade, as 3.1 itself added them at its next start).
+	// Uploads at the upgrade, as 3.1 itself added them at its next start). One whose file's name is the random code 3.0
+	// and 3.1 gave every upload is named as 3.1 named an upload with no name, "Uploaded icon", never by the code (W7).
 	wantRows(t, run.db, `SELECT i.name || ' / ' || c.builtin_key || ' / ' || i.added_by FROM icons i JOIN icon_categories c ON c.id = i.category_id
-  WHERE i.builtin_key IS NULL`, "unused / uploads / upload")
+  WHERE i.builtin_key IS NULL ORDER BY i.name`, "Uploaded icon / uploads / upload", "unused / uploads / upload")
 }
 
 // Each backup becomes a row, pinned as its release kept it, with the pictures it needs: the versions its

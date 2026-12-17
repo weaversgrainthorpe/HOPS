@@ -197,12 +197,14 @@ binary runs.
         proof fails there).
     - Not a picture: a v2 group with a hex text colour is refused by 3.1.0 and the candidate alike,
       each with a 400 and nothing changed. 3.1.0 says, in its own words ("Import refused — dashboard
-      "V2 home" did not convert cleanly: …"), which group and colour. The candidate refuses it as an
-      import that fails HOPS's own check of the converted dashboards: "Couldn't import the file, nothing
-      was changed: HOPS's own check of the converted dashboards found a problem HOPS can't put right.
-      This is a fault in HOPS, not in your file: please report it in About HOPS (the ⓘ in the top bar,
-      or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next
-      restarts." Settings › Logs then holds that refusal once, naming the same group and its colour
+      "V2 home" did not convert cleanly: …"), which group and colour. The candidate refuses it as the
+      file's fault, naming the folder, its tab and dashboard and saying why without the colour's code:
+      "Couldn't import the file, nothing was changed: the folder "Third B light" on the "Widths" tab of
+      the dashboard "V2 home": its text colour isn't one HOPS 2 offered (Auto, Light or Dark), so HOPS
+      can't tell how to show it. To import it: in the HOPS the file came from, choose Auto, Light or
+      Dark as that folder's text colour, export the dashboards again, and import that file. Settings ›
+      Logs has the technical reason, until HOPS next restarts." Settings › Logs then holds that refusal
+      once, naming the same group and its colour
       (`"v2-g-third-b": textColor is "#fde68a"`), as 3.1.0's refusal does.
     - B4 is judged by `b4.ts`: pure code, fed the drawn rectangles, the two captures' pixels and the
       folders as the page was **served** them (`applyServed`, the same function the route that

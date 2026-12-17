@@ -461,3 +461,28 @@ func TestImportPreviewRefusesAFileTheConversionRefusesInTheImportsWords(t *testi
 		t.Errorf("preview: %d %q\nwant the import's %q", code, prev, imp)
 	}
 }
+
+// Wording round W6: a HOPS 2 group whose text colour HOPS 2 never offered (a colour code, written into the file by
+// hand) is the file's fault, never "a fault in HOPS": the refusal names the folder, its tab and dashboard, says why
+// without the code (R4) and what to do; nothing changes and no backup is kept; Settings › Logs keeps the value.
+func TestImportRefusesAHOPS2TextColourItNeverOfferedInTheFilesWords(t *testing.T) {
+	r, h, db := tablesInstall(t, "v2_basic.v31.json")
+	c := newClient(t, h)
+	before, backups := tablesDump(t, db), backupsMade(t, r)
+	d := v2Dash("hx", "V2 home", "/v2-home")
+	d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[1].(map[string]interface{})["textColor"] = "#fde68a"
+	code, res := c.importFile(v2File(d))
+	want := `Couldn't import the file, nothing was changed: the folder "Tools" on the "Main" tab of the dashboard "V2 home": ` +
+		`its text colour isn't one HOPS 2 offered (Auto, Light or Dark), so HOPS can't tell how to show it. To import it: ` +
+		`in the HOPS the file came from, choose Auto, Light or Dark as that folder's text colour, export the dashboards ` +
+		`again, and import that file. Settings › Logs has the technical reason, until HOPS next restarts.`
+	if code != http.StatusBadRequest || res["error"] != want {
+		t.Fatalf("%d %q\nwant %q", code, res["error"], want)
+	}
+	if strings.Contains(fmt.Sprint(res), "fde68a") || strings.Contains(fmt.Sprint(res), "fault in HOPS") {
+		t.Errorf("the refusal shows the colour's code or blames HOPS: %v", res)
+	}
+	if tablesDump(t, db) != before || backupsMade(t, r) != backups {
+		t.Error("the refused import changed something or kept a backup")
+	}
+}

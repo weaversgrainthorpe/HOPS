@@ -265,7 +265,11 @@ func convertImportRefused(cr *ConvertRefusal) *Refused {
 	if cr.from != "" { // the file's, never "your data": an import's own words (wording round W2)
 		reasons = "HOPS couldn't convert this " + cr.from + " file to the form it uses now"
 	}
-	what := importRefusedStart + reasons + ". " + importOtherFile
+	next := importOtherFile
+	if cr.atImport != "" {
+		next = cr.atImport
+	}
+	what := importRefusedStart + reasons + ". " + next
 	if cr.Detail() != "" {
 		what += ". " + plainerr.LogsHaveReason
 	}

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -684,6 +685,19 @@ func (r *FolderConverted) hasRow(query string, args ...any) (bool, error) {
 	return n > 0, nil
 }
 
+// orphanIconName is the name in Uploads of an icon file of an older release that no list named and nothing used: the
+// name HOPS 3.1 gave an upload with no name, "Uploaded icon", when the file's name is the random code 3.0 and 3.1 gave
+// every upload (32 hex digits, which the reader never saw as a name: wording round W7); else "" (its file's name).
+func orphanIconName(rel string) string {
+	base := path.Base(rel)
+	if randomUploadName.MatchString(strings.TrimSuffix(base, path.Ext(base))) {
+		return "Uploaded icon"
+	}
+	return ""
+}
+
+var randomUploadName = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 // unusedFiles brings in, or lists as not kept, the files in the old icons and backgrounds folders that nothing
 // brought in. A picture in the old icons folder that no list named and nothing used is one of yours HOPS 3.1 kept
 // with no entry in its icons list (an icon uploaded without a category, as its picker's "Add icon › Upload image"
@@ -704,7 +718,7 @@ func (r *FolderConverted) unusedFiles() error {
 			if f.media == "" || f.size == 0 {
 				reason = reasonNotAPicture
 			} else if d.dir == oldIconsDir {
-				a, u, err := r.bring("icons", "/"+f.rel, "", "", AddedByUpload)
+				a, u, err := r.bring("icons", "/"+f.rel, orphanIconName(f.rel), "", AddedByUpload)
 				if err != nil {
 					return err
 				}

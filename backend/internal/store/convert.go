@@ -180,6 +180,8 @@ type ConvertRefusal struct {
 	// from: the release whose data HOPS couldn't convert ("HOPS 2", "HOPS 3.0 or 3.1"; couldntConvert), so an import
 	// says it of the file, and the start-up of your data; "" for a refusal of a value of the data.
 	from string
+	// atImport: what to do at an import, in place of choosing another file (importOtherFile); "" for that.
+	atImport string
 }
 
 func (r *ConvertRefusal) reasons() string {
@@ -261,6 +263,9 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 		if err != nil {
 			return nil, nil, couldntConvert("HOPS 2", err.Error())
 		}
+		if r := unknownTextColour(v3); r != nil { // the data's, never HOPS's own check's fault (wording round W6)
+			return nil, nil, r
+		}
 		err = configdoc.VerifyMigrationFull(doc, v3, renames, sizes)
 		if v2CheckForTest != nil {
 			err = v2CheckForTest(doc, v3)
@@ -312,6 +317,32 @@ func CurrentForm(doc configdoc.Obj) (configdoc.Obj, []Change, error) {
 	}
 	return nil, nil, convertRefusal("", "its layout is from a HOPS this one doesn't know (perhaps a newer one)",
 		"layoutVersion "+trunc(fmt.Sprint(doc[configdoc.LayoutVersionKey])))
+}
+
+// unknownTextColour refuses HOPS 2 data holding a text colour HOPS 2's editors never offered (they offer Auto, Light
+// and Dark; its server kept any text, so only data edited by hand holds another, such as a colour code): the data's
+// fault, said of the place by its name, never by the colour's code (R4), with what to do at an import (wording round
+// W6; 3.1.0 named the folder in its refusal too). Nil when every text colour is one of them.
+func unknownTextColour(v3 configdoc.Obj) *ConvertRefusal {
+	var r *ConvertRefusal
+	configdoc.Walk(v3, func(dash, tab configdoc.Obj, _ []configdoc.Obj, node configdoc.Obj) bool {
+		raw, has := node["textColor"]
+		if s, ok := raw.(string); !has || (ok && slices.Contains(configdoc.TextColors, s)) {
+			return true
+		}
+		kind := "tile"
+		if node["kind"] == "folder" {
+			kind = "folder"
+		}
+		where := fmt.Sprintf("the %s %q on the %q tab of the dashboard %q", kind, nameOr(rawString(node, "name")),
+			nameOr(rawString(tab, "name")), nameOr(rawString(dash, "name")))
+		r = convertRefusal(where, "its text colour isn't one HOPS 2 offered (Auto, Light or Dark), so HOPS can't tell "+
+			"how to show it", fmt.Sprintf("%q: textColor is %s", rawString(node, "id"), trunc(fmt.Sprintf("%q", fmt.Sprint(raw)))))
+		r.atImport = "To import it: in the HOPS the file came from, choose Auto, Light or Dark as that " + kind + "'s text " +
+			"colour, export the dashboards again, and import that file"
+		return false
+	})
+	return r
 }
 
 // layoutBoundsRefusal refuses 3.0/3.1 data with a dashboard over a size limit before the layout upgrade walks it,

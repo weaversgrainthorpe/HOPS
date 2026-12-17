@@ -2300,13 +2300,14 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 	const lead31 = /^Import refused — dashboard "V2 home" did not convert cleanly: /;
 	expect(errors['3.1.0'], '3.1.0 refuses in its own words').toMatch(lead31);
 	expect(errors['3.1.0']).toContain('#fde68a');
-	// The candidate refuses it as an import that fails HOPS's own check of the converted dashboards (since the data
-	// rework, store convertImportRefused; review R3.6c list r18, R18-5: that check's problem is said once, in Settings ›
-	// Logs): the refusal says nothing was changed and where the reason is, and Settings › Logs names the group and its
-	// colour, as 3.1.0's refusal does.
-	expect(errors.new, 'the candidate refuses in its own words').toBe("Couldn't import the file, nothing was changed: HOPS's own check of the " +
-		"converted dashboards found a problem HOPS can't put right. This is a fault in HOPS, not in your file: please report it in About HOPS " +
-		"(the ⓘ in the top bar, or in its ☰ menu) › Report issue. Settings › Logs has the technical reason, until HOPS next restarts.");
+	// The candidate refuses it as the file's fault (store unknownTextColour, wording round W6): the refusal names the
+	// folder, its tab and dashboard, as 3.1.0's names the group, says why without the colour's code (R4) and what to do,
+	// and Settings › Logs names the group and its colour, as 3.1.0's refusal does.
+	expect(errors.new, 'the candidate refuses in its own words').toBe('Couldn\'t import the file, nothing was changed: the folder ' +
+		'"Third B light" on the "Widths" tab of the dashboard "V2 home": its text colour isn\'t one HOPS 2 offered (Auto, Light or ' +
+		'Dark), so HOPS can\'t tell how to show it. To import it: in the HOPS the file came from, choose Auto, Light or Dark as ' +
+		'that folder\'s text colour, export the dashboards again, and import that file. Settings › Logs has the technical ' +
+		'reason, until HOPS next restarts.');
 	expect(logReason, "Settings › Logs names the group and its colour, as 3.1.0's refusal does").toContain('"v2-g-third-b": textColor is "#fde68a"');
 	expect(errors['3.1.0'], "3.1.0's refusal names the same group").toContain('v2-g-third-b');
 	result(`hex group textColor: both refuse with 400 "${errors.new}"`);
@@ -2315,7 +2316,8 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 // Batch I fix round 1 (review M7): 3.1.0 left an icon uploaded without a category (as its picker's
 // "Add icon › Upload image" did, and as HOPS 2 and imports left them) as a file with no library entry.
 // Upgraded in place, the candidate adds each such file to Uploads at start: named after the tile that uses
-// it, else its file name; listed with "where used"; no notice. This is the accepted (and said: CHANGELOG
+// it, else "Uploaded icon" (as 3.1 named an upload with no name; its file's name is 3.1's random code, wording round
+// W7); listed with "where used"; no notice. This is the accepted (and said: CHANGELOG
 // "Every uploaded icon is in your icons") difference — not a drawing change: the dashboards are unchanged.
 test('3.1.0 icon files without a library entry are added to Uploads on the upgrade', async ({ browser }) => {
 	const dir = path.join(RUN, 'icons-3.1.0');
@@ -2360,9 +2362,10 @@ test('3.1.0 icon files without a library entry are added to Uploads on the upgra
 	const placesOf = (ref: string) => usage.uses.find((u) => u.ref === ref)?.places ?? [];
 	const stem = (u: string) => path.basename(u).replace(/\.[^.]+$/, '');
 	const usedRow = rows.filter((i) => placesOf(i.entry.ref).some((pl) => pl.name === 'Upgrade tile'));
-	const unusedRow = rows.filter((i) => i.name === stem(unused.url));
+	expect(stem(unused.url), "3.1.0 named the upload's file by a random code").toMatch(/^[0-9a-f]{32}$/);
+	const unusedRow = rows.filter((i) => i.name === 'Uploaded icon');
 	expect(usedRow.map((i) => [i.name, i.category, i.builtIn])).toEqual([['Upgrade tile', 'uploads', false]]);
-	expect(unusedRow.map((i) => [i.name, i.category, i.builtIn])).toEqual([[stem(unused.url), 'uploads', false]]);
+	expect(unusedRow.map((i) => [i.name, i.category, i.builtIn])).toEqual([['Uploaded icon', 'uploads', false]]);
 	expect(placesOf(usedRow[0].entry.ref).map((u) => u.name)).toEqual(['Upgrade tile']);
 	expect(placesOf(unusedRow[0].entry.ref), 'the unused one is not used (absent from where-used)').toEqual([]);
 	// No notice: they were added. A file the upgrade couldn't add would be a line of its report ("… in HOPS's old icons
@@ -2401,7 +2404,7 @@ test('3.1.0 icon files without a library entry are added to Uploads on the upgra
 	api = await Api.signIn();
 	const again = await yours();
 	const refs = new Set([usedRow[0].entry.ref, unusedRow[0].entry.ref]);
-	expect(again.filter((i) => refs.has(i.entry.ref) || i.name === 'Upgrade tile' || i.name === stem(unused.url)).length, 'a second start adds no more').toBe(2);
+	expect(again.filter((i) => refs.has(i.entry.ref) || i.name === 'Upgrade tile' || i.name === 'Uploaded icon').length, 'a second start adds no more').toBe(2);
 	await served([usedRow[0], unusedRow[0]]);
 	await stop();
 	result(`icons: 3.1.0 uploads without a library entry added to Uploads on the upgrade (accepted, said in the CHANGELOG): "${usedRow[0].name}" (used by 1 tile), "${unusedRow[0].name}" (unused); none on a second start`);

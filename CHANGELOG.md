@@ -488,8 +488,8 @@ background picker and message in HOPS look and read the same.
   it came from HOPS 2, and the upgrade's list says so.
 - **Every uploaded icon is in your icons.** Icons that earlier versions
   didn't list are added to **Uploads** when HOPS starts, named after the
-  tile that uses them, and the tile dialog names the icon (*Uploaded icon:
-  Plex*).
+  tile that uses them (*Uploaded icon* when no tile does), and the tile
+  dialog names the icon (*Uploaded icon: Plex*).
 - **Folder and tab colours work like a tile's,** with text and icon opacity
   and **No icon**.
 
