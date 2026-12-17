@@ -16,7 +16,7 @@ import type { PictureList, Tab as WireTab } from '../../../frontend/src/lib/gene
 // - delete an icon, restore a backup from before the delete, and the image displays again;
 // - a backup downloads as a .zip that holds the image and a manifest;
 // - an uploaded archive, restored, brings its images back even when HOPS no longer has them;
-// - a tampered archive is refused with a visible reason; a legacy .db upload shows its warning;
+// - a tampered picture in an added archive is left out and said, a broken archive is refused, a legacy .db is added;
 // - a restore gives back the exact version of a picture; a picture file nothing knows is cleared only after a preview.
 // On the new tables since rework 3.6b: one pictures folder named by fingerprint, no attic.
 // Synthetic data only: a fresh data directory and a generated 1×1 PNG.
@@ -297,36 +297,43 @@ test.describe('backups keep their images', () => {
 		await expectTileImageShows();
 	});
 
-	test('a tampered archive is refused with a message; a legacy .db shows its warning', async () => {
+	test('a tampered picture is left out of an added backup, and said; a broken archive is refused; a legacy .db is added', async () => {
 		// HOPS refuses a file holding a backup it already lists (owner checkpoint 2026-12-05), whatever else is wrong
 		// with it, and the backups made since the restore hold this archive's data: delete them first.
-		for (const b of (await list()).backups) {
-			const r = await page.request.delete(`/api/backups/${encodeURIComponent(b.name)}`, { headers: await csrf() });
-			expect(r.status(), await r.text()).toBe(200);
-		}
-		// One byte of the image changed after the manifest was written.
-		const tampered = path.join(workDir, 'tampered.zip');
-		py(`
+		const deleteAllBackups = async () => {
+			for (const b of (await list()).backups) {
+				const r = await page.request.delete(`/api/backups/${encodeURIComponent(b.name)}`, { headers: await csrf() });
+				expect(r.status(), await r.text()).toBe(200);
+			}
+		};
+		await deleteAllBackups();
+		const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+		// Every picture file HOPS holds is named by its own fingerprint: a kept tampered picture would break this.
+		const picturesHeld = () => fs.readdirSync(path.join(dataDir, 'pictures')).filter((n) => /^[0-9a-f]{64}\./.test(n));
+		const expectPicturesWhole = () => {
+			for (const n of picturesHeld()) {
+				expect(sha(fs.readFileSync(pictureFile(n))), `${n} holds the picture its name says`).toBe(n.replace(/\..*$/, ''));
+			}
+		};
+		/** A copy of the archive src with one byte of the picture `name` changed after the manifest was written. */
+		const tamper = (src: string, name: string, dst: string) => py(`
 import sys, zipfile
-src, dst = sys.argv[1], sys.argv[2]
+src, name, dst = sys.argv[1], sys.argv[2], sys.argv[3]
 with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
     for n in zin.namelist():
         b = zin.read(n)
-        if n.startswith("pictures/"):
+        if n == name:
             b = b[:-1] + bytes([b[-1] ^ 0xFF])
         zout.writestr(n, b)
-`, archivePath, tampered);
-		const before = (await list()).backups.length;
-		await openBackups(false);
-		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(tampered);
+`, src, name, dst);
+		const tamperedBytes = (b: Buffer) => Buffer.concat([b.subarray(0, -1), Buffer.from([b[b.length - 1] ^ 0xff])]);
 		const err = backupsDialog().locator('.action-error');
-		await expect(err).toContainText("This file can't be used as a backup:");
-		// One plain sentence for an archive changed since HOPS made it; what exactly is in the log (R4).
-		await expect(err).toContainText('it was changed or damaged after HOPS made it');
-		await expect(err).toContainText('Nothing was stored');
-		expect((await list()).backups.length).toBe(before);
+		const warning = backupsDialog().locator('.action-warning');
+		const addedToast = (file: string) =>
+			page.locator('.toast', { hasText: `Added "${file}". It's pinned, so HOPS keeps it until you delete it.` });
 
-		// A path that leaves its folder.
+		// A path that leaves its folder: the archive itself is broken, so it is refused and nothing is stored.
+		const before = (await list()).backups.length;
 		const escape = path.join(workDir, 'escape.zip');
 		py(`
 import sys, zipfile
@@ -336,16 +343,79 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
         zout.writestr(n, zin.read(n))
     zout.writestr("../../evil.png", b"x")
 `, archivePath, escape);
+		await openBackups(false);
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(escape);
-		await expect(err).toContainText('it was changed or damaged after HOPS made it');
+		await expect(err).toContainText("This file can't be used as a backup: it is damaged or incomplete.");
+		await expect(err).toContainText('Nothing was stored');
 		expect((await list()).backups.length).toBe(before);
 
-		// A legacy plain database: accepted, with the warning on screen.
+		// (b) A tampered picture HOPS already holds (the icon the restore above brought back): the bad copy is left out,
+		// and the backup is added whole with HOPS's own copy, so the screen says only that it was added.
+		const held = fs.readFileSync(liveFile());
+		const tamperedHeld = path.join(workDir, 'tampered-held.zip');
+		tamper(archivePath, 'pictures/' + iconFile, tamperedHeld);
+		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(tamperedHeld);
+		await expect(addedToast('tampered-held.zip')).toBeVisible();
+		await expect(err).toHaveCount(0);
+		await expect(warning).toHaveCount(0);
+		expect((await list()).backups.length).toBe(before + 1);
+		expect(fs.readFileSync(liveFile()).equals(held), "HOPS's own copy of the picture is unchanged").toBe(true);
+		expect(picturesHeld(), 'the tampered copy is not kept').not.toContain(sha(tamperedBytes(held)) + '.png');
+		expectPicturesWhole();
+		await deleteAllBackups(); // the legacy .db below holds the same data
+
+		// A legacy plain database: added, with the warning on screen.
 		const legacy = path.join(workDir, 'legacy.db');
 		py('import sys,zipfile; open(sys.argv[2],"wb").write(zipfile.ZipFile(sys.argv[1]).read("hops.db"))', archivePath, legacy);
 		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(legacy);
-		await expect(backupsDialog().locator('.action-warning')).toContainText('This backup has no images; missing images will show as broken');
-		expect((await list()).backups.length).toBe(before + 1);
+		await expect(addedToast('legacy.db')).toBeVisible();
+		await expect(warning).toContainText('legacy.db: This file holds no pictures. If you restore it, any icon or background it uses that HOPS ' +
+			"doesn't have shows the plain icon or background, and the restore's report says where.");
+		expect((await list()).backups.length).toBe(1);
+		await deleteAllBackups();
+
+		// (a) A tampered picture HOPS doesn't hold: a second icon, on a dashboard of its own, in a backup downloaded as
+		// an archive; then HOPS forgets it entirely (icon, dashboard and every backup that used it).
+		const D = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNQmODwHwADtAHwdI4/QAAAAABJRU5ErkJggg==', 'base64');
+		const d = await uploadIcon('Synthetic switch', 'switch.png', D);
+		const dFile = d.url.replace(/^\/pictures\//, '');
+		expect(dFile).not.toBe(iconFile);
+		const dPath = '/tampered';
+		await seedDashboard(page, ctx!, 'Tampered e2e', dPath, [{ stopsStatusChecks: false, id: 'tam-tab', name: 'Main', items: [
+			{ id: 'tam-t1', kind: 'link', name: 'Switch', icon: d.ref, size: 'small', placement: { x: 0, y: 0 },
+				link: { statusCheck: false, url: 'https://switch.example.lan/', openMode: 'newtab' } }
+		] }]);
+		const made = await page.request.post('/api/backups', { headers: await csrf(), data: { reason: 'by-you' } });
+		expect(made.status(), await made.text()).toBe(200);
+		const madeName = (await made.json()).name as string;
+		await openBackups();
+		const download = page.waitForEvent('download');
+		await backupsDialog().locator(`[data-backup-name="${madeName}"]`).getByRole('link', { name: /^Download the backup from / }).click();
+		const withD = path.join(workDir, 'with-switch.zip');
+		await (await download).saveAs(withD);
+		expect(zipNames(withD), 'the archive holds the second icon').toContain('pictures/' + dFile);
+		const heldD = fs.readFileSync(pictureFile(dFile));
+		await deleteIcon(d.url);
+		const td = (await (await page.request.get('/api/config')).json()).dashboards
+			.find((x: { name: string }) => x.name === 'Tampered e2e') as { id: string; revision: number };
+		expect((await page.request.delete(`/api/dashboards/${td.id}?revision=${td.revision}`, { headers: await csrf() })).status()).toBe(200);
+		await deleteAllBackups();
+		expect(fs.existsSync(pictureFile(dFile)), 'HOPS no longer holds the second icon').toBe(false);
+
+		const tamperedNew = path.join(workDir, 'tampered-new.zip');
+		tamper(withD, 'pictures/' + dFile, tamperedNew);
+		await openBackups(false);
+		await backupsDialog().getByLabel('Backup file to upload').setInputFiles(tamperedNew);
+		await expect(addedToast('tampered-new.zip')).toBeVisible();
+		await expect(err).toHaveCount(0);
+		await expect(warning).toContainText('tampered-new.zip: 1 picture it uses was missing or damaged in the file, so HOPS kept the backup ' +
+			"without it. If you restore it, what used that picture shows the plain icon or background, and the restore's report says where.");
+		expect((await list()).backups.length).toBe(1);
+		expect(fs.existsSync(pictureFile(dFile)), 'the tampered picture is not kept under its listed name').toBe(false);
+		expect(picturesHeld(), 'the tampered picture is not kept under its own name').not.toContain(sha(tamperedBytes(heldD)) + '.png');
+		expectPicturesWhole();
+		// The icon the restore above brought back is untouched, for the test below.
+		expect(fs.readFileSync(liveFile()).equals(held)).toBe(true);
 	});
 
 	test('a restore gives back the exact version of an image the backup used', async () => {
