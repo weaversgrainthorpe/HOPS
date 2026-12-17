@@ -566,6 +566,33 @@ def scan_no_json_in_db(root: Path, opts) -> Outcome:
 
 
 # ---------------------------------------------------------------------------------------------
+# Guard: data-folder-files (design §3.3; owner's approval 2026-12-15)
+# ---------------------------------------------------------------------------------------------
+
+def scan_data_folder_files(root: Path, opts) -> Outcome:
+    """HOPS's own steps (a new install's start, a save, a backup, an import, a restore staged and applied by the next
+    start, an upgrade's start) run in a data folder of their own by cmd/hops's Go test (TestGuardDataFolderFiles),
+    which runs its canaries first and prints GUARD-CANARY ok and GUARD-COVERAGE; each file left outside design §3.3's
+    list is a `data-folder-files:` line naming the file and the step."""
+    if shutil.which("go") is None:
+        return Outcome(couldnt="go is not installed, so the data folder's files can't be checked")
+    r = subprocess.run(["go", "test", "-count=1", "-run", "^TestGuardDataFolderFiles$", "-v", "./cmd/hops/"],
+                       cwd=root / "backend", capture_output=True, text=True, env=tool_env())
+    out = r.stdout + r.stderr
+    cov = re.search(r"GUARD-COVERAGE (.+)", out)
+    canary = "GUARD-CANARY ok" in out
+    lines = [l.split("data-folder-files:", 1)[1].strip() for l in out.splitlines() if "data-folder-files:" in l]
+    if r.returncode != 0:
+        if not canary or not lines:
+            return Outcome(couldnt="the data-folder-files guard test didn't run, or its canary failed:\n        "
+                                   + "\n        ".join(out.splitlines()[-12:]))
+        return Outcome([Finding("the data folder", 0, "data-folder-file", l) for l in lines[:40]], cov.group(1) if cov else "")
+    if not canary or not cov:
+        return Outcome(couldnt="the data-folder-files guard test passed without proving its canary or saying what it read")
+    return Outcome([], cov.group(1))
+
+
+# ---------------------------------------------------------------------------------------------
 # Guard: twins-generated (direction item 5c; design §4.8)
 # ---------------------------------------------------------------------------------------------
 
@@ -1937,6 +1964,19 @@ GUARDS: list[Guard] = [
           "Keep JSON out of the database: store a list as rows of its own table, and a value as its own columns "
           "(design §2.0). A store file that needs encoding/json for a file that travels goes on the list in "
           "backend/internal/store/no_json_guard_test.go, with its reason, only with the owner's approval.",
+          delegated=True),
+    Guard("data-folder-files", "the data rework (design §3.3: the files of the data folder; owner, 2026-12-15)",
+          "the data folder after each of HOPS's own steps, run by cmd/hops's Go test in a folder of its own (with its "
+          "canaries): a new install's start, a save, a backup, an import, a restore staged and the start that applies "
+          "it, and an upgrade's start from data HOPS 3.1.0 left",
+          "steps it doesn't run (a factory reset, a backup uploaded or downloaded, Discovery, the status checks, a "
+          "restore of an older backup, an upgrade from data with older picture folders); files the API alone writes "
+          "(the reports, the restart mark), which it allows but doesn't make; a file made and removed within a step",
+          scan_data_folder_files, [], [],
+          "Each step leaves only the files design §3.3 names: hops.db (and SQLite's -wal and -shm), pictures/ named by "
+          "fingerprint, backups/ as hops-backup-<time>Z_<why>.db.gz, reports/, .last-port, .last-listen, "
+          ".restart-from-settings, and a restore's working files only while it waits. Find the code that made the file "
+          "and stop it, or remove the file in the same step.",
           delegated=True),
     Guard("twins-generated", "direction item 5c (design §4.8)",
           "frontend/src/lib/generated and frontend/src/test/generated against what backend/cmd/twinsgen makes "
