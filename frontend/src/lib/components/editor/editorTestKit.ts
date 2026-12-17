@@ -10,7 +10,6 @@ import { resetFolderViewsForTests } from '$lib/stores/folderView';
 import { canvasStacked, editorDialog, editorMenu } from '$lib/editor/editorUi';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
 import type { FolderItem, FolderPart, TreeDashboard, TreeItem, GridBox } from '$lib/types/layout';
 import { wireFixture } from '../../../test/wireShape';

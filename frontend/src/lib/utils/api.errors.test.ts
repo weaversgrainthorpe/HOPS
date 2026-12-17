@@ -5,7 +5,6 @@ import {
 import type { TreeDashboard } from '$lib/types/layout';
 import { savedDashboard } from '$lib/utils/api';
 import { READ_FORMAT } from '$lib/generated/wire';
-import { LAYOUT_VERSION } from '$lib/generated/layout';
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal(
@@ -240,17 +239,17 @@ describe('every placement-carrying write says which layout version it is in', ()
     expect(url).toContain('/dashboards/transfer');
     expect(JSON.parse(init.body as string)).toEqual({ ...req, format: READ_FORMAT });
   });
-  it('a 409 layout_version_mismatch surfaces the server\'s reload message (and is not a revision conflict)', async () => {
+  it('a 409 page_out_of_date surfaces the server\'s reload message (and is not a revision conflict)', async () => {
     const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';
-    respond(409, { error: 'layout_version_mismatch', detail, layoutVersion: 3 });
+    respond(409, { error: 'page_out_of_date', detail });
     const err = await saveDashboardV3('a', dash, 3).catch((e: unknown) => e) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
     expect(err.message).toBe(detail);
-    respond(409, { error: 'layout_version_mismatch', detail, layoutVersion: 3 });
+    respond(409, { error: 'page_out_of_date', detail });
     await expect(transferNodes(req)).rejects.toThrow(detail);
   });
-  it('a 409 layout_version_mismatch without a detail still says to reload', async () => {
-    respond(409, { error: 'layout_version_mismatch' });
+  it('a 409 page_out_of_date without a detail still says to reload', async () => {
+    respond(409, { error: 'page_out_of_date' });
     await expect(saveDashboardV3('a', dash, 3)).rejects.toThrow(/HOPS was updated.*; reload the page/);
   });
 });

@@ -453,7 +453,7 @@ describe('4, 5, 7. edits: delete, glide, pop-in (and undo / redo)', () => {
     // The server's normalised copy: the same layout, one field filled in (so a new object, not the draft).
     const stored = { ...structuredClone(get(session)!.draft), revision: 6 };
     (stored.tabs[0].items[0] as unknown as Record<string, unknown>).textOpacity = 1;
-    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6, layout: { layoutVersion: 3, dashboards: [stored, other()] } } as never);
+    vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 6, layout: { dashboards: [stored, other()] } } as never);
     expect(await save()).toBe('saved');
     expect(get(session)!.draft).not.toBe(stored); // the draft was replaced by a copy of the stored layout
     flush();

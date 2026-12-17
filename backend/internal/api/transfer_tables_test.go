@@ -267,7 +267,7 @@ func TestTablesTransferRefusals(t *testing.T) {
 			"The dashboard you are moving or copying from is no longer on HOPS. Reload the page."},
 		{"the target gone", with(func(b map[string]any) { b["targetId"] = "gone" }), http.StatusNotFound,
 			"The dashboard you are moving or copying to is no longer on HOPS. Reload the page."},
-		{"a page from before HOPS was updated", with(func(b map[string]any) { delete(b, "format") }), http.StatusConflict, "layout_version_mismatch"},
+		{"a page from before HOPS was updated", with(func(b map[string]any) { delete(b, "format") }), http.StatusConflict, "page_out_of_date"},
 	} {
 		code, body := send(t, h, http.MethodPost, "/api/dashboards/transfer", c.body, session, csrf)
 		if code != c.status || body["error"] != c.want {

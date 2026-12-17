@@ -1,5 +1,5 @@
-// One layout version replaces the gridUnit marker. Every placement-carrying write says
-// which layout version its placements are in; the server refuses a mismatch with a 409.
+// Every placement-carrying write says which wire form it is in (its format number); the server refuses another
+// form, or none, with a 409 page_out_of_date that says to reload.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { saveDashboardV3, transferNodes, undoTransfer, getConfig, ConflictError } from './api';
 import { layoutFormProblem, OLD_LAYOUT_FORM } from '$lib/stores/config';
@@ -26,7 +26,7 @@ describe('the save marker', () => {
     await saveDashboardV3('a', dash, 3);
     expect(bodyOf()).toEqual({ format: READ_FORMAT, dashboard: savedDashboard(dash as never), revision: 3 });
   });
-  it('transferNodes and undoTransfer send the wire form\'s format number too (data rework phase 3.3; no layoutVersion, no gridUnit)', async () => {
+  it('transferNodes and undoTransfer send the wire form\'s format number too (no layoutVersion, no gridUnit)', async () => {
     respond(200, { sourceRevision: 4, targetRevision: 2, layout: doc });
     await transferNodes(req);
     expect(bodyOf()).toEqual({ ...req, format: READ_FORMAT });
@@ -36,13 +36,13 @@ describe('the save marker', () => {
     await undoTransfer({ source: side('a', 4), target: side('b', 2), kind: 'tabs' });
     expect(bodyOf()).toEqual({ source: side('a', 4), target: side('b', 2), kind: 'tabs', format: READ_FORMAT });
   });
-  it('a 409 layout_version_mismatch shows the server\'s reload message, never a revision conflict', async () => {
+  it('a 409 page_out_of_date shows the server\'s reload message, never a revision conflict', async () => {
     const detail = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page.';
-    respond(409, { error: 'layout_version_mismatch', detail });
+    respond(409, { error: 'page_out_of_date', detail });
     const err = (await saveDashboardV3('a', dash, 3).catch((e: unknown) => e)) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
     expect(err.message).toBe(detail);
-    respond(409, { error: 'layout_version_mismatch' });
+    respond(409, { error: 'page_out_of_date' });
     await expect(transferNodes(req)).rejects.toThrow(/reload the page/);
   });
 });

@@ -11,17 +11,15 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// One layoutVersion marks the stored layout form. Every write
-// that carries placements must carry the current one (a 409 otherwise); GET
-// and every export carry it; an import of a v3 export at another version is
-// refused naming both versions. v2, Homer, Dashy and Heimdall imports go
-// through the v2→v3 converter and come out in the current form.
+// A page's writes carry the wire form's format number (a 409 page_out_of_date otherwise); a file exported by an
+// older HOPS carries its layoutVersion, and an import of one at a layout this HOPS doesn't know is refused. v2,
+// Homer, Dashy and Heimdall imports go through the v2→v3 converter and come out in the current form.
 
 // The tables' wire form has one format number (store.ReadFormat), in place of the old document's layoutVersion: a
 // dashboard PUT or Save as new from a page that sends another form, or none (a page loaded before HOPS was
 // updated), is refused with a 409 saying HOPS was updated and to reload the page; nothing changes and no backup is
 // made. The same save carrying today's format goes through.
-func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
+func TestFormatGuard_RefusesAPageOutOfDate(t *testing.T) {
 	_, h, db := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, h)
 	addDash(t, db, "d2", "Second")
@@ -67,8 +65,8 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 			t.Errorf("%s: %d %v, want 409", tc.name, code, resp)
 			continue
 		}
-		if resp["error"] != "layout_version_mismatch" {
-			t.Errorf("%s: error %v, want layout_version_mismatch", tc.name, resp["error"])
+		if resp["error"] != "page_out_of_date" {
+			t.Errorf("%s: error %v, want page_out_of_date", tc.name, resp["error"])
 		}
 		detail, _ := resp["detail"].(string)
 		if !strings.Contains(detail, "reload the page") || !strings.Contains(detail, "HOPS was updated") {
@@ -86,7 +84,7 @@ func TestLayoutVersionGuard_RefusesMismatchedWrites(t *testing.T) {
 }
 
 // GET /api/config carries the wire form's one format number, and none of the old document's markers.
-func TestGetConfig_CarriesLayoutVersion(t *testing.T) {
+func TestGetConfig_CarriesTheFormat(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)

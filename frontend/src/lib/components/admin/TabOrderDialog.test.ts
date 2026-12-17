@@ -148,7 +148,7 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
   });
 
   it('Save sends one reorderTabs save with the base revision', async () => {
-    save.mockResolvedValue({ revision: 5, layout: { layoutVersion: 3, dashboards: [dash(['t2', 't1', 't3', 't4', 't5', 't6'], 5)] } });
+    save.mockResolvedValue({ revision: 5, layout: { dashboards: [dash(['t2', 't1', 't3', 't4', 't5', 't6'], 5)] } });
     const ok = vi.spyOn(toast, 'success');
     open();
     await fireEvent.click(btn('Move t1 down'));
@@ -276,7 +276,7 @@ describe('Tab order dialog (Settings › Dashboards: Save saves straight away)',
     const msg = screen.getByRole('alert').textContent!;
     expect(msg).toContain('new tabs added at the end: t7');
     expect(msg).toContain('tabs no longer there: t3');
-    save.mockResolvedValue({ revision: 10, layout: { layoutVersion: 3, dashboards: [dash(['t6', 't1', 't2', 't4', 't5', 't7'], 10)] } });
+    save.mockResolvedValue({ revision: 10, layout: { dashboards: [dash(['t6', 't1', 't2', 't4', 't5', 't7'], 10)] } });
     await fireEvent.click(btn('Save'));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const [, d, rev] = save.mock.calls[0];

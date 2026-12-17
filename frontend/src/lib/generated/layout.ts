@@ -10,9 +10,6 @@ import type { ItemSize } from './lists';
 /** A tab's grid: 48 columns. (Go: configdoc.RootColumns) */
 export const ROOT_COLUMNS = 48;
 
-/** The stored layout format this build reads and writes; the server refuses a mismatch (409). (Go: configdoc.LayoutVersion) */
-export const LAYOUT_VERSION = 3;
-
 /** The width below which a tab stacks (no grid). (Go: configdoc.PhoneBreakpointPx) */
 export const PHONE_BREAKPOINT_PX = 768;
 

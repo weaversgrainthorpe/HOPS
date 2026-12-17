@@ -3,7 +3,7 @@
 import { wireFixture } from '../../test/wireShape';
 import { describe, it, expect } from 'vitest';
 import {
-  LAYOUT_VERSION, sizeSpan, folderPage, minimisedPlacement, planCanvas, isRenderable, isPlaced,
+  sizeSpan, folderPage, minimisedPlacement, planCanvas, isRenderable, isPlaced,
   containerMetrics, previewChildren, ROOT_COLUMNS, nodeBox, FOLDER_CHROME, openFolderContentBox, folderPaging,
   folderFlowMetrics, PAGE_BAR_PX, phoneColumns, phoneMetrics,
   minOpenFolderCells, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, REFERENCE_CELL_PX, folderMinCells, defaultFolderBox, tabSpan,
@@ -16,11 +16,6 @@ const tab: TreeTab = { id: 't', name: 't', stopsStatusChecks: false, items: [] }
 const tile = (id: string, extra: Record<string, unknown> = {}): TreeItem =>
   { const it = ({ kind: 'link', id, name: id, link: { url: 'http://x', statusCheck: false }, ...extra }) as unknown as TreeItem; return wireFixture(it, 'item', 'placement' in (it as object)); };
 
-describe('the layout version marker', () => {
-  it('is 3 (the form the server stores: 48 columns, five sizes)', () => {
-    expect(LAYOUT_VERSION).toBe(3);
-  });
-});
 
 describe('sizeSpan: the one span table (S 2, S+ 3, M 4, M+ 6, L 8 cells each way)', () => {
   it('maps each size to its cells', () => {

@@ -122,7 +122,7 @@ func TestTablesSaveAsNewRefusals(t *testing.T) {
 	}{
 		{"a picture HOPS doesn't have", saveAsNewBody(noPicture), http.StatusBadRequest, `the tile "A" on the "Main" tab: its icon is no longer in Your icons`},
 		{"a setting HOPS doesn't know", saveAsNewBody(unknown), http.StatusBadRequest, `this page sent a setting HOPS doesn't know ("sparkle")`},
-		{"another wire form", map[string]any{"format": store.ReadFormat + 1, "dashboard": fresh()}, http.StatusConflict, "layout_version_mismatch"},
+		{"another wire form", map[string]any{"format": store.ReadFormat + 1, "dashboard": fresh()}, http.StatusConflict, "page_out_of_date"},
 		{"both kinds of create", both, http.StatusBadRequest, "not both"},
 		// Phase 3.9 b13c: Save as new bounds the names as the editor's save does.
 		{"a dashboard name over the limit", saveAsNewBody(longName), http.StatusBadRequest,

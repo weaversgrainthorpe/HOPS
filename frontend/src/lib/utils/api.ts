@@ -257,8 +257,8 @@ export function outcomeUnknown(e: unknown): boolean {
   return !(e instanceof Error && HOPS_ANSWER in e);
 }
 
-/** Fallback text for a 409 layout_version_mismatch whose body has no detail. */
-const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
+/** Fallback text for a 409 page_out_of_date whose body has no detail. */
+const PAGE_OUT_OF_DATE = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
@@ -325,11 +325,10 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         if (!(EDIT_LEASE_HEADER in headers) && !/\/edit-lease$/.test(endpoint) && !lease.takenOver) editLeaseRefused?.(lease);
         throw lease;
       }
-      // A save in another form than this HOPS reads (the page was loaded before HOPS was updated: its
-      // format number differs, or an old file's layoutVersion) is refused; never a revision conflict,
-      // and always says to reload.
-      if (response.status === 409 && parsedBody?.error === 'layout_version_mismatch') {
-        throw new Error(typeof parsedBody.detail === 'string' && parsedBody.detail ? parsedBody.detail : LAYOUT_VERSION_REFUSED);
+      // A save in another form than this HOPS reads (the page was loaded before HOPS was updated, so its
+      // format number differs or is missing) is refused; never a revision conflict, and always says to reload.
+      if (response.status === 409 && parsedBody?.error === 'page_out_of_date') {
+        throw new Error(typeof parsedBody.detail === 'string' && parsedBody.detail ? parsedBody.detail : PAGE_OUT_OF_DATE);
       }
       // path_taken (and other 409s with a sentence): show the server's detail.
       if (response.status === 409 && typeof parsedBody?.detail === 'string' && parsedBody.detail) {

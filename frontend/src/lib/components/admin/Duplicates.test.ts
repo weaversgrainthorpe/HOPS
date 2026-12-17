@@ -9,7 +9,6 @@ vi.mock('$lib/utils/api', async () => ({
 
 import * as api from '$lib/utils/api';
 import { config, SIGNED_OUT_VIEW } from '$lib/stores/config';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import Duplicates from './Duplicates.svelte';
 import type { Config } from '$lib/types';
 
@@ -34,7 +33,7 @@ beforeEach(() => localStorage.clear());
 describe('Duplicates merge and the signed-out view', () => {
   it('refuses to merge from the signed-out view, says so, and saves nothing', async () => {
     withGroups(1);
-    config.update((c) => ({ ...c!, layoutVersion: LAYOUT_VERSION, signedOutView: true }));
+    config.update((c) => ({ ...c!, signedOutView: true }));
     render(Duplicates);
     await fireEvent.click(await screen.findByRole('button', { name: /^Merge, keeping the selected tile/ }));
     await fireEvent.click(screen.getByRole('button', { name: /^Delete 1 tile/ }));

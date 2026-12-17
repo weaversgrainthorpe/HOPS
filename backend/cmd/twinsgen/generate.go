@@ -221,7 +221,6 @@ func layout(f *file) error {
 	f.line("// enforces on one dashboard.")
 	f.line("import type { ItemSize } from './lists';")
 	f.number("configdoc.RootColumns", "A tab's grid: 48 columns.", "ROOT_COLUMNS", configdoc.RootColumns)
-	f.number("configdoc.LayoutVersion", "The stored layout format this build reads and writes; the server refuses a mismatch (409).", "LAYOUT_VERSION", configdoc.LayoutVersion)
 	f.number("configdoc.PhoneBreakpointPx", "The width below which a tab stacks (no grid).", "PHONE_BREAKPOINT_PX", configdoc.PhoneBreakpointPx)
 	f.line("")
 	f.line("/** Cells each way per size. (Go: configdoc.SizeSpan) */")

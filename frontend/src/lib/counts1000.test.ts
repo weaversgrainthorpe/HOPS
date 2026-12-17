@@ -6,7 +6,6 @@ import { READ_FORMAT } from '$lib/generated/wire';
 vi.mock('$lib/stores/confirmModal', async (orig) => ({ ...(await orig<object>()), confirm: vi.fn(async () => false) }));
 import { confirm } from '$lib/stores/confirmModal';
 import { config } from '$lib/stores/config';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { deleteReportTiles, type ReportTile } from '$lib/editor/reportActions';
 import { deleteDashboardsLabel, describeDashboardsDelete } from '$lib/settings/deleteDashboards';
 import { summaryLine } from '$lib/pictures/removedPictures';

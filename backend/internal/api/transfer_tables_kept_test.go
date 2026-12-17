@@ -248,7 +248,7 @@ func TestTablesUndoRefusals(t *testing.T) {
 			b := wireUndoBody(home, lab, 2, 2, "")
 			delete(b, "format")
 			return b
-		}(), http.StatusConflict, "layout_version_mismatch"},
+		}(), http.StatusConflict, "page_out_of_date"},
 		{"an address planted on a new tile", wireUndoBody(plantedAt, lab, 2, 2, ""), http.StatusBadRequest, "Planted"},
 		{"a stored address changed", wireUndoBody(changed, lab, 2, 2, ""), http.StatusBadRequest, "Bravo"},
 		{"a tile left on both", wireUndoBody(home, labMoved, 2, 2, ""), http.StatusBadRequest, "neither dashboard was changed"},

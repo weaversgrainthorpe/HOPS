@@ -94,7 +94,6 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
     const api = await import('$lib/utils/api');
     const { fireEvent, waitFor } = await import('@testing-library/svelte');
     const { begin, apply, resetEditSessionForTests } = await import('$lib/stores/editSession');
-    const { LAYOUT_VERSION } = await import('$lib/layout/geometry');
     config.set({ format: READ_FORMAT, configRevision: '', signedOutButtons: true, dateStyle: 'named', timeZone: 'UTC', dashboards: [home()] } as never);
     try {
       // No session: no note.

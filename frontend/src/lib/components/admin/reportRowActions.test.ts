@@ -46,7 +46,6 @@ import { config, configError } from '$lib/stores/config';
 import { toast } from '$lib/stores/toast';
 import { EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
 import { editMode } from '$lib/stores/editMode';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
 import type { TreeDashboard, TreeItem } from '$lib/types/layout';
 import DeadLinks from './DeadLinks.svelte';

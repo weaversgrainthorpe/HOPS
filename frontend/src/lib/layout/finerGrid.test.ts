@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import cases from '../../../../backend/internal/store/testdata/folder_min_cases.json';
 import {
-  ITEM_SIZES, LAYOUT_VERSION, MEDIUM_CELLS, MIN_GRID_CELL_PX, REFERENCE_CELL_PX, phoneMetrics, ROOT_COLUMNS,
+  ITEM_SIZES, MEDIUM_CELLS, MIN_GRID_CELL_PX, REFERENCE_CELL_PX, phoneMetrics, ROOT_COLUMNS,
   SIZE_LABELS, containerMetrics, folderMinCells, folderPaging, gridTrackStyle, minOpenFolderCells, minimisedPlacement, nodeBox, nodeFit,
   openFolderContentBox, sizeSpan, spanFit, type ContainerMetrics
 } from './geometry';
@@ -66,7 +66,6 @@ const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) % n);
 describe('layout version 3: 48 columns and five square sizes', () => {
   it('the grid is 48 columns at layout version 3; Medium spans 4', () => {
     expect(ROOT_COLUMNS).toBe(48);
-    expect(LAYOUT_VERSION).toBe(3);
     expect(MEDIUM_CELLS).toBe(4);
     expect(REFERENCE_CELL_PX).toBe(38);
     expect(MIN_GRID_CELL_PX).toBe(16);

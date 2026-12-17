@@ -105,7 +105,7 @@ func TestPutDashboard_LegacyShapeRefused(t *testing.T) {
 	before := tablesDump(t, db)
 	legacy := legacyDash("X")
 	code, resp := c.do("PUT", "/api/dashboards/d1", map[string]interface{}{"dashboard": legacy, "revision": 1})
-	if detail, _ := resp["detail"].(string); code != 409 || resp["error"] != "layout_version_mismatch" ||
+	if detail, _ := resp["detail"].(string); code != 409 || resp["error"] != "page_out_of_date" ||
 		!strings.Contains(detail, "reload the page, then make the change again") {
 		t.Fatalf("legacy PUT: %d %v", code, resp)
 	}

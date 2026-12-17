@@ -1,7 +1,7 @@
 // Folder shapes: the shape model, the tab allowance, and each shape's rectangular content inset
 import { describe, it, expect } from 'vitest';
 import {
-  FOLDER_CHROME, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, FLAP_TILT_PX, LAYOUT_VERSION,
+  FOLDER_CHROME, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, FLAP_TILT_PX,
   REFERENCE_CELL_PX, MIN_GRID_CELL_PX, MIN_HEIGHT_CHROME_CELLS, PAGE_BAR_PX, TAB_MIN_PX, TAB_MAX_SHARE, TAB_EDGE_PX,
   isFolderShape, shapeOf, tabPositionOf, hasTab, shapeInset, folderTabRect, openFolderContentBox,
   minOpenFolderCells, sizeSpan
@@ -40,9 +40,6 @@ describe('the shape model', () => {
   });
   it('HOPS-created folders start Flat', () => {
     expect(SHAPE_CREATED).toBe('folder-flat');
-  });
-  it('the stored layout form is version 3 (48 columns, five sizes)', () => {
-    expect(LAYOUT_VERSION).toBe(3);
   });
 });
 

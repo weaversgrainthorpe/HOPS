@@ -1,5 +1,5 @@
-// A document not at `layoutVersion: 3` is in another layout form (or was served by another
-// backend). This build writes the current form, so it must REFUSE to save into it — visibly — rather than
+// An answer not in this build's wire form (its `format` is not READ_FORMAT) is in another form (or was served by
+// another backend). This build writes the current form, so it must REFUSE to save into it — visibly — rather than
 // mix forms. Never silent: a toast says why and what to do.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { READ_FORMAT } from '$lib/generated/wire';
@@ -102,9 +102,9 @@ describe('the editor refuses to save into a document at another layout version',
   });
 });
 
-// The server refuses a write without layoutVersion: 3 (a page loaded before the update).
+// The server refuses a write in another form than it reads, or none (a page loaded before the update).
 // The user sees the reason, and nothing is lost: the draft stays exactly as it was, still dirty.
-describe('the server refuses a write (409 layout_version_mismatch)', () => {
+describe('the server refuses a write (409 page_out_of_date)', () => {
   const REFUSED = 'HOPS was updated since this page was loaded, so this change was not saved; reload the page, then make the change again.';
   it('save(): the reload message is shown and the draft is kept', async () => {
     load(READ_FORMAT);

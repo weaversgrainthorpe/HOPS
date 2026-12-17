@@ -35,7 +35,6 @@ import { EDIT_QUERY } from './phoneScreen';
 import { toast } from './toast';
 import Dashboard from '$lib/components/Dashboard.svelte';
 import type { Config } from '$lib/types';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { TreeDashboard } from '$lib/types/layout';
 
 const logoutMock = api.logout as unknown as ReturnType<typeof vi.fn>;

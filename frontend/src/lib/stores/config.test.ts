@@ -47,7 +47,6 @@ import {
   animatedFolderBackgroundsFor,
   movedDashboardHref
 } from './config';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import * as statusCheckBase from './statusCheckBase';
 import { toast } from './toast';
 

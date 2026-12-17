@@ -25,7 +25,6 @@ vi.mock('$lib/utils/api', async () => ({
 import * as api from '$lib/utils/api';
 import { config, resetPartialLoadingForTests, configError, layoutStale, STILL_SIGNED_OUT_VIEW } from '$lib/stores/config';
 import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
 import { FOUND_ICON_NOTE } from '$lib/utils/addressLookup';
 import type { PictureEntry } from '$lib/generated/wire';

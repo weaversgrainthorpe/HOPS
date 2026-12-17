@@ -27,7 +27,6 @@ import { session, undo, redo, dirty, resetEditSessionForTests, save as saveDraft
 import { startSession } from './editorTestKit';
 import { resetStatusBaseCache } from '$lib/stores/statusCheckBase';
 import type { TreeDashboard } from '$lib/types/layout';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { toast } from '$lib/stores/toast';
 
 const allNull = {

@@ -7,7 +7,7 @@ import {
   NOTE_TAPES, NOTE_TAILS, NOTE_PIN_ATS, NOTE_FOLDS
 } from '$lib/generated/lists';
 import {
-  ROOT_COLUMNS, LAYOUT_VERSION, PHONE_BREAKPOINT_PX, PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX,
+  ROOT_COLUMNS, PHONE_BREAKPOINT_PX, PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX,
   MIN_HEIGHT_CHROME_CELLS, NESTED_CHROME_CELLS, NESTED_BAR_MIN_CELLS, FOLDER_PAD_BORDER_PX, FOLDER_TAB_PX,
   FOLDER_TITLE_PX, SIZE_SPANS
 } from '$lib/generated/layout';
@@ -18,7 +18,7 @@ import {
  */
 export {
   ITEM_SIZES, FOLDER_SHAPES, TAB_POSITIONS, SHAPE_CREATED, NOTE_SHAPES, NOTE_PINS, PIN_METALS, NOTE_TAPES, NOTE_TAILS,
-  NOTE_PIN_ATS, NOTE_FOLDS, ROOT_COLUMNS, LAYOUT_VERSION, PHONE_BREAKPOINT_PX, PAGE_BAR_PX, MIN_GRID_CELL_PX,
+  NOTE_PIN_ATS, NOTE_FOLDS, ROOT_COLUMNS, PHONE_BREAKPOINT_PX, PAGE_BAR_PX, MIN_GRID_CELL_PX,
   REFERENCE_CELL_PX, MIN_HEIGHT_CHROME_CELLS, NESTED_CHROME_CELLS, NESTED_BAR_MIN_CELLS
 };
 
@@ -28,10 +28,10 @@ export {
  * Medium 4 x 4, Medium+ 6 x 6, Large 8 x 8 (sizeSpan). 3.1's 24-column layouts convert by doubling
  * every position and span, and draw at the same px (gridTrackStyle).
  *
- * LAYOUT_VERSION is the old storage's layout format (configdoc's, until phase 3.12). The page's writes no longer
- * send it: since the data rework they send the wire form's READ_FORMAT, and the server refuses another (409).
- * 2: the open-folder minimum counts the tab allowance.
- * 3: 48 columns and five sizes; every 2 position and span doubled (configdoc.LayoutVersion).
+ * The page never sees a layout version: it reads and writes the wire form (READ_FORMAT), and the server refuses
+ * another (409). A file from an older HOPS carries its layout version (configdoc.LayoutVersion), which the server
+ * converts on import: 2, the open-folder minimum counts the tab allowance; 3, 48 columns and five sizes, every
+ * layout-2 position and span doubled.
  */
 /** Cells a Medium item spans each way. */
 export const MEDIUM_CELLS = SIZE_SPANS.medium;

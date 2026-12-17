@@ -49,7 +49,7 @@ import { SITE_NO_ICON, SITE_ICON_NOT_HELD, SITE_ICON_NOT_LOADED, ROW_NO_ICON } f
 
 /** The dashboards the page reads (whole, as loadConfig leaves them). */
 function setLayout(dashboards: unknown[] = []) {
-  config.set({ layoutVersion: 2, dashboards } as unknown as TreeConfig);
+  config.set({ dashboards } as unknown as TreeConfig);
   configError.set(null);
   otherDashboards.set('ready');
 }

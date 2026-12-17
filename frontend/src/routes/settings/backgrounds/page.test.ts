@@ -58,7 +58,6 @@ const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u
 
 import Page from './+page.svelte';
 import { config } from '$lib/stores/config';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { TreeDashboard } from '$lib/types/layout';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { BACKGROUND_CATEGORIES, BACKGROUND_PRESETS } from '$lib/generated/backgrounds';
@@ -630,7 +629,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	});
 	const savedOk = (rev: number) =>
 		api.saveDashboardV3.mockImplementation(async (_id: string, d: unknown) => ({
-			revision: rev, layout: { layoutVersion: LAYOUT_VERSION, dashboards: [{ ...(d as object), revision: rev }] }
+			revision: rev, layout: { dashboards: [{ ...(d as object), revision: rev }] }
 		}));
 	const placeRow = (name: string) =>
 		placeRows(rowOf(PA)).find((li) => li.querySelector('.row-name')?.textContent === name)!;

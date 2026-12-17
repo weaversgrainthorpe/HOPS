@@ -34,7 +34,6 @@ import * as api from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 import { config, configLoading, resetPartialLoadingForTests, configError, layoutStale } from '$lib/stores/config';
 import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
-import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
 import AddPage from './+page.svelte';
 

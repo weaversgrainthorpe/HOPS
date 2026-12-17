@@ -4,7 +4,6 @@ import { reportPath, tileIconIn } from './reportActions';
 import type { TreeConfig } from '$lib/types/layout';
 
 const doc = {
-  layoutVersion: 2,
   dashboards: [{
     id: 'd', name: 'Home', path: '/home', position: 0, adminOnly: false, revision: 1, icons: [{ ref: 'yours:b', address: '/pictures/b.png' }],
     tabs: [{ id: 't', name: 'Main', stopsStatusChecks: false, items: [

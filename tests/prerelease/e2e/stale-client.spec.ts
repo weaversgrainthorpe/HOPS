@@ -73,7 +73,7 @@ test.describe('a stale (pre-update) client cannot write an old layout form', () 
       const r = await page.request[w.method](w.url, { headers, data: JSON.stringify(w.body) });
       expect(r.status(), `${w.what}: ${await r.text()}`).toBe(409);
       const body = await r.json();
-      expect(body.error, w.what).toBe('layout_version_mismatch');
+      expect(body.error, w.what).toBe('page_out_of_date');
       expect(body.detail, w.what).toMatch(/HOPS was updated.*reload the page/);
       expect(await storedConfig(page), `${w.what} left the stored dashboards unchanged`).toEqual(before);
     }
