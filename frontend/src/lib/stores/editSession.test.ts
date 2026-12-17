@@ -1135,10 +1135,10 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 
 	it('a refusal (400) is said as the server says it, and Undo is no longer offered (it would be refused again)', async () => {
 		const m = moved();
-		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(new Error('Can\'t undo the move: it would change the field "name" of the dashboard "O", which a move never changes. Nothing was changed.'), 400));
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(new Error('Can\'t undo the move: it would change the name of the dashboard "O", which a move never changes. Nothing was changed.'), 400));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: it would change the field "name" of the dashboard "O".* The tile is still on O \u203a OT\.$/);
+		expect(err.mock.calls.at(-1)![0]).toMatch(/^Can't undo the move: it would change the name of the dashboard "O".* The tile is still on O \u203a OT\.$/);
 		expect(get(session)!.crossMove).toBeUndefined();
 		expect(get(crossMoveUndoable)).toBe(false);
 	});

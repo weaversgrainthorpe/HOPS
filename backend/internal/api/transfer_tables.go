@@ -528,6 +528,44 @@ func wireObj(d *store.Dashboard) (configdoc.Obj, error) {
 	return o, json.Unmarshal(b, &o)
 }
 
+// dashboardPartWords and tabPartWords name a part of a dashboard or a tab the way its dialog shows it (review 3.12 N1:
+// never the field's key); a part with no name there is "a part".
+func dashboardPartWords(key string) string {
+	switch key {
+	case "name":
+		return "the name"
+	case "path":
+		return "the address"
+	case "adminOnly":
+		return `the setting "Admin only"`
+	case "newItemSize":
+		return `the setting "Size for new tiles and folders"`
+	case "header":
+		return "the header"
+	case "background":
+		return "the background"
+	case "settings":
+		return "the settings"
+	}
+	return "a part"
+}
+
+func tabPartWords(key string) string {
+	switch key {
+	case "name":
+		return "the name"
+	case "icon", "iconBgColor":
+		return "the icon"
+	case "color", "opacity", "textOpacity", "iconOpacity", "textColor":
+		return "the colours"
+	case "stopsStatusChecks":
+		return `the setting "Status checks for tiles in this tab"`
+	case "background":
+		return "the background"
+	}
+	return "a part"
+}
+
 // undoOnlyItemsDiffer is the check of an Undo of a move of items, on the wire tree: the dashboard's own fields and every tab's
 // (all but its items) must be as stored, the tabs the same, in the same order. nil when only items differ.
 func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
@@ -540,7 +578,7 @@ func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
 			continue
 		}
 		if !sameJSON(prev[k], in[k]) {
-			return refuse(fmt.Sprintf("the field %q", k))
+			return refuse(dashboardPartWords(k))
 		}
 	}
 	pt, _ := prev["tabs"].([]any)
@@ -557,7 +595,7 @@ func undoOnlyItemsDiffer(prev, in configdoc.Obj) *apiError {
 		for _, k := range unionKeys(ptab, itab) {
 			if k != "items" && !sameJSON(ptab[k], itab[k]) {
 				tn, _ := ptab["name"].(string)
-				return refuse(fmt.Sprintf("the field %q of the tab %q", k, tn))
+				return refuse(fmt.Sprintf("%s of the tab %q", tabPartWords(k), tn))
 			}
 		}
 	}
@@ -660,7 +698,7 @@ func undoOnlyTabsDiffer(prev, in configdoc.Obj) (added, removed []string, ae *ap
 		pv, inPrev := prev[k]
 		iv, inBody := in[k]
 		if inPrev != inBody || !sameJSON(pv, iv) {
-			return nil, nil, refuse(fmt.Sprintf("the field %q", k))
+			return nil, nil, refuse(dashboardPartWords(k))
 		}
 	}
 	pt, _ := prev["tabs"].([]any)

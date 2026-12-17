@@ -3,12 +3,14 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -507,5 +509,34 @@ func TestTablesUndoKeepsSettings(t *testing.T) {
 				t.Fatalf("Lab after the undo:\n%s\nwant\n%s", got, labRows)
 			}
 		})
+	}
+}
+
+// Review 3.12 N1: an Undo refused because it would change a part of the dashboard or a tab names that part as its
+// dialog shows it, never the field's key.
+func TestUndoRefusalNamesThePartAsItsDialogDoes(t *testing.T) {
+	tab := func(color string) configdoc.Obj {
+		return configdoc.Obj{"id": "t1", "name": "Main", "color": color, "items": []any{}}
+	}
+	dash := func(size, color string) configdoc.Obj {
+		return configdoc.Obj{"id": "d1", "name": "Home", "path": "/home", "newItemSize": size, "tabs": []any{tab(color)}}
+	}
+	for _, c := range []struct {
+		name string
+		ae   *apiError
+		want string
+	}{
+		{"items, a dashboard setting", undoOnlyItemsDiffer(dash("small", "red"), dash("large", "red")),
+			`Can't undo the move: it would change the setting "Size for new tiles and folders" of the dashboard "Home", which a move never changes. Nothing was changed.`},
+		{"items, a tab's colour", undoOnlyItemsDiffer(dash("small", "red"), dash("small", "blue")),
+			`Can't undo the move: it would change the colours of the tab "Main" of the dashboard "Home", which a move never changes. Nothing was changed.`},
+	} {
+		if c.ae == nil || fmt.Sprint(c.ae.body["error"]) != c.want {
+			t.Errorf("%s: %+v, want %q", c.name, c.ae, c.want)
+		}
+	}
+	_, _, ae := undoOnlyTabsDiffer(dash("small", "red"), dash("large", "red"))
+	if want := `Can't undo the move: it would change the setting "Size for new tiles and folders" of the dashboard "Home", which a move of tabs never changes. Nothing was changed.`; ae == nil || fmt.Sprint(ae.body["error"]) != want {
+		t.Errorf("tabs, a dashboard setting: %+v", ae)
 	}
 }
