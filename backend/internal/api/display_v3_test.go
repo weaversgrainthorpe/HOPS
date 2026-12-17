@@ -71,10 +71,8 @@ func TestGetConfig_DisplayAnimatedFolderBackgrounds(t *testing.T) {
 	}
 }
 
-// A hops-v3 import that carries the computed `display`
-// block (or any other transient key) stores none of them. On the tables
-// (phase 3.9 b12v): an older HOPS 3 export; none of them is in an export of
-// this HOPS afterwards.
+// An older HOPS 3 export (3.1's) whose dashboards carry what a page of the time was sent beside them (the computed
+// `display` block, `notices`, `migrationNotices`) imports without them: none is in an export of this HOPS afterwards.
 func TestImport_DropsDisplay(t *testing.T) {
 	_, router, _ := tablesInstall(t, "v2_basic.v31.json")
 	c := newClient(t, router)
@@ -88,15 +86,12 @@ func TestImport_DropsDisplay(t *testing.T) {
 	if code, resp := chooseTables(t, c, v3ExportOf(t, cfg), "keep"); code != 200 {
 		t.Fatalf("import: %d %v", code, resp)
 	}
-	if !transientDashboardKeys["notices"] {
-		t.Error("notices is not a transient key")
-	}
 	ds := exportedDashboards(t, c)
 	if len(ds) != 2 {
 		t.Fatalf("want the dashboard and its imported copy, got %d", len(ds))
 	}
 	for _, d := range ds {
-		for k := range transientDashboardKeys {
+		for _, k := range []string{"display", "migrationNotices", "notices"} {
 			if _, has := d[k]; has {
 				t.Errorf("dashboard %v stored transient key %q", d["name"], k)
 			}

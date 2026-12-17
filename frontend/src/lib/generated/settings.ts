@@ -50,7 +50,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
   {
     key: "proxy.trusted_cidrs",
     type: "cidr_list",
-    default: "[]",
+    default: "",
     restartRequired: true,
     description: "Only if you reach HOPS through a reverse proxy (Nginx Proxy Manager, Traefik, Caddy…): add the proxy's address, e.g. 192.168.1.5/32 for one machine or 172.17.0.0/16 for a Docker network. HOPS then believes what the proxy says about the real visitor's address and whether they used https. Without it, HOPS treats every visitor as the proxy itself. Leave empty if you open HOPS directly.",
   },

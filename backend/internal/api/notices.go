@@ -11,8 +11,8 @@ import (
 )
 
 // notice is a one-time message for the admin (store.Notice, the wire form generated to the browser: review B13),
-// shown while it applies until dismissed. GET /api/config carries the current ones as `notices` (never stored in
-// the document: a write drops the key, transientDashboardKeys).
+// shown while it applies until dismissed. GET /api/config carries the current ones as `notices`, beside the
+// dashboards: a save's dashboard has no such field (decodeWireDashboard refuses one).
 type notice = store.Notice
 
 // noticeLink is a labelled in-app link (the page renders it as text + <a>, never from markup in the notice text).

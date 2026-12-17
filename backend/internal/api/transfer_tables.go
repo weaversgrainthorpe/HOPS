@@ -653,8 +653,8 @@ func undoOnlyTabsDiffer(prev, in configdoc.Obj) (added, removed []string, ae *ap
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Can't undo the move: it would change %s of the dashboard %q, which a move of tabs never changes. Nothing was changed.", what, name))
 	}
 	for _, k := range unionKeys(prev, in) {
-		// position: the wire tree's place in the list (the tables'), kept from the stored dashboard as order is.
-		if k == "tabs" || k == "revision" || k == "order" || k == "position" || transientDashboardKeys[k] {
+		// position: the dashboard's place in the list, which the save keeps from the stored dashboard.
+		if k == "tabs" || k == "revision" || k == "position" {
 			continue
 		}
 		pv, inPrev := prev[k]

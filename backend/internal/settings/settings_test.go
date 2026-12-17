@@ -44,7 +44,14 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 
 func TestDefinitionDefaultsValidate(t *testing.T) {
 	// Each Definition.Default must pass its own check: it is the value HOPS uses when nothing is saved.
+	// A list's default is none: "" (its entries are CheckList's), which the settings page shows as an empty list.
 	for _, d := range Definitions {
+		if d.Type == "cidr_list" {
+			if d.Default != "" || CheckList(d.Key, nil) != nil {
+				t.Errorf("%s: a list's default is %q, want \"\" (none)", d.Key, d.Default)
+			}
+			continue
+		}
 		if err := validate(d, d.Default); err != nil {
 			t.Errorf("%s: default %q fails its own validator: %v", d.Key, d.Default, err)
 		}
@@ -100,34 +107,18 @@ func TestValidateLogLevel(t *testing.T) {
 	}
 }
 
-func TestValidateCIDRList(t *testing.T) {
-	tests := []struct {
-		name    string
-		value   string
-		wantErr bool
-	}{
-		{"empty array", `[]`, false},
-		{"single valid", `["10.0.0.0/8"]`, false},
-		{"multiple valid", `["10.0.0.0/8","192.168.1.5/32"]`, false},
-		{"ipv6", `["fd00::/8"]`, false},
-		{"not JSON", `10.0.0.0/8`, true},
-		{"not an array", `{"cidr":"10.0.0.0/8"}`, true},
-		{"contains invalid CIDR", `["10.0.0.0/8","not-a-cidr"]`, true},
-		{"missing slash", `["10.0.0.0"]`, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			def := defByKey[KeyProxyTrustedCIDRs]
-			err := validate(def, tt.value)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("cidr_list %q: wantErr=%v, got %v", tt.value, tt.wantErr, err)
-			}
-		})
+// Review B, M4: the trusted proxies are kept one row for each entry and checked by CheckList, so CheckValue refuses
+// any text for them, a JSON list included: no list is ever read from JSON text.
+func TestCheckValueRefusesAList(t *testing.T) {
+	for _, v := range []string{"", `[]`, `["10.0.0.0/8"]`, "10.0.0.0/8"} {
+		if _, err := CheckValue(KeyProxyTrustedCIDRs, v); err == nil {
+			t.Errorf("CheckValue took %q for the trusted proxies", v)
+		}
 	}
 }
 
 // The trusted proxies are checked as the list they are kept as (one row each), never as JSON text: each entry an
-// address with a range, in the same words as the text form's check; a setting that isn't such a list is refused.
+// address with a range; a setting that isn't such a list is refused.
 func TestCheckListTrustedProxies(t *testing.T) {
 	for _, ok := range [][]string{nil, {}, {"10.0.0.0/8"}, {"10.0.0.0/8", "192.168.1.5/32"}, {"fd00::/8"}} {
 		if err := CheckList(KeyProxyTrustedCIDRs, ok); err != nil {
@@ -138,9 +129,6 @@ func TestCheckListTrustedProxies(t *testing.T) {
 	want := `"10.0.0.0" isn't an address with a range. Write it like 192.168.1.5/32 (one machine) or 172.17.0.0/16 (a network).`
 	if err == nil || err.Error() != want {
 		t.Errorf("CheckList with a missing range: %v, want %s", err, want)
-	}
-	if err := validate(defByKey[KeyProxyTrustedCIDRs], `["10.0.0.0"]`); err == nil || err.Error() != want {
-		t.Errorf("the text form's words differ: %v", err)
 	}
 	if CheckList(KeyLogLevel, []string{"info"}) == nil || CheckList("no.such.key", nil) == nil {
 		t.Error("a setting that isn't a list of addresses was taken as one")

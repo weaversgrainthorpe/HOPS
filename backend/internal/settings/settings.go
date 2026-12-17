@@ -12,7 +12,6 @@
 package settings
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -169,7 +168,7 @@ var Definitions = []Definition{
 		Enum: []string{"debug", "info", "warn", "error"},
 	},
 	{
-		Key: KeyProxyTrustedCIDRs, Type: "cidr_list", Default: "[]", RestartRequired: true,
+		Key: KeyProxyTrustedCIDRs, Type: "cidr_list", Default: "", RestartRequired: true, // a list: none
 		Description: "Only if you reach HOPS through a reverse proxy (Nginx Proxy Manager, Traefik, Caddy…): add the proxy's address, " +
 			"e.g. 192.168.1.5/32 for one machine or 172.17.0.0/16 for a Docker network. HOPS then believes what the proxy says about " +
 			"the real visitor's address and whether they used https. Without it, HOPS treats every visitor as the proxy itself. " +
@@ -474,12 +473,8 @@ func validate(def Definition, value string) error {
 			return errors.New("HOPS doesn't know that time zone. Choose yours under the Time zone row: click it on the map, or choose it in the drop-down.")
 		}
 	case "cidr_list":
-		// Its definition's Default ("[]", none) is the one text form; the list itself is checked by CheckList.
-		var list []string
-		if err := json.Unmarshal([]byte(value), &list); err != nil {
-			return errors.New("HOPS couldn't read this list of addresses. Reload the page and try again.")
-		}
-		return checkCIDRs(list)
+		// A list is kept one row for each entry, and checked entry by entry by CheckList: never as one value.
+		return errors.New("this setting is a list: each entry is checked on its own (CheckList), never the list as one value")
 	default:
 		// Said where the page points (Settings › Logs), with the setting and its kind (fix round 1, M3).
 		slog.Error("settings: a setting has a kind HOPS doesn't know", "component", "settings", "key", def.Key, "type", def.Type)

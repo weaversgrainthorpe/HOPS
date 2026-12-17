@@ -93,25 +93,6 @@ func pathClash(index []store.IndexEntry, selfID, p string) *apiError {
 	return nil
 }
 
-// transientDashboardKeys are top-level keys of a GET /api/config or write
-// response (or the document) that a client may echo back inside a dashboard;
-// they are never dashboard content and are dropped rather than stored. The
-// last two were keys of the retired legacy view: a cached old client may still
-// echo them. `display`, `signedOutButtons`, `dateStyle`, `timeZone`, `partyCycle` and `allAdminOnly` are computed per GET; `notices`
-// is this process's one-time notices (notices.go); `migrationNotices` was the retired banner about HOPS 2's mixed-up ids
-// (review 3.6c list r4, R4-1), which a cached old page may still echo. They are spelled in pieces so the retired-names scan
-// (TestNoLegacyReferencesInBackend) keeps guarding real uses.
-var transientDashboardKeys = map[string]bool{
-	"schemaVersion": true, "layout": true, "migrationNotices": true, "notices": true, "display": true,
-	"signedOutButtons":        true,
-	"dateStyle":               true,
-	"timeZone":                true,
-	"partyCycle":              true,
-	"allAdminOnly":            true,
-	"restartPortWaiting":      true, // admin-only config read (Task 166, csp.go)
-	"dashboard" + "Revisions": true, "v3" + "OnlyDashboards": true,
-}
-
 // signedOutViewWriteText refuses a write of a dashboard taken from the
 // signed-out view.
 const signedOutViewWriteText = "Not saved: this is the signed-out view of the dashboard, which leaves out some tile settings; reload the page while signed in, then make your change again."
