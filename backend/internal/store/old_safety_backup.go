@@ -61,10 +61,6 @@ var oldSafetyRequiredTables = []string{"users", "config", "app_settings"}
 // oldSafetySignInTables are the tables a backup never holds rows of: the sign-ins and the server's secrets.
 var oldSafetySignInTables = []string{"sessions", "server_secrets"}
 
-// oldSafetyPrivateEntries picks the file-check entries a backup never holds (Task 142; the old scrub's
-// privateFileEntriesWhere, the same list as oldPrivateEntries).
-const oldSafetyPrivateEntries = `grp IN ('behind', 'public', 'lookup', 'not-read')`
-
 // oldSafetyBackgroundsTable holds the copy's backgrounds list (Task 187): present 0 when there was no list file.
 const oldSafetyBackgroundsTable = "hops_backup_backgrounds"
 
@@ -79,7 +75,7 @@ var oldSafetySQLiteMagic = []byte("SQLite format 3\x00")
 
 // Test hooks: each step that tests make fail (the old manager's scrubSignIns, gzipFile and writeMark variables).
 var (
-	oldSafetyScrub     = oldSafetyScrubFile
+	oldSafetyScrub     = scrubOldFormFile
 	oldSafetyGzip      = oldSafetyGzipFile
 	oldSafetyWriteMark = func(path string) error { return os.WriteFile(path, nil, 0o600) }
 )
@@ -594,87 +590,8 @@ func (b oldSafety) addBackgrounds(path string) error {
 	return nil
 }
 
-// oldSafetyScrubFile empties the sign-in tables of the database file at path, the admin's password and the addresses
-// from a file that were never checked, then VACUUMs it so the deleted rows' bytes are not left in free pages. The
-// rollback journal is kept in memory, so nothing is written beside the file. It checks they are gone before it
-// returns. Any error means the file may still hold sign-ins: the caller must not keep it.
-func oldSafetyScrubFile(path string) error {
-	uri, err := sqlitefile.URI(path, "")
-	if err != nil {
-		return err
-	}
-	db, err := sql.Open("sqlite", uri)
-	if err != nil {
-		return fmt.Errorf("could not open the copy: %w", err)
-	}
-	defer func() { _ = db.Close() }() // the success path closes it and checks the error
-	db.SetMaxOpenConns(1)
-	var mode string
-	if err := db.QueryRow("PRAGMA journal_mode=MEMORY").Scan(&mode); err != nil {
-		return fmt.Errorf("could not open the copy: %w", err)
-	}
-	if mode != "memory" {
-		return fmt.Errorf("could not open the copy for changes (journal mode %s)", mode)
-	}
-	if _, err := db.Exec("PRAGMA secure_delete=ON"); err != nil {
-		return fmt.Errorf("could not open the copy for changes: %w", err)
-	}
-	for _, table := range oldSafetySignInTables {
-		exists, err := oldSafetyTableExists(db, table)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			continue // an older database without that table holds none
-		}
-		if _, err := db.Exec("DELETE FROM " + table); err != nil { // #nosec G202 -- table is one of the fixed names
-			return fmt.Errorf("could not delete the %s: %w", table, err)
-		}
-	}
-	if exists, err := oldSafetyTableExists(db, "scan_file_entries"); err != nil {
-		return err
-	} else if exists {
-		if _, err := db.Exec("DELETE FROM scan_file_entries WHERE " + oldSafetyPrivateEntries); err != nil { // #nosec G202 -- a fixed list
-			return fmt.Errorf("could not delete the names from a file that weren't checked: %w", err)
-		}
-	}
-	if exists, err := oldSafetyTableExists(db, "users"); err != nil {
-		return err
-	} else if exists {
-		if _, err := db.Exec("UPDATE users SET password_hash = '', must_change_password = 0"); err != nil {
-			return fmt.Errorf("could not remove the password: %w", err)
-		}
-	}
-	if _, err := db.Exec("VACUUM"); err != nil {
-		return fmt.Errorf("could not compact the copy after removing the sign-ins: %w", err)
-	}
-	n, err := oldSafetyCountSignIns(db)
-	if err != nil {
-		return err
-	}
-	if n != 0 {
-		return fmt.Errorf("the copy still holds %d sign-in rows after removing them", n)
-	}
-	if exists, err := oldSafetyTableExists(db, "scan_file_entries"); err != nil {
-		return err
-	} else if exists {
-		if err := db.QueryRow("SELECT COUNT(*) FROM scan_file_entries WHERE " + oldSafetyPrivateEntries).Scan(&n); err != nil { // #nosec G202 -- a fixed list
-			return fmt.Errorf("could not count the addresses from a file: %w", err)
-		}
-		if n != 0 {
-			return fmt.Errorf("the copy still holds %d addresses from a file that were never checked", n)
-		}
-	}
-	if n, err := oldSafetyCountPasswords(db); err != nil {
-		return err
-	} else if n != 0 {
-		return fmt.Errorf("the copy still holds %d passwords after removing them", n)
-	}
-	if err := db.Close(); err != nil {
-		return fmt.Errorf("could not finish writing the copy: %w", err)
-	}
-	return nil
-}
+// scrubOldFormFile is the safety backup's scrub of its copy: the one scrub of an older-form copy (scrubOldForm).
+func scrubOldFormFile(path string) error { return scrubOldForm(context.Background(), path) }
 
 // oldSafetyCountSignIns is how many rows the sign-in tables of db hold (a missing table holds none).
 func oldSafetyCountSignIns(db *sql.DB) (int, error) {

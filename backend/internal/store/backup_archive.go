@@ -363,13 +363,15 @@ func scrubAnyForm(ctx context.Context, path string) (string, error) {
 }
 
 // oldPrivateEntries picks the old form's file-check entries a backup of it never holds (Task 142): the groups that
-// may name a public site, in the old form's own table (its group column is grp). It is the old
-// tables' rule, for the safety backup of older data before the upgrade. The new form keeps a check whole (Scrub; phase 3.7c, E2).
+// may name a public site, in the old form's own table (its group column is grp). The new form keeps a check whole
+// (Scrub; phase 3.7c, E2).
 const oldPrivateEntries = `grp IN ('behind', 'public', 'lookup', 'not-read')`
 
 // scrubOldForm removes from an OLD-form database copy what a backup never holds (R17), as releases 3.0 and
 // 3.1 did and more: the sign-ins, the server's secrets, the admin's password, and the addresses from a file
-// that may name public sites. Then it compacts the copy and checks they are gone.
+// that may name public sites. Then it compacts the copy and checks they are gone. It is the one scrub of an older-form
+// copy: a backup an earlier release made, added or restored, and the safety backup of older data before its upgrade
+// (scrubOldFormFile). Its rollback journal is kept in memory, so nothing is written beside the copy.
 func scrubOldForm(ctx context.Context, path string) error {
 	uri, err := sqlitefile.URI(path, "mode=rw")
 	if err != nil {
@@ -381,11 +383,15 @@ func scrubOldForm(ctx context.Context, path string) error {
 	}
 	defer func() { _ = db.Close() }() // the success path closes it and checks the error
 	db.SetMaxOpenConns(1)
-	for _, p := range []string{`PRAGMA journal_mode=MEMORY`, `PRAGMA secure_delete=ON`} {
-		var got any
-		if err := db.QueryRowContext(ctx, p).Scan(&got); err != nil {
-			return failure(scrubFailed, "opening the copy", err)
-		}
+	var mode string
+	if err := db.QueryRowContext(ctx, `PRAGMA journal_mode=MEMORY`).Scan(&mode); err != nil {
+		return failure(scrubFailed, "opening the copy", err)
+	}
+	if mode != "memory" {
+		return failure(scrubFailed, "opening the copy", fmt.Errorf("journal mode %s, not memory", mode))
+	}
+	if _, err := db.ExecContext(ctx, `PRAGMA secure_delete=ON`); err != nil {
+		return failure(scrubFailed, "opening the copy", err)
 	}
 	has := func(table string) (bool, error) {
 		var n int
@@ -397,7 +403,6 @@ func scrubOldForm(ctx context.Context, path string) error {
 		{"server_secrets", `DELETE FROM server_secrets`, `SELECT count(*) FROM server_secrets`},
 		{"users", `UPDATE users SET password_hash = '', must_change_password = 0`, `SELECT count(*) FROM users WHERE password_hash != ''`},
 		{"scan_file_entries", `DELETE FROM scan_file_entries WHERE ` + oldPrivateEntries, `SELECT count(*) FROM scan_file_entries WHERE ` + oldPrivateEntries},
-		{"helper_codes", `DELETE FROM helper_codes`, `SELECT count(*) FROM helper_codes`},
 	}
 	var present []int
 	for i, st := range steps {

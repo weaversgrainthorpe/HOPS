@@ -367,7 +367,7 @@ func TestOldSafetyBackupFailedStepKeepsNothing(t *testing.T) {
 		if got := backupFiles(t, dir); len(got) != 0 {
 			t.Fatalf("%s: files kept: %v", step, got)
 		}
-		oldSafetyScrub, oldSafetyGzip = oldSafetyScrubFile, oldSafetyGzipFile
+		oldSafetyScrub, oldSafetyGzip = scrubOldFormFile, oldSafetyGzipFile
 	}
 }
 
