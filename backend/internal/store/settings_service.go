@@ -16,7 +16,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
-	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
@@ -124,9 +123,6 @@ const (
 		"happening, reinstall this release"
 	syslogSwitchWords = "Syslog is On while a server is set: type your syslog server's name or address in Server " +
 		"to turn it on, or clear Server to turn it off."
-	safeModeCopyFailed = "couldn't keep a copy of the port and \"Listen on\" for the recovery page (\"HOPS can't " +
-		"start safely\"). HOPS is running normally, but that page would use port 8080 until the copy is " +
-		"written. " + plainerr.DataFolderCheckSentence + ", then restart HOPS from Settings › Global settings"
 	duplicateProxy = "%s is in the list twice. Remove one of them."
 	// sameNetwork: the second spelling, then the first.
 	sameNetwork = "%s is in the list twice: it is the same network as %s. Remove one of them."
@@ -557,20 +553,4 @@ func checkHelpersAddress(s string) (string, error) {
 		return "", refused("not http(s)://host[:port][/path]")
 	}
 	return strings.TrimRight(s, "/"), nil
-}
-
-// WriteSafeModeCopy writes the named exception beside the database (design §2.7): the port and
-// "Listen on" from the settings row, for the recovery page, which must never open the database. The
-// start-up calls it only after a good start (HOPS listening on the saved address). The copy is never
-// read as a setting. A failure is returned as a *Failure for the start-up to show, never only logged.
-func WriteSafeModeCopy(ctx context.Context, db *sql.DB, dataDir string) error {
-	s, err := ReadSettings(ctx, db)
-	if err != nil {
-		return err
-	}
-	listen, _ := s.Get(settings.KeyServerListen)
-	if err := safemode.RememberAddr(dataDir, s.Int(settings.KeyServerPort), listen.Value); err != nil {
-		return failure(safeModeCopyFailed, "writing "+safemode.LastPortFile+" and "+safemode.LastListenFile, err)
-	}
-	return nil
 }

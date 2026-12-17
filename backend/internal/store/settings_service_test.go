@@ -10,16 +10,12 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
-	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -536,49 +532,6 @@ func TestHelpersAddressIsCheckedByTheService(t *testing.T) {
 	// 512 characters is still allowed.
 	if got, err := SetHelpersAddress(bg, db, long[:512]); err != nil || got != long[:512] {
 		t.Errorf("512 characters: %q %v", got, err)
-	}
-}
-
-func TestTheSafeModeCopyIsWrittenFromTheRow(t *testing.T) {
-	db := created(t)
-	dir := t.TempDir()
-	if err := WriteSafeModeCopy(bg, db, dir); err != nil {
-		t.Fatal(err)
-	}
-	if p, l, ok := safemode.LastAddr(dir); !ok || p != 8080 || l != settings.ListenAll {
-		t.Errorf("empty row: copy says %d %q %v, want the defaults 8080 all", p, l, ok)
-	}
-	if err := SetSetting(bg, db, settings.KeyServerPort, "8123"); err != nil {
-		t.Fatal(err)
-	}
-	if err := SetSetting(bg, db, settings.KeyServerListen, settings.ListenLocal); err != nil {
-		t.Fatal(err)
-	}
-	if err := WriteSafeModeCopy(bg, db, dir); err != nil {
-		t.Fatal(err)
-	}
-	if p, l, ok := safemode.LastAddr(dir); !ok || p != 8123 || l != settings.ListenLocal {
-		t.Errorf("copy says %d %q %v, want 8123 local", p, l, ok)
-	}
-	// The copy is never read as a setting: changing it changes nothing in the row.
-	if err := os.WriteFile(filepath.Join(dir, safemode.LastPortFile), []byte("9999\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := readAll(t, db).Int(settings.KeyServerPort); got != 8123 {
-		t.Errorf("the copy was read as the setting: %d", got)
-	}
-	// Writing it fails: said, as a Failure the start-up shows, never quiet.
-	err := WriteSafeModeCopy(bg, db, filepath.Join(dir, "not-there"))
-	if err == nil {
-		t.Fatal("a copy that couldn't be written was not said")
-	}
-	var f *Failure
-	if !errors.As(err, &f) || !strings.Contains(f.Plain(), "recovery page") || f.Detail() == "" {
-		t.Errorf("got %T %v, want a Failure naming the recovery page, with detail", err, err)
-	}
-	// HOPS's one data-folder sentence (tenet 12; schema batch leftovers), never a wording of its own.
-	if f != nil && !strings.Contains(f.Plain(), plainerr.DataFolderCheckSentence+", then restart HOPS from Settings › Global settings") {
-		t.Errorf("%q doesn't say the one data-folder sentence", f.Plain())
 	}
 }
 
