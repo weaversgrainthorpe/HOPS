@@ -62,12 +62,25 @@ func TestImportHOPSExportLeavesOutAScriptTileWhoseComputerIsntPaired(t *testing.
 			lines = append(lines, c.Words())
 		}
 	}
+	const step = `To add it: on Settings › HOPS helpers, click Add a computer to pair that computer with this HOPS; ` +
+		`then open the dashboard, click the pencil in the top bar, then Add tile in the bar at the bottom, and choose ` +
+		`SSH script under Tile type`
+	why := ` because the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that ` +
+		`computer (its script is "backup"). `
 	want := []string{
-		`Dashboard "Home", tab "One": the script tile "Clean up" in the folder "F" was removed, because the computer it ran its script on isn't paired with HOPS. To get it back: pair that computer again on Settings › Helpers, then add the script tile again`,
-		`Dashboard "Home", tab "One": the script tile "Back up" was removed, because the computer it ran its script on isn't paired with HOPS. To get it back: pair that computer again on Settings › Helpers, then add the script tile again`,
+		`Dashboard "Home", tab "One": the script tile "Clean up" in the folder "F" wasn't brought in,` + why + step,
+		`Dashboard "Home", tab "One": the script tile "Back up" wasn't brought in,` + why + step,
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the import's lines:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+	// The preview names each tile the import leaves out, in the same words for before it (wording round W1).
+	wantPreview := []string{
+		`Dashboard "Home", tab "One": the script tile "Clean up" in the folder "F" won't be brought in,` + why + step + `.`,
+		`Dashboard "Home", tab "One": the script tile "Back up" won't be brought in,` + why + step + `.`,
+	}
+	if got := ImportPreviewLines(pv.ScriptsLeftOut); strings.Join(got, "\n") != strings.Join(wantPreview, "\n") {
+		t.Fatalf("the preview's lines:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(wantPreview, "\n"))
 	}
 
 	// Every computer paired here: every script tile comes in, and nothing is said about them (as before b9c).

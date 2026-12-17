@@ -589,6 +589,12 @@ func placePencil(kind string, several bool) string {
 	return "the " + kindWord(kind) + "'s pencil"
 }
 
+// scriptTileBack is the step of a script tile an import left out (ChangeScriptNoComputer): pair its computer here,
+// then add the tile; severalSteps has its words for several.
+const scriptTileBack = "To add it: on Settings › HOPS helpers, click Add a computer to pair that computer with this " +
+	"HOPS; then open the dashboard, click the pencil in the top bar, then Add tile in the bar at the bottom, and choose " +
+	"SSH script under Tile type"
+
 // lineAt is a line about a place: where, then what.
 func lineAt(p Place, what string) string {
 	where := whereWords(p)
@@ -818,8 +824,21 @@ func WordsFor(c Change) string {
 		}
 		return lineAt(c.Place, w+", so it was removed and HOPS uses the default. To check it: "+editWords(c.Place))
 	case ChangeScriptNoComputer:
-		return lineAt(c.Place, thing+" was removed, because the computer it ran its script on isn't paired with HOPS. To "+
-			"get it back: pair that computer again on Settings › Helpers, then add the script tile again")
+		// The file names the tile's computer only by HOPS's inner reference, never by its name, so the line can't name
+		// it; it names the script (New), which the reader knows the computer by. "Again" only of a step the reader
+		// once took: the file may be another HOPS's.
+		why := "the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that computer"
+		if textOf(c.Old) == "" {
+			why = "the file doesn't say which computer it runs its script on"
+		}
+		if script := textOf(c.New); script != "" {
+			why += " (its script is " + quotedText(script) + ")"
+		}
+		brought := "wasn't brought in"
+		if c.beforeImport {
+			brought = "won't be brought in"
+		}
+		return lineAt(c.Place, thing+" "+brought+", because "+why+". "+scriptTileBack)
 	case ChangeNoAddress:
 		return lineAt(c.Place, thing+" has no address, so clicking it opens nothing; it was kept as it was. To give it "+
 			"one: "+editWords(c.Place)+", and fill in Address")

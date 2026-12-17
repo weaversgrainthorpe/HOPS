@@ -960,7 +960,7 @@ func (c *converter) items(container *rd, tab *Tab, folder *Item) ([]*Item, error
 		if it.Script != nil && strings.TrimSpace(it.Script.Computer) == "" {
 			// A script tile that names no computer (no release had script tiles, so no released file has one): removed
 			// and listed, as one whose computer isn't paired here (dropUnpairedScripts; owner, 2026-11-29, F6).
-			c.note(Change{Kind: ChangeScriptNoComputer, Place: c.placeOf[it.ID], ID: it.ID})
+			c.note(Change{Kind: ChangeScriptNoComputer, Place: c.placeOf[it.ID], ID: it.ID, New: it.Script.Action})
 			continue
 		}
 		out = append(out, it)

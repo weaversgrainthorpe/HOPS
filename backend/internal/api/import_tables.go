@@ -270,7 +270,8 @@ func (r *Router) importPreviewTables(w http.ResponseWriter, req *http.Request, d
 	check = append(check, store.ImportPreviewLines(p.DataPictures)...)
 	check = append(check, store.RefusedPreviewLines(p.Refused)...)
 	check = append(check, store.RefusedAddressLines(p.RefusedAddresses, true)...)
-	check = append(check, store.ImportPreviewLines(p.NamesTooLong)...) // kept whole; a save then asks for a shorter one
+	check = append(check, store.ImportPreviewLines(p.NamesTooLong)...)   // kept whole; a save then asks for a shorter one
+	check = append(check, store.ImportPreviewLines(p.ScriptsLeftOut)...) // their computer isn't paired here
 	if p.IconMatchFailed != "" {
 		slog.Warn("import preview: couldn't read the icons to count Auto-match icons", "component", "import", "detail", p.IconMatchFailed)
 		check = append(check, "HOPS couldn't read its own icons, so it can't say yet how many tiles Auto-match icons "+

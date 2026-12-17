@@ -90,6 +90,9 @@ type ImportPreview struct {
 	// NamesTooLong: the dashboards' and tabs' names longer than a save allows, which the import keeps whole (each the
 	// result's line, worded for before it, ImportPreviewLines; phase 3.9 b14).
 	NamesTooLong []Change
+	// ScriptsLeftOut: the script tiles the import leaves out because their computer isn't paired here
+	// (dropUnpairedScripts), each the result's line worded for before the import (ImportPreviewLines).
+	ScriptsLeftOut []Change
 	// Secrets: the places whose addresses lose a password or key (taken out as the file was read, before anything
 	// else: import_secrets.go), on every dashboard of the file.
 	Secrets ImportSecrets
@@ -248,10 +251,12 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 	} else {
 		for _, d := range file.Dashboards {
 			out.Dashboards = append(out.Dashboards, ImportPreviewRow{Name: d.Name, Path: d.Path, Tabs: len(d.Tabs)})
-			// As the import leaves them out (place), before the count.
-			if _, err := dropUnpairedScripts(ctx, db, d); err != nil {
+			// As the import leaves them out (place), before the count, each named as the result names it.
+			gone, err := dropUnpairedScripts(ctx, db, d)
+			if err != nil {
 				return nil, err
 			}
+			out.ScriptsLeftOut = append(out.ScriptsLeftOut, beforeTheImport(gone)...)
 			leaveOutRefusedAddresses(d, &out.Addresses)
 			out.Counts.Add(d)
 			for _, c := range namesTooLong(d) { // kept whole by the import, as an older file's (b14)
@@ -321,7 +326,7 @@ func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change
 					paired[it.Script.Computer] = ok
 				}
 				if !ok {
-					changes = append(changes, Change{Kind: ChangeScriptNoComputer, ID: it.ID, Old: it.Script.Computer,
+					changes = append(changes, Change{Kind: ChangeScriptNoComputer, ID: it.ID, Old: it.Script.Computer, New: it.Script.Action,
 						Place: Place{Kind: KindScript, Name: it.Name, Dashboard: d.Name, Tab: tab.Name, Folder: folder}})
 					continue
 				}
@@ -340,6 +345,14 @@ func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change
 	return changes, nil
 }
 
+// beforeTheImport marks each of changes as a line of the import's preview (worded for what the import will do).
+func beforeTheImport(changes []Change) []Change {
+	for i := range changes {
+		changes[i].beforeImport = true
+	}
+	return changes
+}
+
 // previewConversion is the conversion of the older file old as the import makes it, as a dry run (ConvertAny with no
 // Adder): nothing is brought in or written. It counts what the import brings in, the script tiles whose computer
 // isn't paired here left out as the import leaves them out, and keeps the settings the import won't keep.
@@ -349,9 +362,11 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		return nil, err
 	}
 	for _, d := range conv.Dashboards {
-		if _, err := dropUnpairedScripts(ctx, db, d); err != nil {
+		gone, err := dropUnpairedScripts(ctx, db, d)
+		if err != nil {
 			return nil, err
 		}
+		out.ScriptsLeftOut = append(out.ScriptsLeftOut, beforeTheImport(gone)...)
 	}
 	// As the import leaves them out (runOld), before the count and before any line is made.
 	conv.Changes = leaveOutConverted(conv.Dashboards, &out.Addresses, conv.Changes)
@@ -383,6 +398,9 @@ func previewConversion(ctx context.Context, db *sql.DB, out *ImportPreview, old 
 		case ChangeNameTooLong:
 			c.beforeImport = true
 			out.NamesTooLong = append(out.NamesTooLong, c)
+		case ChangeScriptNoComputer: // one that names no computer, left out as the file is converted
+			c.beforeImport = true
+			out.ScriptsLeftOut = append(out.ScriptsLeftOut, c)
 		case ChangePictureUnusable:
 			if _, inside := c.Old.(DataPictureMark); inside { // a picture kept inside an address (data:), by its mark
 				c.beforeImport = true

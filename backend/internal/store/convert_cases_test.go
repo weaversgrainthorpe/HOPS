@@ -545,8 +545,16 @@ func TestImportScriptTileWithNoPairedComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantRows(t, db, `SELECT i.name FROM script_tiles s JOIN items i ON i.id = s.item_id`, "Backup s2")
-	if all := said(im.Changes); strings.Count(all, "the computer it ran its script on isn't paired with HOPS. To get it back:") != 2 {
+	all := said(im.Changes)
+	if strings.Count(all, "To add it: on Settings › HOPS helpers, click Add a computer") != 2 ||
+		!strings.Contains(all, `the script tile "Backup s1" wasn't brought in, because the computer it runs its script on isn't paired with this HOPS, and the file doesn't name that computer (its script is "x").`) ||
+		!strings.Contains(all, `the script tile "Backup s3" wasn't brought in, because the file doesn't say which computer it runs its script on (its script is "x").`) {
 		t.Fatalf("%q", all)
+	}
+	// The preview names the same 2 tiles, worded for before the import (wording round W1).
+	if got := strings.Join(ImportPreviewLines(pv.ScriptsLeftOut), " | "); strings.Count(got, "won't be brought in") != 2 ||
+		!strings.Contains(got, `"Backup s1"`) || !strings.Contains(got, `"Backup s3"`) {
+		t.Fatalf("the preview's lines: %q", got)
 	}
 }
 

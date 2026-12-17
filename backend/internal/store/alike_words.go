@@ -95,8 +95,9 @@ var severalSteps = map[string][]string{
 	ChangeOutsideRemoved:      {"To choose another: ", "To choose others: "},
 	ChangeBuiltInMissing:      {"To choose another: ", "To choose others: "},
 	ChangeUnknownValue:        {"To check it: ", "To check them: ", "To choose another: ", "To choose others: "},
-	ChangeScriptNoComputer: {"To get it back: pair that computer again on Settings › Helpers, then add the script tile again",
-		"To get them back: pair the computers they ran their scripts on again on Settings › Helpers, then add the script tiles again"},
+	ChangeScriptNoComputer: {scriptTileBack, "To add them: on Settings › HOPS helpers, click Add a computer to pair each " +
+		"computer they run their scripts on with this HOPS; then open the dashboard, click the pencil in the top bar, " +
+		"then Add tile in the bar at the bottom for each, and choose SSH script under Tile type"},
 	ChangeNoAddress:   {"To give it one: ", "To give each an address: "},
 	ChangeNameTooLong: {"To shorten it: ", "To shorten them: "},
 	// "the part after "?" that holds it" is the key: one in each address, so it stays.
