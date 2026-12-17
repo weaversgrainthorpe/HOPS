@@ -2408,7 +2408,8 @@ test('3.1.0 icon files without a library entry are added to Uploads on the upgra
 });
 
 /** The upgrade report's line for the lowered limit (store ChangeSettingClamped's words). */
-const CLAMP_LINE = 'Settings: "Largest import file" was 1024 MB, outside what HOPS 3.2 allows, so it is now 200 MB. To change it: on ' +
+const CLAMP_LINE = 'Settings: "Largest import file" was 1024 MB, outside what HOPS 3.2 allows, so it is now 200 MB, and files bigger ' +
+	'than that are refused when you import dashboards or check a file on Settings › Discovery › Sites. To change it: on ' +
 	'Settings › Global settings, find "Largest import file", change it, and click Save.';
 
 // Moved here from upload-limits.spec (R3.5, owner 2026-12-04: rewritten against the upgrade's own listing). HOPS 2.2.1

@@ -263,6 +263,16 @@ func numberOf(v any) int {
 	return 0
 }
 
+// clampedEffect is what a size limit brought down to the most HOPS allows does to the reader (wording round W5): the
+// files over it that are now refused, and where. A limit of another kind says only its new value.
+var clampedEffect = map[string]string{
+	settings.KeyUploadMaxBytesImport: ", and files bigger than that are refused when you import dashboards or check a file " +
+		"on Settings › Discovery › Sites",
+	settings.KeyUploadMaxBytesBackground: ", and backgrounds bigger than that are refused when you upload one",
+	settings.KeyUploadMaxBytesIcon:       ", and icon files bigger than that are refused when you upload one",
+	settings.KeyUploadMaxBytesBackup:     ", and backup files bigger than that are refused by Add a backup from a file on Settings › Backups",
+}
+
 // settingsLineWords is the one settings line (owner, 2026-12-09, "much better": "too complicated and wordy -
 // simplify"): "Settings: no other changes. Nothing to do" when Old says another line of the report names a setting
 // change (the backups line is one), otherwise "Settings: no changes. Nothing to do". (Count and New, the settings at a
@@ -300,7 +310,8 @@ func oldWords(c Change) (string, bool) {
 		return settingsLineWords(c), true
 	case ChangeSettingClamped:
 		return "Settings: " + settingLabel(c.Field) + " was " + settingValueWords(c.Field, c.Old) + ", outside what HOPS 3.2 " +
-			"allows, so it is now " + settingValueWords(c.Field, c.New) + ". To change it: " + globalSetting(c.Field), true
+			"allows, so it is now " + settingValueWords(c.Field, c.New) + clampedEffect[c.Field] + ". To change it: " +
+			globalSetting(c.Field), true
 	case ChangeBackupNumber:
 		return backupNumberWords(c), true
 	case ChangeSettingDropped:

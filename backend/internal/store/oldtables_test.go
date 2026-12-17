@@ -324,7 +324,7 @@ INSERT INTO app_settings (key, value) VALUES ('layout.default_mode', 'grid')`)
 	if v := rowSetting(t, db, "upload_max_icon_bytes"); v != int64(10<<20) {
 		t.Fatalf("icon limit %v", v)
 	}
-	if c := changeFor(t, out, ChangeSettingClamped, "upload.max_bytes_icon"); !strings.Contains(c.Words(), `Settings: "Largest icon" was 50 MB, outside what HOPS 3.2 allows, so it is now 10 MB. To change it:`) {
+	if c := changeFor(t, out, ChangeSettingClamped, "upload.max_bytes_icon"); !strings.Contains(c.Words(), `Settings: "Largest icon" was 50 MB, outside what HOPS 3.2 allows, so it is now 10 MB, and icon files bigger than that are refused when you upload one. To change it:`) {
 		t.Fatal(c.Words())
 	}
 	if v := rowSetting(t, db, "status_timeout_seconds"); v != nil {

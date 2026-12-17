@@ -89,6 +89,7 @@ var everyLine = []struct {
 	{"settings-at-default", Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: false}},
 	{"settings-at-default (other setting lines)", Change{Kind: ChangeSettingsAtDefault, Count: 23, New: 2, Old: true}},
 	{"setting-clamped", Change{Kind: ChangeSettingClamped, Field: "status.check_interval_minutes", Old: "0", New: "1"}},
+	{"setting-clamped (a size limit)", Change{Kind: ChangeSettingClamped, Field: "upload.max_bytes_import", Old: "1073741824", New: "209715200"}},
 	{"setting-dropped (unreadable)", Change{Kind: ChangeSettingDropped, Field: "status.check_timeout_seconds", Old: "soon", Reason: reasonUnreadable}},
 	{"setting-dropped (unknown)", Change{Kind: ChangeSettingDropped, Field: "sparkle.level", Old: "3", Reason: reasonUnknownSetting}},
 	{"setting-dropped (same network)", Change{Kind: ChangeSettingDropped, Field: settings.KeyProxyTrustedCIDRs, Old: "10.0.0.0/8", Reason: reasonSameNetwork}},
