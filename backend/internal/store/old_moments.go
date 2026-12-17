@@ -35,4 +35,6 @@ func changeMark(info fs.FileInfo) time.Time { return info.ModTime() }
 // keepSavedDate gives the file at path the saved date info had: an older backup cleaned at the upgrade
 // (cleanOlderBackup) keeps it, so the named exception above, and the release that made it, still read the same
 // date. Never a moment HOPS shows, stores or compares; written here, the one file that touches a file's saved date.
-func keepSavedDate(path string, info fs.FileInfo) error { return os.Chtimes(path, info.ModTime(), info.ModTime()) }
+func keepSavedDate(path string, info fs.FileInfo) error {
+	return os.Chtimes(path, info.ModTime(), info.ModTime())
+}
