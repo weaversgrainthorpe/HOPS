@@ -591,14 +591,30 @@ func (r *Router) dashboardSettingsFromTables(w http.ResponseWriter, req *http.Re
 		writeAPIError(w, tablesRefusal(err, id, dashboardGoneText))
 		return
 	}
-	own := settingsObj(tree.Dashboard.Settings)
+	own := tree.Dashboard.Settings
 	overrides := map[string]interface{}{}
 	for _, k := range settingJSONKeys() {
-		overrides[k] = own[k] // nil when absent
+		overrides[k] = nil // absent: follows the global setting
 	}
-	eff := configdoc.Resolve(r.settings, configdoc.Obj{"id": id, "settings": own})
-	inh := configdoc.Resolve(r.settings, configdoc.Obj{"id": id})
-	effective := func(e configdoc.Effective) map[string]interface{} {
+	set := func(k string, v any) { overrides[k] = v }
+	if own.StatusChecksEnabled != nil {
+		set("statusChecksEnabled", *own.StatusChecksEnabled)
+	}
+	if own.StatusCheckIntervalMinutes != nil {
+		set("statusCheckIntervalMinutes", *own.StatusCheckIntervalMinutes)
+	}
+	if own.StatusCheckTimeoutSeconds != nil {
+		set("statusCheckTimeoutSeconds", *own.StatusCheckTimeoutSeconds)
+	}
+	if own.EditIdleTimeoutMinutes != nil {
+		set("editIdleTimeoutMinutes", *own.EditIdleTimeoutMinutes)
+	}
+	if own.AnimatedFolderBackgrounds != nil {
+		set("animatedFolderBackgrounds", *own.AnimatedFolderBackgrounds)
+	}
+	eff := own.Effective(r.settings)
+	inh := store.DashSettings{}.Effective(r.settings)
+	effective := func(e store.EffectiveSettings) map[string]interface{} {
 		return map[string]interface{}{
 			"statusChecksEnabled":        e.StatusChecksEnabled,
 			"statusCheckIntervalMinutes": e.StatusCheckIntervalMinutes,
@@ -611,29 +627,8 @@ func (r *Router) dashboardSettingsFromTables(w http.ResponseWriter, req *http.Re
 		"revision": tree.Dashboard.Revision})
 }
 
-// settingsObj is a dashboard's own settings in today's form (absent = follow the global), for configdoc.Resolve.
-func settingsObj(s store.DashSettings) configdoc.Obj {
-	own := configdoc.Obj{}
-	if s.StatusChecksEnabled != nil {
-		own["statusChecksEnabled"] = *s.StatusChecksEnabled
-	}
-	if s.StatusCheckIntervalMinutes != nil {
-		own["statusCheckIntervalMinutes"] = float64(*s.StatusCheckIntervalMinutes)
-	}
-	if s.StatusCheckTimeoutSeconds != nil {
-		own["statusCheckTimeoutSeconds"] = float64(*s.StatusCheckTimeoutSeconds)
-	}
-	if s.EditIdleTimeoutMinutes != nil {
-		own["editIdleTimeoutMinutes"] = float64(*s.EditIdleTimeoutMinutes)
-	}
-	if s.AnimatedFolderBackgrounds != nil {
-		own["animatedFolderBackgrounds"] = *s.AnimatedFolderBackgrounds
-	}
-	return own
-}
-
-// leaseDashboard is what the edit lease needs of dashboard id: its name and its edit idle timeout, from the
-// tables once they hold the dashboards, else from the old document. A dashboard that isn't there is the 404.
+// leaseDashboard is what the edit lease needs of dashboard id: its name and its edit idle timeout
+// (store.DashSettings.Effective). A dashboard that isn't there is the 404.
 func (r *Router) leaseDashboard(req *http.Request, id string) (configdoc.Obj, time.Duration, *apiError) {
 	index, err := store.Index(req.Context(), r.storeDB)
 	if err != nil {
@@ -641,8 +636,8 @@ func (r *Router) leaseDashboard(req *http.Request, id string) (configdoc.Obj, ti
 	}
 	for _, e := range index {
 		if e.ID == id {
-			d := configdoc.Obj{"id": e.ID, "name": e.Name, "settings": settingsObj(e.Settings)}
-			return d, time.Duration(configdoc.Resolve(r.settings, d).EditIdleTimeoutMinutes) * time.Minute, nil
+			d := configdoc.Obj{"id": e.ID, "name": e.Name}
+			return d, time.Duration(e.Settings.Effective(r.settings).EditIdleTimeoutMinutes) * time.Minute, nil
 		}
 	}
 	return nil, 0, newAPIError(http.StatusNotFound, dashboardGoneText)

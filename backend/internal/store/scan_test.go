@@ -990,3 +990,40 @@ INSERT INTO link_tiles (item_id, url) VALUES ('l1', 'http://192.168.1.10/');`)
 		t.Errorf("an Added result changed: %+v", r)
 	}
 }
+
+// SetResultChoice ticks, ignores or clears a result.
+func SetResultChoice(ctx context.Context, db *sql.DB, id int64, choice string) error {
+	if !contains(ResultChoices, choice) {
+		return refusedChange(scanBadValue, "choice "+strconv.Quote(choice))
+	}
+	return inTx(ctx, db, func(q querier) error {
+		if err := notAdded(ctx, q, id); err != nil {
+			return err
+		}
+		return setChoice(ctx, q, id, choice)
+	})
+}
+
+// SetResultCategory moves a result to category (a key or "yours:<id>"; "" = Other). A result already a tile
+// is read-only (notAdded).
+func SetResultCategory(ctx context.Context, db *sql.DB, id int64, category string) error {
+	return inTx(ctx, db, func(q querier) error {
+		if err := notAdded(ctx, q, id); err != nil {
+			return err
+		}
+		return setCategory(ctx, q, id, category)
+	})
+}
+
+// SetResultEdits replaces a result's Edit… changes, whole, in one transaction.
+func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
+	if err := editsRefused(e); err != nil {
+		return err
+	}
+	return inTx(ctx, db, func(q querier) error {
+		if err := notAdded(ctx, q, id); err != nil {
+			return err
+		}
+		return setEdits(ctx, q, id, e)
+	})
+}

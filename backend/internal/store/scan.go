@@ -523,19 +523,6 @@ func SetResultDomain(ctx context.Context, db *sql.DB, run Run, id int64, link st
 // suggestion, else its address (as Add names it).
 const tileNameSQL = `coalesce(edit_name, nullif(name, ''), host)`
 
-// SetResultChoice ticks, ignores or clears a result.
-func SetResultChoice(ctx context.Context, db *sql.DB, id int64, choice string) error {
-	if !contains(ResultChoices, choice) {
-		return refusedChange(scanBadValue, "choice "+strconv.Quote(choice))
-	}
-	return inTx(ctx, db, func(q querier) error {
-		if err := notAdded(ctx, q, id); err != nil {
-			return err
-		}
-		return setChoice(ctx, q, id, choice)
-	})
-}
-
 func setChoice(ctx context.Context, q querier, id int64, choice string) error {
 	r, err := q.ExecContext(ctx, `UPDATE scan_results SET choice = ? WHERE id = ?`, choice, id)
 	if err != nil {
@@ -614,17 +601,6 @@ func notAdded(ctx context.Context, q querier, id int64) error {
 	return nil
 }
 
-// SetResultCategory moves a result to category (a key or "yours:<id>"; "" = Other). A result already a tile
-// is read-only (notAdded).
-func SetResultCategory(ctx context.Context, db *sql.DB, id int64, category string) error {
-	return inTx(ctx, db, func(q querier) error {
-		if err := notAdded(ctx, q, id); err != nil {
-			return err
-		}
-		return setCategory(ctx, q, id, category)
-	})
-}
-
 func setCategory(ctx context.Context, q querier, id int64, category string) error {
 	var old sql.NullInt64
 	if err := q.QueryRowContext(ctx, `SELECT category_id FROM scan_results WHERE id = ?`, id).Scan(&old); err != nil {
@@ -685,19 +661,6 @@ func editsRefused(e Edits) error {
 		from[c.From] = true
 	}
 	return nil
-}
-
-// SetResultEdits replaces a result's Edit… changes, whole, in one transaction.
-func SetResultEdits(ctx context.Context, db *sql.DB, id int64, e Edits) error {
-	if err := editsRefused(e); err != nil {
-		return err
-	}
-	return inTx(ctx, db, func(q querier) error {
-		if err := notAdded(ctx, q, id); err != nil {
-			return err
-		}
-		return setEdits(ctx, q, id, e)
-	})
 }
 
 func setEdits(ctx context.Context, q querier, id int64, e Edits) error {

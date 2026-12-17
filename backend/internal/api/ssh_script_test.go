@@ -176,14 +176,15 @@ func TestSshScriptRoundTripJSON(t *testing.T) {
 }
 
 func TestSshScriptNotStatusChecked(t *testing.T) {
-	on := configdoc.Obj{"kind": "tile", "type": "sshScript", "url": "https://example.com", "action": "x", "statusCheck": configdoc.Obj{"enabled": true}}
-	if configdoc.IsCheckableTile(on) {
+	// The one rule (store.Checkable): a script tile is never probed, even with the check On; a link with an address is.
+	script := &store.Item{Kind: store.KindScript, Script: &store.Script{Action: "x"}, Link: &store.Link{URL: "https://example.com"}}
+	if store.Checkable(script) {
 		t.Error("an SSH script tile must never be status-checked, even with a URL and the check on")
 	}
-	if !configdoc.IsCheckableTile(configdoc.Obj{"kind": "tile", "type": "link", "url": "https://example.com"}) {
+	if !store.Checkable(&store.Item{Kind: store.KindLink, Link: &store.Link{URL: "https://example.com"}}) {
 		t.Error("a link tile with a URL is still checkable")
 	}
-	// The checker itself (not only the helper) leaves a stored sshScript tile with a URL and the check On
+	// The checker itself (not only the rule) leaves a stored sshScript tile with a URL and the check On
 	// out: see TestCheckAllEntries_ProbesOnlyOnTiles in internal/status (tile "ssh").
 }
 
@@ -263,7 +264,7 @@ func TestSshScriptFieldsOnOtherTypes(t *testing.T) {
 
 func TestUpgradeWritesNoSshScriptFields(t *testing.T) {
 	// A plain 2.x entry gains none of the SSH script fields and is not made an SSH script tile.
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+	doc, err := migrateV2Doc(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,12 +283,12 @@ func TestUpgradeWritesNoSshScriptFields(t *testing.T) {
 	// result either fails the conversion or is refused by name when verified.
 	v2 := legacyDash("First")
 	v2["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})["entries"].([]interface{})[0].(map[string]interface{})["action"] = "backup"
-	out, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{v2}})
+	out, err := migrateV2Doc(configdoc.Obj{"dashboards": []any{v2}})
 	if err != nil {
 		t.Logf("conversion refused: %v", err)
 		return
 	}
-	if err := configdoc.VerifyImportedDashboard(out["dashboards"].([]any)[0].(configdoc.Obj)); err == nil {
+	if err := configdoc.VerifyDashboard(out["dashboards"].([]any)[0].(configdoc.Obj)); err == nil {
 		t.Error("a 2.x entry carrying action was converted and verified without a word")
 	} else if !strings.Contains(err.Error(), "action is only for SSH script tiles") {
 		t.Errorf("unexpected refusal: %v", err)

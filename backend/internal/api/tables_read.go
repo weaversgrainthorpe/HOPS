@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -313,16 +312,11 @@ func (r *Router) tablesView(index []store.IndexEntry, trees []*store.Tree, signe
 	return view, nil
 }
 
-// wireDisplay is a dashboard's display block, computed by the one rule (configdoc.Resolve) from its own
+// wireDisplay is a dashboard's display block, computed by the one rule (store.DashSettings.Effective) from its own
 // setting and the global ones; never stored.
 func (r *Router) wireDisplay(s store.DashSettings) store.WireDisplay {
-	own := configdoc.Obj{}
-	if s.AnimatedFolderBackgrounds != nil {
-		own["animatedFolderBackgrounds"] = *s.AnimatedFolderBackgrounds
-	}
-	eff := configdoc.Resolve(r.settings, configdoc.Obj{"settings": own})
 	return store.WireDisplay{
-		AnimatedFolderBackgrounds: eff.AnimatedFolderBackgrounds,
+		AnimatedFolderBackgrounds: s.Effective(r.settings).AnimatedFolderBackgrounds,
 		Animations:                r.settings.Text(settings.KeyDisplayAnimations),
 		StickyBars:                r.settings.Bool(settings.KeyDisplayStickyBars),
 	}

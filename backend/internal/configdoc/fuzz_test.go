@@ -11,7 +11,8 @@ import (
 // never a panic. Seeds are the synthetic testdata documents (never real
 // exports). Run as a normal test, the seeds are checked.
 func FuzzMigrateVerify(f *testing.F) {
-	for _, name := range []string{"v2_basic.json", "v2_dup_ids.json", "v2_messy.json", "v3_showcase_export.json", "folder_min_cases.json", "status_checks_old_copy_cases.json",
+	for _, name := range []string{"v2_basic.json", "v2_dup_ids.json", "v2_messy.json", "v3_showcase_export.json",
+		"../../store/testdata/folder_min_cases.json",
 		"../../store/testdata/status_checks_cases.json"} {
 		b, err := os.ReadFile("testdata/" + name)
 		if err != nil {
@@ -39,15 +40,15 @@ func FuzzMigrateVerify(f *testing.F) {
 				if !ok {
 					continue
 				}
-				_ = VerifyImportedDashboard(dm)
 				_ = VerifyDashboard(dm)
-				if v3, sizes, err := ConvertDashboardV2Full(dm); err == nil {
+				_ = VerifyDashboard(dm)
+				if v3, sizes, err := convertOneV2(dm); err == nil {
 					_ = VerifyMigrationFull(Obj{"dashboards": []any{dm}},
 						Obj{"schemaVersion": SchemaVersion, LayoutVersionKey: LayoutVersion, "dashboards": []any{v3}}, nil, sizes)
 				}
 			}
 		}
-		v3, renames, sizes, err := MigrateV2Full(doc)
+		v3, renames, sizes, err := migrateV2Full(doc)
 		if err != nil {
 			return
 		}

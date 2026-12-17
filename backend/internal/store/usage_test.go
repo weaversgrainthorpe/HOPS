@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -309,4 +310,21 @@ func TestSweepInFlightAndFailures(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(p.Dir(), swept.NotRemoved[0].File)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// WhereUsed is every place the icon or background (table "icons" or "backgrounds") with row id is used,
+// in words.
+func WhereUsed(ctx context.Context, db *sql.DB, table string, id int64) ([]Use, error) {
+	if table != "icons" && table != "backgrounds" {
+		return nil, fmt.Errorf("store: %q has no where-used", table)
+	}
+	uses, err := usesOf(ctx, db, table, id)
+	if err != nil {
+		return nil, failure(picturesCheckFailed, "where used", err)
+	}
+	out := make([]Use, len(uses))
+	for i, u := range uses {
+		out[i] = u.Use
+	}
+	return out, nil
 }

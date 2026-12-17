@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// The one rule for "is this picture address at another website", read as a browser reads it (Task 195; phase 3.9
-// b12t: one rule for the upgrade, a restore, an import and its preview, and the old copy's pass). "Outside picture"
+// The one rule for "is this picture address at another website", read as a browser reads it (Task 195: one
+// rule for the upgrade, a restore, an import and its preview). "Outside picture"
 // means an icon or a background picture whose stored address is not HOPS's own: a web address on another site written
 // in any form (http://, HTTPS://, //host, https:\\host, https:host, …) or anything else that isn't a HOPS path or a
 // picture inside the page (an unknown scheme, a non-image data: address). PICTURES ONLY: a tile's address (where it
@@ -54,24 +54,6 @@ func IsOutsidePicture(s string) bool {
 
 // schemePrefix is an address's scheme ("https:"), as a browser reads one.
 var schemePrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
-
-// iconNameShape is an icon set's name (mdi:server, fa-brands:github) or a picture reference HOPS gives (yours:12,
-// app:jellyfin): never an address.
-var iconNameShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$`)
-
-// IsOutsideIconName reports whether a field that may hold an icon NAME (mdi:server) or a picture path holds an outside
-// picture address instead (IsOutsidePicture), and not a name.
-func IsOutsideIconName(s string) bool {
-	c := CleanAddr(s)
-	if !IsOutsidePicture(c) {
-		return false
-	}
-	low := strings.ToLower(c)
-	if strings.HasPrefix(low, "http:") || strings.HasPrefix(low, "https:") {
-		return true
-	}
-	return !iconNameShape.MatchString(c)
-}
 
 // FetchableAddr turns any way of writing a web address into one HOPS can fetch (http:// or https://, a host, forward
 // slashes), or false when it isn't a web address at all. One written without a scheme is given http, as the browser

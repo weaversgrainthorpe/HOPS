@@ -279,3 +279,10 @@ func TestNoCheckStartsOnceTheChecksAreStopped(t *testing.T) {
 		t.Fatalf("last %+v: want the stopped check's result kept", last)
 	}
 }
+
+// Unrecorded is the damage a check found that db_health couldn't record ("" none).
+func (h *DatabaseChecks) Unrecorded() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.unrecorded
+}

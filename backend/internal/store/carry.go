@@ -42,11 +42,7 @@ import (
 // A crash at any step leaves the live file untouched (it is only read) and the staged file without any of
 // the carry (the transaction never committed; a power cut's hot journal is rolled back when the file is next
 // opened, so the swap must never move the staged file apart from its -journal: phase 3.6). After the commit
-// and before the swap, the next start simply carries again. Unwired until 3.6.
-
-// CarrySteps are the carry's steps, in order: a crash test stops after each.
-var CarrySteps = []string{"checked", "read", "backups", "pictures", "notices", "health", "removed-pictures", "version-check",
-	"cleared", "lost-said", "revisions", "missing-pictures", "report", "keys"}
+// and before the swap, the next start simply carries again. The steps' names, in order, are carry_test.go's CarrySteps.
 
 // Test seams, nil in HOPS: carryCrashAfter stops the carry dead after the named step, as a power cut would;
 // carryLiveOpened runs on each read-only connection to the live file once it is open.

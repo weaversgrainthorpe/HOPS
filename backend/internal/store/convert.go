@@ -200,14 +200,6 @@ func (r *ConvertRefusal) Plain() string {
 	return "The upgrade stopped and changed nothing, so HOPS keeps your data as it was: " + r.reasons()
 }
 
-// ImportPlain is the refusal of an imported file.
-func (r *ConvertRefusal) ImportPlain() string {
-	if r.HOPSFault {
-		return "This file can't be imported: " + ownCheckFound + ". " + ownCheckFileFault
-	}
-	return "This file can't be imported as it is: " + r.reasons()
-}
-
 // ownCheckFound: HOPS's own conversion of older dashboards failed HOPS's own check (the old import's words).
 const ownCheckFound = "HOPS's own check of the converted dashboards found a problem HOPS can't put right"
 
@@ -876,7 +868,7 @@ func (c *converter) dashSettings(d *Dashboard, s *rd) {
 	default:
 		s.unknown("statusChecksEnabled", reasonReadGlobal, v)
 	}
-	// A dashboard's own setting HOPS can't use falls back to the global (configdoc.Resolve), so it is
+	// A dashboard's own setting HOPS can't use was read as the global by the released HOPS, so it is
 	// removed and said so, never clamped.
 	override := func(k, column string) *int {
 		v := s.take(k)
@@ -1085,7 +1077,7 @@ func (c *converter) ownBox(x *rd, it *Item, w, h *int) {
 	if it.Placement == nil || (w == nil && h == nil) {
 		return
 	}
-	span, _ := sizeSpan(it.Size)
+	span, _ := SizeSpan(it.Size)
 	if (w != nil && *w != span) || (h != nil && *h != span) {
 		x.hidden("placement", reasonTileSquare, map[string]any{"w": intOrNil(w), "h": intOrNil(h)})
 	}
@@ -1640,7 +1632,7 @@ func (c *converter) link(x *rd) *Link {
 	if strings.TrimSpace(l.URL) == "" {
 		// Owner, 2026-11-29: "it should stay as a link with empty address, but should be identified by
 		// validation/dbcheck that it is an inconsistency". Kept (NULL, the one spelling), listed, and
-		// found by Check database (LinksWithNoAddress). An address of only spaces is no address too (phase 3.9
+		// found by Check database. An address of only spaces is no address too (phase 3.9
 		// b13f): its one line says so, never that the address was a value HOPS doesn't know.
 		l.URL = ""
 		x.c.note(x.change(ChangeNoAddress, "url"))

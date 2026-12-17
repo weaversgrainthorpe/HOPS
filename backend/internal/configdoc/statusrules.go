@@ -95,32 +95,6 @@ func whole(x any) (int, bool) {
 	return 0, false
 }
 
-func validMustContain(s string) bool {
-	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= MaxMustContainRunes
-}
-
-// TileRules reads a tile's rules. Invalid stored values are ignored here
-// (verify refuses them on save), so the zero value means no rules.
-func TileRules(tile Obj) StatusRules {
-	var r StatusRules
-	sc, _ := tile["statusCheck"].(Obj)
-	if sc == nil {
-		return r
-	}
-	if n, ok := whole(sc["timeoutSeconds"]); ok && n >= 1 && n <= MaxTileTimeoutSeconds {
-		r.TimeoutSeconds = n
-	}
-	if s, ok := sc["upCodes"].(string); ok {
-		if ranges, err := ParseUpCodes(s); err == nil {
-			r.UpCodes = ranges
-		}
-	}
-	if s, ok := sc["mustContain"].(string); ok && validMustContain(s) {
-		r.MustContain = s
-	}
-	return r
-}
-
 // checkTileRules refuses malformed rule fields on a tile's statusCheck; null
 // reads as absent.
 func (v *verifier) checkTileRules(id any, sc Obj) {

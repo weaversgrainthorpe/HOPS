@@ -8,7 +8,7 @@ import (
 func migrateRenaming(t *testing.T, v2 Obj) (Obj, []Rename) {
 	t.Helper()
 	before := snapshot(t, v2)
-	doc, renames, err := MigrateV2Renaming(v2)
+	doc, renames, err := migrateV2Renaming(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,14 +48,14 @@ func TestMigrateV2Renaming_DevShape(t *testing.T) {
 	if f := children(t, tab["root"].(Obj))[0]; f["id"] != "services-heimdall" || f["name"] != "Services" {
 		t.Errorf("second folder = %v/%v", f["id"], f["name"])
 	}
-	if err := VerifyMigration(v2, doc, renames); err != nil {
+	if err := verifyMigration(v2, doc, renames); err != nil {
 		t.Fatalf("VerifyMigration: %v", err)
 	}
 	if err := VerifyIDs(doc); err != nil {
 		t.Fatalf("VerifyIDs: %v", err)
 	}
 	// MigrateV2 renames too (startup goes through it).
-	plain, err := MigrateV2(v2)
+	plain, err := migrateV2Doc(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestMigrateV2Renaming_NoDuplicatesNoRenames(t *testing.T) {
 	if len(renames) != 0 {
 		t.Fatalf("renames = %+v, want none", renames)
 	}
-	if err := VerifyMigration(v2, doc, nil); err != nil {
+	if err := verifyMigration(v2, doc, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -94,10 +94,10 @@ func TestMigrateV2Renaming_DuplicateInsideOneDashboard(t *testing.T) {
 		{Path: "dashboards[0].tabs[0].groups[1].entries[1]", Kind: "tile", DashboardID: "d1", OldID: "e", NewID: "e-d1-2"},
 		{Path: "dashboards[0].tabs[1]", Kind: "tab", DashboardID: "d1", OldID: "t", NewID: "t-d1"},
 	})
-	if _, tile, _ := FindTile(doc, "e-d1-2"); tile["name"] != "C" {
+	if _, tile, _ := findTile(doc, "e-d1-2"); tile["name"] != "C" {
 		t.Fatalf("e-d1-2 = %v", tile)
 	}
-	if err := VerifyMigration(v2, doc, renames); err != nil {
+	if err := verifyMigration(v2, doc, renames); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -114,7 +114,7 @@ func TestMigrateV2Renaming_DuplicateDashboardID(t *testing.T) {
 		{Path: "dashboards[2]", Kind: "dashboard", DashboardID: "d-3", OldID: "d", NewID: "d-3"},
 		{Path: "dashboards[3].tabs[0]", Kind: "tab", DashboardID: "x", OldID: "t-a", NewID: "t-a-x"},
 	})
-	if err := VerifyMigration(v2, doc, renames); err != nil {
+	if err := verifyMigration(v2, doc, renames); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -128,7 +128,7 @@ func TestMigrateV2Renaming_ChildOfRenamedDashboard(t *testing.T) {
 		{Path: "dashboards[1]", Kind: "dashboard", DashboardID: "d-2", OldID: "d", NewID: "d-2"},
 		{Path: "dashboards[1].tabs[0]", Kind: "tab", DashboardID: "d-2", OldID: "t", NewID: "t-d-2"},
 	})
-	if err := VerifyMigration(v2, doc, renames); err != nil {
+	if err := verifyMigration(v2, doc, renames); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -150,7 +150,7 @@ func TestMigrateV2Renaming_SuffixCollision(t *testing.T) {
 	if id := list(t, list(t, doc, "dashboards")[1], "tabs")[1]["id"]; id != "main-y" {
 		t.Fatalf("existing main-y renamed to %v", id)
 	}
-	if err := VerifyMigration(v2, doc, renames); err != nil {
+	if err := verifyMigration(v2, doc, renames); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -161,7 +161,7 @@ func TestVerify_DuplicateNamesDashboards(t *testing.T) {
 	v2 := loadJSON(t, "testdata/v2_dup_ids.json")
 	var out []any
 	for _, d := range list(t, v2, "dashboards") {
-		nd, err := ConvertDashboardV2(d)
+		nd, err := convertDashboardV2(d)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -183,22 +183,22 @@ func TestVerifyMigration_RejectsBadRenames(t *testing.T) {
 	// even though the new id exists in v3.
 	wrong := append([]Rename(nil), renames...)
 	wrong[0].Path = "dashboards[0].tabs[0]"
-	wantProblem(t, VerifyMigration(v2, doc, wrong), "dashboards[0].tabs[0]")
+	wantProblem(t, verifyMigration(v2, doc, wrong), "dashboards[0].tabs[0]")
 
 	// A rename whose path matches nothing in v2.
 	extra := append(append([]Rename(nil), renames...),
 		Rename{Path: "dashboards[7].tabs[0]", Kind: "tab", DashboardID: "z", OldID: "main", NewID: "main-z"})
-	wantProblem(t, VerifyMigration(v2, doc, extra), "dashboards[7].tabs[0]")
+	wantProblem(t, verifyMigration(v2, doc, extra), "dashboards[7].tabs[0]")
 
 	// OldID must be the v2 object's id.
 	badOld := append([]Rename(nil), renames...)
 	badOld[0].OldID = "other"
-	wantProblem(t, VerifyMigration(v2, doc, badOld), "other")
+	wantProblem(t, verifyMigration(v2, doc, badOld), "other")
 
 	// Wrong kind for the level.
 	badKind := append([]Rename(nil), renames...)
 	badKind[0].Kind = "tile"
-	wantProblem(t, VerifyMigration(v2, doc, badKind), "kind")
+	wantProblem(t, verifyMigration(v2, doc, badKind), "kind")
 
 	// A rename of an id that was not duplicated is not a legitimate rename.
 	tamper, _ := migrateRenaming(t, v2)
@@ -206,22 +206,22 @@ func TestVerifyMigration_RejectsBadRenames(t *testing.T) {
 	bogus := append(append([]Rename(nil), renames...),
 		Rename{Path: "dashboards[0].tabs[0]", Kind: "tab", DashboardID: "sample", OldID: "main", NewID: "renamed-sample"})
 	// The first occurrence of a duplicated id must keep it.
-	wantProblem(t, VerifyMigration(v2, tamper, bogus), "dashboards[0].tabs[0]")
+	wantProblem(t, verifyMigration(v2, tamper, bogus), "dashboards[0].tabs[0]")
 
 	tooNew := Obj{"dashboards": []any{Obj{"id": "solo", "tabs": []any{Obj{"id": "only", "groups": []any{}}}}}}
 	soloDoc, _ := migrateRenaming(t, tooNew)
 	list(t, list(t, soloDoc, "dashboards")[0], "tabs")[0]["id"] = "only-solo"
-	wantProblem(t, VerifyMigration(tooNew, soloDoc, []Rename{
+	wantProblem(t, verifyMigration(tooNew, soloDoc, []Rename{
 		{Path: "dashboards[0].tabs[0]", Kind: "tab", DashboardID: "solo", OldID: "only", NewID: "only-solo"},
 	}), "not duplicated")
 
 	// The renamed object's v3 id must equal NewID.
 	moved, _ := migrateRenaming(t, v2)
 	list(t, list(t, moved, "dashboards")[1], "tabs")[0]["id"] = "main-elsewhere"
-	wantProblem(t, VerifyMigration(v2, moved, renames), "main-heimdall")
+	wantProblem(t, verifyMigration(v2, moved, renames), "main-heimdall")
 
 	// Every other key of a renamed object is still compared.
 	changed, _ := migrateRenaming(t, v2)
 	list(t, list(t, changed, "dashboards")[1], "tabs")[0]["name"] = "Hacked"
-	wantProblem(t, VerifyMigration(v2, changed, renames), "main-heimdall", "name")
+	wantProblem(t, verifyMigration(v2, changed, renames), "main-heimdall", "name")
 }

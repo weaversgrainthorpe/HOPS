@@ -55,9 +55,8 @@ const (
 // in px. The browser's copies (frontend/src/lib/generated/layout.ts, used by
 // geometry.ts FOLDER_CHROME, PAGE_BAR_PX, MIN_GRID_CELL_PX, REFERENCE_CELL_PX)
 // are generated from these (backend/cmd/twinsgen). The minimum rules that use
-// them: this old copy's form passes testdata/folder_min_cases.json (its own cases, in the old copy's
-// form, until configdoc goes in phase 3.12); the model's (store.FolderMinCells) and the browser's
-// pass the shared wire-form cases, backend/internal/store/testdata/folder_min_cases.json.
+// them (FolderMinCells, and the browser's geometry.ts folderMinCells) pass the shared cases,
+// backend/internal/store/testdata/folder_min_cases.json.
 const (
 	// FolderTitlePx is an open folder's title bar.
 	FolderTitlePx = 40
@@ -90,12 +89,10 @@ func sizeOf(size any) string {
 	return "medium"
 }
 
-// minWidthPadCells is the padding in cells at the narrowest grid cell
+// MinWidthPadCells is the padding in cells at the narrowest grid cell
 // (MinGridCellPx): a width that holds an item at the narrowest cell, so the
 // minimum never clips there. 18 px at 16 px a cell is 2.
-const minWidthPadCells = (FolderPadPx + MinGridCellPx - 1) / MinGridCellPx
-
-func ceilCells(px int) int { return (px + ReferenceCellPx - 1) / ReferenceCellPx }
+const MinWidthPadCells = (FolderPadPx + MinGridCellPx - 1) / MinGridCellPx
 
 // folderChromeYPx is an open folder's height that is not items: its bar, the
 // tab allowance, border and padding (the page bar is added where it counts).
@@ -124,76 +121,90 @@ const InnerChromeCells = 1
 // NESTED_BAR_MIN_CELLS (pinned there to pageNav.innerBarMinPx).
 const InnerBarMinCells = 11
 
-// itemsMinCells is the room the items of folder f need when it is open, in
-// its own cells: one of its largest items each way — a tile its size (its own,
-// or f's one size); a folder inside it the larger of its square and its own
-// open minimum (InnerChromeCells around ITS items' room, recursively, and
-// never narrower than its title bar needs, InnerBarMinCells), so a folder open
-// inside always has room for one row of its tiles at their size and its bar.
-// Empty: one item of its contents size. depth bounds a malformed tree (a
-// saved tree is bounded by MaxNestingDepth before this runs). The old copy's form of
-// store's folderItemsMin (whose browser copy is geometry.ts itemsMinCells), kept until phase 3.12; its own
-// cases: testdata/folder_min_cases.json.
-func itemsMinCells(f Obj, depth int) (w, h int) {
-	content, _ := f["content"].(Obj)
-	kids, _ := content["children"].([]any)
-	if len(kids) == 0 {
-		s := sizeSpans[sizeOf(f["contentSize"])]
+// MinFolder is what an open folder's minimum reads of a folder: its contents size, whether each item
+// keeps its own size, and its items. The store's model (store.FolderMinCells) and an older file's
+// folder (FolderMinCellsOf) are each read into it, so the rule below is written once in Go; the
+// browser's twin is geometry.ts folderMinCells. Shared cases:
+// backend/internal/store/testdata/folder_min_cases.json.
+type MinFolder struct {
+	ContentSize string
+	OwnSizing   bool
+	Items       []MinItem
+}
+
+// MinItem is one item of a MinFolder: its size and, when it is a folder, what the minimum reads of it.
+type MinItem struct {
+	Size   string
+	Folder *MinFolder
+}
+
+// DrawnSpan is a size's square as the browser draws it, in cells: one of ItemSizes as given,
+// anything else Medium (geometry.ts sizeSpan).
+func DrawnSpan(size string) int { return sizeSpans[sizeOf(size)] }
+
+// itemsMin is the room the items of folder f need when it is open, in its own cells: one of its
+// largest items each way — a tile its size (its own, or f's one size); a folder inside it the larger
+// of its square and its own open minimum (InnerChromeCells around ITS items' room, recursively, and
+// never narrower than its title bar needs, InnerBarMinCells), so a folder open inside always has room
+// for one row of its tiles at their size and its bar. Empty: one item of its contents size. depth
+// bounds a malformed tree (a saved tree is bounded by MaxNestingDepth before this runs). Twin of
+// geometry.ts itemsMinCells; shared cases: backend/internal/store/testdata/folder_min_cases.json.
+func (f MinFolder) itemsMin(depth int) (w, h int) {
+	if len(f.Items) == 0 {
+		s := DrawnSpan(f.ContentSize)
 		return s, s
 	}
-	for _, k := range kids {
-		km, _ := k.(Obj)
-		var s int
-		if f["itemSizing"] == "own" {
-			s = sizeSpans[sizeOf(km["size"])]
-		} else {
-			s = sizeSpans[sizeOf(f["contentSize"])]
+	for _, k := range f.Items {
+		s := DrawnSpan(f.ContentSize)
+		if f.OwnSizing {
+			s = DrawnSpan(k.Size)
 		}
 		iw, ih := s, s
-		if km != nil && km["kind"] == "folder" && depth < 64 {
-			if _, ok := km["content"].(Obj); ok {
-				mw, mh := itemsMinCells(km, depth+1)
-				iw, ih = max(s, mw+InnerChromeCells, InnerBarMinCells), max(s, mh+InnerChromeCells)
-			}
+		if k.Folder != nil && depth < 64 {
+			mw, mh := k.Folder.itemsMin(depth + 1)
+			iw, ih = max(s, mw+InnerChromeCells, InnerBarMinCells), max(s, mh+InnerChromeCells)
 		}
 		w, h = max(w, iw), max(h, ih)
 	}
 	return w, h
 }
 
-// FolderMinCellsOf is the smallest open box of folder on a tab: its bar, tab
-// allowance, border, padding and page bar (minWidthPadCells across,
-// MinHeightChromeCells down) around the room its items need (itemsMinCells:
-// one of its largest, and a folder inside open with one row of its tiles, at
-// every depth — ruling E). An empty folder's is one item of its contents size:
-// Small 4×6, Small+ 5×7, Medium 6×8, Medium+ 8×10, Large 10×12, for every
-// shape. The old copy's form of store.FolderMinCells (whose browser copy is geometry.ts folderMinCells), kept
-// until phase 3.12; its own cases: testdata/folder_min_cases.json.
+// FolderMinCells is the smallest open box of folder f on a tab: its bar, tab allowance, border,
+// padding and page bar (MinWidthPadCells across, MinHeightChromeCells down) around the room its items
+// need (one of its largest, and a folder inside open with one row of its tiles, at every depth —
+// ruling E). An empty folder's is one item of its contents size: Small 4×6, Small+ 5×7, Medium 6×8,
+// Medium+ 8×10, Large 10×12, for every shape. Twin of geometry.ts folderMinCells; shared cases:
+// backend/internal/store/testdata/folder_min_cases.json.
+func FolderMinCells(f MinFolder) (w, h int) {
+	iw, ih := f.itemsMin(0)
+	return iw + MinWidthPadCells, ih + MinHeightChromeCells
+}
+
+// FolderMinCellsOf is FolderMinCells of a folder in an older file's document form. A size that is not
+// text is drawn Medium, and a folder inside whose content is not an object counts as a plain item.
 func FolderMinCellsOf(folder Obj) (w, h int) {
-	iw, ih := itemsMinCells(folder, 0)
-	return iw + minWidthPadCells, ih + MinHeightChromeCells
+	return FolderMinCells(minFolderOf(folder, 0))
 }
 
-// FolderWidthFor is the open box width, in cells, that holds perRow items of
-// contentSize to a row at the reference cell: the items and the padding.
-func FolderWidthFor(contentSize any, perRow int) int {
-	return max(1, perRow)*sizeSpans[sizeOf(contentSize)] + minWidthPadCells
-}
-
-// FolderBoxFor is the open box, in cells, of folder holding its n items all on
-// page 1 at the reference cell, given a wanted width w: w is
-// raised to the minimum and capped at RootColumns, the items fill it row by
-// row, and the height takes as many rows as they need plus the chrome rows (no
-// page bar: they are all on one page). Never below FolderMinCellsOf(folder).
-func FolderBoxFor(folder Obj, n, w int) (int, int) {
-	span := sizeSpans[sizeOf(folder["contentSize"])]
-	mw, mh := FolderMinCellsOf(folder)
-	w = min(RootColumns, max(w, mw))
-	fit := max(1, (w*ReferenceCellPx-FolderPadPx)/(span*ReferenceCellPx))
-	rows := max(1, (n+fit-1)/fit)
-	// All n on one page at the reference, so no page bar.
-	h := rows*span + ceilCells(folderChromeYPx)
-	return w, max(h, mh)
+// minFolderOf reads document-form folder f into a MinFolder, no deeper than itemsMin looks.
+func minFolderOf(f Obj, depth int) MinFolder {
+	cs, _ := f["contentSize"].(string)
+	m := MinFolder{ContentSize: cs, OwnSizing: f["itemSizing"] == "own"}
+	content, _ := f["content"].(Obj)
+	kids, _ := content["children"].([]any)
+	for _, k := range kids {
+		km, _ := k.(Obj)
+		sz, _ := km["size"].(string)
+		it := MinItem{Size: sz}
+		if km != nil && km["kind"] == "folder" && depth < 64 {
+			if _, ok := km["content"].(Obj); ok {
+				sub := minFolderOf(km, depth+1)
+				it.Folder = &sub
+			}
+		}
+		m.Items = append(m.Items, it)
+	}
+	return m
 }
 
 // The choice lists below are written once, here: the browser's copies

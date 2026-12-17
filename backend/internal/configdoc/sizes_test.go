@@ -33,18 +33,6 @@ func TestVerify_RefusesUnknownSize(t *testing.T) {
 	wantProblem(t, VerifyDashboard(d), "contentSize", `"mediumplus"`)
 }
 
-func TestVerify_TabTileSpanIsSize(t *testing.T) {
-	d := currentDash(currentTile("a", "smallplus", 0, 0))
-	if err := VerifyDashboard(d); err != nil {
-		t.Fatal(err)
-	}
-	if w := rootKids(d)[0].(Obj)["placement"].(Obj); w["w"] != 3 || w["h"] != 3 {
-		t.Fatalf("smallplus placement = %v, want 3x3", w)
-	}
-	rootKids(d)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 2, "h": 2}
-	wantProblem(t, VerifyDashboard(d), "isn't the square its size", `"smallplus"`)
-}
-
 func TestRootColumns_Is48(t *testing.T) {
 	if RootColumns != 48 || LayoutVersion != 3 || ReferenceCellPx != 38 || MinGridCellPx != 16 {
 		t.Fatalf("RootColumns %d, LayoutVersion %d, ReferenceCellPx %d, MinGridCellPx %d", RootColumns, LayoutVersion, ReferenceCellPx, MinGridCellPx)
@@ -52,14 +40,14 @@ func TestRootColumns_Is48(t *testing.T) {
 }
 
 func TestFolderMin_Table48(t *testing.T) {
-	// The shared JSON is run by TestFolderMinCells_SharedCases; this pins the
-	// five values from the spec so a wrong JSON cannot hide a wrong formula.
+	// The shared JSON (store/testdata/folder_min_cases.json) is run by the store's
+	// TestFolderMinimumSharedCases; this pins the five values from the spec so a
+	// wrong JSON cannot hide a wrong formula.
 	for size, want := range map[string][2]int{"small": {4, 6}, "smallplus": {5, 7}, "medium": {6, 8}, "mediumplus": {8, 10}, "large": {10, 12}} {
 		if w, h := emptyFolderMinCells(size); w != want[0] || h != want[1] {
 			t.Errorf("emptyFolderMinCells(%s) = %dx%d, want %dx%d", size, w, h, want[0], want[1])
 		}
 	}
-	TestFolderMinCells_SharedCases(t)
 }
 
 // Every 3.1 box for its contents size (Small 4x6, Medium 6x8, Large 10x12),

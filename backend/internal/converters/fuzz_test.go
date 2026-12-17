@@ -75,12 +75,12 @@ func FuzzImport(f *testing.F) {
 				continue
 			}
 			if format == "hops-v3" {
-				_ = configdoc.VerifyImportedDashboard(dm)
+				_ = configdoc.VerifyDashboard(dm)
 				continue
 			}
-			if v3, sizes, err := configdoc.ConvertDashboardV2Full(dm); err == nil {
-				_ = configdoc.VerifyMigrationFull(configdoc.Obj{"dashboards": []any{dm}},
-					configdoc.Obj{"schemaVersion": configdoc.SchemaVersion, configdoc.LayoutVersionKey: configdoc.LayoutVersion, "dashboards": []any{v3}}, nil, sizes)
+			v2 := configdoc.Obj{"dashboards": []any{dm}}
+			if v3, renames, sizes, _, err := configdoc.MigrateV2WithLayout(v2); err == nil {
+				_ = configdoc.VerifyMigrationFull(v2, v3, renames, sizes)
 			}
 		}
 	})

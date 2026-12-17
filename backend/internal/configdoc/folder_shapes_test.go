@@ -50,20 +50,6 @@ func TestFolderMinCells_IncludesTabAllowance(t *testing.T) {
 	}
 }
 
-// FolderBoxFor's chrome includes the tab allowance too: the box it gives
-// holds its items on page 1 with the tab drawn.
-func TestFolderBoxFor_CountsTab(t *testing.T) {
-	f := Obj{"contentSize": "medium"}
-	for n := 1; n <= 30; n++ {
-		w, h := FolderBoxFor(f, n, 12)
-		perRow := (w*ReferenceCellPx - FolderPadPx) / (4 * ReferenceCellPx)
-		rows := (h*ReferenceCellPx - FolderTitlePx - FolderTabPx - FolderPadPx) / (4 * ReferenceCellPx)
-		if perRow*rows < n {
-			t.Errorf("FolderBoxFor(%d) = %d×%d holds %d×%d, want all %d with the tab", n, w, h, perRow, rows, n)
-		}
-	}
-}
-
 func shapedDash(shape, tabPos any, nested bool) Obj {
 	f := currentFolder("f1", 0, 0, 14, 14, inner(currentTile("t1", "medium", 0, 0)))
 	target := f
@@ -82,7 +68,7 @@ func shapedDash(shape, tabPos any, nested bool) Obj {
 }
 
 func TestVerify_FolderShapeAndTabPosition(t *testing.T) {
-	verifiers := map[string]func(Obj) error{"save": VerifyDashboard, "import": VerifyImportedDashboard}
+	verifiers := map[string]func(Obj) error{"save": VerifyDashboard, "import": VerifyDashboard}
 	for _, nested := range []bool{false, true} {
 		for name, verify := range verifiers {
 			// Absent values and every listed value are accepted.
@@ -155,7 +141,7 @@ func TestConvert_RealV2FolderStyleBecomesFlat(t *testing.T) {
 					}
 				}
 			}
-			v3, _, sizes, err := MigrateV2Full(v2)
+			v3, _, sizes, err := migrateV2Full(v2)
 			if err != nil {
 				t.Fatal(err)
 			}

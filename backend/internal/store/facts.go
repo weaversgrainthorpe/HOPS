@@ -121,16 +121,6 @@ func AddSession(ctx context.Context, q querier, tokenHash []byte, at, expiresAt 
 	return nil
 }
 
-// SessionValid says whether the sign-in is there and hasn't expired at now.
-func SessionValid(ctx context.Context, q querier, tokenHash []byte, now int64) (bool, error) {
-	var n int
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM sessions WHERE token_hash = ? AND expires_at > ?`, tokenHash, now).
-		Scan(&n); err != nil {
-		return false, failure(factsReadFailed, "reading a sign-in", err)
-	}
-	return n == 1, nil
-}
-
 // TouchSession records that the sign-in was used at at.
 func TouchSession(ctx context.Context, q querier, tokenHash []byte, at int64) error {
 	if _, err := q.ExecContext(ctx, `UPDATE sessions SET last_used_at = ? WHERE token_hash = ?`, at, tokenHash); err != nil {

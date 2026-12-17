@@ -96,14 +96,14 @@ type oldBackgroundList struct {
 	Images     []oldBackgroundEntry    `json:"images"`
 }
 
-// oldProblem is one released backup notice (database.BackupProblem).
+// oldProblem is one backup notice as a released HOPS wrote it.
 type oldProblem struct {
 	Kind   string    `json:"kind"`
 	At     time.Time `json:"at"`
 	Reason string    `json:"reason"`
 }
 
-// oldNotices is backups/.notices.json (database.persistedNotices).
+// oldNotices is backups/.notices.json as a released HOPS wrote it (read only to carry it in).
 type oldNotices struct {
 	Restore   *oldProblem `json:"restore"`
 	Ceiling   *oldProblem `json:"ceiling"`

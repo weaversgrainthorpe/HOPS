@@ -321,10 +321,11 @@ func TestImportedTilesAreOff(t *testing.T) {
 			if tiles == 0 {
 				t.Fatal("sample has no tiles")
 			}
-			v3, _, err := configdoc.ConvertDashboardV2Full(cfg.Dashboards[0])
+			doc, _, _, _, err := configdoc.MigrateV2WithLayout(configdoc.Obj{"dashboards": []any{cfg.Dashboards[0]}})
 			if err != nil {
 				t.Fatal(err)
 			}
+			v3 := doc["dashboards"].([]any)[0].(configdoc.Obj)
 			seen := 0
 			configdoc.Walk(configdoc.Obj{"dashboards": []any{v3}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
 				if n["kind"] == "tile" {

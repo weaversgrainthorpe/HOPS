@@ -133,7 +133,7 @@ func layout(d *Dashboard) {
 		y := 0
 		for i, it := range t.Items {
 			p := &Placement{X: i % 3, Y: y}
-			span, _ := sizeSpan(it.Size)
+			span, _ := SizeSpan(it.Size)
 			h := span
 			switch {
 			case it.Folder != nil:

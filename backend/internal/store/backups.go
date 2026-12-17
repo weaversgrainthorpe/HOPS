@@ -211,12 +211,6 @@ func updateBackup(ctx context.Context, db *sql.DB, id int64, step, q string, arg
 	return nil
 }
 
-// BackupPictures are the fingerprints of the pictures a backup needs, in order.
-func BackupPictures(ctx context.Context, db *sql.DB, id int64) ([]string, error) {
-	return strings1(ctx, db, backupReadFailed, "reading the pictures backup "+fmt.Sprint(id)+" needs",
-		`SELECT picture_sha256 FROM backup_pictures WHERE backup_id = ? ORDER BY picture_sha256`, id)
-}
-
 // NeededPictures are the fingerprints of the pictures the data in q uses (icons and backgrounds of
 // yours): what a backup of that data needs. Run on the backup's own copy, it lists the backup's pictures.
 func NeededPictures(ctx context.Context, q querier) ([]string, error) {

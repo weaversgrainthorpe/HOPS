@@ -9,7 +9,7 @@ import (
 
 func migrated(t *testing.T, v2 Obj) Obj {
 	t.Helper()
-	doc, err := MigrateV2(v2)
+	doc, err := migrateV2Doc(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestVerify_DetectsMissingTile(t *testing.T) {
 func TestVerify_DetectsChangedValue(t *testing.T) {
 	v2 := loadJSON(t, "testdata/v2_basic.json")
 	doc := migrated(t, v2)
-	_, tile, _ := FindTile(doc, "e1")
+	_, tile, _ := findTile(doc, "e1")
 	tile["url"] = "http://evil"
 	wantProblem(t, Verify(v2, doc), "e1", "url")
 }
@@ -79,7 +79,7 @@ func TestVerify_DetectsDroppedKey(t *testing.T) {
 	entry := list(t, list(t, v2d, "tabs")[0], "groups")[0]["entries"].([]any)[0].(Obj)
 	entry["iconBgColor"] = "#fff"
 	doc := migrated(t, v2)
-	_, tile, _ := FindTile(doc, "e1")
+	_, tile, _ := findTile(doc, "e1")
 	delete(tile, "iconBgColor")
 	wantProblem(t, Verify(v2, doc), "e1", "iconBgColor")
 }
@@ -94,7 +94,7 @@ func TestVerify_DuplicateIDAcrossDashboards(t *testing.T) {
 	// Build the v3 doc without MigrateV2's renaming so it keeps the duplicate.
 	var v3d []any
 	for _, d := range list(t, v2, "dashboards") {
-		nd, err := ConvertDashboardV2(d)
+		nd, err := convertDashboardV2(d)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -264,39 +264,6 @@ func tileAt(id string, i int) Obj {
 		"placement": Obj{"x": i % (RootColumns / 2) * 2, "y": i / (RootColumns / 2) * 2, "w": 2, "h": 2}}
 }
 
-func TestVerifyDashboard_Bounds(t *testing.T) {
-	if err := VerifyDashboard(v3Dash([]any{tileNode("a")})); err != nil {
-		t.Fatalf("valid dashboard: %v", err)
-	}
-	many := func(n int) []any {
-		out := make([]any, n)
-		for i := range out {
-			out[i] = tileAt("n"+itoa(i), i)
-		}
-		return out
-	}
-	if err := VerifyDashboard(v3Dash(many(MaxDashboardNodes))); err != nil {
-		t.Fatalf("5000 nodes should pass: %v", err)
-	}
-	wantProblem(t, VerifyDashboard(v3Dash(many(MaxDashboardNodes+1))), "5000")
-
-	nest := func(depth int) []any { // a chain of `depth` folders, innermost holds one tile
-		node := tileNode("leaf")
-		delete(node, "placement")
-		for i := depth - 1; i >= 1; i-- {
-			node = Obj{"id": "f" + itoa(i), "kind": "folder", "name": "f", "display": "expanded",
-				"size": "medium", "contentSize": "medium", "content": Obj{"children": []any{node}}}
-		}
-		// Its minimum counts one inner chrome cell each way per level (ruling E).
-		node["placement"] = Obj{"x": 0, "y": 0, "w": 24, "h": 24}
-		return []any{node}
-	}
-	if err := VerifyDashboard(v3Dash(nest(MaxNestingDepth))); err != nil {
-		t.Fatalf("depth 12 should pass: %v", err)
-	}
-	wantProblem(t, VerifyDashboard(v3Dash(nest(MaxNestingDepth+1))), "12")
-}
-
 func TestVerifyDashboard_StructureAndPlacement(t *testing.T) {
 	bad := tileNode("a")
 	delete(bad, "placement")
@@ -308,17 +275,6 @@ func TestVerifyDashboard_StructureAndPlacement(t *testing.T) {
 	d = v3Dash(nil)
 	delete(d, "settings")
 	wantProblem(t, VerifyDashboard(d), "settings")
-}
-
-func itoa(i int) string {
-	if i == 0 {
-		return "0"
-	}
-	var b []byte
-	for ; i > 0; i /= 10 {
-		b = append([]byte{byte('0' + i%10)}, b...)
-	}
-	return string(b)
 }
 
 // showcaseDash is a Showcase-style dashboard: a grid tab with a tile at its root.
@@ -432,7 +388,7 @@ func TestVerify_StatusCheckPin(t *testing.T) {
 			if err := Verify(v2, doc); err != nil {
 				t.Fatalf("untampered conversion rejected: %v", err)
 			}
-			_, tile, _ := FindTile(doc, tc.tile)
+			_, tile, _ := findTile(doc, tc.tile)
 			tc.tamper(tile)
 			wantProblem(t, Verify(v2, doc), tc.tile, tc.want)
 		})

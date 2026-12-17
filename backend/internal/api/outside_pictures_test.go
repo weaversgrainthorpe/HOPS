@@ -71,7 +71,7 @@ type outsidePlaces struct {
 
 func outsideDoc(t *testing.T, p outsidePlaces) string {
 	t.Helper()
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+	doc, err := migrateV2Doc(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
 	if err != nil {
 		t.Fatal(err)
 	}

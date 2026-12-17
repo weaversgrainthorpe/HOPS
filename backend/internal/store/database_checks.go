@@ -418,13 +418,6 @@ func (h *DatabaseChecks) Last() *dbcheck.CheckResult {
 	return h.last
 }
 
-// Unrecorded is the damage a check found that db_health couldn't record ("" none).
-func (h *DatabaseChecks) Unrecorded() string {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.unrecorded
-}
-
 // HasDataProblems: problems in your saved data or its links are on record (a change may have put them right, so
 // the quick check runs again after it).
 func (h *DatabaseChecks) HasDataProblems() bool {

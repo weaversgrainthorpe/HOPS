@@ -97,11 +97,11 @@ func TestMigrateV2_WritesM5Form(t *testing.T) {
 	}
 	for name, v2 := range inputs {
 		t.Run(name, func(t *testing.T) {
-			doc, renames, err := MigrateV2Renaming(v2)
+			doc, renames, err := migrateV2Renaming(v2)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := VerifyMigration(v2, doc, renames); err != nil {
+			if err := verifyMigration(v2, doc, renames); err != nil {
 				t.Fatal(err)
 			}
 			eq(t, doc[LayoutVersionKey], LayoutVersion, "layoutVersion")
@@ -172,11 +172,11 @@ func TestMigrateV2_FolderChildrenInEntryOrder(t *testing.T) {
 // The real Weavers export (13-image slideshow) still converts and verifies.
 func TestMigrateV2_RealWeaversSlideshowKept(t *testing.T) {
 	v2 := realV2(t, "testdata/real_weavers.json")
-	v3, renames, err := MigrateV2Renaming(v2)
+	v3, renames, err := migrateV2Renaming(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyMigration(v2, v3, renames); err != nil {
+	if err := verifyMigration(v2, v3, renames); err != nil {
 		t.Fatal(err)
 	}
 	found := false
@@ -229,25 +229,15 @@ func TestVerifyDashboard_RefusesNonCurrentShapes(t *testing.T) {
 			f := rootKids(d)[1].(Obj)
 			f["content"].(Obj)["children"] = []any{currentTile("a", "medium", 0, 0)}
 		}, "placement"},
-		"free tab":                {func(d Obj) { tabOf(d)["layout"] = "free" }, "layout"},
-		"tab designWidth":         {func(d Obj) { tabOf(d)["designWidth"] = 1280 }, "designWidth"},
-		"dashboard defaultLayout": {func(d Obj) { d["defaultLayout"] = "grid" }, "defaultLayout"},
-		"folder layout":           {func(d Obj) { rootKids(d)[1].(Obj)["layout"] = "grid" }, "layout"},
-		"folder columns":          {func(d Obj) { rootKids(d)[1].(Obj)["content"].(Obj)["columns"] = 8 }, "columns"},
-		"root not 48":             {func(d Obj) { tabOf(d)["root"].(Obj)["columns"] = 12 }, "columns"},
-		"custom tile span": {func(d Obj) {
-			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 3, "h": 3}
-		}, "isn't the square its size"},
-		"span does not match size":   {func(d Obj) { rootKids(d)[0].(Obj)["size"] = "large" }, "isn't the square its size"},
+		"free tab":                   {func(d Obj) { tabOf(d)["layout"] = "free" }, "layout"},
+		"tab designWidth":            {func(d Obj) { tabOf(d)["designWidth"] = 1280 }, "designWidth"},
+		"dashboard defaultLayout":    {func(d Obj) { d["defaultLayout"] = "grid" }, "defaultLayout"},
+		"folder layout":              {func(d Obj) { rootKids(d)[1].(Obj)["layout"] = "grid" }, "layout"},
+		"folder columns":             {func(d Obj) { rootKids(d)[1].(Obj)["content"].(Obj)["columns"] = 8 }, "columns"},
+		"root not 48":                {func(d Obj) { tabOf(d)["root"].(Obj)["columns"] = 12 }, "columns"},
 		"unknown tile size":          {func(d Obj) { rootKids(d)[0].(Obj)["size"] = "custom" }, "size"},
 		"folder without contentSize": {func(d Obj) { delete(rootKids(d)[1].(Obj), "contentSize") }, "contentSize"},
 		"folder bad size":            {func(d Obj) { rootKids(d)[1].(Obj)["size"] = "huge" }, "size"},
-		"tab-level overlap": {func(d Obj) {
-			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 10, "y": 1, "w": 4, "h": 4}
-		}, "overlap"},
-		"past the right edge": {func(d Obj) {
-			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 47, "y": 0, "w": 4, "h": 4}
-		}, "past the tab's edge"},
 		"fractional placement": {func(d Obj) {
 			rootKids(d)[0].(Obj)["placement"] = Obj{"x": 0.5, "y": 0, "w": 2, "h": 2}
 		}, "whole"},
@@ -285,7 +275,7 @@ func unknownSizesV2(t *testing.T) Obj {
 func TestMigrateV2_UnknownSizeBecomesMediumAndIsReported(t *testing.T) {
 	v2 := unknownSizesV2(t)
 	before := snapshot(t, v2)
-	doc, renames, sizes, err := MigrateV2Full(v2)
+	doc, renames, sizes, err := migrateV2Full(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +292,7 @@ func TestMigrateV2_UnknownSizeBecomesMediumAndIsReported(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"e1", "e4"} {
-		_, tile, _ := FindTile(doc, id)
+		_, tile, _ := findTile(doc, id)
 		if tile["size"] != "medium" {
 			t.Errorf("%s size = %v, want medium", id, tile["size"])
 		}
@@ -311,9 +301,9 @@ func TestMigrateV2_UnknownSizeBecomesMediumAndIsReported(t *testing.T) {
 		t.Fatalf("reported normalisation rejected: %v", err)
 	}
 	// Not reported: refused.
-	wantProblem(t, VerifyMigration(v2, doc, renames), "size")
+	wantProblem(t, verifyMigration(v2, doc, renames), "size")
 	// Only the reported tiles may change: a change elsewhere is refused.
-	_, e2, _ := FindTile(doc, "e2")
+	_, e2, _ := findTile(doc, "e2")
 	e2["size"] = "medium"
 	wantProblem(t, VerifyMigrationFull(v2, doc, renames, sizes), "e2", "size")
 	delete(e2, "size")
@@ -324,7 +314,7 @@ func TestMigrateV2_UnknownSizeBecomesMediumAndIsReported(t *testing.T) {
 
 func TestConvertDashboardV2Full_ReportsUnknownSizes(t *testing.T) {
 	d := unknownSizesV2(t)["dashboards"].([]any)[0].(Obj)
-	nd, sizes, err := ConvertDashboardV2Full(d)
+	nd, sizes, err := convertOneV2(d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +345,7 @@ func TestConvertDashboardV2Full_TrimsTileURLWhitespace(t *testing.T) {
 	d := loadJSON(t, "testdata/v2_basic.json")["dashboards"].([]any)[0].(Obj)
 	e := d["tabs"].([]any)[0].(Obj)["groups"].([]any)[0].(Obj)["entries"].([]any)[0].(Obj)
 	e["url"] = "  https://x.example.lan/  "
-	nd, _, err := ConvertDashboardV2Full(d)
+	nd, _, err := convertOneV2(d)
 	if err != nil {
 		t.Fatalf("import refused a padded url: %v", err)
 	}

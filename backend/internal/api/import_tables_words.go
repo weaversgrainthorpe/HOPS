@@ -10,8 +10,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
-// The import's sentences that the tables import (import_tables.go) says in the old import's words, moved here from
-// import_words.go, import_addresses.go and v2_globals.go (phase 3.9 b12m) so they outlive the old copy's import code.
+// The import's sentences that the tables import (import_tables.go) says.
 // picturesAddedWords stays in handlers.go: the wording guard (W1) reads it there.
 
 const (

@@ -21,16 +21,6 @@ func TestOutsidePicture_EveryForm(t *testing.T) {
 			t.Errorf("%q: seen as outside", s)
 		}
 	}
-	for _, s := range []string{"https://example.com/a.png", "//example.com/a.png", "https:example.com/a.png", "https:example", "ftp://example.com/a.png"} {
-		if !IsOutsideIconName(s) {
-			t.Errorf("icon name %q: not seen as outside", s)
-		}
-	}
-	for _, s := range []string{"", "mdi:server", "si:proxmox", "/icons/a.png", "fa-solid:house"} {
-		if IsOutsideIconName(s) {
-			t.Errorf("icon name %q: seen as outside", s)
-		}
-	}
 	for in, want := range map[string]string{
 		"//example.com/a.png":         "http://example.com/a.png",
 		`https:\\example.com\a.png`:   "https://example.com/a.png",

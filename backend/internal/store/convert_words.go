@@ -937,16 +937,6 @@ func olderHOPS(c Change) string {
 	}
 }
 
-// MovedWords is movedWords for what configdoc's GrowFolderMinimums pushed down: the one wording for them in the
-// upgrade's list, an import's result and the start-up notice (review 3.6c list r6, R6-1: tenet 12).
-func MovedWords(moved []configdoc.MovedItem) string {
-	items := make([]MovedItem, len(moved))
-	for i, m := range moved {
-		items[i] = MovedItem{ID: m.ID, Name: m.Name, Kind: m.Kind, X: m.X, Y: m.Y}
-	}
-	return movedWords(items)
-}
-
 // movedWords names what a folder made bigger pushed down, each by its kind (owner, 2026-12-05, line 7: "the
 // folders/tiles "<a>" and "<b>""; review L9): `the tiles "a" and "b"` when all are one kind, else `the tile "a" and
 // the folder "b"`.

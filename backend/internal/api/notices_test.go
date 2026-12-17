@@ -39,7 +39,7 @@ func statusDoc(t *testing.T, dashes []map[string]interface{}, gates map[string]i
 	for i, d := range dashes {
 		list[i] = d
 	}
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": list})
+	doc, err := migrateV2Doc(configdoc.Obj{"dashboards": list})
 	if err != nil {
 		t.Fatal(err)
 	}

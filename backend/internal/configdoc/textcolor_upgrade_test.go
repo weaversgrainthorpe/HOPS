@@ -100,7 +100,7 @@ func TestConvertV2_KeepsTextColorOnGroupsWithNoColour(t *testing.T) {
 		]}]}]}`), &v2); err != nil {
 		t.Fatal(err)
 	}
-	v3, renames, sizes, err := MigrateV2Full(v2)
+	v3, renames, sizes, err := migrateV2Full(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestConvertV2_KeepsTextColorOnGroupsWithNoColour(t *testing.T) {
 		t.Errorf("the conversion does not verify: %v", err)
 	}
 	// One dashboard (the v2 import path) does the same.
-	one, err := ConvertDashboardV2(v2["dashboards"].([]any)[0].(Obj))
+	one, err := convertDashboardV2(v2["dashboards"].([]any)[0].(Obj))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,12 +135,9 @@ func TestConvertV2_InvalidGroupTextColorIsRefusedNotDropped(t *testing.T) {
 	if textColorNowShown(Obj{"kind": "folder", "textColor": "#fde68a"}) {
 		t.Error("an invalid textColor must not be named as shown")
 	}
-	v3, renames, sizes, err := MigrateV2Full(v2)
+	v3, renames, sizes, err := migrateV2Full(v2)
 	if err == nil {
 		err = VerifyMigrationFull(v2, v3, renames, sizes)
-		if err == nil {
-			err = VerifyWholeDocument(v3)
-		}
 	}
 	if err == nil || !strings.Contains(err.Error(), "#fde68a") {
 		t.Errorf("want a refusal naming #fde68a, got %v", err)

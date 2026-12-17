@@ -133,3 +133,13 @@ func TestTheVersionCheckKeepsTheLastAnswerThatWorked(t *testing.T) {
 		t.Fatal("a failure with no detail")
 	}
 }
+
+// SessionValid says whether the sign-in is there and hasn't expired at now.
+func SessionValid(ctx context.Context, q querier, tokenHash []byte, now int64) (bool, error) {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM sessions WHERE token_hash = ? AND expires_at > ?`, tokenHash, now).
+		Scan(&n); err != nil {
+		return false, failure(factsReadFailed, "reading a sign-in", err)
+	}
+	return n == 1, nil
+}

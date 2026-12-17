@@ -35,39 +35,16 @@ type SizeChange struct {
 	OldSize     any    `json:"oldSize"`
 }
 
-// MigrateV2 deep-copies v2 and returns the v3 document, exactly as
-// MigrateV2Full does, without the reports. Callers that store the result
-// use MigrateV2Full and VerifyMigrationFull.
-func MigrateV2(v2 Obj) (Obj, error) {
-	doc, _, _, err := MigrateV2Full(v2)
-	return doc, err
-}
-
-// MigrateV2Renaming is MigrateV2Full without the size report: its result
-// verifies with VerifyMigration only when no tile size was normalised.
-func MigrateV2Renaming(v2 Obj) (Obj, []Rename, error) {
-	doc, renames, _, err := MigrateV2Full(v2)
-	return doc, renames, err
-}
-
-// MigrateV2Full deep-copies v2, gives every repeated id a new deterministic
-// one (see renameDuplicates) and converts the result to v3. It returns the
-// renames and the normalised tile sizes in document order;
-// VerifyMigrationFull checks the result against both. It never mutates its
-// input.
-func MigrateV2Full(v2 Obj) (Obj, []Rename, []SizeChange, error) {
-	doc, renames, sizes, _, err := migrateV2(v2)
-	return doc, renames, sizes, err
-}
-
-// MigrateV2WithLayout is MigrateV2Full, also returning what its closing layout
-// upgrade did (LayoutUpgrade), so a caller can list it.
+// MigrateV2WithLayout deep-copies v2, gives every repeated id a new deterministic one (see renameDuplicates) and
+// converts the result to v3, returning the renames and the normalised tile sizes in document order (VerifyMigrationFull
+// checks the result against both), and what its closing layout upgrade did (LayoutUpgrade), so a caller can list it.
+// It never changes v2.
 func MigrateV2WithLayout(v2 Obj) (Obj, []Rename, []SizeChange, LayoutUpgrade, error) {
 	return migrateV2(v2)
 }
 
-// migrateV2 is MigrateV2Full, also returning what the closing layout upgrade
-// did (the folders it made bigger are reported to the user at start-up).
+// migrateV2 does MigrateV2WithLayout's work (the folders its closing layout upgrade made bigger are reported to the
+// user at start-up).
 func migrateV2(v2 Obj) (Obj, []Rename, []SizeChange, LayoutUpgrade, error) {
 	var lu LayoutUpgrade
 	cp, err := deepCopy(v2)
@@ -107,40 +84,6 @@ func migrateV2(v2 Obj) (Obj, []Rename, []SizeChange, LayoutUpgrade, error) {
 		return nil, nil, nil, lu, fmt.Errorf("configdoc: upgrade the converted layout: %w", err)
 	}
 	return up, renames, sizes, lu, nil
-}
-
-// ConvertDashboardV2 is ConvertDashboardV2Full without the size report.
-func ConvertDashboardV2(d Obj) (Obj, error) {
-	nd, _, err := ConvertDashboardV2Full(d)
-	return nd, err
-}
-
-// ConvertDashboardV2Full converts one v2 dashboard (deep copy) to v3 with
-// revision 1 and all-null settings. The size report's paths treat it as
-// dashboards[0] of a one-dashboard document. It is the v2 import path, so a
-// tile url outside the allow-list (javascript:, data:, …) is refused here
-// with a *VerifyError, as a v3 import is. The whole-document startup
-// migration (MigrateV2Full) keeps such a tile; the dashboard shows it as an
-// address that does not open, and later saves keep it while it is unchanged
-// (KeptURLs).
-func ConvertDashboardV2Full(d Obj) (Obj, []SizeChange, error) {
-	cp, err := deepCopy(d)
-	if err != nil {
-		return nil, nil, fmt.Errorf("configdoc: copy dashboard: %w", err)
-	}
-	nd, sizes, err := convertDashboard(cp, "dashboards[0]")
-	if err != nil {
-		return nil, nil, err
-	}
-	if nd, err = UpgradeDashboardLayout(nd); err != nil {
-		return nil, nil, fmt.Errorf("configdoc: upgrade the converted layout: %w", err)
-	}
-	v := &verifier{}
-	v.checkTileURLs(nd)
-	if len(v.problems) > 0 {
-		return nil, nil, &VerifyError{Problems: v.problems, Plain: v.plain}
-	}
-	return nd, sizes, nil
 }
 
 // convertDashboard converts an already-copied dashboard in place.

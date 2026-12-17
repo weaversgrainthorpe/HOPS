@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // THE cells an item takes when it lands on a tab, shared with the browser's tabSpan (decision 16).
@@ -56,36 +54,31 @@ func TestGrowFolderHoldingPushesInACascade(t *testing.T) {
 	}
 }
 
-// FolderBoxFor is configdoc.FolderBoxFor's rule on the model (its copy until phase 3.12).
-func TestFolderBoxForAsConfigdoc(t *testing.T) {
+// FolderBoxFor: a new folder's open box holds its items on page 1 at the reference cell, perRow of its contents size
+// a row, raised to its minimum and capped at the tab's width.
+func TestFolderBoxFor(t *testing.T) {
 	for _, c := range []struct {
 		content, sizing string
 		n, perRow       int
 		kids            []string
+		w, h            int
 	}{
-		{"medium", "own", 1, 4, []string{"medium"}},
-		{"medium", "own", 9, 4, []string{"medium", "large", "small"}},
-		{"small", "", 30, 4, nil},
-		{"large", "", 7, 2, nil},
-		{"medium", "own", 200, 4, []string{"large"}},
+		{"medium", "own", 1, 4, []string{"medium"}, 18, 8},
+		{"medium", "own", 9, 4, []string{"medium", "large", "small"}, 18, 15},
+		{"small", "", 30, 4, nil, 10, 19},
+		{"large", "", 7, 2, nil, 18, 35},
+		{"medium", "own", 200, 4, []string{"large"}, 18, 203},
 	} {
 		f := &Item{ID: "f", Kind: KindFolder, Folder: &Folder{ContentSize: c.content, ItemSizing: c.sizing}}
-		kids := []any{}
 		for i := 0; i < c.n; i++ {
 			size := "medium"
 			if len(c.kids) > 0 {
 				size = c.kids[i%len(c.kids)]
 			}
 			f.Folder.Items = append(f.Folder.Items, &Item{ID: "k", Kind: KindLink, Size: size})
-			kids = append(kids, configdoc.Obj{"kind": "tile", "size": size})
 		}
-		obj := configdoc.Obj{"kind": "folder", "contentSize": c.content, "content": configdoc.Obj{"children": kids}}
-		if c.sizing != "" {
-			obj["itemSizing"] = c.sizing
-		}
-		ww, wh := configdoc.FolderBoxFor(obj, c.n, configdoc.FolderWidthFor(c.content, c.perRow))
-		if w, h := FolderBoxFor(f, c.n, c.perRow); w != ww || h != wh {
-			t.Errorf("%+v: %d×%d, configdoc %d×%d", c, w, h, ww, wh)
+		if w, h := FolderBoxFor(f, c.n, c.perRow); w != c.w || h != c.h {
+			t.Errorf("%+v: %d×%d, want %d×%d", c, w, h, c.w, c.h)
 		}
 	}
 }

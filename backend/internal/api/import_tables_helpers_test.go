@@ -141,7 +141,7 @@ func importWith(t *testing.T, c *apiClient, file []byte) map[string]interface{} 
 // wrote one in this HOPS's layout (Task 3.12 b9c).
 func tablesV3FileOf(t *testing.T, change func(cfg map[string]interface{}, tile map[string]interface{})) []byte {
 	t.Helper()
-	doc, err := configdoc.MigrateV2(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
+	doc, err := migrateV2Doc(configdoc.Obj{"dashboards": []any{legacyDash("First")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,4 +541,10 @@ func fileFirstFolder(t *testing.T, f map[string]any) map[string]any {
 	}
 	t.Fatal("the file has no folder on its first tab")
 	return nil
+}
+
+// migrateV2Doc is a HOPS 2 document converted as the upgrade converts it (configdoc.MigrateV2WithLayout).
+func migrateV2Doc(v2 configdoc.Obj) (configdoc.Obj, error) {
+	doc, _, _, _, err := configdoc.MigrateV2WithLayout(v2)
+	return doc, err
 }

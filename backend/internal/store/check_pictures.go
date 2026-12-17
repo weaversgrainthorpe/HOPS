@@ -18,8 +18,8 @@ import (
 
 // The pictures part of Check database (design §4.7; rulings "missing picture files", owner 2026-11-27:
 // "Check database finds it (Recommended)", and "built-ins read from HOPS"): what the database can't
-// know by itself. The Check database screen and the start-up notice come in later phases; these are
-// the store's findings, each with its plain words and where it is used.
+// know by itself. Check database (CheckDatabase) and the start-up check show these; they are the
+// store's findings, each with its plain words and where it is used.
 //
 //   - a picture whose file has gone from disk (with each entry that shows it and where, and whether a
 //     backup needs it);

@@ -301,7 +301,8 @@ func TestImportTablesUnusedPicturesThatCouldntBeAdded(t *testing.T) {
 }
 
 // Each other app's sample file comes in with its notes in the result, counted in the message, Homer's Font Awesome
-// icons counted, and Heimdall's key never kept (was TestImport_OtherDashboardSamples).
+// icons counted, Heimdall's key never kept, and no setting HOPS doesn't know listed (was TestImport_OtherDashboardSamples
+// and converters' TestConvertedFilesHaveNoUnknownFields).
 func TestImportTablesOtherAppSamples(t *testing.T) {
 	cases := map[string]string{
 		"homer-upstream.yml":                  "tags",
@@ -347,6 +348,11 @@ func TestImportTablesOtherAppSamples(t *testing.T) {
 		}
 		if strings.Contains(tablesDump(t, db)+fmt.Sprint(resp), "dummy-key-123") {
 			t.Errorf("%s: the Heimdall API key came across", f)
+		}
+		// The converters build HOPS's own form, so nothing foreign comes across to be listed as a setting HOPS doesn't
+		// know.
+		if strings.Contains(fmt.Sprint(resp), "saved that HOPS doesn't know") {
+			t.Errorf("%s: a setting HOPS doesn't know came across: %v", f, resp)
 		}
 	}
 }

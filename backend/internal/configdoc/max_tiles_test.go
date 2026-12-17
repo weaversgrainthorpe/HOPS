@@ -34,9 +34,6 @@ func TestFolderMaxTiles_ValidAccepted(t *testing.T) {
 		if err := VerifyDashboard(d); err != nil {
 			t.Errorf("maxTiles %v refused: %v", v, err)
 		}
-		if fs := UnknownFields(d); len(fs) != 0 {
-			t.Errorf("maxTiles %v named unknown: %v", v, fs)
-		}
 	}
 }
 

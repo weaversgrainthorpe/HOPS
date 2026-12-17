@@ -25,7 +25,7 @@ import (
 )
 
 // newTestChecker builds a Checker over the tables holding the given v2
-// dashboard config JSON, first made a v3 document with configdoc.MigrateV2
+// dashboard config JSON, first made a v3 document with configdoc.MigrateV2WithLayout
 // (newTestCheckerRaw).
 func newTestChecker(t *testing.T, configJSON string) (*Checker, *sql.DB, tableSettings) {
 	t.Helper()

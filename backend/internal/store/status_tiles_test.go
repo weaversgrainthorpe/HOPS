@@ -16,7 +16,7 @@ import (
 )
 
 // gateCase is one row of testdata/status_checks_cases.json (conventions in its README): the gate matrix in the
-// tables' typed form, run by the old copy's resolver and the browser's gatesAbove too.
+// tables' typed form, run by the browser's gatesAbove too.
 type gateCase struct {
 	Name      string `json:"name"`
 	Global    bool   `json:"global"`

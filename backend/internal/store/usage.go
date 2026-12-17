@@ -197,23 +197,6 @@ func usesOf(ctx context.Context, q querier, table string, id int64) ([]use, erro
 	return out, nil
 }
 
-// WhereUsed is every place the icon or background (table "icons" or "backgrounds") with row id is used,
-// in words.
-func WhereUsed(ctx context.Context, db *sql.DB, table string, id int64) ([]Use, error) {
-	if table != "icons" && table != "backgrounds" {
-		return nil, fmt.Errorf("store: %q has no where-used", table)
-	}
-	uses, err := usesOf(ctx, db, table, id)
-	if err != nil {
-		return nil, failure(picturesCheckFailed, "where used", err)
-	}
-	out := make([]Use, len(uses))
-	for i, u := range uses {
-		out[i] = u.Use
-	}
-	return out, nil
-}
-
 // clearers: for each column that points at an icon or a background, how a use is cleared: an icon back
 // to nothing chosen (HOPS's plain icon), a background to what's behind (the choice goes), a slideshow
 // picture out of its slideshow (and a slideshow left with none goes).

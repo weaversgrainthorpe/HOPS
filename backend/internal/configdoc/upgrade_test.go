@@ -220,9 +220,6 @@ func TestUpgradeLayout_ResultVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyWholeDocument(out); err != nil {
-		t.Fatal(err)
-	}
 	if err := CheckLayoutVersion(out); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +289,7 @@ func TestMigrateV2_EqualsV31ThenUpgrade(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, _, sizes, err := MigrateV2Full(loadJSON(t, "testdata/"+name+".json"))
+			got, _, sizes, err := migrateV2Full(loadJSON(t, "testdata/"+name+".json"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -300,7 +297,7 @@ func TestMigrateV2_EqualsV31ThenUpgrade(t *testing.T) {
 				t.Errorf("MigrateV2Full differs from 3.1 + upgrade:\n got %s\nwant %s", jsonOf(t, got), jsonOf(t, want))
 			}
 			v2 := loadJSON(t, "testdata/"+name+".json")
-			_, renames, _, _ := MigrateV2Full(v2)
+			_, renames, _, _ := migrateV2Full(v2)
 			if err := VerifyMigrationFull(v2, got, renames, sizes); err != nil {
 				t.Error(err)
 			}

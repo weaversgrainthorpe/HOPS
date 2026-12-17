@@ -18,23 +18,6 @@ const maxProblems = 20
 // VerifyError lists why a v3 document is not a faithful conversion of v2.
 type VerifyError struct {
 	Problems []string
-	// Plain marks the problems already in plain words for the person saving
-	// (parallel to Problems): when every problem is, the API shows them as they
-	// are, without "Invalid dashboard:" (PlainWords).
-	Plain []bool
-}
-
-// PlainWords reports whether every problem is in plain words (Plain).
-func (e *VerifyError) PlainWords() bool {
-	if len(e.Problems) == 0 || len(e.Plain) != len(e.Problems) {
-		return false
-	}
-	for _, p := range e.Plain {
-		if !p {
-			return false
-		}
-	}
-	return true
 }
 
 func (e *VerifyError) Error() string {
@@ -44,7 +27,6 @@ func (e *VerifyError) Error() string {
 
 type verifier struct {
 	problems []string
-	plain    []bool // parallel to problems: addPlain
 	// from and to name the two documents compared in messages: "v2" and "v3"
 	// (the default, for a v2 conversion) or "before" and "after" (a layout
 	// upgrade).
@@ -52,25 +34,17 @@ type verifier struct {
 	// grown: a layout upgrade's expected tab-level placements for the tab
 	// being compared (grownExpectation), by id.
 	grown map[string]Obj
-	// Set by VerifyMigration only.
+	// Set by VerifyMigrationFull only.
 	renames     map[string]Rename // by v2 path
 	usedRenames map[string]bool
 	sizes       map[string]SizeChange // by v2 entry path
 	usedSizes   map[string]bool
 	first       map[string]string // v2 id -> path of its first occurrence
-	// Set by VerifyDashboardKeeping only.
-	keep *KeptURLs
 }
 
-func (v *verifier) add(format string, args ...any) { v.addWith(false, format, args...) }
-
-// addPlain is add for a problem already in plain words for the person saving.
-func (v *verifier) addPlain(format string, args ...any) { v.addWith(true, format, args...) }
-
-func (v *verifier) addWith(plain bool, format string, args ...any) {
+func (v *verifier) add(format string, args ...any) {
 	if len(v.problems) < maxProblems {
 		v.problems = append(v.problems, fmt.Sprintf(format, args...))
-		v.plain = append(v.plain, plain)
 	}
 }
 
@@ -84,19 +58,18 @@ func VerifyIDs(doc Obj) error {
 	}
 	v.checkIDs(doc)
 	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems, Plain: v.plain}
+		return &VerifyError{Problems: v.problems}
 	}
 	return nil
 }
 
-// VerifyImportedDashboard checks one dashboard of an imported v3 document on
-// its own: non-empty string path, the converter-owned keys (revision, the six
-// settings keys) and a well-formed tree in the current layout form whose ids are non-empty
-// and unique within the dashboard. It returns a *VerifyError.
-func VerifyImportedDashboard(d Obj) error { return verifyDashboard(d, nil) }
-
-func verifyDashboard(d Obj, keep *KeptURLs) error {
-	v := &verifier{keep: keep}
+// VerifyDashboard checks one dashboard on its own: non-empty string path, the converter-owned keys (revision, the
+// six settings keys) and a well-formed tree in the current layout form whose ids are non-empty and unique within the
+// dashboard, with every field the tree's shape needs. The layout rules (the grid, overlaps, open folders, folder
+// minimums and the size bounds) are the store's alone (store/layout_rules.go, check.go), which every save of a
+// converted dashboard or the Sample passes. It returns a *VerifyError.
+func VerifyDashboard(d Obj) error {
+	v := &verifier{}
 	id, _ := d["id"].(string)
 	if p, ok := d["path"].(string); !ok || p == "" {
 		v.add("dashboard %q: path is %s, want a non-empty string", id, show(d["path"]))
@@ -110,9 +83,8 @@ func verifyDashboard(d Obj, keep *KeptURLs) error {
 	v.checkStatusChecks(d)
 	v.checkTileURLs(d)
 	v.checkAwayURLs(d)
-	v.checkFolderMinimums(d)
 	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems, Plain: v.plain}
+		return &VerifyError{Problems: v.problems}
 	}
 	return nil
 }
@@ -143,97 +115,6 @@ func partialProblem(id string, d Obj) string {
 		return fmt.Sprintf("dashboard %q: it is marked partial (an index entry, not a whole dashboard)", id)
 	}
 	return ""
-}
-
-// VerifyWholeDocument is checkWhole for a stored document of any age, for a
-// backup about to be restored: every read of the whole document fails on an
-// index entry, so one must never get in that way either. A v2 dashboard may
-// have no tabs (the converter gives it an empty list), so only the partial mark
-// counts there: the converter would carry it over.
-func VerifyWholeDocument(doc Obj) error {
-	v := &verifier{}
-	list, _ := doc["dashboards"].([]any)
-	for i, d := range list {
-		dm, ok := d.(Obj)
-		if !ok {
-			if IsV3(doc) {
-				v.add("dashboards[%d] is %s: not a dashboard", i, trunc(show(d)))
-			}
-			continue
-		}
-		id, _ := dm["id"].(string)
-		problems := []string{partialProblem(id, dm)}
-		if IsV3(doc) {
-			problems = wholeProblems(id, dm)
-		}
-		for _, p := range problems {
-			if p != "" {
-				v.add("%s", p)
-			}
-		}
-	}
-	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems, Plain: v.plain}
-	}
-	return nil
-}
-
-// checkFolderMinimums refuses a tab-level folder whose open box is below its
-// minimum, FolderMinCellsOf, when this save made it so: a folder stored below
-// its minimum and left at that same size (KeptURLs, on a save of stored data)
-// is accepted, and keeps its edit-mode note offering Fit to contents (Task 41).
-// It is refused, never silently grown, in plain words naming the folder and
-// its tab by name and both sizes. Run on saves, imports and the converter's
-// output (not on the whole stored document), like checkStatusChecks. Boxes
-// that are not whole numbers are left to checkTabPlacement.
-func (v *verifier) checkFolderMinimums(d Obj) {
-	forTabFolders(d, func(tm, f Obj, w, h float64) {
-		if !belowMinimum(f, w, h) || v.keptSmall(f, w, h) {
-			return
-		}
-		v.addPlain("%s", FolderTooSmallText(f, tm))
-	})
-}
-
-// FolderTooSmallText is the refusal for folder f on tab tm, below its minimum: plain words, named by name (never by
-// id), and no grid size (owner 2026-12-07, Ruling R4: the sizes are the grid's units, which no reader is shown).
-func FolderTooSmallText(f, tm Obj) string {
-	name, _ := f["name"].(string)
-	name = Untitled(name)
-	tab, _ := tm["name"].(string)
-	tab = Untitled(tab)
-	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it. Make it bigger, or open the dashboard, click the pencil in the top bar, then right-click the folder's title and choose Fit to contents.",
-		trunc(name), trunc(tab))
-}
-
-// forTabFolders calls fn for every tab-level folder of dashboard d whose box
-// has numeric w and h, with its tab.
-func forTabFolders(d Obj, fn func(tab, f Obj, w, h float64)) {
-	tabs, _ := d["tabs"].([]any)
-	for _, t := range tabs {
-		tm, _ := t.(Obj)
-		root, _ := tm["root"].(Obj)
-		kids, _ := root["children"].([]any)
-		for _, k := range kids {
-			f, _ := k.(Obj)
-			if f == nil || f["kind"] != "folder" {
-				continue
-			}
-			p, _ := f["placement"].(Obj)
-			w, okW := numberValue(p["w"])
-			h, okH := numberValue(p["h"])
-			if p == nil || !okW || !okH {
-				continue
-			}
-			fn(tm, f, w, h)
-		}
-	}
-}
-
-// belowMinimum reports whether folder f's box w×h is below FolderMinCellsOf.
-func belowMinimum(f Obj, w, h float64) bool {
-	mw, mh := FolderMinCellsOf(f)
-	return w < float64(mw) || h < float64(mh)
 }
 
 // checkStatusChecks requires every status-check setting below the dashboard
@@ -284,31 +165,6 @@ const (
 	MaxTabs           = 200
 )
 
-// VerifyDashboard checks one dashboard written by the v3 editor: everything
-// VerifyImportedDashboard checks (path, converter-owned keys, a well-formed
-// tree with finite placements and ids unique within the dashboard), plus the
-// size bounds: at most MaxDashboardNodes nodes (tiles and folders) and folder
-// nesting no deeper than MaxNestingDepth (a root child is at depth 1). The
-// bounds are checked first, so an oversized tree is rejected with a message
-// naming the limit before it is walked in full. It returns a *VerifyError.
-func VerifyDashboard(d Obj) error {
-	if msg := boundsProblem(d); msg != "" {
-		return &VerifyError{Problems: []string{msg}}
-	}
-	return VerifyImportedDashboard(d)
-}
-
-// VerifyDashboardKeeping is VerifyDashboard for a save of stored data: a tile
-// url or awayUrl that ValidTileURL refuses passes only when it is the stored
-// address of that same tile, unchanged (KeptURLs). A new or changed one is
-// refused as VerifyDashboard refuses it.
-func VerifyDashboardKeeping(d Obj, keep KeptURLs) error {
-	if msg := boundsProblem(d); msg != "" {
-		return &VerifyError{Problems: []string{msg}}
-	}
-	return verifyDashboard(d, &keep)
-}
-
 // Bound is the size limit a dashboard crosses (BoundCrossed), or BoundNone.
 type Bound int
 
@@ -318,19 +174,6 @@ const (
 	BoundNodes       // more than MaxDashboardNodes tiles and folders
 	BoundDepth       // folders nested more than MaxNestingDepth deep
 )
-
-// boundsProblem returns why d's tree is too big or too deep, or "".
-func boundsProblem(d Obj) string {
-	switch b, _ := BoundCrossed(d); b {
-	case BoundTabs:
-		return fmt.Sprintf("dashboard has more than %d tabs (the limit is %d per dashboard)", MaxTabs, MaxTabs)
-	case BoundNodes:
-		return fmt.Sprintf("the dashboard has more than %d tiles and folders (the limit for one dashboard)", MaxDashboardNodes)
-	case BoundDepth:
-		return fmt.Sprintf("folders are nested more than %d deep (the limit)", MaxNestingDepth)
-	}
-	return ""
-}
 
 // BoundCrossed is the first size limit d's tree crosses, or BoundNone, for a
 // caller that words it itself (the store's conversion), with the count that
@@ -378,15 +221,6 @@ func BoundCrossed(d Obj) (Bound, int) {
 	return BoundNone, 0
 }
 
-// Verify proves v3 is a faithful conversion of v2 with no ids renamed; it is
-// VerifyMigration with an empty rename list, so a v3 document that kept a
-// duplicate id still fails.
-func Verify(v2, v3 Obj) error { return VerifyMigrationFull(v2, v3, nil, nil) }
-
-// VerifyMigration is VerifyMigrationFull with no normalised tile sizes.
-func VerifyMigration(v2, v3 Obj, renames []Rename) error {
-	return VerifyMigrationFull(v2, v3, renames, nil)
-}
 
 // VerifyMigrationFull proves v3 is a faithful conversion of v2 given the renames
 // MigrateV2Renaming reported:
@@ -414,13 +248,6 @@ func VerifyMigrationFull(v2, v3 Obj, renames []Rename, sizes []SizeChange) error
 		v.add("document: %s: %v", LayoutVersionKey, err)
 	}
 	v.checkIDs(v3)
-	if dashes, ok := asList(v3["dashboards"]); ok {
-		for _, d := range dashes {
-			if dm, ok := d.(Obj); ok {
-				v.checkFolderMinimums(dm)
-			}
-		}
-	}
 	v.renames = map[string]Rename{}
 	v.usedRenames = map[string]bool{}
 	for _, r := range renames {
@@ -479,7 +306,7 @@ func VerifyMigrationFull(v2, v3 Obj, renames []Rename, sizes []SizeChange) error
 	if len(v.problems) == 0 {
 		return nil
 	}
-	return &VerifyError{Problems: v.problems, Plain: v.plain}
+	return &VerifyError{Problems: v.problems}
 }
 
 func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {
@@ -823,15 +650,14 @@ func (v *verifier) noKeys(where string, o Obj, keys ...string) {
 
 // checkContainer checks every child of c: each is a tile or a folder (any
 // mix, any depth, per the v3 tree), and a folder's content is checked in turn.
-// A tab root's children are placed on the grid (checkTabPlacement, then
-// checkOverlaps); a folder's children are an ordered list with no placement.
+// A tab root's children have a placement (checkTabPlacement); a folder's children are an ordered list with
+// no placement.
 func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) string, tabLevel bool) {
 	kids, ok := asList(c["children"])
 	if !ok {
 		v.add("%s: children is %T, want array", owner, c["children"])
 		return
 	}
-	var boxes []placedBox
 	for i, k := range kids {
 		km, ok := k.(Obj)
 		if !ok {
@@ -840,9 +666,7 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 		}
 		n := note(fmt.Sprintf("%s child[%d]", owner, i), km)
 		if tabLevel {
-			if b, ok := v.checkTabPlacement(n, km); ok {
-				boxes = append(boxes, b)
-			}
+			v.checkTabPlacement(n, km)
 		} else if _, has := km["placement"]; has {
 			v.add("%s: has a placement inside a folder, want none (folder contents are an ordered list)", n)
 		}
@@ -874,13 +698,9 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 			}
 			v.noKeys(n+" content", content, "columns")
 			v.checkContainer(n, content, note, false)
-			v.checkOneOpen(km, content)
 		default:
 			v.add("%s: kind is %s, want \"tile\" or \"folder\"", n, show(km["kind"]))
 		}
-	}
-	if tabLevel {
-		v.checkOverlaps(owner, boxes)
 	}
 }
 
@@ -1027,31 +847,6 @@ func wholeIn(x any, lo, hi int) bool {
 	return !math.IsNaN(f) && f == math.Trunc(f) && f >= float64(lo) && f <= float64(hi)
 }
 
-// checkOneOpen refuses a folder with more than one open folder (the client
-// reads anything but display "collapsed" as open, so an absent display counts)
-// directly inside it: only one can be open. A tab may hold any number
-// of open boxes, so this runs for folder contents only.
-func (v *verifier) checkOneOpen(folder, content Obj) {
-	kids, _ := content["children"].([]any)
-	first := ""
-	for _, k := range kids {
-		km, _ := k.(Obj)
-		if km == nil || km["kind"] != "folder" || km["display"] == "collapsed" {
-			continue
-		}
-		name, _ := km["name"].(string)
-		name = Untitled(name)
-		if first == "" {
-			first = name
-			continue
-		}
-		fname, _ := folder["name"].(string)
-		fname = Untitled(fname)
-		v.add("folder %q has more than one folder open inside it (%q and %q); only one can be open", trunc(fname), trunc(first), trunc(name))
-		return
-	}
-}
-
 // checkItemText requires a tile's or a folder's textColor, when present, to be
 // one of TextColors (absent means Auto) and its description, when present, to
 // be text. The same rule for both kinds. Its length is capped on save and
@@ -1083,10 +878,6 @@ func (v *verifier) checkTextColor(n string, o Obj) {
 	v.add("%s: textColor is %s, want one of %s (or absent)", n, trunc(show(raw)), quoteList(TextColors))
 }
 
-// quoteList is names as "a", "b" or "c".
-// SizeList is ItemSizes for a message: "small", "smallplus", … or "large".
-func SizeList() string { return quoteList(ItemSizes) }
-
 func quoteList(names []string) string {
 	q := make([]string, len(names))
 	for i, s := range names {
@@ -1098,68 +889,22 @@ func quoteList(names []string) string {
 	return strings.Join(q[:len(q)-1], ", ") + " or " + q[len(q)-1]
 }
 
-// placedBox is a tab-level item's cells, for the overlap check.
-type placedBox struct {
-	name       string
-	x, y, w, h float64
-}
-
-// checkTabPlacement requires a tab-level item's placement to be whole cells
-// inside the RootColumns grid (the editor and renderer position by
-// it), and a tile's span to be exactly its size's: Small 2×2, Small+ 3×3,
-// Medium 4×4, Medium+ 6×6 or Large 8×8 (a missing size is Medium). It returns the box when it is usable
-// for the overlap check.
-func (v *verifier) checkTabPlacement(n string, node Obj) (placedBox, bool) {
+// checkTabPlacement requires a tab-level item's placement to be an object of whole numbers x, y, w and h: the
+// shape the model's placement takes. Where it may be (the grid, a tile's square, overlaps) is the store's rule
+// (store/layout_rules.go), checked when the dashboard is saved.
+func (v *verifier) checkTabPlacement(n string, node Obj) {
 	pm, ok := node["placement"].(Obj)
 	if !ok {
 		v.add("%s: placement is %s, want an object with numeric x, y, w, h", n, trunc(show(node["placement"])))
-		return placedBox{}, false
+		return
 	}
-	var f [4]float64
-	good := true
-	for i, k := range []string{"x", "y", "w", "h"} {
+	for _, k := range []string{"x", "y", "w", "h"} {
 		if !finiteNumber(pm[k]) {
 			v.add("%s: placement.%s is %s, want a finite number", n, k, trunc(show(pm[k])))
-			good = false
 			continue
 		}
-		f[i], _ = numberValue(pm[k])
-		if f[i] != math.Trunc(f[i]) {
-			v.add("%s: placement.%s is %v, want a whole number", n, k, f[i])
-			good = false
-		}
-	}
-	if !good {
-		return placedBox{}, false
-	}
-	b := placedBox{n, f[0], f[1], f[2], f[3]}
-	if b.x < 0 || b.y < 0 || b.w < 1 || b.h < 1 || b.x+b.w > RootColumns {
-		v.add("%s: placement %s is past the tab's edge", n, trunc(show(pm)))
-		return placedBox{}, false
-	}
-	if node["kind"] == "tile" {
-		// A wide note (Task 108): a note tile wider than its size's span, of any whole height (its height
-		// follows its text). Every other tile, and a note that is not wider, is exactly its size's square.
-		if s, ok := SizeSpan(node["size"]); ok && (b.w != float64(s) || b.h != float64(s)) && !(IsNote(node) && b.w > float64(s)) {
-			v.add("%s: its placement isn't the square its size %s takes (only a note may be wider than its size)", n, trunc(show(node["size"])))
-		}
-	}
-	return b, true
-}
-
-// checkOverlaps reports tab-level items whose cells overlap (at most a few).
-// Tab-level item counts are bounded by MaxDashboardNodes, so the pairwise
-// scan is bounded too.
-func (v *verifier) checkOverlaps(owner string, boxes []placedBox) {
-	reported := 0
-	for i := 0; i < len(boxes) && reported < 3; i++ {
-		a := boxes[i]
-		for j := i + 1; j < len(boxes) && reported < 3; j++ {
-			b := boxes[j]
-			if a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h {
-				v.add("%s and %s overlap", a.name, b.name)
-				reported++
-			}
+		if f, _ := numberValue(pm[k]); f != math.Trunc(f) {
+			v.add("%s: placement.%s is %v, want a whole number", n, k, f)
 		}
 	}
 }

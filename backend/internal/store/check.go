@@ -126,12 +126,12 @@ func (c *checker) err() error {
 	return &Refusal{Problems: c.problems}
 }
 
-// Bounds on one dashboard, as configdoc's (MaxTabs, MaxDashboardNodes, MaxNestingDepth): copies for
-// now; configdoc goes in phase 3.12.
+// Bounds on one dashboard. The tabs, items and nesting bounds are configdoc's, the one place they are
+// written (an older file is read under the same bounds before it reaches the model).
 const (
-	MaxTabs           = 200
-	MaxDashboardNodes = 5000
-	MaxNestingDepth   = 12
+	MaxTabs           = configdoc.MaxTabs
+	MaxDashboardNodes = configdoc.MaxDashboardNodes
+	MaxNestingDepth   = configdoc.MaxNestingDepth
 	MaxSlides         = 200 // the most pictures in one slideshow (slideshow_pictures.position 0..199)
 	// MaxMustContain is the longest "must contain" text a status check may have (configdoc's).
 	MaxMustContain = configdoc.MaxMustContainRunes

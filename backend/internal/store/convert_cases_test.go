@@ -260,7 +260,7 @@ func TestConvertDashboardAddresses(t *testing.T) {
 	}
 }
 
-// A dashboard's own setting HOPS couldn't use followed the global (configdoc.Resolve), so it is
+// A dashboard's own setting HOPS couldn't use followed the global in the released HOPS, so it is
 // removed, never clamped; "on" is the one spelling of "follow" (decision 7), not a change.
 func TestConvertDashboardSettings(t *testing.T) {
 	got := mustConvert(t, doc3(t, "", `"settings": {"statusChecksEnabled": true, "statusCheckIntervalMinutes": 5000,

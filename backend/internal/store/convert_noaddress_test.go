@@ -87,32 +87,6 @@ func TestConvertKeepsLinkWithNoAddress(t *testing.T) {
 	}
 }
 
-// Check database's finding: each link tile with no address, with its dashboard, tab and folder.
-func TestLinksWithNoAddress(t *testing.T) {
-	got, err := convertFixture(t, "configdoc/testdata/v2_basic.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	found, err := LinksWithNoAddress(context.Background(), got.db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(found) != 6 {
-		t.Fatalf("%d found, want 6: %+v", len(found), found)
-	}
-	f := found[0]
-	if f.ItemID != "e4" || f.Dashboard != "Home" || f.Tab != "Main" || strings.Join(f.Folders, " › ") != "Half1" || f.Name != "D" {
-		t.Fatalf("%+v", f)
-	}
-	if w := f.Words(); w != `The tile "D" (Home › Main › Half1) has no address` {
-		t.Fatalf("%q", w)
-	}
-	clean, err := LinksWithNoAddress(context.Background(), created(t))
-	if err != nil || len(clean) != 0 {
-		t.Fatalf("%v %v", clean, err)
-	}
-}
-
 // A picture that can't be kept is nothing chosen: HOPS's plain icon, never No icon (controller's
 // correction, per the owner's ruling for removed pictures), on a folder or tab as on a tile.
 func TestRemovedIconIsGenericEverywhere(t *testing.T) {

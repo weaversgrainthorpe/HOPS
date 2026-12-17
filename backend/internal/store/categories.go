@@ -81,17 +81,6 @@ VALUES (?, ?, ?, (SELECT coalesce(max(position), -1) + 1 FROM `+list+`))`, name,
 	return added, err
 }
 
-// RenameCategory renames a category of yours.
-func RenameCategory(ctx context.Context, db *sql.DB, list, ref, name string) error {
-	return EditCategory(ctx, db, list, ref, &name, nil)
-}
-
-// SetCategoryIcon changes a category of yours' icon (as AddCategory's icon). A built-in icon it no
-// longer points at loses its thin row if nothing else uses it.
-func SetCategoryIcon(ctx context.Context, db *sql.DB, list, ref, icon string) error {
-	return EditCategory(ctx, db, list, ref, nil, &icon)
-}
-
 // EditCategory is Edit… on a category of yours: its name, its icon, or both (nil leaves that part as it is), in
 // one transaction: all of it, or nothing.
 func EditCategory(ctx context.Context, db *sql.DB, list, ref string, name, icon *string) error {

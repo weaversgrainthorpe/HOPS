@@ -42,7 +42,4 @@ func TestHOPS2ConversionCheckFailureIsHOPSsFault(t *testing.T) {
 		!strings.Contains(cr.Plain(), "Settings › Logs") || !strings.Contains(cr.Detail(), "folder count 3") {
 		t.Errorf("upgrade: %q (detail %q), want %q and Settings › Logs", cr.Plain(), cr.Detail(), want)
 	}
-	if !strings.Contains(cr.ImportPlain(), fault) {
-		t.Errorf("ImportPlain: %q", cr.ImportPlain())
-	}
 }

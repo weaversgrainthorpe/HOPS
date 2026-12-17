@@ -66,7 +66,7 @@ func latestRows(t *testing.T, r *Router, rows ...store.NewResult) []int64 {
 // editRow gives the row id its Edit… changes.
 func editRow(t *testing.T, r *Router, id int64, e store.Edits) {
 	t.Helper()
-	if err := store.SetResultEdits(context.Background(), r.storeDB, id, e); err != nil {
+	if _, err := store.ChangeResult(context.Background(), r.storeDB, id, store.ResultChange{Edits: &e}, func(store.ShownResult) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -659,3 +659,7 @@ WHERE b.name = 'Beach'`, "homelab|Holiday|Beach")
 		wantRows(t, db, `SELECT count(*) FROM (SELECT lower(name) FROM `+list+` WHERE name IS NOT NULL GROUP BY lower(name) HAVING count(*) > 1)`, "0")
 	}
 }
+
+// CarrySteps are the carry's steps, in order: a crash test stops after each.
+var CarrySteps = []string{"checked", "read", "backups", "pictures", "notices", "health", "removed-pictures", "version-check",
+	"cleared", "lost-said", "revisions", "missing-pictures", "report", "keys"}

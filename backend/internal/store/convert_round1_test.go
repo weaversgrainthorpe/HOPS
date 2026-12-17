@@ -1,7 +1,6 @@
 package store
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"os"
@@ -227,18 +226,6 @@ func TestRound1PercentAndShortReferences(t *testing.T) {
 	}
 	if w := wordsFor(t, got, "a", "iconUrl"); strings.Contains(w, long) {
 		t.Errorf("the whole address is in the words: %q", w)
-	}
-}
-
-// M7: LinksWithNoAddress that can't read says so: an error, never an empty list.
-func TestRound1LinksWithNoAddressCouldntCheck(t *testing.T) {
-	db := created(t)
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	found, err := LinksWithNoAddress(context.Background(), db)
-	if err == nil || found != nil {
-		t.Fatalf("got %v, %v; want an error and no list", found, err)
 	}
 }
 

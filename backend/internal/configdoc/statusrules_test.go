@@ -58,25 +58,6 @@ func TestParseUpCodes_ReasonText(t *testing.T) {
 	}
 }
 
-func TestTileRules_ReadsFields(t *testing.T) {
-	r := TileRules(Obj{"statusCheck": Obj{"timeoutSeconds": 7.0, "upCodes": "200-299, 404", "mustContain": "ok"}})
-	if r.TimeoutSeconds != 7 || r.MustContain != "ok" || len(r.UpCodes) != 2 || r.UpCodes[1] != (CodeRange{404, 404}) {
-		t.Errorf("got %+v", r)
-	}
-	if z := TileRules(Obj{}); z.TimeoutSeconds != 0 || z.UpCodes != nil || z.MustContain != "" {
-		t.Errorf("no statusCheck: got %+v", z)
-	}
-	if z := TileRules(Obj{"statusCheck": Obj{"timeoutSeconds": 121, "upCodes": "abc", "mustContain": 5}}); z.TimeoutSeconds != 0 || z.UpCodes != nil || z.MustContain != "" {
-		t.Errorf("invalid stored values must be ignored: got %+v", z)
-	}
-	if r := TileRules(Obj{"statusCheck": Obj{"timeoutSeconds": 120}}); r.TimeoutSeconds != 120 {
-		t.Errorf("a wait of 120 seconds (the most, as the global setting's) is ignored: got %+v", r)
-	}
-	if r := TileRules(Obj{"statusCheck": Obj{"timeoutSeconds": 12}}); r.TimeoutSeconds != 12 {
-		t.Errorf("int timeout: got %+v", r)
-	}
-}
-
 func TestVerifyDashboard_StatusCheckRules(t *testing.T) {
 	mk := func(sc Obj) Obj {
 		d := showcaseDash(t, "r1")

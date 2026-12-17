@@ -423,7 +423,7 @@ func stageFailed(step string, err error) *Failure {
 
 // keepDamagedCopy copies the damaged database at live (and its write-ahead log) as it is to
 // hops.db.damaged-<UTC time> beside it, and answers that name. The files are copied while a read transaction is
-// held on db (as the old code's copy did, its review M4): while a reader holds its snapshot SQLite never resets
+// held on db: while a reader holds its snapshot SQLite never resets
 // the log, so every page a checkpoint writes into the file meanwhile is still in the copied log, and the copy is
 // whole (held). If the damage stops even that read, the copy is made without it. It is never a backup HOPS
 // restores; Settings › Backups lists it (DamagedCopies).

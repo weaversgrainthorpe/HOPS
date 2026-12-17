@@ -104,8 +104,8 @@ func TestBackgroundTiming_NeverRejected_Verify(t *testing.T) {
 			if err := VerifyDashboard(dash0(doc)); err != nil {
 				t.Errorf("%s/%s: VerifyDashboard rejected: %v", level, name, err)
 			}
-			if err := VerifyImportedDashboard(dash0(doc)); err != nil {
-				t.Errorf("%s/%s: VerifyImportedDashboard rejected: %v", level, name, err)
+			if err := VerifyDashboard(dash0(doc)); err != nil {
+				t.Errorf("%s/%s: VerifyDashboard rejected: %v", level, name, err)
 			}
 		}
 	}
@@ -120,11 +120,11 @@ func TestBackgroundTiming_NeverRejected_V2Migration(t *testing.T) {
 				"interval": val, "transitionDuration": val}
 			d["tabs"].([]any)[0].(Obj)["background"] = Obj{"type": "slideshow",
 				"images": []any{"/presets/b.jpg"}, "interval": val, "transitionDuration": val}
-			doc, renames, err := MigrateV2Renaming(v2)
+			doc, renames, err := migrateV2Renaming(v2)
 			if err != nil {
 				t.Fatalf("MigrateV2Renaming: %v", err)
 			}
-			if err := VerifyMigration(v2, doc, renames); err != nil {
+			if err := verifyMigration(v2, doc, renames); err != nil {
 				t.Fatalf("VerifyMigration rejected: %v", err)
 			}
 			bg := dash0(doc)["background"].(Obj)

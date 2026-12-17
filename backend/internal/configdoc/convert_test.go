@@ -127,7 +127,7 @@ func TestPackRowMajor(t *testing.T) {
 func TestMigrateV2_Basic(t *testing.T) {
 	v2 := loadJSON(t, "testdata/v2_basic.json")
 	before := snapshot(t, v2)
-	doc, err := MigrateV2(v2)
+	doc, err := migrateV2Doc(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestMigrateV2_Basic(t *testing.T) {
 func TestMigrateV2_MessyInput(t *testing.T) {
 	v2 := loadJSON(t, "testdata/v2_messy.json")
 	before := snapshot(t, v2)
-	doc, err := MigrateV2(v2)
+	doc, err := migrateV2Doc(v2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +348,7 @@ func TestMigrateV2_BadShapes(t *testing.T) {
 		"entry string":      {"dashboards": []any{Obj{"tabs": []any{Obj{"groups": []any{Obj{"entries": []any{1}}}}}}}},
 	}
 	for name, in := range cases {
-		if _, err := MigrateV2(in); err == nil {
+		if _, err := migrateV2Doc(in); err == nil {
 			t.Errorf("%s: expected error", name)
 		}
 	}
@@ -357,7 +357,7 @@ func TestMigrateV2_BadShapes(t *testing.T) {
 func TestConvertDashboardV2_DoesNotMutate(t *testing.T) {
 	v2 := list(t, loadJSON(t, "testdata/v2_basic.json"), "dashboards")[0]
 	before := snapshot(t, v2)
-	if _, err := ConvertDashboardV2(v2); err != nil {
+	if _, err := convertDashboardV2(v2); err != nil {
 		t.Fatal(err)
 	}
 	if snapshot(t, v2) != before {
@@ -366,7 +366,7 @@ func TestConvertDashboardV2_DoesNotMutate(t *testing.T) {
 }
 
 func TestWalkAndFindTile(t *testing.T) {
-	doc, err := MigrateV2(loadJSON(t, "testdata/v2_basic.json"))
+	doc, err := migrateV2Doc(loadJSON(t, "testdata/v2_basic.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,14 +394,14 @@ func TestWalkAndFindTile(t *testing.T) {
 		t.Errorf("walk did not stop: seen %d", seen)
 	}
 
-	d, tile, ok := FindTile(doc, "e8")
+	d, tile, ok := findTile(doc, "e8")
 	if !ok || tile["name"] != "H" || d["id"] != "d1" {
 		t.Errorf("FindTile = %v %v %v", d["id"], tile, ok)
 	}
-	if _, _, ok := FindTile(doc, "g1"); ok {
+	if _, _, ok := findTile(doc, "g1"); ok {
 		t.Error("FindTile matched a folder")
 	}
-	if _, _, ok := FindTile(doc, "nope"); ok {
+	if _, _, ok := findTile(doc, "nope"); ok {
 		t.Error("FindTile matched missing id")
 	}
 }
@@ -418,7 +418,7 @@ func TestMigrateV2_RealExports(t *testing.T) {
 		t.Run(c.file, func(t *testing.T) {
 			env := loadJSON(t, c.file)
 			v2 := Obj{"dashboards": env["dashboards"]}
-			doc, err := MigrateV2(v2)
+			doc, err := migrateV2Doc(v2)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -452,7 +452,7 @@ func TestMigrateV2_RealExports(t *testing.T) {
 						es, _ := g["entries"].([]any)
 						for _, e := range es {
 							entry := e.(Obj)
-							_, tile, ok := FindTile(doc, entry["id"].(string))
+							_, tile, ok := findTile(doc, entry["id"].(string))
 							if !ok {
 								t.Errorf("entry %v not found", entry["id"])
 								continue
@@ -493,7 +493,7 @@ func TestConvertPinsV2StatusChecks(t *testing.T) {
 		]}]}]}]}`), &v2); err != nil {
 		t.Fatal(err)
 	}
-	v3, renames, sizes, err := MigrateV2Full(v2)
+	v3, renames, sizes, err := migrateV2Full(v2)
 	if err != nil {
 		t.Fatal(err)
 	}

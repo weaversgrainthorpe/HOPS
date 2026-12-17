@@ -165,24 +165,9 @@ func UpgradeLayout(doc Obj) (Obj, LayoutUpgrade, error) {
 	return out, res, nil
 }
 
-// UpgradeDashboardLayout is UpgradeLayout for one layoutVersion 2 dashboard
-// (an import of a single dashboard, or the converter's output). It returns an
-// upgraded copy and never mutates d. It does not make folders bigger: the
-// import does that next (GrowFolderMinimums) and lists each one.
-func UpgradeDashboardLayout(d Obj) (Obj, error) {
-	cp, err := deepCopy(d)
-	if err != nil {
-		return nil, fmt.Errorf("configdoc: copy dashboard: %w", err)
-	}
-	if _, err := upgradeDashboardInPlace(cp, false); err != nil {
-		return nil, err
-	}
-	return cp, nil
-}
-
 // LayoutUpgradeError is why one dashboard's layout couldn't be upgraded, for
 // the reader's refusal: which dashboard (its place in dashboards; UpgradeLayout
-// sets it, UpgradeDashboardLayout leaves 0) and which tab (-1: not one tab's),
+// sets it) and which tab (-1: not one tab's),
 // and, when the tab's grid isn't 3.1's 24 columns, the width it has. Error is
 // the technical side, as before.
 type LayoutUpgradeError struct {
@@ -398,7 +383,7 @@ func VerifyLayoutUpgrade(before, after Obj) error {
 		})
 	}
 	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems, Plain: v.plain}
+		return &VerifyError{Problems: v.problems}
 	}
 	return nil
 }

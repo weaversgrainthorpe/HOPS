@@ -1,55 +1,38 @@
 package configdoc
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 )
 
-// folderMinCases is testdata/folder_min_cases.json: the old copy's own open-folder
-// minimum cases, until phase 3.12 (the shared table is store/testdata/folder_min_cases.json).
-type folderMinCases struct {
-	MinOpen []struct {
-		ContentSize any            `json:"contentSize"`
-		Want        map[string]int `json:"want"`
-	} `json:"minOpen"`
-	Folders []struct {
-		Name   string         `json:"name"`
-		Folder Obj            `json:"folder"`
-		Min    map[string]int `json:"min"`
-	} `json:"folders"`
-}
-
 // emptyFolderMinCells is the smallest open box of an empty folder of
-// contentSize: one item at that size inside the chrome (the minOpen table).
+// contentSize: one item at that size inside the chrome.
 func emptyFolderMinCells(contentSize any) (w, h int) {
 	return FolderMinCellsOf(Obj{"kind": "folder", "contentSize": contentSize})
 }
 
-func TestFolderMinCells_SharedCases(t *testing.T) {
-	raw, err := os.ReadFile("testdata/folder_min_cases.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var c folderMinCases
-	if err := json.Unmarshal(raw, &c); err != nil {
-		t.Fatal(err)
-	}
-	if len(c.MinOpen) == 0 || len(c.Folders) == 0 {
-		t.Fatal("folder_min_cases.json has no cases")
-	}
-	for _, tc := range c.MinOpen {
-		w, h := emptyFolderMinCells(tc.ContentSize)
-		if w != tc.Want["w"] || h != tc.Want["h"] {
-			t.Errorf("empty folder of %v: FolderMinCellsOf = %dx%d, want %dx%d", tc.ContentSize, w, h, tc.Want["w"], tc.Want["h"])
-		}
-	}
-	for _, tc := range c.Folders {
-		w, h := FolderMinCellsOf(tc.Folder)
-		if w != tc.Min["w"] || h != tc.Min["h"] {
-			t.Errorf("%s: FolderMinCellsOf = %dx%d, want %dx%d", tc.Name, w, h, tc.Min["w"], tc.Min["h"])
+// FolderMinCellsOf reads an older file's folder into the one minimum rule (whose cases are
+// store/testdata/folder_min_cases.json, run by store.FolderMinCells and the browser). These are the
+// shapes only a document can hold: content that is not an object, a size that is not text, a folder
+// inside with no content object.
+func TestFolderMinCellsOf_DocumentShapes(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		folder Obj
+		w, h   int
+	}{
+		{"malformed content is no children", Obj{"kind": "folder", "contentSize": "small", "content": Obj{"children": "nope"}}, 4, 6},
+		{"content not an object is no children", Obj{"kind": "folder", "contentSize": "small", "content": "nope"}, 4, 6},
+		{"a contents size that is not text is Medium", Obj{"kind": "folder", "contentSize": 3}, 6, 8},
+		{"an item size that is not text is Medium", Obj{"kind": "folder", "itemSizing": "own", "contentSize": "small",
+			"content": Obj{"children": []any{Obj{"kind": "link", "size": 8}}}}, 6, 8},
+		{"a folder inside with no content object counts as an item", Obj{"kind": "folder", "contentSize": "small",
+			"content": Obj{"children": []any{Obj{"kind": "folder", "contentSize": "large"}}}}, 4, 6},
+		{"a folder inside is read in", Obj{"kind": "folder", "contentSize": "small",
+			"content": Obj{"children": []any{Obj{"kind": "folder", "contentSize": "large", "content": Obj{"children": []any{}}}}}}, 13, 13},
+	} {
+		if w, h := FolderMinCellsOf(c.folder); w != c.w || h != c.h {
+			t.Errorf("%s: FolderMinCellsOf = %dx%d, want %dx%d", c.name, w, h, c.w, c.h)
 		}
 	}
 }
@@ -67,7 +50,7 @@ func TestConvert_RealFoldersMeetMinimumAndFitPageOne(t *testing.T) {
 	for _, f := range []string{"testdata/real_weavers.json", "testdata/real_sample.json"} {
 		t.Run(f, func(t *testing.T) {
 			v2 := realV2(t, f)
-			v3, _, sizes, err := MigrateV2Full(v2)
+			v3, _, sizes, err := migrateV2Full(v2)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,49 +87,6 @@ func TestConvert_RealFoldersMeetMinimumAndFitPageOne(t *testing.T) {
 
 func toNum(x any) float64 { f, _ := numberValue(x); return f }
 
-// A tab-level folder box below its minimum is refused on import and save,
-// naming the folder and both sizes (Important 2): never stored to be clipped.
-func TestVerifyDashboard_RefusesUndersizedFolderBox(t *testing.T) {
-	d := Obj{
-		"id": "d1", "path": "home", "revision": 1,
-		"tabs": []any{Obj{"id": "t1", "name": "T", "root": Obj{"columns": RootColumns, "children": []any{
-			Obj{"id": "f1", "kind": "folder", "name": "Services", "size": "medium", "contentSize": "small",
-				"placement": Obj{"x": 0, "y": 0, "w": 48, "h": 6},
-				"content": Obj{"children": []any{
-					Obj{"id": "f2", "kind": "folder", "name": "Inner", "size": "small", "contentSize": "medium", "content": Obj{"children": []any{}}},
-				}}},
-		}}}},
-	}
-	settings := Obj{}
-	for _, k := range settingsKeys {
-		settings[k] = nil
-	}
-	d["settings"] = settings
-	for name, verify := range map[string]func(Obj) error{"import": VerifyImportedDashboard, "save": VerifyDashboard} {
-		err := verify(d)
-		if err == nil {
-			t.Fatalf("%s: undersized box accepted", name)
-		}
-		// Named in plain words, with no grid size (owner 2026-12-07, R4). Its minimum, Ruling E's 13 × 9 (Medium
-		// contents 6 × 8 plus one inner chrome cell each way, at least the title bar's 11 across), is
-		// FolderMinCellsOf's, tested on its own.
-		if strings.Contains(err.Error(), "×") {
-			t.Errorf("%s: %v names a grid size", name, err)
-		}
-		for _, part := range []string{`"Services"`, "too small for what's in it"} {
-			if !strings.Contains(err.Error(), part) {
-				t.Errorf("%s: %v does not name %q", name, err, part)
-			}
-		}
-	}
-	// At its minimum it is accepted.
-	root := d["tabs"].([]any)[0].(Obj)["root"].(Obj)
-	root["children"].([]any)[0].(Obj)["placement"] = Obj{"x": 0, "y": 0, "w": 13, "h": 9}
-	if err := VerifyDashboard(d); err != nil {
-		t.Fatalf("box at its minimum refused: %v", err)
-	}
-}
-
 // Rule 2 (synthetic, the prod shape): an 11-entry full-width v2 group
 // and a one-entry one convert to 24×4 — one Medium row at the 77 px reference
 // cell, all on page 1 with no page bar — never the old 6 rows.
@@ -163,7 +103,7 @@ func TestConvert_FullWidthGroupsSizedAtReference(t *testing.T) {
 			Obj{"id": "g11", "name": "Eleven", "width": "full", "entries": entries(11)},
 			Obj{"id": "g1", "name": "One", "width": "full", "entries": entries(1)},
 		}}}}}}
-	v3, _, _, err := MigrateV2Full(v2)
+	v3, _, _, err := migrateV2Full(v2)
 	if err != nil {
 		t.Fatal(err)
 	}

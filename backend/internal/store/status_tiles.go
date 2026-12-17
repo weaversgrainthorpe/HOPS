@@ -156,10 +156,10 @@ func ScanTiles(ctx context.Context, db *sql.DB) (TilesToScan, error) {
 }
 
 type gateDash struct {
-	name, path        string
-	position          int
-	off, adminOnly    bool
-	interval, timeout sql.NullInt64
+	name, path string
+	position   int
+	adminOnly  bool
+	own        DashSettings // its status checks settings (DashSettings.Effective)
 }
 
 type gateTab struct {
@@ -192,16 +192,25 @@ func checkedTiles(ctx context.Context, q querier, noAddress bool, only []string)
 		return nil, err
 	}
 	global := set.Bool(settings.KeyStatusChecksEnabled)
-	globalInterval := set.Int(settings.KeyStatusCheckIntervalMinutes)
-	globalTimeout := set.Int(settings.KeyStatusCheckTimeoutSeconds)
 
 	dashes := map[string]gateDash{}
 	if err := eachRow(ctx, q, `SELECT id, name, path, position, status_checks_enabled IS NOT NULL, status_interval_minutes,
   status_timeout_seconds, admin_only FROM dashboards`, func(s scanner) error {
 		var id string
 		var d gateDash
-		if err := s.Scan(&id, &d.name, &d.path, &d.position, &d.off, &d.interval, &d.timeout, &d.adminOnly); err != nil {
+		var off bool
+		var interval, timeout sql.NullInt64
+		if err := s.Scan(&id, &d.name, &d.path, &d.position, &off, &interval, &timeout, &d.adminOnly); err != nil {
 			return err
+		}
+		if off {
+			d.own.StatusChecksEnabled = new(bool) // Off: its one value besides following the global setting
+		}
+		if interval.Valid {
+			d.own.StatusCheckIntervalMinutes = new(int(interval.Int64))
+		}
+		if timeout.Valid {
+			d.own.StatusCheckTimeoutSeconds = new(int(timeout.Int64))
 		}
 		dashes[id] = d
 		return nil
@@ -263,15 +272,9 @@ func checkedTiles(ctx context.Context, q querier, noAddress bool, only []string)
 
 	var out []sortedTile
 	var damaged error
-	addressed, tileArgs := ` WHERE l.url IS NOT NULL AND l.url <> ''`, []any(nil)
-	if noAddress {
-		addressed = ""
-	}
+	addressed, tileArgs := "", []any(nil)
 	if only != nil {
 		addressed, tileArgs = ` WHERE `+inOnly("i.id"), onlyArgs
-		if !noAddress {
-			addressed += ` AND l.url IS NOT NULL AND l.url <> ''`
-		}
 	}
 	if err := eachRow(ctx, q, `SELECT i.id, i.name, coalesce(i.tab_id, ''), coalesce(i.parent_folder_id, ''), i.position,
   coalesce(l.url, ''), l.status_check, coalesce(l.check_timeout_seconds, 0), coalesce(l.check_must_contain, ''),
@@ -284,6 +287,9 @@ func checkedTiles(ctx context.Context, q querier, noAddress bool, only []string)
 		if err := s.Scan(&c.ID, &c.Name, &tabID, &parent, &position, &c.URL, &on, &c.Rules.TimeoutSeconds,
 			&c.Rules.MustContain, &c.InsideHOPS); err != nil {
 			return err
+		}
+		if !noAddress && !Checkable(&Item{Kind: KindLink, Link: &Link{URL: c.URL}}) {
+			return nil // never probed: the one rule (Checkable)
 		}
 		c.Rules.UpCodes = codes[c.ID]
 		c.TCP = strings.HasPrefix(strings.ToLower(c.URL), "ssh://")
@@ -300,13 +306,8 @@ func checkedTiles(ctx context.Context, q querier, noAddress bool, only []string)
 		c.Dashboard, c.DashboardPath, c.AdminOnly = d.name, d.path, d.adminOnly
 		key = append([]int{d.position}, key...)
 
-		c.IntervalMinutes, c.TimeoutSeconds = globalInterval, globalTimeout
-		if d.interval.Valid {
-			c.IntervalMinutes = int(d.interval.Int64)
-		}
-		if d.timeout.Valid {
-			c.TimeoutSeconds = int(d.timeout.Int64)
-		}
+		eff := d.own.Effective(set)
+		c.IntervalMinutes, c.TimeoutSeconds = eff.StatusCheckIntervalMinutes, eff.StatusCheckTimeoutSeconds
 		if c.Rules.TimeoutSeconds > 0 {
 			c.TimeoutSeconds = c.Rules.TimeoutSeconds
 		}
@@ -316,7 +317,7 @@ func checkedTiles(ctx context.Context, q querier, noAddress bool, only []string)
 		for i, id := range c.FolderIDs {
 			folderStops[i] = folders[id].stops
 		}
-		c.On, c.Source = decideCheck(global, d.off, tabs[c.TabID].stops, folderStops, on)
+		c.On, c.Source = decideCheck(global, d.own.ChecksOff(), tabs[c.TabID].stops, folderStops, on)
 		switch c.Source { // the global setting has no id
 		case SourceDashboard:
 			c.SourceID = c.DashboardID

@@ -70,11 +70,12 @@ func TestSample_DashboardGateStopsEveryCheck(t *testing.T) {
 }
 
 // The dashboard's Off stops every tile on it, on every tab and at every folder depth: turn every
-// checkable tile in the Sample On, and still nothing is probed until the dashboard gate opens.
+// tile in the Sample On, and still nothing is probed until the dashboard gate opens. Which tiles can be probed at all
+// is the checker's own rule (store.Checkable), so the spread is counted over what it probes.
 func TestSample_DashboardGateCoversEveryTabAndFolder(t *testing.T) {
 	everyTileOn := func(doc configdoc.Obj) {
 		configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
-			if n["kind"] == "tile" && configdoc.IsCheckableTile(n) {
+			if n["kind"] == "tile" {
 				n["statusCheck"] = configdoc.Obj{"type": "http", "enabled": true, "interval": float64(60)}
 			}
 			return true
@@ -83,20 +84,26 @@ func TestSample_DashboardGateCoversEveryTabAndFolder(t *testing.T) {
 	if got := probedIDs(t, sampleWith(t, everyTileOn)); len(got) != 0 {
 		t.Fatalf("with the dashboard gates Off, %d tiles are still probed: %v", len(got), got)
 	}
-	tabs, deep := map[string]bool{}, 0
-	all := probedIDs(t, sampleWith(t, func(doc configdoc.Obj) {
-		everyTileOn(doc)
-		setDashboardGates(doc, nil)
-		configdoc.Walk(doc, func(_, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
-			if n["kind"] == "tile" && configdoc.IsCheckableTile(n) {
-				tabs[tab["id"].(string)] = true
-				if len(path) >= 2 {
-					deep++
-				}
-			}
-			return true
-		})
+	var doc configdoc.Obj
+	all := probedIDs(t, sampleWith(t, func(d configdoc.Obj) {
+		everyTileOn(d)
+		setDashboardGates(d, nil)
+		doc = d
 	}))
+	probed := map[string]bool{}
+	for _, id := range all {
+		probed[id] = true
+	}
+	tabs, deep := map[string]bool{}, 0
+	configdoc.Walk(doc, func(_, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
+		if id, _ := n["id"].(string); n["kind"] == "tile" && probed[id] {
+			tabs[tab["id"].(string)] = true
+			if len(path) >= 2 {
+				deep++
+			}
+		}
+		return true
+	})
 	// The test means something only if the Sample spreads checkable tiles over tabs and nested folders.
 	if len(all) < 20 || len(tabs) < 3 || deep == 0 {
 		t.Fatalf("the Sample has %d checkable tiles on %d tabs (%d in a folder in a folder); the test needs more", len(all), len(tabs), deep)

@@ -44,7 +44,8 @@ const (
 // Problem kinds the check records (shown as notices, like the backup ones).
 const (
 	// ProblemDatabaseDamaged: the file is damaged. Not dismissible; kept
-	// across restarts (backups/.notices.json) until a check finds it sound.
+	// across restarts (in the database, with the other notices) until a
+	// check finds it sound.
 	ProblemDatabaseDamaged = "database-damaged"
 	// ProblemDatabaseProblems: links or data have problems (Count of them).
 	ProblemDatabaseProblems = "database-problems"

@@ -167,8 +167,7 @@ ORDER BY removal_id, position, use_no`, func(s scanner) error {
 
 // DeleteRemoval deletes one list (its pictures and uses go with it) and, in the same transaction, the notice that points
 // at it: an import's "Some pictures couldn't be kept when "<file>" was imported" goes with the last list from a file of
-// that name (one notice per file name: raiseNotice's keep rule), so no notice is left pointing at a list that is gone
-// (as on the old copy, phase 3.9 b12y). An upgrade's or a restore's lines are part of its report, which stays.
+// that name (one notice per file name: raiseNotice's keep rule), so no notice is left pointing at a list that is gone. An upgrade's or a restore's lines are part of its report, which stays.
 func DeleteRemoval(ctx context.Context, db *sql.DB, id int64) error {
 	what := "deleting removed-pictures list " + strconv.FormatInt(id, 10)
 	return inTxAs(ctx, db, changeFailed, func(q querier) error {

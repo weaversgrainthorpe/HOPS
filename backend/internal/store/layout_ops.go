@@ -10,15 +10,12 @@ import (
 // where an item lands on a tab, and a folder growing to hold what was added. The push rule itself is configdoc's
 // one Go copy (configdoc.PushBelow, with its shared cases there), called with the model's boxes, never copied here.
 
-// SizeSpan is a size's square in grid cells (empty is Medium); false for a size HOPS doesn't know.
-func SizeSpan(size string) (int, bool) { return sizeSpan(size) }
-
 // TabSpan is the w×h cells item it takes when it lands on a tab: a tile its size's square; a wide note its own
 // box; a folder its open box when it has one, else (coming out of a folder) its size × 3 wide and × 2 high, raised
 // each way to its minimum. false: its size is one HOPS doesn't know (the save's check refuses it). Twin of geometry.ts
 // tabSpan and defaultFolderBox; shared cases: backend/internal/store/testdata/tab_span_cases.json.
 func TabSpan(it *Item) (w, h int, ok bool) {
-	s, ok := sizeSpan(it.Size)
+	s, ok := SizeSpan(it.Size)
 	if !ok {
 		return 0, 0, false
 	}
@@ -91,12 +88,11 @@ func folderHolds(f *Item, folderID string) bool {
 // FolderBoxFor is the open box, in cells, of a new folder f holding its n items all on page 1 at the reference
 // cell, perRow of its contents size a row: raised to its minimum and capped at the tab's width, the items filling
 // it row by row, as high as they need plus the bar, the tab allowance and the padding (no page bar: they are all
-// on one page). A copy of configdoc.FolderBoxFor (with FolderWidthFor) for the model, as layout_rules.go's are,
-// until configdoc goes in phase 3.12.
+// on one page).
 func FolderBoxFor(f *Item, n, perRow int) (w, h int) {
-	span := spanOf(f.Folder.ContentSize)
+	span := configdoc.DrawnSpan(f.Folder.ContentSize)
 	mw, mh := FolderMinCells(f)
-	w = min(RootColumns, max(max(1, perRow)*span+minWidthPadCells, mw))
+	w = min(RootColumns, max(max(1, perRow)*span+configdoc.MinWidthPadCells, mw))
 	fit := max(1, (w*configdoc.ReferenceCellPx-configdoc.FolderPadPx)/(span*configdoc.ReferenceCellPx))
 	rows := max(1, (n+fit-1)/fit)
 	chrome := configdoc.FolderTitlePx + configdoc.FolderTabPx + configdoc.FolderPadPx

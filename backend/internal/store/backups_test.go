@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -357,3 +358,9 @@ func TestANegativeOrZeroKeepIsAFaultNotClamped(t *testing.T) {
 
 // testContent is a content print (backups.content_sha256) for a row a test records by hand.
 const testContent = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+// BackupPictures are the fingerprints of the pictures a backup needs, in order.
+func BackupPictures(ctx context.Context, db *sql.DB, id int64) ([]string, error) {
+	return strings1(ctx, db, backupReadFailed, "reading the pictures backup "+fmt.Sprint(id)+" needs",
+		`SELECT picture_sha256 FROM backup_pictures WHERE backup_id = ? ORDER BY picture_sha256`, id)
+}

@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
 
 // Review 3.6c list r15.
@@ -110,21 +108,6 @@ func TestImportNamesUnknownSettingsInTheReadersWords(t *testing.T) {
 				t.Errorf("%q names %q", l, bad)
 			}
 		}
-	}
-}
-
-// R15-6: one nested key, in the words of the place and of what holds it (as Settings › Database names it for a stored
-// dashboard; the import no longer keeps such a setting: TestImportNamesUnknownSettingsInTheReadersWords).
-func TestUnknownNestedSettingIsNamedInTheReadersWords(t *testing.T) {
-	d := configdoc.Obj{"id": "d", "name": "Home", "tabs": []any{configdoc.Obj{
-		"id": "t", "name": "Main", "root": configdoc.Obj{"children": []any{configdoc.Obj{
-			"kind": "tile", "id": "c", "name": "C", "statusCheck": configdoc.Obj{"enabled": true, "foo": 1},
-		}}},
-	}}}
-	fs := configdoc.UnknownFields(d)
-	want := `"foo" (tab "Main", tile "C", its status check)`
-	if len(fs) != 1 || fs[0].Where != want {
-		t.Fatalf("got %+v, want %s", fs, want)
 	}
 }
 
