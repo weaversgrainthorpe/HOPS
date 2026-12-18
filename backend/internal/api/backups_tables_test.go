@@ -1180,7 +1180,7 @@ func TestBackupsTablesTempFilesLeftAreSaidOnThePageAndAsANotice(t *testing.T) {
 	if err := r.backups.SweepBackupTemps(); err == nil {
 		t.Fatal("setup: the sweep removed the stuck folder")
 	}
-	const lead = "HOPS couldn't remove the temporary files an interrupted backup, upload or download left in its backups folder"
+	const lead = "HOPS couldn't remove the temporary files left in its backups folder by an interrupted backup, upload or download"
 	var onPage bool
 	for _, p := range listOf(backupsListed(t, h, session), "problems") {
 		onPage = onPage || (p["kind"] == dbcheck.ProblemTempFilesLeft && strings.HasPrefix(fmt_(p["reason"]), lead))

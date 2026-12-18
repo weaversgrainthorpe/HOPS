@@ -50,8 +50,8 @@ func TestAPictureTempTheSweepCantRemoveIsAFact(t *testing.T) {
 		t.Fatal("the sweep said nothing about a file it couldn't remove")
 	}
 	left := f.s.Facts().TempsLeft
-	if left == nil || left.Why != "HOPS couldn't remove the temporary files a picture being added when HOPS stopped left in "+
-		"its pictures folder (HOPS isn't allowed to use a file in its data folder). They take room but change nothing; HOPS "+
+	if left == nil || left.Why != "HOPS couldn't remove the temporary files left in its pictures folder by a "+
+		"picture HOPS was adding when it stopped (HOPS isn't allowed to use a file in its data folder). They take room but change nothing; HOPS "+
 		"tries again when it next starts. If this stays, "+plainerr.DataFolderCheck {
 		t.Fatalf("the fact: %+v", left)
 	}
@@ -78,8 +78,8 @@ func TestTempsTheSweepCantRemoveInTwoFoldersAreBothSaid(t *testing.T) {
 		t.Fatal("the sweep said nothing")
 	}
 	left := f.s.Facts().TempsLeft
-	if left == nil || !strings.Contains(left.Why, "an interrupted backup, upload or download left in its backups folder") ||
-		!strings.Contains(left.Why, "a picture being added when HOPS stopped left in its pictures folder") {
+	if left == nil || !strings.Contains(left.Why, "left in its backups folder by an interrupted backup, upload or download, and ") ||
+		!strings.Contains(left.Why, "in its pictures folder by a picture HOPS was adding when it stopped (") {
 		t.Fatalf("the fact: %+v", left)
 	}
 }

@@ -57,8 +57,8 @@ func TestARestoreJournalTempTheSweepCantRemoveIsAFact(t *testing.T) {
 		t.Fatal("the sweep said nothing about a file it couldn't remove")
 	}
 	left := f.s.Facts().TempsLeft
-	if left == nil || left.Why != "HOPS couldn't remove the temporary files an interrupted restore left in "+
-		"its data folder (HOPS isn't allowed to use a file in its data folder). They take room but change nothing; HOPS "+
+	if left == nil || left.Why != "HOPS couldn't remove the temporary files left in its data folder by an "+
+		"interrupted restore (HOPS isn't allowed to use a file in its data folder). They take room but change nothing; HOPS "+
 		"tries again when it next starts. If this stays, "+plainerr.DataFolderCheck {
 		t.Fatalf("the fact: %+v", left)
 	}

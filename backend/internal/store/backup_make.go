@@ -624,10 +624,11 @@ func (s *BackupService) SweepBackupTemps() error {
 	return err
 }
 
-// tempsLeft says, for each folder the start sweeps, what leaves HOPS's temporary files there and where that is.
+// tempsLeft says, for each folder the start sweeps, what leaves HOPS's temporary files there and where that is: said
+// as "left in its <where> by <what>", each folder's part reading on its own (Task 4.3).
 var tempsLeft = map[string]struct{ what, where string }{
 	BackupsFolder:  {"an interrupted backup, upload or download", "backups folder"},
-	newPicturesDir: {"a picture being added when HOPS stopped", "pictures folder"},
+	newPicturesDir: {"a picture HOPS was adding when it stopped", "pictures folder"},
 	"":             {"an interrupted restore", "data folder"},
 }
 
@@ -646,9 +647,14 @@ func tempsLeftWords(backups, pictures, restore error) string {
 		if cause == nil {
 			cause = f.err
 		}
-		said = append(said, tempsLeft[f.folder].what+" left in its "+tempsLeft[f.folder].where)
+		said = append(said, "in its "+tempsLeft[f.folder].where+" by "+tempsLeft[f.folder].what)
 	}
-	return "HOPS couldn't remove the temporary files " + andList(said) + " (" + plainerr.Reason(cause) + "). " +
+	// Each folder's part holds commas of its own ("a backup, upload or download"), so the last part follows ", and ".
+	parts := said[0]
+	if n := len(said); n > 1 {
+		parts = strings.Join(said[:n-1], ", ") + ", and " + said[n-1]
+	}
+	return "HOPS couldn't remove the temporary files left " + parts + " (" + plainerr.Reason(cause) + "). " +
 		"They take room but change nothing; HOPS tries again when it next starts. If this stays, " + plainerr.DataFolderCheck
 }
 
@@ -670,7 +676,7 @@ func (s *BackupService) sweepRestoreStaging() error {
 	}
 	var removeErr error
 	if len(failed) > 0 {
-		removeErr = failure("couldn't remove the temporary files an interrupted restore left in the data folder. They take "+
+		removeErr = failure("couldn't remove the temporary files left in the data folder by an interrupted restore. They take "+
 			"room but change nothing; HOPS tries again when it next starts",
 			"removing temporary files ("+strings.Join(failed, ", ")+")", errors.Join(errs...))
 	}
@@ -702,7 +708,7 @@ func (s *BackupService) sweepFolderTemps(dir, folder string, dirs bool) error {
 		}
 	}
 	if len(failed) > 0 {
-		return failure("couldn't remove the temporary files "+left.what+" left in the "+left.where+". They take room but "+
+		return failure("couldn't remove the temporary files left in the "+left.where+" by "+left.what+". They take room but "+
 			"change nothing; HOPS tries again when it next starts",
 			"removing temporary files ("+strings.Join(failed, ", ")+")", errors.Join(errs...))
 	}
