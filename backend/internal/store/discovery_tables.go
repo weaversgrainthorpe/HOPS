@@ -335,7 +335,7 @@ func scanFileEntriesTable() Table {
 		choice("fetch_failure", "TEXT", FetchFailures),
 		choice("no_answer", "TEXT", NoAnswerCauses),
 		notEmpty("name", "TEXT"),         // behind your proxy: the name that forwards to it
-		notEmpty("link", "TEXT"),         // shares a result: that result's address (or the address it is a copy of)
+		notEmpty("link", "TEXT"),         // shares a result: that result's address (only same-page: a copy never has one)
 		notEmpty("no_site_name", "TEXT"), // its name gave no site, so HOPS checked this address instead
 	},
 		Checks: []Check{

@@ -465,7 +465,8 @@ function notHopsText(c: DataCounts): string {
 	const n = c.notHopsFiles ?? 0;
 	if (n === 0) return '';
 	const listed = namedList(n, c.notHopsNames);
-	const it = n === 1 ? "HOPS doesn't use it and leaves it where it is" : "HOPS doesn't use them and leaves them where they are";
+	// Worth knowing, never a problem: it says there is nothing to do (R29), as the detectors' line does.
+	const it = n === 1 ? "HOPS doesn't use it and leaves it where it is. Nothing to do" : "HOPS doesn't use them and leaves them where they are. Nothing to do";
 	return `. HOPS's pictures folder also holds ${count(n, "file HOPS didn't make", "files HOPS didn't make")}${listed}; ${it}`;
 }
 

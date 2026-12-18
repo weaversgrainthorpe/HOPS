@@ -109,10 +109,10 @@ describe('databaseCheck parts', () => {
     const one = data({ notHopsFiles: 1, notHopsNames: ['holiday.jpg'] });
     expect(one?.tone).toBe('ok');
     expect(one?.text).toBe(
-      '1 dashboard, 2 tabs, 1 folder, 3 tiles, 1 of them a note, 1 icon or picture in use, no problems. HOPS\'s pictures folder also holds 1 file HOPS didn\'t make ("holiday.jpg"); HOPS doesn\'t use it and leaves it where it is'
+      '1 dashboard, 2 tabs, 1 folder, 3 tiles, 1 of them a note, 1 icon or picture in use, no problems. HOPS\'s pictures folder also holds 1 file HOPS didn\'t make ("holiday.jpg"); HOPS doesn\'t use it and leaves it where it is. Nothing to do'
     );
     expect(data({ notHopsFiles: 12, notHopsNames: ['a.jpg', 'b.jpg'] })?.text).toContain(
-      'also holds 12 files HOPS didn\'t make ("a.jpg", "b.jpg" and 10 more); HOPS doesn\'t use them and leaves them where they are'
+      'also holds 12 files HOPS didn\'t make ("a.jpg", "b.jpg" and 10 more); HOPS doesn\'t use them and leaves them where they are. Nothing to do'
     );
     expect(data({})?.text).not.toContain('pictures folder');
     expect(data({ notHopsFiles: 'x' })?.text).not.toContain('pictures folder');
@@ -146,7 +146,7 @@ describe('databaseCheck parts', () => {
       'no problems. 1 built-in detector you switched off isn\'t in this release of HOPS, so it does nothing. Nothing to do'
     );
     const both = data({ notHopsFiles: 1, notHopsNames: ['holiday.jpg'], oldDetectorsOn: 1, oldDetectorsOnNames: ['Old App'], oldDetectorsOff: 1 })?.text ?? '';
-    expect(both).toContain('leaves it where it is. Your copy of 1 built-in detector');
+    expect(both).toContain('leaves it where it is. Nothing to do. Your copy of 1 built-in detector');
     expect(both).toContain('Settings › Discovery › Detectors. 1 built-in detector you switched off');
     expect(data({})?.text).not.toContain('detector');
     expect(data({ oldDetectorsOn: 'x', oldDetectorsOff: -1 })?.text).not.toContain('detector');
