@@ -531,7 +531,8 @@ func TestReconnectsAfterTheServerComesBack(t *testing.T) {
 	eventually(t, "failing", func() bool { return s.Status().Failing() })
 	st := s.Status()
 	if st.Reason != "nothing is listening at that address" || st.Waiting != 2 ||
-		st.Detail != fmt.Sprintf("Couldn't connect to 127.0.0.1:%d: nothing is listening at that address.", port) {
+		st.Detail != fmt.Sprintf("Couldn't connect to 127.0.0.1:%d: nothing is listening at that address. Check that your "+
+			"syslog server is running and takes TCP on port %d, then click Send a test line on Settings › Global settings.", port, port) {
 		t.Fatalf("failing status %+v", st)
 	}
 
@@ -661,7 +662,8 @@ func TestTestLineResultMessages(t *testing.T) {
 	port := portOf(l.Addr())
 	l.Close()
 	res := SendTest(ctx, Config{Host: "127.0.0.1", Port: port, Protocol: ProtoTCP}, "box")
-	if want := fmt.Sprintf("Couldn't connect to 127.0.0.1:%d: nothing is listening at that address.", port); res.OK || res.Text != want {
+	if want := fmt.Sprintf("Couldn't connect to 127.0.0.1:%d: nothing is listening at that address. Check that your "+
+		"syslog server is running and takes TCP on port %d, then click Send a test line on Settings › Global settings.", port, port); res.OK || res.Text != want {
 		t.Fatalf("refused: %+v, want %q", res, want)
 	}
 	// TCP: listening.

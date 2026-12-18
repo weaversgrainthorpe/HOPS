@@ -18,11 +18,18 @@ func TestSyslogWords_AreTheSharedPhrases(t *testing.T) {
 		reason, describe string
 	}{
 		{fmt.Errorf("dial: %w", syscall.ECONNREFUSED), "nothing is listening at that address",
-			"Couldn't connect to 192.168.1.5:514: nothing is listening at that address."},
+			"Couldn't connect to 192.168.1.5:514: nothing is listening at that address. Check that your syslog server is running " +
+				"and takes TCP on port 514, then click Send a test line on Settings › Global settings."},
 		{fmt.Errorf("dial: %w", syscall.EHOSTUNREACH), "HOPS can't reach that address from the computer it runs on",
-			"Couldn't connect to 192.168.1.5:514: HOPS can't reach that address from the computer it runs on."},
+			"Couldn't connect to 192.168.1.5:514: HOPS can't reach that address from the computer it runs on. Check that the " +
+				"computer at that address is switched on and connected, then click Send a test line on Settings › Global settings."},
 		{fmt.Errorf("dial: %w", syscall.ENETUNREACH), "HOPS can't reach that address from the computer it runs on", ""},
-		{fmt.Errorf("read: %w", syscall.ECONNRESET), "the server cut the connection off before it answered", ""},
+		{fmt.Errorf("read: %w", syscall.ECONNRESET), "the server cut the connection off before it answered",
+			"Couldn't connect to 192.168.1.5:514: the server cut the connection off before it answered. Check that your syslog " +
+				"server takes TCP on port 514, then click Send a test line on Settings › Global settings."},
+		{&writeError{fmt.Errorf("write: %w", syscall.EPIPE)}, "the server cut the connection off before it answered",
+			"Connected to 192.168.1.5:514, but sending failed: the server cut the connection off before it answered. Check " +
+				"that your syslog server is running and takes TCP on port 514, then click Send a test line on Settings › Global settings."},
 		{&net.DNSError{Err: "no such host", Name: "x.example", IsNotFound: true}, "the name couldn't be found", ""},
 	} {
 		if got := Reason(k.err); got != k.reason {

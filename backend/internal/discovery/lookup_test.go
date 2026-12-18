@@ -129,7 +129,7 @@ func TestLookup_UnreachableIsNotEmpty(t *testing.T) {
 	addr := l.Addr().String()
 	l.Close()
 	r = lookupOf(t, "http://"+addr+"/", LookupDeps{})
-	if r.Reached || r.Error != "nothing is listening at that address" || r.Name != "" || r.NameSource != "" {
+	if r.Reached || r.Error != "nothing is listening at that address; check that the service is running, and the port in the address" || r.Name != "" || r.NameSource != "" {
 		t.Errorf("closed port: %+v, want not reached, the reason in words and no suggestion", r)
 	}
 }
@@ -315,7 +315,8 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	// A hang-up reaches the client as EOF ("…without an answer") or, when the close
 	// races the request write, as a reset ("the server cut the connection off before it answered"): both
 	// are true words for it, so either is right (it was ~1 in 30 the reset).
-	if r.Reached || (r.Error != "the server closed the connection without an answer" && r.Error != "the server cut the connection off before it answered") {
+	if r.Reached || (r.Error != "the server closed the connection without an answer; check the port in the address" &&
+		r.Error != "the server cut the connection off before it answered; check that the service is running") {
 		t.Errorf("hang-up: %+v", r)
 	}
 	// When the close lands while the request is still being written, it is a
@@ -340,7 +341,7 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	plain := httptest.NewServer(page(200, "<title>x</title>"))
 	defer plain.Close()
 	r = lookupOf(t, strings.Replace(plain.URL, "http://", "https://", 1), LookupDeps{})
-	if r.Reached || r.Error != "it answers plain http://, not https://" {
+	if r.Reached || r.Error != "it answers plain http://, not https://; start the address with http://" {
 		t.Errorf("https to http: %+v", r)
 	}
 	// A TLS server that refuses the handshake (it asks for a client certificate HOPS never sends).
@@ -349,7 +350,7 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	strict.StartTLS()
 	defer strict.Close()
 	r = lookupOf(t, strict.URL, LookupDeps{})
-	if r.Reached || r.Error != "the secure (https) connection could not be set up" {
+	if r.Reached || r.Error != "the secure (https) connection could not be set up; check whether the address should start with http:// or https://" {
 		t.Errorf("tls: %+v", r)
 	}
 	for _, c := range []struct {
@@ -412,6 +413,24 @@ func TestEveryNoAnswerCauseIsLookUpsWordsToo(t *testing.T) {
 	}
 	if _, ok := NoAnswerWords("gremlins"); ok {
 		t.Error("an unknown cause was known")
+	}
+}
+
+// Task 4.3 (R29): Look up says the cause, then what to check (the scan's rows and a picture's address keep the cause
+// alone: each says what to do in its own place). A cause whose words already say it all has none.
+func TestLookUpSaysWhatToCheckAfterTheCause(t *testing.T) {
+	alone := map[string]bool{scanfacts.NoAnswerNameOutside: true, scanfacts.NoAnswerOther: true}
+	for _, cause := range scanfacts.NoAnswerCauses {
+		if next := NoAnswerNext(cause); (next == "") != alone[cause] {
+			t.Errorf("%s: what to check %q", cause, next)
+		}
+	}
+	refused := fmt.Errorf("dial: %w", syscall.ECONNREFUSED)
+	if got := lookupFailWords(refused); got != plainerr.NetNothingListening+"; check that the service is running, and the port in the address" {
+		t.Errorf("refused: %q", got)
+	}
+	if got := lookupFailWords(errors.New("net/http: some internal thing")); got != "the server did not answer properly" {
+		t.Errorf("unknown: %q", got)
 	}
 }
 

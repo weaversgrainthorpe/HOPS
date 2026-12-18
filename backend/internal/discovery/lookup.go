@@ -246,7 +246,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	client := lookupClient(deps.Lookup)
 	snap, final, err := lookupFetch(ctx, client, u.String(), LookupMaxBody)
 	if err != nil {
-		res.Error = lookupErrorText(err)
+		res.Error = lookupFailWords(err)
 		slog.Info("address lookup: not reached", "component", "discovery", "host", res.Host, "error", err)
 		return res, ""
 	}
@@ -583,6 +583,47 @@ func lookupErrorText(err error) string {
 	}
 	w, _ := NoAnswerWords(noAnswerCause(err))
 	return w
+}
+
+// lookupFailWords is Look up's reason for an address it couldn't reach: the cause's words, then what to check about
+// it (NoAnswerNext; Task 4.3, R29), when there is anything.
+func lookupFailWords(err error) string {
+	w := lookupErrorText(err)
+	var said lookupSaid
+	if errors.As(err, &said) {
+		return w
+	}
+	if next := NoAnswerNext(noAnswerCause(err)); next != "" {
+		return w + "; " + next
+	}
+	return w
+}
+
+// NoAnswerNext is what to check after a no-answer cause's words (NoAnswerWords), in Look up's words: about the
+// address typed or the service at it. "" when the words already say it all: a name HOPS chose not to open, or a
+// cause it can't name.
+func NoAnswerNext(cause string) string {
+	switch cause {
+	case scanfacts.NoAnswerBadPort:
+		return "use the address of its web page"
+	case scanfacts.NoAnswerTimeout, scanfacts.NoAnswerClosed:
+		return "check that the service is running"
+	case scanfacts.NoAnswerNameNotFound:
+		return "check the name in the address"
+	case scanfacts.NoAnswerBlocked:
+		return "use the service's own address"
+	case scanfacts.NoAnswerRefused:
+		return "check that the service is running, and the port in the address"
+	case scanfacts.NoAnswerUnreachable:
+		return "check that the computer at that address is switched on and connected"
+	case scanfacts.NoAnswerClosedNoAnswer:
+		return "check the port in the address"
+	case scanfacts.NoAnswerPlainHTTP:
+		return "start the address with http://"
+	case scanfacts.NoAnswerTLS:
+		return "check whether the address should start with http:// or https://"
+	}
+	return ""
 }
 
 // noAnswerCause is why a fetch got no answer, as its kind (scanfacts.NoAnswerCauses): what a scan writes into

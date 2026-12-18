@@ -348,8 +348,12 @@ func Describe(c Config, err error) string {
 			target, certNames(hostErr.Certificate), c.host())
 	case reason == "its certificate isn't trusted":
 		return fmt.Sprintf("Connected to %s, but HOPS doesn't trust its certificate: it isn't signed by anyone this computer trusts. Paste the server's certificate in Server certificate to trust it.", target)
+	case reason == "its certificate has expired or isn't valid yet":
+		return fmt.Sprintf("Connected to %s, but %s. Renew your syslog server's certificate (or check the clock of the "+
+			"computer HOPS runs on), %s", target, reason, testAgain)
 	case strings.HasPrefix(reason, "its certificate"):
-		return fmt.Sprintf("Connected to %s, but %s.", target, reason)
+		return fmt.Sprintf("Connected to %s, but %s. Paste the server's certificate in Server certificate to trust it, %s",
+			target, reason, testAgain)
 	case reason == "it didn't answer in TLS":
 		return fmt.Sprintf("Connected to %s, but it didn't answer in TLS. Is that port plain TCP? Choose TCP, or the server's TLS port (usually 6514).", target)
 	case errors.As(err, &he):
@@ -359,13 +363,37 @@ func Describe(c Config, err error) string {
 		return fmt.Sprintf("Connected to %s, but sending failed: %s. Check that the server is running, then click Send a "+
 			"test line on Settings › Global settings. %s.", target, reason, plainerr.LogsHaveReason)
 	case errors.As(err, &we):
-		return fmt.Sprintf("Connected to %s, but sending failed: %s.", target, reason)
+		return fmt.Sprintf("Connected to %s, but sending failed: %s. Check that your syslog server is running and takes %s "+
+			"on port %d, %s", target, reason, protoName(c), c.Port, testAgain)
 	case reason == reasonUnknown:
 		return fmt.Sprintf("Couldn't connect to %s. Check that Server and Port are your syslog server's, then click Send a test "+
 			"line on Settings › Global settings. %s.", target, plainerr.LogsHaveReason)
 	}
-	return fmt.Sprintf("Couldn't connect to %s: %s.", target, reason)
+	// A cause with a plain phrase: what to check for it, then the test line (Task 4.3, R29: the cause alone said nothing
+	// about what to do).
+	next := ""
+	switch {
+	case errors.Is(err, syscall.ECONNREFUSED):
+		next = fmt.Sprintf("Check that your syslog server is running and takes %s on port %d, %s", protoName(c), c.Port, testAgain)
+	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+		next = "Check that the computer at that address is switched on and connected, " + testAgain
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
+		next = fmt.Sprintf("Check that your syslog server takes %s on port %d, %s", protoName(c), c.Port, testAgain)
+	case reason == "no answer within 5 seconds":
+		next = fmt.Sprintf("Check that your syslog server is running and that nothing, such as a firewall, blocks port %d, %s",
+			c.Port, testAgain)
+	}
+	if next == "" {
+		return fmt.Sprintf("Couldn't connect to %s: %s.", target, reason)
+	}
+	return fmt.Sprintf("Couldn't connect to %s: %s. %s", target, reason, next)
 }
+
+// testAgain ends what to do about a failed connection: try again with the test line, where it is.
+const testAgain = "then click Send a test line on Settings › Global settings."
+
+// protoName is the protocol as Settings › Global settings names it (UDP, TCP, TLS).
+func protoName(c Config) string { return strings.ToUpper(c.Protocol) }
 
 func certNames(c *x509.Certificate) string {
 	if c == nil {
