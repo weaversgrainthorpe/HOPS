@@ -743,8 +743,8 @@ restore the copy taken before the upgrade (step 3 below). To go back:
 
 Changes made under 3.2 are not carried back. Don't restore this backup from
 the 3.2 Backups page: 3.2 would simply convert it again on its next start.
-An export made by 3.2 can't be imported into 3.1; 3.1 refuses it as coming
-from a newer HOPS.
+An export made by 3.2 can't be imported into 3.1: 3.1 says *Could not
+detect the file format* and changes nothing.
 
 ### Upgrading from 2.x
 
@@ -844,6 +844,13 @@ the 3.x Backups page: 3.x would simply convert it again on its next start.
 
 ## Backup & restore
 
+> HOPS's database is HOPS's own. Don't change it with other tools (such as DB Browser for SQLite or the sqlite3 command): it can break your setup in ways HOPS can't always repair.
+
+To keep a copy of your data, use HOPS's own backups (below) or a copy of the
+whole data folder made while HOPS is stopped ([Manual backup](#manual-backup)).
+To put one back, restore it on **Settings › Backups**, or by hand as
+[Database problems](#database-problems) shows when HOPS can't start.
+
 ### Automatic backups
 
 HOPS backs up its database by itself: when it starts, before every save,
@@ -883,7 +890,7 @@ Upgrading from 3.0 or 3.1, which had 3 backup settings: the number
 becomes what the old install actually kept, its *Always keep the newest*
 (10 unless you changed it), no more than its *Never keep more than*. If
 *Also keep every backup newer than* was on, keeping by age has gone, and
-the upgrade's list of changes (in its notice, under **Show the list**)
+the upgrade's report (in its notice, under **Show the report**)
 says so; it names the number either way. The first automatic clean-up
 waits a day after the upgrade, and until then the list also says until
 when, and how many backups that aren't pinned it would delete.
@@ -899,9 +906,10 @@ On **Settings › Backups** you can:
 - **Download** a backup: a `.zip` holding the database, the uploaded
   images it uses, and a manifest with each file's SHA-256. Keep a copy
   somewhere other than the HOPS machine.
-- **Add a backup from a file**: a HOPS backup `.zip` (or an older plain
-  `.db`, accepted with a warning). It is checked and listed as `…_uploaded`,
-  pinned; it is not restored until you click the circular-arrow button
+- **Add a backup from a file**: a HOPS backup `.zip`, or a backup file from
+  HOPS's `backups` folder (`.db.gz`, or an older plain `.db`; both accepted
+  with a warning that they hold no pictures). It is checked and listed as
+  *Added from a file* (`…_uploaded` in its file name), pinned; it is not restored until you click the circular-arrow button
   (**Restore**) on its row. Any password
   inside it is dropped.
 - **Restore** a backup. The Restore dialog asks for a new admin password

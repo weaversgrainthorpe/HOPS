@@ -77,7 +77,7 @@ describe('HelpModal', () => {
       'when it starts',
       'before each change is saved',
       'before you install a new version, restore a backup or use Factory reset.',
-      "A backup's Restore button (the circular arrow) puts everything back as it was then. It asks you for a new admin password, since backups never hold one.",
+      "A backup's Restore button (the circular arrow) puts your dashboards and settings back as they were then, with the icons and backgrounds they used; the list of backups and their pins stay as they are. It asks you for a new admin password, since backups never hold one.",
       // Round 29: the one report after a restore (or an upgrade), with Download.
       "Afterwards, one notice says what the restore did: Show the report lists anything to look at, such as a tile whose picture wasn't in the backup (it shows the plain icon), and Download saves the report. An upgrade to a new version gives one report the same way.",
       'Before a big change, pin the newest backup (the pin on its row) to keep it until you delete it.'

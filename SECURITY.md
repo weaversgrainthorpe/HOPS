@@ -68,13 +68,19 @@ What protects the admin side:
   HOPS stores a session only as a SHA-256 hash of the cookie's random
   token, so the database holds nothing a browser could sign in with.
 - **Backups.** A backup holds your dashboards, settings, and Discovery's
-  detectors and latest scan or file check. It never holds the admin
-  password, not even scrambled, or a sign-in: restoring one asks for a new
-  password. It isn't encrypted: keep a downloaded backup somewhere private.
-  Every backup, download, upload and restore leaves out the sessions and
-  HOPS's own secret keys (they are made again on first use), and a backup
-  that can't be cleaned of them fails and says so. Restoring a backup signs
-  everyone out.
+  detectors and latest scan or file check. It holds nothing that can sign
+  in to HOPS: never the admin password, not even scrambled, a sign-in, or
+  HOPS's own secret keys (they are made again on first use). Restoring one
+  asks for a new password and signs everyone out. Every backup, download,
+  upload and restore leaves out the sessions and those keys, and a backup
+  that can't be cleaned of them fails and says so. Signing in to HOPS
+  happens only through HOPS itself. A backup does keep your tiles'
+  addresses as you typed them, with any password or key for another app in
+  one (a `user:password@` part, or a part such as `?apikey=`), so a restore
+  puts your tiles back exactly; it isn't encrypted, so keep a downloaded
+  backup somewhere private. An import is different: it drops any password
+  or key from every address it brings in, and its result lists each tile
+  and picture this happened to.
   Upgrading to 3.2 signs everyone out once and renews those keys, so
   sign-ins kept in backups made by older versions can't be used.
 - **CSRF protection.** Every change (POST, PUT, PATCH, DELETE) must carry a
@@ -88,8 +94,8 @@ What protects the browser:
 
 - **Content Security Policy.** HOPS's pages run only HOPS's own scripts: no
   inline scripts except its own start-up script, allowed by its exact hash, and no
-  `eval`. Pages can only fetch from HOPS itself (and the Iconify icon
-  service, for icons outside the offline set). Other sites can't frame HOPS.
+  `eval`. Pages can only fetch from HOPS itself: every icon, picture, font
+  and script is HOPS's own. Other sites can't frame HOPS.
 - **Uploaded files are sandboxed.** Uploaded icons and backgrounds,
   including SVG files, are served with a policy that stops them running
   scripts.

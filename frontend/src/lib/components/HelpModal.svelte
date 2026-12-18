@@ -591,7 +591,7 @@
                 </ul>
                 <p>On Settings › Backups:</p>
                 <ul>
-                  <li>A backup's <strong>Restore</strong> button (the circular arrow) puts everything back as it was then. It asks you for a new admin password, since backups never hold one.</li>
+                  <li>A backup's <strong>Restore</strong> button (the circular arrow) puts your dashboards and settings back as they were then, with the icons and backgrounds they used; the list of backups and their pins stay as they are. It asks you for a new admin password, since backups never hold one.</li>
                   <li>Afterwards, one notice says what the restore did: <strong>Show the report</strong> lists anything to look at, such as a tile whose picture wasn't in the backup (it shows the plain icon), and <strong>Download</strong> saves the report. An upgrade to a new version gives one report the same way.</li>
                   <li>Before a big change, pin the newest backup (the pin on its row) to keep it until you delete it.</li>
                 </ul>

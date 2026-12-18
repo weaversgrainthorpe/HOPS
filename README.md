@@ -285,6 +285,11 @@ On any system, a `?` or `#` in the data folder's path is fine.
 Then open `http://<your-server>:8080` and sign in with the password `admin`.
 HOPS makes you choose a new password straight away.
 
+> HOPS's database is HOPS's own. Don't change it with other tools (such as DB Browser for SQLite or the sqlite3 command): it can break your setup in ways HOPS can't always repair.
+
+Make every change in HOPS itself, and keep copies with **Settings ›
+Backups** (see [Backup & restore](DEPLOY.md#backup--restore)).
+
 ### Platforms
 
 | You have | Download |
@@ -455,8 +460,13 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   added or skipped, so you can take only part of a file. Settings HOPS doesn't
   know are listed, before and after. From Homer, Dashy and Heimdall,
   the result lists everything that wasn't brought in
-- **Backups**: create, download, upload, restore and clean up, with
-  retention rules. A failed backup shows a warning until one succeeds
+- **Backups**: create, download, add from a file, restore and clean up.
+  HOPS keeps every backup you pin, plus your newest **Number of backups
+  kept** others. A failed backup shows a warning until one succeeds
+- **Database**: **Check database** checks HOPS's database, your saved
+  dashboards and pictures, and every backup, and says what to do about
+  anything it finds; it never changes anything. **Removed pictures** lists
+  the pictures from other sites HOPS couldn't copy in
 - **Global settings**: every server setting, grouped, each with its default.
   Turn off **Show the edit and Settings buttons to visitors** for a
   tidier bar for people who only view; go to `/settings` on your HOPS

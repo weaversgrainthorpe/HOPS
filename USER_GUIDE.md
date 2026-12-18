@@ -1979,6 +1979,14 @@ sees it, and nothing is stored until you click **Save**.
   stays open. A banner says so; sign in, open that dashboard and click Edit
   to get them back, or click **Discard** in the banner.
 - HOPS takes a backup before every save (see [Backups](#backups)).
+- **Settings another choice hides.** A save keeps only what shows. A
+  setting that another of your choices hides is left out when you save:
+  for example a note's pin once the note isn't a pinned note, a header's own
+  title text while the header shows the dashboard's name, or a tile's status
+  check settings while its status check is off. Until you save, choosing
+  the first option again (or **Undo**) brings it back. After the save, the
+  message lists what was left out (*Saved. HOPS left out settings that other
+  choices hide, so they no longer apply: …*).
 - **Settings HOPS doesn't know.** HOPS keeps only the settings it knows,
   so a dashboard never holds one it doesn't. If a save sends one (from a
   page left open across an upgrade, say), nothing is saved and the message
@@ -2299,7 +2307,10 @@ Icons**.
 - **Upload backgrounds** (the same button as **Upload icons**) adds one or
   several backgrounds into **Uploads**, with the same size limit and checks as
   the gallery's Upload. To move one to another category, click its
-  **Edit…**. A file that can't be added says why.
+  **Edit…**. A file that can't be added says why. HOPS keeps each picture
+  once: one that is already in your backgrounds isn't added again, and the
+  message names the one HOPS used (*This picture is already in Settings ›
+  Backgrounds as "Lake"; HOPS used that one*). Icons work the same way.
 - **The bigger background.** Point at, Tab to or tap a background's thumbnail to
   see it large (about 320 pixels wide, in its own proportions) with its
   name, its background size and its file size. **Escape** closes it.
@@ -2351,9 +2362,6 @@ Global settings › Look & motion**, or per dashboard in **Dashboard ›
 Settings**). At most 4 folders animate at once, the ones taking up most
 of the screen. On a device that asks for reduced motion, slideshows show
 their first background, still.
-
-A folder from HOPS 2 may have a *colour background*. The dialog offers
-**Use as folder colour** to move it to the folder colour.
 
 ### A word of caution
 
@@ -3866,6 +3874,16 @@ something to list.
 If a backup ever fails, HOPS shows a warning in Settings until one
 succeeds.
 
+**HOPS's own temporary files.** While HOPS makes a backup, takes an upload
+or a download, adds a picture or applies a restore, it writes temporary
+files of its own in its backups folder, its pictures folder or its data
+folder, and removes them when it is done. One left behind (because HOPS
+stopped partway, say) is removed the next time HOPS starts; nothing else in
+those folders is touched. If HOPS can't remove one, a notice and **Settings ›
+Backups** say which folder it is in and what left it. It takes room but
+changes nothing, and HOPS tries again at the next start; if the notice stays,
+check that HOPS can use its data folder (**About HOPS** shows where it is).
+
 Each backup's file name in HOPS's own backups folder carries the time it was
 made, in UTC, with a *Z* after it: `hops-backup-2026-11-25_04-20-57Z_startup.db.gz`.
 A file you download from HOPS is named in the HOPS time zone instead, as
@@ -3877,6 +3895,12 @@ Backups list shows comes from the file itself, in the HOPS time zone.
 
 ### Checking the database
 
+> HOPS's database is HOPS's own. Don't change it with other tools (such as DB Browser for SQLite or the sqlite3 command): it can break your setup in ways HOPS can't always repair.
+
+Every change goes through HOPS itself (the dashboards, Settings and the
+other pages), which checks it before it is saved. To keep a copy, use
+**Settings › Backups**; to put one back, **Restore** it there.
+
 HOPS checks its own database when it starts and before every backup, in
 3 ways: that the file itself can be read, that its records still point
 at each other, and that your saved dashboards pass the same checks a save
@@ -3886,20 +3910,46 @@ says when it last checked, runs the full check now, which reads every page
 of the file and checks every backup file too. The line beside it says when the last check ran and which
 kind it was (when HOPS started, before a backup, after a save, or Check
 database), and when the last full check ran. After a save that fixes a
-problem, HOPS checks again at once, so its notice goes. A check never changes anything.
+problem, HOPS checks again at once, so its notice goes. A check never
+changes or deletes anything: what to do about each thing it finds is a
+button you click yourself, on the page it names.
 
 What you may see:
 
 - **No problems found**, with the date and time of the check.
+- **Things worth knowing**, in an information card: *Settings › Backups
+  lists things for you to look at*, for example a backup that has no file
+  (so it can't be restored), a file in the backups folder that isn't in the
+  list, a copy of the database HOPS set aside, or old files HOPS no longer
+  uses (and how many of them may be the only copy of one of your pictures).
+  None of them is a problem with your database. Each is listed on
+  **Settings › Backups** with what to do, and HOPS never deletes them by
+  itself.
 - **A list of problems** in your saved dashboards, each with where it is
-  (dashboard › tab › folder › tile, by name): for example 2 items with
-  the same internal name, an icon or background that is no longer
-  in HOPS, or a link tile with no address. A tile has **Locate** and
-  **Edit…**; a dashboard, tab or folder has **Locate**. An amber notice in
-  Settings says how many there are and when HOPS found them (*HOPS found 2
-  problems in your saved data on 9 Dec 2026, 10:15. HOPS changed nothing and
-  keeps making backups.*), with where to see them. When HOPS finds them as it starts after
-  an update or a restore, they are a line of that report instead.
+  (dashboard › tab › folder › tile, by name), what it does and what to do.
+  For example: a tile or folder that overlaps another, or a folder smaller
+  than its contents need (until it is put right, HOPS can't save a change
+  to that dashboard; the line says the change to make); an icon or
+  background that is no longer in HOPS (choose another); a link tile with no
+  address (give it one with **Edit…**, or delete it); or a picture whose
+  file has gone from HOPS's data folder. A problem that only a restore can
+  put right says which backup to restore. A tile has **Locate** and
+  **Edit…**; a dashboard, tab or folder has **Locate**. A few need nothing
+  from you, and say so: a size HOPS has stored for a folder or a note
+  inside a folder, which HOPS doesn't use and the next save removes, or a
+  temporary file HOPS left in its pictures folder when it stopped while
+  adding a picture, which it removes the next time it starts. Picture files
+  that nothing uses (HOPS couldn't delete them when they stopped being used)
+  are deleted with **Delete leftover pictures** on **Settings › Backups**. An
+  amber notice in Settings says how many problems there are and when HOPS
+  found them (*HOPS found 2 problems in your saved data on 9 Dec 2026, 10:15.
+  HOPS changed nothing and keeps making backups.*), with where to see them.
+  When HOPS finds them as it starts after an update or a restore, they are
+  a line of that report instead.
+- **A backup is damaged**, in a warning card: *HOPS's database is sound, but
+  1 backup is damaged and can't be restored*. It is marked in the list on
+  **Settings › Backups**: delete it there. HOPS never deletes a damaged
+  backup by itself.
 - **A red notice: HOPS's database is damaged.** HOPS keeps running, but it
   makes no new backups and deletes no old ones, so a damaged copy never
   pushes out a sound one. Restore a recent backup: on **Settings › Backups**,
@@ -3940,7 +3990,13 @@ part, with its own result: the database file (its size, and whether the
 whole file was read or only a quick check of it), HOPS's tables, the links
 between records, and your saved data (how many dashboards, tabs, folders
 and tiles it checked, how many of the tiles are notes, and how many
-different icons and pictures they show). After **Check database** a fifth
+different icons and pictures they show). That line also says, when there
+are any, the files in HOPS's pictures folder that HOPS didn't make (HOPS
+doesn't use them and leaves them where they are: nothing to do), and the
+detectors you kept of a built-in this release of HOPS doesn't have (your
+changed copy still applies to scans: if you no longer want it, click
+**Delete** on its row on **Settings › Discovery › Detectors**; one you
+switched off does nothing). After **Check database** a fifth
 line, **Backups**, says how many backup files it checked and how many are
 damaged (for example *23 checked, 1 damaged: it is marked in the list on
 Settings › Backups*). A part that couldn't run says why, and one that wasn't
@@ -4036,8 +4092,8 @@ your old install actually kept: **Number of backups kept** is your *Always
 keep the newest* (10 unless you changed it), no more than your *Never keep
 more than*. HOPS 3.2 doesn't keep backups by age, so if *Also keep every
 backup newer than* was on, older backups beyond that number will be deleted;
-pin any you want to keep. (Since 3.2, backups you pin don't count: see
-[Retention](#retention).) The upgrade's report (in its notice, under **Show
+pin any you want to keep. (Backups you pin don't count towards the number.)
+The upgrade's report (in its notice, under **Show
 the report**) says the 3 became one, the number, and that keeping by age
 has gone when it was on. That first clean-up
 waits a day after the upgrade, so you can raise the number, pin backups, or
@@ -4699,6 +4755,27 @@ it, across restarts.
   HOPS once, on that first start, or removed if HOPS can't copy them; a
   notice says how many and links to the list (see [Pictures HOPS
   removed](#pictures-hops-removed)).
+- **Each picture is kept once.** Icons or backgrounds of yours that were
+  the same picture become one, used everywhere the others were, and the
+  report names each place. Nothing you see changes.
+- **Your earlier Discovery scans are cleared.** HOPS keeps only your latest
+  scan or file check (see [Your latest scan](#your-latest-scan)). Your
+  detectors, and the tiles you added from scans, are unchanged. To see
+  what's on your network again, click **New scan** on **Settings ›
+  Discovery**.
+- **An old folder colour background becomes the folder's own colour**
+  (set under **Colour** in the folder dialog). A folder that had a colour
+  of its own as well keeps its own, and the old background is removed. The
+  report names each folder.
+- **Settings your old HOPS kept but never showed** (a value another choice
+  hid, such as the pin of a note that isn't a pinned note) are removed, as
+  a save removes them (see [Saving and drafts](#saving-and-drafts)).
+  The report names each one; nothing you see changes.
+- **Old files your old HOPS kept in its data folder** (its icons and
+  backgrounds folders, for example) are removed once HOPS has its own copy
+  of each picture. One it couldn't remove, or that may be the only copy of
+  a picture, is listed at the end of **Settings › Backups** under *Old
+  files HOPS no longer uses*, and the report says so.
 
 Before it changes anything, HOPS takes a **protected backup**, pinned in
 **Settings › Backups** as *Before the upgrade to 3.2.0*. It is never deleted
@@ -4721,7 +4798,7 @@ top of the Settings pages says so once HOPS is up.
 To go back to 3.1.0, restore that copy into 3.1.0 (steps in [Rolling back
 from 3.2 to 3.1.0](DEPLOY.md#rolling-back-from-32-to-310)). Changes made
 under 3.2 are not carried back. An export made by 3.2 can't be imported into
-3.1: 3.1 tells you it is from a newer HOPS. If you might go back, export
+3.1: 3.1 says *Could not detect the file format* and changes nothing. If you might go back, export
 from 3.1 first.
 
 ---
