@@ -300,6 +300,10 @@ func upgradeDetail(c Change) (string, bool) {
 	switch c.Kind {
 	case ChangeOldFileNotRemoved, ChangeCopyUnchecked, ChangeSpaceNotGivenBack, ChangeCopyNotRemoved, ChangeBackupNotCleaned:
 		return strings.Trim(textOf(c.Old)+": "+c.Cause, ": "), true
+	case ChangeSettingsAtDefault:
+		// The line's own counts (b4w B6): Old is only the mark that picks its words (another line names a setting), never
+		// a setting's old value, and New is a count, never a new value ("was true, now 2" read as both).
+		return fmt.Sprintf("%d at a default that hasn't changed, %d set by the admin and kept", c.Count, numberOf(c.New)), true
 	}
 	return "", false
 }

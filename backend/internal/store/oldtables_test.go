@@ -313,6 +313,35 @@ func TestSettingsKeptLineCountsOnlySettingsLeftAsTheyWere(t *testing.T) {
 	}
 }
 
+// The settings line's technical side in HOPS's log is its own facts (b4w B6, a dev upgrade on 2026-12-18): the line
+// "Settings: no other changes. Nothing to do" was logged with detail="was true, now 2", the line's "other lines name
+// settings" mark and its count of kept settings read as a setting's old and new value. Released 3.1.0 data, with its
+// own seeds (status checks on, Number of backups kept 10, keep days 0) and 2 settings the admin had changed.
+func TestSettingsLineDetailIsItsOwnFacts(t *testing.T) {
+	db := oldDB(t, "v3.1.0", adminRow, `UPDATE app_settings SET value = '7' WHERE key = 'status.check_timeout_seconds';
+UPDATE app_settings SET value = '3' WHERE key = 'status.check_interval_minutes'`)
+	out := mustUpgradeOld(t, db, OldHOPS3)
+	c := changesOf(out, ChangeSettingsAtDefault)
+	if len(c) != 1 {
+		t.Fatalf("settings lines: %+v", c)
+	}
+	want := fmt.Sprintf("%d at a default that hasn't changed, 2 set by the admin and kept", c[0].Count)
+	if d := c[0].Detail(); d != want {
+		t.Errorf("the settings line's detail %q, want %q", d, want)
+	}
+	// The mark the upgrade sets later (markOtherSettingLines) is words only: the detail stays the line's facts.
+	marked := markOtherSettingLines([]Change{c[0], {Kind: ChangeBackupNumber}})[0]
+	if d := marked.Detail(); d != want || marked.Words() != "Settings: no other changes. Nothing to do" {
+		t.Errorf("marked: %q, detail %q", marked.Words(), d)
+	}
+	// No other line's detail says "was true" or "was false": a yes/no mark is never read as a value.
+	for _, ch := range out.Changes {
+		if d := ch.Detail(); strings.Contains(d, "was true") || strings.Contains(d, "was false") {
+			t.Errorf("%s: detail %q", ch.Kind, d)
+		}
+	}
+}
+
 // A value HOPS can't use is never kept quietly: a number outside today's limits is brought inside them, an
 // unreadable value and a setting HOPS doesn't know are dropped, each listed; the log level is kept in small letters.
 func TestOldSettingsOutOfRangeUnreadableAndUnknown(t *testing.T) {
