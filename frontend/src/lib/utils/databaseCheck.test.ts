@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords, checkView, uncheckedList } from './databaseCheck';
+import { parseCheckStatus, runningPartText, checkedLines, checkedHeadingWords, checkView, uncheckedList, backupsToLookAt } from './databaseCheck';
 import { formatDate, backupTime } from './dateTime';
 
 // Task 178: what HOPS sends about each part of the database check, read strictly: anything this page
@@ -130,6 +130,37 @@ describe('databaseCheck parts', () => {
     expect(at([]).find((l) => l.part === 'backups')?.state).toBe('unknown');
     expect(at([], 'start').map((l) => l.part)).toEqual(['file', 'tables', 'links', 'data']);
     expect(runningPartText({ runningPart: 5, runningParts: 5, runningPartName: 'backups' })).toBe('Checking the backups (part 5 of 5)…');
+  });
+
+  // Task 4.1: the backups part also counts what Settings › Backups lists for the admin to look at, besides damaged
+  // backups; it is said on the part's line and in the card above, never as a problem with the database.
+  it('the backups part says what Settings › Backups lists to look at, and the card says it too', () => {
+    const files = { noFile: 1, notListed: 2, setAside: 1, oldFiles: 3, onlyCopies: 1 };
+    const result = (part: Record<string, unknown>) => parseCheckStatus({ running: false, last: last({ trigger: 'button', parts: [
+      { part: 'file', state: 'ok', problems: 0, sizeBytes: 1 }, { part: 'tables', state: 'ok', problems: 0 }, { part: 'links', state: 'ok', problems: 0 },
+      { part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 1, dashboards: 1, tabs: 1, folders: 0, tiles: 1, notes: 0, pictures: 0 } },
+      { part: 'backups', ...part }] }) }).last!;
+    const items =
+      "1 backup that has no file, so it can't be restored; 2 files in the backups folder that aren't in the list; " +
+      '1 copy of the database HOPS set aside; 3 old files HOPS no longer uses (1 of them may be the only copy of one of your pictures)';
+    const listed = `Settings › Backups also lists: ${items}`;
+    const r = result({ state: 'problems', problems: 0, backupsChecked: 4, files });
+    expect(checkedLines(r).find((l) => l.part === 'backups')).toMatchObject({ tone: 'warning', text: `4 checked, none damaged. ${listed}` });
+    expect(checkView(r)).toBe('backups');
+    expect(backupsToLookAt(r)).toBe(items);
+    const both = result({ state: 'problems', problems: 1, backupsChecked: 4, files: { ...files, notListed: 0, setAside: 0, oldFiles: 0, onlyCopies: 0 } });
+    expect(checkedLines(both).find((l) => l.part === 'backups')?.text).toBe(
+      "4 checked, 1 damaged: it is marked in the list on Settings › Backups. Settings › Backups also lists: 1 backup that has no file, so it can't be restored"
+    );
+    // None of them: as before.
+    const none = result({ state: 'ok', problems: 0, backupsChecked: 4, files: { noFile: 0, notListed: 0, setAside: 0, oldFiles: 0, onlyCopies: 0 } });
+    expect(checkedLines(none).find((l) => l.part === 'backups')?.text).toBe('4 checked, none damaged');
+    expect(checkView(none)).toBe('ok');
+    expect(backupsToLookAt(none)).toBe('');
+    // Couldn't look: said as couldn't check, with what it did find.
+    const part = result({ state: 'couldnt', problems: 0, backupsChecked: 4, reason: "HOPS couldn't look for the old files HOPS no longer uses", files: { ...files, unchecked: 'x' } });
+    expect(checkedLines(part).find((l) => l.part === 'backups')?.text).toBe(`couldn't check: HOPS couldn't look for the old files HOPS no longer uses. ${listed}`);
+    expect(checkView(part)).toBe('couldnt');
   });
 
   it('backups HOPS couldn\'t all check are named by THE backup time (seconds, always), in the Date and time style, and keep the damaged count (review F11, R2-1; owner 2026-12-05)', () => {

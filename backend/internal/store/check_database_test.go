@@ -237,15 +237,15 @@ func TestCheckDatabaseBackupsPartMarksADamagedBackupAndNamesOneItCouldntCheck(t 
 	}
 	res := runCheck(f, false)
 	p := partOf(t, res, dbcheck.PartBackups)
-	if p.State != dbcheck.PartCouldnt || p.Problems != 1 || p.BackupsChecked == nil || *p.BackupsChecked != 2 {
+	// Task 4.1: a backup in the list whose file is gone is found (a problem: it can't be restored), never "couldn't
+	// check" (R2: found missing and couldn't look are different states).
+	if p.State != dbcheck.PartProblems || p.Problems != 1 || p.BackupsChecked == nil || *p.BackupsChecked != 2 || len(p.UncheckedBackups) != 0 {
 		t.Fatalf("backups part %+v", p)
 	}
-	if len(p.UncheckedBackups) != 1 || p.UncheckedBackups[0].Kind != "before-restore" || p.UncheckedBackups[0].CreatedAt == "" ||
-		!strings.HasSuffix(p.UncheckedBackups[0].CreatedAt, "Z") || !strings.Contains(p.UncheckedBackups[0].Why, "isn't in the backups folder") {
-		t.Fatalf("unchecked %+v", p.UncheckedBackups)
+	if p.Files == nil || p.Files.NoFile != 1 || p.Files.NotListed != 0 || p.Files.SetAside != 0 || p.Files.OldFiles != 0 {
+		t.Fatalf("files %+v: want the 1 backup with no file", p.Files)
 	}
-	// The page reads the part (its "couldn't check" list names the backup); the outcome is the database's own, as it
-	// always was.
+	// The outcome is the database's own, as it always was.
 	for _, b := range []Backup{good, bad} {
 		got, err := GetBackup(bg, f.db, b.ID)
 		if err != nil {

@@ -69,6 +69,18 @@ export interface DataCounts {
 	notHopsNames?: string[];
 }
 
+/**
+ * What the backups part found that Settings › Backups lists for the admin to look at, besides damaged backups (Task
+ * 4.1; Go: dbcheck.BackupFolderFiles). None is a problem with HOPS's database.
+ */
+export interface BackupFolderFiles {
+	noFile: number;
+	notListed: number;
+	setAside: number;
+	oldFiles: number;
+	onlyCopies: number;
+}
+
 /** One part of a check. A count that wasn't taken is absent, never 0. */
 export interface CheckPart {
 	part: string;
@@ -86,6 +98,8 @@ export interface CheckPart {
 	inFile?: number;
 	linkKinds?: number;
 	counts?: DataCounts;
+	/** The backups part's: what Settings › Backups lists to look at (Task 4.1). */
+	files?: BackupFolderFiles;
 	/** How many backup files were checked (the backups part, Task 187); `problems` is how many are damaged. */
 	backupsChecked?: number;
 	/** The backup files the backups part couldn't check, each with why (Task 187 review 2): named here by their date. */
@@ -161,6 +175,14 @@ function parseCounts(raw: unknown): DataCounts | undefined {
 	return c;
 }
 
+function parseFolderFiles(raw: unknown): BackupFolderFiles | undefined {
+	if (!raw || typeof raw !== 'object') return undefined;
+	const o = raw as Record<string, unknown>;
+	const keys = ['noFile', 'notListed', 'setAside', 'oldFiles', 'onlyCopies'] as const;
+	if (keys.some((k) => num(o[k]) === undefined)) return undefined; // counts it can't read are left out, never guessed
+	return Object.fromEntries(keys.map((k) => [k, o[k]])) as unknown as BackupFolderFiles;
+}
+
 /** One part; a part this page can't read keeps an unreadable state, so it is said as such, never as fine. */
 function parsePart(raw: unknown): CheckPart | null {
 	if (!raw || typeof raw !== 'object') return null;
@@ -176,6 +198,8 @@ function parsePart(raw: unknown): CheckPart | null {
 	}
 	const counts = parseCounts(o.counts);
 	if (counts) p.counts = counts;
+	const files = parseFolderFiles(o.files);
+	if (files) p.files = files;
 	if (Array.isArray(o.uncheckedBackups)) {
 		// One this page can't read is left out of the names (the reason's count still says how many).
 		p.uncheckedBackups = o.uncheckedBackups.flatMap((u): UncheckedBackup[] => {
@@ -308,6 +332,34 @@ export function uncheckedList(r: CheckResult, style?: DateStyle): string[] {
 	return out;
 }
 
+/**
+ * What Settings › Backups lists for the admin to look at that the backups part found, besides damaged backups (Task
+ * 4.1), in words: "1 backup that has no file, so it can't be restored; …". '' for none.
+ */
+export function backupsToLookAt(r: CheckResult): string {
+	return filesList(backupsPart(r)?.files);
+}
+
+/** The backups part line's words for them: "Settings › Backups also lists: …"; '' for none. */
+function filesText(f: BackupFolderFiles | undefined): string {
+	const list = filesList(f);
+	return list ? `Settings › Backups also lists: ${list}` : '';
+}
+
+function filesList(f: BackupFolderFiles | undefined): string {
+	if (!f) return '';
+	const parts: string[] = [];
+	const n = (k: number, one: string, many: string) => `${formatCount(k)} ${k === 1 ? one : many}`;
+	if (f.noFile) parts.push(`${n(f.noFile, 'backup that has', 'backups that have')} no file, so ${f.noFile === 1 ? "it can't" : "they can't"} be restored`);
+	if (f.notListed) parts.push(`${n(f.notListed, 'file', 'files')} in the backups folder that ${f.notListed === 1 ? "isn't" : "aren't"} in the list`);
+	if (f.setAside) parts.push(`${n(f.setAside, 'copy', 'copies')} of the database HOPS set aside`);
+	if (f.oldFiles) {
+		const only = f.onlyCopies ? ` (${formatCount(f.onlyCopies)} of them may be the only copy of one of your pictures)` : '';
+		parts.push(`${n(f.oldFiles, 'old file', 'old files')} HOPS no longer uses${only}`);
+	}
+	return parts.join('; ');
+}
+
 /** How many backup files Check database found damaged (Task 187); 0 when none or not checked. */
 export function damagedBackups(r: CheckResult): number {
 	const b = backupsPart(r);
@@ -318,7 +370,7 @@ export function checkView(r: CheckResult, damaged?: DamageOnRecord): CheckView {
 	if (damaged || r.outcome === CHECK_OUTCOME.damaged || r.physical === PHYSICAL_STATE.damaged) return 'damaged';
 	if (r.outcome === CHECK_OUTCOME.busy || r.outcome === CHECK_OUTCOME.failed || uncheckedList(r).length > 0 || r.physical !== PHYSICAL_STATE.sound || !r.dataChecked) return 'couldnt';
 	if (r.count > 0 || r.findings.length > 0) return 'problems';
-	if (damagedBackups(r) > 0) return 'backups';
+	if (damagedBackups(r) > 0 || backupsToLookAt(r) !== '') return 'backups';
 	return 'ok';
 }
 
@@ -418,6 +470,7 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
 		if (name === BACKUPS_PART && p.problems > 0 && p.backupsChecked !== undefined) {
 			text += `. Of the ${formatCount(p.backupsChecked)} checked, ${formatCount(p.problems)} ${p.problems === 1 ? 'is damaged: it is' : 'are damaged: they are'} marked in the list on Settings › Backups`;
 		}
+		if (name === BACKUPS_PART && filesText(p.files)) text += `. ${filesText(p.files)}`;
 		if (name === 'data' && p.counts && p.counts.dashboards < p.counts.dashboardsTotal) {
 			text += ` (checked ${formatCount(p.counts.dashboards)} of ${count(p.counts.dashboardsTotal, 'dashboard')})`;
 		}
@@ -468,7 +521,9 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
 			const n = p.backupsChecked;
 			if (n === undefined) return line('unknown', 'warning', UNREADABLE_PART);
 			if (p.state === PART_STATE.problems) {
-				return line(p.state, 'warning', `${formatCount(n)} checked, ${formatCount(p.problems)} damaged: ${p.problems === 1 ? 'it is' : 'they are'} marked in the list on Settings › Backups`);
+				const damaged = p.problems > 0 ? `${formatCount(p.problems)} damaged: ${p.problems === 1 ? 'it is' : 'they are'} marked in the list on Settings › Backups` : 'none damaged';
+				const also = filesText(p.files);
+				return line(p.state, 'warning', `${formatCount(n)} checked, ${damaged}${also ? `. ${also}` : ''}`);
 			}
 			// Normally never empty (HOPS takes one every time it starts): said, never a plain "none damaged".
 			if (n === 0) return line(p.state, 'warning', '0 checked. HOPS takes a backup every time it starts, so this is unusual: see Settings › Backups.');

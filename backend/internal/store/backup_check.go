@@ -34,6 +34,8 @@ func (s *BackupService) checkBackupFiles(ctx context.Context) dbcheck.CheckPart 
 		return part
 	}
 	checked, damaged := 0, 0
+	files := &dbcheck.BackupFolderFiles{}
+	part.Files = files
 	var couldnt []dbcheck.UncheckedBackup
 	for i := range list {
 		b := &list[i]
@@ -46,7 +48,7 @@ func (s *BackupService) checkBackupFiles(ctx context.Context) dbcheck.CheckPart 
 			if _, gerr := GetBackup(ctx, s.db, b.ID); errors.Is(gerr, ErrNoBackup) {
 				continue // deleted meanwhile
 			}
-			couldnt = append(couldnt, uncheckedBackup(b, "its file isn't in the backups folder"))
+			files.NoFile++ // found: it can't be restored (Settings › Backups says so on its row, with Delete)
 			continue
 		}
 		if err != nil {
@@ -76,15 +78,56 @@ func (s *BackupService) checkBackupFiles(ctx context.Context) dbcheck.CheckPart 
 	}
 	part.BackupsChecked = &checked
 	part.Problems = damaged
-	if damaged > 0 {
+	s.countFilesToDelete(ctx, files)
+	if damaged > 0 || files.NoFile+files.NotListed+files.SetAside+files.OldFiles > 0 {
 		part.State = dbcheck.PartProblems
 	}
+	var why []string
 	if len(couldnt) > 0 {
-		part.State = dbcheck.PartCouldnt
-		part.Reason = "HOPS couldn't check " + counted.Text(len(couldnt)) + " of the backups"
+		why = append(why, "HOPS couldn't check "+counted.Text(len(couldnt))+" of the backups")
 		part.UncheckedBackups = couldnt
 	}
+	if files.Unchecked != "" {
+		why = append(why, files.Unchecked)
+	}
+	if len(why) > 0 {
+		part.State = dbcheck.PartCouldnt
+		part.Reason = strings.Join(why, "; ")
+	}
 	return part
+}
+
+// countFilesToDelete counts, into files, what Settings › Backups lists for the admin to delete besides the backups
+// (its own lists, read as that page reads them): backup files that aren't in the list, the database copies HOPS set
+// aside, and the old files an upgrade left. One it couldn't look at is said (files.Unchecked), never counted as none.
+func (s *BackupService) countFilesToDelete(ctx context.Context, files *dbcheck.BackupFolderFiles) {
+	var couldnt []string
+	if cmp, err := CompareBackupFiles(ctx, s.db, s.Dir()); err != nil {
+		slog.Warn("database check: couldn't look for backup files that aren't in the list", "component", "backup", "error", err)
+		couldnt = append(couldnt, "the files in the backups folder that aren't in the list")
+	} else {
+		files.NotListed = len(cmp.FilesWithNoRow)
+	}
+	if kept, err := s.DamagedCopies(); err != nil {
+		slog.Warn("database check: couldn't look for the database copies HOPS set aside", "component", "backup", "error", err)
+		couldnt = append(couldnt, "the copies of the database HOPS set aside")
+	} else {
+		files.SetAside = len(kept)
+	}
+	if old, err := s.OldFiles(ctx); err != nil {
+		slog.Warn("database check: couldn't look for the old files", "component", "backup", "error", err)
+		couldnt = append(couldnt, "the old files HOPS no longer uses")
+	} else {
+		files.OldFiles = len(old)
+		for _, f := range old {
+			if f.OwnCopy != "" {
+				files.OnlyCopies++
+			}
+		}
+	}
+	if len(couldnt) > 0 {
+		files.Unchecked = "HOPS couldn't look for " + andList(couldnt) + " (" + plainerr.LogsHaveReason + ")"
+	}
 }
 
 // uncheckedBackup is a backup the part couldn't check, as data: when it was made (UTC with a Z; "" when not known),

@@ -165,6 +165,8 @@ type CheckPart struct {
 	// UncheckedBackups are the backup files the backups part couldn't check,
 	// each with why (Task 187 review 2): the page names them by their date.
 	UncheckedBackups []UncheckedBackup `json:"uncheckedBackups,omitempty"`
+	// Files (the backups part, Task 4.1): what Settings › Backups lists for the admin to delete, counted.
+	Files *BackupFolderFiles `json:"files,omitempty"`
 }
 
 // UncheckedBackup is one backup file Check database couldn't check.
@@ -180,6 +182,25 @@ type UncheckedBackup struct {
 	Rest bool `json:"rest,omitempty"`
 	// Why it couldn't be checked, in plain words.
 	Why string `json:"why"`
+}
+
+// BackupFolderFiles is what the backups part found that Settings › Backups lists, each with Delete: a damaged backup
+// is the part's Problems; these are the rest. None is a problem with HOPS's database, so none is in the check's
+// count (as a damaged backup isn't).
+type BackupFolderFiles struct {
+	// NoFile: backups in the list whose file isn't in the backups folder (they can't be restored or downloaded).
+	NoFile int `json:"noFile"`
+	// NotListed: files in the backups folder named like a backup that aren't in the list.
+	NotListed int `json:"notListed"`
+	// SetAside: copies of the database HOPS set aside in its data folder (a damaged database, before a restore; or
+	// the backup a restore that failed at a start was applying).
+	SetAside int `json:"setAside"`
+	// OldFiles: old files HOPS no longer uses, which an upgrade couldn't delete or kept; OnlyCopies of them may be the
+	// only copy of a picture.
+	OldFiles   int `json:"oldFiles"`
+	OnlyCopies int `json:"onlyCopies"`
+	// Unchecked: what HOPS couldn't look at, in plain words ("" it looked at all of it): never said as none.
+	Unchecked string `json:"unchecked,omitempty"`
 }
 
 // DataCounts is what the data checker walked: filled in as it goes, so a check

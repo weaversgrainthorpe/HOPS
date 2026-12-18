@@ -282,6 +282,26 @@ describe('DatabaseCheck', () => {
     expect(screen.queryByTestId('database-check-ok')).toBeNull();
   });
 
+  // Task 4.1: what else Settings › Backups lists to look at is worth knowing, not a problem with the database: an
+  // information card, never "No problems found" alone, never the damaged card.
+  it('what Settings › Backups lists to look at is an information card naming each, with where', async () => {
+    vi.mocked(getDatabaseCheck).mockResolvedValue(
+      idle(result({ parts: [{ part: 'backups', state: 'problems', problems: 0, backupsChecked: 3, files: { noFile: 0, notListed: 1, setAside: 0, oldFiles: 2, onlyCopies: 0 } }] as CheckPart[] }))
+    );
+    render(DatabaseCheck);
+    const box = await screen.findByTestId('database-check-backups-files');
+    expect(box.getAttribute('role')).toBe('status');
+    expect(box.textContent?.replace(/\s+/g, ' ')).toContain(
+      "HOPS's database is sound (" 
+    );
+    expect(box.textContent?.replace(/\s+/g, ' ')).toContain(
+      "Settings › Backups lists things for you to look at: 1 file in the backups folder that isn't in the list; 2 old files HOPS no longer uses. Each is listed there with what to do; HOPS never deletes them by itself."
+    );
+    expect(box.querySelector('a')?.getAttribute('href')).toBe('/settings/backups');
+    expect(screen.queryByTestId('database-check-backups-damaged')).toBeNull();
+    expect(screen.queryByTestId('database-check-ok')).toBeNull();
+  });
+
   it("backups it couldn't check are couldn't check, with why, never No problems found", async () => {
     vi.mocked(getDatabaseCheck).mockResolvedValue(
       idle(result({ parts: [{ part: 'backups', state: 'couldnt', problems: 0, reason: "HOPS couldn't list its backups: the folder can't be read" }] as CheckPart[] }))

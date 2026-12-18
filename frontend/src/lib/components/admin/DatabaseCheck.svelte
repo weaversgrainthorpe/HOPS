@@ -9,7 +9,9 @@
    *     and Edit… on a tile);
    *   - damaged: the shared .alert-error, in plain words (SQLite's own report is in HOPS's log: fix round 25);
    *   - couldn't check: said as such, never as "no problems" (backups it couldn't check included, Task 187);
-   *   - a damaged backup (Check database's fifth part, Task 187): a warning card naming where it is marked;
+   *   - a damaged backup (Check database's fifth part, Task 187): a warning card naming where it is marked; what else
+   *     Settings › Backups lists to look at (a backup with no file, files not in the list, set-aside copies, old files:
+   *     Task 4.1): an information card naming it, worth knowing, never a problem with the database;
    * Under the result, always, "What was checked" (Task 178): one line per part (the file, HOPS's tables, the links
    * between records, the saved data, and for Check database the backups) with its own result and counts. While a check runs, THE ProgressBar (as
    * Check all links) says which part it is on, and the last result is not shown as the current one.
@@ -31,6 +33,7 @@
     checkView,
     uncheckedList,
     damagedBackups,
+    backupsToLookAt,
     checkKindWords,
     problemsWords,
     runningPartText,
@@ -205,14 +208,28 @@
       </div>
     {:else if view === 'backups' && last}
       {@const n = damagedBackups(last)}
-      <div class="status-banner boxed check-status" role="alert" data-testid="database-check-backups-damaged">
-        <Icon icon="mdi:alert-outline" width="18" />
-        <span>
-          HOPS's database is sound, but {n === 1 ? '1 backup is' : `${formatCount(n)} backups are`} damaged and can't be restored
-          ({when(last.checkedAt)}). {n === 1 ? 'It is' : 'They are'} marked in the list on <a href="/settings/backups">Settings › Backups</a>:
-          delete {n === 1 ? 'it' : 'them'} there. HOPS never deletes a damaged backup by itself.
-        </span>
-      </div>
+      {@const toLookAt = backupsToLookAt(last)}
+      {#if n > 0}
+        <div class="status-banner boxed check-status" role="alert" data-testid="database-check-backups-damaged">
+          <Icon icon="mdi:alert-outline" width="18" />
+          <span>
+            HOPS's database is sound, but {n === 1 ? '1 backup is' : `${formatCount(n)} backups are`} damaged and can't be restored
+            ({when(last.checkedAt)}). {n === 1 ? 'It is' : 'They are'} marked in the list on <a href="/settings/backups">Settings › Backups</a>:
+            delete {n === 1 ? 'it' : 'them'} there. HOPS never deletes a damaged backup by itself.
+          </span>
+        </div>
+      {/if}
+      {#if toLookAt}
+        <!-- Task 4.1: worth knowing, not a problem with the database: what Settings › Backups lists to look at. -->
+        <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-backups-files">
+          <Icon icon="mdi:information-outline" width="18" />
+          <span>
+            {#if n === 0}HOPS's database is sound ({when(last.checkedAt)}).{/if}
+            <a href="/settings/backups">Settings › Backups</a> lists things for you to look at: {toLookAt}. Each is
+            listed there with what to do; HOPS never deletes them by itself.
+          </span>
+        </p>
+      {/if}
     {:else if view === 'ok' && last}
       <p class="status-banner boxed tone-info check-status" role="status" data-testid="database-check-ok">
         <Icon icon="mdi:check-circle-outline" width="18" />
