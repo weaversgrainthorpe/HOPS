@@ -36,7 +36,7 @@ tests/prerelease/upgrade/prepare-old.sh          # once: builds/downloads the ol
 cd tests/prerelease && npm run test:upgrade      # builds the candidate, then runs upgrade.spec.ts
 ```
 
-It takes a few minutes. `npm run test:upgrade` runs `build-new.sh` (`scripts/build.sh --offline` and
+It takes about 10 minutes (about 1 to build the candidate, then 18 tests in about 9). `npm run test:upgrade` runs `build-new.sh` (`scripts/build.sh --offline` and
 then the same embedded tree with `-tags dev`) and then
 `playwright test -c upgrade/playwright.upgrade.config.ts`. The normal suite (`npm test`) skips
 this folder except `track-spike.spec.ts`.
