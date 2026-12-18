@@ -25,6 +25,22 @@ background picker and message in HOPS look and read the same.
   (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
 - **Everyone is signed out once,** so sign-ins kept in older backups can't
   be used.
+- **If your old data had no admin account HOPS could keep,** the upgrade
+  makes one, as a fresh install does: sign in with the password `admin`, and
+  HOPS asks you to choose your own straight away. The report says so. A
+  second user name an older HOPS had isn't kept: HOPS has one admin, and the
+  report says whose password signs in.
+- **Each picture is kept once.** Icons or backgrounds of yours that were the
+  same picture become one, used everywhere the others were. The report names
+  each place; nothing you see changes.
+- **An old folder colour background becomes the folder's own colour,** under
+  **Colour** in the folder dialog, by the upgrade and by an import of an
+  older file. A folder that also had a colour of its own keeps that one, and
+  the old background is removed. The report names each folder.
+- **Settings your old HOPS kept but never showed are removed:** a value
+  another of your choices hid, such as the pin of a note that isn't a pinned
+  note, or a tile's status check settings while its status check was off.
+  The report names each one; nothing you see changes.
 - **The backups your older HOPS made lose your old admin password and
   sign-ins.** The upgrade removes them from the older version's own backups
   in the backups folder, so no backup can be used to sign in; everything
@@ -743,9 +759,21 @@ background picker and message in HOPS look and read the same.
   and **Check database**, on its own page, **Settings › Database**, runs the
   full check. A damaged database is never backed up, and no older backup is
   deleted while it is damaged, so a good backup is always there to restore; a
-  red notice says so and which backup to pick. Problems in your saved
-  dashboards are listed with where each one is, and nothing is ever changed
-  by itself. While **Check database** runs, a bar shows which part it is on,
+  red notice says so and which backup to pick. Each problem in your saved
+  dashboards is listed at its place (dashboard › tab › folder › tile), with
+  **Locate** and **Edit…**, and says what it does and what to do: a tile or
+  folder that overlaps another, for example, stops a change to that
+  dashboard being saved until you move one of them; one that only a restore
+  can put right says which backup to restore. Picture files nothing uses are
+  counted, with **Delete leftover pictures** on Settings › Backups. What
+  Settings › Backups lists for you to look at (a backup with no file, files
+  in the backups folder that aren't in the list, copies of the database HOPS
+  set aside, old files) is said in an information card: worth knowing,
+  never a problem with your database. Files in HOPS's pictures folder that
+  HOPS didn't make, and detectors you kept of a built-in this release
+  doesn't have, are said on the saved-data line, with what to do, if
+  anything. Check database never changes or deletes anything by itself.
+  While **Check database** runs, a bar shows which part it is on,
   and under every result **What was checked** lists each part (the database
   file, HOPS's tables, the links between records and your saved data) with
   its own result and counts, such as how many dashboards, tabs, folders and
@@ -847,6 +875,16 @@ background picker and message in HOPS look and read the same.
   an older backup used has no **Download**: a restore never uses it.
   Deleting one that is already gone just takes it off the list; one that
   can't be deleted says why and what to do.
+- **HOPS tidies up after itself.** A temporary file HOPS left in its
+  backups, pictures or data folder when it stopped partway (through a
+  backup, an upload or download, adding a picture, or a restore) is removed
+  the next time it starts; nothing else there is touched. One it can't
+  remove is a notice and a line on Settings › Backups, saying which folder
+  and what left it, and HOPS tries again at the next start.
+- **Each picture is kept once.** Uploading or adding an icon or background
+  HOPS already has uses the one it has, and the message names it (*This
+  picture is already in Settings › Backgrounds as "Lake"; HOPS used that
+  one*).
 - **A new Sample:** 2 dashboards, **Sample 3.2**, a tour of what HOPS 3.2
   can do on 5 tabs (Home, Homelab, Tiles, Folders and Look), and **Admin
   tools 3.2**, which only you see when signed in. A fresh install starts with
@@ -973,6 +1011,16 @@ background picker and message in HOPS look and read the same.
   scan before (*Since previous*, and **New or changed**, **All** and
   **Gone**). HOPS keeps your latest scan or file check, on Settings ›
   Discovery itself, and **Re-scan** shows what is on your network now.
+- **Use as folder colour** in the folder dialog. The upgrade and every
+  import turn an old folder colour background into the folder's own colour,
+  so no folder has one to move. Choose a folder's colour under **Colour** in
+  the folder dialog.
+- Settings HOPS kept but never showed. A setting another of your choices
+  hides (a note's pin once it isn't a pinned note, a header's own title text
+  while the header shows the dashboard's name, a tile's status check
+  settings while its status check is off) is no longer kept: **Save** leaves
+  it out, and its message lists what it left out. Until you save, choosing
+  the first option again, or **Undo**, brings it back.
 - Scans no longer guess app names under your home domain: it made scans
   much slower and added almost nothing an address scan doesn't find. If your
   apps sit behind a reverse proxy, use Sites from a file.
