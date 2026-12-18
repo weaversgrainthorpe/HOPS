@@ -35,6 +35,12 @@ func oldInstallFor(t *testing.T, dir, doc string) *sql.DB {
 			t.Fatalf("test set-up: no release stored a document at layout %v", parsed[configdoc.LayoutVersionKey])
 		}
 	}
+	return oldInstallOf(t, dir, doc, release)
+}
+
+// oldInstallOf is oldInstallFor on the tables of the given release (v2.2.1, v3.0.1 or v3.1.0).
+func oldInstallOf(t *testing.T, dir, doc, release string) *sql.DB {
+	t.Helper()
 	db, err := sqlitefile.Open(filepath.Join(dir, "hops.db"))
 	if err != nil {
 		t.Fatal(err)

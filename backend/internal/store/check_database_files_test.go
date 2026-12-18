@@ -68,3 +68,24 @@ func writeIn(t *testing.T, dir string, names ...string) {
 		}
 	}
 }
+
+// Task 4.1: a healthy fresh install (the Sample's dashboards) checks clean: no problems, every part fine, and nothing on
+// Settings › Backups to look at.
+func TestCheckDatabaseOnAFreshInstallFindsNoProblems(t *testing.T) {
+	dir, db := freshDirect(t, "")
+	pics := NewPictures(filepath.Join(dir, "pictures"))
+	res := DatabaseCheck{DB: db, Pictures: pics, Backups: NewBackupService(db, dir, pics, nil), Full: true,
+		Trigger: dbcheck.CheckByButton}.Run(t.Context())
+	if res.Outcome != dbcheck.CheckOK || res.Count != 0 {
+		t.Fatalf("outcome %q, findings %+v", res.Outcome, res.Findings)
+	}
+	for _, p := range res.Parts {
+		// A fresh install has no backup yet: the backups part says 0 checked (the page calls that unusual).
+		if p.State != dbcheck.PartOK || (p.Files != nil && *p.Files != (dbcheck.BackupFolderFiles{})) {
+			t.Fatalf("part %+v (files %+v)", p, p.Files)
+		}
+	}
+	if c := partOf(t, res, dbcheck.PartData).Counts; c == nil || c.DashboardsTotal == 0 || c.NotHOPSFiles != 0 {
+		t.Fatalf("counts %+v", c)
+	}
+}
