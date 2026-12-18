@@ -254,7 +254,7 @@ const shownPublicFailed = "couldn't connect"
 // shownViewerNotChecked is a signed-out viewer's words for a tile HOPS didn't contact (not a web or SSH address, an
 // address that isn't valid, one HOPS never contacts): true, without saying which (phase 3.10 b4: it was
 // "Answering with an error: couldn't connect", though nothing was contacted).
-const shownViewerNotChecked = "Not checked: HOPS doesn't check this tile's address."
+const shownViewerNotChecked = NotCheckedLead + " HOPS doesn't check this tile's address."
 
 // ViewerWords is the badge's words for a signed-out viewer: the admin's words when they carry no address or rule
 // (an answer's code, no answer in time, a failed connection's plain cause, a redirect HOPS stopped at, a page that

@@ -18,10 +18,14 @@ import (
 // the badge's own words for each cause; nothing stores them. A lower-case clause follows the badge's own word
 // ("Offline: the site didn't answer, as nothing is listening at that address"); a sentence that starts with a
 // capital letter stands alone ("Not checked: …"). The raw error, when no plain cause is known, is in the log, once.
+// NotCheckedLead starts every "Not checked: …" sentence, which says why on its own: the badge's tooltip shows it alone,
+// with no status word before it (statusTitle.ts reads it from the generated lists, R28).
+const NotCheckedLead = "Not checked:"
+
 const (
-	shownNotChecked    = "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."
-	shownBadAddress    = "Not checked: this tile's address isn't valid. Edit the tile and check its address."
-	shownBlocked       = "Not checked: HOPS never contacts this kind of address, for safety."
+	shownNotChecked    = NotCheckedLead + " only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."
+	shownBadAddress    = NotCheckedLead + " this tile's address isn't valid. Edit the tile and check its address."
+	shownBlocked       = NotCheckedLead + " HOPS never contacts this kind of address, for safety."
 	shownRedirectBlock = "it sent HOPS on to an address HOPS never checks"
 	shownUnknown       = "couldn't connect. " + plainerr.LogsHaveReason
 	shownReadFailed    = "the page started to load, then the connection broke"

@@ -1,4 +1,5 @@
 import type { StatusInfo } from '$lib/stores/status';
+import { NOT_CHECKED_LEAD } from '$lib/generated/lists';
 
 /**
  * A tile badge's tooltip. The server's `detail` is plain words (status/shown.go): a lower-case
@@ -17,6 +18,7 @@ export function statusTitle(s: StatusInfo, disabledText: string): string {
   if (!s.detail) return timed;
   // A "Not checked: …" sentence says why on its own, answered or not ("Not checked: HOPS doesn't check this tile's
   // address."); any other reason follows the badge's word, even one starting with HOPS's name (b4w B2).
-  if (s.detail.startsWith('Not checked:')) return s.detail;
+  // Known by the server's own lead (status.NotCheckedLead, generated; R28), never a second copy of the words.
+  if (s.detail.startsWith(NOT_CHECKED_LEAD)) return s.detail;
   return answered ? `${timed}: ${s.detail}` : timed;
 }

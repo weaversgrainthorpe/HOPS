@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { statusTitle } from './statusTitle';
+import { NOT_CHECKED_LEAD } from '$lib/generated/lists';
 
 describe("a tile badge's tooltip", () => {
   it('says an answer, with its reason', () => {
@@ -9,6 +10,13 @@ describe("a tile badge's tooltip", () => {
     expect(statusTitle({ status: 'error', detail: 'Not checked: HOPS never contacts this kind of address, for safety.' }, 'Off')).toBe(
       'Not checked: HOPS never contacts this kind of address, for safety.'
     );
+  });
+
+  // Task 4.3 (R28): the sentence that stands alone is known by the server's own lead (status.NotCheckedLead), one copy.
+  it('a sentence starting with the server\'s "Not checked" lead stands alone', () => {
+    expect(NOT_CHECKED_LEAD).toBe('Not checked:');
+    const said = `${NOT_CHECKED_LEAD} this tile's address isn't valid. Edit the tile and check its address.`;
+    expect(statusTitle({ status: 'error', detail: said }, 'Off')).toBe(said);
   });
 
   // b4w B2: a reason that starts with HOPS's name is a reason like any other, after the badge's word; only a

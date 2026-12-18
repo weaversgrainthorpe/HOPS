@@ -206,6 +206,9 @@ export const FINDING_KINDS: readonly FindingKind[] = ["damaged", "link", "data"]
 /** Check database's extra part: every backup file. (Go: dbcheck.PartBackups) */
 export const BACKUPS_PART = "backups" as const;
 
+/** How a status check's "Not checked: …" sentence starts: it says why on its own. (Go: status.NotCheckedLead) */
+export const NOT_CHECKED_LEAD = "Not checked:";
+
 /** Each value of the list above, by its own name. (Go: dbcheck.CheckOutcomes) */
 export const CHECK_OUTCOME = {
   busy: "busy",

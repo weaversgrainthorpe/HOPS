@@ -16,6 +16,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
 	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -167,6 +168,9 @@ func lists(f *file) error {
 	f.line("")
 	f.line("/** Check database's extra part: every backup file. (Go: dbcheck.PartBackups) */")
 	f.line("export const BACKUPS_PART = %s as const;", js(dbcheck.PartBackups))
+	f.line("")
+	f.line("/** How a status check's \"Not checked: …\" sentence starts: it says why on its own. (Go: status.NotCheckedLead) */")
+	f.line("export const NOT_CHECKED_LEAD = %s;", js(status.NotCheckedLead))
 	// The outcomes and states by name too, so a comparison names a value the list has.
 	for _, c := range []struct {
 		goName, constName string
