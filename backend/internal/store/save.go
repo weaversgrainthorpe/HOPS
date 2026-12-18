@@ -147,11 +147,11 @@ type flat struct {
 // lazy is a Where, worked out only if a write fails (a big save names nothing it doesn't need to).
 type lazy func() string
 
-func words(s string) lazy          { return func() string { return s } }
-func tabAt(t *Tab) lazy            { return func() string { return tabWhere(t) } }
+func words(s string) lazy                  { return func() string { return s } }
+func tabAt(t *Tab) lazy                    { return func() string { return tabWhere(t) } }
 func itemAt(t *Tab, folder, it *Item) lazy { return func() string { return itemWhere(t, folder, it) } }
-func backgroundAt(where lazy) lazy { return func() string { return where() + "'s background" } }
-func (s *saver) dashAt() lazy      { return func() string { return dashWhere(s.d) } }
+func backgroundAt(where lazy) lazy         { return func() string { return where() + "'s background" } }
+func (s *saver) dashAt() lazy              { return func() string { return dashWhere(s.d) } }
 func refused(where, rule, detail string) error {
 	return &Refusal{Problems: []Problem{{Where: where, Rule: rule, Detail: detail}}}
 }
