@@ -26,7 +26,7 @@ func TestNoticesCarryTheirMoment(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("status notices: %+v", got)
 	}
-	if got[0].At != wantAt || got[0].AtText == "" || !strings.Contains(got[0].Text, "since "+got[0].AtText+" HOPS") {
+	if got[0].At != wantAt || got[0].AtText == "" || !strings.Contains(got[0].Text, "saved check results since "+got[0].AtText+";") {
 		t.Errorf("status notice moment: at %q, atText %q, text %q", got[0].At, got[0].AtText, got[0].Text)
 	}
 

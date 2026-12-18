@@ -18,12 +18,10 @@ func (r *Router) SetStatusHealth(f func() status.Health) { r.statusHealth = f }
 
 // The status checker's failures, for a signed-in admin.
 const (
-	statusSaveFailedText = "Status dots may be out of date: since " + store.MomentMark + " HOPS hasn't saved its status " +
-		"checks, so tiles show earlier results; if this notice doesn't go at the next check, " +
-		restartHow + "; " + plainerr.IfItKeepsHappening + "."
-	statusPausedText = "Status dots aren't being updated: since " + store.MomentMark + " HOPS hasn't been able to read " +
-		"your dashboards to check their tiles; if this notice doesn't go at the next check, " + restartHow + "; " +
-		plainerr.IfItKeepsHappening + "."
+	statusSaveFailedText = "Status dots may be out of date: HOPS hasn't saved check results since " + store.MomentMark +
+		"; if this stays after the next check, " + restartHow + "; " + plainerr.IfItKeepsHappening + "."
+	statusPausedText = "Status dots aren't being updated: HOPS hasn't been able to read your dashboards since " +
+		store.MomentMark + "; if this stays after the next check, " + restartHow + "; " + plainerr.IfItKeepsHappening + "."
 )
 
 var statusSettingsLink = &noticeLink{Href: "/settings/global#status-checks", Label: "Status check settings"}
