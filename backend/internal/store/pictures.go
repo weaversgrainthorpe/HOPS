@@ -520,12 +520,16 @@ func (p *Pictures) writeFileFrom(path, src string) error {
 	})
 }
 
+// addingTempPrefix starts the name of the temporary file a picture is written to in the pictures folder before it
+// takes its own name (one HOPS stopped while writing is named by Check database).
+const addingTempPrefix = ".adding-"
+
 // writeFileWith is writeFile with the filling of the temporary file given.
 func (p *Pictures) writeFileWith(path string, fill func(f *os.File) error) error {
 	if err := p.ops.mkdirAll(p.dir, 0o755); err != nil { // #nosec G301 -- pictures are served to the browser; not secret
 		return failure(pictureWriteFailed, "making the pictures folder", err)
 	}
-	f, err := p.ops.createTemp(p.dir, ".adding-*")
+	f, err := p.ops.createTemp(p.dir, addingTempPrefix+"*")
 	if err != nil {
 		return failure(pictureWriteFailed, "starting the picture's file", err)
 	}

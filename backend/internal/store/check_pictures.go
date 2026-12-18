@@ -24,7 +24,9 @@ import (
 //   - a picture whose file has gone from disk (with each entry that shows it and where, and whether a
 //     backup needs it);
 //   - (a full check only) a picture whose file no longer has its fingerprint;
-//   - a file in the pictures folder with no row (left by a crash, or a sweep that couldn't delete it);
+//   - a picture file of HOPS's own in the pictures folder with no row (left by a crash, or a sweep that couldn't
+//     delete it), or HOPS's temporary file of a picture being added that HOPS stopped before finishing; what else
+//     is there (the admin's own files, which no released HOPS wrote there) is said apart, never as HOPS's leftover;
 //   - a built-in key this release doesn't have (a later release removed it, or the data came from a
 //     newer HOPS), in the icons, the backgrounds or a category list, with where it is used.
 //
@@ -35,15 +37,23 @@ import (
 type PictureCheck struct {
 	Missing      []PictureProblem // rows whose file isn't there
 	WrongContent []PictureProblem // a full check only: the file's fingerprint isn't its name's
-	NoRow        []string         // files in the pictures folder with no row
-	UnknownKeys  []UnknownBuiltIn
+	// NoRow: HOPS's own picture files (named by their fingerprint) with no row: leftover pictures, which Settings ›
+	// Backups lists with Delete leftover pictures.
+	NoRow []string
+	// Temps: HOPS's own temporary file of a picture being added (".adding-…") that was left when HOPS stopped.
+	Temps []string
+	// NotOurs: what else is in the pictures folder: a file HOPS didn't make (the admin's own, which the upgrade leaves
+	// where it is: no released HOPS wrote this folder), or a folder. Never HOPS's leftover, never offered for Delete:
+	// HOPS leaves it where it is.
+	NotOurs     []string
+	UnknownKeys []UnknownBuiltIn
 	// Checked counts what was looked at, so "nothing found" can be told from "nothing looked at".
 	CheckedRows, CheckedFiles, CheckedKeys int
 }
 
 // Clean reports whether the check found nothing.
 func (c *PictureCheck) Clean() bool {
-	return len(c.Missing) == 0 && len(c.WrongContent) == 0 && len(c.NoRow) == 0 && len(c.UnknownKeys) == 0
+	return len(c.Missing) == 0 && len(c.WrongContent) == 0 && len(c.NoRow) == 0 && len(c.Temps) == 0 && len(c.UnknownKeys) == 0
 }
 
 // PictureProblem is one picture file with a problem, and who needs it.
@@ -209,11 +219,20 @@ func (p *Pictures) Check(ctx context.Context, db *sql.DB, full bool) (*PictureCh
 	}
 	for _, e := range entries {
 		out.CheckedFiles++
-		if !known[e.Name()] && !busy[e.Name()] {
-			out.NoRow = append(out.NoRow, e.Name())
+		name := e.Name()
+		switch {
+		case known[name] || busy[name]:
+		case e.Type().IsRegular() && isPictureFileName(name):
+			out.NoRow = append(out.NoRow, name)
+		case e.Type().IsRegular() && strings.HasPrefix(name, addingTempPrefix):
+			out.Temps = append(out.Temps, name)
+		default:
+			out.NotOurs = append(out.NotOurs, name)
 		}
 	}
 	sort.Strings(out.NoRow)
+	sort.Strings(out.Temps)
+	sort.Strings(out.NotOurs)
 
 	// Every built-in key: one this HOPS has.
 	if err := unknownKeys(ctx, tx, out); err != nil {

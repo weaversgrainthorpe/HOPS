@@ -201,6 +201,11 @@ type DataCounts struct {
 	// dashboards, tabs, folders and tiles show (each once, however many
 	// places show it).
 	Pictures int `json:"pictures"`
+	// NotHOPSFiles: how many things in the pictures folder HOPS didn't make (the admin's own files the upgrade left
+	// where they were, or a folder): not a problem, said on the page with their names (the first NotHOPSNames), and
+	// never offered for Delete. HOPS leaves them where they are.
+	NotHOPSFiles int      `json:"notHopsFiles,omitempty"`
+	NotHOPSNames []string `json:"notHopsNames,omitempty"`
 }
 
 // Sound reports whether the file was checked and found sound.

@@ -47,6 +47,9 @@ const (
 // checkNotTried is a part's reason when an earlier part's failure stopped it.
 const checkNotTried = "not tried, because the database file couldn't be checked"
 
+// maxNotHOPSNames is how many of the files in the pictures folder HOPS didn't make are named (the rest counted).
+const maxNotHOPSNames = 10
+
 // maxCheckFindings bounds the findings a result keeps (the rest are counted): a big list is never held in memory.
 const maxCheckFindings = 200
 
@@ -587,11 +590,22 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbch
 	for _, u := range pc.UnknownKeys {
 		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: sentenceOf(u.Plain())})
 	}
-	for _, name := range pc.NoRow {
-		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: fmt.Sprintf("HOPS's pictures folder holds a file nothing "+
-			"uses: %q. HOPS couldn't delete it when it stopped being used. It does no harm; to free its room, delete it "+
-			"on Settings › Backups.", name)})
+	if n := len(pc.NoRow); n > 0 {
+		// HOPS's own picture files that nothing uses (their names are fingerprints: never shown; R4).
+		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: "HOPS's pictures folder holds " +
+			counted.Words(n, "picture file", "picture files") + " that no dashboard, list or backup uses: HOPS couldn't delete " +
+			plural(n, "it", "them") + " when " + plural(n, "it", "they") + " stopped being used. " +
+			plural(n, "It takes", "They take") + " room but change" + plural(n, "s", "") + " nothing. To delete " +
+			plural(n, "it", "them") + ", " + leftoverPicturesListed + "."})
 	}
+	if n := len(pc.Temps); n > 0 {
+		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: "HOPS's pictures folder holds " +
+			counted.Words(n, "temporary file", "temporary files") + " left when HOPS stopped while adding a picture. HOPS " +
+			"doesn't use " + plural(n, "it", "them") + "; " + plural(n, "it takes", "they take") + " room but change" +
+			plural(n, "s", "") + " nothing you made. Nothing to do."})
+	}
+	counts.NotHOPSFiles = len(pc.NotOurs)
+	counts.NotHOPSNames = pc.NotOurs[:min(len(pc.NotOurs), maxNotHOPSNames)]
 	return nil
 }
 

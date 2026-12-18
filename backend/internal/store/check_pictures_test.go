@@ -58,18 +58,26 @@ func TestFullCheckFindsAChangedFile(t *testing.T) {
 	plainWords(t, c.WrongContent[0].Plain(false))
 }
 
-// A file with no row is found; so is a leftover temporary file.
+// A file with no row is found; so is a leftover temporary file; each is told apart from what HOPS didn't make (batch-2
+// review C8: the admin's own files, which the upgrade leaves in the folder, are never HOPS's leftovers).
 func TestCheckFindsFilesWithNoRow(t *testing.T) {
 	db, p, _, _ := usedSetup(t)
 	ctx := context.Background()
-	for _, name := range []string{strings.Repeat("a", 64) + ".png", ".adding-123"} {
+	for _, name := range []string{strings.Repeat("a", 64) + ".png", ".adding-123", "holiday.jpg", strings.Repeat("b", 64) + ".txt"} {
 		if err := os.WriteFile(filepath.Join(p.Dir(), name), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if err := os.Mkdir(filepath.Join(p.Dir(), "old"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	c, err := p.Check(ctx, db, false)
-	if err != nil || len(c.NoRow) != 2 {
+	if err != nil || len(c.NoRow) != 1 || len(c.Temps) != 1 || c.Temps[0] != ".adding-123" ||
+		strings.Join(c.NotOurs, ",") != strings.Repeat("b", 64)+".txt,holiday.jpg,old" {
 		t.Fatalf("no row: %+v, %v", c, err)
+	}
+	if c.Clean() {
+		t.Fatal("a leftover picture and a temporary file: not clean")
 	}
 }
 

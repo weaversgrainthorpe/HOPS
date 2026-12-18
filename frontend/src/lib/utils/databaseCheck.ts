@@ -61,6 +61,12 @@ export interface DataCounts {
 	notes: number;
 	/** The different icons and background pictures the dashboards, tabs, folders and tiles show. */
 	pictures: number;
+	/**
+	 * What is in HOPS's pictures folder that HOPS didn't make (the admin's own files, which the upgrade leaves there),
+	 * and the first of their names: never a problem, never offered for Delete (Task 4.1). Absent: none.
+	 */
+	notHopsFiles?: number;
+	notHopsNames?: string[];
 }
 
 /** One part of a check. A count that wasn't taken is absent, never 0. */
@@ -146,7 +152,13 @@ function parseCounts(raw: unknown): DataCounts | undefined {
 	const o = raw as Record<string, unknown>;
 	const keys = ['dashboardsTotal', 'dashboards', 'tabs', 'folders', 'tiles', 'notes', 'pictures'] as const;
 	if (keys.some((k) => num(o[k]) === undefined)) return undefined; // counts it can't read are left out, never guessed
-	return Object.fromEntries(keys.map((k) => [k, o[k]])) as unknown as DataCounts;
+	const c = Object.fromEntries(keys.map((k) => [k, o[k]])) as unknown as DataCounts;
+	const others = num(o.notHopsFiles);
+	if (others) {
+		c.notHopsFiles = others;
+		c.notHopsNames = Array.isArray(o.notHopsNames) ? o.notHopsNames.filter((n): n is string => typeof n === 'string') : [];
+	}
+	return c;
 }
 
 /** One part; a part this page can't read keeps an unreadable state, so it is said as such, never as fine. */
@@ -372,6 +384,24 @@ function dataCountsText(c: DataCounts): string {
 	].join(', ');
 }
 
+/**
+ * What is in the pictures folder that HOPS didn't make (batch-2 review C8): named, and said to be left where it is;
+ * never HOPS's leftover, never offered for Delete. '' for none.
+ */
+function notHopsText(c: DataCounts): string {
+	const n = c.notHopsFiles ?? 0;
+	if (n === 0) return '';
+	const names = (c.notHopsNames ?? []).map((x) => `"${x}"`);
+	const more = n - names.length;
+	const listed = names.length === 0 ? '' : ` (${more > 0 ? `${names.join(', ')} and ${formatCount(more)} more` : andWords(names)})`;
+	const it = n === 1 ? "HOPS doesn't use it and leaves it where it is" : "HOPS doesn't use them and leaves them where they are";
+	return `. HOPS's pictures folder also holds ${count(n, "file HOPS didn't make", "files HOPS didn't make")}${listed}; ${it}`;
+}
+
+function andWords(w: string[]): string {
+	return w.length <= 1 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`;
+}
+
 function couldntText(p: CheckPart): string {
 	return `couldn't check: ${p.reason || NO_REASON_SHORT}`;
 }
@@ -432,7 +462,7 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
 				const extra = p.state === PART_STATE.ok ? '' : `, ${found}`;
 				return line(p.state, 'warning', `0 dashboards${extra}. ${ZERO_DASHBOARDS}`);
 			}
-			return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}`);
+			return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}${notHopsText(c)}`);
 		}
 		case 'backups': {
 			const n = p.backupsChecked;

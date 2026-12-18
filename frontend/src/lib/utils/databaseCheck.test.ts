@@ -96,6 +96,28 @@ describe('databaseCheck parts', () => {
     );
   });
 
+  // Task 4.1 (batch-2 review C8): files in the pictures folder HOPS didn't make are named and said to be left where they
+  // are: never a problem, never HOPS's leftover, never offered for Delete.
+  it("names the files in the pictures folder HOPS didn't make, and says HOPS leaves them", () => {
+    const data = (over: Record<string, unknown>) =>
+      checkedLines(
+        parseCheckStatus({
+          running: false,
+          last: last({ parts: [{ part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 1, dashboards: 1, tabs: 2, folders: 1, tiles: 3, notes: 1, pictures: 1, ...over } }] })
+        }).last!
+      ).find((l) => l.part === 'data');
+    const one = data({ notHopsFiles: 1, notHopsNames: ['holiday.jpg'] });
+    expect(one?.tone).toBe('ok');
+    expect(one?.text).toBe(
+      '1 dashboard, 2 tabs, 1 folder, 3 tiles, 1 of them a note, 1 icon or picture in use, no problems. HOPS\'s pictures folder also holds 1 file HOPS didn\'t make ("holiday.jpg"); HOPS doesn\'t use it and leaves it where it is'
+    );
+    expect(data({ notHopsFiles: 12, notHopsNames: ['a.jpg', 'b.jpg'] })?.text).toContain(
+      'also holds 12 files HOPS didn\'t make ("a.jpg", "b.jpg" and 10 more); HOPS doesn\'t use them and leaves them where they are'
+    );
+    expect(data({})?.text).not.toContain('pictures folder');
+    expect(data({ notHopsFiles: 'x' })?.text).not.toContain('pictures folder');
+  });
+
   it('Check database says the backups as a fifth part (Task 187); other checks have four', () => {
     const at = (parts: unknown[], trigger = 'button') => checkedLines(parseCheckStatus({ running: false, last: last({ trigger, parts }) }).last!);
     expect(at([{ part: 'backups', state: 'ok', problems: 0, backupsChecked: 1234 }]).find((l) => l.part === 'backups')).toMatchObject({ name: 'Backups', tone: 'ok', text: '1,234 checked, none damaged' });
