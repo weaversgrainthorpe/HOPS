@@ -1,0 +1,7 @@
+{
+ "_comment": "Pictures for the listing fixtures (generate.py): `uploaded` is uploaded twice as an icon and once as a background by seed-listing.mjs; `copied` is what the proof serves at `copiedAddress`.",
+ "copiedAddress": "http://127.0.0.1:18381/upgrade-copied.png",
+ "outsideAddress": "http://127.0.0.1:1/upgrade-195.png",
+ "uploaded": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAYElEQVR42u3SMQ0AIAxFwSpBC7LQggkkUix06EByyZt/c0ljzNPa2rd1PwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAyoB34Ou8EAAAAAAAAAAAAAAAAAAAAAAAAAAAAEC5BOAGUfyxCD03AAAAAElFTkSuQmCC",
+ "copied": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAANUlEQVR42mPYJ2RDEvqfM40k9QyjFoxaMGrBqAWjFgwJC4AaaIpG42DUglELRi0YtWBIWAAAW1VsiFO2m8YAAAAASUVORK5CYII="
+}

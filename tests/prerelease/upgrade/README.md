@@ -3,7 +3,10 @@
 Proves that data made by HOPS 2.2.1, 3.0.1 and 3.1.0, upgraded by this tree (the store's own tables,
 48-column tabs) in place, by import and by a restore, draws **pixel-identically** to what HOPS 3.1.0
 draws for the same data, except for the listed, accepted differences (see "Accepted differences"
-below). 3.1.0 is the baseline because it is what production runs.
+below). 3.1.0 is the baseline because it is what production runs. It also proves what the upgrade
+stores and says: the database is exactly a fresh install's schema, Check database finds nothing in it,
+the old release's files are gone and each picture is kept once, the upgrade's list is exactly what the
+data causes, in place equals by import, and a backup each release made restores through the dialog.
 
 ## How each build is read
 
@@ -63,24 +66,45 @@ binary runs.
   (the Sample for 3.x) plus a synthetic fixture (`fixtures/v3-layouts.json` for 3.x,
   `fixtures/v2-layouts.json` for 2.2.1). Those two files are made by `fixtures/generate.py`:
   change the fixtures there, then run `python3 tests/prerelease/upgrade/fixtures/generate.py
-  tests/prerelease/upgrade/fixtures` from the repository root (it prints `ok`) and commit all three
-  files. Run unchanged, it writes both files exactly as they are committed (`fixtures/below-one-item.json`
-  is written by hand). The spec then copies the seeded data folder twice:
+  tests/prerelease/upgrade/fixtures` from the repository root (it prints `ok`) and commit it with
+  every file it writes (`v3-layouts.json`, `v2-layouts.json`, and the listing fixtures below:
+  `v3-listing.json`, `v2-listing.json`, `listing-pictures.json`). Run unchanged, it writes each file
+  exactly as it is committed (`fixtures/below-one-item.json` is written by hand). The spec then copies
+  the seeded data folder twice:
   - **In place:** 3.1.0 starts on copy A (the baseline) and the candidate on copy B.
   - The candidate must show exactly one pinned upgrade backup, `pre-upgrade-to-<release>`
     ("Before the upgrade to …"), whatever the source.
   - A second start of the candidate must leave the stored document unchanged and take no
     second upgrade backup.
-  - **Restoring a released backup** (3.1.0 only): 3.1.0 makes a backup of its data (a plain
-    `.db`), the candidate upgrades the data and a dashboard is deleted, then that backup is
-    restored through the Restore dialog with a new admin password. The new password signs in
-    and the old one doesn't, the dashboards come back exactly as the upgrade made them, and
-    the notice says the backup held no backgrounds list.
+  - **What the upgrade says:** its list (Settings › Global settings, "Show the report") must be
+    exactly the lines the source causes (`INPLACE_WANT` in the spec): each line in its group ("You may
+    want to look at" or "Nothing to do"), matched by the start of its words, once; a line nothing in
+    the source causes fails, as does one missing. Counts the source fixes are exact; the tally of
+    HOPS 2 leftovers is any number.
+  - **What the upgrade stores:** Check database (the full check, with every backup's file) through
+    the candidate's own API finds nothing: the file sound, all 5 parts run and clean, the data checked,
+    nothing in the backups folder to delete. Stopped, the database is exactly the schema a fresh
+    candidate install makes (SQLite's stored definition of every table, column rule and index, and the
+    version marks, compared as text: both are made by the same code), so no old table is left. The data
+    folder holds only what a fresh install has, its pictures, reports and the backups in the
+    candidate's list; every file the old release wrote but its database and its backups is gone; and
+    `pictures/` holds each picture once (by content).
+  - **Restoring a released backup** (each release: 2.2.1 in its container): the release makes a backup
+    of its data (a plain `.db`), the candidate upgrades the data and a dashboard is deleted, then that
+    backup is restored through the Restore dialog with a new admin password. The new password signs in
+    and the old one doesn't; the dashboards come back exactly as the upgrade made them (which the
+    in-place test proves draw as 3.1.0 draws them); every backup in the list before the restore is kept
+    with its pin, and the restore adds only its safety backup and the start's own; the report says the
+    backup held no backgrounds list; Check database finds nothing and the schema is a fresh install's.
   - **By import:** X's export (full export for 3.x, the v2 export for 2.2.1) is imported into a
     fresh 3.1.0 and into a fresh candidate. 3.1.0's own fresh dashboards (its old Sample, never compared)
     are deleted first, so an imported Sample lands at the same address in both builds (the candidate's
     own Sample is at /sample-3-2). The candidate's import gives every dashboard and item an id of its
     own; the two builds' imported trees are paired by place, kind and name.
+  - **In place equals by import:** the candidate's own export (its `"hops"` file) of what it imported
+    must hold the same dashboards as its export after the in-place upgrade of the same data, but for
+    what is local to each install: ids, revisions, the place in the dashboards list and the number in
+    a picture of yours' pointer.
   - Also: the v2 fixture is imported directly. No 2.2.1 process is involved, so this test runs
     even where 2.2.1 cannot.
   - Also: `fixtures/below-one-item.json`, whose boxes are served smaller than one item (an old
@@ -97,6 +121,25 @@ binary runs.
     line in the upgrade's report; a second start adds nothing.
   - A 3.1.0 limit above today's ceiling (a largest import file of 1 GB, as a 2.2.1 save left it in 3.1.0's own
     settings table) is lowered to 200 MB by the upgrade, which lists it in its report.
+- **One of each group of the upgrade's list:** for each source X, a second seed holds what X's own
+  data can hold of each group the main fixtures don't cause: `fixtures/v3-listing.json` (3.x) or
+  `fixtures/v2-listing.json` (2.2.1) imported into a fresh install of X, then, through X's own API,
+  what its screens do (`seedListing` in the spec): the same picture uploaded twice as an icon of yours and
+  once as a background; for 2.2.1, a built-in icon category and a built-in icon renamed (3.x refuses
+  both); for 3.x, a Discovery scan of the container's own loopback (2.2.1 has no Discovery). The
+  fixtures hold a tab icon at another website that answers (the spec serves it on 127.0.0.1:18381
+  only, and the upgrade must fetch it exactly once), one at an address nothing answers, a colour in
+  capitals and, for 3.x, a folder whose colour background becomes its colour and one whose colour
+  background is dropped. X runs only in its container (as 2.2.1 does, below). Upgraded in place, the
+  list must be exactly `LISTING_WANT`'s lines; Check database, the schema, the old files and the
+  pictures are checked as above (at least one picture is kept); and X's export imported into a fresh
+  candidate must equal the in-place upgrade. No screenshots: this seed proves the list and what is
+  stored, the main fixtures prove the drawing.
+  - Groups no release's own data can cause, and so not here: a damaged old list (the attic index,
+    the backup notices, the backgrounds list) and an old file that couldn't be removed need a damaged
+    disk or a refused removal, and a file no released HOPS wrote needs one put in the data folder by
+    hand; the store's Go tests cause each of them. A value outside its limits is caused by the 1 GB
+    limit above.
 - **Screenshots:** every tab of every dashboard, taken as a logged-out viewer at widths 1920,
   1280 and 1024 (height 1080).
   - Settings: `reducedMotion: 'reduce'`, the dark colour scheme and device scale 1. Captures use
@@ -219,6 +262,13 @@ binary runs.
   - The candidate binary must be built from `HEAD`, with no source newer than it. The summary
     records the commit and whether the working tree had uncommitted changes.
 
+## Under the proof
+
+The store's Go tests run the converter on every dashboards fixture in `backend/internal/configdoc/testdata`
+and the Sample (`TestConvertEveryFixture`, `TestConvertMeaningFieldByField`, `TestConvertListsEveryMapperDrop` in
+`backend/internal/store`): each fixture's rows, assembled back into a tree, mean what the old document meant,
+field by field, and every difference is a line of the list. They need no old binary.
+
 ## Safety
 
 - A route guard aborts any browser request that does not go to 127.0.0.1, and fails the test
@@ -228,14 +278,18 @@ binary runs.
   run removes the previous one. The dev instance and production are never touched.
 - 3.x processes (old and candidate) run with `--no-lan-multicast`.
 - 2.2.1 has no multicast switch, so it runs only inside a Docker container started with
-  `--network none`, `--rm` and `--user <you>`, using the `node:24-alpine` image.
+  `--network none`, `--rm` and `--user <you>`, using the `node:24-alpine` image. So do the listing
+  seeds of every release (a Discovery scan there sees only the container's own loopback), and 2.2.1's
+  backup for the restore test.
   - The verified binary is bind-mounted read-only, and the fresh data folder read-write.
-  - Before 2.2.1 starts, the spec asserts that the container has only `lo` and no routes.
-  - 2.2.1 binds 127.0.0.1 inside the container. `seed-221.mjs` runs inside the container too
-    and talks to it over that loopback: it signs in, imports the v2 fixture and writes the v2
-    export.
-  - 2.2.1 is then stopped cleanly and the container is removed.
-  - If Docker is not usable, the 2.2.1 tests fail. 2.2.1 is never run with network access.
-- Fixtures are synthetic. They use only `.example.lan` and `.invalid` hosts and carry no status
-  checks; the spec asserts both before every import.
+  - Before the release starts, the spec asserts that the container has only `lo` and no routes.
+  - The release binds 127.0.0.1 inside the container, and the spec waits until it answers there.
+    Everything the spec asks of it goes through `hops-call.mjs`, run inside the container too, one
+    call at a time over that loopback (2.2.1's main seed through `seed-221.mjs`, the same way): it
+    signs in, imports the fixture, does what the test needs and writes the release's export.
+  - The release is then stopped cleanly and the container is removed.
+  - If Docker is not usable, those tests fail. 2.2.1 is never run with network access.
+- Fixtures are synthetic. They use only `.example.lan` and `.invalid` hosts, but for the listing
+  fixtures' two picture addresses on 127.0.0.1 (one served by the spec, one nothing answers), and carry
+  no status checks; the spec asserts both before every import.
 - The downloaded binary, the worktrees and the run folders are not committed.

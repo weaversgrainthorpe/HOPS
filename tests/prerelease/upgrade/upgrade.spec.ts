@@ -4,6 +4,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
 // 3.2's one text-colour rule (self-contained; no app aliases) and 3.1.0's, frozen: only for the
 // ACCEPTED differences below.
 import { drawnFill } from '../../../frontend/src/lib/utils/colorContrast';
@@ -14,7 +16,9 @@ import { parseHex as parseHex31, textOn31, folderColours31 } from './rule-3.1';
 import { hasTab, isWideNote, noteShapeOf, tabPositionOf, tabSpan } from '../../../frontend/src/lib/layout/geometry';
 // B4's judgment and the served layout it is judged against: pure code, unit-tested (frontend upgradeB4.test.ts).
 import { applyServed, servedFolders, judgeB4, type B4Box, type Pixels, type ServedFolder, type ServedSizes } from './b4';
-import { READ_FORMAT, type PictureList, type PictureUsage } from '../../../frontend/src/lib/generated/wire';
+import { READ_FORMAT, type NoticeLine, type PictureList, type PictureUsage } from '../../../frontend/src/lib/generated/wire';
+// Check database's own words for its states (the Go lists' twins), so "found nothing" is read in the check's terms.
+import { BACKUPS_PART, CHECK_OUTCOME, CHECK_PARTS, CHECK_TRIGGERS, PART_STATE, PHYSICAL_STATE, type LineGroup } from '../../../frontend/src/lib/generated/lists';
 import { seedSettings } from '../helpers';
 
 // The upgrade proof (3.2 Task 5). Data made by HOPS 2.2.1, 3.0.1 and 3.1.0 is upgraded by the
@@ -130,6 +134,11 @@ async function stop(): Promise<void> {
 	}, 10_000);
 	await exited;
 	clearTimeout(timer);
+}
+
+/** Remove a file or folder (and what is in it) left by an earlier, failed attempt; nothing there is nothing to do. */
+function removeIfThere(p: string) {
+	if (fs.existsSync(p)) fs.rmSync(p, { recursive: true });
 }
 
 function copyDir(from: string, to: string) {
@@ -248,6 +257,9 @@ async function expectOutsideIconRemoved(api: Api, label: string): Promise<void> 
 	result(`${label}: the outside icon ${OUTSIDE_ICON} was removed and listed once (Task 195)`);
 }
 
+/** The listing fixtures' picture at another website that answers (servePicture, on this computer only): copied in. */
+const COPIED_ICON = 'http://127.0.0.1:18381/upgrade-copied.png';
+
 const V2_SAMPLE_HOSTS = ['developer.mozilla.org', 'github.com', 'google.com', 'netflix.com', 'spotify.com', 'stackoverflow.com', 'youtube.com'];
 
 /** No status checks anywhere; hosts only .invalid / .example.lan (plus, in 2.2.1's export, its Sample's). */
@@ -267,7 +279,8 @@ function assertNoStatusChecks(file: string, allowHosts: string[] = []) {
 	expect(found, `${file} must carry no status checks`).toEqual([]);
 	// Task 195: the one outside icon is at an address nothing answers on this computer (no network); every
 	// other address must be one nothing can fetch.
-	const text = fs.readFileSync(file, 'utf8').split(OUTSIDE_ICON).join('');
+	// The listing fixtures' picture that is copied in is served by this test on this computer only (servePicture).
+	const text = fs.readFileSync(file, 'utf8').split(OUTSIDE_ICON).join('').split(COPIED_ICON).join('');
 	const hosts = [...text.matchAll(/https?:\/\/([^/"]+)/g)].map((m) => m[1]);
 	const bad = hosts.filter((h) => !h.endsWith('.invalid') && !h.endsWith('.example.lan') && !allowHosts.includes(h));
 	expect(text, `${file} has no icon URLs to fetch`).not.toMatch(/"iconUrl":\s*"https?:/);
@@ -275,7 +288,7 @@ function assertNoStatusChecks(file: string, allowHosts: string[] = []) {
 }
 
 async function importOk(api: Api, file: string, candidate = false): Promise<any> {
-	assertNoStatusChecks(file, path.basename(file) === 'export-2.2.1.json' ? V2_SAMPLE_HOSTS : []);
+	assertNoStatusChecks(file, /(^|-)export-2\.2\.1\.json$/.test(path.basename(file)) ? V2_SAMPLE_HOSTS : []);
 	const res = await api.importFile(file);
 	const text = await res.text();
 	expect(res.status, `import of ${path.basename(file)}: ${text.slice(0, 600)}`).toBe(200);
@@ -1785,6 +1798,188 @@ function judge(name: string, bad: string[], restored: string[], accepted: { item
 	return problems;
 }
 
+// ---------------------------------------------------------------- the stored data after the upgrade
+
+/** The candidate's upgrade report, each line with the group the page shows it under (Settings › Global settings, "Show the report"). */
+async function upgradeList(api: Api): Promise<NoticeLine[]> {
+	const cfg = await api.ok('GET', '/api/config');
+	const n = (cfg.notices ?? []).filter((x: { kind?: string }) => x.kind === 'upgrade-changes');
+	expect(n.length, 'the candidate has one upgrade report').toBe(1);
+	return n[0].lines as NoticeLine[];
+}
+
+/** A line the upgrade's list must hold: the group the page shows it under, its words, and what in the source causes it. */
+type WantLine = { group: LineGroup; words: RegExp; cause: string };
+
+/**
+ * The upgrade's list is exactly what the source should cause: each line is one wanted line (its group and words), and
+ * each wanted line is there exactly once. A line nothing in the source causes fails the test, as does one missing.
+ */
+function expectListing(lines: NoticeLine[], want: WantLine[], label: string): void {
+	const problems: string[] = [];
+	const used = new Set<number>();
+	for (const l of lines) {
+		const hits = want.map((w, i) => (w.group === l.group && w.words.test(l.text) ? i : -1)).filter((i) => i >= 0);
+		if (hits.length !== 1) problems.push(`${hits.length ? 'matched ' + hits.length + ' times' : 'not expected'} (${l.group}): ${l.text}`);
+		for (const i of hits) {
+			if (used.has(i)) problems.push(`wanted once, there again (${want[i].cause}): ${l.text}`);
+			used.add(i);
+		}
+	}
+	want.forEach((w, i) => { if (!used.has(i)) problems.push(`missing (${w.group}, ${w.cause}): ${w.words}`); });
+	expect(problems, `${label}: the upgrade's list is exactly what the source causes (lines: ${lines.map((l) => `[${l.group}] ${l.text}`).join(' | ')})`).toEqual([]);
+	result(`${label}: the upgrade's list has exactly the ${lines.length} lines the source causes (${lines.filter((l) => l.group === 'look-at').length} to look at)`);
+}
+
+/**
+ * Check database (Settings › Database › Check database: the full check, with every backup's file) through the
+ * candidate's own API, waited for to its end. It must find nothing: the file sound, every part run and clean, the
+ * data checked, and nothing in the backups folder for the admin to delete.
+ */
+async function expectCheckDatabaseClean(api: Api, label: string): Promise<void> {
+	const before = (await api.ok('GET', '/api/backups/check')).last?.checkedAt ?? '';
+	const asked = await api.ok('POST', '/api/backups/check');
+	expect(asked.started, `${label}: Check database started`).toBe(true);
+	let last: any;
+	await expect.poll(async () => {
+		const st = await api.ok('GET', '/api/backups/check');
+		last = st.last;
+		return !st.running && last?.trigger === CHECK_TRIGGERS.byButton && last.checkedAt !== before;
+	}, { message: `${label}: Check database finished`, timeout: 60_000 }).toBe(true);
+	expect({ outcome: last.outcome, physical: last.physical, full: last.full, dataChecked: last.dataChecked, count: last.count,
+		findings: last.findings ?? [], unchecked: last.unchecked ?? [], skipped: last.skipped ?? [] },
+	`${label}: Check database found nothing`).toEqual({ outcome: CHECK_OUTCOME.ok, physical: PHYSICAL_STATE.sound, full: true,
+		dataChecked: true, count: 0, findings: [], unchecked: [], skipped: [] });
+	const parts = last.parts as { part: string; state: string; problems: number; backupsChecked?: number; uncheckedBackups?: unknown[]; files?: Record<string, number | string> }[];
+	expect(parts.map((p) => p.part), `${label}: every part ran`).toEqual([...CHECK_PARTS, BACKUPS_PART]);
+	expect(parts.filter((p) => p.state !== PART_STATE.ok || p.problems !== 0).map((p) => `${p.part}: ${p.state}, ${p.problems}`), `${label}: every part is clean`).toEqual([]);
+	const b = parts.find((p) => p.part === BACKUPS_PART)!;
+	expect(b.uncheckedBackups ?? [], `${label}: every backup file was checked`).toEqual([]);
+	expect(Object.entries(b.files ?? {}).filter(([, v]) => v !== 0 && v !== '' && v !== undefined), `${label}: nothing in the backups folder to delete`).toEqual([]);
+	result(`${label}: Check database found nothing (${parts.length} parts, ${b.backupsChecked ?? 0} backup files checked, ${last.tookMs} ms)`);
+}
+
+/** A database's tables, columns, rules and indexes, as SQLite keeps each one's definition, and its version marks. */
+function schemaOf(db: string): string[] {
+	const out = execFileSync('python3', ['-I', '-c', `
+import json, sqlite3, sys
+c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+rows = c.execute("SELECT type, name, tbl_name, coalesce(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite\\\\_%' ESCAPE '\\\\' ORDER BY type, name").fetchall()
+marks = ["user_version %d" % c.execute("PRAGMA user_version").fetchone()[0], "application_id %d" % c.execute("PRAGMA application_id").fetchone()[0]]
+print(json.dumps(marks + [" | ".join(r) for r in rows]))
+`, db], { encoding: 'utf8' });
+	return JSON.parse(out);
+}
+
+/** A fresh candidate install's data folder (started once, then stopped): the schema and files every upgrade must end with. */
+async function freshCandidate(): Promise<{ dir: string; schema: string[] }> {
+	const dir = path.join(RUN, 'fresh-candidate');
+	if (!fs.existsSync(`${dir}.done`)) {
+		removeIfThere(dir);
+		seedPort(dir);
+		await start('new', dir, 'fresh-candidate');
+		await stop();
+		fs.writeFileSync(`${dir}.done`, '');
+	}
+	return { dir, schema: schemaOf(path.join(dir, 'hops.db')) };
+}
+
+/** The database (stopped) is exactly the schema a fresh candidate install makes: the same tables, columns, rules and indexes, and no old table left. */
+async function expectFreshSchema(dir: string, label: string): Promise<void> {
+	const fresh = await freshCandidate();
+	const got = schemaOf(path.join(dir, 'hops.db'));
+	expect({ notInFresh: got.filter((x) => !fresh.schema.includes(x)), missing: fresh.schema.filter((x) => !got.includes(x)) },
+		`${label}: the database is exactly a fresh install's schema`).toEqual({ notInFresh: [], missing: [] });
+	expect(got, `${label}: in the same order`).toEqual(fresh.schema);
+	result(`${label}: the database is exactly a fresh install's schema (${got.length - 2} tables and indexes)`);
+}
+
+/** Every file and folder under dir, as paths relative to it ('/' between parts; a folder ends in '/'). */
+function filesUnder(dir: string): string[] {
+	const out: string[] = [];
+	const walk = (rel: string) => {
+		for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+			const r = rel ? `${rel}/${e.name}` : e.name;
+			if (e.isDirectory()) { out.push(r + '/'); walk(r); } else out.push(r);
+		}
+	};
+	walk('');
+	return out.sort();
+}
+
+const sha256 = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+/**
+ * After the upgrade (HOPS stopped), the old release's files are gone and the data folder holds only what today's
+ * HOPS keeps there: each top-level name is one a fresh candidate install has, or its pictures, reports or backups
+ * folder; the backups folder holds only the backups in the candidate's list; everything the old release wrote but its
+ * database and its backups is gone, unless a fresh install writes it too; and `pictures/` holds each picture once.
+ */
+async function expectOldFilesGone(seedDir: string, dir: string, backups: string[], label: string): Promise<{ pictures: number }> {
+	const fresh = new Set(filesUnder((await freshCandidate()).dir));
+	const now = filesUnder(dir);
+	const dbFile = (f: string) => /^hops\.db(-wal|-shm)?$/.test(f);
+	const today = (f: string) => dbFile(f) || fresh.has(f) || /^(pictures|reports)\/([^/]+)?$/.test(f) || f === 'backups/' ||
+		(f.startsWith('backups/') && backups.includes(f.slice('backups/'.length)));
+	expect(now.filter((f) => !today(f)), `${label}: the data folder holds only today's files (it holds ${now.join(', ')})`).toEqual([]);
+	const old = filesUnder(seedDir).filter((f) => !dbFile(f) && !fresh.has(f) && !(f.startsWith('backups/') && backups.includes(f.slice('backups/'.length))) && f !== 'backups/');
+	expect(old.filter((f) => now.includes(f)), `${label}: every file the old release wrote is gone (it wrote ${old.join(', ') || 'none'})`).toEqual([]);
+	const pics = now.filter((f) => /^pictures\/[^/]+$/.test(f));
+	const prints = pics.map((f) => sha256(path.join(dir, f)));
+	expect(pics.filter((_, i) => prints.indexOf(prints[i]) !== i), `${label}: pictures/ holds each picture once`).toEqual([]);
+	result(`${label}: the old release's files are gone (${old.length} of them: ${old.join(', ') || 'none'}); pictures/ holds ${pics.length} picture(s), each once`);
+	return { pictures: pics.length };
+}
+
+/**
+ * In place equals by import: the dashboards the candidate upgraded in place and the ones it imported from the same
+ * release's export are the same, read from the candidate's own export of each (its "hops" file). Left aside, as local
+ * to each install: the ids (an import gives everything an id of its own; things are paired by path and by place), the
+ * revision and the place in the dashboards list (the import adds after the install's own), and the number in a
+ * picture of yours' pointer (each install numbers its own pictures).
+ */
+function expectSameAsInPlace(inPlaceFile: string, importedFile: string, label: string): void {
+	if (!fs.existsSync(inPlaceFile)) throw new Error(`${label}: ${inPlaceFile} is missing: the in-place test of this source runs first (run the whole proof)`);
+	const read = (f: string) => {
+		const doc = JSON.parse(fs.readFileSync(f, 'utf8'));
+		expectOwnExport(doc, `${path.basename(f)} is the candidate's own file`);
+		return (doc.content.dashboards as any[]).filter((d) => !ADDED_SAMPLE.test(d.id)).sort((a, b) => a.path.localeCompare(b.path));
+	};
+	const local = (v: any): any => {
+		if (Array.isArray(v)) return v.map(local);
+		if (v && typeof v === 'object') {
+			const o: any = {};
+			for (const [k, x] of Object.entries(v)) {
+				if (k === 'id' || k === 'revision' || k === 'position') continue;
+				o[k] = local(x);
+			}
+			return o;
+		}
+		return typeof v === 'string' ? v.replace(/^(yours):\d+$/, '$1:#') : v;
+	};
+	const a = read(inPlaceFile).map(local), b = read(importedFile).map(local);
+	expect(b.map((d: any) => d.path), `${label}: the same dashboards`).toEqual(a.map((d: any) => d.path));
+	a.forEach((d: any, i: number) => expect(b[i], `${label}: ${d.path} imported is as upgraded in place`).toEqual(d));
+	result(`${label}: in place equals by import (${a.length} dashboards, ids, revisions, places and picture numbers aside)`);
+}
+
+// The picture "at another website" the listing fixtures use (fixtures/listing-pictures.json): served by this test on
+// this computer only (127.0.0.1), so the upgrade copies it in. Any other address answers 404.
+const LISTING_PICTURES = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures/listing-pictures.json'), 'utf8')) as { copiedAddress: string; outsideAddress: string; uploaded: string; copied: string };
+let pictureServer: Server | null = null;
+const pictureFetches: string[] = [];
+async function servePicture(): Promise<void> {
+	if (pictureServer) return;
+	const u = new URL(LISTING_PICTURES.copiedAddress);
+	const png = Buffer.from(LISTING_PICTURES.copied, 'base64');
+	pictureServer = createServer((req, res) => {
+		pictureFetches.push(req.url ?? '');
+		if (req.url === u.pathname) { res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length }); res.end(png); return; }
+		res.writeHead(404); res.end();
+	});
+	await new Promise<void>((ok, fail) => { pictureServer!.once('error', fail); pictureServer!.listen(Number(u.port), '127.0.0.1', () => ok()); });
+}
+
 // ---------------------------------------------------------------- seeding
 
 /** A 3.x source: a fresh install (its Sample) plus the v3 fixture; returns the seeded folder and X's full export. */
@@ -1793,8 +1988,8 @@ async function seed3(which: '3.0.1' | '3.1.0'): Promise<{ dir: string; exportFil
 	const exportFile = path.join(RUN, `export-${which}.json`);
 	if (fs.existsSync(`${dir}.done`)) return { dir, exportFile }; // seeded earlier in this run
 	// A folder without its .done marker is a half-made seed from a failed attempt: start again.
-	fs.rmSync(dir, { recursive: true, force: true });
-	fs.rmSync(exportFile, { force: true });
+	removeIfThere(dir);
+	removeIfThere(exportFile);
 	seedPort(dir);
 	await start(which, dir, `seed-${which}`);
 	const api = await Api.signIn();
@@ -1817,46 +2012,158 @@ function docker(args: string[], what: string): string {
 	if (r.status !== 0) throw new Error(`docker ${what} failed (exit ${r.status}): ${(r.stderr || r.stdout || '').trim()}`);
 	return r.stdout;
 }
-function seed2(): { dir: string; exportFile: string } {
-	assertNoStatusChecks(FIX_V2);
-	const dir = path.join(RUN, 'seed-2.2.1');
-	const exportFile = path.join(RUN, 'export-2.2.1.json');
-	if (fs.existsSync(`${dir}.done`)) return { dir, exportFile };
-	// A folder without its .done marker is a half-made seed from a failed attempt: start again.
-	fs.rmSync(dir, { recursive: true, force: true });
-	fs.rmSync(exportFile, { force: true });
-	seedPort(dir);
-	const name = `hops-upgrade-221-${process.pid}`;
+
+/** A release running in its seeding container: one call to its API there (hops-call.mjs), or a script of this folder. */
+interface Container {
+	/** One call; the answer's body. `json`: a JSON body; `file`: a multipart upload of a file in the run folder (seen at /out). */
+	call(method: string, p: string, opts?: { json?: unknown; file?: { name: string; type: string; fields?: Record<string, string> } }): string;
+	json(method: string, p: string, opts?: { json?: unknown; file?: { name: string; type: string; fields?: Record<string, string> } }): any;
+	/** Run `script` (a file of this folder, seen at /upgrade) there with `args`; what it printed. */
+	script(script: string, args: string[]): string;
+}
+
+/**
+ * Run release `which` on `dir` inside a seeding container (`--network none`: loopback only, proved before it starts),
+ * wait until it answers (and is the release asked for), do `body` with it, then stop that release cleanly (its
+ * database closed) and remove the container. The run folder is /out, the data folder /data, this folder /upgrade. The
+ * container runs as the host user; the binary is bind-mounted read-only.
+ */
+async function withContainer<T>(which: Which, dir: string, label: string, body: (c: Container) => Promise<T> | T): Promise<T> {
+	const name = `hops-upgrade-${label}-${process.pid}`;
 	const uid = `${process.getuid!()}:${process.getgid!()}`;
+	const jar = `/out/${label}.cookies.json`;
 	// --pull never: the image must already be here (a missing one fails the test; nothing is downloaded).
 	docker(['run', '-d', '--rm', '--init', '--pull', 'never', '--name', name, '--network', 'none', '--user', uid,
 		'-e', 'HOME=/tmp',
-		'-v', `${BIN['2.2.1']}:/hops/hops:ro`,
+		'-v', `${BIN[which]}:/hops/hops:ro`,
 		'-v', `${dir}:/data`,
 		'-v', `${HERE}:/upgrade:ro`,
 		'-v', `${RUN}:/out`,
 		SEED_IMAGE, 'sleep', '600'], 'run');
+	const exec = (args: string[]) => spawnSync('docker', ['exec', name, ...args], { encoding: 'utf8', timeout: 120_000 });
+	const c: Container = {
+		call(method, p, opts) {
+			const how = opts?.json !== undefined ? ['json', JSON.stringify(opts.json)]
+				: opts?.file ? ['file', `/out/${opts.file.name}`, opts.file.type, ...Object.entries(opts.file.fields ?? {}).map(([k, v]) => `${k}=${v}`)] : [];
+			const r = exec(['node', '/upgrade/hops-call.mjs', String(PORT), jar, method, p, ...how]);
+			if (r.status !== 0) throw new Error(`${which} in its container: ${method} ${p}: ${r.status === 2 ? "HOPS doesn't answer" : (r.stdout || r.stderr).trim()}`);
+			return r.stdout;
+		},
+		json(method, p, opts) {
+			const text = c.call(method, p, opts);
+			return text ? JSON.parse(text) : null;
+		},
+		script(script, args) {
+			return docker(['exec', name, 'node', `/upgrade/${script}`, ...args], script);
+		}
+	};
 	try {
-		// No network but loopback, proved before 2.2.1 starts.
+		// No network but loopback, proved before the release starts.
 		const nets = docker(['exec', name, 'ls', '/sys/class/net'], 'exec ls').split(/\s+/).filter(Boolean);
-		expect(nets, 'the 2.2.1 container has loopback only').toEqual(['lo']);
+		expect(nets, `the ${which} container has loopback only`).toEqual(['lo']);
 		const routes = docker(['exec', name, 'cat', '/proc/net/route'], 'exec route').trim().split('\n').slice(1).filter(Boolean);
-		expect(routes, 'the 2.2.1 container has no routes').toEqual([]);
-		docker(['exec', '-d', name, 'sh', '-c', `exec /hops/hops --data /data --host 127.0.0.1 >>/out/seed-2.2.1.log 2>&1`], 'exec hops');
-		const out = docker(['exec', name, 'node', '/upgrade/seed-221.mjs', String(PORT), '/upgrade/fixtures/v2-layouts.json',
-			'/out/export-2.2.1.json', '/out/seed-2.2.1.import.json', PASSWORD], 'seed');
-		console.log(`[upgrade] ${out.trim()}`);
-		// Stop 2.2.1 cleanly (its database is closed) before the folder is copied.
+		expect(routes, `the ${which} container has no routes`).toEqual([]);
+		// 2.2.1 has no multicast switch (the container has no network for it to reach); the 3.x builds have one.
+		const flags = which === '2.2.1' ? '' : ' --no-lan-multicast';
+		docker(['exec', '-d', name, 'sh', '-c', `exec /hops/hops --data /data --host 127.0.0.1${flags} >>/out/${label}.log 2>&1`], 'exec hops');
+		await expect.poll(() => exec(['node', '/upgrade/hops-call.mjs', String(PORT), jar, 'GET', '/api/health']).status,
+			{ message: `${which} answers in its container (see ${label}.log)`, timeout: 30_000 }).toBe(0);
+		expect(c.json('GET', '/api/version').version, `the ${which} binary reports its version`).toBe(which);
+		const out = await body(c);
+		// Stop the release cleanly (its database is closed) before the folder is copied.
 		docker(['exec', name, 'sh', '-c', 'kill -TERM $(pidof hops); for i in $(seq 100); do pidof hops >/dev/null || exit 0; sleep 0.1; done; exit 1'], 'stop hops');
+		return out;
 	} finally {
 		const rm = spawnSync('docker', ['rm', '-f', name], { encoding: 'utf8' });
 		if (rm.status !== 0 && !/No such container/i.test(rm.stderr)) {
 			console.log(`[upgrade] WARNING: docker rm -f ${name} failed (exit ${rm.status}): ${rm.stderr.trim()}; remove it by hand`);
 		}
 	}
+}
+
+/** Sign in to a release in its container as the seed's admin (a fresh install's admin/admin is changed to PASSWORD). */
+function signInThere(c: Container): void {
+	let login: any;
+	try {
+		login = c.json('POST', '/api/auth/login', { json: { username: 'admin', password: PASSWORD } });
+	} catch {
+		login = c.json('POST', '/api/auth/login', { json: { username: 'admin', password: PASSWORD_OLD } });
+		if (login.mustChangePassword) c.json('POST', '/api/auth/change-password', { json: { oldPassword: PASSWORD_OLD, newPassword: PASSWORD } });
+	}
+}
+
+async function seed2(): Promise<{ dir: string; exportFile: string }> {
+	assertNoStatusChecks(FIX_V2);
+	const dir = path.join(RUN, 'seed-2.2.1');
+	const exportFile = path.join(RUN, 'export-2.2.1.json');
+	if (fs.existsSync(`${dir}.done`)) return { dir, exportFile };
+	// A folder without its .done marker is a half-made seed from a failed attempt: start again.
+	removeIfThere(dir);
+	removeIfThere(exportFile);
+	seedPort(dir);
+	await withContainer('2.2.1', dir, 'seed-2.2.1', (c) => {
+		console.log(`[upgrade] ${c.script('seed-221.mjs', [String(PORT), '/upgrade/fixtures/v2-layouts.json',
+			'/out/export-2.2.1.json', '/out/seed-2.2.1.import.json', PASSWORD]).trim()}`);
+	});
 	const exp = JSON.parse(fs.readFileSync(exportFile, 'utf8'));
 	expect(Array.isArray(exp.dashboards) && exp.dashboards.length > 0, '2.2.1 exported its dashboards').toBe(true);
 	expect(exp.dashboards.map((d: any) => d.name), '2.2.1 holds the fixture').toEqual(expect.arrayContaining(['V2 home', 'V2 second']));
+	fs.writeFileSync(`${dir}.done`, '');
+	return { dir, exportFile };
+}
+
+/**
+ * A source holding one of each group of the upgrade's list: a fresh install of the release, seeded inside its own
+ * container (`--network none`), and the release's export of it. Into it: the listing fixture (v2 or v3, made by
+ * fixtures/generate.py), then, through the release's own API (what its screens do), what a fixture alone can't hold:
+ * - the same picture uploaded twice as an icon of yours (two entries, as the release's icon picker makes them: some
+ *   releases add the entry with the upload, others when it is saved; in Uploads where the release has that category,
+ *   else the first, as 2.2.1's picker does), and once as a background;
+ * - 2.2.1 only (3.x refuses it): a built-in icon category and a built-in icon renamed;
+ * - 3.0.1 and 3.1.0 only (2.2.1 has no Discovery): a Discovery scan of the container's own loopback, run to its end.
+ */
+async function seedListing(which: '2.2.1' | '3.0.1' | '3.1.0'): Promise<{ dir: string; exportFile: string }> {
+	const fixture = which === '2.2.1' ? 'v2-listing.json' : 'v3-listing.json';
+	assertNoStatusChecks(path.join(HERE, 'fixtures', fixture));
+	const dir = path.join(RUN, `listing-seed-${which}`);
+	const exportFile = path.join(RUN, `listing-export-${which}.json`);
+	if (fs.existsSync(`${dir}.done`)) return { dir, exportFile };
+	// A folder without its .done marker is a half-made seed from a failed attempt: start again.
+	removeIfThere(dir);
+	removeIfThere(exportFile);
+	seedPort(dir);
+	fs.copyFileSync(path.join(HERE, 'fixtures', fixture), path.join(RUN, fixture));
+	fs.writeFileSync(path.join(RUN, 'listing-uploaded.png'), Buffer.from(LISTING_PICTURES.uploaded, 'base64'));
+	await withContainer(which, dir, `listing-seed-${which}`, async (c) => {
+		signInThere(c);
+		c.json('POST', '/api/config/import', { file: { name: fixture, type: 'application/json' } });
+		const list = (raw: any, key: string): any[] => (Array.isArray(raw) ? raw : raw?.[key] ?? []);
+		const cats = list(c.json('GET', '/api/icon-categories'), 'categories');
+		const uploads = (cats.find((k) => k.id === 'uploads') ?? [...cats].sort((x, y) => (x.order ?? 0) - (y.order ?? 0))[0]).id;
+		for (const [id, name] of [['listing-logo-1', 'Listing logo'], ['listing-logo-2', 'Listing logo again']]) {
+			const up = c.json('POST', '/api/icons/upload', { file: { name: 'listing-uploaded.png', type: 'image/png' } });
+			if (!list(c.json('GET', '/api/icons'), 'icons').some((i) => i.imageUrl === up.url)) {
+				c.json('POST', '/api/icons', { json: { id, name, icon: '', categoryId: uploads, imageUrl: up.url } });
+			}
+		}
+		c.json('POST', '/api/backgrounds', { file: { name: 'listing-uploaded.png', type: 'image/png', fields: { name: 'Listing background' } } });
+		if (which === '2.2.1') {
+			const media = cats.find((k) => k.id === 'media');
+			expect(media, '2.2.1 has its built-in "media" icon category').toBeTruthy();
+			c.json('PUT', '/api/icon-categories/media', { json: { name: 'Films and TV', icon: media.icon, order: media.order } });
+			const builtIn = list(c.json('GET', '/api/icons'), 'icons').find((i) => i.isPreset && i.icon && i.categoryId === 'media');
+			expect(builtIn, '2.2.1 has a built-in icon in "media"').toBeTruthy();
+			c.json('PUT', `/api/icons/${encodeURIComponent(builtIn.id)}`, { json: { name: `My ${builtIn.name}`, icon: builtIn.icon, categoryId: builtIn.categoryId, color: builtIn.color ?? null } });
+		} else {
+			const scan = c.json('POST', '/api/discovery/scans', { json: { cidr: '127.0.0.1/32', intensity: 'light', label: 'Listing scan' } });
+			const id = (scan.scan ?? scan).id as string;
+			let state = '';
+			await expect.poll(() => (state = c.json('GET', `/api/discovery/scans/${encodeURIComponent(id)}`).scan.state),
+				{ message: `${which}'s Discovery scan of its own loopback ends`, timeout: 120_000 }).not.toMatch(/^(pending|running)$/);
+			expect(state, `${which}'s Discovery scan ran to its end`).toBe('complete');
+		}
+		fs.writeFileSync(exportFile, c.call('GET', '/api/config/export'));
+	});
 	fs.writeFileSync(`${dir}.done`, '');
 	return { dir, exportFile };
 }
@@ -1897,6 +2204,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
 	await stop();
+	await new Promise<void>((ok) => (pictureServer ? pictureServer.close(() => ok()) : ok()));
 	await diffPage?.context().close();
 });
 
@@ -1929,6 +2237,8 @@ for (const src of SOURCES) {
 		let api = await Api.signIn();
 		await expectSampleAddedOnce(api, `in place ${src.name}, first start`, 'upgrade');
 		await expectOutsideIconRemoved(api, `in place ${src.name}`);
+		expectListing(await upgradeList(api), INPLACE_WANT[src.name], `in place ${src.name}`);
+		await expectCheckDatabaseClean(api, `in place ${src.name}`);
 		const backups1 = await api.backups();
 		const upg = backups1.filter((x) => x.name.includes(src.upgradeBackup));
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
@@ -1959,6 +2269,9 @@ for (const src of SOURCES) {
 		expect(backups2.filter((x) => /pre-(3\.2-upgrade|v3-migration|upgrade-to-)/.test(x.name)).length, 'no other upgrade backup').toBe(1);
 		const newOnes = backups2.map((x) => x.name).filter((n) => !backups1.some((x) => x.name === n));
 		await stop();
+		// What the upgrade stored: exactly a fresh install's schema, and no old file left.
+		await expectFreshSchema(b, `in place ${src.name}`);
+		await expectOldFilesGone(seed.dir, b, backups2.map((x) => x.name), `in place ${src.name}`);
 
 		const bad = await compare(`inplace-${src.name}`, base, cand, accepted.items);
 		const restored0 = await compare(`inplace-${src.name}-restored`, base, candRestored, accepted.items, true);
@@ -1973,7 +2286,10 @@ for (const src of SOURCES) {
 	test(`${src.name} export imported draws exactly as 3.1.0 draws it`, async ({ browser }) => {
 		const seed = await seedFor(src.name);
 		const base = await importAndShoot(browser, '3.1.0', seed.exportFile, `import-${src.name}`);
-		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base);
+		const imported = path.join(RUN, `import-${src.name}-candidate-export.json`);
+		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base, imported);
+		// In place equals by import: the same dashboards as the in-place upgrade of the same data stored.
+		expectSameAsInPlace(path.join(RUN, `inplace-${src.name}-candidate-export-1.json`), imported, `by import ${src.name}`);
 		alignIds(base, cand, `import-${src.name}`);
 		const bad = await compare(`import-${src.name}`, base, cand, cand.accepted!.items);
 		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!, cand.accepted!.items, true);
@@ -1986,83 +2302,106 @@ for (const src of SOURCES) {
 	});
 }
 
-// Task 199, B3 (owner, 2026-11-27: "Yes, add it (Recommended)"): on 3.1.0 data, a backup 3.1.0 made itself (a
-// plain .db, holding its password and sign-ins) is restored by the candidate through the Restore dialog with a new
-// admin password; that password signs in, the old one doesn't, and the dashboards are the backup's (converted as
-// the in-place upgrade converts them). R22: restoring a released HOPS's backup works the same way.
+// Task 199, B3 (owner, 2026-11-27: "Yes, add it (Recommended)"), for every release that can make one (R22: restoring a
+// released HOPS's backup works the same way): on that release's data, a backup the release made itself (a plain .db,
+// holding its password and sign-ins) is restored by the candidate through the Restore dialog with a new admin
+// password. That password signs in, the old one doesn't; the dashboards are the backup's (converted as the in-place
+// upgrade converts them, so they draw as the in-place test proves); the live backups list and its pins are kept; and
+// the restored database is a fresh install's schema, in which Check database finds nothing.
 const RESTORE_PASSWORD = 'Restored31Backup!';
-test('a 3.1.0 backup restores in the candidate through the Restore dialog, with a new admin password', async ({ browser }) => {
-	const seed = await seedFor('3.1.0');
-	const dir = path.join(RUN, 'restore-3.1.0-backup');
-	copyDir(seed.dir, dir);
-	const backupsDir = path.join(dir, 'backups');
-	// 3.1.0 makes a backup of its data (the fixture and its Sample).
-	await start('3.1.0', dir, 'restore-3.1.0-backup-31');
-	let api = await Api.signIn();
-	await api.ok('POST', '/api/backups', JSON.stringify({ reason: 'proof-199' }), true);
-	await stop();
-	const made = fs.readdirSync(backupsDir).filter((n) => n.endsWith('_proof-199.db'));
-	expect(made, `3.1.0 made one plain .db backup (backups: ${fs.readdirSync(backupsDir).join(', ')})`).toHaveLength(1);
-	const name31 = made[0];
+for (const src of SOURCES) {
+	test(`a ${src.name} backup restores in the candidate through the Restore dialog, with a new admin password`, async ({ browser }) => {
+		const seed = await seedFor(src.name);
+		const dir = path.join(RUN, `restore-${src.name}-backup`);
+		copyDir(seed.dir, dir);
+		const backupsDir = path.join(dir, 'backups');
+		// The release makes a backup of its data (the fixture and its Sample): 2.2.1 only in its container.
+		if (src.name === '2.2.1') {
+			await withContainer('2.2.1', dir, 'restore-2.2.1-backup-221', (c) => {
+				signInThere(c);
+				c.json('POST', '/api/backups', { json: { reason: 'proof-199' } });
+			});
+		} else {
+			await start(src.name, dir, `restore-${src.name}-backup-old`);
+			const old = await Api.signIn();
+			await old.ok('POST', '/api/backups', JSON.stringify({ reason: 'proof-199' }), true);
+			await stop();
+		}
+		const made = fs.readdirSync(backupsDir).filter((n) => n.endsWith('_proof-199.db'));
+		expect(made, `${src.name} made one plain .db backup (backups: ${fs.readdirSync(backupsDir).join(', ')})`).toHaveLength(1);
+		const nameOld = made[0];
 
-	// The candidate upgrades the data; what it then holds is what the restored backup must come back as.
-	await start('new', dir, 'restore-3.1.0-backup-new');
-	api = await Api.signIn();
-	const upgraded = await comparedTrees();
-	expect(upgraded.length, 'the upgraded data holds the fixture').toBeGreaterThan(0);
-	// A change the restore must undo: a fixture dashboard deleted.
-	const gone = ((await (await api.call('GET', '/api/config')).json()) as any).dashboards.find((d: any) => d.id === upgraded[0].id);
-	await api.ok('DELETE', `/api/dashboards/${encodeURIComponent(gone.id)}?revision=${gone.revision}`);
-	expect((await comparedTrees()).map((d) => d.id), 'the dashboard was deleted').not.toContain(gone.id);
-	expect((await api.backups()).some((b) => b.name === name31), "3.1.0's backup is in the candidate's list").toBe(true);
+		// The candidate upgrades the data; what it then holds is what the restored backup must come back as.
+		await start('new', dir, `restore-${src.name}-backup-new`);
+		let api = await Api.signIn();
+		const upgraded = await comparedTrees();
+		expect(upgraded.length, 'the upgraded data holds the fixture').toBeGreaterThan(0);
+		// A change the restore must undo: a fixture dashboard deleted.
+		const gone = ((await (await api.call('GET', '/api/config')).json()) as any).dashboards.find((d: any) => d.id === upgraded[0].id);
+		await api.ok('DELETE', `/api/dashboards/${encodeURIComponent(gone.id)}?revision=${gone.revision}`);
+		expect((await comparedTrees()).map((d) => d.id), 'the dashboard was deleted').not.toContain(gone.id);
+		const before = await api.backups();
+		expect(before.some((b) => b.name === nameOld), `${src.name}'s backup is in the candidate's list`).toBe(true);
+		expect(before.filter((b) => b.pinned).length, 'the upgrade backup is pinned').toBeGreaterThan(0);
 
-	// Restore it through the dialog, signed in as the admin in a browser.
-	const ctx = await browser.newContext();
-	try {
-		const page = await ctx.newPage();
-		const login = await page.request.post(`${BASE}/api/auth/login`, { data: { password: PASSWORD } });
-		expect(login.ok(), await login.text()).toBe(true);
-		const bootBefore = (await (await fetch(`${BASE}/api/health`)).json()).bootId as string;
-		expect(bootBefore, 'the candidate says which start it is').toMatch(/^[0-9a-f]{16}$/);
-		await page.goto(`${BASE}/settings/backups`);
-		await page.locator(`#backups [data-backup-name="${name31}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
-		const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
-		await dlg.getByLabel('New admin password', { exact: true }).fill(RESTORE_PASSWORD);
-		await dlg.getByLabel('Confirm new admin password', { exact: true }).fill(RESTORE_PASSWORD);
-		await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
-		await expect(page.locator('#backups').getByTestId('restore-status')).toContainText('HOPS is restarting to apply the backup');
-		// HOPS starts itself again, in the same process.
-		await expect.poll(async () => {
-			try {
-				const id = (await (await fetch(`${BASE}/api/health`)).json()).bootId as string;
-				return typeof id === 'string' && id !== '' && id !== bootBefore;
-			} catch {
-				return false;
-			}
-		}, { message: 'the candidate started again after the restore', timeout: 30_000 }).toBe(true);
-		expect(running!.child.exitCode, 'HOPS restarted in place, never exited').toBeNull();
-	} finally {
-		await ctx.close();
-	}
+		// Restore it through the dialog, signed in as the admin in a browser.
+		const ctx = await browser.newContext();
+		try {
+			const page = await ctx.newPage();
+			const login = await page.request.post(`${BASE}/api/auth/login`, { data: { password: PASSWORD } });
+			expect(login.ok(), await login.text()).toBe(true);
+			const bootBefore = (await (await fetch(`${BASE}/api/health`)).json()).bootId as string;
+			expect(bootBefore, 'the candidate says which start it is').toMatch(/^[0-9a-f]{16}$/);
+			await page.goto(`${BASE}/settings/backups`);
+			await page.locator(`#backups [data-backup-name="${nameOld}"]`).getByRole('button', { name: /^Restore the backup from / }).click();
+			const dlg = page.getByRole('dialog', { name: /^Restore the backup from / });
+			await dlg.getByLabel('New admin password', { exact: true }).fill(RESTORE_PASSWORD);
+			await dlg.getByLabel('Confirm new admin password', { exact: true }).fill(RESTORE_PASSWORD);
+			await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
+			await expect(page.locator('#backups').getByTestId('restore-status')).toContainText('HOPS is restarting to apply the backup');
+			// HOPS starts itself again, in the same process.
+			await expect.poll(async () => {
+				try {
+					const id = (await (await fetch(`${BASE}/api/health`)).json()).bootId as string;
+					return typeof id === 'string' && id !== '' && id !== bootBefore;
+				} catch {
+					return false;
+				}
+			}, { message: 'the candidate started again after the restore', timeout: 30_000 }).toBe(true);
+			expect(running!.child.exitCode, 'HOPS restarted in place, never exited').toBeNull();
+		} finally {
+			await ctx.close();
+		}
 
-	// The new password signs in; the one before the restore, and the one in 3.1.0's backup, don't.
-	const old = await new Api().call('POST', '/api/auth/login', JSON.stringify({ password: PASSWORD }), true);
-	expect(old.status, 'the password from before the restore no longer signs in').toBe(401);
-	api = new Api();
-	const res = await api.call('POST', '/api/auth/login', JSON.stringify({ password: RESTORE_PASSWORD }), true);
-	expect(res.ok, `the new admin password signs in: ${res.status} ${await res.text()}`).toBe(true);
-	// The dashboards are the backup's: the deleted one is back, and all are as the upgrade made them.
-	expect(await comparedTrees(), "the restored dashboards are 3.1.0's backup, upgraded").toEqual(upgraded);
-	// The backup holds no backgrounds list (3.1.0 didn't keep one in backups): said, not silent.
-	const cfg = (await (await api.call('GET', '/api/config')).json()) as any;
-	// Round 29: a line of the restore's one report (never a notice of its own).
-	const reportLines = (cfg.notices ?? []).filter((n: { report?: boolean }) => n.report)
-		.flatMap((n: { lines?: { text: string }[] }) => (n.lines ?? []).map((l) => l.text));
-	expect(reportLines.some((t: string) => t.includes('made before backups held the backgrounds list')),
-		`the restore's report says the backgrounds list (lines: ${reportLines.join(' | ')})`).toBe(true);
-	await stop();
-	result(`restore of 3.1.0's own backup ${name31}: restored through the dialog, new password signs in, ${upgraded.length} dashboards as upgraded`);
-});
+		// The new password signs in; the one before the restore, and the one in the release's backup, don't.
+		const old = await new Api().call('POST', '/api/auth/login', JSON.stringify({ password: PASSWORD }), true);
+		expect(old.status, 'the password from before the restore no longer signs in').toBe(401);
+		api = new Api();
+		const res = await api.call('POST', '/api/auth/login', JSON.stringify({ password: RESTORE_PASSWORD }), true);
+		expect(res.ok, `the new admin password signs in: ${res.status} ${await res.text()}`).toBe(true);
+		// The dashboards are the backup's: the deleted one is back, and all are as the upgrade made them.
+		expect(await comparedTrees(), `the restored dashboards are ${src.name}'s backup, upgraded`).toEqual(upgraded);
+		// The live backups list is kept, each with its pin; the restore adds only its own safety backup.
+		const after = await api.backups();
+		const pins = (l: { name: string; pinned: boolean }[]) => l.map((b) => `${b.name}${b.pinned ? ' (pinned)' : ''}`);
+		expect(pins(after.filter((b) => before.some((x) => x.name === b.name))), 'every backup in the list before the restore is kept, with its pin').toEqual(pins(before));
+		// Added: the restore's safety backup of the data before it, and the start's own backup (HOPS backs up at a start).
+		const added = after.filter((b) => !before.some((x) => x.name === b.name));
+		expect(added.map((b) => /_([a-z-]+)\.db(\.gz)?$/.exec(b.name)?.[1]).sort(), `the restore adds only its safety backup and the start's own (added: ${added.map((b) => b.name).join(', ')})`).toEqual(['pre-restore', 'startup']);
+		const cfg = (await (await api.call('GET', '/api/config')).json()) as any;
+		// Round 29: the restore's one report (never a notice of its own beside it).
+		const reportLines = (cfg.notices ?? []).filter((n: { report?: boolean }) => n.report)
+			.flatMap((n: { lines?: { text: string }[] }) => (n.lines ?? []).map((l) => l.text));
+		for (const l of reportLines) result(`restore of ${src.name}'s own backup: report line: ${l}`);
+		// No released HOPS kept the backgrounds list in a backup: the restore says so, not silent.
+		expect(reportLines.some((t: string) => t.includes('made before backups held the backgrounds list')),
+			`the restore's report says the backgrounds list (lines: ${reportLines.join(' | ')})`).toBe(true);
+		await expectCheckDatabaseClean(api, `restore of ${src.name}'s own backup`);
+		await stop();
+		await expectFreshSchema(dir, `restore of ${src.name}'s own backup`);
+		result(`restore of ${src.name}'s own backup ${nameOld}: restored through the dialog, new password signs in, ${upgraded.length} dashboards as upgraded, ${before.length} backups kept with their pins, plus ${added.map((b) => b.name).join(' and ')}`);
+	});
+}
 
 /** A compared dashboard's whole tree as the running build serves it, and the form it is in (readServed). */
 type Tree = { id: string; name: string; path: string; tabs: any[]; form: Form };
@@ -2133,7 +2472,7 @@ function pairIds(a: Tree[], b: Tree[], label: string): Map<string, string> {
  * when boxes are `served` sizes, its trees, so each box is served to the candidate under the id the candidate's import
  * gave it (pairIds), never a size lost because the ids differ.
  */
-async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: ServedSizes, base31?: { places?: Places; trees?: Tree[] }) {
+async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: ServedSizes, base31?: { places?: Places; trees?: Tree[] }, exportTo?: string) {
 	const dir = path.join(RUN, `${label}-${which === 'new' ? 'B-candidate' : 'A-baseline'}`);
 	seedPort(dir);
 	await start(which, dir, `${label}-${which}`);
@@ -2189,6 +2528,8 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 		extra = { trees, accepted, saved: await servedBoxes(served, b3!.places), restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
 	}
 	skipIds = new Set();
+	// The candidate's own file of what it now holds (expectSameAsInPlace).
+	if (exportTo) expectOwnExport(await api.exportFull(exportTo), `${label}: the candidate exports its own "hops" file`);
 	await stop();
 	return { ...shots, ...extra };
 }
@@ -2460,3 +2801,108 @@ print(sqlite3.connect(sys.argv[1]).execute("SELECT value FROM app_settings WHERE
 	await stop();
 	result(`a limit above today's ceiling: "${lines[0]}"`);
 });
+
+// The upgrade's list (design: what is listed for the admin): for each release, data holding one of each group of the
+// list that release's own data can hold (fixtures/generate.py's listing fixtures, and seedListing's steps through its own API), upgraded in
+// place, lists exactly what it should, and the stored data is as a fresh install's: the same schema, Check database
+// finds nothing, the old files are gone and each picture is kept once. The same release's export, imported into a
+// fresh candidate, gives the same dashboards.
+// What each source's list must say, line by line (expectListing): a line's group, the start of its words, and what in
+// the source causes it. Counts the source fixes are exact; the tally of HOPS 2 leftovers (each old key the converter
+// drops, in the release's own Sample and the fixture) is any number, since nothing in the fixture names it.
+const look = (start: string, cause: string): WantLine => ({ group: 'look-at', words: new RegExp('^' + escapeRe(start)), cause });
+const none = (start: string, cause: string): WantLine => ({ group: 'nothing-to-do', words: new RegExp('^' + escapeRe(start)), cause });
+function escapeRe(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+const leftovers: WantLine = { group: 'nothing-to-do', words: /^Tidy-up: \d+ settings left over from HOPS 2, which HOPS 3 never used, were removed from your dashboards\. Nothing you see has changed\. Nothing to do\.$/, cause: 'the HOPS 2 keys in the old dashboards' };
+/** The lines every upgrade of a 3.x release's own fresh install (its Sample, its 2 backups) says, `closed` being how many folders inside folders it closes. */
+function lines3(release: '3.0.1' | '3.1.0', closed: number): WantLine[] {
+	const was = release.slice(0, 3);
+	return [
+		none('Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2"', 'every upgrade adds the 3.2 Sample'),
+		none(`Backups: HOPS keeps your newest 10 backups, plus every one you pin, as before. HOPS 3.2 sets this with one setting, where ${was} had several.`, "the release's own backup settings, at their defaults"),
+		none('Settings: no other changes. Nothing to do.', "the release's own settings, at defaults 3.2 keeps"),
+		none('Signing in: the upgrade signed everyone out once', "the seed's sign-in"),
+		none(`Your dashboards: ${closed} folders inside other folders were closed`, "the open folders inside folders (the Sample's, and the fixture's)"),
+		leftovers,
+		none('Backups: HOPS removed your old admin password and every sign-in from the 2 backups your older HOPS made', "the release's own 2 backups (at its start and before the fixture's import)"),
+		...['time per background', 'transition', 'transition time'].flatMap((what) => [
+			none(`Dashboard "Sample": the dashboard's background had its ${what} saved, though it never showed`, "the release's own Sample"),
+			none(`Dashboard "Sample", tab "Home": the tab's background had its ${what} saved, though it never showed`, "the release's own Sample")
+		]),
+		none('Backups: the first automatic clean-up of your backups waits until {when}', 'backups made by the old release')
+	];
+}
+/** The lines every upgrade of 2.2.1's own fresh install (its one backup, its upload limits at their defaults) says. */
+const lines2: WantLine[] = [
+	none('Dashboards: HOPS added 2 dashboards: "Sample 3.2", a tour of what HOPS 3.2 can do, and "Admin tools 3.2"', 'every upgrade adds the 3.2 Sample'),
+	look('Settings: "Largest background" was at the old default, 50 MB, so it now has HOPS 3.2\'s default, 25 MB.', "2.2.1's own default"),
+	look('Settings: "Largest icon" was at the old default, 8 MB, so it now has HOPS 3.2\'s default, 2 MB.', "2.2.1's own default"),
+	none('Settings: no other changes. Nothing to do.', "2.2.1's other settings, at defaults 3.2 keeps"),
+	none('Signing in: the upgrade signed everyone out once', "the seed's sign-in"),
+	none('Backups: HOPS has no record of which pictures your backup from {backup made} uses', "2.2.1's own backup at its start (2.2.1 kept no such record)"),
+	leftovers,
+	none('Backups: HOPS removed your old admin password and every sign-in from the backup your older HOPS made', "2.2.1's own backup")
+];
+const LISTING_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
+	'2.2.1': [...lines2,
+		look('Dashboard "V2 listing", tab "Removed": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
+		none('Dashboard "V2 listing", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
+		none('Dashboard "V2 listing", tab "Copied": the tile "Capitals" in the folder "Capitals" had its colour written in a way HOPS now tidies', 'the colour in capitals'),
+		none('Icons: your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice'),
+		none('Icons: HOPS\'s built-in icon "Media" was one you had changed, so HOPS keeps your changed copy (you named it "My Media")', 'the built-in icon renamed'),
+		none('Icons: HOPS\'s built-in icon category "Media & Streaming" was one you had changed, so HOPS keeps your changed copy (you named it "Films and TV")', 'the built-in category renamed')],
+	...Object.fromEntries((['3.0.1', '3.1.0'] as const).map((r) => [r, [...lines3(r, 5),
+		look('Discovery: the results of your earlier scan were cleared', 'the Discovery scan'),
+		look('Dashboard "Listing groups", tab "Removed": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
+		look('Dashboard "Listing groups", tab "Removed": the folder "Own colour" had both a colour of its own and an old colour background', 'the folder with a colour and a colour background'),
+		none('Dashboard "Listing groups", tab "Copied": the tab used a picture from a website as its icon. HOPS now keeps its own copy', 'the tab icon the proof serves'),
+		none('Dashboard "Listing groups", tab "Copied": the tile "Capitals" had its colour written in a way HOPS now tidies', 'the colour in capitals'),
+		none('Dashboard "Listing groups", tab "Removed": the folder "Colour behind" had an old colour background, which is now its own colour', 'the folder with only a colour background'),
+		none('Icons: your icons "Listing logo again" and "Listing logo" were exactly the same picture, so they are now one, "Listing logo"', 'the same picture uploaded twice')]]))
+} as Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]>;
+/** What the main fixtures' in-place upgrade must list (fixtures/v3-layouts.json, v2-layouts.json, in each release's own fresh install). */
+const INPLACE_WANT: Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]> = {
+	'2.2.1': [...lines2,
+		look('Dashboard "V2 home", tab "Widths": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
+		look('Dashboard "V2 home", tab "Widths": the folder "Third B" had a text colour saved that your HOPS 2 never showed', "the group's text colour (B15)"),
+		none('Dashboard "V2 home", tab "Widths": the note "Note" in the folder "Third B" had its way of opening saved, though it never showed', "the note's opening (a v2 entry's)")],
+	...Object.fromEntries((['3.0.1', '3.1.0'] as const).map((r) => [r, [...lines3(r, 6),
+		look('Dashboard "Upgrade grid", tab "Offsets": the tab used a picture from a website as its icon, and HOPS couldn\'t copy it', 'the tab icon at an address nothing answers'),
+		look('Dashboard "Upgrade grid", tab "Nested minimum": the folder "Tight" was too small for HOPS 3.2, so it is now bigger, and the tiles "Beside" and "Below" moved down to make room.', 'the folder at 3.1\'s minimum holding a folder (B3)')]]))
+} as Record<'2.2.1' | '3.0.1' | '3.1.0', WantLine[]>;
+for (const src of SOURCES) {
+	test(`${src.name} data with one of each group of the upgrade's list: listed exactly, stored as a fresh install, the same by import`, async () => {
+		expect(LISTING_PICTURES.copiedAddress, 'the fixtures and the proof name the same copied picture').toBe(COPIED_ICON);
+		expect(LISTING_PICTURES.outsideAddress, 'the fixtures and the proof name the same removed picture').toBe(OUTSIDE_ICON);
+		const seed = await seedListing(src.name);
+		await servePicture();
+		const dir = path.join(RUN, `listing-${src.name}`);
+		copyDir(seed.dir, dir);
+		const fetched = pictureFetches.length;
+		await start('new', dir, `listing-${src.name}`);
+		const api = await Api.signIn();
+		const lines = await upgradeList(api);
+		for (const l of lines) result(`listing ${src.name} [${l.group}] ${l.text}`);
+		expect(pictureFetches.slice(fetched), `listing ${src.name}: the upgrade copied the picture at another website once`).toEqual([new URL(COPIED_ICON).pathname]);
+		expectListing(lines, LISTING_WANT[src.name], `listing ${src.name}`);
+		await expectCheckDatabaseClean(api, `listing ${src.name}`);
+		const backups = (await api.backups()).map((b) => b.name);
+		const inPlace = path.join(RUN, `listing-${src.name}-candidate-export.json`);
+		await api.exportFull(inPlace);
+		await stop();
+		await expectFreshSchema(dir, `listing ${src.name}`);
+		const files = await expectOldFilesGone(seed.dir, dir, backups, `listing ${src.name}`);
+		expect(files.pictures, `listing ${src.name}: the pictures of yours are kept`).toBeGreaterThan(0);
+
+		// By import: the release's export into a fresh candidate.
+		const imp = path.join(RUN, `listing-${src.name}-import`);
+		seedPort(imp);
+		await start('new', imp, `listing-${src.name}-import`);
+		const api2 = await Api.signIn();
+		await importOk(api2, seed.exportFile, true);
+		const imported = path.join(RUN, `listing-${src.name}-import-candidate-export.json`);
+		await api2.exportFull(imported);
+		await stop();
+		expectSameAsInPlace(inPlace, imported, `listing ${src.name}`);
+	});
+}

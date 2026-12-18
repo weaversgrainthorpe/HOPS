@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the synthetic upgrade fixtures (v2 and v3 layoutVersion 2). Hosts are .example.lan / .invalid only."""
-import json, sys, os
+"""Generate the synthetic upgrade fixtures (v2 and v3 layoutVersion 2, and the listing fixtures with their pictures).
+Hosts are .example.lan / .invalid only, but for the two picture addresses on this computer (127.0.0.1)."""
+import base64, json, os, struct, sys, zlib
 
 OUT = sys.argv[1]
 
@@ -185,13 +186,91 @@ v2 = {
     "settings": {"searchHotkey": "/", "defaultView": ""},
 }
 
+# ---------------- the listing fixtures: one of each group of the upgrade's list ----------------
+# Seeded by seed-listing.mjs into each release's own fresh install (never screenshotted: they prove the list, the
+# tables and the files, not the drawing). Each thing here is something that release itself accepts and keeps; what
+# the release's own screens do to its data (uploads, a built-in renamed, a Discovery scan) seed-listing.mjs does
+# through that release's own API.
+
+# A picture at another website that answers: the proof serves it on this computer only (upgrade.spec.ts), so the
+# upgrade copies it in. The one at OUTSIDE_ICON answers nothing, so the upgrade removes it.
+COPIED_PORT = 18381
+COPIED_ICON = f"http://127.0.0.1:{COPIED_PORT}/upgrade-copied.png"
+
+
+def png(w, h, rgb):
+    """A plain PNG of w x h in one colour, with a lighter cross, made the same way each time."""
+    rows = b""
+    for y in range(h):
+        row = b"\x00"
+        for x in range(w):
+            c = tuple(min(255, v + 90) for v in rgb) if (x == w // 2 or y == h // 2) else rgb
+            row += bytes(c)
+        rows += row
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+pictures = {
+    "_comment": "Pictures for the listing fixtures (generate.py): `uploaded` is uploaded twice as an icon and once as a "
+                "background by seed-listing.mjs; `copied` is what the proof serves at `copiedAddress`.",
+    "copiedAddress": COPIED_ICON,
+    "outsideAddress": OUTSIDE_ICON,
+    "uploaded": base64.b64encode(png(64, 64, (30, 64, 175))).decode(),
+    "copied": base64.b64encode(png(32, 32, (190, 18, 60))).decode(),
+}
+
+v3_listing = {
+    "format": "hops-export",
+    "schemaVersion": 3,
+    "exportedAt": "2026-12-18T00:00:00Z",
+    "exportType": "dashboards",
+    "config": {
+        "layoutVersion": 2,
+        "dashboards": [
+            {"id": "lst-dash", "name": "Listing groups", "path": "/listing-groups", "order": 0, "revision": 1, "settings": SETTINGS,
+             "tabs": [
+                 # Pictures at another website: one copied in, one removed.
+                 {"id": "lst-t-copied", "name": "Copied", "order": 0, "iconUrl": COPIED_ICON, "root": {"columns": 24, "children": [
+                     # A colour written with capitals (as an import from another dashboard app keeps it).
+                     tile("lst-capitals", "Capitals", "medium", 0, 0, color="#B91C1C"),
+                 ]}},
+                 {"id": "lst-t-removed", "name": "Removed", "order": 1, "iconUrl": OUTSIDE_ICON, "root": {"columns": 24, "children": [
+                     # 3.1's colour background on a folder: with no colour of its own it becomes the folder's colour;
+                     # with one, it is dropped.
+                     folder("lst-f-behind", "Colour behind", "medium", "medium", "expanded", kids("lst-f-behind-k", 2), 0, 0, 6, 4,
+                            background={"type": "color", "value": "#0f766e"}),
+                     folder("lst-f-own", "Own colour", "medium", "medium", "expanded", kids("lst-f-own-k", 2), 6, 0, 6, 4,
+                            color="#9333ea", background={"type": "color", "value": "#ca8a04"}),
+                 ]}},
+             ]},
+        ],
+    },
+}
+
+v2_listing = {
+    "dashboards": [
+        {"id": "v2-lst", "name": "V2 listing", "path": "/v2-listing", "order": 0,
+         "tabs": [
+             {"id": "v2-lst-t1", "name": "Copied", "order": 0, "iconUrl": COPIED_ICON, "groups": [
+                 group("v2-lst-g1", "Capitals", [entry("Capitals", "medium", color="#BE123C")], 0),
+             ]},
+             {"id": "v2-lst-t2", "name": "Removed", "order": 1, "iconUrl": OUTSIDE_ICON, "groups": [
+                 group("v2-lst-g2", "Plain", entries(1), 0),
+             ]},
+         ]},
+    ],
+}
+
 os.makedirs(OUT, exist_ok=True)
-with open(os.path.join(OUT, "v3-layouts.json"), "w") as f:
-    json.dump(v3, f, indent=1)
-    f.write("\n")
-with open(os.path.join(OUT, "v2-layouts.json"), "w") as f:
-    json.dump(v2, f, indent=1)
-    f.write("\n")
-s = json.dumps([v2, v3])
+for name, doc in [("v3-layouts.json", v3), ("v2-layouts.json", v2), ("v3-listing.json", v3_listing),
+                  ("v2-listing.json", v2_listing), ("listing-pictures.json", pictures)]:
+    with open(os.path.join(OUT, name), "w") as f:
+        json.dump(doc, f, indent=1)
+        f.write("\n")
+s = json.dumps([v2, v3, v2_listing, v3_listing])
 assert '"statusCheck"' not in s and '"showStatus"' not in s
 print("ok")

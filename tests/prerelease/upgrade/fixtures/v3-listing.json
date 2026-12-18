@@ -1,0 +1,162 @@
+{
+ "format": "hops-export",
+ "schemaVersion": 3,
+ "exportedAt": "2026-12-18T00:00:00Z",
+ "exportType": "dashboards",
+ "config": {
+  "layoutVersion": 2,
+  "dashboards": [
+   {
+    "id": "lst-dash",
+    "name": "Listing groups",
+    "path": "/listing-groups",
+    "order": 0,
+    "revision": 1,
+    "settings": {
+     "statusChecksEnabled": false,
+     "statusCheckIntervalMinutes": null,
+     "statusCheckTimeoutSeconds": null,
+     "editIdleTimeoutMinutes": null,
+     "animatedFolderBackgrounds": null
+    },
+    "tabs": [
+     {
+      "id": "lst-t-copied",
+      "name": "Copied",
+      "order": 0,
+      "iconUrl": "http://127.0.0.1:18381/upgrade-copied.png",
+      "root": {
+       "columns": 24,
+       "children": [
+        {
+         "id": "lst-capitals",
+         "kind": "tile",
+         "type": "link",
+         "name": "Capitals",
+         "size": "medium",
+         "order": 0,
+         "url": "https://svc-98.example.lan/",
+         "icon": "mdi:wifi",
+         "openMode": "newtab",
+         "color": "#B91C1C",
+         "placement": {
+          "x": 0,
+          "y": 0,
+          "w": 2,
+          "h": 2
+         }
+        }
+       ]
+      }
+     },
+     {
+      "id": "lst-t-removed",
+      "name": "Removed",
+      "order": 1,
+      "iconUrl": "http://127.0.0.1:1/upgrade-195.png",
+      "root": {
+       "columns": 24,
+       "children": [
+        {
+         "id": "lst-f-behind",
+         "kind": "folder",
+         "name": "Colour behind",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "content": {
+          "children": [
+           {
+            "id": "lst-f-behind-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-99.upgrade.invalid/",
+            "icon": "mdi:harddisk",
+            "openMode": "newtab"
+           },
+           {
+            "id": "lst-f-behind-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://svc-100.example.lan/",
+            "icon": "mdi:server",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 0,
+         "background": {
+          "type": "color",
+          "value": "#0f766e"
+         },
+         "placement": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         }
+        },
+        {
+         "id": "lst-f-own",
+         "kind": "folder",
+         "name": "Own colour",
+         "display": "expanded",
+         "shape": "rounded",
+         "showTitle": true,
+         "size": "medium",
+         "contentSize": "medium",
+         "content": {
+          "children": [
+           {
+            "id": "lst-f-own-k-0",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 1",
+            "size": "medium",
+            "order": 0,
+            "url": "https://svc-101.example.lan/",
+            "icon": "mdi:router",
+            "openMode": "newtab"
+           },
+           {
+            "id": "lst-f-own-k-1",
+            "kind": "tile",
+            "type": "link",
+            "name": "K 2",
+            "size": "medium",
+            "order": 1,
+            "url": "https://svc-102.upgrade.invalid/",
+            "icon": "mdi:database",
+            "openMode": "newtab"
+           }
+          ]
+         },
+         "order": 0,
+         "color": "#9333ea",
+         "background": {
+          "type": "color",
+          "value": "#ca8a04"
+         },
+         "placement": {
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}
