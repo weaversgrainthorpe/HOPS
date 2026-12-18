@@ -434,8 +434,8 @@ Run as root on Linux or macOS, it makes the change as the user that owns
 Everything else is set in HOPS itself. Sign in and click the **gear**
 (Settings) in the top bar, then **Global settings**. Each setting shows its
 default and what it does, and the few that only apply after a restart are
-marked **Applies after restart**. The **Restart HOPS** box near the top of
-the page lists any saved setting HOPS isn't using yet, and its button
+marked **Applies after restart**. **Restart HOPS**, near the top of
+the page, lists any saved setting HOPS isn't using yet, and its button
 restarts HOPS (the same way a backup restore does); **Other ways to restart
 HOPS** under it gives the command for each kind of install. Values are kept
 in the database, so they survive upgrades.

@@ -669,7 +669,7 @@ describe('/settings/helpers: your computers', () => {
 		const facts = await within(await screen.findByRole('listitem', { name: 'pgdev' })).findByText(/as of its last hello/);
 		expect(facts.textContent?.replace(/\s+/g, ' ')).toContain(`as of its last hello, ${formatDate(hello, 'dateTime')}`);
 		expect(row('pgdev').textContent).not.toMatch(/shortened/);
-		expect(within(row('winbox')).getByText('The name it sent was too long or partly unreadable, so HOPS shortened it. You can change it in the box above.')).toBeTruthy();
+		expect(within(row('winbox')).getByText('The name it sent was too long or partly unreadable, so HOPS shortened it. To change it, type another name over it above, then click Save.')).toBeTruthy();
 		expect(within(row('winbox')).getByText('What it said about its account and helper version was too long or partly unreadable, so HOPS shortened it to keep it. Its scripts aren\'t affected.')).toBeTruthy();
 	});
 

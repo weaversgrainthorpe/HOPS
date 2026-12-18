@@ -1824,10 +1824,10 @@ func NewID() string {
 func NameLinkNotReverted(n int) string {
 	if n == 1 {
 		return "1 result still uses its link by name, although another machine has the same name: HOPS couldn't change it " +
-			"back to the address. Change it in the Tile address box. " + plainerr.LogsHaveReason + "."
+			"back to the address. Change it under Tile address. " + plainerr.LogsHaveReason + "."
 	}
 	return counted.Text(n) + " results still use their link by name, although another machine has the same name: HOPS " +
-		"couldn't change them back to the address. Change them in the Tile address box. " + plainerr.LogsHaveReason + "."
+		"couldn't change them back to the address. Change them under Tile address. " + plainerr.LogsHaveReason + "."
 }
 
 // NameLinkAdded is the warning for n results already added as a tile with a link by name another machine also has.

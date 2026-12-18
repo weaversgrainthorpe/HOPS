@@ -122,7 +122,7 @@ export function factsWhen(c: Pick<Computer, 'factsAt' | 'link'>, when: (iso: str
 /** What HOPS shortened of what a computer sent, in plain words (none: none). */
 export function shortenedNotes(c: Pick<Computer, 'nameShortened' | 'factsShortened'>): string[] {
 	const out: string[] = [];
-	if (c.nameShortened) out.push('The name it sent was too long or partly unreadable, so HOPS shortened it. You can change it in the box above.');
+	if (c.nameShortened) out.push('The name it sent was too long or partly unreadable, so HOPS shortened it. To change it, type another name over it above, then click Save.');
 	const f = c.factsShortened;
 	const what = [f.os || f.arch ? 'system' : '', f.account ? 'account' : '', f.version ? 'helper version' : ''].filter(Boolean);
 	if (what.length) {

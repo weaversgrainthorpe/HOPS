@@ -99,7 +99,7 @@ It is **one list**: your own icons and every built-in icon, mixed
 together. One toolbar at the top narrows it:
 
 - **Search** finds an icon by its name or its category, and one of yours
-  also by a tile or place that uses it; *Found n of m* beside the box says
+  also by a tile or place that uses it; *Found n of m* beside it says
   how many match.
 - **Source**: **All icons**, **Yours**, **All built-in**, or one built-in
   set (**Dashboard Icons**, **Material Design**, **Simple Icons**, **Font

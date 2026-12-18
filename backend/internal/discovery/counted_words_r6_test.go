@@ -7,7 +7,7 @@ import (
 
 // Review 3.6c list r5, R5-5: a scan's warnings and progress agree with their counts at 1 and use the one number style.
 func TestTheScanWordsAreRightAtOneAndInTheNumberStyle(t *testing.T) {
-	if w := NameLinkNotReverted(1); !strings.Contains(w, "HOPS couldn't change it back to the address. Change it in the Tile address box.") {
+	if w := NameLinkNotReverted(1); !strings.Contains(w, "HOPS couldn't change it back to the address. Change it under Tile address.") {
 		t.Errorf("one not reverted: %q", w)
 	}
 	if w := NameLinkAdded(1); !strings.Contains(w, "Check that tile's link on your dashboard.") {

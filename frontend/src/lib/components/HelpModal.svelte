@@ -302,7 +302,7 @@
                   <li><strong>SSH script</strong> runs a script on one of your computers and shows what it prints.</li>
                   <li><strong>Note</strong> is text only, in a shape such as a sticky note or a speech bubble.</li>
                 </ul>
-                <p>Type a Link's address and leave the box: HOPS fills in its name and icon when it recognises the page, and never over ones you've chosen.</p>
+                <p>Type a Link's <strong>Address</strong> and move on to the next setting: HOPS fills in its name and icon when it recognises the page, and never over ones you've chosen.</p>
               </div>
             </div>
             <div class="feature">

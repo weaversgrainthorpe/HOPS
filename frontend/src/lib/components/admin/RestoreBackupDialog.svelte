@@ -93,7 +93,7 @@
 
   {#snippet footer()}
     <ActionButton action="cancel" onclick={oncancel} />
-    <ActionButton action="restore" type="submit" form="restore-backup-form" disabled={!ready} title={ready ? undefined : 'Type the new admin password in both boxes first.'} />
+    <ActionButton action="restore" type="submit" form="restore-backup-form" disabled={!ready} title={ready ? undefined : 'Type the new admin password in New admin password and in Confirm new admin password first.'} />
   {/snippet}
 </Modal>
 

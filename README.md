@@ -88,7 +88,7 @@ import your existing setup, so trying it doesn't mean starting over.
   Folders and Look), named **Sample 3.2**, with a small **Admin tools 3.2**
   dashboard beside it that only you see when signed in.
 - **Search everything.** Search tabs, folders and tiles on every dashboard.
-  Every list says *Found n of m* beside its search box.
+  Every list says *Found n of m* beside its **Search**.
 - **One editor at a time.** 2 browsers never overwrite each other's work,
   and **Take over editing** ends an edit left open somewhere else.
 - **Settings you'll use.** **Date and time style**, **Animations**, tabs that
@@ -411,7 +411,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 ### Network Discovery
 - **Scan your network**: an IP range (`192.168.1.0/24`, `192.168.1.1-50`,
   single addresses, or a mix). Skip anything with a `!` prefix
-- **Recognises 90+ common homelab services** out of the box: Pi-hole, Plex,
+- **Recognises 90+ common homelab services** with no setup: Pi-hole, Plex,
   Proxmox, Home Assistant, the *arr apps, UniFi, OPNsense/pfSense, TrueNAS,
   Synology, Vaultwarden, Immich, Grafana, Traefik, AI tools such as Open
   WebUI and ComfyUI, and many more

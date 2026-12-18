@@ -61,7 +61,7 @@ share a link with the household.
 dashboard*) or the **gear** (**Settings**). HOPS has one admin, so the
 sign-in asks only for the password. The first one is `admin`, and HOPS
 makes you **Set a new password** straight away (see
-[Password and sessions](#password-and-sessions)). Every password box has an
+[Password and sessions](#password-and-sessions)). Wherever you type a password there is an
 eye button (*Show password* / *Hide password*) to show what you typed; it
 goes back to dots when you submit. Once signed in, a **Sign out** button
 sits at the right of the top bar, and the gear has a small green dot to show
@@ -185,9 +185,9 @@ and works the same in both, and only **Save** differs:
 - **Move a tab**: drag a row by its handle, or use the buttons on the row:
   **Up** and **Down** move it one place, **To the top** and **To the
   bottom** send it to either end.
-  The **Search** box narrows the list by tab name; the numbers still show
+  **Search** narrows the list by tab name; the numbers still show
   each tab's real position.
-- **Move several together**: tick their boxes (**Tick all** ticks every
+- **Move several together**: tick them (**Tick all** ticks every
   row, or every row shown while you search), then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**. Dragging
   any ticked row moves all the ticked rows. They keep their order relative
@@ -218,10 +218,10 @@ one). It works the same way as [Tab order](#tab-order):
   handle drags, so you can still select a row's text), or use the
   buttons on the row: **Up** and **Down** move it one place, **To the top**
   and **To the bottom** send it to either end.
-- **Move several together**: tick their boxes (**Tick all** ticks every
+- **Move several together**: tick them (**Tick all** ticks every
   row, or every row shown while you search), then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**.
-- **Delete several together**: tick their boxes, then click **Delete 3
+- **Delete several together**: tick them, then click **Delete 3
   dashboards** (the red button beside the move buttons; with one ticked it
   says **Delete**). One question names them and says that their tabs,
   folders and tiles go with them and that it can't be undone. It also says
@@ -749,8 +749,8 @@ appears in the note's corner: click it to read all of the text.
 
 **Shapes.** Under **Look** in the note's dialog, pick how the note looks:
 
-- **Rounded**: a rounded box, the same as a folder's Rounded look (default);
-- **Speech bubble**: a rounded box with a tail at the bottom left;
+- **Rounded**: a rectangle with rounded corners, the same as a folder's Rounded look (default);
+- **Speech bubble**: a rectangle with rounded corners and a tail at the bottom left;
 - **Thought bubble**: a cloud with 2 small circles trailing below it;
 - **Sticky note**: yellow paper (or the note's colour) with a folded corner;
 - **Pinned note**: paper with a pin pushed into it at the top;
@@ -926,7 +926,7 @@ mixed together, with one row of controls at the top. The icon picker
   your icons by the name of a tile, dashboard, tab or folder that uses it
   (type *Media* to find the icons used on your Media tab). A built-in icon
   is also found by its full name, such as *mdi:server*. The count beside
-  the box says how many match (*Found n of m*).
+  **Search** says how many match (*Found n of m*).
 - **Source** chooses whose icons are listed: **All icons** (to start with),
   **Yours**, **All built-in**, or one built-in set (**Dashboard Icons**,
   **Material Design**, **Simple Icons**, **Font Awesome** or **Iconoir**),
@@ -957,7 +957,7 @@ says **Built-in** and its set, for example *Built-in · Material Design*;
 one of yours says its category, and how it came in when that isn't
 already clear (see below). On the right: **Edit…** (rename it, or move
 it to another category; a built-in icon too), **Copy name** on a built-in
-icon (to type it in an icon's name box), and **Delete** on one of yours.
+icon (to type it in where an icon's name is asked for), and **Delete** on one of yours.
 Under that line, every place that uses the icon is always listed, each on
 its own small used-by line: a tile shows its name in bold and where it is
 (*Home › Main › Media*), with **Locate** (go to it on its dashboard) and
@@ -1027,10 +1027,10 @@ this browser. Every list follows one rule: it pages once it shows more
 than 25. **Settings › Discovery › Detectors** and **Settings ›
 Backgrounds** page the same way.
 
-**Found n of m.** Every list with a **Search** box (Settings › Icons,
+**Found n of m.** Every list with a **Search** (Settings › Icons,
 Backgrounds, Detectors, the latest scan's results, Check all links,
 the dashboard and tab order lists, and the icon and background pickers)
-says how many are left beside the box while the search, a category or a
+says how many are left beside **Search** while the search, a category or a
 filter narrows it: *Found 12 of 2,309*. With nothing left it says *Found 0
 of …* beside the "Nothing matches …" line and its **Clear** button.
 
@@ -2256,7 +2256,7 @@ For a slideshow, click backgrounds to add them to **Selected backgrounds**, then
 set:
 
 - **Rotation interval**: how many seconds each background shows, from 5 to
-  3,600 (a number outside that is refused, and the box says the range);
+  3,600 (a number outside that is refused, and HOPS says the range);
 - **Transition effect**: Crossfade, Slide, Slide up, Slide down, Zoom in,
   Zoom out, Fade black, Blur, Flip, Swirl, Wipe, Curtain, Circle, Diamond,
   Dissolve, Flash, Glitch, Ken Burns, Instant, or Random;
@@ -2472,11 +2472,14 @@ alone and the tile is checked exactly as described above.
 
 SSH tiles only get the timeout.
 
-When a check fails, hover over the tile's badge to see why:
+When a check fails, hover over the tile's badge to see why, and what you could check (when you are signed in), for
+example *Offline: no answer in 10 s; check that the service is running, or give it longer (edit the tile › Status
+check › Wait for an answer for)*:
 
 | It says | It means |
 |---|---|
 | *Offline: no answer in 10 s* | No answer within the timeout. |
+| *Offline: HOPS can't reach that address from the computer it runs on* | The computer HOPS runs on has no way through to that address: the computer there may be switched off, or on a network HOPS's computer can't reach. |
 | *Answering with an error: page not found (404)* | The service answered with a code that doesn't count as up. |
 | *it answered 404, which isn't in this tile's "Only these answer codes" list* | The code isn't on the tile's own list. |
 | *the page doesn't contain the text this tile looks for* | The page loaded, but your text wasn't in its first 256 KB. |
@@ -2485,7 +2488,7 @@ When a check fails, hover over the tile's badge to see why:
 | *it sent HOPS on to an address that isn't a web address, which HOPS can't check* | The address sends HOPS on to something other than a web page. |
 | *couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts* | Something else went wrong: **Settings › Logs** has the technical reason, until HOPS next restarts. |
 
-Anyone who isn't signed in sees the same plain words when they hold no
+Anyone who isn't signed in sees only the cause, without what to check, when it holds no
 address (*no answer in 10 s*, *page not found (404)*, *the site didn't
 answer, as nothing is listening at that address*…), *Not checked: HOPS
 doesn't check this tile's address.* for a tile HOPS didn't contact, and
@@ -2555,13 +2558,13 @@ are checked now (none, if checks were switched off).
 
 Click **Search** or press `/`.
 
-- The title at the top of the search box always says what it searches:
+- The title at the top of the search window always says what it searches:
   **Search this dashboard**, **Search all dashboards**, or **Search the
   loaded dashboards** (see below). It stays while you type.
-- On a dashboard, a switch at the top of the search box, above where you
+- On a dashboard, a switch at the top of the search window, above where you
   type, picks where to search: **This dashboard** (until you pick another)
   or **All dashboards**. Click it, or
-  press **Shift**+**Tab** from the search box, past the type chips (below),
+  press **Shift**+**Tab** from where you type, past the type chips (below),
   to reach it and **Enter** to choose. What you typed stays, and the results change at once. This
   browser remembers your choice for next time (it is not shared with other
   browsers or people). Anywhere else (Settings, for example) search always
@@ -2580,7 +2583,7 @@ Click **Search** or press `/`.
   **Tiles** to turn it on or off; **All** turns all 3 on. One stays
   on: you can't turn off the last one (its tooltip says so). The chips
   are buttons, so **Tab** and **Shift**+**Tab** reach them, and **Space**
-  or **Enter** turns one on or off; you are then back in the search box.
+  or **Enter** turns one on or off; you are then back where you type.
   This browser remembers your choice. When nothing matches but a type
   you turned off would match, search says so, for example: *No tiles
   match "folders" — 1 tab matches (Tabs is off).*
@@ -2630,8 +2633,8 @@ A bookmark that adds the page you're on to HOPS as a tile.
 1. Open **Settings › Dashboards › Add to HOPS bookmark** (in the Settings
    sidebar, under **Dashboards**; in a narrow window, the chips at the top), and drag the
    **Add to HOPS** button to your browser's bookmarks bar. If your browser
-   won't let you drag it, make a new bookmark and paste the code from the
-   box below it (**Copy**).
+   won't let you drag it, make a new bookmark and paste the code shown
+   below it (**Copy** copies it).
 2. On any service's web page, click the bookmark. HOPS opens its **Add to
    HOPS** page with the page's **Name**, **Address** and **Icon** filled in,
    the same name and icon the tile dialog suggests for that address. To
@@ -2667,8 +2670,9 @@ Both pages are under **Settings › Dashboards**.
 Lists tiles whose status check has failed without a break for longer than
 **Treat a link as dead after** (**Settings › Global settings › Status
 checks**; default 1 week). Each row says since when it has failed, and why
-in the same words as its status badge (*Last error: Offline: the site
-didn't answer, as nothing is listening at that address*). Each has the
+in the same words as its status badge, with what to check (*Last error: Offline: the site
+didn't answer, as nothing is listening at that address; check that the service is running, and the port in the
+tile's address*). Each has the
 [row actions](#row-actions):
 **Locate**, **Edit…** (fix its address, or turn its status check off),
 **Open address** and **Delete**. A tile whose address you change stays
@@ -2693,9 +2697,10 @@ and so does leaving the page.
   **Blocked** means an address HOPS never contacts (link-local, cloud
   metadata and similar): a fixed safety rule, not a setting.
 - Each tile that didn't answer shows where it lives, its address and why,
-  in the same words as its status badge (*Offline: the site didn't answer,
-  as nothing is listening at that address*, *Offline: no answer in 10 s*, *Answering
-  with an error: page not found (404)*…), with the [row actions](#row-actions). A tile whose
+  in the same words as its status badge, with what to check (*Offline: the site didn't answer,
+  as nothing is listening at that address; check that the service is running, and the port in the tile's
+  address*, *Answering with an error: page not found (404); edit the tile and check its address*…), with the
+  [row actions](#row-actions). A tile whose
   address you change with **Edit…** says so (check again to test the new
   one); a deleted one leaves the list.
 - A long list can be narrowed and sorted. Filter by **Dashboard**, then
@@ -2705,7 +2710,7 @@ and so does leaving the page.
   502…)*, *Other*; each row still shows its exact reason), with **Only tiles
   that can be turned on**, or by searching names and addresses.
   **Sort by** *Where it is* (dashboards, tabs and folders in reading order,
-  the default), *Name*, *Address* or *Reason*. Beside the search box,
+  the default), *Name*, *Address* or *Reason*. Beside **Search**,
   **Found 40 of 743** says how many are left, and **Clear filters** shows
   them all again.
   Your filters and sort are remembered in this browser only.
@@ -2955,7 +2960,7 @@ If you also reach your sites by name through your own domain (for example
 through a reverse proxy with a proper certificate), type that domain in
 **Your domain** on **Settings › Discovery › New scan**, for example
 `example.com`. Type the domain only: no `https://`, no `/` and no port. If
-it isn't one HOPS can use, the box says what is wrong and the scan doesn't
+it isn't one HOPS can use, HOPS says what is wrong under **Your domain** and the scan doesn't
 start. Leave it empty for no links by name in that scan. The next New scan
 starts filled with the domain your last scan used (empty if it had none),
 and the scan's line on **Settings › Discovery** ends with *Your domain:
@@ -3025,7 +3030,7 @@ Each row shows its **Address** (with the machine's name under it), **Port**,
 address**, with the service's own icon where it has one. You can change any
 name, Tile address or category before adding it.
 
-- **Search** (above the list): name, address or category. Beside the box,
+- **Search** (above the list): name, address or category. Beside it,
   **Found n of m** says how many rows are left.
 - **Tick all** (a tick box) ticks or unticks every row shown; while the
   search hides rows it reads **Tick all shown**. **Tick all likely
@@ -3148,10 +3153,10 @@ printing port (jetdirect, 9100) isn't checked; its CUPS page (631) is.
 
 1. Open **Settings › Discovery › Sites from a file**.
 2. Click **Upload a file** and choose the file: its name and size show
-   beside the button (click its **×** to remove it), and the box below shows
+   beside the button (click its **×** to remove it), and the space below shows
    the start of the file, greyed out, so you can see it is the right one.
    **Check file** reads all of it. Or, with no file chosen, paste the text
-   into the box. Then click **Check file**. A big file can take a few
+   there. Then click **Check file**. A big file can take a few
    minutes to read on a small computer, such as a Raspberry Pi: keep the
    page open until it's done.
 3. HOPS opens **Settings › Discovery**, where the latest scan's line says
@@ -3622,7 +3627,7 @@ Good to know:
   do* (settings HOPS doesn't know, which it doesn't keep, HOPS 2 settings that
   change nothing you see, and a picture in the file that couldn't be added
   but that nothing you imported shows). If only part of a file could be
-  imported, the box is amber and says *Imported, but not everything
+  imported, the result is shown in amber and says *Imported, but not everything
   succeeded*.
 - **Status checks.** Tiles imported from Homer and Heimdall arrive with
   status checks **Off**. A Dashy tile's status check is **On** or **Off**
@@ -3727,7 +3732,7 @@ pointer over it.
   HOPS 3.1 or older) is accepted, and its password is dropped.
 - **Restore** opens a dialog. A backup never holds the admin password, so it
   asks for the password to sign in with afterwards, twice (8 to 72
-  characters, fewer if it has accents or emoji); **Restore** stays dimmed until both boxes match. Its *Also
+  characters, fewer if it has accents or emoji); **Restore** stays dimmed until both match. Its *Also
   affected* line says who else is signed in and what is being edited. HOPS
   takes a safety backup of the current data (if that fails, nothing is
   restored), then restarts to apply the restore, with the new password from
@@ -3749,8 +3754,8 @@ pointer over it.
   the page asks you to sign in (with the new password), then opens
   **Settings › Backups** again with the restored backups. If HOPS doesn't
   restart within a minute, the page says "HOPS didn't restart, so the restore
-  is still waiting." and shows the waiting restore in the **Restart HOPS**
-  box, with **Restart HOPS** (which restarts HOPS and finishes the restore; it
+  is still waiting." and shows the waiting restore under **Restart HOPS**
+  near the top of the page, with **Restart HOPS** (which restarts HOPS and finishes the restore; it
   isn't offered while a dashboard is being edited, and changes made since you
   clicked Restore aren't included) and **Cancel the restore**. Under them,
   **Other ways to restart HOPS** lists the commands for your install.
@@ -4111,7 +4116,7 @@ Each setting has its description on the left, then the control, then
 **Reset to default**, **Discard** and **Save** beside it. To change one:
 type the new value, click **Save**. **Discard** drops an unsaved change.
 An invalid value is refused with a reason and the saved value stays as it
-was. A setting you can't change for now has its box or choice dimmed, its
+was. A setting you can't change for now is dimmed, its
 name says why (for example *Port — only used while sending is On*), and a
 note on its row says what to do.
 
@@ -4127,7 +4132,7 @@ a saved value is yours and stays as you saved it. To go back, click
 again. The small print under the description gives only the range the
 setting can be set to.
 
-**Restart HOPS.** Near the top of the page, the **Restart HOPS** box lists
+**Restart HOPS.** Near the top of the page, **Restart HOPS** lists
 every saved setting HOPS isn't using yet (it asks HOPS, so it is still
 right after you reload the page), and each such row says what HOPS still
 uses until then. Click **Restart HOPS**, then **Restart HOPS** again in the
@@ -4176,7 +4181,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |
 | | **Keep an idle connection open for** | 2 minutes | **Applies after restart.** |
 
-A setting with a fixed unit shows it after the box (for example **Check
+A setting with a fixed unit shows it after the amount (for example **Check
 every** `5` minutes). A setting that can be turned off (**Sign out when
 unused for**, **Leave edit mode after**) is a tick box: tick it to turn it on, and the amount appears;
 untick it to turn it off. The amount has to be more than 0.
@@ -4275,7 +4280,7 @@ while a server is saved, and the **Server** row says which.
 2. **Server:** type the syslog server's address, for example `192.168.1.5`,
    or its name. Press **Save** on the row. This turns sending **On** (to
    port 514 over UDP until you choose otherwise), and the rows below can
-   now be used; until a server is saved their boxes are dimmed and each
+   now be used; until a server is saved they are dimmed and each
    name says why (*only used while sending is On*).
 3. **Port** and **Protocol:** choose what your server listens on and press
    **Save** on each row:
@@ -4404,7 +4409,7 @@ password**, then your new one twice, and click **Set password**.
 The new one must be 8 to 72 characters (fewer if it has accents or emoji) and different from the current one.
 Changing it signs out every other browser that was signed in.
 
-Every password box has an eye button that shows or hides what you typed, in
+Wherever you type a password, an eye button shows or hides what you typed, in
 every browser. It goes back to dots when you submit.
 
 **Forgotten password.** On the computer that runs HOPS, run the HOPS
@@ -5232,8 +5237,8 @@ file.*
    **Date and time style**, pick another style (each choice shows the time
    now in that style) and click **Save** on its row. Open **Settings ›
    Backups**: every date there now uses it, for everyone who opens HOPS.
-2. Open **Settings › Icons** and type `prox` in **Search**. Beside the
-   search box, *Found n of m* says how many icons match. Every list with a
+2. Open **Settings › Icons** and type `prox` in **Search**. Beside
+   **Search**, *Found n of m* says how many icons match. Every list with a
    search in HOPS says the same.
 3. Edit *My start page*, click a tile's small **pencil**, and click **Edit
    icon** in its dialog, then **Browse**. It is the same list as Settings ›

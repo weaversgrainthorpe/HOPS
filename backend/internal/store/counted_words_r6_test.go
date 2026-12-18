@@ -34,7 +34,7 @@ func TestEveryCountInTheseWordsIsRightAtOneAndInTheNumberStyle(t *testing.T) {
 	// The links by name: one result is "it", "that tile" (one wording with discovery's).
 	for kind, want := range map[string]string{
 		"name-link-not-reverted": "1 result still uses its link by name, although another machine has the same name: HOPS couldn't " +
-			"change it back to the address. Change it in the Tile address box.",
+			"change it back to the address. Change it under Tile address.",
 		"name-link-added": "1 result was already added as a tile with a link by name that another machine also has. Check that " +
 			"tile's link on your dashboard.",
 	} {
