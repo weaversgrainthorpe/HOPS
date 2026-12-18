@@ -49,10 +49,29 @@ type stored struct {
 	choices  map[string]int64 // owner ("d"/"t"/"f" + id) → choice row id
 	icons    []int64
 	pictures []int64
+	// strays: the items inside a folder whose kind row holds a box of its own (a folder's open box, a note's width),
+	// which only an item on a tab has. The tree leaves it out (nothing uses it), so a save writes that row again
+	// (writeItem), and Check database names it (an outside edit is the only way there).
+	strays map[string]bool
+	// collect (Check database only): an item whose kind row is missing goes into incomplete, left out of the tree,
+	// and the read goes on, so every one is named and the rest of the dashboard is still checked. Otherwise the read
+	// refuses the dashboard, naming it.
+	collect    bool
+	incomplete []*Item
 }
 
 func assemble(ctx context.Context, q querier, dashboardID string) (*Tree, *stored, error) {
-	st := &stored{places: map[string]place{}, tabPos: map[string]int{}, choices: map[string]int64{}}
+	return assembleInto(ctx, q, dashboardID, &stored{})
+}
+
+// assembleChecking is assemble for Check database: the items stored incomplete are collected (stored.incomplete),
+// not a refusal.
+func assembleChecking(ctx context.Context, q querier, dashboardID string) (*Tree, *stored, error) {
+	return assembleInto(ctx, q, dashboardID, &stored{collect: true})
+}
+
+func assembleInto(ctx context.Context, q querier, dashboardID string, st *stored) (*Tree, *stored, error) {
+	st.places, st.tabPos, st.choices, st.strays = map[string]place{}, map[string]int{}, map[string]int64{}, map[string]bool{}
 	d, err := readDashboard(ctx, q, dashboardID)
 	if err != nil {
 		return nil, nil, err
@@ -281,10 +300,17 @@ FROM tree JOIN items i ON i.id = tree.id
 			return failure(readFailed, "reading a tile or folder", err)
 		}
 		it, whole := r.item()
+		if !whole && st.collect {
+			st.incomplete = append(st.incomplete, it)
+			continue
+		}
 		if !whole {
 			return &Failure{What: fmt.Sprintf("couldn't show the dashboard %q: its %s %q is stored incomplete, so the dashboard "+
 				"is damaged. Restore a backup from Settings › Backups", nameOr(d.Name), kindWord(it.Kind), nameOr(it.Name)),
 				Technical: fmt.Sprintf("items row %q of kind %s has no row in its kind's table", it.ID, it.Kind)}
+		}
+		if !r.tab.Valid && (r.fW.Valid || r.nW.Valid) {
+			st.strays[it.ID] = true
 		}
 		at := place{tab: r.tab.String, parent: r.parent.String, position: r.position}
 		all = append(all, placed{it, at})

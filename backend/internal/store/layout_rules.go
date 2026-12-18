@@ -91,11 +91,13 @@ func checkLayout(d *Dashboard, c *checker, kept map[string]KeptBox) {
 		if t == nil {
 			continue
 		}
+		c.atTab = t.ID
 		var boxes []box
 		for _, it := range t.Items {
 			if it == nil || it.Placement == nil {
 				continue // said by the item check
 			}
+			c.at = it.ID
 			if b, ok := checkPlace(t, it, c); ok {
 				boxes = append(boxes, b)
 			}
@@ -104,10 +106,13 @@ func checkLayout(d *Dashboard, c *checker, kept map[string]KeptBox) {
 			}
 		}
 		checkOverlaps(t, boxes, c)
+		c.at, c.atTab = "", ""
 	}
 	d.Walk(func(t *Tab, folders []*Item, it *Item) {
 		if it.Folder != nil {
+			c.at, c.atTab = it.ID, t.ID
 			checkOneOpen(t, innermost(folders), it, c)
+			c.at, c.atTab = "", ""
 		}
 	})
 }
@@ -157,6 +162,7 @@ func checkOverlaps(t *Tab, boxes []box, c *checker) {
 		for j := i + 1; j < len(boxes); j++ {
 			b := boxes[j]
 			if a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h {
+				c.at = a.it.ID
 				if named < 3 {
 					c.add(itemWhere(t, nil, a.it), fmt.Sprintf("it overlaps the %s %q; move one of them", kindWord(b.it.Kind), nameOr(b.it.Name)),
 						ruleDetail("tab-level items never overlap", fmt.Sprintf("%s at x %d, y %d, %d×%d and %s at x %d, y %d, %d×%d",

@@ -543,27 +543,32 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbch
 			counts.Pictures++
 		}
 	}
+	names, err := readLayoutNames(ctx, q)
+	if err != nil {
+		return err
+	}
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		tree, _, err := assemble(ctx, q, id)
-		var f *Failure
-		switch {
-		case errors.As(err, &f) && f.Err == nil:
-			// Stored incomplete (an item without its kind's row): the dashboard is damaged, and that is the finding.
-			slog.Warn("database check: a dashboard can't be read whole", "component", "backup", "detail", f.Technical)
-			emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: sentenceOf(f.What)})
-			counts.Dashboards++
-			continue
-		case err != nil:
+		tree, st, err := assembleChecking(ctx, q, id)
+		if err != nil {
 			return err
 		}
 		d := tree.Dashboard
-		dc.dashboard(d, emit, counts, use)
+		for _, it := range st.incomplete {
+			// An item without its kind's row (the database holds the kind on the item and on that row, and only an
+			// edit outside HOPS takes the row away): the dashboard can't be shown or saved.
+			slog.Warn("database check: an item stored incomplete", "component", "backup", "detail",
+				fmt.Sprintf("items row %q of kind %s has no row in its kind's table", it.ID, it.Kind))
+			emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: placeOf(names, it.ID, d), Text: "This " + kindWord(it.Kind) +
+				" is stored incomplete, so HOPS can't show the dashboard " + fmt.Sprintf("%q", nameOr(d.Name)) +
+				" or save a change to it. To put it right, " + restoreBefore + "."})
+		}
+		dc.dashboard(d, names, st, emit, counts, use)
 		counts.Dashboards++
 	}
-	if err := orphans(ctx, q, emit); err != nil {
+	if err := orphans(ctx, q, names, emit); err != nil {
 		return err
 	}
 	if dc.Pictures == nil {
@@ -592,7 +597,8 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbch
 
 // dashboard runs a save's checks on d as it is stored (what is stored may stay so while unchanged, as a save of it
 // unchanged allows), finds its link tiles with no address, and counts what it holds.
-func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(dbcheck.CheckFinding), counts *dbcheck.DataCounts, use func(string)) {
+func (dc DatabaseCheck) dashboard(d *Dashboard, names *layoutNames, st *stored, emit func(dbcheck.CheckFinding),
+	counts *dbcheck.DataCounts, use func(string)) {
 	dash := UsePlace{Kind: UseDashboard, ID: d.ID, Name: d.Name, DashboardID: d.ID, DashboardPath: d.Path, Dashboard: d.Name}
 	if err := checkDashboardWith(d, TabFolderBoxes(d), keptIn(d)); err != nil {
 		var r *Refusal
@@ -602,8 +608,13 @@ func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(dbcheck.CheckFinding),
 					slog.Warn("database check: a dashboard a save would refuse", "component", "backup", "detail", p.Detail)
 				}
 				place := dash
-				emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: place, Text: "This dashboard couldn't be saved " +
-					"as it is now. A save says: " + strings.TrimSuffix(p.Where+": "+p.Rule, ".") + "."})
+				switch {
+				case p.item != "":
+					place = placeOf(names, p.item, d)
+				case p.tab != "":
+					place = tabPlaceOf(names, p.tab, d)
+				}
+				emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: place, Text: saveRefusedWords(p)})
 			}
 		} else {
 			slog.Warn("database check: a dashboard's check couldn't run", "component", "backup", "error", err)
@@ -627,6 +638,10 @@ func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(dbcheck.CheckFinding),
 		bg(t.Background)
 	}
 	d.Walk(func(t *Tab, folders []*Item, it *Item) {
+		if st.strays[it.ID] {
+			slog.Warn("database check: a box stored on an item inside a folder", "component", "backup", "item", it.ID)
+			emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Place: placeOf(names, it.ID, d), Text: strayWords(it.Kind)})
+		}
 		switch it.Kind {
 		case KindFolder:
 			counts.Folders++
@@ -657,45 +672,159 @@ func (dc DatabaseCheck) dashboard(d *Dashboard, emit func(dbcheck.CheckFinding),
 	})
 }
 
+// restoreBefore is the what-to-do of a problem only a restore puts right (the wording of the links part's, one
+// sentence for both).
+const restoreBefore = "restore a backup made before this check: on Settings › Backups, click " + dbcheck.RestoreButton + " on its row"
+
+// saveRefusedWords is a problem a save of the dashboard would refuse it for, as Check database says it: where and the
+// save's own rule, what it does (no change to that dashboard can be saved until it is put right), and what to do: the
+// rule's own step, or, for one the editor can't put right (its rule ends "reload the page …", the editor's words),
+// a restore.
+func saveRefusedWords(p Problem) string {
+	const blocked = " Until it is put right, HOPS can't save a change to this dashboard."
+	if p.Where == "and" { // the count of the rest (checker.err)
+		return "And " + p.Rule + " on this dashboard." + strings.Replace(blocked, "it is", "they are", 1)
+	}
+	rule, editorOnly := strings.CutSuffix(p.Rule, "; "+reloadAndRetry)
+	s := capitalise(p.Where) + ": " + strings.TrimSuffix(rule, ".") + "." + blocked
+	if editorOnly {
+		s += " To put it right, " + restoreBefore + "."
+	}
+	return s
+}
+
+// strayWords says that an item inside a folder has a box of its own stored, which HOPS doesn't use (assemble leaves it
+// out), and that the next save of its dashboard removes it (writeItem).
+func strayWords(kind string) string {
+	what := "This folder is inside another folder, but HOPS has an open size stored for it, which only a folder on a tab has."
+	if kind == KindNote {
+		what = "This note is inside a folder, but HOPS has a width of its own stored for it, which only a note on a tab has."
+	}
+	return what + " HOPS doesn't use it, so nothing you see is affected. The next save of this dashboard removes it. " +
+		"Nothing to do."
+}
+
+func capitalise(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// placeOf is where item id is (its tab, dashboard and folders, by their names), from the tables as they are; the
+// dashboard d when the item isn't known.
+func placeOf(names *layoutNames, id string, d *Dashboard) UsePlace {
+	if p, ok := names.itemPlace(id); ok {
+		return p
+	}
+	return UsePlace{Kind: UseDashboard, ID: d.ID, Name: d.Name, DashboardID: d.ID, DashboardPath: d.Path, Dashboard: d.Name}
+}
+
+// tabPlaceOf is tab id's place on dashboard d.
+func tabPlaceOf(names *layoutNames, id string, d *Dashboard) UsePlace {
+	if _, ok := names.tab[id]; !ok {
+		return placeOf(names, "", d)
+	}
+	p := UsePlace{Kind: UseTab, ID: id, Name: names.tab[id][1]}
+	names.fillTab(&p, id)
+	return p
+}
+
 // orphans finds the tiles and folders that are on no dashboard: each has a folder for its parent, so only a folder
 // inside itself (directly or through others) can leave them there. The database can't refuse that by itself (owner,
-// 2026-12-01: "highlight issues if found during check/repair").
-func orphans(ctx context.Context, q querier, emit func(dbcheck.CheckFinding)) error {
-	var n int
-	if err := q.QueryRowContext(ctx, `WITH RECURSIVE reach(id) AS (
-  SELECT id FROM items WHERE tab_id IS NOT NULL
-  UNION
-  SELECT i.id FROM items i JOIN reach ON i.parent_folder_id = reach.id)
-SELECT COUNT(*) FROM items WHERE id NOT IN (SELECT id FROM reach)`).Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		return nil
-	}
-	var ids []string
+// 2026-12-01: "highlight issues if found during check/repair"). It is bounded: the reach from the tabs is a recursive
+// read over a finite list that adds each item once (UNION), and each walk up the parents stops after as many steps as
+// there are items, so a loop can't keep the check going.
+func orphans(ctx context.Context, q querier, names *layoutNames, emit func(dbcheck.CheckFinding)) error {
+	reached := map[string]bool{}
 	if err := eachRow(ctx, q, `WITH RECURSIVE reach(id) AS (
   SELECT id FROM items WHERE tab_id IS NOT NULL
   UNION
   SELECT i.id FROM items i JOIN reach ON i.parent_folder_id = reach.id)
-SELECT id FROM items WHERE id NOT IN (SELECT id FROM reach) ORDER BY id LIMIT 20`, func(s scanner) error {
+SELECT id FROM reach`, func(s scanner) error {
 		var id string
 		if err := s.Scan(&id); err != nil {
 			return err
 		}
-		ids = append(ids, id)
+		reached[id] = true
 		return nil
 	}); err != nil {
 		return err
 	}
-	sort.Strings(ids)
-	slog.Warn("database check: tiles and folders on no dashboard", "component", "backup", "count", n, "first_ids", strings.Join(ids, ", "))
+	var lost []string
+	for id := range names.items {
+		if !reached[id] {
+			lost = append(lost, id)
+		}
+	}
+	n := len(lost)
+	if n == 0 {
+		return nil
+	}
+	sort.Strings(lost)
+	slog.Warn("database check: tiles and folders on no dashboard", "component", "backup", "count", n,
+		"first_ids", strings.Join(lost[:min(n, 20)], ", "))
 	what := counted.Text(n) + " tiles and folders HOPS keeps are on no dashboard"
 	if n == 1 {
 		what = "1 tile or folder HOPS keeps is on no dashboard"
 	}
-	emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: what + ", because a folder is stored inside itself, so " +
-		"HOPS can't show " + plural(n, "it", "them") + ". HOPS changed nothing. If something you made is missing, restore a " +
-		"backup made before this check: on Settings › Backups, click " + dbcheck.RestoreButton + " on its row. Otherwise " +
-		"there is nothing to do."})
+	emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: what + ", because " + loopsWords(names, lost) + ", so " +
+		"HOPS can't show " + plural(n, "it", "them") + ". HOPS changed nothing. If something you made is missing, " +
+		restoreBefore + ". Otherwise there is nothing to do."})
 	return nil
+}
+
+// loopsWords names the loops among the items on no dashboard (lost, sorted): `the folder "Media" is stored inside
+// itself and the folders "Inner" and "Outer" are stored inside each other`. Three loops are named, the rest counted.
+func loopsWords(names *layoutNames, lost []string) string {
+	inLoop := map[string]bool{}
+	var loops [][]string
+	for _, start := range lost {
+		// Walk up the parents (at most as many steps as there are items) until a folder already seen on this walk.
+		seen := map[string]int{}
+		var path []string
+		cur := start
+		for steps := 0; steps <= len(names.items); steps++ {
+			if inLoop[cur] {
+				break // reaches a loop already named
+			}
+			if i, ok := seen[cur]; ok {
+				loop := append([]string{}, path[i:]...)
+				for _, id := range loop {
+					inLoop[id] = true
+				}
+				loops = append(loops, loop)
+				break
+			}
+			it, ok := names.items[cur]
+			if !ok || !it.parent.Valid {
+				break
+			}
+			seen[cur] = len(path)
+			path = append(path, cur)
+			cur = it.parent.String
+		}
+	}
+	if len(loops) == 0 {
+		return "a folder is stored inside itself" // not seen again: the items changed while the check read them
+	}
+	var parts []string
+	for i, loop := range loops {
+		if i == 3 {
+			parts = append(parts, counted.Words(len(loops)-3, "more folder", "more folders")+" stored inside "+
+				plural(len(loops)-3, "itself", "themselves"))
+			break
+		}
+		var ns []string
+		for _, id := range loop {
+			ns = append(ns, fmt.Sprintf("%q", nameOr(names.items[id].name)))
+		}
+		sort.Strings(ns)
+		if len(ns) == 1 {
+			parts = append(parts, "the folder "+ns[0]+" is stored inside itself")
+		} else {
+			parts = append(parts, "the folders "+andList(ns)+" are stored inside each other")
+		}
+	}
+	return andList(parts)
 }

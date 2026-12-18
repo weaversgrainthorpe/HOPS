@@ -27,6 +27,8 @@ type checker struct {
 	failed error
 	// kept: what may stay as it is though the same thing new would be refused.
 	kept keptChoices
+	// at and atTab: the tile or folder, and the tab, the rules now being checked are about (Problem.item, .tab).
+	at, atTab string
 }
 
 // keptChoices is what a dashboard already holds (stored so, a copy's source, or the old data being
@@ -110,7 +112,7 @@ func (c *checker) add(where, rule, detail string) {
 		c.more++
 		return
 	}
-	c.problems = append(c.problems, Problem{Where: where, Rule: rule, Detail: detail})
+	c.problems = append(c.problems, Problem{Where: where, Rule: rule, Detail: detail, item: c.at, tab: c.atTab})
 }
 
 func (c *checker) err() error {
@@ -189,10 +191,12 @@ func (c *checker) dashboardAll(d *Dashboard, kept map[string]KeptBox) error {
 			continue
 		}
 		w := tabWhere(t)
+		c.atTab = t.ID
 		c.id(w, t.ID, ids)
 		c.look(w, PlaceTab, "tabs", t.Look)
 		c.background(w, PlaceTab, t.Background)
 		c.items(t, nil, t.Items, ids)
+		c.atTab = ""
 	}
 	checkLayout(d, c, kept)
 	return c.err()
@@ -454,8 +458,10 @@ func (c *checker) items(tab *Tab, folder *Item, items []*Item, ids map[string]bo
 			continue
 		}
 		w := itemWhere(tab, folder, it)
+		c.at = it.ID
 		c.id(w, it.ID, ids)
 		c.item(w, folder, it)
+		c.at = ""
 		if it.Folder != nil {
 			c.items(tab, it, it.Folder.Items, ids)
 		}

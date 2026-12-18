@@ -25,6 +25,9 @@ type Problem struct {
 	Where  string // e.g. the tile "Plex" on the "Home" tab
 	Rule   string // e.g. its size isn't one HOPS knows; choose another
 	Detail string // e.g. items.size: one of small, smallplus, medium, mediumplus, large
+	// item and tab: the tile or folder (by id) the problem is about, else the tab; "" for the dashboard itself. Check
+	// database places its finding there (dashboard › tab › folders); a refusal's words already name it.
+	item, tab string
 }
 
 // Refusal is a dashboard the model or the database refused, with every reason found.

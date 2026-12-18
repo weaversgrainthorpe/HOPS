@@ -639,7 +639,8 @@ func (s *saver) writeItem(f flat, old *Item) error {
 			return err
 		}
 	}
-	if !insert && reflect.DeepEqual(kindRow(old), kindRow(it)) {
+	// A box stored on an item inside a folder isn't in the tree (assemble's strays): its row is written again, without.
+	if !insert && reflect.DeepEqual(kindRow(old), kindRow(it)) && !s.old.strays[it.ID] {
 		return s.writeUpCodes(w, it, old)
 	}
 	if err := s.writeKind(w, it, insert); err != nil {
