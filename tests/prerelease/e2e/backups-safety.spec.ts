@@ -232,6 +232,33 @@ test.describe('backups never fail silently', () => {
 		expect(fs.existsSync(path.join(dataDir, name))).toBe(false);
 	});
 
+	// Task 4.1: what Settings › Backups lists for the admin to look at is said by Check database as worth knowing (an
+	// information card, with where), never as a problem with the database. (Synthetic file in this spec's own data folder.)
+	test('Check database says a database copy set aside is listed on Settings › Backups, as an information card', async ({}, testInfo) => {
+		const name = 'hops.db.damaged-2026-11-26_05-00-00Z';
+		fs.writeFileSync(path.join(dataDir, name), 'not a database');
+		try {
+			await page.goto('/settings/database');
+			const modal = page.getByTestId('database-check');
+			await expect(modal.getByTestId('database-check-last')).toContainText('Last checked', { timeout: 10_000 });
+			await modal.getByRole('button', { name: 'Check database' }).click();
+			const card = modal.getByTestId('database-check-backups-files');
+			await expect(card).toContainText("HOPS's database is sound", { timeout: 15_000 });
+			await expect(card).toContainText('Settings › Backups lists things for you to look at: 1 copy of the database HOPS set aside.');
+			await expect(card).toContainText('HOPS never deletes them by itself.');
+			await expect(card.getByRole('link', { name: 'Settings › Backups' })).toHaveAttribute('href', '/settings/backups');
+			await expect(modal.getByTestId('database-check-ok')).toHaveCount(0);
+			await expect(modal.getByTestId('database-check-problems')).toHaveCount(0);
+			const line = modal.getByTestId('database-check-checked').locator('[data-part="backups"]');
+			await expect(line).toContainText(/Backups: [1-9][\d,]* checked, none damaged\. Settings › Backups also lists: 1 copy of the database HOPS set aside/);
+			await expect(line).toHaveAttribute('data-tone', 'warning');
+			await card.scrollIntoViewIfNeeded();
+			await page.screenshot({ path: testInfo.outputPath('database-check-files-to-look-at.png') });
+		} finally {
+			if (fs.existsSync(path.join(dataDir, name))) fs.unlinkSync(path.join(dataDir, name));
+		}
+	});
+
 	test('a working restore takes its safety backup, restarts, and is applied on the next start', async () => {
 		// The dashboard made above exists now; the backup just created holds it. Delete it, then
 		// restore that backup: the dashboard comes back.
