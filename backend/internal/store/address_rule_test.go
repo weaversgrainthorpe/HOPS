@@ -133,7 +133,8 @@ func TestConvertGivesAnUnusableAddressAnother(t *testing.T) {
 		{"id": "slash", "name": "Slash", "path": "/a\\b", "tabs": []},
 		{"id": "ctl", "name": "Control", "path": "/c\u0007", "tabs": []},
 		{"id": "admin", "name": "Admin", "path": "/admin/x", "tabs": []},
-		{"id": "fine", "name": "Fine", "path": "/fine", "tabs": []}]}`), &doc); err != nil {
+		{"id": "fine", "name": "Fine", "path": "/fine", "tabs": []},
+		{"id": "settings", "name": "No address", "tabs": []}]}`), &doc); err != nil {
 		t.Fatal(err)
 	}
 	got, err := convertInto(t, created(t), doc, nil)
@@ -142,19 +143,21 @@ func TestConvertGivesAnUnusableAddressAnother(t *testing.T) {
 	}
 	edit := "To choose another address: open the dashboard, click the pencil in the top bar, then "
 	for id, want := range map[string]struct{ path, why string }{
-		"lead":  {"/lead", "its address can't be used, as it has spaces at its start or end, so it now has /lead."},
-		"trail": {"/trail", "its address can't be used, as it has spaces at its start or end, so it now has /trail."},
-		"page":  {"/page", "its address can't be used, as /settings is one of HOPS's own pages, so it now has /page."},
-		"slash": {"/slash", "its address can't be used, as it has a backslash or a character that can't be used in an address, so it now has /slash."},
-		"ctl":   {"/ctl", "its address can't be used, as it has a backslash or a character that can't be used in an address, so it now has /ctl."},
-		"admin": {"/dashboard", "its address can't be used, as /admin is one of HOPS's own pages, so it now has /dashboard."},
+		"lead":  {"/lead", "its address had spaces at its start or end, which an address can't have, so it now has /lead. Bookmarks to its old address don't open it: change them to /lead."},
+		"trail": {"/trail", "its address had spaces at its start or end, which an address can't have, so it now has /trail. Bookmarks to its old address don't open it: change them to /trail."},
+		"page":  {"/page", "its address starts with /settings, one of HOPS's own pages, so it now has /page. Bookmarks to its old address don't open it: change them to /page."},
+		"slash": {"/slash", "its address had a backslash or another character an address can't have, so it now has /slash. Bookmarks to its old address don't open it: change them to /slash."},
+		"ctl":   {"/ctl", "its address had a backslash or another character an address can't have, so it now has /ctl. Bookmarks to its old address don't open it: change them to /ctl."},
+		"admin": {"/dashboard", "its address starts with /admin, one of HOPS's own pages, so it now has /dashboard. Bookmarks to its old address don't open it: change them to /dashboard."},
+		// No address of its own, and the one it opened at (/<its id>) is one of HOPS's pages (b4w B5).
+		"settings": {"/dashboard-2", "it had no address of its own, and the one it opened at starts with /settings, one of HOPS's own pages, so it now has /dashboard-2. Bookmarks to its old address don't open it: change them to /dashboard-2."},
 	} {
 		if p := got.trees[id].Dashboard.Path; p != want.path {
 			t.Errorf("%s: stored at %q, want %q", id, p, want.path)
 		}
 		c := changeOf(t, got, id, "path")
 		w := c.Words()
-		if c.Kind != ChangeAddressGiven || !strings.Contains(w, want.why) || !strings.Contains(w, "A bookmark to its old address doesn't open it. "+edit) {
+		if c.Kind != ChangeAddressGiven || !strings.Contains(w, want.why+" "+edit) {
 			t.Errorf("%s: %q", id, w)
 		}
 		if !c.LookAt() {

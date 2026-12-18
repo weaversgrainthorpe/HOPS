@@ -873,9 +873,9 @@ func WordsFor(c Change) string {
 			return lineAt(c.Place, "another dashboard had the same address, so this one now has the address it already "+
 				"opened at, "+textOf(c.New)+". Your bookmarks still work. "+nothingToDo)
 		case reasonAddressUnusable:
-			return lineAt(c.Place, unusableAddressWords(textOf(c.Old))+", so it now has "+textOf(c.New)+
-				". A bookmark to its old address doesn't open it. To choose another address: "+editWords(c.Place)+
-				", then Settings, and change Address")
+			return lineAt(c.Place, unusableAddressWords(textOf(c.Old), c.ID)+", so it now has "+textOf(c.New)+
+				". Bookmarks to its old address don't open it: change them to "+textOf(c.New)+". To choose another "+
+				"address: "+editWords(c.Place)+", then Settings, and change Address")
 		case reasonAddressTakenAgain:
 			return lineAt(c.Place, "it had no address of its own, and the one it opened at is another dashboard's, so it now "+
 				"has "+textOf(c.New)+". A bookmark to it opens the other dashboard. To choose another address: "+
@@ -1165,17 +1165,24 @@ func GrownWords(ow, oh, nw, nh int) (short, bigger string) {
 
 // unusableAddressWords says why a dashboard's old address, old, can't be used (reasonAddressUnusable), without
 // showing it: it may hold a character that can't be shown. old "" is a dashboard with no address that couldn't
-// have the address it opened at either.
-func unusableAddressWords(old string) string {
-	switch {
-	case old == "":
-		return "its address couldn't be kept, and the one it opened at can't be used"
-	case DashboardAddressSpaces(old) != "":
-		return "its address can't be used, as it has spaces at its start or end"
-	case configdoc.HOPSPageOf(old) != "":
-		return "its address can't be used, as " + configdoc.HOPSPageOf(old) + " is one of HOPS's own pages"
+// have the address it opened at (/<id>) either. Only one of HOPS's own pages is named, never the address itself.
+func unusableAddressWords(old, id string) string {
+	if old == "" { // no address of its own: the one it opened at, /<its id>, is the one the rule refuses
+		return "it had no address of its own, and the one it opened at " + addressFault("/"+id, "has")
 	}
-	return "its address can't be used, as it has a backslash or a character that can't be used in an address"
+	return "its address " + addressFault(old, "had")
+}
+
+// addressFault is what is wrong with an address the address rule refuses, after "its address" (b4w B5: the reader's
+// side, the fact first, never "can't be used, as"): had is the verb of a fault it carried ("had" or "has").
+func addressFault(addr, had string) string {
+	switch {
+	case DashboardAddressSpaces(addr) != "":
+		return had + " spaces at its start or end, which an address can't have"
+	case configdoc.HOPSPageOf(addr) != "":
+		return "starts with " + configdoc.HOPSPageOf(addr) + ", one of HOPS's own pages"
+	}
+	return had + " a backslash or another character an address can't have"
 }
 
 func textOf(v any) string { s, _ := v.(string); return s }
