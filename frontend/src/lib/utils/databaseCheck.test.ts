@@ -118,6 +118,40 @@ describe('databaseCheck parts', () => {
     expect(data({ notHopsFiles: 'x' })?.text).not.toContain('pictures folder');
   });
 
+  // Task 4.1b (owner, 2026-12-18, option b): a detector kept for a built-in this release of HOPS doesn't have is worth
+  // knowing, never a problem: your copy that still applies to scans is named, with Delete on the Detectors page if you
+  // no longer want it; one switched off does nothing, and there is nothing to do.
+  it("says the detectors of built-ins this HOPS doesn't have as worth knowing", () => {
+    const data = (over: Record<string, unknown>) =>
+      checkedLines(
+        parseCheckStatus({
+          running: false,
+          last: last({ parts: [{ part: 'data', state: 'ok', problems: 0, counts: { dashboardsTotal: 1, dashboards: 1, tabs: 2, folders: 1, tiles: 3, notes: 1, pictures: 1, ...over } }] })
+        }).last!
+      ).find((l) => l.part === 'data');
+    const on = data({ oldDetectorsOn: 1, oldDetectorsOnNames: ['Old App'] });
+    expect(on?.tone).toBe('ok');
+    expect(on?.text).toBe(
+      '1 dashboard, 2 tabs, 1 folder, 3 tiles, 1 of them a note, 1 icon or picture in use, no problems. Your copy of 1 built-in detector this release of HOPS doesn\'t have ("Old App") still applies to scans: nothing to do if you still want it; if not, click Delete on its row on Settings › Discovery › Detectors'
+    );
+    expect(data({ oldDetectorsOn: 3, oldDetectorsOnNames: ['A', 'B', 'C'] })?.text).toContain(
+      'Your copies of 3 built-in detectors this release of HOPS doesn\'t have ("A", "B" and "C") still apply to scans: nothing to do if you still want them; if not, click Delete on their rows on Settings › Discovery › Detectors'
+    );
+    const off = data({ oldDetectorsOff: 2, oldDetectorsOffNames: ['Old Two'] });
+    expect(off?.tone).toBe('ok');
+    expect(off?.text).toContain(
+      'no problems. 2 built-in detectors you switched off ("Old Two" and 1 more) aren\'t in this release of HOPS, so they do nothing. Nothing to do'
+    );
+    expect(data({ oldDetectorsOff: 1 })?.text).toContain(
+      'no problems. 1 built-in detector you switched off isn\'t in this release of HOPS, so it does nothing. Nothing to do'
+    );
+    const both = data({ notHopsFiles: 1, notHopsNames: ['holiday.jpg'], oldDetectorsOn: 1, oldDetectorsOnNames: ['Old App'], oldDetectorsOff: 1 })?.text ?? '';
+    expect(both).toContain('leaves it where it is. Your copy of 1 built-in detector');
+    expect(both).toContain('Settings › Discovery › Detectors. 1 built-in detector you switched off');
+    expect(data({})?.text).not.toContain('detector');
+    expect(data({ oldDetectorsOn: 'x', oldDetectorsOff: -1 })?.text).not.toContain('detector');
+  });
+
   it('Check database says the backups as a fifth part (Task 187); other checks have four', () => {
     const at = (parts: unknown[], trigger = 'button') => checkedLines(parseCheckStatus({ running: false, last: last({ trigger, parts }) }).last!);
     expect(at([{ part: 'backups', state: 'ok', problems: 0, backupsChecked: 1234 }]).find((l) => l.part === 'backups')).toMatchObject({ name: 'Backups', tone: 'ok', text: '1,234 checked, none damaged' });

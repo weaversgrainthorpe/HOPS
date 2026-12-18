@@ -67,6 +67,15 @@ export interface DataCounts {
 	 */
 	notHopsFiles?: number;
 	notHopsNames?: string[];
+	/**
+	 * Detectors kept for a built-in this release of HOPS doesn't have (Task 4.1b; owner 2026-12-18, option b): your
+	 * changed copies that are on (they still apply to scans) and those switched off (they do nothing), each with the
+	 * first of their names. Worth knowing, never a problem. Absent: none.
+	 */
+	oldDetectorsOn?: number;
+	oldDetectorsOnNames?: string[];
+	oldDetectorsOff?: number;
+	oldDetectorsOffNames?: string[];
 }
 
 /**
@@ -161,6 +170,8 @@ function parseFinding(raw: unknown): CheckFinding {
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
 
+const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : []);
+
 function parseCounts(raw: unknown): DataCounts | undefined {
 	if (!raw || typeof raw !== 'object') return undefined;
 	const o = raw as Record<string, unknown>;
@@ -170,7 +181,17 @@ function parseCounts(raw: unknown): DataCounts | undefined {
 	const others = num(o.notHopsFiles);
 	if (others) {
 		c.notHopsFiles = others;
-		c.notHopsNames = Array.isArray(o.notHopsNames) ? o.notHopsNames.filter((n): n is string => typeof n === 'string') : [];
+		c.notHopsNames = names(o.notHopsNames);
+	}
+	const on = num(o.oldDetectorsOn);
+	if (on) {
+		c.oldDetectorsOn = on;
+		c.oldDetectorsOnNames = names(o.oldDetectorsOnNames);
+	}
+	const off = num(o.oldDetectorsOff);
+	if (off) {
+		c.oldDetectorsOff = off;
+		c.oldDetectorsOffNames = names(o.oldDetectorsOffNames);
 	}
 	return c;
 }
@@ -443,11 +464,42 @@ function dataCountsText(c: DataCounts): string {
 function notHopsText(c: DataCounts): string {
 	const n = c.notHopsFiles ?? 0;
 	if (n === 0) return '';
-	const names = (c.notHopsNames ?? []).map((x) => `"${x}"`);
-	const more = n - names.length;
-	const listed = names.length === 0 ? '' : ` (${more > 0 ? `${names.join(', ')} and ${formatCount(more)} more` : andWords(names)})`;
+	const listed = namedList(n, c.notHopsNames);
 	const it = n === 1 ? "HOPS doesn't use it and leaves it where it is" : "HOPS doesn't use them and leaves them where they are";
 	return `. HOPS's pictures folder also holds ${count(n, "file HOPS didn't make", "files HOPS didn't make")}${listed}; ${it}`;
+}
+
+/** The first names of n things, quoted, and how many more: ` ("A", "B" and 3 more)`; '' when none is named. */
+function namedList(n: number, given: string[] | undefined): string {
+	const quoted = (given ?? []).map((x) => `"${x}"`);
+	const more = n - quoted.length;
+	if (quoted.length === 0) return '';
+	return ` (${more > 0 ? `${quoted.join(', ')} and ${formatCount(more)} more` : andWords(quoted)})`;
+}
+
+/**
+ * The detectors kept for a built-in this release of HOPS doesn't have (Task 4.1b; owner 2026-12-18, option b): worth
+ * knowing, never a problem. Your copy that is on still applies to scans and is on the Detectors page, with Delete; one
+ * switched off does nothing. '' for none.
+ */
+function oldDetectorsText(c: DataCounts): string {
+	let out = '';
+	const on = c.oldDetectorsOn ?? 0;
+	if (on > 0) {
+		const one = on === 1;
+		out +=
+			`. Your ${one ? 'copy' : 'copies'} of ${count(on, 'built-in detector')} this release of HOPS doesn't have` +
+			`${namedList(on, c.oldDetectorsOnNames)} still ${one ? 'applies' : 'apply'} to scans: nothing to do if you still ` +
+			`want ${one ? 'it' : 'them'}; if not, click Delete on ${one ? 'its row' : 'their rows'} on Settings › Discovery › Detectors`;
+	}
+	const off = c.oldDetectorsOff ?? 0;
+	if (off > 0) {
+		const one = off === 1;
+		out +=
+			`. ${count(off, 'built-in detector')} you switched off${namedList(off, c.oldDetectorsOffNames)} ` +
+			`${one ? "isn't" : "aren't"} in this release of HOPS, so ${one ? 'it does' : 'they do'} nothing. Nothing to do`;
+	}
+	return out;
 }
 
 function andWords(w: string[]): string {
@@ -515,7 +567,7 @@ function partLine(name: PartName, p: CheckPart | undefined, full: boolean, style
 				const extra = p.state === PART_STATE.ok ? '' : `, ${found}`;
 				return line(p.state, 'warning', `0 dashboards${extra}. ${ZERO_DASHBOARDS}`);
 			}
-			return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}${notHopsText(c)}`);
+			return line(p.state, p.state === PART_STATE.ok ? 'ok' : 'warning', `${dataCountsText(c)}, ${found}${notHopsText(c)}${oldDetectorsText(c)}`);
 		}
 		case 'backups': {
 			const n = p.backupsChecked;
