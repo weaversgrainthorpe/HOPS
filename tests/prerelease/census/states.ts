@@ -700,7 +700,7 @@ export const STATES: CensusState[] = [
         id: 'census-scan', state: 'done', total: 6, sshTotal: 1, checked: 5, answered: 3, startedAt: at, finishedAt: at,
         notChecked: { sshScripts: 1, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 }, insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 },
         failed: [
-          deadLink({ order: 0, reason: "Offline: the name couldn't be found", kind: 'connect', ssh: false, watched: false }),
+          deadLink({ order: 0, reason: "Offline: the name couldn't be found; edit the tile and check the name in its address", kind: 'connect', ssh: false, watched: false }),
           deadLink({ id: 'census-bravo', name: 'Bravo', url: 'https://census-bravo.example.lan/', order: 1, reason: "Offline: the service says it's unavailable (503)", kind: 'http5', ssh: false, watched: true })
         ]
       } }));

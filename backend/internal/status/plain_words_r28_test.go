@@ -24,7 +24,7 @@ func TestDeadLinksLastError_IsTheBadgesWords(t *testing.T) {
 	if !ok {
 		t.Fatal("a refused tile has no failing clock")
 	}
-	if want := "Offline: the site didn't answer, as " + "nothing is listening at that address"; last != want {
+	if want := "Offline: the site didn't answer, as " + "nothing is listening at that address" + "; check that the service is running, and the port in the tile's address"; last != want {
 		t.Errorf("last error = %q, want %q", last, want)
 	}
 	if regexp.MustCompile(`(?i)dial|tcp|connect:|refused|Head "`).MatchString(last) {
@@ -38,7 +38,7 @@ func TestDeadLinksLastError_AnAnswerReadsAsTheBadge(t *testing.T) {
 	c, db, _ := newTestChecker(t, oneTileConfig(srv.URL))
 	c.now = func() time.Time { return time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC) }
 	c.checkAllEntries()
-	if last, _ := deadLinksWordsOf(t, c, db, "on"); last != "Offline: the service hit a problem (500)" {
+	if last, _ := deadLinksWordsOf(t, c, db, "on"); last != "Offline: the service hit a problem (500); check that the service is working" {
 		t.Errorf("last error = %q", last)
 	}
 }

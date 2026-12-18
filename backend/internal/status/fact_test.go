@@ -32,13 +32,13 @@ var probeWords = map[string][3]string{
 	"up after a redirect":                  {"", "", ""},
 	"asks for a sign-in 401":               {"asks for a sign-in (401)", "asks for a sign-in (401)", ""},
 	"asks for a sign-in 403":               {"asks for a sign-in (403)", "asks for a sign-in (403)", ""},
-	"page not found":                       {"page not found (404)", "page not found (404)", "Answering with an error: page not found (404)"},
-	"another 4xx":                          {"it answered with error code 418", "it answered with error code 418", "Answering with an error: it answered with error code 418"},
-	"500":                                  {"the service hit a problem (500)", "the service hit a problem (500)", "Offline: the service hit a problem (500)"},
-	"502":                                  {"the service behind it isn't answering (502)", "the service behind it isn't answering (502)", "Offline: the service behind it isn't answering (502)"},
-	"503":                                  {"the service says it's unavailable (503)", "the service says it's unavailable (503)", "Offline: the service says it's unavailable (503)"},
-	"504":                                  {"the service behind it didn't answer in time (504)", "the service behind it didn't answer in time (504)", "Offline: the service behind it didn't answer in time (504)"},
-	"another 5xx":                          {"it answered with error code 599", "it answered with error code 599", "Offline: it answered with error code 599"},
+	"page not found":                       {"page not found (404); edit the tile and check its address", "page not found (404)", "Answering with an error: page not found (404); edit the tile and check its address"},
+	"another 4xx":                          {"it answered with error code 418; edit the tile and check its address", "it answered with error code 418", "Answering with an error: it answered with error code 418; edit the tile and check its address"},
+	"500":                                  {"the service hit a problem (500); check that the service is working", "the service hit a problem (500)", "Offline: the service hit a problem (500); check that the service is working"},
+	"502":                                  {"the service behind it isn't answering (502); check that the service behind it is running", "the service behind it isn't answering (502)", "Offline: the service behind it isn't answering (502); check that the service behind it is running"},
+	"503":                                  {"the service says it's unavailable (503); check that the service is working", "the service says it's unavailable (503)", "Offline: the service says it's unavailable (503); check that the service is working"},
+	"504":                                  {"the service behind it didn't answer in time (504); check that the service behind it is running", "the service behind it didn't answer in time (504)", "Offline: the service behind it didn't answer in time (504); check that the service behind it is running"},
+	"another 5xx":                          {"it answered with error code 599; check that the service is working", "it answered with error code 599", "Offline: it answered with error code 599; check that the service is working"},
 	"own codes: listed":                    {"", "", ""},
 	"own codes: a listed 401 says nothing": {"", "", ""},
 	"own codes: an unlisted 4xx":           {"it answered 401, which isn't in this tile's \"Only these answer codes\" list", "it answered 401, which isn't in this tile's \"Only these answer codes\" list", "Answering with an error: it answered 401, which isn't in this tile's \"Only these answer codes\" list"},
@@ -46,43 +46,43 @@ var probeWords = map[string][3]string{
 	"own codes: an unlisted 2xx":           {"it answered 204, which isn't in this tile's \"Only these answer codes\" list", "it answered 204, which isn't in this tile's \"Only these answer codes\" list", "Offline: it answered 204, which isn't in this tile's \"Only these answer codes\" list"},
 	"page has the text":                    {"", "", ""},
 	"text missing":                         {"the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)", "", "Offline: the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)"},
-	"text missing: the code fails first":   {"the service hit a problem (500)", "the service hit a problem (500)", "Offline: the service hit a problem (500)"},
-	"the page broke off":                   {"the page started to load, then the connection broke", "the page started to load, then the connection broke", "Offline: the page started to load, then the connection broke"},
-	"the page took too long":               {"no answer in 1 s", "no answer in 1 s", "Offline: no answer in 1 s"},
-	"no answer in time":                    {"no answer in 1 s", "no answer in 1 s", "Offline: no answer in 1 s"},
-	"nothing listening":                    {"the site didn't answer, as nothing is listening at that address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address"},
-	"name not found":                       {"the name couldn't be found", "the name couldn't be found", "Offline: the name couldn't be found"},
-	"name not looked up":                   {"the name couldn't be looked up", "the name couldn't be looked up", "Offline: the name couldn't be looked up"},
+	"text missing: the code fails first":   {"the service hit a problem (500); check that the service is working", "the service hit a problem (500)", "Offline: the service hit a problem (500); check that the service is working"},
+	"the page broke off":                   {"the page started to load, then the connection broke; check that the service is running", "the page started to load, then the connection broke", "Offline: the page started to load, then the connection broke; check that the service is running"},
+	"the page took too long":               {"no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in 1 s", "Offline: no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
+	"no answer in time":                    {"no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in 1 s", "Offline: no answer in 1 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
+	"nothing listening":                    {"the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address"},
+	"name not found":                       {"the name couldn't be found; edit the tile and check the name in its address", "the name couldn't be found", "Offline: the name couldn't be found; edit the tile and check the name in its address"},
+	"name not looked up":                   {"the name couldn't be looked up; check that the computer HOPS runs on can look up names", "the name couldn't be looked up", "Offline: the name couldn't be looked up; check that the computer HOPS runs on can look up names"},
 	"not a web address":                    {"Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."},
 	"no address at all":                    {"Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: only web (http:// or https://) and SSH addresses can be checked. Edit the tile and check its address."},
-	"an address HOPS never contacts":       {"Not checked: HOPS never contacts this kind of address, for safety.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety."},
-	"sent on to an address HOPS never contacts": {"it sent HOPS on to an address HOPS never checks", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks"},
-	"sent on to a name HOPS never contacts":     {"it sent HOPS on to an address HOPS never checks", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks"},
-	"sent on too often":                         {"it kept sending HOPS on to another page, too many times", "it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times"},
-	"sent on to a non-web address":              {"it sent HOPS on to an address that isn't a web address, which HOPS can't check", "it sent HOPS on to an address that isn't a web address, which HOPS can't check", "Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check"},
+	"an address HOPS never contacts":       {"Not checked: HOPS never contacts this kind of address, for safety. Edit the tile and change its address, or turn its status check Off.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety. Edit the tile and change its address, or turn its status check Off."},
+	"sent on to an address HOPS never contacts": {"it sent HOPS on to an address HOPS never checks; edit the tile and check its address", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks; edit the tile and check its address"},
+	"sent on to a name HOPS never contacts":     {"it sent HOPS on to an address HOPS never checks; edit the tile and check its address", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks; edit the tile and check its address"},
+	"sent on too often":                         {"it kept sending HOPS on to another page, too many times; edit the tile and check its address", "it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times; edit the tile and check its address"},
+	"sent on to a non-web address":              {"it sent HOPS on to an address that isn't a web address, which HOPS can't check; edit the tile and check its address", "it sent HOPS on to an address that isn't a web address, which HOPS can't check", "Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check; edit the tile and check its address"},
 	"SSH up":                                    {"", "", ""},
-	"SSH nothing listening":                     {"the site didn't answer, as nothing is listening at that address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address"},
-	"SSH name not found":                        {"the name couldn't be found", "the name couldn't be found", "Offline: the name couldn't be found"},
+	"SSH nothing listening":                     {"the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address"},
+	"SSH name not found":                        {"the name couldn't be found; edit the tile and check the name in its address", "the name couldn't be found", "Offline: the name couldn't be found; edit the tile and check the name in its address"},
 	"SSH bad address":                           {"Not checked: this tile's address isn't valid. Edit the tile and check its address.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: this tile's address isn't valid. Edit the tile and check its address."},
 	"SSH no host":                               {"Not checked: this tile's address isn't valid. Edit the tile and check its address.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: this tile's address isn't valid. Edit the tile and check its address."},
-	"SSH an address HOPS never contacts":        {"Not checked: HOPS never contacts this kind of address, for safety.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety."},
+	"SSH an address HOPS never contacts":        {"Not checked: HOPS never contacts this kind of address, for safety. Edit the tile and change its address, or turn its status check Off.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety. Edit the tile and change its address, or turn its status check Off."},
 }
 
 // connectionWords are each failed connection's words (TestFact_GoldenWordsFromFailedConnections), as probeWords.
 var connectionWords = map[string][3]string{
-	"refused":                                {"the site didn't answer, as nothing is listening at that address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address"},
-	"cut off":                                {"the site cut the connection off before it answered", "the site cut the connection off before it answered", "Offline: the site cut the connection off before it answered"},
-	"host unreachable":                       {"HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on"},
-	"network unreachable":                    {"HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on"},
-	"name not found":                         {"the name couldn't be found", "the name couldn't be found", "Offline: the name couldn't be found"},
-	"name not looked up":                     {"the name couldn't be looked up", "the name couldn't be looked up", "Offline: the name couldn't be looked up"},
-	"name lookup timed out":                  {"no answer in 7 s", "no answer in 7 s", "Offline: no answer in 7 s"},
-	"deadline":                               {"no answer in 7 s", "no answer in 7 s", "Offline: no answer in 7 s"},
+	"refused":                                {"the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address", "the site didn't answer, as nothing is listening at that address", "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address"},
+	"cut off":                                {"the site cut the connection off before it answered; check that the service is running", "the site cut the connection off before it answered", "Offline: the site cut the connection off before it answered; check that the service is running"},
+	"host unreachable":                       {"HOPS can't reach that address from the computer it runs on; check that the computer at that address is switched on and connected", "HOPS can't reach that address from the computer it runs on", "Offline: HOPS can't reach that address from the computer it runs on; check that the computer at that address is switched on and connected"},
+	"network unreachable":                    {"HOPS can't reach that address from the computer it runs on; check that the computer at that address is switched on and connected", "HOPS can't reach that address from the computer it runs on", "Offline: HOPS can't reach that address from the computer it runs on; check that the computer at that address is switched on and connected"},
+	"name not found":                         {"the name couldn't be found; edit the tile and check the name in its address", "the name couldn't be found", "Offline: the name couldn't be found; edit the tile and check the name in its address"},
+	"name not looked up":                     {"the name couldn't be looked up; check that the computer HOPS runs on can look up names", "the name couldn't be looked up", "Offline: the name couldn't be looked up; check that the computer HOPS runs on can look up names"},
+	"name lookup timed out":                  {"no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in 7 s", "Offline: no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
+	"deadline":                               {"no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "no answer in 7 s", "Offline: no answer in 7 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"},
 	"unknown":                                {"couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts", "couldn't connect", "Offline: couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts"},
-	"too many redirects":                     {"it kept sending HOPS on to another page, too many times", "it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times"},
-	"redirect not web":                       {"it sent HOPS on to an address that isn't a web address, which HOPS can't check", "it sent HOPS on to an address that isn't a web address, which HOPS can't check", "Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check"},
-	"redirected to a blocked address":        {"it sent HOPS on to an address HOPS never checks", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks"},
-	"own name resolved to a blocked address": {"Not checked: HOPS never contacts this kind of address, for safety.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety."},
+	"too many redirects":                     {"it kept sending HOPS on to another page, too many times; edit the tile and check its address", "it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times; edit the tile and check its address"},
+	"redirect not web":                       {"it sent HOPS on to an address that isn't a web address, which HOPS can't check; edit the tile and check its address", "it sent HOPS on to an address that isn't a web address, which HOPS can't check", "Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check; edit the tile and check its address"},
+	"redirected to a blocked address":        {"it sent HOPS on to an address HOPS never checks; edit the tile and check its address", "it sent HOPS on to an address HOPS never checks", "Offline: it sent HOPS on to an address HOPS never checks; edit the tile and check its address"},
+	"own name resolved to a blocked address": {"Not checked: HOPS never contacts this kind of address, for safety. Edit the tile and change its address, or turn its status check Off.", "Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety. Edit the tile and change its address, or turn its status check Off."},
 }
 
 // tileOf is the tile as CheckedTiles reads it for the entry the probe used: its wait in effect and its own rules.
@@ -93,25 +93,41 @@ func tileOf(e Entry) store.CheckedTile {
 // changedOnPurpose are the causes whose words differ from the old path's, on purpose (phase 3.10 b4, controller: the
 // old words weren't true): a signed-out viewer was told "couldn't connect" (on a badge reading "Answering with an
 // error") where nothing was contacted; a redirect HOPS stopped at was "couldn't connect" with the reason in Settings ›
-// Logs, though the cause is known. Every other cause keeps today's exact words.
+// Logs, though the cause is known; and since b4w B2, every cause an admin can act on says what to check or do. Every
+// other cause keeps today's exact words.
 var changedOnPurpose = map[string]struct{ admin, viewer, dead string }{
 	store.OutcomeNotWeb:     {shownNotChecked, shownViewerNotChecked, shownNotChecked},
 	store.OutcomeBadAddress: {shownBadAddress, shownViewerNotChecked, shownBadAddress},
-	store.OutcomeBlocked:    {shownBlocked, shownViewerNotChecked, shownBlocked},
-	store.OutcomeTooManyRedirects: {"it kept sending HOPS on to another page, too many times",
+	// b4w B2 (R29): an admin's words say what to check or do; a signed-out viewer's keep to the cause alone.
+	store.OutcomeBlocked: {shownBlocked + " " + adminBlockedNext, shownViewerNotChecked, shownBlocked + " " + adminBlockedNext},
+	store.OutcomeTooManyRedirects: {"it kept sending HOPS on to another page, too many times; edit the tile and check its address",
 		"it kept sending HOPS on to another page, too many times",
-		"Offline: it kept sending HOPS on to another page, too many times"},
-	store.OutcomeRedirectNotWeb: {"it sent HOPS on to an address that isn't a web address, which HOPS can't check",
+		"Offline: it kept sending HOPS on to another page, too many times; edit the tile and check its address"},
+	store.OutcomeRedirectNotWeb: {"it sent HOPS on to an address that isn't a web address, which HOPS can't check; edit the tile and check its address",
 		"it sent HOPS on to an address that isn't a web address, which HOPS can't check",
-		"Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check"},
-	// HOPS did connect (phase 3.10 b4b, controller: a viewer's "couldn't connect" wasn't true); the admin's words
-	// carry no address, so a viewer sees them too.
-	store.OutcomeRedirectBlocked: {"it sent HOPS on to an address HOPS never checks",
+		"Offline: it sent HOPS on to an address that isn't a web address, which HOPS can't check; edit the tile and check its address"},
+	// HOPS did connect (phase 3.10 b4b, controller: a viewer's "couldn't connect" wasn't true); the cause carries no
+	// address, so a viewer sees it too.
+	store.OutcomeRedirectBlocked: {"it sent HOPS on to an address HOPS never checks; edit the tile and check its address",
 		"it sent HOPS on to an address HOPS never checks",
-		"Offline: it sent HOPS on to an address HOPS never checks"},
-	store.OutcomeReadFailed: {"the page started to load, then the connection broke",
+		"Offline: it sent HOPS on to an address HOPS never checks; edit the tile and check its address"},
+	store.OutcomeReadFailed: {"the page started to load, then the connection broke; check that the service is running",
 		"the page started to load, then the connection broke",
-		"Offline: the page started to load, then the connection broke"},
+		"Offline: the page started to load, then the connection broke; check that the service is running"},
+	store.OutcomeRefused: {"the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address",
+		"the site didn't answer, as nothing is listening at that address",
+		"Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address"},
+	store.OutcomeReset: {"the site cut the connection off before it answered; check that the service is running",
+		"the site cut the connection off before it answered",
+		"Offline: the site cut the connection off before it answered; check that the service is running"},
+	// It was said alone, with no Offline word (b4w B2).
+	store.OutcomeUnreachable: {"HOPS can't reach that address from the computer it runs on; check that the computer at that address is switched on and connected",
+		"HOPS can't reach that address from the computer it runs on",
+		"Offline: HOPS can't reach that address from the computer it runs on; check that the computer at that address is switched on and connected"},
+	store.OutcomeName: {"the name couldn't be found; edit the tile and check the name in its address", "the name couldn't be found",
+		"Offline: the name couldn't be found; edit the tile and check the name in its address"},
+	store.OutcomeNameLookup: {"the name couldn't be looked up; check that the computer HOPS runs on can look up names",
+		"the name couldn't be looked up", "Offline: the name couldn't be looked up; check that the computer HOPS runs on can look up names"},
 }
 
 // sameWords fails unless the fact's words for each reader are want (the admin's, a viewer's, Dead links'), and its
@@ -389,29 +405,38 @@ func TestFact_StatusFromTheFact(t *testing.T) {
 	}
 }
 
-// Today's exact words, written out: the fact's words for each reader, with "no answer in N s" from the tile's wait
+// The words, written out: the fact's words for each reader, with "no answer in N s" from the tile's wait
 // in effect now (the HOPS default of 10 s when it has none).
 func TestFact_WordsWrittenOut(t *testing.T) {
 	logs := "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts"
+	// b4w B2 (R29): what an admin could check or do follows the cause; a signed-out viewer sees the cause alone.
+	wait := "check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)"
+	blocked := "Not checked: HOPS never contacts this kind of address, for safety. Edit the tile and change its address, " +
+		"or turn its status check Off."
+	reach := "HOPS can't reach that address from the computer it runs on; check that the computer at that address is " +
+		"switched on and connected"
 	for _, tc := range []struct {
 		f                   Fact
 		tile                store.CheckedTile
 		admin, viewer, dead string
 	}{
-		{Fact{store.OutcomeTimeout, 0}, store.CheckedTile{TimeoutSeconds: 7}, "no answer in 7 s", "no answer in 7 s", "Offline: no answer in 7 s"},
-		{Fact{store.OutcomeTimeout, 0}, store.CheckedTile{}, "no answer in 10 s", "no answer in 10 s", "Offline: no answer in 10 s"},
-		{Fact{store.OutcomeCode, 404}, store.CheckedTile{}, "page not found (404)", "page not found (404)",
-			"Answering with an error: page not found (404)"},
+		{Fact{store.OutcomeTimeout, 0}, store.CheckedTile{TimeoutSeconds: 7}, "no answer in 7 s; " + wait, "no answer in 7 s",
+			"Offline: no answer in 7 s; " + wait},
+		{Fact{store.OutcomeTimeout, 0}, store.CheckedTile{}, "no answer in 10 s; " + wait, "no answer in 10 s",
+			"Offline: no answer in 10 s; " + wait},
+		{Fact{store.OutcomeCode, 404}, store.CheckedTile{}, "page not found (404); edit the tile and check its address",
+			"page not found (404)", "Answering with an error: page not found (404); edit the tile and check its address"},
 		{Fact{store.OutcomeOK, 401}, store.CheckedTile{}, "asks for a sign-in (401)", "asks for a sign-in (401)", ""},
 		{Fact{store.OutcomeOK, 200}, store.CheckedTile{}, "", "", ""},
 		{Fact{store.OutcomeNotWeb, 0}, store.CheckedTile{}, shownNotChecked,
 			"Not checked: HOPS doesn't check this tile's address.", shownNotChecked},
-		{Fact{store.OutcomeBlocked, 0}, store.CheckedTile{}, "Not checked: HOPS never contacts this kind of address, for safety.",
-			"Not checked: HOPS doesn't check this tile's address.", "Not checked: HOPS never contacts this kind of address, for safety."},
-		{Fact{store.OutcomeTooManyRedirects, 0}, store.CheckedTile{}, "it kept sending HOPS on to another page, too many times",
-			"it kept sending HOPS on to another page, too many times", "Offline: it kept sending HOPS on to another page, too many times"},
-		{Fact{store.OutcomeUnreachable, 0}, store.CheckedTile{}, "HOPS can't reach that address from the computer it runs on",
-			"HOPS can't reach that address from the computer it runs on", "HOPS can't reach that address from the computer it runs on"},
+		{Fact{store.OutcomeBlocked, 0}, store.CheckedTile{}, blocked, "Not checked: HOPS doesn't check this tile's address.", blocked},
+		{Fact{store.OutcomeTooManyRedirects, 0}, store.CheckedTile{},
+			"it kept sending HOPS on to another page, too many times; edit the tile and check its address",
+			"it kept sending HOPS on to another page, too many times",
+			"Offline: it kept sending HOPS on to another page, too many times; edit the tile and check its address"},
+		{Fact{store.OutcomeUnreachable, 0}, store.CheckedTile{}, reach, "HOPS can't reach that address from the computer it runs on",
+			"Offline: " + reach},
 		{Fact{store.OutcomeTextMissing, 0}, store.CheckedTile{}, ShownMustContainMiss, "", "Offline: " + ShownMustContainMiss},
 		{Fact{store.OutcomeUnknown, 0}, store.CheckedTile{}, logs, "couldn't connect", "Offline: " + logs},
 		{Fact{store.OutcomeTLS, 0}, store.CheckedTile{}, logs, "couldn't connect", "Offline: " + logs},

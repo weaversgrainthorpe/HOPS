@@ -119,14 +119,14 @@ func TestCheckAll_ReportsFailuresAndWhatWasNotChecked(t *testing.T) {
 	if v.State != scanDone || v.Checked != 4 || v.Answered != 1 || len(v.Failed) != 3 {
 		t.Fatalf("done: %+v", v)
 	}
-	if f := v.Failed[0]; f.ID != "bad" || f.Reason != "Offline: the service says it's unavailable (503)" || f.Kind != "http5" || f.DashboardPath != "/home" || f.TabID != "t1" ||
+	if f := v.Failed[0]; f.ID != "bad" || f.Reason != "Offline: the service says it's unavailable (503); check that the service is working" || f.Kind != "http5" || f.DashboardPath != "/home" || f.TabID != "t1" ||
 		len(f.Path) != 3 || f.Path[2] != "Servers" || f.Watched {
 		t.Errorf("first failure = %+v", f)
 	}
-	if f := v.Failed[1]; f.ID != "gone" || f.Reason != "Offline: the site didn't answer, as nothing is listening at that address" || f.Kind != "connect" {
+	if f := v.Failed[1]; f.ID != "gone" || f.Reason != "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address" || f.Kind != "connect" {
 		t.Errorf("second failure = %+v", f)
 	}
-	if f := v.Failed[2]; f.ID != "box" || !f.SSH || f.Reason != "Offline: the site didn't answer, as nothing is listening at that address" {
+	if f := v.Failed[2]; f.ID != "box" || !f.SSH || f.Reason != "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address" {
 		t.Errorf("ssh failure = %+v", f)
 	}
 	if v.NotChecked.Notes != 1 || v.NotChecked.Blocked != 0 || v.FinishedAt == "" {

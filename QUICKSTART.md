@@ -141,7 +141,8 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
 2. Wait a few moments. Within about a minute, a green dot with a tick
    appears on each tile that answers. Point at a dot to see more, for
    example *Online (84 ms)*. If your router's dot isn't green, point at it:
-   it says why, for example *Offline: no answer in 10 s*. Tiles in a
+   it says why and what to check, for example *Offline: no answer in 10 s; check that the service is
+   running, or give it longer (edit the tile › Status check › Wait for an answer for)*. Tiles in a
    closed folder show their dots when you open it.
 3. Click the **gear**. On **Settings › Dashboards**, find *My start page*
    and click its **QR code** button (it says *Show QR code (scan with

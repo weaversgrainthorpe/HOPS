@@ -2,8 +2,8 @@ import type { StatusInfo } from '$lib/stores/status';
 
 /**
  * A tile badge's tooltip. The server's `detail` is plain words (status/shown.go): a lower-case
- * clause follows the badge's word ("Offline: the site didn't answer, as nothing is listening at that address"), a sentence that
- * starts with a capital stands alone ("Not checked: this tile's address isn't valid…").
+ * clause follows the badge's word ("Offline: the site didn't answer, as nothing is listening at that address"), a "Not
+ * checked: …" sentence stands alone ("Not checked: this tile's address isn't valid…").
  */
 export function statusTitle(s: StatusInfo, disabledText: string): string {
   if (s.status === 'disabled') return disabledText;
@@ -15,7 +15,8 @@ export function statusTitle(s: StatusInfo, disabledText: string): string {
   const timed = s.status === 'up' && s.responseTime ? `${base} (${s.responseTime} ms)` : base;
   const answered = s.status === 'up' || s.status === 'down' || s.status === 'error';
   if (!s.detail) return timed;
-  // A sentence of its own says why, answered or not ("Not checked: HOPS doesn't check this tile's address.").
-  if (/^[A-Z]/.test(s.detail)) return s.detail;
+  // A "Not checked: …" sentence says why on its own, answered or not ("Not checked: HOPS doesn't check this tile's
+  // address."); any other reason follows the badge's word, even one starting with HOPS's name (b4w B2).
+  if (s.detail.startsWith('Not checked:')) return s.detail;
   return answered ? `${timed}: ${s.detail}` : timed;
 }

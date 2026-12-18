@@ -115,7 +115,8 @@ func TestGetStatus_OffSaysWhatDecided(t *testing.T) {
 	}
 }
 
-// Each reader's words from the fact: the admin's in full, a signed-out viewer's without any address or rule; the
+// Each reader's words from the fact: the admin's in full, with what to check or do (b4w B2), a signed-out viewer's
+// the cause alone, without any address or rule; the
 // wait in the words is the tile's own (5 s).
 func TestGetStatus_WordsForEachReader(t *testing.T) {
 	for _, tc := range []struct {
@@ -124,19 +125,23 @@ func TestGetStatus_WordsForEachReader(t *testing.T) {
 		status        string
 		admin, viewer string
 	}{
-		{store.OutcomeTimeout, 0, "down", "no answer in 5 s", "no answer in 5 s"},
-		{store.OutcomeCode, 404, "error", "page not found (404)", "page not found (404)"},
-		{store.OutcomeCode, 503, "down", "the service says it's unavailable (503)", "the service says it's unavailable (503)"},
+		{store.OutcomeTimeout, 0, "down", "no answer in 5 s; check that the service is running, or give it longer (edit the tile › " +
+			"Status check › Wait for an answer for)", "no answer in 5 s"},
+		{store.OutcomeCode, 404, "error", "page not found (404); edit the tile and check its address", "page not found (404)"},
+		{store.OutcomeCode, 503, "down", "the service says it's unavailable (503); check that the service is working",
+			"the service says it's unavailable (503)"},
 		{store.OutcomeOK, 401, "up", "asks for a sign-in (401)", "asks for a sign-in (401)"},
-		{store.OutcomeRefused, 0, "down", "the site didn't answer, as nothing is listening at that address",
+		{store.OutcomeRefused, 0, "down", "the site didn't answer, as nothing is listening at that address; check that the " +
+			"service is running, and the port in the tile's address",
 			"the site didn't answer, as nothing is listening at that address"},
 		{store.OutcomeTextMissing, 0, "down", status.ShownMustContainMiss, ""},
-		{store.OutcomeBlocked, 0, "error", "Not checked: HOPS never contacts this kind of address, for safety.",
-			"Not checked: HOPS doesn't check this tile's address."},
-		// HOPS connected (phase 3.10 b4b): a viewer sees the admin's words, which carry no address.
-		{store.OutcomeRedirectBlocked, 0, "down", "it sent HOPS on to an address HOPS never checks",
+		{store.OutcomeBlocked, 0, "error", "Not checked: HOPS never contacts this kind of address, for safety. Edit the tile and " +
+			"change its address, or turn its status check Off.", "Not checked: HOPS doesn't check this tile's address."},
+		// HOPS connected (phase 3.10 b4b): a viewer sees the cause, which carries no address; what to do is the admin's
+		// (b4w B2).
+		{store.OutcomeRedirectBlocked, 0, "down", "it sent HOPS on to an address HOPS never checks; edit the tile and check its address",
 			"it sent HOPS on to an address HOPS never checks"},
-		{store.OutcomeReadFailed, 0, "down", "the page started to load, then the connection broke",
+		{store.OutcomeReadFailed, 0, "down", "the page started to load, then the connection broke; check that the service is running",
 			"the page started to load, then the connection broke"},
 		{store.OutcomeUnknown, 0, "down", "couldn't connect. Settings › Logs has the technical reason, until HOPS next restarts",
 			"couldn't connect"},

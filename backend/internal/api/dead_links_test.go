@@ -138,7 +138,7 @@ func TestDeadLinks_ThresholdFilterAndPath(t *testing.T) {
 			}
 			nas := out.Links[0]
 			if nas.Name != "Old NAS" || nas.URL != "http://192.0.2.10" ||
-				nas.LastError != "Offline: the service behind it isn't answering (502)" ||
+				nas.LastError != "Offline: the service behind it isn't answering (502); check that the service behind it is running" ||
 				nas.DashboardID != "dl" || nas.DashboardPath != "/home" || nas.DashboardName != "Home" ||
 				nas.TabID != "t1" || len(nas.FolderIDs) != 1 || nas.FolderIDs[0] != "g1" {
 				t.Errorf("row: %+v", nas)

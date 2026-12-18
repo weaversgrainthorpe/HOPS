@@ -205,13 +205,13 @@ func TestRunScan_OutcomesAndNoHistory(t *testing.T) {
 	if !got["up"].Up {
 		t.Errorf("up: %+v", got["up"])
 	}
-	if o := got["five"]; o.Up || o.Reason != "Offline: the service says it's unavailable (503)" || o.Kind != "http5" {
+	if o := got["five"]; o.Up || o.Reason != "Offline: the service says it's unavailable (503); check that the service is working" || o.Kind != "http5" {
 		t.Errorf("five: %+v", o)
 	}
-	if o := got["gone"]; o.Up || o.Reason != "Offline: the site didn't answer, as nothing is listening at that address" || o.Kind != "connect" || strings.Contains(o.Reason, "dial tcp") {
+	if o := got["gone"]; o.Up || o.Reason != "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address" || o.Kind != "connect" || strings.Contains(o.Reason, "dial tcp") {
 		t.Errorf("gone: %+v", o)
 	}
-	if o := got["ssh"]; o.Up || o.Reason != "Offline: the site didn't answer, as nothing is listening at that address" {
+	if o := got["ssh"]; o.Up || o.Reason != "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address" {
 		t.Errorf("ssh (TCP connect to a closed port): %+v", o)
 	}
 	if hidden.Load() != 1 || !got["hidden"].Up {
@@ -330,7 +330,7 @@ func TestRunScan_NameResolvingToRefusedAddressIsBlocked(t *testing.T) {
 			t.Errorf("%s: %+v, want Blocked", id, o)
 		}
 	}
-	if o := got["nx"]; o.Blocked || o.Reason != "Offline: the name couldn't be found" {
+	if o := got["nx"]; o.Blocked || o.Reason != "Offline: the name couldn't be found; edit the tile and check the name in its address" {
 		t.Errorf("nx: %+v, want a DNS failure, not blocked", o)
 	}
 }
@@ -369,7 +369,7 @@ func TestRunScan_RedirectToRefusedAddressIsAFailure(t *testing.T) {
 	})
 	for _, id := range []string{"literal", "name"} {
 		o := got[id]
-		if o.Blocked || o.Up || o.Reason != "Offline: "+shownRedirectBlock {
+		if o.Blocked || o.Up || o.Reason != "Offline: "+shownRedirectBlock+"; edit the tile and check its address" {
 			t.Errorf("%s: %+v, want a failure: redirected to an address HOPS never contacts", id, o)
 		}
 	}
@@ -384,12 +384,12 @@ func TestScanReasonUsesTheBadgeWords(t *testing.T) {
 		want, kind string
 	}{
 		{statusCheckResult{status: "error", shown: "page not found (404)", httpCode: 404}, store.CheckedTile{},
-			"Answering with an error: page not found (404)", "http4"},
+			"Answering with an error: page not found (404); edit the tile and check its address", "http4"},
 		{statusCheckResult{status: "error", shown: `it answered 404, which isn't in this tile's "Only these answer codes" list`, httpCode: 404},
 			store.CheckedTile{Rules: configdoc.StatusRules{UpCodes: []configdoc.CodeRange{{Lo: 200, Hi: 299}}}},
 			`Answering with an error: it answered 404, which isn't in this tile's "Only these answer codes" list`, "http4"},
 		{statusCheckResult{status: "down", shown: shownTimedOut(10 * time.Second), cause: causeTimeout}, store.CheckedTile{TimeoutSeconds: 10},
-			"Offline: no answer in 10 s", "timeout"},
+			"Offline: no answer in 10 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)", "timeout"},
 		{statusCheckResult{status: "error", shown: shownBadAddress, cause: causeBadAddress}, store.CheckedTile{},
 			"Not checked: this tile's address isn't valid. Edit the tile and check its address.", "other"},
 		{statusCheckResult{status: "down", detail: "dial tcp: weird", rawLog: "dial tcp: weird"}, store.CheckedTile{},

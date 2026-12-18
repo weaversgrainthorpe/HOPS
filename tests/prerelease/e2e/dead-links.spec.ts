@@ -105,7 +105,7 @@ test.describe('dead-link report', () => {
       id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
       dashboardId: f.dash, dashboardPath: f.path, dashboardName: f.name,
       tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
-      reason: "Offline: the name couldn't be found", kind: 'connect', ssh: false, watched: false
+      reason: "Offline: the name couldn't be found; edit the tile and check the name in its address", kind: 'connect', ssh: false, watched: false
     }];
     const base = {
       id: 'scan1', total: 2, sshTotal: 0, notChecked: { sshScripts: 1, notes: 2, noAddress: 0, notWeb: 0, blocked: 1 }, insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 },
@@ -131,7 +131,7 @@ test.describe('dead-link report', () => {
     await expect(box).toContainText('Not checked: 1 SSH script tile, 2 notes, 1 blocked.');
     const row = page.locator(`[data-check-failed="${f.id('nas')}"]`);
     await expect(row).toContainText(`${f.name} › Media › Servers`);
-    await expect(row).toContainText("Offline: the name couldn't be found");
+    await expect(row).toContainText("Offline: the name couldn't be found; edit the tile and check the name in its address");
 
     await row.getByRole('checkbox', { name: 'Tick Deadnas' }).check();
     await box.getByRole('button', { name: 'Turn on status checks (1)' }).click();
@@ -236,8 +236,8 @@ test.describe('dead-link report', () => {
       notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 }, insideHops: { checked: 0, refused: [], unknown: [], unanswered: 0 },
       failed: [
         row(f.id('nas'), 'Deadnas', { order: 1, moved: true }),
-        row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'Offline: no answer in 10 s', kind: 'timeout' }),
-        row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'], reason: "Offline: the site didn't answer, as nothing is listening at that address", kind: 'connect' })
+        row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'Offline: no answer in 10 s; check that the service is running, or give it longer (edit the tile › Status check › Wait for an answer for)', kind: 'timeout' }),
+        row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'], reason: "Offline: the site didn't answer, as nothing is listening at that address; check that the service is running, and the port in the tile's address", kind: 'connect' })
       ]
     };
     await page.route('**/api/dead-links/check-all**', (r) =>

@@ -11,6 +11,14 @@ describe("a tile badge's tooltip", () => {
     );
   });
 
+  // b4w B2: a reason that starts with HOPS's name is a reason like any other, after the badge's word; only a
+  // "Not checked: …" sentence stands alone.
+  it('a reason starting with "HOPS" follows the badge word', () => {
+    expect(statusTitle({ status: 'down', detail: "HOPS can't reach that address from the computer it runs on" }, 'Off')).toBe(
+      "Offline: HOPS can't reach that address from the computer it runs on"
+    );
+  });
+
   it('a tile not checked says why when HOPS says, else Not checked yet', () => {
     expect(statusTitle({ status: 'unknown', detail: "Not checked: HOPS doesn't check this tile's address." }, 'Off')).toBe(
       "Not checked: HOPS doesn't check this tile's address."

@@ -99,21 +99,80 @@ func (f Fact) Status() string {
 	return "down"
 }
 
-// standsAlone: the outcomes whose words are shown without the badge's status word: the "Not checked: …" sentences,
-// and "HOPS can't reach that address …" (today's words start with a capital, so the badge and Dead links show them
-// alone).
+// standsAlone: the outcomes whose words are shown without the badge's status word: the "Not checked: …" sentences.
+// "HOPS can't reach that address …" follows "Offline:" as every other failed connection does (b4w B2: it was shown
+// alone, as its words start with a capital).
 func (f Fact) standsAlone() bool {
 	switch f.Outcome {
-	case store.OutcomeNotWeb, store.OutcomeBadAddress, store.OutcomeBlocked, store.OutcomeUnreachable:
+	case store.OutcomeNotWeb, store.OutcomeBadAddress, store.OutcomeBlocked:
 		return true
 	}
 	return false
+}
+
+// What an admin could check or do about a failed check (b4w B2, R29): short, after the cause, in the tile dialog's
+// own names. A signed-out viewer can do none of it, so their words keep to the cause (ViewerWords).
+const (
+	adminServiceNext = "check that the service is running"
+	adminWorkingNext = "check that the service is working"
+	adminAddressNext = "edit the tile and check its address"
+	adminTimeoutNext = adminServiceNext + ", or give it longer (edit the tile › Status check › Wait for an answer for)"
+	adminRefusedNext = adminServiceNext + ", and the port in the tile's address"
+	adminBehindNext  = "check that the service behind it is running"
+	adminReachNext   = "check that the computer at that address is switched on and connected"
+	adminNameNext    = "edit the tile and check the name in its address"
+	adminLookupNext  = "check that the computer HOPS runs on can look up names"
+	adminBlockedNext = "Edit the tile and change its address, or turn its status check Off."
+)
+
+// adminNext is what an admin could check or do after the cause's words; "" when the words already say it (a tile's
+// own list or text, a "Not checked" sentence that says it, the log's reason) or there is nothing to do (up).
+func (f Fact) adminNext(tile store.CheckedTile) string {
+	switch f.Outcome {
+	case store.OutcomeCode:
+		switch {
+		case len(tile.Rules.UpCodes) > 0 && f.HTTPCode <= configdoc.MaxUpCode:
+			return "" // the words name the tile's own list
+		case f.HTTPCode == 502 || f.HTTPCode == 504:
+			return adminBehindNext
+		case f.HTTPCode >= 400 && f.HTTPCode < 500:
+			return adminAddressNext
+		}
+		return adminWorkingNext
+	case store.OutcomeTimeout:
+		return adminTimeoutNext
+	case store.OutcomeRefused:
+		return adminRefusedNext
+	case store.OutcomeReset, store.OutcomeReadFailed:
+		return adminServiceNext
+	case store.OutcomeUnreachable:
+		return adminReachNext
+	case store.OutcomeName:
+		return adminNameNext
+	case store.OutcomeNameLookup:
+		return adminLookupNext
+	case store.OutcomeTooManyRedirects, store.OutcomeRedirectNotWeb, store.OutcomeRedirectBlocked:
+		return adminAddressNext
+	}
+	return ""
 }
 
 // AdminWords is the badge's words for a signed-in admin, after the badge's own word ("Offline: <words>"), or a
 // "Not checked: …" sentence of its own; "" when it is up with nothing to say. tile is the tile as it is now: its
 // wait in effect gives "no answer in N s", and its own up codes change what an answer's code means.
 func (f Fact) AdminWords(tile store.CheckedTile) string {
+	w := f.causeWords(tile)
+	if f.Outcome == store.OutcomeBlocked {
+		return w + " " + adminBlockedNext
+	}
+	if next := f.adminNext(tile); next != "" {
+		return w + "; " + next
+	}
+	return w
+}
+
+// causeWords is the cause alone, as a signed-out viewer may see it: what the check found, with nothing to do.
+func (f Fact) causeWords(tile store.CheckedTile) string {
 	custom := len(tile.Rules.UpCodes) > 0
 	switch f.Outcome {
 	case store.OutcomeOK:
@@ -209,7 +268,7 @@ func (f Fact) ViewerWords(tile store.CheckedTile) string {
 	case store.OutcomeOK, store.OutcomeCode, store.OutcomeTimeout, store.OutcomeRefused, store.OutcomeReset,
 		store.OutcomeUnreachable, store.OutcomeName, store.OutcomeNameLookup, store.OutcomeTooManyRedirects,
 		store.OutcomeRedirectNotWeb, store.OutcomeRedirectBlocked, store.OutcomeReadFailed:
-		return f.AdminWords(tile)
+		return f.causeWords(tile)
 	case store.OutcomeNotWeb, store.OutcomeBadAddress, store.OutcomeBlocked:
 		return shownViewerNotChecked
 	}
