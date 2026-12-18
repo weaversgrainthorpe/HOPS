@@ -12,7 +12,8 @@ import (
 // Task 4.1, item 5 (batch-2 review C8): what is in the pictures folder with no picture of HOPS's for it is told apart.
 // HOPS's own leftover pictures are a problem, with where to delete them; HOPS's own temporary file is a problem it
 // says plainly; a file HOPS didn't make (the admin's own, which the upgrade leaves there) is never called HOPS's
-// leftover, never offered for Delete, and isn't a problem: the page names it and says HOPS leaves it.
+// leftover, never offered for Delete, and isn't a problem: the page names it and says HOPS leaves it. HOPS's temporary
+// file is swept at the next start (Task 4.1b), and its words say so.
 
 func TestCheckDatabaseSaysHOPSsLeftoverPicturesAndWhereToDeleteThem(t *testing.T) {
 	f := checkFixture(t)
@@ -36,7 +37,7 @@ func TestCheckDatabaseSaysATemporaryFileLeftWhileAddingAPicture(t *testing.T) {
 		t.Fatalf("outcome %q, %d findings %+v: want 1 problem", res.Outcome, res.Count, res.Findings)
 	}
 	wantWords(t, res.Findings[0].Text, "HOPS's pictures folder holds 1 temporary file left when HOPS stopped while adding a picture.",
-		"Nothing to do.")
+		"HOPS removes it the next time it starts. Nothing to do.")
 	if strings.Contains(res.Findings[0].Text, "Delete") || strings.Contains(res.Findings[0].Text, ".adding") {
 		t.Fatalf("words %q", res.Findings[0].Text)
 	}

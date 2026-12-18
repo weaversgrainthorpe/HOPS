@@ -40,7 +40,8 @@ type PictureCheck struct {
 	// NoRow: HOPS's own picture files (named by their fingerprint) with no row: leftover pictures, which Settings ›
 	// Backups lists with Delete leftover pictures.
 	NoRow []string
-	// Temps: HOPS's own temporary file of a picture being added (".adding-…") that was left when HOPS stopped.
+	// Temps: HOPS's own temporary file of a picture being added (".adding-…") that was left when HOPS stopped (the
+	// next start's sweep removes it).
 	Temps []string
 	// NotOurs: what else is in the pictures folder: a file HOPS didn't make (the admin's own, which the upgrade leaves
 	// where it is: no released HOPS wrote this folder), or a folder. Never HOPS's leftover, never offered for Delete:

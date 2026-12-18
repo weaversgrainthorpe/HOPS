@@ -521,7 +521,8 @@ func (p *Pictures) writeFileFrom(path, src string) error {
 }
 
 // addingTempPrefix starts the name of the temporary file a picture is written to in the pictures folder before it
-// takes its own name (one HOPS stopped while writing is named by Check database).
+// takes its own name (one HOPS stopped while writing is named by Check database, and swept at the next start:
+// ownTemps, SweepBackupTemps).
 const addingTempPrefix = ".adding-"
 
 // writeFileWith is writeFile with the filling of the temporary file given.
@@ -536,7 +537,7 @@ func (p *Pictures) writeFileWith(path string, fill func(f *os.File) error) error
 	tmp := f.Name()
 	fail := func(step string, err error) error {
 		_ = f.Close()         // already failing; the error returned says why
-		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (NoRow)
+		_ = p.ops.remove(tmp) // a leftover is swept and said at the next start (SweepBackupTemps)
 		return failure(pictureWriteFailed, step, err)
 	}
 	if err := fill(f); err != nil {
@@ -546,11 +547,11 @@ func (p *Pictures) writeFileWith(path string, fill func(f *os.File) error) error
 		return fail("writing the picture's file to disk", err)
 	}
 	if err := f.Close(); err != nil {
-		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (NoRow)
+		_ = p.ops.remove(tmp) // a leftover is swept and said at the next start (SweepBackupTemps)
 		return failure(pictureWriteFailed, "closing the picture's file", err)
 	}
 	if err := p.ops.rename(tmp, path); err != nil {
-		_ = p.ops.remove(tmp) // a leftover temporary file is listed by Check database (NoRow)
+		_ = p.ops.remove(tmp) // a leftover is swept and said at the next start (SweepBackupTemps)
 		return failure(pictureWriteFailed, "putting the picture's file in place", err)
 	}
 	// The folder too, so a power cut (a Pi on an SD card) can't lose the file after its row commits.

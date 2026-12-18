@@ -169,7 +169,8 @@ func run() bool {
 	}
 	defer storeDB.Close()
 	// The working files a stopped backup, download or upload left in the backups folder (before the start-up backup
-	// makes its own), and what a stopped restore's staging left in the data folder. What it couldn't remove is a fact
+	// makes its own), a picture being added left in the pictures folder, and what a stopped restore's staging left in
+	// the data folder. What it couldn't remove is a fact
 	// of the backups: Settings › Backups and a notice say it.
 	if err := store.SharedBackups(storeDB, cfg.DataDir).SweepBackupTemps(); err != nil {
 		slog.Warn("startup sweep of the backups folder", "component", "backup", "error", err)

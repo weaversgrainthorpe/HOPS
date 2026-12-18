@@ -126,7 +126,8 @@ type BackupFacts struct {
 	Rotation      *RotationFact
 	Sweep         *SweepFact
 	// TempsLeft: the start's sweep couldn't remove the temporary files a stopped backup, download or upload left in
-	// the backups folder (SweepBackupTemps). It goes when a later sweep removes them.
+	// the backups folder, a picture being added left in the pictures folder, or a stopped restore left in the data
+	// folder (SweepBackupTemps). It goes when a later sweep removes them.
 	TempsLeft *BackupFact
 	// StartupPendingSince: the start-up backup is still being made, since then (0: it isn't).
 	StartupPendingSince int64

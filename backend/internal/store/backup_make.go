@@ -598,35 +598,57 @@ func (e *damagedFile) Unwrap() error { return e.err }
 
 var errTooLarge = errors.New("larger than the limit")
 
-// SweepBackupTemps removes what a stopped backup, download or upload left in the backups folder (HOPS's own
-// temporary files, this HOPS's and a released HOPS's: ownTemps), and what a stopped restore left in the data folder
+// SweepBackupTemps removes what a stopped backup, download or upload left in the backups folder, and what a picture
+// being added when HOPS stopped left in the pictures folder (HOPS's own temporary files, this HOPS's and a released
+// HOPS's: ownTemps; sweepFolderTemps, one sweep for both), and what a stopped restore left in the data folder
 // (sweepRestoreStaging).
 // What it couldn't remove is a fact (TempsLeft: Settings › Backups and a notice say it) and is returned, for the log;
 // a sweep that removes them all clears it.
 func (s *BackupService) SweepBackupTemps() error {
-	backupsErr := s.sweepBackupTemps()
+	backupsErr := s.sweepFolderTemps(s.Dir(), BackupsFolder, true)
+	var picturesErr error
+	if s.pictures != nil {
+		// Under filesMu, as an add writes its temporary file: one being written now is never taken for a leftover.
+		filesMu.Lock()
+		picturesErr = s.sweepFolderTemps(s.pictures.Dir(), newPicturesDir, false)
+		filesMu.Unlock()
+	}
 	restoreErr := s.sweepRestoreStaging()
-	err := errors.Join(backupsErr, restoreErr)
+	err := errors.Join(backupsErr, picturesErr, restoreErr)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.facts.TempsLeft = nil
 	if err != nil {
-		s.facts.TempsLeft = &BackupFact{At: s.now(), Why: tempsLeftWords(backupsErr, restoreErr), Detail: err.Error()}
+		s.facts.TempsLeft = &BackupFact{At: s.now(), Why: tempsLeftWords(backupsErr, picturesErr, restoreErr), Detail: err.Error()}
 	}
 	return err
 }
 
+// tempsLeft says, for each folder the start sweeps, what leaves HOPS's temporary files there and where that is.
+var tempsLeft = map[string]struct{ what, where string }{
+	BackupsFolder:  {"an interrupted backup, upload or download", "backups folder"},
+	newPicturesDir: {"a picture being added when HOPS stopped", "pictures folder"},
+	"":             {"an interrupted restore", "data folder"},
+}
+
 // tempsLeftWords says which temporary files the sweep couldn't remove, and where: the backups folder's (backups), the
-// data folder's of a stopped restore (restore), or both.
-func tempsLeftWords(backups, restore error) string {
-	what, where, cause := "an interrupted backup, upload or download", "its backups folder", backups
-	switch {
-	case backups != nil && restore != nil:
-		what, where = "an interrupted backup, upload, download or restore", "its data folder and its backups folder"
-	case restore != nil:
-		what, where, cause = "an interrupted restore", "its data folder", restore
+// pictures folder's (pictures), the data folder's of a stopped restore (restore), each one that failed.
+func tempsLeftWords(backups, pictures, restore error) string {
+	var said []string
+	var cause error
+	for _, f := range []struct {
+		folder string
+		err    error
+	}{{BackupsFolder, backups}, {newPicturesDir, pictures}, {"", restore}} {
+		if f.err == nil {
+			continue
+		}
+		if cause == nil {
+			cause = f.err
+		}
+		said = append(said, tempsLeft[f.folder].what+" left in its "+tempsLeft[f.folder].where)
 	}
-	return "HOPS couldn't remove the temporary files " + what + " left in " + where + " (" + plainerr.Reason(cause) + "). " +
+	return "HOPS couldn't remove the temporary files " + andList(said) + " (" + plainerr.Reason(cause) + "). " +
 		"They take room but change nothing; HOPS tries again when it next starts. If this stays, " + plainerr.DataFolderCheck
 }
 
@@ -655,29 +677,33 @@ func (s *BackupService) sweepRestoreStaging() error {
 	return errors.Join(lookErr, removeErr)
 }
 
-func (s *BackupService) sweepBackupTemps() error {
-	entries, err := os.ReadDir(s.Dir())
+// sweepFolderTemps removes HOPS's own temporary files (ownTemps) in dir, folder of the data folder; folders too when
+// dirs (a backups folder's: 3.1's upload of a compressed backup unpacked into one), else only files (a folder of that
+// name isn't one HOPS made). Nothing else there is touched. What it couldn't remove is said (R2), with what left it.
+func (s *BackupService) sweepFolderTemps(dir, folder string, dirs bool) error {
+	left := tempsLeft[folder]
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return failure("couldn't look for temporary files in the backups folder", "reading the backups folder", err)
+		return failure("couldn't look for temporary files in the "+left.where, "reading the "+left.where, err)
 	}
 	var failed []string
 	var errs []error
 	for _, e := range entries {
 		n := e.Name()
-		if !isOwnBackupTemp(n) {
+		if !isOwnTemp(folder, n) || (!dirs && !e.Type().IsRegular()) {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(s.Dir(), n)); err != nil {
+		if err := os.RemoveAll(filepath.Join(dir, n)); err != nil {
 			failed = append(failed, n)
 			errs = append(errs, err)
 		}
 	}
 	if len(failed) > 0 {
-		return failure("couldn't remove the temporary files an interrupted backup, upload or download left in the backups "+
-			"folder. They take room but change nothing; HOPS tries again when it next starts",
+		return failure("couldn't remove the temporary files "+left.what+" left in the "+left.where+". They take room but "+
+			"change nothing; HOPS tries again when it next starts",
 			"removing temporary files ("+strings.Join(failed, ", ")+")", errors.Join(errs...))
 	}
 	return nil
@@ -693,7 +719,8 @@ const (
 // folder itself): this HOPS's, and those a released HOPS (3.0, 3.1) made. The one list of them: a new temporary file
 // gets its name here. The upgrade's list never names one (listUnknown, readPictureFolders, tidyOldFiles: it would
 // call HOPS's own file unknown, or name a file that is gone). The start's sweep removes those in the data folder
-// (sweepRestoreStaging) and the backups folder (sweepBackupTemps), and says one it can't remove (TempsLeft); those in
+// (sweepRestoreStaging), the backups folder and the pictures folder (sweepFolderTemps), and says one it can't remove
+// (TempsLeft); those in
 // the old pictures folders and the attic, which only a released HOPS's data has, go with their folder (tidyOldFiles).
 // oldRestoreImagesSuffix ends the name of the marker a 3.x staged restore left beside hops.db.restore-pending (the
 // pictures it would put back), which 3.x wrote through a temporary file.
@@ -713,6 +740,7 @@ var ownTemps = map[string][]string{
 		".*" + oldImageRecord + "-*.tmp", // a backup's record of its pictures being written (that safety backup's; 3.1's)
 		oldNoticesFile + ".tmp",          // 3.1's backup notices being written
 	},
+	newPicturesDir:    {addingTempPrefix + "*"},         // a picture being added (Pictures.writeFileWith)
 	oldIconsDir:       {".install-*.tmp"},               // 3.0/3.1: a picture being put in place
 	oldBackgroundsDir: {".install-*.tmp"},               // 3.0/3.1: a picture being put in place
 	oldAtticDir:       {"." + oldAtticIndex + "-*.tmp"}, // 3.0/3.1: the attic's list being written

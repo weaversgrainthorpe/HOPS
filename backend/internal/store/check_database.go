@@ -602,7 +602,8 @@ func (dc DatabaseCheck) checkData(ctx context.Context, q *sql.DB, emit func(dbch
 		emit(dbcheck.CheckFinding{Kind: dbcheck.FindingData, Text: "HOPS's pictures folder holds " +
 			counted.Words(n, "temporary file", "temporary files") + " left when HOPS stopped while adding a picture. HOPS " +
 			"doesn't use " + plural(n, "it", "them") + "; " + plural(n, "it takes", "they take") + " room but change" +
-			plural(n, "s", "") + " nothing you made. Nothing to do."})
+			plural(n, "s", "") + " nothing you made. HOPS removes " + plural(n, "it", "them") + " the next time it starts. " +
+			"Nothing to do."})
 	}
 	counts.NotHOPSFiles = len(pc.NotOurs)
 	counts.NotHOPSNames = pc.NotOurs[:min(len(pc.NotOurs), maxNotHOPSNames)]
