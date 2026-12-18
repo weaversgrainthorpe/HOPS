@@ -120,7 +120,7 @@ func TestTablesSaveAsNewRefusals(t *testing.T) {
 		status int
 		words  string
 	}{
-		{"a picture HOPS doesn't have", saveAsNewBody(noPicture), http.StatusBadRequest, `the tile "A" on the "Main" tab: its icon is no longer in Your icons`},
+		{"a picture HOPS doesn't have", saveAsNewBody(noPicture), http.StatusBadRequest, `the tile "A" in the folder "Full" on the "Main" tab: its icon is no longer in Your icons`},
 		{"a setting HOPS doesn't know", saveAsNewBody(unknown), http.StatusBadRequest, `this page sent a setting HOPS doesn't know ("sparkle")`},
 		{"another wire form", map[string]any{"format": store.ReadFormat + 1, "dashboard": fresh()}, http.StatusConflict, "page_out_of_date"},
 		{"both kinds of create", both, http.StatusBadRequest, "not both"},

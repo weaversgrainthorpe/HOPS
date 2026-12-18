@@ -35,6 +35,9 @@ type Refusal struct {
 	start string
 	// whole: the plain words in full, when the refusal has its own (addressRefused: as the save has always said it).
 	whole string
+	// end closes the plain words with what to do, when the reasons' own steps aren't all of it (a Duplicate's: fix
+	// the dashboard duplicated, then duplicate it again).
+	end string
 }
 
 // refusedStart opens every refusal's plain words.
@@ -47,13 +50,16 @@ func (r *Refusal) Plain() string {
 	}
 	parts := make([]string, len(r.Problems))
 	for i, p := range r.Problems {
-		parts[i] = p.Where + ": " + p.Rule
+		parts[i] = p.Rule // no Where: the start already names it (a Duplicate's dashboard)
+		if p.Where != "" {
+			parts[i] = p.Where + ": " + p.Rule
+		}
 	}
 	start := r.start
 	if start == "" {
 		start = refusedStart
 	}
-	return start + strings.Join(parts, "; ")
+	return start + strings.Join(parts, "; ") + r.end
 }
 
 // Detail is the technical side of each reason, for Details and the log.

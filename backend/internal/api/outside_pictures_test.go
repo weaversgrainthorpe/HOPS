@@ -144,23 +144,23 @@ type outsidePlace struct {
 
 var outsideSavePlaces = []outsidePlace{
 	{"a tile's icon", func(d map[string]any, a string) { itemByID(d, "e1")["icon"] = a },
-		`the tile "A" on the "Main" tab: its icon isn't one HOPS has or one of yours; choose another`},
+		`the tile "A" in the folder "Full" on the "Main" tab: its icon isn't one HOPS has or one of yours; choose another (click the tile's pencil, then Edit icon)`},
 	{"a folder's icon", func(d map[string]any, a string) { itemByID(d, "g2")["icon"] = a },
-		`the folder "Half1" on the "Main" tab: its icon isn't one HOPS has or one of yours; choose another`},
+		`the folder "Half1" on the "Main" tab: its icon isn't one HOPS has or one of yours; choose another (click the folder's pencil, then Edit icon)`},
 	{"a tab's icon", func(d map[string]any, a string) { d["tabs"].([]any)[0].(map[string]any)["icon"] = a },
-		`the "Main" tab: its icon isn't one HOPS has or one of yours; choose another`},
+		`the "Main" tab: its icon isn't one HOPS has or one of yours; choose another (click the pencil next to the tab's name, then Edit icon)`},
 	{"the dashboard's background", func(d map[string]any, a string) {
 		d["background"] = map[string]any{"kind": "picture", "picture": a}
-	}, `it isn't one of HOPS's backgrounds or one of yours; choose another`},
+	}, `it isn't one of HOPS's backgrounds or one of yours; choose another (click Dashboard in the bar at the bottom, and choose a background)`},
 	{"the dashboard's slideshow", func(d map[string]any, a string) {
 		d["background"] = map[string]any{"kind": "slideshow", "images": []any{a}, "interval": 30}
-	}, `one of its backgrounds isn't one of HOPS's or one of yours; choose another`},
+	}, `one of its backgrounds isn't one of HOPS's or one of yours; choose another (click Dashboard in the bar at the bottom, and choose a background)`},
 	{"a tab's background", func(d map[string]any, a string) {
 		d["tabs"].([]any)[0].(map[string]any)["background"] = map[string]any{"kind": "picture", "picture": a}
-	}, `the "Main" tab's background: it isn't one of HOPS's backgrounds or one of yours; choose another`},
+	}, `the "Main" tab's background: it isn't one of HOPS's backgrounds or one of yours; choose another (click the pencil next to the tab's name, and choose a background)`},
 	{"a folder's background", func(d map[string]any, a string) {
 		itemByID(d, "g2")["folder"].(map[string]any)["background"] = map[string]any{"kind": "picture", "picture": a}
-	}, `the folder "Half1" on the "Main" tab's background: it isn't one of HOPS's backgrounds or one of yours; choose another`},
+	}, `the folder "Half1" on the "Main" tab's background: it isn't one of HOPS's backgrounds or one of yours; choose another (click the folder's pencil, and choose a background)`},
 }
 
 // noOutsideAddressServed fails when any read HOPS serves (the index, and each dashboard, signed in and signed out)

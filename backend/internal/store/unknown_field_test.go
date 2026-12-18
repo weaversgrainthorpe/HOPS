@@ -7,7 +7,7 @@ func TestUnknownFieldSaysWhere(t *testing.T) {
 		{`{"id":"d","slug":"x","tabs":[]}`, "slug", "the dashboard"},
 		{`{"id":"d","tabs":[{"name":"Main","order":1,"items":[]}]}`, "order", `the "Main" tab`},
 		{`{"id":"d","tabs":[{"name":"Main","items":[{"kind":"folder","name":"Box","folder":{"items":[
-			{"kind":"link","name":"Router","link":{"url":"http://a.lan","showStatus":true}}]}}]}]}`, "showStatus", `the tile "Router" on the "Main" tab`},
+			{"kind":"link","name":"Router","link":{"url":"http://a.lan","showStatus":true}}]}}]}]}`, "showStatus", `the tile "Router" in the folder "Box" on the "Main" tab`},
 		{`{"id":"d","tabs":[{"name":"Main","items":[{"kind":"folder","name":"Box","folder":{"colour":"red","items":[]}}]}]}`, "colour", `the folder "Box" on the "Main" tab`},
 		{`{"id":"d","background":{"kind":"color","value":"#000"},"tabs":[]}`, "value", "the dashboard"},
 	}
@@ -40,7 +40,7 @@ func TestMissingFieldSaysWhere(t *testing.T) {
 		"stopsStatusChecks":false,"items":[{"id":"b","kind":"folder","name":"Box","placement":{"x":0,"y":0,"w":12,"h":12},
 		"folder":{"open":true,"stopsStatusChecks":false,"items":[{"id":"i","kind":"folder","name":"Inner",
 		"folder":{"open":false,"stopsStatusChecks":false,"items":[]}}],"showTitle":true}}]}]}`))
-	if !ok || field != "showTitle" || where != `the folder "Inner" on the "Main" tab` {
+	if !ok || field != "showTitle" || where != `the folder "Inner" in the folder "Box" on the "Main" tab` {
 		t.Errorf("got %q %q %v, want showTitle on the inner folder", field, where, ok)
 	}
 	if _, _, ok := MissingField([]byte(`{"id":"d","name":"D","path":"/d","position":0,"revision":1,"adminOnly":false,"tabs":[{"id":"t","name":"Main",

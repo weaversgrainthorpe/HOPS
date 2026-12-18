@@ -245,10 +245,10 @@ func TestIconNameFromAnotherSet(t *testing.T) {
 	d := v3Body(t, c, "d1")
 	itemByID(d, "e1")["icon"] = "twemoji:rocket"
 	code, out := v3Put(c, "d1", d, d["revision"])
-	// Today's words name the tile and say what to do; the sets that can be used are in the icon picker (released 3.1
-	// listed them here: reported, b5f part 9).
-	const want = `Couldn't save the dashboard, nothing was changed: the tile "Example" on the "Tab" tab: its icon isn't one ` +
-		`HOPS has or one of yours; choose another.`
+	// The words name the tile with its folder and say where to choose another (b4w B4); the sets that can be used are
+	// in the icon picker (released 3.1 listed them here: reported, b5f part 9).
+	const want = `Couldn't save the dashboard, nothing was changed: the tile "Example" in the folder "Group" on the "Tab" ` +
+		`tab: its icon isn't one HOPS has or one of yours; choose another (click the tile's pencil, then Edit icon).`
 	if code != 400 || out["error"] != want {
 		t.Fatalf("save with another set's icon: %d %v, want 400 %q", code, out, want)
 	}

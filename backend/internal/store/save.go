@@ -138,9 +138,10 @@ type place struct {
 
 // flat is an item of the tree with its place.
 type flat struct {
-	it  *Item
-	tab *Tab
-	at  place
+	it     *Item
+	tab    *Tab
+	folder *Item // the folder it is directly inside; nil on the tab
+	at     place
 }
 
 // lazy is a Where, worked out only if a write fails (a big save names nothing it doesn't need to).
@@ -148,7 +149,7 @@ type lazy func() string
 
 func words(s string) lazy          { return func() string { return s } }
 func tabAt(t *Tab) lazy            { return func() string { return tabWhere(t) } }
-func itemAt(t *Tab, it *Item) lazy { return func() string { return itemWhere(t, it) } }
+func itemAt(t *Tab, folder, it *Item) lazy { return func() string { return itemWhere(t, folder, it) } }
 func backgroundAt(where lazy) lazy { return func() string { return where() + "'s background" } }
 func (s *saver) dashAt() lazy      { return func() string { return dashWhere(s.d) } }
 func refused(where, rule, detail string) error {
@@ -233,21 +234,23 @@ func (s *saver) run(base int64) error {
 	var items []flat
 	newItems := map[string]bool{}
 	for _, t := range d.Tabs {
-		var walk func(parent string, list []*Item)
-		walk = func(parent string, list []*Item) {
+		var walk func(folder *Item, list []*Item)
+		walk = func(folder *Item, list []*Item) {
 			for i, it := range list {
-				at := place{parent: parent, position: i}
-				if parent == "" {
+				at := place{position: i}
+				if folder == nil {
 					at.tab = t.ID
+				} else {
+					at.parent = folder.ID
 				}
-				items = append(items, flat{it, t, at})
+				items = append(items, flat{it, t, folder, at})
 				newItems[it.ID] = true
 				if it.Folder != nil {
-					walk(it.ID, it.Folder.Items)
+					walk(it, it.Folder.Items)
 				}
 			}
 		}
-		walk("", t.Items)
+		walk(nil, t.Items)
 	}
 	if err := s.newIDsFree(exists, oldTabs, oldItems, items); err != nil {
 		return err
@@ -270,7 +273,7 @@ func (s *saver) run(base int64) error {
 	for _, f := range items {
 		if p, ok := s.old.places[f.it.ID]; ok && p != f.at {
 			x, y := xy(f.it)
-			if err := s.exec(itemAt(f.tab, f.it), `UPDATE items SET tab_id = ?, parent_folder_id = ?, x = ?, y = ?, position = ? WHERE id = ?`,
+			if err := s.exec(itemAt(f.tab, f.folder, f.it), `UPDATE items SET tab_id = ?, parent_folder_id = ?, x = ?, y = ?, position = ? WHERE id = ?`,
 				nullText(f.at.tab), nullText(f.at.parent), x, y, next, f.it.ID); err != nil {
 				return err
 			}
@@ -280,9 +283,9 @@ func (s *saver) run(base int64) error {
 
 	// What is gone: items, then tabs (their rows, kind rows, status rows and backgrounds go with them).
 	var gone error
-	old.Walk(func(tab *Tab, _ []*Item, it *Item) {
+	old.Walk(func(tab *Tab, folders []*Item, it *Item) {
 		if gone == nil && !newItems[it.ID] {
-			gone = s.exec(itemAt(tab, it), `DELETE FROM items WHERE id = ?`, it.ID)
+			gone = s.exec(itemAt(tab, innermost(folders), it), `DELETE FROM items WHERE id = ?`, it.ID)
 		}
 	})
 	if gone != nil {
@@ -354,7 +357,7 @@ func (s *saver) newIDsFree(exists bool, oldTabs map[string]*Tab, oldItems map[st
 	}
 	for _, f := range items {
 		if oldItems[f.it.ID] == nil {
-			where[f.it.ID] = itemAt(f.tab, f.it)
+			where[f.it.ID] = itemAt(f.tab, f.folder, f.it)
 			ids = append(ids, f.it.ID)
 		}
 	}
@@ -456,8 +459,8 @@ func (s *saver) resolve() error {
 		icon(tabAt(t), PlaceTab, t.Icon)
 		background(tabAt(t), PlaceTab, t.Background)
 	}
-	s.d.Walk(func(t *Tab, _ []*Item, it *Item) {
-		w := itemAt(t, it)
+	s.d.Walk(func(t *Tab, folders []*Item, it *Item) {
+		w := itemAt(t, innermost(folders), it)
 		icon(w, it.Kind, it.Icon)
 		if it.Folder != nil {
 			background(w, it.Kind, it.Folder.Background)
@@ -605,7 +608,7 @@ var kindTables = map[string]string{KindFolder: "folders", KindLink: "link_tiles"
 
 func (s *saver) writeItem(f flat, old *Item) error {
 	it := f.it
-	w := itemAt(f.tab, it)
+	w := itemAt(f.tab, f.folder, it)
 	x, y := xy(it)
 	args := append([]any{it.Kind, nullText(f.at.tab), nullText(f.at.parent), f.at.position, x, y, nullText(it.Size), it.Name,
 		nullText(it.Description)}, s.lookArgs(it.Look)...)
@@ -731,9 +734,9 @@ func levels(d *Dashboard) []level {
 			out = append(out, level{"t" + t.ID, tabAt(t), t.Background})
 		}
 	}
-	d.Walk(func(t *Tab, _ []*Item, it *Item) {
+	d.Walk(func(t *Tab, folders []*Item, it *Item) {
 		if it.Folder != nil && it.Folder.Background != nil {
-			out = append(out, level{"f" + it.ID, itemAt(t, it), it.Folder.Background})
+			out = append(out, level{"f" + it.ID, itemAt(t, innermost(folders), it), it.Folder.Background})
 		}
 	})
 	return out

@@ -290,7 +290,7 @@ func TestDecision4RefusedByModelAndDatabase(t *testing.T) {
 		t.Fatalf("got %v, want a Refusal", err)
 	}
 	msg := err.Error()
-	for _, want := range []string{`the note "N" on the "One" tab`, "only a pinned note has a pin, and this note is a speech bubble; remove the pin"} {
+	for _, want := range []string{`the note "N" in the folder "F" on the "One" tab`, "only a pinned note has a pin, and this note is a speech bubble; remove the pin"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("the refusal %q doesn't say %q", msg, want)
 		}

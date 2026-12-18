@@ -190,8 +190,8 @@ func (c *checker) dashboardAll(d *Dashboard, kept map[string]KeptBox) error {
 		}
 		w := tabWhere(t)
 		c.id(w, t.ID, ids)
-		c.look(w, "tabs", t.Look)
-		c.background(w, t.Background)
+		c.look(w, PlaceTab, "tabs", t.Look)
+		c.background(w, PlaceTab, t.Background)
 		c.items(t, nil, t.Items, ids)
 	}
 	checkLayout(d, c, kept)
@@ -303,7 +303,7 @@ func (c *checker) dashboard(d *Dashboard) {
 	c.col(w, "dashboards", "status_interval_minutes", s.StatusCheckIntervalMinutes)
 	c.col(w, "dashboards", "status_timeout_seconds", s.StatusCheckTimeoutSeconds)
 	c.col(w, "dashboards", "edit_idle_minutes", s.EditIdleTimeoutMinutes)
-	c.background(w, d.Background)
+	c.background(w, PlaceDashboard, d.Background)
 }
 
 // id checks one id of the dashboard's one id space.
@@ -320,8 +320,9 @@ func (c *checker) id(where, id string, seen map[string]bool) {
 	seen[id] = true
 }
 
-func (c *checker) look(where, table string, l Look) {
-	c.iconRef(where, l.Icon)
+// look checks a tab's or item's look; kind is the place's kind (PlaceTab, or the item's), for where to choose another.
+func (c *checker) look(where, kind, table string, l Look) {
+	c.iconRef(where, kind, l.Icon)
 	c.col(where, table, "icon_backing", l.IconBgColor)
 	c.col(where, table, "colour", l.Color)
 	c.col(where, table, "opacity", l.Opacity)
@@ -332,7 +333,7 @@ func (c *checker) look(where, table string, l Look) {
 
 // iconRef: an icon is nothing chosen, No icon, one of yours, or a built-in this HOPS has (read from
 // the running binary: the built-in catalogue, catalogue.go).
-func (c *checker) iconRef(where, ref string) {
+func (c *checker) iconRef(where, kind, ref string) {
 	if ref == "" || ref == "none" || c.kept.pictures[ref] {
 		return
 	}
@@ -351,12 +352,13 @@ func (c *checker) iconRef(where, ref string) {
 			return
 		}
 	}
-	c.add(where, "its icon isn't one HOPS has or one of yours; choose another", "icon "+trunc(ref))
+	c.add(where, "its icon isn't one HOPS has or one of yours; choose another (click "+placePencil(kind, false)+
+		", then Edit icon)", "icon "+trunc(ref))
 }
 
 // pictureRef refuses a background HOPS doesn't have, an image background's one or one of a slideshow's, in the
 // background screens' word (owner, 2026-11-21, Task 112).
-func (c *checker) pictureRef(where, ref string, inSlideshow bool) {
+func (c *checker) pictureRef(where, kind, ref string, inSlideshow bool) {
 	if c.kept.pictures[ref] {
 		return
 	}
@@ -367,17 +369,24 @@ func (c *checker) pictureRef(where, ref string, inSlideshow bool) {
 		return
 	}
 	if inSlideshow {
-		c.add(where, "one of its backgrounds isn't one of HOPS's or one of yours; choose another", "picture "+trunc(ref))
+		c.add(where, "one of its backgrounds isn't one of HOPS's or one of yours; choose another"+chooseBackground(kind),
+			"picture "+trunc(ref))
 		return
 	}
-	c.add(where, "it isn't one of HOPS's backgrounds or one of yours; choose another", "picture "+trunc(ref))
+	c.add(where, "it isn't one of HOPS's backgrounds or one of yours; choose another"+chooseBackground(kind), "picture "+trunc(ref))
+}
+
+// chooseBackground is where to choose another background, in a save's words (as a background no longer in Your
+// backgrounds says it: save.go).
+func chooseBackground(kind string) string {
+	return " (click " + placePencil(kind, false) + ", and choose a background)"
 }
 
 // backgroundWords names a kind of background by its screen name (the kind buttons: Colour, Image, Slideshow).
 var backgroundWords = map[string]string{BackgroundColour: "a colour background", BackgroundPicture: "an image background",
 	BackgroundSlideshow: "a slideshow"}
 
-func (c *checker) background(where string, b *Background) {
+func (c *checker) background(where, kind string, b *Background) {
 	if b == nil {
 		return
 	}
@@ -404,7 +413,7 @@ func (c *checker) background(where string, b *Background) {
 			c.add(w, "an image background needs a background chosen: choose one, or choose another kind",
 				ruleDetail("background_choices: picture_id set exactly for a picture background", b.Picture))
 		} else {
-			c.pictureRef(w, b.Picture, false)
+			c.pictureRef(w, kind, b.Picture, false)
 		}
 		hidden("colour", b.Color != "")
 		hidden("slideshow backgrounds", len(b.Images) > 0)
@@ -421,7 +430,7 @@ func (c *checker) background(where string, b *Background) {
 				ruleDetail(fmt.Sprintf("slideshow_pictures: at most %d on a slideshow", MaxSlides), len(b.Images)))
 		}
 		for _, ref := range b.Images {
-			c.pictureRef(w, ref, true)
+			c.pictureRef(w, kind, ref, true)
 		}
 	}
 	if b.Kind != BackgroundSlideshow {
@@ -444,7 +453,7 @@ func (c *checker) items(tab *Tab, folder *Item, items []*Item, ids map[string]bo
 			c.add(tabWhere(tab), "one of its tiles is missing; "+reloadAndRetry, "nil item")
 			continue
 		}
-		w := itemWhere(tab, it)
+		w := itemWhere(tab, folder, it)
 		c.id(w, it.ID, ids)
 		c.item(w, folder, it)
 		if it.Folder != nil {
@@ -478,7 +487,7 @@ func (c *checker) item(w string, folder *Item, it *Item) {
 			"placement inside a folder")
 	}
 	c.col(w, "items", "size", it.Size)
-	c.look(w, "items", it.Look)
+	c.look(w, it.Kind, "items", it.Look)
 	switch {
 	case it.Folder != nil:
 		c.folder(w, folder, it)
@@ -546,7 +555,7 @@ func (c *checker) folder(w string, parent *Item, it *Item) {
 		c.col(w, "folders", "max_cols", &f.MaxTiles.Cols)
 		c.col(w, "folders", "max_rows", &f.MaxTiles.Rows)
 	}
-	c.background(w, f.Background)
+	c.background(w, KindFolder, f.Background)
 }
 
 func (c *checker) link(w, id string, l *Link) {
@@ -822,8 +831,23 @@ func schemaCol(table, column string) (Col, bool) {
 
 func tabWhere(t *Tab) string { return fmt.Sprintf("the %q tab", nameOr(t.Name)) }
 
-func itemWhere(t *Tab, it *Item) string {
-	return fmt.Sprintf("the %s %q on the %q tab", kindWord(it.Kind), nameOr(it.Name), nameOr(t.Name))
+// itemWhere names a tile or folder with its folder, when it is inside one (b4w B4: a tile in a folder was named by its
+// tab alone), and its tab: `the tile "A" in the folder "Media" on the "Main" tab`. folder is the one it is directly
+// inside; nil on the tab.
+func itemWhere(t *Tab, folder, it *Item) string {
+	in := ""
+	if folder != nil {
+		in = fmt.Sprintf(" in the folder %q", nameOr(folder.Name))
+	}
+	return fmt.Sprintf("the %s %q%s on the %q tab", kindWord(it.Kind), nameOr(it.Name), in, nameOr(t.Name))
+}
+
+// innermost is the folder an item is directly inside, from Walk's chain of folders; nil on the tab.
+func innermost(folders []*Item) *Item {
+	if len(folders) == 0 {
+		return nil
+	}
+	return folders[len(folders)-1]
 }
 
 func nameOr(s string) string {

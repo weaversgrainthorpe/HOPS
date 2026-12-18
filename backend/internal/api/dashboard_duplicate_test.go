@@ -188,7 +188,9 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 	r, router, db := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	c := newClient(t, router)
 	seed(t, db)
-	if code, r := c.do("POST", "/api/dashboards/ghost/duplicate", nil); code != 404 || !strings.Contains(r["error"].(string), "Not duplicated") {
+	// One pattern for every refused Duplicate (b4w B4, R7): "Couldn't duplicate …", what is wrong, and what to do.
+	if code, r := c.do("POST", "/api/dashboards/ghost/duplicate", nil); code != 404 || r["error"] != "Couldn't duplicate the "+
+		"dashboard: it isn't there any more (it was deleted somewhere else). Reload Settings › Dashboards." {
 		t.Fatalf("missing: %d %v", code, r)
 	}
 	if code, _ := c.do("GET", "/api/dashboards/d1/duplicate", nil); code != 405 {
@@ -202,14 +204,21 @@ func TestDuplicateDashboard_RefusalsSayWhyAndWriteNothing(t *testing.T) {
 	before := tablesDump(t, db)
 	logs := problemLog(t)
 	code, resp := c.do("POST", "/api/dashboards/d1/duplicate", nil)
-	// Today's words (reported, b5f part 9: they say "save" for a Duplicate, and not what to do about it).
-	refusedOnTables(t, "over the limit", code, resp, logs, "d1", `Couldn't save the dashboard, nothing was changed: the dashboard `+
-		`"First (Copy)": it has more than 200 tabs, the most one dashboard can have.`, "a dashboard change was refused",
-		"detail=tabs: at most 200 on one dashboard (given 201)")
+	// It says Duplicate, names the dashboard duplicated (never the copy that wasn't made), and what to do (b4w B4; they
+	// said "Couldn't save the dashboard" and "the dashboard "First (Copy)"", reported in 3.12 b5f part 9).
+	refusedOnTables(t, "over the limit", code, resp, logs, "d1", `Couldn't duplicate the dashboard "First", nothing was `+
+		`changed: it has more than 200 tabs, the most one dashboard can have. `+duplicateFixWords("First"),
+		"a dashboard change was refused", "detail=tabs: at most 200 on one dashboard (given 201)")
 	if len(storedByID(t, db)) != 1 {
 		t.Fatal("a refused duplicate wrote something")
 	}
 	assertNothingChanged(t, db, before, "a refused duplicate")
+}
+
+// duplicateFixWords is a refused Duplicate's what to do: fix the dashboard duplicated, then duplicate it again.
+func duplicateFixWords(name string) string {
+	return `To fix it: open "` + name + `", click the pencil in the top bar, make that change and click Save; then ` +
+		`duplicate it again.`
 }
 
 func TestDuplicateDashboard_WhileBeingEditedElsewhereCopiesTheSavedVersion(t *testing.T) {

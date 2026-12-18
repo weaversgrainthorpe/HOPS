@@ -11,10 +11,10 @@ const badTileURL = "javascript:alert(document.domain)"
 
 // wantURLRefused: refused, in plain words naming the tile and its tab, with the dashboard and the address in the log
 // line (review 3.6c list r17, R17-2; b5f part 8 F3: the screen names the tile, the log the dashboard). logs holds
-// this save's log only.
+// this save's log only. tile is how the tile is named: `the tile "A"`, with its folder when it is in one (b4w B4).
 func wantURLRefused(t *testing.T, what string, code int, resp map[string]interface{}, logs *bytes.Buffer, tile, address string) {
 	t.Helper()
-	want := fmt.Sprintf(`Couldn't save the dashboard, nothing was changed: the tile %q on the "Tab" tab: its address must start `+
+	want := fmt.Sprintf(`Couldn't save the dashboard, nothing was changed: %s on the "Tab" tab: its address must start `+
 		`with http://, https://, ftp://, ftps://, ssh:// or mailto:, or be a computer's name or address; javascript: and `+
 		`data: addresses are refused.`, tile)
 	refusedOnTables(t, what, code, resp, logs, "d1", want, "a dashboard change was refused", "detail="+address)
@@ -44,7 +44,7 @@ func TestTileURL_RefusedOnSave(t *testing.T) {
 	addToFirstTab(d, n)
 	logs := problemLog(t)
 	code, resp := v3Put(c, "d1", d, d["revision"])
-	wantURLRefused(t, "save", code, resp, logs, "bad", badTileURL)
+	wantURLRefused(t, "save", code, resp, logs, `the tile "bad"`, badTileURL)
 	assertNothingChanged(t, db, before, "a refused save")
 	if strings.Contains(tablesDump(t, db), "javascript:") {
 		t.Error("refused save was stored")
@@ -77,11 +77,11 @@ func TestTileURL_StoredLegacyURLKeptOnSave(t *testing.T) {
 	}{
 		{"changed to another rdp: address", func(d map[string]any) {
 			itemByID(d, "e1")["link"].(map[string]any)["url"] = "rdp://other.lan"
-		}, "Example", "rdp://other.lan"},
+		}, `the tile "Example" in the folder "Group"`, "rdp://other.lan"},
 		{"changed to javascript:", func(d map[string]any) {
 			itemByID(d, "e1")["link"].(map[string]any)["url"] = badTileURL
-		}, "Example", badTileURL},
-		{"new rdp: tile", func(d map[string]any) { addToFirstTab(d, linkAt("fresh", "rdp://pc.lan", 0, 18)) }, "fresh", "rdp://pc.lan"},
+		}, `the tile "Example" in the folder "Group"`, badTileURL},
+		{"new rdp: tile", func(d map[string]any) { addToFirstTab(d, linkAt("fresh", "rdp://pc.lan", 0, 18)) }, `the tile "fresh"`, "rdp://pc.lan"},
 	} {
 		before := tablesDump(t, db)
 		d = v3Body(t, c, "d1")

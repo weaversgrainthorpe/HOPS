@@ -1157,9 +1157,10 @@ export async function duplicateDashboard(id: string): Promise<{ id: string; name
     } catch (error) {
       logError('Dashboard duplicate', error);
       noteSaveFailure(error);
-      // The server's own refusals already lead with "Not duplicated".
-      if (error instanceof Error && /^Not duplicated/.test(error.message)) toast.error(error.message, 0);
-      else toastWriteFailure('Not duplicated', error);
+      // The server's own refusals already say "Couldn't duplicate …" with what to do; any other failure says the same
+      // first words (R7: one pattern for every refused Duplicate, b4w B4).
+      if (error instanceof Error && /^Couldn't duplicate/.test(error.message)) toast.error(error.message, 0);
+      else toastWriteFailure("Couldn't duplicate the dashboard", error);
       throw error;
     }
   });

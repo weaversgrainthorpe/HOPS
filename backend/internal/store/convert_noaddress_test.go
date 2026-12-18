@@ -194,7 +194,7 @@ func TestSaveChecksTileAddresses(t *testing.T) {
 		l := link(d, "e1")
 		l.URL, l.AwayURL = c.url, c.away
 		_, err := SaveDashboard(ctx, got.db, d, saved.Dashboard.Revision)
-		if err == nil || !strings.Contains(err.Error(), `the tile "A" on the "Main" tab`) || !strings.Contains(err.Error(), "javascript: and data: addresses are refused") {
+		if err == nil || !strings.Contains(err.Error(), `the tile "A" in the folder "Full" on the "Main" tab`) || !strings.Contains(err.Error(), "javascript: and data: addresses are refused") {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}

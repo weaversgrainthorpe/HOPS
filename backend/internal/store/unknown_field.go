@@ -52,8 +52,8 @@ func unknownIn(v any, t reflect.Type, where string, tab, item map[string]any, mi
 		tab, item = obj, nil
 		where = tabWhereRaw(obj)
 	case reflect.TypeOf(Item{}):
+		where = itemWhereRaw(tab, item, obj) // item, still the one above: the folder it is inside, if any
 		item = obj
-		where = itemWhereRaw(tab, obj)
 	}
 	fields := map[string]reflect.Type{}
 	collect(t, fields)
@@ -124,12 +124,16 @@ func rawString(o map[string]any, k string) string {
 
 func tabWhereRaw(t map[string]any) string { return tabWhere(&Tab{Name: rawString(t, "name")}) }
 
-func itemWhereRaw(t, it map[string]any) string {
+func itemWhereRaw(t, folder, it map[string]any) string {
 	i := &Item{Kind: rawString(it, "kind"), Name: rawString(it, "name")}
 	if t == nil {
 		t = map[string]any{}
 	}
-	return itemWhere(&Tab{Name: rawString(t, "name")}, i)
+	var in *Item
+	if folder != nil {
+		in = &Item{Kind: KindFolder, Name: rawString(folder, "name")}
+	}
+	return itemWhere(&Tab{Name: rawString(t, "name")}, in, i)
 }
 
 // DashboardAnswerOnly is the fields a read sends beside the dashboard (WireDashboard's own, computed per read and

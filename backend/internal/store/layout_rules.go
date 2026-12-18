@@ -105,9 +105,9 @@ func checkLayout(d *Dashboard, c *checker, kept map[string]KeptBox) {
 		}
 		checkOverlaps(t, boxes, c)
 	}
-	d.Walk(func(t *Tab, _ []*Item, it *Item) {
+	d.Walk(func(t *Tab, folders []*Item, it *Item) {
 		if it.Folder != nil {
-			checkOneOpen(t, it, c)
+			checkOneOpen(t, innermost(folders), it, c)
 		}
 	})
 }
@@ -115,7 +115,7 @@ func checkLayout(d *Dashboard, c *checker, kept map[string]KeptBox) {
 // checkPlace: a tab-level item's box is whole cells inside the grid; a tile's is its size's square
 // unless it is a wide note; a folder's is its open box.
 func checkPlace(t *Tab, it *Item, c *checker) (box, bool) {
-	w := itemWhere(t, it)
+	w := itemWhere(t, nil, it) // a tab-level item
 	p := it.Placement
 	span := configdoc.DrawnSpan(it.Size)
 	b := box{it, p.X, p.Y, span, span}
@@ -158,7 +158,7 @@ func checkOverlaps(t *Tab, boxes []box, c *checker) {
 			b := boxes[j]
 			if a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h {
 				if named < 3 {
-					c.add(itemWhere(t, a.it), fmt.Sprintf("it overlaps the %s %q; move one of them", kindWord(b.it.Kind), nameOr(b.it.Name)),
+					c.add(itemWhere(t, nil, a.it), fmt.Sprintf("it overlaps the %s %q; move one of them", kindWord(b.it.Kind), nameOr(b.it.Name)),
 						ruleDetail("tab-level items never overlap", fmt.Sprintf("%s at x %d, y %d, %d×%d and %s at x %d, y %d, %d×%d",
 							a.it.ID, a.x, a.y, a.w, a.h, b.it.ID, b.x, b.y, b.w, b.h)))
 					named++
@@ -171,7 +171,7 @@ func checkOverlaps(t *Tab, boxes []box, c *checker) {
 }
 
 // checkOneOpen: at most one folder open directly inside a folder.
-func checkOneOpen(t *Tab, f *Item, c *checker) {
+func checkOneOpen(t *Tab, parent, f *Item, c *checker) {
 	var first *Item
 	for _, k := range f.Folder.Items {
 		if k == nil || k.Folder == nil || !k.Folder.Open {
@@ -181,7 +181,7 @@ func checkOneOpen(t *Tab, f *Item, c *checker) {
 			first = k
 			continue
 		}
-		c.add(itemWhere(t, f), fmt.Sprintf("more than one folder is open inside it (%q and %q); only one can be open, so close one",
+		c.add(itemWhere(t, parent, f), fmt.Sprintf("more than one folder is open inside it (%q and %q); only one can be open, so close one",
 			nameOr(first.Name), nameOr(k.Name)), ruleDetail("at most one open folder inside a folder", first.ID+" and "+k.ID+" open"))
 		return
 	}
@@ -203,5 +203,5 @@ func checkFolderMinimum(t *Tab, f *Item, c *checker, kept map[string]KeptBox) {
 		return
 	}
 	// One sentence, plain words with no grid sizes (owner K2; controller, 2026-12-01): the sizes are in the detail.
-	c.add(itemWhere(t, f), "it is smaller than its contents need; make it bigger (in edit mode, drag its handles, or right-click it and choose Make this folder big enough), then save again", fmt.Sprintf("%d×%d cells; the least is %d×%d", p.W, p.H, mw, mh))
+	c.add(itemWhere(t, nil, f), "it is smaller than its contents need; make it bigger (in edit mode, drag its handles, or right-click it and choose Make this folder big enough), then save again", fmt.Sprintf("%d×%d cells; the least is %d×%d", p.W, p.H, mw, mh))
 }

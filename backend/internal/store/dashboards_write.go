@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
@@ -118,14 +119,14 @@ func DuplicateDashboard(ctx context.Context, db *sql.DB, srcID string, makeCopy 
 		}
 		src, _, err := assemble(ctx, q, srcID)
 		if errors.Is(err, ErrNoDashboard) {
-			return &Failure{What: "couldn't duplicate the dashboard: it isn't there any more. Reload the page",
-				Technical: "no dashboards row for " + trunc(srcID), Err: ErrNoDashboard}
+			return &Failure{What: DuplicateGone, Technical: "no dashboards row for " + trunc(srcID), Err: ErrNoDashboard}
 		}
 		if err != nil {
 			return failure(duplicateFailed, "reading the dashboard to copy", err)
 		}
 		d := src.Dashboard
 		srcPos := d.Position
+		srcName := d.Name
 		boxes := map[*Item]KeptBox{}
 		for _, t := range d.Tabs {
 			for _, it := range t.Items {
@@ -145,7 +146,7 @@ func DuplicateDashboard(ctx context.Context, db *sql.DB, srcID string, makeCopy 
 		s := &saver{ctx: ctx, q: q, d: d, now: hopstime.NowMillis(), icons: map[string]int64{}, backgrounds: map[string]int64{},
 			copyKept: kept, keep: keptIn(d)} // the copy keeps what its source keeps
 		if err := s.run(0); err != nil {
-			return err
+			return duplicateRefused(err, srcName, d)
 		}
 		// Right after the source: the dashboards after it move down one, in two steps (the one-place-each rule).
 		if _, err := q.ExecContext(ctx, `UPDATE dashboards SET position = position + ? WHERE position > ? AND id <> ?`,
@@ -324,4 +325,36 @@ func foreignKeysIntact(ctx context.Context, q querier, what string) error {
 		}
 	}
 	return nil
+}
+
+// DuplicateGone is a Duplicate's words when the dashboard to copy isn't there any more (R7: one pattern for every
+// refused Duplicate, b4w B4).
+const DuplicateGone = "couldn't duplicate the dashboard: it isn't there any more (it was deleted somewhere else). " +
+	"Reload Settings › Dashboards"
+
+// duplicateRefused says a refused copy as a Duplicate (b4w B4: it said "couldn't save the dashboard" and named the
+// copy, which was never made): it names the dashboard duplicated, says a reason about the dashboard itself without
+// naming it again, and ends with what to do, as the reasons' own steps are clicks in that dashboard's edit mode.
+// Any other error is err.
+func duplicateRefused(err error, srcName string, copied *Dashboard) error {
+	var r *Refusal
+	if !errors.As(err, &r) || r.whole != "" {
+		return err
+	}
+	src := dashWhere(&Dashboard{Name: srcName})
+	own := dashWhere(copied)
+	problems := make([]Problem, len(r.Problems))
+	for i, p := range r.Problems {
+		switch rest, ok := strings.CutPrefix(p.Where, own); {
+		case ok && rest == "":
+			p.Where = ""
+		case ok && strings.HasPrefix(rest, "'s "):
+			p.Where = "its " + rest[len("'s "):]
+		}
+		problems[i] = p
+	}
+	name := quotedText(nameOr(srcName))
+	return &Refusal{Problems: problems, start: "couldn't duplicate " + src + ", nothing was changed: ",
+		end: ". To fix it: open " + name + ", click the pencil in the top bar, make that change and click Save; then " +
+			"duplicate it again"}
 }

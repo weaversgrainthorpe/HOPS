@@ -63,9 +63,9 @@ func TestDropHiddenDropsWhatTheCheckRefuses(t *testing.T) {
 		`the folder "F" on the "One" tab: its contents size (when open, its tiles are each at their own size)`,
 		`the folder "F" on the "One" tab: its icon (it isn't shown anywhere`,
 		`the folder "F" on the "One" tab: its most per page (only a folder inside a folder has one)`,
-		`the note "N" on the "One" tab: its pin (only a pinned note has one, and this note is a speech bubble)`,
-		`the note "N" on the "One" tab: its tape (only a taped note has one, and this note is a speech bubble)`,
-		`the note "N" on the "One" tab: its fold (only a sticky note has one, and this note is a speech bubble)`,
+		`the note "N" in the folder "F" on the "One" tab: its pin (only a pinned note has one, and this note is a speech bubble)`,
+		`the note "N" in the folder "F" on the "One" tab: its tape (only a taped note has one, and this note is a speech bubble)`,
+		`the note "N" in the folder "F" on the "One" tab: its fold (only a sticky note has one, and this note is a speech bubble)`,
 		`the tile "B" on the "One" tab: its status check settings (its status check is off)`,
 	} {
 		if !strings.Contains(all, want) {

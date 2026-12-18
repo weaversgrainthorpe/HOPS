@@ -608,11 +608,25 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
   });
 
   it('a refusal is shown as it came (over a limit), and nothing is added', async () => {
-    dup().mockRejectedValue(new Error('Not duplicated: the copy would break a HOPS limit or rule: too many tabs'));
+    // The server's words (b4w B4: "Couldn't duplicate …", what is wrong and what to do), shown once, never led by more.
+    const refused = 'Couldn\'t duplicate the dashboard "Fancy", nothing was changed: it has more than 200 tabs, the most one ' +
+      'dashboard can have. To fix it: open "Fancy", click the pencil in the top bar, make that change and click Save; then ' +
+      'duplicate it again.';
+    dup().mockRejectedValue(new Error(refused));
     render(DashboardList);
     await tick();
     await fireEvent.click(row('Fancy').getByRole('button', { name: 'Duplicate Fancy' }));
-    await vi.waitFor(() => expect(lastToast()?.message).toBe('Not duplicated: the copy would break a HOPS limit or rule: too many tabs'));
+    await vi.waitFor(() => expect(lastToast()?.message).toBe(refused));
+    expect(lastToast()?.type).toBe('error');
+    expect(rows()).toEqual(['d1', 'v3d']);
+  });
+
+  it('any other failure leads with the same words, then why', async () => {
+    dup().mockRejectedValue(new Error("HOPS couldn't be reached."));
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(row('Fancy').getByRole('button', { name: 'Duplicate Fancy' }));
+    await vi.waitFor(() => expect(lastToast()?.message).toBe("Couldn't duplicate the dashboard: HOPS couldn't be reached."));
     expect(lastToast()?.type).toBe('error');
     expect(rows()).toEqual(['d1', 'v3d']);
   });

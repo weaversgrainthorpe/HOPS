@@ -113,8 +113,8 @@ func TestSave_UnsafeIconURL(t *testing.T) {
 	d := v3Body(t, c, "d1")
 	itemByID(d, "e1")["icon"] = "javascript:alert(1)"
 	code, resp := v3Put(c, "d1", d, d["revision"])
-	const want = `Couldn't save the dashboard, nothing was changed: the tile "Example" on the "Tab" tab: ` +
-		`its icon isn't one HOPS has or one of yours; choose another.`
+	const want = `Couldn't save the dashboard, nothing was changed: the tile "Example" in the folder "Group" on the "Tab" ` +
+		`tab: its icon isn't one HOPS has or one of yours; choose another (click the tile's pencil, then Edit icon).`
 	if code != 400 || resp["error"] != want {
 		t.Fatalf("save with a javascript: icon: %d %v, want 400 %q", code, resp, want)
 	}

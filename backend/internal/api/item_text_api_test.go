@@ -60,7 +60,7 @@ func TestSave_RefusesUnknownTextColour(t *testing.T) {
 	wireItemOfKind(d, "link")["textColor"] = "white"
 	logs := problemLog(t)
 	code, resp := v3Put(c, "d1", d, d["revision"])
-	want := `Couldn't save the dashboard, nothing was changed: the tile "Example" on the "Tab" tab: its text colour isn't one HOPS knows; choose another.`
+	want := `Couldn't save the dashboard, nothing was changed: the tile "Example" in the folder "Group" on the "Tab" tab: its text colour isn't one HOPS knows; choose another.`
 	if code != 400 || resp["error"] != want {
 		t.Fatalf("save with textColor white: %d %v, want 400 %q", code, resp, want)
 	}

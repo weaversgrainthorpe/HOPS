@@ -279,9 +279,9 @@ func TestTablesSaveRefusals(t *testing.T) {
 		words  string
 	}{
 		{"a size HOPS doesn't have", func(d map[string]any) any { itemByID(d, "e1")["size"] = "huge"; return nil }, http.StatusBadRequest,
-			`Couldn't save the dashboard, nothing was changed: the tile "A" on the "Main" tab: its size isn't one HOPS knows; choose another.`},
+			`Couldn't save the dashboard, nothing was changed: the tile "A" in the folder "Full" on the "Main" tab: its size isn't one HOPS knows; choose another.`},
 		{"an icon of yours that isn't there", func(d map[string]any) any { itemByID(d, "e1")["icon"] = "yours:999999"; return nil },
-			http.StatusBadRequest, `the tile "A" on the "Main" tab: its icon is no longer in Your icons; choose another (click the tile's pencil, then Edit icon).`},
+			http.StatusBadRequest, `the tile "A" in the folder "Full" on the "Main" tab: its icon is no longer in Your icons; choose another (click the tile's pencil, then Edit icon).`},
 		{"a background picture that isn't there", func(d map[string]any) any {
 			d["background"] = map[string]any{"kind": "picture", "picture": "yours:999999"}
 			return nil
@@ -291,11 +291,11 @@ func TestTablesSaveRefusals(t *testing.T) {
 		{"a javascript: address", func(d map[string]any) any {
 			itemByID(d, "e1")["link"].(map[string]any)["url"] = "javascript:alert(document.cookie)"
 			return nil
-		}, http.StatusBadRequest, `the tile "A" on the "Main" tab: its address must start with http://, https://, ftp://, ftps://, ssh:// or mailto:, or be a computer's name or address; javascript: and data: addresses are refused`},
+		}, http.StatusBadRequest, `the tile "A" in the folder "Full" on the "Main" tab: its address must start with http://, https://, ftp://, ftps://, ssh:// or mailto:, or be a computer's name or address; javascript: and data: addresses are refused`},
 		{"a javascript: away address", func(d map[string]any) any {
 			itemByID(d, "e1")["link"].(map[string]any)["awayUrl"] = "javascript:alert(1)"
 			return nil
-		}, http.StatusBadRequest, `the tile "A" on the "Main" tab: its away address must start with http://`},
+		}, http.StatusBadRequest, `the tile "A" in the folder "Full" on the "Main" tab: its away address must start with http://`},
 		{"a folder that doesn't say whether its title shows", func(d map[string]any) any {
 			delete(itemByID(d, "g2")["folder"].(map[string]any), "showTitle")
 			return nil
@@ -315,7 +315,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 		{"a tile without its name", func(d map[string]any) any {
 			delete(itemByID(d, "e1"), "name")
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("name") on the tile "Untitled" on the "Main" tab; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("name") on the tile "Untitled" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		{"a tab without its name", func(d map[string]any) any {
 			delete(d["tabs"].([]any)[1].(map[string]any), "name")
 			return nil
@@ -328,7 +328,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 			delete(sc, "showOutput")
 			e["script"] = sc
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("showOutput") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("showOutput") on the script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		{"a script tile that leaves out whenClicked", func(d map[string]any) any {
 			e := itemByID(d, "e1")
 			e["kind"] = "script"
@@ -337,7 +337,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 			delete(sc, "whenClicked")
 			e["script"] = sc
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("whenClicked") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("whenClicked") on the script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		{"a script tile that leaves out signedInOnly", func(d map[string]any) any {
 			e := itemByID(d, "e1")
 			e["kind"] = "script"
@@ -346,7 +346,7 @@ func TestTablesSaveRefusals(t *testing.T) {
 			delete(sc, "signedInOnly")
 			e["script"] = sc
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("signedInOnly") on the script tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("signedInOnly") on the script tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		// The read always sends these (the required-field principle, 2026-12-01): left out, a save is refused by
 		// name, never read as empty or false (review step 17, finding 2: a tab or folder emptied, a dashboard
 		// shown to visitors).
@@ -373,26 +373,26 @@ func TestTablesSaveRefusals(t *testing.T) {
 		{"a link tile that leaves out statusCheck", func(d map[string]any) any {
 			delete(itemByID(d, "e1")["link"].(map[string]any), "statusCheck")
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("statusCheck") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("statusCheck") on the tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		{"a tile that leaves out its id", func(d map[string]any) any { delete(itemByID(d, "e1"), "id"); return nil }, http.StatusBadRequest,
-			`Not saved: this page left out a setting HOPS needs ("id") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
+			`Not saved: this page left out a setting HOPS needs ("id") on the tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		{"a note tile that leaves out noteDroop", func(d map[string]any) any {
 			e := itemByID(d, "e1")
 			e["kind"] = "note"
 			delete(e, "link")
 			e["note"] = map[string]any{}
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("noteDroop") on the note "A" on the "Main" tab; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page left out a setting HOPS needs ("noteDroop") on the note "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		{"a folder below its minimum", func(d map[string]any) any {
 			itemByID(d, "g2")["placement"] = map[string]any{"x": 0, "y": 8, "w": 24, "h": 3}
 			return nil
 		}, http.StatusBadRequest, `Couldn't save the dashboard, nothing was changed: the folder "Half1" on the "Main" tab: it is smaller than its contents need; make it bigger (in edit mode, drag its handles, or right-click it and choose Make this folder big enough), then save again.`},
 		{"a field HOPS doesn't know", func(d map[string]any) any { itemByID(d, "e1")["order"] = 3; return nil }, http.StatusBadRequest,
-			`Not saved: this page sent a setting HOPS doesn't know ("order") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
+			`Not saved: this page sent a setting HOPS doesn't know ("order") on the tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		{"a field HOPS doesn't know, inside a tile's link", func(d map[string]any) any {
 			itemByID(d, "e1")["link"].(map[string]any)["showStatus"] = false
 			return nil
-		}, http.StatusBadRequest, `Not saved: this page sent a setting HOPS doesn't know ("showStatus") on the tile "A" on the "Main" tab; reload the page, then make your change again.`},
+		}, http.StatusBadRequest, `Not saved: this page sent a setting HOPS doesn't know ("showStatus") on the tile "A" in the folder "Full" on the "Main" tab; reload the page, then make your change again.`},
 		{"a field HOPS doesn't know, on a tab", func(d map[string]any) any { d["tabs"].([]any)[0].(map[string]any)["order"] = 0; return nil },
 			http.StatusBadRequest, `Not saved: this page sent a setting HOPS doesn't know ("order") on the "Main" tab; reload the page`},
 		{"a field HOPS doesn't know, on the dashboard", func(d map[string]any) any { d["slug"] = "home"; return nil },
@@ -450,7 +450,7 @@ func TestTablesSaveDropsHiddenValues(t *testing.T) {
 	}
 	dropped, _ := body["dropped"].([]any)
 	warning, _ := body["warning"].(string)
-	if len(dropped) != 2 || !strings.Contains(warning, `the tile "B" on the "Main" tab: its status check settings (its status check is off)`) ||
+	if len(dropped) != 2 || !strings.Contains(warning, `the tile "B" in the folder "Full" on the "Main" tab: its status check settings (its status check is off)`) ||
 		!strings.Contains(warning, `the dashboard "Home": its header's own title text (the header is set to show no title)`) ||
 		!strings.HasPrefix(warning, "Saved. HOPS left out settings that other choices hide") {
 		t.Fatalf("%v / %q", dropped, warning)

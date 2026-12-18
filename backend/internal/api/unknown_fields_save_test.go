@@ -22,7 +22,7 @@ func TestPutDashboard_RefusesUnknownFieldNamingIt(t *testing.T) {
 	tile["mystery"] = 1
 	before := tablesDump(t, db)
 	code, resp := v3Put(c, "d1", d, d["revision"])
-	const want = `Not saved: this page sent a setting HOPS doesn't know ("mystery") on the tile "Plex" on the "Tab" tab; reload ` +
+	const want = `Not saved: this page sent a setting HOPS doesn't know ("mystery") on the tile "Plex" in the folder "Group" on the "Tab" tab; reload ` +
 		`the page, then make your change again.`
 	if code != 400 || resp["error"] != want {
 		t.Fatalf("got %d %v, want 400 %q", code, resp, want)

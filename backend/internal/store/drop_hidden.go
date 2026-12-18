@@ -50,7 +50,7 @@ func DropHidden(d *Dashboard) []Dropped {
 		}
 	}
 	d.Walk(func(t *Tab, folders []*Item, it *Item) {
-		w := itemWhere(t, it)
+		w := itemWhere(t, innermost(folders), it)
 		switch {
 		case it.Folder != nil:
 			dropFolder(w, len(folders) == 0, it, drop)

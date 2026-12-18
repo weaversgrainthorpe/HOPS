@@ -486,7 +486,7 @@ func (r *Router) duplicateDashboardInTables(w http.ResponseWriter, req *http.Req
 			writeAPIError(w, ae)
 			return
 		}
-		writeAPIError(w, tablesRefusal(err, id, "Not duplicated: the dashboard is no longer there (it was deleted somewhere else). Reload Settings › Dashboards."))
+		writeAPIError(w, tablesRefusal(err, id, sentence(store.DuplicateGone)))
 		return
 	}
 	d := tree.Dashboard
