@@ -92,7 +92,7 @@ func TestTablesPictureNamesOneRule(t *testing.T) {
 }
 
 // S2: a picture file HOPS couldn't remove after Delete is said in the answer, in plain words; Check database lists a
-// picture file with no row.
+// picture file with no row, says where to delete it, and never shows its fingerprint name.
 func TestTablesDeleteSaysAFileLeftBehind(t *testing.T) {
 	r, h, _ := tablesInstall(t, "v2_basic.v31.json")
 	session, csrf := loginTestUserWithCSRF(t, h)
@@ -121,7 +121,11 @@ func TestTablesDeleteSaysAFileLeftBehind(t *testing.T) {
 	}
 	found := false
 	for _, f := range res.Findings {
-		found = found || strings.Contains(f.Text, file) && strings.Contains(f.Text, "nothing uses")
+		if strings.Contains(f.Text, file) {
+			t.Errorf("Check database shows the picture file's fingerprint name: %q", f.Text)
+		}
+		found = found || strings.Contains(f.Text, "holds 1 picture file that no dashboard, list or backup uses") &&
+			strings.Contains(f.Text, "Settings › Backups, click Delete leftover pictures")
 	}
 	if !found || res.Outcome != dbcheck.CheckProblems {
 		t.Fatalf("Check database doesn't list the file with no row: %+v", res.Findings)
