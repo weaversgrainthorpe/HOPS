@@ -89,7 +89,16 @@ export function backupKindWords(reason: BackupReason | undefined, upgradeTo?: st
  * folder". Never by its file name (owner, 2026-12-05).
  */
 export function notDeletedWords(list: BackupNotDeleted[], style?: DateStyle): string {
-	return list.map((b) => `the backup from ${backupTime(b.createdAt, style)} (${backupKindWords(b.reason, b.upgradeTo)}): ${b.why}`).join('; ');
+	return list.map((b) => `${backupFromWords(b, style)}${b.madeAtUnknown ? '' : ` (${backupKindWords(b.reason, b.upgradeTo)})`}: ${b.why}`).join('; ');
+}
+
+/**
+ * THE name of a backup by its time, to the second (owner 2026-12-05): "the backup from 26 Nov 2026, 18:40:05", or, for
+ * an added backup whose file didn't say when it was made (its time is then when it was added), "the backup you added
+ * on 4 Dec 2026, 09:00:00": never that time passed off as when it was made (layout review #14).
+ */
+export function backupFromWords(b: { createdAt: string; madeAtUnknown?: boolean }, style?: DateStyle): string {
+	return `the backup ${b.madeAtUnknown ? 'you added on' : 'from'} ${backupTime(b.createdAt, style)}`;
 }
 
 /**
@@ -97,6 +106,7 @@ export function notDeletedWords(list: BackupNotDeleted[], style?: DateStyle): st
  * name the existing one"): "HOPS already has this backup: 5 Dec 2026, 06:23:11 (You made it)."
  */
 export function alreadyHadWords(b: BackupNamed, style?: DateStyle): string {
+	if (b.madeAtUnknown) return `HOPS already has this backup: you added it on ${backupTime(b.createdAt, style)} (HOPS couldn't tell when it was made).`;
 	return `HOPS already has this backup: ${backupTime(b.createdAt, style)} (${backupKindWords(b.reason, b.upgradeTo)}).`;
 }
 

@@ -120,6 +120,23 @@ describe('BackupsPanel, review 1', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent(`Restore the backup from ${same} (Before a change)?`);
   });
 
+  // Layout review #14 (Task 5.A3b): an added backup whose file didn't say when it was made is named by when it was
+  // added, in its buttons, its Restore question and the clean-up's list; never as made at that time.
+  it('a backup with no known making time is named as added, never as from that time', async () => {
+    const odd = b('2026-12-04T09:00:00Z', 'added', { addedAt: '2026-12-04T09:00:00Z', madeAtUnknown: true, pinned: false });
+    listed({ backups: [odd], problems: [], retention: { count: 3 }, cleanupDeletes: 1 });
+    vi.mocked(previewBackupCleanup).mockResolvedValue({ deletions: [{ name: odd.name, createdAt: odd.createdAt, madeAtUnknown: true, size: 2048, why: 'older', reason: 'added' }], retention: { count: 3 }, pictures: 0, picturesBytes: 0 });
+    render(BackupsPanel);
+    const t = bt(odd.createdAt);
+    await fireEvent.click(await screen.findByRole('button', { name: `Restore the backup you added on ${t}` }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(`Restore the backup you added on ${t}?`);
+    expect(screen.queryByRole('button', { name: /^Restore the backup from / })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: /Cancel/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
+    const region = await screen.findByRole('region', { name: 'Clean up preview' });
+    expect(region.querySelector('li')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(`Added from a file on ${t} (HOPS couldn't tell when it was made) · 2 KB`);
+  });
+
   it('F13: the pin keeps one name, with pressed or not', async () => {
     const one = b('2026-11-26T18:40:30Z', 'by-you');
     const two = b('2026-11-25T18:40:30Z', 'startup');

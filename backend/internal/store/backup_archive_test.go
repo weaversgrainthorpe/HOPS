@@ -539,3 +539,67 @@ func TestADamagedCopyOfAListedBackupIsRefusedAsDamaged(t *testing.T) {
 	_, err := f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, e)), testLimits)
 	wantChanged(t, err, "doesn't match its SHA-256 in the manifest")
 }
+
+// A backup added with no known making time is never named by a time as if it were made then (layout review #14,
+// Task 5.A3b): its download's manifest carries no making time (adding it back keeps it unknown, never the added time
+// passed off as real), and the refusal of a file HOPS already has, and a clean-up that can't delete it, say when it
+// was added and that HOPS couldn't tell when it was made.
+func TestAnAddedBackupWithNoKnownTimeIsNeverNamedByAMadeUpTime(t *testing.T) {
+	f := newBackupFixture(t)
+	ctx := context.Background()
+	b := f.make(t, backupByYou)
+	entries := zipEntries(t, buildArchive(t, f, b.FileName))
+	var man ArchiveManifest
+	if err := json.Unmarshal(entries["manifest.json"], &man); err != nil {
+		t.Fatal(err)
+	}
+	man.BackupCreatedAt = ""
+	entries["manifest.json"], _ = json.Marshal(man)
+	if _, err := f.s.Delete(ctx, b.FileName); err != nil {
+		t.Fatal(err)
+	}
+	added, err := f.s.AddFromFile(ctx, bytes.NewReader(rezip(t, entries)), testLimits)
+	if err != nil || !added.Backup.MadeAtUnknown {
+		t.Fatalf("added %+v, %v; want a backup with no known time", added, err)
+	}
+	u := added.Backup
+	addedWords := "added on " + hopstime.Words(time.UnixMilli(u.AddedAt)) + " (HOPS couldn't tell when it was made)"
+
+	raw := buildArchive(t, f, u.FileName)
+	var again ArchiveManifest
+	if err := json.Unmarshal(zipEntries(t, raw)["manifest.json"], &again); err != nil {
+		t.Fatal(err)
+	}
+	if again.BackupCreatedAt != "" {
+		t.Errorf("its download says it was made at %q; want no making time", again.BackupCreatedAt)
+	}
+
+	_, err = f.s.AddFromFile(ctx, bytes.NewReader(raw), testLimits)
+	var dup *DuplicateBackup
+	if !errors.As(err, &dup) || !strings.Contains(err.Error(), "HOPS already has this backup, "+addedWords) ||
+		strings.Contains(err.Error(), "made at") {
+		t.Errorf("adding it again: %v; want it named as %q", err, addedWords)
+	}
+
+	if err := f.s.SetPinned(ctx, u.FileName, false); err != nil {
+		t.Fatal(err)
+	}
+	f.keep = 1
+	f.s.SetHooks(BackupHooks{Remove: func(path string) error {
+		if filepath.Base(path) == u.FileName {
+			return os.ErrPermission
+		}
+		return os.Remove(path)
+	}})
+	if _, err := f.s.Make(ctx, backupStartup, ""); err != nil { // the backup is made; its clean-up can't delete u
+		t.Fatal(err)
+	}
+	_, err = f.s.CleanupConfirmed(ctx, []string{u.FileName})
+	var fail *Failure
+	if !errors.As(err, &fail) || !strings.Contains(fail.What, "couldn't delete the old backup "+addedWords) {
+		t.Errorf("a clean-up that can't delete it: %v; want it named as %q", err, addedWords)
+	}
+	if fact := f.s.Facts().Rotation; fact == nil || len(fact.Failed) != 1 || !fact.Failed[0].MadeAtUnknown {
+		t.Errorf("the clean-up's fact doesn't say its time isn't known: %+v", fact)
+	}
+}

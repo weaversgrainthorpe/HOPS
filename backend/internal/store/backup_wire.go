@@ -131,17 +131,21 @@ type BackupAlreadyHad struct {
 // BackupNamed is what the page names a backup by: when it was made (UTC, ending in Z) and what made it.
 type BackupNamed struct {
 	CreatedAt string `json:"createdAt"`
-	Reason    string `json:"reason" ts:"BackupReason"`
-	UpgradeTo string `json:"upgradeTo,omitempty"`
+	// MadeAtUnknown: an added backup whose file didn't say when it was made: CreatedAt is when it was added.
+	MadeAtUnknown bool   `json:"madeAtUnknown,omitempty"`
+	Reason        string `json:"reason" ts:"BackupReason"`
+	UpgradeTo     string `json:"upgradeTo,omitempty"`
 }
 
 // BackupNotDeleted is a backup HOPS couldn't delete, with what the page names it by (its time, what made it), and
 // why, in plain words (owner 2026-12-05: a backup is named by its time to the second, never its file name).
 type BackupNotDeleted struct {
 	CreatedAt string `json:"createdAt"`
-	Reason    string `json:"reason" ts:"BackupReason"`
-	UpgradeTo string `json:"upgradeTo,omitempty"`
-	Why       string `json:"why"`
+	// MadeAtUnknown: an added backup whose file didn't say when it was made: CreatedAt is when it was added.
+	MadeAtUnknown bool   `json:"madeAtUnknown,omitempty"`
+	Reason        string `json:"reason" ts:"BackupReason"`
+	UpgradeTo     string `json:"upgradeTo,omitempty"`
+	Why           string `json:"why"`
 }
 
 // DamagedCopy is a copy of a damaged database HOPS set aside in its data folder.
@@ -199,7 +203,9 @@ type BackupDeletion struct {
 	Reason    string `json:"reason" ts:"BackupReason"`
 	UpgradeTo string `json:"upgradeTo,omitempty"`
 	CreatedAt string `json:"createdAt"`
-	Size      int64  `json:"size"`
+	// MadeAtUnknown: an added backup whose file didn't say when it was made: CreatedAt is when it was added.
+	MadeAtUnknown bool  `json:"madeAtUnknown,omitempty"`
+	Size          int64 `json:"size"`
 }
 
 // BackupCleanupPlan is GET /api/backups/cleanup.

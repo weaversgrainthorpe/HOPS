@@ -596,6 +596,7 @@ export interface BackupDeletion {
   reason: BackupReason;
   upgradeTo?: string;
   createdAt: string;
+  madeAtUnknown?: boolean;
   size: number;
 }
 
@@ -620,6 +621,7 @@ export interface BackupCleanupDone {
 /** Go: store.BackupNotDeleted */
 export interface BackupNotDeleted {
   createdAt: string;
+  madeAtUnknown?: boolean;
   reason: BackupReason;
   upgradeTo?: string;
   why: string;
@@ -635,6 +637,7 @@ export interface BackupAlreadyHad {
 /** Go: store.BackupNamed */
 export interface BackupNamed {
   createdAt: string;
+  madeAtUnknown?: boolean;
   reason: BackupReason;
   upgradeTo?: string;
 }

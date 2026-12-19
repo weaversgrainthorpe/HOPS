@@ -4,7 +4,7 @@
   import { countWords, formatCount } from '$lib/utils/formatCount';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { retentionSentence, addedBackupMessage, backupKindWords, notDeletedWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '$lib/utils/backupRetention';
+  import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, BackupAlreadyHadError, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from '$lib/utils/backupRetention';
   import { BACKUP_PROBLEMS, CHECK_TRIGGERS, type BackupReason } from '$lib/generated/lists';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -340,11 +340,12 @@
 
   /**
    * A backup as the page names it (Task 187): "the backup from 26 Nov 2026, 18:40:05", its time always to the second
-   * (backupTime, owner 2026-12-05). Two made in the same second are told apart by what made them (approved design §4).
+   * (backupTime, owner 2026-12-05); one whose making time HOPS couldn't tell, by when it was added (backupFromWords).
+   * Two in the same second are told apart by what made them (approved design §4).
    */
   function backupLabel(b: BackupRow): string {
     const shared = (sameSecond.get(backupWhen(b)) ?? 0) > 1;
-    return `the backup from ${backupWhen(b)}${shared ? ` (${backupKindWords(b.reason, b.upgradeTo)})` : ''}`;
+    return `${backupFromWords(b, $dateStyle)}${shared ? ` (${backupKindWords(b.reason, b.upgradeTo)})` : ''}`;
   }
 
   /** How many backups share each shown time (to the second), worked out once per list (review F12). */
@@ -1049,7 +1050,7 @@
           <p><strong>{dels.length === 1 ? 'This backup would be deleted' : `These ${countWords(dels.length, 'backup')} would be deleted`}, because {keepRule()}:</strong></p>
           <ul>
             {#each dels as d (d.name)}
-              <li><span class="backup-name">{backupWhen(d)} · {backupKindWords(d.reason, d.upgradeTo)} · {sizeText(d.size)}</span></li>
+              <li><span class="backup-name">{#if d.madeAtUnknown}Added from a file on {backupWhen(d)} (HOPS couldn't tell when it was made){:else}{backupWhen(d)} · {backupKindWords(d.reason, d.upgradeTo)}{/if} · {sizeText(d.size)}</span></li>
             {/each}
           </ul>
           {#if picsError}

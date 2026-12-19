@@ -1196,3 +1196,18 @@ func TestBackupsTablesTempFilesLeftAreSaidOnThePageAndAsANotice(t *testing.T) {
 		t.Fatalf("no notice: %+v", r.backupNotices(true))
 	}
 }
+
+// A backup added with no known making time is named on the page as added, never by a made-up making time (layout
+// review #14, Task 5.A3b): every answer that names a backup by its time says so.
+func TestABackupWithNoKnownTimeIsSaidSoWhereverItIsNamed(t *testing.T) {
+	b := store.Backup{FileName: "hops-backup-x_uploaded.db.gz", MadeAt: 1800000003000, Reason: "added", MadeAtUnknown: true}
+	if got := backupNamed(b); !got.MadeAtUnknown || got.CreatedAt != hopstime.MillisText(b.MadeAt) {
+		t.Errorf("the backup HOPS already has: %+v", got)
+	}
+	if got := backupDeletion(b, "older"); !got.MadeAtUnknown || got.CreatedAt != hopstime.MillisText(b.MadeAt) {
+		t.Errorf("a backup the clean-up would delete: %+v", got)
+	}
+	if got := notDeleted([]store.RotationFailure{{FileName: b.FileName, MadeAt: b.MadeAt, Reason: b.Reason, MadeAtUnknown: true}}); len(got) != 1 || !got[0].MadeAtUnknown {
+		t.Errorf("a backup the clean-up couldn't delete: %+v", got)
+	}
+}

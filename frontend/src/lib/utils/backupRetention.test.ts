@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { retentionSentence, addedBackupMessage, backupKindWords, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from './backupRetention';
+import { retentionSentence, addedBackupMessage, backupKindWords, backupFromWords, notDeletedWords, alreadyHadWords, RESTORE_BUTTON, DELETE_BUTTON, DOWNLOAD_BUTTON } from './backupRetention';
+import { backupTime } from './dateTime';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { BackupReason } from '$lib/generated/lists';
@@ -104,5 +105,26 @@ describe('DOWNLOAD_BUTTON', () => {
 		expect(src).not.toMatch(/click its Download|^\s*Download gives/m);
 		expect(src).toContain('To use one, click {DOWNLOAD_BUTTON} on its row, then add the file with Add a backup from a file.');
 		expect(src).toContain("Clicking {DOWNLOAD_BUTTON} on a backup's row gives one file with the backup");
+	});
+});
+
+// Layout review #14 (Task 5.A3b): an added backup whose file didn't say when it was made is named by when it was
+// added, saying so; never by that time as if it were made then.
+describe('a backup with no known making time', () => {
+	const at = '2026-12-04T09:00:00Z';
+	const t = backupTime(at);
+	it('is named as added, never as from that time', () => {
+		expect(backupFromWords({ createdAt: at })).toBe(`the backup from ${t}`);
+		expect(backupFromWords({ createdAt: at, madeAtUnknown: true })).toBe(`the backup you added on ${t}`);
+	});
+	it('is named so when a clean-up could not delete it', () => {
+		expect(notDeletedWords([{ createdAt: at, reason: 'startup', why: 'the disk said no' }])).toBe(`the backup from ${t} (When HOPS started): the disk said no`);
+		expect(notDeletedWords([{ createdAt: at, madeAtUnknown: true, reason: 'added', why: 'the disk said no' }])).toBe(`the backup you added on ${t}: the disk said no`);
+	});
+	it('is named so when a file holding it is added again', () => {
+		expect(alreadyHadWords({ createdAt: at, reason: 'by-you' })).toBe(`HOPS already has this backup: ${t} (You made it).`);
+		expect(alreadyHadWords({ createdAt: at, madeAtUnknown: true, reason: 'added' })).toBe(
+			`HOPS already has this backup: you added it on ${t} (HOPS couldn't tell when it was made).`
+		);
 	});
 });

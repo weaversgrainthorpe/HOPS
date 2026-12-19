@@ -76,8 +76,10 @@ type RotationFailure struct {
 	MadeAt    int64
 	Reason    string
 	UpgradeTo string
-	Why       string // plain
-	Detail    string // technical: logged once, when the clean-up fails (noteRotation)
+	// MadeAtUnknown: an added backup whose file didn't say when it was made; MadeAt is then when it was added.
+	MadeAtUnknown bool
+	Why           string // plain
+	Detail        string // technical: logged once, when the clean-up fails (noteRotation)
 }
 
 // RotationDone is what a clean-up did.
@@ -686,7 +688,8 @@ func (s *BackupService) deletePlanned(ctx context.Context, plan []Backup, only [
 
 // rotationFailure is a backup the clean-up couldn't delete, and why.
 func rotationFailure(b Backup, why string, err error) RotationFailure {
-	return RotationFailure{FileName: b.FileName, MadeAt: b.MadeAt, Reason: b.Reason, UpgradeTo: b.UpgradeTo, Why: why, Detail: err.Error()}
+	return RotationFailure{FileName: b.FileName, MadeAt: b.MadeAt, Reason: b.Reason, UpgradeTo: b.UpgradeTo,
+		MadeAtUnknown: b.MadeAtUnknown, Why: why, Detail: err.Error()}
 }
 
 // removeBackupWhy is why a backup file couldn't be deleted, in plain words.
@@ -703,11 +706,11 @@ func removeBackupWhy(err error) string {
 func rotationFailedWords(done *RotationDone) string {
 	if len(done.Failed) == 1 {
 		f := done.Failed[0]
-		return "couldn't delete the old backup made at " + backupMadeWords(f.MadeAt) + " (" + f.Why + "). Delete it on Settings › Backups"
+		return "couldn't delete the old backup " + backupWhenWords(f.MadeAt, f.MadeAtUnknown) + " (" + f.Why + "). Delete it on Settings › Backups"
 	}
 	parts := make([]string, len(done.Failed))
 	for i, f := range done.Failed {
-		parts[i] = "the one made at " + backupMadeWords(f.MadeAt) + " (" + f.Why + ")"
+		parts[i] = "the one " + backupWhenWords(f.MadeAt, f.MadeAtUnknown) + " (" + f.Why + ")"
 	}
 	return "couldn't delete " + counted.Text(len(done.Failed)) + " old backups: " + strings.Join(parts, "; ") +
 		". Delete them on Settings › Backups"
@@ -716,6 +719,16 @@ func rotationFailedWords(done *RotationDone) string {
 // backupMadeWords is when a backup was made, in a message from HOPS: its date and time to the second in the HOPS
 // time zone (hopstime.Words).
 func backupMadeWords(ms int64) string { return hopstime.Words(time.UnixMilli(ms)) }
+
+// backupWhenWords is a backup named by its time in a message from HOPS: "made at <time>", or, for an added backup
+// whose file didn't say when it was made (madeAt is then when it was added), "added on <time> (HOPS couldn't tell
+// when it was made)": never a made-up time passed off as its making time (layout review #14).
+func backupWhenWords(madeAt int64, unknown bool) string {
+	if unknown {
+		return "added on " + backupMadeWords(madeAt) + " (HOPS couldn't tell when it was made)"
+	}
+	return "made at " + backupMadeWords(madeAt)
+}
 
 // noteRotation keeps what a clean-up couldn't do as a fact (Settings › Backups and a notice say it in plain words), and
 // logs its technical side once, as it fails, whichever clean-up it was (after a backup, after a save, the daily one,

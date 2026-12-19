@@ -739,8 +739,7 @@ func (r *Router) handleUploadBackupTables(w http.ResponseWriter, req *http.Reque
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusConflict)
 			b := dup.Existing
-			writeJSONBody(w, store.BackupAlreadyHad{Error: dup.Error() + ".", Status: http.StatusConflict,
-				Existing: store.BackupNamed{CreatedAt: hopstime.MillisText(b.MadeAt), Reason: b.Reason, UpgradeTo: b.UpgradeTo}})
+			writeJSONBody(w, store.BackupAlreadyHad{Error: dup.Error() + ".", Status: http.StatusConflict, Existing: backupNamed(b)})
 			return
 		}
 		var nu *store.NotUsableBackup
@@ -806,8 +805,7 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 			Unusable: unusableWordsIf(keep.Unusable, keep.Count)}}
 		why := fmt.Sprintf("older than your newest %s backups that aren't pinned", counted.Text(keep.Count))
 		for _, b := range plan.Delete {
-			out.Deletions = append(out.Deletions, store.BackupDeletion{Name: b.FileName, Why: why, Reason: b.Reason,
-				UpgradeTo: b.UpgradeTo, CreatedAt: hopstime.MillisText(b.MadeAt), Size: b.Bytes})
+			out.Deletions = append(out.Deletions, backupDeletion(b, why))
 		}
 		if n, size, perr := r.backups.PicturesOnlyFor(req.Context(), plan.Delete); perr != nil {
 			logRaw("backups: couldn't count the pictures a clean-up would delete", perr)
@@ -858,11 +856,24 @@ func (r *Router) handleBackupCleanupTables(w http.ResponseWriter, req *http.Requ
 	}
 }
 
+// backupNamed is backup b as the page names it: by its time and what made it.
+func backupNamed(b store.Backup) store.BackupNamed {
+	return store.BackupNamed{CreatedAt: hopstime.MillisText(b.MadeAt), MadeAtUnknown: b.MadeAtUnknown, Reason: b.Reason,
+		UpgradeTo: b.UpgradeTo}
+}
+
+// backupDeletion is backup b in the clean-up's plan, deleted for why.
+func backupDeletion(b store.Backup, why string) store.BackupDeletion {
+	return store.BackupDeletion{Name: b.FileName, Why: why, Reason: b.Reason, UpgradeTo: b.UpgradeTo,
+		CreatedAt: hopstime.MillisText(b.MadeAt), MadeAtUnknown: b.MadeAtUnknown, Size: b.Bytes}
+}
+
 // notDeleted is each backup a clean-up couldn't delete, as the page names it.
 func notDeleted(failed []store.RotationFailure) []store.BackupNotDeleted {
 	out := make([]store.BackupNotDeleted, len(failed))
 	for i, f := range failed {
-		out[i] = store.BackupNotDeleted{CreatedAt: hopstime.MillisText(f.MadeAt), Reason: f.Reason, UpgradeTo: f.UpgradeTo, Why: f.Why}
+		out[i] = store.BackupNotDeleted{CreatedAt: hopstime.MillisText(f.MadeAt), MadeAtUnknown: f.MadeAtUnknown, Reason: f.Reason,
+			UpgradeTo: f.UpgradeTo, Why: f.Why}
 	}
 	return out
 }

@@ -67,7 +67,8 @@ type ArchiveManifest struct {
 	HOPSVersion   string `json:"hopsVersion"`
 	CreatedAt     string `json:"createdAt"` // UTC, ending in Z
 	Backup        string `json:"backup"`
-	// BackupCreatedAt: when the backup was made (made_at), UTC ending in Z.
+	// BackupCreatedAt: when the backup was made (made_at), UTC ending in Z; empty when HOPS doesn't know (an added
+	// backup whose file didn't say), so adding the archive again keeps it unknown, never the added time as its own.
 	BackupCreatedAt  string        `json:"backupCreatedAt"`
 	Files            []ArchiveFile `json:"files"`
 	Missing          []string      `json:"missing"`
@@ -255,8 +256,11 @@ func (s *BackupService) writeArchive(out, plain string, b *Backup, pics []backup
 	}()
 	zw := zip.NewWriter(f)
 	man := ArchiveManifest{Format: archiveFormat, FormatVersion: archiveFormatNow, HOPSVersion: version.String(),
-		CreatedAt: hopstime.MillisText(s.now()), Backup: b.FileName, BackupCreatedAt: hopstime.MillisText(b.MadeAt),
-		Files: []ArchiveFile{}, Missing: []string{}, MadeWithoutCheck: b.MadeWithoutCheck}
+		CreatedAt: hopstime.MillisText(s.now()), Backup: b.FileName, Files: []ArchiveFile{}, Missing: []string{},
+		MadeWithoutCheck: b.MadeWithoutCheck}
+	if !b.MadeAtUnknown {
+		man.BackupCreatedAt = hopstime.MillisText(b.MadeAt)
+	}
 	add := func(entry, src, wantSHA string) (bool, error) {
 		in, err := os.Open(src)
 		if errors.Is(err, fs.ErrNotExist) && wantSHA != "" {
@@ -756,7 +760,7 @@ func (s *BackupService) addDatabase(ctx context.Context, in *addInput, work stri
 type DuplicateBackup struct{ Existing Backup }
 
 func (e *DuplicateBackup) Error() string {
-	return "HOPS already has this backup, made at " + backupMadeWords(e.Existing.MadeAt) + ". Nothing was added"
+	return "HOPS already has this backup, " + backupWhenWords(e.Existing.MadeAt, e.Existing.MadeAtUnknown) + ". Nothing was added"
 }
 
 // uploadedContentFailed: HOPS couldn't read through the uploaded database to compare it with its backups.
