@@ -61,6 +61,8 @@ var wantNotes = map[string]string{
 	// Layout review #16 (Task 5.A3b): the page a found tile opens, and the pages asked for only to recognise the app.
 	"detectors.url_path":  "the page a found tile opens",
 	"detector_rules.kind": "only to recognise the app",
+	// Layout review #11 (Task 5.A3b): a built-in's colour is the library icon's, never one use's.
+	"icons.colour": "the library icon's own",
 }
 
 // notesOf is every note in the Go schema, by "table.column" or "table".

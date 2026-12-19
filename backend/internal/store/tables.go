@@ -300,7 +300,9 @@ func iconsTable() Table {
 		notBlank("name", "TEXT"), // empty on a built-in = HOPS's name
 		// empty on a built-in = HOPS's
 		noted(col("category_id", "INTEGER REFERENCES icon_categories(id) ON DELETE RESTRICT"), iconCategoryCycle),
-		colour("colour"), // a set icon's colour only
+		// Layout review #11: from a 3.1 library entry or an import of one; no screen sets it, and a tile's own look is
+		// its icon backing (items.icon_backing), so recolouring one tile never recolours another.
+		noted(colour("colour"), "the library icon's own colour, for every use of it (never one tile's): from 3.1 or an import"),
 		addedBy(PictureOrigins),
 		moment("added_at", "INTEGER NOT NULL"),
 	},
