@@ -325,7 +325,8 @@ dialog. It has 4 parts:
 
 - **Name**: the dashboard's **Dashboard name** and its **Address** (the URL
   path, such as `/home`; see the path rules under
-  [Managing dashboards](#managing-dashboards)). A name or address that can't
+  [Managing dashboards](#managing-dashboards)). A name can be up to 200
+  characters. A name or address that can't
   be kept is marked as you type, with the reason, and Save says so. Changing
   the address changes the dashboard's link: bookmarks and QR codes made with
   the old one stop working. If you are looking at the dashboard when its new
@@ -428,7 +429,7 @@ The tab dialog (**New tab**, or **Edit tab** with the tab's name, e.g.
 
 | Part | Field | Notes |
 |------|-------|-------|
-| | **Name** | Required. |
+| | **Name** | Required. Up to 200 characters. |
 | | **Icon** | **Choose an icon** (**Edit icon** once it has one) opens the icon editor (see [Icons](#icons)). **No icon** (when it has one) removes it. |
 | **Colour** | **Colour** | The tab's own colour. *None* uses the theme's. The same **Colour** part as the tile and folder dialogs. |
 | | **Background opacity** | How see-through the tab's colour is. |
@@ -851,7 +852,7 @@ yet) opens the icon editor:
   **Delete** deletes it (if it is used somewhere, every place is listed
   first: tiles, folders, tabs and dashboards, and any icon, background or
   Discovery category or detector that shows it, each with
-  **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons**
+  **Locate**, and *If you delete it:* says what they will show instead; you choose **Delete anyway** or **Cancel**). **Upload icons**
   and **From address** always put the icon in the **Uploads** category, as
   the line under **Upload** says. To move one to another category, click its
   **Edit…**. Categories are added, changed (**Edit…**) and deleted in
@@ -1332,7 +1333,7 @@ The settings come in labelled groups:
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run "name" on computer?* before it runs. |
 | **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. Off also keeps what the script prints from anyone who isn't signed in: they get only how it ended. |
 | | **Stop it if it's still running after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
-| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. A tile that doesn't say (one in a file you import, for example) counts as **Only people signed in to HOPS**: visitors can run a tile only when it is set to Anyone. |
+| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. Duplicating, copying or importing a tile keeps its choice; an imported tile whose file doesn't say starts on **Only people signed in to HOPS**. |
 
 Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
@@ -1518,6 +1519,8 @@ robust, is up to whoever wrote it.
   turn an ordinary system program into a script a tile can run.
 - Nothing on the computer listens on the network: the helper connects out
   to HOPS.
+- The install and update commands check the helper they download before
+  they run it.
 - HOPS doesn't log in to your machines over SSH itself, and has no web
   terminal: that would mean keeping keys on the HOPS server, where one
   break-in would reach every machine.
@@ -1572,11 +1575,10 @@ While editing, an **Export dashboards** button also appears in the top bar
 
 Select several tiles and folders and act on them all at once: delete,
 put them in a folder, move them to another dashboard, copy them, set their
-size or status checks, or drag them together. One step does what used to
-take one round per tile or folder.
+size or status checks, or drag them together.
 
 - Click a tile or folder to select it. A plain click selects just that
-  one tile or folder, as before.
+  one tile or folder.
 - **Tick boxes.** Point at a tile, note or folder and a round tick box appears
   in the same place on every one: just inside its top-left corner, never
   over the tile next to it. Nothing moves to make room for it (it may sit over the first letter
@@ -1801,6 +1803,8 @@ dashboards (**Duplicate** in Settings › Dashboards):
   the copy gets "(Copy)" in the same way.
 - **Cut** and **Paste**, and **Move**, never rename anything.
 - Tiles and folders inside a copied folder keep their names.
+- A dashboard's or tab's name stays within 200 characters: on a long name,
+  the end of the name is shortened so that "(Copy 2)" always fits.
 
 **Finding the new copy.** After **Duplicate** or **Paste** (and **Copy**
 in **Move or copy to…**), HOPS takes you to the copy:
@@ -2455,7 +2459,10 @@ plain words (for example *Offline: the site didn't answer, as nothing is listeni
 - **Note tiles** and **SSH script tiles** have no status checks.
 - Checks run from the HOPS server and always use the tile's home address.
 - A tile that keeps failing is checked less often, so it doesn't slow the
-  others down. As soon as it answers again it goes back to normal.
+  others down, but at least once an hour (or at its dashboard's **Check every**,
+  if that is longer). As soon as it answers again it goes back to normal.
+- People who aren't signed in see whether a tile is up and why, but never
+  its address or the tile's own rules (below).
 
 ### Rules for one tile
 
@@ -3035,8 +3042,10 @@ active part still ran.
 
 Each row shows its **Address** (with the machine's name under it), **Port**,
 **How sure** (*High* or *Medium*), **Category**, **Name** and **Tile
-address**, with the service's own icon where it has one. You can change any
-name, Tile address or category before adding it.
+address**, with the service's own icon where it has one. A site HOPS
+doesn't recognise, or one behind a sign-in or error page, is named after
+its machine and port (*192.168.1.11 (port 8000)*), never after the error. You
+can change any name, Tile address or category before adding it.
 
 - **Search** (above the list): name, address or category. Beside it,
   **Found n of m** says how many rows are left.
@@ -3302,7 +3311,7 @@ Discovery is off, and pointing at it says why. It has these parts:
   (usually your router), the ports it tried and which answered, or why it
   found none: for example *HOPS couldn't find this computer's gateway.*
 - **Ran out of time or stopped answering**: shown only when the scan had
-  any. For each machine HOPS ran out of time on, or whose ports stopped
+  any. Such a machine is never dropped: what it answered is listed. For each machine HOPS ran out of time on, or whose ports stopped
   answering, what HOPS couldn't finish: for example *192.168.1.13
   (qnap.lan): HOPS ran out of time before every app check had run, so an
   app here may be listed under a general name.* and *Port 8080 stopped
@@ -3687,8 +3696,10 @@ Each backup is checked as soon as it is made (that the file opens, passes
 SQLite's quick check, and has the tables HOPS needs). One that fails is not
 kept, and the usual backup-failed notice says so. Backups are stored
 compressed, so each takes about a sixth of the room. Backups made by HOPS
-3.1 and older are stored as they are, and HOPS lists, restores, downloads
-and checks them in the same way, and never changes their files. When HOPS
+3.1 and older keep their own form, and HOPS lists, restores, downloads
+and checks them in the same way. The upgrade to 3.2 removes the old admin
+password and sign-ins from each of them and changes nothing else in them
+(see [Password and sessions](#password-and-sessions)). When HOPS
 is updated, it notes, for each one that has a record of its pictures (3.1
 kept one), which version of each icon and background it used, so restoring
 it brings those back; for one without, the list of what the update changed
@@ -4162,7 +4173,8 @@ checks](#blocked-status-checks).
 ### Global settings
 
 Every server setting, on one page, in groups. The settings sidebar (or the
-chips in a narrow window) jumps to each group. Each setting shows its default and
+chips in a narrow window) jumps to each group. A setting saved in another
+browser shows here when you come back to this browser tab. Each setting shows its default and
 its allowed range, with units. Most apply as soon as you save; the few
 marked **Applies after restart** apply the next time HOPS starts. A few
 settings are only what each dashboard starts from; their description says
@@ -4737,17 +4749,26 @@ it, across restarts.
   kept (see [Retention](#retention)).
 - **The page navigator** of a folder that pages has the new look
   (« ‹ 1 2 3 › »).
-- **Settings left over from HOPS 2** that nothing uses any more (an old
-  folder's `collapsed`, `displayStyle` and `width`, and a tile's
-  `_sourceGroupId`) are cleared; the protected backup below keeps the
-  originals.
+- **Settings left over from HOPS 2** that nothing uses any more are
+  cleared; nothing you see changes, and the protected backup below keeps
+  the originals.
 - **Sample 3.2 and Admin tools 3.2**, 2 dashboards, are added once, beside
   your own dashboards, and the report says so in one line (see [The
   Sample](#the-sample)).
-- **Everyone is signed out once** (see [Password and
-  sessions](#password-and-sessions)).
-- **The icon category *Found on your network* is now *Discovered*** (see
-  [Icons](#icons)). A category of yours with the same name as a built-in
+- **Everyone is signed out once**, and the backups your old HOPS made lose
+  the old admin password and sign-ins (see [Password and
+  sessions](#password-and-sessions)). A backup HOPS couldn't clean is a line
+  of the report, with how to delete it.
+- **If your old data had no admin HOPS could keep,** sign in with the
+  password `admin`: HOPS asks you to choose your own straight away. HOPS has
+  one admin, so a second user name isn't kept, and the report says whose
+  password signs in.
+- **A dashboard or tab name over 200 characters** is kept and listed. Until
+  it is shortened, a change to that dashboard can't be saved, and **Save**
+  says where to change the name. An import keeps and lists one the same way.
+- **The icon category *Found on your network* is now *Discovered*,** and
+  the background category *Uploaded* is now *Uploads*, unless you had
+  renamed them (see [Icons](#icons)). A category of yours with the same name as a built-in
   one, or as another of yours in the same list, gets its release's number
   added (*Other apps 3.1*), or *(HOPS 2)* when it came from HOPS 2
   (*Other apps (HOPS 2)*); the upgrade's list says so.
@@ -4757,7 +4778,8 @@ it, across restarts.
   removed](#pictures-hops-removed)).
 - **Each picture is kept once.** Icons or backgrounds of yours that were
   the same picture become one, used everywhere the others were, and the
-  report names each place. Nothing you see changes.
+  report names each place. Nothing you see changes. Iconoir icons you use
+  are kept, now from HOPS's own copy.
 - **Your earlier Discovery scans are cleared.** HOPS keeps only your latest
   scan or file check (see [Your latest scan](#your-latest-scan)). Your
   detectors, and the tiles you added from scans, are unchanged. To see
@@ -4766,7 +4788,10 @@ it, across restarts.
 - **An old folder colour background becomes the folder's own colour**
   (set under **Colour** in the folder dialog). A folder that had a colour
   of its own as well keeps its own, and the old background is removed. The
-  report names each folder.
+  report names each folder. An import does the same.
+- **An icon from a set HOPS doesn't include** shows the plain icon, and the
+  report names each place: choose another in the icon editor (see
+  [Icons](#icons)).
 - **Settings your old HOPS kept but never showed** (a value another choice
   hid, such as the pin of a note that isn't a pinned note) are removed, as
   a save removes them (see [Saving and drafts](#saving-and-drafts)).
