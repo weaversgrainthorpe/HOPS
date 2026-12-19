@@ -534,7 +534,7 @@ func TestThinRowsAddedAndSwept(t *testing.T) {
 	if got := keys("icons"); got != "mdi:home,mdi:plex" {
 		t.Fatalf("icons after the first save: %s", got)
 	}
-	if got := keys("backgrounds"); got != "preset:data-center.jpg,preset:network-grid.jpg" {
+	if got := keys("backgrounds"); got != "preset:data-center.jpg,preset:network-grid.jpg,preset:tech-lines.jpg" {
 		t.Fatalf("backgrounds after the first save: %s", got)
 	}
 	other := &Dashboard{ID: "o", Name: "Other", Path: "/o", Tabs: []*Tab{{ID: "ot", Name: "T", Look: Look{Icon: "mdi:plex"}, Items: []*Item{}}}}
@@ -551,7 +551,7 @@ func TestThinRowsAddedAndSwept(t *testing.T) {
 	if got := keys("icons"); got != "mdi:home,mdi:plex,mdi:server" {
 		t.Fatalf("icons after the second save: %s", got)
 	}
-	if got := keys("backgrounds"); got != "preset:network-grid.jpg" {
+	if got := keys("backgrounds"); got != "preset:network-grid.jpg,preset:tech-lines.jpg" { // tech-lines: the folder's
 		t.Fatalf("backgrounds after the second save: %s", got)
 	}
 }
