@@ -76,7 +76,8 @@ func TestOpenListenerFallsBackToTheLastAddressThatWorked(t *testing.T) {
 	if fb == nil || fb.WantedPort != bad || fb.UsingPort != good || !strings.Contains(fb.Reason, "already used by another program") {
 		t.Fatalf("fallback %+v", fb)
 	}
-	if raw, _ := os.ReadFile(filepath.Join(dir, safemode.LastPortFile)); strings.TrimSpace(string(raw)) == "" || safemode.Port(dir) != good {
+	raw, _ := os.ReadFile(filepath.Join(dir, safemode.LastPortFile))
+	if p, _, ok := safemode.LastAddr(dir); strings.TrimSpace(string(raw)) == "" || !ok || p != good {
 		t.Fatalf(".last-port = %q: the port that couldn't be used was remembered", raw)
 	}
 }

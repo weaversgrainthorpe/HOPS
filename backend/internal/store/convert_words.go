@@ -3,7 +3,6 @@ package store
 import (
 	"fmt"
 	"math"
-	"path"
 	"slices"
 	"sort"
 	"strconv"
@@ -1192,29 +1191,6 @@ func textOf(v any) string { s, _ := v.(string); return s }
 func builtInSet(key string) bool {
 	set, _, _ := strings.Cut(strings.TrimSpace(key), ":")
 	return set+":" == appPrefix || iconsets.IsPrefix(set)
-}
-
-// builtInWords names a built-in icon or background by its key (or an old preset address) as the icon lists do: its
-// set's name and the icon's own ("Material Design icon "home"", "app icon "plex"", "built-in background "beach""),
-// never the key's code (R4; batch-2 review r2, N3). The one wording for a built-in HOPS doesn't have.
-func builtInWords(key string) string {
-	k := strings.TrimSpace(key)
-	if f, ok := strings.CutPrefix(k, "/presets/"); ok {
-		k = presetPrefix + f
-	}
-	set, name, found := strings.Cut(k, ":")
-	if !found {
-		return "built-in icon " + quotedText(k)
-	}
-	switch {
-	case set+":" == presetPrefix:
-		return "built-in background " + quotedText(strings.TrimSuffix(name, path.Ext(name)))
-	case set+":" == appPrefix:
-		return "app icon " + quotedText(name)
-	case iconsets.IsPrefix(set):
-		return iconsets.Label(set) + " icon " + quotedText(name)
-	}
-	return "built-in icon " + quotedText(name)
 }
 
 // showsNow words what shows in place of a removed picture (HOPS's plain icon when it isn't said). What's behind

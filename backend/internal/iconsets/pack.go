@@ -224,10 +224,3 @@ func (c *lruBlocks) touch(k blockKey) {
 		}
 	}
 }
-
-// size is how many blocks the cache holds (tests).
-func (c *lruBlocks) size() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.raw)
-}

@@ -333,16 +333,6 @@ func statusOff() *models.StatusCheck { return statusAs(false) }
 // statusAs is an imported tile's status-check setting as the old dashboard had it (b14: keep what the admin had).
 func statusAs(on bool) *models.StatusCheck { return &models.StatusCheck{Enabled: &on} }
 
-// ConvertFromHomer converts Homer config to HOPS format: the file is read once (ReadImport), and converted from
-// that read (Homer).
-func ConvertFromHomer(yamlData []byte) ([]byte, []Note, error) {
-	f, err := ReadImport(yamlData)
-	if err != nil {
-		return nil, nil, err
-	}
-	return f.Homer()
-}
-
 // Homer converts the file, read once, as Homer's config: its typed view and its plain maps are both decoded from
 // the one tree ReadImport kept (review 3.6c list r16, R16-5).
 func (f *ImportFile) Homer() ([]byte, []Note, error) {
@@ -728,16 +718,6 @@ func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTarg
 	}
 }
 
-// ConvertFromDashy converts Dashy config to HOPS format: the file is read once (ReadImport), and converted from
-// that read (Dashy).
-func ConvertFromDashy(yamlData []byte) ([]byte, []Note, error) {
-	f, err := ReadImport(yamlData)
-	if err != nil {
-		return nil, nil, err
-	}
-	return f.Dashy()
-}
-
 // Dashy converts the file, read once, as Dashy's config: its typed view and its plain maps are both decoded from
 // the one tree ReadImport kept (review 3.6c list r16, R16-5).
 func (f *ImportFile) Dashy() ([]byte, []Note, error) {
@@ -988,15 +968,6 @@ func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	}
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
-}
-
-// DetectFormat attempts to detect the dashboard format: the file is read once (ReadImport), its caps checked first.
-func DetectFormat(data []byte) (string, error) {
-	f, err := ReadImport(data)
-	if err != nil {
-		return "", err
-	}
-	return f.Format()
 }
 
 // Format is the file's dashboard format, worked out from the one read ReadImport made (its YAML tree decoded, never

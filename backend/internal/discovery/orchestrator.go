@@ -2,8 +2,6 @@ package discovery
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/weaversgrainthorpe/HOPS/internal/counted"
@@ -1809,14 +1807,6 @@ func ipToUint32(ip net.IP) uint32 {
 
 func uint32ToIP(n uint32) net.IP {
 	return net.IPv4(byte(n>>24), byte(n>>16), byte(n>>8), byte(n)) // #nosec G115 -- value bounded by construction or masked/shifted to one byte (parsing/encoding), no overflow possible
-}
-
-// NewID returns a 16-hex-character random identifier (not a UUID; enough for one server). The API package calls
-// it to make a scan's id before saving it, so the response carries the new id without a round-trip.
-func NewID() string {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
 }
 
 // NameLinkNotReverted is the warning for n results whose link by name HOPS couldn't change back to the address: the one

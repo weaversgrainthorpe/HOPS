@@ -57,9 +57,6 @@ func (c Col) CheckName(table string) string { return table + "." + c.Name + ": "
 // Name is the CHECK's name: "<table>: <rule>".
 func (k Check) Name(table string) string { return table + ": " + k.Rule }
 
-// Type is the column's declared type (INTEGER, REAL, TEXT or BLOB).
-func (c Col) Type() string { return strings.Fields(c.Decl)[0] }
-
 // DDL is the table's CREATE TABLE and CREATE INDEX statements.
 func (t Table) DDL() []string { return append([]string{t.create(t.Name)}, t.Indexes...) }
 

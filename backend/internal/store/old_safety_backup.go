@@ -45,7 +45,7 @@ import (
 //     hops-backup-<UTC time>Z[-n]_<reason>.db.gz, pinned by its reason (its kind; no mark);
 //   - no older backup is ever deleted by it (the automatic clean-ups are held while it is made).
 
-// oldSafetyCheckTimeout is how long the check before the backup may take (the old manager's BackupCheckTimeout).
+// oldSafetyCheckTimeout is how long the check before the backup may take.
 var oldSafetyCheckTimeout = 30 * time.Second
 
 // oldSafetyTempPrefix names the temporary copies made while the backup is made, in the backups folder (the old

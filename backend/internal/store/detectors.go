@@ -60,12 +60,6 @@ func loadBuiltInDetectors() {
 	})
 }
 
-// builtInDetectorKeys are the keys of the built-in detectors a changed copy can be made of, in HOPS's order.
-func builtInDetectorKeys() []string {
-	loadBuiltInDetectors()
-	return append([]string(nil), builtInDetectorOrder...)
-}
-
 // builtInDetectorFingerprint is the built-in key's fingerprint now (discovery.BundledHash), and whether this
 // HOPS has it.
 func builtInDetectorFingerprint(key string) (string, bool) {

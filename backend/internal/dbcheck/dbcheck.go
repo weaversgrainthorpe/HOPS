@@ -61,9 +61,8 @@ const (
 // How long each check may take before it is "couldn't finish" (variables so
 // tests can shorten them).
 var (
-	QuickCheckTimeout  = 2 * time.Minute
-	FullCheckTimeout   = 10 * time.Minute
-	BackupCheckTimeout = 30 * time.Second
+	QuickCheckTimeout = 2 * time.Minute
+	FullCheckTimeout  = 10 * time.Minute
 )
 
 // CheckFinding is one problem the check found, in plain words.

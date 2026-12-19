@@ -47,15 +47,6 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Code }
 
-// Code returns err's code when it is an *Error, else "".
-func Code(err error) string {
-	var e *Error
-	if errors.As(err, &e) {
-		return e.Code
-	}
-	return ""
-}
-
 // Limits (each Runs value has its own copy, so tests can shrink them).
 const (
 	DefaultRunCap   = 1 << 20          // output kept per run

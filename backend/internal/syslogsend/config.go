@@ -27,12 +27,8 @@ const (
 	ProtoTLS = "tls"
 )
 
-// DefaultPort is the usual syslog port (UDP and TCP); DefaultTLSPort the
-// usual one for syslog over TLS (RFC 5425).
-const (
-	DefaultPort    = 514
-	DefaultTLSPort = 6514
-)
+// DefaultPort is the usual syslog port (UDP and TCP).
+const DefaultPort = 514
 
 // MaxPEMBytes caps the pasted certificate(s).
 const MaxPEMBytes = 64 * 1024

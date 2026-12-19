@@ -148,15 +148,6 @@ func Check() []Problem {
 	return out
 }
 
-// Count is how many visible icons the set holds (aliases and hidden icons left out), from its header.
-func Count(prefix string) (int, error) {
-	p, err := get(prefix)
-	if err != nil {
-		return 0, err
-	}
-	return p.visible, nil
-}
-
 // Subset is the Iconify JSON for the named icons of one set: each icon found (an alias with the icon
 // it names), the set's default size, and "not_found" for the rest, as the Iconify API answers. Every
 // alias chain was resolved when the pack was built, so an alias always names an icon itself.

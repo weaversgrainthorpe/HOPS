@@ -415,9 +415,6 @@ func copyLostWords(rel string, s some) string {
 		oldPictureKept(rel, s)
 }
 
-// oldFileWords names an old file or folder (its path in the data folder) as the admin knows it.
-func oldFileWords(rel string) string { return oldFilesOf(rel, some{1}) }
-
 // oldFilesOf names old files or folders of one kind (their path in the data folder: the first's) as the admin knows
 // them, never by name, path or a fingerprint (HOPS's log has those: logListed; R29); "" for several of a path that
 // names one thing of its own (a folder, the backgrounds list).

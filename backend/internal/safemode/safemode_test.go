@@ -50,16 +50,17 @@ func unsafeState(t *testing.T) (*UnsafeStartError, string) {
 // (owner, 2026-11-30, "Read-only sign-in"). No database is created.
 func TestSafeModeServerAnswers503WithTheMessage(t *testing.T) {
 	u, dir := unsafeState(t)
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
 	addr := ln.Addr().String()
-	ln.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, addr, u, Options{}) }()
+	go func() { done <- ServeListener(ctx, ln, u, Options{}) }()
 	defer func() { cancel(); <-done }()
 
 	var resp *http.Response
-	var err error
 	for i := 0; i < 50; i++ {
 		if resp, err = http.Get("http://" + addr + "/"); err == nil {
 			break
@@ -115,17 +116,17 @@ func TestSafeModeServerAnswers503WithTheMessage(t *testing.T) {
 
 func TestPortRemembered(t *testing.T) {
 	dir := t.TempDir()
-	if Port(dir) != DefaultPort {
-		t.Fatal("default")
+	if _, _, ok := LastAddr(dir); ok {
+		t.Fatal("a port remembered with none saved")
 	}
 	if err := RememberPort(dir, 18123); err != nil {
 		t.Fatal(err)
 	}
-	if Port(dir) != 18123 {
-		t.Fatal("not remembered")
+	if p, _, ok := LastAddr(dir); !ok || p != 18123 {
+		t.Fatalf("not remembered: %d %v", p, ok)
 	}
 	os.WriteFile(filepath.Join(dir, LastPortFile), []byte("junk"), 0o644)
-	if Port(dir) != DefaultPort {
+	if _, _, ok := LastAddr(dir); ok {
 		t.Fatal("junk accepted")
 	}
 }

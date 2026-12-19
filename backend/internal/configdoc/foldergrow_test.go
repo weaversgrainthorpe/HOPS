@@ -43,9 +43,6 @@ func TestGrowFolderMinimums_NestedAndPush(t *testing.T) {
 	if p := kids[2].(Obj)["placement"].(Obj); p["w"] != 4 || p["h"] != 6 {
 		t.Errorf("a big-enough folder changed: %v", p)
 	}
-	if g[0].String() == "" {
-		t.Error("empty report line")
-	}
 }
 
 // Each neighbour a growth pushes down is reported with its name and new place, in the tab's order, so the

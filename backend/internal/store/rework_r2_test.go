@@ -71,21 +71,8 @@ func TestUpgradeEarlierCopyNotRemovedIsListed(t *testing.T) {
 	}
 }
 
-// N3: a missing built-in is named by its set's words, never its key (R4); the key is in Details.
+// N3: a missing built-in is named in words, never by its key (R4); the key is in Details.
 func TestBuiltInMissingNamedBySet(t *testing.T) {
-	for key, want := range map[string]string{
-		"mdi:nosuchicon-zz":   `Material Design icon "nosuchicon-zz"`,
-		"simple-icons:nosuch": `Simple Icons icon "nosuch"`,
-		"fa6-solid:nosuch":    `Font Awesome icon "nosuch"`,
-		"app:plex":            `app icon "plex"`,
-		"/presets/nosuch.jpg": `built-in background "nosuch"`,
-		"preset:nosuch.jpg":   `built-in background "nosuch"`,
-		"zz:what":             `built-in icon "what"`,
-	} {
-		if got := builtInWords(key); got != want {
-			t.Errorf("builtInWords(%q) = %q, want %q", key, got, want)
-		}
-	}
 	items := link("s", "0", `"icon": "mdi:nosuchicon-zz"`) + ", " + link("r", "4", `"iconUrl": "/api/icons/dashboard/nosuchapp-zz.svg"`)
 	got := mustConvert(t, doc3(t, items, `"background": {"type": "image", "value": "/presets/nosuch-zz.jpg"}`), nil)
 	for _, tc := range []struct{ id, field, want, key string }{

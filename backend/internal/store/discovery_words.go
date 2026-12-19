@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -579,13 +578,3 @@ func warningWordsIn(w Warning, c warningContext) (string, bool) {
 }
 
 func warningWords(w Warning) (string, bool) { return warningWordsIn(w, warningContext{}) }
-
-// sortedWarningKinds is every warning kind HOPS names, sorted.
-func sortedWarningKinds() []string {
-	out := make([]string, 0, len(warningKinds))
-	for k := range warningKinds {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}

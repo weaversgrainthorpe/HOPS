@@ -2,25 +2,9 @@ package store
 
 import "testing"
 
-// The forms an outside picture can be written in (G1) are all outside; HOPS's own are not (the one rule the upgrade,
-// a restore and an import use; ported from the api's old outside-pictures tests).
+// The ways a web address on another site can be written are each read as the one address HOPS fetches; what isn't a
+// web address is never fetched (FetchableAddr, the one rule the upgrade, a restore and an import use).
 func TestOutsidePicture_EveryForm(t *testing.T) {
-	outside := []string{
-		"http://192.0.2.1/a.png", "HTTPS://example.com/a.png", "//example.com/a.png", `https:\\example.com\a.png`,
-		"https:example.com/a.png", " \thttps://example.com/a.png", "/\\example.com/a.png", "ftp://example.com/a.png",
-		"javascript:alert(1)", "data:text/html,hi",
-	}
-	for _, s := range outside {
-		if !IsOutsidePicture(s) {
-			t.Errorf("%q: not seen as outside", s)
-		}
-	}
-	// A HOPS path, absolute or relative, isn't outside (an internal address is a HOPS database matter).
-	for _, s := range []string{"", "/icons/a.png", "/backgrounds/b.jpg", "/api/icons/dashboard/x.svg", "/presets/p.webp", "data:image/png;base64,AAAA", "icons/old-relative.png"} {
-		if IsOutsidePicture(s) {
-			t.Errorf("%q: seen as outside", s)
-		}
-	}
 	for in, want := range map[string]string{
 		"//example.com/a.png":         "http://example.com/a.png",
 		`https:\\example.com\a.png`:   "https://example.com/a.png",

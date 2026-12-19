@@ -542,11 +542,6 @@ func followRootRedirect(ctx context.Context, p *Probe, port int, root *HTTPSnaps
 	return s
 }
 
-func (d httpFingerprintDetector) matches(snap *HTTPSnapshot) bool {
-	content, cert := d.matchKinds(snap)
-	return content || cert
-}
-
 // matchKinds reports whether a content rule (body/title/header, exact or
 // pattern) matched, and whether a certificate-name rule matched. The
 // excludeTitleContains veto applies to both.

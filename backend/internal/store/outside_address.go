@@ -2,7 +2,6 @@ package store
 
 import (
 	"net/url"
-	"regexp"
 	"strings"
 )
 
@@ -32,28 +31,6 @@ func startsHostLike(c string) bool {
 	}
 	return false
 }
-
-// IsOutsidePicture reports whether a stored picture address (an iconUrl, a background picture, the icon library's or
-// the backgrounds list's picture) points outside HOPS: one written with a scheme (http:, HTTPS:, https:host, ftp:,
-// javascript:, …) other than a picture inside the page (data:image/…), or one that starts like a host. A path on
-// HOPS ("/pictures/…", a release's "/icons/…", or a relative one a browser reads on HOPS) isn't. An unrecognised outside form counts as outside:
-// removed and listed, never ignored.
-func IsOutsidePicture(s string) bool {
-	c := CleanAddr(s)
-	if c == "" {
-		return false
-	}
-	if startsHostLike(c) {
-		return true
-	}
-	if m := schemePrefix.FindString(c); m != "" {
-		return !strings.HasPrefix(strings.ToLower(c), "data:image/")
-	}
-	return false
-}
-
-// schemePrefix is an address's scheme ("https:"), as a browser reads one.
-var schemePrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 
 // FetchableAddr turns any way of writing a web address into one HOPS can fetch (http:// or https://, a host, forward
 // slashes), or false when it isn't a web address at all. One written without a scheme is given http, as the browser

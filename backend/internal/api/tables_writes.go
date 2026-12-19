@@ -7,7 +7,7 @@ import (
 
 // Which requests change the data in the tables (dashboards, moving or copying, pictures, Discovery's Add, detectors
 // and categories, an import): HOPS takes its backup before each of them (tablesChange; backups_tables.go: tenet 9,
-// "before each save"), except Discovery's scan changes (discoveryChange: owner, 2026-12-11). The backup list is
+// "before each save"), except Discovery's scan changes (a scan, a file check, Cancel, Clear, a change to a result: owner, 2026-12-11). The backup list is
 // made from them. A factory reset and a restore make their own safety backup (store), as in
 // 3.1.0; a setting, a HOPS helper or a backup's own change takes none, as in 3.1.0 (tables_writes_test.go).
 
@@ -43,7 +43,7 @@ func dashboardsChange(method, path string) bool {
 
 // transferChange: method and path are Move to / Copy to another dashboard or its Undo, which phase 3.3 moved
 // to the new tables (transfer_tables.go), and only those. Discovery's Add, which also writes tiles, is Discovery's
-// own (discoveryChange, discoveryAdd).
+// own (discoveryAdd).
 func transferChange(method, path string) bool {
 	return method == http.MethodPost && (path == "/api/dashboards/transfer" || path == "/api/dashboards/transfer/undo")
 }
@@ -71,31 +71,6 @@ func picturesChange(method, path string) bool {
 			return false // a route of its own, not an entry
 		}
 		return true
-	}
-	return false
-}
-
-// discoveryChange: method and path are one of Discovery's changes phase 3.7b moved to the latest-scan tables
-// (discovery_scan.go, discovery_scan_result.go, discovery_scan_add.go) and the tables (discovery_detectors.go,
-// discovery_categories.go), and only those: starting a scan (which also remembers its domain for the next New scan
-// form), a check of the addresses in a file, Cancel, Clear, a change to one of its results (tick, ignore, category,
-// Edit…), Add, and the detectors' and the categories' changes. Only Add and the detectors' and the
-// categories' changes are on tablesChange (discoveryAdd, discoveryDetectors, discoveryCategories): the others make
-// no backup first (owner, 2026-12-11: the scan's own working data is the latest scan only, made again by
-// scanning, and a backup for each would push useful backups out of the number kept); Add writes tiles, and a
-// detector or a category is yours, which you made.
-func discoveryChange(method, path string) bool {
-	if discoveryDetectors(method, path) || discoveryCategories(method, path) {
-		return true
-	}
-	switch path {
-	case "/api/discovery/scan":
-		return method == http.MethodPost || method == http.MethodDelete
-	case "/api/discovery/scan/file", "/api/discovery/scan/cancel", "/api/discovery/scan/add":
-		return method == http.MethodPost
-	}
-	if id, ok := strings.CutPrefix(path, "/api/discovery/scan/results/"); ok && id != "" && !strings.Contains(id, "/") {
-		return method == http.MethodPatch
 	}
 	return false
 }

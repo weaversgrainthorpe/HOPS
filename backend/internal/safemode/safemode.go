@@ -85,19 +85,6 @@ func LastAddr(dataDir string) (port int, listen string, ok bool) {
 	return p, listen, true
 }
 
-// Port is the port to serve safe mode on: the last one HOPS used, else 8080.
-func Port(dataDir string) int {
-	raw, err := os.ReadFile(filepath.Join(dataDir, LastPortFile)) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
-	if err != nil {
-		return DefaultPort
-	}
-	p, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-	if err != nil || p < 1 || p > 65535 {
-		return DefaultPort
-	}
-	return p
-}
-
 // pageStyle is the look of the pages HOPS serves before it can serve itself: this one and the updating page
 // (updating.go). They load nothing (no script, no outside source).
 const pageStyle = `body{margin:0;background:#0f172a;color:#e2e8f0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -447,16 +434,6 @@ func copyFile(from, to string) error {
 		return fmt.Errorf("copying %s: %w", filepath.Base(from), err)
 	}
 	return out.Close()
-}
-
-// Serve serves the help page on addr until ctx is done. A listen failure
-// is returned (the caller logs it and stays up).
-func Serve(ctx context.Context, addr string, e *UnsafeStartError, opts Options) error {
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
-	return ServeListener(ctx, ln, e, opts)
 }
 
 // ServeListener serves the help page on ln (the updating page's, handed over: Updating.Handover) until ctx is
