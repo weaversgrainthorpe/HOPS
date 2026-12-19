@@ -17,7 +17,7 @@
  * visible note.
  */
 
-import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, textColourOn, type Rgb, type TextColorMode } from '../utils/colorContrast';
+import { MIN_TEXT_CONTRAST, alphaOf, autoTextFor, contrastRatio, drawnFill, parseHex, ratio, type Rgb, type TextColorMode } from '../utils/colorContrast';
 
 /** WCAG AA for normal text (the one shared value). */
 export { MIN_TEXT_CONTRAST, contrastRatio };
@@ -99,26 +99,6 @@ function shadeKeeping(base: Rgb, to: Rgb, t: number, text: Rgb): string {
  * and warned about as on a coloured folder. Missing, unreadable or see-through: nothing is measured
  * and nothing is warned about (never a guess).
  */
-/**
- * A folder with no colour of its own that draws a stored colour background (a legacy folder colour, kept as
- * it was: components/background/legacyFolderColour.ts) has that colour as its body, not the theme's: every
- * look draws it on its body (Rounded's whole surface, a tab shape's front panel). The text on the body takes
- * THE one rule on that colour (textColourOn, Auto or the folder's own Light / Dark), as it would were the
- * colour the folder's. A tab shape's tab keeps its panel's text (the background never fills the tab).
- * undefined: the folder has a colour of its own, no such background, one it inherits, or one that can't be
- * read (the theme's text then, as before).
- */
-export function colourBackgroundText(
-  color: string | null | undefined,
-  textColor: string | null | undefined,
-  background: { kind?: string; color?: unknown } | null | undefined
-): string | undefined {
-  if ((typeof color === 'string' && color.trim() !== '') || !background || background.kind !== 'colour') return undefined;
-  if (typeof background.color !== 'string') return undefined;
-  const t = textColourOn(background.color, textColor);
-  return t.themed ? undefined : t.text;
-}
-
 export function deriveFolderColours(
   color?: string | null, textColor?: TextColorMode | string, themeSurface?: string | null,
   seeThrough = false

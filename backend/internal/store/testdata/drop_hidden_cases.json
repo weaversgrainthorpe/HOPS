@@ -41,7 +41,7 @@
     {
       "name": "a folder's own background",
       "dashboard": {"id": "d", "name": "D", "path": "/d", "tabs": [{"id": "t", "name": "Main", "items": [
-        {"id": "f", "kind": "folder", "name": "F", "placement": {"x": 0, "y": 0, "w": 12, "h": 12}, "folder": {"open": true, "showTitle": true, "background": {"kind": "colour", "color": "#222222", "images": ["preset:a.jpg"]}, "items": []}}
+        {"id": "f", "kind": "folder", "name": "F", "placement": {"x": 0, "y": 0, "w": 12, "h": 12}, "folder": {"open": true, "showTitle": true, "background": {"kind": "picture", "picture": "preset:a.jpg", "images": ["preset:a.jpg"]}, "items": []}}
       ]}]},
       "dropped": ["tabs[0].items[0].folder.background.images"]
     },

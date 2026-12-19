@@ -9,8 +9,7 @@ import { readDashboard, seedDashboard, getCsrfToken } from '../helpers';
 //     theme — the status-check hints included;
 //  4. Look, Status checks, Background and Move or copy are separate sections: the status-check text
 //     never sits against the Background button;
-//  5. the folder background is backgrounds only; a stored colour background keeps rendering, is shown
-//     as such, and "Use as folder colour" moves it to the folder colour (saved).
+//  5. the folder background is backgrounds only (its colour is the folder's own Colour).
 
 import type { Folder, Item as WireItem, Placement, Tab as WireTab } from '../../../frontend/src/lib/generated/wire';
 
@@ -380,50 +379,6 @@ test.describe('the folder background is backgrounds only', () => {
     await expect(picker.getByRole('radio', { name: 'Same as the dashboard' })).toBeChecked();
     await picker.getByRole('radio', { name: 'Its own background' }).check();
     await expect(picker.getByRole('group', { name: /Background type/ }).getByRole('button')).toHaveText(['None', 'Colour', 'Image', 'Slideshow']);
-  });
-
-  test('a stored colour background keeps rendering, is shown, and "Use as folder colour" saves it as the folder colour', async ({ page, context }) => {
-    const f = await importDash(page, context, (id) => [
-      folder(id('c'), 'Old', { x: 0, y: 0, w: 20, h: 16 }, [kid(id('ci'), 'Inside')], {}, {
-        shape: 'rounded', background: { kind: 'colour', color: '#c82828', opacity: 0.7 }
-      }),
-      kid(id('t'), 'Anchor', { placement: { x: 24, y: 0 } })
-    ]);
-    await page.goto(f.path);
-    // Still drawn: the folder surface shows the stored colour.
-    const surface = node(page, f.id('c')).locator('.folder-surface .background-root').first();
-    await expect(surface).toHaveCount(1);
-    await enterEdit(page);
-
-    let dlg = await openEdit(page, f.id('c'), 'Edit folder');
-    // Owner ruling (Task 74 fix round 1): never a colour's code or name in what is shown.
-    await expect(dlg.getByText('Colour background (set the folder colour instead)')).toBeVisible();
-    await expect(dlg.getByText(/#c82828/)).toHaveCount(0);
-    // The picker shows it as its own choice, ticked; Cancel changes nothing.
-    await dlg.getByRole('button', { name: /^Background/ }).click();
-    const picker = page.getByRole('dialog', { name: 'Folder background' });
-    await expect(picker.getByRole('radio', { name: 'Colour background (set the folder colour instead)' })).toBeChecked();
-    await expect(picker.getByText(/#c82828/)).toHaveCount(0);
-    await picker.getByRole('button', { name: 'Cancel' }).click();
-    // Saving the dialog untouched keeps it exactly.
-    await dlg.getByRole('textbox', { name: /^Name/ }).fill('Old one');
-    await dlg.getByRole('button', { name: /^Save/ }).click();
-    await saveDraft(page);
-    let stored = await storedNode(page, f.dash, f.id('c'));
-    expect(stored.name).toBe('Old one');
-    expect(stored.folder?.background).toEqual({ kind: 'colour', color: '#c82828', opacity: 0.7 });
-
-    // One click: the colour becomes the folder colour, the background goes, saved as one change.
-    dlg = await openEdit(page, f.id('c'), 'Edit folder');
-    await dlg.getByRole('button', { name: 'Use as folder colour' }).click();
-    await expect(dlg.getByRole('status').filter({ hasText: 'Folder colour set from its colour background, at 70% opacity' })).toBeVisible();
-    await dlg.getByRole('button', { name: /^Save/ }).click();
-    await saveDraft(page);
-    stored = await storedNode(page, f.dash, f.id('c'));
-    expect(stored.color).toBe('#c82828');
-    expect(stored.opacity).toBe(0.7);
-    expect(stored.folder).not.toHaveProperty('background');
-    await expect(node(page, f.id('c')).locator('.folder-surface .background-root')).toHaveCount(0);
   });
 });
 

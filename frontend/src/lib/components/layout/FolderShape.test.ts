@@ -305,7 +305,7 @@ describe('FolderShape alone (the picker previews use it too)', () => {
   });
   it('a background picture fills the front panel, clipped to it', () => {
     const r = render(FolderShape, {
-      look: { shape: 'folder-open', background: { kind: 'colour', color: '#ff0000' } as any, color: '#2563eb' },
+      look: { shape: 'folder-open', background: { kind: 'picture', picture: 'preset:network-grid.jpg' } as any, color: '#2563eb' },
       variant: 'open', dashboardId: 'd1'
     });
     const front = r.container.querySelector('[data-shape-front]') as HTMLElement;

@@ -78,7 +78,7 @@
   } from '$lib/layout/geometry';
   import { clampMaxTiles, maxOutline, maxTilesLimits, maxTilesOf, type OpenBlock, type OpenOf, type PageOf } from '$lib/layout/inPlace';
   import { setInnerLimits, type InnerResize } from '$lib/editor/resize';
-  import { colourBackgroundText, deriveFolderColours, outlineText } from '$lib/layout/folderColours';
+  import { deriveFolderColours, outlineText } from '$lib/layout/folderColours';
   import { miniTabLabel, shapeParts, tabIconPx, tabWantPx, type TabWantOptions } from '$lib/layout/folderShapePaths';
   import { inPlaceTab } from '$lib/layout/inPlaceTab';
   import TileContent from './TileContent.svelte';
@@ -364,27 +364,18 @@
    * With no colour of its own the theme surface is drawn, so Auto is the theme's text token, set on the
    * folder (never inherited from a coloured folder around it).
    */
-  function lookText(f: FolderItem): string | undefined {
-    // A stored colour background fills the body of every look (FolderShape's front panel; Rounded's whole
-    // surface): the text on the body is that colour's, by the same one rule. A tab keeps its panel's (tabText).
-    const onBackground = colourBackgroundText(f.color, f.textColor, f.folder.background);
-    if (onBackground) return onBackground;
-    return tabText(f);
-  }
-  /** The text on a tab shape's tab: its look's panel (a colour background fills only the body, never the tab). */
+  /** The text on its look: the panel's (an outline's own rule; else its colour's, or the theme's). */
   function tabText(f: FolderItem): string | undefined {
     if (shapeOf(f.folder.shape) === 'folder-outline') return outlineText(f.textColor);
     return deriveFolderColours(f.color, f.textColor).text;
   }
-  const textColor = $derived(lookText(folder) ?? 'inherit');
+  const textColor = $derived(tabText(folder) ?? 'inherit');
   /**
    * A folder open in place always draws its own surface (Rounded, its colour or the theme's), so its
    * text is that surface's: Auto with no colour is the theme's text — never a coloured parent's
-   * inherited onto the theme surface. A stored colour background is its surface too (colourBackgroundText).
+   * inherited onto the theme surface.
    */
-  const inPlaceText = $derived(
-    colourBackgroundText(folder.color, folder.textColor, folder.folder.background) || deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)'
-  );
+  const inPlaceText = $derived(deriveFolderColours(folder.color, folder.textColor).text || 'var(--text-primary)');
   /** Never silent: a stored look or colour that can't be drawn says so in edit mode. */
   function lookProblems(f: FolderItem): { unknownShape: string | null; unreadableColour: boolean } {
     return {
@@ -689,9 +680,8 @@
    * (after the last, the first), so every page stays reachable. Never a silent gap.
    */
   const arrowsCantFit = $derived(barLayout.arrowsCantFit);
-  /** Its own text on its tab and its body (its look's, as a folder open on a tab); the row beside the tab is its parent's. */
-  const inTabText = $derived(lookText(folder) || 'var(--text-primary)');
-  /** Its tab's own text (a colour background is on its body only), on a tab drawn open in place (as inTabText)… */
+  /** Its own text on its tab and its body (its look's, as a folder open on a tab); the row beside the tab is its parent's.
+   *  The same on a tab drawn open in place… */
   const ownTabText = $derived(tabText(folder) || 'var(--text-primary)');
   /** …and on its tab at tab level and when minimised (as its textColor: an outline's Auto inherits). */
   const topTabText = $derived(tabText(folder) ?? 'inherit');
@@ -1247,7 +1237,7 @@
       data-folder-page-start={inner?.paged?.start ?? 0}
       data-folder-pages={inner?.paged?.pages}
       data-folder-out={dragOut}
-      style:color={inTab ? inTabText : undefined}
+      style:color={inTab ? ownTabText : undefined}
     >
       {#if kids.length === 0}
         <span class="empty-note open-empty">Empty folder</span>

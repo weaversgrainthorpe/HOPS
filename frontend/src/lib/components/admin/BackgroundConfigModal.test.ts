@@ -241,7 +241,7 @@ describe('BackgroundConfigModal at every level', () => {
     const cases: [Level, Background][] = [
       ['dashboard', { kind: 'slideshow', images: ['preset:network-grid.jpg'], interval: 40, transition: 'kenburns', transitionDuration: 2, overlayOpacity: 0.4, overlayBlur: 3 }],
       ['tab', { kind: 'picture', picture: pic('/pictures/a.jpg') }],
-      ['folder', { kind: 'colour', color: '#123456', opacity: 0.3 }],
+      ['tab', { kind: 'colour', color: '#123456', opacity: 0.3 }],
       ['folder', { kind: 'picture', picture: 'preset:network-grid.jpg', overlayOpacity: 0.3, fit: 'contain' }],
       ['tab', { kind: 'slideshow', images: [pic('/pictures/a.jpg')], picture: pic('/pictures/old.jpg') }],
       ['folder', { kind: 'picture', picture: pic('/pictures/a.jpg'), future: { x: 1 } } as unknown as Background]
@@ -559,7 +559,7 @@ describe('BackgroundConfigModal at every level', () => {
 });
 
 // The folder background is backgrounds only. Edit folder owns the folder's colour; the
-// dashboard and tab levels keep every option; a stored folder colour background is never dropped.
+// dashboard and tab levels keep every option.
 describe('folder background: backgrounds only', () => {
   const typeButtons = () =>
     Array.from(document.querySelectorAll('[aria-labelledby="bg-type-label"] button')).map((b) => b.textContent?.trim());
@@ -603,59 +603,6 @@ describe('folder background: backgrounds only', () => {
     expect(screen.queryByRole('button', { name: /^Remove it/ })).toBeNull();
     await save();
     expect(onSave).toHaveBeenCalledWith(undefined, []);
-  });
-
-  describe('a stored colour background (from before folders took their colour from Edit folder)', () => {
-    const colourBg: Background = { kind: 'colour', color: '#123456', opacity: 0.6 };
-    const legacyOption = () => screen.getByRole('radio', { name: /^Colour background \(set the folder colour instead\)/ }) as HTMLInputElement;
-
-    it('is shown as "Colour background (set the folder colour instead)", ticked, with its colour', () => {
-      open('folder', colourBg);
-      expect(legacyOption().checked).toBe(true);
-      expect(screen.getByText(/This folder still has an old-style colour background\. Folder colours are now set under Colour in Edit folder/)).toBeInTheDocument();
-      expect(screen.queryByText(/#123456/)).toBeNull();
-      expect(screen.queryByRole('button', { name: /^Colour$/ })).toBeNull();
-    });
-
-    it('is kept exactly when saved untouched (never dropped silently)', async () => {
-      for (const bg of [colourBg, { ...colourBg, future: 1 } as unknown as Background]) {
-        const { onSave } = open('folder', structuredClone(bg));
-        await save();
-        expect(onSave.mock.calls[0][0]).toEqual(bg);
-        document.body.innerHTML = '';
-      }
-    });
-
-    it('"Use as folder colour" hands the colour to the folder dialog', async () => {
-      const onUseAsFolderColour = vi.fn();
-      render(BackgroundConfigModal, { runtime: MOVING, level: 'folder', background: colourBg, onSave: vi.fn(), onCancel: vi.fn(), onUseAsFolderColour });
-      await fireEvent.click(screen.getByRole('button', { name: 'Use as folder colour' }));
-      expect(onUseAsFolderColour).toHaveBeenCalledTimes(1);
-    });
-
-    it('a colour that is not #rrggbb says why it cannot be used (no button)', () => {
-      render(BackgroundConfigModal, { runtime: MOVING,
-        level: 'folder', background: { kind: 'colour', color: 'rebeccapurple' }, onSave: vi.fn(), onCancel: vi.fn(), onUseAsFolderColour: vi.fn()
-      });
-      expect(screen.queryByRole('button', { name: 'Use as folder colour' })).toBeNull();
-      expect(screen.getByText("Its colour can't be read, so it can't become the folder colour. Pick a colour under Colour in Edit folder instead.")).toBeInTheDocument();
-    });
-
-    it('choosing "No background of its own" removes it, and says so before Save', async () => {
-      const { onSave } = open('folder', colourBg);
-      await fireEvent.click(behindOption());
-      expect(screen.getByText(/colour background is removed when you save/i)).toBeInTheDocument();
-      await save();
-      expect(onSave).toHaveBeenCalledWith(undefined, []);
-    });
-
-    it('choosing "Its own background" replaces it with a background', async () => {
-      const { onSave } = open('folder', colourBg);
-      await fireEvent.click(pictureOption());
-      await choose('Dark server racks');
-      await save();
-      expect(onSave.mock.calls[0][0]).toMatchObject({ kind: 'picture', picture: 'preset:network-grid.jpg' });
-    });
   });
 });
 

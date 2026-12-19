@@ -56,6 +56,15 @@ func (g *gen) background() *Background {
 	return nil
 }
 
+// folderBackground is a background a folder may have: a picture, a slideshow or none (never a colour: its colour is
+// its own Colour).
+func (g *gen) folderBackground() *Background {
+	if b := g.background(); b != nil && b.Kind != BackgroundColour {
+		return b
+	}
+	return nil
+}
+
 func (g *gen) item(depth int) *Item {
 	it := &Item{ID: g.id("i"), Name: pick(g, []string{"", "Plex", "NAS", "A note"}), Size: pick(g, append([]string{""}, Sizes...)),
 		Description: pick(g, []string{"", "", "words"}), Look: g.look()}
@@ -73,7 +82,7 @@ func (g *gen) setKind(it *Item, kind string, depth int) {
 	case KindFolder:
 		it.Folder = &Folder{Open: g.r.IntN(2) == 0, ShowTitle: g.r.IntN(2) == 0, StopsStatusChecks: g.r.IntN(4) == 0,
 			Shape: pick(g, append([]string{""}, FolderShapes...)), ContentSize: pick(g, append([]string{""}, Sizes...)),
-			Background: g.background(), Items: []*Item{}}
+			Background: g.folderBackground(), Items: []*Item{}}
 		for range g.r.IntN(4) {
 			it.Folder.Items = append(it.Folder.Items, g.item(depth+1))
 		}
@@ -243,7 +252,7 @@ func (g *gen) mutate(d *Dashboard) {
 		t := pick(g, d.Tabs)
 		t.Background = g.background()
 		if o := owners[li]; o != nil {
-			o.Folder.Background = g.background()
+			o.Folder.Background = g.folderBackground()
 		}
 	case 7: // tabs: add, remove or swap
 		switch {

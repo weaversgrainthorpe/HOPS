@@ -228,8 +228,8 @@ func TestExportOnlyUsedEntriesAndCategories(t *testing.T) {
 	if refs := entryRefs(got.File.Icons); !slices.Equal(refs, wantIcons) {
 		t.Fatalf("icons %v, want %v (Folder pic is Mine's icon; Unused and Films aren't used)", refs, wantIcons)
 	}
-	if refs := entryRefs(got.File.Backgrounds); !slices.Equal(refs, []string{"preset:network-grid.jpg", f.sea.Ref}) {
-		t.Fatalf("backgrounds %v, want the preset and Sea (not Hills)", refs)
+	if refs := entryRefs(got.File.Backgrounds); !slices.Equal(refs, []string{"preset:network-grid.jpg", "preset:tech-lines.jpg", f.sea.Ref}) {
+		t.Fatalf("backgrounds %v, want the 2 presets (the slideshow's and the folder's) and Sea (not Hills)", refs)
 	}
 	if refs := categoryRefs(got.File.IconCategories); !slices.Equal(refs, []string{"uploads", f.mine.Ref}) {
 		t.Fatalf("icon categories %v, want Uploads (Folder pic's) and Mine (not Spare)", refs)

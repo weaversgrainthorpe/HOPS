@@ -561,6 +561,14 @@ func (c *checker) folder(w string, parent *Item, it *Item) {
 		c.col(w, "folders", "max_cols", &f.MaxTiles.Cols)
 		c.col(w, "folders", "max_rows", &f.MaxTiles.Rows)
 	}
+	// A folder's colour is its own Colour (3.2: the upgrade and every import turn an old colour background into it),
+	// so a folder's background is a picture or a slideshow, never a colour.
+	if f.Background != nil && f.Background.Kind == BackgroundColour {
+		c.add(w+"'s background", "a folder has no colour background: click the folder's pencil, set its colour under "+
+			"Colour, then click Background… and choose \"No background of its own — show what's behind\"",
+			"a folder's background is a picture or a slideshow")
+		return
+	}
 	c.background(w, KindFolder, f.Background)
 }
 

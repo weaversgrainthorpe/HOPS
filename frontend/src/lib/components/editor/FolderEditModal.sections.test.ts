@@ -122,28 +122,11 @@ describe('the Background section at folder level', () => {
     expect(screen.getByText(/No background of its own — shows what's behind/)).toBeInTheDocument();
   });
 
-  it('a stored colour background is shown with "Use as folder colour"; one click moves it to the folder colour', async () => {
+  it('untouched, its own background is not written (kept as stored)', async () => {
     const onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ color: '#ff0000', folder: { background: { kind: 'colour', color: '#123456', opacity: 0.6 } } }), onSave, onCancel: vi.fn() });
-    expect(screen.getByText(/Colour background \(set the folder colour instead\)/)).toBeInTheDocument();
-    await fireEvent.click(screen.getByRole('button', { name: 'Use as folder colour' }));
-    expect(screen.queryByText(/set the folder colour instead/)).toBeNull();
-    expect(screen.getByRole('status').textContent).toMatch(/Folder colour set from its colour background, at 60% opacity/);
-    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ color: '#123456', opacity: 0.6, background: null }));
-  });
-
-  it('untouched, a stored colour background is not written (kept as stored)', async () => {
-    const onSave = vi.fn();
-    render(FolderEditModal, { folder: f({ folder: { background: { kind: 'colour', color: '#123456' } } }), onSave, onCancel: vi.fn() });
+    render(FolderEditModal, { folder: f({ folder: { background: { kind: 'picture', picture: 'preset:network-grid.jpg' } } }), onSave, onCancel: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave.mock.calls[0][0]).not.toHaveProperty('background');
-  });
-
-  it('a colour that is not #rrggbb says why it cannot be used (and offers no button)', () => {
-    render(FolderEditModal, { folder: f({ folder: { background: { kind: 'colour', color: 'rebeccapurple' } } }), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.queryByRole('button', { name: 'Use as folder colour' })).toBeNull();
-    expect(screen.getByText("Its colour can't be read, so it can't become the folder colour. Pick a colour under Colour above instead.")).toBeInTheDocument();
   });
 });
 

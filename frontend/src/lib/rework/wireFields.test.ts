@@ -134,7 +134,7 @@ function editorActions(d0: TreeDashboard): [string, () => TreeDashboard][] {
   if (folder) {
     out.push(
       ['a folder opened or closed', () => setFolderOpen(d(), folder.id, !folder.folder.open)],
-      ['a folder background', () => withOwnerBackground(d(), { kind: 'folder', id: folder.id }, { kind: 'colour', color: '#abcdef' })]
+      ['a folder background', () => withOwnerBackground(d(), { kind: 'folder', id: folder.id }, { kind: 'picture', picture: 'preset:network-grid.jpg' })]
     );
   }
   // Review 4, finding 4: moves, copies, paste, push-aside, extract, merge and a tile's Size.

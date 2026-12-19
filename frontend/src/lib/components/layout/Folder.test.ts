@@ -1376,20 +1376,6 @@ describe('folder text colour: one rule with tiles', () => {
       unmount();
     }
   });
-  it('a minimised folder with a colour background, dark theme: its name takes that colour\'s text', async () => {
-    document.documentElement.setAttribute('data-theme', 'dark');
-    try {
-      for (const shape of ['rounded', 'folder-flat']) {
-        const { container, unmount } = await renderTab([folder('f', [kid('a')], { folder: { shape, open: false, background: { kind: 'colour', color: '#fde68a', opacity: 1 } } })]);
-        const face = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
-        // Pale yellow: black text (the theme's dark-mode text would be light, unreadable on it).
-        expect(face.style.color, shape).toBe('rgb(0, 0, 0)');
-        unmount();
-      }
-    } finally {
-      document.documentElement.removeAttribute('data-theme');
-    }
-  });
   it('a closed folder with no colour of its own: Light and Dark reach its name (and its tab)', async () => {
     for (const shape of ['rounded', 'folder-flat']) {
       for (const tc of ['light', 'dark'] as const) {
@@ -1423,38 +1409,6 @@ describe('folder text colour: one rule with tiles', () => {
         resetOpenInPlaceForTests();
       }
     }
-  });
-  // Task 143: a folder with no colour of its own drawing a stored colour background (the Sample's Weather,
-  // #1e3a8a) had the theme's text on it: dark on navy in a light theme (1.7:1). Its text is that colour's.
-  const NAVY = { kind: 'colour', color: '#1e3a8a', opacity: 1 };
-  it('a Rounded folder with a colour background: Auto on that colour (white on navy), Light and Dark as chosen', async () => {
-    for (const [tc, want] of [['auto', 'rgb(255, 255, 255)'], [undefined, 'rgb(255, 255, 255)'], ['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(0, 0, 0)']] as const) {
-      const { container, unmount } = await renderTab([folder('f', [kid('a')], { textColor: tc, folder: { shape: 'rounded', background: NAVY } })]);
-      expect(openText(container, 'f'), String(tc)).toBe(want);
-      unmount();
-    }
-  });
-  it.each(['folder-flat', 'simple-tab', 'folder-paper', 'folder-outline'])('a %s folder with a colour background, light and dark themes: its body takes that colour\'s text, its tab keeps its panel\'s', async (shape) => {
-    for (const theme of ['light', 'dark']) {
-      document.documentElement.setAttribute('data-theme', theme);
-      try {
-        const { container, unmount } = await renderTab([folder('f', [kid('a')], { folder: { shape, background: NAVY } })]);
-        expect(openText(container, 'f'), `${shape} ${theme}: body`).toBe('rgb(255, 255, 255)');
-        const tab = el(container, 'f').querySelector('[data-folder-tab="f"]') as HTMLElement | null;
-        if (shape === 'simple-tab' || shape === 'folder-paper') expect(tab, `${shape}: its tab`).not.toBeNull();
-        if (tab) expect(tab.style.color, `${shape} ${theme}: tab`).toBe(shape === 'folder-outline' ? 'inherit' : 'var(--text-primary)');
-        unmount();
-      } finally {
-        document.documentElement.removeAttribute('data-theme');
-      }
-    }
-  });
-  it('a folder open in place with a colour background: Auto on that colour', async () => {
-    openInPlace('d1', 'f', 's');
-    const { container, unmount } = await renderTab([folder('f', [sub('s', [kid('deep')], { folder: { shape: 'rounded', background: NAVY } })])]);
-    expect(inPlaceEl(container, 's')!.style.color).toBe('rgb(255, 255, 255)');
-    unmount();
-    resetOpenInPlaceForTests();
   });
   it('a folder open in place with a colour of its own: Auto on that colour', async () => {
     openInPlace('d1', 'f', 's');

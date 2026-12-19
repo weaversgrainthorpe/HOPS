@@ -23,8 +23,6 @@
     runtime: BackgroundContext;
     /** Opens the dashboard's settings (the folder-animations note's link). */
     onOpenDashboardSettings?: () => void;
-    /** Folder level, a stored colour background: hand it to the folder dialog as the folder's colour. */
-    onUseAsFolderColour?: () => void;
     /** Which place it is, under the title ("Home › Media"), where the dialog is opened from a list. */
     placeName?: string;
     /** The host's refusal of a Save (Settings › Backgrounds saves straight to the dashboard). */
@@ -36,7 +34,7 @@
   }
 
   let {
-    background, onSave, onCancel, level, runtime, onUseAsFolderColour, onOpenDashboardSettings, placeName, hostError = '',
+    background, onSave, onCancel, level, runtime, onOpenDashboardSettings, placeName, hostError = '',
     busy = false, manageLink = true
   }: Props = $props();
 
@@ -71,7 +69,7 @@
     {#if placeName}<p class="place-name" data-place-name>{placeName}</p>{/if}
   {/snippet}
 
-  <BackgroundSection bind:this={section} {background} {level} {runtime} {onUseAsFolderColour} {onOpenDashboardSettings} {manageLink} />
+  <BackgroundSection bind:this={section} {background} {level} {runtime} {onOpenDashboardSettings} {manageLink} />
 
   {#snippet footer()}
     {#if saveError || hostError}

@@ -138,7 +138,7 @@ func sample() *Dashboard {
 					Link: &Link{URL: "https://a.example.com", StatusCheck: true, UpCodes: []CodeRange{{200, 299}}}},
 				{ID: "b", Kind: KindLink, Name: "B", Placement: &Placement{X: 4, Y: 0}, Link: &Link{URL: "https://b.example.com"}},
 				{ID: "f", Kind: KindFolder, Name: "F", Placement: &Placement{X: 8, Y: 0, W: 14, H: 14},
-					Folder: &Folder{Open: true, ShowTitle: true, Background: &Background{Kind: BackgroundColour, Color: "#000"},
+					Folder: &Folder{Open: true, ShowTitle: true, Background: &Background{Kind: BackgroundPicture, Picture: "preset:tech-lines.jpg"},
 						Items: []*Item{
 							{ID: "n", Kind: KindNote, Name: "N", Note: &Note{Shape: "pinned", Pin: "round", PinAt: "left", Droop: true}},
 							{ID: "c", Kind: KindLink, Name: "C", Link: &Link{URL: "https://c.example.com"}},
@@ -405,7 +405,14 @@ func TestCheckRefusals(t *testing.T) {
 		{"slideshow colour", func(d *Dashboard) { d.Background.Color = "#fff" }, "the dashboard \"Home\"'s background", "a slideshow has no colour"},
 		{"slideshow with no pictures", func(d *Dashboard) { d.Background.Images = nil }, "the dashboard \"Home\"'s background", "a slideshow needs at least 1 background: add one, or choose another kind"},
 		{"slideshow single picture", func(d *Dashboard) { d.Background.Picture = "preset:network-grid.jpg" }, "the dashboard \"Home\"'s background", "a slideshow has no single background; remove it"},
-		{"colour fit", func(d *Dashboard) { folder(d).Background.Fit = "cover" }, `the folder "F" on the "One" tab's background`, "a colour background has no fit"},
+		{"colour fit", func(d *Dashboard) {
+			d.Tabs[1].Background = &Background{Kind: BackgroundColour, Color: "#112233", Fit: "cover"}
+		},
+			`the "Two" tab's background`, "a colour background has no fit"},
+		// 3.2 (CHANGELOG: "Use as folder colour" gone): a folder's colour is its Colour; the upgrade and every import
+		// turn an old colour background into it, and the save refuses one, so no folder holds one.
+		{"folder colour background", func(d *Dashboard) { folder(d).Background = &Background{Kind: BackgroundColour, Color: "#000"} },
+			`the folder "F" on the "One" tab's background`, `a folder has no colour background: click the folder's pencil, set its colour under Colour, then click Background… and choose "No background of its own — show what's behind"`},
 		{"picture with slides", func(d *Dashboard) {
 			d.Tabs[1].Background = &Background{Kind: BackgroundPicture, Picture: "preset:network-grid.jpg", Images: []string{"preset:data-center.jpg"}}
 		}, `the "Two" tab's background`, "an image background has no slideshow backgrounds; remove it"},

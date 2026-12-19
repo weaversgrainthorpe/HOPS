@@ -41,7 +41,6 @@
   import { untrack } from 'svelte';
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
   import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
-  import { folderColourFromBackground } from '$lib/components/background/legacyFolderColour';
   import { config } from '$lib/stores/config';
   import { backgroundEntriesGetter, pictureAddress, pictureEntryLists } from '$lib/backgrounds/backgroundPointer';
   import {
@@ -70,16 +69,11 @@
     runtime: BackgroundContext;
     /** Opens the dashboard's settings (the folder-animations note's link). Without it the link is not offered. */
     onOpenDashboardSettings?: () => void;
-    /**
-     * Folder level, a stored colour background: "Use as folder colour" hands it to the folder
-     * dialog, which owns the folder's colour. Without it the button is not offered.
-     */
-    onUseAsFolderColour?: () => void;
     /** The picture list's "Manage your backgrounds…" link (default on). Off where the host shows its own. */
     manageLink?: boolean;
   }
 
-  let { background, level, runtime, onUseAsFolderColour, onOpenDashboardSettings, manageLink = true }: Props = $props();
+  let { background, level, runtime, onOpenDashboardSettings, manageLink = true }: Props = $props();
 
   /** The slideshow limit the server's document rules enforce. */
   const MAX_IMAGES = 200;
@@ -99,32 +93,19 @@
   /** The level picks a picture or shows what's behind (folders); its picture controls follow that choice. */
   // svelte-ignore state_referenced_locally
   const pictureOrBehind = openCaps.inherit.kind === 'picture-or-behind';
-  // A stored type this level no longer offers (a folder's colour background) keeps
-  // rendering and is shown as its own choice — never dropped silently.
+  /** Folder level: no picture of its own (what's behind shows), or its own picture. */
   // svelte-ignore state_referenced_locally
-  const legacyColour = pictureOrBehind && background?.kind === 'colour' && !openCaps.pictureTypes.includes('color');
-  // svelte-ignore state_referenced_locally
-  const legacyColourUse = legacyColour ? folderColourFromBackground(background) : null;
-  /** Folder level: no picture of its own (what's behind shows), its own picture, or the stored colour. */
-  // svelte-ignore state_referenced_locally
-  let folderChoice = $state<'behind' | 'picture' | 'colour'>(
-    legacyColour ? 'colour'
-    : !(background?.kind === 'picture' || background?.kind === 'slideshow') ? 'behind'
-    : 'picture'
+  let folderChoice = $state<'behind' | 'picture'>(
+    background?.kind === 'picture' || background?.kind === 'slideshow' ? 'picture' : 'behind'
   );
 
-  function chooseFolder(c: 'behind' | 'picture' | 'colour') {
+  function chooseFolder(c: 'behind' | 'picture') {
     folderChoice = c;
     if (c === 'behind') {
       inheritOn = true;
-      // A colour is not a picture: choosing "No picture" removes it (said before Save).
-      if (backgroundType === 'color') backgroundType = 'none';
-    } else if (c === 'picture') {
-      inheritOn = false;
-      if (!keptPicture) backgroundType = 'image';
     } else {
       inheritOn = false;
-      backgroundType = 'color';
+      if (!keptPicture) backgroundType = 'image';
     }
   }
 
@@ -390,8 +371,6 @@
 
   function buildValue(): { ok: true; value: Background | undefined } | { ok: false; problem: string } {
     if (pictureOrBehind) {
-      // The stored colour background, untouched: kept exactly.
-      if (folderChoice === 'colour') return { ok: true, value: background ? { ...stored } : undefined };
       if (folderChoice === 'behind') return { ok: true, value: undefined };
     }
     // What's behind (absent): nothing of its own is kept (said before Save).
@@ -490,12 +469,6 @@
   {:else if caps.inherit.kind === 'picture-or-behind'}
     <!-- Pictures only. The folder's colour and opacity are set in Edit folder. -->
     <div class="inherit-radios" role="radiogroup" aria-label={caps.inherit.groupLabel}>
-      {#if legacyColour}
-        <label class="inherit-radio">
-          <input type="radio" name="bg-source" checked={folderChoice === 'colour'} onchange={() => chooseFolder('colour')} />
-          <span>Colour background (set the folder colour instead)</span>
-        </label>
-      {/if}
       <label class="inherit-radio">
         <input type="radio" name="bg-source" checked={folderChoice === 'behind'} onchange={() => chooseFolder('behind')} />
         <span>{caps.inherit.inheritLabel}</span>
@@ -505,22 +478,7 @@
         <span>{caps.inherit.ownLabel}</span>
       </label>
     </div>
-    {#if folderChoice === 'colour'}
-      <div class="legacy-colour" data-legacy-colour>
-        <span class="legacy-swatch" style:background-color={legacyColourUse?.ok ? legacyColourUse.color : undefined} aria-hidden="true"></span>
-        <p class="radio-hint-text">
-          This folder still has an old-style colour background.
-          Folder colours are now set under Colour in Edit folder{#if onUseAsFolderColour && !(legacyColourUse && !legacyColourUse.ok)}: click Use as folder colour to move it there{/if}.
-        </p>
-        {#if legacyColourUse && !legacyColourUse.ok}
-          <p class="radio-hint-text">{legacyColourUse.problem}</p>
-        {:else if onUseAsFolderColour}
-          <div><Button variant="secondary" size="small" onclick={() => onUseAsFolderColour?.()}>Use as folder colour</Button></div>
-        {/if}
-      </div>
-    {:else if folderChoice === 'behind' && legacyColour}
-      <p class="toggle-hint radio-hint" role="status">The colour background is removed when you save.</p>
-    {:else if folderChoice === 'behind' && hadOwn}
+    {#if folderChoice === 'behind' && hadOwn}
       <p class="toggle-hint radio-hint" id="bg-inherit-hint" role="status" data-bg-removed>{caps.inherit.removedHint}</p>
     {/if}
   {:else}
@@ -1012,26 +970,6 @@
     padding-left: 0;
   }
 
-  .legacy-colour {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    margin-top: 0.75rem;
-  }
-  .legacy-swatch {
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 0.25rem;
-    border: 1px solid var(--text-secondary);
-    flex-shrink: 0;
-  }
-  .radio-hint-text {
-    margin: 0;
-    flex: 1 1 16rem;
-    font-size: var(--font-small);
-    color: var(--text-secondary);
-  }
   .motion-note + .motion-note,
   .bg-note :global(.btn-sm) {
     margin-top: 0.5rem;

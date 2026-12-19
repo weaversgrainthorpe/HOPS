@@ -21,7 +21,6 @@
   import { editedAnimatedFolderBackgrounds, addPictureEntry } from '$lib/stores/editSession';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
   import { backgroundSummary } from '../background/backgroundSummary';
-  import { folderColourFromBackground, isLegacyFolderColour } from '../background/legacyFolderColour';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import StatusCheckSetting from './StatusCheckSetting.svelte';
@@ -81,12 +80,6 @@
   /** The entry of the icon picked for it: added to the draft's icons on Save (never at the pick). */
   let iconEntry = $state<PictureEntry | undefined>(undefined);
   const shownBackground = $derived(stagedBackground ? stagedBackground.value : folder.folder.background);
-  // A colour background stored before folders took their colour from this dialog. It keeps
-  // rendering and is shown here with a one-click "Use as folder colour" — never dropped silently.
-  const legacyColour = $derived(isLegacyFolderColour(shownBackground));
-  const legacyColourUse = $derived(legacyColour ? folderColourFromBackground(shownBackground, 'here') : null);
-  /** What "Use as folder colour" did (shown until Save or Cancel). */
-  let colourNote = $state('');
 
   // Form state starts from the folder (intentionally captures the initial values).
   // svelte-ignore state_referenced_locally
@@ -211,21 +204,6 @@
     return true;
   }
 
-  /** "Use as folder colour": the colour background becomes the folder colour, and is removed (staged). */
-  function useAsFolderColour() {
-    const r = folderColourFromBackground(shownBackground, 'here');
-    showBackgroundConfig = false;
-    if (!r.ok) {
-      colourNote = r.problem;
-      return;
-    }
-    color = r.color;
-    if (r.opacity !== undefined) opacity = r.opacity;
-    stagedBackground = { value: undefined };
-    // Never the colour's code or name (owner ruling, Task 74 fix round 1): the swatch under Colour shows it.
-    colourNote = `Folder colour set from its colour background${r.opacity !== undefined ? `, at ${Math.round(r.opacity * 100)}% opacity` : ''}, which is removed — applies when you ${isNew ? 'create' : 'save'} this folder.`;
-  }
-
   function handleSave() {
     if (!name.trim()) {
       problem = 'A folder needs a name.';
@@ -345,7 +323,7 @@
 
     <!-- An outline has no fill to measure against, so no contrast is shown for it; Auto is the theme's text.
          Light and Dark apply with or without a colour; with none, Auto is the theme's text. -->
-    <ColourBlock idPrefix="folder" {color} onColor={(c) => { color = c; colourNote = ''; }}
+    <ColourBlock idPrefix="folder" {color} onColor={(c) => (color = c)}
       {opacity} onOpacity={(o) => (opacity = o)}
       noBackgroundOpacity={outlined ? 'An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.' : null}
       bind:textColor contrast={!outlined && colours.contrastWarning ? colours.contrast : null}
@@ -416,30 +394,14 @@
 
     <section class="dialog-section" aria-labelledby="folder-background-heading">
       <h3 id="folder-background-heading" class="part-title">Background</h3>
-      {#if legacyColour}
-        <div class="legacy-colour" data-legacy-colour>
-          <span class="legacy-swatch" style:background-color={legacyColourUse?.ok ? legacyColourUse.color : undefined} aria-hidden="true"></span>
-          <p class="legacy-text">
-            Colour background (set the folder colour instead)
-          </p>
-          {#if legacyColourUse?.ok}
-            <Button variant="secondary" onclick={useAsFolderColour}>Use as folder colour</Button>
-          {:else if legacyColourUse}
-            <p class="legacy-text">{legacyColourUse.problem}</p>
-          {/if}
-        </div>
-      {/if}
       <div class="background-row">
         <Button variant="secondary" class="background-btn" onclick={() => (showBackgroundConfig = true)}>
           <Icon icon="mdi:image-multiple" width="18" /> Background…
         </Button>
-        {#if !legacyColour}
-          <small class="background-status">
-            {backgroundSummary(shownBackground, "No background of its own — shows what's behind")}{stagedBackground ? ` — applies when you ${isNew ? 'create' : 'save'} this folder` : ''}
-          </small>
-        {/if}
+        <small class="background-status">
+          {backgroundSummary(shownBackground, "No background of its own — shows what's behind")}{stagedBackground ? ` — applies when you ${isNew ? 'create' : 'save'} this folder` : ''}
+        </small>
       </div>
-      {#if colourNote}<p class="hint colour-note" role="status">{colourNote}</p>{/if}
     </section>
 
     {#if onMoveCopy && !isNew}
@@ -480,7 +442,6 @@
     level="folder"
     runtime={{ folderAnimationsOn: $folderAnimations, reducedMotion: $reducedMotion }}
     {onOpenDashboardSettings}
-    onUseAsFolderColour={useAsFolderColour}
     onSave={(bg, entries) => {
       stagedBackground = { value: bg, entries };
       showBackgroundConfig = false;
@@ -611,30 +572,6 @@
   }
   .background-status {
     font-size: var(--font-small);
-  }
-  .legacy-colour {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    margin-bottom: 0.85rem;
-  }
-  .legacy-swatch {
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 0.25rem;
-    border: 1px solid var(--text-secondary);
-    flex-shrink: 0;
-  }
-  .legacy-text {
-    margin: 0;
-    flex: 1 1 14rem;
-    font-size: var(--font-small);
-    color: var(--text-secondary);
-  }
-  /* The look is app.css .hint (CA3-12); this only spaces it. */
-  .colour-note {
-    margin: 0.75rem 0 0;
   }
   .fit-row {
     display: flex;

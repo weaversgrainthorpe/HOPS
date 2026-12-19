@@ -83,8 +83,8 @@
                   "showTitle": true,
                   "stopsStatusChecks": false,
                   "background": {
-                    "kind": "colour",
-                    "color": "#000"
+                    "kind": "picture",
+                    "picture": "preset:tech-lines.jpg"
                   },
                   "items": [
                     {
@@ -148,6 +148,9 @@
     "backgrounds": [
       {
         "ref": "preset:network-grid.jpg"
+      },
+      {
+        "ref": "preset:tech-lines.jpg"
       },
       {
         "ref": "yours:1",
