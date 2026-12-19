@@ -840,8 +840,8 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 		order = f // its place in the list (today's sort key), now its position
 	}
 	sent := x.text("path")
-	if pth := strings.TrimLeft(sent, "/"); pth != "" {
-		pth = "/" + pth // its one form, as the routes compare it
+	if strings.Trim(sent, "/") != "" {
+		pth := configdoc.OneAddressForm(sent) // its one form, as the routes compare it
 		if DashboardAddressProblem(sent) != "" && !(c.importing && configdoc.HOPSPageOf(sent) != "") {
 			// HOPS 2.2.1 kept any address typed (and 3.0 and 3.1 carried it on): one the rule refuses is given
 			// another, as one that is taken is, and listed so (never refused: the data is a release's). An import keeps

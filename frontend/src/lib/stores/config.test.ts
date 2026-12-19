@@ -505,6 +505,11 @@ describe('dashboardHref', () => {
     expect(resolveDashboardRoute('x', makeConfig(dash('x', 1, { path: '//x' })))?.id).toBe('x');
     expect(dashboardHref('///x')).toBe('/x');
   });
+  // The browser opens "/media/" as the route "media": a slash at the end is the same address, on both sides
+  // (store.OneAddressForm; Task 5.A3b, layout review #5).
+  it('front and back normPath agree: a slash at the end is stripped too', () => {
+    expect(resolveDashboardRoute('media', makeConfig(dash('m1', 1, { path: '/media/' })))?.id).toBe('m1');
+  });
 });
 
 describe('movedDashboardHref (a dashboard whose address changed while open)', () => {

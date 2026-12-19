@@ -31,14 +31,6 @@ func TestDashboardPathProblem(t *testing.T) {
 	}
 }
 
-func TestNormPath_StripsEveryLeadingSlash(t *testing.T) {
-	for in, want := range map[string]string{"x": "/x", "/x": "/x", "//x": "/x", "///x/y": "/x/y", "": "/"} {
-		if got := normPath(in); got != want {
-			t.Errorf("normPath(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestCreateDashboard_RejectsUnsafePath(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)

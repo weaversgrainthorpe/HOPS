@@ -11,6 +11,7 @@ import (
 
 	"modernc.org/sqlite"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 )
 
@@ -190,7 +191,7 @@ func (s *saver) run(base int64) error {
 	// stored one never blocks an unrelated save (as 3.1).
 	if d.Path != "" {
 		sent := d.Path
-		d.Path = oneAddressForm(sent)
+		d.Path = configdoc.OneAddressForm(sent)
 		if !exists || d.Path != storedPath {
 			if why := DashboardAddressProblem(sent); why != "" {
 				return addressRefused(d, sent, why)

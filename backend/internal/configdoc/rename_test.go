@@ -225,3 +225,14 @@ func TestVerifyMigration_RejectsBadRenames(t *testing.T) {
 	list(t, list(t, changed, "dashboards")[1], "tabs")[0]["name"] = "Hacked"
 	wantProblem(t, verifyMigration(v2, changed, renames), "main-heimdall", "name")
 }
+
+// A dashboard's address in its one form: every slash at its start or end dropped, one added back at its start (Task
+// 5.A3b, layout review #5: the browser opens "/x/" as the route "x"). Letter case counts.
+func TestOneAddressFormStripsTheSlashesAtBothEnds(t *testing.T) {
+	for in, want := range map[string]string{"x": "/x", "/x": "/x", "//x": "/x", "///x/y": "/x/y", "": "/",
+		"/x/": "/x", "//x//": "/x", "/x/y/": "/x/y", "/": "/", "/X": "/X"} {
+		if got := OneAddressForm(in); got != want {
+			t.Errorf("OneAddressForm(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

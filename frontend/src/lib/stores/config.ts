@@ -40,6 +40,7 @@ import { withLook, sameSettings, type DashboardLook } from '$lib/editor/dashboar
 import { dateStyle, dateStyleValue, setHopsTimeZone, zoneProblem } from '$lib/utils/dateTime';
 import { countWords, formatCount } from '$lib/utils/formatCount';
 import { named } from '$lib/utils/untitled';
+import { onePathForm } from '$lib/utils/dashboardPath';
 
 /**
  * The refusal of a write from the signed-out view of the dashboards (loaded with no full sign-in):
@@ -1184,13 +1185,6 @@ export async function reorderDashboards(ids: string[]): Promise<void> {
   });
 }
 
-// "/home", "home" and "//home" route to the same dashboard: every leading "/"
-// is dropped and one added back. The backend's normPath (dashboard_handlers.go)
-// uses the same rule.
-function normPath(p: string): string {
-  return '/' + String(p ?? '').replace(/^\/+/, '');
-}
-
 /**
  * Same-origin href for a dashboard path. Built from the path's segments, each
  * percent-encoded, so no stored character (backslash, tab, newline, "//",
@@ -1219,8 +1213,8 @@ export function dashboardHref(path: string): string {
  */
 export function resolveDashboardRoute(pathOrId: string, cfg: Config): ConfigDashboard | undefined {
   const all = Array.isArray(cfg.dashboards) ? cfg.dashboards : [];
-  const path = normPath(pathOrId);
-  const byPath = all.find((d) => normPath(d.path) === path);
+  const path = onePathForm(pathOrId);
+  const byPath = all.find((d) => onePathForm(d.path) === path);
   if (byPath) return byPath;
   const id = String(pathOrId ?? '').replace(/^\/+/, '');
   const byId = all.find((d) => d.id === id);
@@ -1237,8 +1231,8 @@ export function resolveDashboardRoute(pathOrId: string, cfg: Config): ConfigDash
  * path. null when `seg` is its address or its id (nothing to do).
  */
 export function movedDashboardHref(seg: string, d: TreeDashboard): string | null {
-  if (normPath(seg) === normPath(d.path) || String(seg ?? '').replace(/^\/+/, '') === d.id) return null;
-  return movedPaths.get(normPath(seg)) === d.id ? dashboardHref(d.path) : null;
+  if (onePathForm(seg) === onePathForm(d.path) || String(seg ?? '').replace(/^\/+/, '') === d.id) return null;
+  return movedPaths.get(onePathForm(seg)) === d.id ? dashboardHref(d.path) : null;
 }
 
 /**
@@ -1247,7 +1241,7 @@ export function movedDashboardHref(seg: string, d: TreeDashboard): string | null
  * "not found", as it is in any other browser tab.
  */
 export function forgetMovedAddress(seg: string): void {
-  movedPaths.delete(normPath(seg));
+  movedPaths.delete(onePathForm(seg));
 }
 
 // Every address a dashboard has moved away from while this page is open (normalised old path → its
@@ -1267,7 +1261,7 @@ config.subscribe(($config) => {
   }
   for (const [id, was] of heldPaths) {
     const is = now.get(id);
-    if (is !== undefined && normPath(is) !== normPath(was)) movedPaths.set(normPath(was), id);
+    if (is !== undefined && onePathForm(is) !== onePathForm(was)) movedPaths.set(onePathForm(was), id);
   }
   heldPaths = now;
 });

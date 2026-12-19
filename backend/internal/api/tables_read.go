@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -242,9 +243,9 @@ func pickForRoute(visible []store.IndexEntry, key string) string {
 		}
 		return visible[0].ID
 	}
-	want := normPath(key)
+	want := configdoc.OneAddressForm(key)
 	for _, e := range visible {
-		if normPath(e.Path) == want {
+		if configdoc.OneAddressForm(e.Path) == want {
 			return e.ID
 		}
 	}

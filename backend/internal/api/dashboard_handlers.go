@@ -100,11 +100,6 @@ func intRevision(v any) (int, bool) {
 	return int(f), true
 }
 
-// normPath compares dashboard paths the way the UI routes them: every
-// leading "/" is dropped and one is added back ("x", "/x" and "//x" reach the
-// same dashboard). The frontend's normPath (stores/config.ts) uses the same rule.
-func normPath(p string) string { return "/" + strings.TrimLeft(p, "/") }
-
 // handleDashboards dispatches /api/dashboards/{id}, /api/dashboards/{id}/settings and
 // /api/dashboards/{id}/edit-lease (edit_lease.go).
 func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {

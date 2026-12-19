@@ -95,6 +95,13 @@ var ReservedDashboardSegments = map[string]bool{
 	"backgrounds": true, "presets": true, "_app": true,
 }
 
+// OneAddressForm is a dashboard's address p in its one form: "/" and p without the slashes at its start or end. "x",
+// "/x", "//x" and "/x/" reach the same dashboard (the browser opens "/x/" as the route "x"), so they are one address:
+// the save stores it so, and every clash check and the routes compare it so (layout review #5, Task 5.A3b). Letter
+// case counts, as in web addresses.
+// Twin of the browser's onePathForm (frontend/src/lib/utils/dashboardPath.ts); shared cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
+func OneAddressForm(p string) string { return "/" + strings.Trim(p, "/") }
+
 // HOPSPageOf is the HOPS page address p's first segment is ("/settings" for "/Settings/x"), or "" when it is none.
 func HOPSPageOf(p string) string {
 	first := strings.ToLower(strings.SplitN(strings.TrimLeft(strings.TrimSpace(p), "/"), "/", 2)[0])

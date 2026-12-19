@@ -35,7 +35,12 @@ export function suggestDashboardPath(name: string, taken: Iterable<string>, now 
 import { MAX_DASHBOARD_NAME } from '$lib/generated/limits';
 export { MAX_DASHBOARD_NAME };
 
-const norm = (p: string) => '/' + p.replace(/^\/+/, '');
+/**
+ * A dashboard's address in its one form: "/" and the address without the slashes at its start or end
+ * ("x", "/x", "//x" and "/x/" reach the same dashboard; letter case counts).
+ * Twin of the server's configdoc.OneAddressForm; shared cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
+ */
+export const onePathForm = (p: string) => '/' + String(p ?? '').replace(/^\/+|\/+$/g, '');
 
 /**
  * Why `name` can't be kept as a dashboard's new name, or '' when it can. The Edit dashboard dialog
@@ -72,9 +77,10 @@ export function dashboardPathProblem(
 		if (c < 0x20 || c === 0x7f) return "The address has a character that can't be used";
 	}
 	for (const d of others) {
-		if (d.id !== selfId && d.path && norm(d.path) === norm(path)) {
-			// Named by its name, never its id.
-			return d.name?.trim() ? `${path} is already the address of "${d.name}"; choose another` : `${path} is already the address of another dashboard; choose another`;
+		if (d.id !== selfId && d.path && onePathForm(d.path) === onePathForm(path)) {
+			// Named by its name, never its id; the address in its one form, as the server says it.
+			const at = onePathForm(path);
+			return d.name?.trim() ? `${at} is already the address of "${d.name}"; choose another` : `${at} is already the address of another dashboard; choose another`;
 		}
 	}
 	return '';

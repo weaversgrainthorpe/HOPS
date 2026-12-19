@@ -441,9 +441,9 @@ func matchHere(index []IndexEntry, name string) *IndexEntry {
 
 // pathTakenBy is the name of the dashboard here at the address path, "" when none.
 func pathTakenBy(index []IndexEntry, path string) string {
-	p := strings.ToLower("/" + strings.TrimLeft(strings.TrimSpace(path), "/"))
+	p := strings.ToLower(configdoc.OneAddressForm(strings.TrimSpace(path)))
 	for _, e := range index {
-		if strings.ToLower("/"+strings.TrimLeft(e.Path, "/")) == p {
+		if strings.ToLower(configdoc.OneAddressForm(e.Path)) == p {
 			return e.Name
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
 
@@ -78,7 +79,7 @@ func pathClash(index []store.IndexEntry, selfID, p string) *apiError {
 		if d.ID == selfID {
 			continue
 		}
-		if d.Path != "" && normPath(d.Path) == normPath(p) {
+		if d.Path != "" && configdoc.OneAddressForm(d.Path) == configdoc.OneAddressForm(p) {
 			e := newAPIError(http.StatusConflict, "path_taken")
 			e.body["dashboardId"] = d.ID
 			e.body["path"] = p

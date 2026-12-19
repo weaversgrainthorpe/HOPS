@@ -229,7 +229,7 @@ func (r *Router) tablesDashboardChecks(ctx context.Context, d, prev *store.Dashb
 	if ae := dashboardBounds(d, prev, where, also...); ae != nil {
 		return ae
 	}
-	return r.pathTakenInTables(ctx, d.ID, normPath(d.Path))
+	return r.pathTakenInTables(ctx, d.ID, configdoc.OneAddressForm(d.Path))
 }
 
 // dashboardBounds are tablesDashboardChecks without the address another dashboard may have: they read nothing. The
@@ -302,10 +302,10 @@ func freeAddressFor(index []store.IndexEntry, path string) (string, *apiError) {
 		// The two ends of what was tried, never "every address like" (review 3.12 W14).
 		return "", newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: the address %s and the numbered ones after "+
 			"it, %s to %s, are all taken. Change the address of some of those dashboards on Settings › Dashboards, or "+
-			"delete some there, then try again.", normPath(path), normPath(sampleplace.NumberedAddress(path, 2)),
-			normPath(sampleplace.NumberedAddress(path, sampleplace.LastAddressNumber))))
+			"delete some there, then try again.", configdoc.OneAddressForm(path), configdoc.OneAddressForm(sampleplace.NumberedAddress(path, 2)),
+			configdoc.OneAddressForm(sampleplace.NumberedAddress(path, sampleplace.LastAddressNumber))))
 	}
-	return normPath(p), nil
+	return configdoc.OneAddressForm(p), nil
 }
 
 // droppedListed is how many drops the answer's words name before "and N more" (R2: a capped list says so).
@@ -361,7 +361,7 @@ func (r *Router) createDashboardInTables(w http.ResponseWriter, req *http.Reques
 		writeAPIError(w, ae)
 		return
 	}
-	if ae := r.pathTakenInTables(req.Context(), id, normPath(path)); ae != nil { // the save checks path as sent
+	if ae := r.pathTakenInTables(req.Context(), id, configdoc.OneAddressForm(path)); ae != nil { // the save checks path as sent
 		writeAPIError(w, ae)
 		return
 	}

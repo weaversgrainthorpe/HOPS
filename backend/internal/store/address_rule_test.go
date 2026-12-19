@@ -169,3 +169,48 @@ func TestConvertGivesAnUnusableAddressAnother(t *testing.T) {
 	}
 	noChangeFor(t, got, "fine")
 }
+
+// A dashboard's address is stored in its one form, with no slash at its end either (layout review #5, Task 5.A3b): the
+// browser opens "/media/" as the route "media", which a stored "/media/" never matched, so such a dashboard opened
+// only at /<its id>, and "/media" and "/media/" could be two dashboards.
+func TestASaveStoresAnAddressWithNoSlashAtItsEnd(t *testing.T) {
+	ctx := context.Background()
+	db := created(t)
+	d := sample()
+	d.Path = "//media//"
+	mustSave(t, db, d, 0)
+	var p string
+	if err := db.QueryRowContext(ctx, `SELECT path FROM dashboards WHERE id = ?`, d.ID).Scan(&p); err != nil {
+		t.Fatal(err)
+	}
+	if p != "/media" {
+		t.Fatalf("stored at %q, want /media", p)
+	}
+}
+
+// Released 3.1.0 kept an address with a slash at its end (its rule trimmed only the leading ones). The upgrade stores
+// it in the one form; when that is another dashboard's address, the dashboard keeps the one it opened at, /<id>, and
+// the listing says so, as for any address taken.
+func TestConvertStoresAnAddressWithNoSlashAtItsEnd(t *testing.T) {
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(`{"schemaVersion": 3, "layoutVersion": 3, "dashboards": [
+		{"id": "alone", "name": "Alone", "path": "/films/", "tabs": []},
+		{"id": "first", "name": "First", "path": "/media", "tabs": []},
+		{"id": "second", "name": "Second", "path": "/media/", "tabs": []}]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	got, err := convertInto(t, created(t), doc, nil)
+	if err != nil {
+		t.Fatalf("the upgrade was refused: %v", err)
+	}
+	for id, want := range map[string]string{"alone": "/films", "first": "/media", "second": "/second"} {
+		if p := got.trees[id].Dashboard.Path; p != want {
+			t.Errorf("%s: stored at %q, want %q", id, p, want)
+		}
+	}
+	noChangeFor(t, got, "alone")
+	noChangeFor(t, got, "first")
+	if c := changeOf(t, got, "second", "path"); c.Kind != ChangeAddressGiven || c.Reason != reasonAddressTaken {
+		t.Errorf("second: %+v, want the address-taken line", c)
+	}
+}

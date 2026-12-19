@@ -24,10 +24,6 @@ func DashboardAddressProblem(p string) string {
 	return DashboardAddressCharacters(p)
 }
 
-// oneAddressForm is p stored in its one form: "/" and p without its leading slashes ("x", "/x" and "//x" reach the
-// same dashboard).
-func oneAddressForm(p string) string { return "/" + strings.TrimLeft(p, "/") }
-
 // addressRefused is the save's refusal of the dashboard d whose address, as it was sent, the rule refuses (why).
 func addressRefused(d *Dashboard, sent, why string) *Refusal {
 	return &Refusal{Problems: []Problem{{Where: dashWhere(d), Rule: why, Detail: ruleDetail("dashboards.path: the address rule", sent)}},

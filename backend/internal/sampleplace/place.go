@@ -225,7 +225,7 @@ func numberedPath(path string, i int) string {
 // pathKey is the form an address is compared in: with one leading "/", its letter case kept (as the database's
 // UNIQUE address and the save's clash check compare it).
 func pathKey(p string) string {
-	return "/" + strings.TrimLeft(strings.TrimSpace(p), "/")
+	return configdoc.OneAddressForm(strings.TrimSpace(p))
 }
 
 // collectIDs adds every dashboard, tab, tile and folder id of doc to ids.
