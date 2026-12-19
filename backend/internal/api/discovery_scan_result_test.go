@@ -252,7 +252,7 @@ func TestAResultsTileIsBuiltFromItsEdits(t *testing.T) {
 	}
 	row.Edits = store.Edits{Name: "Films", URL: "https://films.example.com/", Description: "Mine", Icon: "none",
 		OpenMode: "newtab", AwayURL: "https://away.example.com/", StatusCheck: &on, CheckTimeoutSeconds: 120,
-		CheckMustContain: "ok", UpCodes: []store.CodeRange{{From: 200, To: 299}}, Colour: "#112233", TextColour: "auto",
+		CheckMustContain: "ok", UpCodes: []store.CodeRange{{From: 200, To: 299}}, Colour: "#112233", // automatic text: empty
 		IconBacking: "#000000", Opacity: &half, Size: "small"}
 	it, page, _ = resultTile(row, "large")
 	l := it.Link

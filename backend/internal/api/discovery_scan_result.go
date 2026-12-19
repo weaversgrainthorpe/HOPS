@@ -54,10 +54,7 @@ func resultTile(res store.ShownResult, newSize string) (it *store.Item, pageIcon
 		it.Link.MustContain = e.CheckMustContain
 		it.Link.UpCodes = e.UpCodes
 	}
-	it.Color, it.IconBgColor = e.Colour, e.IconBacking
-	if e.TextColour != "auto" { // Auto is the default, stored empty
-		it.TextColor = e.TextColour
-	}
+	it.Color, it.IconBgColor, it.TextColor = e.Colour, e.IconBacking, e.TextColour
 	it.Opacity, it.TextOpacity, it.IconOpacity = e.Opacity, e.TextOpacity, e.IconOpacity
 	switch {
 	case e.Icon == store.PageIcon:

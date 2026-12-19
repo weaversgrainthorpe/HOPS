@@ -233,6 +233,8 @@ var tableCases = []badCase{
 	{"background_choices: no fit on a colour background", "background_choices", "id = 4", "fit = 'cover'"},
 	// A folder's colour is its own Colour; the save refuses a colour background on a folder (Task 5.A2), and so does
 	// the layout (Task 5.A3b, review #10).
+	// Automatic text is stored empty in a result's edits, as on a tile (Task 5.A3b, layout review #12).
+	{"scan_results.edit_text_colour: one of light, dark", "scan_results", "", "edit_text_colour = 'auto'"},
 	{"background_choices: a folder's background is never a colour", "background_choices", "id = 3", "kind = 'colour', colour = '#000', picture_id = NULL"},
 	{"background_choices: slide time and transition only on a slideshow", "background_choices", "id = 1", "slide_seconds = 5"},
 	{"background_choices: slide time and transition only on a slideshow", "background_choices", "id = 1", "transition = 'zoom'"},

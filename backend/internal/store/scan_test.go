@@ -658,6 +658,16 @@ func TestChoicesAndEditsOnAResultThatIsGone(t *testing.T) {
 	if err := SetResultEdits(ctx, db, id, Edits{Icon: "yours:77"}); !errors.As(err, &r) {
 		t.Errorf("an icon not there: %v", err)
 	}
+	// Automatic text is stored empty, as on a tile (layout review #12, Task 5.A3b): "auto" is no stored form.
+	if err := SetResultEdits(ctx, db, id, Edits{TextColour: "auto"}); !errors.As(err, &r) {
+		t.Errorf("a text colour of auto: %v", err)
+	}
+	must(t, SetResultEdits(ctx, db, id, Edits{TextColour: "dark"}))
+	must(t, SetResultEdits(ctx, db, id, Edits{}))
+	var stored sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT edit_text_colour FROM scan_results WHERE id = ?`, id).Scan(&stored); err != nil || stored.Valid {
+		t.Errorf("automatic text stored as %v (%v), want empty", stored, err)
+	}
 }
 
 func ptr[T any](v T) *T { return &v }

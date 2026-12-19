@@ -547,7 +547,7 @@ type Edits struct {
 	Opacity     *float64 `json:"opacity,omitempty"`
 	TextOpacity *float64 `json:"textOpacity,omitempty"`
 	IconOpacity *float64 `json:"iconOpacity,omitempty"`
-	TextColour  string   `json:"textColour"`
+	TextColour  string   `json:"textColour"` // "" automatic (as on a tile), light or dark
 	IconBacking string   `json:"iconBacking"`
 	OpenMode    string   `json:"openMode,omitempty" ts:"OpenMode"`
 	Size        string   `json:"size,omitempty" ts:"ItemSize"`
@@ -646,7 +646,7 @@ func editsRefused(e Edits) error {
 	switch {
 	case e.Name != "" && strings.TrimSpace(e.Name) == "":
 		return refusedChange(detectorNoName, "a blank name")
-	case e.TextColour != "" && !contains(TextColours, e.TextColour), e.OpenMode != "" && !contains(OpenModes, e.OpenMode),
+	case e.TextColour != "" && !contains(StoredTextColours, e.TextColour), e.OpenMode != "" && !contains(OpenModes, e.OpenMode),
 		e.Size != "" && !contains(Sizes, e.Size):
 		return refusedChange(scanBadValue, fmt.Sprintf("edits %+v", e))
 	}

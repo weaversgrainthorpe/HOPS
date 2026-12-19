@@ -160,7 +160,7 @@ func scanResultsTable() Table {
 		noted(col("edit_icon_id", "INTEGER REFERENCES icons(id) ON DELETE RESTRICT"), noIndex),
 		colour("edit_colour"),
 		opacity("edit_opacity"), opacity("edit_text_opacity"), opacity("edit_icon_opacity"),
-		choice("edit_text_colour", "TEXT", TextColours),
+		choice("edit_text_colour", "TEXT", StoredTextColours), // empty = automatic, as on a tile
 		colour("edit_icon_backing"),
 		choice("edit_open_mode", "TEXT", OpenModes),
 		choice("edit_size", "TEXT", Sizes),
