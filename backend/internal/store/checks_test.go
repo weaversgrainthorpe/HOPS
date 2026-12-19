@@ -37,7 +37,8 @@ var fixture = []string{
 	`INSERT INTO script_tiles VALUES ('s1', 'script', 'h1', 'backup.sh', 1, 'run', 5, 1)`,
 	`INSERT INTO background_choices VALUES (1, 'd1', NULL, NULL, 'picture', NULL, 1, 0.5, 'cover', 0.5, 5, NULL, NULL, NULL),
 		(2, NULL, 't1', NULL, 'slideshow', NULL, NULL, 1, 'contain', 0.2, 2, 10, 'crossfade', 1.5),
-		(3, NULL, NULL, 'f1', 'colour', '#000', NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL)`,
+		(3, NULL, NULL, 'f1', 'picture', NULL, 1, 1, NULL, NULL, NULL, NULL, NULL, NULL),
+		(4, 'd2', NULL, NULL, 'colour', '#000', NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL)`,
 	`INSERT INTO slideshow_pictures VALUES (2, 0, 1)`,
 	`INSERT INTO tile_status VALUES ('l1', 1, 20, 'code', 503, 1)`,
 	`INSERT INTO trusted_proxies VALUES ('192.168.1.0/24')`,
@@ -169,6 +170,8 @@ var tableCases = []badCase{
 	{"tabs: icon_id set exactly when icon_choice is icon", "tabs", "", "icon_id = NULL"},
 	{"items: exactly one parent, a tab or a folder", "items", "id = 'f1'", "parent_folder_id = 'f1'"},
 	{"items: exactly one parent, a tab or a folder", "items", "id = 'n1'", "parent_folder_id = NULL"},
+	// The cheap half of the loop rule (Task 5.A3b, review #1): deeper loops stay with the save and Check database.
+	{"items: a folder is never its own parent", "items", "id = 'f1'", "tab_id = NULL, x = NULL, y = NULL, position = 5, parent_folder_id = 'f1'"},
 	{"items: x and y set exactly for an item on a tab", "items", "id = 'f1'", "x = NULL"},
 	{"items: x and y set exactly for an item on a tab", "items", "id = 'n1'", "y = 0"},
 	{"items: icon_id set exactly when icon_choice is icon", "items", "id = 'f1'", "icon_id = 1"},
@@ -224,10 +227,13 @@ var tableCases = []badCase{
 	{"background_choices: exactly one of a dashboard, a tab or a folder", "background_choices", "id = 1", "dashboard_id = NULL"},
 	{"background_choices: exactly one of a dashboard, a tab or a folder", "background_choices", "id = 2", "dashboard_id = 'd2'"},
 	{"background_choices: colour set exactly for a colour background", "background_choices", "id = 1", "colour = '#000'"},
-	{"background_choices: colour set exactly for a colour background", "background_choices", "id = 3", "colour = NULL"},
+	{"background_choices: colour set exactly for a colour background", "background_choices", "id = 4", "colour = NULL"},
 	{"background_choices: picture_id set exactly for a picture background", "background_choices", "id = 1", "picture_id = NULL"},
 	{"background_choices: picture_id set exactly for a picture background", "background_choices", "id = 2", "picture_id = 1"},
-	{"background_choices: no fit on a colour background", "background_choices", "id = 3", "fit = 'cover'"},
+	{"background_choices: no fit on a colour background", "background_choices", "id = 4", "fit = 'cover'"},
+	// A folder's colour is its own Colour; the save refuses a colour background on a folder (Task 5.A2), and so does
+	// the layout (Task 5.A3b, review #10).
+	{"background_choices: a folder's background is never a colour", "background_choices", "id = 3", "kind = 'colour', colour = '#000', picture_id = NULL"},
 	{"background_choices: slide time and transition only on a slideshow", "background_choices", "id = 1", "slide_seconds = 5"},
 	{"background_choices: slide time and transition only on a slideshow", "background_choices", "id = 1", "transition = 'zoom'"},
 	{"tile_status: failing_since_at only while the check fails", "tile_status", "", "outcome = 'ok', http_code = NULL"},
@@ -465,8 +471,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 414: scan's file_proxy_local and its "at least 0" went (Task R3.7c d3b: one line counts the names checked by
 	// their names only, file_proxy_no_address).
 	// 415: scan_warnings' count no more than its total, as scan's progress is (DDL review 2, #7).
-	if len(names) != 415 {
-		t.Errorf("the schema has %d named rules, the design 415", len(names))
+	// 417: items, "a folder is never its own parent", and background_choices, "a folder's background is never a
+	// colour" (Task 5.A3b, layout review #1 and #10).
+	if len(names) != 417 {
+		t.Errorf("the schema has %d named rules, the design 417", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

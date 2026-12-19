@@ -71,8 +71,8 @@ func scanTable() (Table, error) {
 		choice("intensity", "TEXT", ScanIntensities),
 		notEmpty("domain_tried", "TEXT"), // the domain links were tried on; empty = Your domain was off
 		choice("state", "TEXT NOT NULL", ScanStates),
-		col("started_at", "INTEGER NOT NULL"),
-		col("finished_at", "INTEGER"),
+		moment("started_at", "INTEGER NOT NULL"),
+		moment("finished_at", "INTEGER"),
 		atLeast("progress_total", "INTEGER NOT NULL DEFAULT 0", 0),
 		atLeast("progress_done", "INTEGER NOT NULL DEFAULT 0", 0),
 		choice("failure", "TEXT", ScanFailures),
@@ -379,15 +379,15 @@ func detectorsTable() Table {
 	cols = append(cols, iconCols()...)
 	cols = append(cols,
 		col("category_id", "INTEGER REFERENCES discovery_categories(id) ON DELETE RESTRICT"),
-		notEmpty("url_path", "TEXT"),
+		noted(notEmpty("url_path", "TEXT"), `"Page to open": the page a found tile opens, added to its address; empty = /`),
 		choice("confidence", "TEXT", Confidences),
 		noted(yesNo("enabled", "INTEGER NOT NULL DEFAULT 1"),
 			"a built-in you only switched off is a thin row: its key and Off, no definition"),
 		yesNo("changed", "INTEGER NOT NULL DEFAULT 0"), // 1 = holds its own definition
 		custom("based_on_fingerprint", "TEXT", "16 lower-case hex digits",
 			"length(based_on_fingerprint) = 16 AND based_on_fingerprint NOT GLOB '*[^0-9a-f]*'"),
-		col("created_at", "INTEGER NOT NULL"),
-		col("updated_at", "INTEGER NOT NULL"),
+		moment("created_at", "INTEGER NOT NULL"),
+		moment("updated_at", "INTEGER NOT NULL"),
 	)
 	return Table{Name: "detectors", Cols: cols, Checks: []Check{
 		iconRule,
@@ -414,7 +414,8 @@ func detectorPortsTable() Table {
 func detectorRulesTable() Table {
 	return Table{Name: "detector_rules", Cols: []Col{
 		col("detector_id", "INTEGER NOT NULL REFERENCES detectors(id) ON DELETE CASCADE"),
-		choice("kind", "TEXT NOT NULL", DetectorRuleKinds),
+		noted(choice("kind", "TEXT NOT NULL", DetectorRuleKinds),
+			`path: "Extra pages to check", asked for only to recognise the app; never where a tile goes`),
 		atLeast("position", "INTEGER NOT NULL", 0),
 		notEmpty("value", "TEXT NOT NULL"),
 	}, Keys: []string{"PRIMARY KEY (detector_id, kind, position)"}}

@@ -176,6 +176,14 @@ func oneRow() Col {
 	return Col{Name: "id", Decl: "INTEGER PRIMARY KEY", kind: ruleOneRow, Rule: "one row only, id 1", Expr: "id = 1"}
 }
 
+// momentNote is the unit of every moment column, a name ending _at (layout review #9): HOPS writes each with
+// hopstime.NowMillis or UnixMilli and reads it with time.UnixMilli. No range rule: a Pi Zero can start with its clock
+// in 1970, and a refused write would be worse than an odd time.
+const momentNote = "milliseconds since 1970-01-01 UTC"
+
+// moment is a moment column, with its unit as its note.
+func moment(name, decl string) Col { return noted(col(name, decl), momentNote) }
+
 func custom(name, decl, rule, expr string) Col {
 	return Col{Name: name, Decl: decl, kind: ruleCustom, Rule: rule, Expr: expr}
 }

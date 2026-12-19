@@ -133,7 +133,7 @@ func itemsTable() Table {
 			"its own kind's row is written in the same save; reading refuses an item without one"),
 		col("tab_id", "TEXT REFERENCES tabs(id) ON DELETE CASCADE"),
 		noted(col("parent_folder_id", "TEXT REFERENCES folders(item_id) ON DELETE CASCADE"),
-			"no loop rule here: the save writes the tree as nested, and Check database finds a loop"),
+			"never itself (rule below); a deeper loop: the save writes the tree nested, and Check database finds one"),
 		atLeast("position", "INTEGER NOT NULL", 0),
 		between("x", "INTEGER", 0, 47), // the tab's 48-column grid: tab level only
 		atLeast("y", "INTEGER", 0),
@@ -147,6 +147,8 @@ func itemsTable() Table {
 			{"exactly one parent, a tab or a folder", "(tab_id IS NULL) <> (parent_folder_id IS NULL)"},
 			{"x and y set exactly for an item on a tab", "(tab_id IS NULL) = (x IS NULL) AND (tab_id IS NULL) = (y IS NULL)"},
 			iconRule,
+			// The cheap half of the loop rule (layout review #1): a folder inside itself would belong to no tab.
+			{"a folder is never its own parent", "parent_folder_id IS NOT id"},
 		},
 		// The two order rules' indexes serve reading a tab's or a folder's items in order (no index of
 		// their own: owner, 2026-11-28, "Both as recommended").
@@ -274,7 +276,7 @@ func pictureFilesTable() Table {
 		custom("sha256", "TEXT PRIMARY KEY", "64 lower-case hex digits", "length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'"),
 		choice("media_type", "TEXT NOT NULL", PictureMediaTypes),
 		atLeast("bytes", "INTEGER NOT NULL", 1),
-		col("added_at", "INTEGER NOT NULL"),
+		moment("added_at", "INTEGER NOT NULL"),
 	}}
 }
 
@@ -300,7 +302,7 @@ func iconsTable() Table {
 		noted(col("category_id", "INTEGER REFERENCES icon_categories(id) ON DELETE RESTRICT"), iconCategoryCycle),
 		colour("colour"), // a set icon's colour only
 		addedBy(PictureOrigins),
-		col("added_at", "INTEGER NOT NULL"),
+		moment("added_at", "INTEGER NOT NULL"),
 	},
 		Checks: []Check{
 			{"a built-in or a picture of yours, never both or neither", "(builtin_key IS NULL) <> (picture_sha256 IS NULL)"},
@@ -318,7 +320,7 @@ func backgroundsTable() Table {
 		notBlank("name", "TEXT"),
 		col("category_id", "INTEGER REFERENCES background_categories(id) ON DELETE RESTRICT"),
 		addedBy(BackgroundOrigins),
-		col("added_at", "INTEGER NOT NULL"),
+		moment("added_at", "INTEGER NOT NULL"),
 	},
 		Checks: []Check{
 			{"a built-in or a picture of yours, never both or neither", "(builtin_key IS NULL) <> (picture_sha256 IS NULL)"},
@@ -391,6 +393,9 @@ func backgroundChoicesTable() Table {
 			{"no fit on a colour background", "kind <> 'colour' OR fit IS NULL"},
 			{"slide time and transition only on a slideshow",
 				"kind = 'slideshow' OR (slide_seconds IS NULL AND transition IS NULL AND transition_seconds IS NULL)"},
+			// A folder's colour is its own Colour (items.colour): the save refuses a colour background on a folder
+			// (check.go), and the upgrade and every import turn an old one into the folder's Colour (convert.go).
+			{"a folder's background is never a colour", "folder_id IS NULL OR kind <> 'colour'"},
 		}}
 }
 
@@ -407,12 +412,12 @@ func slideshowPicturesTable() Table {
 func tileStatusTable() Table {
 	return Table{Name: "tile_status", Cols: []Col{
 		col("item_id", "TEXT PRIMARY KEY REFERENCES link_tiles(item_id) ON DELETE CASCADE"),
-		col("checked_at", "INTEGER NOT NULL"),
+		moment("checked_at", "INTEGER NOT NULL"),
 		atLeast("response_ms", "INTEGER", 0),
 		choice("outcome", "TEXT NOT NULL", StatusOutcomes),
 		// A code a server sent: any three digits, as the scan tables keep them (a typed up-code range is 100 to 599).
 		noted(between("http_code", "INTEGER", 100, 999), sentCode),
-		col("failing_since_at", "INTEGER"), // empty while it isn't failing
+		moment("failing_since_at", "INTEGER"), // empty while it isn't failing
 	},
 		Checks: []Check{
 			{"failing_since_at only while the check fails", "failing_since_at IS NULL OR outcome <> 'ok'"},
@@ -439,8 +444,8 @@ func backupsTable() Table {
 		col("id", "INTEGER PRIMARY KEY"),
 		custom("file_name", "TEXT NOT NULL UNIQUE", "hops-backup-<time>.db.gz or .db",
 			"file_name GLOB 'hops-backup-*.db.gz' OR file_name GLOB 'hops-backup-*.db'"),
-		col("made_at", "INTEGER NOT NULL"), // when the data was backed up
-		col("added_at", "INTEGER"),         // a backup added from a file only
+		moment("made_at", "INTEGER NOT NULL"), // when the data was backed up
+		moment("added_at", "INTEGER"),         // a backup added from a file only
 		choice("reason", "TEXT NOT NULL", BackupReasons),
 		notEmpty("upgrade_to", "TEXT"), // the release a before-upgrade backup was for
 		yesNo("pinned", "INTEGER NOT NULL"),
@@ -448,7 +453,7 @@ func backupsTable() Table {
 		// made_at_unknown: an added backup whose file didn't say when it was made; made_at is then when it was
 		// added, and the list and the clean-up count it as the oldest (never among the newest).
 		yesNo("made_at_unknown", "INTEGER NOT NULL DEFAULT 0"),
-		col("damaged_at", "INTEGER"), // empty = not found damaged
+		moment("damaged_at", "INTEGER"), // empty = not found damaged
 		col("damage_detail", "TEXT"),
 		atLeast("bytes", "INTEGER NOT NULL", 1),
 		// content_sha256: what the backup holds (ContentPrint), filled when it is made or added; Add a backup from a
@@ -468,7 +473,10 @@ func backupPicturesTable() Table {
 	return Table{Name: "backup_pictures", Cols: []Col{
 		col("backup_id", "INTEGER NOT NULL REFERENCES backups(id) ON DELETE CASCADE"),
 		col("picture_sha256", "TEXT NOT NULL REFERENCES picture_files(sha256) ON DELETE RESTRICT"),
-	}, Keys: []string{"PRIMARY KEY (backup_id, picture_sha256)"}}
+	}, Keys: []string{"PRIMARY KEY (backup_id, picture_sha256)"},
+		// A picture's backups (layout review #7): a delete from picture_files checks this table by the picture, and
+		// Check database and the backup reuse count look one up by it; the key above leads with the backup.
+		Indexes: []string{"CREATE INDEX backup_pictures_by_picture ON backup_pictures(picture_sha256)"}}
 }
 
 // backupPictureNamesTable: for a backup an older HOPS made, which of its pictures each old picture address named
@@ -489,9 +497,9 @@ func backupPictureNamesTable() Table {
 func dbHealthTable() Table {
 	return Table{Name: "db_health", Cols: []Col{
 		oneRow(),
-		col("last_full_check_at", "INTEGER"),
+		moment("last_full_check_at", "INTEGER"),
 		choice("last_full_check", "TEXT", HealthChecks),
-		col("damaged_at", "INTEGER"), // empty = not known to be damaged
+		moment("damaged_at", "INTEGER"), // empty = not known to be damaged
 		choice("damaged_found_by", "TEXT", DamageFoundBy),
 		col("damage_detail", "TEXT"),
 	},
@@ -509,9 +517,9 @@ func noticesTable() Table {
 		col("id", "INTEGER PRIMARY KEY"),
 		custom("kind", "TEXT NOT NULL", "a kind HOPS's code names, starting with a lower-case letter", "kind GLOB '[a-z]*'"),
 		col("subject", "TEXT"),
-		col("raised_at", "INTEGER NOT NULL"),
+		moment("raised_at", "INTEGER NOT NULL"),
 		atLeast("count", "INTEGER", 1),
-		col("about_at", "INTEGER"),
+		moment("about_at", "INTEGER"),
 		// detail: the technical side of the restore's own notices, read back to write it to HOPS's log once the restore
 		// is in place (detailReadLater, logRestored); never shown, and empty for every other kind.
 		col("detail", "TEXT"),
@@ -567,7 +575,7 @@ func upgradeChangesTable() Table {
 	cols = append(cols, atLeast("count", "INTEGER", 1),
 		col("detail", "TEXT"),                            // the raw technical cause (an error's own words), HOPS's log only
 		yesNo("shortened", "INTEGER NOT NULL DEFAULT 0"), // a value too long to keep whole kept its start
-		col("about_at", "INTEGER"))                       // a moment the line names (a backup's made-at; review L16); empty = none
+		moment("about_at", "INTEGER"))                    // a moment the line names (a backup's made-at; review L16); empty = none
 	return Table{Name: "upgrade_changes", Cols: cols, Keys: []string{"PRIMARY KEY (notice_id, seq)"},
 		Checks: append(valueChecks("old"), valueChecks("new")...)}
 }
@@ -594,7 +602,7 @@ func upgradeChangeMovedTable() Table {
 func onceDoneTable() Table {
 	return Table{Name: "once_done", Cols: []Col{
 		notEmpty("name", "TEXT PRIMARY KEY"),
-		col("done_at", "INTEGER NOT NULL"),
+		moment("done_at", "INTEGER NOT NULL"),
 	}}
 }
 
@@ -603,7 +611,7 @@ func dataFactsTable() Table {
 	return Table{Name: "data_facts", Cols: []Col{
 		oneRow(),
 		notEmpty("last_run_version", "TEXT NOT NULL"),
-		col("status_tracking_since_at", "INTEGER NOT NULL"),
+		moment("status_tracking_since_at", "INTEGER NOT NULL"),
 	}}
 }
 
@@ -619,9 +627,9 @@ func adminTable() Table {
 func sessionsTable() Table {
 	return Table{Name: "sessions", Cols: []Col{
 		col("token_hash", "BLOB PRIMARY KEY"),
-		col("created_at", "INTEGER NOT NULL"),
-		col("last_used_at", "INTEGER NOT NULL"),
-		col("expires_at", "INTEGER NOT NULL"),
+		moment("created_at", "INTEGER NOT NULL"),
+		moment("last_used_at", "INTEGER NOT NULL"),
+		moment("expires_at", "INTEGER NOT NULL"),
 	}, Indexes: []string{"CREATE INDEX sessions_by_expiry ON sessions(expires_at)"}}
 }
 
@@ -629,21 +637,21 @@ func serverSecretsTable() Table {
 	return Table{Name: "server_secrets", Cols: []Col{
 		col("name", "TEXT PRIMARY KEY"),
 		col("value", "BLOB NOT NULL"),
-		col("created_at", "INTEGER NOT NULL"),
+		moment("created_at", "INTEGER NOT NULL"),
 	}}
 }
 
 func versionCheckTable() Table {
 	return Table{Name: "version_check", Cols: []Col{
 		oneRow(),
-		col("last_try_at", "INTEGER NOT NULL"),
+		moment("last_try_at", "INTEGER NOT NULL"),
 		choice("last_try", "TEXT NOT NULL", VersionTries),
 		// failure_detail: the plain words the update check shows for its last failed try (updatecheck's ErrText…, never
 		// a raw error), read back by ReadVersionCheck.
 		col("failure_detail", "TEXT"),
 		col("latest_version", "TEXT"), // from the last check that worked
 		col("latest_url", "TEXT"),
-		col("latest_known_at", "INTEGER"),
+		moment("latest_known_at", "INTEGER"),
 	},
 		Checks: []Check{
 			{"failure_detail set exactly when the last try failed", "(last_try = 'failed') = (failure_detail IS NOT NULL)"},
@@ -661,12 +669,12 @@ func helpersTable() Table {
 		// added_at: its first pairing, never changed; paired_at moves on whenever it pairs again under the
 		// same id (owner, 2026-11-28: "Keep "added" (Recommended)": the page's "added <day>" and its
 		// same-name note go by it).
-		col("added_at", "INTEGER NOT NULL"),
-		col("paired_at", "INTEGER NOT NULL"),
+		moment("added_at", "INTEGER NOT NULL"),
+		moment("paired_at", "INTEGER NOT NULL"),
 		// last_seen_at: when its link last opened or closed (owner, 2026-11-28: "Keep "last seen"
 		// (Recommended)"); empty = has never connected.
-		col("last_seen_at", "INTEGER"),
-		col("last_hello_at", "INTEGER"), // empty = has never said hello
+		moment("last_seen_at", "INTEGER"),
+		moment("last_hello_at", "INTEGER"), // empty = has never said hello
 		atLeast("hello_protocol", "INTEGER", 1),
 		col("hello_os", "TEXT"),
 		col("hello_arch", "TEXT"),
@@ -690,8 +698,8 @@ func helpersTable() Table {
 func helperCodesTable() Table {
 	return Table{Name: "helper_codes", Cols: []Col{
 		col("hash", "BLOB PRIMARY KEY"),
-		col("expires_at", "INTEGER NOT NULL"),
-		col("used_at", "INTEGER"), // empty = not used
+		moment("expires_at", "INTEGER NOT NULL"),
+		moment("used_at", "INTEGER"), // empty = not used
 	}}
 }
 
@@ -706,7 +714,7 @@ func helperMoveKeysTable() Table {
 func pictureRemovalsTable() Table {
 	return Table{Name: "picture_removals", Cols: []Col{
 		col("id", "INTEGER PRIMARY KEY"),
-		col("happened_at", "INTEGER NOT NULL"),
+		moment("happened_at", "INTEGER NOT NULL"),
 		choice("event", "TEXT NOT NULL", RemovalEvents),
 		col("file_name", "TEXT"), // an import's file
 		atLeast("copied_icons", "INTEGER NOT NULL", 0),

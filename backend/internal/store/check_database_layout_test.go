@@ -170,12 +170,16 @@ func TestCheckDatabaseListsEveryItemStoredIncompleteAndChecksTheRest(t *testing.
 	wantWords(t, fd.Text, "has no address")
 }
 
-// A folder inside itself (directly, or through another folder) names the folders in the loop; the check ends.
+// A folder inside itself (directly, or through another folder) names the folders in the loop; the check ends. The
+// layout refuses a folder that is its own parent (layout review #1), so only a database written with its rules off
+// can hold one: planted so here.
 func TestCheckDatabaseNamesTheFoldersOfALoop(t *testing.T) {
 	f := nestedFixture(t)
 	mustExec(t, f.db, `PRAGMA foreign_keys = OFF`)
 	mustExec(t, f.db, `UPDATE items SET tab_id = NULL, x = NULL, y = NULL, parent_folder_id = 'inner', position = 9 WHERE id = 'outer'`)
+	mustExec(t, f.db, `PRAGMA ignore_check_constraints = ON`)
 	mustExec(t, f.db, `UPDATE items SET tab_id = NULL, x = NULL, y = NULL, parent_folder_id = 'f', position = 99 WHERE id = 'f'`)
+	mustExec(t, f.db, `PRAGMA ignore_check_constraints = OFF`)
 	mustExec(t, f.db, `PRAGMA foreign_keys = ON`)
 	res := runCheck(f, false)
 	var loop string

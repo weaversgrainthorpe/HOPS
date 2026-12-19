@@ -58,6 +58,9 @@ var wantNotes = map[string]string{
 	"removed_picture_uses.dashboard_id":       "hints for Locate",
 	"removed_picture_uses.row_id":             "a hint for Locate",
 	"detectors.enabled":                       "thin row",
+	// Layout review #16 (Task 5.A3b): the page a found tile opens, and the pages asked for only to recognise the app.
+	"detectors.url_path":  "the page a found tile opens",
+	"detector_rules.kind": "only to recognise the app",
 }
 
 // notesOf is every note in the Go schema, by "table.column" or "table".
@@ -150,5 +153,31 @@ func TestNotesAreKeptInTheDatabasesOwnSchema(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `INSERT INTO trusted_proxies VALUES ('x')`); err == nil ||
 		!strings.Contains(err.Error(), "trusted_proxies.cidr: 3 to 49 characters") {
 		t.Errorf("a noted column's rule: got %v, want its refusal", err)
+	}
+}
+
+// Every moment column (a name ending _at) says its unit in the layout (layout review #9, Task 5.A3b): HOPS writes each
+// as milliseconds since 1970-01-01 UTC (hopstime.NowMillis, UnixMilli), and reads each with time.UnixMilli. No range
+// rule: a Pi Zero can start with its clock in 1970, and a refused write would be worse than an odd time.
+func TestEveryMomentColumnSaysItsUnit(t *testing.T) {
+	tables, err := Schema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, tb := range tables {
+		for _, c := range tb.Cols {
+			if !strings.HasSuffix(c.Name, "_at") {
+				continue
+			}
+			n++
+			if !strings.Contains(c.Note, "milliseconds since 1970-01-01 UTC") {
+				t.Errorf("%s.%s: note %q, want it to say milliseconds since 1970-01-01 UTC", tb.Name, c.Name, c.Note)
+			}
+		}
+	}
+	// 32 moment columns in the layout reviewed (design schema 67b51964); a count of 0 would pass over nothing.
+	if n != 32 {
+		t.Errorf("read %d moment columns, want 32", n)
 	}
 }

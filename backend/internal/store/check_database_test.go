@@ -128,10 +128,14 @@ func TestCheckDatabaseFindsALinkTileWithNoAddressAndSaysWhere(t *testing.T) {
 	}
 }
 
+// The layout refuses a folder that is its own parent (layout review #1), so only a database written with its rules off
+// can hold one: planted so here.
 func TestCheckDatabaseFindsTilesOnNoDashboardWhenAFolderIsInsideItself(t *testing.T) {
 	f := checkFixture(t)
 	mustExec(t, f.db, `PRAGMA foreign_keys = OFF`)
+	mustExec(t, f.db, `PRAGMA ignore_check_constraints = ON`)
 	mustExec(t, f.db, `UPDATE items SET tab_id = NULL, parent_folder_id = 'f', position = 99, x = NULL, y = NULL WHERE id = 'f'`)
+	mustExec(t, f.db, `PRAGMA ignore_check_constraints = OFF`)
 	mustExec(t, f.db, `PRAGMA foreign_keys = ON`)
 	res := runCheck(f, false)
 	var found bool

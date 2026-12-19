@@ -186,6 +186,9 @@ var wantIndexes = map[string]string{
 	// A passive answer has no port, and SQL's UNIQUE lets any number of rows with an empty port in: the same
 	// result once (review 1, finding 7).
 	"scan_results_one_each": "scan_results",
+	// Finding a picture's backups: a delete from picture_files checks it, and Check database and the backup reuse
+	// count look a picture up by it (Task 5.A3b, layout review #7).
+	"backup_pictures_by_picture": "backup_pictures",
 }
 
 func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
