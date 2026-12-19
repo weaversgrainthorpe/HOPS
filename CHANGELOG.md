@@ -90,8 +90,9 @@ messages work the same way everywhere, and every picture is kept in HOPS.
   folder colours your old HOPS kept but never showed, now shown; folders
   made bigger so a folder can open inside them; pictures at other sites'
   addresses that couldn't be copied in; dashboard and tab names over 200
-  characters, to shorten; your earlier scans, cleared; and **Number of backups kept**, set
-  from your old settings (the first clean-up waits a day).
+  characters, to shorten; your earlier scans, cleared; and **Number of
+  backups kept**, set from your old settings (the first clean-up waits a
+  day).
 - **A 3.2 export can't be imported into 3.0 or 3.1.** If you might go back,
   export from your old version first.
 
