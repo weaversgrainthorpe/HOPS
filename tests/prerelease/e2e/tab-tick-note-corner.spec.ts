@@ -13,9 +13,8 @@ import type { Item as WireItem, Tab as WireTab, Note } from '../../../frontend/s
 // B. "tiles, folders all have rounded corners": every paper note (Sticky, Pinned, Taped with its tape anywhere, Index
 //    card) has the Rounded corner (8 px, --rounded-radius) on every corner (Sticky's folded bottom-right excepted), and
 //    its box (its selection and focus rings) the same; Speech and Thought bubbles keep their own.
-// Screenshots go to design/feedback/task-137/.
+// Screenshots go to each test's folder under test-results.
 
-const OUT = '../../design/feedback/task-137';
 let seq = 0;
 const made: string[] = [];
 
@@ -163,7 +162,7 @@ for (const run of RUNS) {
     // The edit handle opens the tab's dialog.
     await tabEl(page, f.tabIds[3]).hover();
     const bar = page.locator('[data-dashboard-tabs]');
-    await page.screenshot({ path: `${OUT}/tabs-${run.label}.png`, clip: await clipOf(page, bar) });
+    await page.screenshot({ path: test.info().outputPath(`tabs-${run.label}.png`), clip: await clipOf(page, bar) });
     await tabEl(page, f.tabIds[3]).locator('xpath=..').locator(':scope > .edit-handle, :scope > [data-edit-handle]').click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -185,7 +184,7 @@ test('phone: the tab rail\'s tabs keep the tick room at their left (view mode)',
     const edge = t.active ? 2 : 1;
     expect(Math.abs((t.icon ?? t.name).left - t.tab.left - (edge + 30)), `${t.id}: its icon or name starts after the tick room`).toBeLessThanOrEqual(0.6);
   }
-  await page.screenshot({ path: `${OUT}/tabs-phone.png`, clip: await clipOf(page, page.locator('[data-dashboard-tabs]')) });
+  await page.screenshot({ path: test.info().outputPath('tabs-phone.png'), clip: await clipOf(page, page.locator('[data-dashboard-tabs]')) });
 });
 
 async function clipOf(page: Page, el: ReturnType<Page['locator']>) {
@@ -255,7 +254,7 @@ test('every paper note has the Rounded corner (8 px) on its paper and its box; t
   await expect(first.locator(':scope > [data-tick-box]')).toHaveAttribute('aria-checked', 'true');
   await page.mouse.move(1, 1);
   await flourishesDone(page);
-  await page.screenshot({ path: `${OUT}/notes-edit.png`, clip: { x: 0, y: 0, width: 1280, height: 1100 } });
+  await page.screenshot({ path: test.info().outputPath('notes-edit.png'), clip: { x: 0, y: 0, width: 1280, height: 1100 } });
   expect(errors).toEqual([]);
 });
 
@@ -275,12 +274,12 @@ test('the Sample, Home and Look tabs, editing on: tab ticks in their corners, pa
     expect(t.name.left, `${t.id}: name clear of the tick`).toBeGreaterThanOrEqual(t.tick!.right);
   }
   await page.locator('[data-dashboard-tabs] [data-tab-button]').first().hover();
-  await page.screenshot({ path: `${OUT}/sample-home-edit.png`, clip: { x: 0, y: 0, width: 1280, height: 1000 } });
+  await page.screenshot({ path: test.info().outputPath('sample-home-edit.png'), clip: { x: 0, y: 0, width: 1280, height: 1000 } });
   await page.getByRole('tab', { name: 'Switch to Look tab' }).click();
   await flourishesDone(page);
   const notes = (await measureNotes(page)).filter((n) => ['sticky', 'pinned', 'taped', 'index-card'].includes(n.shape));
   expect(notes.length, 'the Look tab\'s paper notes').toBeGreaterThanOrEqual(5);
   for (const n of notes) for (const [k, r] of Object.entries(n.corners)) if (!(n.shape === 'sticky' && k === 'br')) expect(Math.abs(r - 8), `${n.shape} ${k}: ${r}`).toBeLessThanOrEqual(1);
   await page.locator('[data-dashboard-tabs] [data-tab-button]').last().hover();
-  await page.screenshot({ path: `${OUT}/sample-look-edit.png`, fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('sample-look-edit.png'), fullPage: true });
 });

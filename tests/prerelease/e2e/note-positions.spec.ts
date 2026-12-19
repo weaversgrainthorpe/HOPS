@@ -10,11 +10,10 @@ import type { Item as WireItem, Note } from '../../../frontend/src/lib/generated
 //   Right one), the same in edit mode as in view mode (Task 194, owner 2026-11-27: "Droop in both modes"); its paper is
 //   never cut by the tab, a folder or the window; More… on it still opens, and a click lands on it;
 // - the choices are set in the note's dialog and saved.
-// Screenshots of every option, view and edit mode, light and dark, go to the task's shots folder.
+// Screenshots of every option, view and edit mode, light and dark, go to each test's folder under test-results.
 
 let seq = 0;
 const made: string[] = [];
-const OUT_DIR = '../../.superpowers/sdd/2026-11-12-security-and-polish/task-139-shots';
 const LONG = 'A drooping note hangs from its pin. '.repeat(30).trim();
 
 const NOTES: [string, Record<string, unknown>, { x: number; y: number; w: number; h: number }][] = [
@@ -209,7 +208,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('note-full-text')).toContainText('A drooping note hangs from its pin.');
     await page.getByRole('dialog').getByRole('button', { name: /close/i }).first().click();
     await expect(page.getByTestId('note-full-text')).toHaveCount(0);
-    await page.screenshot({ path: `${OUT_DIR}/view-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(`view-${theme}.png`), fullPage: true });
 
     // Edit mode: every note turned exactly as in view mode (Task 194); each pin clear of its tick box and its pencil,
     // which stay on the tile's own box, never inside the turned note.
@@ -260,7 +259,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(dl).not.toHaveClass(/\bselected\b/);
     await expect(dl.locator(':scope > [data-tick-box]')).not.toBeChecked();
     await page.mouse.move(2, 2);
-    await page.screenshot({ path: `${OUT_DIR}/edit-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(`edit-${theme}.png`), fullPage: true });
     expect(errors).toEqual([]);
   });
 }
@@ -287,8 +286,8 @@ test('the dialog sets each choice, only for its shape, and saves it', async ({ p
   await pick('Pin position', 'Right');
   await expect(group('Droop')).toBeVisible();
   await pick('Droop', 'Droops');
-  await dlg.locator('[data-pin-at-choice]').screenshot({ path: `${OUT_DIR}/dialog-pin-position.png` });
-  await dlg.locator('[data-droop-choice]').screenshot({ path: `${OUT_DIR}/dialog-droop.png` });
+  await dlg.locator('[data-pin-at-choice]').screenshot({ path: test.info().outputPath('dialog-pin-position.png') });
+  await dlg.locator('[data-droop-choice]').screenshot({ path: test.info().outputPath('dialog-droop.png') });
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dlg).toHaveCount(0);
   // On the chosen side, and drooping already while editing (Task 194: the same in both modes).

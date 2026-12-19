@@ -11,7 +11,8 @@ import type { Item as WireItem } from '../../../frontend/src/lib/generated/wire'
 //  - Size ▾ opens upward and stays on screen;
 //  - Tab order: the ticked row first, then the usual row;
 //  - the page can scroll the bottom row clear of the taller bar.
-// Screenshots: design/feedback/task-130/{nothing,ticked}-<width>-<theme>.png and size-menu-<width>.png.
+// Screenshots ({nothing,ticked}-<width>-<theme>.png and size-menu-<width>.png) go to each test's folder under
+// test-results.
 
 let seq = 0;
 const made: string[] = [];
@@ -105,7 +106,7 @@ for (const { width, theme } of RUNS) {
     const plain = await box(bar);
     expect(plain.x, 'the bar is inside the window').toBeGreaterThanOrEqual(0);
     expect(plain.x + plain.width).toBeLessThanOrEqual(vw);
-    await page.screenshot({ path: `../../design/feedback/task-130/nothing-${width}-${theme}.png` });
+    await page.screenshot({ path: test.info().outputPath(`nothing-${width}-${theme}.png`) });
 
     // Tick two tiles and the folder: the ticked row shows ABOVE the usual row, in the same bar.
     const before = await box(node(page, f.id('t00')));
@@ -154,7 +155,7 @@ for (const { width, theme } of RUNS) {
     await expect(untick).toHaveCount(1);
     const fits = await row.locator('.row').evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     if (!fits) await expect(row.locator('.strip')).toHaveClass(/more-right/);
-    await page.screenshot({ path: `../../design/feedback/task-130/ticked-${width}-${theme}.png` });
+    await page.screenshot({ path: test.info().outputPath(`ticked-${width}-${theme}.png`) });
 
     // Size ▾ opens upward and stays on screen.
     const size = row.getByRole('button', { name: /Size/ });
@@ -168,7 +169,7 @@ for (const { width, theme } of RUNS) {
     expect(m.y).toBeGreaterThanOrEqual(0);
     expect(m.x).toBeGreaterThanOrEqual(0);
     expect(m.x + m.width).toBeLessThanOrEqual(vw);
-    if (theme === 'dark') await page.screenshot({ path: `../../design/feedback/task-130/size-menu-${width}.png` });
+    if (theme === 'dark') await page.screenshot({ path: test.info().outputPath(`size-menu-${width}.png`) });
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(size).toBeFocused();

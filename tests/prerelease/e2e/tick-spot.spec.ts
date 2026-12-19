@@ -16,7 +16,7 @@ import { tickInsetPx } from '../tickInset';
 // - it never overlaps an edit handle (its own item's or a neighbour's) nor another tick box;
 // - on a Pinned note it is clear of the pin; a corner tape lies under it;
 // - its keyboard focus ring shows.
-// Screenshots go to design/feedback/task-134/ticks-*.png.
+// Screenshots (ticks-*.png) go to each test's folder under test-results.
 
 let seq = 0;
 const made: string[] = [];
@@ -279,7 +279,7 @@ for (const { width, theme } of RUNS) {
     await own(page, f.id('n-small')).blur();
     await page.mouse.move(1, 1);
     expect(errors).toEqual([]);
-    await page.screenshot({ path: `../../design/feedback/task-134/ticks-${width}-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(`ticks-${width}-${theme}.png`), fullPage: true });
     // (After the screenshot: opening a menu on an unticked item selects just it.)
     if (width === 1024) {
       // Its full-size way to edit (the named exception): a 40 px Small tile's menu has Edit….

@@ -11,12 +11,11 @@ import type { Item as WireItem, Placement, Note } from '../../../frontend/src/li
 // - a pin or tape crosses that edge and is never cut off by the tab or any container round it;
 // - the heading starts below the pin or tape;
 // - in edit mode the tick box and the pencil are what lie at their own centres (nothing covers them).
-// Screenshots go to design/feedback/task-132/ (every shape at Medium and Small, edit mode with ticks, light and dark,
-// plus the Sample's Home note).
+// Screenshots go to each test's folder under test-results (every shape at Medium and Small, edit mode with ticks,
+// light and dark, plus the Sample's Home note).
 
 let seq = 0;
 const made: string[] = [];
-const OUT_DIR = '../../design/feedback/task-132';
 
 /** The looks checked: every shape, each pin and each tape position. */
 const LOOKS: [string, Partial<Note>][] = [
@@ -167,7 +166,7 @@ for (const { width, theme } of RUNS) {
     expect(v.notes, 'notes measured in view mode').toBeGreaterThan(36);
     expect(v.reach, 'notes with a pin or tape').toBeGreaterThan(20);
     expect.soft(v.problems, `${width} ${theme} view mode`).toEqual([]);
-    await page.screenshot({ path: `${OUT_DIR}/view-${width}-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(`view-${width}-${theme}.png`), fullPage: true });
 
     await page.locator('[aria-label="Enter edit mode"]').click();
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
@@ -206,14 +205,14 @@ for (const { width, theme } of RUNS) {
     const tab = await page.locator('.tab-canvas').boundingBox();
     const big = await node(page, f.id('W-pin')).boundingBox();
     if (tab && big) {
-      await page.screenshot({ path: `${OUT_DIR}/edit-small-medium-${width}-${theme}.png`, clip: { x: tab.x - 4, y: tab.y - 16, width: tab.width + 8, height: (big.y - tab.y) * 0.5 } });
+      await page.screenshot({ path: test.info().outputPath(`edit-small-medium-${width}-${theme}.png`), clip: { x: tab.x - 4, y: tab.y - 16, width: tab.width + 8, height: (big.y - tab.y) * 0.5 } });
     }
-    await page.screenshot({ path: `${OUT_DIR}/edit-${width}-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(`edit-${width}-${theme}.png`), fullPage: true });
     // Hovered: the pencil on a Medium pinned note and on a Medium taped note, close up.
     for (const k of ['M-pin-push', 'M-tape-top', 'S-pin-push', 'M-tape-topc']) {
       await node(page, f.id(k)).hover();
       const b = await node(page, f.id(k)).boundingBox();
-      if (b) await page.screenshot({ path: `${OUT_DIR}/hover-${k}-${width}-${theme}.png`, clip: { x: b.x - 16, y: b.y - 16, width: b.width + 32, height: b.height + 24 } });
+      if (b) await page.screenshot({ path: test.info().outputPath(`hover-${k}-${width}-${theme}.png`), clip: { x: b.x - 16, y: b.y - 16, width: b.width + 32, height: b.height + 24 } });
     }
     expect(errors).toEqual([]);
   });
@@ -234,12 +233,12 @@ for (const theme of ['dark', 'light'] as const) {
     // Its text still all shows (no More…).
     await expect(n.locator('[data-testid="note-more"]')).toHaveCount(0);
     const b = await n.boundingBox();
-    if (b) await page.screenshot({ path: `${OUT_DIR}/sample-home-${theme}.png`, clip: { x: 0, y: Math.max(0, b.y - 220), width: 1280, height: b.height + 240 } });
+    if (b) await page.screenshot({ path: test.info().outputPath(`sample-home-${theme}.png`), clip: { x: 0, y: Math.max(0, b.y - 220), width: 1280, height: b.height + 240 } });
     await page.locator('[aria-label="Enter edit mode"]').click();
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
     await n.hover();
     const e = await measure(page, true);
     expect.soft(e.problems, `Sample Home ${theme}, edit mode`).toEqual([]);
-    if (b) await page.screenshot({ path: `${OUT_DIR}/sample-home-edit-${theme}.png`, clip: { x: 0, y: Math.max(0, b.y - 220), width: 1280, height: b.height + 240 } });
+    if (b) await page.screenshot({ path: test.info().outputPath(`sample-home-edit-${theme}.png`), clip: { x: 0, y: Math.max(0, b.y - 220), width: 1280, height: b.height + 240 } });
   });
 }

@@ -4,9 +4,8 @@ import type { Item as WireItem, Note } from '../../../frontend/src/lib/generated
 
 // Task 133: the tape on a taped note keeps its edge visible on pale paper. Taped notes (top, top corners, all
 // corners) on white, yellow, grey, dark and the theme's own paper, in both themes: each tape's edge line, laid over
-// the paper, reaches 3:1 with it. Screenshots go to design/feedback/task-133/.
+// the paper, reaches 3:1 with it. Screenshots go to each test's folder under test-results.
 
-const OUT_DIR = '../../design/feedback/task-133';
 const PAPERS: [string, string | undefined][] = [['white', '#ffffff'], ['yellow', '#fff3a3'], ['grey', '#808080'], ['dark', '#1a1a1a'], ['theme', undefined]];
 const TAPES: Note['tape'][] = ['top', 'top-corners', 'corners'];
 const made: string[] = [];
@@ -67,6 +66,6 @@ for (const theme of ['light', 'dark'] as const) {
     });
     expect(low.n).toBeGreaterThan(10);
     expect(low.out).toEqual([]);
-    await page.screenshot({ path: `${OUT_DIR}/tape-${theme}.png`, clip: { x: 0, y: 40, width: 1280, height: 640 } });
+    await page.screenshot({ path: test.info().outputPath(`tape-${theme}.png`), clip: { x: 0, y: 40, width: 1280, height: 640 } });
   });
 }

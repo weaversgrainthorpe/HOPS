@@ -261,7 +261,7 @@ test('a note whose text does not fit says so: it fades out, and More… shows al
 // Task 110 (owner BN2), Task 120, Task 134 (inside the corner): in edit mode a note's tick box sits in the same place on every
 // shape, with or without an icon, at every size and wide: a Rounded note's, inside its top-left corner (within
 // 2 px, measured from the tile's outer box). Its edit handle too. Screenshots of every shape with the tick showing go
-// to design/feedback/task-110/.
+// to each test's folder under test-results.
 const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
 
 async function importShapes(page: Page, context: BrowserContext) {
@@ -326,6 +326,6 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(n.locator(':scope > [data-tick-box]')).toHaveAttribute('aria-checked', 'true');
     }
     await page.mouse.move(5, 5);
-    await page.screenshot({ path: `../../design/feedback/task-110/note-ticks-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(`note-ticks-${theme}.png`), fullPage: true });
   });
 }
