@@ -1,6 +1,6 @@
 import type { ItemSize, TreeConfig, TileKind, NoteFold, NotePin, NotePinAt, NoteShape, NoteTail, NoteTape, PinMetal } from './layout';
 import type { BackgroundFit, TextColorMode, TransitionName } from '$lib/generated/lists';
-import type { Link, Note, Script, Notice, NoticeLine } from '$lib/generated/wire';
+import type { Link, Note, Script, Notice } from '$lib/generated/wire';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -46,6 +46,4 @@ export type ServerNotice = Omit<Notice, 'level'> & {
    *  said (review 3.6c list fixes, M8). */
   linesGroupUnknown?: number;
 };
-/** One line of a notice's list (Go: store.NoticeLine, generated). */
-export type ServerNoticeLine = NoticeLine;
 export type { TileItem, TileKind } from './views';

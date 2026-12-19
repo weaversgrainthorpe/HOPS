@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
 	usageSummary,
-	usageShort,
 	usageTitle,
 	shownIconName,
 	usePlace,
@@ -50,25 +49,6 @@ describe('icon and background categories that show an icon (Task 82)', () => {
 		expect(usageSummary(uses)).toBe('Used by 1 tile, 1 icon category and 2 background categories on Home');
 		expect(usePlace(use('icon-category', 'Pets', ''))).toBe('Icon category "Pets" in Settings › Icons');
 		expect(usePlace(use('background-category', 'Holidays', ''))).toBe('Background category "Holidays" in Settings › Backgrounds');
-	});
-});
-
-describe('usageShort', () => {
-	it('names up to two dashboards in full', () => {
-		expect(usageShort([use('tile', 'a', 'Home'), use('tile', 'b', 'Media')])).toBe('Used by 2 tiles on Home, Media');
-		expect(usageShort([])).toBe('Not used');
-	});
-	it('with more, names the first and says how many more', () => {
-		const u = [use('tile', 'a', 'Weavers'), use('tile', 'b', 'Media'), use('folder', 'f', 'Lab'), use('tile', 'c', 'Weavers')];
-		expect(usageShort(u)).toBe('Used by 3 tiles and 1 folder on Weavers and 2 more');
-		expect(usageTitle(u).split('\n')).toHaveLength(4);
-	});
-	it('a dashboard name with " on " in it is kept whole', () => {
-		const u = [use('tile', 'a', 'Lights on Fire'), use('tile', 'b', 'Media'), use('tile', 'c', 'Lab')];
-		expect(usageShort(u)).toBe('Used by 3 tiles on Lights on Fire and 2 more');
-		expect(usageShort([use('tile', 'a', 'Home'), use('tile', 'b', 'Lights on Fire'), use('folder', 'c', 'Lab')])).toBe(
-			'Used by 2 tiles and 1 folder on Home and 2 more'
-		);
 	});
 });
 

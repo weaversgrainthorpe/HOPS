@@ -47,13 +47,6 @@ export const NO_CATEGORY = '__none__';
 /** What the option says (the count is added by the list). */
 export const NO_CATEGORY_LABEL = 'No category';
 
-/** Does an icon or picture in category `own` (undefined or '' = none) pass the Category list's `selected` ('' = any)? */
-export function inCategory(selected: string, own: string | undefined): boolean {
-	if (!selected) return true;
-	if (selected === NO_CATEGORY) return !own;
-	return own === selected;
-}
-
 /**
  * The Category list's built-in groups (Settings › Icons and the icon picker): "Brands" (Task 150),
  * every Simple Icons icon and every Font Awesome Brands icon (fa6-brands); and "Symbols" (Task 153),
@@ -97,24 +90,9 @@ export function builtInGroupLabel(id: string, categories: readonly { name: strin
 	return clash ? g.clashLabel : g.label;
 }
 
-/** The built-in groups as Category list options, named for a list that also holds `categories`. */
-export function builtInGroupOptions(categories: readonly { name: string }[]): { id: string; name: string }[] {
-	return BUILT_IN_GROUPS.map((g) => ({ id: g.id, name: builtInGroupLabel(g.id, categories) }));
-}
-
 /** A Category list value's name (a real category, No category, Brands or Symbols), for "Nothing matches … in X". */
 export function filterCategoryName(id: string, categories: readonly { id: string; name: string }[]): string {
 	if (id === NO_CATEGORY) return NO_CATEGORY_LABEL;
 	if (isBuiltInGroup(id)) return builtInGroupLabel(id, categories);
 	return categories.find((c) => c.id === id)?.name ?? id;
-}
-
-/**
- * A Category list value as it reads in "Nothing matches "zz" in …" (shared/EmptyState): a category's
- * name, Brands, Symbols, or "icons with no category" (never the reserved value, never "in No category").
- */
-export function categoryPhrase(id: string, categories: readonly { id: string; name: string }[]): string {
-	if (!id) return '';
-	if (id === NO_CATEGORY) return 'icons with no category';
-	return filterCategoryName(id, categories);
 }

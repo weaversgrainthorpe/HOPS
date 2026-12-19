@@ -1,5 +1,5 @@
 {
-  "_comment": "THE rule for a web address parameter that carries a secret (logbuf.IsSensitiveParam, Task 166). The page's copy (frontend/src/lib/utils/urlSecrets.ts) must have the same lists and give the same answer for every case; both sides test against this file.",
+  "_comment": "THE rule for a web address parameter that carries a secret (logbuf.IsSensitiveParam, Task 166). Every case gives the answer written here.",
   "parts": ["password", "passwd", "passphrase", "secret", "token", "cookie", "authorization", "csrf", "apikey", "credential", "privatekey", "bearer", "jwt"],
   "suffixes": ["session", "sessionid", "sessionkey"],
   "words": ["pass", "pwd"],

@@ -14,7 +14,6 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/dbcheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/iconsets"
-	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -34,7 +33,6 @@ func Generate() (map[string]string, error) {
 		"lib/generated/layout.ts":               layout,
 		"lib/generated/backgrounds.ts":          backgrounds,
 		"lib/generated/settings.ts":             settingDefinitions,
-		"lib/generated/secrets.ts":              secrets,
 		"lib/generated/limits.ts":               limits,
 		"lib/generated/wire.ts":                 wire,
 		"test/generated/discoveryCategories.ts": discoveryCategories,
@@ -385,36 +383,6 @@ func settingDefinitions(f *file) error {
 	f.line("};")
 	if worded != len(choices) {
 		return fmt.Errorf("store.PageChoiceWords has words for %d settings, %d of them in settings.Definitions", len(choices), worded)
-	}
-	return nil
-}
-
-func secrets(f *file) error {
-	f.line("//")
-	f.line("// The lists of THE rule for a web address's parameter that carries a secret (Go: logbuf.IsSensitiveParam).")
-	f.line("// The rule itself is two copies with one shared case file (decision 16):")
-	f.line("// backend/internal/logbuf/testdata/sensitive_params.json.")
-	params := make([]string, 0, len(logbuf.SensitiveParams))
-	for p := range logbuf.SensitiveParams {
-		params = append(params, p)
-	}
-	sort.Strings(params)
-	for _, c := range []struct {
-		goName, doc, constName string
-		values                 []string
-	}{
-		{"logbuf.SensitiveParts", "Matched anywhere in the name, lower-cased with everything but letters and digits removed.", "SENSITIVE_PARTS", logbuf.SensitiveParts},
-		{"logbuf.SensitiveSuffixes", "Matched at the end of that name.", "SENSITIVE_SUFFIXES", logbuf.SensitiveSuffixes},
-		{"logbuf.SensitiveWords", "Matched as one whole word of the name (split at punctuation and camelCase).", "SENSITIVE_WORDS", logbuf.SensitiveWords},
-		{"logbuf.SensitiveParams", "Whole parameter names, ignoring case (in alphabetical order).", "SENSITIVE_PARAMS", params},
-		{"logbuf.SensitiveLastWords", "A name whose last word is one of these.", "SENSITIVE_LAST_WORDS", logbuf.SensitiveLastWords},
-	} {
-		if len(c.values) == 0 {
-			return fmt.Errorf("%s is empty", c.goName)
-		}
-		f.line("")
-		f.line("/** %s (Go: %s) */", c.doc, c.goName)
-		f.line("export const %s: readonly string[] = %s;", c.constName, js(c.values))
 	}
 	return nil
 }

@@ -57,11 +57,6 @@ export function uploadNeedsCare(u: FileCheckAnswer): boolean {
 /** A "From your file" scan: a check of the addresses in one file, not a network scan (the latest scan's `source`). */
 export const isFileScan = (s: { source?: string } | null | undefined): boolean => s?.source === 'file';
 
-/** What the latest scan's Addresses show: "From your file" for a file check, else the ranges it scanned. */
-export function scanAddresses(s: { source: string; ranges?: string }): string {
-	return isFileScan(s) ? 'From your file' : (s.ranges ?? '');
-}
-
 /** A file check's row: the address as your file wrote it (with its path), else the link HOPS found. */
 export function fileRowAddress(r: Pick<ShownResult, 'fileAddress' | 'url'>): string {
 	return r.fileAddress || r.url;

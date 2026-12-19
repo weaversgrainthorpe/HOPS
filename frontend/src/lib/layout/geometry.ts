@@ -33,9 +33,6 @@ export {
  * converts on import: 2, the open-folder minimum counts the tab allowance; 3, 48 columns and five sizes, every
  * layout-2 position and span doubled.
  */
-/** Cells a Medium item spans each way. */
-export const MEDIUM_CELLS = SIZE_SPANS.medium;
-
 /** Each size's name as the UI shows it. */
 export const SIZE_LABELS: Record<ItemSize, string> = {
   small: 'Small', smallplus: 'Small+', medium: 'Medium', mediumplus: 'Medium+', large: 'Large'

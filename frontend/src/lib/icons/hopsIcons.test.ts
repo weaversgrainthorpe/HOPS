@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { render, waitFor } from '@testing-library/svelte';
-import { FA_PREFIXES, HOPS_ICON_PREFIXES, isFontAwesome, hopsIconsUrl, loadHopsIcons, hopsIconsLoader, failedIcons } from './hopsIcons';
+import { FA_PREFIXES, HOPS_ICON_PREFIXES, hopsIconsUrl, loadHopsIcons, hopsIconsLoader, failedIcons } from './hopsIcons';
 import ColoredIcon from '$lib/components/ColoredIcon.svelte';
 import './offline-bundle';
 import { ICON_NAME_SETS } from '$lib/generated/lists';
@@ -13,9 +13,6 @@ describe('the built-in icon sets (built in, sent by HOPS)', () => {
 		expect([...HOPS_ICON_PREFIXES]).toEqual(['mdi', 'simple-icons', 'fa6-solid', 'fa6-regular', 'fa6-brands', 'iconoir']);
 		// One list: the sets HOPS sends are the sets an icon name may come from (the server's iconsets.Prefixes).
 		expect([...HOPS_ICON_PREFIXES]).toEqual([...ICON_NAME_SETS]);
-		expect(isFontAwesome('fa6-brands:github')).toBe(true);
-		expect(isFontAwesome('mdi:server')).toBe(false);
-		expect(isFontAwesome('fa6-solid')).toBe(false);
 	});
 
 	it('asks HOPS (never the internet) for the icons, in batches, and merges the answers', async () => {

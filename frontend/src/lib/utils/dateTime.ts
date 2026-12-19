@@ -334,11 +334,6 @@ export function noteServerClock(serverMs: number, browserMs: number = Date.now()
 	if (moved) turnMinute();
 }
 
-/** Whether HOPS has said its time to this page yet: a "now" shown as HOPS's (the Time zone row) needs it. */
-export function hopsClockKnown(): boolean {
-	return serverClockKnown;
-}
-
 /** Test hook: forget HOPS's clock (as a page that has heard nothing from HOPS yet). */
 export function forgetServerClock(): void {
 	serverAhead = 0;

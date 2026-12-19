@@ -13,7 +13,6 @@ import { downloadName } from '$lib/utils/download';
 import { UPLOADS_PLACE, BACKGROUND_UPLOADS_PLACE } from '$lib/icons/iconManage';
 
 /** The page, for links and words. */
-export const REMOVED_PICTURES_PLACE = 'Settings › Database › Removed pictures';
 export const REMOVED_PICTURES_HREF = '/settings/database/removed-pictures';
 
 /**

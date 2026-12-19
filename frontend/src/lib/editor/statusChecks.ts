@@ -18,14 +18,6 @@ import { UNTITLED } from '$lib/utils/untitled';
 export type CheckSource = 'global' | 'dashboard' | 'tab' | 'folder' | 'tile';
 export type GateLevel = 'global' | 'dashboard' | 'tab' | 'folder';
 
-export interface Resolution {
-  on: boolean;
-  /** Checked: "tile". Not checked: "tile" (the tile is Off) or the outermost Disabled gate. */
-  source: CheckSource;
-  /** The deciding level's id; "" for the global setting. */
-  sourceId: string;
-}
-
 /** The two gates above every tab: the global setting and the dashboard's own. */
 export interface DashboardBase {
   dashboardId: string;

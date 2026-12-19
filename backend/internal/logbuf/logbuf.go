@@ -311,10 +311,8 @@ var SensitiveLastWords = []string{"key", "auth", "sig"}
 
 // IsSensitiveParam is THE rule for a web address's parameter that carries a
 // secret (Task 166, tenet 12): the log scrubber, an import's strip, every
-// masked address and the stored-keys notice all use it. Twin of the browser's
-// isSensitiveParam (frontend/src/lib/utils/urlSecrets.ts), whose lists are
-// generated from the ones here; shared cases:
-// backend/internal/logbuf/testdata/sensitive_params.json. It is IsSensitiveKey (any name holding
+// masked address and the stored-keys notice all use it. Its cases:
+// testdata/sensitive_params.json. It is IsSensitiveKey (any name holding
 // token, password, passwd, secret, apikey, jwt, credential, …; the words pass
 // and pwd), the names in SensitiveParams, or a name ending in the word key,
 // auth or sig. Matching ignores case and punctuation.

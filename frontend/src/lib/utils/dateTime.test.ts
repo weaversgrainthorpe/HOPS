@@ -36,7 +36,6 @@ import {
 	formatTimeInZone,
 	formatTimeAtOffset,
 	monthDayAtOffset,
-	hopsClockKnown,
 	hopsMinute,
 	noteServerClock,
 	forgetServerClock,
@@ -362,12 +361,6 @@ describe("another zone's time (the Time zone row and its map)", () => {
 	it("a moment's day (MM-DD) at an offset from UTC: the map's summer-time dates' form", () => {
 		expect(monthDayAtOffset(Date.parse('2026-03-04T23:30:00Z'), 60)).toBe('03-05');
 		expect(monthDayAtOffset(Date.parse('2026-03-04T23:30:00Z'), -60)).toBe('03-04');
-	});
-	it("HOPS's clock is unknown until an answer from HOPS has said its time", () => {
-		forgetServerClock();
-		expect(hopsClockKnown()).toBe(false);
-		noteServerClock(Date.parse(AT), Date.parse(AT) - 5000);
-		expect(hopsClockKnown()).toBe(true);
 	});
 	describe("the minute's turn, by HOPS's clock", () => {
 		beforeEach(() => vi.useFakeTimers());

@@ -133,16 +133,6 @@ export function usageSummary(uses: readonly IconUse[]): string {
 	return `Used by ${usageCounts(uses)}${dashboards.length ? ` on ${dashboards.join(', ')}` : ''}`;
 }
 
-/**
- * The one-line form for a row: usageSummary, but with more than two dashboards only the first is
- * named, "Used by 7 tiles on Weavers and 2 more" (the full list goes in usageTitle).
- */
-export function usageShort(uses: readonly IconUse[]): string {
-	const dashboards = usageDashboards(uses);
-	if (dashboards.length <= 2) return usageSummary(uses);
-	return `Used by ${usageCounts(uses)} on ${dashboards[0]} and ${dashboards.length - 1} more`;
-}
-
 export function usageTitle(uses: readonly IconUse[]): string {
 	return uses.map(usePlace).join('\n');
 }

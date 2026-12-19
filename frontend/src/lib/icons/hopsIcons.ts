@@ -29,13 +29,7 @@ export const FA_PREFIXES = ['fa6-solid', 'fa6-regular', 'fa6-brands'] as const;
 /** Every set HOPS sends, in the order the icon lists show them. */
 export const HOPS_ICON_PREFIXES = ['mdi', 'simple-icons', ...FA_PREFIXES, 'iconoir'] as const;
 
-const FA = new Set<string>(FA_PREFIXES);
 
-/** Whether an Iconify name ("fa6-brands:github") is a built-in Font Awesome icon's. */
-export function isFontAwesome(name: string): boolean {
-	const colon = name.indexOf(':');
-	return colon > 0 && FA.has(name.slice(0, colon));
-}
 
 /** The address HOPS answers for these icons of one set. */
 export function hopsIconsUrl(prefix: string, names: readonly string[]): string {
