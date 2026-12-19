@@ -8,7 +8,6 @@ useDefault = true
 description = "Paths that are never scanned"
 paths = [
   '''(^|/)tests/prerelease/hopsexport/''',  # local private folder (never committed): never scanned or printed
-  '''(^|/)design/feedback/''',               # local private folder (never committed)
   '''(^|/)node_modules/''',
   '''(^|/)data/''',                          # runtime data dirs
   '''(^|/)\.git/''',
