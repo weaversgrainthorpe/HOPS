@@ -7,1066 +7,581 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.2.0] - Unreleased — Run scripts from a tile, tick many at once, and folders that open where they are
 
-3.2 lets a tile run a script on one of your computers, with no SSH keys or
-passwords kept in HOPS; lets you tick several tiles, folders and tabs and
-act on them at once; opens a folder inside a folder where it sits; adds
-5 tile sizes on a finer grid; and makes every list, dialog, icon and
-background picker and message in HOPS look and read the same.
+3.2 lets a tile run a script on one of your computers, lets you tick many
+tiles, folders and tabs and act on them in one step, and opens a folder
+inside a folder where it sits. Icons, backgrounds, lists, dialogs and
+messages work the same way everywhere, and every picture is kept in HOPS.
+
+### What's new
+
+- **SSH script tiles:** click a tile to run a script on another computer
+  and watch what it prints. HOPS keeps no SSH keys. [More](#ssh-script-tiles)
+- **Tick many at once:** delete, move, copy, resize or make a folder of
+  many tiles, folders or tabs in one step, with one **Undo**. [More](#tick-many-at-once)
+- **5 sizes on a finer grid, and notes with shapes** (speech bubble, sticky
+  note, pinned note and more). [More](#folders-and-sizes)
+- **Sites from a file:** Discovery checks every site in your bookmarks or
+  your proxy's settings, ready to add as tiles. [More](#discovery)
+- **Search every dashboard** for tabs, folders and tiles. [More](#search-and-lists)
+- **Admin only dashboards,** seen only by you, signed in;
+  **one time zone, picked on a map,** so every screen shows the same clock;
+  **Restart HOPS**, **Listen on**, **Port** and a syslog server in Settings;
+  and **Check now** for a newer HOPS. [More](#dashboards-editing-and-settings)
+- **Check database** (Settings › Database) says what is wrong with your
+  saved data, where, and what to do. [More](#backups-and-the-upgrades-report)
+- **A new Sample** to explore. [More](#dashboards-editing-and-settings)
+
+### What's better
+
+- **Folders open where they sit** and keep the size you gave them; what
+  doesn't fit goes on the next page. [More](#folders-and-sizes)
+- **One way to choose an icon or a background,** and all 16,900+ built-in
+  icons, Iconoir's now included, work with no internet. [More](#icons-and-backgrounds)
+- **Discovery recognises more, quicker,** and keeps your latest scan.
+  [More](#discovery)
+- **Status checks say why** a tile is down, and a tile can have its own
+  rules. [More](#status-checks)
+- **Backups:** one number to set, pins to keep the ones you want, a sixth
+  of the room, each one checked. [More](#backups-and-the-upgrades-report)
+- **Exports carry their pictures,** and an import says what to look at
+  first; **only one browser edits a dashboard at a time**; **phones show
+  your dashboards** at your sizes. [More](#dashboards-editing-and-settings)
+- **The same look and words everywhere,** a smaller download (62 MB, not
+  91 MB), [security fixes](#security) and [other fixes](#fixed).
+  [More](#the-same-everywhere)
+
+### What's gone
+
+- **Past scans** and *Since previous*: HOPS keeps your latest scan; **Re-scan**
+  shows what is there now.
+- **Use as folder colour:** set the folder's **Colour** instead.
+- **Settings HOPS kept but never showed** (such as a note's pin once it is
+  no longer a pinned note): **Save** leaves them out and says so.
+- **Keeping backups by age:** set **Number of backups kept**, and pin any
+  backup you want to keep.
+- **Browsers remembering folders:** each folder starts as its **Starts**
+  setting says, in every browser.
+- **Editing and Settings on a phone,** or in a window under 720 px wide:
+  use a tablet or computer.
+- **The offline copy in a signed-in browser,** so it holds nothing private.
+- **Icons from sets HOPS doesn't include:** they show the plain icon;
+  choose another on Settings › Icons.
+- **Scans guessing names under your home domain:** use Sites from a file.
+- **Detectors matching only a site's icon:** a detector of yours that did
+  is skipped until you add another rule.
+- **The picker's *Recently used*** (use **Search**), **the Dashboard order
+  page** (Settings › Dashboards orders them), and **Ctrl+]** and **Ctrl+[**
+  (nothing overlaps now).
+- **3 server addresses** scripts may call, and the old form for saving a
+  dashboard. [More](#for-scripts-that-call-hopss-server-addresses)
 
 ### Upgrading
 
-- **Automatic.** Install 3.2 over 3.0 or 3.1 (or 2.x) with the same data
-  folder and start it. Your dashboards move to the finer grid by themselves.
-  A folder whose text colour your old HOPS kept but never showed may look
-  different: HOPS 3.2 shows that colour, and the report names each such
-  folder and where to check it. Importing an older export lists them the
-  same way. A pinned copy is taken first (*Before the upgrade
-  to 3.2.0* on Settings › Backups), and going back to 3.1 is a restore of it
-  (see the [Installation & Deployment Guide](DEPLOY.md#upgrading-from-30-or-31)).
-- **Everyone is signed out once,** so sign-ins kept in older backups can't
-  be used.
-- **If your old data had no admin account HOPS could keep,** the upgrade
-  makes one, as a fresh install does: sign in with the password `admin`, and
-  HOPS asks you to choose your own straight away. The report says so. A
-  second user name an older HOPS had isn't kept: HOPS has one admin, and the
-  report says whose password signs in.
-- **Each picture is kept once.** Icons or backgrounds of yours that were the
-  same picture become one, used everywhere the others were. The report names
-  each place; nothing you see changes.
-- **An old folder colour background becomes the folder's own colour,** under
-  **Colour** in the folder dialog, by the upgrade and by an import of an
-  older file. A folder that also had a colour of its own keeps that one, and
-  the old background is removed. The report names each folder.
-- **Settings your old HOPS kept but never showed are removed:** a value
-  another of your choices hid, such as the pin of a note that isn't a pinned
-  note, or a tile's status check settings while its status check was off.
-  The report names each one; nothing you see changes.
-- **The backups your older HOPS made lose your old admin password and
-  sign-ins.** The upgrade removes them from the older version's own backups
-  in the backups folder, so no backup can be used to sign in; everything
-  else in them is kept, and the report says so. One it couldn't clean is
-  named in the report, with how to delete it.
-- **Going back to an older version needs no other program.** `hops reset-password`
-  now also works on data an older version left (2.2.1, 3.0 or 3.1, such as
-  the copy put back to go back): it gives a temporary password and the user
-  name that version asks for, and changes nothing else, so that version
-  opens it (see the [Installation & Deployment Guide](DEPLOY.md#rolling-back-from-32-to-310)).
-- **Your earlier Discovery scans are cleared,** because HOPS 3.2 keeps only
-  your latest scan or file check. Your detectors, and the tiles you added
-  from scans, are unchanged, and the upgrade's report says so. To see
-  what's on your network again, click **New scan** on Settings › Discovery.
-- **Everything the upgrade did is in one report,** one notice dismissed
-  once. It says how many things you may want to look at (*HOPS upgraded
-  your data to 3.2.0 (…): 4 things to look at.*), or that there is nothing
-  for you to do; click **Show the report** to see each thing, those first,
-  under *You may want to look at*, and the rest under *Nothing to do*: each
-  change, the dashboards it added, and any picture it couldn't keep.
-  **Download** saves the report as a text file, and HOPS also writes it to
-  the `reports` folder of its data folder
-  (`hops-upgrade-report-<date>-<time>.txt`), which the notice names. Restoring
-  a backup gives one report the same way (`hops-restore-report-…`), with
-  everything the restore did. Each line says
-  where (your dashboard and tab, or the Settings page), what happened to your
-  things, and exactly where to click to change it, or *Nothing to do*.
-  Settings still at an older default follow HOPS's new one (each listed, old
-  value and new); settings you had changed yourself are kept, and one line
-  says so. A detector of yours with its own picture keeps it, in your
-  uploaded icons.
-- **While HOPS upgrades, or applies a restore, as it starts,** a browser
-  sees *HOPS is updating* and how long it has been updating, instead of a
-  page that can't connect. It reloads by itself and opens HOPS once it is
-  ready. A page waiting for HOPS to restart waits as long as HOPS says it is
-  updating, and says so with how long so far. If that page couldn't read
-  HOPS's saved port, a notice says which port it answered on, and whether a
-  browser on HOPS's own port found nothing there meanwhile.
-- **A 3.2 export can't be imported into 3.0 or 3.1.** They don't know its
-  form, so they say *Could not detect the file format. Supported: HOPS,
-  Homer, Dashy, Heimdall.* and change nothing. Import it into HOPS 3.2 or
-  later.
-- **An export carries what its dashboards use.** It is a JSON file with the
-  dashboards and the icons and backgrounds of yours they use, with their
-  categories, so they keep their names and categories in another HOPS.
-- **An import's result says each thing once, by how much it matters.** It
-  says what kind of file it was and what it did with each dashboard, then
-  lists the rest under *Check these*, *You may want to look at* and *Nothing
-  to do*, the headings the upgrade's list uses. Settings HOPS doesn't know,
-  which the import doesn't keep (each named with its place, such as *"foo" (tab "Home",
-  tile "Plex")*), HOPS 2 settings that
-  change nothing you see, and what a Homer, Dashy or Heimdall file had that
-  HOPS has no place for and that needs nothing from you no longer turn the
-  result amber. Every line about another dashboard's file says what to do
-  next, or *Nothing to do*. Before you import, each dashboard's row says
-  what it will be called and where, and why. A dashboard put at another
-  address because its own was taken says where, beside its name, and each
-  picture that
-  couldn't be added is its own line, saying which tiles, folders, tabs or
-  dashboards used it, what they show now and what to do; one that nothing
-  you imported shows is under *Nothing to do*. Before you import, *What it
-  will leave out* also names the pictures the dashboards use that HOPS can't
-  add, and says when the file's pictures can't be read.
-- **A dashboard or tab name longer than 200 characters,** the most HOPS
-  now allows, is kept whole by the upgrade and by an import of an older
-  file, and listed with where to shorten it. Until it is shortened, the
-  editor's **Save** and **Move or copy to…** refuse a change to that
-  dashboard, name the dashboard or tab, and say where to change its name.
-- The upgrade clears a few settings left over from HOPS 2 that nothing uses
-  any more; nothing you see changes.
-- **Backups keep one number.** The 3 backup settings become one,
-  **Number of backups kept**: what your old install actually kept, its
-  *Always keep the newest* (10 unless you changed it), no more than its
-  *Never keep more than*. Keeping by age (*Also keep every backup newer
-  than*) has gone, and the upgrade's list says so when it was on. Backups
-  you made, added or that HOPS took before an upgrade, a restore or a
-  factory reset start pinned and don't count. The
-  first clean-up waits a day, so you can change the number first; until
-  then the upgrade's list says until when, and how many backups that aren't
-  pinned it would delete.
-- **Older backups still work.** Backups made by 3.1 and older (plain `.db`
-  files) are listed, restored, downloaded and checked as before, and their
-  files are never changed. For each one that has a record of its pictures
-  (3.1 kept one), the upgrade notes which version of each icon and
-  background it used, so restoring it brings those back; for one without,
-  the upgrade's list of changes says so. One HOPS can't read is listed as
-  damaged, and the upgrade's list of changes says so too. Restoring one
-  converts it to the form HOPS uses now, asks for a new admin password, as
-  every restore does, and never uses the password inside it. Such a backup
-  doesn't hold the backgrounds list, so after restoring it Settings ›
-  Backgrounds keeps today's list, with any background its dashboards use
-  added in the Uploads category, and the restore's report says so.
-- **Service logs carry UTC.** Lines in HOPS's own service log (journalctl,
-  docker logs) and in the HOPS helper's helper.log carry UTC, marked with a
-  *Z*, where they were in the computer's own time zone.
-- **Backup names now carry UTC,** marked with a *Z*
-  (`hops-backup-2026-11-25_04-20-57Z_startup.db.gz`). Older backups keep their
-  names, in the old server's clock, and work as before: nothing is lost.
-- **Downloaded files are named in the HOPS time zone,** as the screen shows
-  times: `hops-log-2026-11-22-054400.txt`, and a downloaded backup carries
-  the time it was made, to the second, as its row shows it
-  (`hops-backup-2026-12-05-062311.zip`).
-- For scripts that call HOPS's server addresses directly: dashboards are
-  read and saved in a new form. `GET /api/config` and
-  `GET /api/config/dashboard/{id}` give them with `format: 1`, and
-  `PUT /api/dashboards/{id}` takes one back as `{format: 1, dashboard,
-  revision}`, with `dashboard` and `revision` as
-  `GET /api/config/dashboard/{id}` gives them. A save in 3.1's form
-  (`{schema: 3, dashboard, revision}`) is refused (409) and changes nothing:
-  read the dashboard again and send it back in the new form.
-  backend/README.md describes each address.
+- **Automatic.** Install 3.2 over 2.x, 3.0 or 3.1 with the same data folder
+  and start it. Your dashboards look as they did.
+- **A pinned backup comes first,** *Before the upgrade to 3.2.0* on
+  Settings › Backups. To go back, restore it into your old version, as the
+  [Installation & Deployment Guide](DEPLOY.md#rolling-back-from-32-to-310)
+  shows. Changes made in 3.2 aren't carried back.
+- **Everyone is signed out once.** Older backups lose their old admin
+  password and sign-ins.
+- **One report lists everything the upgrade did,** with what to look at
+  first and where to click; most lines need nothing from you. Worth a look:
+  folder colours your old HOPS kept but never showed, now shown; folders
+  made bigger so a folder can open inside them; pictures at other sites'
+  addresses that couldn't be copied in; dashboard and tab names over 200
+  characters, to shorten; your earlier scans, cleared; and **Number of backups kept**, set
+  from your old settings (the first clean-up waits a day).
+- **A 3.2 export can't be imported into 3.0 or 3.1.** If you might go back,
+  export from your old version first.
 
-### Highlights
+The [User Guide](USER_GUIDE.md#upgrading-from-30-or-31) lists every change
+the upgrade makes, and [the upgrade's report](#backups-and-the-upgrades-report)
+says more.
 
-- **Run scripts from a tile.** Click an SSH script tile to restart a
-  service, pull new images or check a disk on another computer, and watch
-  what the script prints.
-- **Tick many at once.** Tick tiles, folders or tabs and delete, move,
-  resize or make a folder of them in one step, with one **Undo**.
-- **Folders that open where they sit,** keep the size you gave them, and
-  page what doesn't fit. **Fit to contents** makes a folder on a tab just
-  big enough.
-- **5 sizes**, from Small to Large, on a finer grid.
-- **A new Sample** to explore: a calm Home tab of well-known sites, then tabs
-  that show what HOPS can do, and a small Admin only dashboard. An upgrade
-  adds them once, beside your own dashboards.
-- **One way to choose an icon or a background.** One icon editor, one list for icons and
-  one for backgrounds, **From address** for both, and your own categories.
-- **All 16,900+ built-in icons now work with no internet.** Every Material
-  Design and Simple Icons icon is now built into HOPS, like the Dashboard
-  Icons and Font Awesome, so every icon shows on a network with no internet
-  and HOPS never fetches an icon from anywhere else.
-- **Iconoir is built in,** all 1,671 of its icons, beside Material Design,
-  Simple Icons and Font Awesome: choose them by name (`iconoir:internet`) or
-  in **Settings › Icons**, listed by Iconoir's own categories. An Iconoir icon
-  you chose in an older HOPS (which fetched it from the internet) is kept when
-  you upgrade, and now comes from HOPS itself.
-- **Discovery recognises more,** by patterns and certificate names, can
-  check every site listed in a file (your bookmarks, for example, internet
-  sites included), and you can edit a result before adding it.
-- **Admin only dashboards,** seen only by you, signed in, and **phones that
-  show your dashboards only.**
-- **Only one browser edits a dashboard at a time,** so nobody overwrites
-  anyone.
-- **Listen on** and **Port** are checked before they're saved, and **Restart
-  HOPS** is in Settings.
-- **Search every dashboard**, and every list says *Found n of m*.
-- **A newer HOPS, when you ask.** About HOPS › **Check now** asks GitHub
-  only when you click it. HOPS never checks by itself.
-- **One time zone for everyone.** Every date and time HOPS shows is in one
-  HOPS time zone, whichever phone or computer you look on, so a wall display,
-  your phone and your laptop all show the same clock. HOPS takes it from the
-  computer it runs on, and asks you to choose one if that computer is set to
-  UTC or HOPS can't read it: **Settings › Global settings › Time zone**.
-- **Pick your time zone on a world map:** in **Settings › Global settings ›
-  Time zone**, click your time zone on the map (or its hour along the
-  bottom); in a narrow window, choose its hour in the drop-down. Tick
-  **Change the clock for summer time** under it if your clocks change, then
-  click Save. The row says the hour (*UTC+1*) rather than a
-  city's name, and HOPS keeps a real place's summer-time rules behind it.
-  The row also says HOPS's time now in that zone (*UTC+1 · 14:02 now*).
-  Point at an hour on the map to see the time there now.
-  Where places on one hour change their clocks on different dates, a line
-  under the tick box says so: click your own area on the map to get yours.
-  The map is built into HOPS and works with no internet.
+### Details
 
-### SSH script tiles
+#### SSH script tiles
 
-- **Run a script on another computer from a tile.** A new tile type,
-  **SSH script**, runs a script on one of your computers when you click it
-  and shows what it prints, live. HOPS never holds an SSH key or a
-  password. See [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) in the
-  User Guide, with example scripts.
-- **One line to set up a computer.** **Settings › HOPS helpers › Add a
+See [SSH script tiles](USER_GUIDE.md#ssh-script-tiles) in the User Guide,
+with example scripts.
+
+- **One line sets up a computer.** **Settings › HOPS helpers › Add a
   computer** gives a line to paste on that computer (Linux, Windows or
   macOS). It installs the small **HOPS helper**, which starts with the
   computer, runs with nobody signed in and connects out to HOPS, so nothing
   on the computer listens on the network.
 - **The folder is the list.** Every script in the computer's **HOPS
   actions** folder (`~/HOPS actions` on Linux and macOS, `Documents\HOPS
-  actions` on Windows) can be picked in the tile dialog. Scripts run as the
+  actions` on Windows) can be picked in the tile dialog, and runs as the
   account that ran the line. A first install adds 4 harmless examples to
-  try at once: *example-say-hello*, *example-system-info*,
-  *example-slow-count* and *example-fails*. An update never puts back one
-  you deleted.
+  try; an update never puts back one you deleted.
 - **The tile's settings:** **Computer**, **Script**, **When it's clicked**
-  (*Run straight away*, or ask first), **Show what the script prints**,
-  **Stop it after** a number of minutes or hours, and **Who can run it**.
-- **Safe by default.** A new script tile starts on **Only people signed in
-  to HOPS**; choose **Anyone who can see this dashboard** to let anyone who
-  can open HOPS run it without signing in. A duplicate, a copy and a HOPS
-  import keep the tile's setting, and a tile that doesn't say counts as
-  signed-in only.
-- **The run window** shows the output line by line with a timer and
-  **Stop**, error lines marked, and a clear end: *Finished*, *Failed: the
-  script ended with error code N*, *Stopped by you*, *Stopped after its time
-  limit*, or why the end wasn't seen. Stop and the time limit end the whole
-  script, including programs it started. The window keeps the last 2,000
-  lines and says how much it trimmed; HOPS keeps 1 MB of each run for
-  anyone who opens it later.
-- **The tile shows its run:** a ring round its edge while it runs, a tick
-  when it finishes, and a shake and a red edge when it fails (the red edge
-  stays until the next run). Its dot shows whether its computer is
-  connected, and changes within about 30 seconds without a reload.
-- **Settings › HOPS helpers** shows each computer's state, system, helper
-  version, account and folder, and its scripts (and the files it skips,
-  with why). The scripts are asked from the computer itself, here and in
-  the tile's **Script** list, and say when it answered (*as of …*); a
-  computer HOPS can't reach says so, with what to do, never an old list.
-  Rename or remove a computer, and copy lines to **update** the helper,
-  **move** it when HOPS's address changes, or **uninstall** it (the HOPS
-  actions folder is kept). A computer that tiles use can't be removed:
-  **Remove from HOPS** names those tiles, each with **Locate**, so you can
-  move them to another computer or delete them first. A computer added
-  twice under one name is flagged on the older one.
-- **Good to know:**
-  - Scripts are their author's responsibility: HOPS only runs them and
-    shows what they print.
-  - On Windows the installing account must be an administrator, and
-    scripts can't use that account's network-share passwords.
-  - If the helper restarts during a run (an update, a reboot), the script
-    ends with it.
-  - On a Mac, keep the HOPS actions folder (and what scripts touch) out of
-    Desktop, Documents, Downloads, iCloud Drive and other disks, or give the
-    helper Full Disk Access. The install warns about such a folder.
-  - On plain `http://` the install line and the helper's link to HOPS
-    aren't encrypted, and every line says so: use `https://`, or a network
-    you trust.
+  (run straight away, or ask first), **Show what the script prints**,
+  **Stop it after**, and **Who can run it**.
+- **Only people signed in can run a new script tile.** Under **Who can run
+  it** in the tile's dialog, a new tile starts on **Only people signed in to
+  HOPS**. To let anyone who can open the dashboard run it without signing
+  in, choose **Anyone who can see this dashboard**. Duplicating, copying or
+  importing a tile keeps its choice; an imported tile whose file doesn't
+  say starts on **Only people signed in to HOPS**.
+- **The run window** shows the output line by line with a timer, **Stop**
+  and a clear end (finished, failed with its error code, stopped by you or
+  by its time limit). Stopping ends the whole script, including programs it
+  started. It shows the last 2,000 lines; HOPS keeps 1 MB of each run.
+- **The tile shows its run:** a ring while it runs, a tick when it
+  finishes, a shake and a red edge when it fails. Its dot shows whether its
+  computer is connected, within about 30 seconds.
+- **Settings › HOPS helpers** shows each computer, its helper and its
+  scripts, asked from the computer itself (*as of …*); one HOPS can't reach
+  says so, never an old list. It gives the lines to update, move or
+  uninstall the helper. A computer that tiles use can't be removed until
+  you move or delete them: **Remove from HOPS** names them, each with
+  **Locate**.
+- **Good to know:** scripts are their author's responsibility. On Windows
+  the installing account must be an administrator. A helper restart ends a
+  running script. On a Mac, keep the HOPS actions folder out of Desktop,
+  Documents, Downloads and iCloud Drive, or give the helper Full Disk
+  Access. On plain `http://` the install line and the helper's link aren't
+  encrypted: use `https://`, or a network you trust.
 
-### Tick many at once
+#### Tick many at once
 
-- **Tick boxes.** Point at a tile, note or folder in edit mode and a round
-  tick box appears just inside its top-left corner, the same place on every one; on a
-  touch screen they are always there. Once
-  you tick one, all of them show. A plain click still selects just one, as
-  before. **Tick** in a right-click menu ticks without Ctrl-click.
-- **One editing bar, at the bottom.** Every editing control is in the one
-  bar floating at the bottom of the screen. While something is ticked, a
-  row above its usual buttons says how many and what (*3 ticked: 2 tiles
-  and Services (and the 2 tiles in it)*) and offers
-  **Cut**, **Copy**, **Paste**, **Move or copy to…**, **Make a folder**,
-  **Size ▾**, **Status checks ▾**, **Fit to contents** (with a folder
-  ticked), **Delete** and **Untick all (Esc)**. The top of the dashboard
-  stays clear, nothing moves when the row appears, and its menus open
-  upward.
-- **Delete once.** One question names what goes, and one **Undo** brings
-  it all back, ticked again, ready for your next action. Every bar action,
-  and every group drop, is one **Undo** step.
+See [The ticked row](USER_GUIDE.md#the-ticked-row) in the User Guide.
+
+- **Tick boxes.** In edit mode, point at a tile, note or folder and a round
+  tick box appears at its top-left corner (on a touch screen they are always
+  there); once one is ticked, all show. A plain click still selects one.
+- **One editing bar, at the bottom.** While something is ticked, a row
+  above its buttons says how many and what, and offers **Cut**, **Copy**,
+  **Paste**, **Move or copy to…**, **Make a folder**, **Size ▾**, **Status
+  checks ▾**, **Delete** and **Untick all (Esc)**. Nothing on the dashboard
+  moves when it appears.
+- **Delete once:** one question names what goes, and one **Undo** brings it
+  all back, ticked again. Every bar action and every group drop is one
+  **Undo** step.
 - **Select everything on …** (a tab's right-click menu) and **Select
-  everything in …** (a folder's) tick everything directly inside it, and say
-  how many of them aren't on screen.
-- **Size ▾** and **Status checks ▾** act on every ticked tile, including the
-  tiles inside a ticked folder, and say what they skipped and why.
-- **Make a folder** puts the ticked tiles and folders in a new folder where
-  the first of them was.
+  everything in …** (a folder's) tick everything directly inside it.
+- **Size ▾** and **Status checks ▾** act on every ticked tile, those inside
+  a ticked folder too, and say what they skipped and why.
 - **Move or copy to…** sends them to the end of a tab, on this dashboard or
-  another one. After a move to another dashboard, **Undo** brings them back
-  while nothing has changed on either dashboard since; otherwise HOPS says
-  why and changes nothing.
-- **Drag them together.** Drag any ticked tile or folder and the rest come
-  too. Hold them on a tile to make a folder with that tile first.
-- **Tick several tabs** and **Move or copy to…** another dashboard,
-  **Duplicate** or **Delete** them together; **Select all tabs** ticks the
-  rest.
-- **Delete several dashboards at once.** On Settings › Dashboards, tick
-  them and click **Delete 3 dashboards**. One question names them, and they
-  are deleted together or not at all.
-- **Only what you tick shows a tick,** so the ticks you see always match
-  the count. A ticked folder carries everything inside it, which shows no
-  tick of its own while the folder is ticked.
-- **Good to know:** a ticked folder carries everything inside it. Switching
-  tab clears the ticks, so an action only acts on what you can see. Holding
-  **Ctrl** to copy works for a group drop, but not to make a folder.
-- **Known limit:** on the narrowest screens, the smallest folders can't fit
-  3 or more warnings in their title bar while editing.
+  another; **Undo** brings a move back while neither dashboard has changed
+  since.
+- **Drag them together**, or hold them on a tile to make a folder with that
+  tile first.
+- **Tabs:** tick several and **Move or copy to…**, **Duplicate** or
+  **Delete** them together. **Dashboards:** tick them on Settings ›
+  Dashboards and delete them together, or not at all.
+- **Good to know:** a ticked folder carries everything inside it, which
+  shows no tick of its own. Switching tab clears the ticks. On the narrowest
+  screens, the smallest folders can't fit 3 or more warnings in their title
+  bar while editing.
 
-### Folders and sizes
+#### Folders and sizes
 
-- **A folder inside a folder opens where it sits,** among the other tiles,
-  with its own title bar, so you never lose your place. Click an open
-  folder's name to close it. One folder is open at a time inside each
-  folder.
-- **Folders keep the size you gave them.** Opening a folder inside one
-  never makes it bigger or moves what is around it, on any screen; what
-  doesn't fit goes on the next page. To show more at once, make the folder
-  bigger.
-- **Tiles are the same size at every level.** A tile inside 3 folders
-  is as big as the same tile on the tab.
-- **Every folder pages, at any depth,** with one navigator (« ‹ 1 2 3 › »).
-  On the narrowest phones a very deep folder says *More tiles: minimise a
-  folder above to page this one*.
-- **5 sizes on one slider:** Small, Small+, Medium, Medium+ and Large,
-  for tiles and for the contents of folders. Folders can be placed and
-  resized in smaller steps, so they line up more closely.
-- **Fit to contents** (a folder's right-click menu, or the bar) makes an
-  open folder on a tab just big enough for what's in it (a folder inside a
-  folder already takes the size of its contents). Each contents size has a
-  smallest folder; dragging below it stops there and says why in plain
-  words.
-- **The most a folder inside a folder shows:** 4 × 3 tiles by default, then
-  it pages. In edit mode, drag the handles on its edge to change it.
-- **Each tile at its own size, or all the same.** A folder's dialog has
-  **When open, its tiles are**: *Each at its own size* or *All the same
-  size*. Folders from 3.1 stay all the same size, so they look as before.
-- **Closed folders look like what's inside:** a 2 × 2 or 3 × 3 preview of
-  small tiles and folders, or **A folder icon**.
-- **Size for new tiles and folders** (Edit dashboard › Settings).
+See [Folders inside folders](USER_GUIDE.md#folders-inside-folders) and
+[Size and pages](USER_GUIDE.md#size-and-pages) in the User Guide.
+
+- **A folder inside a folder opens where it sits,** with its own title bar;
+  click its name to close it. One is open at a time inside each folder.
+- **Folders keep the size you gave them,** on any screen, and every folder
+  pages at any depth (« ‹ 1 2 3 › »). To show more at once, make the folder
+  bigger. A folder inside a folder shows up to 4 × 3 tiles by default; drag
+  its edge in edit mode to change it.
+- **Tiles are the same size at every level.** A folder's dialog chooses
+  whether its tiles are each at their own size or all the same size;
+  folders from 3.1 stay all the same, so they look as before.
+- **5 sizes on one slider,** Small, Small+, Medium, Medium+ and Large, for
+  tiles and folders' contents. Folders move and resize in smaller steps.
+  **Size for new tiles and folders** is in Edit dashboard › Settings.
+- **Fit to contents** (a folder's right-click menu, or the editing bar with
+  the folder ticked) makes an open folder on a tab just big enough. Each
+  contents size has a smallest folder: dragging stops there and says why.
+- **A folder that holds folders needs a little more room,** so a folder
+  inside it can open with its title bar.
+- **Closed folders** show a 2 × 2 or 3 × 3 preview of what's inside, or
+  **A folder icon**.
 - **Dragging:** hold a tile over a closed folder to open it and drop the
-  tile exactly where you want it, at any depth; hold over a folder's ›
-  arrow to turn its page. Tiles and folders moved aside go directly below,
-  and a folder never refuses a drop for lack of room.
-- **Wide notes, and notes with shapes.** In edit mode, drag a note's right
-  edge to make it wider, up to the whole row; its height follows its text.
-  A note's dialog has a **Look**: *Rounded*, *Speech bubble*, *Thought
-  bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*.
-  A pinned note can have a push pin, a round pin or a flat pin in any
-  colour, or a brass or silver thumbtack; a taped note's tape can go across
-  the top, the top corners or all 4 corners. You can also choose which
-  side a bubble's tail or bubbles are on, where a pin goes (at the left or
-  right, the note can droop from it), and which corner of a sticky note is
-  folded.
-  The Sample shows them on its Home and Look tabs.
+  tile where you want, at any depth; hold over a folder's › to turn its
+  page. A folder never refuses a drop for lack of room.
+- **Notes:** drag a note's right edge to make it wider, up to the whole
+  row. A note's **Look** can be *Rounded*, *Speech bubble*, *Thought
+  bubble*, *Sticky note*, *Pinned note* (push pin, round pin, flat pin, or a
+  brass or silver thumbtack), *Taped note* or *Index card*. A note can have
+  an icon. See [Note tiles](USER_GUIDE.md#note-tiles).
 - **Take everything out, then delete folder** on a folder's right-click
   menu, in one **Undo** step.
-- **A folder that holds folders needs a little more room,** so any folder
-  inside it can open with its title bar. On upgrade, such folders that were
-  smaller are made bigger once, and a notice lists them.
-- **Edit mode shows what viewers see,** with the same places and pages, and
-  nothing moves when you start or stop editing.
-- **Phones keep your sizes:** your tiles at their sizes in fewer columns,
-  instead of one long column.
-- A folder's tab shows its whole name while there is room.
-- **Folders start the same for everyone.** Each folder starts open or
-  minimised as its **Starts** setting says, in every browser. Opening or
-  minimising one while you look lasts only for that visit, and edit mode
-  shows the saved state. Browsers no longer remember folders on their own.
+- **Folders start the same for everyone,** as their **Starts** setting
+  says. Opening or minimising one while you look lasts only for that visit.
+- **Edit mode shows what viewers see,** in the same places and pages.
 
-### Status checks
+#### Status checks
 
-- **A tile's own rules.** Each tile can have its own **Wait for an answer
-  for**, which answers count as up, and text the page must contain (under
-  **Status check** in its dialog).
-- **A failed check says why, in plain words,** for example *Offline: no
-  answer in 10 s*.
-- **Status words only say what happened.** A tile whose address HOPS
-  doesn't check says *Not checked*, and a site that kept redirecting, sent
-  HOPS somewhere it doesn't check, or stopped partway says so, signed in
-  or not, instead of *couldn't connect*.
-- **Blocked status checks** also lists tiles that have their own rules.
-- **A failing tile is still checked at least once an hour** (or at its own
-  interval, if that is longer).
-- Status dots give names more room, and Small and Small+ tiles get a
-  smaller dot.
+See [Status checks](USER_GUIDE.md#status-checks) and [Dead links and
+duplicates](USER_GUIDE.md#dead-links-and-duplicates) in the User Guide.
+
+- **A tile's own rules** (under **Status check** in its dialog): how long
+  to wait, which answers count as up, and text the page must contain.
+  **Blocked status checks** lists those tiles too.
+- **A failed check says why** (*Offline: no answer in 10 s*), and a tile
+  HOPS doesn't check says *Not checked*.
+- **A failing tile is still checked at least once an hour,** or at its own
+  interval if that is longer.
 - **Check all links now** (Settings › Dashboards › Dead links) tests every
-  link tile once (SSH tiles by connecting to their port), whatever its
-  status-check settings, lists the ones that didn't answer and why, and
-  **Turn on status checks** turns them on for the ones you tick. The
-  summary says what wasn't tested. Its last results stay until the next
-  check or a restart, compared with your dashboards as they are now, and
-  you can filter and sort them.
-- **Report rows you can act on.** Rows on Dead links, Duplicates, Check all
-  links and Blocked status checks have **Locate**, **Edit…**, **Open
-  address** and **Delete**, and the row updates without running the report
-  again. **Duplicates** shows what a merge keeps.
+  link tile once, whatever its status check settings, lists the ones that
+  didn't answer and why, and **Turn on status checks** turns them on for the
+  ones you tick.
+- **Report rows you can act on:** Dead links, Duplicates, Check all links
+  and Blocked status checks have **Locate**, **Edit…**, **Open address** and
+  **Delete**. **Duplicates** shows what a merge keeps.
 
-### Icons and backgrounds
+#### Icons and backgrounds
 
-- **One icon editor.** Every icon (tiles, folders, tabs and detectors) is
-  chosen in the same editor. Its **Browse** list is
-  **Settings › Icons** itself, so the same search finds the same icons,
-  Material Design, Simple Icons, Font Awesome and Iconoir included, and every one of
-  them works with no internet.
-- **From address** adds an icon or a background by its web address. HOPS
-  keeps its own copy, so it still shows if the website changes or goes
-  away. An icon or background that arrives as a web address on another
-  site (an import, a restored backup, or older data when HOPS is updated)
-  is copied into HOPS **once**, as that data arrives (an imported Homer
-  logo, a Dashy or Heimdall icon, an older tile's icon go into **Uploads
-  in Settings › Icons**, backgrounds into **Uploads in Settings › Backgrounds**). If the address is one of
-  the Dashboard Icons that come with HOPS, HOPS uses its own copy. One HOPS
-  couldn't copy, or whose copy is damaged, is removed (an icon shows HOPS's plain icon, a background
-  what's behind it), and HOPS never tries again by itself. After an update
-  or a restore, its report names each one and each place that used it, and
-  says its old address is on the new **Settings › Database › Removed
-  pictures**. After an import, its result says so; when the admin next signs
-  in, wherever that is, a short message says so with **Open the list**, and
-  a notice in Settings says how many were copied and removed, with a link to
-  that page. The page lists each removed picture's old address, why, and
-  where it was used, with **Download text**, **Download CSV** and
-  **Delete**. A save never keeps a picture at another site's address. An icon name must
-  come from a set HOPS includes (Material Design, Simple Icons, Font
-  Awesome, Iconoir). An icon from any other set, which an older HOPS fetched
-  from the internet, now shows its plain icon, and the upgrade's report names each
-  one.
-- **An import never keeps a password or key from an address.** A tile's
-  address, or a picture's, from a Homer, Dashy, Heimdall or HOPS file loses
-  any `user:password@` and any part that carries a key or token (such as
-  `?apikey=` or `?token=`). The import's result lists each tile and picture
-  this happened to, so you can add it back by hand if an app needs it.
-- **Settings › Backgrounds**, a new page for your backgrounds:
-  upload, rename, move between categories and delete them. Under each
-  background, every dashboard, tab and folder that uses it is listed, with
-  **Locate** and **Edit…** (saved straight to that dashboard, without edit
-  mode), each on its own small used-by row. The background picker is this
-  same list.
-- **One list of icons, one of backgrounds.** Settings › Icons, Settings ›
-  Backgrounds and both pickers show your own pictures and the built-in ones
-  in one list, with **Search**, **Source** (All icons or All backgrounds,
-  Yours, All built-in or one set), **Category** (one list; with Material
-  Design or Font Awesome as Source it shows that set's own categories),
-  **Sort by** (with **Best match** while you
-  search), each row marked as yours or *Built-in · its set*, and
-  **Manage categories** on the page; every place that uses an icon, on its own small
-  used-by row with **Locate** and, for a tile, **Edit…**; and a bigger icon when you point at, Tab to or
-  tap one.
-- **The Edit icon window has Cancel and Save,** so you can try icons and
-  back out. An upload goes straight into the **Uploads** category, as the
-  line under **Upload** says.
-- **Every category can have its own icon (optional):** icon, background
-  and Discovery categories alike, with **No icon** as for a tile. The icon
-  categories (Settings › Icons), background categories (Settings ›
-  Backgrounds) and Discovery categories (Settings › Discovery › Detectors)
-  share one **Add a category** form (type a name, then **Add category**) and one **Edit…**
-  dialog with **Name** and **Icon**, which opens straight after you add a
-  category so you can choose an icon, or leave it with none; **Edit…** replaces *Rename…*. The 3 lists are separate from each
-  other, and detectors and scan results share the Discovery
-  categories. A Discovery category's icon shows on scan results and on the
-  folder Add to dashboard makes.
-- **Every upload goes into Uploads:** on **Settings › Icons**, **Settings ›
-  Backgrounds** and in both pickers, **Upload** and **From address** always
-  put the icon or background in its **Uploads** category, as the line under
-  **Upload** says. To move one to
-  another category, click its **Edit…**. You add, change and delete
-  categories on the 2 Settings pages.
-- **One Manage categories button:** at the top of **Settings › Icons**,
-  **Settings › Backgrounds** and **Settings › Discovery › Detectors**, it
-  opens one dialog to add, edit and delete that page's categories (the
-  built-in ones are listed too); the **Manage categories** link in the
-  pickers opens it straight away.
-- **Deleting an icon or a background in use** names every place first, each with
-  **Locate**, and says what they will show instead; for an icon that
-  includes the categories and detectors that show it.
-  Edit mode marks any place whose icon or background is missing.
-- **The name and icon are suggested from the Address.** Type a link tile's
-  address (`https://` is added for you) and HOPS suggests a name and an
-  icon: a known app's, a built-in icon for a well-known public site, or the
-  page's own icon (saved into **Discovered** when you make the tile), and
-  the page's title as the name. It never replaces what you typed, and always
-  says what it did. If HOPS couldn't get or read the site's icon, it says
-  so.
+See [Icons](USER_GUIDE.md#icons) and [Settings ›
+Backgrounds](USER_GUIDE.md#settings--backgrounds) in the User Guide.
+
+- **One icon editor** for tiles, folders, tabs and detectors, whose
+  **Browse** list is **Settings › Icons** itself. It has **Cancel** and
+  **Save**, so you can try icons and back out.
+- **One list of icons, one of backgrounds:** your own and the built-in ones
+  together, with **Search**, **Source**, **Category** and **Sort by**, and
+  every place that uses each one, with **Locate**. The pickers are the same
+  lists.
+- **Settings › Backgrounds** is a new page to upload, rename, sort into
+  categories and delete your backgrounds.
+- **Your own categories,** each with an optional icon, for icons,
+  backgrounds and Discovery alike, under one **Manage categories** button on
+  each page. **Edit…** replaces *Rename…*.
+- **Upload** and **From address** put a new icon or background in
+  **Uploads**. HOPS keeps its own copy, so it still shows if the website
+  changes or goes away, and a picture HOPS already has isn't added twice.
+- **Every picture is inside HOPS.** An icon or background at another site's
+  address, arriving by an import or a restore, is copied in once. One HOPS
+  can't copy is removed: an icon shows the plain icon, a background what's
+  behind it. **Settings › Database › Removed pictures** lists each, where it
+  was used, and its old address, and a notice says how many were copied and
+  removed. An icon name must come from a set HOPS
+  includes: Material Design, Simple Icons, Font Awesome or Iconoir (all
+  1,671 of its icons, new), with the Dashboard Icons.
+- **An import never keeps a password or key from an address:** a tile's or
+  picture's address loses any `user:password@` and any key or token, and
+  the import's result lists each one so you can add it back by hand.
+- **Deleting an icon or background in use** names every place first, and
+  says what they will show instead. Edit mode marks any place whose icon or
+  background is missing.
+- **The name and icon are suggested from the Address** of a new link tile:
+  a known app's icon, a built-in one for a well-known site, or the page's
+  own. It never replaces what you typed.
 - **Built-in icons use their light or dark version** to suit what's behind
-  them: a dark logo on a dark tile shows its light version, on tiles,
-  folders, tabs, the pickers and scan results. The icon you chose is kept.
-- **No icon:** a link or SSH tile can be text only. **A note can have an
-  icon.**
-- **Categories renamed:** the background category *Uploaded* is now
-  **Uploads**, as on Settings › Icons, and *Found on your network* is now
-  **Discovered** (unless you had renamed them). A category of yours with
-  the same name as a built-in one, or as another of yours in the same list,
-  gets its release's number added (*Other apps 3.1*), or *(HOPS 2)* when
-  it came from HOPS 2, and the upgrade's list says so.
-- **Every uploaded icon is in your icons.** Icons that earlier versions
-  didn't list are added to **Uploads** when HOPS starts, named after the
-  tile that uses them (*Uploaded icon* when no tile does), and the tile
-  dialog names the icon (*Uploaded icon: Plex*).
-- **Folder and tab colours work like a tile's,** with text and icon opacity
-  and **No icon**.
+  them. A link or SSH tile can have **No icon**.
+- **Folder and tab colours work like a tile's,** with text and icon opacity.
+- **Categories renamed:** *Uploaded* is now **Uploads**, and *Found on your
+  network* is now **Discovered**, unless you had renamed them. A category of
+  yours with a name a built-in one has gets its release's number added
+  (*Other apps 3.1*).
+- **Every uploaded icon is in your icons:** ones earlier versions didn't
+  list are added to **Uploads**, named after the tile that uses them.
 
-### Discovery
+#### Discovery
 
-- **Your latest scan, on Settings › Discovery.** The page shows your latest
-  scan or file check itself, with its results, while it runs and after. It
-  is kept until you start another or click **Clear** (beside **New scan**;
-  it asks first), so you can start a scan now and pick from it later.
-  **Re-scan** and **Edit & re-scan** sit beside the scan's line. A result
-  whose address, as HOPS found it, is a tile's is marked **Added** and isn't
-  added twice. A bookmark to an older scan's page opens Settings › Discovery.
-- **Sites from a file.** Already have a list of your sites? Upload or paste
-  your bookmarks, your reverse proxy's or DNS server's settings, nmap
-  results or any text with addresses on the new **Settings › Discovery ›
-  Sites from a file** page, which lists what you can use. A file you choose
-  shows its start, greyed out, so you can see it is the right one; then
-  click **Check file**. HOPS checks every address in it, on your home
-  network or on the internet: it opens each page to read its name and
-  copies its icon into HOPS, and the results show on Settings › Discovery,
-  ready to add as tiles. Each address that answers with a page is a result
-  of its own, even several on one site; addresses that open the same page
-  (one sends visitors to the other, or both to the same place) share one
-  result, and the others are listed as the same page. It checks up to 1,000
-  addresses from one file, and lists the rest as not checked. A file can be as big as **Largest import
-  file** (Settings › Global settings › Uploads, 50 MB unless you changed
-  it). An internet site is followed through up to 3 redirects, never into
-  your home network, and its security certificate is checked: one that
-  isn't valid is listed by its address, with nothing used from its page,
-  and says so. From a bookmarks file (or a Windows .url favourite) HOPS
-  reads only each bookmark's address, never its name, folder or notes; a
-  bookmark that isn't a website, such as one that runs a script, is listed
-  once under **Not checked**, with why. A name that doesn't exist and a
-  name HOPS got no answer about are told apart, each with what to do.
-  Words that only look like a site's name aren't read: a setting's name
-  (such as `server.port`), a name a hosts file or an ad-block list blocks,
-  a file's name, or a container image's registry. An address on a port
-  that is never a web page (such as `nas.lan:22`) isn't checked: the note
-  counts it, and says to write it with `http://` in front if it is a web
-  page. Nor are the DNS
-  servers a DNS server asks, or a DHCP pool's first and last address; from
-  Pi-hole's settings file only its local DNS records and DHCP hosts are
-  read. A site nginx serves itself on a port of its own is checked at that
-  port. An address that means the computer the file was written on (such
-  as `127.0.0.1`, `localhost` or `host.docker.internal`) is never opened,
-  and a site turned off in your proxy's settings isn't checked: each is
-  listed under **Not checked**, with why. An address your file has more
-  than once is treated as one, and each copy is listed with what happened
-  to the first.
-  HOPS never keeps the file. A note says how many
-  addresses your file had and where they went, naming only the groups that
-  have some; when none became a result, it says so first, and why. Each
-  group opens to show its addresses, with why.
-- **Your domain, on New scan.** If you also reach your sites by name
-  through your own domain (through a reverse proxy, for example), type it in
-  **Your domain** on **Settings › Discovery › New scan**, such as
-  `example.com`. For each machine the scan finds that has a name, HOPS tries
-  `https://<its name>.<your domain>/`, and links the machine's row by that
-  name only when it answers with the same app as the machine's address;
-  otherwise the row keeps the address. A short line under the row's address
-  says which, and **Use the address instead** switches it back. The next New
-  scan starts with the domain your last scan used.
-- **Patterns in detectors.** Detectors can match page text, titles and
-  headers by pattern, so a renamed page still matches. Pi-hole is the first
-  built-in to use this. A pattern that can't work is refused when you save,
-  with the reason.
-- **Certificate names.** A detector can match the name on a service's
-  certificate.
-- **Edit… on a result** opens the tile dialog, with all of a tile's
-  settings, before you add it, and **Add *n* to dashboard** replaces
-  *Promote*. When the site has its own icon and you choose another, **Use
-  the page's own icon** puts it back. Each category's tiles go in a folder
-  named after it.
-- **Your own Discovery categories,** with **Manage categories** on Settings ›
-  Discovery › Detectors. Deleting one that is in use first asks where its detectors
-  and results go.
-- **Customised built-ins aren't left behind.** If a release changes a
-  built-in detector you customised, HOPS flags it, with **Compare**, **Keep
-  mine** and **Reset to built-in**.
-- A scan says *Checking 254 addresses…* and, in plain words, what it may
-  have missed; it uses the icon a page names, and never uses a placeholder
-  title such as *Loading..* as a name. Scans are quicker on big networks.
-- **Only things you can open.** Discovery lists only web pages and sign-in
-  pages, from a scan or from your file. An address that answers with
-  anything else (an error, data such as JSON, or not as a web page at all)
-  isn't listed. The scan's results say how many, and **Settings › Discovery ›
-  Diagnostics** shows each one under **Not listed**, with why.
-- **Scans check your router's page.** A Light or Thorough scan finds the
-  gateway of the computer it runs on (such as `192.168.1.1`) and tries the
-  ports routers use, 80 and 443 first, even when it is outside the range you
-  scan. Its
-  rows say *Your router (this computer's gateway)*, and Diagnostics says
-  which ports answered, or why none did. In Docker, the gateway is the
-  Docker host, and HOPS says so.
-- **No router missed because its firewall stays silent.** A scan asks only
-  the ports that answered, so a firewall that never replies on closed ports
-  no longer uses up the time HOPS gives each machine. A machine that still
-  takes too long is never dropped: its pages that answered are listed, every
-  other open port is under **Not listed** in Diagnostics with why, and the
-  scan's results say that HOPS ran out of time on some addresses. A page
-  that sends visitors to the same machine on another port (such as `http`
-  to `https://192.168.1.10`) now says so, not "another address".
-- **Slow machines are checked in time.** HOPS checks a few apps on each
-  machine at a time, asks each page once, and stops asking a port that has
-  stopped answering, so a NAS or a mesh router that answers slowly no longer
-  runs out of time. It no longer waits for the rest of a "page not found"
-  answer it doesn't need, which some NAS boxes keep open for seconds. If one
-  still does, the scan's results name it, with a
-  link to Diagnostics › **Ran out of time or stopped answering**.
-  **Clear** is off while a scan runs: cancel it first, then clear it.
-  **Cancel scan** now works on a scan that is still starting, and a scan HOPS
-  had stopped working on is marked as failed, so it never shows as running
-  for ever.
-- **Discovery recognises HOPS and PiGallery2,** on any port, and
-  **Immich** by its own answer. A site behind a sign-in or error page is named after its host,
-  never after the error (such as *401 Authorization Required*).
-- **Unknown sites say their port.** A site HOPS can't name from its page is
-  named after its machine and port, such as *home_assistant (port 1880)* or
-  *192.168.1.11 (port 8000)*, so it no longer reads as if it were that app. A
-  real page title still wins. The tile dialog's address lookup does the same.
-- **TP-Link switches are no longer mistaken for Deco mesh nodes.** A TP-Link
-  switch's sign-in page is named *TP-Link switch*; a page that only mentions
-  TP-Link in its footer is named like any other unknown site.
-- **OPNsense is recognised on any port.** An OPNsense sign-in page on a port
-  such as 8443 is named *OPNsense* (Network), not just an unknown site.
-- **Open sits inside the Tile address box on scan results.** The small open
-  icon at the right end of the box opens the address in a new tab (a copy icon
-  stands there for addresses a browser can't open), instead of a button below.
-- **No more "This site's icon couldn't be read."** on scan results and in
-  Diagnostics. A site with no icon is normal: its row shows a plain
-  placeholder that says "This site has no icon" when you point at it.
+See [Network Discovery](USER_GUIDE.md#network-discovery) in the User Guide.
 
-### Search and lists
+- **Your latest scan is on Settings › Discovery,** with its results, while
+  it runs and after, until you start another or click **Clear**. **Re-scan**
+  and **Edit & re-scan** sit beside it; **Clear** waits until a running
+  scan is cancelled. A result that is already a tile is marked **Added**.
+  Scan labels and the comparison with the scan before (**New or changed**,
+  **All**, **Gone**) have gone with the list of past scans, and a bookmark to
+  an old scan's page opens Settings › Discovery.
+- **Sites from a file** (Settings › Discovery › Sites from a file): upload
+  or paste your bookmarks, your reverse proxy's or DNS server's settings,
+  nmap results or any text with addresses. HOPS opens each page, on your
+  network or the internet, for its name and icon, up to 1,000 addresses a
+  file, and says where every address went and why. It never keeps the file.
+  See [Sites from a file](USER_GUIDE.md#sites-from-a-file).
+- **Your domain** on New scan: for each machine found with a name, HOPS
+  tries that name under your domain, and uses it when it opens the same
+  app. Scans no longer guess app names under your domain: it made them much
+  slower and found almost nothing an address scan doesn't.
+- **Detectors can match by pattern and by certificate name,** so a renamed
+  page still matches. A detector of yours that matched only by the site's
+  icon says so on Settings › Discovery › Detectors, and scans skip it until
+  you add another rule. A built-in detector you customised that a release
+  changes is flagged, with **Compare**, **Keep mine** and **Reset to
+  built-in**.
+- **Edit… on a result** opens the tile dialog before you add it; **Add *n*
+  to dashboard** replaces *Promote*, and **Use the page's own icon** puts
+  the site's icon back. Each category's tiles go in a folder named after it.
+- **Only things you can open** are listed. The rest is under **Not listed**
+  in **Settings › Discovery › Diagnostics**, with why.
+- **Scans find more, sooner:** your router's page (this computer's
+  gateway), routers behind a silent firewall, and slow NAS drives and mesh
+  routers. A machine that takes too long is never dropped: what answered is
+  listed, and the results say which ran out of time.
+- **Recognised now:** HOPS, PiGallery2 and OPNsense on any port, Immich by
+  its own answer, and TP-Link switches (no longer taken for Deco mesh
+  nodes). A site behind a sign-in or error page is named after its host,
+  never the error, and one HOPS can't name after its machine and port, such
+  as *192.168.1.11 (port 8000)*.
 
-- **Search finds tabs, folders and tiles on every dashboard,** with a
-  **This dashboard** / **All dashboards** switch and **All**, **Tabs**,
-  **Folders** and **Tiles** chips with counts. A dashboard that couldn't be
-  loaded is named, with its own **Retry**, so a search never looks complete
-  when it isn't. **Locate** shows where each one lives.
-- **Every list works the same way:** a search says **Found n of m** beside
-  it; a long list pages once it holds more than 25, with **Rows per page**
-  (remembered in this browser); a search with no results says *Nothing
-  matches …* with **Clear search** or **Clear filters**; **Tick all** reads
-  **Tick all shown** while the list is narrowed; and a long list of
-  categories is a **Category** drop-down.
+#### Search and lists
 
-### Dashboards, editing and settings
+- **Search finds tabs, folders and tiles on every dashboard** (**This
+  dashboard** / **All dashboards**), with **Locate**. A dashboard that
+  couldn't be loaded is named, with **Retry**, so a search never looks
+  complete when it isn't. See [Search](USER_GUIDE.md#search).
+- **Every list works the same way:** **Found n of m** beside its search;
+  **Rows per page** once it holds more than 25; *Nothing matches …* with
+  **Clear search**; and **Tick all shown** while the list is narrowed.
+
+#### Dashboards, editing and settings
 
 - **Only one browser edits a dashboard at a time.** Another browser is told
-  who has it (*'Lab' is being edited in another browser (Chrome on
-  Windows, since 10:42). Save or discard there first.*). **Take over
-  editing** takes a dashboard left open somewhere, and that browser keeps
-  its unsaved changes. Restore and factory reset are refused, with the
-  reason, while a dashboard is being edited.
-- **Logs for your log tools.** Settings › Logs › **Download JSON**
-  saves the lines as one JSON file, and **Send logs to a syslog server**
-  (Settings › Global settings) sends them to your own syslog server over
-  UDP, TCP or TLS, checking a TLS server's certificate (add your own
-  server's certificate to the list to trust it). It is Off until you save
-  a server and On while one is saved; clearing the server turns it Off.
-  Until a server is saved, the other rows can't be changed, and their
-  names say why.
-  **Send a test line** is a row of its own, just under **Server**: it says
-  whether it worked, and Settings › Logs says how sending is going. Secrets are never sent or saved, including a password
-  or token inside a web address.
-- **Default (…) and Reset to default.** On Settings › Global settings, a
-  setting you have never changed says **Default (…)** beside its name, and
-  gets a better default if a later HOPS has one. A value you save stays
-  yours, even when it is the same number as the default. **Reset to
-  default**, then **Save**, goes back to HOPS's default: nothing is saved
-  for the setting, and it says **Default (…)** again. A setting you have
-  changed or saved says **Changed (default …)** in the same place, so the
-  default is always beside the name; the small print under a row gives only
-  the range.
-- **Restart HOPS** (Settings › Global settings) lists the saved settings it
-  will put in use, restarts, and tells you whether everything you saved is
-  now in use. **Other ways to restart HOPS** gives the command for the way
-  you installed it.
-- **Listen on** (*Every network connection* or *This computer only*) and
-  **Port**: HOPS tries a new port before saving it, refuses one another
-  program is using, and refuses a choice that would lock you out. If it
-  can't use them when it starts, it goes back to the last ones that worked
-  and says so.
-- **Date and time style:** every date and time looks the same way (*18 Nov
-  2026, 14:02*), in the HOPS time zone (Settings › Global settings › Time
-  zone). Times are to the minute, except in Settings › Logs and for backups,
-  which always show their seconds (*18 Nov 2026, 14:02:33*). Choose another for everyone in Settings › Global settings › Look &
-  motion.
-- **Check for a newer HOPS when you ask.** About HOPS › **Check now** asks
-  GitHub (sending nothing about you), says what it found and when, and
-  links to what's new. A dot on ⓘ tells a signed-in admin. It also says when
-  this HOPS is newer than GitHub's latest.
-- **The tabs stay at the top while you scroll,** with the Recently used row
-  (only the tabs on a short screen). Turn it off in Settings › Global
-  settings › Look & motion.
-- **Animations** (Settings › Global settings › Look & motion: On, Always or
-  Off, for everyone): tabs slide in, what changed after Undo glows briefly,
-  tiles fly into folders, a copy pulls away from its original, and **Copy**
-  buttons show a tick. They are slower and smoother, so you can follow what
-  moved.
-- **Dashboard order and Tab order** are lists: move buttons, drag, tick
-  several (**Tick all**) and move them together, **Sort by name**, and one
-  **Save**. Dashboards are ordered on Settings › Dashboards itself. **Tab
-  order** is one dialog, from a dashboard's row in Settings › Dashboards or
-  a tab's right-click menu in edit mode; in edit mode you stay editing and
-  its Save is one step you can Undo.
-- **Duplicate a whole dashboard** from Settings › Dashboards.
-- **A numbered name always fits.** When **Save as a new dashboard**, or
-  **Keep both** in an import, adds a number such as *(2)* to a name near
-  the 200-character limit, HOPS shortens the name's own part so the number
-  fits, as **Duplicate** does.
-- **One Edit dashboard dialog** from Settings › Dashboards and from edit
-  mode.
-- **Add to HOPS** picks where the tile goes in a tree of your dashboards,
-  tabs and folders, and its bookmark has its own page under Settings ›
-  Dashboards.
-- **Export says what it exports.** **Export dashboards** in edit mode and on
-  Settings › Dashboards is the same dialog; it says your unsaved changes
-  aren't included, and why an export failed.
-- **Copies are named one way:** *<name> (Copy)*, then *(Copy 2)*. A move
-  never renames. After **Duplicate** or **Paste**, the page scrolls to the
-  copy and highlights it.
-- **Cut shows what's cut**, dimmed with a dashed edge, and edit mode keeps
-  your place when you turn it on or off.
-- **Global settings, regrouped:** Server, Sign-in & security, Look &
-  motion, Uploads, Editing, Status checks, Discovery, Backups and Advanced.
-  A setting that can be turned off (**Sign out when unused for**, **Leave
-  edit mode after**) is a tick box; your settings don't change. Units sit
-  after the number.
-- **Settings are picked up when you come back to a tab.** A setting saved in
-  another tab or browser shows when you return, with no reload. If HOPS
-  can't be asked at that moment, a note says the page may be out of date.
-- **Phones show your dashboards only.** The top bar has a **☰** menu for
-  text size, theme, Help and About HOPS; Settings, editing and signing in need a
-  tablet or computer, and a phone that was signed in is signed out.
-- **Help and About HOPS for everyone.** People who aren't signed in have
-  **Help** and **About HOPS** in the top bar too. When the top bar runs out
-  of room, a **☰** button holds Help and About, as on a phone, instead of
-  hiding them. Newer versions (the line, **Check now** and the dot) and the
-  data folder stay for the signed-in admin. If About can't reach HOPS, it
-  says so with **Retry**.
-- **Admin only dashboards.** Tick **Admin only** in Edit dashboard ›
+  where it is being edited; **Take over editing** takes it, and the first
+  browser keeps its unsaved changes. See [While a dashboard is being
+  edited](USER_GUIDE.md#while-a-dashboard-is-being-edited).
+- **Admin only dashboards:** tick **Admin only** in Edit dashboard ›
   Settings, and HOPS never shows that dashboard, its tiles or its address
-  to anyone who isn't signed in.
-- **Text size and theme in Settings too,** and **Theme settings** previews
-  each choice as you click it (**Cancel** puts back what you had).
-- **After a restore, Settings › Backups shows what really happened,** and a
-  restore that is still waiting has **Restart HOPS now** beside **Cancel the
-  restore**.
-- **HOPS checks its own database** when it starts and before every backup,
-  and **Check database**, on its own page, **Settings › Database**, runs the
-  full check. A damaged database is never backed up, and no older backup is
-  deleted while it is damaged, so a good backup is always there to restore; a
-  red notice says so and which backup to pick. Each problem in your saved
-  dashboards is listed at its place (dashboard › tab › folder › tile), with
-  **Locate** and **Edit…**, and says what it does and what to do: a tile or
-  folder that overlaps another, for example, stops a change to that
-  dashboard being saved until you move one of them; one that only a restore
-  can put right says which backup to restore. Picture files nothing uses are
-  counted, with **Delete leftover pictures** on Settings › Backups. What
-  Settings › Backups lists for you to look at (a backup with no file, files
-  in the backups folder that aren't in the list, copies of the database HOPS
-  set aside, old files) is said in an information card: worth knowing,
-  never a problem with your database. Files in HOPS's pictures folder that
-  HOPS didn't make, and detectors you kept of a built-in this release
-  doesn't have, are said on the saved-data line, with what to do, if
-  anything. Check database never changes or deletes anything by itself.
-  While **Check database** runs, a bar shows which part it is on,
-  and under every result **What was checked** lists each part (the database
-  file, HOPS's tables, the links between records and your saved data) with
-  its own result and counts, such as how many dashboards, tabs, folders and
-  tiles were checked.
-- **Settings › Backups, made clear.** The page says in a few short lines
-  what a backup holds (your dashboards, tabs, folders and tiles, your icons
-  and backgrounds and their categories, Discovery and its categories, and
-  every Global setting) and what it never holds (the admin password, who is
-  signed in, or the theme, which each browser keeps), when HOPS takes one
-  (when it starts, before each change is saved, and before an upgrade, a
-  restore or a factory reset), and what the down-arrow button (**Download**) gives. Each backup's row
-  shows when it was made, what made it in plain words (*When HOPS started*,
-  *Before a change*, *You made it*, *Added from a file*, *Before a restore*,
-  *Before a factory reset*, *Before the upgrade to 3.2.0*) and its size.
-  Every upgrade backup has that one name; ones made by 3.0 and 3.1 read
-  *Before the upgrade to HOPS 3* (the move from HOPS 2) and *Before the
-  upgrade to 3.2*.
-- **A safety backup before every upgrade.** The first time a newer HOPS
-  release starts on your data (3.2.0 to 3.2.1 or 3.3.0; test builds of the
-  same release don't count), it backs the data up before it changes
-  anything, and pins that backup (*Before the upgrade to* the new release
-  number). One upgrade makes one: when the data also needs converting (from
-  HOPS 2, or a 3.0 or 3.1 layout), this is the backup before the
-  conversion. If it can't be made, a notice says why, nothing is converted,
-  and HOPS tries again each time it starts. Restarting the same release
-  makes none.
-- **Pin a backup to keep it.** "HOPS keeps every backup you pin, plus your
-  newest N others", where N is **Number of backups kept** (100 by default).
-  The pin on the right of each row keeps a backup until you delete it, and a
-  pinned one doesn't count towards the number. A pinned backup says
-  **Pinned** beside its time, and its pin button is filled in. Backups you make or add, and
-  the safety backups before an upgrade, a restore or a factory reset, start
-  pinned. A new backup is always made; **Clean up now** shows only when it
-  would delete something, and says how many deleted pictures go with it.
-- **A backup never holds the admin password.** **Restore** asks for a new
-  one, twice, and the restored HOPS has it from its first moment. A backup
-  added from a file loses any password it held.
-- **Backups take about a sixth of the room:** new ones are stored
-  compressed. To put one back by hand when HOPS can't start,
-  `hops unpack-backup <file>` unpacks it beside itself, as
-  `unpacked-<its name>.db`, which the Backups page doesn't list (see the
-  Installation & Deployment Guide).
-- **Backups carry the backgrounds list** (your backgrounds and their
-  categories), and a restore puts it back.
-- **A restore keeps today's list of backups and their pins,** and the icons
-  and backgrounds you added since the backup: they stay on Settings › Icons
-  and Settings › Backgrounds, in their categories. Ones you deleted since
-  come back. Once HOPS is back, the restore's report names, in an upgrade
-  report's words, each icon or background whose picture was in neither the
-  backup nor HOPS's data folder (it is removed) and each tile, folder, tab and
-  dashboard that used it, by dashboard, tab, folder and tile; it now shows the
-  plain icon, or what's behind it for a background.
-- **A deleted icon's or background's address answers "not found",** as in
-  3.1, although HOPS keeps its file while a backup uses it; a restore that
-  brings it back serves it again.
-- **A restore that fails when HOPS restarts says which backup and which
-  step,** and what to do (Settings › Logs has the technical reason), and HOPS
-  goes on with the data it had. The backup's unpacked copy is listed on
-  Settings › Backups as *Restore that failed kept from …*, with the down-arrow button
-  (**Download**) and the bin button (**Delete**). Restoring a backup an older HOPS made says, while HOPS
-  restarts, that converting it can take a few minutes. A restore goes ahead
-  even when HOPS can't read today's admin name or list of backups, and says
-  so.
-- **Every backup is checked:** right after it is made (one that fails its
-  check isn't kept, and the notice says so), and by **Check database**,
-  whose **What was checked** list now has a fifth line, **Backups**. A
-  damaged backup says so on its row, can't be restored or downloaded, and is
-  never deleted by HOPS.
-- **A download says what it holds:** the backup, and the icons and
-  backgrounds you added that it uses; it also holds any password or key
-  typed into a tile's address, so keep it private.
-- **Add a backup from a file** (on **Settings › Backups**, where *Upload a
-  backup* was) says plainly that it only adds the backup to the list:
-  nothing is restored until you click the circular-arrow button
-  (**Restore**) on its row. The backup it adds
-  is pinned. A file holding the same data as a backup already in the list,
-  whatever its name, is refused, naming that backup, and nothing is added.
-  A `.zip` with a picture missing or broken is added without that picture,
-  and says so; one whose data is missing or damaged is refused.
-- **Nothing in the backups folder is hidden.** A backup file there that
-  isn't in HOPS's list of backups is listed below the backups by its file
-  name, with the down-arrow button (**Download**, to add it back with **Add a backup from a file**)
-  and the bin button (**Delete**); a backup whose file isn't there says so on its row,
-  and what to do if you only moved it; a missing backups folder is a notice
-  at the top of the page; and a picture file HOPS couldn't delete is counted
-  with the leftover pictures, which **Delete leftover pictures** removes in
-  one go, saying any it couldn't and why.
-- **Old files HOPS no longer uses are listed.** At the end of Settings ›
-  Backups, *Old files HOPS no longer uses* lists each file an older HOPS
-  kept in its data folder and each temporary copy HOPS couldn't remove, with
-  its name, the folder it is in, its size and the bin button (**Delete**).
-  HOPS never deletes them by itself, and every line of the upgrade's report
-  about such a file points there. An old icon or background HOPS has no copy
-  of its own is marked *may be the only copy*, with the down-arrow button
-  (**Download**), so it can be added again with **Upload icons** or
-  **Upload backgrounds**. The download is named after the picture's name
-  where HOPS still knows it (*Router.png*); where it doesn't, its row says
-  to rename it after uploading it. A picture only
-  an older backup used has no **Download**: a restore never uses it.
-  Deleting one that is already gone just takes it off the list; one that
-  can't be deleted says why and what to do.
-- **HOPS tidies up after itself.** A temporary file HOPS left in its
-  backups, pictures or data folder when it stopped partway (through a
-  backup, an upload or download, adding a picture, or a restore) is removed
-  the next time it starts; nothing else there is touched. One it can't
-  remove is a notice and a line on Settings › Backups, saying which folder
-  and what left it, and HOPS tries again at the next start.
-- **Each picture is kept once.** Uploading or adding an icon or background
-  HOPS already has uses the one it has, and the message names it (*This
-  picture is already in Settings › Backgrounds as "Lake"; HOPS used that
-  one*).
-- **A new Sample:** 2 dashboards, **Sample 3.2**, a tour of what HOPS 3.2
-  can do on 5 tabs (Home, Homelab, Tiles, Folders and Look), and **Admin
-  tools 3.2**, which only you see when signed in. A fresh install starts with
-  them, an upgrade adds both once, beside your own (a name already taken
-  gets the next free one, such as *Sample 3.2 (2)*), and says so in one line
-  of its report; a factory reset brings them back. Their status checks are off for each whole
-  dashboard, so the Sample contacts no site by itself; its notes say how to
-  turn them on.
-- **The new HOPS icon:** the HOPS rabbit under 3 hop cones. Reinstall
-  HOPS on your phone to get it.
-- **A smaller download:** about 62 MB instead of 91 MB (for a 64-bit PC).
+  to anyone not signed in.
+- **One HOPS time zone** for every date and time (*18 Nov 2026, 14:02*),
+  whichever phone or computer you look on. HOPS takes it from the computer
+  it runs on, and asks you to choose when that computer is on UTC. Choose
+  it on a world map in **Settings › Global settings › Time zone**, and tick
+  **Change the clock for summer time** if your clocks change. The map is
+  built into HOPS. See [Dates and times](USER_GUIDE.md#dates-and-times).
+- **Times in files:** HOPS's service log, the helper's log and new backup
+  file names carry UTC, marked with a *Z*; downloaded files are named in
+  the HOPS time zone.
+- **Server settings:** **Listen on** and **Port** are tried before they are
+  saved, and a choice that would lock you out is refused. **Restart HOPS**
+  says whether everything you saved is in use.
+- **Logs for your log tools:** Settings › Logs › **Download JSON**, and
+  **Send logs to a syslog server** (Settings › Global settings) over UDP,
+  TCP or TLS, with **Send a test line**. Secrets are never sent.
+- **Save keeps only what shows.** A setting another choice hides (a note's
+  pin once it isn't a pinned note, a header's own title while the header
+  shows the dashboard's name, a tile's status check settings while its
+  status check is off) is left out, and the save's message lists it. Until
+  you save, choosing the first option again, or **Undo**, brings it back.
+- **Default (…) and Reset to default** on Global settings: a setting you
+  never changed gets a better default when a later HOPS has one; one you
+  saved stays yours.
+- **A newer HOPS, when you ask:** About HOPS › **Check now** asks GitHub,
+  sending nothing about you. HOPS never checks by itself.
+- **Imports say each thing once, by how much it matters,** under *Check
+  these*, *You may want to look at* and *Nothing to do*, and before you
+  import, each dashboard's row says what it will be called and what will be
+  left out. An export holds the dashboards and the icons and backgrounds
+  they use, with their categories. See [Import and
+  export](USER_GUIDE.md#import-and-export).
+- **Names:** a dashboard or tab name can be up to 200 characters; copies
+  are named *<name> (Copy)*, then *(Copy 2)*, and a number added to a long
+  name always fits.
+- **Dashboard order and Tab order** are lists you can sort, drag or tick
+  and move, with one **Save**. **Duplicate** copies a whole dashboard on
+  Settings › Dashboards.
+- **Add to HOPS** picks where the tile goes in a tree of your dashboards,
+  tabs and folders.
+- **The tabs stay at the top while you scroll** (turn it off in Look &
+  motion), and **Animations** are slower and smoother: **On**, **Always**
+  or **Off**, for everyone.
+- **Global settings, regrouped,** and a setting that can be turned off is a
+  tick box. A setting saved in another browser shows when you come back to
+  the tab.
+- **Phones show your dashboards only,** at your tiles' sizes in fewer
+  columns, with a **☰** menu for text size, theme, Help and About HOPS.
+  Editing and Settings need a window at least 720 px wide (an iPad mini
+  held upright is enough), and a phone that was signed in is signed out.
+  Help and About HOPS are there for people not signed in too.
+- **A new Sample:** **Sample 3.2**, a tour on 5 tabs (Home, Homelab, Tiles,
+  Folders and Look), and **Admin tools 3.2**, which only you see. A fresh
+  install and a factory reset start with them. Their status checks are
+  off, so the Sample contacts no site by itself. See [The
+  Sample](USER_GUIDE.md#the-sample).
+- **The new HOPS icon:** the HOPS rabbit under 3 hop cones. Reinstall HOPS
+  on your phone to get it.
 - **Big transfers finish on slow links:** backups, imports, exports and
-  icon and background uploads get the time their size needs.
+  uploads get the time their size needs.
 
-### The same everywhere
+#### The same everywhere
 
 - **Words:** plain sentences that say what happened and what to do, in
-  HOPS's own words (dashboards, tabs, folders and tiles), never raw error
-  text. Anything HOPS comes with is **Built-in**, anything you made is
-  **Yours**, on and off is always **On** / **Off**, and failures start
-  *Couldn't …*. **Locate** goes to a tile, folder or tab everywhere and marks
-  where it landed.
+  HOPS's own words, never raw error text. Anything HOPS comes with is
+  **Built-in**, anything you made is **Yours**, on and off is **On** /
+  **Off**, and failures start *Couldn't …*. **Locate** goes to a tile,
+  folder or tab and marks where it landed.
 - **Buttons:** **Edit…**, **Retry**, **Cancel**, **Save** and **Delete**
   each have one icon, word and look; a button you can't use is dimmed;
   **Cancel** comes before the action.
-- **Dialogs:** one look with a title bar and an icon, closed with the **×**
-  at the top right or Escape; 4 sizes; buttons at the foot. Every delete
-  question is a normal dialog that names what goes (*Delete "Home"?*).
-  Every edit dialog's title names what you are editing (*Edit dashboard:
-  Sample*, *Edit tab: Home*, *Edit tile: Jellyfin*, *Edit note: About these
-  tiles*, *Edit category: Servers*, *Edit icon: plex*, *Edit detector:
-  Proxmox*); a long name is cut short with …, and pointing at it shows it all.
-- **Fields:** one look, following your text size; the same colour
-  swatches everywhere; a number out of range is refused with the range,
-  never quietly changed.
-- **Lengths of time** read one way everywhere, on screen and in HOPS's
-  messages, largest unit first: *No reply in 15 seconds*, *1 minute 30
-  seconds*, *1 day 6 hours*.
-- **Links are underlined** everywhere.
-- **Notices and errors** follow your theme. A list that can't be loaded
-  says which and why, with **Retry**. *Can't reach the HOPS server* is one
-  notice, and the connection dot shows *HOPS is slow to answer* in amber,
-  with **Retry**, when HOPS answers late.
-- **Settings pages** share one layout, and the browser tab names the page.
-  Every setting, on Global settings and in Edit dashboard › Settings, has
-  the same row: its name and what it does on the left, its control on the
-  right. A setting you can't change for now stays readable: its box is
-  dimmed, and its name says why (*Port — only used while sending is On*).
-- **Sliders** are compact, with a word at each end and a hint close to the
-  track, and every background option says what it does.
-- **Editing and Settings need a window at least 720 px wide.** In a
-  narrower window you stay signed in and see every dashboard, Admin only
-  ones included; the pencil and the gear are hidden, and the greyed-out
-  button in the pencil's place says *To edit or open Settings, make this
-  window at least 720 px wide.* when you click, tap, point at or tab to it.
-  An iPad mini held upright can still edit.
+- **Dialogs:** one look, closed with the **×** or Escape, buttons at the
+  foot. Every delete question names what goes (*Delete "Home"?*), and every
+  edit dialog's title names what you are editing (*Edit tile: Jellyfin*).
+- **Fields and settings:** one look, following your text size, and the same
+  colour swatches everywhere. A number out of range is refused with the
+  range, never quietly changed. Every setting has its name and what it does
+  on the left and its control on the right; one you can't change for now is
+  dimmed, and its name says why.
+- **Lengths of time** read largest unit first: *1 minute 30 seconds*, *1
+  day 6 hours*.
+- **Links are underlined** everywhere, and notices follow your theme. A
+  list that can't be loaded says which and why, with **Retry**, and when
+  HOPS answers late the connection dot says *HOPS is slow to answer*.
 
-### Fixed
+#### Backups and the upgrade's report
 
-- **What a backup holds is said truly.** 3.1's notes and its export dialog
-  said the theme is in a backup; it isn't: each browser keeps its own.
-- **A backup that fails says which one,** in plain words, for every kind of
-  backup. Before, a backup HOPS made by itself, or one added from a file,
-  could show its file-name tag instead.
-- **Imports from Homer, Dashy and Heimdall list everything they leave
-  out,** one line each, starting *Not brought in:*, with what to do where
-  there is something to do. Before, tags, themes, header links, Dashy's
-  status checks and Heimdall's icons were dropped without a word. Folder
-  icons HOPS can draw now come across, a closed Dashy section stays
-  closed, and a Dashy tile of grouped links becomes a folder. A Dashy tile
-  keeps its status check, **On** or **Off** as Dashy had it (**Off** where
-  Dashy didn't say), and a Dashy icon such as *hl-pihole* finds HOPS's
-  built-in one. Homer's and Dashy's tile colours come in as the tile's
-  **Colour**, as Heimdall's do; a colour HOPS can't read, from any of the
-  3, is listed with the tile or folder it was on.
-- **A restore can't be undone by an old editor.** An edit left open in
-  another browser before a restore or factory reset can no longer save over
-  it.
-- **No lost edits from Settings.** Saving a dashboard from Settings while it
-  is open in edit mode is refused with the reason, and if the dashboard you
-  are editing is deleted elsewhere, you can keep your changes as a new
-  dashboard.
-- **A good sign-in no longer counts against the limit:** only failed
-  sign-ins count.
-- **A new password is checked the same way on the page and by HOPS.** The
-  page now counts its characters as HOPS does, so a password HOPS would
-  refuse (4 emoji, say) is refused before you save, and the rule reads
-  *8 to 72 characters (fewer if it has accents or emoji)*.
-- **A link to a group on Global settings stays on that group** while the
-  page finishes loading, instead of jumping away from it.
-- **Built-in backgrounds** that showed another background or didn't match
-  their names have their own, right backgrounds and clearer names. Places
-  already using them are unaffected.
-- **Slideshows saved by 3.0.0 with "fade"** no longer show a warning.
-- **A scan interrupted by a restart** is marked failed instead of
-  *Pending* for ever.
-- **A broken custom detector** shows a warning on the scan instead of
-  vanishing from it.
-- **A built-in detector switched off is really off.** Before, scans used
-  HOPS's own version of it instead. Every detector now has **Turn off** and
-  **Turn on** on Settings › Discovery › Detectors, built-in ones too, and one
-  that is Off is dimmed and marked **Off**. **Reset to built-in** and
-  **Reset all to built-in** keep a detector you switched off Off.
-- **A folder stored smaller than its contents need** no longer stops you
-  saving other changes to its dashboard.
-- **A selected tile's outline** shows on every theme, gradient ones too.
-- **With a folder and a tile inside it both selected,** actions act on the
-  folder once.
-- **Locate in edit mode** no longer says a tile's tab is gone while the
-  editor is loading, and **Duplicate in the tab dialog** can't drop changes
-  you made in the dialog.
+See [Backups](USER_GUIDE.md#backups) in the User Guide.
 
-### Removed
+- **One number:** **Number of backups kept** (100 by default). HOPS keeps
+  every backup you pin, plus that many others. Backups you make or add, and
+  the ones HOPS makes before an upgrade, a restore or a factory reset, start
+  pinned. **Clean up now** shows only when it would delete something.
+- **A safety backup before every upgrade,** pinned, before anything
+  changes. If it can't be made, nothing is converted and a notice says why.
+- **No backup can be used to sign in.** A backup never holds the admin
+  password or a sign-in: **Restore** asks for a new password, twice, and
+  signs everyone out.
+- **Backups take about a sixth of the room,** and carry the backgrounds
+  list. `hops unpack-backup <file>` unpacks one by hand when HOPS can't
+  start (see the [Installation & Deployment Guide](DEPLOY.md#backup--restore)).
+- **Every backup is checked** right after it is made and by **Check
+  database**; a damaged one says so on its row and can't be restored.
+- **Each row says what made it** (*When HOPS started*, *Before a change*,
+  *You made it*, *Before the upgrade to 3.2.0* …), and the page says what a
+  backup holds and never holds. A downloaded backup holds any password or
+  key typed into a tile's address, so keep it private.
+- **A restore keeps today's backups and pins,** and the icons and
+  backgrounds you added since. If it fails when HOPS restarts, it says which
+  step, and HOPS goes on with the data it had.
+- **Add a backup from a file** only adds it to the list; nothing is
+  restored until you click **Restore** on its row.
+- **Nothing in the backups folder is hidden:** files that aren't in the
+  list, missing files, leftover pictures (**Delete leftover pictures**) and
+  *Old files HOPS no longer uses* are listed on Settings › Backups. HOPS
+  never deletes them by itself.
+- **Check database** (Settings › Database) checks the database file, your
+  saved data and the backups, says which part it is on, and lists each
+  problem at its place with **Locate** and **Edit…** and what to do. HOPS
+  also checks when it starts and before every backup; a damaged database is
+  never backed up, and no older backup is deleted while it is damaged. See
+  [Checking the database](USER_GUIDE.md#checking-the-database).
+- **HOPS tidies up after itself:** a temporary file it left when it stopped
+  partway is removed at the next start; one it can't remove is a notice.
+- **The upgrade's report** is one notice, dismissed once, at the top of the
+  Settings pages: it says how many things you may want to look at, or that
+  there is nothing to do. **Show the report** lists those first, under *You
+  may want to look at*, then the rest under *Nothing to do*, each line
+  saying where, what happened to your things, and where to click.
+  **Download** saves it, and HOPS also writes it to the `reports` folder of
+  its data folder; a restore's report works the same way. Besides what
+  [Upgrading](#upgrading) names, it lists:
+  - an old folder colour background, now the folder's own **Colour** (a
+    folder that had a colour of its own keeps that one); imports do the
+    same;
+  - an icon from a set HOPS doesn't include, now the plain icon;
+  - an older backup HOPS couldn't clean of its old password, with how to
+    delete it;
+  - pictures that were the same, now kept once; settings HOPS kept but
+    never showed, removed; renamed categories; settings at an older
+    default, now following the new one (each with its old and new value);
+    settings left over from HOPS 2, cleared; **Sample 3.2** and **Admin
+    tools 3.2**, added beside your dashboards; and Iconoir icons, kept and
+    now coming from HOPS itself. None of these needs anything from you.
+- **If your old data had no admin HOPS could keep,** sign in with the
+  password `admin` and HOPS asks you to choose your own straight away. HOPS
+  has one admin: a second user name isn't kept, and the report says whose
+  password signs in.
+- **A dashboard or tab name over 200 characters** is kept by the upgrade
+  and by an import, and listed; until it is
+  shortened, a change to that dashboard can't be saved, and **Save** says
+  where to change the name.
+- **While HOPS upgrades, or applies a restore, as it starts,** a browser
+  sees *HOPS is updating* and for how long, and opens HOPS once it is ready.
+- **Going back needs no other program:** `hops reset-password` also works on
+  data an older version left, and gives the temporary password and user
+  name that version asks for.
+- **Older backups still work:** they are listed, restored and downloaded as
+  before. Restoring one asks for a new admin password, as every restore
+  does, and its report says anything it couldn't bring back.
+- **3.0 and 3.1 can't read a 3.2 export:** they say *Could not detect the
+  file format* and change nothing.
 
-- The icon picker's *Recently used* category: use **Search** or **Sort by**
-  instead.
-- The separate Dashboard order page: the Dashboards list orders them (its
-  old address opens the list).
-- Detectors no longer recognise a service by its site icon (the favicon
-  hash). A detector of yours that matched only that says so on Settings ›
-  Discovery › Detectors, and scans skip it until you add another rule.
-- The list of past scans on Settings › Discovery, with each scan's
-  **Label**, **Delete** (now **Clear**) and a re-scan's comparison with the
-  scan before (*Since previous*, and **New or changed**, **All** and
-  **Gone**). HOPS keeps your latest scan or file check, on Settings ›
-  Discovery itself, and **Re-scan** shows what is on your network now.
-- **Use as folder colour** in the folder dialog. The upgrade and every
-  import turn an old folder colour background into the folder's own colour,
-  so no folder has one to move. Choose a folder's colour under **Colour** in
-  the folder dialog.
-- Settings HOPS kept but never showed. A setting another of your choices
-  hides (a note's pin once it isn't a pinned note, a header's own title text
-  while the header shows the dashboard's name, a tile's status check
-  settings while its status check is off) is no longer kept: **Save** leaves
-  it out, and its message lists what it left out. Until you save, choosing
-  the first option again, or **Undo**, brings it back.
-- Scans no longer guess app names under your home domain: it made scans
-  much slower and added almost nothing an address scan doesn't find. If your
-  apps sit behind a reverse proxy, use Sites from a file.
-- **Ctrl+]** and **Ctrl+[** (bring forward, send back) in edit mode. Tiles
-  and folders never overlap, so there is nothing to bring forward or send
-  back; the keys now do nothing in HOPS.
-- For scripts that call HOPS's server addresses directly: the address that
-  saved one dashboard's own settings (`PUT /api/dashboards/{id}/settings`)
-  is gone. Send the setting changes with the dashboard instead, as `settings`
-  in `PUT /api/dashboards/{id}` (backend/README.md shows how). Reading them
+#### For scripts that call HOPS's server addresses
+
+backend/README.md describes each address.
+
+- Dashboards are read and saved in a new form. `GET /api/config` and
+  `GET /api/config/dashboard/{id}` give them with `format: 1`, and
+  `PUT /api/dashboards/{id}` takes one back as `{format: 1, dashboard,
+  revision}`. A save in 3.1's form (`{schema: 3, dashboard, revision}`) is
+  refused (409) and changes nothing: read the dashboard again and send it
+  back in the new form.
+- `PUT /api/dashboards/{id}/settings` is gone: send the settings with the
+  dashboard, as `settings` in `PUT /api/dashboards/{id}`. Reading them
   (`GET`) still works.
-- For scripts that call HOPS's server addresses directly: the address that
-  added an icon from a JSON description (`POST /api/icons`) is gone. Add
-  icons on Settings › Icons (upload one, or add one from an address), or
-  with `POST /api/icons/upload`.
-- For scripts that call HOPS's server addresses directly: the address that
-  read one detector (`GET /api/discovery/detectors/{id}`) is gone. Use the
-  list instead (`GET /api/discovery/detectors`), which has every detector.
+- `POST /api/icons` (an icon described in JSON) is gone: use
+  `POST /api/icons/upload`, or Settings › Icons.
+- `GET /api/discovery/detectors/{id}` is gone: the list,
+  `GET /api/discovery/detectors`, has every detector.
 
-### Security
+#### Security
 
 Security fixes from a full security review of HOPS. Upgrading is
 recommended.
 
 - **Every request has a size limit**, and the sign-in form a small one.
-- **People who aren't signed in see less.** A status check's reason is a
-  short plain phrase without addresses, a tile's own status rules aren't
-  sent to them, and for a signed-in-only script tile neither are its
-  computer, script and time limit. With **Show what the script prints**
-  off, a run's output is never sent to anyone. HOPS's notices are shown
-  only to people signed in.
-- **No private details in an offline copy.** A browser signed in to HOPS
-  keeps no offline copy, and drops one it had; visitors' browsers keep
-  theirs. About HOPS says *Off while you're signed in*.
-- **The HOPS helper is harder to tamper with.** Installs and updates check
-  the download before running it, in a folder only the administrator can
-  change. On Linux and macOS the helper won't run a script, or use a HOPS
-  actions folder, that other users can change, and it runs at most 16
-  scripts at once.
-- **Tighter limits.** One home network can't get round the sign-in limit by
-  using many addresses, and the helper's install and uninstall lines, a
-  helper's reports and the tiles' status dots now have limits too.
-- **Errors in words.** Pages anyone can open answer a fault in words, never
+- **People who aren't signed in see less:** a status check's reason
+  without addresses, no tile's own status rules, and not a signed-in-only
+  script tile's computer, script or time limit. With **Show what the script
+  prints** off, a run's output is never sent to anyone. HOPS's notices are
+  shown only to people signed in.
+- **No private details in an offline copy:** a browser signed in to HOPS
+  keeps none, and drops one it had; visitors' browsers keep theirs. About
+  HOPS says *Offline copy: off while you're signed in*.
+- **The HOPS helper is harder to tamper with:** installs and updates check
+  the download before running it, and on Linux and macOS the helper won't
+  run a script, or use a HOPS actions folder, that other users can change.
+  It runs at most 16 scripts at once.
+- **Tighter limits:** one home network can't get round the sign-in limit by
+  using many addresses, and only failed sign-ins count against it.
+- **Errors in words:** pages anyone can open answer a fault in words, never
   with internal error text.
-- **Backups never hold a sign-in;** restoring one signs everyone out.
 - **Built with Go 1.27.4**, which includes Go's own security fixes.
+
+#### Fixed
+
+- **What a backup holds is said truly:** 3.1 said the theme is in a backup;
+  it isn't, as each browser keeps its own.
+- **A backup that fails says which one,** in plain words, for every kind of
+  backup.
+- **Imports from Homer, Dashy and Heimdall list everything they leave out,**
+  one line each, starting *Not brought in:*. Folder icons, a closed Dashy
+  section, a Dashy tile of grouped links (as a folder), Dashy's status
+  checks and icons such as *hl-pihole*, and Homer's and Dashy's tile colours
+  now come across.
+- **No lost edits:** an edit left open in another browser can't save over a
+  restore or factory reset, and saving a dashboard from Settings while it is
+  open in edit mode is refused with the reason. If the dashboard you are
+  editing is deleted elsewhere, you can keep your changes as a new one.
+- **A new password is checked the same way on the page and by HOPS** (*8 to
+  72 characters (fewer if it has accents or emoji)*).
+- **A link to a group on Global settings stays on that group** while the
+  page loads.
+- **Built-in backgrounds** that showed the wrong picture have their own,
+  with clearer names; places already using them are unaffected.
+- **Slideshows saved by 3.0.0 with "fade"** no longer show a warning.
+- **Scans:** one interrupted by a restart, or that HOPS stopped working on,
+  is marked failed instead of running for ever; **Cancel scan** works on a
+  scan that is still starting; and a broken detector of yours shows a
+  warning instead of vanishing.
+- **A built-in detector switched off is really off,** and every detector
+  has **Turn off** and **Turn on**.
+- **A folder stored smaller than its contents need** no longer stops you
+  saving other changes to its dashboard.
+- **A selected tile's outline** shows on every theme; with a folder and a
+  tile inside it both selected, actions act on the folder once.
+- **Locate in edit mode** no longer says a tile's tab is gone while the
+  editor loads, and **Duplicate** in the tab dialog can't drop changes you
+  made in the dialog.
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere
 
