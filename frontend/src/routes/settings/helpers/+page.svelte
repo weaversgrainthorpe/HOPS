@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { HELPER_NAME_MAX } from '$lib/generated/limits';
   import { hopsAddressProblem } from '$lib/utils/tileUrl';
   import { errorReason } from '$lib/utils/errors';
   import { onDestroy, onMount, tick } from 'svelte';
@@ -769,7 +770,7 @@
                   <input
                     class="name"
                     value={nameDraft[c.id] ?? c.name}
-                    maxlength="64"
+                    maxlength={HELPER_NAME_MAX}
                     aria-label="Name of {c.name}"
                     aria-describedby={nameUnsaved(c) ? `name-unsaved-${c.id}` : undefined}
                     oninput={(e) => (nameDraft = { ...nameDraft, [c.id]: (e.currentTarget as HTMLInputElement).value })}

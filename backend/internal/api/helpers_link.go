@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
@@ -500,7 +501,7 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 
 	switch err := store.RenameHelper(req.Context(), r.storeDB, id, *body.Name); {
 	case errors.Is(err, store.ErrHelperName):
-		writeCode(w, http.StatusBadRequest, "bad-name", "A computer's name is 1 to 64 characters.")
+		writeCode(w, http.StatusBadRequest, "bad-name", "A computer's name is 1 to "+counted.Text(store.HelperNameMax)+" characters.")
 		return
 	case errors.Is(err, store.ErrNoHelper):
 		writeCode(w, http.StatusNotFound, "helper-unknown", "That computer isn't set up on this HOPS.")

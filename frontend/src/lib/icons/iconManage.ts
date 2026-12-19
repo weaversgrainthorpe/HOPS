@@ -4,6 +4,8 @@
  */
 import type { UsePlace } from '$lib/generated/wire';
 import { named } from '$lib/utils/untitled';
+import { MAX_NAME_CHARS } from '$lib/generated/limits';
+import { formatCount } from '$lib/utils/formatCount';
 
 /**
  * One place that shows an icon: the server's place, as sent (generated from store.UsePlace). A tile, folder, tab or
@@ -57,7 +59,7 @@ export function nameFromAddress(address: string): string {
 		const u = new URL(address.trim());
 		const file = decodeURIComponent(u.pathname.replace(/\/+$/, '').replace(/^.*\//, ''));
 		const base = file.replace(/\.[^.]+$/, '').trim();
-		return (base || u.hostname || 'Icon').slice(0, 100);
+		return (base || u.hostname || 'Icon').slice(0, MAX_NAME_CHARS);
 	} catch {
 		return 'Icon';
 	}
@@ -183,13 +185,13 @@ export function usePlace(u: IconUse): string {
 }
 
 /**
- * The name rules the server applies (trimmed, 1–100 characters); null when fine. `what` is the noun
+ * The name rules the server applies (trimmed, 1 to MAX_NAME_CHARS characters); null when fine. `what` is the noun
  * ('icon', 'background', 'category'): "The background name can't be empty."
  */
 export function nameProblem(name: string, what: 'icon' | 'background' | 'category'): string | null {
 	const n = name.trim();
 	if (!n) return `The ${what} name can't be empty.`;
-	if ([...n].length > 100) return `The ${what} name is too long (at most 100 characters).`;
+	if ([...n].length > MAX_NAME_CHARS) return `The ${what} name is too long (at most ${formatCount(MAX_NAME_CHARS)} characters).`;
 	return null;
 }
 

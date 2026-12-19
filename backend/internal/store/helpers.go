@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 )
 
@@ -49,7 +50,7 @@ var (
 	ErrHelperProof          = errors.New("the move's proof doesn't match the helper it names")
 	ErrHelperMoveKeyMissing = errors.New("HOPS has no Move key for the helper the move names")
 	ErrHelperHello          = errors.New("the hello doesn't say which link protocol it speaks")
-	ErrHelperName           = errors.New("a computer's name is 1 to 64 characters")
+	ErrHelperName           = errors.New("a computer's name is 1 to " + counted.Text(HelperNameMax) + " characters")
 	ErrHelperInUse          = errors.New("script tiles run on the helper")
 	ErrHelperEstablished    = errors.New("the helper has connected or said hello, so only the admin removes it")
 	ErrNoHelper             = errors.New("no helper has that id")

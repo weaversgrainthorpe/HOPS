@@ -1,6 +1,10 @@
 package store
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
+)
 
 // The plain words of paired helpers (R4, R5), in one place, like words.go's and pictures_words.go's. A
 // computer is named by its name as the admin sees it on Settings › HOPS helpers, never by its id.
@@ -35,10 +39,12 @@ const (
 		"is incomplete. Remove the computer in HOPS (Settings › HOPS helpers), then add it again from Add a computer"
 	proofRefusedWords = "this computer's pairing doesn't match what HOPS has for it. Remove the computer in HOPS " +
 		"(Settings › HOPS helpers), then run a new line from Add a computer"
-	nameRefusedWords = "a computer's name is 1 to 64 characters. Type a shorter name, or one that isn't empty"
 	establishedWords = "this computer has already connected to HOPS, so it can only be removed in HOPS " +
 		"(Settings › HOPS helpers)"
 )
+
+// nameRefusedWords is the refusal of a computer's name that is empty or over HelperNameMax characters.
+var nameRefusedWords = "a computer's name is 1 to " + counted.Text(HelperNameMax) + " characters. Type a shorter name, or one that isn't empty"
 
 // noHelper: no helper has that id (it was removed, or never paired).
 func noHelper(id string) *HelperRefusal {

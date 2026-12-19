@@ -419,6 +419,8 @@ func limits(f *file) error {
 	f.line("// Limits the server enforces that the browser checks first, so a value that could never be saved is")
 	f.line("// refused when it is typed, in the same words.")
 	f.number("api.MaxDashboardNameRunes", "The longest dashboard name the server keeps, in characters.", "MAX_DASHBOARD_NAME", api.MaxDashboardNameRunes)
+	f.number("store.MaxNameLen", "The longest name of an icon, a background or a category, in characters.", "MAX_NAME_CHARS", store.MaxNameLen)
+	f.number("store.HelperNameMax", "The longest name of a computer with the HOPS helper, in characters.", "HELPER_NAME_MAX", store.HelperNameMax)
 	f.number("configdoc.SSHActionMaxChars", "The longest action an SSH script tile may run, in characters.", "SSH_ACTION_MAX_CHARS", configdoc.SSHActionMaxChars)
 	f.number("configdoc.SSHStopAfterMinutesMax", "The longest an SSH script tile's action may run before it is stopped, in minutes.", "SSH_STOP_AFTER_MINUTES_MAX", configdoc.SSHStopAfterMinutesMax)
 	f.number("configdoc.SSHComputerMaxChars", "The longest computer id an SSH script tile may name, in characters.", "SSH_COMPUTER_MAX_CHARS", configdoc.SSHComputerMaxChars)

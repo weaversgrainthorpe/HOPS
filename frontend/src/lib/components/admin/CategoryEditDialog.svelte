@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MAX_NAME_CHARS } from '$lib/generated/limits';
   import { errorReason } from '$lib/utils/errors';
   /**
    * THE "Edit category" dialog (owner rulings AI3, Task 82 and Task 85, 2026-11-19), opened by Edit… on a
@@ -110,7 +111,7 @@
         id={`${id}-name`}
         type="text"
         bind:value={editName}
-        maxlength="100"
+        maxlength={MAX_NAME_CHARS}
         autocomplete="off"
         aria-invalid={error !== ''}
         aria-describedby={error ? `${id}-error` : undefined}

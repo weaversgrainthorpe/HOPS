@@ -56,8 +56,8 @@ func (cc catConv) yours(list, name, icon string, pos int) (int64, error) {
 		cc.note(Change{Kind: ChangeEntryDropped, Field: list, Reason: reasonNoName})
 		return 0, nil
 	}
-	if r := []rune(name); len(r) > 100 {
-		name = string(r[:100])
+	if r := []rune(name); len(r) > MaxNameLen {
+		name = string(r[:MaxNameLen])
 		cc.note(Change{Kind: ChangeEntryFixed, Field: list, Old: name, Reason: reasonNameShortened})
 	}
 	res, err := cc.q.ExecContext(cc.ctx, `INSERT INTO `+list+` (name, position) VALUES (?, ?)`, name, pos)
@@ -187,7 +187,7 @@ func uniqueCategoryNames(ctx context.Context, q querier, list, release string) (
 }
 
 // freeCategoryName is the first of "<base> <release>", "<base> <release> (2)", … that no category has (taken, in
-// lower case), at most 100 characters (the base is shortened to fit).
+// lower case), at most MaxNameLen characters (the base is shortened to fit).
 func freeCategoryName(base, release string, taken map[string]bool) string {
 	for n := 1; ; n++ {
 		suffix := releaseSuffix(release)
@@ -195,7 +195,7 @@ func freeCategoryName(base, release string, taken map[string]bool) string {
 			suffix = fmt.Sprintf("%s (%d)", releaseSuffix(release), n)
 		}
 		b := []rune(base)
-		if room := 100 - len([]rune(suffix)); len(b) > room {
+		if room := MaxNameLen - len([]rune(suffix)); len(b) > room {
 			b = b[:room]
 		}
 		if name := strings.TrimSpace(string(b)) + suffix; !taken[strings.ToLower(name)] {

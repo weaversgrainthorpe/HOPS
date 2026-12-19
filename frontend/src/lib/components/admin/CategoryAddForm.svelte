@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MAX_NAME_CHARS } from '$lib/generated/limits';
   import { errorReason } from '$lib/utils/errors';
   /**
    * THE add-a-category form (one rule for every category, owner rulings Task 74, AI3, Task 82 and Task 85):
@@ -94,7 +95,7 @@
         id={`${fieldId}-name`}
         type="text"
         bind:value={newName}
-        maxlength="100"
+        maxlength={MAX_NAME_CHARS}
         autocomplete="off"
         aria-label="New category name"
         aria-invalid={error !== ''}

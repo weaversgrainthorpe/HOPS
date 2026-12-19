@@ -8,6 +8,12 @@
 /** The longest dashboard name the server keeps, in characters. (Go: api.MaxDashboardNameRunes) */
 export const MAX_DASHBOARD_NAME = 200;
 
+/** The longest name of an icon, a background or a category, in characters. (Go: store.MaxNameLen) */
+export const MAX_NAME_CHARS = 100;
+
+/** The longest name of a computer with the HOPS helper, in characters. (Go: store.HelperNameMax) */
+export const HELPER_NAME_MAX = 64;
+
 /** The longest action an SSH script tile may run, in characters. (Go: configdoc.SSHActionMaxChars) */
 export const SSH_ACTION_MAX_CHARS = 200;
 

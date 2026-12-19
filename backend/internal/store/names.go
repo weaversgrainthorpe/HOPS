@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
@@ -21,9 +22,11 @@ const MaxNameLen = 100
 const (
 	nameEmpty   = "it needs a name. Type one, then try again"
 	nameInvalid = "its name isn't valid text. Type it again, then try again"
-	nameTooLong = "its name is too long: at most 100 characters. Shorten it, then try again"
 	nameControl = "its name has a line break, a tab or another hidden control character. Type it on one line, then try again"
 )
+
+// nameTooLong is the name rule's refusal of a name over MaxNameLen characters.
+var nameTooLong = "its name is too long: at most " + counted.Text(MaxNameLen) + " characters. Shorten it, then try again"
 
 // NameError is a name the rule refuses: Plain says why and what to do.
 type NameError struct{ What string }

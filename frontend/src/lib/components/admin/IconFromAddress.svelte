@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MAX_NAME_CHARS } from '$lib/generated/limits';
   import { pictureAddressProblem } from '$lib/utils/tileUrl';
   import { errorReason } from '$lib/utils/errors';
   /**
@@ -137,7 +138,7 @@
       </span>
       <label class="field grow">
         <span>Name</span>
-        <input type="text" bind:value={name} maxlength="100" autocomplete="off" />
+        <input type="text" bind:value={name} maxlength={MAX_NAME_CHARS} autocomplete="off" />
       </label>
       <Button type="submit" loading={busy === 'add'} disabled={busy !== null}>{addLabel}</Button>
     </form>

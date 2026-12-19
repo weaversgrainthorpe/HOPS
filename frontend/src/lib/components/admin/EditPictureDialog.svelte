@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MAX_NAME_CHARS } from '$lib/generated/limits';
   import { errorReason } from '$lib/utils/errors';
   /**
    * THE "Edit picture" dialog: rename an icon or a background picture and change its category.
@@ -114,7 +115,7 @@
     <p class="muted small preview-facts" data-testid="edit-facts">{facts}</p>
     <label class="field">
       <span>Name</span>
-      <input type="text" bind:value={editName} maxlength="100" autocomplete="off" />
+      <input type="text" bind:value={editName} maxlength={MAX_NAME_CHARS} autocomplete="off" />
     </label>
     <div class="field">
       <label for={categoryId}>Category</label>
