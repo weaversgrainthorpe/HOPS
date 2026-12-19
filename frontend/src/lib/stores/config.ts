@@ -397,7 +397,7 @@ function viewerKey(): string {
 // Load configuration from API. A reload of a held-but-stale layout runs in the
 // background: the dashboard stays mounted, and the canvas (TabCanvas) shows
 // "Refreshing layout" instead of the old tree. The active tab id and this
-// browser's folder memory survive and are re-resolved against the fresh layout
+// visit's folder views and pages survive and are re-resolved against the fresh layout
 // when it lands (Dashboard follows the tab by id; TabCanvas closes any folder
 // open in place that is no longer there). Only a first load (or a reload
 // with no held config) shows the global loading screen. A failure is surfaced
