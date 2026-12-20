@@ -298,12 +298,6 @@ func remoteAddrIP(remoteAddr string) string {
 	return remoteAddr
 }
 
-// isTrustedProxy reports whether ip falls within any configured
-// trusted-proxy CIDR range.
-func (r *Router) isTrustedProxy(ip string) bool {
-	return ipIn(ip, r.trustedProxies)
-}
-
 // ipIn: ip is in one of networks.
 func ipIn(ip string, networks []*net.IPNet) bool {
 	parsed := net.ParseIP(ip)
@@ -332,15 +326,16 @@ func (r *Router) sessionCookieMaxAge() int {
 // doing so unconditionally would break plain-HTTP LAN deployments by making
 // the browser withhold the cookie.
 func (r *Router) isSecureRequest(req *http.Request) bool {
+	return SecureBehind(req, r.trustedProxies)
+}
+
+// SecureBehind is isSecureRequest's rule behind the trusted proxies: the one rule, shared with the safe-mode
+// page's cookies (Task 5.A4b), as ClientIPBehind is for its sign-in limit.
+func SecureBehind(req *http.Request, trusted []*net.IPNet) bool {
 	if req.TLS != nil {
 		return true
 	}
-	if r.isTrustedProxy(remoteAddrIP(req.RemoteAddr)) {
-		if strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https") {
-			return true
-		}
-	}
-	return false
+	return ipIn(remoteAddrIP(req.RemoteAddr), trusted) && strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 // handleLogout logs out a user

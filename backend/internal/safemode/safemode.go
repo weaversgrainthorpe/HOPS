@@ -147,11 +147,14 @@ type Limiter interface {
 }
 
 // Options are what the page shares with HOPS's normal sign-in (main.go builds them from the saved settings,
-// read through a private copy): its limit on tries, and how it tells one caller from another (the client
-// address behind a trusted proxy). Nil: no limit, and the connection's own address (a test only).
+// read through a private copy): its limit on tries, how it tells one caller from another (the client address
+// behind a trusted proxy), and whether a request came over HTTPS (directly, or as a trusted proxy says: the
+// cookies are Secure then, api.SecureBehind). Nil: no limit, the connection's own address, and HTTPS only when
+// the connection itself is TLS (a test only).
 type Options struct {
 	Limiter  Limiter
 	ClientIP func(*http.Request) string
+	Secure   func(*http.Request) bool
 }
 
 // Words of the sign-in (the normal sign-in's).
@@ -187,6 +190,10 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 	if clientIP == nil {
 		clientIP = remoteIP
 	}
+	secure := opts.Secure
+	if secure == nil {
+		secure = func(r *http.Request) bool { return r.TLS != nil }
+	}
 	var mu sync.Mutex
 	sessions := map[string]time.Time{}
 	signedIn := func(r *http.Request) bool {
@@ -209,7 +216,9 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 			token = c.Value
 		} else if t, err := randomHex(); err == nil {
 			token = t
-			http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: token, Path: "/", SameSite: http.SameSiteStrictMode})
+			// HttpOnly: the page runs no script; the token reaches its forms from the server (the hidden field).
+			http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: token, Path: "/", HttpOnly: true, Secure: secure(r), // #nosec G124 -- reviewed: HttpOnly, SameSite Strict, Secure exactly on HTTPS (api.SecureBehind), as the main app's
+				SameSite: http.SameSiteStrictMode})
 		} else {
 			slog.Error("safe-mode: couldn't make the page's form token", "component", "safemode", "error", err)
 		}
@@ -271,8 +280,8 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 			mu.Lock()
 			sessions[id] = time.Now().Add(sessionLifetime)
 			mu.Unlock()
-			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-				MaxAge: int(sessionLifetime / time.Second)})
+			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: id, Path: "/", HttpOnly: true, Secure: secure(r), // #nosec G124 -- reviewed: HttpOnly, SameSite Strict, Secure exactly on HTTPS (api.SecureBehind), as the main app's
+				SameSite: http.SameSiteStrictMode, MaxAge: int(sessionLifetime / time.Second)})
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		case r.URL.Path == "/safe-mode/sign-out" && r.Method == http.MethodPost:
@@ -286,7 +295,8 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 				delete(sessions, c.Value)
 				mu.Unlock()
 			}
-			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: secure(r), // #nosec G124 -- reviewed: HttpOnly, SameSite Strict, Secure exactly on HTTPS (api.SecureBehind), as the main app's
+				SameSite: http.SameSiteStrictMode, MaxAge: -1})
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}

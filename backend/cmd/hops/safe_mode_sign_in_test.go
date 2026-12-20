@@ -2,11 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 )
@@ -83,5 +90,71 @@ func TestSafeModeSignIn_NewFormWithNoSettingsRowUsesTheDefaults(t *testing.T) {
 	req.Header.Set("X-Forwarded-For", "203.0.113.9")
 	if ip := o.ClientIP(req); ip != "192.0.2.10" {
 		t.Fatalf("with the settings unread no proxy is trusted, but the visitor is %q", ip)
+	}
+}
+
+// Task 5.A4b §0.1: the recovery page's cookies are Secure by HOPS's own rule (api.SecureBehind, the main app's):
+// over plain HTTP no, over TLS yes, and when a saved trusted proxy says X-Forwarded-Proto: https yes; the same
+// header from an address that isn't a trusted proxy is ignored. Shown on the page's real cookies, both of them.
+func TestSafeModeSignIn_CookiesSecureByTheMainAppsRule(t *testing.T) {
+	ctx := context.Background()
+	path := newFormDB(t, func(db *sql.DB) {
+		if err := store.SetTrustedProxies(ctx, db, []string{"192.0.2.0/24"}); err != nil {
+			t.Fatal(err)
+		}
+		hash, _ := bcrypt.GenerateFromPassword([]byte("the-admin-password"), bcrypt.MinCost)
+		if _, err := db.Exec(`DELETE FROM admin`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO admin (id, username, password_hash, must_change_password) VALUES (1, 'admin', ?, 0)`, string(hash)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	h := safemode.Handler(&safemode.UnsafeStartError{Msg: "x", Lead: "y", DB: path}, safeModeSignIn(path))
+	for _, c := range []struct {
+		name   string
+		from   string
+		proto  string
+		tls    bool
+		secure bool
+	}{
+		{"plain HTTP", "198.51.100.7:4000", "", false, false},
+		{"direct TLS", "198.51.100.7:4000", "", true, true},
+		{"https from the trusted proxy", "192.0.2.10:4000", "https", false, true},
+		{"http from the trusted proxy", "192.0.2.10:4000", "http", false, false},
+		{"https said by an address that isn't a trusted proxy", "198.51.100.7:4000", "https", false, false},
+	} {
+		send := func(req *http.Request, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+			req.RemoteAddr = c.from
+			if c.proto != "" {
+				req.Header.Set("X-Forwarded-Proto", c.proto)
+			}
+			if c.tls {
+				req.TLS = &tls.ConnectionState{}
+			}
+			for _, k := range cookies {
+				req.AddCookie(k)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			return rec
+		}
+		named := func(rec *httptest.ResponseRecorder, name string) *http.Cookie {
+			for _, k := range rec.Result().Cookies() {
+				if k.Name == name {
+					return k
+				}
+			}
+			t.Fatalf("%s: no %s cookie: %d %s", c.name, name, rec.Code, rec.Body.String())
+			return nil
+		}
+		token := named(send(httptest.NewRequest(http.MethodGet, "/", nil)), "hops_csrf")
+		form := url.Values{"password": {"the-admin-password"}, "csrf": {token.Value}}
+		req := httptest.NewRequest(http.MethodPost, "/safe-mode/sign-in", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		session := named(send(req, token), "hops_safe_session")
+		if token.Secure != c.secure || session.Secure != c.secure || !token.HttpOnly || !session.HttpOnly || session.Value == "" {
+			t.Fatalf("%s: form token %+v, sign-in %+v; want both HttpOnly and Secure %v", c.name, token, session, c.secure)
+		}
 	}
 }

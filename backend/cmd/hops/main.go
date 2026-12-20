@@ -430,6 +430,7 @@ func safeModeSignIn(db string) safemode.Options {
 	return safemode.Options{
 		Limiter:  api.NewRateLimiter(limit, time.Minute),
 		ClientIP: func(r *http.Request) string { return api.ClientIPBehind(r, nets) },
+		Secure:   func(r *http.Request) bool { return api.SecureBehind(r, nets) },
 	}
 }
 
