@@ -18,7 +18,7 @@ func CategoryNote(slug string) string {
 
 // StripInvisible removes the bidi controls (U+200E, U+200F, U+202A–U+202E,
 // U+2066–U+2069) and the zero-width space and BOM (U+200B, U+FEFF). They can
-// make a name read differently from what it holds ("‮nimda" shows as
+// make a name read differently from what it holds ("\u202Enimda" shows as
 // "admin"), and no name needs them. The zero-width joiner (U+200D), the
 // variation selectors and the tag characters stay, so emoji such as 👨‍💻 and
 // the flags of Scotland or Wales stay whole.
