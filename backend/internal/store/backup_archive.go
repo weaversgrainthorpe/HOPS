@@ -896,7 +896,10 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 		return changedArchive("the archive has %d entries (at most %d are allowed)", len(zr.File), maxArchiveEntries)
 	}
 	entries := map[string]*zip.File{}
+	// total adds up the declared sizes and stops as soon as they pass the limit, so huge declared sizes can never
+	// wrap the sum round to a small number (Task 5.A4b); each entry's own checks still come first, in order.
 	var total uint64
+	tooLarge := false
 	for _, f := range zr.File {
 		kind, err := archiveEntryKind(f)
 		if err != nil {
@@ -909,9 +912,15 @@ func (s *BackupService) readArchive(zr *zip.Reader, in *addInput, lim UploadLimi
 			return changedArchive("the archive has %q twice", f.Name)
 		}
 		entries[f.Name] = f
-		total += f.UncompressedSize64
+		if !tooLarge {
+			if f.UncompressedSize64 > uint64(lim.Total)-total { // total <= lim.Total here, so this can't wrap either
+				tooLarge = true
+			} else {
+				total += f.UncompressedSize64
+			}
+		}
 	}
-	if total > uint64(lim.Total) {
+	if tooLarge {
 		return notUsable("the archive's contents are larger than %s, the most HOPS accepts (Largest backup you can upload, in Settings › Global settings › Uploads)", words(lim.Total))
 	}
 	mf := entries[archiveManifest]
