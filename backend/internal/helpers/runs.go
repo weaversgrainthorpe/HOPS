@@ -78,6 +78,29 @@ type EndInfo struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
+// viewerCantStart is a could-not-start run's reason for a signed-out viewer. The helper's own reason can name the
+// computer's HOPS actions folder (its path holds the account's name) and the helper's log file: those are for the
+// admin alone (Task 5.A5b, pen test B6).
+const viewerCantStart = "Something on that computer kept the script from starting. The admin of this HOPS sees why on this tile when signed in."
+
+// shownTo is the end as by may see it: a signed-out viewer gets HOPS's own reasons (they name only the tile's
+// computer, which the viewer already sees) and, for a run that couldn't start, viewerCantStart; any other reason
+// the helper gave is left out (the page shows none for those ends). A signed-in caller gets it whole.
+func (e *EndInfo) shownTo(by Caller) *EndInfo {
+	if e == nil || by.SignedIn {
+		return e
+	}
+	c := *e
+	switch c.Status {
+	case StatusLost, StatusOffline:
+	case "could-not-start":
+		c.Reason = viewerCantStart
+	default:
+		c.Reason = ""
+	}
+	return &c
+}
+
 // Event is one item of a run's output: out, err, end, or (only in a
 // replay) trimmed, which marks output dropped before the kept lines. Seq
 // numbers a run's events; a trimmed event borrows the Seq of the last
@@ -141,6 +164,8 @@ type sub struct {
 	// endOnly: a signed-out viewer of a run whose tile hides its output;
 	// it is sent the end and nothing else.
 	endOnly bool
+	// by: who is watching, for the end's reason (EndInfo.shownTo).
+	by Caller
 }
 
 type run struct {
@@ -480,8 +505,7 @@ func (r *Runs) Visible(dashboardID string, by Caller) []RunInfo {
 		info := RunInfo{RunID: ru.id, TileID: ru.tileID, Action: ru.action, Computer: ru.helperID,
 			ComputerName: ru.computerName, StartedAt: ru.started, State: StateRunning}
 		if ru.end != nil {
-			e := *ru.end
-			info.State, info.End = e.Status, &e
+			info.State, info.End = ru.end.Status, ru.end.shownTo(by)
 		}
 		out = append(out, info)
 	}
@@ -522,14 +546,14 @@ func (r *Runs) Subscribe(runID string, by Caller, after uint64) (replay []Event,
 	}
 	ch := make(chan Event, subQueue)
 	if ru.end != nil {
-		replay = append(replay, Event{Seq: ru.endSeq, Kind: "end", End: ru.end})
+		replay = append(replay, Event{Seq: ru.endSeq, Kind: "end", End: ru.end.shownTo(by)})
 		close(ch)
 		return replay, ch, func() {}, nil
 	}
 	if len(ru.subs) >= maxSubs {
 		return nil, nil, nil, &Error{Code: CodeTooMany, Computer: ru.computerName}
 	}
-	s := &sub{ch: ch, endOnly: endOnly}
+	s := &sub{ch: ch, endOnly: endOnly, by: by}
 	ru.subs[s] = struct{}{}
 	cancel = func() {
 		r.mu.Lock()
@@ -700,10 +724,9 @@ func (r *Runs) finishLocked(ru *run, end *EndInfo, seq uint64) {
 	if ru.stopTimer != nil {
 		ru.stopTimer.Stop()
 	}
-	ev := Event{Seq: seq, Kind: "end", End: end}
 	for s := range ru.subs {
 		select {
-		case s.ch <- ev:
+		case s.ch <- Event{Seq: seq, Kind: "end", End: end.shownTo(s.by)}:
 		default: // cut off; a new subscription replays the end
 		}
 		close(s.ch)
