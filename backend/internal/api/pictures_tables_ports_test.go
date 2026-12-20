@@ -135,7 +135,7 @@ func TestTablesFromAddressPreview(t *testing.T) {
 		{"/api/icons/from-address", "/data.json", 400, []string{"didn't return a picture (it returned application/json)"}},
 		{"/api/icons/from-address", "/huge.png", 413, []string{"larger than the largest icon file allowed (1 MB)", "Settings › Global settings › Uploads"}},
 		{"/api/icons/from-address", "/missing.png", 400, []string{"HTTP 404 Not Found"}},
-		{"/api/icons/from-address", "/loop", 400, []string{"more than 3 redirects"}},
+		{"/api/icons/from-address", "/loop", 400, []string{"it kept sending HOPS on to another page, too many times"}},
 		{"/api/icons/from-address", "/to-metadata", 400, []string{sentOnFromAddress}},
 		{"/api/backgrounds/from-address", "/logo.svg", 400, []string{"That background can't be used"}},
 		{"/api/backgrounds/from-address", "/huge.png", 413, []string{"larger than the largest background", "Settings › Global settings › Uploads"}},
