@@ -134,6 +134,25 @@ describe('withNameLabel', () => {
 		expect(root.querySelector('rect[data-qr-label-bg]')!.getAttribute('fill')).toBe('#ffffff');
 	});
 
+	// Task 5.A4b §6: the QR code is the one {@html} in HOPS (QRCodeModal shows the picture inline). Its address is
+	// only ever drawn as the code's squares, never as text or markup, so nothing a dashboard's path holds reaches the
+	// page as markup.
+	it('draws the address only as squares: no text, script or handler from it reaches the picture', async () => {
+		const nasty = 'http://192.168.1.10:8080/<script>alert(1)</script>"onload="alert(2)';
+		const qr = await buildQrSvg(nasty);
+		expect(qr).not.toContain('<script');
+		expect(qr).not.toContain('alert(');
+		expect(qr).not.toContain('onload');
+		const doc = parse(qr);
+		expect(doc.documentElement.querySelector('parsererror')).toBeNull();
+		expect(doc.documentElement.querySelectorAll('script, foreignObject, text, a').length).toBe(0);
+		for (const el of Array.from(doc.documentElement.querySelectorAll('*'))) {
+			for (const attr of Array.from(el.attributes)) {
+				expect(attr.name.toLowerCase().startsWith('on')).toBe(false);
+			}
+		}
+	});
+
 	it('escapes the name (it is text, never markup)', async () => {
 		const qr = await buildQrSvg(URL_);
 		const doc = parse(withNameLabel(qr, '<script>&"x"</script>'));
