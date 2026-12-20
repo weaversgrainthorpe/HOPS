@@ -16,7 +16,7 @@ RUN npm run build
 # Stage 2: The HOPS helper downloads HOPS embeds (Settings › HOPS helpers),
 # built with this HOPS's version. The Debian Go image has the bash, gzip and
 # sha256sum scripts/build-helper-bundle.sh uses.
-FROM --platform=$BUILDPLATFORM golang:1.27.4 AS helper-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS helper-builder
 ARG PRERELEASE=""
 WORKDIR /app
 COPY VERSION ./
@@ -27,7 +27,7 @@ RUN mkdir -p backend/internal/helperbundle/bundle \
  && CGO_ENABLED=0 ./scripts/build-helper-bundle.sh "$v"
 
 # Stage 3: Build backend (with the frontend and the helper downloads embedded)
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS backend-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS backend-builder
 ARG TARGETOS
 ARG TARGETARCH
 # A pre-release label ("rc1") from the release workflow; empty for a release.

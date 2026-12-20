@@ -57,7 +57,7 @@ The [User Guide](USER_GUIDE.md) explains each one.
   not 91 MB).
 - **Security fixes** from a full security review: a size limit on every
   request, less shown to people not signed in, a HOPS helper that is harder
-  to tamper with, and Go 1.27.4. Upgrading is recommended.
+  to tamper with, and Go 1.27.5. Upgrading is recommended.
 - **Fixes,** among them: imports from Homer, Dashy and Heimdall bring more
   across and list what they leave out, and an edit left open in another
   browser can't save over a restore.
