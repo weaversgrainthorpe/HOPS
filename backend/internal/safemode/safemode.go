@@ -207,6 +207,7 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 	}
 	var mu sync.Mutex
 	sessions := map[string]time.Time{}
+	saved := newSavedSignIn(e.DB) // read once now, never per try
 	signedIn := func(r *http.Request) bool {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
@@ -269,7 +270,7 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 				render(w, r, false, tooManySignInText)
 				return
 			}
-			ok, err := CheckAdmin(e.DB, r.PostFormValue("password"))
+			ok, err := saved.check(r.PostFormValue("password"))
 			if err != nil {
 				slog.Error("safe-mode: couldn't read the saved sign-in", "component", "safemode", "error", err)
 				render(w, r, false, unreadableText)
@@ -364,6 +365,85 @@ const noAdminHash = "$2a$10$j8ZTg9kuofy9xJNEYL48XeIhXnPNvR45XEGQHJoJlsVWa5i0nPwb
 // row. HOPS has one admin, so the sign-in asks only for the password (owner, 2026-12-13). It reads a private
 // copy (withPrivateCopy), so the data folder is never touched.
 func CheckAdmin(path, password string) (bool, error) {
+	hash, err := readAdminHash(path)
+	if err != nil {
+		return false, err
+	}
+	return matchesAdmin(hash, password), nil
+}
+
+// savedSignIn is the admin's saved password hash for the page's sign-in, read through a private copy when the page
+// starts and again only when the database (or its WAL) has changed since (its size or time): a sign-in try copies
+// nothing (pen test B4, C2: each try copied the whole database to the temporary folder, 20 at once 13 MB). One read
+// at a time; a read that failed is tried again at the next try, and its failure is said to that try.
+type savedSignIn struct {
+	path  string
+	mu    sync.Mutex
+	read  bool
+	marks [2]fileMark // the database's and its WAL's, when it was read
+	hash  string
+	err   error
+}
+
+// fileMark is what says a file changed: there or not, its size and its time.
+type fileMark struct {
+	there bool
+	size  int64
+	mod   time.Time
+}
+
+func markOf(path string) fileMark {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fileMark{}
+	}
+	return fileMark{there: true, size: fi.Size(), mod: fi.ModTime()}
+}
+
+func newSavedSignIn(path string) *savedSignIn {
+	s := &savedSignIn{path: path}
+	if path != "" {
+		s.mu.Lock()
+		s.refresh()
+		s.mu.Unlock()
+	}
+	return s
+}
+
+// refresh reads the hash again when it hasn't been read, the last read failed, or the files changed. s.mu is held.
+func (s *savedSignIn) refresh() {
+	marks := [2]fileMark{markOf(s.path), markOf(s.path + "-wal")}
+	if s.read && s.err == nil && marks == s.marks {
+		return
+	}
+	s.hash, s.err = readAdminHash(s.path)
+	s.marks, s.read = marks, true // a failure is said (and logged) by the try that meets it
+}
+
+// check reports whether password is the admin's; the password check itself (bcrypt) runs outside the lock.
+func (s *savedSignIn) check(password string) (bool, error) {
+	s.mu.Lock()
+	s.refresh()
+	hash, err := s.hash, s.err
+	s.mu.Unlock()
+	if err != nil {
+		return false, err
+	}
+	return matchesAdmin(hash, password), nil
+}
+
+// matchesAdmin: password is the one hash keeps; with no admin (hash empty) it takes as long and is false.
+func matchesAdmin(hash, password string) bool {
+	if hash == "" {
+		_ = bcrypt.CompareHashAndPassword([]byte(noAdminHash), []byte(password)) // the same time as a real check
+		return false
+	}
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
+}
+
+// readAdminHash is the admin's saved password hash in the database at path (see CheckAdmin), "" when there is no
+// admin, read through a private copy.
+func readAdminHash(path string) (string, error) {
 	var hash string
 	err := withPrivateCopy(path, func(db *sql.DB) error {
 		err := db.QueryRow("SELECT password_hash " + auth.TheAdmin).Scan(&hash)
@@ -378,13 +458,9 @@ func CheckAdmin(path, password string) (bool, error) {
 		return err
 	})
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	if hash == "" {
-		_ = bcrypt.CompareHashAndPassword([]byte(noAdminHash), []byte(password)) // the same time as a real check
-		return false, nil
-	}
-	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil, nil
+	return hash, nil
 }
 
 // ReadSetting is one saved setting in an old-form database at path (app_settings: data the upgrade hasn't
