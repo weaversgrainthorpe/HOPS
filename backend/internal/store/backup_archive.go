@@ -486,7 +486,7 @@ var (
 func (s *BackupService) AddFromFile(ctx context.Context, r io.Reader, lim UploadLimits) (added *AddedBackup, err error) {
 	words := lim.SizeWords
 	if words == nil {
-		words = func(n int64) string { return fmt.Sprintf("%d bytes", n) }
+		words = func(n int64) string { return counted.Words(int(n), "byte", "bytes") } // "1 byte", as every count
 	}
 	if lim.Total <= 0 {
 		return nil, notUsable("adding backups from a file is switched off (Largest backup you can upload is 0, in Settings › Global settings › Uploads)")

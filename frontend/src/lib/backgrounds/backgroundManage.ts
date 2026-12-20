@@ -3,6 +3,9 @@
  * Check database), kept out of the components so they can be tested on their own. The list itself is the server's
  * (rework 3.4: PictureList); every name here is plain text, nothing is HTML.
  */
+
+import { countWords } from '$lib/utils/formatCount';
+
 const KINDS = ['dashboard', 'tab', 'folder'] as const;
 
 function count(n: number, word: string): string {
@@ -60,7 +63,7 @@ export function rowSizeText(row: { bytes?: number; width?: number; height?: numb
 export const SIZE_UNREAD = "size in pixels couldn't be read";
 
 export function sizeText(bytes: number): string {
-	if (bytes < 1024) return `${bytes} bytes`;
+	if (bytes < 1024) return countWords(bytes, 'byte'); // "1 byte", "500 bytes": the one counted noun
 	if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

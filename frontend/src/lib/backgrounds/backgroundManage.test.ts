@@ -31,6 +31,9 @@ describe('backgroundManage', () => {
 		expect(sizeText(1_572_864)).toBe('1.5 MB');
 		expect(sizeText(2048)).toBe('2 KB');
 		expect(sizeText(500)).toBe('500 bytes');
+		// One byte is said as one (Task 5.A3c, item E), through the one counted noun.
+		expect(sizeText(1)).toBe('1 byte');
+		expect(sizeText(0)).toBe('0 bytes');
 	});
 
 	it('upload types', () => {
