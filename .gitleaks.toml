@@ -16,14 +16,59 @@ paths = [
   '''(^|/)\.superpowers/''',                # gitignored local scratch (brainstorm server logs hold its throwaway access key)
 ]
 
-# Known false positives. Each entry: one placeholder, with the reason.
+# Known false positives. Each entry: one placeholder, with the reason. An entry with more than one
+# criterion says condition = "AND": gitleaks's default is OR, which would excuse a whole file or commit.
 [[allowlists]]
-description = "GETTING_STARTED.md curl example: 'Authorization: Bearer YOUR_SESSION_TOKEN' is a documentation placeholder, not a credential"
-commits = ["2c1da05338d637096db0945801d73e69a17a4dcf"]
-paths = ['''GETTING_STARTED\.md$''']
+description = "GETTING_STARTED.md (history only, file since removed) curl example: 'Authorization: Bearer YOUR_SESSION_TOKEN' is a documentation placeholder, not a credential"
+condition = "AND"
+targetRules = ["curl-auth-header"]
+paths = ['''^GETTING_STARTED\.md$''']
+regexes = ['''^YOUR_SESSION_TOKEN$''']
 
 [[allowlists]]
 description = "auth.go tempPasswordAlphabet: the characters a reset's temporary password is drawn from (the password itself is random per reset and never stored in plain), not a credential"
+targetRules = ["generic-api-key"]
+condition = "AND"
 regexTarget = "line"
-regexes = ['''tempPasswordAlphabet\s*=''']
-paths = ['''backend/internal/auth/auth\.go$''']
+regexes = ['''(?i)\btempPasswordAlphabet\s*=''']
+paths = ['''^backend/internal/auth/auth\.go$''']
+
+[[allowlists]]
+description = "heimdall_apps.tsv: Heimdall's public app list (shipped data, MIT). Each line starts with the app's 40-hex id, which looks like a Sourcegraph token; it is a public app id, not a credential"
+targetRules = ["sourcegraph-access-token"]
+condition = "AND"
+paths = ['''^backend/internal/converters/heimdall_apps\.tsv$''']
+regexTarget = "line"
+regexes = ['''(?m)^[0-9a-f]{40}\t[^\t\n]+\t''']  # (?m): gitleaks's line starts with the newline before it
+
+[[allowlists]]
+description = "Dashboard Icons category list (now and in its earlier homes): the upstream git commit it was built from, whose 40-hex id looks like a Sourcegraph token; a public commit id, not a credential"
+targetRules = ["sourcegraph-access-token"]
+condition = "AND"
+paths = ['''^(backend/internal/(builtinicons|database)/dashboard_icon_categories\.json|frontend/src/lib/icons/set-categories-dashboard\.ts)$''']
+regexTarget = "line"
+regexes = ['''commit [0-9a-f]{40} \(2026-11-23\)''']
+
+[[allowlists]]
+description = "Homer sample config for the discovery tests: apikey 0123456789abcdef is a made-up placeholder, not a credential"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^backend/internal/discovery/testdata/files/samples/homer-config\.yml$''']
+regexes = ['''^0123456789abcdef$''']
+
+[[allowlists]]
+description = "helper server_test.go (history only, file since removed): tokenId 0123456789abcdef repeated is a made-up test value, not a credential"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^helper/internal/api/server_test\.go$''']
+regexes = ['''^(0123456789abcdef)+$''']
+
+[[allowlists]]
+description = "syslogsend sender_test.go: dummy 'BEGIN PRIVATE KEY / AAAA / END' strings for the test that HOPS refuses to send a private key; they hold no key"
+targetRules = ["private-key"]
+condition = "AND"
+paths = ['''^backend/internal/syslogsend/sender_test\.go$''']
+regexTarget = "match"
+# The match must start with the dummy and hold no run of key characters longer than 24, so a real key
+# that a match runs into is still found.
+regexes = ['''^-----BEGIN (EC )?PRIVATE KEY-----\\nAAAA\\n-----END(?:[^A-Za-z0-9+/]|[A-Za-z0-9+/]{1,24}(?:[^A-Za-z0-9+/]|$))*$''']
