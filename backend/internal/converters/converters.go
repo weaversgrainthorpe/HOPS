@@ -978,15 +978,21 @@ func (f *ImportFile) Format() (string, error) {
 	if f.sqlite {
 		return "heimdall-sqlite", nil
 	}
+	// Only the few keys that say what a JSON file is are read, never its values (Task 5.A5b, pen test C3: reading the
+	// whole file into a map made a copy of every text in it, a 45 MB one included).
+	var head struct {
+		Format        any        `json:"format"`
+		SchemaVersion any        `json:"schemaVersion"`
+		Dashboards    jsonMarked `json:"dashboards"`
+	}
+	headErr := json.Unmarshal(data, &head)
 	// A v3 export envelope as JSON (checked first: YAML rejects tab indentation).
-	var envMap map[string]interface{}
-	if err := json.Unmarshal(data, &envMap); err == nil &&
-		envMap["format"] == "hops-export" && isVersion3(envMap["schemaVersion"]) {
+	if headErr == nil && head.Format == "hops-export" && isVersion3(head.SchemaVersion) {
 		return "hops-v3", nil
 	}
 	// An export of this HOPS: its lists are inside "content", never a top-level "dashboards" (store.Export), so it
 	// is known by its format; store.ImportFile reads it, and refuses a newer version in its own words.
-	if envMap != nil && envMap["format"] == store.ExportFormat {
+	if headErr == nil && head.Format == store.ExportFormat {
 		return "hops", nil
 	}
 
@@ -1009,31 +1015,27 @@ func (f *ImportFile) Format() (string, error) {
 		}
 	}
 
-	// Try to parse as JSON object (HOPS format)
-	var jsonMap map[string]interface{}
-	if err := json.Unmarshal(data, &jsonMap); err == nil {
-		// Check for HOPS format
-		if _, hasDashboards := jsonMap["dashboards"]; hasDashboards {
-			return "hops", nil
-		}
+	// A JSON object with dashboards: a HOPS 2 file.
+	if headErr == nil && head.Dashboards {
+		return "hops", nil
 	}
 
-	// Try to parse as JSON array (Heimdall format)
-	var jsonArray []map[string]interface{}
-	if err := json.Unmarshal(data, &jsonArray); err == nil {
-		// Check if it looks like Heimdall (has title, url, colour fields)
-		if len(jsonArray) > 0 {
-			first := jsonArray[0]
-			if _, hasTitle := first["title"]; hasTitle {
-				if _, hasURL := first["url"]; hasURL {
-					return "heimdall", nil
-				}
-			}
-		}
+	// A JSON array whose first app has a title and an address: Heimdall's export (only those two keys are read).
+	var apps []struct {
+		Title jsonMarked `json:"title"`
+		URL   jsonMarked `json:"url"`
+	}
+	if err := json.Unmarshal(data, &apps); err == nil && len(apps) > 0 && apps[0].Title && apps[0].URL {
+		return "heimdall", nil
 	}
 
 	return "", formatProblem(data)
 }
+
+// jsonMarked is true when its key is in the JSON object, whatever its value (which is never copied).
+type jsonMarked bool
+
+func (m *jsonMarked) UnmarshalJSON([]byte) error { *m = true; return nil }
 
 // isVersion3 reports whether a decoded schemaVersion value is 3 (YAML decodes
 // it as int, JSON as float64).

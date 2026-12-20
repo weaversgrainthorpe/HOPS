@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -45,12 +44,12 @@ type Export struct {
 
 // ExportContent is what the export file carries: its lists, inside the file's "content".
 type ExportContent struct {
-	Dashboards           []*Dashboard      `json:"dashboards"`
-	Icons                []ExportEntry     `json:"icons"`
-	Backgrounds          []ExportEntry     `json:"backgrounds"`
-	IconCategories       []ExportCategory  `json:"iconCategories"`
-	BackgroundCategories []ExportCategory  `json:"backgroundCategories"`
-	Pictures             map[string]string `json:"pictures"` // fingerprint (sha256) → the picture's bytes in base64
+	Dashboards           []*Dashboard             `json:"dashboards"`
+	Icons                []ExportEntry            `json:"icons"`
+	Backgrounds          []ExportEntry            `json:"backgrounds"`
+	IconCategories       []ExportCategory         `json:"iconCategories"`
+	BackgroundCategories []ExportCategory         `json:"backgroundCategories"`
+	Pictures             map[string]ExportPicture `json:"pictures"` // fingerprint (sha256) → the picture's bytes in base64
 }
 
 // ExportEntry is one icon or background the file's dashboards (or its categories) use.
@@ -132,7 +131,7 @@ func ExportFile(ctx context.Context, db *sql.DB, pics *Pictures, scope ExportSco
 	}
 	file := &Export{Format: ExportFormat, Version: ExportVersion, ExportedAt: hopstime.Stamp(at), ExportContent: ExportContent{
 		Dashboards: []*Dashboard{}, Icons: []ExportEntry{}, Backgrounds: []ExportEntry{},
-		IconCategories: []ExportCategory{}, BackgroundCategories: []ExportCategory{}, Pictures: map[string]string{}}}
+		IconCategories: []ExportCategory{}, BackgroundCategories: []ExportCategory{}, Pictures: map[string]ExportPicture{}}}
 	icons, backgrounds := map[int64]bool{}, map[int64]bool{}
 	for _, id := range ids {
 		tree, st, err := assemble(ctx, tx, id)
@@ -192,7 +191,7 @@ func ExportFile(ctx context.Context, db *sql.DB, pics *Pictures, scope ExportSco
 				out.Missing = append(out.Missing, MissingPicture{List: l.name, Ref: e.Ref, Name: e.Name, Picture: e.Picture, Reason: reason})
 				continue
 			}
-			file.Pictures[e.Picture] = base64.StdEncoding.EncodeToString(b)
+			file.Pictures[e.Picture] = ExportPicture{bytes: b}
 		}
 	}
 	return out, nil

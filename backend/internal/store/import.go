@@ -280,6 +280,42 @@ func convertImportRefused(cr *ConvertRefusal) *Refused {
 	return importRefused(what, cr.Detail())
 }
 
+// ExportPicture is one picture's bytes in an export file, written as base64. An import reads it straight into its
+// bytes, without first keeping the base64 as text beside them: a file near Largest import is mostly its pictures,
+// and the text copy was what took a small machine past its memory (Task 5.A5b, pen test C3). Base64 that doesn't
+// read is kept as notBase64, and only a picture something uses refuses the file for it, as before. It is here, with
+// the reading of an export file, as the store keeps JSON to the files that read or write a file that travels
+// (no_json_guard_test.go).
+type ExportPicture struct {
+	bytes     []byte
+	notBase64 error
+}
+
+// MarshalJSON writes the bytes as base64 (the standard alphabet, padded), as every export has.
+func (p ExportPicture) MarshalJSON() ([]byte, error) {
+	return json.Marshal(p.bytes)
+}
+
+// UnmarshalJSON decodes the base64 where it is in the file. A value that isn't a string is a damaged file (an
+// error, as a decode of the old text field gave); base64 that doesn't read is kept for the picture's user to refuse.
+func (p *ExportPicture) UnmarshalJSON(data []byte) error {
+	*p = ExportPicture{}
+	if len(data) >= 2 && data[0] == '"' && data[len(data)-1] == '"' && bytes.IndexByte(data, '\\') < 0 {
+		enc := data[1 : len(data)-1]
+		b := make([]byte, base64.StdEncoding.DecodedLen(len(enc)))
+		n, err := base64.StdEncoding.Decode(b, enc)
+		p.bytes, p.notBase64 = b[:n], err
+		return nil
+	}
+	// Escapes (another program's JSON may write "\/"), or not a string at all: read it as text first.
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	p.bytes, p.notBase64 = base64.StdEncoding.DecodeString(s)
+	return nil
+}
+
 // readExport is the file b as an export of this version, or why not (plain words).
 func readExport(b []byte) (*Export, error) {
 	var head struct {
@@ -295,9 +331,9 @@ func readExport(b []byte) (*Export, error) {
 	if *head.Version > ExportVersion {
 		return nil, importRefused(importNewer, fmt.Sprintf("version %d", *head.Version))
 	}
+	// Read where it is: a decoder copies the whole file into a buffer of its own first (Task 5.A5b, pen test C3).
 	var file Export
-	dec := json.NewDecoder(bytes.NewReader(b))
-	if err := dec.Decode(&file); err != nil {
+	if err := json.Unmarshal(b, &file); err != nil {
 		return nil, importRefused(damagedDashboardWords(b), "reading the file: "+err.Error())
 	}
 	if len(file.Dashboards) == 0 {
@@ -630,14 +666,14 @@ func filePictureBytes(file *Export, e ExportEntry) ([]byte, error) {
 	if e.Picture == "" {
 		return nil, importRefused(importDamaged, "the entry "+trunc(e.Ref)+" has no picture")
 	}
-	enc, ok := file.Pictures[e.Picture]
+	pic, ok := file.Pictures[e.Picture]
 	if !ok {
 		return nil, nil
 	}
-	b, err := base64.StdEncoding.DecodeString(enc)
-	if err != nil {
-		return nil, importRefused(importDamaged, "the picture of "+trunc(e.Ref)+" isn't base64: "+err.Error())
+	if pic.notBase64 != nil {
+		return nil, importRefused(importDamaged, "the picture of "+trunc(e.Ref)+" isn't base64: "+pic.notBase64.Error())
 	}
+	b := pic.bytes
 	sum := sha256.Sum256(b)
 	if hex.EncodeToString(sum[:]) != e.Picture {
 		return nil, importRefused(importDamaged, "the picture of "+trunc(e.Ref)+" isn't its fingerprint "+trunc(e.Picture))

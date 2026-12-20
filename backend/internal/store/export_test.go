@@ -278,7 +278,7 @@ func TestExportBuiltInsByKeyOnly(t *testing.T) {
 	}
 }
 
-func pictureKeys(m map[string]string) []string {
+func pictureKeys(m map[string]ExportPicture) []string {
 	var out []string
 	for k := range m {
 		out = append(out, k)
@@ -296,13 +296,13 @@ func TestExportUploadedBytesBySHA(t *testing.T) {
 		if e.Picture != fingerprint(b) || e.MediaType != "image/png" {
 			t.Fatalf("%s = %+v, want picture %s, image/png", ref, e, fingerprint(b))
 		}
-		raw, err := base64.StdEncoding.DecodeString(got.File.Pictures[e.Picture])
+		raw, err := base64.StdEncoding.DecodeString(base64Of(t, got.File.Pictures[e.Picture]))
 		if err != nil || !bytes.Equal(raw, b) {
 			t.Fatalf("%s's bytes in the file aren't its picture (%v)", ref, err)
 		}
 	}
 	sea := entryNamed(t, got.File.Backgrounds, f.sea.Ref)
-	raw, _ := base64.StdEncoding.DecodeString(got.File.Pictures[sea.Picture])
+	raw, _ := base64.StdEncoding.DecodeString(base64Of(t, got.File.Pictures[sea.Picture]))
 	if sea.MediaType != "image/jpeg" || !bytes.Equal(raw, jpegBytes("background Sea")) {
 		t.Fatalf("Sea = %+v, its bytes aren't its picture", sea)
 	}
@@ -365,4 +365,18 @@ func TestExportUnknownDashboard(t *testing.T) {
 		t.Fatalf("the error doesn't say plainly what couldn't be done: %v", err)
 	}
 	plainWords(t, fl.Plain())
+}
+
+// base64Of is the text the file holds for p.
+func base64Of(t *testing.T, p ExportPicture) string {
+	t.Helper()
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

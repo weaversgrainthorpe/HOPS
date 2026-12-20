@@ -62,6 +62,12 @@ func peakGrowth(t *testing.T, f func()) int64 {
 // request is built first, outside the measurement, so only the server's work is counted.
 func importMeasured(t *testing.T, c *apiClient, file []byte) (int, map[string]interface{}, int64) {
 	t.Helper()
+	return importMeasuredAt(t, c, "/api/config/import", file)
+}
+
+// importMeasuredAt is importMeasured sent to path (the import, or its preview).
+func importMeasuredAt(t *testing.T, c *apiClient, path string, file []byte) (int, map[string]interface{}, int64) {
+	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	fw, _ := mw.CreateFormFile("file", "import.dat")
@@ -69,7 +75,7 @@ func importMeasured(t *testing.T, c *apiClient, file []byte) (int, map[string]in
 	mw.Close()
 	var code int
 	var body []byte
-	grew := peakGrowth(t, func() { code, body = c.raw("POST", "/api/config/import", buf.Bytes(), mw.FormDataContentType()) })
+	grew := peakGrowth(t, func() { code, body = c.raw("POST", path, buf.Bytes(), mw.FormDataContentType()) })
 	var out map[string]interface{}
 	_ = json.Unmarshal(body, &out)
 	return code, out, grew

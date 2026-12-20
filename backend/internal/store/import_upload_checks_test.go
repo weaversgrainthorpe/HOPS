@@ -3,7 +3,6 @@ package store
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"hash/crc32"
 	"image"
@@ -26,7 +25,7 @@ func TestImportCurrentFilePicturesGetTheUploadChecks(t *testing.T) {
 			if entries[i].Name == name {
 				delete(file.Pictures, entries[i].Picture)
 				entries[i].Picture = fingerprint(b)
-				file.Pictures[entries[i].Picture] = base64.StdEncoding.EncodeToString(b)
+				file.Pictures[entries[i].Picture] = ExportPicture{bytes: b}
 				return
 			}
 		}

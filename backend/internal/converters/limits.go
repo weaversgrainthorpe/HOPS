@@ -174,35 +174,83 @@ func (f *ImportFile) decode(v any) error {
 
 // checkJSONLimits returns (true, nil) when data is a complete JSON value
 // within the caps, (false, nil) when it isn't valid JSON, and an error when a
-// cap is exceeded.
+// cap is exceeded. It reads data where it is and makes nothing (pen test F3/C3,
+// Task 5.A5b: a token reader copied the file into its own buffer and made each
+// text a string, so one 45 MB text cost about four times the file): json.Valid
+// checks it, then a count of the bytes that start each value and key.
 func checkJSONLimits(data []byte) (bool, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
+	if !json.Valid(data) {
+		return false, nil
+	}
 	depth, nodes := 0, 0
-	for {
-		tok, err := dec.Token()
-		if err == io.EOF {
-			return true, nil
-		}
-		if err != nil {
-			return false, nil
-		}
-		if d, ok := tok.(json.Delim); ok {
-			if d == '{' || d == '[' {
-				depth++
-				nodes++
-				if depth > MaxImportDepth {
-					return false, tooBig(TooBigDepth, "it is nested more than %d levels deep", MaxImportDepth)
-				}
-			} else {
-				depth--
-			}
-			continue
-		}
+	count := func() error {
 		nodes++
 		if nodes > MaxImportNodes {
-			return false, tooBig(TooBigSize, "it holds more than %s settings and values", counted.Text(MaxImportNodes))
+			return tooBig(TooBigSize, "it holds more than %s settings and values", counted.Text(MaxImportNodes))
+		}
+		return nil
+	}
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case c == '{' || c == '[':
+			depth++
+			if depth > MaxImportDepth {
+				return false, tooBig(TooBigDepth, "it is nested more than %d levels deep", MaxImportDepth)
+			}
+			if err := count(); err != nil {
+				return false, err
+			}
+		case c == '}' || c == ']':
+			depth--
+		case c == '"': // a key or a text: to its closing quote (valid JSON, so there is one)
+			if err := count(); err != nil {
+				return false, err
+			}
+			for i++; data[i] != '"'; i++ {
+				if data[i] == '\\' {
+					i++
+				}
+			}
+		case c == '-' || c >= '0' && c <= '9' || c == 't' || c == 'f' || c == 'n': // a number, true, false or null
+			if err := count(); err != nil {
+				return false, err
+			}
+			for i+1 < len(data) && !isJSONStop(data[i+1]) {
+				i++
+			}
 		}
 	}
+	return true, nil
+}
+
+// isJSONStop: c ends a number or a literal in valid JSON.
+func isJSONStop(c byte) bool {
+	switch c {
+	case ',', ']', '}', ' ', '\t', '\n', '\r':
+		return true
+	}
+	return false
+}
+
+// MaxYAMLStarts is the most places a YAML file may have where a value can start (yamlStarts), so its tree, built
+// before its values can be counted (checkYAMLLimits), stays within what the value cap allows: a file has at most
+// twice as many values as places, plus its document, so at most MaxImportNodes. A real dashboard file has a few
+// thousand.
+const MaxYAMLStarts = MaxImportNodes / 2
+
+// yamlStarts counts the bytes before which a YAML value can start: line breaks, and the ',', ':', '-', '?', '[' and
+// '{' that separate or open values (text included, as nothing is parsed: it only ever counts more than there are).
+// Every value but a document and its first starts after one of them, and each starts at most two (a mapping and its
+// first key start at the same place).
+func yamlStarts(data []byte) int {
+	n := 0
+	for _, c := range data {
+		switch c {
+		case '\n', ',', ':', '-', '?', '[', '{':
+			n++
+		}
+	}
+	return n
 }
 
 // expandedLimit is the most text a YAML file of size bytes may come to once its aliases are
@@ -247,6 +295,12 @@ func (w *yamlWalker) walk(n *yaml.Node, depth int) error {
 // document's tree, nil when there is none. parseErr is why the first document isn't YAML: left for the import's parse
 // to report, as a later document's parse error is left (yaml.Unmarshal reads only the first).
 func checkYAMLLimits(data []byte) (first *yaml.Node, parseErr, err error) {
+	// The parser builds a document's whole tree, about 190 bytes for each value, before it can be walked (pen test
+	// F3: a 5 MB list of 2.6 million values took 450 MB), so the values are first counted from above, for nothing.
+	if yamlStarts(data) > MaxYAMLStarts {
+		return nil, nil, tooBig(TooBigSize, "it is too long: it has more than %s lines and values, more than any dashboard file has",
+			counted.Text(MaxYAMLStarts))
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	w := &yamlWalker{maxBytes: expandedLimit(len(data))}
 	for docs := 0; ; docs++ {

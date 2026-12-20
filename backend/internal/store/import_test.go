@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -296,11 +297,13 @@ func TestImportRefusesWrongFingerprint(t *testing.T) {
 	f := newExportFixture(t)
 	file := f.export(t, ExportScope{}).File
 	plex := fingerprint(pngBytes("icon Plex"))
-	file.Pictures[plex] = base64.StdEncoding.EncodeToString(pngBytes("something else"))
+	right := file.Pictures[plex]
+	file.Pictures[plex] = ExportPicture{bytes: pngBytes("something else")}
 	db, p := created(t), newPictures(t)
 	refusedImport(t, db, p, fileBytes(t, file), "damaged")
-	file.Pictures[plex] = "%%% not base64"
-	refusedImport(t, db, p, fileBytes(t, file), "damaged")
+	file.Pictures[plex] = right
+	enc := []byte(base64.StdEncoding.EncodeToString(right.bytes))
+	refusedImport(t, db, p, bytes.Replace(fileBytes(t, file), enc, []byte("%%% not base64"), 1), "damaged")
 }
 
 // A failure part-way (the second dashboard refused, after the pictures, the categories and the first dashboard

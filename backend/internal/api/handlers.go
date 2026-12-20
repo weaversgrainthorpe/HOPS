@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
@@ -700,8 +701,8 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// Check if auto-match icons is requested
 	autoMatchIcons := req.FormValue("autoMatchIcons") == "true"
 
-	// Read entire file into memory
-	fileData, err := io.ReadAll(file)
+	// The whole file, read into memory once, at its size (io.ReadAll's growing copies came to twice the file).
+	fileData, err := readWhole(file, fileHeader)
 	if err != nil {
 		writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusInternalServerError)
 		return
@@ -713,6 +714,19 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	r.importOnTables(w, req, fileData, importFileName, autoMatchIcons) // import_tables.go
+}
+
+// readWhole reads an uploaded file whole, into one buffer of the size its header gives (the multipart reader counted
+// it while it read the part to its end, within the upload's limit), or grown as it is read when that isn't known.
+func readWhole(file multipart.File, header *multipart.FileHeader) ([]byte, error) {
+	if header == nil || header.Size <= 0 {
+		return io.ReadAll(file)
+	}
+	buf := make([]byte, header.Size)
+	if _, err := io.ReadFull(file, buf); err != nil {
+		return nil, err
+	}
+	return buf, nil
 }
 
 // picturesAddedWords is the import result's one sentence for the pictures it added from the file, and where each kind
