@@ -31,7 +31,9 @@ describe('global settings grouping table', () => {
 			'syslog.server', 'syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate'
 		]);
 		expect(keysOf('sign-in-security')).toEqual([
-			'auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs'
+			'auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs',
+			// Task 5.A5c (owner, 2026-12-20): Other names for HOPS, beside the trusted proxies.
+			'server.other_names'
 		]);
 		// The signed-out buttons and the Date and time style are in Look & motion (there is no "General" group).
 		expect(keysOf('look-motion')).toEqual([

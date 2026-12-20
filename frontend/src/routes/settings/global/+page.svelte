@@ -476,7 +476,7 @@
     return syslogOn ? SYSLOG_NOW_ON : SYSLOG_NOW_OFF;
   }
 
-  /** Save a list (trusted proxies, certificates): every entry, whole or not at all; then HOPS's own list is shown. */
+  /** Save a list (trusted proxies, other names, certificates): every entry, whole or not at all; then HOPS's own list is shown. */
   async function saveList(s: Setting) {
     savingKey = s.key;
     try {
@@ -709,8 +709,8 @@
   /** A setting typed as text: a server name (host). Empty means none. */
   const isText = (s: Setting) => s.type === 'host';
 
-  // --- list settings (trusted proxies, syslog certificates): HOPS holds each as a list, and so does this page ---
-  const isList = (s: Setting) => s.type === 'cidr_list' || s.type === 'pem';
+  // --- list settings (trusted proxies, Other names for HOPS, syslog certificates): HOPS holds each as a list, and so does this page ---
+  const isList = (s: Setting) => s.type === 'cidr_list' || s.type === 'host_list' || s.type === 'pem';
   /** The list as saved (each entry's own text). */
   const savedList = (s: Setting): string[] => (s.list ?? []).map((e) => e.value);
   const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -1063,6 +1063,40 @@
     cidrDrafts[s.key] = '';
     cidrInputErrors[s.key] = '';
   }
+
+  // --- Other names for HOPS (Task 5.A5c): the names HOPS answers to besides those it always knows ---
+  // A quick check of what is typed: the server checks each name on Save, and says what to type instead of a
+  // whole address or a port; here the name is only tidied as HOPS keeps it (lower-cased, no final dot).
+  const hostNameKept = (v: string) => v.trim().toLowerCase().replace(/\.$/, '');
+  function addHostName(s: Setting, typed?: string) {
+    const candidate = hostNameKept(typed ?? cidrDrafts[s.key] ?? '');
+    if (!candidate) return;
+    const current = listDrafts[s.key] ?? [];
+    if (current.includes(candidate)) {
+      cidrInputErrors[s.key] = 'Already in the list.';
+      return;
+    }
+    listDrafts[s.key] = [...current, candidate];
+    if (typed === undefined) cidrDrafts[s.key] = '';
+    cidrInputErrors[s.key] = '';
+  }
+  function handleHostNameKeydown(e: KeyboardEvent, s: Setting) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addHostName(s);
+    }
+  }
+  /** The names HOPS turned away lately that aren't in the list being edited (one added here waits for Save). */
+  const turnedAwayShown = (s: Setting) => (s.turnedAway ?? []).filter((t) => !(listDrafts[s.key] ?? []).includes(t.name));
+  /** What the row says about the names HOPS always knows besides its addresses and localhost. */
+  function ownNamesNote(s: Setting): string {
+    if (s.ownNamesUnread)
+      return "HOPS couldn't read this computer's name, so it opens only by its addresses, localhost and the names in this list.";
+    const own = s.ownNames ?? [];
+    return own.length ? `HOPS also always opens by ${own.join(', ')}.` : '';
+  }
+  /** The name this page was opened by, which a Save without it would turn away (the server refuses that Save). */
+  const openedBy = () => (typeof location === 'undefined' ? '' : hostNameKept(location.hostname));
 
   function removeEntry(s: Setting, value: string) {
     listDrafts[s.key] = (listDrafts[s.key] ?? []).filter((v) => v !== value);
@@ -1430,6 +1464,68 @@
                     <p class="field-error" role="alert">{cidrInputErrors[s.key]}</p>
                   {/if}
                 </div>
+              {:else if s.type === 'host_list'}
+                <!-- Other names for HOPS: the trusted proxies' list builder, with names (Task 5.A5c). -->
+                <div class="cidr-builder" data-testid="other-names">
+                  {#each listDrafts[s.key] ?? [] as name (name)}
+                    <span class="cidr-chip">
+                      <code>{name}</code>
+                      <button
+                        type="button"
+                        class="cidr-remove"
+                        title="Remove {name}"
+                        aria-label="Remove {name}"
+                        onclick={() => removeEntry(s, name)}
+                      >
+                        <Icon icon="mdi:close" width="14" />
+                      </button>
+                    </span>
+                  {/each}
+                  {#if (listDrafts[s.key] ?? []).length === 0}
+                    <span class="cidr-empty">None — HOPS opens only by the names it always knows.</span>
+                  {/if}
+                  <div class="cidr-add">
+                    <input
+                      id={`setting-${s.key}`}
+                      type="text"
+                      bind:value={cidrDrafts[s.key]}
+                      placeholder="e.g. hops.example.lan"
+                      autocomplete="off"
+                      onkeydown={(e) => handleHostNameKeydown(e, s)}
+                    />
+                    <ActionButton action="add" onclick={() => addHostName(s)} />
+                  </div>
+                  {#if cidrInputErrors[s.key]}
+                    <p class="field-error" role="alert">{cidrInputErrors[s.key]}</p>
+                  {/if}
+                  {#if ownNamesNote(s)}
+                    <p class="setting-note" role="note" data-testid="own-names">
+                      <Icon icon="mdi:information-outline" width="16" /> {ownNamesNote(s)}
+                    </p>
+                  {/if}
+                  {#if (savedList(s).includes(openedBy())) && !(listDrafts[s.key] ?? []).includes(openedBy())}
+                    <p class="setting-note" role="status" data-testid="opened-by-name">
+                      <Icon icon="mdi:alert-outline" width="16" /> You opened HOPS by {openedBy()}. HOPS won't save the list without it, as it would turn this page away. To remove it, open HOPS by its address first.
+                    </p>
+                  {/if}
+                  {#if turnedAwayShown(s).length > 0}
+                    <!-- Never silent: the visits HOPS turned away lately, each with an Add (then Save, as any entry). -->
+                    <p class="setting-note" role="status" data-testid="turned-away-note">
+                      <Icon icon="mdi:alert-outline" width="16" /> <span><b>Names HOPS turned away:</b> HOPS doesn't know these names, so it didn't open for them. If you open HOPS by one of them, click Add beside it, then Save. If you don't know a name, leave it: nothing was opened.</span>
+                    </p>
+                    <div class="turned-away" data-testid="turned-away">
+                      {#each turnedAwayShown(s) as t (t.name)}
+                        <span class="cidr-chip">
+                          <span class="turned-away-name">
+                            <code>{t.name}</code>
+                            <span class="turned-away-when">last {formatDate(t.lastAt, 'dateTime')}</span>
+                          </span>
+                          <ActionButton action="add" small ariaLabel={`Add ${t.name}`} onclick={() => addHostName(s, t.name)} />
+                        </span>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
               {:else if s.type === 'time_zone'}
                 <!-- The row's value, where every row shows it (Task 182): one short line, the hour (owner, 2026-11-26); the
                      tick box under the map says the summer time. -->
@@ -1677,6 +1773,25 @@
     color: var(--color-error);
   }
 
+  .turned-away {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .turned-away .cidr-chip {
+    justify-content: space-between;
+    align-self: stretch;
+  }
+  .turned-away-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .turned-away-when {
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
   .cidr-empty {
     color: var(--text-secondary);
     font-style: italic;

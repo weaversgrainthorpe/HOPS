@@ -42,7 +42,11 @@ func TestAnEmptyDataFolderStartsAndServesHOPS(t *testing.T) {
 	t.Cleanup(r.Stop)
 	r.SetUpgradeOutcome(out)
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+	// Asked by HOPS's own address: HOPS answers only to names it knows, and the test request's own name
+	// (example.com) isn't one of them.
+	req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+	req.Host = "127.0.0.1"
+	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Sample 3.2") {
 		t.Fatalf("GET /api/config: %d %s", rec.Code, rec.Body.String())
 	}

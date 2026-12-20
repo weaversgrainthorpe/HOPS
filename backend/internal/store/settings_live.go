@@ -13,8 +13,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
-// LiveSettings is HOPS's settings while it runs (phase 3.5): the one settings row and its two lists
-// (trusted proxies, syslog certificates), read once at start and held in memory, so a read never
+// LiveSettings is HOPS's settings while it runs (phase 3.5): the one settings row and its three lists
+// (trusted proxies, Other names for HOPS, syslog certificates), read once at start and held in memory, so a read never
 // touches the database and never fails. Every change goes through here: it is written to the database
 // first, in one transaction; then the copy is read again from the row; then the subscribers of each
 // setting whose value in effect changed are told, so a background job sees a change without a restart.
@@ -32,6 +32,7 @@ type LiveSettings struct {
 	mu      sync.RWMutex
 	now     *Settings
 	proxies []string
+	names   []string
 	certs   []string
 	subs    map[string][]func()
 }
@@ -40,6 +41,7 @@ type LiveSettings struct {
 type FreshSettings struct {
 	Settings           *Settings
 	TrustedProxies     []string
+	HostNames          []string
 	SyslogCertificates []string
 }
 
@@ -58,7 +60,7 @@ const (
 	certificatesTooLong    = "Together the certificates are too long (at most %d KB). Remove one of them."
 )
 
-// OpenSettings reads the settings row and the two lists into memory. A row that can't be read, or
+// OpenSettings reads the settings row and the three lists into memory. A row that can't be read, or
 // isn't there, is a failure: HOPS never runs on every default as if they were the saved settings.
 func OpenSettings(ctx context.Context, db *sql.DB) (*LiveSettings, error) {
 	l := &LiveSettings{db: db, subs: map[string][]func(){}}
@@ -66,7 +68,7 @@ func OpenSettings(ctx context.Context, db *sql.DB) (*LiveSettings, error) {
 	if err != nil {
 		return nil, err
 	}
-	l.now, l.proxies, l.certs = f.Settings, f.TrustedProxies, f.SyslogCertificates
+	l.now, l.proxies, l.names, l.certs = f.Settings, f.TrustedProxies, f.HostNames, f.SyslogCertificates
 	return l, nil
 }
 
@@ -81,11 +83,15 @@ func (l *LiveSettings) Fresh(ctx context.Context) (FreshSettings, error) {
 	if err != nil {
 		return FreshSettings{}, err
 	}
+	names, err := HostNames(ctx, l.db)
+	if err != nil {
+		return FreshSettings{}, err
+	}
 	certs, err := SyslogCertificates(ctx, l.db)
 	if err != nil {
 		return FreshSettings{}, err
 	}
-	return FreshSettings{Settings: s, TrustedProxies: proxies, SyslogCertificates: certs}, nil
+	return FreshSettings{Settings: s, TrustedProxies: proxies, HostNames: names, SyslogCertificates: certs}, nil
 }
 
 // Snapshot is every setting as HOPS uses it now.
@@ -114,6 +120,14 @@ func (l *LiveSettings) TrustedProxies() []string {
 	return slices.Clone(l.proxies)
 }
 
+// HostNames is Other names for HOPS in use (the caller's own copy): read from memory, never the database, so
+// the check of every visit (api.hostGuard) costs nothing.
+func (l *LiveSettings) HostNames() []string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.Clone(l.names)
+}
+
 // SyslogCertificates is the certificates trusted for syslog over TLS, one PEM each (the caller's own copy).
 func (l *LiveSettings) SyslogCertificates() []string {
 	l.mu.RLock()
@@ -121,10 +135,10 @@ func (l *LiveSettings) SyslogCertificates() []string {
 	return slices.Clone(l.certs)
 }
 
-// subscribable: key is a setting with a column, or one of the two lists.
+// subscribable: key is a setting with a column, or one of the three lists.
 func subscribable(key string) bool {
 	_, col := settingColumns[key]
-	return col || key == settings.KeyProxyTrustedCIDRs || key == settings.KeySyslogCertificate
+	return col || settings.IsList(key)
 }
 
 // Subscribe has fn called after every save that changed key's value in effect. A key that is neither
@@ -153,6 +167,13 @@ func (l *LiveSettings) Reset(ctx context.Context, key string) (warning string, e
 // SetTrustedProxies replaces the list: all of it, or nothing (empty: none, which is also its Reset).
 func (l *LiveSettings) SetTrustedProxies(ctx context.Context, cidrs []string) (warning string, err error) {
 	return l.change(ctx, settings.KeyProxyTrustedCIDRs, func() error { return SetTrustedProxies(ctx, l.db, cidrs) })
+}
+
+// SetHostNames replaces Other names for HOPS: all of it, or nothing (empty: none, which is also its Reset). The
+// names in memory change with the save, so a visit by a name added is answered at once, and one by a name
+// removed is turned away at once.
+func (l *LiveSettings) SetHostNames(ctx context.Context, names []string) (warning string, err error) {
+	return l.change(ctx, settings.KeyServerOtherNames, func() error { return SetHostNames(ctx, l.db, names) })
 }
 
 // SetSyslogCertificates replaces the list with these certificates (each entry one pasted
@@ -211,10 +232,13 @@ func (l *LiveSettings) change(ctx context.Context, key string, write func() erro
 	if !slices.Equal(l.proxies, f.TrustedProxies) {
 		changed = append(changed, settings.KeyProxyTrustedCIDRs)
 	}
+	if !slices.Equal(l.names, f.HostNames) {
+		changed = append(changed, settings.KeyServerOtherNames)
+	}
 	if !slices.Equal(l.certs, f.SyslogCertificates) {
 		changed = append(changed, settings.KeySyslogCertificate)
 	}
-	l.now, l.proxies, l.certs = f.Settings, f.TrustedProxies, f.SyslogCertificates
+	l.now, l.proxies, l.names, l.certs = f.Settings, f.TrustedProxies, f.HostNames, f.SyslogCertificates
 	type told struct {
 		key string
 		fns []func()

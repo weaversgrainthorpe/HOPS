@@ -1852,7 +1852,7 @@ export async function updateSetting(key: string, value: string | number): Promis
   return fetchAPI(`/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(body) });
 }
 
-/** Save a list setting (trusted proxies, syslog certificates): every entry, whole or not at all. */
+/** Save a list setting (trusted proxies, Other names for HOPS, syslog certificates): every entry, whole or not at all. */
 export async function updateSettingList(key: string, list: string[]): Promise<SettingSaved> {
   const body: SettingSave = { list };
   return fetchAPI(`/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(body) });

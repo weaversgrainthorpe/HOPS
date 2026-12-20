@@ -8,7 +8,9 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -387,7 +389,9 @@ func serveSafeMode(ctx context.Context, cfg *config.Config, unsafe *safemode.Uns
 	}
 	ln, err := listenTakingOver("tcp", addr)
 	if err == nil {
-		err = safemode.ServeListener(ctx, ln, unsafe, safeModeSignIn(unsafe.DB))
+		opts := safeModeSignIn(unsafe.DB)
+		opts.Front = safeModeNames(unsafe.DB, addr)
+		err = safemode.ServeListener(ctx, ln, unsafe, opts)
 	}
 	if err != nil {
 		slog.Error("could not serve the recovery page; HOPS stays stopped until you fix the files (see the error above)", "addr", addr, "error", err)
@@ -432,6 +436,50 @@ func safeModeSignIn(db string) safemode.Options {
 		ClientIP: func(r *http.Request) string { return api.ClientIPBehind(r, nets) },
 		Secure:   func(r *http.Request) bool { return api.SecureBehind(r, nets) },
 	}
+}
+
+// safeModeNames is the check of the name each request to the safe-mode page is for, as HOPS's own (Task 5.A5c):
+// the names HOPS always knows, Other names for HOPS and the address for helpers as saved (read through a private
+// copy of db). nil when they can't be read, or the data is an older release's that has no list: the page then
+// answers to any name, so an admin who reaches HOPS only by a proxy's name is never shut out of recovering it.
+// The page holds nothing for anyone not signed in, and its sign-in has its limit, so answering any name costs little.
+func safeModeNames(db, addr string) func(http.Handler) http.Handler {
+	if db == "" {
+		slog.Warn("safe mode: there is no database to read Other names for HOPS from; the recovery page answers to any name", "component", "safemode")
+		return nil
+	}
+	var names []string
+	var helpers string
+	newForm := false
+	err := safemode.WithPrivateCopy(db, func(c *sql.DB) error {
+		var n int
+		if err := c.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'host_names'`).Scan(&n); err != nil || n == 0 {
+			return err
+		}
+		newForm = true
+		var err error
+		if names, err = store.HostNames(context.Background(), c); err != nil {
+			return err
+		}
+		helpers, err = store.HelpersAddress(context.Background(), c)
+		return err
+	})
+	switch {
+	case err != nil:
+		slog.Warn("safe mode: couldn't read Other names for HOPS; the recovery page answers to any name", "component", "safemode", "error", err)
+		return nil
+	case !newForm:
+		slog.Info("safe mode: the data is from a release with no Other names for HOPS; the recovery page answers to any name", "component", "safemode")
+		return nil
+	}
+	h := api.NewHostCheck(func() []string { return names }, helpers)
+	host, _, _ := net.SplitHostPort(addr)
+	local := false
+	if a, err := netip.ParseAddr(host); err == nil {
+		local = a.IsLoopback()
+	}
+	h.SetListening(func() bool { return local }, nil)
+	return h.Front
 }
 
 // oldFormSignIn is the same two settings from data the upgrade hasn't converted (its app_settings table).

@@ -90,6 +90,7 @@ type Router struct {
 	mu               sync.RWMutex    // guards trustedProxies (rebuilt on settings change requires restart, but the slice itself is accessed concurrently)
 	trustedProxies   []*net.IPNet    // parsed at construction from settings.proxy.trusted_cidrs
 	trustedListBad   bool            // a saved trusted proxy address couldn't be read: it isn't trusted (trustedListNotice)
+	hosts            *HostCheck      // the names HOPS answers to, checked before anything else (host_check.go)
 	sampleErr        error           // why a factory reset can't put the built-in Sample back, or nil (sample_check.go)
 	iconSetsBad      iconSetProblems // which built-in icon sets couldn't be read, at start or since (icon_sets_check.go)
 	sampleAddProblem string          // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
@@ -431,7 +432,8 @@ func NewRouter(db *sql.DB, authService *store.SignIns, cfg *config.Config, setti
 	r.snapshotInUse()
 	r.setupRoutes()
 	r.appCSP = appContentSecurityPolicy(r.spaIndexHTML())
-	return r, r.securityHeadersMiddleware(r.corsMiddleware(r.recoverMiddleware(r.loggingMiddleware(gzipMiddleware(r.gate(r.mux))))))
+	r.hosts = newRouterHostCheck(r, db)
+	return r, r.securityHeadersMiddleware(r.hosts.Front(r.corsMiddleware(r.recoverMiddleware(r.loggingMiddleware(gzipMiddleware(r.gate(r.mux)))))))
 }
 
 // ParseTrustedProxies is parseTrustedProxyCIDRs, for the safe-mode page's sign-in (main.go).

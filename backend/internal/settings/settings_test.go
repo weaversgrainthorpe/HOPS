@@ -21,7 +21,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 	// Every Key* constant in this package must have a corresponding entry
 	// in Definitions, otherwise a reader of it has no default and no check.
 	keys := []string{
-		KeyServerPort, KeyServerListen, KeyLogLevel, KeyProxyTrustedCIDRs,
+		KeyServerPort, KeyServerListen, KeyLogLevel, KeyProxyTrustedCIDRs, KeyServerOtherNames,
 		KeyAuthLoginRateLimitPerMin, KeyAuthSessionLifetimeHours, KeyAuthSessionIdleHours,
 		KeyEditModeIdleTimeoutMinutes,
 		KeyStatusChecksEnabled, KeyStatusCheckIntervalMinutes, KeyStatusCheckTimeoutSeconds, KeyStatusDeadAfterHours,
@@ -46,7 +46,7 @@ func TestDefinitionDefaultsValidate(t *testing.T) {
 	// Each Definition.Default must pass its own check: it is the value HOPS uses when nothing is saved.
 	// A list's default is none: "" (its entries are CheckList's), which the settings page shows as an empty list.
 	for _, d := range Definitions {
-		if d.Type == "cidr_list" {
+		if d.Type == "cidr_list" || d.Type == "host_list" {
 			if d.Default != "" || CheckList(d.Key, nil) != nil {
 				t.Errorf("%s: a list's default is %q, want \"\" (none)", d.Key, d.Default)
 			}

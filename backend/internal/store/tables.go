@@ -24,7 +24,7 @@ func Schema() ([]Table, error) {
 		pictureFilesTable(), iconsTable(), backgroundsTable()}
 	tables = append(tables, categoryTables()...)
 	tables = append(tables, backgroundChoicesTable(), slideshowPicturesTable(), tileStatusTable(),
-		st, trustedProxiesTable(), syslogCertificatesTable(),
+		st, trustedProxiesTable(), hostNamesTable(), syslogCertificatesTable(),
 		backupsTable(), backupPicturesTable(), backupPictureNamesTable(), dbHealthTable(),
 		noticesTable(), noticeItemsTable(), upgradeChangesTable(), upgradeChangeMovedTable(), onceDoneTable(),
 		dataFactsTable(), adminTable(), sessionsTable(), serverSecretsTable(), versionCheckTable(),
@@ -443,6 +443,12 @@ func tileStatusTable() Table {
 func trustedProxiesTable() Table {
 	return Table{Name: "trusted_proxies", Cols: []Col{noted(length("cidr", "TEXT PRIMARY KEY", settings.ProxyRangeMinChars, settings.ProxyRangeMaxChars),
 		"only its length here: the setting checks each range before the list is saved")}}
+}
+
+// hostNamesTable: Other names for HOPS (Task 5.A5c), one row each, as the trusted proxies are.
+func hostNamesTable() Table {
+	return Table{Name: "host_names", Cols: []Col{noted(length("name", "TEXT PRIMARY KEY", settings.HostNameMinChars, settings.HostNameMaxChars),
+		"only its length here: the setting checks each name before the list is saved")}}
 }
 
 func syslogCertificatesTable() Table {

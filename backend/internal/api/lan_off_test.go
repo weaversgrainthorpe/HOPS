@@ -135,5 +135,7 @@ func lanSendsSince(n int) string { return strings.Join(lanSendsRefused()[n:], "\
 
 func TestMain(m *testing.M) {
 	keepOffTheLAN()
+	// The computer's name every test HOPS has (host_check_test.go): the name httptest gives every request.
+	hostNameOS = func() (string, error) { return testsComputerName, nil }
 	os.Exit(m.Run())
 }

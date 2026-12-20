@@ -98,6 +98,10 @@ label{display:block;margin:.6rem 0 .2rem}
 input{font:inherit;padding:.4rem;border-radius:.25rem;border:1px solid #64748b;background:#1e293b;color:#e2e8f0;min-width:16rem}
 button{font:inherit;margin-top:.8rem;padding:.45rem 1rem;border-radius:.25rem;border:1px solid #fde68a;background:#fde68a;color:#0f172a;cursor:pointer}`
 
+// PageStyle is the look of the pages HOPS serves on its own (this one, the updating page, and the page for a
+// name HOPS doesn't know: api.writeUnknownName), each with no script and nothing from outside.
+const PageStyle = pageStyle
+
 var page = template.Must(template.New("safe").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .Admin}}HOPS can't start safely{{else}}HOPS isn't available right now{{end}}</title>
@@ -155,6 +159,9 @@ type Options struct {
 	Limiter  Limiter
 	ClientIP func(*http.Request) string
 	Secure   func(*http.Request) bool
+	// Front is the check of the name each request is for, in front of the page (api.HostCheck.Front: HOPS
+	// answers only to names it knows, Task 5.A5c); nil: every name is answered.
+	Front func(http.Handler) http.Handler
 }
 
 // Words of the sign-in (the normal sign-in's).
@@ -536,7 +543,11 @@ func copyFile(from, to string) error {
 // ServeListener serves the help page on ln (the updating page's, handed over: Updating.Handover) until ctx is
 // done, and closes it then.
 func ServeListener(ctx context.Context, ln net.Listener, e *UnsafeStartError, opts Options) error {
-	srv := &http.Server{Handler: Handler(e, opts), ReadHeaderTimeout: 10 * time.Second}
+	h := Handler(e, opts)
+	if opts.Front != nil {
+		h = opts.Front(h)
+	}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	go func() { // #nosec G118 -- shutdown goroutine waits on the caller's ctx, which is the lifetime
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

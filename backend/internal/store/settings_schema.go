@@ -53,6 +53,7 @@ var settingColumns = map[string]string{
 // settingsElsewhere are the settings with no column, and where each one is instead.
 var settingsElsewhere = map[string]string{
 	settings.KeyProxyTrustedCIDRs: "a list: one row each in trusted_proxies",
+	settings.KeyServerOtherNames:  "a list: one row each in host_names",
 	settings.KeySyslogCertificate: "a list: one row each in syslog_certificates",
 	settings.KeySyslogEnabled:     "decision 4: syslog is On exactly when syslog_server is set",
 }

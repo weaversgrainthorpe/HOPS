@@ -40,6 +40,7 @@ var wantNotes = map[string]string{
 	"dashboards.path":                         `"/" is HOPS's own home`,
 	"dashboards.status_checks_enabled":        "never on against the global setting",
 	"trusted_proxies.cidr":                    "the setting checks each range",
+	"host_names.name":                         "the setting checks each name",
 	"upgrade_changes.old_value":               "written by HOPS only",
 	"upgrade_changes.new_value":               "written by HOPS only",
 	"background_choices.overlay_opacity":      "on a colour background too",

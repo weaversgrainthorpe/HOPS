@@ -55,6 +55,13 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     description: "Only if you reach HOPS through a reverse proxy (Nginx Proxy Manager, Traefik, Caddy…): add the proxy's address, e.g. 192.168.1.5/32 for one machine or 172.17.0.0/16 for a Docker network. HOPS then believes what the proxy says about the real visitor's address and whether they used https. Without it, HOPS treats every visitor as the proxy itself. Leave empty if you open HOPS directly.",
   },
   {
+    key: "server.other_names",
+    type: "host_list",
+    default: "",
+    restartRequired: false,
+    description: "HOPS opens only by a name it knows, so a website you visit can't reach HOPS through your browser. It always knows its own addresses (like 192.168.1.10), localhost, this computer's name, and the name in the HOPS address for helpers. Add any other name you open HOPS by, such as a reverse proxy's name: type the name alone, like hops.example.lan, or *.example.lan for every name in that domain.",
+  },
+  {
     key: "auth.login_rate_limit_per_min",
     type: "int",
     default: "20",
@@ -345,6 +352,7 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
   "server.listen": "Listen on",
   "log.level": "How much HOPS writes to its log",
   "proxy.trusted_cidrs": "Trusted proxy addresses",
+  "server.other_names": "Other names for HOPS",
   "auth.login_rate_limit_per_min": "Failed sign-ins allowed per minute",
   "auth.session_lifetime_hours": "Stay signed in for",
   "auth.session_idle_hours": "Sign out when unused for",

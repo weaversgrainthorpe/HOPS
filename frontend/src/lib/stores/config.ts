@@ -971,7 +971,7 @@ export async function saveGlobalSetting(key: string, value: string | number): Pr
   return afterGlobalSave(await updateSetting(key, value));
 }
 
-/** Save a list setting (trusted proxies, syslog certificates): every entry, whole or not at all. */
+/** Save a list setting (trusted proxies, Other names for HOPS, syslog certificates): every entry, whole or not at all. */
 export async function saveGlobalSettingList(key: string, list: string[]): Promise<SettingSaved> {
   return afterGlobalSave(await updateSettingList(key, list));
 }

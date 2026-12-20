@@ -75,7 +75,7 @@ func settingsError(w http.ResponseWriter, err error, what, key string) {
 // after the colon unless it is a name ("HOPS").
 func settingRefusalWords(key, plain string) string {
 	label, onPage := store.PageSettingLabels()[key]
-	if !onPage || plain == "" || key == settings.KeyProxyTrustedCIDRs || key == settings.KeySyslogCertificate {
+	if !onPage || plain == "" || settings.IsList(key) {
 		return plain
 	}
 	first, size := utf8.DecodeRuneInString(plain)
@@ -117,6 +117,10 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 		if d.Type == "time_zone" {
 			timeZoneRow(d)
 		}
+		if d.Key == settings.KeyServerOtherNames {
+			d.OwnNames, d.OwnNamesUnread = r.hosts.ComputerNames()
+			d.TurnedAway = r.hosts.TurnedAway()
+		}
 	}
 	serving := r.servingNow()
 	runtime := store.SettingsRuntime{RestartRuntime: restartRuntime(), Port: serving.Port, Listen: serving.Listen, HostOverride: serving.HostOverride}
@@ -143,7 +147,7 @@ func (r *Router) handleSetting(w http.ResponseWriter, req *http.Request) {
 		writeDevRefusal(w, "Unknown setting", http.StatusNotFound)
 		return
 	}
-	isList := key == settings.KeyProxyTrustedCIDRs || key == settings.KeySyslogCertificate
+	isList := settings.IsList(key)
 
 	// Reset is a save of "not set": the default applies (for a list, none).
 	var body store.SettingSave
@@ -165,6 +169,13 @@ func (r *Router) handleSetting(w http.ResponseWriter, req *http.Request) {
 		warning, err = r.settings.SetTrustedProxies(req.Context(), body.List) // Reset: an empty list
 	case key == settings.KeySyslogCertificate:
 		warning, err = r.settings.SetSyslogCertificates(req.Context(), body.List)
+	case key == settings.KeyServerOtherNames:
+		// Never a save that turns away the page saving it: the admin would be shut out of this tab at once.
+		if why := r.namesLeaveThisPage(req, body.List); why != "" {
+			writeJSONError(w, why, http.StatusConflict)
+			return
+		}
+		warning, err = r.settings.SetHostNames(req.Context(), body.List) // Reset: an empty list
 	case req.Method == http.MethodDelete:
 		// Port and Listen on: never reset to a default HOPS couldn't use after the restart (server_state.go).
 		if why := r.checkServerSetting(req, key, def.Default); why != "" {

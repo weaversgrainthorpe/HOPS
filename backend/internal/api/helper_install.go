@@ -496,6 +496,7 @@ func (r *Router) handleHelperAddress(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't save the address. "+plainerr.TryAgain)
 		return
 	}
+	r.hosts.SetHelpersAddress(addr) // HOPS answers to its name from now on (host_check.go)
 	slog.Info("HOPS address for helpers set", "component", "helpers", "address", addr)
 	writeJSON(w, map[string]string{"helperAddress": addr})
 }

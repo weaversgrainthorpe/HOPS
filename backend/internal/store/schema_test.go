@@ -96,6 +96,7 @@ var wantTables = map[string]string{
 		"syslog_server TEXT, syslog_port INTEGER, syslog_protocol TEXT, syslog_min_level TEXT, " +
 		"helpers_address TEXT",
 	"trusted_proxies":     "cidr TEXT",
+	"host_names":          "name TEXT", // Other names for HOPS (Task 5.A5c, owner 2026-12-20)
 	"syslog_certificates": "position INTEGER, pem TEXT",
 	// §2.8
 	"backups": "id INTEGER, file_name TEXT, made_at INTEGER, added_at INTEGER, reason TEXT, upgrade_to TEXT, " +
@@ -246,9 +247,10 @@ func TestFreshDatabaseHasExactlyTheDesignsTables(t *testing.T) {
 		}
 	}
 	// 54: upgrade_changes (phase 2.4, controller's ruling NC1, 2026-11-29); 55: upgrade_change_moved (Task R3.6b);
-	// 56: backup_picture_names (Task R3.6b, the controller's ruling on S9: an old backup's file is never rewritten).
-	if len(wantTables) != 56 {
-		t.Errorf("the design's tables (phases 1.1, 1.7 and 2.4, and R3.6b) are 56, the list here has %d", len(wantTables))
+	// 56: backup_picture_names (Task R3.6b, the controller's ruling on S9: an old backup's file is never rewritten);
+	// 57: host_names (Task 5.A5c, owner 2026-12-20: Other names for HOPS).
+	if len(wantTables) != 57 {
+		t.Errorf("the design's tables (phases 1.1, 1.7 and 2.4, R3.6b and 5.A5c) are 57, the list here has %d", len(wantTables))
 	}
 }
 

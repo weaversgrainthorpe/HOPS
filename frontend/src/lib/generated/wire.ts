@@ -428,6 +428,9 @@ export interface SettingRow {
   fromComputer?: boolean;
   computerUnread?: boolean;
   confirmZone?: boolean;
+  ownNames?: string[];
+  ownNamesUnread?: boolean;
+  turnedAway?: TurnedAwayName[];
 }
 
 /** Go: store.SettingListEntry */
@@ -435,6 +438,12 @@ export interface SettingListEntry {
   value: string;
   name?: string;
   expiresAt?: string;
+}
+
+/** Go: store.TurnedAwayName */
+export interface TurnedAwayName {
+  name: string;
+  lastAt: string;
 }
 
 /** Go: store.RestartRuntime */

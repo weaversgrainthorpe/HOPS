@@ -21,7 +21,7 @@ import (
 )
 
 // The settings service (design §2.7, plan phase 1.5): it reads and writes the one settings row and
-// the two list tables (trusted_proxies, syslog_certificates). It is here, in the store, beside the
+// the three list tables (trusted_proxies, host_names, syslog_certificates). It is here, in the store, beside the
 // table it serves: the table is built here from the settings definitions (settings_schema.go), and
 // the key → column map, the refusal and failure types and the one-connection tests are here too, so
 // nothing is written twice. The definitions stay in package settings, the one source of each
@@ -124,6 +124,7 @@ const (
 	syslogSwitchWords = "Syslog is On while a server is set: type your syslog server's name or address in Server " +
 		"to turn it on, or clear Server to turn it off."
 	duplicateProxy = "%s is in the list twice. Remove one of them."
+	duplicateName  = "The name %s is in the list twice. Remove one of them."
 	// sameNetwork: the second spelling, then the first.
 	sameNetwork = "%s is in the list twice: it is the same network as %s. Remove one of them."
 	// syslogNeedsServer: nothing of syslog's is kept without a server (owner, 2026-11-28).
@@ -419,6 +420,40 @@ func SetTrustedProxies(ctx context.Context, db *sql.DB, cidrs []string) error {
 	}
 	return replaceList(ctx, db, "trusted_proxies", "INSERT INTO trusted_proxies (cidr) VALUES (?)", len(cidrs),
 		func(i int) []any { return []any{cidrs[i]} }, nil)
+}
+
+// HostNames is Other names for HOPS (empty: none, the default), in name order, sorted here because the table
+// keeps no order of its own.
+func HostNames(ctx context.Context, db *sql.DB) ([]string, error) {
+	list, err := readList(ctx, db, "SELECT name FROM host_names")
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(list)
+	return list, nil
+}
+
+// SetHostNames replaces Other names for HOPS in one transaction: all of it, or nothing. Each name is kept as
+// the setting's check answers it (lower-cased, without a final dot, as browsers send it); the same name twice is
+// refused, naming it. An empty list is none (the default, so it is also the Reset).
+func SetHostNames(ctx context.Context, db *sql.DB, names []string) error {
+	if err := settings.CheckList(settings.KeyServerOtherNames, names); err != nil {
+		return &Refused{What: err.Error(), Technical: "host_names"}
+	}
+	kept := make([]string, len(names))
+	seen := map[string]bool{}
+	for i, n := range names {
+		k, err := settings.HostNameEntry(n)
+		if err != nil {
+			return failure(settingFault, "other name "+n+" passed its check but isn't a name", errFaultInHOPS)
+		}
+		if seen[k] {
+			return &Refused{What: fmt.Sprintf(duplicateName, k), Technical: "host_names: the same name as an earlier entry"}
+		}
+		seen[k], kept[i] = true, k
+	}
+	return replaceList(ctx, db, "host_names", "INSERT INTO host_names (name) VALUES (?)", len(kept),
+		func(i int) []any { return []any{kept[i]} }, nil)
 }
 
 // SyslogCertificates is the certificates HOPS trusts for syslog over TLS, one each, in the order

@@ -32,7 +32,7 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 	{
 		id: 'sign-in-security',
 		label: 'Sign-in & security',
-		keys: ['auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs']
+		keys: ['auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs', 'server.other_names']
 	},
 	{
 		id: 'look-motion',

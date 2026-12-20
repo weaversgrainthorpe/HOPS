@@ -13,8 +13,8 @@ import (
 type SettingRow struct {
 	Key string `json:"key"`
 	// Type says which control the row has: "int", "duration_seconds", "duration_minutes",
-	// "duration_hours", "bytes", "log_level", "enum", "bool", "host", "time_zone", or one of the two
-	// lists, "cidr_list" (trusted proxies) and "pem" (syslog certificates).
+	// "duration_hours", "bytes", "log_level", "enum", "bool", "host", "time_zone", or one of the three
+	// lists, "cidr_list" (trusted proxies), "host_list" (Other names for HOPS) and "pem" (syslog certificates).
 	Type string `json:"type"`
 	// Value is the value in effect, as text: what the admin chose, else the default ("" for a list:
 	// its entries are in List).
@@ -49,11 +49,24 @@ type SettingRow struct {
 	FromComputer   bool     `json:"fromComputer,omitempty"`
 	ComputerUnread bool     `json:"computerUnread,omitempty"`
 	ConfirmZone    bool     `json:"confirmZone,omitempty"`
+	// Other names for HOPS (Task 5.A5c). OwnNames: the names HOPS always answers to besides its addresses and
+	// localhost (this computer's own names, the host of the HOPS address for helpers); OwnNamesUnread: this
+	// computer's name couldn't be read. TurnedAway: the names HOPS turned away lately that it still doesn't
+	// know, newest first (at most 20, in memory only, so a restart starts it again).
+	OwnNames       []string         `json:"ownNames,omitempty"`
+	OwnNamesUnread bool             `json:"ownNamesUnread,omitempty"`
+	TurnedAway     []TurnedAwayName `json:"turnedAway,omitempty"`
+}
+
+// TurnedAwayName is one name HOPS turned away lately: the name, and the last time (UTC with a Z).
+type TurnedAwayName struct {
+	Name   string `json:"name"`
+	LastAt string `json:"lastAt"`
 }
 
 // SettingListEntry is one entry of a list setting.
 type SettingListEntry struct {
-	// Value is the entry as saved: a trusted proxy's address with its range, or one certificate (PEM).
+	// Value is the entry as saved: a trusted proxy's address with its range, a name, or one certificate (PEM).
 	Value string `json:"value"`
 	// Name (a certificate): who it was issued to. ExpiresAt: its last day, UTC with a Z.
 	Name      string `json:"name,omitempty"`
@@ -118,7 +131,7 @@ type SettingSaved struct {
 }
 
 // Rows is the settings as the Settings page lists them, in the definitions' order: every setting
-// with a column and the two lists. (Syslog's old On/Off has no row: it is On exactly when a server
+// with a column and the three lists. (Syslog's old On/Off has no row: it is On exactly when a server
 // is saved.) The restart and time zone facts are the running server's to add.
 func (f FreshSettings) Rows() []SettingRow {
 	out := make([]SettingRow, 0, len(settings.Definitions))
@@ -129,6 +142,11 @@ func (f FreshSettings) Rows() []SettingRow {
 		case settings.KeyProxyTrustedCIDRs:
 			for _, c := range f.TrustedProxies {
 				row.List = append(row.List, SettingListEntry{Value: c})
+			}
+			row.Chosen = len(row.List) > 0
+		case settings.KeyServerOtherNames:
+			for _, n := range f.HostNames {
+				row.List = append(row.List, SettingListEntry{Value: n})
 			}
 			row.Chosen = len(row.List) > 0
 		case settings.KeySyslogCertificate:

@@ -39,7 +39,8 @@ type Definition struct {
 	// One of: "int", "duration_seconds", "duration_minutes", "duration_hours",
 	// "bytes", "log_level", "enum", "cidr_list", "bool", "host" (a server
 	// name or address, may be empty), "pem" (pasted certificates, may be empty),
-	// "domain" (a bare domain name such as example.com, stored lower-cased; may be empty).
+	// "domain" (a bare domain name such as example.com, stored lower-cased; may be empty), "host_list" (host
+	// names, kept one row each: Other names for HOPS).
 	Type string
 
 	// Default is the value HOPS uses while the admin hasn't saved one.
@@ -107,6 +108,7 @@ const (
 	KeyServerListen                 = "server.listen"
 	KeyLogLevel                     = "log.level"
 	KeyProxyTrustedCIDRs            = "proxy.trusted_cidrs"
+	KeyServerOtherNames             = "server.other_names"
 	KeyAuthLoginRateLimitPerMin     = "auth.login_rate_limit_per_min"
 	KeyAuthSessionLifetimeHours     = "auth.session_lifetime_hours"
 	KeyAuthSessionIdleHours         = "auth.session_idle_hours"
@@ -173,6 +175,15 @@ var Definitions = []Definition{
 			"e.g. 192.168.1.5/32 for one machine or 172.17.0.0/16 for a Docker network. HOPS then believes what the proxy says about " +
 			"the real visitor's address and whether they used https. Without it, HOPS treats every visitor as the proxy itself. " +
 			"Leave empty if you open HOPS directly.",
+	},
+	// Task 5.A5c (owner, 2026-12-20): HOPS answers only to names it knows (api.hostGuard). A list, read live: a
+	// name added works at once, and one removed is turned away at once.
+	{
+		Key: KeyServerOtherNames, Type: "host_list", Default: "", // a list: none
+		Description: "HOPS opens only by a name it knows, so a website you visit can't reach HOPS through your browser. " +
+			"It always knows its own addresses (like 192.168.1.10), localhost, this computer's name, and the name in the HOPS " +
+			"address for helpers. Add any other name you open HOPS by, such as a reverse proxy's name: type the name alone, " +
+			"like hops.example.lan, or *.example.lan for every name in that domain.",
 	},
 	{
 		Key: KeyAuthLoginRateLimitPerMin, Type: "int", Default: "20",
@@ -472,7 +483,7 @@ func validate(def Definition, value string) error {
 		if value != "" && !hopstime.Valid(value) {
 			return errors.New("HOPS doesn't know that time zone. Choose yours under the Time zone row: click it on the map, or choose it in the drop-down.")
 		}
-	case "cidr_list":
+	case "cidr_list", "host_list":
 		// A list is kept one row for each entry, and checked entry by entry by CheckList: never as one value.
 		return errors.New("this setting is a list: each entry is checked on its own (CheckList), never the list as one value")
 	default:

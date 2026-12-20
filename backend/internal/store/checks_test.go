@@ -42,6 +42,7 @@ var fixture = []string{
 	`INSERT INTO slideshow_pictures VALUES (2, 0, 1)`,
 	`INSERT INTO tile_status VALUES ('l1', 1, 20, 'code', 503, 1)`,
 	`INSERT INTO trusted_proxies VALUES ('192.168.1.0/24')`,
+	`INSERT INTO host_names VALUES ('hops.example.lan')`,
 	`INSERT INTO syslog_certificates VALUES (0, '-----BEGIN CERTIFICATE-----x')`,
 	`INSERT INTO backups VALUES (1, 'hops-backup-2026-11-28_14-02-00Z.db.gz', 1, NULL, 'before-upgrade', '3.2.0', 1, 0, 0, NULL, NULL, 100, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef')`,
 	`INSERT INTO backup_pictures VALUES (1, '` + shaA + `')`,
@@ -488,8 +489,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 420: tabs and items, "no icon background or icon opacity without an icon" (Task 5.A3c, owner 2026-12-20).
 	// 418: icons' colour gone, with its two rules (the column's and "a colour only on a built-in"; Task 5.A3c, owner
 	// 2026-12-20).
-	if len(names) != 418 {
-		t.Errorf("the schema has %d named rules, the design 418", len(names))
+	// 419: host_names' length, Other names for HOPS (Task 5.A5c, owner 2026-12-20).
+	if len(names) != 419 {
+		t.Errorf("the schema has %d named rules, the design 419", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

@@ -19,6 +19,7 @@ var settingLabels = map[string]string{
 	"auth.session_idle_hours":            "Sign out when unused for",
 	"auth.login_rate_limit_per_min":      "Failed sign-ins allowed per minute",
 	"proxy.trusted_cidrs":                "Trusted proxy addresses",
+	"server.other_names":                 "Other names for HOPS",
 	"upload.max_bytes_background":        "Largest background",
 	"upload.max_bytes_icon":              "Largest icon",
 	"upload.max_bytes_import":            "Largest import file",
