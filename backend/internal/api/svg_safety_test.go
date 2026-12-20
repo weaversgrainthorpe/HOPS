@@ -28,14 +28,14 @@ func servedPicture(t *testing.T, endpoint, name, ctype string, data []byte) (cod
 // draws it with <img> (no {@html}: the svelte guards). The kind comes from the bytes, never the name.
 func TestAnSVGCanNeverRunScriptOrLoadFromOutside(t *testing.T) {
 	svgs := map[string]string{
-		"script":            `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
-		"onload":            `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="1" height="1"/></svg>`,
-		"javascript: link":  `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="javascript:alert(1)"><rect width="1" height="1"/></a></svg>`,
-		"outside picture":   `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="https://pictures.example.com/x.png" width="1" height="1"/></svg>`,
-		"outside style":     `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://styles.example.com/x.css);</style><rect width="1" height="1"/></svg>`,
-		"foreignObject":     `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" src="https://example.com/"></iframe></foreignObject></svg>`,
-		"named as a PNG":    `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="1" height="1"/></svg>`,
-		"set animate href":  `<svg xmlns="http://www.w3.org/2000/svg"><a><set attributeName="href" to="javascript:alert(1)"/><rect width="1" height="1"/></a></svg>`,
+		"script":           `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+		"onload":           `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="1" height="1"/></svg>`,
+		"javascript: link": `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="javascript:alert(1)"><rect width="1" height="1"/></a></svg>`,
+		"outside picture":  `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="https://pictures.example.com/x.png" width="1" height="1"/></svg>`,
+		"outside style":    `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://styles.example.com/x.css);</style><rect width="1" height="1"/></svg>`,
+		"foreignObject":    `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" src="https://example.com/"></iframe></foreignObject></svg>`,
+		"named as a PNG":   `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="1" height="1"/></svg>`,
+		"set animate href": `<svg xmlns="http://www.w3.org/2000/svg"><a><set attributeName="href" to="javascript:alert(1)"/><rect width="1" height="1"/></a></svg>`,
 	}
 	for name, svg := range svgs {
 		file, ctype := "x.svg", "image/svg+xml"
