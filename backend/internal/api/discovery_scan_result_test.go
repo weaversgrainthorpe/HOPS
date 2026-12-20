@@ -239,7 +239,8 @@ BEGIN SELECT RAISE(ABORT, 'disk I/O error in scan_results'); END`); err != nil {
 }
 
 // resultTile is the tile Add makes from a row: Edit…'s changes over HOPS's, the icon pointer (Edit…'s, the row's,
-// or the page's own picture when it found no other), the check's rules only while it is on.
+// or the page's own picture when it found no other), the check's rules only while it is on. How it opens is stored as
+// a tile stores it, with no translation ("newtab" stays "newtab", as on a tile set to In a new tab; Task 5.A3c, G).
 func TestAResultsTileIsBuiltFromItsEdits(t *testing.T) {
 	on, off := true, false
 	half := 0.5
@@ -257,7 +258,7 @@ func TestAResultsTileIsBuiltFromItsEdits(t *testing.T) {
 	it, page, _ = resultTile(row, "large")
 	l := it.Link
 	if page || it.Name != "Films" || l.URL != "https://films.example.com/" || it.Description != "Mine" || it.Icon != "none" ||
-		l.OpenMode != "" || l.AwayURL != "https://away.example.com/" || !l.StatusCheck || l.TimeoutSeconds == nil ||
+		l.OpenMode != "newtab" || l.AwayURL != "https://away.example.com/" || !l.StatusCheck || l.TimeoutSeconds == nil ||
 		*l.TimeoutSeconds != 120 || l.MustContain != "ok" || len(l.UpCodes) != 1 || it.Color != "#112233" || it.TextColor != "" ||
 		it.IconBgColor != "#000000" || it.Opacity != &half || it.Size != "small" {
 		t.Fatalf("edited: %+v %+v page %v", it, l, page)

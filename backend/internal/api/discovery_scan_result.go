@@ -42,9 +42,7 @@ func resultTile(res store.ShownResult, newSize string) (it *store.Item, pageIcon
 	if e.Size != "" {
 		it.Size = e.Size
 	}
-	if e.OpenMode != "newtab" { // a new tab is the tile's default, stored empty
-		it.Link.OpenMode = e.OpenMode
-	}
+	it.Link.OpenMode = e.OpenMode // as a tile stores it: empty, or the way chosen (Task 5.A3c, G: no translation)
 	if e.StatusCheck != nil && *e.StatusCheck {
 		it.Link.StatusCheck = true
 		if e.CheckTimeoutSeconds != 0 {

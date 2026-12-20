@@ -250,7 +250,7 @@ func TestAddFromTheLatestScanAppliesEveryEdit(t *testing.T) {
 		StatusCheck: &on, CheckTimeoutSeconds: 120, CheckMustContain: "Proxmox", UpCodes: []store.CodeRange{{From: 200, To: 399}},
 		Colour: "#336699", Opacity: &f8, TextOpacity: &f9, IconOpacity: &f7, TextColour: "light", Edited: true})
 	editRow(t, r, ids[1], store.Edits{Icon: "none"})
-	editRow(t, r, ids[2], store.Edits{StatusCheck: &off, OpenMode: "newtab"}) // automatic text: stored empty
+	editRow(t, r, ids[2], store.Edits{StatusCheck: &off, OpenMode: "newtab"}) // automatic text: stored empty; a new tab as chosen
 	session, csrf := loginTestUserWithCSRF(t, h)
 	before := assembled(t, r, "lab")
 	if code, body := send(t, h, http.MethodPost, scanAddPath, scanAddBody(labTab, ids...), session, csrf); code != http.StatusOK {
@@ -279,7 +279,7 @@ func TestAddFromTheLatestScanAppliesEveryEdit(t *testing.T) {
 	if tiles[1].Icon != "none" || tiles[1].Name != "Bare" {
 		t.Fatalf("No icon became %q", tiles[1].Icon)
 	}
-	if q := tiles[2]; q.Icon != "app:proxmox" || q.Link.StatusCheck || q.Link.OpenMode != "" || q.TextColor != "" {
+	if q := tiles[2]; q.Icon != "app:proxmox" || q.Link.StatusCheck || q.Link.OpenMode != "newtab" || q.TextColor != "" {
 		t.Fatalf("the row's own icon, check off, the defaults stored empty: %+v %+v", q, q.Link)
 	}
 }
