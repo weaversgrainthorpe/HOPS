@@ -31,7 +31,7 @@ func TestUpdatingPageAnswersEveryPath(t *testing.T) {
 		if rec.Code != 503 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
 			t.Fatalf("%s: %d %q", p, rec.Code, rec.Header().Get("Content-Type"))
 		}
-		if csp := rec.Header().Get("Content-Security-Policy"); csp != "default-src 'none'; style-src 'unsafe-inline'" {
+		if csp := rec.Header().Get("Content-Security-Policy"); csp != "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'" {
 			t.Fatalf("%s: CSP %q", p, csp)
 		}
 		if rec.Header().Get("Cache-Control") != "no-store" {

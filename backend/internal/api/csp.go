@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -179,13 +180,8 @@ func imgSrcDirective(csp string) string {
 // tiles link to, nor to the Iconify CDN. Permissions-Policy turns off the
 // powerful features HOPS never uses, for HOPS and for anything it frames.
 func setSecurityHeaders(w http.ResponseWriter, csp string) {
-	h := w.Header()
-	h.Set("Content-Security-Policy", csp)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "SAMEORIGIN")
-	h.Set("X-XSS-Protection", "0")
-	h.Set("Referrer-Policy", "same-origin")
-	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=()")
+	w.Header().Set("Content-Security-Policy", csp)
+	safemode.SetSharedHeaders(w.Header()) // the one set of the other headers, shared with the safe-mode and updating pages
 }
 
 // spaIndexHTML reads the index.html the router will serve (the embedded build; in a

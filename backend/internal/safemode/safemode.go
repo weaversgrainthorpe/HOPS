@@ -171,6 +171,17 @@ const (
 	sessionLifetime = 12 * time.Hour
 )
 
+// SetSharedHeaders sets the headers every HOPS answer carries, the main app's (api.setSecurityHeaders), this page's
+// and the updating page's alike: no sniffing, no framing by another site, the address never sent to another site,
+// and no camera, microphone or the like. Each sets its own Content-Security-Policy (Task 5.A4b).
+func SetSharedHeaders(h http.Header) {
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "SAMEORIGIN")
+	h.Set("X-XSS-Protection", "0")
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=()")
+}
+
 // AnswerHeader marks every answer HOPS gives (its own server, this page and the updating page), as "1". A
 // browser's offline copy (frontend lib/utils/swCache.ts, HOPS_ANSWER_HEADER) takes a 502, 503 or 504 without it as
 // a proxy in front saying HOPS is down, and answers from its kept copy; HOPS's own 503 is passed on.
@@ -223,7 +234,7 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 			slog.Error("safe-mode: couldn't make the page's form token", "component", "safemode", "error", err)
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'self'")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		if err := page.Execute(w, map[string]interface{}{"Admin": admin, "CanSignIn": e.DB != "", "Problem": problem, "CSRF": token,
 			"AdminName": auth.FreshAdminName, // for password managers only: the sign-in reads just the password
@@ -241,7 +252,7 @@ func Handler(e *UnsafeStartError, opts Options) http.Handler {
 		w.Header().Set(AnswerHeader, "1")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Retry-After", "60")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		SetSharedHeaders(w.Header())
 		switch {
 		case r.URL.Path == "/safe-mode/sign-in" && r.Method == http.MethodPost:
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)

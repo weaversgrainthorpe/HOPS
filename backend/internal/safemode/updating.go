@@ -65,7 +65,7 @@ func UpdatingHandler(started time.Time, now func() time.Time) http.Handler {
 		w.Header().Set(AnswerHeader, "1")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Retry-After", updatingReloadSeconds)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		SetSharedHeaders(w.Header())
 		running := now().Sub(started)
 		if isProbe(r) {
 			w.Header().Set("Content-Type", "image/png")
@@ -89,7 +89,7 @@ func UpdatingHandler(started time.Time, now func() time.Time) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		if err := updatingPage.Execute(w, map[string]interface{}{"For": hopstime.DurationWords(running), "Long": running >= updatingLong}); err != nil {
 			slog.Warn("updating page: cannot render the page", "component", "safemode", "error", err)
