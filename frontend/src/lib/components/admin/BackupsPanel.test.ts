@@ -486,7 +486,7 @@ describe('BackupsPanel', () => {
     await fireEvent.click(await screen.findByRole('button', { name: /Clean up now/ }));
     const region = await screen.findByRole('region', { name: 'Clean up preview' });
     expect(region.querySelector('strong')?.textContent).toBe('This backup would be deleted, because HOPS keeps every backup you pin, plus your newest 3 others:');
-    expect(region).toHaveTextContent(/· When HOPS started · 1 bytes/);
+    expect(region).toHaveTextContent(/· When HOPS started · 1 byte(?!s)/);
     expect(region).toHaveTextContent('2 pictures you deleted (1.7 MB) would go with it, because no other backup uses them.');
     expect(region).toHaveTextContent('When you delete an icon or a background that a backup uses, HOPS keeps its file, so restoring that backup brings it back. Pinned backups are never deleted.');
     expect(confirmBackupCleanup).not.toHaveBeenCalled();
