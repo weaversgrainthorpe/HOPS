@@ -58,6 +58,10 @@ const (
 // ErrRestoreNeedsPassword: a restore was asked for without a new admin password (Task 187); nothing changed.
 var ErrRestoreNeedsPassword = restoreswap.ErrRestoreNeedsPassword
 
+// ErrRestoreBeingStaged: another restore is being got ready, so this one wasn't started; nothing changed (Task 5.A5b,
+// pen test B3: two at once shared one staging file).
+var ErrRestoreBeingStaged = errors.New("another restore is being got ready")
+
 // SafetyBackupFailed: the safety backup of today's data before a restore couldn't be made, so nothing was
 // restored (tenet 9).
 type SafetyBackupFailed struct{ Err error }
@@ -160,9 +164,14 @@ func (s *BackupService) DiscardPendingRestore() error {
 }
 
 // StageRestore stages the restore of the backup name with the new admin password's hash (see the top of this
-// file). Refusals change nothing: ErrNotABackupName, ErrNoBackup, ErrRestoreNeedsPassword, *DamagedBackup (it is
-// then marked damaged), *NotUsableBackup, *SafetyBackupFailed, or a *Failure.
+// file). Refusals change nothing: ErrRestoreBeingStaged, ErrNotABackupName, ErrNoBackup, ErrRestoreNeedsPassword,
+// *DamagedBackup (it is then marked damaged), *NotUsableBackup, *SafetyBackupFailed, or a *Failure.
 func (s *BackupService) StageRestore(ctx context.Context, name, adminHash string) (*Staged, error) {
+	// One at a time: a second, while one is being got ready, would share its staging file (pen test B3).
+	if !s.stageMu.TryLock() {
+		return nil, ErrRestoreBeingStaged
+	}
+	defer s.stageMu.Unlock()
 	b, err := s.ByName(ctx, name)
 	if err != nil {
 		return nil, err

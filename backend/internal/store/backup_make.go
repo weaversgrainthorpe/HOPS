@@ -161,6 +161,9 @@ type BackupService struct {
 	now      func() int64
 
 	makeMu sync.Mutex // one backup at a time; also guards lastStem and lastN
+	// stageMu: one restore got ready at a time (StageRestore takes it or refuses): there is one staging file (Task
+	// 5.A5b, pen test B3).
+	stageMu sync.Mutex
 	// lastStem and lastN: the last name given (its time part, and its number in that second).
 	lastStem string
 	lastN    int

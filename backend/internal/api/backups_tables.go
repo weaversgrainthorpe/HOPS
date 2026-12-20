@@ -901,6 +901,8 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 			writeJSONError(w, safetyBackupRefusal(sbe.Err), http.StatusInternalServerError)
 		case errors.Is(err, store.ErrRestoreNeedsPassword):
 			writeJSONError(w, restorePasswordText, http.StatusBadRequest)
+		case errors.Is(err, store.ErrRestoreBeingStaged):
+			writeJSONError(w, restoreBeingStagedText, http.StatusConflict)
 		case errors.As(err, &dmg):
 			writeJSONError(w, "This backup is damaged and can't be restored, so nothing was restored. It is marked in the list "+
 				"on Settings › Backups; delete it there.", http.StatusUnprocessableEntity)
@@ -942,6 +944,10 @@ func (r *Router) handleRestoreBackupTables(w http.ResponseWriter, req *http.Requ
 		r.RequestShutdown()
 	}()
 }
+
+// restoreBeingStagedText answers a restore asked for while another is being got ready (Task 5.A5b, pen test B3).
+const restoreBeingStagedText = "Another restore is being got ready, so this one wasn't started and nothing was restored. " +
+	"Wait a few seconds: HOPS restarts by itself once that restore is ready. If it doesn't, try again."
 
 // safetyBackupRefusal words a restore refused because its safety backup couldn't be made, with the backup's own
 // cause and what to do (3.6b browser review S5).
