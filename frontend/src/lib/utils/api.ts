@@ -2132,7 +2132,7 @@ export interface RemovedPicture {
   address: string;
   /** Why it was removed, in plain words. */
   why?: string;
-  /** The kind of why: missing, site-error, not-picture, too-big, unreached, timeout, save, refused, other. */
+  /** The kind of why: missing, site-error, not-picture, too-big, unreached, timeout, save, refused, refused-redirect, other. */
   reason?: string;
   picture: 'icon' | 'background';
   /** Where it was used (the new tables' lists): named as it was then, and today's place while it is still there. */

@@ -110,7 +110,12 @@ func fetchImageWith(ctx context.Context, client *http.Client, u *url.URL, max in
 	if err != nil {
 		slog.Warn("icon from address: fetch failed", "component", "icons", "host", u.Hostname(), "error", err)
 		reason, unreached := fetchErrorReason(err)
-		return nil, &ImageFetchError{Reason: reason, Unreached: unreached, Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". Check the address, or save the picture and upload it instead."}
+		next := "Check the address, or save the picture and upload it instead."
+		if errors.Is(err, ErrSentOnBlocked) {
+			// The address was fine; where it sent HOPS on to wasn't (Task 5.A4c): checking it won't help.
+			next = "Save the picture and upload it instead."
+		}
+		return nil, &ImageFetchError{Reason: reason, Unreached: unreached, Words: "Couldn't get the picture from that address: " + lookupErrorText(err) + ". " + next}
 	}
 	if snap.Status < 200 || snap.Status > 299 {
 		return nil, &ImageFetchError{Status: snap.Status, Reason: fmt.Sprintf("the site answered with an error (HTTP %d %s)", snap.Status, http.StatusText(snap.Status)), Words: fmt.Sprintf("That address answered with an error (HTTP %d %s), not a picture. Check the address: open it in your browser, then right-click the picture › Copy image address.", snap.Status, http.StatusText(snap.Status))}

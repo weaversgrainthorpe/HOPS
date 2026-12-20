@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
@@ -386,6 +387,9 @@ func netguardDial(lookup netguard.LookupFunc) dialFunc {
 func lookupClientDial(dial dialFunc) *http.Client {
 	c := lookupClientNoRedirectDial(dial)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if sent, ok := req.Context().Value(redirectedKey{}).(*atomic.Bool); ok {
+			sent.Store(true) // any refusal from here on is on the way (doFollowing)
+		}
 		if len(via) > LookupMaxRedirects {
 			return lookupSaid(fmt.Sprintf("more than %d redirects", LookupMaxRedirects))
 		}
@@ -397,6 +401,34 @@ func lookupClientDial(dial dialFunc) *http.Client {
 		return netguard.CheckHost(req.URL.Hostname())
 	}
 	return c
+}
+
+// ErrSentOnBlocked: a fetch was refused on the way: the address asked for answered with a redirect to a kind of
+// address HOPS never connects to (netguard), refused at that hop (Task 5.A4c). The address asked for was fine, so it
+// is said as having sent HOPS on (causeSentOnBlocked), never as itself being that kind. Such an error is
+// netguard.ErrBlocked too.
+var ErrSentOnBlocked = errors.New("sent on to an address HOPS never connects to")
+
+// sentOnBlocked is a refusal (netguard.ErrBlocked) at a redirect's hop: errors.Is it ErrSentOnBlocked.
+type sentOnBlocked struct{ err error }
+
+func (e sentOnBlocked) Error() string        { return e.err.Error() }
+func (e sentOnBlocked) Unwrap() error        { return e.err }
+func (e sentOnBlocked) Is(target error) bool { return target == ErrSentOnBlocked }
+
+// redirectedKey marks a request's context with the flag lookupClientDial's CheckRedirect sets once the fetch has
+// followed a redirect (doFollowing).
+type redirectedKey struct{}
+
+// doFollowing is client.Do(req) that tells a refusal at a redirect's hop (an IP literal refused by CheckRedirect, or
+// a name refused at the dial; sentOnBlocked) from a refusal of req's own address, which keeps its error as it is.
+func doFollowing(client *http.Client, req *http.Request) (*http.Response, error) {
+	var sent atomic.Bool
+	resp, err := client.Do(req.WithContext(context.WithValue(req.Context(), redirectedKey{}, &sent)))
+	if err != nil && sent.Load() && errors.Is(err, netguard.ErrBlocked) {
+		return resp, sentOnBlocked{err}
+	}
+	return resp, err
 }
 
 // lookupClientNoRedirect is lookupClient that never follows a redirect: the
@@ -462,7 +494,7 @@ func lookupFetchAccept(ctx context.Context, client *http.Client, raw string, max
 	}
 	req.Header.Set("User-Agent", "HOPS-Lookup/1.0")
 	req.Header.Set("Accept", accept)
-	resp, err := client.Do(req)
+	resp, err := doFollowing(client, req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -612,6 +644,8 @@ func NoAnswerNext(cause string) string {
 		return "check the name in the address"
 	case scanfacts.NoAnswerBlocked:
 		return "use the service's own address"
+	case causeSentOnBlocked:
+		return "use the address the service itself answers on"
 	case scanfacts.NoAnswerRefused:
 		return "check that the service is running, and the port in the address"
 	case scanfacts.NoAnswerUnreachable:
@@ -625,6 +659,13 @@ func NoAnswerNext(cause string) string {
 	}
 	return ""
 }
+
+// causeSentOnBlocked is Look up's own no-answer cause beside scanfacts.NoAnswerBlocked (Task 5.A4c): the address
+// answered with a redirect to a kind of address HOPS never connects to (ErrSentOnBlocked), said as the status check
+// says it (status shownRedirectBlock, "it sent HOPS on to ..."). Never stored: no scan's client follows a redirect by
+// itself (a file check follows its redirects one at a time and says a refused one as scanfacts.FileRedirectNoAnswer),
+// so it is not one of scanfacts.NoAnswerCauses.
+const causeSentOnBlocked = "sent-on-blocked"
 
 // noAnswerCause is why a fetch got no answer, as its kind (scanfacts.NoAnswerCauses): what a scan writes into
 // the tables, and what Look up words at once (lookupErrorText).
@@ -642,6 +683,8 @@ func noAnswerCause(err error) string {
 		return scanfacts.NoAnswerTimeout
 	case errors.As(err, &dnsErr):
 		return scanfacts.NoAnswerNameNotFound
+	case errors.Is(err, ErrSentOnBlocked):
+		return causeSentOnBlocked
 	case errors.Is(err, netguard.ErrBlocked):
 		return scanfacts.NoAnswerBlocked
 	case errors.Is(err, syscall.ECONNREFUSED):
@@ -675,6 +718,8 @@ func NoAnswerWords(cause string) (string, bool) {
 		return plainerr.NetNameNotFound, true
 	case scanfacts.NoAnswerBlocked:
 		return "HOPS does not connect to that kind of address", true
+	case causeSentOnBlocked:
+		return "it sent HOPS on to a kind of address HOPS never connects to, for safety", true
 	case scanfacts.NoAnswerRefused:
 		return plainerr.NetNothingListening, true
 	case scanfacts.NoAnswerUnreachable:

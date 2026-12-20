@@ -136,10 +136,10 @@ func TestTablesFromAddressPreview(t *testing.T) {
 		{"/api/icons/from-address", "/huge.png", 413, []string{"larger than the largest icon file allowed (1 MB)", "Settings › Global settings › Uploads"}},
 		{"/api/icons/from-address", "/missing.png", 400, []string{"HTTP 404 Not Found"}},
 		{"/api/icons/from-address", "/loop", 400, []string{"more than 3 redirects"}},
-		{"/api/icons/from-address", "/to-metadata", 400, []string{"HOPS does not connect to that kind of address"}},
+		{"/api/icons/from-address", "/to-metadata", 400, []string{sentOnFromAddress}},
 		{"/api/backgrounds/from-address", "/logo.svg", 400, []string{"That background can't be used"}},
 		{"/api/backgrounds/from-address", "/huge.png", 413, []string{"larger than the largest background", "Settings › Global settings › Uploads"}},
-		{"/api/backgrounds/from-address", "/to-metadata", 400, []string{"HOPS does not connect to that kind of address"}},
+		{"/api/backgrounds/from-address", "/to-metadata", 400, []string{sentOnFromAddress}},
 	} {
 		code, b := send(t, h, http.MethodPost, tc.route, map[string]any{"url": srv.URL + tc.url}, session, csrf)
 		msg, _ := b["error"].(string)
@@ -150,6 +150,19 @@ func TestTablesFromAddressPreview(t *testing.T) {
 			if !strings.Contains(msg, w) {
 				t.Errorf("%s %s: %q lacks %q", tc.route, tc.url, msg, w)
 			}
+		}
+	}
+	// Task 5.A4c: a redirect to a refused kind of address says the address sent HOPS on (above), never that the typed
+	// address is that kind; an address that is itself that kind keeps its words.
+	for _, route := range []string{"/api/icons/from-address", "/api/backgrounds/from-address"} {
+		code, b := send(t, h, http.MethodPost, route, map[string]any{"url": "http://169.254.169.254/latest/meta-data/icon.png"}, session, csrf)
+		if msg, _ := b["error"].(string); code != 400 || msg != "Couldn't get the picture from that address: HOPS does not connect "+
+			"to that kind of address. Check the address, or save the picture and upload it instead." {
+			t.Errorf("%s, a refused address typed itself: %d %v", route, code, b)
+		}
+		_, b = send(t, h, http.MethodPost, route, map[string]any{"url": srv.URL + "/to-metadata"}, session, csrf)
+		if msg, _ := b["error"].(string); strings.Contains(msg, "HOPS does not connect to that kind of address") || strings.Contains(msg, "Check the address") {
+			t.Errorf("%s, a redirect to a refused address blames the typed address: %q", route, msg)
 		}
 	}
 	for _, bad := range []string{"", "ftp://example.invalid/x.png", "logo.png", "file:///etc/passwd"} {
@@ -346,3 +359,8 @@ func TestImportedIconFilesJoinTheLibrary(t *testing.T) {
 		t.Errorf("answer: message %q", resp["message"])
 	}
 }
+
+// sentOnFromAddress: From address's words for a picture address that sent HOPS on to a kind of address HOPS never
+// connects to (Task 5.A4c).
+const sentOnFromAddress = "Couldn't get the picture from that address: it sent HOPS on to a kind of address HOPS " +
+	"never connects to, for safety. Save the picture and upload it instead."

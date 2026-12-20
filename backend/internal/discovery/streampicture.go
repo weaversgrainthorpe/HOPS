@@ -27,7 +27,7 @@ func StreamPicture(ctx context.Context, raw string, w io.Writer, lookup netguard
 	}
 	req.Header.Set("User-Agent", "HOPS-Lookup/1.0")
 	req.Header.Set("Accept", acceptPicture)
-	resp, err := lookupClient(lookup).Do(req)
+	resp, err := doFollowing(lookupClient(lookup), req)
 	if err != nil {
 		return 0, lookupFailed{words: lookupErrorText(err), cause: err}
 	}
@@ -43,7 +43,8 @@ func StreamPicture(ctx context.Context, raw string, w io.Writer, lookup netguard
 
 // lookupFailed is a fetch that got no answer: Look up's words for it (lookupErrorText), keeping its cause, so a
 // caller can still tell an address HOPS never connects to (errors.Is netguard.ErrBlocked, a host name refused at the
-// dial) from a site it couldn't reach.
+// dial) from a site it couldn't reach, and one the address sent HOPS on to (errors.Is ErrSentOnBlocked) from the
+// address itself.
 type lookupFailed struct {
 	words string
 	cause error

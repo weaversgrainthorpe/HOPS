@@ -49,7 +49,9 @@ const (
 	whyTimeout    = "timeout"     // the time allowed ran out
 	whySave       = "save"        // HOPS couldn't save its copy
 	whyRefused    = "refused"     // an address HOPS never connects to (store: refused before any fetch)
-	whyOther      = "other"       // anything else the fetch said (an address HOPS refuses, a name that doesn't exist)
+	// whyRefusedRedirect: an address that sent HOPS on to one HOPS never connects to (the one-time copy: outside_fetch).
+	whyRefusedRedirect = "refused-redirect"
+	whyOther           = "other" // anything else the fetch said (an address HOPS refuses, a name that doesn't exist)
 )
 
 // whyNotAddress is why an outside picture written so that it isn't a web address at all is removed.

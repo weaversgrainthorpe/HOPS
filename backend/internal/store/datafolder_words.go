@@ -131,6 +131,8 @@ func removalWhyOf(reason string, s some) string {
 		return "HOPS couldn't save its " + s.pick("copy", "copies")
 	case removalRefused:
 		return refusedWords
+	case removalRefusedRedirect:
+		return s.pick("the website", "the websites") + " sent HOPS on to a kind of address HOPS never connects to, for safety"
 	}
 	return "HOPS couldn't copy " + s.it()
 }

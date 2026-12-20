@@ -102,8 +102,8 @@ func pageIconMoreNote(more int) string {
 
 // lowerFirst is s with a small first letter (a reason worded as a sentence, used inside one).
 func lowerFirst(s string) string {
-	if s == "" {
-		return s
+	if s == "" || (len(s) > 1 && s[1] >= 'A' && s[1] <= 'Z') {
+		return s // a name in capitals ("HOPS does not ...") stays as it is written
 	}
 	return strings.ToLower(s[:1]) + s[1:]
 }

@@ -21,10 +21,14 @@ func FetchOutsidePicture(ctx context.Context, address string, w io.Writer) error
 
 // fetchOutsidePicture is FetchOutsidePicture with its resolver (nil: the system's; a test's stub). A host name that
 // resolves to an address HOPS never connects to is refused at the dial (netguard), and is the same refusal as one
-// written as an address (store: "refused"), never "couldn't reach it".
+// written as an address (store: "refused"), never "couldn't reach it". An address that sends HOPS on to one is
+// "refused-redirect".
 func fetchOutsidePicture(ctx context.Context, address string, w io.Writer, lookup netguard.LookupFunc) error {
 	status, err := discovery.StreamPicture(ctx, address, w, lookup)
 	switch {
+	case errors.Is(err, discovery.ErrSentOnBlocked):
+		// The address was fine; it sent HOPS on to an address HOPS never connects to (Task 5.A4c).
+		return &store.FetchFailed{Reason: "refused-redirect", Detail: err.Error()}
 	case errors.Is(err, netguard.ErrBlocked):
 		return &store.FetchFailed{Reason: "refused", Detail: err.Error()}
 	case errors.Is(err, discovery.ErrLookupAddress):

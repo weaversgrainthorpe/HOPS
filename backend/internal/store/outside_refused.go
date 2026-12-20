@@ -14,6 +14,11 @@ import (
 // with the old import's words (removalWhyOf).
 const removalRefused = "refused"
 
+// removalRefusedRedirect: a picture whose website answered with a redirect to an address HOPS never connects to,
+// refused at that hop by the fetch (Task 5.A4c). The picture's own address was fine, so it is said as the website
+// having sent HOPS on (removalWhyOf), never as refusedWords.
+const removalRefusedRedirect = "refused-redirect"
+
 // refusedWords: why such a picture was removed, as the old import said it.
 const refusedWords = "HOPS does not connect to that kind of address"
 
