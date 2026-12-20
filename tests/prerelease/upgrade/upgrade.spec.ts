@@ -2382,6 +2382,9 @@ for (const src of SOURCES) {
 		// The dashboards are the backup's: the deleted one is back, and all are as the upgrade made them.
 		expect(await comparedTrees(), `the restored dashboards are ${src.name}'s backup, upgraded`).toEqual(upgraded);
 		// The live backups list is kept, each with its pin; the restore adds only its own safety backup.
+		// The start's own backup is made in the background after HOPS starts again; the list says so (startupPending)
+		// until it is there, so wait for that, never a fixed time.
+		await expect.poll(async () => (await api.ok('GET', '/api/backups')).startupPending, { message: 'the start-up backup after the restore is made', timeout: 30_000 }).toBe(false);
 		const after = await api.backups();
 		const pins = (l: { name: string; pinned: boolean }[]) => l.map((b) => `${b.name}${b.pinned ? ' (pinned)' : ''}`);
 		expect(pins(after.filter((b) => before.some((x) => x.name === b.name))), 'every backup in the list before the restore is kept, with its pin').toEqual(pins(before));
