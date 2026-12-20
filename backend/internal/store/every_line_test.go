@@ -68,6 +68,7 @@ var everyLine = []struct {
 	{"address-given (unusable: HOPS's page)", Change{Kind: ChangeAddressGiven, Place: dashPlace, Old: "/admin", New: "/home", Reason: reasonAddressUnusable}},
 	{"address-given (unusable: character)", Change{Kind: ChangeAddressGiven, Place: dashPlace, Old: `/a\b`, New: "/home", Reason: reasonAddressUnusable}},
 	{"address-given (unusable: its id too)", Change{Kind: ChangeAddressGiven, Place: dashPlace, New: "/dashboard", Reason: reasonAddressUnusable}},
+	{"address-given (one part)", Change{Kind: ChangeAddressGiven, Place: dashPlace, Old: "/home/media", New: "/home-media", Reason: reasonAddressOnePart}},
 	{"no-dashboards", Change{Kind: ChangeNoDashboards}},
 	{"size-set", Change{Kind: ChangeSizeSet, Place: tilePlace, Field: "size", Old: "huge", New: "medium"}},
 	{"v2-setting (theme)", Change{Kind: ChangeV2Setting, Field: configdoc.V2ThemeMode, Old: "light"}},

@@ -43,6 +43,17 @@ export { MAX_DASHBOARD_NAME };
 export const onePathForm = (p: string) => '/' + String(p ?? '').replace(/^\/+|\/+$/g, '');
 
 /**
+ * `p` as an address of one part, each "/" inside it made "-" ("/home/media" → "/home-media"), or `p` itself when it
+ * has one part already. Twin of the server's configdoc.OnePartAddress; shared cases:
+ * backend/internal/api/testdata/dashboard_name_path_rules.json.
+ */
+export function onePartPath(p: string): string {
+	const inner = p.replace(/^\/+|\/+$/g, '');
+	if (!inner.includes('/')) return p;
+	return '/' + inner.split('/').filter(Boolean).join('-');
+}
+
+/**
  * Why `name` can't be kept as a dashboard's new name, or '' when it can. The Edit dashboard dialog
  * checks before anything is written; the server checks again (its wording contains this one).
  */
@@ -76,6 +87,9 @@ export function dashboardPathProblem(
 		if (ch === '\\') return 'The address has a backslash ("\\") in it';
 		if (c < 0x20 || c === 0x7f) return "The address has a character that can't be used";
 	}
+	// The dashboard route opens an address of one part only (Task 5.A3c, owner 2026-12-20).
+	const one = onePartPath(path);
+	if (one !== path) return `The address has a "/" in the middle, so it can't be opened. Use one word, such as ${one}`;
 	for (const d of others) {
 		if (d.id !== selfId && d.path && onePathForm(d.path) === onePathForm(path)) {
 			// Named by its name, never its id; the address in its one form, as the server says it.

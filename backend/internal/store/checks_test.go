@@ -165,6 +165,9 @@ var tableCases = []badCase{
 	{"dashboards.path: one leading slash, then the rest", "dashboards", "", "path = 'home'"},
 	{"dashboards.path: one leading slash, then the rest", "dashboards", "", "path = '//home'"},
 	{"dashboards.path: one leading slash, then the rest", "dashboards", "", "path = '/'"},
+	// The route opens an address of one part only (Task 5.A3c, owner 2026-12-20).
+	{"dashboards: a path is one part, as the route opens it", "dashboards", "", "path = '/home/media'"},
+	{"dashboards: a path is one part, as the route opens it", "dashboards", "", "path = '/media/'"},
 	{"dashboards.status_checks_enabled: empty to follow the global setting, or 0 to turn checks off", "dashboards", "", "status_checks_enabled = 1"},
 	{"tabs: icon_id set exactly when icon_choice is icon", "tabs", "", "icon_choice = 'none'"},
 	{"tabs: icon_id set exactly when icon_choice is icon", "tabs", "", "icon_id = NULL"},
@@ -475,8 +478,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 415: scan_warnings' count no more than its total, as scan's progress is (DDL review 2, #7).
 	// 417: items, "a folder is never its own parent", and background_choices, "a folder's background is never a
 	// colour" (Task 5.A3b, layout review #1 and #10).
-	if len(names) != 417 {
-		t.Errorf("the schema has %d named rules, the design 417", len(names))
+	// 418: dashboards, "a path is one part, as the route opens it" (Task 5.A3c, owner 2026-12-20).
+	if len(names) != 418 {
+		t.Errorf("the schema has %d named rules, the design 418", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }

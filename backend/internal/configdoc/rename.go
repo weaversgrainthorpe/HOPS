@@ -102,6 +102,19 @@ var ReservedDashboardSegments = map[string]bool{
 // Twin of the browser's onePathForm (frontend/src/lib/utils/dashboardPath.ts); shared cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
 func OneAddressForm(p string) string { return "/" + strings.Trim(p, "/") }
 
+// OnePartAddress is p as an address of one part, each "/" inside it made "-" ("/home/media" and "//home/media/" are
+// "/home-media"), or p itself when it has one part already. The dashboard route opens an address of one part only, so
+// the upgrade and every import give a dashboard at an address of several parts this one (Task 5.A3c, owner
+// 2026-12-20), and the save's refusal of one offers it.
+// Twin of the browser's onePartPath (frontend/src/lib/utils/dashboardPath.ts); shared cases: backend/internal/api/testdata/dashboard_name_path_rules.json.
+func OnePartAddress(p string) string {
+	inner := strings.Trim(p, "/")
+	if !strings.Contains(inner, "/") {
+		return p
+	}
+	return "/" + strings.Join(strings.FieldsFunc(inner, func(r rune) bool { return r == '/' }), "-")
+}
+
 // HOPSPageOf is the HOPS page address p's first segment is ("/settings" for "/Settings/x"), or "" when it is none.
 func HOPSPageOf(p string) string {
 	first := strings.ToLower(strings.SplitN(strings.TrimLeft(strings.TrimSpace(p), "/"), "/", 2)[0])

@@ -82,7 +82,7 @@ const (
 	// ChangeUnknownField: a setting HOPS doesn't know, not kept.
 	ChangeUnknownField = "unknown-field"
 	// ChangeAddressGiven: a dashboard given an address (reasonNoAddress, reasonAddressTaken,
-	// reasonAddressTakenAgain).
+	// reasonAddressTakenAgain, reasonAddressUnusable, reasonAddressOnePart).
 	ChangeAddressGiven = "address-given"
 	// ChangeNoDashboards: the data held no dashboards (normally it holds some, R2).
 	ChangeNoDashboards = "no-dashboards"
@@ -359,6 +359,10 @@ const (
 	// reasonAddressUnusable: its address breaks the address rule (DashboardAddressProblem): a released HOPS 2 kept any
 	// address typed, and HOPS 3.0 and 3.1 carried it on. Old is the address, New the one it has now.
 	reasonAddressUnusable = "address-unusable"
+	// reasonAddressOnePart: its address had several parts ("/home/media"), which the route never opens (Task 5.A3c,
+	// owner 2026-12-20): it now has the same address in one part, each "/" inside it made "-" (then the next free one).
+	// Old is the address, New the one it has now.
+	reasonAddressOnePart = "address-one-part"
 )
 
 var changeReasonWords = map[string]string{
@@ -875,6 +879,10 @@ func WordsFor(c Change) string {
 			return lineAt(c.Place, unusableAddressWords(textOf(c.Old), c.ID)+", so it now has "+textOf(c.New)+
 				". Bookmarks to its old address don't open it: change them to "+textOf(c.New)+". To choose another "+
 				"address: "+editWords(c.Place)+", then Settings, and change Address")
+		case reasonAddressOnePart:
+			return lineAt(c.Place, "its address, "+textOf(c.Old)+`, has a "/" in the middle, which HOPS can't open, so it now has `+
+				textOf(c.New)+". Bookmarks to its old address don't open it: change them to "+textOf(c.New)+". To choose "+
+				"another address: "+editWords(c.Place)+", then Settings, and change Address")
 		case reasonAddressTakenAgain:
 			return lineAt(c.Place, "it had no address of its own, and the one it opened at is another dashboard's, so it now "+
 				"has "+textOf(c.New)+". A bookmark to it opens the other dashboard. To choose another address: "+

@@ -214,3 +214,62 @@ func TestConvertStoresAnAddressWithNoSlashAtItsEnd(t *testing.T) {
 		t.Errorf("second: %+v, want the address-taken line", c)
 	}
 }
+
+// The route opens a dashboard's address of one part only (/[dashboard]; released 3.1.0 had the same route), so an
+// address like /home/media could be stored but never opened. The save refuses it, saying what to use instead (Task
+// 5.A3c, owner 2026-12-20).
+func TestASaveRefusesAnAddressOfSeveralParts(t *testing.T) {
+	db := created(t)
+	d := sample()
+	d.Path = "/home/media"
+	_, err := SaveDashboard(context.Background(), db, d, 0)
+	var r *Refusal
+	want := `Not saved: the address of the dashboard "Home" can't be used. The address has a "/" in the middle, so it ` +
+		`can't be opened. Use one word, such as /home-media.`
+	if !errors.As(err, &r) || r.Plain() != want {
+		t.Fatalf("SaveDashboard(/home/media) = %v\nwant the refusal %q", err, want)
+	}
+	// A slash at either end is still only trimmed.
+	d.Path = "//media/"
+	mustSave(t, db, d, 0)
+}
+
+// Released data may hold an address of several parts. The upgrade (and a restore of a 3.1 backup) gives it the same
+// address in one part, each "/" inside it made "-"; when that is taken, the next free one, as for any address. Each is
+// listed, saying why and what to change. One that is also one of HOPS's own pages is given another as before.
+func TestConvertGivesAnAddressOfSeveralPartsOnePart(t *testing.T) {
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(`{"schemaVersion": 3, "layoutVersion": 3, "dashboards": [
+		{"id": "media", "name": "Media", "path": "/home/media", "tabs": []},
+		{"id": "taken", "name": "Taken", "path": "/a/b/", "tabs": []},
+		{"id": "ab", "name": "AB", "path": "/a-b", "tabs": []}]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	got, err := convertInto(t, created(t), doc, nil)
+	if err != nil {
+		t.Fatalf("the upgrade was refused: %v", err)
+	}
+	edit := "To choose another address: open the dashboard, click the pencil in the top bar, then Dashboard in the bar at " +
+		"the bottom, then Settings, and change Address"
+	for id, want := range map[string]struct{ path, why string }{
+		"media": {"/home-media", `its address, /home/media, has a "/" in the middle, which HOPS can't open, so it now has ` +
+			`/home-media. Bookmarks to its old address don't open it: change them to /home-media. ` + edit},
+		"taken": {"/a-b-2", `its address, /a/b/, has a "/" in the middle, which HOPS can't open, so it now has /a-b-2. ` +
+			`Bookmarks to its old address don't open it: change them to /a-b-2. ` + edit},
+	} {
+		if p := got.trees[id].Dashboard.Path; p != want.path {
+			t.Errorf("%s: stored at %q, want %q", id, p, want.path)
+		}
+		c := changeOf(t, got, id, "path")
+		if w := c.Words(); c.Kind != ChangeAddressGiven || c.Reason != reasonAddressOnePart || !strings.Contains(w, want.why) {
+			t.Errorf("%s: %+v\n%q", id, c, w)
+		}
+		if !c.LookAt() {
+			t.Errorf("%s: the line asks the admin to change bookmarks, so it isn't nothing-to-do", id)
+		}
+	}
+	if p := got.trees["ab"].Dashboard.Path; p != "/a-b" {
+		t.Errorf("ab: %q", p)
+	}
+	noChangeFor(t, got, "ab")
+}

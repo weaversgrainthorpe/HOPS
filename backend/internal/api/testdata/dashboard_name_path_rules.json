@@ -83,6 +83,16 @@
   },
   {
    "field": "path",
+   "value": "/home/media",
+   "want": "The address has a \"/\" in the middle, so it can't be opened. Use one word, such as /home-media"
+  },
+  {
+   "field": "path",
+   "value": "//films/new/",
+   "want": "The address has a \"/\" in the middle, so it can't be opened. Use one word, such as /films-new"
+  },
+  {
+   "field": "path",
    "value": "/add",
    "reserved": "add",
    "want": "/add is one of HOPS's own pages, so a dashboard can't use it. Choose another address"

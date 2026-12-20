@@ -159,7 +159,9 @@ The [**Add to HOPS bookmark**](#add-to-hops-bookmark), **Dead links**,
 listed under **Dashboards** in the Settings sidebar (on a small tablet or
 narrow window, as chips at the top of the page).
 
-**Path rules.** A path can't start or end with a space, can't contain a
+**Path rules.** A path is one word after its `/`, such as `/home` or
+`/home-media`: a `/` in the middle (`/home/media`) can't be opened, so it
+isn't kept. A path can't start or end with a space, can't contain a
 backslash or control characters, and can't begin with a name HOPS uses for
 its own pages: `/add`, `/admin`, `/settings`, `/api`, `/icons`,
 `/backgrounds`, `/presets` or `/_app`.
@@ -3577,7 +3579,10 @@ Good to know:
   `/home` becomes "Home (2)" at `/home-2`. The dialog says so before you
   import, and the result says so beside its name, with the reason:
   *"Home (2)" (at /home-2, because /home is already taken by your dashboard
-  "Main"; its name has the same number)*. A HOPS 2 dashboard, which had no
+  "Main"; its name has the same number)*. An address with a `/` in the
+  middle, which HOPS can't open, comes in as one word, each `/` made `-`:
+  `/home/media` becomes `/home-media` (then `/home-media-2` if that is
+  taken), and the result says why. A HOPS 2 dashboard, which had no
   address of its own, comes in at the address it opened at in HOPS 2: `/`
   followed by its id.
 - **What couldn't come across** is listed when the import finishes, so

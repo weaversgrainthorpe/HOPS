@@ -99,8 +99,6 @@ func (t *SampleTaken) Taken(name, path string) (nameTaken, pathTaken bool) {
 // taken (the one clash rule, which PlaceSample and the store's import both use): a name already used (any case), an
 // address already used (exactly, letter case included, as released 3.1.0 and the save's clash check compare it), or an
 // address HOPS's own pages use (configdoc.HOPSPageOf), takes the next free pair, "<name> (2)" and "<path>-2", then "<name> (3)" and "<path>-3", and so on.
-// When the address is under one of HOPS's own pages, the number goes on its first part ("/admin/x" -> "/admin-2/x"):
-// on the end it would still be under that page (phase 3.9 b12w, as the old import did).
 func (t *SampleTaken) place(name, path string) (string, string, error) {
 	n, p, err := t.Free(name, path)
 	if err != nil {
@@ -141,7 +139,7 @@ func (t *SampleTaken) free(name, path string, numbered bool) (string, string, er
 // like path is taken, and the refusal says the two ends.
 const LastAddressNumber = 50
 
-// NumberedAddress is path with number i, as FreeAddress numbers it ("/lab-2"; a HOPS page's "/settings-2/x").
+// NumberedAddress is path with number i, as FreeAddress numbers it ("/lab-2").
 func NumberedAddress(path string, i int) string { return numberedPath(path, i) }
 
 // FreeAddress is the address alone by the same rule, for a dashboard whose name is its own business (Duplicate's copy
@@ -208,18 +206,10 @@ func PlaceSample(sample configdoc.Obj, taken *SampleTaken) ([]any, []string, err
 	return added, out, nil
 }
 
-// numberedPath is path with -i on its end, or on its first part when that is one of HOPS's own pages.
+// numberedPath is path with -i on its end. Every address placed is of one part (an import makes one of several parts
+// one first: store.placeImported, Task 5.A3c), so a HOPS page's number goes on its end too ("/settings-2").
 func numberedPath(path string, i int) string {
-	if configdoc.HOPSPageOf(path) == "" {
-		return fmt.Sprintf("%s-%d", path, i)
-	}
-	lead := len(path) - len(strings.TrimLeft(path, "/"))
-	seg, rest, more := strings.Cut(path[lead:], "/")
-	out := path[:lead] + fmt.Sprintf("%s-%d", seg, i)
-	if more {
-		out += "/" + rest
-	}
-	return out
+	return fmt.Sprintf("%s-%d", path, i)
 }
 
 // pathKey is the form an address is compared in: with one leading "/", its letter case kept (as the database's

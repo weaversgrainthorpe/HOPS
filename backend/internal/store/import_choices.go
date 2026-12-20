@@ -165,6 +165,9 @@ type ImportTaken struct {
 	NameTakenBy, PathTakenBy string
 	// Page: the HOPS page its own address is ("/settings"), or "".
 	Page string
+	// Parts: its own address had several parts ("/home/media"), which the route never opens, so it was given the same
+	// address in one part ("/home-media"; Task 5.A3c, owner 2026-12-20). PathTaken and Page are then of that one part.
+	Parts bool
 }
 
 // takenWhy is why name and path, placed beside taken (what is here and what the import brought in before it), would be
@@ -182,6 +185,17 @@ func takenWhy(taken, here *sampleplace.SampleTaken, index []IndexEntry, name, pa
 	}
 	t.Page = configdoc.HOPSPageOf(path)
 	return t
+}
+
+// placeImported is the name and address the clash rule gives a dashboard of a file called name at path (placeFitting),
+// and why. An address of several parts, which the route never opens, is first made one part (configdoc.OnePartAddress,
+// Task 5.A3c, owner 2026-12-20), and the rule places that.
+func placeImported(taken, here *sampleplace.SampleTaken, index []IndexEntry, name, path string) (ImportTaken, string, string, error) {
+	one := configdoc.OnePartAddress(path)
+	why := takenWhy(taken, here, index, name, one)
+	why.Parts = one != path
+	n, p, err := placeFitting(taken, name, one)
+	return why, n, p, err
 }
 
 // takenSets is the clash rule's record of the dashboards here: one the import adds to as it places them (taken), and
@@ -280,8 +294,7 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 			row.Match = &ImportMatch{ID: m.ID, Name: m.Name, Path: m.Path, Revision: m.Revision}
 			continue
 		}
-		why := takenWhy(taken, here, index, row.Name, row.Path)
-		name, path, err := placeFitting(taken, row.Name, row.Path)
+		why, name, path, err := placeImported(taken, here, index, row.Name, row.Path)
 		if err != nil {
 			return nil, importRefused(importRefusedStart+"every name like \""+trunc(row.Name)+"\" is taken here. Rename some "+
 				"of those dashboards on Settings › Dashboards, then try again", err.Error())
@@ -538,8 +551,8 @@ func (im *importer) plan(index []IndexEntry, ds []*Dashboard) ([]planned, error)
 			if out[i].do != do {
 				continue
 			}
-			out[i].why = takenWhy(taken, here, index, d.Name, d.Path)
-			name, path, err := placeFitting(taken, d.Name, d.Path)
+			why, name, path, err := placeImported(taken, here, index, d.Name, d.Path)
+			out[i].why = why
 			if err != nil {
 				return nil, importRefused(importRefusedStart+"every name like \""+trunc(d.Name)+"\" is taken here. Rename some "+
 					"of those dashboards on Settings › Dashboards, then try again", err.Error())

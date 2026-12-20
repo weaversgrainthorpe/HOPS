@@ -44,6 +44,7 @@ var changeReasonKeys = []string{
 	reasonSlideshowEmpty, reasonReadStopped, reasonReadOpen, reasonReadLink, reasonReadCheckOff, reasonReadCrossfade,
 	reasonReadBehind, reasonReadGlobal, reasonNotAPicture, reasonUnreadable, reasonTooBig, reasonOpacityCarried,
 	reasonOwnOpacityKept, reasonHasOwnColour, reasonNoAddress, reasonAddressTaken, reasonAddressTakenAgain, reasonAddressUnusable,
+	reasonAddressOnePart,
 	reasonUnknownSetting, reasonNoLongerUsed, reasonSameNetwork, reasonSecondAdmin, reasonNoName,
 	reasonNameShortened, reasonIconUnknown, reasonBuiltInGone, reasonBuiltInNowYours, reasonColourUnreadable, reasonTooMany,
 	reasonConfidence, reasonCategoryUnknown, reasonBadPort, reasonFaviconGone, reasonBaseUnknown, reasonEmptySignature,

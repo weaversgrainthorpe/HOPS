@@ -500,23 +500,27 @@ func convertDocument(doc configdoc.Obj, add *Adder, pics OldPictures, importing 
 	// A dashboard with no address of its own opened at /<its id> (the routes look for an address, then
 	// an id), so that is its address now (controller, 2026-11-29). If another dashboard has that one, it
 	// gets the first free /<id>-<n>, listed so. One whose address the address rule refuses (reasonAddressUnusable)
-	// is given one the same way; an id the rule refuses too gives /dashboard (then /dashboard-<n>).
+	// is given one the same way; an id the rule refuses too gives /dashboard (then /dashboard-<n>). One whose address
+	// has several parts (reasonAddressOnePart) is given that address in one part (then <it>-<n>).
 	for _, d := range pathless {
 		base, reason := "/"+d.ID, c.pathWhy[d.ID]
+		if reason == reasonAddressOnePart {
+			base = configdoc.OnePartAddress(configdoc.OneAddressForm(c.pathOld[d.ID]))
+		}
 		if DashboardAddressProblem(base) != "" { // an id the address rule refuses (HOPS 2 kept any): a plain one instead
 			base, reason = "/dashboard", reasonAddressUnusable
 		}
 		p := base
 		for n := 2; paths[p]; n++ {
 			p = fmt.Sprintf("%s-%d", base, n)
-			if reason != reasonAddressUnusable {
+			if reason != reasonAddressUnusable && reason != reasonAddressOnePart {
 				reason = reasonAddressTakenAgain
 			}
 		}
 		paths[p] = true
 		d.Path = p
 		ch := Change{Kind: ChangeAddressGiven, Place: c.placeOf[d.ID], ID: d.ID, Field: "path", Reason: reason, New: p}
-		if reason == reasonAddressUnusable {
+		if reason == reasonAddressUnusable || reason == reasonAddressOnePart {
 			ch.Old = c.pathOld[d.ID]
 		}
 		c.note(ch)
@@ -556,7 +560,7 @@ type converter struct {
 	leftovers int
 	placeOf   map[string]Place
 	pathWhy   map[string]string
-	pathOld   map[string]string // a dashboard's address the rule refuses (reasonAddressUnusable), by its id
+	pathOld   map[string]string // a dashboard's address the rule refuses (reasonAddressUnusable, reasonAddressOnePart), by its id
 	importing bool              // an import's conversion (convertForImport)
 	iconNames map[string]string // an icon address → the name of the tile using it (iconNamesOf)
 	dash      string            // the dashboard being converted
@@ -842,11 +846,16 @@ func (c *converter) dashboard(o configdoc.Obj, paths map[string]bool) (*Dashboar
 	sent := x.text("path")
 	if strings.Trim(sent, "/") != "" {
 		pth := configdoc.OneAddressForm(sent) // its one form, as the routes compare it
-		if DashboardAddressProblem(sent) != "" && !(c.importing && configdoc.HOPSPageOf(sent) != "") {
+		if why := DashboardAddressProblem(sent); why != "" &&
+			!(c.importing && (configdoc.HOPSPageOf(sent) != "" || DashboardAddressParts(sent) != "")) {
 			// HOPS 2.2.1 kept any address typed (and 3.0 and 3.1 carried it on): one the rule refuses is given
-			// another, as one that is taken is, and listed so (never refused: the data is a release's). An import keeps
-			// an address of one of HOPS's pages for its own clash rule (convertForImport).
+			// another, as one that is taken is, and listed so (never refused: the data is a release's). One whose only
+			// fault is a "/" in its middle is given the same address in one part (Task 5.A3c). An import keeps an
+			// address of one of HOPS's pages, or of several parts, for its own clash rule (convertForImport).
 			c.pathWhy[id], c.pathOld[id] = reasonAddressUnusable, sent
+			if why == DashboardAddressParts(sent) {
+				c.pathWhy[id] = reasonAddressOnePart
+			}
 		} else if paths[pth] {
 			c.pathWhy[id] = reasonAddressTaken
 		} else {

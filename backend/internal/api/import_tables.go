@@ -499,6 +499,8 @@ func importedAtWords(d store.DashboardImported, keptBoth bool) string {
 		return fmt.Sprintf(" (at %s)", d.Path)
 	case keptBoth:
 		return fmt.Sprintf(" (at %s, because %s)", d.Path, why)
+	case !t.NameTaken && !t.PathTaken && t.Page == "": // only its address's parts: made one, with no number
+		return fmt.Sprintf(" (at %s, because %s)", d.Path, why)
 	case !t.NameTaken:
 		return fmt.Sprintf(" (at %s, because %s; its name has the same number)", d.Path, why)
 	case !t.PathTaken && t.Page == "":
@@ -520,8 +522,14 @@ func addsAsWords(name, path string, at store.ImportPlaced) string {
 // takenWords is why the clash rule moved a dashboard called name at path, naming only what was really taken (its name,
 // its address, or both) and by what: a dashboard of yours, or another dashboard in the file, or a HOPS page for its
 // address; "" for nothing. When both were taken, both reasons are said. A name that is one of yours is said as yours
-// ("you already have a dashboard called …"), never as the name taken by itself.
+// ("you already have a dashboard called …"), never as the name taken by itself. An address of several parts is said
+// first, and what was taken of it is its one part (store.ImportTaken.Parts).
 func takenWords(t store.ImportTaken, name, path string) string {
+	partsWhy := ""
+	if t.Parts {
+		partsWhy = path + ` has a "/" in the middle, which HOPS can't open`
+		path = configdoc.OnePartAddress(path)
+	}
 	yours := func(by string) string {
 		if by == "" {
 			by = name
@@ -551,11 +559,19 @@ func takenWords(t store.ImportTaken, name, path string) string {
 	if pathBy != "" {
 		pathWhy = fmt.Sprintf("%s is already taken by %s", path, pathBy)
 	}
+	if partsWhy != "" {
+		if pathWhy != "" {
+			partsWhy += ", and " + pathWhy
+		}
+		pathWhy = partsWhy
+	}
 	switch {
 	case nameWhy == "":
 		return pathWhy
 	case pathWhy == "":
 		return nameWhy
+	case t.Parts:
+		return nameWhy + ", and " + pathWhy
 	case t.Page == "" && t.NameInFile && t.PathInFile:
 		return fmt.Sprintf("%q and %s are already taken by another dashboard in the file", name, path)
 	case t.Page == "" && !t.NameInFile && !t.PathInFile && t.PathTakenBy != "" && t.PathTakenBy == t.NameTakenBy:

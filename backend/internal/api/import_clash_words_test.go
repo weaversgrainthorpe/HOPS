@@ -72,6 +72,21 @@ func TestImportClashWordsSayTheNameAddressAndRealReason(t *testing.T) {
 				NameInFile: true}},
 			preview: `"Fresh name" is already taken by another dashboard in the file, and /settings is a HOPS page, so it will be "Fresh name (2)" at /settings-2.`,
 			result:  ` (at /settings-2, because "Fresh name" is already taken by another dashboard in the file, and /settings is a HOPS page)`},
+		// An address of several parts, made one (Task 5.A3c, owner 2026-12-20).
+		{name: "several parts", path: "/home/media",
+			at:      store.ImportPlaced{Name: "Fresh name", Path: "/home-media", ImportTaken: store.ImportTaken{Parts: true}},
+			preview: `/home/media has a "/" in the middle, which HOPS can't open, so it will be "Fresh name" at /home-media.`,
+			result:  ` (at /home-media, because /home/media has a "/" in the middle, which HOPS can't open)`},
+		{name: "several parts, the one part by yours", path: "/home/media",
+			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/home-media-2", ImportTaken: store.ImportTaken{Parts: true, PathTaken: true,
+				PathTakenBy: "Home"}},
+			preview: `/home/media has a "/" in the middle, which HOPS can't open, and /home-media is already taken by your dashboard "Home", so it will be "Fresh name (2)" at /home-media-2.`,
+			result:  ` (at /home-media-2, because /home/media has a "/" in the middle, which HOPS can't open, and /home-media is already taken by your dashboard "Home"; its name has the same number)`},
+		{name: "several parts, and the name by yours", path: "/home/media",
+			at: store.ImportPlaced{Name: "Fresh name (2)", Path: "/home-media-2", ImportTaken: store.ImportTaken{Parts: true, NameTaken: true,
+				NameTakenBy: "Fresh name"}},
+			preview: `You already have a dashboard called "Fresh name", and /home/media has a "/" in the middle, which HOPS can't open, so it will be "Fresh name (2)" at /home-media-2.`,
+			result:  ` (at /home-media-2, because you already have a dashboard called "Fresh name", and /home/media has a "/" in the middle, which HOPS can't open; its address has the same number)`},
 	} {
 		if got := addsAsWords("Fresh name", c.path, c.at); got != c.preview {
 			t.Errorf("%s, the preview:\n got %q\nwant %q", c.name, got, c.preview)

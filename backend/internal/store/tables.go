@@ -69,7 +69,7 @@ func dashboardsTable() (Table, error) {
 		length("id", "TEXT PRIMARY KEY", 1, 100),
 		notBlank("name", "TEXT NOT NULL"),
 		noted(custom("path", "TEXT NOT NULL UNIQUE", "one leading slash, then the rest", "path GLOB '/?*' AND path NOT GLOB '//*'"),
-			`"/" is HOPS's own home; paths of several parts are allowed, as released`),
+			`"/" is HOPS's own home; one part only, as the route opens it (rule below)`),
 		atLeast("position", "INTEGER NOT NULL UNIQUE", 0),
 		atLeast("revision", "INTEGER NOT NULL", 1),
 		yesNo("admin_only", "INTEGER NOT NULL DEFAULT 0"),
@@ -98,6 +98,9 @@ func dashboardsTable() (Table, error) {
 		Checks: []Check{
 			{"header_left_text set exactly when header_left is own", "(header_left IS 'own') = (header_left_text IS NOT NULL)"},
 			{"header_title_text set exactly when header_title is own", "(header_title IS 'own') = (header_title_text IS NOT NULL)"},
+			// The route opens an address of one part only (Task 5.A3c, owner 2026-12-20): the save refuses another,
+			// and the upgrade and every import make one of several parts one (configdoc.OnePartAddress).
+			{"a path is one part, as the route opens it", "path NOT GLOB '/*/*'"},
 		},
 	}, nil
 }

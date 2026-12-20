@@ -252,28 +252,63 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 		cfg := v31CfgOf(t, "v2_basic.v31.json") // an older HOPS 3 export (3.1's)
 		ds := cfg["dashboards"].([]interface{})
 		d := ds[len(ds)-1].(map[string]interface{})
-		d["path"] = "/Admin/x"
+		d["path"] = "/Admin"
 		d["name"] = "Admin Board"
 		pcode, prev := c.importFileWith(v3ExportOf(t, cfg), map[string]string{"preview": "true"})
 		if rows, _ := prev["dashboards"].([]any); pcode != 200 || len(rows) == 0 ||
-			rows[len(rows)-1].(map[string]any)["addsAs"] != `/admin is a HOPS page, so it will be "Admin Board (2)" at /Admin-2/x.` {
-			t.Errorf("preview: %d %v, want the last dashboard to move to /Admin-2/x", pcode, prev)
+			rows[len(rows)-1].(map[string]any)["addsAs"] != `/admin is a HOPS page, so it will be "Admin Board (2)" at /Admin-2.` {
+			t.Errorf("preview: %d %v, want the last dashboard to move to /Admin-2", pcode, prev)
 		}
 		code, resp := c.importFile(v3ExportOf(t, cfg))
 		if code != 200 {
 			t.Fatalf("import: %d %v", code, resp)
 		}
 		msg := resp["message"].(string)
-		if !strings.Contains(msg, "\"Admin Board (2)\" (at /Admin-2/x, because /admin is a HOPS page; its name has the same number)") {
+		if !strings.Contains(msg, "\"Admin Board (2)\" (at /Admin-2, because /admin is a HOPS page; its name has the same number)") {
 			t.Errorf("message: %q", msg)
 		}
 		if pathMoves(resp) != 1 {
 			t.Errorf("addresses said: %q", msg)
 		}
-		if paths := storedPaths(t, r); !paths["/Admin-2/x"] || paths["/Admin/x"] {
+		if paths := storedPaths(t, r); !paths["/Admin-2"] || paths["/Admin"] {
 			t.Errorf("stored paths %v", paths)
 		}
 	})
+
+	// An address of several parts can't be opened (the route opens one part): the import gives the dashboard the same
+	// address in one part, and says why (Task 5.A3c, owner 2026-12-20). Under a HOPS page, that one part is free.
+	for _, c := range []struct{ name, path, now string }{{"several parts", "/home/media", "/home-media"},
+		{"several parts under a HOPS page", "/Admin/x", "/Admin-x"}} {
+		t.Run(c.name, func(t *testing.T) {
+			r, router, _ := tablesInstall(t, "v2_basic.v31.json")
+			cl := newClient(t, router)
+			cfg := v31CfgOf(t, "v2_basic.v31.json")
+			ds := cfg["dashboards"].([]interface{})
+			d := ds[len(ds)-1].(map[string]interface{})
+			d["path"] = c.path
+			d["name"] = "Board"
+			why := c.path + ` has a "/" in the middle, which HOPS can't open`
+			pcode, prev := cl.importFileWith(v3ExportOf(t, cfg), map[string]string{"preview": "true"})
+			if rows, _ := prev["dashboards"].([]any); pcode != 200 || len(rows) == 0 ||
+				rows[len(rows)-1].(map[string]any)["addsAs"] != why+`, so it will be "Board" at `+c.now+`.` {
+				t.Errorf("preview: %d %v, want the last dashboard to move to %s", pcode, prev, c.now)
+			}
+			code, resp := cl.importFile(v3ExportOf(t, cfg))
+			if code != 200 {
+				t.Fatalf("import: %d %v", code, resp)
+			}
+			msg := resp["message"].(string)
+			if !strings.Contains(msg, `"Board" (at `+c.now+`, because `+why+`)`) {
+				t.Errorf("message: %q", msg)
+			}
+			if pathMoves(resp) != 1 {
+				t.Errorf("addresses said: %q", msg)
+			}
+			if paths := storedPaths(t, r); !paths[c.now] || paths[c.path] {
+				t.Errorf("stored paths %v", paths)
+			}
+		})
+	}
 
 	// The Homer/Dashy/Heimdall converters write fixed paths (/home, /heimdall), none reserved, so
 	// they need no rename; the guard is that they still import and report nothing renamed.
