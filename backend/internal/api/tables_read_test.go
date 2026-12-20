@@ -306,9 +306,9 @@ func TestTablesReadSignedOutView(t *testing.T) {
 			t.Fatalf("the admin wasn't sent %q", want)
 		}
 	}
-	// The pictures' names and colours in the admin's library reach the admin only (review 1, finding 18).
+	// The pictures' names in the admin's library reach the admin only (review 1, finding 18).
 	for _, q := range []string{
-		`INSERT INTO icons (builtin_key, name, colour, added_at) VALUES ('mdi:server', 'Secret-picture-name', '#123456', 1)`,
+		`INSERT INTO icons (builtin_key, name, added_at) VALUES ('mdi:server', 'Secret-picture-name', 1)`,
 		`UPDATE items SET icon_choice = 'icon', icon_id = (SELECT id FROM icons WHERE builtin_key = 'mdi:server') WHERE id = 'chk'`,
 	} {
 		if _, err := db.Exec(q); err != nil {
@@ -316,12 +316,12 @@ func TestTablesReadSignedOutView(t *testing.T) {
 		}
 	}
 	_, adminView, _ := getJSON(t, h, "/api/config", session)
-	if text := jsonText(t, adminView); !strings.Contains(text, "Secret-picture-name") || !strings.Contains(text, "#123456") {
-		t.Fatal("no picture with a name and colour to check")
+	if text := jsonText(t, adminView); !strings.Contains(text, "Secret-picture-name") {
+		t.Fatal("no picture with a name to check")
 	}
 	_, viewerView, _ := getJSON(t, h, "/api/config", "")
-	if text := jsonText(t, viewerView); strings.Contains(text, "Secret-picture-name") || strings.Contains(text, "#123456") {
-		t.Fatal("a viewer was sent a picture's name or colour")
+	if text := jsonText(t, viewerView); strings.Contains(text, "Secret-picture-name") {
+		t.Fatal("a viewer was sent a picture's name")
 	}
 	// Every dashboard Admin only: the viewer's "/" says so, not "No dashboards yet".
 	if _, err := db.Exec(`UPDATE dashboards SET admin_only = 1`); err != nil {

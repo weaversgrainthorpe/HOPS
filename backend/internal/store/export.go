@@ -55,9 +55,12 @@ type ExportContent struct {
 
 // ExportEntry is one icon or background the file's dashboards (or its categories) use.
 type ExportEntry struct {
-	Ref    string `json:"ref"`             // a built-in's key, or "yours:<id>" (local to the file)
-	Name   string `json:"name,omitempty"`  // yours always; a built-in's only if changed
-	Colour string `json:"color,omitempty"` // a built-in set icon's colour, if changed
+	Ref  string `json:"ref"`            // a built-in's key, or "yours:<id>" (local to the file)
+	Name string `json:"name,omitempty"` // yours always; a built-in's only if changed
+	// Colour: a built-in set icon's colour in a file an earlier 3.2 export wrote. HOPS no longer keeps one (an icon
+	// was only ever shown in its own colours), so an import reads it only to say, once, that it wasn't kept; an
+	// export never writes it (Task 5.A3c, owner 2026-12-20).
+	Colour string `json:"color,omitempty"`
 	// Category is the category's ref (a built-in category's key or "yours:<id>"): yours always; a built-in's
 	// only if changed.
 	Category string `json:"category,omitempty"`
@@ -218,19 +221,15 @@ func (x *exporter) entry(list pictureList, id int64) error {
 	if list.table == "backgrounds" {
 		what = "a background"
 	}
-	colour := "e.colour"
-	if list.table == "backgrounds" {
-		colour = "NULL"
-	}
-	var key, name, col, sha, media sql.NullString
+	var key, name, sha, media sql.NullString
 	var cat sql.NullInt64
-	err := x.q.QueryRowContext(x.ctx, `SELECT e.builtin_key, e.name, `+colour+`, e.category_id, e.picture_sha256, pf.media_type
+	err := x.q.QueryRowContext(x.ctx, `SELECT e.builtin_key, e.name, e.category_id, e.picture_sha256, pf.media_type
 FROM `+list.table+` e LEFT JOIN picture_files pf ON pf.sha256 = e.picture_sha256 WHERE e.id = ?`, id).
-		Scan(&key, &name, &col, &cat, &sha, &media)
+		Scan(&key, &name, &cat, &sha, &media)
 	if err != nil {
 		return failure(exportFailed, fmt.Sprintf("reading %s (row %d)", what, id), err)
 	}
-	e := ExportEntry{Ref: pictureRef(key, id), Name: name.String, Colour: col.String, Picture: sha.String, MediaType: media.String}
+	e := ExportEntry{Ref: pictureRef(key, id), Name: name.String, Picture: sha.String, MediaType: media.String}
 	if cat.Valid {
 		if e.Category, err = x.category(list, cat.Int64); err != nil {
 			return err

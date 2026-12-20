@@ -64,11 +64,11 @@ func (c Change) LookAt() bool {
 		return !(c.Reason == reasonUnreadable && !detectorOrCategory(c.Field))
 	case ChangeEntryFixed:
 		switch c.Reason {
-		case reasonDateUnreadable, reasonEmptySignature, reasonBuiltInNowYours, reasonPictureColour:
+		case reasonDateUnreadable, reasonEmptySignature, reasonBuiltInNowYours, reasonIconColourGone:
 			return false
 		case reasonBuiltInGone:
 			return c.Field != "user_detectors"
-		case reasonNameShortened, reasonIconUnknown, reasonColourUnreadable, reasonConfidence, reasonCategoryUnknown,
+		case reasonNameShortened, reasonIconUnknown, reasonConfidence, reasonCategoryUnknown,
 			reasonBadPort, reasonFaviconGone, reasonBaseUnknown, reasonCategoryToUploads:
 			return true
 		}

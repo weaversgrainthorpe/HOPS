@@ -228,7 +228,6 @@ type Tree struct {
 type PictureEntry struct {
 	Ref     string `json:"ref"`               // as the tree points at it
 	Name    string `json:"name,omitempty"`    // yours always; a built-in's only if changed
-	Colour  string `json:"color,omitempty"`   // a built-in set icon's colour, if changed
 	Address string `json:"address,omitempty"` // yours: /pictures/<sha256>.<ext>
 }
 

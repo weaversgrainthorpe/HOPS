@@ -4797,6 +4797,9 @@ it, across restarts.
 - **An icon from a set HOPS doesn't include** shows the plain icon, and the
   report names each place: choose another in the icon editor (see
   [Icons](#icons)).
+- **An icon's own colour goes.** HOPS 3.1 showed it only in its icon
+  picker, never on a tile, so your tiles look the same; the report names
+  each icon. An import does the same, in one line.
 - **Settings your old HOPS kept but never showed** (a value another choice
   hid, such as the pin of a note that isn't a pinned note) are removed, as
   a save removes them (see [Saving and drafts](#saving-and-drafts)).

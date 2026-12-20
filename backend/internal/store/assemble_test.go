@@ -35,7 +35,7 @@ INSERT INTO picture_files (sha256, media_type, bytes, added_at) VALUES
 INSERT INTO icon_categories (id, name, position) VALUES (1, 'Mine', 0);
 INSERT INTO background_categories (id, name, position) VALUES (1, 'Mine', 0);
 INSERT INTO icons (id, builtin_key, added_at) VALUES (1, 'mdi:home', 1);
-INSERT INTO icons (id, builtin_key, colour, added_at) VALUES (2, 'mdi:plex', '#aa0000', 1);
+INSERT INTO icons (id, builtin_key, name, added_at) VALUES (2, 'mdi:plex', 'Films', 1);
 INSERT INTO icons (id, picture_sha256, name, category_id, added_by, added_at) VALUES (3, '` + sha1 + `', 'My NAS', 1, 'upload', 1);
 INSERT INTO backgrounds (id, builtin_key, added_at) VALUES (1, 'preset:tech-lines.jpg', 1);
 INSERT INTO backgrounds (id, picture_sha256, name, category_id, added_by, added_at) VALUES (2, '` + sha2 + `', 'Garden', 1, 'upload', 1);
@@ -125,7 +125,7 @@ const handTree = `{
  },
  "icons": [
   {"ref": "mdi:home"},
-  {"ref": "mdi:plex", "color": "#aa0000"},
+  {"ref": "mdi:plex", "name": "Films"},
   {"ref": "yours:3", "name": "My NAS", "address": "/pictures/` + sha1 + `.png"}
  ],
  "backgrounds": [

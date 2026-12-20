@@ -173,7 +173,7 @@ func (c *oldConv) presetAppIcon(r oldRow, id, name, icon, colour, img, cat strin
 }
 
 // thinIcon: an old entry that names a set icon (a built-in copy the admin changed, or one of yours with no
-// picture of its own): a thin row with its name, category and colour.
+// picture of its own): a thin row with its name and category.
 // seed, when set, is what a release seeded for the row: a name or group equal to it isn't a change.
 func (c *oldConv) thinIcon(icon, name, cat, colour string, seed *releasedSeed) error {
 	key, known, err := iconPointer(icon)
@@ -187,18 +187,22 @@ func (c *oldConv) thinIcon(icon, name, cat, colour string, seed *releasedSeed) e
 	return c.keepIconChanges(key, name, cat, colour, seed)
 }
 
-// keepIconChanges puts an entry's name, category and colour on the built-in key's thin row: only what
-// differs from HOPS's own. A second old entry for the same built-in is merged into the first (listed).
+// keepIconChanges puts an entry's name and category on the built-in key's thin row: only what differs from HOPS's
+// own. A second old entry for the same built-in is merged into the first (listed). Its colour, which 3.1 showed only
+// in its icon picker, is not kept, and said (Task 5.A3c, owner 2026-12-20).
 func (c *oldConv) keepIconChanges(key, name, cat, colour string, seed *releasedSeed) error {
 	b, _, err := BuiltInIcon(key)
 	if err != nil {
 		return failure(convertFailed, "reading HOPS's built-in icons for "+trunc(key), err)
 	}
+	if colour != "" {
+		c.note(Change{Kind: ChangeEntryFixed, Field: "icons", Old: iconNamed(name, b.Name), Reason: reasonIconColourGone})
+	}
 	if first, dup := c.iconRows[key]; dup {
 		c.note(Change{Kind: ChangeEntryMerged, Field: "icons", Old: name, New: first})
 		return nil
 	}
-	var setName, setCat, setColour any
+	var setName, setCat any
 	if name != "" && name != b.Name && (seed == nil || !wasSeeded(seed.names, name)) {
 		setName = name
 	}
@@ -211,23 +215,15 @@ func (c *oldConv) keepIconChanges(key, name, cat, colour string, seed *releasedS
 			setCat = catID
 		}
 	}
-	if colour != "" {
-		n := strings.ToLower(colour)
-		if IsColour(n) {
-			setColour = n
-		} else {
-			c.note(Change{Kind: ChangeEntryFixed, Field: "icons", Old: name, Reason: reasonColourUnreadable})
-		}
-	}
-	if setName == nil && setCat == nil && setColour == nil {
+	if setName == nil && setCat == nil {
 		return nil // nothing differs from HOPS's own
 	}
 	id, ok, err := resolvePicture(c.ctx, c.q, c.now, "icons", key)
 	if err != nil || !ok {
 		return writeFailed("adding the built-in icon "+trunc(key), err)
 	}
-	if _, err := c.q.ExecContext(c.ctx, `UPDATE icons SET name = ?, category_id = ?, colour = ? WHERE id = ?`,
-		setName, setCat, setColour, id); err != nil {
+	if _, err := c.q.ExecContext(c.ctx, `UPDATE icons SET name = ?, category_id = ? WHERE id = ?`,
+		setName, setCat, id); err != nil {
 		return writeFailed("keeping the icon's changes", err)
 	}
 	c.iconRows[key] = name
@@ -237,6 +233,14 @@ func (c *oldConv) keepIconChanges(key, name, cat, colour string, seed *releasedS
 	}
 	c.note(ch)
 	return nil
+}
+
+// iconNamed is the name a line gives an old icon entry: its own, else HOPS's.
+func iconNamed(own, hops string) string {
+	if own != "" {
+		return own
+	}
+	return hops
 }
 
 // ---- detectors ------------------------------------------------------------------------------------

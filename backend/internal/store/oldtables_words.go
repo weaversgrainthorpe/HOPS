@@ -64,27 +64,29 @@ const (
 
 // The reasons of this file's changes.
 const (
-	reasonUnknownSetting   = "unknown-setting"
-	reasonNoLongerUsed     = "no-longer-used"
-	reasonSameNetwork      = "same-network"
-	reasonSecondAdmin      = "second-admin"
-	reasonNoName           = "no-name"
-	reasonNameShortened    = "name-shortened"
-	reasonIconUnknown      = "icon-unknown"
-	reasonBuiltInGone      = "built-in-gone"
-	reasonBuiltInNowYours  = "built-in-now-yours"
-	reasonColourUnreadable = "colour-unreadable"
-	reasonTooMany          = "too-many"
-	reasonConfidence       = "confidence"
-	reasonCategoryUnknown  = "category-unknown"
-	reasonBadPort          = "bad-port"
-	reasonFaviconGone      = "favicon-gone"
-	reasonBaseUnknown      = "base-unknown"
-	reasonEmptySignature   = "empty-signature"
-	reasonDateUnreadable   = "date-unreadable"
-	reasonNameBuiltIn      = "name-built-in"
-	reasonNameTwice        = "name-twice"
-	reasonNameTwiceCase    = "name-twice-case" // another of yours has the name with other capital letters
+	reasonUnknownSetting  = "unknown-setting"
+	reasonNoLongerUsed    = "no-longer-used"
+	reasonSameNetwork     = "same-network"
+	reasonSecondAdmin     = "second-admin"
+	reasonNoName          = "no-name"
+	reasonNameShortened   = "name-shortened"
+	reasonIconUnknown     = "icon-unknown"
+	reasonBuiltInGone     = "built-in-gone"
+	reasonBuiltInNowYours = "built-in-now-yours"
+	// reasonIconColourGone: an icon of the old library had a colour of its own, which 3.1 showed only in its icon
+	// picker, never on a tile; 3.2 keeps none (Task 5.A3c, owner 2026-12-20).
+	reasonIconColourGone  = "icon-colour-gone"
+	reasonTooMany         = "too-many"
+	reasonConfidence      = "confidence"
+	reasonCategoryUnknown = "category-unknown"
+	reasonBadPort         = "bad-port"
+	reasonFaviconGone     = "favicon-gone"
+	reasonBaseUnknown     = "base-unknown"
+	reasonEmptySignature  = "empty-signature"
+	reasonDateUnreadable  = "date-unreadable"
+	reasonNameBuiltIn     = "name-built-in"
+	reasonNameTwice       = "name-twice"
+	reasonNameTwiceCase   = "name-twice-case" // another of yours has the name with other capital letters
 )
 
 // oldEntryWords names an old table's entry: "the icon", "the detector".
@@ -508,12 +510,9 @@ func entryFixedWords(c Change, area, name string, named func() string) string {
 	case reasonBuiltInNowYours:
 		return area + ": " + named() + " was a built-in one HOPS 3.2 no longer has, so it is now one of yours, with " +
 			"everything in it. " + nothingToDo
-	case reasonColourUnreadable:
-		return area + ": your icon " + name + " had a colour HOPS couldn't read, so it now shows in its own colours. To " +
-			"colour it: Settings › Icons, click Edit… on its row"
-	case reasonPictureColour:
-		return area + ": your icon " + name + " is a picture, and a colour applies only to HOPS's built-in icons, so its " +
-			"colour wasn't kept. It looks the same. " + nothingToDo
+	case reasonIconColourGone:
+		return area + ": your " + strings.TrimPrefix(named(), "the ") + " had a colour, which HOPS showed only in its icon picker, never on a tile, so the " +
+			"colour wasn't kept. Your tiles look the same. " + nothingToDo
 	case reasonCategoryToUploads:
 		page := "Settings › Icons"
 		if c.Field == "backgrounds" {

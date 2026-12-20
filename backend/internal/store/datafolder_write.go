@@ -328,7 +328,7 @@ func (r *FolderConverted) yourIcon(p OldIconPicture) error {
 		r.note(Change{Kind: ChangeListOutsideCopied, Field: "icons", Old: p.Name, New: shown(addr)})
 	}
 	if p.Colour != "" {
-		r.note(Change{Kind: ChangeEntryFixed, Field: "icons", Old: p.Name, Reason: reasonPictureColour})
+		r.note(Change{Kind: ChangeEntryFixed, Field: "icons", Old: p.Name, Reason: reasonIconColourGone})
 	}
 	return nil
 }

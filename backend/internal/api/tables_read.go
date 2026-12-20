@@ -285,11 +285,11 @@ func (r *Router) tablesView(index []store.IndexEntry, trees []*store.Tree, signe
 		}
 		if !signedIn {
 			t.Dashboard.RedactForSignedOut()
-			// A viewer is sent where each picture is, never its name or colour in the admin's library (R17,
+			// A viewer is sent where each picture is, never its name in the admin's library (R17,
 			// least exposure; review 1, finding 18): the page draws from the address alone.
 			for _, list := range [][]store.PictureEntry{t.Icons, t.Backgrounds} {
 				for i := range list {
-					list[i].Name, list[i].Colour = "", ""
+					list[i].Name = ""
 				}
 			}
 		}

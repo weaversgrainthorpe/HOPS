@@ -107,3 +107,18 @@ func TestImportClashWordsSayTheNameAddressAndRealReason(t *testing.T) {
 		t.Errorf("keep both, its address free:\n got %q\nwant %q", got, want)
 	}
 }
+
+// Task 5.A3c (owner 2026-12-20): the file's icons with a colour of their own, which isn't kept, are said in one line
+// from the reader's side: what it was, that nothing looks different, and that there is nothing to do.
+func TestTheFilesIconColoursAreSaidOnce(t *testing.T) {
+	for n, want := range map[int]string{
+		1: "Icons: 1 icon in the file had a colour, which HOPS showed only in its icon picker, never on a tile, so the " +
+			"colour wasn't kept. Your tiles look the same. Nothing to do.",
+		3: "Icons: 3 icons in the file had a colour, which HOPS showed only in its icon picker, never on a tile, so the " +
+			"colours weren't kept. Your tiles look the same. Nothing to do.",
+	} {
+		if got := iconColoursWords(n); got != want {
+			t.Errorf("%d: %q\nwant %q", n, got, want)
+		}
+	}
+}

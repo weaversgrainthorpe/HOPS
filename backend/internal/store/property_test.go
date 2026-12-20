@@ -293,7 +293,7 @@ func leftovers(t *testing.T, db *sql.DB) {
 		"items on no dashboard": `WITH RECURSIVE tree(id) AS (SELECT id FROM items WHERE tab_id IS NOT NULL
   UNION ALL SELECT i.id FROM items i JOIN tree ON i.parent_folder_id = tree.id)
   SELECT count(*) FROM items WHERE id NOT IN (SELECT id FROM tree)`,
-		"unused thin icon rows": `SELECT count(*) FROM icons WHERE builtin_key IS NOT NULL AND name IS NULL AND colour IS NULL
+		"unused thin icon rows": `SELECT count(*) FROM icons WHERE builtin_key IS NOT NULL AND name IS NULL
   AND category_id IS NULL AND id NOT IN (SELECT icon_id FROM tabs WHERE icon_id IS NOT NULL
   UNION SELECT icon_id FROM items WHERE icon_id IS NOT NULL)`,
 		"unused thin background rows": `SELECT count(*) FROM backgrounds WHERE builtin_key IS NOT NULL AND name IS NULL

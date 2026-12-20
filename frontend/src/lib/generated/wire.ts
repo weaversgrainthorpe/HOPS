@@ -221,7 +221,6 @@ export interface Background {
 export interface PictureEntry {
   ref: string;
   name?: string;
-  color?: string;
   address?: string;
 }
 

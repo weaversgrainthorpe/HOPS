@@ -96,7 +96,6 @@ var columnWords = map[string]string{
 	"http_code":                   "status code",
 	"failing_since_at":            "failing time",
 	// A column whose words differ by table.
-	"icons.colour": "icon's colour",
 }
 
 // colWords is the words for table.column, and whether there are any.

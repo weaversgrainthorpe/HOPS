@@ -85,9 +85,7 @@ func unusedWhere(refs []reference) string {
 // thinUnchanged is the condition for a thin row the admin hasn't changed, by table (decision 2).
 func thinUnchanged(table string) string {
 	switch table {
-	case "icons":
-		return "name IS NULL AND category_id IS NULL AND colour IS NULL"
-	case "backgrounds":
+	case "icons", "backgrounds":
 		return "name IS NULL AND category_id IS NULL"
 	}
 	return "name IS NULL AND icon_choice IS NULL AND position IS NULL" // a category

@@ -78,6 +78,8 @@ The [User Guide](USER_GUIDE.md) explains each one.
 - **The offline copy in a signed-in browser,** so it holds nothing private.
 - **Icons from sets HOPS doesn't include:** they show the plain icon;
   choose another on Settings › Icons.
+- **An icon's own colour,** which 3.1 showed only in its icon picker:
+  tiles look the same. [More](USER_GUIDE.md#upgrading-from-30-or-31)
 - **Scans guessing names under your home domain:** use Sites from a file.
 - **Detectors matching only a site's icon:** a detector of yours that did
   is skipped until you add another rule.

@@ -206,16 +206,16 @@ func (s *LatestScan) nameOutOfTime() {
 // readDetectorIconEntries reads the detectors'), a built-in app icon's with its address (FillBuiltInAddresses, as
 // the dashboards' read gives it).
 func readResultIconEntries(ctx context.Context, q querier, s *LatestScan) error {
-	err := eachRow(ctx, q, `SELECT ic.id, ic.builtin_key, ic.name, ic.colour, pf.sha256, pf.media_type
+	err := eachRow(ctx, q, `SELECT ic.id, ic.builtin_key, ic.name, pf.sha256, pf.media_type
 FROM icons ic LEFT JOIN picture_files pf ON pf.sha256 = ic.picture_sha256
 WHERE ic.id IN (SELECT icon_id FROM scan_results WHERE icon_id IS NOT NULL
   UNION SELECT edit_icon_id FROM scan_results WHERE edit_icon_id IS NOT NULL) ORDER BY ic.id`, func(sc scanner) error {
 		var id int64
-		var key, name, colour, sha, media sql.NullString
-		if err := sc.Scan(&id, &key, &name, &colour, &sha, &media); err != nil {
+		var key, name, sha, media sql.NullString
+		if err := sc.Scan(&id, &key, &name, &sha, &media); err != nil {
 			return err
 		}
-		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String, Colour: colour.String}
+		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String}
 		if sha.Valid {
 			e.Address = picturesAddress(sha.String, media.String)
 		}

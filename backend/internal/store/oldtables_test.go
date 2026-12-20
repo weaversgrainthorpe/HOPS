@@ -575,9 +575,14 @@ func TestOldBuiltInCopiesKeptOnlyWhereChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	mine := YoursRef(mineID) // the icon of yours handed on names its category as it is now
-	wantRows(t, db, `SELECT i.builtin_key || '=' || coalesce(i.name, '-') || '/' || coalesce(c.builtin_key, c.name, '-') || '/' || coalesce(i.colour, '-')
+	wantRows(t, db, `SELECT i.builtin_key || '=' || coalesce(i.name, '-') || '/' || coalesce(c.builtin_key, c.name, '-')
 FROM icons i LEFT JOIN icon_categories c ON c.id = i.category_id ORDER BY i.builtin_key`,
-		"app:sonarr=-/"+other+"/-", "mdi:home=Red home/Mine/#aa0000", "mdi:robot=My robot/-/-", "mdi:star=-/-/-")
+		"app:sonarr=-/"+other, "mdi:home=Red home/Mine", "mdi:robot=My robot/-", "mdi:star=-/-")
+	// An icon's colour, which the older HOPS showed only in its icon picker, isn't kept, and is said (Task 5.A3c).
+	if c := changesOf(out, ChangeEntryFixed); len(c) != 1 || c[0].Words() != `Icons: your icon "Red home" had a colour, `+
+		`which HOPS showed only in its icon picker, never on a tile, so the colour wasn't kept. Your tiles look the same. Nothing to do` {
+		t.Fatalf("%+v", c)
+	}
 	if len(out.PictureUses) != 1 || out.PictureUses[0].Table != IconCategories || out.PictureUses[0].Address != "/icons/cat.png" {
 		t.Fatalf("a category whose icon is a picture of yours is handed on: %+v", out.PictureUses)
 	}
@@ -815,15 +820,19 @@ VALUES ('user/d%d', 'D%d', '[80]', 'low', '2026-01-02 03:04:05', '2026-02-03 04:
 	}
 }
 
-// F5: a seeded generic icon only recoloured keeps only its colour: the release's name and group are HOPS's,
-// never said to be the admin's.
+// F5: a seeded generic icon only recoloured keeps nothing: its colour, which 3.1 showed only in its icon picker,
+// goes (Task 5.A3c, owner 2026-12-20), and is said by HOPS's own name for the icon; the release's name and group
+// are HOPS's, never said to be the admin's.
 func TestOldRecolouredSeededIcon(t *testing.T) {
 	db := oldDB(t, "v3.1.0", adminRow, `UPDATE icons SET color = '#AA0000' WHERE id = 'containers-generic'`)
 	out := mustUpgradeOld(t, db, OldHOPS3)
-	wantRows(t, db, `SELECT builtin_key || ' ' || coalesce(name, '-') || ' ' || coalesce(category_id, '-') || ' ' || colour FROM icons`,
-		"mdi:package-variant-closed - - #aa0000")
-	c := changesOf(out, ChangeBuiltInKept)
-	if len(c) != 1 || strings.Contains(c[0].Words(), "you named it") {
+	wantRows(t, db, `SELECT builtin_key FROM icons WHERE builtin_key = 'mdi:package-variant-closed'`)
+	if c := changesOf(out, ChangeBuiltInKept); len(c) != 0 {
+		t.Fatalf("%+v", c)
+	}
+	c := changesOf(out, ChangeEntryFixed)
+	if len(c) != 1 || !strings.Contains(c[0].Words(), "had a colour, which HOPS showed only in its icon picker, never on a tile") ||
+		strings.Contains(c[0].Words(), "#") {
 		t.Fatalf("%+v", c)
 	}
 }

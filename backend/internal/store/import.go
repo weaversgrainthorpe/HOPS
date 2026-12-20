@@ -32,8 +32,9 @@ import (
 //   - A category of yours in the file is the category of yours here with the same name (any case), which keeps its
 //     own icon; else it is added, last in the list, with the file's name and icon. Only the categories a new entry
 //     (or a built-in's change, below) needs are added or used.
-//   - A built-in comes by its key, never its picture. Its name, colour and category from the file are given to it
-//     when this HOPS has it as HOPS's own; when the admin changed it here, theirs is kept and the result says so.
+//   - A built-in comes by its key, never its picture. Its name and category from the file are given to it when this
+//     HOPS has it as HOPS's own; when the admin changed it here, theirs is kept and the result says so. A colour the
+//     file gives a built-in icon isn't kept (HOPS no longer has one): the result says so once (IconColours).
 //   - An entry whose picture's bytes aren't in the file (an export lists those as missing) and isn't here either is
 //     never imported quietly: what used it shows the plain icon or loses that background, and the result names it.
 //   - The file's "yours:<id>" pointers are local to the file; each points at the row the import made or used.
@@ -54,6 +55,9 @@ type Imported struct {
 	Missing []ImportMissing
 	// KeptHere: built-ins the admin changed here differently from the file: kept as they are here.
 	KeptHere []ImportKept
+	// IconColours: how many of the file's icons that came in had a colour of their own, which isn't kept: an icon
+	// was only ever shown in its own colours on a tile (Task 5.A3c, owner 2026-12-20). Said once.
+	IconColours int
 	// Changes: what the conversion of an older file changed (as the upgrade lists it), in its order; none for an
 	// export of this HOPS.
 	Changes []Change
@@ -150,7 +154,7 @@ type ImportMissing struct {
 	Uses    int // tabs, folders, tiles, backgrounds and categories that used it (now without it)
 }
 
-// ImportKept is a built-in whose name, colour or category here (the admin's) differs from the file's: kept.
+// ImportKept is a built-in whose name or category here (the admin's) differs from the file's: kept.
 type ImportKept struct {
 	List string // "icons" or "backgrounds"
 	Ref  string // its key
@@ -320,9 +324,9 @@ func readExport(b []byte) (*Export, error) {
 	return &file, nil
 }
 
-// builtInFits gives a built-in's name and colour from the file a save's checks (EditEntry's CleanName; the colour
-// column's shape, IsColour), the name cleaned as a save keeps it. HOPS never writes one that fails them, so one that
-// does is a damaged file, never a failure to save.
+// builtInFits gives a built-in's name from the file a save's checks (EditEntry's CleanName), cleaned as a save keeps
+// it. HOPS never writes one that fails them, so one that does is a damaged file, never a failure to save. Its colour
+// isn't kept, so it isn't checked.
 func builtInFits(e *ExportEntry) error {
 	if _, mine := parseYours(e.Ref); mine {
 		return nil // through the door, which gives it an upload's name rule
@@ -333,9 +337,6 @@ func builtInFits(e *ExportEntry) error {
 			return importRefused(importDamaged, "the built-in "+trunc(e.Ref)+"'s name: "+err.Error())
 		}
 		e.Name = n
-	}
-	if e.Colour != "" && !IsColour(e.Colour) {
-		return importRefused(importDamaged, "the built-in "+trunc(e.Ref)+"'s colour "+trunc(e.Colour))
 	}
 	return nil
 }
@@ -550,6 +551,9 @@ func (im *importer) entries(l *fileList) error {
 			continue
 		}
 		l.refs[e.Ref] = e.Ref
+		if e.Colour != "" && l.list.table == "icons" {
+			im.out.IconColours++
+		}
 		if ch != nil {
 			changes = append(changes, *ch)
 			if e.Category != "" {
@@ -612,11 +616,8 @@ func (im *importer) entries(l *fileList) error {
 			}
 			cat = id
 		}
-		set, args := `name = ?, category_id = ?`, []any{nullText(c.e.Name), cat}
-		if l.list.table == "icons" {
-			set, args = set+`, colour = ?`, append(args, nullText(c.e.Colour))
-		}
-		if _, err := im.q.ExecContext(im.ctx, `UPDATE `+l.list.table+` SET `+set+` WHERE id = ?`, append(args, c.id)...); err != nil {
+		if _, err := im.q.ExecContext(im.ctx, `UPDATE `+l.list.table+` SET name = ?, category_id = ? WHERE id = ?`,
+			nullText(c.e.Name), cat, c.id); err != nil {
 			return failure(importFailed, "changing the built-in "+trunc(c.e.Ref), err)
 		}
 	}
@@ -666,25 +667,21 @@ func (im *importer) builtIn(l *fileList, e ExportEntry) (*builtInChange, bool, e
 
 // builtInChange is the change to give the built-in e here (nil: none, or the admin's kept).
 func (im *importer) builtInChange(l *fileList, e ExportEntry) (*builtInChange, error) {
-	if e.Name == "" && e.Colour == "" && e.Category == "" {
+	if e.Name == "" && e.Category == "" {
 		return nil, nil // HOPS's own in the file: nothing to give it
 	}
 	var id int64
-	var name, colour sql.NullString
+	var name sql.NullString
 	var cat sql.NullInt64
-	colourCol := "colour"
-	if l.list.table == "backgrounds" {
-		colourCol = "NULL"
-	}
-	err := im.q.QueryRowContext(im.ctx, `SELECT id, name, `+colourCol+`, category_id FROM `+l.list.table+` WHERE builtin_key = ?`, e.Ref).
-		Scan(&id, &name, &colour, &cat)
+	err := im.q.QueryRowContext(im.ctx, `SELECT id, name, category_id FROM `+l.list.table+` WHERE builtin_key = ?`, e.Ref).
+		Scan(&id, &name, &cat)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
 		return nil, failure(importFailed, "reading the built-in "+trunc(e.Ref), err)
-	case name.Valid || colour.Valid || cat.Valid:
+	case name.Valid || cat.Valid:
 		// The admin changed it here: theirs stays. Said only when it differs from the file's.
-		if same, err := im.sameAsHere(l, e, name, colour, cat); err != nil {
+		if same, err := im.sameAsHere(l, e, name, cat); err != nil {
 			return nil, err
 		} else if !same {
 			shown := name.String
@@ -702,8 +699,8 @@ func (im *importer) builtInChange(l *fileList, e ExportEntry) (*builtInChange, e
 }
 
 // sameAsHere: the built-in's changes here are the file's (its category of yours compared by name).
-func (im *importer) sameAsHere(l *fileList, e ExportEntry, name, colour sql.NullString, cat sql.NullInt64) (bool, error) {
-	if name.String != e.Name || colour.String != e.Colour {
+func (im *importer) sameAsHere(l *fileList, e ExportEntry, name sql.NullString, cat sql.NullInt64) (bool, error) {
+	if name.String != e.Name {
 		return false, nil
 	}
 	if !cat.Valid || e.Category == "" {

@@ -121,7 +121,7 @@ func ReadDetectorList(ctx context.Context, db *sql.DB) (*DetectorsAnswer, error)
 // readDetectorIconEntries is the entry of every icon a detector points at, by its pointer (as readIconEntries reads a
 // dashboard's), a built-in app icon's with its address (FillBuiltInAddresses, as the dashboards' read gives it).
 func readDetectorIconEntries(ctx context.Context, q querier) ([]PictureEntry, error) {
-	rows, err := q.QueryContext(ctx, `SELECT ic.id, ic.builtin_key, ic.name, ic.colour, pf.sha256, pf.media_type
+	rows, err := q.QueryContext(ctx, `SELECT ic.id, ic.builtin_key, ic.name, pf.sha256, pf.media_type
 FROM icons ic LEFT JOIN picture_files pf ON pf.sha256 = ic.picture_sha256
 WHERE ic.id IN (SELECT icon_id FROM detectors WHERE icon_id IS NOT NULL) ORDER BY ic.id`)
 	if err != nil {
@@ -131,11 +131,11 @@ WHERE ic.id IN (SELECT icon_id FROM detectors WHERE icon_id IS NOT NULL) ORDER B
 	out := []PictureEntry{}
 	for rows.Next() {
 		var id int64
-		var key, name, colour, sha, media sql.NullString
-		if err := rows.Scan(&id, &key, &name, &colour, &sha, &media); err != nil {
+		var key, name, sha, media sql.NullString
+		if err := rows.Scan(&id, &key, &name, &sha, &media); err != nil {
 			return nil, failure(detectorReadFailed, "reading one of the detectors' icons", err)
 		}
-		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String, Colour: colour.String}
+		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String}
 		if sha.Valid {
 			e.Address = picturesAddress(sha.String, media.String)
 		}

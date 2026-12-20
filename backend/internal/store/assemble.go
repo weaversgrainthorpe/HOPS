@@ -449,13 +449,13 @@ var mediaExt = map[string]string{"image/png": "png", "image/jpeg": "jpg", "image
 	"image/svg+xml": "svg", "video/mp4": "mp4", "video/webm": "webm"}
 
 func readIconEntries(ctx context.Context, q querier, dashboardID string) ([]PictureEntry, error) {
-	return readEntries(ctx, q, dashboardID, "icons", `SELECT ic.id, ic.builtin_key, ic.name, ic.colour, pf.sha256, pf.media_type
+	return readEntries(ctx, q, dashboardID, "icons", `SELECT ic.id, ic.builtin_key, ic.name, pf.sha256, pf.media_type
 FROM icons ic LEFT JOIN picture_files pf ON pf.sha256 = ic.picture_sha256
 WHERE ic.id IN (SELECT icon_id FROM tabs WHERE dashboard_id = ?1 UNION SELECT icon_id FROM items WHERE id IN (SELECT id FROM tree))`)
 }
 
 func readBackgroundEntries(ctx context.Context, q querier, dashboardID string) ([]PictureEntry, error) {
-	return readEntries(ctx, q, dashboardID, "background pictures", `SELECT b.id, b.builtin_key, b.name, NULL, pf.sha256, pf.media_type
+	return readEntries(ctx, q, dashboardID, "background pictures", `SELECT b.id, b.builtin_key, b.name, pf.sha256, pf.media_type
 FROM backgrounds b LEFT JOIN picture_files pf ON pf.sha256 = b.picture_sha256
 WHERE b.id IN (SELECT bc.picture_id FROM background_choices bc`+choicesWhere+`
   UNION SELECT sp.picture_id FROM slideshow_pictures sp WHERE sp.choice_id IN (SELECT bc.id FROM background_choices bc`+choicesWhere+`))`)
@@ -469,12 +469,12 @@ func readEntries(ctx context.Context, q querier, dashboardID, what, query string
 	defer rows.Close()
 	out := []PictureEntry{}
 	var id int64
-	var key, name, colour, sha, media sql.NullString
+	var key, name, sha, media sql.NullString
 	for rows.Next() {
-		if err := rows.Scan(&id, &key, &name, &colour, &sha, &media); err != nil {
+		if err := rows.Scan(&id, &key, &name, &sha, &media); err != nil {
 			return nil, failure(readFailed, "reading one of the dashboard's "+what, err)
 		}
-		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String, Colour: colour.String}
+		e := PictureEntry{Ref: pictureRef(key, id), Name: name.String}
 		if sha.Valid {
 			e.Address = picturesAddress(sha.String, media.String)
 		}

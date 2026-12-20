@@ -67,8 +67,8 @@ var wantTables = map[string]string{
 		"when_clicked TEXT, stop_after_minutes INTEGER, signed_in_only INTEGER",
 	// §2.4
 	"picture_files": "sha256 TEXT, media_type TEXT, bytes INTEGER, added_at INTEGER",
-	"icons": "id INTEGER, builtin_key TEXT, picture_sha256 TEXT, name TEXT, category_id INTEGER, colour TEXT, " +
-		"added_by TEXT, added_at INTEGER",
+	"icons": "id INTEGER, builtin_key TEXT, picture_sha256 TEXT, name TEXT, category_id INTEGER, " +
+		"added_by TEXT, added_at INTEGER", // colour gone (Task 5.A3c, owner 2026-12-20)
 	"backgrounds": "id INTEGER, builtin_key TEXT, picture_sha256 TEXT, name TEXT, category_id INTEGER, " +
 		"added_by TEXT, added_at INTEGER",
 	"icon_categories":       categoryColumns,

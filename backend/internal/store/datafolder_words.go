@@ -94,7 +94,6 @@ const (
 	reasonNoRecord          = "no-record"
 	reasonRecordUnreadable  = "record-unreadable"
 	reasonTimeFromFile      = "time-from-file"
-	reasonPictureColour     = "picture-colour"
 	reasonCategoryToUploads = "category-to-uploads"
 	reasonEmptyFile         = "empty-file"
 	reasonNotAddress        = "not-address"

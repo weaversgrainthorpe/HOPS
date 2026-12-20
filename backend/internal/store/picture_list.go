@@ -135,7 +135,7 @@ type ListSetCategory struct {
 type PictureRow struct {
 	// Entry is the row as a dashboard's draft carries it (its icons or backgrounds list), sent as it is when the
 	// row is picked: the pointer (Entry.Ref: "yours:<id>" or the built-in's key), the address HOPS serves its
-	// picture at ("" for a set icon, drawn from its set by key), and the name and colour only as the admin set them.
+	// picture at ("" for a set icon, drawn from its set by key), and the name only as the admin set it.
 	Entry PictureEntry `json:"entry"`
 	// Name is the name shown (HOPS's own for a built-in not renamed).
 	Name    string `json:"name"`
@@ -183,7 +183,7 @@ type listRow struct {
 	setCats          []string
 	address          string
 	unknown          bool
-	ownName, colour  string // the name and colour the admin set (yours' name; a built-in's thin row's)
+	ownName          string // the name the admin set (yours' name; a built-in's thin row's)
 	uses             int
 	sha, media       string // yours
 	bytes            int64
@@ -552,7 +552,7 @@ func (v lv) uses() int {
 }
 
 func (v lv) changed() bool {
-	return v.e != nil && v.t != nil && (v.t.name != "" || v.t.colour != "" || v.t.category != "")
+	return v.e != nil && v.t != nil && (v.t.name != "" || v.t.category != "")
 }
 
 func inSource(source string, v lv) bool {
@@ -887,7 +887,7 @@ func (p *Pictures) pictureRow(v lv, cats *listCats) PictureRow {
 		row.Entry.Address, row.Bytes, row.Width, row.Height = v.e.address, v.e.bytes, v.e.width, v.e.height
 	}
 	if t := v.t; t != nil {
-		row.Entry.Name, row.Entry.Colour = t.ownName, t.colour
+		row.Entry.Name = t.ownName
 		if v.e == nil {
 			row.Entry.Address, row.Unknown, row.AddedBy, row.Bytes = t.address, t.unknown, t.addedBy, t.bytes
 		}
@@ -1001,7 +1001,7 @@ func listCategories(ctx context.Context, q querier, list string) (*listCats, err
 		out.byRef[c.ref] = c
 		out.ordered = append(out.ordered, c)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT c.id, c.builtin_key, c.name, c.icon_choice, i.id, i.builtin_key, i.name, i.colour,
+	rows, err := q.QueryContext(ctx, `SELECT c.id, c.builtin_key, c.name, c.icon_choice, i.id, i.builtin_key, i.name,
   f.sha256, f.media_type
 FROM `+list+` c LEFT JOIN icons i ON i.id = c.icon_id LEFT JOIN picture_files f ON f.sha256 = i.picture_sha256
 ORDER BY c.position, c.id`)
@@ -1012,8 +1012,8 @@ ORDER BY c.position, c.id`)
 	for rows.Next() {
 		var id int64
 		var iconID sql.NullInt64
-		var key, name, choice, iconKey, iconName, colour, sha, media sql.NullString
-		if err := rows.Scan(&id, &key, &name, &choice, &iconID, &iconKey, &iconName, &colour, &sha, &media); err != nil {
+		var key, name, choice, iconKey, iconName, sha, media sql.NullString
+		if err := rows.Scan(&id, &key, &name, &choice, &iconID, &iconKey, &iconName, &sha, &media); err != nil {
 			return nil, err
 		}
 		if key.Valid {
@@ -1028,7 +1028,7 @@ ORDER BY c.position, c.id`)
 		}
 		c := listCat{ref: YoursRef(id), name: name.String, noIcon: choice.String == "none"}
 		if iconID.Valid {
-			c.icon = PictureEntry{Ref: pictureRef(iconKey, iconID.Int64), Name: iconName.String, Colour: colour.String}
+			c.icon = PictureEntry{Ref: pictureRef(iconKey, iconID.Int64), Name: iconName.String}
 			if sha.Valid {
 				c.icon.Address = picturesAddress(sha.String, media.String)
 			}
@@ -1075,11 +1075,7 @@ func useCounts(ctx context.Context, q querier, table string) (map[int64]int, err
 
 // tableRows reads every row of the list's table: yours whole, a built-in's thin row with only what it changes.
 func tableRows(ctx context.Context, q querier, l pictureList, cats *listCats, uses map[int64]int) ([]listRow, error) {
-	colour := "NULL"
-	if l.table == "icons" {
-		colour = "t.colour"
-	}
-	query := `SELECT t.id, t.builtin_key, t.name, ` + colour + `, t.category_id, t.added_by, f.sha256, f.media_type, f.bytes FROM ` + l.table + ` t
+	query := `SELECT t.id, t.builtin_key, t.name, t.category_id, t.added_by, f.sha256, f.media_type, f.bytes FROM ` + l.table + ` t
 LEFT JOIN picture_files f ON f.sha256 = t.picture_sha256`
 	rows, err := q.QueryContext(ctx, query)
 	if err != nil {
@@ -1089,12 +1085,12 @@ LEFT JOIN picture_files f ON f.sha256 = t.picture_sha256`
 	var out []listRow
 	for rows.Next() {
 		var id int64
-		var key, name, colour, addedBy, sha, media sql.NullString
+		var key, name, addedBy, sha, media sql.NullString
 		var cat, bytes sql.NullInt64
-		if err := rows.Scan(&id, &key, &name, &colour, &cat, &addedBy, &sha, &media, &bytes); err != nil {
+		if err := rows.Scan(&id, &key, &name, &cat, &addedBy, &sha, &media, &bytes); err != nil {
 			return nil, err
 		}
-		r := listRow{id: id, name: name.String, ownName: name.String, colour: colour.String, lower: strings.ToLower(name.String), uses: uses[id], addedBy: addedBy.String, sha: sha.String, media: media.String, bytes: bytes.Int64}
+		r := listRow{id: id, name: name.String, ownName: name.String, lower: strings.ToLower(name.String), uses: uses[id], addedBy: addedBy.String, sha: sha.String, media: media.String, bytes: bytes.Int64}
 		if cat.Valid {
 			r.category = cats.byID[cat.Int64].ref
 		}

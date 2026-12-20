@@ -13,9 +13,6 @@ func TestAListsEditIsOnItsRow(t *testing.T) {
 		c    Change
 		want string
 	}{
-		{Change{Kind: ChangeEntryFixed, Field: "icons", Old: "router", Reason: reasonColourUnreadable},
-			`Icons: your icon "router" had a colour HOPS couldn't read, so it now shows in its own colours. To colour it: ` +
-				`Settings › Icons, click Edit… on its row.`},
 		{Change{Kind: ChangeEntryFixed, Field: IconCategories, Old: "Media", Reason: reasonNameShortened},
 			`Icons: the icon category "Media" had a name longer than HOPS takes, so it was shortened. To rename it: ` +
 				`Settings › Icons, click Manage categories, then click Edit… on its row.`},
@@ -45,7 +42,6 @@ func TestAListsEditIsOnItsRow(t *testing.T) {
 // The same step said of several named alike: "on each one's row" (never "on its row" after a count).
 func TestAListsEditForSeveralIsOnEachOnesRow(t *testing.T) {
 	for _, c := range []Change{
-		{Kind: ChangeEntryFixed, Field: "icons", Old: "router", Reason: reasonColourUnreadable, ID: "i1"},
 		{Kind: ChangeEntryFixed, Field: "icons", Old: "router", Reason: reasonCategoryToUploads, ID: "i1"},
 		{Kind: ChangePictureUseLost, Field: IconCategories, Old: "Media", Reason: reasonUnreadable, ID: "c1"},
 	} {

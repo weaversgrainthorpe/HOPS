@@ -36,9 +36,9 @@ func TestAStepForSeveralNamedAlikeCountsThem(t *testing.T) {
 		{"2 tiles named alike, clamped", Change{Kind: ChangeClamped, Place: tilePlace, Field: "opacity", Old: 1.5, New: 1.0, ID: "t1"},
 			[]string{`each of the 2 tiles named "Media server"`, "To change them: open the dashboard, click the pencil in the top bar, then each tile's pencil"},
 			[]string{"To change it:", "the tile's pencil"}},
-		{"2 icons named alike, colour unreadable", Change{Kind: ChangeEntryFixed, Field: "icons", Old: "router", Reason: reasonColourUnreadable, ID: "i1"},
-			[]string{`each of your 2 icons named "router"`, "To colour them: Settings › Icons, click Edit… on each one's row"},
-			[]string{"To colour it", "beside", "on its row"}},
+		{"2 icons named alike, colour gone", Change{Kind: ChangeEntryFixed, Field: "icons", Old: "router", Reason: reasonIconColourGone, ID: "i1"},
+			[]string{`each of your 2 icons named "router" had a colour`, "Your tiles look the same. Nothing to do"},
+			[]string{"To colour"}},
 	} {
 		w := two(f.c)
 		for _, s := range f.want {

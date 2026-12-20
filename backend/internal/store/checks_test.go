@@ -20,7 +20,7 @@ var fixture = []string{
 	`INSERT INTO icon_categories VALUES (1, NULL, 'Mine', NULL, NULL, 0)`,
 	`INSERT INTO background_categories VALUES (1, NULL, 'Mine', NULL, NULL, 0)`,
 	`INSERT INTO discovery_categories VALUES (1, 'media', NULL, NULL, NULL, NULL)`,
-	`INSERT INTO icons VALUES (1, 'mdi:home', NULL, NULL, NULL, '#abc', NULL, 1), (2, NULL, '` + shaA + `', 'Plex', 1, NULL, 'upload', 1)`,
+	`INSERT INTO icons VALUES (1, 'mdi:home', NULL, NULL, NULL, NULL, 1), (2, NULL, '` + shaA + `', 'Plex', 1, 'upload', 1)`,
 	`INSERT INTO backgrounds VALUES (1, NULL, '` + shaB + `', 'Beach', 1, 'upload', 1), (2, 'preset:sunset.jpg', NULL, NULL, NULL, NULL, 1)`,
 	`INSERT INTO dashboards VALUES ('d1', 'Home', '/home', 0, 1, 0, 'medium', 'own', 'Left', 'own', 'My title', 0, 5, 10, 15, 1)`,
 	`INSERT INTO dashboards (id, name, path, position, revision) VALUES ('d2', 'Media', '/media', 1, 1)`,
@@ -216,7 +216,6 @@ var tableCases = []badCase{
 	{"icons.builtin_key: a set and a name, with no slash or backslash, e.g. mdi:home", "icons", "id = 1", `builtin_key = 'mdi:a\b'`},
 	{"icons: a built-in or a picture of yours, never both or neither", "icons", "id = 1", "picture_sha256 = '" + shaB + "'"},
 	{"icons: a built-in or a picture of yours, never both or neither", "icons", "id = 1", "builtin_key = NULL"},
-	{"icons: a colour only on a built-in", "icons", "id = 2", "colour = '#abc'"},
 	{"icons: yours always has a name and a category", "icons", "id = 2", "category_id = NULL"},
 	{"icons: yours always has a name and a category", "icons", "id = 2", "name = NULL"},
 	{"icons: a built-in has no origin; yours always has one", "icons", "id = 1", "added_by = 'upload'"},
@@ -487,8 +486,10 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// colour" (Task 5.A3b, layout review #1 and #10).
 	// 418: dashboards, "a path is one part, as the route opens it" (Task 5.A3c, owner 2026-12-20).
 	// 420: tabs and items, "no icon background or icon opacity without an icon" (Task 5.A3c, owner 2026-12-20).
-	if len(names) != 420 {
-		t.Errorf("the schema has %d named rules, the design 420", len(names))
+	// 418: icons' colour gone, with its two rules (the column's and "a colour only on a built-in"; Task 5.A3c, owner
+	// 2026-12-20).
+	if len(names) != 418 {
+		t.Errorf("the schema has %d named rules, the design 418", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -558,11 +559,11 @@ var fkCases = []fkCase{
 	{"icons", "category_id", "icon_categories", nil, `DELETE FROM icon_categories WHERE id = 1`, true, `SELECT count(*) FROM icons WHERE id = 2`},
 	{"backgrounds", "picture_sha256", "picture_files", nil, `DELETE FROM picture_files WHERE sha256 = '` + shaB + `'`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
 	{"backgrounds", "category_id", "background_categories", nil, `DELETE FROM background_categories WHERE id = 1`, true, `SELECT count(*) FROM backgrounds WHERE id = 1`},
-	{"icon_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, NULL, 1)`, `UPDATE icon_categories SET icon_choice = 'icon', icon_id = 9`},
+	{"icon_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE icon_categories SET icon_choice = 'icon', icon_id = 9`},
 		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM icon_categories WHERE icon_id = 9`},
-	{"background_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, NULL, 1)`, `UPDATE background_categories SET icon_choice = 'icon', icon_id = 9`},
+	{"background_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE background_categories SET icon_choice = 'icon', icon_id = 9`},
 		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM background_categories WHERE icon_id = 9`},
-	{"discovery_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, NULL, 1)`, `UPDATE discovery_categories SET icon_choice = 'icon', icon_id = 9`},
+	{"discovery_categories", "icon_id", "icons", []string{`INSERT INTO icons VALUES (9, 'mdi:star', NULL, NULL, NULL, NULL, 1)`, `UPDATE discovery_categories SET icon_choice = 'icon', icon_id = 9`},
 		`DELETE FROM icons WHERE id = 9`, true, `SELECT count(*) FROM discovery_categories WHERE icon_id = 9`},
 	{"background_choices", "dashboard_id", "dashboards", nil, `DELETE FROM dashboards WHERE id = 'd1'`, false, `SELECT count(*) FROM background_choices WHERE id = 1`},
 	{"background_choices", "tab_id", "tabs", nil, `DELETE FROM tabs WHERE id = 't1'`, false, `SELECT count(*) FROM background_choices WHERE id = 2`},
