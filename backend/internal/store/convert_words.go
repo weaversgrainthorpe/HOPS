@@ -97,6 +97,12 @@ const (
 	// ChangeScriptNoComputer: a script tile of an imported file whose computer this HOPS hasn't paired, or that names
 	// none, removed (owner, 2026-11-29: helpers are new in 3.2, and a file doesn't carry them; dropUnpairedScripts).
 	ChangeScriptNoComputer = "script-no-computer"
+	// ChangeScriptSignedInOnly: a script tile of an imported file that let anyone who can see its dashboard run it,
+	// brought in for Only people signed in to HOPS, as every imported script tile is (Task 5.A5b, pen test B7: a file
+	// must not make a public tile that runs a script on a computer paired here). An import's line only, never in a
+	// stored list (the upgrade and a restore bring in no file), so not in ChangeKinds, whose kinds the stored list's
+	// CHECK holds.
+	ChangeScriptSignedInOnly = "script-signed-in-only"
 	// ChangeTextColourShown: a folder whose saved Light or Dark text colour the older HOPS never showed, kept so HOPS
 	// 3.2 shows it (configdoc's layout upgrade; one per folder; owner, 2026-12-09): one with no colour of its own, not
 	// an outline; and, for 3.0's data only, an outline folder, coloured or not (review L3).
@@ -602,6 +608,10 @@ const scriptTileBack = "To add it: on Settings › HOPS helpers, click Add a com
 	"HOPS; then open the dashboard, click the pencil in the top bar, then Add tile in the bar at the bottom, and choose " +
 	"SSH script under Tile type"
 
+// scriptSignedInWords is the script tile dialog's choice under Who can run it that keeps signed-out viewers from
+// running the script (EntryEditModal.svelte).
+const scriptSignedInWords = "Only people signed in to HOPS"
+
 // lineAt is a line about a place: where, then what.
 func lineAt(p Place, what string) string {
 	where := whereWords(p)
@@ -830,6 +840,15 @@ func WordsFor(c Change) string {
 			return lineAt(c.Place, w+"; "+reason+". "+nothingToDo)
 		}
 		return lineAt(c.Place, w+", so it was removed and HOPS uses the default. To check it: "+editWords(c.Place))
+	case ChangeScriptSignedInOnly:
+		brought := "was brought in"
+		if c.beforeImport {
+			brought = "will be brought in"
+		}
+		return lineAt(c.Place, thing+" "+brought+" for "+scriptSignedInWords+" under Who can run it, as every script "+
+			"tile an import brings in is, so signed-out viewers can't run the script. Nothing to do, unless you want "+
+			"anyone who can see the dashboard to run the script: then "+editWords(c.Place)+", choose Anyone who can "+
+			"see this dashboard under Who can run it, and click Save")
 	case ChangeScriptNoComputer:
 		// The file names the tile's computer only by HOPS's inner reference, never by its name, so the line can't name
 		// it; it names the script (New), which the reader knows the computer by. "Again" only of a step the reader

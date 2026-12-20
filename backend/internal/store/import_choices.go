@@ -90,8 +90,9 @@ type ImportPreview struct {
 	// NamesTooLong: the dashboards' and tabs' names longer than a save allows, which the import keeps whole (each the
 	// result's line, worded for before it, ImportPreviewLines; phase 3.9 b14).
 	NamesTooLong []Change
-	// ScriptsLeftOut: the script tiles the import leaves out because their computer isn't paired here
-	// (dropUnpairedScripts), each the result's line worded for before the import (ImportPreviewLines).
+	// ScriptsLeftOut: the script tiles the import leaves out because their computer isn't paired here, and those
+	// whose "anyone may run it" it leaves out (dropUnpairedScripts), each the result's line worded for before the
+	// import (ImportPreviewLines).
 	ScriptsLeftOut []Change
 	// Secrets: the places whose addresses lose a password or key (taken out as the file was read, before anything
 	// else: import_secrets.go), on every dashboard of the file.
@@ -312,7 +313,9 @@ func ImportFilePreview(ctx context.Context, db *sql.DB, b []byte) (*ImportPrevie
 // such a concept": a file's script tiles come without their computers, so one this HOPS hasn't paired can't be kept,
 // and the rest of the file is imported (Task 3.12 b9c: this HOPS's own export too, never refused whole in a save's
 // words). Only this HOPS's own export can have script tiles; no release had them, so neither an older file nor the
-// start-up upgrade's released data has any.
+// start-up upgrade's released data has any. Each script tile kept arrives for Only people signed in to HOPS, and one
+// the file let anyone run is listed (ChangeScriptSignedInOnly): a file, even this HOPS's own export, never makes a
+// tile that lets signed-out viewers run a script on a computer paired here (Task 5.A5b, pen test B7).
 func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change, error) {
 	paired := map[string]bool{}
 	var changes []Change
@@ -342,6 +345,11 @@ func dropUnpairedScripts(ctx context.Context, q querier, d *Dashboard) ([]Change
 					changes = append(changes, Change{Kind: ChangeScriptNoComputer, ID: it.ID, Old: it.Script.Computer, New: it.Script.Action,
 						Place: Place{Kind: KindScript, Name: it.Name, Dashboard: d.Name, Tab: tab.Name, Folder: folder}})
 					continue
+				}
+				if !it.Script.SignedInOnly {
+					it.Script.SignedInOnly = true
+					changes = append(changes, Change{Kind: ChangeScriptSignedInOnly, ID: it.ID, New: it.Script.Action,
+						Place: Place{Kind: KindScript, Name: it.Name, Dashboard: d.Name, Tab: tab.Name, Folder: folder}})
 				}
 			}
 			kept = append(kept, it)

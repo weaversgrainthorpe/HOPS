@@ -98,8 +98,9 @@ var severalSteps = map[string][]string{
 	ChangeScriptNoComputer: {scriptTileBack, "To add them: on Settings › HOPS helpers, click Add a computer to pair each " +
 		"computer they run their scripts on with this HOPS; then open the dashboard, click the pencil in the top bar, " +
 		"then Add tile in the bar at the bottom for each, and choose SSH script under Tile type"},
-	ChangeNoAddress:   {"To give it one: ", "To give each an address: "},
-	ChangeNameTooLong: {"To shorten it: ", "To shorten them: "},
+	ChangeScriptSignedInOnly: {"to run the script: then ", "to run the scripts: then "},
+	ChangeNoAddress:          {"To give it one: ", "To give each an address: "},
+	ChangeNameTooLong:        {"To shorten it: ", "To shorten them: "},
 	// "the part after "?" that holds it" is the key: one in each address, so it stays.
 	ChangeAddressHasKey:   {"To take it out: ", "To take them out: "},
 	ChangeAddressGiven:    {"To choose another address: ", "To choose other addresses: "},
@@ -139,7 +140,7 @@ func eachPlaceSteps(p Place) []string {
 // keeps on purpose (the tab to tidy, the part of an address that holds the key) are taken out first.
 var (
 	stillOne = regexp.MustCompile(`\b(it|its)\b`)
-	keptOne  = strings.NewReplacer("look at the tab and tidy it", "", `the part after "?" that holds it`, "")
+	keptOne  = strings.NewReplacer("look at the tab and tidy it", "", `the part after "?" that holds it`, "", "Who can run it", "")
 )
 
 // stepForSeveral is w's step said of the several things named alike that w now names, with c's kind's own words for
