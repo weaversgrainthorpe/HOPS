@@ -179,7 +179,7 @@ func SetSharedHeaders(h http.Header) {
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("X-XSS-Protection", "0")
 	h.Set("Referrer-Policy", "same-origin")
-	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=()")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()")
 }
 
 // AnswerHeader marks every answer HOPS gives (its own server, this page and the updating page), as "1". A
