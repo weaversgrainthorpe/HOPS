@@ -161,6 +161,10 @@ func (r *Router) picturesUpload(k pictureRoutes) http.HandlerFunc {
 			data, err = r.preparedIcon(data, pictureSubject)
 		} else {
 			_, err = checkBackgroundPicture(header.Header.Get("Content-Type"), data)
+			var mis *store.MislabelledPicture
+			if errors.As(err, &mis) {
+				err = errors.New(mis.UploadWords()) // the file's name is what is wrong, and how to put it right
+			}
 		}
 		if err != nil {
 			writeJSONError(w, fmt.Sprintf("This %s can't be used: %s.", k.what, strings.TrimSuffix(err.Error(), ".")), http.StatusBadRequest)

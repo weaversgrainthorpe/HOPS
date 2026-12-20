@@ -159,7 +159,7 @@ func TestTablesIconUploadChecksWhatTheBytesAre(t *testing.T) {
 	}
 	dataURL := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(shadePNG(t, 70, 2049, 1))
 	code, body := send(t, h, http.MethodPost, "/api/icons/from-address", map[string]any{"dataUrl": dataURL, "name": "Huge"}, session, csrf)
-	errorSays(t, "From address, a PNG called an SVG over the pixel limit", code, body, http.StatusBadRequest, "can't be used")
+	errorSays(t, "From address, a PNG called an SVG over the pixel limit", code, body, http.StatusBadRequest, "The icon couldn't be added: its size (2049×1) is too large")
 	if n := tableCount(t, db, `SELECT count(*) FROM picture_files`); n != before {
 		t.Fatalf("a picture over the limit was stored: %d, was %d", n, before)
 	}

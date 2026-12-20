@@ -152,7 +152,7 @@ func TestCheckFrame_ThreeAnswers(t *testing.T) {
 		{srv.URL + "/to-deny", FrameRefuses, ""},
 		{srv.URL + "/login", FrameRefuses, ""},
 		{srv.URL + "/garbled", FrameUnknown, "the site's answer couldn't be read"},
-		{srv.URL + "/loop", FrameUnknown, "it sent HOPS on to another address too many times"},
+		{srv.URL + "/loop", FrameUnknown, "it kept sending HOPS on to another page, too many times"},
 		{srv.URL + "/broken", FrameUnknown, "it sent an error page instead of its own (the service behind it isn't answering, 502), so HOPS couldn't read its answer"},
 		{"http://" + closed + "/", FrameUnknown, "the site didn't answer, as nothing is listening at that address"},
 		{"http://169.254.169.254/latest", FrameUnknown, "HOPS never contacts this kind of address, for safety"},

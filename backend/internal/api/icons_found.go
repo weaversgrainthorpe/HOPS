@@ -42,7 +42,9 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 	out, err := store.IconAsUploaded(ct, data)
 	switch {
 	case errors.Is(err, store.ErrImageTooLarge):
-		return nil, "", fmt.Errorf("%s can't be used: %s", subject, err.Error()) // already in words
+		// Already in words ("its size (…) is too large: …"), which follow each caller's own lead ("This icon can't be
+		// used: …"): never a second lead of its own (pen test C4).
+		return nil, "", err
 	case err != nil:
 		return nil, "", foundErr(unreadable(subject), err)
 	case ct == "image/svg+xml":
@@ -130,8 +132,8 @@ func (r *Router) previewIconAddress(w http.ResponseWriter, req *http.Request, ra
 	}
 	// The same checks Add runs, so a picture that can't be used is said now.
 	if _, _, err := r.prepareFoundPicture(img.ContentType, img.Data, pictureSubject); err != nil {
-		msg := err.Error()
-		writeJSONError(w, strings.ToUpper(msg[:1])+msg[1:]+". Choose another icon.", http.StatusBadRequest)
+		// One lead, said once, as the background's From address says it (tenet 12; pen test C4).
+		writeJSONError(w, "That icon can't be used: "+strings.TrimSuffix(err.Error(), ".")+". Choose another icon.", http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]interface{}{

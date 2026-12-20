@@ -209,7 +209,7 @@ func TestLookup_RedirectsBounded(t *testing.T) {
 	if r := lookupOf(t, srv.URL+"/r2", LookupDeps{}); r.Name != "End" {
 		t.Errorf("3 redirects: %+v, want followed", r)
 	}
-	if r := lookupOf(t, srv.URL+"/r1", LookupDeps{}); r.Reached || !strings.Contains(r.Error, "redirects") {
+	if r := lookupOf(t, srv.URL+"/r1", LookupDeps{}); r.Reached || r.Error != "it kept sending HOPS on to another page, too many times" {
 		t.Errorf("4 redirects: %+v, want refused", r)
 	}
 }

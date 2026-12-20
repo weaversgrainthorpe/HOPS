@@ -17,6 +17,13 @@ import (
 // HOPS can't open Settings (the can't-start page) never uses it.
 const LogsHaveReason = "Settings › Logs has the technical reason, until HOPS next restarts"
 
+// The words for a redirect HOPS stopped at, one wording wherever it is said (tenet 12; Task 5.A5b, pen test C6): the
+// status check's badge, the frame check, Look up, From address and the file check.
+const (
+	SentOnTooOften = "it kept sending HOPS on to another page, too many times"
+	SentOnNotWeb   = "it sent HOPS on to an address that isn't a web address, which HOPS can't check"
+)
+
 // AboutButtonWhere is where About HOPS is opened, said one way everywhere (review 3.6c list r19, R19-1; R5, tenet 12):
 // its ⓘ button is in the top bar, and moves into the bar's ☰ menu when the bar is short of room (Navbar's helpInMenu).
 // The browser's twin is ABOUT_BUTTON_WHERE (lib/utils/reportWhere.ts), checked to be the same words.

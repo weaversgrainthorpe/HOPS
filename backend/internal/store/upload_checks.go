@@ -195,6 +195,11 @@ const BackgroundUnreadable = "it is damaged or isn't a picture a background can 
 func CheckBackground(ct string, data []byte) (string, error) {
 	ext, ok := BackgroundTypes[ct]
 	if !ok {
+		// A picture a background can be, said to be another kind (a PNG named .svg): what is really wrong is the
+		// name, never the kind (pen test C5).
+		if real := pictureKind(data); BackgroundTypes[real] != "" && strings.HasPrefix(ct, "image/") {
+			return "", &MislabelledPicture{Real: real, Said: ct}
+		}
 		return "", fmt.Errorf("it is of a type a background can't be (%s); a background can be a JPEG, PNG, GIF or WebP picture", ContentTypeWord(ct))
 	}
 	format, err := CheckImageHeader(data)
@@ -205,10 +210,36 @@ func CheckBackground(ct string, data []byte) (string, error) {
 		return "", err // its size, already in words
 	}
 	if !FormatMatchesContentType(format, ct) {
-		// The upload's own sentence: the bytes say one type, the picture claims another.
-		return "", fmt.Errorf("it's really a %s but says it is a %s", strings.ToUpper(format), ContentTypeWord(ct))
+		// The bytes say one type, the picture claims another.
+		return "", &MislabelledPicture{Real: "image/" + format, Said: ct}
 	}
 	return ext, nil
+}
+
+// MislabelledPicture: a picture a background can be (Real, its type by its bytes) said to be another type (Said, by
+// its name or the type it was sent with). Its words follow "That picture can't be used: " wherever a background's
+// reason is said (an import's list, From address); an upload, which knows the file's name, says it as the name
+// (UploadWords).
+type MislabelledPicture struct{ Real, Said string }
+
+func (e *MislabelledPicture) Error() string {
+	return fmt.Sprintf("it's really %s but says it is %s", withArticle(ContentTypeWord(e.Real)), withArticle(ContentTypeWord(e.Said)))
+}
+
+// UploadWords is the reason for an uploaded file: its name says one kind, the file is another, and how to put it
+// right.
+func (e *MislabelledPicture) UploadWords() string {
+	return fmt.Sprintf("its name says it is %s picture, but the file is %s picture. Rename the file to end in %s, then "+
+		"upload it again", withArticle(ContentTypeWord(e.Said)), withArticle(ContentTypeWord(e.Real)), BackgroundTypes[e.Real])
+}
+
+// withArticle is a type's word with "a" or "an" as it is said ("an SVG", "a PNG"): a capital letter whose name starts
+// with a vowel sound takes "an".
+func withArticle(word string) string {
+	if word != "" && strings.ContainsRune("AEFHILMNORSX", rune(word[0])) {
+		return "an " + word
+	}
+	return "a " + word
 }
 
 // asUploaded is a picture an import brings in as list's ("icons" or "backgrounds") through exactly an upload's

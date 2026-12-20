@@ -47,8 +47,8 @@ const (
 	frameBadAddress  = "its address isn't valid"
 	frameBlocked     = "HOPS never contacts this kind of address, for safety"
 	frameRedirBlock  = shownRedirectBlock
-	frameTooMany     = "it sent HOPS on to another address too many times"
-	frameRedirNotWeb = "it sent HOPS on to an address that isn't a web address"
+	frameTooMany     = plainerr.SentOnTooOften
+	frameRedirNotWeb = plainerr.SentOnNotWeb
 	frameNoOrigin    = "HOPS couldn't tell its own address" // its next step is the place's own (Then)
 	frameNoCause     = "HOPS couldn't connect to it (" + plainerr.LogsHaveReason + ")"
 )

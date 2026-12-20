@@ -550,13 +550,13 @@ func fileFollowClient(dial dialFunc, cfg *tls.Config) *http.Client {
 	c := lookupClientNoRedirectTLS(dial, cfg)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > fileMaxRedirects {
-			return lookupSaid("more than one redirect")
+			return lookupSaid(plainerr.SentOnTooOften)
 		}
 		if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-			return lookupSaid("a redirect to a non-http(s) address was refused")
+			return lookupSaid(plainerr.SentOnNotWeb)
 		}
 		if !sameHost(via[0].URL, req.URL) {
-			return lookupSaid("a redirect to another machine was refused")
+			return lookupSaid("it sent HOPS on to another computer, which HOPS doesn't follow when it reads a page's icon")
 		}
 		req.URL.User = nil
 		req.Header.Del("Authorization")

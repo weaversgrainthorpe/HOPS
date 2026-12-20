@@ -244,8 +244,8 @@ func codeWords(code int, custom bool) string {
 // Words of the redirects HOPS stopped at, the cause known (phase 3.10 b4: they said "couldn't connect", with the
 // reason in Settings › Logs).
 const (
-	shownTooManyRedirects = "it kept sending HOPS on to another page, too many times"
-	shownRedirectNotWeb   = "it sent HOPS on to an address that isn't a web address, which HOPS can't check"
+	shownTooManyRedirects = plainerr.SentOnTooOften
+	shownRedirectNotWeb   = plainerr.SentOnNotWeb
 )
 
 // shownPublicFailed is a signed-out viewer's words for a failure whose words could say where the tile points.

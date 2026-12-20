@@ -391,10 +391,10 @@ func lookupClientDial(dial dialFunc) *http.Client {
 			sent.Store(true) // any refusal from here on is on the way (doFollowing)
 		}
 		if len(via) > LookupMaxRedirects {
-			return lookupSaid(fmt.Sprintf("more than %d redirects", LookupMaxRedirects))
+			return lookupSaid(plainerr.SentOnTooOften)
 		}
 		if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-			return lookupSaid("a redirect to a non-http(s) address was refused")
+			return lookupSaid(plainerr.SentOnNotWeb)
 		}
 		req.URL.User = nil
 		req.Header.Del("Authorization")
