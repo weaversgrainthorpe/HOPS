@@ -442,6 +442,19 @@ func TestCheckRefusals(t *testing.T) {
 			f := d.Tabs[0].Items[2]
 			f.Icon, f.Folder.ShowTitle = "mdi:apps", false
 		}, `the folder "F"`, "its icon isn't shown anywhere"},
+		// With no icon drawn, no icon look (Task 5.A3c, owner 2026-12-20): the page's save drops it (DropHidden) and says so.
+		{"icon look under No icon (tile)", func(d *Dashboard) {
+			b := d.Tabs[0].Items[1]
+			b.Icon, b.IconBgColor = "none", "#112233"
+		}, `the tile "B"`, "it has no icon, so it can't keep an icon background or icon opacity; edit it and save it to remove them, or choose an icon"},
+		{"icon look under No icon (tab)", func(d *Dashboard) {
+			half := 0.5
+			d.Tabs[1].Icon, d.Tabs[1].IconOpacity = "none", &half
+		}, `the "Two" tab`, "it has no icon, so it can't keep an icon background or icon opacity"},
+		{"icon look with no icon chosen (tab)", func(d *Dashboard) { d.Tabs[1].Icon, d.Tabs[1].IconBgColor = "", "#112233" },
+			`the "Two" tab`, "it has no icon, so it can't keep an icon background or icon opacity"},
+		{"icon look with no icon chosen (note)", func(d *Dashboard) { d.Tabs[0].Items[2].Folder.Items[0].IconBgColor = "#112233" },
+			`the note "N"`, "it has no icon, so it can't keep an icon background or icon opacity"},
 		{"script name", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "a/b")} }, `the script tile "S"`, "with no slash or backslash"},
 		{"script name spaces", func(d *Dashboard) { d.Tabs[1].Items = []*Item{script("s", "S", "   ")} }, `the script tile "S"`, "not only spaces"},
 		{"script no computer", func(d *Dashboard) {

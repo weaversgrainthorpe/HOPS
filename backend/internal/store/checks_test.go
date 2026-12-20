@@ -171,6 +171,11 @@ var tableCases = []badCase{
 	{"dashboards.status_checks_enabled: empty to follow the global setting, or 0 to turn checks off", "dashboards", "", "status_checks_enabled = 1"},
 	{"tabs: icon_id set exactly when icon_choice is icon", "tabs", "", "icon_choice = 'none'"},
 	{"tabs: icon_id set exactly when icon_choice is icon", "tabs", "", "icon_id = NULL"},
+	// No icon keeps no icon look (Task 5.A3c, owner 2026-12-20).
+	{"tabs: no icon background or icon opacity without an icon", "tabs", "", "icon_choice = 'none', icon_id = NULL"},
+	{"tabs: no icon background or icon opacity without an icon", "tabs", "", "icon_choice = 'none', icon_id = NULL, icon_backing = NULL"},
+	{"tabs: no icon background or icon opacity without an icon", "tabs", "", "icon_choice = NULL, icon_id = NULL"},
+	{"items: no icon background or icon opacity without an icon", "items", "id = 'n1'", "icon_choice = NULL, icon_opacity = 1"},
 	{"items: exactly one parent, a tab or a folder", "items", "id = 'f1'", "parent_folder_id = 'f1'"},
 	{"items: exactly one parent, a tab or a folder", "items", "id = 'n1'", "parent_folder_id = NULL"},
 	// The cheap half of the loop rule (Task 5.A3b, review #1): deeper loops stay with the save and Check database.
@@ -179,6 +184,8 @@ var tableCases = []badCase{
 	{"items: x and y set exactly for an item on a tab", "items", "id = 'n1'", "y = 0"},
 	{"items: icon_id set exactly when icon_choice is icon", "items", "id = 'f1'", "icon_id = 1"},
 	{"items: icon_id set exactly when icon_choice is icon", "items", "id = 'l1'", "icon_choice = NULL"},
+	{"items: no icon background or icon opacity without an icon", "items", "id = 'n1'", "icon_backing = '#111'"},
+	{"items: no icon background or icon opacity without an icon", "items", "id = 'n1'", "icon_opacity = 0"},
 	{"folders: open_w and open_h set together", "folders", "", "open_h = NULL"},
 	{"folders: max_cols and max_rows set together", "folders", "", "max_cols = 3"},
 	{"folders: a tab position only on a shape with a tab", "folders", "", "shape = 'rounded'"},
@@ -479,8 +486,9 @@ func TestEveryCheckRefusesItsBadValue(t *testing.T) {
 	// 417: items, "a folder is never its own parent", and background_choices, "a folder's background is never a
 	// colour" (Task 5.A3b, layout review #1 and #10).
 	// 418: dashboards, "a path is one part, as the route opens it" (Task 5.A3c, owner 2026-12-20).
-	if len(names) != 418 {
-		t.Errorf("the schema has %d named rules, the design 418", len(names))
+	// 420: tabs and items, "no icon background or icon opacity without an icon" (Task 5.A3c, owner 2026-12-20).
+	if len(names) != 420 {
+		t.Errorf("the schema has %d named rules, the design 420", len(names))
 	}
 	t.Logf("%d rules, %d bad values refused", len(names), len(cases))
 }
@@ -577,9 +585,9 @@ var fkCases = []fkCase{
 	{"scan_results", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_results WHERE host = '192.168.1.11'`},
 	{"scan_results", "detector_id", "detectors", nil, `DELETE FROM detectors WHERE id = 2`, true, `SELECT count(*) FROM scan_results WHERE detector_id = 2`},
 	{"scan_results", "category_id", "discovery_categories", []string{`UPDATE detectors SET category_id = NULL`}, `DELETE FROM discovery_categories WHERE id = 1`, true, `SELECT count(*) FROM scan_results WHERE category_id = 1`},
-	{"scan_results", "icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL`, `UPDATE detectors SET icon_choice = NULL, icon_id = NULL`, `UPDATE scan_results SET edit_icon_choice = NULL, edit_icon_id = NULL`},
+	{"scan_results", "icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL, icon_backing = NULL, icon_opacity = NULL`, `UPDATE detectors SET icon_choice = NULL, icon_id = NULL`, `UPDATE scan_results SET edit_icon_choice = NULL, edit_icon_id = NULL`},
 		`DELETE FROM icons WHERE id = 1`, true, `SELECT count(*) FROM scan_results WHERE icon_id = 1`},
-	{"scan_results", "edit_icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL`, `UPDATE detectors SET icon_choice = NULL, icon_id = NULL`, `UPDATE scan_results SET icon_choice = NULL, icon_id = NULL`},
+	{"scan_results", "edit_icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL, icon_backing = NULL, icon_opacity = NULL`, `UPDATE detectors SET icon_choice = NULL, icon_id = NULL`, `UPDATE scan_results SET icon_choice = NULL, icon_id = NULL`},
 		`DELETE FROM icons WHERE id = 1`, true, `SELECT count(*) FROM scan_results WHERE edit_icon_id = 1`},
 	{"scan_result_paths", "result_id", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_result_paths`},
 	{"scan_result_behind", "result_id", "scan_results", nil, `DELETE FROM scan_results WHERE id = 1`, false, `SELECT count(*) FROM scan_result_behind`},
@@ -587,7 +595,7 @@ var fkCases = []fkCase{
 	{"scan_left_out", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_left_out WHERE host = '192.168.1.11'`},
 	{"scan_slow_hosts", "host", "scan_hosts", nil, `DELETE FROM scan_hosts WHERE address = '192.168.1.11'`, false, `SELECT count(*) FROM scan_slow_hosts WHERE host = '192.168.1.11'`},
 	{"scan_slow_host_ports", "host", "scan_slow_hosts", nil, `DELETE FROM scan_slow_hosts WHERE host = '192.168.1.11'`, false, `SELECT count(*) FROM scan_slow_host_ports`},
-	{"detectors", "icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL`, `UPDATE scan_results SET icon_choice = NULL, icon_id = NULL, edit_icon_choice = NULL, edit_icon_id = NULL`},
+	{"detectors", "icon_id", "icons", []string{`UPDATE tabs SET icon_choice = NULL, icon_id = NULL, icon_backing = NULL, icon_opacity = NULL`, `UPDATE scan_results SET icon_choice = NULL, icon_id = NULL, edit_icon_choice = NULL, edit_icon_id = NULL`},
 		`DELETE FROM icons WHERE id = 1`, true, `SELECT count(*) FROM detectors WHERE icon_id = 1`},
 	{"detectors", "category_id", "discovery_categories", []string{`UPDATE scan_results SET category_id = NULL`}, `DELETE FROM discovery_categories WHERE id = 1`, true, `SELECT count(*) FROM detectors WHERE category_id = 1`},
 	{"detector_ports", "detector_id", "detectors", nil, `DELETE FROM detectors WHERE id = 3`, false, `SELECT count(*) FROM detector_ports WHERE detector_id = 3`},

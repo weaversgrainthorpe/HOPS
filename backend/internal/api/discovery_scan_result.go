@@ -54,6 +54,10 @@ func resultTile(res store.ShownResult, newSize string) (it *store.Item, pageIcon
 	}
 	it.Color, it.IconBgColor, it.TextColor = e.Colour, e.IconBacking, e.TextColour
 	it.Opacity, it.TextOpacity, it.IconOpacity = e.Opacity, e.TextOpacity, e.IconOpacity
+	if store.NoIconDrawn(store.KindLink, e.Icon) {
+		// No icon keeps no icon background or icon opacity, as the editor saves a tile (Task 5.A3c, C).
+		it.IconBgColor, it.IconOpacity = "", nil
+	}
 	switch {
 	case e.Icon == store.PageIcon:
 		pageIcon = true

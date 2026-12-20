@@ -303,7 +303,10 @@ func plainValue(v any) string {
 // The reasons.
 const (
 	// What hid a value (ChangeHidden).
-	reasonNoIconOn         = "no-icon-on"
+	reasonNoIconOn = "no-icon-on"
+	// reasonNoIconToShow: a tab or a note with no icon chosen draws none, so its icon background and icon opacity
+	// showed on nothing (Task 5.A3c, owner 2026-12-20).
+	reasonNoIconToShow     = "no-icon-to-show"
 	reasonPictureIconShown = "picture-icon-shown"
 	reasonLeftOff          = "left-text-off"
 	reasonTitleOff         = "title-off"
@@ -367,6 +370,7 @@ const (
 
 var changeReasonWords = map[string]string{
 	reasonNoIconOn:         `"No icon" was on`,
+	reasonNoIconToShow:     "it has no icon",
 	reasonPictureIconShown: "its picture icon was shown instead",
 	reasonLeftOff:          "the left text was switched off",
 	reasonTitleOff:         "the title was switched off",

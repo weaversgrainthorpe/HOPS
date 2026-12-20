@@ -45,6 +45,19 @@ const noIndex = "no index on purpose: small tables, read only to list what uses 
 // iconRule: icon_id is filled exactly when the choice is "icon" (decision 3).
 var iconRule = Check{"icon_id set exactly when icon_choice is icon", "(icon_choice IS 'icon') = (icon_id IS NOT NULL)"}
 
+// noIconLookRule: a tab, a tile and a note drawn with no icon keep no icon background or icon opacity, as there is no
+// icon for them (decision 4; Task 5.A3c, owner 2026-12-20; the save's NoIconDrawn). A link or script tile with nothing
+// chosen draws the plain icon, so it keeps them; a folder's own icon has its own rules.
+var noIconLookRule = func(table string) Check {
+	drawn := "icon_choice IS 'icon'"
+	if table == "items" {
+		drawn = "kind = '" + KindFolder + "' OR " + drawn + " OR (icon_choice IS NULL AND kind IN ('" + KindLink + "', '" +
+			KindScript + "'))"
+	}
+	return Check{"no icon background or icon opacity without an icon",
+		drawn + " OR (icon_backing IS NULL AND icon_opacity IS NULL)"}
+}
+
 func iconCols() []Col {
 	return []Col{
 		choice("icon_choice", "TEXT", IconChoices), // empty = nothing chosen: the plain icon
@@ -124,7 +137,7 @@ func tabsTable() Table {
 	}
 	cols = append(cols, lookCols()...)
 	cols = append(cols, yesNo("stops_status_checks", "INTEGER NOT NULL DEFAULT 0")) // decision 7
-	return Table{Name: "tabs", Cols: cols, Checks: []Check{iconRule},
+	return Table{Name: "tabs", Cols: cols, Checks: []Check{iconRule, noIconLookRule("tabs")},
 		Keys: []string{"UNIQUE (dashboard_id, position)"}} // its index serves reading a dashboard's tabs in order
 }
 
@@ -149,7 +162,7 @@ func itemsTable() Table {
 		Checks: []Check{
 			{"exactly one parent, a tab or a folder", "(tab_id IS NULL) <> (parent_folder_id IS NULL)"},
 			{"x and y set exactly for an item on a tab", "(tab_id IS NULL) = (x IS NULL) AND (tab_id IS NULL) = (y IS NULL)"},
-			iconRule,
+			iconRule, noIconLookRule("items"),
 			// The cheap half of the loop rule (layout review #1): a folder inside itself would belong to no tab.
 			{"a folder is never its own parent", "parent_folder_id IS NOT id"},
 		},

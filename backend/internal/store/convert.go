@@ -961,7 +961,7 @@ func (c *converter) tab(o configdoc.Obj) (*Tab, error) {
 	x.take("id")
 	t.Name = x.text("name")
 	c.nameFits(x, t.Name)
-	t.Look = c.look(x, "tabs", false, false)
+	t.Look = c.look(x, "tabs", PlaceTab, false, false)
 	t.StopsStatusChecks = c.stops(x)
 	t.Background = c.background(x, false)
 	x.leftover("order")
@@ -1084,7 +1084,7 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 		}
 		return it, nil
 	case KindNote:
-		it.Look = c.look(x, "items", false, false)
+		it.Look = c.look(x, "items", KindNote, false, false)
 		c.noteNoIcon(x, it)
 		it.Note = c.noteTile(x)
 		if tabLevel && configdoc.IsWideNote(raw) && w0 != nil && h0 != nil {
@@ -1097,7 +1097,7 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 		}
 		x.take("type")
 	case KindScript:
-		it.Look = c.look(x, "items", true, false)
+		it.Look = c.look(x, "items", KindScript, true, false)
 		s, err := c.script(x, where)
 		if err != nil {
 			return nil, err
@@ -1115,7 +1115,7 @@ func (c *converter) item(raw configdoc.Obj, tab *Tab, folder *Item) (*Item, erro
 		if _, ok := c.pics.(leavesOutRefusedTiles); ok && tileLeftOutForAddress(raw) {
 			c.noPictures = true
 		}
-		it.Look = c.look(x, "items", true, false)
+		it.Look = c.look(x, "items", KindLink, true, false)
 		c.noPictures = false
 		it.Link = c.link(x)
 		c.ownBox(x, it, w0, h0)
@@ -1155,16 +1155,31 @@ func (c *converter) notFor(x *rd, k, reason string) {
 	}
 }
 
-// look reads what a tab, tile and folder share. tile: a link or script tile, which has a No icon
-// switch. iconHidden: a folder whose icon nothing shows (decision 4), decided before any picture is
-// brought in, so nothing is added to Your icons for it.
-func (c *converter) look(x *rd, table string, tile, iconHidden bool) Look {
+// look reads what a tab, tile and folder share; kind is the place's (PlaceTab, or the item's kind). tile: a link or
+// script tile, which has a No icon switch. iconHidden: a folder whose icon nothing shows (decision 4), decided before
+// any picture is brought in, so nothing is added to Your icons for it.
+func (c *converter) look(x *rd, table, kind string, tile, iconHidden bool) Look {
 	l := Look{Icon: c.icon(x, tile, iconHidden)}
 	l.IconBgColor = x.colour("iconBgColor")
 	l.Color = x.colour("color")
 	l.Opacity = x.float("opacity", table, "opacity")
 	l.TextOpacity = x.float("textOpacity", table, "text_opacity")
 	l.IconOpacity = x.float("iconOpacity", table, "icon_opacity")
+	// With no icon drawn there is no icon look (Task 5.A3c, owner 2026-12-20): dropped as a save drops it, and listed.
+	if NoIconDrawn(kind, l.Icon) {
+		why := reasonNoIconToShow
+		if l.Icon == "none" && tile {
+			why = reasonNoIconOn
+		}
+		if l.IconBgColor != "" {
+			x.hidden("iconBgColor", why, l.IconBgColor)
+			l.IconBgColor = ""
+		}
+		if l.IconOpacity != nil {
+			x.hidden("iconOpacity", why, *l.IconOpacity)
+			l.IconOpacity = nil
+		}
+	}
 	// An old "auto" is the default, stored absent (decision 5): read as absent, with nothing to list.
 	if x.o["textColor"] == "auto" {
 		x.take("textColor")
@@ -1431,7 +1446,7 @@ func (c *converter) folder(x *rd, raw configdoc.Obj, it *Item, tab *Tab, parent 
 	// decided before any picture is brought in for it.
 	minimised, _ := raw["minimisedIcon"].(string)
 	iconHidden := raw["showTitle"] == false && minimised != "own"
-	it.Look = c.look(x, "items", false, iconHidden)
+	it.Look = c.look(x, "items", KindFolder, false, iconHidden)
 	f := &Folder{Items: []*Item{}}
 	switch v := x.take("display"); v {
 	case nil, "expanded":

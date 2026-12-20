@@ -260,12 +260,21 @@ func TestAResultsTileIsBuiltFromItsEdits(t *testing.T) {
 	if page || it.Name != "Films" || l.URL != "https://films.example.com/" || it.Description != "Mine" || it.Icon != "none" ||
 		l.OpenMode != "newtab" || l.AwayURL != "https://away.example.com/" || !l.StatusCheck || l.TimeoutSeconds == nil ||
 		*l.TimeoutSeconds != 120 || l.MustContain != "ok" || len(l.UpCodes) != 1 || it.Color != "#112233" || it.TextColor != "" ||
-		it.IconBgColor != "#000000" || it.Opacity != &half || it.Size != "small" {
+		it.IconBgColor != "" || it.IconOpacity != nil || it.Opacity != &half || it.Size != "small" {
 		t.Fatalf("edited: %+v %+v page %v", it, l, page)
 	}
 	if p, err := rowTileProblems(it); p != "" || err != nil {
 		t.Fatalf("a good tile refused: %q %v", p, err)
 	}
+	// No icon keeps no icon background or icon opacity (Task 5.A3c, C); with an icon, they are the tile's.
+	row.Edits.Icon, row.Edits.IconOpacity = "mdi:filmstrip", &half
+	if it, _, _ = resultTile(row, "large"); it.IconBgColor != "#000000" || it.IconOpacity != &half {
+		t.Fatalf("with an icon: %q %v", it.IconBgColor, it.IconOpacity)
+	}
+	if p, err := rowTileProblems(it); p != "" || err != nil {
+		t.Fatalf("a good tile with an icon refused: %q %v", p, err)
+	}
+	row.Edits.Icon, row.Edits.IconOpacity = "none", nil
 	// The check off: its rules aren't the tile's (decision 4).
 	row.Edits.StatusCheck = &off
 	if it, _, _ = resultTile(row, "large"); it.Link.StatusCheck || it.Link.TimeoutSeconds != nil || it.Link.MustContain != "" ||

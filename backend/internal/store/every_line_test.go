@@ -32,6 +32,7 @@ var everyLine = []struct {
 }{
 	// The document.
 	{"hidden", Change{Kind: ChangeHidden, Place: tilePlace, Field: "iconBgColor", Reason: reasonNoIconOn}},
+	{"hidden (no icon to show)", Change{Kind: ChangeHidden, Place: tabPlace, Field: "iconOpacity", Reason: reasonNoIconToShow}},
 	{"leftovers", Change{Kind: ChangeLeftovers, Count: 3}},
 	{"clamped", Change{Kind: ChangeClamped, Place: tilePlace, Field: "opacity", Old: 1.5, New: 1.0}},
 	{"clamped (a length of time)", Change{Kind: ChangeClamped, Place: tilePlace, Field: "timeoutSeconds", Old: 900.0, New: 300.0}},

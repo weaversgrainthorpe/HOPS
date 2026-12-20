@@ -1,6 +1,9 @@
 package store
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Decision 4 at Save (owner, 2026-11-28: "Dropped when saved (Recommended)"; phase 3.2): a value that
 // another choice hides is dropped when the dashboard is saved, and each drop is said back to the admin.
@@ -46,11 +49,13 @@ func DropHidden(d *Dashboard) []Dropped {
 	dropBackground(w, d.Background, drop)
 	for _, t := range d.Tabs {
 		if t != nil {
+			dropIconLook(tabWhere(t), PlaceTab, &t.Look, drop)
 			dropBackground(tabWhere(t), t.Background, drop)
 		}
 	}
 	d.Walk(func(t *Tab, folders []*Item, it *Item) {
 		w := itemWhere(t, innermost(folders), it)
+		dropIconLook(w, it.Kind, &it.Look, drop)
 		switch {
 		case it.Folder != nil:
 			dropFolder(w, len(folders) == 0, it, drop)
@@ -65,6 +70,27 @@ func DropHidden(d *Dashboard) []Dropped {
 		}
 	})
 	return out
+}
+
+// dropIconLook clears the icon background and icon opacity of a tab or item (kind: PlaceTab, or the item's) that draws
+// no icon (NoIconDrawn): there is no icon for them to show on (Task 5.A3c, owner 2026-12-20), as a status check's
+// settings go with the check off.
+func dropIconLook(where, kind string, l *Look, drop func(where, what string)) {
+	if !NoIconDrawn(kind, l.Icon) {
+		return
+	}
+	var gone []string
+	if l.IconBgColor != "" {
+		gone = append(gone, "icon background")
+	}
+	if l.IconOpacity != nil {
+		gone = append(gone, "icon opacity")
+	}
+	if len(gone) == 0 {
+		return
+	}
+	drop(where, "its "+strings.Join(gone, " and ")+" (it has no icon)")
+	l.IconBgColor, l.IconOpacity = "", nil
 }
 
 // dropBackground clears what b's kind doesn't use.

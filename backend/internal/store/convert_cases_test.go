@@ -210,6 +210,7 @@ func TestConvertFadeIsCrossfade(t *testing.T) {
 func TestConvertHiddenValues(t *testing.T) {
 	got := mustConvert(t, doc3(t,
 		link("a", "0", `"statusCheck": {"enabled": false, "timeoutSeconds": 5, "upCodes": "200"}`)+", "+
+			link("b", "40", `"noIcon": true, "iconBgColor": "#112233", "iconOpacity": 0.5`)+", "+
 			folder3("f", "4", `"shape": "rounded", "tabPosition": "left", "showTitle": false, "icon": "mdi:home", "maxTiles": {"cols": 2, "rows": 2}`, "")+", "+
 			`{"id": "n", "kind": "tile", "type": "note", "name": "N", "shape": "speech", "pin": "round", "noteTail": "left",
 			  "icon": "mdi:home", "noIcon": true, "placement": {"x": 20, "y": 0, "w": 4, "h": 4}}`,
@@ -222,7 +223,9 @@ func TestConvertHiddenValues(t *testing.T) {
 		{"a", "timeoutSeconds", "status check was off"}, {"a", "upCodes", "status check was off"},
 		{"f", "tabPosition", "its shape has no tab"}, {"f", "icon", "its title is hidden"},
 		{"f", "maxTiles", "only a folder inside a folder"}, {"n", "pin", "only a pinned note has a pin"},
-		{"n", "noIcon", "a note shows its icon"}} {
+		{"n", "noIcon", "a note shows its icon"},
+		// No icon keeps no icon look (Task 5.A3c, owner 2026-12-20).
+		{"b", "iconBgColor", `"No icon" was on`}, {"b", "iconOpacity", `"No icon" was on`}} {
 		c := changeOf(t, got, w[0], w[1])
 		if c.Kind != ChangeHidden || !strings.Contains(c.Words(), w[2]) || !strings.Contains(c.Words(), "though it never showed") {
 			t.Errorf("%s %s: %+v %q", w[0], w[1], c, c.Words())
@@ -230,6 +233,9 @@ func TestConvertHiddenValues(t *testing.T) {
 	}
 	if n := itemOf(t, got, "n"); n.Icon != "mdi:home" || n.Note.Pin != "" || n.Note.Tail != "left" {
 		t.Fatalf("note: icon %q %+v", n.Icon, n.Note)
+	}
+	if b := itemOf(t, got, "b"); b.Icon != "none" || b.IconBgColor != "" || b.IconOpacity != nil {
+		t.Fatalf("No icon's look: %+v", b.Look)
 	}
 	if f := itemOf(t, got, "f"); f.Icon != "" || f.Folder.TabPosition != "" || f.Folder.MaxTiles != nil {
 		t.Fatalf("folder: icon %q %+v", f.Icon, f.Folder)
@@ -687,4 +693,37 @@ func TestCouldntConvertIsSaidOfTheFileAtAnImport(t *testing.T) {
 			t.Errorf("%s at start-up:\n got %q\nwant %q", from, r.Plain(), start)
 		}
 	}
+}
+
+// Released 3.1 drew a tab's icon background only with an icon, and a note had no icon at all, so a 3.1 tab or note
+// with no icon may hold an icon background or icon opacity that never showed. The upgrade drops each and lists it;
+// a link tile with nothing chosen draws the plain icon on its background, so it keeps it (Task 5.A3c, owner
+// 2026-12-20).
+func TestConvertDropsTheIconLookWithNoIcon(t *testing.T) {
+	var doc configdoc.Obj
+	if err := json.Unmarshal([]byte(`{"schemaVersion": 3, "layoutVersion": 3, "dashboards": [{"id": "d", "name": "Home",
+		"path": "/home", "tabs": [{"id": "t", "name": "Main", "iconBgColor": "#112233", "iconOpacity": 0.5, "root": {"columns": 48,
+		"children": [`+link("a", "0", `"iconBgColor": "#112233", "iconOpacity": 0.5`)+`,
+		{"id": "n", "kind": "tile", "type": "note", "name": "N", "iconBgColor": "#112233", "placement": {"x": 8, "y": 0, "w": 4, "h": 4}}]}}]}]}`),
+		&doc); err != nil {
+		t.Fatal(err)
+	}
+	got := mustConvert(t, doc, nil)
+	for _, w := range [][2]string{{"t", "iconBgColor"}, {"t", "iconOpacity"}, {"n", "iconBgColor"}} {
+		c := changeOf(t, got, w[0], w[1])
+		if c.Kind != ChangeHidden || c.Reason != reasonNoIconToShow ||
+			!strings.Contains(c.Words(), "though it never showed (it has no icon), so it was removed") {
+			t.Errorf("%s %s: %+v %q", w[0], w[1], c, c.Words())
+		}
+	}
+	if tab := dash(t, got).Tabs[0]; tab.IconBgColor != "" || tab.IconOpacity != nil {
+		t.Errorf("the tab kept %+v", tab.Look)
+	}
+	if n := itemOf(t, got, "n"); n.IconBgColor != "" {
+		t.Errorf("the note kept %+v", n.Look)
+	}
+	if a := itemOf(t, got, "a"); a.IconBgColor != "#112233" || a.IconOpacity == nil {
+		t.Errorf("the tile's plain icon lost its look: %+v", a.Look)
+	}
+	noChangeFor(t, got, "a")
 }

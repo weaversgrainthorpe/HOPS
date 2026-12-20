@@ -127,7 +127,16 @@ func layout(d *Dashboard) {
 		if it.Folder != nil && !it.Folder.ShowTitle && it.Folder.MinimisedIcon != "own" {
 			it.Icon = ""
 		}
+		// No icon drawn keeps no icon background or icon opacity (Task 5.A3c).
+		if NoIconDrawn(it.Kind, it.Icon) {
+			it.IconBgColor, it.IconOpacity = "", nil
+		}
 	})
+	for _, t := range d.Tabs {
+		if NoIconDrawn(PlaceTab, t.Icon) {
+			t.IconBgColor, t.IconOpacity = "", nil
+		}
+	}
 	var clear func(items []*Item)
 	clear = func(items []*Item) {
 		for _, it := range items {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/svelte';
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import EntryEditModal from './EntryEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
@@ -265,6 +265,36 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(out.icon).toBe('none');
     expect(out).not.toHaveProperty('noIcon');
     expect(out).not.toHaveProperty('iconUrl');
+  });
+
+  // With no icon drawn there is no icon look: the save sends none (Task 5.A3c; the server would drop it and say so).
+  it('No icon: the icon background and icon opacity are not saved; the plain icon keeps them', async () => {
+    const { onSave } = open({ ...entry, icon: 'mdi:server', iconBgColor: '#112233', iconOpacity: 0.5 });
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: /^No icon$/ }));
+    await tick();
+    await save();
+    const out = onSave.mock.calls[0][0] as TileItem;
+    expect(out.icon).toBe('none');
+    expect(out.iconBgColor).toBeUndefined();
+    expect(out.iconOpacity).toBeUndefined();
+    cleanup();
+    const plain = open({ ...entry, icon: undefined, iconBgColor: '#112233', iconOpacity: 0.5 });
+    await tick();
+    await save();
+    const kept = plain.onSave.mock.calls[0][0] as TileItem;
+    expect(kept.iconBgColor).toBe('#112233');
+    expect(kept.iconOpacity).toBe(0.5);
+  });
+
+  it('a note with no icon saves no icon background or icon opacity', async () => {
+    const { onSave } = open({ ...entry, kind: 'note', icon: 'mdi:note', iconBgColor: '#112233', iconOpacity: 0.5 });
+    await tick();
+    await fireEvent.click(screen.getByRole('button', { name: /^No icon$/ }));
+    await save();
+    const out = onSave.mock.calls[0][0] as TileItem;
+    expect(out.iconBgColor).toBeUndefined();
+    expect(out.iconOpacity).toBeUndefined();
   });
 
   it('a link tile with no icon chosen says Default icon and saves no pointer', async () => {

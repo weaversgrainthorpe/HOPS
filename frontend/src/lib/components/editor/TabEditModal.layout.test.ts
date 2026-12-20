@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/svelte';
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/svelte';
 import TabEditModal from '../admin/TabEditModal.svelte';
 import { editMode } from '$lib/stores/editMode';
 
@@ -18,6 +18,25 @@ describe('TabEditModal has no layout (every tab is a grid)', () => {
     // name, icon (its pointer), iconBgColor, color, opacity, background, status checks, text colour, text opacity, icon opacity
     expect(onSave.mock.calls[0]).toHaveLength(10);
     expect(onSave.mock.calls[0][7]).toBeUndefined(); // Auto: the key is removed
+  });
+});
+
+// A tab draws an icon only with one chosen, so with none it keeps no icon look: Save sends neither (Task 5.A3c; the
+// server would drop them and say so). With an icon they are kept.
+describe('TabEditModal icon look', () => {
+  it('with no icon, Save sends no icon background or icon opacity; with an icon it keeps them', async () => {
+    const onSave = vi.fn();
+    render(TabEditModal, { tabName: 'Media', tabIconBgColor: '#112233', tabIconOpacity: 0.5, onSave, onCancel: vi.fn() });
+    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(onSave.mock.calls[0][1]).toBeUndefined(); // no icon
+    expect(onSave.mock.calls[0][2]).toBeUndefined(); // icon background
+    expect(onSave.mock.calls[0][9]).toBeUndefined(); // icon opacity
+    cleanup();
+    const kept = vi.fn();
+    render(TabEditModal, { tabName: 'Media', tabIcon: 'mdi:home', tabIconBgColor: '#112233', tabIconOpacity: 0.5, onSave: kept, onCancel: vi.fn() });
+    await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(kept.mock.calls[0][2]).toBe('#112233');
+    expect(kept.mock.calls[0][9]).toBe(0.5);
   });
 });
 

@@ -61,6 +61,23 @@
       ]}]},
       "dropped": ["tabs[0].items[0].note.pin", "tabs[0].items[0].note.pinColor", "tabs[0].items[0].note.pinMetal", "tabs[0].items[0].note.notePinAt",
         "tabs[0].items[0].note.noteDroop", "tabs[0].items[0].note.noteTail", "tabs[0].items[0].note.noteFold", "tabs[0].items[1].note.noteDroop"]
+    },
+    {
+      "name": "an icon background and icon opacity with no icon drawn (a tab, a tile with No icon, a note); kept with an icon, a tile's plain icon, or on a folder",
+      "dashboard": {"id": "d", "name": "D", "path": "/d", "tabs": [
+        {"id": "t", "name": "Main", "icon": "none", "iconBgColor": "#112233", "iconOpacity": 0.5, "items": [
+          {"id": "a", "kind": "link", "name": "A", "placement": {"x": 0, "y": 0}, "icon": "none", "iconBgColor": "#112233", "iconOpacity": 0, "link": {"url": "https://a.example.com", "statusCheck": false}},
+          {"id": "b", "kind": "link", "name": "B", "placement": {"x": 10, "y": 0}, "icon": "mdi:home", "iconBgColor": "#112233", "iconOpacity": 0.5, "link": {"url": "https://b.example.com", "statusCheck": false}},
+          {"id": "c", "kind": "link", "name": "C", "placement": {"x": 20, "y": 0}, "iconBgColor": "#112233", "iconOpacity": 0.5, "link": {"url": "https://c.example.com", "statusCheck": false}},
+          {"id": "f", "kind": "folder", "name": "F", "placement": {"x": 30, "y": 0, "w": 10, "h": 8}, "iconBgColor": "#112233", "iconOpacity": 0.5, "folder": {"showTitle": true, "items": [
+            {"id": "n", "kind": "note", "name": "N", "iconOpacity": 0.5},
+            {"id": "m", "kind": "note", "name": "M", "icon": "mdi:home", "iconBgColor": "#112233"}
+          ]}}
+        ]},
+        {"id": "t2", "name": "Second", "icon": "mdi:home", "iconBgColor": "#112233", "items": []},
+        {"id": "t3", "name": "Third", "iconBgColor": "#112233", "items": []}]},
+      "dropped": ["tabs[0].iconBgColor", "tabs[0].iconOpacity", "tabs[0].items[0].iconBgColor", "tabs[0].items[0].iconOpacity",
+        "tabs[0].items[3].folder.items[0].iconOpacity", "tabs[2].iconBgColor"]
     }
   ]
 }

@@ -28,11 +28,23 @@ function note(n: Obj, at: string, out: string[]) {
   if (n.shape !== 'sticky') gone('noteFold');
 }
 
+/** With no icon drawn, no icon background or icon opacity (a tab's or an item's look; the server's noIconDrawn, Task
+ *  5.A3c): a link or script tile draws none only with No icon, a tab and a note only with an icon chosen, a folder
+ *  is left to its own rules. `kind` is 'tab' or the item's kind. */
+function iconLook(o: Obj, kind: unknown, at: string, out: string[]) {
+  const icon = typeof o.icon === 'string' ? o.icon.trim() : '';
+  if (kind === 'folder') return;
+  if (kind === 'link' || kind === 'script' ? icon !== 'none' : icon !== '' && icon !== 'none') return;
+  if (has(o.iconBgColor)) out.push(`${at}.iconBgColor`);
+  if (o.iconOpacity !== undefined && o.iconOpacity !== null) out.push(`${at}.iconOpacity`);
+}
+
 function items(list: unknown, at: string, onTab: boolean, out: string[]) {
   if (!Array.isArray(list)) return;
   list.forEach((raw, i) => {
     if (!isObj(raw)) return;
     const w = `${at}[${i}]`;
+    iconLook(raw, raw.kind, w, out);
     if (isObj(raw.folder)) {
       const f = raw.folder;
       if (has(f.tabPosition) && !(FOLDER_SHAPES_WITH_TAB as readonly unknown[]).includes(f.shape)) out.push(`${w}.folder.tabPosition`);
@@ -61,6 +73,7 @@ export function droppedPaths(d: unknown): string[] {
   background(d.background, 'background', out);
   (Array.isArray(d.tabs) ? d.tabs : []).forEach((t, i) => {
     if (!isObj(t)) return;
+    iconLook(t, 'tab', `tabs[${i}]`, out);
     background(t.background, `tabs[${i}].background`, out);
     items(t.items, `tabs[${i}].items`, true, out);
   });
