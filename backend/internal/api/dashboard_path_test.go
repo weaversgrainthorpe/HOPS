@@ -135,7 +135,7 @@ func TestDashboardPathProblem_ReservedSegments(t *testing.T) {
 			t.Errorf("%q: got %q, want a reserved-path refusal", p, why)
 		}
 	}
-	for _, p := range []string{"/added", "/my-settings", "/apiary", "/home/add", "/helpers", "/home/helper", "/helper"} {
+	for _, p := range []string{"/added", "/my-settings", "/apiary", "/home-add", "/helpers", "/home-helper", "/helper"} {
 		if why := store.DashboardAddressProblem(p); why != "" {
 			t.Errorf("%q refused: %s", p, why)
 		}
