@@ -856,6 +856,16 @@ func checkUploadedDatabase(ctx context.Context, path string) (string, error) {
 	case err != nil, form == FormEmpty:
 		return "", &NotUsableBackup{Why: notAHOPSBackup, Err: err}
 	}
+	// Nothing HOPS never makes (a trigger, a view, a changed table) is ever kept or restored (pen test F1): it is
+	// refused here, before anything writes to the file (the scrub, the restore's new password).
+	if err := checkOwnShape(ctx, db, form); err != nil {
+		var nu *NotUsableBackup
+		var f *Failure
+		if errors.As(err, &nu) || errors.As(err, &f) {
+			return "", err
+		}
+		return "", &BackupUnchecked{Err: err}
+	}
 	if form != FormNew {
 		return form, nil
 	}

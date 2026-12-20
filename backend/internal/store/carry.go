@@ -643,6 +643,18 @@ func checkStaged(ctx context.Context, q querier) error {
 	if len(missing) > 0 {
 		return restoreRefused(causeWrongForm, "tables missing: "+strings.Join(missing, ", "))
 	}
+	// Exactly HOPS's own shape, nothing more (pen test F1): checked when it was staged, and again here.
+	if err := checkOwnShape(ctx, q, FormNew); err != nil {
+		var nu *NotUsableBackup
+		var f *Failure
+		switch {
+		case errors.As(err, &nu) && nu.Err != nil:
+			return restoreRefused(causeWrongForm, nu.Err.Error())
+		case errors.As(err, &f):
+			return f
+		}
+		return restoreRefused(causeUnreadable, err.Error())
+	}
 	var admins int
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM main.admin`).Scan(&admins); err != nil {
 		return restoreRefused(causeUnreadable, err.Error())
