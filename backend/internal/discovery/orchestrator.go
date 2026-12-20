@@ -1780,12 +1780,15 @@ func expandRange(s string) ([]string, error) {
 	if endU < startU {
 		return nil, fmt.Errorf("range end is before start")
 	}
-	if endU-startU+1 > maxScanHosts {
+	if uint64(endU)-uint64(startU)+1 > maxScanHosts {
 		return nil, fmt.Errorf("range covers more than %d addresses", maxScanHosts)
 	}
-	out := make([]string, 0, endU-startU+1)
-	for u := startU; u <= endU; u++ {
-		out = append(out, uint32ToIP(u).String())
+	// Count by offset from the start: a counter compared with endU itself
+	// wraps past 255.255.255.255 to 0 and never ends (pen test F2).
+	count := endU - startU + 1
+	out := make([]string, 0, count)
+	for i := uint32(0); i < count; i++ {
+		out = append(out, uint32ToIP(startU+i).String())
 	}
 	return out, nil
 }
