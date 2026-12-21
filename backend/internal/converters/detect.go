@@ -66,11 +66,11 @@ func formatProblem(data []byte) *FormatError {
 		}
 	}
 	if (first == "@'" || first == `@"`) && (strings.HasPrefix(last, "'@") || strings.HasPrefix(last, `"@`)) {
-		return &FormatError{ProblemPowerShell, "This file has PowerShell lines wrapped around it (first and last lines). " +
+		return &FormatError{ProblemPowerShell, "this file has PowerShell lines wrapped around it (first and last lines). " +
 			"Delete those 2 lines, or run it in PowerShell to make the real file, then import that."}
 	}
 	if first == "" {
-		return &FormatError{ProblemEmpty, "The file is empty: there is nothing in it to import. Choose the file again; if it is empty on disk, save or export it again."}
+		return &FormatError{ProblemEmpty, "the file is empty: there is nothing in it to import. Choose the file again; if it is empty on disk, save or export it again."}
 	}
 	if why := exportVersionProblem(data); why != "" {
 		return &FormatError{ProblemNotDashboard, why}
@@ -214,15 +214,18 @@ func exportVersionProblem(data []byte) string {
 	case float64:
 		n = v
 	default:
-		return fmt.Sprintf("this HOPS export has no readable schema version, so it can't be imported (this HOPS reads schema version %d). Export it again.", configdoc.SchemaVersion)
+		return "this file says it is a HOPS export, but not which HOPS made it, so HOPS can't read it. Export it again " +
+			"from the HOPS it came from, then import the new file."
 	}
 	if n > configdoc.SchemaVersion {
-		return fmt.Sprintf("this export was made by a newer HOPS (export schema version %v; this HOPS reads schema version %d). Update HOPS, then import it again.", n, configdoc.SchemaVersion)
+		// The own format's words for a newer HOPS (store's importNewer), never the file's version numbers (Task 5.A6b).
+		return "this file was made by a newer HOPS. Update this HOPS, then import the file again."
 	}
 	if n == configdoc.SchemaVersion {
 		return "" // this version: something else is wrong with it
 	}
-	return fmt.Sprintf("this HOPS export is at schema version %v, which this HOPS can't read (it reads schema version %d).", n, configdoc.SchemaVersion)
+	return "this file says it is a HOPS export, but from a HOPS this HOPS doesn't know, so HOPS can't read it. Export it " +
+		"again from the HOPS it came from, then import the new file."
 }
 
 // damagedJSONProblem names a file that starts like JSON (after any byte order mark and white space) but does not

@@ -94,7 +94,8 @@ var severalSteps = map[string][]string{
 	ChangePictureUnusable:     {"To choose another: ", "To choose others: "},
 	ChangeOutsideRemoved:      {"To choose another: ", "To choose others: "},
 	ChangeBuiltInMissing:      {"To choose another: ", "To choose others: "},
-	ChangeUnknownValue:        {"To check it: ", "To check them: ", "To choose another: ", "To choose others: "},
+	ChangeUnknownValue: {"To check it: ", "To check them: ", "To choose another: ", "To choose others: ",
+		"To open it another way: ", "To open them another way: "},
 	ChangeScriptNoComputer: {scriptTileBack, "To add them: on Settings › HOPS helpers, click Add a computer to pair each " +
 		"computer they run their scripts on with this HOPS; then open the dashboard, click the pencil in the top bar, " +
 		"then Add tile in the bar at the bottom for each, and choose SSH script under Tile type"},
@@ -170,7 +171,8 @@ func stepForSeveral(c Change, w string) (string, bool) {
 var severalBodies = map[string][]string{
 	// The reasons a value read as before keeps the thing as it was drawn (changeReasonWords' reasonRead…).
 	ChangeUnknownValue: {"; it is open", "; each is open", "; it is a link tile", "; each is a link tile",
-		"; it moves as", "; each moves as", "; it uses what's behind", "; each uses what's behind", "; it follows", "; each follows"},
+		"; it moves as", "; each moves as", "; it uses what's behind", "; each uses what's behind", "; it follows", "; each follows",
+		"so it now opens in a new tab", "so each now opens in a new tab"},
 	ChangeNoAddress: {"; it was kept as it was", "; each was kept as it was"},
 	ChangeNameTooLong: {"its name is longer", "their names are longer", "; it was kept as it was", "; each was kept as it was",
 		"; the import keeps it as it is", "; the import keeps each as it is"},

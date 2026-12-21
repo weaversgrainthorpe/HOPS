@@ -747,7 +747,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	// A backup or other archive is named as such, never "unknown format".
 	if why := notADashboardFile(fileData); why != "" {
-		writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
+		writeJSONError(w, "Not imported: "+why+" Nothing was imported.", http.StatusBadRequest)
 		return
 	}
 	r.importOnTables(w, req, fileData, importFileName, autoMatchIcons) // import_tables.go

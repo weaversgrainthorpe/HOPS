@@ -20,9 +20,9 @@ func notADashboardFile(data []byte) string {
 	const expected = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
 	switch {
 	case bytes.HasPrefix(data, []byte{0x1f, 0x8b}):
-		return "This file is a compressed archive, such as a HOPS backup download, not a dashboard export. Restore a backup in Settings › Backups." + expected
+		return "this file is a compressed archive, such as a HOPS backup download, not a dashboard export. Restore a backup in Settings › Backups." + expected
 	case bytes.HasPrefix(data, []byte("PK\x03\x04")):
-		return "This file is a zip archive, not a dashboard export." + expected
+		return "this file is a zip archive, not a dashboard export." + expected
 	}
 	return ""
 }
@@ -102,21 +102,21 @@ func heimdallDatabaseProblem(err error) string {
 	case errors.As(err, &fe):
 		return fe.Error()
 	case errors.Is(err, converters.ErrHOPSDatabase):
-		return "This file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + expected
+		return "this file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + expected
 	case errors.Is(err, converters.ErrNotHeimdallDatabase):
-		return "This file is a database, but not Heimdall's app.sqlite (it has no Heimdall apps in it), so there is nothing HOPS can import from it. A HOPS backup is restored in Settings › Backups." + expected
+		return "this file is a database, but not Heimdall's app.sqlite (it has no Heimdall apps in it), so there is nothing HOPS can import from it. A HOPS backup is restored in Settings › Backups." + expected
 	case errors.As(err, &unknownColumn):
 		// Read as hostile all the same, but a newer Heimdall may have added it: copying the file again can't help.
-		return fmt.Sprintf("This file looks like Heimdall's app.sqlite, but HOPS won't read it: its %s table has a column HOPS "+
+		return fmt.Sprintf("this file looks like Heimdall's app.sqlite, but HOPS won't read it: its %s table has a column HOPS "+
 			"doesn't know (%q), perhaps from a newer Heimdall than HOPS knows. Import Heimdall's list of apps instead: signed "+
 			"in to Heimdall, open http://<your-heimdall>/api/item and save the page as a .json file, then import that file.",
 			unknownColumn.Table, unknownColumn.Column)
 	case errors.Is(err, converters.ErrUnsafeDatabase):
 		why := strings.TrimPrefix(err.Error(), converters.ErrUnsafeDatabase.Error()+": ")
-		return "This file looks like Heimdall's app.sqlite, but HOPS won't read it: " + why + ". A database Heimdall made never has that. Stop Heimdall, copy app.sqlite again and import the copy."
+		return "this file looks like Heimdall's app.sqlite, but HOPS won't read it: " + why + ". A database Heimdall made never has that. Stop Heimdall, copy app.sqlite again and import the copy."
 	case errors.Is(err, converters.ErrDamagedDatabase):
-		return "This database file is damaged or incomplete, so HOPS can't read it. If it is Heimdall's app.sqlite, stop Heimdall, copy the file again and import the copy. A HOPS backup is restored in Settings › Backups, not imported here."
+		return "this database file is damaged or incomplete, so HOPS can't read it. If it is Heimdall's app.sqlite, stop Heimdall, copy the file again and import the copy. A HOPS backup is restored in Settings › Backups, not imported here."
 	}
 	slog.Warn("couldn't read a database file given to import", "component", "import", "error", err)
-	return "HOPS couldn't read this database file, so nothing was imported. Check that it is Heimdall's app.sqlite, copied whole, then give it to HOPS again."
+	return "HOPS couldn't read this database file. Check that it is Heimdall's app.sqlite, copied whole, then give it to HOPS again."
 }

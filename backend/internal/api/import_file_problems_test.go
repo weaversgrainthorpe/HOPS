@@ -139,7 +139,7 @@ func TestImport_NewerExportSchemaNamedAsSuch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			body, ct := importBody(t, data)
-			importRefused(t, body, ct, "newer HOPS", "schema version 4", "Update HOPS")
+			importRefused(t, body, ct, "this file was made by a newer HOPS", "Update this HOPS, then import the file again")
 		})
 	}
 }

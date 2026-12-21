@@ -835,6 +835,11 @@ func WordsFor(c Change) string {
 		return lineAt(c.Place, pic+" has an icon HOPS 3.2 doesn't have, so it couldn't be shown and HOPS now shows its "+
 			"plain icon. "+chooseAnother(c))
 	case ChangeUnknownValue:
+		if c.Field == "openMode" && textOf(c.Old) == hops2PopUp {
+			// HOPS 2's pop-up, a way of opening HOPS 2 knew (Task 5.A6b): said as what it was, and what it does now.
+			return lineAt(c.Place, thing+" opened in a pop-up, which HOPS 3 doesn't have, so it now opens in a new tab. "+
+				"To open it another way: "+editWords(c.Place)+", choose another way under When clicked, open, and click Save")
+		}
 		w := thing + " had " + what + " set to a value HOPS doesn't know"
 		if reason != "" {
 			return lineAt(c.Place, w+"; "+reason+". "+nothingToDo)
@@ -1216,6 +1221,9 @@ func addressFault(addr, had string) string {
 }
 
 func textOf(v any) string { s, _ := v.(string); return s }
+
+// hops2PopUp is how HOPS 2 kept a tile that opened in a pop-up (its "modal" way of opening), which HOPS 3 doesn't have.
+const hops2PopUp = "modal"
 
 // builtInSet reports whether an icon key is of a set HOPS includes (an app icon, or one of iconsets.Prefixes): a key of
 // any other set is one an older HOPS fetched from the internet.

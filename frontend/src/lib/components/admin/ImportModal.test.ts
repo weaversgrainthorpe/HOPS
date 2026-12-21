@@ -363,7 +363,7 @@ describe('ImportModal', () => {
 
   it('a refused file says why, Import is off and says why, and nothing is imported', async () => {
     vi.mocked(api.previewImport).mockRejectedValue(
-      httpError('Not imported: This file is a HOPS backup (the whole app), not a dashboard export.', 400)
+      httpError('Not imported: this file is a HOPS backup (the whole app), not a dashboard export.', 400)
     );
     render(ImportModal, { props: { onClose: vi.fn() } });
     await pickFile();
@@ -477,7 +477,7 @@ describe('ImportModal preview', () => {
   it("renders the PowerShell-wrapped file as HOPS can't import it, saying why", async () => {
     vi.mocked(api.previewImport).mockRejectedValue(
       httpError(
-        'Not imported: This file has PowerShell lines wrapped around it (first and last lines). Delete those 2 lines, or run it in PowerShell to make the real file, then import that. Nothing was imported.',
+        'Not imported: this file has PowerShell lines wrapped around it (first and last lines). Delete those 2 lines, or run it in PowerShell to make the real file, then import that. Nothing was imported.',
         400
       )
     );
