@@ -147,3 +147,58 @@ func TestAReaderThatFailsIsAFailedReadNeverAnEmptyOne(t *testing.T) {
 		})
 	}
 }
+
+// Task 5.A7c (R29, R2): when the reader couldn't be opened at the start, no dashboard can be shown to anyone until
+// HOPS restarts. The signed-in admin is told so, with what to do and where the reason is; a visitor or viewer gets
+// only the plain failed-read words (the why is the admin's alone, owner 2026-11-30). Restart HOPS, on Settings ›
+// Global settings, never reads through the reader, so it still works.
+func TestAnAdminIsToldToRestartWhenTheReaderCouldntBeOpened(t *testing.T) {
+	rig := newReaderRig(t)
+	index, _, err := store.ReadAll(context.Background(), rig.main)
+	if err != nil || len(index) == 0 {
+		t.Fatalf("the fresh install's dashboards: %d, %v", len(index), err)
+	}
+	session, csrf := loginTestUserWithCSRF(t, rig.h)
+	rig.r.UseReader(nil, errors.New("too many open files"))
+	const want = "HOPS couldn't open its database to show dashboards when it started, so no one, you included, can " +
+		"see a dashboard until HOPS restarts. Restart HOPS from Settings › Global settings. Settings › Logs has the " +
+		"technical reason, until HOPS next restarts."
+	for _, path := range []string{"/api/config", "/api/config?dashboard=" + index[0].Path, "/api/config/dashboard/" + index[0].ID} {
+		w := httptest.NewRecorder()
+		rig.h.ServeHTTP(w, authedRequest(http.MethodGet, path, nil, session, csrf))
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("the admin's GET %s: %d %s\nwant the words %q", path, w.Code, w.Body.String(), want)
+		}
+		w = viewerGet(t, rig.h, path, 3*time.Second)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), publicLoadErrText) ||
+			strings.Contains(w.Body.String(), "Restart") || strings.Contains(w.Body.String(), "database") {
+			t.Fatalf("a visitor's GET %s: %d %s, want only the plain failed-read words", path, w.Code, w.Body.String())
+		}
+	}
+	// The admin's status dots say the same; a visitor's keep their own words.
+	w := httptest.NewRecorder()
+	rig.h.ServeHTTP(w, authedRequest(http.MethodGet, "/api/status?id=nothing-here", nil, session, csrf))
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), want) {
+		t.Fatalf("the admin's status dots: %d %s", w.Code, w.Body.String())
+	}
+	if w := viewerGet(t, rig.h, "/api/status?id=nothing-here", 3*time.Second); w.Code != http.StatusServiceUnavailable ||
+		!strings.Contains(w.Body.String(), statusTilesUnreadable) || strings.Contains(w.Body.String(), "Restart") {
+		t.Fatalf("a visitor's status dots: %d %s", w.Code, w.Body.String())
+	}
+	// Settings › Global settings and its Restart HOPS still answer.
+	for _, path := range []string{"/api/settings", "/api/also-affected"} {
+		w := httptest.NewRecorder()
+		rig.h.ServeHTTP(w, authedRequest(http.MethodGet, path, nil, session, csrf))
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s with the reader unopened: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	old := restartDelay.Load()
+	restartDelay.Store(int64(time.Hour)) // never actually shut the test router down
+	t.Cleanup(func() { restartDelay.Store(old) })
+	w = httptest.NewRecorder()
+	rig.h.ServeHTTP(w, authedRequest(http.MethodPost, "/api/restart", nil, session, csrf))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"restarting":true`) {
+		t.Fatalf("Restart HOPS with the reader unopened: %d %s", w.Code, w.Body.String())
+	}
+}

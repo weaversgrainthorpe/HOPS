@@ -274,7 +274,7 @@ func run() bool {
 	// The reads a viewer's page makes go through a second, read-only way into hops.db (Task 5.A7b), so they never
 	// queue behind, or in front of, everything else on storeDB. Only in WAL: without it a reader would hold up saves,
 	// so those reads stay on storeDB (the admin is told the folder saves slowly: SlowSavingFolder). One that can't be
-	// opened makes those reads fail, said as any failed read is, until the next start (api readDB).
+	// opened makes those reads fail until the next start, the signed-in admin told to restart HOPS (api readDB).
 	if upgradeOutcome.SlowSavingFolder == "" {
 		reader, err := sqlitefile.OpenReader(store.LiveDBPath(cfg.DataDir))
 		if err != nil {

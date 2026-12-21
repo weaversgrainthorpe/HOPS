@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/hopstime"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/store"
 	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
@@ -74,23 +74,39 @@ func (r *Router) useStore(db *sql.DB) {
 }
 
 // UseReader hands the router the second, read-only way into hops.db (sqlitefile.OpenReader) for the reads a viewer's
-// page makes, or why it couldn't be opened (err): those reads then fail, as any failed read does (readDB). main.go
-// calls it once, before HOPS serves, and only for a database in WAL.
+// page makes, or why it couldn't be opened (err): those reads then fail (readDB), the signed-in admin told to restart
+// HOPS (readerUnopened). main.go calls it once, before HOPS serves, and only for a database in WAL.
 func (r *Router) UseReader(db *sql.DB, err error) {
 	r.reader, r.readerErr = db, err
 }
 
-// errReaderUnopened is why a read that goes through the reader failed when it couldn't be opened at the start.
-var errReaderUnopened = errors.New("the database couldn't be opened for reading at the start")
+// readerUnopened is why a read that goes through the reader failed when it couldn't be opened at the start: until
+// HOPS restarts, every such read fails. Its plain words are the signed-in admin's (Task 5.A7c, R29): what is wrong for
+// whom, what to do and where the reason is, said whole, so nothing is added to them (no "try again": it would fail
+// again). A visitor or viewer is told only that HOPS couldn't read its dashboards (publicLoadErrText; R2's who is told
+// why, owner 2026-11-30).
+type readerUnopened struct{ err error }
+
+// readerUnopenedText is the admin's words for readerUnopened. Restart HOPS works while it is so: Settings never
+// reads through the reader.
+const readerUnopenedText = "HOPS couldn't open its database to show dashboards when it started, so no one, you " +
+	"included, can see a dashboard until HOPS restarts. Restart HOPS from Settings › Global settings. " +
+	plainerr.LogsHaveReason + "."
+
+func (e *readerUnopened) Error() string {
+	return "the database couldn't be opened for reading at the start: " + e.err.Error()
+}
+func (e *readerUnopened) Unwrap() error { return e.err }
+func (e *readerUnopened) Plain() string { return readerUnopenedText }
 
 // readDB is what the reads a viewer's page makes go through (the dashboards, the whole setup for search, the status
-// dots, the pictures): the reader when there is one; an error when it couldn't be opened (the read fails, said as
-// any failed read is: never read from storeDB instead, never an empty answer); storeDB when HOPS runs without one
+// dots, the pictures): the reader when there is one; an error when it couldn't be opened (the read fails, in
+// readerUnopened's words for the admin: never read from storeDB instead, never an empty answer); storeDB when HOPS runs without one
 // (UseReader). Nothing read here decides a save: every save reads what it needs on storeDB, in its own transaction.
 func (r *Router) readDB() (*sql.DB, error) {
 	switch {
 	case r.readerErr != nil:
-		return nil, fmt.Errorf("%w: %w", errReaderUnopened, r.readerErr)
+		return nil, &readerUnopened{r.readerErr}
 	case r.reader != nil:
 		return r.reader, nil
 	}
@@ -399,6 +415,11 @@ func tablesReadErr(err error, signedIn bool) *apiError {
 	if !signedIn {
 		slog.Error("couldn't read the dashboards from the tables", "component", "config", "error", err)
 		return plainAPIError(http.StatusInternalServerError, publicLoadErrText, err)
+	}
+	var unopened *readerUnopened
+	if errors.As(err, &unopened) {
+		logRaw("couldn't read the dashboards: the reader couldn't be opened at the start", err)
+		return newAPIError(http.StatusInternalServerError, unopened.Plain())
 	}
 	words := "HOPS couldn't read your saved dashboards"
 	var p interface{ Plain() string }

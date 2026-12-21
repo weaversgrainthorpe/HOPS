@@ -113,7 +113,14 @@ func (r *Router) statusesOrFail(w http.ResponseWriter, req *http.Request, ids []
 		return nil, false
 	case err != nil:
 		slog.Error("status lookup: cannot read the dashboards", "component", "api", "error", err)
-		writeJSONError(w, plainFailureNext(statusTilesUnreadable, err, plainerr.ReloadAgain), http.StatusServiceUnavailable)
+		words := plainFailureNext(statusTilesUnreadable, err, plainerr.ReloadAgain)
+		// The reader couldn't be opened at the start: reloading won't help, so the admin is told what will (Task
+		// 5.A7c); a visitor keeps the dots' own words.
+		var unopened *readerUnopened
+		if admin && errors.As(err, &unopened) {
+			words = unopened.Plain()
+		}
+		writeJSONError(w, words, http.StatusServiceUnavailable)
 		return nil, false
 	}
 	return out, true
