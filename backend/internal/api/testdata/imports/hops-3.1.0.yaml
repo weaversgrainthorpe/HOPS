@@ -1,0 +1,1708 @@
+config:
+    assets:
+        /backgrounds/77c61c978022f96d5e878957ad69d6b6.png:
+            contentType: image/png
+            data: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGMQ0YgiCTGMahjVMHw1AAB6e5YBmvGCPwAAAABJRU5ErkJggg==
+        /icons/b6a478ec40823cf4dbb66719c06975dc.png:
+            contentType: image/png
+            data: iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAQUlEQVR4nAA0AMv/BMgeHgAAAAAAAAAAAAIAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAMANRIBD/pmAXsAAAAASUVORK5CYII=
+        /icons/e2825c18e89217d56cf1347c390e5017.png:
+            contentType: image/png
+            data: iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAIAAAACDbGyAAAAJUlEQVR4nATAAQ0AMAjAsGa5jitBLFLp+zsAEAAgAEAAgAAANwBO3gEHSMLu7QAAAABJRU5ErkJggg==
+    dashboards:
+        - background:
+            fit: cover
+            images: []
+            interval: 0
+            opacity: 1
+            overlayBlur: 0
+            overlayOpacity: 0.3
+            transition: crossfade
+            transitionDuration: 0
+            type: image
+            value: /presets/dark-gradient.jpg
+          id: sample
+          name: Sample
+          order: 0
+          path: /sample
+          revision: 1
+          settings:
+            animatedFolderBackgrounds: null
+            editIdleTimeoutMinutes: null
+            statusCheckIntervalMinutes: null
+            statusCheckTimeoutSeconds: null
+            statusChecksEnabled: false
+          tabs:
+            - background:
+                fit: cover
+                images: []
+                interval: 0
+                opacity: 0.6
+                overlayBlur: 0
+                overlayOpacity: 0
+                transition: crossfade
+                transitionDuration: 0
+                type: image
+                value: /presets/galaxy.jpg
+              id: sample-tab-home
+              name: Home
+              order: 0
+              root:
+                children:
+                    - description: Container manager
+                      icon: mdi:docker
+                      id: sample-fa
+                      kind: tile
+                      name: Containers
+                      openMode: newtab
+                      order: 0
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 0
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://containers.example.lan/
+                    - description: Nightly backups
+                      icon: mdi:backup-restore
+                      id: sample-fb
+                      kind: tile
+                      name: Backups
+                      openMode: newtab
+                      order: 1
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 2
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://backups.example.lan/
+                    - description: Front, back and drive
+                      icon: mdi:cctv
+                      id: sample-big
+                      kind: tile
+                      name: Cameras
+                      openMode: newtab
+                      order: 2
+                      placement:
+                        h: 4
+                        w: 4
+                        x: 4
+                        "y": 0
+                      size: large
+                      type: link
+                      url: https://cameras.example.lan/
+                    - icon: mdi:home-automation
+                      id: sample-sz-s
+                      kind: tile
+                      name: Home automation
+                      openMode: newtab
+                      order: 3
+                      placement:
+                        h: 1
+                        w: 1
+                        x: 8
+                        "y": 0
+                      size: small
+                      type: link
+                      url: https://home-automation.example.lan/
+                    - content:
+                        children:
+                            - description: Virtual machines
+                              icon: mdi:server
+                              id: sample-ff-1
+                              kind: tile
+                              name: Hypervisor
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://hypervisor.example.lan/
+                            - description: Shares and snapshots
+                              icon: mdi:nas
+                              id: sample-ff-2
+                              kind: tile
+                              name: Storage
+                              openMode: newtab
+                              order: 1
+                              size: large
+                              type: link
+                              url: https://storage.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-ff
+                      kind: folder
+                      name: Infrastructure
+                      order: 4
+                      placement:
+                        h: 6
+                        w: 8
+                        x: 10
+                        "y": 0
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - content:
+                        children:
+                            - icon: mdi:router
+                              id: sample-sm-1
+                              kind: tile
+                              name: Router
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://router.example.lan/
+                            - icon: mdi:ethernet
+                              id: sample-sm-2
+                              kind: tile
+                              name: Switch
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://switch.example.lan/
+                            - icon: mdi:wifi
+                              id: sample-sm-3
+                              kind: tile
+                              name: Wi-Fi
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://wi-fi.example.lan/
+                            - icon: mdi:wall-fire
+                              id: sample-sm-4
+                              kind: tile
+                              name: Firewall
+                              openMode: newtab
+                              order: 3
+                              size: medium
+                              type: link
+                              url: https://firewall.example.lan/
+                            - icon: mdi:dns
+                              id: sample-sm-5
+                              kind: tile
+                              name: DNS
+                              openMode: newtab
+                              order: 4
+                              size: medium
+                              type: link
+                              url: https://dns.example.lan/
+                            - icon: mdi:vpn
+                              id: sample-sm-6
+                              kind: tile
+                              name: VPN
+                              openMode: newtab
+                              order: 5
+                              size: medium
+                              type: link
+                              url: https://vpn.example.lan/
+                      contentSize: small
+                      display: expanded
+                      id: sample-f-small
+                      kind: folder
+                      name: Network
+                      order: 5
+                      placement:
+                        h: 5
+                        w: 6
+                        x: 0
+                        "y": 6
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - content:
+                        children:
+                            - icon: mdi:movie
+                              id: sample-lg-1
+                              kind: tile
+                              name: Movies
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://movies.example.lan/
+                            - icon: mdi:music
+                              id: sample-lg-2
+                              kind: tile
+                              name: Music
+                              openMode: newtab
+                              order: 1
+                              size: small
+                              type: link
+                              url: https://music.example.lan/
+                            - content:
+                                children:
+                                    - icon: mdi:image-multiple
+                                      id: sample-lgs-1
+                                      kind: tile
+                                      name: Photos
+                                      openMode: newtab
+                                      order: 0
+                                      size: medium
+                                      type: link
+                                      url: https://photos.example.lan/
+                                    - icon: mdi:podcast
+                                      id: sample-lgs-2
+                                      kind: tile
+                                      name: Podcasts
+                                      openMode: newtab
+                                      order: 1
+                                      size: medium
+                                      type: link
+                                      url: https://podcasts.example.lan/
+                                    - icon: mdi:radio
+                                      id: sample-lgs-3
+                                      kind: tile
+                                      name: Radio
+                                      openMode: newtab
+                                      order: 2
+                                      size: medium
+                                      type: link
+                                      url: https://radio.example.lan/
+                                    - icon: mdi:television-classic
+                                      id: sample-lgs-4
+                                      kind: tile
+                                      name: Live TV
+                                      openMode: newtab
+                                      order: 3
+                                      size: medium
+                                      type: link
+                                      url: https://live-tv.example.lan/
+                                    - icon: mdi:headphones
+                                      id: sample-lgs-5
+                                      kind: tile
+                                      name: Audiobooks
+                                      openMode: newtab
+                                      order: 4
+                                      size: medium
+                                      type: link
+                                      url: https://audiobooks.example.lan/
+                              contentSize: small
+                              display: expanded
+                              id: sample-f-large-sub
+                              kind: folder
+                              name: More to watch
+                              order: 2
+                              shape: rounded
+                              showTitle: true
+                              size: medium
+                      contentSize: large
+                      display: expanded
+                      id: sample-f-large
+                      kind: folder
+                      name: Media
+                      order: 6
+                      placement:
+                        h: 10
+                        w: 16
+                        x: 8
+                        "y": 6
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - content:
+                        children:
+                            - icon: mdi:pulse
+                              id: sample-mins-1
+                              kind: tile
+                              name: Uptime
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://uptime.example.lan/
+                            - icon: mdi:chart-line
+                              id: sample-mins-2
+                              kind: tile
+                              name: Metrics
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://metrics.example.lan/
+                            - icon: mdi:bell
+                              id: sample-mins-3
+                              kind: tile
+                              name: Alerts
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://alerts.example.lan/
+                      contentSize: small
+                      display: collapsed
+                      id: sample-f-min-s
+                      kind: folder
+                      name: Monitoring
+                      order: 7
+                      placement:
+                        h: 5
+                        w: 3
+                        x: 0
+                        "y": 16
+                      shape: rounded
+                      showTitle: true
+                      size: small
+                    - content:
+                        children:
+                            - icon: mdi:database
+                              id: sample-minm-1
+                              kind: tile
+                              name: Postgres
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://postgres.example.lan/
+                            - icon: mdi:database-cog
+                              id: sample-minm-2
+                              kind: tile
+                              name: Database admin
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://database-admin.example.lan/
+                            - icon: mdi:database-search
+                              id: sample-minm-3
+                              kind: tile
+                              name: Search index
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://search-index.example.lan/
+                            - icon: mdi:database-marker
+                              id: sample-minm-4
+                              kind: tile
+                              name: Key-value store
+                              openMode: newtab
+                              order: 3
+                              size: medium
+                              type: link
+                              url: https://key-value-store.example.lan/
+                      contentSize: medium
+                      display: collapsed
+                      id: sample-f-min-m
+                      kind: folder
+                      name: Databases
+                      order: 8
+                      placement:
+                        h: 6
+                        w: 6
+                        x: 3
+                        "y": 16
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - content:
+                        children:
+                            - icon: mdi:cloud-sync
+                              id: sample-minl-1
+                              kind: tile
+                              name: File sync
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://file-sync.example.lan/
+                            - icon: mdi:cloud-upload
+                              id: sample-minl-2
+                              kind: tile
+                              name: Offsite backup
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://offsite-backup.example.lan/
+                            - icon: mdi:cloud
+                              id: sample-minl-3
+                              kind: tile
+                              name: Object storage
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://object-storage.example.lan/
+                            - icon: mdi:email
+                              id: sample-minl-4
+                              kind: tile
+                              name: Mail
+                              openMode: newtab
+                              order: 3
+                              size: medium
+                              type: link
+                              url: https://mail.example.lan/
+                            - icon: mdi:cloud-download
+                              id: sample-minl-5
+                              kind: tile
+                              name: File drop
+                              openMode: newtab
+                              order: 4
+                              size: medium
+                              type: link
+                              url: https://file-drop.example.lan/
+                      contentSize: medium
+                      display: collapsed
+                      id: sample-f-min-l
+                      kind: folder
+                      name: Cloud
+                      order: 9
+                      placement:
+                        h: 8
+                        w: 12
+                        x: 9
+                        "y": 16
+                      shape: rounded
+                      showTitle: true
+                      size: large
+                columns: 24
+            - id: sample-tab-folders
+              name: Folders
+              order: 1
+              root:
+                children:
+                    - content:
+                        children:
+                            - icon: mdi:lightbulb
+                              id: sample-mf-1
+                              kind: tile
+                              name: Lights
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://lights.example.lan/
+                            - icon: mdi:thermostat
+                              id: sample-mf-2
+                              kind: tile
+                              name: Heating
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://heating.example.lan/
+                            - icon: mdi:doorbell-video
+                              id: sample-mf-3
+                              kind: tile
+                              name: Doorbell
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://doorbell.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-mf
+                      kind: folder
+                      name: Smart home
+                      order: 0
+                      placement:
+                        h: 8
+                        w: 12
+                        x: 0
+                        "y": 0
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - content:
+                        children:
+                            - icon: mdi:file-document
+                              id: sample-mg-1
+                              kind: tile
+                              name: Docs
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://docs.example.lan/
+                            - icon: mdi:note-text-outline
+                              id: sample-mg-2
+                              kind: tile
+                              name: Notes
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://notes.example.lan/
+                            - icon: mdi:check-circle-outline
+                              id: sample-mg-3
+                              kind: tile
+                              name: Tasks
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://tasks.example.lan/
+                            - icon: mdi:forum
+                              id: sample-mg-4
+                              kind: tile
+                              name: Chat
+                              openMode: newtab
+                              order: 3
+                              size: medium
+                              type: link
+                              url: https://chat.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-mg
+                      kind: folder
+                      name: Productivity
+                      order: 1
+                      placement:
+                        h: 6
+                        w: 12
+                        x: 12
+                        "y": 0
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - content:
+                        children:
+                            - icon: mdi:code-braces
+                              id: sample-nest-1
+                              kind: tile
+                              name: Code
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://code.example.lan/
+                            - content:
+                                children:
+                                    - icon: mdi:raspberry-pi
+                                      id: sample-nesta-1
+                                      kind: tile
+                                      name: Raspberry Pi
+                                      openMode: newtab
+                                      order: 0
+                                      size: medium
+                                      type: link
+                                      url: https://raspberry-pi.example.lan/
+                                    - icon: mdi:server-network
+                                      id: sample-nesta-2
+                                      kind: tile
+                                      name: Test server
+                                      openMode: newtab
+                                      order: 1
+                                      size: medium
+                                      type: link
+                                      url: https://test-server.example.lan/
+                                    - icon: mdi:workflow
+                                      id: sample-nesta-3
+                                      kind: tile
+                                      name: CI pipeline
+                                      openMode: newtab
+                                      order: 2
+                                      size: medium
+                                      type: link
+                                      url: https://ci-pipeline.example.lan/
+                                    - icon: mdi:source-branch
+                                      id: sample-nesta-4
+                                      kind: tile
+                                      name: Git
+                                      openMode: newtab
+                                      order: 3
+                                      size: medium
+                                      type: link
+                                      url: https://git.example.lan/
+                                    - icon: mdi:package-variant-closed
+                                      id: sample-nesta-5
+                                      kind: tile
+                                      name: Package cache
+                                      openMode: newtab
+                                      order: 4
+                                      size: medium
+                                      type: link
+                                      url: https://package-cache.example.lan/
+                                    - icon: mdi:api
+                                      id: sample-nesta-6
+                                      kind: tile
+                                      name: API sandbox
+                                      openMode: newtab
+                                      order: 5
+                                      size: medium
+                                      type: link
+                                      url: https://api-sandbox.example.lan/
+                                    - icon: mdi:console
+                                      id: sample-nesta-7
+                                      kind: tile
+                                      name: Terminal
+                                      openMode: newtab
+                                      order: 6
+                                      size: medium
+                                      type: link
+                                      url: https://terminal.example.lan/
+                                    - icon: mdi:robot
+                                      id: sample-nesta-8
+                                      kind: tile
+                                      name: Automations
+                                      openMode: newtab
+                                      order: 7
+                                      size: medium
+                                      type: link
+                                      url: https://automations.example.lan/
+                                    - content:
+                                        children:
+                                            - icon: mdi:weather-sunny
+                                              id: sample-nestb-1
+                                              kind: tile
+                                              name: Weather
+                                              openMode: newtab
+                                              order: 0
+                                              size: medium
+                                              type: link
+                                              url: https://weather.example.lan/
+                                            - icon: mdi:power-plug
+                                              id: sample-nestb-2
+                                              kind: tile
+                                              name: Energy
+                                              openMode: newtab
+                                              order: 1
+                                              size: medium
+                                              type: link
+                                              url: https://energy.example.lan/
+                                      contentSize: large
+                                      display: expanded
+                                      id: sample-f-nest-b
+                                      kind: folder
+                                      name: Dashboards
+                                      order: 8
+                                      shape: rounded
+                                      showTitle: true
+                                      size: medium
+                              contentSize: small
+                              display: expanded
+                              id: sample-f-nest-a
+                              kind: folder
+                              name: Lab
+                              order: 1
+                              shape: rounded
+                              showTitle: true
+                              size: medium
+                      contentSize: medium
+                      display: expanded
+                      id: sample-f-nest
+                      kind: folder
+                      name: Projects
+                      order: 3
+                      placement:
+                        h: 8
+                        w: 12
+                        x: 12
+                        "y": 8
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                columns: 24
+            - id: sample-tab-shapes
+              name: Shapes
+              order: 2
+              root:
+                children:
+                    - color: '#2563eb'
+                      content:
+                        children:
+                            - icon: mdi:television-classic
+                              id: sample-sh-rounded-1
+                              kind: tile
+                              name: TV
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://tv.example.lan/
+                            - icon: mdi:speaker-multiple
+                              id: sample-sh-rounded-2
+                              kind: tile
+                              name: Speakers
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://speakers.example.lan/
+                            - icon: mdi:lamp
+                              id: sample-sh-rounded-3
+                              kind: tile
+                              name: Lamp
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://lamp.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-sh-rounded
+                      kind: folder
+                      name: Living room
+                      order: 0
+                      placement:
+                        h: 7
+                        w: 8
+                        x: 0
+                        "y": 0
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - color: '#0d9488'
+                      content:
+                        children:
+                            - icon: mdi:tablet
+                              id: sample-sh-simple-tab-1
+                              kind: tile
+                              name: Kitchen tablet
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://kitchen-tablet.example.lan/
+                            - icon: mdi:script-text
+                              id: sample-sh-simple-tab-2
+                              kind: tile
+                              name: Recipes
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://recipes.example.lan/
+                            - icon: mdi:smoke-detector
+                              id: sample-sh-simple-tab-3
+                              kind: tile
+                              name: Smoke alarm
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://smoke-alarm.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-sh-simple-tab
+                      kind: folder
+                      name: Kitchen
+                      order: 1
+                      placement:
+                        h: 7
+                        w: 8
+                        x: 8
+                        "y": 0
+                      shape: simple-tab
+                      showTitle: true
+                      size: medium
+                      tabPosition: left
+                    - color: '#d97706'
+                      content:
+                        children:
+                            - icon: mdi:desktop-tower
+                              id: sample-sh-folder-flat-1
+                              kind: tile
+                              name: Desktop
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://desktop.example.lan/
+                            - icon: mdi:monitor-multiple
+                              id: sample-sh-folder-flat-2
+                              kind: tile
+                              name: Monitors
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://monitors.example.lan/
+                            - icon: mdi:webcam
+                              id: sample-sh-folder-flat-3
+                              kind: tile
+                              name: Webcam
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://webcam.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-sh-folder-flat
+                      kind: folder
+                      name: Office
+                      order: 2
+                      placement:
+                        h: 7
+                        w: 8
+                        x: 16
+                        "y": 0
+                      shape: folder-flat
+                      showTitle: true
+                      size: medium
+                      tabPosition: centre
+                    - color: '#7c3aed'
+                      content:
+                        children:
+                            - icon: mdi:garage
+                              id: sample-sh-folder-paper-1
+                              kind: tile
+                              name: Garage door
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://garage-door.example.lan/
+                            - icon: mdi:power-plug
+                              id: sample-sh-folder-paper-2
+                              kind: tile
+                              name: Car charger
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://car-charger.example.lan/
+                            - icon: mdi:ceiling-light
+                              id: sample-sh-folder-paper-3
+                              kind: tile
+                              name: Workbench light
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://workbench-light.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-sh-folder-paper
+                      kind: folder
+                      name: Garage
+                      order: 3
+                      placement:
+                        h: 7
+                        w: 8
+                        x: 0
+                        "y": 7
+                      shape: folder-paper
+                      showTitle: true
+                      size: medium
+                      tabPosition: right
+                    - content:
+                        children:
+                            - icon: mdi:water
+                              id: sample-sh-folder-outline-1
+                              kind: tile
+                              name: Sprinklers
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://sprinklers.example.lan/
+                            - icon: mdi:weather-partly-cloudy
+                              id: sample-sh-folder-outline-2
+                              kind: tile
+                              name: Weather station
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://weather-station.example.lan/
+                            - icon: mdi:lightbulb-on
+                              id: sample-sh-folder-outline-3
+                              kind: tile
+                              name: Garden lights
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://garden-lights.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-sh-folder-outline
+                      kind: folder
+                      name: Garden
+                      order: 4
+                      placement:
+                        h: 7
+                        w: 8
+                        x: 8
+                        "y": 7
+                      shape: folder-outline
+                      showTitle: true
+                      size: medium
+                      tabPosition: left
+                    - color: '#16a34a'
+                      content:
+                        children:
+                            - icon: mdi:blinds
+                              id: sample-sh-folder-cartoon-1
+                              kind: tile
+                              name: Blinds
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://blinds.example.lan/
+                            - icon: mdi:fan
+                              id: sample-sh-folder-cartoon-2
+                              kind: tile
+                              name: Fan
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://fan.example.lan/
+                            - icon: mdi:weather-night
+                              id: sample-sh-folder-cartoon-3
+                              kind: tile
+                              name: Night light
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://night-light.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-sh-folder-cartoon
+                      kind: folder
+                      name: Bedroom
+                      order: 5
+                      placement:
+                        h: 7
+                        w: 8
+                        x: 16
+                        "y": 7
+                      shape: folder-cartoon
+                      showTitle: true
+                      size: medium
+                      tabPosition: centre
+                    - color: '#db2777'
+                      content:
+                        children:
+                            - icon: mdi:door
+                              id: sample-sh-folder-open-1
+                              kind: tile
+                              name: Front door
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://front-door.example.lan/
+                            - icon: mdi:motion-sensor
+                              id: sample-sh-folder-open-2
+                              kind: tile
+                              name: Motion sensor
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://motion-sensor.example.lan/
+                            - icon: mdi:shield-lock
+                              id: sample-sh-folder-open-3
+                              kind: tile
+                              name: Alarm
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://alarm.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: sample-sh-folder-open
+                      kind: folder
+                      name: Hallway
+                      order: 6
+                      placement:
+                        h: 7
+                        w: 8
+                        x: 0
+                        "y": 14
+                      shape: folder-open
+                      showTitle: true
+                      size: medium
+                      tabPosition: right
+                    - color: '#0891b2'
+                      content:
+                        children:
+                            - icon: mdi:ceiling-light
+                              id: sample-sh-nest-1
+                              kind: tile
+                              name: Landing light
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://landing-light.example.lan/
+                            - color: '#7c3aed'
+                              content:
+                                children:
+                                    - icon: mdi:lamp
+                                      id: sample-sh-nesta-1
+                                      kind: tile
+                                      name: Bedside lamp
+                                      openMode: newtab
+                                      order: 0
+                                      size: medium
+                                      type: link
+                                      url: https://bedside-lamp.example.lan/
+                                    - icon: mdi:speaker
+                                      id: sample-sh-nesta-2
+                                      kind: tile
+                                      name: Speaker
+                                      openMode: newtab
+                                      order: 1
+                                      size: medium
+                                      type: link
+                                      url: https://speaker.example.lan/
+                                    - color: '#db2777'
+                                      content:
+                                        children:
+                                            - icon: mdi:tablet
+                                              id: sample-sh-nestb-1
+                                              kind: tile
+                                              name: Tablet
+                                              openMode: newtab
+                                              order: 0
+                                              size: medium
+                                              type: link
+                                              url: https://tablet.example.lan/
+                                            - icon: mdi:camera-outline
+                                              id: sample-sh-nestb-2
+                                              kind: tile
+                                              name: Camera
+                                              openMode: newtab
+                                              order: 1
+                                              size: medium
+                                              type: link
+                                              url: https://camera.example.lan/
+                                      contentSize: medium
+                                      display: expanded
+                                      id: sample-sh-nest-b
+                                      kind: folder
+                                      name: Playroom
+                                      order: 2
+                                      shape: folder-open
+                                      showTitle: true
+                                      size: medium
+                                      tabPosition: right
+                              contentSize: medium
+                              display: expanded
+                              id: sample-sh-nest-a
+                              kind: folder
+                              name: Kids' room
+                              order: 1
+                              shape: folder-paper
+                              showTitle: true
+                              size: medium
+                              tabPosition: centre
+                      contentSize: medium
+                      display: expanded
+                      id: sample-sh-nest
+                      kind: folder
+                      name: Upstairs
+                      order: 7
+                      placement:
+                        h: 10
+                        w: 12
+                        x: 8
+                        "y": 14
+                      shape: folder-flat
+                      showTitle: true
+                      size: medium
+                      tabPosition: left
+                    - color: '#16a34a'
+                      content:
+                        children:
+                            - icon: mdi:radiator
+                              id: sample-sh-mins-1
+                              kind: tile
+                              name: Water heater
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://water-heater.example.lan/
+                            - icon: mdi:water-pump
+                              id: sample-sh-mins-2
+                              kind: tile
+                              name: Water pump
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://water-pump.example.lan/
+                            - icon: mdi:air-conditioner
+                              id: sample-sh-mins-3
+                              kind: tile
+                              name: Air conditioning
+                              openMode: newtab
+                              order: 2
+                              size: medium
+                              type: link
+                              url: https://air-conditioning.example.lan/
+                      contentSize: small
+                      display: collapsed
+                      id: sample-sh-min-s
+                      kind: folder
+                      name: Utility room
+                      order: 8
+                      placement:
+                        h: 5
+                        w: 3
+                        x: 20
+                        "y": 14
+                      shape: folder-cartoon
+                      showTitle: true
+                      size: small
+                      tabPosition: left
+                    - icon: mdi:monitor-dashboard
+                      id: sample-sh-tile
+                      kind: tile
+                      name: Status page
+                      openMode: newtab
+                      order: 9
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 20
+                        "y": 20
+                      size: medium
+                      type: link
+                      url: https://status-page.example.lan/
+                columns: 24
+        - background:
+            fit: cover
+            type: image
+            value: /backgrounds/77c61c978022f96d5e878957ad69d6b6.png
+          id: dashboard-1861ccd1-61ab-4790-9406-b024ccfccb19
+          name: Lab ✨ Ünïcode
+          order: 1
+          path: /lab
+          revision: 2
+          settings:
+            animatedFolderBackgrounds: null
+            editIdleTimeoutMinutes: null
+            statusCheckIntervalMinutes: null
+            statusCheckTimeoutSeconds: null
+            statusChecksEnabled: null
+          tabs:
+            - id: tab-main
+              name: Main
+              root:
+                children:
+                    - icon: ""
+                      iconUrl: /api/icons/dashboard/plex.svg
+                      id: t1
+                      kind: tile
+                      name: Plex
+                      openMode: newtab
+                      order: 0
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 0
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-1.example.lan/
+                    - icon: ""
+                      iconBgColor: '#ffffff'
+                      iconUrl: /icons/b6a478ec40823cf4dbb66719c06975dc.png
+                      id: t2
+                      kind: tile
+                      name: Own icon red
+                      openMode: newtab
+                      order: 1
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 2
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-2.example.lan/
+                    - icon: mdi:server
+                      id: t3
+                      kind: tile
+                      name: Same tab
+                      openMode: sametab
+                      order: 2
+                      placement:
+                        h: 1
+                        w: 1
+                        x: 4
+                        "y": 0
+                      size: small
+                      type: link
+                      url: https://svc-3.example.lan/
+                    - awayUrl: https://away.example.net/
+                      icon: mdi:server
+                      id: t4
+                      kind: tile
+                      name: Away address
+                      openMode: newtab
+                      order: 3
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 6
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-4.example.lan/
+                    - color: '#b91c1c'
+                      icon: mdi:server
+                      iconOpacity: 0.8
+                      id: t5
+                      kind: tile
+                      name: Coloured
+                      opacity: 0.6
+                      openMode: newtab
+                      order: 4
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 8
+                        "y": 0
+                      size: medium
+                      textColor: light
+                      textOpacity: 0.9
+                      type: link
+                      url: https://svc-5.example.lan/
+                    - icon: mdi:server
+                      id: t6
+                      kind: tile
+                      name: Checked
+                      openMode: newtab
+                      order: 5
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 10
+                        "y": 0
+                      showStatus: true
+                      size: medium
+                      statusCheck:
+                        enabled: true
+                        interval: 60
+                        type: http
+                      type: link
+                      url: http://127.0.0.1:9/
+                    - description: |-
+                        Remember the milk.
+                        Second line.
+                      icon: mdi:note
+                      id: t7
+                      kind: tile
+                      name: A note
+                      openMode: newtab
+                      order: 6
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 12
+                        "y": 0
+                      size: medium
+                      type: note
+                      url: ""
+                    - description: With a description
+                      icon: mdi:server
+                      id: t8
+                      kind: tile
+                      name: Big one
+                      openMode: newtab
+                      order: 7
+                      placement:
+                        h: 4
+                        w: 4
+                        x: 14
+                        "y": 0
+                      size: large
+                      type: link
+                      url: https://svc-8.example.lan/
+                    - color: '#0f766e'
+                      content:
+                        children:
+                            - icon: mdi:server
+                              id: t9
+                              kind: tile
+                              name: Inside 1
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://svc-9.example.lan/
+                            - icon: ""
+                              iconUrl: /icons/e2825c18e89217d56cf1347c390e5017.png
+                              id: t10
+                              kind: tile
+                              name: Inside 2
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://svc-10.example.lan/
+                            - content:
+                                children:
+                                    - icon: mdi:server
+                                      id: t11
+                                      kind: tile
+                                      name: Deep 1
+                                      openMode: newtab
+                                      order: 0
+                                      size: medium
+                                      type: link
+                                      url: https://svc-11.example.lan/
+                                    - icon: mdi:server
+                                      id: t12
+                                      kind: tile
+                                      name: Deep 2
+                                      openMode: newtab
+                                      order: 1
+                                      size: medium
+                                      type: link
+                                      url: https://svc-12.example.lan/
+                              contentSize: medium
+                              display: expanded
+                              id: f13
+                              kind: folder
+                              name: Nested
+                              order: 2
+                              shape: rounded
+                              showTitle: true
+                              size: medium
+                      contentSize: medium
+                      display: expanded
+                      icon: mdi:apps
+                      id: f14
+                      kind: folder
+                      name: Apps
+                      order: 8
+                      placement:
+                        h: 6
+                        w: 8
+                        x: 0
+                        "y": 4
+                      shape: folder-cartoon
+                      showTitle: true
+                      size: medium
+                      tabPosition: right
+                    - content:
+                        children:
+                            - icon: mdi:server
+                              id: t15
+                              kind: tile
+                              name: Inside shut
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://svc-15.example.lan/
+                      contentSize: medium
+                      display: collapsed
+                      iconUrl: /icons/e2825c18e89217d56cf1347c390e5017.png
+                      id: f16
+                      kind: folder
+                      name: Shut folder
+                      order: 9
+                      placement:
+                        h: 6
+                        w: 6
+                        x: 8
+                        "y": 4
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - content:
+                        children: []
+                      contentSize: medium
+                      display: expanded
+                      id: f17
+                      kind: folder
+                      name: Empty folder
+                      order: 10
+                      placement:
+                        h: 6
+                        w: 6
+                        x: 14
+                        "y": 4
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                    - background:
+                        type: image
+                        value: /backgrounds/77c61c978022f96d5e878957ad69d6b6.png
+                      content:
+                        children:
+                            - icon: mdi:server
+                              id: t18
+                              kind: tile
+                              name: On picture
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://svc-18.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: f19
+                      kind: folder
+                      name: Folder picture
+                      order: 11
+                      placement:
+                        h: 6
+                        w: 8
+                        x: 0
+                        "y": 10
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                columns: 24
+            - background:
+                type: color
+                value: '#222222'
+              iconUrl: /icons/e2825c18e89217d56cf1347c390e5017.png
+              id: tab-odd
+              name: "Odd \U0001F9EA names"
+              root:
+                children:
+                    - icon: mdi:server
+                      id: t20
+                      kind: tile
+                      name: <script>alert("x")</script>
+                      openMode: newtab
+                      order: 0
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 0
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-20.example.lan/
+                    - icon: mdi:server
+                      id: t21
+                      kind: tile
+                      name: '"Quoted" and ''single'''
+                      openMode: newtab
+                      order: 1
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 4
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-21.example.lan/
+                    - icon: mdi:server
+                      id: t22
+                      kind: tile
+                      name: "\U0001F680 Rocket launch"
+                      openMode: newtab
+                      order: 2
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 8
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-22.example.lan/
+                    - icon: mdi:server
+                      id: t23
+                      kind: tile
+                      name: Ünïcödé — ✓ 日本語
+                      openMode: newtab
+                      order: 3
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 12
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-23.example.lan/
+                    - icon: mdi:server
+                      id: t24
+                      kind: tile
+                      name: A very long tile name that keeps going A very long tile name that keeps going A very long tile name that keeps going A very long tile name that keeps going
+                      openMode: newtab
+                      order: 4
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 16
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-24.example.lan/
+                    - icon: mdi:server
+                      id: t25
+                      kind: tile
+                      name: Secret in address
+                      openMode: newtab
+                      order: 5
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 0
+                        "y": 4
+                      size: medium
+                      type: link
+                      url: https://admin:hunter2@nas.example.lan/?token=abc123
+                    - content:
+                        children:
+                            - icon: mdi:server
+                              id: t26
+                              kind: tile
+                              name: Ünïcödé — ✓ 日本語
+                              openMode: newtab
+                              order: 0
+                              size: medium
+                              type: link
+                              url: https://svc-26.example.lan/
+                            - icon: mdi:server
+                              id: t27
+                              kind: tile
+                              name: "\U0001F680 Rocket launch"
+                              openMode: newtab
+                              order: 1
+                              size: medium
+                              type: link
+                              url: https://svc-27.example.lan/
+                      contentSize: medium
+                      display: expanded
+                      id: f28
+                      kind: folder
+                      name: <script>alert("x")</script>
+                      order: 6
+                      placement:
+                        h: 6
+                        w: 8
+                        x: 0
+                        "y": 6
+                      shape: rounded
+                      showTitle: true
+                      size: medium
+                columns: 24
+            - id: tab-empty
+              name: Empty tab
+              root:
+                children: []
+                columns: 24
+        - id: dashboard-dc21ed19-1e3e-4a28-9ae9-27a4b382bd7f
+          name: Empty dashboard
+          order: 2
+          path: /empty
+          revision: 2
+          settings:
+            animatedFolderBackgrounds: null
+            editIdleTimeoutMinutes: null
+            statusCheckIntervalMinutes: null
+            statusCheckTimeoutSeconds: null
+            statusChecksEnabled: null
+          tabs:
+            - id: tab-e
+              name: Main
+              root:
+                children: []
+                columns: 24
+        - background:
+            type: color
+            value: '#334455'
+          id: dashboard-c5abe8b1-cd22-441d-a056-ed4da55c5b9e
+          name: Home
+          order: 3
+          path: /home
+          revision: 2
+          settings:
+            animatedFolderBackgrounds: null
+            editIdleTimeoutMinutes: null
+            statusCheckIntervalMinutes: null
+            statusCheckTimeoutSeconds: null
+            statusChecksEnabled: null
+          tabs:
+            - id: tab-h
+              name: Main
+              root:
+                children:
+                    - icon: mdi:server
+                      id: t29
+                      kind: tile
+                      name: Router
+                      openMode: newtab
+                      order: 0
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 0
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-29.example.lan/
+                    - icon: mdi:server
+                      id: t30
+                      kind: tile
+                      name: Router
+                      openMode: newtab
+                      order: 1
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 2
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: https://svc-30.example.lan/
+                columns: 24
+        - id: dashboard-29cee7bf-2138-4eb9-a9b6-e93cf260bf59
+          name: "Status \U0001F4F6"
+          order: 4
+          path: /status
+          revision: 3
+          settings:
+            animatedFolderBackgrounds: null
+            editIdleTimeoutMinutes: null
+            statusCheckIntervalMinutes: 5
+            statusCheckTimeoutSeconds: 3
+            statusChecksEnabled: true
+          tabs:
+            - id: tab-s
+              name: Main
+              root:
+                children:
+                    - icon: mdi:server
+                      id: t31
+                      kind: tile
+                      name: Loopback 1
+                      openMode: newtab
+                      order: 0
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 0
+                        "y": 0
+                      size: medium
+                      type: link
+                      url: http://127.0.0.1:9/
+                    - icon: mdi:server
+                      id: t32
+                      kind: tile
+                      name: Loopback 2
+                      openMode: newtab
+                      order: 1
+                      placement:
+                        h: 2
+                        w: 2
+                        x: 2
+                        "y": 0
+                      size: medium
+                      statusCheck:
+                        enabled: false
+                        interval: 60
+                        type: http
+                      type: link
+                      url: http://127.0.0.1:10/
+                columns: 24
+    layoutVersion: 2
+    schemaVersion: 3
+exportType: full
+exportedAt: "2026-12-21T04:55:24Z"
+format: hops-export
+schemaVersion: 3

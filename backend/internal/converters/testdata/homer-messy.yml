@@ -1,0 +1,51 @@
+﻿# Written for Task 5.A6: a messy Homer config.yml, as a hand-kept one can be: a byte order mark, Windows line ends,
+# comments, a tab after a colon, missing fields, wrong types (a number for a name), duplicate names, unknown keys, addresses without a scheme,
+# bad addresses, a javascript: link and secrets in addresses. Made-up hosts only; the secrets are not real.
+title: Messy lab   # a comment after a value
+subtitle:
+header: true
+newHomerSetting: { something: 1 }
+services:
+  - name: Apps
+    icon: fas fa-th
+    items:
+      - name:	Plex           # a tab after the colon
+        logo: "assets/tools/plex.png"
+        url: plex.example.lan:32400/web
+      - name: Plex
+        url: https://plex2.example.lan
+      - name: Router
+        url: http://admin:hunter2@192.0.2.1/
+      - name: API
+        url: https://api.example.lan/?api_key=0000-not-real&page=2
+      - name: Evil
+        url: "javascript:alert(document.cookie)"
+      - name: Broken
+        url: "http//broken.example.lan"
+      - name: 12345
+        url: https://numbered.example.lan
+      - url: https://nameless.example.lan
+      - name: No address
+      - name: Listed twice
+        url: https://twice.example.lan
+        url2: https://never.example.lan
+        target: _self
+      - name: Listed twice
+        url: https://twice.example.lan
+  -
+    items:
+      - name: In a nameless group
+        url: https://nameless-group.example.lan
+  - name: Empty group
+    items: []
+  - name: Only bad
+    items:
+      - name: Mail
+        url: "mailto:admin@example.lan"
+      - name: Script
+        url: "vbscript:msgbox"
+links:
+  - name: Docs
+    url: docs.example.lan
+  - name: Bad link
+    url: "javascript:void(0)"

@@ -1,0 +1,59 @@
+﻿# Written for Task 5.A6: a messy Dashy conf.yml, as a hand-kept one can be: a byte order mark, Windows line ends,
+# comments, missing fields, wrong types (a number for a title or a description), duplicate names, unknown keys, addresses without a scheme, bad addresses,
+# a javascript: link and secrets in addresses. Made-up hosts only; the secrets are not real.
+pageInfo:
+  title: Messy Dashy
+  description: 42
+  navLinks:
+    - title: Home page
+      path: /
+    - title: Wiki
+      path: wiki.example.lan
+appConfig:
+  statusCheck: "yes"
+  brandNewOption: true
+sections:
+  - name: Apps
+    icon: fas fa-rocket
+    items:
+      - title: Grafana
+        url: grafana.example.lan:3000
+        icon: hl-grafana
+        statusCheck: false
+      - title: Grafana
+        url: https://grafana2.example.lan
+      - title: NAS
+        url: https://root:toor@nas.example.lan:5001
+      - title: Token
+        url: https://app.example.lan/#token=0000notreal
+      - title: Evil
+        url: "javascript:alert(1)"
+      - title: Copy
+        url: "ssh admin@192.0.2.10"
+        target: clipboard
+      - title: 7
+        url: https://seven.example.lan
+      - url: https://untitled.example.lan
+      - title: Nothing here
+      - title: Group of links
+        subItems:
+          - title: Sub one
+            url: https://sub1.example.lan
+          - title: Sub bad
+            url: "javascript:void(0)"
+          - title: Deeper
+            url: https://deeper.example.lan
+            subItems:
+              - title: Too deep
+                url: https://toodeep.example.lan
+        unknownItemKey: 1
+  - name: Apps
+    items:
+      - title: Same section name
+        url: https://samesection.example.lan
+  - name: Widgets only
+    widgets:
+      - type: clock
+  - items:
+      - title: In a nameless section
+        url: https://nameless.example.lan

@@ -177,7 +177,12 @@ func pageLeftOut(whose string, fields map[string]any, used []string, kinds []pag
 		}
 	}
 	if len(unknown) > 0 {
-		parts = append(parts, "the settings "+keyList(unknown, ", "))
+		// "Homer's settings …" alone, "Homer's footer and the settings …" after another part (Task 5.A6).
+		the := "the "
+		if len(parts) == 0 {
+			the = ""
+		}
+		parts = append(parts, the+"settings "+keyList(unknown, ", "))
 	}
 	if len(parts) == 0 {
 		return nil

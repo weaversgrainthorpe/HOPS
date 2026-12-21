@@ -338,7 +338,7 @@ func statusAs(on bool) *models.StatusCheck { return &models.StatusCheck{Enabled:
 func (f *ImportFile) Homer() ([]byte, []Note, error) {
 	var homer HomerConfig
 	if err := f.decode(&homer); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse Homer config: %w", err)
+		return nil, nil, fmt.Errorf("failed to parse Homer config: %w", f.wrongKindProblem("Homer", "config.yml", err))
 	}
 	// Every text cut to HOPS's own limits as it is read, before anything uses it (budget.go).
 	fields := &importFields{}
@@ -723,7 +723,7 @@ func dashyTile(item DashyItem, id string, order int, icons *iconTally, otherTarg
 func (f *ImportFile) Dashy() ([]byte, []Note, error) {
 	var dashy DashyConfig
 	if err := f.decode(&dashy); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse Dashy config: %w", err)
+		return nil, nil, fmt.Errorf("failed to parse Dashy config: %w", f.wrongKindProblem("Dashy", "conf.yml", err))
 	}
 	// Every text cut to HOPS's own limits as it is read, before anything uses it (budget.go).
 	fields := &importFields{}

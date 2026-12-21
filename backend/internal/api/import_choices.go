@@ -97,6 +97,7 @@ func quoted(ss []string) []string {
 func heimdallDatabaseProblem(err error) string {
 	const expected = " Import reads a dashboard export (one dashboard or Export all) or a Homer, Dashy or Heimdall file."
 	var fe *converters.FormatError
+	var unknownColumn *converters.UnknownColumnError
 	switch {
 	case errors.As(err, &fe):
 		return fe.Error()
@@ -104,6 +105,12 @@ func heimdallDatabaseProblem(err error) string {
 		return "This file is a HOPS backup (the whole app), not a dashboard export. Restore it in Settings › Backups." + expected
 	case errors.Is(err, converters.ErrNotHeimdallDatabase):
 		return "This file is a database, but not Heimdall's app.sqlite (it has no Heimdall apps in it), so there is nothing HOPS can import from it. A HOPS backup is restored in Settings › Backups." + expected
+	case errors.As(err, &unknownColumn):
+		// Read as hostile all the same, but a newer Heimdall may have added it: copying the file again can't help.
+		return fmt.Sprintf("This file looks like Heimdall's app.sqlite, but HOPS won't read it: its %s table has a column HOPS "+
+			"doesn't know (%q), perhaps from a newer Heimdall than HOPS knows. Import Heimdall's list of apps instead: signed "+
+			"in to Heimdall, open http://<your-heimdall>/api/item and save the page as a .json file, then import that file.",
+			unknownColumn.Table, unknownColumn.Column)
 	case errors.Is(err, converters.ErrUnsafeDatabase):
 		why := strings.TrimPrefix(err.Error(), converters.ErrUnsafeDatabase.Error()+": ")
 		return "This file looks like Heimdall's app.sqlite, but HOPS won't read it: " + why + ". A database Heimdall made never has that. Stop Heimdall, copy app.sqlite again and import the copy."

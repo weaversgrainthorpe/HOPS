@@ -1,0 +1,13 @@
+[
+  {"id":1,"title":"Plex","colour":"#E5A00D","url":"plex.example.lan:32400","appid":"c6d6ee6c9e7f0a3a1a9e9c2d4c0e1b2a5d7f3e9a","pinned":1,"order":0,"tags":["Media"]},
+  {"id":2,"title":"Plex","colour":"#e5a00d","url":"https://plex2.example.lan","pinned":"1","order":"1","tags":["Media"]},
+  {"id":3,"title":"Router","colour":"#161b1f","url":"http://admin:hunter2@192.0.2.1","pinned":true,"tags":[]},
+  {"id":4,"title":"Evil","url":"javascript:alert(1)","pinned":1,"tags":["Media"]},
+  {"id":5,"title":"No colour","url":"https://nocolour.example.lan","pinned":0},
+  {"id":6,"title":"Odd fields","url":"https://odd.example.lan","pinned":1,"tags":["Media","Tools","Media"],"newField":{"x":1},"description":"Plain words","class":"App\\SupportedApps\\Plex\\Plex"},
+  {"id":7,"title":"Secret query","url":"https://app.example.lan/?apikey=0000notreal","pinned":1,"tags":["Tools"]},
+  {"id":8,"title":"","url":"https://untitled.example.lan","pinned":1,"tags":["Tools"]},
+  {"id":9,"title":"Bad address","url":"http//bad.example.lan","pinned":1,"tags":["Tools"]},
+  {"id":10,"title":"Home tag","url":"https://hometag.example.lan","pinned":1,"tags":["Home"]},
+  {"id":11,"title":"Pinned plain","url":"https://pinnedplain.example.lan","pinned":1,"tags":[]}
+]

@@ -53,6 +53,16 @@ var (
 	ErrUnsafeDatabase = errors.New("this database has Heimdall's tables, but not as Heimdall makes them")
 )
 
+// UnknownColumnError is a Heimdall database whose items or item_tag table has a column HOPS doesn't know: refused as
+// ErrUnsafeDatabase is (nothing is read from a file shaped as HOPS doesn't know), but a newer Heimdall than HOPS knows
+// may have added the column, so its words say so (Task 5.A6). errors.Is(err, ErrUnsafeDatabase) holds for it.
+type UnknownColumnError struct{ Table, Column string }
+
+func (e *UnknownColumnError) Error() string {
+	return fmt.Sprintf("%s: its %s table has a column HOPS doesn't know (%q)", ErrUnsafeDatabase, e.Table, e.Column)
+}
+func (e *UnknownColumnError) Is(target error) bool { return target == ErrUnsafeDatabase }
+
 // heimdallColumns is every column Heimdall's items and item_tag tables have (2.4.x and 2.8.x), and
 // the ones the import needs. The schema is checked against these before any row is read: a file is
 // treated as hostile until it matches.
@@ -137,6 +147,7 @@ func checkHeimdallSchema(ctx context.Context, db *sql.DB) error {
 			allowed[c] = true
 		}
 		have := map[string]bool{}
+		var unknown *UnknownColumnError
 		crows, err := db.QueryContext(ctx, `SELECT name, hidden FROM pragma_table_xinfo(?) LIMIT 200`, table)
 		if err != nil {
 			return damaged(err)
@@ -151,8 +162,8 @@ func checkHeimdallSchema(ctx context.Context, db *sql.DB) error {
 			switch {
 			case hidden != 0:
 				problem = fmt.Sprintf("its %s table has a column SQLite computes (%q)", table, snippet(name))
-			case !allowed[name]:
-				problem = fmt.Sprintf("its %s table has a column Heimdall doesn't make (%q)", table, snippet(name))
+			case !allowed[name] && problem == "":
+				unknown = &UnknownColumnError{Table: table, Column: snippet(name)}
 			}
 			have[name] = true
 		}
@@ -163,6 +174,9 @@ func checkHeimdallSchema(ctx context.Context, db *sql.DB) error {
 		crows.Close()
 		if problem != "" {
 			return unsafe(problem)
+		}
+		if unknown != nil {
+			return unknown
 		}
 		for _, c := range spec.needed {
 			if !have[c] {

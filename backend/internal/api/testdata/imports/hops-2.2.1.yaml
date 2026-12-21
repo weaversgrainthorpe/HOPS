@@ -1,0 +1,265 @@
+assets:
+    /api/icons/dashboard/plex.svg:
+        contentType: image/svg+xml
+        data: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0iIzI4MmEyZCIgcng9IjE1JSIvPjxwYXRoIGZpbGw9IiNlNWEwMGQiIGQ9Ik0yNTYgNzBIMTQ4bDEwOCAxODYtMTA4IDE4NmgxMDhsMTA4LTE4NnoiLz48L3N2Zz4=
+    /backgrounds/eb2ca1434f69e71afc65fd020e7266f6.png:
+        contentType: image/png
+        data: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGMQ0YgiCTGMahjVMHw1AAB6e5YBmvGCPwAAAABJRU5ErkJggg==
+    /icons/31b566bee53c370ddf820b59fa2cdd41.png:
+        contentType: image/png
+        data: iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGElEQVR4nGI5ISfHAANMDEgANwcQAAD//zUSAQ/RF4HEAAAAAElFTkSuQmCC
+    /icons/e327db9ea593ca23f175d209220e273e.png:
+        contentType: image/png
+        data: iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAIAAAACDbGyAAAAGUlEQVR4nGKRW2DDgASYGFABqXxAAAAA//9O3gEHu0hCowAAAABJRU5ErkJggg==
+dashboards:
+    - background:
+        fit: cover
+        type: image
+        value: /backgrounds/eb2ca1434f69e71afc65fd020e7266f6.png
+      header:
+        centerTitle: Centre title
+        leftText: Left words
+        showCenter: true
+        showLeft: true
+      id: fill-lab
+      name: Lab ✨ Ünïcode
+      order: 0
+      path: /lab
+      tabs:
+        - groups:
+            - collapsed: false
+              color: '#0f766e'
+              displayStyle: compact
+              entries:
+                - icon: ""
+                  iconUrl: /api/icons/dashboard/plex.svg
+                  id: e1
+                  name: Plex
+                  openMode: newtab
+                  order: 0
+                  size: medium
+                  type: link
+                  url: https://svc-1.example.lan/
+                - icon: ""
+                  iconUrl: /icons/31b566bee53c370ddf820b59fa2cdd41.png
+                  id: e2
+                  name: Own icon red
+                  openMode: newtab
+                  order: 1
+                  size: medium
+                  type: link
+                  url: https://svc-2.example.lan/
+                - icon: mdi:server
+                  id: e3
+                  name: Same tab
+                  openMode: sametab
+                  order: 2
+                  size: small
+                  type: link
+                  url: https://svc-3.example.lan/
+                - icon: mdi:server
+                  id: e4
+                  name: In a frame
+                  openMode: iframe
+                  order: 3
+                  size: large
+                  type: link
+                  url: https://svc-4.example.lan/
+                - icon: mdi:server
+                  id: e5
+                  name: In a pop-up
+                  openMode: modal
+                  order: 4
+                  size: medium
+                  type: link
+                  url: https://svc-5.example.lan/
+                - color: '#b91c1c'
+                  icon: mdi:server
+                  id: e6
+                  name: Coloured
+                  opacity: 0.6
+                  openMode: newtab
+                  order: 5
+                  size: medium
+                  type: link
+                  url: https://svc-6.example.lan/
+                - icon: mdi:server
+                  id: e7
+                  name: Checked
+                  openMode: newtab
+                  order: 6
+                  showStatus: true
+                  size: medium
+                  statusCheck:
+                    enabled: true
+                    interval: 60
+                    type: http
+                  type: link
+                  url: http://127.0.0.1:9/
+                - description: |-
+                    Remember the milk.
+                    Second line.
+                  icon: mdi:note
+                  id: e8
+                  name: A note
+                  openMode: newtab
+                  order: 7
+                  size: medium
+                  type: note
+                  url: ""
+              icon: mdi:apps
+              id: g-apps
+              name: Apps
+              order: 0
+              width: half
+            - collapsed: true
+              entries:
+                - icon: mdi:server
+                  id: e9
+                  name: Inside shut
+                  openMode: newtab
+                  order: 0
+                  size: medium
+                  type: link
+                  url: https://svc-9.example.lan/
+              iconUrl: /icons/e327db9ea593ca23f175d209220e273e.png
+              id: g-shut
+              name: Shut folder
+              order: 0
+            - collapsed: false
+              entries: []
+              id: g-empty
+              name: Empty folder
+              order: 0
+          icon: mdi:home
+          id: t-main
+          name: Main
+          order: 0
+        - background:
+            type: color
+            value: '#222222'
+          groups:
+            - collapsed: false
+              entries:
+                - icon: mdi:server
+                  id: e10
+                  name: <script>alert("x")</script>
+                  openMode: newtab
+                  order: 0
+                  size: medium
+                  type: link
+                  url: https://svc-10.example.lan/
+                - icon: mdi:server
+                  id: e11
+                  name: '"Quoted" and ''single'''
+                  openMode: newtab
+                  order: 1
+                  size: medium
+                  type: link
+                  url: https://svc-11.example.lan/
+                - icon: mdi:server
+                  id: e12
+                  name: "\U0001F680 Rocket launch"
+                  openMode: newtab
+                  order: 2
+                  size: medium
+                  type: link
+                  url: https://svc-12.example.lan/
+                - icon: mdi:server
+                  id: e13
+                  name: Ünïcödé — ✓ 日本語
+                  openMode: newtab
+                  order: 3
+                  size: medium
+                  type: link
+                  url: https://svc-13.example.lan/
+                - icon: mdi:server
+                  id: e14
+                  name: A very long tile name that keeps going A very long tile name that keeps going A very long tile name that keeps going A very long tile name that keeps going
+                  openMode: newtab
+                  order: 4
+                  size: medium
+                  type: link
+                  url: https://svc-14.example.lan/
+              id: g-odd
+              name: <script>alert("x")</script>
+              order: 0
+            - collapsed: false
+              entries:
+                - icon: mdi:server
+                  id: e15
+                  name: Secret in address
+                  openMode: newtab
+                  order: 0
+                  size: medium
+                  type: link
+                  url: https://admin:hunter2@nas.example.lan/?token=abc123
+                - icon: mdi:server
+                  id: e16
+                  name: No scheme
+                  openMode: newtab
+                  order: 1
+                  size: medium
+                  type: link
+                  url: nas.example.lan
+              id: g-odd2
+              name: Ünïcödé — ✓ 日本語
+              order: 0
+          iconUrl: /icons/e327db9ea593ca23f175d209220e273e.png
+          id: t-odd
+          name: "Odd \U0001F9EA names"
+          order: 1
+        - groups: []
+          id: t-empty
+          name: Empty tab
+          order: 2
+      theme:
+        primaryColor: '#123456'
+    - id: fill-empty
+      name: Empty dashboard
+      order: 1
+      path: /empty
+      tabs:
+        - groups: []
+          id: te
+          name: Main
+          order: 0
+    - background:
+        images:
+            - /backgrounds/eb2ca1434f69e71afc65fd020e7266f6.png
+            - /icons/31b566bee53c370ddf820b59fa2cdd41.png
+        interval: 30
+        type: slideshow
+      id: fill-home
+      name: Home
+      order: 2
+      path: /home
+      perTabBackgrounds: true
+      tabs:
+        - groups:
+            - collapsed: false
+              entries:
+                - icon: mdi:server
+                  id: e17
+                  name: Router
+                  openMode: newtab
+                  order: 0
+                  size: medium
+                  type: link
+                  url: https://svc-17.example.lan/
+                - icon: mdi:server
+                  id: e18
+                  name: Router
+                  openMode: newtab
+                  order: 1
+                  size: medium
+                  type: link
+                  url: https://svc-18.example.lan/
+              id: g-h
+              name: Things
+              order: 0
+          id: th
+          name: Main
+          order: 0
+settings:
+    defaultView: /lab

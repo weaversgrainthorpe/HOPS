@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/counted"
 
 	"gopkg.in/yaml.v3"
 )
@@ -111,6 +112,47 @@ func formatProblem(data []byte) *FormatError {
 		return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows. It looked for %s. This file is a list, but not of Heimdall's apps.", lookedFor)}
 	}
 	return &FormatError{ProblemNotDashboard, fmt.Sprintf("HOPS read the file, but it isn't a dashboard file HOPS knows: it holds a single value. It looked for %s.", lookedFor)}
+}
+
+// yamlKinds names a YAML value's kind (yaml.v3's tag) as the admin sees it in the file.
+var yamlKinds = map[string]string{"!!seq": "a list", "!!map": "a group of settings", "!!str": "a single text",
+	"!!int": "a number", "!!float": "a number", "!!bool": "a yes or no"}
+
+var yamlTypeLine = regexp.MustCompile(`^line (\d+): cannot unmarshal (!!\w+)`)
+
+// wrongKindProblem is the refusal of a Homer or Dashy file (app, its file name file) that holds a value of the wrong
+// kind for its place (a list where one text goes, Dashy's tags as one word): HOPS can't place it, so the file is
+// refused, naming the first such line as the file has it, what is wrong with it and what to do, as an unreadable line
+// is named (formatProblem). Task 5.A6. Any other error is returned as it is.
+func (f *ImportFile) wrongKindProblem(app, file string, err error) error {
+	var te *yaml.TypeError
+	if !errors.As(err, &te) || len(te.Errors) == 0 {
+		return err
+	}
+	m := yamlTypeLine.FindStringSubmatch(te.Errors[0])
+	if m == nil {
+		return err
+	}
+	n, cerr := strconv.Atoi(m[1])
+	lines := strings.Split(strings.ReplaceAll(string(bytes.TrimPrefix(f.data, []byte("\xef\xbb\xbf"))), "\r\n", "\n"), "\n")
+	if cerr != nil || n < 1 || n > len(lines) {
+		return err
+	}
+	kind, ok := yamlKinds[m[2]]
+	if !ok {
+		kind = "a value"
+	}
+	want := "a single value"
+	if strings.Contains(te.Errors[0], " into []") {
+		want = "a list"
+	}
+	more := ""
+	if len(te.Errors) > 1 {
+		more = ", and " + counted.Words(len(te.Errors)-1, "more line like it", "more lines like it")
+	}
+	slog.Info("import: a value of the wrong kind", "component", "import", "app", app, "error", err.Error())
+	return &FormatError{ProblemUnreadable, fmt.Sprintf("HOPS couldn't read this %s file: line %d (`%s`) has %s where %s goes%s. "+
+		"Change that in %s to %s, then import it again.", app, n, snippet(lines[n-1]), kind, want, more, file, want)}
 }
 
 // snippet is the start of a line, for a message: at most 24 characters, control characters dropped.
